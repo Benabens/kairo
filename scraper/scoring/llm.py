@@ -1,0 +1,407 @@
+"""Notation LLM des offres restantes (après le pré-filtre à règles).
+
+Le client est **configurable par variables d'environnement** — le code ne change
+jamais entre le test local (gratuit) et la prod (API payante) :
+
+1. ``ANTHROPIC_API_KEY``  → API Claude officielle (SDK ``anthropic``).
+2. ``ANTHROPIC_BASE_URL`` (+ ``ANTHROPIC_AUTH_TOKEN``) → proxy compatible
+   Anthropic (self-hosted / passerelle), toujours via le SDK ``anthropic``.
+3. sinon, si le binaire **Claude Code** (déjà authentifié) est présent → on
+   l'appelle en headless (`claude -p`), ce qui permet de tester en local **sans
+   clé payante**.
+4. sinon → **fallback mock déterministe** (aucun réseau), clairement signalé.
+
+Le mode est choisi automatiquement (``VIGIE_LLM_BACKEND=auto``) ou forcé
+(``sdk`` | ``claude-cli`` | ``mock``). Si le backend choisi échoue dès le premier
+appel, on bascule tout le run en mock et on le dit.
+
+Chaque appel note ~20 offres à la fois (JSON strict), et **re-catégorise le
+`kind` réel** (un poste « Senior » étiqueté stage devient ``job``).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+
+from .rules import _matches, _token_re
+
+DEFAULT_MODEL = os.environ.get("VIGIE_LLM_MODEL", "claude-haiku-4-5")
+VALID_KINDS = {"internship", "job", "program"}
+
+# Tarifs indicatifs (USD / million de tokens) pour estimer le coût du mode SDK.
+# La CLI, elle, remonte le coût réel ; le mock est gratuit.
+_PRICES: dict[str, tuple[float, float]] = {  # (input, output)
+    "claude-haiku-4-5": (1.0, 5.0),
+    "claude-sonnet-5": (3.0, 15.0),
+    "claude-sonnet-4-6": (3.0, 15.0),
+    "claude-opus-4-8": (5.0, 25.0),
+    "claude-opus-4-7": (5.0, 25.0),
+    "claude-fable-5": (10.0, 50.0),
+}
+
+
+def _price_for(model: str) -> tuple[float, float]:
+    for prefix, price in _PRICES.items():
+        if model.startswith(prefix):
+            return price
+    return 1.0, 5.0  # défaut Haiku
+
+
+@dataclass(slots=True)
+class Scored:
+    score: int
+    reason: str
+    kind: str  # kind_corrigé
+
+
+@dataclass(slots=True)
+class Stats:
+    calls: int = 0
+    real_batches: int = 0
+    mock_batches: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    errors: list[str] = field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Prompt
+# --------------------------------------------------------------------------- #
+def _clip(text: str | None, n: int = 240) -> str:
+    if not text:
+        return "(vide)"
+    s = re.sub(r"\s+", " ", text).strip()
+    return (s[:n] + "…") if len(s) > n else s or "(vide)"
+
+
+def build_prompt(profile: dict, offers: list[dict]) -> tuple[str, str]:
+    """Construit (system, user). Concaténés pour la CLI, séparés pour le SDK."""
+    kw = ", ".join(profile.get("keywords", [])[:20])
+    avoid = ", ".join(profile.get("exclude_keywords", [])[:12])
+    system = (
+        "Tu es un filtre de pertinence pour un chercheur d'opportunités.\n\n"
+        f"PROFIL : {' '.join(profile.get('headline', '').split())}\n"
+        f"Recherche notamment : {kw}.\n"
+        f"À éviter : {avoid}.\n"
+        "Zones cibles : France, Suisse, Royaume-Uni, États-Unis, Union européenne.\n\n"
+        "Pour CHAQUE offre numérotée, renvoie :\n"
+        "- score : entier 0-100 de pertinence pour ce profil ;\n"
+        "- reason : UNE phrase courte en français (le pourquoi du score) ;\n"
+        "- kind : le VRAI type déduit du titre — \"internship\" (stage), "
+        "\"job\" (poste salarié) ou \"program\" (graduate program / fellowship / "
+        "résidence). Corrige l'étiquette annoncée si besoin : un poste "
+        "« Senior »/« Lead »/« Manager » n'est PAS un stage → \"job\".\n\n"
+        "Barème :\n"
+        "- 80-100 : stage ou poste new-grad/junior ML·IA·SWE, en zone cible.\n"
+        "- 50-79 : pertinent mais imparfait (séniorité modérée, zone limite, "
+        "lien indirect avec ML/SWE).\n"
+        "- 0-49 : hors-sujet (métier sans rapport, séniorité élevée, hors zone).\n\n"
+        "Réponds UNIQUEMENT par un tableau JSON, un objet par offre, dans l'ordre, "
+        "sans aucun texte autour :\n"
+        '[{"i":1,"score":87,"reason":"…","kind":"internship"}, …]'
+    )
+
+    lines: list[str] = []
+    for i, o in enumerate(offers, start=1):
+        lines.append(
+            f"Offre {i}\n"
+            f"Titre: {(o.get('title') or '').strip()}\n"
+            f"Société: {(o.get('company') or '').strip() or '(inconnue)'}\n"
+            f"Lieu: {(o.get('location') or '').strip() or '(inconnu)'}\n"
+            f"Type annoncé: {(o.get('kind') or 'job').strip()}\n"
+            f"Description: {_clip(o.get('description'))}"
+        )
+    user = f"{len(offers)} offres à noter :\n\n" + "\n\n".join(lines)
+    return system, user
+
+
+# --------------------------------------------------------------------------- #
+# Parsing robuste de la réponse
+# --------------------------------------------------------------------------- #
+def _extract_json_array(text: str) -> list:
+    """Extrait le tableau JSON (tolère les ```fences``` et le texte autour)."""
+    t = text.strip()
+    t = re.sub(r"^```(?:json)?\s*", "", t)
+    t = re.sub(r"\s*```$", "", t).strip()
+    try:
+        data = json.loads(t)
+        if isinstance(data, list):
+            return data
+    except json.JSONDecodeError:
+        pass
+    # Décode UN tableau depuis le premier « [ » ; ignore le texte qui suit
+    # (raw_decode ne se laisse pas piéger par un « ] » dans une phrase finale).
+    start = t.find("[")
+    if start != -1:
+        try:
+            data, _ = json.JSONDecoder().raw_decode(t[start:])
+            if isinstance(data, list):
+                return data
+        except json.JSONDecodeError:
+            pass
+    raise ValueError("aucun tableau JSON dans la réponse")
+
+
+def parse_batch(
+    text: str, offers: list[dict], profile: dict, flags: list[list[str]]
+) -> list[Scored]:
+    data = _extract_json_array(text)
+    by_index: dict[int, dict] = {}
+    for pos, obj in enumerate(data, start=1):
+        if not isinstance(obj, dict):
+            continue
+        try:
+            idx = int(obj.get("i", pos))
+        except (TypeError, ValueError):
+            idx = pos  # « i » malformé → on retombe sur l'ordre
+        by_index[idx] = obj
+
+    out: list[Scored] = []
+    for i, offer in enumerate(offers, start=1):
+        obj = by_index.get(i)
+        if not obj:
+            out.append(mock_score(offer, profile, flags[i - 1]))
+            continue
+        try:
+            score = max(0, min(100, int(round(float(obj["score"])))))
+        except (KeyError, TypeError, ValueError):
+            out.append(mock_score(offer, profile, flags[i - 1]))
+            continue
+        reason = str(obj.get("reason") or "").strip() or "(sans raison)"
+        kind = str(obj.get("kind") or "").strip().lower()
+        if kind not in VALID_KINDS:
+            kind = (offer.get("kind") or "job").strip()
+        out.append(Scored(score, reason, kind))
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Fallback mock déterministe (aucun réseau)
+# --------------------------------------------------------------------------- #
+_STRONG = (
+    "machine learning", "deep learning", "research", "data scientist",
+    "software engineer", "ml", "ai", "nlp", "llm", "computer vision",
+)
+_INTERN = ("intern", "internship", "stage", "apprenti", "alternance", "graduate")
+
+
+def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
+    title = (offer.get("title") or "").strip()
+    company = (offer.get("company") or "").strip()
+    location = (offer.get("location") or "").strip()
+    kind = (offer.get("kind") or "job").strip()
+    hay = f"{title} {company}".lower()
+
+    positives = _matches(hay, profile.get("keywords", []))
+    score = 45 + min(len(positives) * 7, 28)
+    bits: list[str] = []
+
+    if any(_token_re(s).search(hay) for s in _STRONG):
+        score += 8
+        bits.append("coeur ML/SWE")
+
+    intern_words = any(_token_re(w).search(title.lower()) for w in _INTERN)
+    kind_corr = kind
+    if intern_words:
+        kind_corr = "internship"
+    seniority = _matches(title, profile.get("seniority_terms", []))
+    if seniority:
+        score -= 28
+        kind_corr = "job"
+        bits.append(f"séniorité ({seniority[0]}) → poste, pas stage")
+    elif kind == "internship" and intern_words:
+        score += 10
+        bits.append("stage confirmé")
+
+    geo = _matches(location.lower(), profile.get("locations", []))
+    if geo:
+        score += 6
+        bits.append(f"zone cible ({geo[0]})")
+
+    if "aucun-signal-tech" in flags or not positives:
+        score -= 18
+        bits.append("peu de signal tech")
+
+    score = max(0, min(100, score))
+    reason = "[heuristique] " + ("; ".join(bits) if bits else "pertinence moyenne")
+    return Scored(score, reason, kind_corr)
+
+
+def mock_score_batch(
+    profile: dict, offers: list[dict], flags: list[list[str]]
+) -> list[Scored]:
+    return [mock_score(o, profile, flags[i]) for i, o in enumerate(offers)]
+
+
+# --------------------------------------------------------------------------- #
+# Backends
+# --------------------------------------------------------------------------- #
+class LLMClient:
+    """Base : orchestre prompt → complétion → parse, avec repli mock par lot."""
+
+    mode = "mock"
+
+    def __init__(self, model: str = DEFAULT_MODEL) -> None:
+        self.model = model
+        self.stats = Stats()
+        self._had_success = False
+        self._degraded = False
+
+    def _complete(
+        self, system: str, user: str, max_out: int
+    ) -> tuple[str, float, int, int]:
+        """Retourne (texte, coût_usd, input_tokens, output_tokens)."""
+        raise NotImplementedError
+
+    def score_batch(
+        self, profile: dict, offers: list[dict], flags: list[list[str]]
+    ) -> list[Scored]:
+        if self._degraded:
+            self.stats.mock_batches += 1
+            return mock_score_batch(profile, offers, flags)
+
+        system, user = build_prompt(profile, offers)
+        # ~90 tokens/offre (JSON + raison FR) + marge ; borné pour éviter la troncature.
+        max_out = min(8192, 512 + len(offers) * 90)
+        try:
+            text, cost, itok, otok = self._complete(system, user, max_out)
+            scored = parse_batch(text, offers, profile, flags)
+        except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
+            self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+            if not self._had_success:
+                self._degraded = True  # backend indisponible dès le 1er appel
+            self.stats.mock_batches += 1
+            return mock_score_batch(profile, offers, flags)
+
+        self._had_success = True
+        self.stats.calls += 1
+        self.stats.real_batches += 1
+        self.stats.cost_usd += cost
+        self.stats.input_tokens += itok
+        self.stats.output_tokens += otok
+        return scored
+
+
+class MockClient(LLMClient):
+    mode = "mock déterministe (aucun LLM)"
+
+    def score_batch(self, profile, offers, flags):  # type: ignore[override]
+        self.stats.mock_batches += 1
+        return mock_score_batch(profile, offers, flags)
+
+
+class SDKClient(LLMClient):
+    """API Claude officielle OU proxy compatible — via le SDK ``anthropic``.
+
+    Le SDK lit tout seul l'environnement : ``ANTHROPIC_API_KEY`` (clé officielle),
+    ``ANTHROPIC_BASE_URL`` (proxy) et ``ANTHROPIC_AUTH_TOKEN`` (bearer du proxy).
+    """
+
+    def __init__(self, model: str = DEFAULT_MODEL) -> None:
+        super().__init__(model)
+        import anthropic  # import tardif : ne casse pas si le SDK est absent
+
+        self._client = anthropic.Anthropic()
+        base = os.environ.get("ANTHROPIC_BASE_URL")
+        self.mode = f"proxy Anthropic ({base})" if base else "API Claude officielle"
+
+    def _complete(self, system, user, max_out):
+        resp = self._client.messages.create(
+            model=self.model,
+            max_tokens=max_out,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+        )
+        text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+        if getattr(resp, "stop_reason", None) == "max_tokens":
+            raise RuntimeError("réponse tronquée (max_tokens) — réduire --batch-size")
+        itok = getattr(resp.usage, "input_tokens", 0) or 0
+        otok = getattr(resp.usage, "output_tokens", 0) or 0
+        price_in, price_out = _price_for(self.model)
+        cost = itok / 1e6 * price_in + otok / 1e6 * price_out
+        return text, cost, itok, otok
+
+
+class ClaudeCLIClient(LLMClient):
+    """Binaire Claude Code (déjà authentifié) en mode headless — test local gratuit."""
+
+    def __init__(self, model: str = DEFAULT_MODEL, binary: str | None = None) -> None:
+        super().__init__(model)
+        self.binary = binary or _find_claude_binary()
+        if not self.binary:
+            raise RuntimeError("binaire Claude Code introuvable")
+        self.mode = "Claude Code CLI (local, authentifié)"
+
+    def _complete(self, system, user, max_out):  # max_out : la CLI gère son propre plafond
+        prompt = f"{system}\n\n{user}"
+        proc = subprocess.run(
+            [self.binary, "-p", prompt, "--output-format", "json", "--model", self.model],
+            capture_output=True,
+            text=True,
+            timeout=240,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"claude exit {proc.returncode}: {proc.stderr.strip()[:200]}")
+        env = json.loads(proc.stdout)
+        if env.get("is_error"):
+            raise RuntimeError(f"claude error: {env.get('subtype')}")
+        text = env.get("result", "")
+        cost = float(env.get("total_cost_usd", 0.0) or 0.0)
+        usage = env.get("usage", {}) or {}
+        itok = int(usage.get("input_tokens", 0) or 0)
+        otok = int(usage.get("output_tokens", 0) or 0)
+        return text, cost, itok, otok
+
+
+def _find_claude_binary() -> str | None:
+    return os.environ.get("CLAUDE_CODE_EXECPATH") or shutil.which("claude")
+
+
+# --------------------------------------------------------------------------- #
+# Fabrique
+# --------------------------------------------------------------------------- #
+def resolve_client(
+    backend: str = "auto", model: str = DEFAULT_MODEL
+) -> tuple[LLMClient, list[str]]:
+    """Retourne (client, notes). ``notes`` explique le mode retenu."""
+    notes: list[str] = []
+    backend = (backend or "auto").lower()
+
+    def _try_sdk() -> LLMClient | None:
+        try:
+            return SDKClient(model)
+        except Exception as exc:  # noqa: BLE001
+            notes.append(f"SDK anthropic indisponible ({exc}) → repli.")
+            return None
+
+    def _try_cli() -> LLMClient | None:
+        try:
+            return ClaudeCLIClient(model)
+        except Exception as exc:  # noqa: BLE001
+            notes.append(f"Claude CLI indisponible ({exc}) → repli.")
+            return None
+
+    if backend == "mock":
+        return MockClient(model), ["Backend forcé : mock."]
+    if backend == "sdk":
+        return _try_sdk() or MockClient(model), notes
+    if backend == "claude-cli":
+        return _try_cli() or MockClient(model), notes
+
+    # auto : clé officielle > proxy > CLI locale > mock
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_BASE_URL"):
+        client = _try_sdk()
+        if client:
+            return client, notes
+    if _find_claude_binary():
+        client = _try_cli()
+        if client:
+            return client, notes
+    notes.append("Aucun backend LLM disponible (ni clé, ni proxy, ni CLI) → mock.")
+    return MockClient(model), notes

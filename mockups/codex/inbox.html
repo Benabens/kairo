@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c0b">
+  <title>Inbox — KAIRO</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    .inbox-page { width: min(1280px, calc(100% - 60px)); }
+    .inbox-heading { align-items: center; margin-bottom: 24px; }
+    .heading-count { color: var(--accent); }
+    .shortcut-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; color: var(--ink-4); font-size: 9px; }
+    .shortcut-hint span { display: flex; align-items: center; gap: 4px; }
+
+    .inbox-toolbar { display: flex; align-items: center; gap: 8px; min-height: 55px; padding: 0 13px; border-bottom: 1px solid var(--line-soft); }
+    .filter-control { position: relative; display: flex; align-items: center; gap: 7px; }
+    .filter-control label { color: var(--ink-4); font-family: var(--font-mono); font-size: 8px; text-transform: uppercase; }
+    .filter-control select { height: 29px; padding: 0 27px 0 9px; border: 1px solid var(--line-soft); border-radius: 7px; outline: 0; appearance: none; background: var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237e8b82' stroke-width='2'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 7px center; color: var(--ink-2); font-size: 9px; }
+    .filter-separator { width: 1px; height: 20px; margin: 0 3px; background: var(--line-soft); }
+    .sort-label { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink-4); font-size: 9px; }
+    .sort-label strong { color: var(--ink-2); font-weight: 600; }
+    .sort-label svg { width: 12px; }
+
+    .opportunity-list { min-height: 500px; }
+    .opportunity {
+      position: relative;
+      display: grid;
+      grid-template-columns: 47px minmax(225px, 1.02fr) minmax(300px, 1.42fr) auto;
+      align-items: center;
+      gap: 14px;
+      min-height: 91px;
+      padding: 14px 15px;
+      border-bottom: 1px solid var(--line-soft);
+      cursor: pointer;
+      transition: background .18s var(--ease), opacity .25s var(--ease), transform .25s var(--ease);
+    }
+    .opportunity:last-child { border-bottom: 0; }
+    .opportunity:hover { background: rgba(255,255,255,.019); }
+    .opportunity.active { background: var(--accent-soft); }
+    .opportunity.active::before { position: absolute; left: -1px; top: 18px; bottom: 18px; width: 2px; border-radius: 2px; background: var(--accent); content: ''; }
+    .opportunity.hidden { display: none; }
+    .opportunity.removing { opacity: 0; transform: translateX(12px); }
+    .score-wrap { display: grid; justify-items: center; gap: 5px; }
+    .score-caption { color: var(--ink-4); font-family: var(--font-mono); font-size: 7px; }
+    .opportunity-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .opportunity-copy { min-width: 0; }
+    .opportunity-title { overflow: hidden; margin-bottom: 4px; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; letter-spacing: -.012em; }
+    .opportunity-company { display: flex; align-items: center; gap: 7px; overflow: hidden; color: var(--ink-3); font-size: 9px; white-space: nowrap; }
+    .opportunity-company strong { overflow: hidden; color: var(--ink-2); font-weight: 500; text-overflow: ellipsis; }
+    .reason { min-width: 0; padding-left: 15px; border-left: 1px solid var(--line-soft); }
+    .reason-label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--accent); font-family: var(--font-mono); font-size: 8px; letter-spacing: .07em; text-transform: uppercase; }
+    .reason-label svg { width: 10px; }
+    .reason p { display: -webkit-box; overflow: hidden; margin: 0; color: var(--ink-3); font-size: 9px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .row-actions { display: flex; align-items: center; gap: 6px; }
+    .row-action { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--line-soft); border-radius: 50%; background: transparent; color: var(--ink-4); transition: .17s var(--ease); }
+    .row-action svg { width: 14px; height: 14px; }
+    .row-action:hover { border-color: var(--line-strong); background: var(--surface-3); color: var(--ink-2); transform: translateY(-1px); }
+    .row-action.save:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+    .row-action.ignore:hover { border-color: rgba(240,142,126,.2); background: var(--coral-soft); color: var(--coral); }
+    .empty-state { display: none; min-height: 340px; place-items: center; text-align: center; }
+    .empty-state.visible { display: grid; }
+    .empty-state svg { width: 32px; margin: 0 auto 12px; color: var(--ink-4); }
+    .empty-state h3 { margin-bottom: 4px; }
+    .empty-state p { color: var(--ink-4); font-size: 10px; }
+    .list-footer { display: flex; align-items: center; justify-content: space-between; min-height: 49px; padding: 0 15px; border-top: 1px solid var(--line-soft); color: var(--ink-4); font-size: 9px; }
+
+    .drawer-backdrop { position: fixed; z-index: 70; inset: 0; background: rgba(2,4,3,.58); opacity: 0; visibility: hidden; backdrop-filter: blur(3px); transition: .24s var(--ease); }
+    .drawer-backdrop.open { opacity: 1; visibility: visible; }
+    .drawer {
+      position: fixed;
+      z-index: 75;
+      top: 10px;
+      right: 10px;
+      bottom: 10px;
+      display: grid;
+      grid-template-rows: auto minmax(0,1fr) auto;
+      width: min(780px, calc(100vw - 56px));
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      background: #0e1210;
+      box-shadow: var(--shadow-lg);
+      transform: translateX(calc(100% + 20px));
+      transition: transform .32s var(--ease);
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-top { display: flex; align-items: center; min-height: 54px; padding: 0 17px; border-bottom: 1px solid var(--line-soft); background: rgba(255,255,255,.012); }
+    .drawer-breadcrumb { display: flex; align-items: center; gap: 7px; color: var(--ink-4); font-size: 9px; }
+    .drawer-breadcrumb strong { color: var(--ink-2); font-weight: 500; }
+    .drawer-top-actions { display: flex; gap: 5px; margin-left: auto; }
+    .drawer-body { display: grid; grid-template-columns: minmax(0, 1fr) 246px; overflow: hidden; }
+    .drawer-content { overflow-y: auto; padding: 31px 33px 50px; }
+    .detail-header { display: flex; align-items: flex-start; gap: 15px; margin-bottom: 28px; }
+    .detail-title-wrap { min-width: 0; }
+    .detail-title-wrap h1 { margin-bottom: 6px; font-size: 24px; line-height: 1.25; }
+    .detail-company { color: var(--ink-3); font-size: 10px; }
+    .detail-company strong { color: var(--ink-2); font-weight: 600; }
+    .detail-score { margin-left: auto; }
+    .detail-score .score { width: 48px; height: 48px; font-size: 13px; }
+    .detail-section { margin-top: 28px; }
+    .detail-section:first-of-type { margin-top: 0; }
+    .section-label { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; color: var(--ink-3); font-family: var(--font-mono); font-size: 8px; letter-spacing: .1em; text-transform: uppercase; }
+    .section-label::after { flex: 1; height: 1px; background: var(--line-soft); content: ''; }
+    .score-reason-card { padding: 15px 16px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-soft); }
+    .score-reason-card strong { display: block; margin-bottom: 6px; color: var(--accent); font-size: 10px; }
+    .score-reason-card p { margin: 0; color: var(--ink-2); font-size: 10px; line-height: 1.68; }
+    .description { color: var(--ink-2); font-size: 10px; line-height: 1.72; }
+    .description p { margin-bottom: 12px; }
+    .description ul { margin: 0; padding-left: 17px; }
+    .description li { margin-bottom: 7px; color: var(--ink-3); }
+    .description li::marker { color: var(--accent); }
+
+    .timeline { position: relative; padding-left: 20px; }
+    .timeline::before { position: absolute; top: 7px; bottom: 8px; left: 4px; width: 1px; background: var(--line); content: ''; }
+    .timeline-item { position: relative; padding-bottom: 19px; }
+    .timeline-item:last-child { padding-bottom: 0; }
+    .timeline-item::before { position: absolute; top: 5px; left: -19px; width: 7px; height: 7px; border: 2px solid #0e1210; border-radius: 50%; background: var(--event-color, var(--ink-4)); box-shadow: 0 0 0 1px var(--line); content: ''; }
+    .timeline-item strong { display: block; margin-bottom: 2px; color: var(--ink-2); font-size: 9px; font-weight: 600; }
+    .timeline-item span { color: var(--ink-4); font-size: 9px; }
+
+    .drawer-meta { overflow-y: auto; padding: 26px 18px; border-left: 1px solid var(--line-soft); background: rgba(255,255,255,.01); }
+    .meta-group { margin-bottom: 25px; }
+    .meta-heading { margin-bottom: 10px; color: var(--ink-4); font-family: var(--font-mono); font-size: 8px; letter-spacing: .11em; text-transform: uppercase; }
+    .meta-row { display: grid; grid-template-columns: 74px minmax(0,1fr); gap: 8px; align-items: center; min-height: 31px; color: var(--ink-4); font-size: 9px; }
+    .meta-row strong { overflow: hidden; color: var(--ink-2); font-size: 10px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+    .next-action { padding: 12px; border: 1px solid rgba(243,201,108,.18); border-radius: 9px; background: var(--amber-soft); }
+    .next-action span { display: block; margin-bottom: 4px; color: var(--amber); font-family: var(--font-mono); font-size: 7px; text-transform: uppercase; }
+    .next-action strong { color: var(--ink-2); font-size: 9px; }
+    .next-action input { width: 100%; margin-top: 9px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; outline: 0; background: rgba(0,0,0,.18); color: var(--ink-2); font-family: var(--font-mono); font-size: 8px; }
+    .notes { width: 100%; min-height: 92px; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 8px; outline: none; background: rgba(0,0,0,.14); color: var(--ink-2); font-size: 9px; line-height: 1.55; }
+    .notes:focus { border-color: var(--accent-line); }
+    .drawer-footer { display: flex; align-items: center; gap: 8px; min-height: 62px; padding: 0 17px; border-top: 1px solid var(--line-soft); background: #101512; }
+    .drawer-footer .button.primary { margin-left: auto; }
+
+    @media (max-width: 940px) {
+      .opportunity { grid-template-columns: 45px minmax(180px,1fr) minmax(250px,1fr) auto; }
+      .opportunity .reason { display: none; }
+    }
+    @media (max-width: 700px) {
+      .inbox-page { width: calc(100% - 28px); }
+      .inbox-toolbar { overflow-x: auto; }
+      .filter-control label, .filter-separator { display: none; }
+      .opportunity { grid-template-columns: 42px minmax(0,1fr) auto; gap: 9px; min-height: 84px; padding-inline: 10px; }
+      .company-logo { width: 30px; height: 30px; border-radius: 8px; }
+      .opportunity-company .tag { display: none; }
+      .row-action { width: 29px; height: 29px; }
+      .row-action.ignore { display: none; }
+      .shortcut-hint { display: none; }
+      .drawer { inset: 5px; width: auto; border-radius: 13px; }
+      .drawer-body { grid-template-columns: 1fr; overflow-y: auto; }
+      .drawer-content { overflow: visible; padding: 24px 19px 35px; }
+      .drawer-meta { overflow: visible; padding: 22px 19px; border-top: 1px solid var(--line-soft); border-left: 0; }
+      .drawer-footer .button:not(.primary) { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="aujourdhui.html" aria-label="KAIRO, accueil"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M21.4 6.8A10 10 0 1 0 24 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8.8 16.8c2.8-5.3 6.8-7.8 12-7.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".62"/><circle cx="21.5" cy="7" r="2" fill="currentColor"/></svg></span><span class="wordmark">KAIR<span class="orbit-letter">O</span></span><span class="brand-edition">PERSONAL</span></a>
+      <nav class="main-nav" aria-label="Navigation principale">
+        <a href="aujourdhui.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Aujourd'hui</a>
+        <a class="active" href="inbox.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 14h4l2 2h4l2-2h4"/></svg>Inbox <span class="count-badge">8</span></a>
+        <a href="pipeline.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>Pipeline</a>
+      </nav>
+      <div class="top-actions"><button class="search-trigger" type="button" data-command-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.3 4.3"/></svg><span>Rechercher</span><kbd>⌘ K</kbd></button><button class="avatar" type="button" aria-label="Profil de Ben">BA</button></div>
+    </header>
+
+    <div class="contextbar">
+      <span class="context-label">Espace</span><span class="context-divider"></span>
+      <div class="space-switch" aria-label="Changer d'espace"><button class="active" type="button">Stages</button><button type="button">Jobs</button><button type="button">Programmes</button></div>
+      <div class="context-meta"><span class="status-dot"></span><span>Dernier scan aujourd'hui, 07:42 · 18 nouveautés</span><button class="button compact" type="button" data-scan><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>Scanner</button></div>
+    </div>
+
+    <main class="page inbox-page">
+      <div class="page-heading inbox-heading">
+        <div><div class="eyebrow">Salle de tri · Scan 07:42</div><h1><span class="heading-count" data-visible-count>8</span> opportunités à décider.</h1><p class="page-subtitle">Chaque signal est expliqué. Sauvegardez ce qui mérite votre attention.</p></div>
+        <div class="shortcut-hint"><span><kbd>J</kbd><kbd>K</kbd> naviguer</span><span><kbd>S</kbd> wishlist</span><span><kbd>E</kbd> ignorer</span><span><kbd>↵</kbd> détail</span></div>
+      </div>
+
+      <section class="panel">
+        <div class="inbox-toolbar">
+          <div class="filter-control"><label for="kind-filter">Type</label><select id="kind-filter"><option value="all">Tous les types</option><option value="stage">Stages</option><option value="hackathon">Hackathons</option><option value="programme">Programmes</option></select></div>
+          <span class="filter-separator"></span>
+          <div class="filter-control"><label for="score-filter">Score</label><select id="score-filter"><option value="0">Tous scores</option><option value="90">90 et plus</option><option value="85">85 et plus</option><option value="80">80 et plus</option></select></div>
+          <span class="filter-separator"></span>
+          <div class="filter-control"><label for="source-filter">Source</label><select id="source-filter"><option value="all">Toutes sources</option><option value="linkedin">LinkedIn</option><option value="indeed">Indeed</option><option value="custom">Sources directes</option></select></div>
+          <button class="button compact ghost" type="button" data-reset>Réinitialiser</button>
+          <span class="sort-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h12M8 12h9M8 18h6M4 4v16"/></svg>Trié par <strong>score</strong></span>
+        </div>
+
+        <div class="opportunity-list" data-list>
+          <article class="opportunity active" id="anthropic" tabindex="0" data-kind="stage" data-score="96" data-source="custom" data-company="Anthropic" data-title="Research Engineer Intern">
+            <div class="score-wrap"><span class="score high">96</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#d3a4ff">AN</span><div class="opportunity-copy"><div class="opportunity-title">Research Engineer Intern</div><div class="opportunity-company"><strong>Anthropic</strong><span>·</span>San Francisco / Remote <span class="tag violet">Stage</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>Correspondance exceptionnelle avec votre profil ML : travail sur l'alignement, Python et recherche appliquée. Visa sponsorisé.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter Anthropic à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer Anthropic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+
+          <article class="opportunity" tabindex="0" data-kind="stage" data-score="93" data-source="linkedin" data-company="Jane Street" data-title="Software Engineering Internship">
+            <div class="score-wrap"><span class="score high">93</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#f3d26f">JS</span><div class="opportunity-copy"><div class="opportunity-title">Software Engineering Internship</div><div class="opportunity-company"><strong>Jane Street</strong><span>·</span>London <span class="tag violet">Stage</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>Excellent signal systèmes et algorithmique. Votre expérience fonctionnelle compense l'absence d'OCaml en production.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter Jane Street à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer Jane Street"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+
+          <article class="opportunity" tabindex="0" data-kind="stage" data-score="89" data-source="custom" data-company="Linear" data-title="Product Engineer Intern">
+            <div class="score-wrap"><span class="score good">89</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#8ca8ff">LI</span><div class="opportunity-copy"><div class="opportunity-title">Product Engineer Intern</div><div class="opportunity-company"><strong>Linear</strong><span>·</span>Remote Europe <span class="tag violet">Stage</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>Très forte affinité produit et full-stack. TypeScript, React et attention au détail directement valorisés.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter Linear à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer Linear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+
+          <article class="opportunity" tabindex="0" data-kind="stage" data-score="87" data-source="linkedin" data-company="Google DeepMind" data-title="Student Researcher, Machine Learning">
+            <div class="score-wrap"><span class="score good">87</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#73d9d1">DM</span><div class="opportunity-copy"><div class="opportunity-title">Student Researcher, Machine Learning</div><div class="opportunity-company"><strong>Google DeepMind</strong><span>·</span>Paris <span class="tag violet">Stage</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>Axes de recherche très alignés et localisation idéale. Publications préférées, mais non explicitement requises.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter DeepMind à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer DeepMind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+
+          <article class="opportunity" tabindex="0" data-kind="stage" data-score="84" data-source="custom" data-company="Mistral AI" data-title="Applied Scientist Intern">
+            <div class="score-wrap"><span class="score good">84</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#f08e7e">MI</span><div class="opportunity-copy"><div class="opportunity-title">Applied Scientist Intern</div><div class="opportunity-company"><strong>Mistral AI</strong><span>·</span>Paris <span class="tag violet">Stage</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>LLM et évaluation correspondent à vos projets récents. Niveau de recherche demandé légèrement supérieur.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter Mistral à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer Mistral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+
+          <article class="opportunity" tabindex="0" data-kind="stage" data-score="81" data-source="indeed" data-company="Citadel" data-title="Software Engineer Intern">
+            <div class="score-wrap"><span class="score good">81</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#9bb7ff">CI</span><div class="opportunity-copy"><div class="opportunity-title">Software Engineer Intern</div><div class="opportunity-company"><strong>Citadel</strong><span>·</span>London <span class="tag violet">Stage</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>Socle algorithmique adapté et visa possible. Le domaine finance est nouveau mais pas bloquant.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter Citadel à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer Citadel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+
+          <article class="opportunity" tabindex="0" data-kind="hackathon" data-score="78" data-source="custom" data-company="EPFL" data-title="LauzHack 2026">
+            <div class="score-wrap"><span class="score medium">78</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#70d6c9">LZ</span><div class="opportunity-copy"><div class="opportunity-title">LauzHack 2026</div><div class="opportunity-company"><strong>EPFL</strong><span>·</span>Lausanne <span class="tag cyan">Hackathon</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>Excellent terrain portfolio et réseau européen. Date proche, mais déplacement court et faisable.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter LauzHack à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer LauzHack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+
+          <article class="opportunity" tabindex="0" data-kind="programme" data-score="76" data-source="custom" data-company="Anthropic" data-title="Startup Program · API Credits">
+            <div class="score-wrap"><span class="score medium">76</span><span class="score-caption">MATCH</span></div>
+            <div class="opportunity-main"><span class="company-logo" style="--logo-color:#d3a4ff">AC</span><div class="opportunity-copy"><div class="opportunity-title">Startup Program · API Credits</div><div class="opportunity-company"><strong>Anthropic</strong><span>·</span>Remote <span class="tag blue">Crédits API</span></div></div></div>
+            <div class="reason"><div class="reason-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/></svg>Pourquoi ce score</div><p>Utile pour vos prototypes IA et sans contrainte géographique. Éligibilité startup à confirmer.</p></div>
+            <div class="row-actions"><button class="row-action save" type="button" data-save aria-label="Ajouter les crédits Anthropic à la Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg></button><button class="row-action ignore" type="button" data-ignore aria-label="Ignorer les crédits Anthropic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+          </article>
+        </div>
+        <div class="empty-state" data-empty><div><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 11h32v26H8z"/><path d="M8 27h9l4 4h6l4-4h9"/></svg><h3>Aucun signal avec ces filtres</h3><p>Élargissez le score ou sélectionnez un autre type.</p></div></div>
+        <footer class="list-footer"><span>Résultats du scan du 13 juillet · Dédupliqués automatiquement</span><span><strong data-visible-count-footer>8</strong> visibles</span></footer>
+      </section>
+    </main>
+  </div>
+
+  <div class="drawer-backdrop" data-drawer-backdrop></div>
+  <aside class="drawer" data-drawer aria-hidden="true" aria-label="Détail de l'opportunité">
+    <div class="drawer-top"><div class="drawer-breadcrumb"><span>Inbox</span><span>/</span><strong>AN–2407</strong></div><div class="drawer-top-actions"><button class="button icon-only compact ghost" type="button" data-external aria-label="Ouvrir l'annonce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v7H4V6h7"/></svg></button><button class="button icon-only compact ghost" type="button" data-drawer-close aria-label="Fermer le détail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
+    <div class="drawer-body">
+      <div class="drawer-content">
+        <header class="detail-header"><span class="company-logo lg" data-drawer-logo style="--logo-color:#d3a4ff">AN</span><div class="detail-title-wrap"><h1 data-drawer-title>Research Engineer Intern</h1><div class="detail-company"><strong data-drawer-company>Anthropic</strong> · <span data-drawer-location>San Francisco / Remote</span></div></div><div class="detail-score"><span class="score high" data-drawer-score>96</span></div></header>
+        <section class="detail-section"><div class="section-label">Analyse KAIRO</div><div class="score-reason-card"><strong data-drawer-signal>Signal très fort · 96/100</strong><p data-drawer-reason>Correspondance exceptionnelle avec votre profil ML : le poste combine recherche appliquée, Python et évaluation de modèles. Votre projet de benchmarking LLM est directement pertinent. Le visa sponsorisé lève le principal frein géographique.</p></div></section>
+        <section class="detail-section"><div class="section-label">À propos du rôle</div><div class="description"><p data-drawer-description>Anthropic recherche un·e stagiaire pour travailler avec l'équipe Alignment Science sur des méthodes d'évaluation et d'interprétabilité de modèles de langage.</p><ul><li data-drawer-bullet="0">Construire des pipelines d'évaluation robustes en Python.</li><li data-drawer-bullet="1">Concevoir et analyser des expériences sur les comportements des modèles.</li><li data-drawer-bullet="2">Collaborer étroitement avec chercheurs et ingénieurs produit.</li></ul></div></section>
+        <section class="detail-section"><div class="section-label">Activité</div><div class="timeline"><div class="timeline-item" style="--event-color:var(--accent)"><strong data-timeline-score>Signal détecté et scoré à 96</strong><span>Aujourd'hui, 07:42 · Scan quotidien</span></div><div class="timeline-item" style="--event-color:var(--violet)"><strong data-timeline-company>Offre publiée par Anthropic</strong><span data-timeline-source>12 juillet 2026 · Source careers.anthropic.com</span></div><div class="timeline-item"><strong>Source ajoutée à la veille</strong><span>4 juin 2026 · Configuration KAIRO</span></div></div></section>
+      </div>
+      <aside class="drawer-meta">
+        <div class="meta-group"><div class="meta-heading">Propriétés</div><div class="meta-row"><span>Statut</span><strong><span class="tag">Non trié</span></strong></div><div class="meta-row"><span>Type</span><strong data-meta-type>Stage</strong></div><div class="meta-row"><span>Lieu</span><strong data-meta-location>SF / Remote</strong></div><div class="meta-row"><span>Deadline</span><strong data-meta-deadline style="color:var(--coral)">14 juil. 2026</strong></div><div class="meta-row"><span>Salaire</span><strong data-meta-salary>$9k / mois</strong></div><div class="meta-row"><span>Source</span><strong data-meta-source>Site direct</strong></div><div class="meta-row"><span>Publié</span><strong data-meta-published>12 juil. 2026</strong></div></div>
+        <div class="meta-group"><div class="meta-heading">Prochaine action</div><div class="next-action"><span>À planifier</span><strong data-next-label>Préparer la candidature</strong><input data-next-date type="date" value="2026-07-14" aria-label="Date de prochaine action"></div></div>
+        <div class="meta-group"><div class="meta-heading">Notes</div><textarea class="notes" data-notes placeholder="Ajouter une note…">Mentionner le projet d'évaluation LLM et les résultats du benchmark.</textarea><button class="button compact" style="margin-top:8px;width:100%" type="button" data-note-save>Enregistrer la note</button></div>
+      </aside>
+    </div>
+    <footer class="drawer-footer"><button class="button danger" type="button" data-drawer-ignore><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg>Ignorer</button><button class="button" type="button" data-external><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v7H4V6h7"/></svg>Voir l'annonce</button><button class="button primary" type="button" data-drawer-save><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6c0 5-8.8 10.4-8.8 10.4S3.2 13.6 3.2 8.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.8 1.9Z"/></svg>Ajouter à la Wishlist</button></footer>
+  </aside>
+
+  <div class="command-overlay" data-command-overlay aria-hidden="true"><div class="command-dialog" role="dialog" aria-modal="true" aria-label="Recherche rapide"><div class="command-input-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.3 4.3"/></svg><input class="command-input" autofocus placeholder="Rechercher une opportunité ou une commande…"><kbd>ESC</kbd></div><div class="command-list"><a class="command-item" href="aujourdhui.html"><span class="command-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3"/></svg></span><span>Ouvrir Aujourd'hui<small>5 actions prioritaires</small></span><kbd>G A</kbd></a><a class="command-item" href="pipeline.html"><span class="command-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg></span><span>Voir le pipeline<small>12 opportunités actives</small></span><kbd>G P</kbd></a></div></div></div>
+  <div class="toast" role="status"><span class="toast-dot"></span><span data-toast-text>Action enregistrée</span></div>
+
+  <script>
+    const toast = document.querySelector('.toast');
+    const toastText = document.querySelector('[data-toast-text]');
+    let toastTimer;
+    function notify(message) { toastText.textContent = message; toast.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('visible'), 2500); }
+
+    const detailData = {
+      'Research Engineer Intern': { logo:'AN', color:'#d3a4ff', location:'San Francisco / Remote', type:'Stage', deadline:'14 juil. 2026', salary:'$9k / mois', source:'Site Anthropic', published:'12 juil. 2026', action:'Préparer la candidature', date:'2026-07-14', description:"Anthropic recherche un·e stagiaire pour travailler avec l’équipe Alignment Science sur l’évaluation et l’interprétabilité des modèles.", bullets:['Construire des pipelines d’évaluation robustes en Python.','Concevoir et analyser des expériences sur les comportements des modèles.','Collaborer étroitement avec chercheurs et ingénieurs produit.'], note:"Mentionner le projet d’évaluation LLM et les résultats du benchmark." },
+      'Software Engineering Internship': { logo:'JS', color:'#f3d26f', location:'London', type:'Stage', deadline:'31 août 2026', salary:'£14k / mois', source:'LinkedIn', published:'11 juil. 2026', action:'Adapter le CV systèmes', date:'2026-07-18', description:'Jane Street propose un stage au cœur de ses systèmes de trading, avec un fort accent sur la fiabilité, les langages fonctionnels et la résolution de problèmes.', bullets:['Développer des systèmes critiques avec les équipes de trading.','Travailler sur des problèmes algorithmiques à grande échelle.','Découvrir OCaml avec un mentor dédié.'], note:'Mettre en avant les projets systèmes et la pratique des langages fonctionnels.' },
+      'Product Engineer Intern': { logo:'LI', color:'#8ca8ff', location:'Remote Europe', type:'Stage', deadline:'Candidatures continues', salary:'Non communiqué', source:'Site Linear', published:'10 juil. 2026', action:'Préparer le portfolio produit', date:'2026-07-17', description:'Linear cherche un profil full-stack sensible au produit pour concevoir des interactions rapides, précises et utiles à des équipes exigeantes.', bullets:['Construire des fonctionnalités de bout en bout en TypeScript.','Prototyper des interactions avec l’équipe design.','Améliorer performance et qualité perçue du produit.'], note:'Joindre le case study du CRM et détailler les choix de performance.' },
+      'Student Researcher, Machine Learning': { logo:'DM', color:'#73d9d1', location:'Paris', type:'Stage', deadline:'25 juil. 2026', salary:'Non communiqué', source:'LinkedIn', published:'10 juil. 2026', action:'Sélectionner les projets recherche', date:'2026-07-19', description:'Google DeepMind ouvre un stage de recherche étudiant sur l’apprentissage et l’évaluation de modèles, au sein de son équipe parisienne.', bullets:['Explorer une question de recherche avec un mentor.','Implémenter et analyser des expériences reproductibles.','Présenter les résultats aux équipes de recherche.'], note:'Synthétiser le benchmark LLM en une page et joindre le repo.' },
+      'Applied Scientist Intern': { logo:'MI', color:'#f08e7e', location:'Paris', type:'Stage', deadline:'18 juil. 2026', salary:'Non communiqué', source:'Site Mistral AI', published:'9 juil. 2026', action:'Clarifier l’angle LLM', date:'2026-07-15', description:'Mistral AI recherche un profil appliqué pour prototyper, évaluer et améliorer des modèles de langage en lien direct avec les équipes produit.', bullets:['Concevoir des protocoles d’évaluation LLM.','Analyser les compromis qualité, coût et latence.','Transformer les résultats de recherche en prototypes.'], note:'Insister sur l’évaluation, les coûts d’inférence et le passage prototype-produit.' },
+      'Software Engineer Intern': { logo:'CI', color:'#9bb7ff', location:'London', type:'Stage', deadline:'2 août 2026', salary:'£10k / mois', source:'Indeed', published:'8 juil. 2026', action:'Réviser algorithmique', date:'2026-07-20', description:'Citadel propose un stage logiciel sur des systèmes distribués et des outils de données utilisés par les équipes de recherche quantitative.', bullets:['Développer des services à haute performance.','Collaborer avec chercheurs et ingénieurs quantitatifs.','Mesurer et améliorer la fiabilité en production.'], note:'Mettre en avant algorithmique, performance et systèmes distribués.' },
+      'LauzHack 2026': { logo:'LZ', color:'#70d6c9', location:'Lausanne', type:'Hackathon', deadline:'16 juil. 2026', salary:'Voyage pris en charge', source:'Site LauzHack', published:'7 juil. 2026', action:'Confirmer une équipe', date:'2026-07-14', description:'LauzHack réunit pendant un week-end des étudiants européens autour de défis techniques proposés par des partenaires de l’écosystème suisse.', bullets:['Construire un prototype en équipe pendant 36 heures.','Accéder à des mentors techniques et produit.','Présenter le projet devant un jury de partenaires.'], note:'Explorer un concept d’agent personnel et contacter deux coéquipiers.' },
+      'Startup Program · API Credits': { logo:'AC', color:'#d3a4ff', location:'Remote', type:'Crédits API', deadline:'15 juil. 2026', salary:'Jusqu’à $25k de crédits', source:'Site Anthropic', published:'6 juil. 2026', action:'Vérifier l’éligibilité', date:'2026-07-14', description:'Le programme Anthropic for Startups offre des crédits API et un accompagnement technique aux jeunes produits construits autour de Claude.', bullets:['Obtenir des crédits API pour les prototypes éligibles.','Accéder à des sessions techniques avec l’équipe Anthropic.','Rejoindre une communauté de fondateurs IA.'], note:'Vérifier si le projet portfolio peut être présenté comme prototype incubé.' }
+    };
+    const drawer = document.querySelector('[data-drawer]');
+    const backdrop = document.querySelector('[data-drawer-backdrop]');
+    let current = document.querySelector('.opportunity.active');
+    function setDrawer(open, row = current) {
+      if (open && row) {
+        current = row; document.querySelectorAll('.opportunity').forEach(item => item.classList.toggle('active', item === row));
+        const details = detailData[row.dataset.title];
+        const score = Number(row.dataset.score);
+        const reason = row.querySelector('.reason p').textContent;
+        document.querySelector('[data-drawer-title]').textContent = row.dataset.title;
+        document.querySelector('[data-drawer-company]').textContent = row.dataset.company;
+        document.querySelector('[data-drawer-score]').textContent = score;
+        document.querySelector('[data-drawer-score]').className = `score ${score >= 90 ? 'high' : score >= 80 ? 'good' : 'medium'}`;
+        document.querySelector('[data-drawer-logo]').textContent = details.logo;
+        document.querySelector('[data-drawer-logo]').style.setProperty('--logo-color', details.color);
+        document.querySelector('[data-drawer-location]').textContent = details.location;
+        document.querySelector('[data-drawer-signal]').textContent = `Signal ${score >= 90 ? 'très fort' : score >= 80 ? 'fort' : 'pertinent'} · ${score}/100`;
+        document.querySelector('[data-drawer-reason]').textContent = reason;
+        document.querySelector('[data-drawer-description]').textContent = details.description;
+        document.querySelectorAll('[data-drawer-bullet]').forEach((item, index) => item.textContent = details.bullets[index]);
+        document.querySelector('[data-timeline-score]').textContent = `Signal détecté et scoré à ${score}`;
+        document.querySelector('[data-timeline-company]').textContent = `Opportunité publiée par ${row.dataset.company}`;
+        document.querySelector('[data-timeline-source]').textContent = `${details.published} · Source ${details.source}`;
+        document.querySelector('[data-meta-type]').textContent = details.type;
+        document.querySelector('[data-meta-location]').textContent = details.location;
+        document.querySelector('[data-meta-deadline]').textContent = details.deadline;
+        document.querySelector('[data-meta-salary]').textContent = details.salary;
+        document.querySelector('[data-meta-source]').textContent = details.source;
+        document.querySelector('[data-meta-published]').textContent = details.published;
+        document.querySelector('[data-next-label]').textContent = details.action;
+        document.querySelector('[data-next-date]').value = details.date;
+        document.querySelector('[data-notes]').value = details.note;
+      }
+      drawer.classList.toggle('open', open); backdrop.classList.toggle('open', open); drawer.setAttribute('aria-hidden', String(!open));
+    }
+
+    function visibleRows() { return [...document.querySelectorAll('.opportunity:not(.hidden):not(.removing)')]; }
+    function selectRow(row) { if (!row) return; current = row; document.querySelectorAll('.opportunity').forEach(item => item.classList.toggle('active', item === row)); row.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+    function updateCounts() { const count = visibleRows().length; document.querySelector('[data-visible-count]').textContent = count; document.querySelector('[data-visible-count-footer]').textContent = count; document.querySelector('[data-empty]').classList.toggle('visible', count === 0); document.querySelector('[data-list]').style.display = count === 0 ? 'none' : ''; }
+    function removeRow(row, action) { if (!row || row.classList.contains('removing')) return; row.classList.add('removing'); notify(`${row.dataset.company} ${action}`); setTimeout(() => { row.remove(); const rows = visibleRows(); selectRow(rows[0]); updateCounts(); }, 260); }
+
+    document.querySelectorAll('.opportunity').forEach(row => {
+      row.addEventListener('click', event => { if (!event.target.closest('button')) setDrawer(true, row); });
+      row.addEventListener('focus', () => selectRow(row));
+      row.addEventListener('keydown', event => { if (event.key === 'Enter') setDrawer(true, row); });
+      row.querySelector('[data-save]').addEventListener('click', event => { event.stopPropagation(); removeRow(row, 'ajouté à la Wishlist'); });
+      row.querySelector('[data-ignore]').addEventListener('click', event => { event.stopPropagation(); removeRow(row, 'ignoré'); });
+    });
+    document.querySelector('[data-drawer-close]').addEventListener('click', () => setDrawer(false));
+    backdrop.addEventListener('click', () => setDrawer(false));
+    document.querySelector('[data-drawer-save]').addEventListener('click', () => { const row = current; setDrawer(false); removeRow(row, 'ajouté à la Wishlist'); });
+    document.querySelector('[data-drawer-ignore]').addEventListener('click', () => { const row = current; setDrawer(false); removeRow(row, 'ignoré'); });
+    document.querySelector('[data-note-save]').addEventListener('click', () => notify('Note enregistrée'));
+    document.querySelectorAll('[data-external]').forEach(button => button.addEventListener('click', () => notify('Annonce externe ouverte dans l’application finale')));
+
+    const kindFilter = document.querySelector('#kind-filter');
+    const scoreFilter = document.querySelector('#score-filter');
+    const sourceFilter = document.querySelector('#source-filter');
+    function filterRows() { document.querySelectorAll('.opportunity').forEach(row => { const visible = (kindFilter.value === 'all' || row.dataset.kind === kindFilter.value) && Number(row.dataset.score) >= Number(scoreFilter.value) && (sourceFilter.value === 'all' || row.dataset.source === sourceFilter.value); row.classList.toggle('hidden', !visible); }); selectRow(visibleRows()[0]); updateCounts(); }
+    [kindFilter, scoreFilter, sourceFilter].forEach(control => control.addEventListener('change', filterRows));
+    document.querySelector('[data-reset]').addEventListener('click', () => { kindFilter.value = 'all'; scoreFilter.value = '0'; sourceFilter.value = 'all'; filterRows(); });
+
+    document.querySelectorAll('.space-switch button').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('.space-switch button').forEach(item => item.classList.remove('active')); button.classList.add('active'); notify(`Espace ${button.textContent} activé`); }));
+    document.querySelector('[data-scan]').addEventListener('click', event => { const button = event.currentTarget; button.classList.add('loading'); button.disabled = true; setTimeout(() => { button.classList.remove('loading'); button.disabled = false; notify('Scan terminé · 3 nouveaux signaux'); }, 1300); });
+
+    const commandOverlay = document.querySelector('[data-command-overlay]');
+    function setCommand(open) { commandOverlay.classList.toggle('open', open); commandOverlay.setAttribute('aria-hidden', String(!open)); if (open) setTimeout(() => commandOverlay.querySelector('input').focus(), 80); }
+    document.querySelector('[data-command-open]').addEventListener('click', () => setCommand(true));
+    commandOverlay.addEventListener('click', event => { if (event.target === commandOverlay) setCommand(false); });
+    document.addEventListener('keydown', event => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommand(true); return; }
+      if (event.key === 'Escape') { setDrawer(false); setCommand(false); return; }
+      if (drawer.classList.contains('open') || commandOverlay.classList.contains('open') || ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+      const rows = visibleRows(); if (!rows.length) return; let index = Math.max(0, rows.indexOf(current));
+      if (event.key.toLowerCase() === 'j') { event.preventDefault(); selectRow(rows[Math.min(rows.length - 1, index + 1)]); }
+      if (event.key.toLowerCase() === 'k') { event.preventDefault(); selectRow(rows[Math.max(0, index - 1)]); }
+      if (event.key.toLowerCase() === 's') { event.preventDefault(); removeRow(current, 'ajouté à la Wishlist'); }
+      if (event.key.toLowerCase() === 'e') { event.preventDefault(); removeRow(current, 'ignoré'); }
+      if (event.key === 'Enter') { event.preventDefault(); setDrawer(true, current); }
+    });
+    if (location.hash === '#anthropic') setTimeout(() => setDrawer(true, document.querySelector('#anthropic')), 180);
+  </script>
+</body>
+</html>

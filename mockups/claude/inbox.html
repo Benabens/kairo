@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Inbox — Kairo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1e25'/%3E%3Cline x1='7' y1='21' x2='25' y2='21' stroke='%23808a9e' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='12' r='3.4' fill='%239ed36e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&family=Spline+Sans+Mono:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  main.page { padding-bottom: 90px; } /* dégagement pour la barre d'indices */
+
+  .page-head { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 16px; }
+  .page-head h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+  .page-note { font-size: 13px; color: var(--ink-2); padding-bottom: 2px; }
+  .page-note b { color: var(--ink); font-weight: 600; }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .toolbar .right { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+  .toolbar .right .mono { font-size: 11px; }
+
+  /* --- Liste --- */
+  .feed { overflow: visible; }
+  .group-head {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 11px 16px 9px; border-top: 1px solid var(--line);
+    font-size: 12px; font-weight: 600; color: var(--ink-2);
+  }
+  .group-head:first-child { border-top: 0; }
+  .group-head .mono { font-size: 11px; color: var(--ink-3); font-weight: 500; }
+
+  .feed-row {
+    position: relative;
+    display: grid; grid-template-columns: 40px 28px minmax(0, 1fr) auto;
+    gap: 12px; align-items: center;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+    cursor: pointer;
+    transition: background var(--t-fast), transform 160ms var(--ease), opacity 160ms var(--ease);
+  }
+  .feed-row:hover { background: color-mix(in oklab, var(--bg-2) 55%, transparent); }
+  .feed-row.sel {
+    background: color-mix(in oklab, var(--accent) 6%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 55%, transparent);
+  }
+  .feed-row.leaving { opacity: 0; }
+  .feed-row.leaving.like { transform: translateX(26px); }
+  .feed-row.leaving.skip { transform: translateX(-26px); }
+
+  .feed-row .score { justify-self: start; }
+  .f-title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .f-title {
+    font-size: 13px; font-weight: 600; letter-spacing: -0.005em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* 3 niveaux de lecture : titre 13/600 > raison 12 ink-2 > méta 11.5 ink-3 */
+  .f-reason {
+    display: flex; align-items: flex-start; gap: 6px; margin-top: 3px;
+    font-size: 12px; color: var(--ink-2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .f-reason svg { flex: none; margin-top: 3px; color: var(--ink-3); }
+  .f-reason svg circle { fill: var(--accent); }
+  .f-reason span { overflow: hidden; text-overflow: ellipsis; }
+  .f-meta {
+    display: flex; align-items: center; gap: 6px; margin-top: 3px;
+    font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden;
+  }
+  .f-meta .sep { color: var(--line-strong); }
+
+  .f-due { text-align: right; }
+  .f-due .mono { display: block; font-size: 10.5px; }
+
+  /* Actions révélées au survol / sélection — alignées sur la ligne de titre,
+     l'échéance s'efface pour leur laisser la place (pas de décalage de layout) */
+  .acts {
+    position: absolute; right: 12px; top: 9px;
+    display: flex; gap: 6px; padding: 4px 5px;
+    background: color-mix(in oklab, var(--bg-1) 90%, transparent);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--line); border-radius: var(--r-2);
+    opacity: 0; pointer-events: none;
+    transition: opacity var(--t-fast);
+  }
+  .feed-row:hover .acts, .feed-row.sel .acts,
+  .feed-row:focus-within .acts { opacity: 1; pointer-events: auto; }
+  .feed-row:hover .f-due, .feed-row.sel .f-due,
+  .feed-row:focus-within .f-due { visibility: hidden; }
+  .acts .btn-sm .kbd { margin-left: 2px; }
+  .acts .like:hover { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 40%, var(--line)); }
+  .acts .skip:hover { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, var(--line)); }
+
+  @media (max-width: 860px) {
+    .feed-row { grid-template-columns: 40px 28px minmax(0, 1fr); }
+    .f-due { display: none; }
+    .hints { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="aujourdhui.html" aria-label="Kairo — accueil">
+    <svg class="mark" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="0.5" y="0.5" width="23" height="23" rx="6.5" style="fill:var(--bg-2);stroke:var(--line-strong)"/>
+      <line x1="5.5" y1="15.5" x2="18.5" y2="15.5" style="stroke:var(--ink-3)" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="12" cy="9" r="2.6" style="fill:var(--accent)"/>
+    </svg>
+    Kairo
+  </a>
+  <nav class="nav-tabs" aria-label="Pages">
+    <a class="nav-tab" href="aujourdhui.html">Aujourd'hui</a>
+    <a class="nav-tab active" href="inbox.html" aria-current="page">Inbox<span class="nav-count" id="navCount">10</span></a>
+    <a class="nav-tab" href="pipeline.html">Pipeline<span class="nav-count">12</span></a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="seg" id="seg" role="group" aria-label="Espace"></div>
+  <button class="searchbtn" id="searchBtn" aria-label="Rechercher (Cmd K)">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></svg>
+    <span class="label">Rechercher…</span>
+    <span class="kbd">⌘K</span>
+  </button>
+  <button class="scanbtn" id="scanTop" aria-label="Scanner maintenant">
+    <span class="scan-dot"></span>
+    <span id="scanTopLabel">Scanner</span>
+    <time id="scanTopTime">il y a 8 h</time>
+  </button>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <h1>Inbox</h1>
+    <p class="page-note"><b id="freshCount">6</b> nouveaux signaux depuis ton dernier passage · triés par score</p>
+  </div>
+
+  <div class="toolbar">
+    <div class="dd" data-filter="kind">
+      <button class="filter" aria-haspopup="true">Type <i>Tous</i>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="menu"></div>
+    </div>
+    <div class="dd" data-filter="minsc">
+      <button class="filter" aria-haspopup="true">Score <i>Tous</i>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="menu"></div>
+    </div>
+    <div class="dd" data-filter="source">
+      <button class="filter" aria-haspopup="true">Source <i>Toutes</i>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="menu"></div>
+    </div>
+    <div class="right"><span id="listMeta"></span></div>
+  </div>
+
+  <section class="panel feed" id="feed" aria-label="Signaux à trier"></section>
+</main>
+
+<div class="hints" aria-hidden="true">
+  <span><span class="kbd">j</span><span class="kbd">k</span> naviguer</span>
+  <span><span class="kbd">s</span> wishlist</span>
+  <span><span class="kbd">e</span> ignorer</span>
+  <span><span class="kbd">o</span> annonce</span>
+  <span><span class="kbd">↵</span> détail</span>
+</div>
+
+<!-- Drawer détail -->
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Détail de l'opportunité" aria-hidden="true">
+  <div class="drawer-head">
+    <button class="iconbtn" id="drawerClose" aria-label="Fermer (Échap)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <span class="ref" id="drawerRef"></span>
+    <div class="spacer" style="margin-left:auto"></div>
+    <button class="btn btn-ghost btn-sm" id="drawerOpenLink">Annonce
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17 17 7M9 7h8v8"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot">
+    <button class="btn btn-primary" id="drawerLike">Ajouter à la Wishlist</button>
+    <button class="btn btn-ghost" id="drawerSkip">Ignorer</button>
+    <span style="margin-left:auto;font-size:11.5px;color:var(--ink-3)"><span class="kbd">Échap</span> fermer</span>
+  </div>
+</aside>
+
+<!-- ⌘K -->
+<div class="cmdk-back" id="cmdkBack"></div>
+<div class="cmdk" id="cmdk" role="dialog" aria-label="Palette de commandes">
+  <input id="cmdkInput" placeholder="Rechercher ou lancer une action…" autocomplete="off">
+  <div class="cmdk-list" id="cmdkList"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Mock : sorties du scraper ---------- */
+const TILES = {
+  "Anthropic": ["A", 45], "Jane Street": ["JS", 255], "Linear": ["L", 285],
+  "Citadel": ["C", 230], "DeepMind": ["DM", 250], "Mistral": ["M", 60],
+  "Stripe": ["S", 275], "Optiver": ["O", 25], "LauzHack": ["LH", 15],
+  "HackZurich": ["HZ", 210], "Paris-Saclay": ["PS", 300], "Fondation de l'X": ["X", 195]
+};
+const ITEMS = [
+  { id: "SIG-114", co: "Anthropic", title: "Research Engineer Intern, Interpretability", kind: "Stage", space: "stages",
+    loc: "London · Hybride", source: "Careers", sc: 96, due: { d: 46, date: "28 août" }, fresh: true, sal: "£3 800 / mois",
+    reason: "Interprétabilité + PyTorch : recouvrement direct avec ton M2 et tes deux projets mech-interp. Stage 6 mois compatible avec ta césure.",
+    desc: ["L'équipe Interpretability cherche des stagiaires pour rendre lisibles les mécanismes internes des grands modèles : circuits, features, scaling des méthodes d'attribution.",
+           "Attendus : solide base PyTorch, aisance en algèbre linéaire, goût pour l'expérimentation rigoureuse. Publication possible en fin de stage."] },
+  { id: "SIG-109", co: "Jane Street", title: "Software Engineer Intern (2027)", kind: "Stage", space: "stages",
+    loc: "London", source: "Careers", sc: 93, due: null, fresh: true, sal: "£9 000 / mois",
+    reason: "Process rolling déjà ouvert : tes contributions OCaml pèsent lourd. Les créneaux d'entretien partent vite avant septembre.",
+    desc: ["Construire les systèmes qui font tourner la recherche et le trading : outils internes, infra, latence. OCaml partout, mentorat rapproché.",
+           "Le process est rolling : plus tôt tu postules, plus tu as de créneaux. Deux entretiens techniques + un entretien de fit."] },
+  { id: "SIG-117", co: "Anthropic", title: "Programme crédits API étudiants", kind: "Programme", space: "programmes",
+    loc: "Remote", source: "Careers", sc: 91, due: { d: 5, date: "18 juil" }, fresh: true, sal: "5 000 $ de crédits",
+    reason: "5 000 $ de crédits API pour ton projet de recherche LLM. Dossier léger — deadline dans 5 jours.",
+    desc: ["Programme de soutien aux projets étudiants : crédits API, accès aux derniers modèles, canal Slack dédié avec l'équipe developer relations.",
+           "Dossier : description du projet (500 mots), lien GitHub, estimation de consommation. Réponse sous deux semaines."] },
+  { id: "SIG-112", co: "Citadel", title: "Software Engineer Intern", kind: "Stage", space: "stages",
+    loc: "Paris", source: "LinkedIn", sc: 86, due: { d: 64, date: "15 sept" }, fresh: true, sal: "10 000 € / mois",
+    reason: "Bureau Paris rare pour du SWE marché. Ton profil algo + C++ passe le filtre CV — prépare les online assessments.",
+    desc: ["Rejoindre l'équipe systèmes de trading : C++ bas niveau, optimisation, données de marché temps réel. Le bureau de Paris recrute peu — fenêtre inhabituelle.",
+           "Process : OA HackerRank, deux techniques, un system design léger. Les OA tombent une semaine après candidature en moyenne."] },
+  { id: "SIG-118", co: "DeepMind", title: "Student Researcher, ML Systems", kind: "Stage", space: "stages",
+    loc: "Zurich", source: "Careers", sc: 84, due: { d: 79, date: "30 sept" }, fresh: true, sal: "CHF 4 500 / mois",
+    reason: "Proche de ton projet d'optimisation d'inférence. Un referral interne double les chances — active ton réseau hackathons.",
+    desc: ["Travailler l'efficacité de l'entraînement et de l'inférence à grande échelle : compilation, parallélisme, évaluation de systèmes.",
+           "Les candidatures avec referral passent un filtre différent. Le bureau de Zurich est le plus accessible depuis un M2 européen."] },
+  { id: "SIG-121", co: "DeepMind", title: "Research Engineer Intern, Safety", kind: "Stage", space: "stages",
+    loc: "London", source: "Careers", sc: 83, due: { d: 60, date: "11 sept" }, fresh: true, sal: "£3 600 / mois",
+    reason: "Équipe safety proche de tes intérêts interp. Éligible en M2, mais forte concurrence de profils PhD.",
+    desc: ["Contribuer aux évaluations de sécurité et aux outils d'analyse de comportement des modèles en production.",
+           "Le poste accepte les M2 mais la majorité des retenus ont une première publication. Ton projet mech-interp peut compenser."] },
+  { id: "SIG-095", co: "Optiver", title: "Trading Systems Engineer Intern", kind: "Stage", space: "stages",
+    loc: "Amsterdam", source: "Careers", sc: 81, due: null, fresh: false, sal: "€4 000 / mois",
+    reason: "Systems bas niveau + marchés : bon fit secondaire. Process réputé rapide — deux semaines en moyenne.",
+    desc: ["Optimiser la stack d'exécution : C++, kernel bypass, mesure de latence au nanoseconde près.",
+           "Process compact : un OA, deux entretiens techniques, une journée sur site à Amsterdam."] },
+  { id: "SIG-093", co: "Mistral", title: "Applied AI Engineer Intern", kind: "Stage", space: "stages",
+    loc: "Paris", source: "JobSpy", sc: 82, due: null, fresh: false, sal: "2 200 € / mois",
+    reason: "Paris + LLM appliqués, équipe réduite : une lettre ciblée fait la différence. Stack Python/Rust cohérente avec ton profil.",
+    desc: ["Intégrer l'équipe solutions : fine-tuning, RAG, déploiement chez les clients. Beaucoup d'autonomie, peu de process.",
+           "L'équipe est petite : une candidature générique se perd, une lettre qui cite un cas d'usage précis ressort."] },
+  { id: "SIG-088", co: "Linear", title: "Product Engineer, New Grad", kind: "Job", space: "jobs",
+    loc: "Remote EU", source: "Careers", sc: 79, due: null, fresh: false, sal: "€85-105k",
+    reason: "Remote EU et culture design forte. Bar technique produit très élevée — ton portfolio CRM est un vrai atout.",
+    desc: ["Construire des fonctionnalités de bout en bout, du design system au backend sync. L'équipe valorise les profils qui shippent des produits finis.",
+           "Process : candidature avec portfolio, un take-home produit, deux entretiens. Le take-home est éliminatoire."] },
+  { id: "SIG-090", co: "HackZurich", title: "HackZurich 2026 — candidature équipes", kind: "Hackathon", space: "programmes",
+    loc: "Zurich", source: "JobSpy", sc: 77, due: { d: 33, date: "15 août" }, fresh: false, sal: "—",
+    reason: "Plus gros hackathon d'Europe, sponsors quant et labs présents. Bon ROI réseau pour 36 heures.",
+    desc: ["36 heures, 600 participants, sponsors de premier plan. La sélection se fait sur dossier d'équipe — le taux d'acceptation tourne autour de 20 %.",
+           "Les recruteurs d'Optiver et de plusieurs labs y sourcent directement. Prévoir une équipe de 3-4 avec un projet démontrable."] },
+  { id: "SIG-086", co: "Stripe", title: "Software Engineer, New Grad", kind: "Job", space: "jobs",
+    loc: "Dublin", source: "LinkedIn", sc: 74, due: { d: 8, date: "21 juil" }, fresh: false, sal: "€78k + equity",
+    reason: "Préférence affichée pour profils expérimentés cette année. À garder en backup si le batch 2027 ouvre.",
+    desc: ["Équipes payments infrastructure : APIs, fiabilité, montée en charge. Dublin est le hub d'ingénierie européen.",
+           "Le batch new grad 2026 privilégie les profils avec stage préalable chez eux. Candidature possible mais espérance modérée."] },
+  { id: "SIG-119", co: "Paris-Saclay", title: "Bourse de master 2026-2027", kind: "Bourse", space: "programmes",
+    loc: "Paris", source: "JobSpy", sc: 68, due: { d: 3, date: "16 juil" }, fresh: true, sal: "10 000 € / an",
+    reason: "10 k€/an mais éligibilité incertaine : M2 déjà entamé. Vérifier auprès du secrétariat avant de monter le dossier.",
+    desc: ["Bourse d'excellence destinée aux étudiants de master internationaux et nationaux sur critères académiques.",
+           "Le règlement exclut en principe les M2 déjà inscrits — mais des dérogations existent pour les doubles cursus. Un mail au secrétariat lève le doute."] }
+];
+
+/* ---------- Helpers ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, m =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const tile = (c, size = "") => {
+  const [ini, h] = TILES[c] || [c.slice(0, 2).toUpperCase(), 252];
+  return `<span class="tile ${size}" style="--th:${h}" aria-hidden="true">${ini}</span>`;
+};
+const scoreVar = n => n >= 90 ? "--score-90" : n >= 75 ? "--score-75" : n >= 55 ? "--score-55" : "--score-0";
+const score = n => `<span class="score" style="--sc:var(${scoreVar(n)})">${n}</span>`;
+/* mêmes paliers d'urgence que l'axe horizon d'Aujourd'hui : ≤3 danger, ≤7 warn */
+const dueTone = d => d <= 3 ? "danger" : d <= 7 ? "warn" : "";
+const dueHtml = it => {
+  if (!it.due) return `<span class="due f-due"><b>Rolling</b><span class="mono">continu</span></span>`;
+  return `<span class="due f-due ${dueTone(it.due.d)}"><b>dans ${it.due.d} j</b><span class="mono">${it.due.date}</span></span>`;
+};
+/* micro-glyphe horizon : la raison LLM porte la signature Kairo, pas un sparkle générique */
+const HORIZON_GLYPH = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true"><line x1="4" y1="16.5" x2="20" y2="16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="9" r="3.2"/></svg>`;
+
+const toast = (msg, action, onUndo) => {
+  const t = document.getElementById("toast");
+  t.innerHTML = msg + (action ? ` <button>${action}</button>` : "");
+  t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 4200);
+  if (action) t.querySelector("button").onclick = () => { t.classList.remove("show"); onUndo && onUndo(); };
+};
+
+/* ---------- État ---------- */
+const SPACES = [["stages", "Stages"], ["jobs", "Jobs"], ["programmes", "Programmes"]];
+const SPACE_LABEL = Object.fromEntries(SPACES);
+let space = localStorage.getItem("kairo-space") || "stages";
+let selId = null;
+const gone = new Set();           // triés (wishlist ou ignorés)
+const filters = { kind: "Tous", minsc: "Tous", source: "Toutes" };
+const FILTER_DEFS = {
+  kind: ["Tous", "Stage", "Job", "Programme", "Hackathon", "Bourse"],
+  minsc: ["Tous", "≥ 90", "≥ 80", "≥ 70"],
+  source: ["Toutes", "Careers", "LinkedIn", "JobSpy"]
+};
+
+function visibles() {
+  return ITEMS.filter(x => !gone.has(x.id) && x.space === space)
+    .filter(x => filters.kind === "Tous" || x.kind === filters.kind)
+    .filter(x => filters.minsc === "Tous" || x.sc >= +filters.minsc.replace(/\D/g, ""))
+    .filter(x => filters.source === "Toutes" || x.source === filters.source)
+    /* même ordre que le rendu (Nouveau puis Déjà vu) pour que j/k suive l'écran */
+    .sort((a, b) => (b.fresh - a.fresh) || (b.sc - a.sc));
+}
+
+/* ---------- Rendu liste ---------- */
+const feed = document.getElementById("feed");
+function rowHtml(it) {
+  return `<article class="feed-row ${it.id === selId ? "sel" : ""}" data-id="${it.id}" tabindex="0"
+            aria-label="${esc(it.co)}, ${esc(it.title)}, score ${it.sc}">
+    ${score(it.sc)}
+    ${tile(it.co)}
+    <div style="min-width:0">
+      <div class="f-title-line"><span class="f-title">${it.title}</span></div>
+      <div class="f-reason" title="${esc(it.reason)}">
+        ${HORIZON_GLYPH}
+        <span>${it.reason}</span>
+      </div>
+      <div class="f-meta">${it.co}<span class="sep">·</span>${it.loc}<span class="sep">·</span>${it.kind}<span class="sep">·</span>${it.source}</div>
+    </div>
+    ${dueHtml(it)}
+    <div class="acts">
+      <button class="btn btn-ghost btn-sm like" data-like="${it.id}">Wishlist <span class="kbd">s</span></button>
+      <button class="btn btn-ghost btn-sm skip" data-skip="${it.id}">Ignorer <span class="kbd">e</span></button>
+      <button class="btn btn-ghost btn-sm" data-link="${it.id}" aria-label="Ouvrir l'annonce">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17 17 7M9 7h8v8"/></svg>
+      </button>
+    </div>
+  </article>`;
+}
+
+function render() {
+  const list = visibles();
+  if (selId && !list.some(x => x.id === selId)) selId = list[0]?.id || null;
+  const fresh = list.filter(x => x.fresh), seen = list.filter(x => !x.fresh);
+  let html = "";
+  if (fresh.length) {
+    html += `<div class="group-head">Nouveau depuis ton dernier passage <span class="mono">${fresh.length}</span></div>`;
+    html += fresh.map(rowHtml).join("");
+  }
+  if (seen.length) {
+    html += `<div class="group-head">Déjà vu <span class="mono">${seen.length}</span></div>`;
+    html += seen.map(rowHtml).join("");
+  }
+  if (!list.length) {
+    const remaining = ITEMS.filter(x => !gone.has(x.id) && x.space === space).length;
+    html = `<div class="empty">
+      <svg class="glyph" viewBox="0 0 44 24" fill="none" aria-hidden="true">
+        <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <circle class="dot" cx="22" cy="8" r="3.4"/>
+      </svg>
+      <b>${remaining ? "Rien avec ces filtres." : "Inbox zéro — l'horizon est dégagé."}</b>
+      <p>${remaining ? "Élargis les filtres pour revoir les signaux masqués." : "Prochain scan automatique demain à 06:00."}</p>
+    </div>`;
+  }
+  feed.innerHTML = html;
+  const total = ITEMS.filter(x => !gone.has(x.id)).length;
+  document.getElementById("navCount").textContent = total;
+  document.getElementById("freshCount").textContent =
+    ITEMS.filter(x => !gone.has(x.id) && x.fresh).length;
+  document.getElementById("listMeta").innerHTML =
+    `${list.length} signal${list.length > 1 ? "s" : ""} · ${SPACE_LABEL[space]} · <span class="mono">scan 06:12</span>`;
+}
+
+/* ---------- Tri : wishlist / ignorer ---------- */
+function triage(id, mode) {
+  const it = ITEMS.find(x => x.id === id);
+  const row = feed.querySelector(`[data-id="${id}"]`);
+  const list = visibles();
+  const next = list[list.findIndex(x => x.id === id) + 1] || list[list.findIndex(x => x.id === id) - 1];
+  gone.add(id);
+  if (selId === id) selId = next?.id || null;
+  const done = () => {
+    render();
+    if (selId) feed.querySelector(`[data-id="${selId}"]`)?.focus({ preventScroll: true });
+  };
+  if (row && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    row.style.height = row.offsetHeight + "px";
+    row.classList.add("leaving", mode === "like" ? "like" : "skip");
+    setTimeout(() => {
+      row.style.transition = "height 170ms var(--ease), padding 170ms var(--ease)";
+      row.style.height = "0"; row.style.paddingTop = "0"; row.style.paddingBottom = "0";
+      row.style.overflow = "hidden";
+      setTimeout(done, 175);
+    }, 150);
+  } else done();
+  toast(
+    mode === "like" ? `<b>${it.co}</b>&nbsp;ajouté à la Wishlist` : `Signal ignoré`,
+    "Annuler",
+    () => { gone.delete(id); selId = id; render(); }
+  );
+}
+
+/* ---------- Sélection : selId et focus DOM restent synchronisés ---------- */
+function setSel(id, { focus = false } = {}) {
+  selId = id;
+  feed.querySelectorAll(".feed-row").forEach(r => r.classList.toggle("sel", r.dataset.id === selId));
+  if (focus && selId) feed.querySelector(`[data-id="${selId}"]`)?.focus({ preventScroll: true });
+}
+feed.addEventListener("focusin", e => {
+  const row = e.target.closest(".feed-row");
+  if (row && row.dataset.id !== selId) setSel(row.dataset.id);
+});
+
+/* ---------- Drawer ---------- */
+const drawer = document.getElementById("drawer"), backdrop = document.getElementById("backdrop");
+const NOTES = {};          // notes conservées par signal, survivent aux re-rendus
+let drawerId = null, drawerPrevFocus = null;
+function openDrawer(id) {
+  const it = ITEMS.find(x => x.id === id); if (!it) return;
+  const wasOpen = !!drawerId;
+  drawerId = id; setSel(id);
+  document.getElementById("drawerRef").textContent = it.id;
+  document.getElementById("drawerBody").innerHTML = `
+    <div class="d-hero">
+      <div class="d-company">
+        ${tile(it.co, "tile-36")}
+        <div><b>${it.co}</b><span>${it.loc} · ${SPACE_LABEL[it.space]}</span></div>
+      </div>
+      <h2 class="d-title">${it.title}</h2>
+      <div class="d-score" style="--sc:var(${scoreVar(it.sc)})">
+        <span class="big">${it.sc}<small> / 100</small></span>
+        <span class="gauge" aria-hidden="true"><i style="--pct:${it.sc}%"></i></span>
+      </div>
+      <div class="props">
+        <div class="prop"><label>Échéance</label><span class="mono">${it.due ? `${it.due.date} · dans ${it.due.d} j` : "Rolling"}</span></div>
+        <div class="prop"><label>Type</label><span>${it.kind}</span></div>
+        <div class="prop"><label>Source</label><span>${it.source}</span></div>
+        <div class="prop"><label>Rémunération</label><span class="mono">${it.sal}</span></div>
+        <div class="prop"><label>Lieu</label><span>${it.loc}</span></div>
+        <div class="prop"><label>Espace</label><span>${SPACE_LABEL[it.space]}</span></div>
+      </div>
+    </div>
+    <div class="d-sect">
+      <h3>Pourquoi ce score</h3>
+      <div class="reason">
+        ${HORIZON_GLYPH}
+        ${it.reason}
+      </div>
+    </div>
+    <div class="d-sect">
+      <h3>Description</h3>
+      ${it.desc.map(p => `<p>${p}</p>`).join("")}
+    </div>
+    <div class="d-sect">
+      <h3>Activité</h3>
+      <div class="timeline">
+        <div class="tl-event fresh"><b>Fiche consultée</b><time>maintenant</time></div>
+        <div class="tl-event"><b>Score ${it.sc} — raison générée</b><time>06:14</time><p>Scoring règles + LLM sur ton profil M2 ML/LLM.</p></div>
+        <div class="tl-event"><b>Signal détecté</b><time>06:12</time><p>Scan quotidien — source ${it.source}.</p></div>
+      </div>
+    </div>
+    <div class="d-sect" style="border-bottom:0">
+      <h3>Notes</h3>
+      <textarea class="notes" id="drawerNotes" placeholder="Une note, un contact, un angle d'attaque…">${esc(NOTES[it.id] || "")}</textarea>
+      <div class="next-action">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 11h18"/></svg>
+        Prochaine action&nbsp;: <span class="mono">${it.due && it.due.d <= 10 ? "candidater avant le " + it.due.date : "à planifier"}</span>
+        <button class="btn btn-subtle btn-sm" id="planBtn">Modifier</button>
+      </div>
+    </div>`;
+  document.getElementById("planBtn").onclick = () => toast("Rappel planifié — visible dans Aujourd'hui", "Annuler");
+  document.getElementById("drawerNotes").oninput = e => { NOTES[it.id] = e.target.value; };
+  drawer.classList.add("open"); backdrop.classList.add("open");
+  drawer.setAttribute("aria-hidden", "false");
+  /* focus modal : mémoriser l'origine, entrer dans le drawer, isoler le reste */
+  if (!wasOpen) {
+    drawerPrevFocus = document.activeElement;
+    document.querySelector("main").inert = true;
+    document.querySelector(".topbar").inert = true;
+    document.body.style.overflow = "hidden";
+    document.getElementById("drawerClose").focus();
+  }
+}
+function closeDrawer() {
+  if (!drawerId) return;
+  const backTo = drawerId;
+  drawer.classList.remove("open"); backdrop.classList.remove("open");
+  drawer.setAttribute("aria-hidden", "true"); drawerId = null;
+  document.querySelector("main").inert = false;
+  document.querySelector(".topbar").inert = false;
+  document.body.style.overflow = "";
+  /* restaurer le focus sur la rangée d'origine (les nœuds ont pu être re-rendus) */
+  const row = feed.querySelector(`[data-id="${backTo}"]`);
+  (row || drawerPrevFocus)?.focus?.({ preventScroll: true });
+}
+document.getElementById("drawerClose").onclick = closeDrawer;
+backdrop.onclick = closeDrawer;
+document.getElementById("drawerLike").onclick = () => { const id = drawerId; closeDrawer(); triage(id, "like"); };
+document.getElementById("drawerSkip").onclick = () => { const id = drawerId; closeDrawer(); triage(id, "skip"); };
+document.getElementById("drawerOpenLink").onclick = () => toast("Annonce ouverte dans un nouvel onglet");
+
+/* ---------- Événements liste ---------- */
+feed.addEventListener("click", e => {
+  const like = e.target.closest("[data-like]"), skip = e.target.closest("[data-skip]"),
+        link = e.target.closest("[data-link]"), row = e.target.closest(".feed-row");
+  if (like) { e.stopPropagation(); triage(like.dataset.like, "like"); return; }
+  if (skip) { e.stopPropagation(); triage(skip.dataset.skip, "skip"); return; }
+  if (link) { e.stopPropagation(); toast("Annonce ouverte dans un nouvel onglet"); return; }
+  if (row) openDrawer(row.dataset.id);
+});
+
+/* ---------- Filtres ---------- */
+document.querySelectorAll(".dd").forEach(dd => {
+  const key = dd.dataset.filter, menu = dd.querySelector(".menu"), btn = dd.querySelector(".filter");
+  menu.innerHTML = FILTER_DEFS[key].map(v =>
+    `<button data-v="${v}" class="${filters[key] === v ? "on" : ""}">${v}
+       <svg class="check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 13 4 4L19 7"/></svg>
+     </button>`).join("");
+  btn.onclick = e => {
+    e.stopPropagation();
+    document.querySelectorAll(".dd.open").forEach(o => o !== dd && o.classList.remove("open"));
+    dd.classList.toggle("open");
+  };
+  menu.onclick = e => {
+    const b = e.target.closest("[data-v]"); if (!b) return;
+    filters[key] = b.dataset.v;
+    menu.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.v === filters[key]));
+    const dflt = FILTER_DEFS[key][0];
+    btn.classList.toggle("on", filters[key] !== dflt);
+    btn.querySelector("i").textContent = filters[key];
+    dd.classList.remove("open");
+    render();
+  };
+});
+document.addEventListener("click", () => document.querySelectorAll(".dd.open").forEach(o => o.classList.remove("open")));
+
+/* ---------- Switch d'espaces ---------- */
+const seg = document.getElementById("seg");
+function renderSeg() {
+  seg.innerHTML = SPACES.map(([k, l]) =>
+    `<button class="${k === space ? "active" : ""}" data-space="${k}" aria-pressed="${k === space}">${l}</button>`).join("");
+}
+seg.addEventListener("click", e => {
+  const b = e.target.closest("[data-space]"); if (!b) return;
+  space = b.dataset.space; localStorage.setItem("kairo-space", space);
+  selId = null; renderSeg(); render();
+});
+renderSeg();
+
+/* ---------- Clavier j/k/s/e/o/Enter ---------- */
+function moveSel(dir, { focus = true } = {}) {
+  const list = visibles(); if (!list.length) return;
+  const i = list.findIndex(x => x.id === selId);
+  const ni = i === -1 ? 0 : Math.min(Math.max(i + dir, 0), list.length - 1);
+  setSel(list[ni].id, { focus });
+  feed.querySelector(`[data-id="${selId}"]`)?.scrollIntoView({ block: "nearest" });
+}
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, textarea")) return;
+  if (document.getElementById("cmdk").classList.contains("open")) return;
+  if (e.key === "Escape") { closeDrawer(); return; }
+  if (drawerId && e.key !== "j" && e.key !== "k") return;
+  switch (e.key) {
+    case "j": e.preventDefault(); moveSel(1, { focus: !drawerId }); if (drawerId) openDrawer(selId); break;
+    case "k": e.preventDefault(); moveSel(-1, { focus: !drawerId }); if (drawerId) openDrawer(selId); break;
+    case "s": if (selId) triage(selId, "like"); break;
+    case "e": if (selId) triage(selId, "skip"); break;
+    case "o": if (selId) toast("Annonce ouverte dans un nouvel onglet"); break;
+    case "Enter": if (selId) openDrawer(selId); break;
+  }
+});
+
+/* ---------- Scan + ⌘K + toast communs ---------- */
+let scanning = false;
+function runScan() {
+  if (scanning) return; scanning = true;
+  document.body.classList.add("scanning");
+  document.getElementById("scanTopLabel").textContent = "Scan en cours…";
+  setTimeout(() => {
+    scanning = false; document.body.classList.remove("scanning");
+    document.getElementById("scanTopLabel").textContent = "Scanner";
+    document.getElementById("scanTopTime").textContent = "à l'instant";
+    toast("Scan terminé — 3 nouveaux signaux");
+  }, 2200);
+}
+document.getElementById("scanTop").onclick = runScan;
+
+const CMDK = [
+  { group: "Navigation", items: [
+    { label: "Aller à Aujourd'hui", go: "aujourdhui.html" },
+    { label: "Aller à l'Inbox", go: "inbox.html" },
+    { label: "Aller au Pipeline", go: "pipeline.html" }
+  ]},
+  { group: "Actions", items: [
+    { label: "Scanner maintenant", run: runScan },
+    { label: "Espace : Stages", run: () => setSpace("stages") },
+    { label: "Espace : Jobs", run: () => setSpace("jobs") },
+    { label: "Espace : Programmes", run: () => setSpace("programmes") }
+  ]},
+  { group: "Opportunités", items: ITEMS.map(x => ({ label: `${x.co} — ${x.title}`, hint: x.sc, run: () => {
+    if (x.space !== space) { space = x.space; localStorage.setItem("kairo-space", space); renderSeg(); }
+    render(); openDrawer(x.id);
+  }})) }
+];
+function setSpace(k) { space = k; localStorage.setItem("kairo-space", k); selId = null; renderSeg(); render(); }
+
+const cmdk = document.getElementById("cmdk"), cmdkBack = document.getElementById("cmdkBack"),
+      cmdkInput = document.getElementById("cmdkInput"), cmdkList = document.getElementById("cmdkList");
+let cmdkIdx = 0, cmdkFlat = [];
+function cmdkRender() {
+  const q = cmdkInput.value.toLowerCase().trim();
+  cmdkFlat = []; let html = "";
+  CMDK.forEach(g => {
+    const items = g.items.filter(i => i.label.toLowerCase().includes(q));
+    if (!items.length) return;
+    html += `<div class="cmdk-group">${g.group}</div>`;
+    items.forEach(i => {
+      const idx = cmdkFlat.length; cmdkFlat.push(i);
+      html += `<button class="cmdk-item ${idx === cmdkIdx ? "active" : ""}" data-i="${idx}">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${i.go ? '<path d="M5 12h14m-6-6 6 6-6 6"/>' : '<path d="m13 2-9 13h7l-1 7 9-13h-7z"/>'}</svg>
+        ${i.label}${i.hint ? `<span class="hint">${i.hint}</span>` : ""}</button>`;
+    });
+  });
+  cmdkList.innerHTML = html || `<div class="cmdk-empty">Aucun résultat pour « ${esc(cmdkInput.value)} »</div>`;
+}
+let cmdkPrevFocus = null;
+function cmdkOpen() {
+  cmdkPrevFocus = document.activeElement;
+  document.querySelector("main").inert = true;
+  cmdk.classList.add("open"); cmdkBack.classList.add("open");
+  cmdkIdx = 0; cmdkInput.value = ""; cmdkRender(); cmdkInput.focus();
+}
+function cmdkClose() {
+  cmdk.classList.remove("open"); cmdkBack.classList.remove("open");
+  document.querySelector("main").inert = false;
+  cmdkPrevFocus?.focus?.({ preventScroll: true });
+}
+function cmdkExec(i) { cmdkClose(); if (i.go) location.href = i.go; else if (i.run) i.run(); }
+document.getElementById("searchBtn").onclick = cmdkOpen;
+cmdkBack.onclick = cmdkClose;
+cmdkInput.addEventListener("input", () => { cmdkIdx = 0; cmdkRender(); });
+cmdkList.addEventListener("click", e => { const b = e.target.closest(".cmdk-item"); if (b) cmdkExec(cmdkFlat[+b.dataset.i]); });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); cmdk.classList.contains("open") ? cmdkClose() : cmdkOpen(); return; }
+  if (!cmdk.classList.contains("open")) return;
+  if (e.key === "Escape") cmdkClose();
+  if (e.key === "ArrowDown") { e.preventDefault(); cmdkIdx = Math.min(cmdkIdx + 1, cmdkFlat.length - 1); cmdkRender(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); cmdkIdx = Math.max(cmdkIdx - 1, 0); cmdkRender(); }
+  if (e.key === "Enter" && cmdkFlat[cmdkIdx]) cmdkExec(cmdkFlat[cmdkIdx]);
+});
+
+/* ---------- Init ---------- */
+const qp = new URLSearchParams(location.search);
+if (qp.get("space")) { space = qp.get("space"); renderSeg(); }
+selId = visibles()[0]?.id || null;
+render();
+if (qp.get("drawer")) openDrawer(qp.get("drawer"));
+if (qp.has("cmdk")) cmdkOpen();
+</script>
+</body>
+</html>

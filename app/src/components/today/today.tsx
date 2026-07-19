@@ -1,0 +1,208 @@
+"use client";
+
+import type { CSSProperties } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { Tile, ScoreBadge } from "@/components/ui/atoms";
+import { APPLICATION_STATUS_LABELS, KANBAN_ARCHIVED_STATUSES, KIND_TAG_LABELS } from "@/lib/constants";
+import {
+  REFERENCE_NOW_MS,
+  daysSince,
+  daysUntil,
+  formatDateShort,
+  formatRelative,
+} from "@/lib/format";
+import { runScan } from "@/lib/scan";
+import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
+
+const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Europe/Paris",
+});
+const TIME_FMT = new Intl.DateTimeFormat("fr-FR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Paris",
+});
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// Décalage d'entrée, plafonné pour que les longues listes ne traînent pas.
+function delay(i: number): CSSProperties {
+  return { animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` };
+}
+
+export function Today() {
+  const state = useAppState();
+  const store = useAppStore();
+  const opportunities = Object.values(state.opportunities);
+  const lastRun = selectLastRun(state);
+  const scanTime = lastRun ? TIME_FMT.format(new Date(lastRun.startedAt)) : "—";
+
+  const deadlines = opportunities
+    .filter((o) => {
+      if (!o.deadline) return false;
+      const app = state.applications[o.id];
+      // Une candidature morte (refusée/ghostée/ignorée) ne remonte plus.
+      return !app || !KANBAN_ARCHIVED_STATUSES.includes(app.status);
+    })
+    .map((o) => ({ o, du: daysUntil(o.deadline!) }))
+    .filter((x) => x.du >= 0 && x.du <= 12)
+    .sort((a, b) => a.du - b.du)
+    .slice(0, 6);
+
+  const relances = Object.values(state.applications)
+    .filter((a) => a.status === "applied" || a.status === "followed_up")
+    .map((a) => {
+      const o = state.opportunities[a.opportunityId];
+      const stale = daysSince(a.lastContactAt ?? a.appliedAt ?? o.scrapedAt);
+      const overdue = a.nextActionDate ? -daysUntil(a.nextActionDate) : null;
+      return { o, a, stale, overdue: overdue !== null && overdue > 0 ? overdue : null };
+    })
+    .filter((x) => x.stale > 7 || x.overdue !== null)
+    .sort((a, b) => b.stale - a.stale)
+    .slice(0, 4);
+
+  const signaux = opportunities
+    .filter((o) => !state.applications[o.id])
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+
+  const newCount = opportunities.filter((o) => selectIsNew(state, o)).length;
+  const sourceCount = new Set(opportunities.map((o) => o.source)).size;
+  const todayLabel = cap(DATE_HEADER.format(new Date(REFERENCE_NOW_MS)));
+
+  return (
+    <div className="scroll">
+      <main className="today">
+        <div className="today-head">
+          <p className="today-date">{todayLabel} · les 3 espaces</p>
+          <h1>Aujourd&apos;hui</h1>
+          <p className="today-lede">
+            <b>{deadlines.length} échéances</b> à venir, <b>{relances.length} relances</b> à faire,{" "}
+            <b>{signaux.length} signaux</b> à trier depuis le scan de {scanTime}.
+          </p>
+        </div>
+
+        <div className="today-grid">
+          {/* Colonne principale — Échéances */}
+          <div className="today-main">
+            <section className="block" aria-labelledby="dl-title">
+              <div className="block-head">
+                <h2 id="dl-title">Échéances</h2>
+                <span className="block-count">{deadlines.length}</span>
+                <span className="block-note">wishlist ou non — rien ne passe inaperçu</span>
+              </div>
+              <div className="agenda">
+                {deadlines.map(({ o, du }, i) => {
+                  const app = state.applications[o.id];
+                  const stateLabel = app ? APPLICATION_STATUS_LABELS[app.status] : "À trier";
+                  const tone = du <= 3 ? "danger" : du <= 7 ? "warn" : "";
+                  const dest = app ? "/pipeline" : "/inbox";
+                  return (
+                    <Link className="ag-row list-in" style={delay(i)} href={dest} key={o.id}>
+                      <Tile company={o.company} />
+                      <div className="ag-body">
+                        <div className="ag-title">{o.title}</div>
+                        <div className="ag-meta">
+                          {o.company}<span className="sep">·</span>
+                          <span className="full">{KIND_TAG_LABELS[o.kind]}</span>
+                          <span className="sep full">·</span>
+                          {stateLabel}
+                        </div>
+                      </div>
+                      <div className={`ag-when ${tone}`}>
+                        <b>{du} j</b>
+                        <span className="sub">{formatDateShort(o.deadline!)}</span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+
+          {/* Colonne droite — Relances puis À trier */}
+          <div className="today-side">
+            <section className="block" aria-labelledby="rl-title">
+              <div className="block-head">
+                <h2 id="rl-title">Relances</h2>
+                <span className="block-count">{relances.length}</span>
+                <span className="block-note">candidatures sans réponse</span>
+              </div>
+              <div className="agenda">
+                {relances.map(({ o, a, stale, overdue }, i) => (
+                  <div
+                    className="ag-row list-in"
+                    style={{ gridTemplateColumns: "var(--tile) minmax(0,1fr) auto auto", ...delay(i) }}
+                    key={o.id}
+                  >
+                    <Tile company={o.company} />
+                    <div className="ag-body">
+                      <div className="ag-title">{o.title}</div>
+                      <div className="ag-meta">
+                        {o.company}<span className="sep">·</span>
+                        {overdue !== null ? `relance dépassée de ${overdue} j` : "aucune relance planifiée"}
+                      </div>
+                    </div>
+                    <button
+                      className="ag-act"
+                      onClick={() => toast(`Relance notée pour ${o.company}`, { action: { label: "Annuler", onClick: () => {} } })}
+                    >
+                      {a.nextActionDate ? "Relancer" : "Planifier"}
+                    </button>
+                    <div className="ag-when warn">
+                      <b>{stale} j</b>
+                      <span className="sub">sans action</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="block" aria-labelledby="sig-title">
+              <div className="block-head">
+                <h2 id="sig-title">À trier</h2>
+                <span className="block-count">{signaux.length}</span>
+                <Link className="block-link" href="/inbox">
+                  Ouvrir l&apos;Inbox
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                </Link>
+              </div>
+              <div className="agenda">
+                {signaux.map((o, i) => (
+                  <Link className="ag-row list-in" href="/inbox" style={{ "--lead": "var(--tile-sm)", ...delay(i) } as CSSProperties} key={o.id}>
+                    <Tile company={o.company} size={24} />
+                    <div className="ag-body">
+                      <div className="ag-title">{o.title}</div>
+                      <div className="ag-meta">{o.company}</div>
+                    </div>
+                    <ScoreBadge score={o.score} />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+
+        {/* Scanner — ligne calme pleine largeur */}
+        <div className="scanline">
+          <span className="live"><span className="scan-dot" />Scraper</span>
+          <span className="dim">
+            dernier scan <span className="mono">{scanTime}</span> · {sourceCount} sources · {newCount} nouveaux
+            {lastRun ? ` · ${formatRelative(lastRun.startedAt)}` : ""}
+          </span>
+          <span className="grow" />
+          <button className="btn btn-ghost btn-sm" onClick={() => runScan(store)} disabled={state.scanning}>
+            {state.scanning ? "Scan en cours…" : "Scanner maintenant"}
+          </button>
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,208 @@
+/**
+ * Métadonnées de présentation (labels FR, ordres, regroupements).
+ * Pas de logique de données ici — juste la nomenclature partagée par l'UI.
+ */
+import type { ApplicationStatus, Kind, Space } from "./types";
+
+/* ------------------------------------------------------------------ */
+/* Espaces                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface SpaceMeta {
+  id: Space;
+  label: string;
+  /** Kinds regroupés dans cet espace. */
+  kinds: Kind[];
+}
+
+/** Ordre d'affichage du switch d'espace. `stages` = priorité n°1 (UX.md). */
+export const SPACES: SpaceMeta[] = [
+  { id: "stages", label: "Stages", kinds: ["internship"] },
+  { id: "jobs", label: "Jobs", kinds: ["job"] },
+  {
+    id: "programmes",
+    label: "Programmes",
+    kinds: [
+      "scholarship",
+      "excellence_program",
+      "hackathon",
+      "conference",
+      "api_credits",
+    ],
+  },
+];
+
+export const SPACE_IDS: Space[] = SPACES.map((s) => s.id);
+export const DEFAULT_SPACE: Space = "stages";
+
+export function isSpace(value: string): value is Space {
+  return (SPACE_IDS as string[]).includes(value);
+}
+
+/** kind -> espace parent. */
+export const KIND_TO_SPACE: Record<Kind, Space> = SPACES.reduce(
+  (acc, space) => {
+    for (const kind of space.kinds) acc[kind] = space.id;
+    return acc;
+  },
+  {} as Record<Kind, Space>,
+);
+
+export const KIND_LABELS: Record<Kind, string> = {
+  internship: "Stage",
+  job: "Emploi",
+  scholarship: "Bourse",
+  hackathon: "Hackathon",
+  excellence_program: "Programme d'excellence",
+  api_credits: "Crédits API",
+  conference: "Conférence",
+};
+
+/* ------------------------------------------------------------------ */
+/* Pages                                                              */
+/* ------------------------------------------------------------------ */
+
+export interface PageMeta {
+  slug: string;
+  label: string;
+}
+
+/** Pages internes à un espace (le détail est un panneau, pas dans la nav). */
+export const PAGES: PageMeta[] = [
+  { slug: "inbox", label: "Inbox" },
+  { slug: "suivi", label: "Suivi" },
+  { slug: "reglages", label: "Réglages" },
+];
+
+/* ------------------------------------------------------------------ */
+/* Kanban / statuts                                                   */
+/* ------------------------------------------------------------------ */
+
+export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
+  saved: "Wishlist",
+  applied: "Candidaté",
+  followed_up: "Relancé",
+  replied: "Réponse",
+  interview: "Entretien",
+  offer: "Offre",
+  rejected: "Refusé",
+  ghosted: "Ghosté",
+  ignored: "Ignoré",
+};
+
+/**
+ * Colonnes du kanban (5, cf. maquette validée). `followed_up` n'est pas une
+ * colonne : une relance reste visuellement dans "Candidaté" (tag "Relancé"
+ * sur la carte), déplacer la carte change le statut vers celui de la colonne.
+ */
+export interface KanbanColumn {
+  /** Statut appliqué quand on dépose une carte dans la colonne. */
+  status: ApplicationStatus;
+  label: string;
+  /** Statuts regroupés visuellement dans cette colonne. */
+  statuses: ApplicationStatus[];
+  /** Variable CSS de la teinte (dot de colonne, barre de carte). */
+  colorVar: string;
+}
+
+export const KANBAN_COLUMNS: KanbanColumn[] = [
+  {
+    status: "saved",
+    label: "Wishlist",
+    statuses: ["saved"],
+    colorVar: "var(--st-wishlist)",
+  },
+  {
+    status: "applied",
+    label: "Candidaté",
+    statuses: ["applied", "followed_up"],
+    colorVar: "var(--st-applied)",
+  },
+  {
+    status: "replied",
+    label: "Réponse",
+    statuses: ["replied"],
+    colorVar: "var(--st-response)",
+  },
+  {
+    status: "interview",
+    label: "Entretien",
+    statuses: ["interview"],
+    colorVar: "var(--st-interview)",
+  },
+  {
+    status: "offer",
+    label: "Offre",
+    statuses: ["offer"],
+    colorVar: "var(--st-offer)",
+  },
+];
+
+/** Colonnes visibles du kanban, dans l'ordre (statuts regroupés inclus). */
+export const KANBAN_ACTIVE_STATUSES: ApplicationStatus[] =
+  KANBAN_COLUMNS.flatMap((c) => c.statuses);
+
+/** Statuts "archivés" — repliés en bas du kanban (UX.md §2). */
+export const KANBAN_ARCHIVED_STATUSES: ApplicationStatus[] = [
+  "rejected",
+  "ghosted",
+  "ignored",
+];
+
+/* ------------------------------------------------------------------ */
+/* Score (couleur = information, UX.md)                               */
+/* ------------------------------------------------------------------ */
+
+export type ScoreBucket = "low" | "mid" | "high" | "top";
+
+/** Palier de score pour la couleur du badge. Affinage visuel plus tard. */
+export function scoreBucket(score: number): ScoreBucket {
+  if (score >= 90) return "top";
+  if (score >= 75) return "high";
+  if (score >= 55) return "mid";
+  return "low";
+}
+
+/** Variable CSS de la teinte d'un palier de score (noms tokens Kairo V3). */
+export function scoreColorVar(score: number): string {
+  if (score >= 90) return "var(--score-hi)";
+  if (score >= 75) return "var(--score-mid)";
+  if (score >= 55) return "var(--score-low)";
+  return "var(--score-min)";
+}
+
+/** Libellés courts des kinds pour les tags denses (cartes, feed). */
+export const KIND_TAG_LABELS: Record<Kind, string> = {
+  internship: "Stage",
+  job: "Emploi",
+  scholarship: "Bourse",
+  hackathon: "Hackathon",
+  excellence_program: "Programme",
+  api_credits: "Crédits API",
+  conference: "Conf",
+};
+
+/** Libellés lisibles des sources de scraping. */
+export function sourceLabel(source: string): string {
+  const KNOWN: Record<string, string> = {
+    linkedin: "LinkedIn",
+    indeed: "Indeed",
+    glassdoor: "Glassdoor",
+    welcometothejungle: "Welcome to the Jungle",
+    "confs.tech": "confs.tech",
+  };
+  if (KNOWN[source]) return KNOWN[source];
+  if (source.startsWith("custom:")) {
+    const rest = source.slice("custom:".length);
+    const CUSTOM: Record<string, string> = {
+      manual: "Ajout manuel",
+      mlh: "MLH",
+      devpost: "Devpost",
+      watcher: "Page watcher",
+      ellis: "ELLIS",
+      campusfrance: "Campus France",
+    };
+    return CUSTOM[rest] ?? rest;
+  }
+  return source;
+}

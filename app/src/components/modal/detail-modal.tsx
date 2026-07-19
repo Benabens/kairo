@@ -1,0 +1,357 @@
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { toast } from "sonner";
+import {
+  APPLICATION_STATUS_LABELS,
+  KANBAN_COLUMNS,
+  KIND_LABELS,
+  SPACES,
+  scoreColorVar,
+  sourceLabel,
+} from "@/lib/constants";
+import {
+  daysSince,
+  deadlineInfo,
+  formatDateShort,
+  formatRelative,
+  formatSalary,
+} from "@/lib/format";
+import {
+  selectOpportunity,
+  useAppState,
+  useAppStore,
+} from "@/lib/store";
+import type {
+  ActivityType,
+  ApplicationStatus,
+  OpportunityWithApplication,
+  Space,
+} from "@/lib/types";
+
+const SPACE_LABEL = Object.fromEntries(
+  SPACES.map((s) => [s.id, s.label]),
+) as Record<Space, string>;
+
+const ACTIVITY_TITLE: Record<ActivityType, string> = {
+  email_sent: "Email envoyé",
+  reply: "Réponse reçue",
+  status_change: "Statut modifié",
+  note: "Note",
+};
+
+const HORIZON_GLYPH = (
+  <svg className="glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <line x1="4" y1="16.5" x2="20" y2="16.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="12" cy="9" r="3.2" fill="currentColor" />
+  </svg>
+);
+const CALENDAR_GLYPH = (
+  <svg className="glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M8 3v4m8-4v4M3 11h18" />
+  </svg>
+);
+
+function ago(iso: string | null): string {
+  if (!iso) return "—";
+  const d = daysSince(iso);
+  return d <= 0 ? "auj." : `${d} j`;
+}
+
+export function DetailModal() {
+  const store = useAppStore();
+  const state = useAppState();
+  const id = state.drawerId;
+  const open = id !== null;
+
+  const live = id ? selectOpportunity(state, id) : null;
+  const shownRef = useRef<OpportunityWithApplication | null>(null);
+  if (live) shownRef.current = live;
+  const opp = live ?? shownRef.current;
+
+  const [notes, setNotes] = useState("");
+  useEffect(() => {
+    if (open && opp) setNotes(opp.application?.notes ?? "");
+  }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+    const shell = document.querySelector<HTMLElement>(".app");
+    if (shell) shell.inert = true;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") store.closeDrawer();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (shell) shell.inert = false;
+    };
+  }, [open, store]);
+
+  if (!opp) {
+    return (
+      <>
+        <div className="scrim" />
+        <div className="modal-wrap" />
+      </>
+    );
+  }
+
+  const app = opp.application;
+  const tracked = app !== null;
+  const sc = scoreColorVar(opp.score);
+  const dl = opp.deadline ? deadlineInfo(opp.deadline) : null;
+  const salary = formatSalary(opp.salaryMin, opp.salaryMax, opp.currency);
+  const activities = app ? state.activities[app.id] ?? [] : [];
+
+  const colIdx = app ? KANBAN_COLUMNS.findIndex((c) => c.statuses.includes(app.status)) : -1;
+  const nextCol = colIdx >= 0 ? KANBAN_COLUMNS[colIdx + 1] : undefined;
+  const statusLabel = app ? APPLICATION_STATUS_LABELS[app.status] : "";
+  const statusColor = colIdx >= 0 ? KANBAN_COLUMNS[colIdx].colorVar : "var(--st-archived)";
+
+  function close() {
+    store.closeDrawer();
+  }
+
+  function like() {
+    if (!opp) return;
+    const oppId = opp.id;
+    const company = opp.company;
+    close();
+    store.follow(oppId);
+    toast(`${company} ajouté à la Wishlist`, {
+      action: { label: "Annuler", onClick: () => store.restoreToInbox(oppId, "saved") },
+    });
+  }
+  function skip() {
+    if (!opp) return;
+    const oppId = opp.id;
+    close();
+    store.ignore(oppId);
+    toast("Signal ignoré", {
+      action: { label: "Annuler", onClick: () => store.restoreToInbox(oppId, "ignored") },
+    });
+  }
+  function advance() {
+    if (!opp || !app) return;
+    if (nextCol) {
+      store.setStatus(opp.id, nextCol.status);
+      toast(`${opp.company} · passé en ${nextCol.label}`);
+    } else {
+      toast("Offre marquée acceptée — bravo 🎉");
+    }
+    close();
+  }
+  function archive() {
+    if (!opp || !app) return;
+    const oppId = opp.id;
+    const prev: ApplicationStatus = app.status;
+    store.setStatus(oppId, "rejected");
+    close();
+    toast(`${opp.company} archivé`, {
+      action: { label: "Annuler", onClick: () => store.setStatus(oppId, prev) },
+    });
+  }
+  function updateNotes(value: string) {
+    setNotes(value);
+    if (opp && tracked) store.saveNotes(opp.id, value);
+  }
+
+  return (
+    <>
+      <div className={`scrim${open ? " open" : ""}`} onClick={close} />
+      <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Détail de l'opportunité">
+          <div className="modal-head">
+            <span className="ref mono">{opp.id}</span>
+            <span className="crumb">
+              <span className="slash">/</span>
+              {opp.company}
+              <span className="slash">/</span>
+              {SPACE_LABEL[opp.space]}
+            </span>
+            <div className="grow" />
+            <a className="btn btn-ghost btn-sm" href={opp.url} target="_blank" rel="noreferrer">
+              Annonce
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>
+            </a>
+            <button className="iconbtn" ref={closeRef} onClick={close} aria-label="Fermer (Échap)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
+          </div>
+
+          <div className="modal-body">
+            <div className="m-main">
+              <h2 className="m-title">{opp.title}</h2>
+
+              {tracked ? (
+                app?.nextAction ? (
+                  <div className="reason">
+                    {CALENDAR_GLYPH}
+                    <div>
+                      <span className="lab">Prochaine action</span>
+                      {app.nextAction}
+                      {app.nextActionDate ? ` — ${formatDateShort(app.nextActionDate)}` : ""}
+                    </div>
+                  </div>
+                ) : null
+              ) : (
+                <div className="reason">
+                  {HORIZON_GLYPH}
+                  <div>
+                    <span className="lab">Pourquoi ce score</span>
+                    {opp.scoreReason}
+                  </div>
+                </div>
+              )}
+
+              {!tracked && (
+                <div className="m-sect">
+                  <h3>Description</h3>
+                  {opp.description
+                    .split(/\n{2,}|\n/)
+                    .filter(Boolean)
+                    .map((p, i) => (
+                      <p key={i}>{p}</p>
+                    ))}
+                </div>
+              )}
+
+              <div className="m-sect">
+                <h3>Activité</h3>
+                <div className="timeline">
+                  {tracked ? (
+                    activities.length > 0 ? (
+                      activities.map((a, i) => (
+                        <div key={a.id} className={`tl-event${i === 0 ? " fresh" : ""}`}>
+                          <b>{ACTIVITY_TITLE[a.type]}</b>
+                          <time>{formatRelative(a.createdAt)}</time>
+                          {a.content ? <p>{a.content}</p> : null}
+                        </div>
+                      ))
+                    ) : (
+                      <div className="tl-event fresh">
+                        <b>{app!.status === "saved" ? "Ajouté à la Wishlist" : `Passé en ${statusLabel}`}</b>
+                        <p>Suivi depuis le pipeline. Les prochains events s&apos;afficheront ici.</p>
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      <div className="tl-event fresh"><b>Fiche consultée</b><time>maintenant</time></div>
+                      <div className="tl-event">
+                        <b>Score {opp.score} — raison générée</b>
+                        <p>Scoring règles + LLM sur ton profil M2 ML/LLM.</p>
+                      </div>
+                      <div className="tl-event">
+                        <b>Signal détecté</b>
+                        <p>Scan quotidien — source {sourceLabel(opp.source)}.</p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="m-sect">
+                <h3>Notes</h3>
+                <textarea
+                  className="notes"
+                  placeholder="Une note, un contact, un angle d'attaque…"
+                  value={notes}
+                  onChange={(e) => updateNotes(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <aside className="m-meta">
+              <div className="m-score" style={{ "--sc": sc } as CSSProperties}>
+                <span className="big">
+                  {opp.score}
+                  <small> / 100</small>
+                </span>
+                <span style={{ marginLeft: "auto", fontSize: "1.1rem", color: "var(--ink-4)" }}>score</span>
+              </div>
+              <div className="m-gauge" style={{ "--sc": sc } as CSSProperties}>
+                <i style={{ "--pct": `${opp.score}%` } as CSSProperties} />
+              </div>
+
+              <div style={{ marginTop: "14px" }}>
+                {tracked && (
+                  <div className="m-prop">
+                    <label>Statut</label>
+                    <span className="val">
+                      <span className="st-label">
+                        <span className="st-dot" style={{ "--st": statusColor } as CSSProperties} />
+                        {statusLabel}
+                      </span>
+                    </span>
+                  </div>
+                )}
+                <div className="m-prop">
+                  <label>Échéance</label>
+                  <span className={`val mono${dl && dl.urgent ? (dl.overdue ? " danger" : " warn") : ""}`} style={dl && dl.urgent ? { color: dl.overdue ? "var(--danger)" : "var(--warn)" } : undefined}>
+                    {opp.deadline ? `${formatDateShort(opp.deadline)} · ${dl!.label}` : "Rolling"}
+                  </span>
+                </div>
+                <div className="m-prop">
+                  <label>Type</label>
+                  <span className="val">{KIND_LABELS[opp.kind]}</span>
+                </div>
+                {!tracked && (
+                  <div className="m-prop">
+                    <label>Source</label>
+                    <span className="val">{sourceLabel(opp.source)}</span>
+                  </div>
+                )}
+                <div className="m-prop">
+                  <label>Rémunération</label>
+                  <span className="val mono">{salary ?? "—"}</span>
+                </div>
+                <div className="m-prop">
+                  <label>Lieu</label>
+                  <span className="val">{opp.remote ? `${opp.location} · Remote` : opp.location}</span>
+                </div>
+                {tracked ? (
+                  <div className="m-prop">
+                    <label>Dans l&apos;étape</label>
+                    <span className="val mono">{ago(app!.lastContactAt ?? app!.appliedAt ?? opp.scrapedAt)}</span>
+                  </div>
+                ) : (
+                  <div className="m-prop">
+                    <label>Espace</label>
+                    <span className="val">{SPACE_LABEL[opp.space]}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="m-actions">
+                {tracked ? (
+                  <>
+                    <button className="btn btn-primary" onClick={advance}>
+                      {nextCol ? `Passer en ${nextCol.label} →` : "Marquer acceptée ✓"}
+                    </button>
+                    <button className="btn btn-ghost" onClick={archive}>Archiver</button>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn btn-primary" onClick={like}>Ajouter à la Wishlist</button>
+                    <button className="btn btn-ghost" onClick={skip}>Ignorer ce signal</button>
+                  </>
+                )}
+              </div>
+              <div className="m-hint">
+                {tracked ? (
+                  <><span className="kbd">[</span> <span className="kbd">]</span> déplacer · <span className="kbd">Échap</span> fermer</>
+                ) : (
+                  <><span className="kbd">↵</span> ouvrir · <span className="kbd">Échap</span> fermer</>
+                )}
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

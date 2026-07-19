@@ -1,0 +1,25 @@
+[project]
+name = "vigie-scraper"
+version = "0.1.0"
+description = "Scraper d'opportunités (jobs, stages) pour Vigie — Étape 1 : JobSpy → CSV."
+requires-python = ">=3.12"
+dependencies = [
+    "python-jobspy>=1.1.80",
+    "pyyaml>=6.0.2",
+    "anthropic>=0.69",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Pipeline — Kairo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318191f'/%3E%3Cline x1='7' y1='21' x2='25' y2='21' stroke='%237b83a8' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='12' r='3.4' fill='%237c86ff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .app { height: 100vh; }
+  .main { height: 100vh; overflow: hidden; }
+
+  .page-head { display: flex; align-items: flex-end; gap: 14px; padding: 24px 26px 16px; flex: none; }
+  .page-head h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+  .page-note { font-size: 13px; color: var(--ink-3); padding-bottom: 3px; }
+  .page-note b { color: var(--ink-2); font-weight: 600; }
+  .page-head .right { margin-left: auto; font-size: 12px; color: var(--ink-4); padding-bottom: 3px; }
+
+  .boardwrap { flex: 1; min-height: 0; overflow: auto; padding: 0 26px 10px; }
+  .board { display: grid; grid-template-columns: repeat(5, minmax(244px, 1fr)); gap: 12px; min-width: 1260px; align-items: start; }
+  .col-k {
+    display: flex; flex-direction: column; min-height: 0; max-height: 100%;
+    background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4);
+    padding: 8px; transition: border-color var(--t-fast), background var(--t-fast);
+  }
+  .col-k.dragover { border-color: var(--accent-line); background: color-mix(in oklab, var(--accent) 4%, var(--bg-panel)); }
+  .col-head { display: flex; align-items: center; gap: 8px; padding: 6px 7px 11px; flex: none; }
+  .col-title { font-size: 12.5px; font-weight: 600; }
+  .col-count { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); background: var(--bg-app); border: 1px solid var(--line); border-radius: 20px; padding: 1px 7px; }
+  .col-add { margin-left: auto; width: 25px; height: 25px; border-radius: var(--r-1); display: grid; place-items: center; color: var(--ink-4); font-size: 16px; line-height: 1; }
+  .col-add:hover { background: var(--bg-card); color: var(--ink); }
+  .col-cards { flex: 1; min-height: 36px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 1px; }
+  .col-empty { display: none; margin: 2px; padding: 18px 10px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--r-2); font-size: 11.5px; color: var(--ink-4); }
+  .col-k.dragover .col-empty { display: block; }
+
+  /* --- Cartes riches (Huntr en dark) --- */
+  .card {
+    position: relative;
+    background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--r-3);
+    padding: 12px 13px 11px 15px; cursor: grab; flex: none;
+    box-shadow: var(--sh-1);
+    transition: border-color var(--t-fast), transform var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast);
+  }
+  .card::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; border-radius: 0 3px 3px 0; background: var(--col); }
+  .card:hover { border-color: var(--line-strong); transform: translateY(-1px); box-shadow: var(--sh-2); }
+  .card.dragging { opacity: 0.4; transform: rotate(1.5deg); cursor: grabbing; }
+  .card-top { display: flex; align-items: center; gap: 9px; }
+  .card-co { font-size: 11.5px; font-weight: 500; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-age { margin-left: auto; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-4); white-space: nowrap; }
+  .card-title {
+    font-size: 13px; font-weight: 600; letter-spacing: -0.008em; line-height: 1.35; margin-top: 9px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .card-note { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 11.5px; color: var(--ink-3); }
+  .card-note.warn { color: var(--warn); }
+  .card-note.danger { color: var(--danger); }
+  .card-note svg { flex: none; }
+  .card-foot { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+  .card-kind { font-size: 11px; color: var(--ink-4); }
+  .card-foot .stale { margin-left: auto; }
+  .card-foot .score { margin-left: auto; }
+  .card-foot .stale + .score { margin-left: 0; }
+
+  /* --- Archivés repliés --- */
+  .arch { flex: none; margin: 10px 26px 18px; }
+  .arch-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; text-align: left; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  .arch-head:hover { color: var(--ink); }
+  .arch-head .chev { transition: transform var(--t-fast); color: var(--ink-4); }
+  .arch.open .chev { transform: rotate(90deg); }
+  .arch-head .mono { font-size: 11px; color: var(--ink-4); font-weight: 500; }
+  .arch-head .note { margin-left: auto; font-size: 11.5px; color: var(--ink-4); font-weight: 400; display: flex; align-items: center; gap: 6px; }
+  .arch-body { display: none; }
+  .arch.open .arch-body { display: block; }
+  .arch-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 96px 92px 42px; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
+  .arch-row .t { color: var(--ink-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .arch-row .tile { opacity: 0.6; }
+  .arch-row .mono { font-size: 11px; }
+  .arch-row .score { justify-self: end; }
+
+  @media (max-width: 900px) {
+    html, body { overflow: auto; height: auto; }
+    .app { height: auto; }
+    .main { height: auto; overflow: visible; }
+    .boardwrap { overflow-x: auto; }
+    .col-k { min-height: 42vh; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== Sidebar ===== -->
+  <aside class="sidebar">
+    <a class="brand" href="aujourdhui.html" aria-label="Kairo — accueil">
+      <svg class="mark" width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+        <rect x="0.5" y="0.5" width="25" height="25" rx="7.5" fill="var(--bg-card)" stroke="var(--line-strong)"/>
+        <line x1="6" y1="17.5" x2="20" y2="17.5" stroke="var(--ink-3)" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="13" cy="10.5" r="2.9" fill="var(--accent)"/>
+      </svg>
+      <span class="wordmark">Kairo</span>
+    </a>
+
+    <nav class="side-sec" aria-label="Navigation">
+      <a class="side-link" href="aujourdhui.html">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18"/><path d="M7.5 18a4.5 4.5 0 0 1 9 0"/><path d="M12 3.5v2.5M4.6 8.6l1.6 1.6M19.4 8.6l-1.6 1.6"/></svg>
+        <span>Aujourd'hui</span>
+      </a>
+      <a class="side-link" href="inbox.html">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg>
+        <span>Inbox</span><span class="side-count" id="navInbox">12</span>
+      </a>
+      <a class="side-link active" href="pipeline.html" aria-current="page">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="5" width="4.6" height="14" rx="1.2"/><rect x="9.7" y="5" width="4.6" height="9" rx="1.2"/><rect x="16.4" y="5" width="4.6" height="12" rx="1.2"/></svg>
+        <span>Pipeline</span><span class="side-count" id="navPipe">12</span>
+      </a>
+    </nav>
+
+    <div class="side-sec">
+      <div class="side-eyebrow">Général</div>
+      <a class="side-link" href="#" onclick="return false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M4 12h6M4 17h11"/><circle cx="17.5" cy="7" r="2.4"/><circle cx="14.5" cy="12" r="2.4"/><circle cx="18.5" cy="17" r="2.4"/></svg>
+        <span>Réglages</span>
+      </a>
+    </div>
+
+    <div class="side-foot">
+      <div class="scan-mini">
+        <div class="row1">
+          <span class="live"><span class="scan-dot"></span>Scraper</span>
+          <button class="go" id="scanSide" aria-label="Scanner maintenant" title="Scanner maintenant">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+          </button>
+        </div>
+        <div class="row2 txt">Dernier scan <span class="mono">06:12</span> · il y a 8 h</div>
+      </div>
+      <div class="side-user">
+        <span class="avatar">BA</span>
+        <span class="who"><b>Benjamin A.</b><span>M2 · ML / LLM</span></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== Zone principale ===== -->
+  <div class="main">
+    <header class="topbar">
+      <div class="seg" id="seg" role="group" aria-label="Espace"></div>
+      <div class="spacer"></div>
+      <button class="searchbtn" id="searchBtn" aria-label="Rechercher (Cmd K)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></svg>
+        <span class="label">Rechercher…</span><span class="kbd">⌘K</span>
+      </button>
+      <button class="scanbtn" id="scanTop" aria-label="Scanner maintenant">
+        <span class="scan-dot"></span><span id="scanTopLabel">Scanner</span>
+        <time id="scanTopTime">il y a 8 h</time>
+      </button>
+    </header>
+
+    <div class="page-head">
+      <h1>Pipeline</h1>
+      <p class="page-note" id="pipeNote"></p>
+      <span class="right">glisse les cartes — ou <span class="kbd">[</span> <span class="kbd">]</span> sur la carte active</span>
+    </div>
+    <div class="boardwrap"><div class="board" id="board"></div></div>
+    <section class="arch panel" id="arch">
+      <button class="arch-head" id="archToggle" aria-expanded="false">
+        <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 6 6 6-6 6"/></svg>
+        Refusés &amp; ghostés <span class="mono" id="archCount">4</span>
+        <span class="note">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><line x1="4" y1="9.5" x2="20" y2="9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="2.6" fill="currentColor" opacity="0.55"/></svg>
+          passés sous l'horizon — repliés pour garder la vue nette
+        </span>
+      </button>
+      <div class="arch-body" id="archBody"></div>
+    </section>
+  </div>
+</div>
+
+<!-- ===== Modal détail centré ===== -->
+<div class="scrim" id="scrim"></div>
+<div class="modal-wrap" id="modalWrap">
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Détail de la candidature">
+    <div class="modal-head">
+      <span class="ref mono" id="mRef"></span>
+      <span class="crumb" id="mCrumb"></span>
+      <div class="grow"></div>
+      <button class="btn btn-ghost btn-sm" id="mLink">Annonce
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17 17 7M9 7h8v8"/></svg>
+      </button>
+      <button class="iconbtn" id="mClose" aria-label="Fermer (Échap)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="mBody"></div>
+  </div>
+</div>
+
+<!-- ⌘K -->
+<div class="cmdk-back" id="cmdkBack"></div>
+<div class="cmdk" id="cmdk" role="dialog" aria-label="Palette de commandes">
+  <input id="cmdkInput" placeholder="Rechercher ou lancer une action…" autocomplete="off">
+  <div class="cmdk-list" id="cmdkList"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Mock ---------- */
+const TILES = {
+  "Anthropic": ["A", 45], "Jane Street": ["JS", 255], "Linear": ["L", 285],
+  "Citadel": ["C", 230], "DeepMind": ["DM", 250], "Mistral": ["M", 60],
+  "Stripe": ["S", 275], "Optiver": ["O", 25], "LauzHack": ["LH", 15],
+  "HackZurich": ["HZ", 210], "Paris-Saclay": ["PS", 300], "Fondation de l'X": ["X", 195]
+};
+const COLS = [
+  ["wishlist", "Wishlist", "--st-wishlist"],
+  ["applied", "Candidaté", "--st-applied"],
+  ["response", "Réponse", "--st-response"],
+  ["interview", "Entretien", "--st-interview"],
+  ["offer", "Offre", "--st-offer"]
+];
+let CARDS = [
+  { id: "OPP-031", co: "Optiver", title: "Software Engineer Intern", col: "wishlist", space: "stages", kind: "Stage",
+    loc: "Amsterdam", age: "2 j", stale: 0, sc: 89, sal: "€4 000 / mois", due: "1 sept", note: null,
+    tl: [["Ajouté à la Wishlist", "11 juil"], ["Signal détecté", "9 juil", "Scan quotidien — source Careers."]] },
+  { id: "OPP-027", co: "Mistral", title: "Research Intern — Évaluations", col: "wishlist", space: "stages", kind: "Stage",
+    loc: "Paris", age: "5 j", stale: 0, sc: 87, sal: "2 200 € / mois", due: "Rolling", note: null,
+    tl: [["Ajouté à la Wishlist", "8 juil"], ["Signal détecté", "6 juil", "Scan quotidien — source Careers."]] },
+  { id: "OPP-033", co: "Stripe", title: "Backend Engineer, Payments — New Grad", col: "wishlist", space: "jobs", kind: "Job",
+    loc: "Dublin", age: "1 j", stale: 0, sc: 78, sal: "€82k", due: "Rolling", note: null,
+    tl: [["Ajouté à la Wishlist", "12 juil"], ["Signal détecté", "12 juil", "Scan quotidien — source LinkedIn."]] },
+  { id: "OPP-024", co: "LauzHack", title: "LauzHack 2026 — inscription équipe", col: "wishlist", space: "programmes", kind: "Hackathon",
+    loc: "Lausanne", age: "7 j", stale: 0, sc: 76, sal: "—", due: "23 juil", note: ["warn", "early bird jusqu'au 23 juil"],
+    tl: [["Ajouté à la Wishlist", "6 juil"], ["Signal détecté", "5 juil", "Scan quotidien — source JobSpy."]] },
+
+  { id: "OPP-019", co: "Citadel", title: "Quantitative Research Intern", col: "applied", space: "stages", kind: "Stage",
+    loc: "Paris", age: "9 j", stale: 9, sc: 88, sal: "10 000 € / mois", due: "15 sept", note: null,
+    tl: [["Candidature envoyée", "4 juil", "Via le portail carrière."], ["Ajouté à la Wishlist", "1 juil"], ["Signal détecté", "28 juin"]] },
+  { id: "OPP-016", co: "Stripe", title: "Software Engineer Intern", col: "applied", space: "stages", kind: "Stage",
+    loc: "Dublin", age: "12 j", stale: 12, sc: 85, sal: "€3 400 / mois", due: "Rolling", note: null,
+    tl: [["Candidature envoyée", "1 juil", "Formulaire + CV ciblé payments."], ["Ajouté à la Wishlist", "28 juin"], ["Signal détecté", "26 juin"]] },
+  { id: "OPP-029", co: "Jane Street", title: "INSIGHT Programme", col: "applied", space: "programmes", kind: "Programme",
+    loc: "London", age: "3 j", stale: 3, sc: 81, sal: "—", due: "31 juil", note: null,
+    tl: [["Candidature envoyée", "10 juil", "Essai de motivation + CV."], ["Signal détecté", "7 juil"]] },
+
+  { id: "OPP-021", co: "DeepMind", title: "ML Engineering Intern", col: "response", space: "stages", kind: "Stage",
+    loc: "Zurich", age: "1 j", stale: 0, sc: 86, sal: "CHF 4 500 / mois", due: "—", note: ["", "screen recruteur à planifier"],
+    tl: [["Réponse reçue", "12 juil", "Proposition de créneaux pour un screen de 30 min."], ["Candidature envoyée", "3 juil"], ["Signal détecté", "30 juin"]] },
+  { id: "OPP-022", co: "Linear", title: "Product Engineer Intern", col: "response", space: "stages", kind: "Stage",
+    loc: "Remote EU", age: "2 j", stale: 0, sc: 91, sal: "€3 200 / mois", due: "16 juil", note: ["danger", "take-home à rendre avant le 16 juil"],
+    tl: [["Take-home reçu", "11 juil", "Mini-feature à shipper — 4 h max, deadline 16 juil."], ["Candidature envoyée", "8 juil"], ["Ajouté à la Wishlist", "6 juil"]] },
+
+  { id: "OPP-011", co: "Anthropic", title: "ML Systems Intern", col: "interview", space: "stages", kind: "Stage",
+    loc: "London", age: "3 j", stale: 0, sc: 95, sal: "£3 800 / mois", due: "—", note: ["warn", "technique mar. 21 juil, 17:00"],
+    tl: [["Entretien technique planifié", "10 juil", "Mardi 21 juil 17:00 — systèmes distribués + CUDA."], ["Screen recruteur réussi", "8 juil"], ["Candidature envoyée", "30 juin"]] },
+  { id: "OPP-014", co: "Optiver", title: "Quant Trader Intern", col: "interview", space: "stages", kind: "Stage",
+    loc: "Amsterdam", age: "1 j", stale: 0, sc: 90, sal: "€4 500 / mois", due: "—", note: ["danger", "entretien ven. 17 juil, 10:00"],
+    tl: [["Entretien planifié", "12 juil", "Vendredi 17 juil 10:00 — maths mentales + probas."], ["OA réussi", "9 juil", "80e percentile."], ["Candidature envoyée", "2 juil"]] },
+
+  { id: "OPP-008", co: "Fondation de l'X", title: "Bourse d'excellence — 8 000 €", col: "offer", space: "programmes", kind: "Bourse",
+    loc: "Palaiseau", age: "4 j", stale: 0, sc: 83, sal: "8 000 € / an", due: "19 juil", note: ["warn", "répondre avant le 19 juil"],
+    tl: [["Offre reçue", "9 juil", "Bourse accordée — confirmation attendue avant le 19 juil."], ["Dossier envoyé", "12 juin"], ["Signal détecté", "5 juin"]] }
+];
+const ARCHIVED = [
+  { co: "Mistral", title: "Infrastructure Intern", st: "Refusé", date: "2 juil", sc: 74 },
+  { co: "Citadel", title: "SWE Off-cycle Intern", st: "Refusé", date: "26 juin", sc: 71 },
+  { co: "Stripe", title: "SWE Intern — Paris", st: "Ghosté", date: "21 j", sc: 78 },
+  { co: "HackZurich", title: "Mentor application", st: "Ghosté", date: "30 j", sc: 65 }
+];
+
+/* ---------- Helpers ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const tile = (c, size = "") => {
+  const [ini, h] = TILES[c] || [c.slice(0, 2).toUpperCase(), 264];
+  return `<span class="tile ${size}" style="--th:${h}" aria-hidden="true">${ini}</span>`;
+};
+const scoreVar = n => n >= 90 ? "--score-hi" : n >= 75 ? "--score-mid" : n >= 55 ? "--score-low" : "--score-min";
+const score = n => `<span class="score" style="--sc:var(${scoreVar(n)})">${n}</span>`;
+const toast = (msg, action, onUndo) => {
+  const t = document.getElementById("toast");
+  t.innerHTML = msg + (action ? ` <button>${action}</button>` : "");
+  t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 4200);
+  if (action) t.querySelector("button").onclick = () => { t.classList.remove("show"); onUndo && onUndo(); };
+};
+
+const SPACES = [["stages", "Stages"], ["jobs", "Jobs"], ["programmes", "Programmes"]];
+const SPACE_ICON = {
+  stages: '<path d="M12 5 2 9.2l10 4.1 10-4.1z"/><path d="M6 11.2v4.3c0 1 2.7 2.4 6 2.4s6-1.4 6-2.4v-4.3"/>',
+  jobs: '<rect x="3" y="7.5" width="18" height="12.5" rx="2"/><path d="M8.5 7.5V5.6A1.6 1.6 0 0 1 10 4h4a1.6 1.6 0 0 1 1.5 1.6v1.9"/>',
+  programmes: '<path d="m12 3 2.2 4.7L19 8.4l-3.5 3.4.8 4.9L12 14.4l-4.3 2.3.8-4.9L5 8.4l4.8-.7z"/>'
+};
+const SPACE_LABEL = Object.fromEntries(SPACES);
+let space = localStorage.getItem("kairo-space") || "stages";
+let dragId = null;
+
+/* ---------- Rendu board ---------- */
+const board = document.getElementById("board");
+function cardHtml(c, colVar) {
+  const noteIcon = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+  return `<article class="card" draggable="true" data-id="${c.id}" tabindex="0" style="--col:var(${colVar})"
+            aria-label="${esc(c.co)}, ${esc(c.title)}, score ${c.sc}">
+    <div class="card-top">${tile(c.co, "tile-24")}<span class="card-co">${c.co}</span><span class="card-age" title="temps dans cette étape">${c.age}</span></div>
+    <div class="card-title">${c.title}</div>
+    ${c.note ? `<div class="card-note ${c.note[0]}">${noteIcon}${c.note[1]}</div>` : ""}
+    <div class="card-foot">
+      <span class="card-kind">${c.kind}</span>
+      ${c.stale > 7 ? `<span class="stale ${c.stale > 10 ? "overdue" : ""}">${c.stale} j sans action</span>` : ""}
+      ${score(c.sc)}
+    </div>
+  </article>`;
+}
+function render() {
+  const inSpace = CARDS.filter(c => c.space === space);
+  board.innerHTML = COLS.map(([key, label, colVar]) => {
+    const cards = inSpace.filter(c => c.col === key);
+    return `<section class="col-k" data-col="${key}" aria-label="${label}">
+      <div class="col-head">
+        <span class="st-dot" style="--st:var(${colVar})"></span>
+        <span class="col-title">${label}</span>
+        <span class="col-count">${cards.length}</span>
+        <button class="col-add" aria-label="Ajouter dans ${label}" title="Ajouter">+</button>
+      </div>
+      <div class="col-cards">
+        ${cards.map(c => cardHtml(c, colVar)).join("") || `<div class="col-empty">Glisse une carte ici</div>`}
+      </div>
+    </section>`;
+  }).join("");
+  const stale = inSpace.filter(c => c.stale > 7).length;
+  document.getElementById("pipeNote").innerHTML =
+    `<b>${inSpace.length} candidature${inSpace.length > 1 ? "s" : ""}</b> actives — ${SPACE_LABEL[space]}` +
+    (stale ? ` · <b>${stale}</b> sans action depuis 7 j+` : "");
+  document.getElementById("navPipe").textContent = CARDS.length;
+  attachDnD();
+}
+
+/* ---------- Drag & drop ---------- */
+function attachDnD() {
+  board.querySelectorAll(".card").forEach(el => {
+    el.addEventListener("dragstart", e => { dragId = el.dataset.id; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+    el.addEventListener("dragend", () => { el.classList.remove("dragging"); board.querySelectorAll(".col-k").forEach(c => c.classList.remove("dragover")); });
+  });
+  board.querySelectorAll(".col-k").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("dragover"); });
+    col.addEventListener("dragleave", e => { if (!col.contains(e.relatedTarget)) col.classList.remove("dragover"); });
+    col.addEventListener("drop", e => { e.preventDefault(); moveCard(dragId, col.dataset.col); });
+  });
+}
+function moveCard(id, target) {
+  const card = CARDS.find(c => c.id === id);
+  if (!card || !target || card.col === target) return;
+  const prev = { col: card.col, age: card.age, stale: card.stale };
+  card.col = target; card.age = "auj."; card.stale = 0;
+  render();
+  toast(`<b>${card.co}</b>&nbsp;déplacé vers ${COLS.find(c => c[0] === target)[1]}`, "Annuler",
+    () => { Object.assign(card, prev); render(); });
+}
+
+/* ---------- Archivés ---------- */
+function renderArch() {
+  document.getElementById("archBody").innerHTML = ARCHIVED.map(a => `
+    <div class="arch-row">
+      ${tile(a.co, "tile-24")}
+      <span class="t">${a.title} — ${a.co}</span>
+      <span class="st-label" style="color:var(--ink-4)"><span class="st-dot" style="--st:var(--st-archived)"></span>${a.st}</span>
+      <span class="mono">${a.date}</span>
+      <span class="score" style="--sc:var(--st-archived)">${a.sc}</span>
+    </div>`).join("");
+  document.getElementById("archCount").textContent = ARCHIVED.length;
+}
+renderArch();
+const arch = document.getElementById("arch");
+document.getElementById("archToggle").onclick = () => {
+  arch.classList.toggle("open");
+  document.getElementById("archToggle").setAttribute("aria-expanded", arch.classList.contains("open"));
+};
+
+/* ---------- Modal détail centré ---------- */
+const scrim = document.getElementById("scrim"), modalWrap = document.getElementById("modalWrap");
+const NOTES = {};
+let modalId = null, modalPrevFocus = null;
+function openModal(id) {
+  const c = CARDS.find(x => x.id === id); if (!c) return;
+  const wasOpen = !!modalId;
+  modalId = id;
+  const colDef = COLS.find(x => x[0] === c.col);
+  const nextCol = COLS[COLS.findIndex(x => x[0] === c.col) + 1];
+  document.getElementById("mRef").textContent = c.id;
+  document.getElementById("mCrumb").innerHTML = `<span class="slash">/</span>${c.co}<span class="slash">/</span>${SPACE_LABEL[c.space]}`;
+  document.getElementById("mBody").innerHTML = `
+    <div class="m-main">
+      <h2 class="m-title">${c.title}</h2>
+      ${c.note ? `<div class="reason" ${c.note[0] ? `style="background:color-mix(in oklab,var(--${c.note[0]}) 12%,transparent);border-color:color-mix(in oklab,var(--${c.note[0]}) 30%,var(--line))"` : ""}>
+        <svg class="glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${c.note[0] ? `var(--${c.note[0]})` : "currentColor"}" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 11h18"/></svg>
+        <div><span class="lab" ${c.note[0] ? `style="color:var(--${c.note[0]})"` : ""}>Prochaine action</span>${c.note[1]}</div>
+      </div>` : ""}
+      <div class="m-sect">
+        <h3>Activité</h3>
+        <div class="timeline">
+          ${c.tl.map(([b, t, p], i) => `<div class="tl-event ${i === 0 ? "fresh" : ""}"><b>${b}</b><time>${t}</time>${p ? `<p>${p}</p>` : ""}</div>`).join("")}
+        </div>
+      </div>
+      <div class="m-sect">
+        <h3>Notes</h3>
+        <textarea class="notes" id="mNotes" placeholder="Une note, un contact, un angle d'attaque…">${esc(NOTES[c.id] || "")}</textarea>
+      </div>
+    </div>
+    <aside class="m-meta">
+      <div class="m-score" style="--sc:var(${scoreVar(c.sc)})">
+        <span class="big">${c.sc}<small> / 100</small></span>
+        <span style="margin-left:auto;font-size:11px;color:var(--ink-4)">score</span>
+      </div>
+      <div class="m-gauge" style="--sc:var(${scoreVar(c.sc)})"><i style="--pct:${c.sc}%"></i></div>
+      <div style="margin-top:14px">
+        <div class="m-prop"><label>Statut</label><span class="val"><span class="st-label"><span class="st-dot" style="--st:var(${colDef[2]})"></span>${colDef[1]}</span></span></div>
+        <div class="m-prop"><label>Échéance</label><span class="val mono">${c.due}</span></div>
+        <div class="m-prop"><label>Type</label><span class="val">${c.kind}</span></div>
+        <div class="m-prop"><label>Lieu</label><span class="val">${c.loc}</span></div>
+        <div class="m-prop"><label>Rémunération</label><span class="val mono">${c.sal}</span></div>
+        <div class="m-prop"><label>Dans l'étape</label><span class="val mono">${c.age}</span></div>
+        <div class="m-prop"><label>Sans action</label><span class="val mono">${c.stale > 0 ? c.stale + " j" : "—"}</span></div>
+      </div>
+      <div class="m-actions">
+        <button class="btn btn-primary" id="mNext">${nextCol ? `Passer en ${nextCol[1]} →` : "Marquer acceptée ✓"}</button>
+        <button class="btn btn-ghost" id="mArchive">Archiver</button>
+      </div>
+      <div class="m-hint"><span class="kbd">[</span> <span class="kbd">]</span> déplacer · <span class="kbd">Échap</span> fermer</div>
+    </aside>`;
+  document.getElementById("mNotes").oninput = e => { NOTES[c.id] = e.target.value; };
+  document.getElementById("mNext").onclick = () => {
+    const i = COLS.findIndex(x => x[0] === c.col);
+    if (i < COLS.length - 1) { closeModal(); moveCard(c.id, COLS[i + 1][0]); }
+    else { closeModal(); toast("Offre marquée acceptée — bravo 🎉"); }
+  };
+  document.getElementById("mArchive").onclick = () => {
+    const idx = CARDS.findIndex(x => x.id === c.id);
+    CARDS.splice(idx, 1);
+    ARCHIVED.unshift({ co: c.co, title: c.title, st: "Refusé", date: "auj.", sc: c.sc });
+    renderArch(); closeModal(); render();
+    toast(`<b>${c.co}</b>&nbsp;archivé`, "Annuler", () => { ARCHIVED.shift(); CARDS.splice(idx, 0, c); renderArch(); render(); });
+  };
+  scrim.classList.add("open"); modalWrap.classList.add("open");
+  document.getElementById("mBody").scrollTop = 0;
+  if (!wasOpen) {
+    modalPrevFocus = document.activeElement;
+    document.querySelector(".app").inert = true;
+    document.body.style.overflow = "hidden";
+    document.getElementById("mClose").focus();
+  }
+}
+function closeModal() {
+  if (!modalId) return;
+  const backTo = modalId;
+  scrim.classList.remove("open"); modalWrap.classList.remove("open"); modalId = null;
+  document.querySelector(".app").inert = false;
+  document.body.style.overflow = "";
+  const card = board.querySelector(`[data-id="${backTo}"]`);
+  (card || modalPrevFocus)?.focus?.({ preventScroll: true });
+}
+document.getElementById("mClose").onclick = closeModal;
+modalWrap.addEventListener("click", e => { if (e.target === modalWrap) closeModal(); });
+document.getElementById("mLink").onclick = () => toast("Annonce ouverte dans un nouvel onglet");
+
+board.addEventListener("click", e => {
+  if (e.target.closest(".col-add")) { toast("Ajout manuel — bientôt branché"); return; }
+  const card = e.target.closest(".card");
+  if (card) openModal(card.dataset.id);
+});
+board.addEventListener("keydown", e => {
+  const card = e.target.closest(".card");
+  if (card && e.key === "Enter") openModal(card.dataset.id);
+});
+
+/* ---------- Switch d'espaces ---------- */
+const seg = document.getElementById("seg");
+function renderSeg() {
+  seg.innerHTML = SPACES.map(([k, l]) =>
+    `<button class="${k === space ? "active" : ""}" data-space="${k}" aria-pressed="${k === space}">
+       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">${SPACE_ICON[k]}</svg>${l}
+     </button>`).join("");
+}
+seg.addEventListener("click", e => {
+  const b = e.target.closest("[data-space]"); if (!b) return;
+  space = b.dataset.space; localStorage.setItem("kairo-space", space);
+  renderSeg(); render();
+});
+renderSeg();
+
+/* ---------- Scan + ⌘K ---------- */
+let scanning = false;
+function runScan() {
+  if (scanning) return; scanning = true;
+  document.body.classList.add("scanning");
+  document.getElementById("scanTopLabel").textContent = "Scan en cours…";
+  setTimeout(() => {
+    scanning = false; document.body.classList.remove("scanning");
+    document.getElementById("scanTopLabel").textContent = "Scanner";
+    document.getElementById("scanTopTime").textContent = "à l'instant";
+    toast("Scan terminé — 3 nouveaux signaux");
+  }, 2200);
+}
+document.getElementById("scanTop").onclick = runScan;
+document.getElementById("scanSide").onclick = runScan;
+
+const CMDK = [
+  { group: "Navigation", items: [
+    { label: "Aller à Aujourd'hui", go: "aujourdhui.html" },
+    { label: "Aller à l'Inbox", go: "inbox.html" },
+    { label: "Aller au Pipeline", go: "pipeline.html" }
+  ]},
+  { group: "Actions", items: [
+    { label: "Scanner maintenant", run: runScan },
+    { label: "Espace : Stages", run: () => setSpace("stages") },
+    { label: "Espace : Jobs", run: () => setSpace("jobs") },
+    { label: "Espace : Programmes", run: () => setSpace("programmes") }
+  ]},
+  { group: "Candidatures", items: CARDS.map(x => ({ label: `${x.co} — ${x.title}`, hint: x.sc, run: () => {
+    if (x.space !== space) { space = x.space; localStorage.setItem("kairo-space", space); renderSeg(); render(); }
+    openModal(x.id);
+  }})) }
+];
+function setSpace(k) { space = k; localStorage.setItem("kairo-space", k); renderSeg(); render(); }
+
+const cmdk = document.getElementById("cmdk"), cmdkBack = document.getElementById("cmdkBack"),
+      cmdkInput = document.getElementById("cmdkInput"), cmdkList = document.getElementById("cmdkList");
+let cmdkIdx = 0, cmdkFlat = [];
+function cmdkRender() {
+  const q = cmdkInput.value.toLowerCase().trim();
+  cmdkFlat = []; let html = "";
+  CMDK.forEach(g => {
+    const items = g.items.filter(i => i.label.toLowerCase().includes(q));
+    if (!items.length) return;
+    html += `<div class="cmdk-group">${g.group}</div>`;
+    items.forEach(i => {
+      const idx = cmdkFlat.length; cmdkFlat.push(i);
+      html += `<button class="cmdk-item ${idx === cmdkIdx ? "active" : ""}" data-i="${idx}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${i.go ? '<path d="M5 12h14m-6-6 6 6-6 6"/>' : '<path d="m13 2-9 13h7l-1 7 9-13h-7z"/>'}</svg>
+        ${i.label}${i.hint ? `<span class="hint">${i.hint}</span>` : ""}</button>`;
+    });
+  });
+  cmdkList.innerHTML = html || `<div class="cmdk-empty">Aucun résultat pour « ${esc(cmdkInput.value)} »</div>`;
+}
+let cmdkPrevFocus = null;
+function cmdkOpen() {
+  cmdkPrevFocus = document.activeElement;
+  document.querySelector(".app").inert = true;
+  cmdk.classList.add("open"); cmdkBack.classList.add("open");
+  cmdkIdx = 0; cmdkInput.value = ""; cmdkRender(); cmdkInput.focus();
+}
+function cmdkClose() {
+  cmdk.classList.remove("open"); cmdkBack.classList.remove("open");
+  document.querySelector(".app").inert = false;
+  cmdkPrevFocus?.focus?.({ preventScroll: true });
+}
+function cmdkExec(i) { cmdkClose(); if (i.go) location.href = i.go; else if (i.run) i.run(); }
+document.getElementById("searchBtn").onclick = cmdkOpen;
+cmdkBack.onclick = cmdkClose;
+cmdkInput.addEventListener("input", () => { cmdkIdx = 0; cmdkRender(); });
+cmdkList.addEventListener("click", e => { const b = e.target.closest(".cmdk-item"); if (b) cmdkExec(cmdkFlat[+b.dataset.i]); });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); cmdk.classList.contains("open") ? cmdkClose() : cmdkOpen(); return; }
+  if (cmdk.classList.contains("open")) {
+    if (e.key === "Escape") cmdkClose();
+    if (e.key === "ArrowDown") { e.preventDefault(); cmdkIdx = Math.min(cmdkIdx + 1, cmdkFlat.length - 1); cmdkRender(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); cmdkIdx = Math.max(cmdkIdx - 1, 0); cmdkRender(); }
+    if (e.key === "Enter" && cmdkFlat[cmdkIdx]) cmdkExec(cmdkFlat[cmdkIdx]);
+    return;
+  }
+  if (e.key === "Escape") { closeModal(); return; }
+  if (e.key === "[" || e.key === "]") {
+    if (e.target.matches("input, textarea")) return;
+    const id = modalId || document.activeElement?.closest?.(".card")?.dataset?.id;
+    if (!id) return;
+    const c = CARDS.find(x => x.id === id); if (!c) return;
+    const i = COLS.findIndex(x => x[0] === c.col);
+    const target = COLS[i + (e.key === "]" ? 1 : -1)]?.[0];
+    if (!target) return;
+    e.preventDefault();
+    if (modalId) closeModal();
+    moveCard(id, target);
+    board.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true });
+  }
+});
+
+const qp = new URLSearchParams(location.search);
+if (qp.get("space")) { space = qp.get("space"); renderSeg(); }
+render();
+if (qp.get("modal")) openModal(qp.get("modal"));
+if (qp.has("cmdk")) cmdkOpen();
+</script>
+</body>
+</html>

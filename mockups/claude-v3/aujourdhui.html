@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Aujourd'hui — Kairo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318191f'/%3E%3Cline x1='7' y1='21' x2='25' y2='21' stroke='%237b83a8' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='12' r='3.4' fill='%237c86ff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* ============================================================
+     Aujourd'hui — vue calme façon Things / Linear "today".
+     Une seule colonne étroite centrée : la respiration vient de
+     l'espace, pas des boîtes. La couleur est réservée à l'urgence
+     (deadline ≤ 7 j, relance dépassée) ; tout le reste est neutre.
+     ============================================================ */
+  /* Cadre identique à l'Inbox (page 1120 centrée) → même bord gauche d'une
+     page à l'autre. La colonne d'agenda reste étroite et calée à gauche :
+     la respiration vient de l'espace à droite, pas d'un décentrage. */
+  .today { padding-top: 36px; padding-bottom: 96px; }
+  .today-col { max-width: 720px; }
+
+  .today-head { margin-bottom: 30px; }
+  .today-date { font-size: 12px; color: var(--ink-4); letter-spacing: 0.01em; }
+  .today-head h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin-top: 6px; }
+  .today-lede { font-size: 14px; color: var(--ink-3); margin-top: 11px; line-height: 1.5; max-width: 60ch; }
+  .today-lede b { color: var(--ink-2); font-weight: 600; }
+  .today-lede .warn { color: var(--warn); }
+  .today-lede .danger { color: var(--danger); }
+
+  /* --- Bloc : titre discret + compteur, pas de cadre --- */
+  .block { margin-top: 34px; }
+  .block-head { display: flex; align-items: baseline; gap: 9px; padding: 0 8px 4px; }
+  .block-head h2 { font-size: 12.5px; font-weight: 600; color: var(--ink-2); letter-spacing: -0.005em; }
+  .block-count { font-family: var(--font-mono); font-size: 11px; color: var(--ink-4); }
+  .block-note { font-size: 12px; color: var(--ink-4); }
+  .block-link {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 500; color: var(--ink-3);
+    transition: color var(--t-fast);
+  }
+  .block-link:hover { color: var(--accent-bright); }
+  .block-link svg { transition: transform var(--t-fast); }
+  .block-link:hover svg { transform: translateX(2px); }
+
+  /* --- Rangée d'agenda : tuile · corps · quand — jamais de boîte --- */
+  .agenda { display: flex; flex-direction: column; }
+  .ag-row {
+    position: relative;
+    display: grid; grid-template-columns: var(--lead, 30px) minmax(0, 1fr) auto;
+    gap: 13px; align-items: center;
+    padding: 12px 8px;
+    border-top: 1px solid var(--line-soft);
+    border-radius: var(--r-2);
+    transition: background var(--t-fast);
+  }
+  .agenda .ag-row:first-child { border-top: 0; }
+  a.ag-row { cursor: pointer; }
+  .ag-row:hover { background: color-mix(in oklab, var(--bg-card) 42%, transparent); border-top-color: transparent; }
+  .ag-row:hover + .ag-row { border-top-color: transparent; }
+
+  .ag-body { min-width: 0; }
+  .ag-title {
+    font-size: 13.5px; font-weight: 600; letter-spacing: -0.006em; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ag-meta {
+    display: flex; align-items: center; gap: 7px; margin-top: 3px;
+    font-size: 12px; color: var(--ink-4);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ag-meta .sep { color: var(--line-strong); }
+  .ag-meta .flag { color: var(--danger); font-weight: 500; }
+
+  /* Countdown à droite : gros relatif + petit absolu.
+     Le poids visuel suit l'urgence — neutre = muet, urgent = teinté & vif. */
+  .ag-when { text-align: right; white-space: nowrap; }
+  .ag-when b { display: block; font-size: 13px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .ag-when .sub { display: block; margin-top: 1px; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-4); }
+  .ag-when.warn b { color: var(--warn); }
+  .ag-when.danger b { color: var(--danger); }
+
+  /* Bouton d'action de relance — lisible au repos (c'est LA prochaine action),
+     le survol ne fait que renforcer. */
+  .ag-act {
+    height: 27px; padding: 0 12px; border-radius: var(--r-2);
+    border: 1px solid var(--line); background: var(--bg-card);
+    font-size: 12px; font-weight: 500; color: var(--ink-2);
+    transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast);
+  }
+  .ag-act:hover { color: var(--ink); border-color: var(--line-strong); background: var(--bg-raised); }
+
+  /* --- Scanner : une seule ligne calme, en pied de page --- */
+  .scanline {
+    display: flex; align-items: center; gap: 11px;
+    margin-top: 40px; padding-top: 16px;
+    border-top: 1px solid var(--line-soft);
+    font-size: 12.5px; color: var(--ink-4);
+  }
+  .scanline .live { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-3); font-weight: 500; }
+  .scanline .dim { color: var(--ink-4); }
+  .scanline .dim .mono { color: var(--ink-3); font-size: 11.5px; }
+  .scanline .sep { color: var(--line-strong); }
+  .scanline .grow { margin-left: auto; }
+  .scanline .btn { height: 30px; }
+
+  @media (max-width: 640px) {
+    .today { padding-top: 26px; }
+    .ag-when .sub { display: none; }
+    .ag-meta .full { display: none; }
+    .scanline { flex-wrap: wrap; gap: 8px; }
+    .scanline .grow { margin-left: 0; width: 100%; }
+    .scanline .btn { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== Sidebar ===== -->
+  <aside class="sidebar">
+    <a class="brand" href="aujourdhui.html" aria-label="Kairo — accueil">
+      <svg class="mark" width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+        <rect x="0.5" y="0.5" width="25" height="25" rx="7.5" fill="var(--bg-card)" stroke="var(--line-strong)"/>
+        <line x1="6" y1="17.5" x2="20" y2="17.5" stroke="var(--ink-3)" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="13" cy="10.5" r="2.9" fill="var(--accent)"/>
+      </svg>
+      <span class="wordmark">Kairo</span>
+    </a>
+
+    <nav class="side-sec" aria-label="Navigation">
+      <a class="side-link active" href="aujourdhui.html" aria-current="page">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18"/><path d="M7.5 18a4.5 4.5 0 0 1 9 0"/><path d="M12 3.5v2.5M4.6 8.6l1.6 1.6M19.4 8.6l-1.6 1.6"/></svg>
+        <span>Aujourd'hui</span>
+      </a>
+      <a class="side-link" href="inbox.html">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg>
+        <span>Inbox</span><span class="side-count" id="navInbox">12</span>
+      </a>
+      <a class="side-link" href="pipeline.html">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="5" width="4.6" height="14" rx="1.2"/><rect x="9.7" y="5" width="4.6" height="9" rx="1.2"/><rect x="16.4" y="5" width="4.6" height="12" rx="1.2"/></svg>
+        <span>Pipeline</span><span class="side-count">12</span>
+      </a>
+    </nav>
+
+    <div class="side-sec">
+      <div class="side-eyebrow">Général</div>
+      <a class="side-link" href="#" onclick="return false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M4 12h6M4 17h11"/><circle cx="17.5" cy="7" r="2.4"/><circle cx="14.5" cy="12" r="2.4"/><circle cx="18.5" cy="17" r="2.4"/></svg>
+        <span>Réglages</span>
+      </a>
+    </div>
+
+    <div class="side-foot">
+      <div class="scan-mini">
+        <div class="row1">
+          <span class="live"><span class="scan-dot"></span>Scraper</span>
+          <button class="go" id="scanSide" aria-label="Scanner maintenant" title="Scanner maintenant">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+          </button>
+        </div>
+        <div class="row2 txt">Dernier scan <span class="mono">06:12</span> · il y a 8 h</div>
+      </div>
+      <div class="side-user">
+        <span class="avatar">BA</span>
+        <span class="who"><b>Benjamin A.</b><span>M2 · ML / LLM</span></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== Zone principale ===== -->
+  <div class="main">
+    <header class="topbar">
+      <span class="seg-static" title="Aujourd'hui couvre les 3 espaces">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg>
+        Tous les espaces
+      </span>
+      <div class="spacer"></div>
+      <button class="searchbtn" id="searchBtn" aria-label="Rechercher (Cmd K)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></svg>
+        <span class="label">Rechercher…</span><span class="kbd">⌘K</span>
+      </button>
+      <button class="scanbtn" id="scanTop" aria-label="Scanner maintenant">
+        <span class="scan-dot"></span><span id="scanTopLabel">Scanner</span>
+        <time id="scanTopTime">il y a 8 h</time>
+      </button>
+    </header>
+
+    <main class="page today">
+     <div class="today-col">
+      <div class="today-head">
+        <p class="today-date">Lundi 13 juillet 2026 · les 3 espaces</p>
+        <h1>Aujourd'hui</h1>
+        <p class="today-lede" id="lede"></p>
+      </div>
+
+      <!-- Échéances -->
+      <section class="block" aria-labelledby="dl-title">
+        <div class="block-head">
+          <h2 id="dl-title">Échéances</h2>
+          <span class="block-count" id="dlCount"></span>
+          <span class="block-note">wishlist ou non — rien ne passe inaperçu</span>
+        </div>
+        <div class="agenda" id="dlList"></div>
+      </section>
+
+      <!-- Relances -->
+      <section class="block" aria-labelledby="rl-title">
+        <div class="block-head">
+          <h2 id="rl-title">Relances</h2>
+          <span class="block-count" id="rlCount"></span>
+          <span class="block-note">candidatures sans réponse</span>
+        </div>
+        <div class="agenda" id="rlList"></div>
+      </section>
+
+      <!-- À trier -->
+      <section class="block" aria-labelledby="sig-title">
+        <div class="block-head">
+          <h2 id="sig-title">À trier</h2>
+          <span class="block-count" id="sigCount"></span>
+          <a class="block-link" href="inbox.html">Ouvrir l'Inbox
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </a>
+        </div>
+        <div class="agenda" id="sigList"></div>
+      </section>
+
+      <!-- Scanner : une ligne calme -->
+      <div class="scanline">
+        <span class="live"><span class="scan-dot"></span>Scraper</span>
+        <span class="dim">dernier scan <span class="mono" id="lastScan">06:12</span> · <span id="srcOk">6 sources</span> · <span id="newCount">14</span> nouveaux</span>
+        <span class="grow"></span>
+        <button class="btn btn-ghost btn-sm" id="scanNow"><span id="scanNowLabel">Scanner maintenant</span></button>
+      </div>
+     </div>
+    </main>
+  </div>
+</div>
+
+<!-- ⌘K -->
+<div class="cmdk-back" id="cmdkBack"></div>
+<div class="cmdk" id="cmdk" role="dialog" aria-label="Palette de commandes">
+  <input id="cmdkInput" placeholder="Rechercher ou lancer une action…" autocomplete="off">
+  <div class="cmdk-list" id="cmdkList"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Données partagées (mock) ---------- */
+const TILES = {
+  "Anthropic": ["A", 45], "Jane Street": ["JS", 255], "Linear": ["L", 285],
+  "Citadel": ["C", 230], "DeepMind": ["DM", 250], "Mistral": ["M", 60],
+  "Stripe": ["S", 275], "Optiver": ["O", 25], "LauzHack": ["LH", 15],
+  "HackZurich": ["HZ", 210], "Paris-Saclay": ["PS", 300], "Fondation de l'X": ["X", 195]
+};
+const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const tile = (c, size = "") => {
+  const [ini, h] = TILES[c] || [c.slice(0, 2).toUpperCase(), 264];
+  return `<span class="tile ${size}" style="--th:${h}" aria-hidden="true">${ini}</span>`;
+};
+/* score : même composant (pill teintée au palier) que l'Inbox et le Pipeline */
+const scoreVar = n => n >= 90 ? "--score-hi" : n >= 75 ? "--score-mid" : n >= 55 ? "--score-low" : "--score-min";
+const score = n => `<span class="score" style="--sc:var(${scoreVar(n)})">${n}</span>`;
+
+const DEADLINES = [
+  { co: "Paris-Saclay", title: "Bourse de master 2026-2027", kind: "Bourse", space: "Programmes", state: "À trier", days: 3, date: "16 juil" },
+  { co: "Linear", title: "Take-home — Product Engineer Intern", kind: "Stage", space: "Stages", state: "Réponse", days: 3, date: "16 juil" },
+  { co: "Anthropic", title: "Programme crédits API étudiants", kind: "Programme", space: "Programmes", state: "À trier", days: 5, date: "18 juil" },
+  { co: "Fondation de l'X", title: "Bourse d'excellence — accepter l'offre", kind: "Bourse", space: "Programmes", state: "Offre", days: 6, date: "19 juil" },
+  { co: "Stripe", title: "Software Engineer, New Grad", kind: "Job", space: "Jobs", state: "À trier", days: 8, date: "21 juil" }
+];
+const RELANCES = [
+  { co: "Citadel", title: "Quantitative Research Intern", stale: 9, overdue: "dépassée de 2 j", btn: "Relancer" },
+  { co: "Stripe", title: "Software Engineer Intern — Dublin", stale: 12, overdue: null, btn: "Planifier" }
+];
+const SIGNAUX = [
+  { co: "Anthropic", title: "Research Engineer Intern, Interpretability", sc: 96 },
+  { co: "Jane Street", title: "Software Engineer Intern (2027)", sc: 93 },
+  { co: "Anthropic", title: "Programme crédits API étudiants", sc: 91 },
+  { co: "Citadel", title: "Software Engineer Intern", sc: 86 }
+];
+
+/* ---------- Résumé (chiffres alignés sur les compteurs de section) ---------- */
+document.getElementById("lede").innerHTML =
+  `<b>${DEADLINES.length} échéances</b> à venir, <b>${RELANCES.length} relances</b> à faire, ` +
+  `<b>${SIGNAUX.length} signaux</b> à trier depuis le scan de 06:12.`;
+document.getElementById("dlCount").textContent = DEADLINES.length;
+document.getElementById("rlCount").textContent = RELANCES.length;
+document.getElementById("sigCount").textContent = SIGNAUX.length;
+
+/* ---------- Échéances ---------- */
+document.getElementById("dlList").innerHTML = DEADLINES.map(x => {
+  const tone = x.days <= 3 ? "danger" : x.days <= 7 ? "warn" : "";
+  const dest = x.state === "À trier" ? "inbox.html" : "pipeline.html";
+  return `<a class="ag-row" href="${dest}">
+    ${tile(x.co)}
+    <div class="ag-body">
+      <div class="ag-title">${x.title}</div>
+      <div class="ag-meta">${x.co}<span class="sep">·</span><span class="full">${x.kind}</span><span class="sep full">·</span>${x.state}</div>
+    </div>
+    <div class="ag-when ${tone}"><b>${x.days} j</b><span class="sub">${x.date}</span></div>
+  </a>`;
+}).join("");
+
+/* ---------- Relances ----------
+   Staleness = ambre partout (même sémantique que le Pipeline) ; « relance
+   dépassée » est portée par le texte, pas par une couleur à part. Le countdown
+   est le dernier élément → même axe droit que les échéances au-dessus. */
+document.getElementById("rlList").innerHTML = RELANCES.map(x => `
+  <div class="ag-row" style="grid-template-columns:30px minmax(0,1fr) auto auto">
+    ${tile(x.co)}
+    <div class="ag-body">
+      <div class="ag-title">${x.title}</div>
+      <div class="ag-meta">${x.co}<span class="sep">·</span>${x.overdue
+        ? `relance ${x.overdue}`
+        : `aucune relance planifiée`}</div>
+    </div>
+    <button class="ag-act" data-relance="${x.co}">${x.btn}</button>
+    <div class="ag-when warn"><b>${x.stale} j</b><span class="sub">sans action</span></div>
+  </div>`).join("");
+
+/* ---------- À trier (top signaux) ----------
+   Score = même pill teintée au palier que l'Inbox/Pipeline (couleur = information). */
+document.getElementById("sigList").innerHTML = SIGNAUX.map(x => `
+  <a class="ag-row" href="inbox.html" style="--lead:24px">
+    ${tile(x.co, "tile-24")}
+    <div class="ag-body">
+      <div class="ag-title">${x.title}</div>
+      <div class="ag-meta">${x.co}</div>
+    </div>
+    ${score(x.sc)}
+  </a>`).join("");
+
+/* ---------- Comportements communs ---------- */
+const toast = (msg, action) => {
+  const t = document.getElementById("toast");
+  t.innerHTML = msg + (action ? ` <button>${action}</button>` : "");
+  t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 4000);
+  if (action) t.querySelector("button").onclick = () => t.classList.remove("show");
+};
+
+let scanning = false;
+function runScan() {
+  if (scanning) return; scanning = true;
+  document.body.classList.add("scanning");
+  const label = document.getElementById("scanTopLabel");
+  const big = document.getElementById("scanNow"), bigLabel = document.getElementById("scanNowLabel");
+  label.textContent = "Scan en cours…"; bigLabel.textContent = "Scan en cours…"; big.disabled = true;
+  setTimeout(() => {
+    scanning = false; document.body.classList.remove("scanning");
+    label.textContent = "Scanner"; bigLabel.textContent = "Scanner maintenant"; big.disabled = false;
+    document.getElementById("lastScan").textContent = "14:32";
+    document.getElementById("scanTopTime").textContent = "à l'instant";
+    document.getElementById("newCount").textContent = "17";
+    toast("Scan terminé — 3 nouveaux signaux", "Voir l'Inbox");
+  }, 2200);
+}
+document.getElementById("scanNow").onclick = runScan;
+document.getElementById("scanTop").onclick = runScan;
+document.getElementById("scanSide").onclick = runScan;
+document.querySelectorAll("[data-relance]").forEach(b => b.onclick = e => {
+  e.preventDefault(); e.stopPropagation();
+  toast(`Relance notée pour ${b.dataset.relance}`, "Annuler");
+});
+
+/* ⌘K */
+function setSpace(k) { localStorage.setItem("kairo-space", k); toast(`Espace ${k} — visible dans l'Inbox et le Pipeline`); }
+const CMDK = [
+  { group: "Navigation", items: [
+    { label: "Aller à Aujourd'hui", go: "aujourdhui.html" },
+    { label: "Aller à l'Inbox", go: "inbox.html" },
+    { label: "Aller au Pipeline", go: "pipeline.html" }
+  ]},
+  { group: "Actions", items: [
+    { label: "Scanner maintenant", run: runScan },
+    { label: "Espace : Stages", run: () => setSpace("stages") },
+    { label: "Espace : Jobs", run: () => setSpace("jobs") },
+    { label: "Espace : Programmes", run: () => setSpace("programmes") }
+  ]},
+  { group: "Opportunités", items: [
+    ...SIGNAUX.map(x => ({ label: `${x.co} — ${x.title}`, hint: x.sc, go: "inbox.html" })),
+    ...DEADLINES.map(x => ({ label: `${x.co} — ${x.title}`, hint: x.date, go: x.state === "À trier" ? "inbox.html" : "pipeline.html" }))
+  ]}
+];
+const cmdk = document.getElementById("cmdk"), cmdkBack = document.getElementById("cmdkBack"),
+      cmdkInput = document.getElementById("cmdkInput"), cmdkList = document.getElementById("cmdkList");
+let cmdkIdx = 0, cmdkFlat = [];
+function cmdkRender() {
+  const q = cmdkInput.value.toLowerCase().trim();
+  cmdkFlat = []; let html = "";
+  CMDK.forEach(g => {
+    const items = g.items.filter(i => i.label.toLowerCase().includes(q));
+    if (!items.length) return;
+    html += `<div class="cmdk-group">${g.group}</div>`;
+    items.forEach(i => {
+      const idx = cmdkFlat.length; cmdkFlat.push(i);
+      html += `<button class="cmdk-item ${idx === cmdkIdx ? "active" : ""}" data-i="${idx}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${i.go ? '<path d="M5 12h14m-6-6 6 6-6 6"/>' : '<path d="m13 2-9 13h7l-1 7 9-13h-7z"/>'}</svg>
+        ${i.label}${i.hint ? `<span class="hint">${i.hint}</span>` : ""}</button>`;
+    });
+  });
+  cmdkList.innerHTML = html || `<div class="cmdk-empty">Aucun résultat pour « ${esc(cmdkInput.value)} »</div>`;
+}
+function cmdkOpen() {
+  document.querySelector(".app").inert = true;
+  cmdk.classList.add("open"); cmdkBack.classList.add("open");
+  cmdkIdx = 0; cmdkInput.value = ""; cmdkRender(); cmdkInput.focus();
+}
+function cmdkClose() { cmdk.classList.remove("open"); cmdkBack.classList.remove("open"); document.querySelector(".app").inert = false; }
+function cmdkExec(i) { cmdkClose(); if (i.go) location.href = i.go; else if (i.run) i.run(); }
+document.getElementById("searchBtn").onclick = cmdkOpen;
+cmdkBack.onclick = cmdkClose;
+cmdkInput.addEventListener("input", () => { cmdkIdx = 0; cmdkRender(); });
+cmdkList.addEventListener("click", e => { const b = e.target.closest(".cmdk-item"); if (b) cmdkExec(cmdkFlat[+b.dataset.i]); });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); cmdk.classList.contains("open") ? cmdkClose() : cmdkOpen(); return; }
+  if (!cmdk.classList.contains("open")) return;
+  if (e.key === "Escape") cmdkClose();
+  if (e.key === "ArrowDown") { e.preventDefault(); cmdkIdx = Math.min(cmdkIdx + 1, cmdkFlat.length - 1); cmdkRender(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); cmdkIdx = Math.max(cmdkIdx - 1, 0); cmdkRender(); }
+  if (e.key === "Enter" && cmdkFlat[cmdkIdx]) cmdkExec(cmdkFlat[cmdkIdx]);
+});
+if (new URLSearchParams(location.search).has("cmdk")) cmdkOpen();
+</script>
+</body>
+</html>

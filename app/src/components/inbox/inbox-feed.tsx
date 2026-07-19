@@ -1,0 +1,327 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Tile, ScoreBadge } from "@/components/ui/atoms";
+import { KIND_TAG_LABELS, sourceLabel } from "@/lib/constants";
+import { daysUntil, formatDateShort } from "@/lib/format";
+import {
+  selectInbox,
+  selectIsNew,
+  useAppState,
+  useAppStore,
+} from "@/lib/store";
+import { useSpace } from "@/lib/space";
+import type { OpportunityWithApplication } from "@/lib/types";
+
+const HORIZON_GLYPH = (
+  <svg className="glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <line x1="4" y1="16.5" x2="20" y2="16.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="12" cy="9" r="3.2" fill="currentColor" />
+  </svg>
+);
+
+const SCORE_FILTERS = [
+  { label: "Tous", min: 0 },
+  { label: "≥ 90", min: 90 },
+  { label: "≥ 80", min: 80 },
+  { label: "≥ 70", min: 70 },
+];
+
+interface Leaving {
+  id: string;
+  mode: "like" | "skip";
+}
+
+export function InboxFeed() {
+  const state = useAppState();
+  const store = useAppStore();
+  const { space } = useSpace();
+
+  const all = selectInbox(state, space);
+
+  const [kindFilter, setKindFilter] = useState("Tous");
+  const [scoreFilter, setScoreFilter] = useState("Tous");
+  const [sourceFilter, setSourceFilter] = useState("Toutes");
+  const [selId, setSelId] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  const kindOptions = useMemo(
+    () => ["Tous", ...Array.from(new Set(all.map((o) => KIND_TAG_LABELS[o.kind])))],
+    [all],
+  );
+  const sourceOptions = useMemo(
+    () => ["Toutes", ...Array.from(new Set(all.map((o) => sourceLabel(o.source))))],
+    [all],
+  );
+
+  const minScore = SCORE_FILTERS.find((f) => f.label === scoreFilter)?.min ?? 0;
+  const visible = all.filter(
+    (o) =>
+      (kindFilter === "Tous" || KIND_TAG_LABELS[o.kind] === kindFilter) &&
+      o.score >= minScore &&
+      (sourceFilter === "Toutes" || sourceLabel(o.source) === sourceFilter),
+  );
+
+  // Sélection : garder valide quand la liste change.
+  useEffect(() => {
+    if (visible.length === 0) {
+      if (selId !== null) setSelId(null);
+    } else if (!selId || !visible.some((o) => o.id === selId)) {
+      setSelId(visible[0].id);
+    }
+  }, [visible, selId]);
+
+  const fresh = visible.filter((o) => selectIsNew(state, o));
+  const seen = visible.filter((o) => !selectIsNew(state, o));
+
+  function triage(id: string, mode: "like" | "skip") {
+    const opp = state.opportunities[id];
+    if (!opp) return;
+    const idx = visible.findIndex((o) => o.id === id);
+    const next = visible[idx + 1] ?? visible[idx - 1] ?? null;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const commit = () => {
+      if (mode === "like") store.follow(id);
+      else store.ignore(id);
+      setLeaving(null);
+      setSelId(next?.id ?? null);
+      toast(
+        mode === "like" ? `${opp.company} ajouté à la Wishlist` : "Signal ignoré",
+        {
+          action: {
+            label: "Annuler",
+            onClick: () =>
+              store.restoreToInbox(id, mode === "like" ? "saved" : "ignored"),
+          },
+        },
+      );
+    };
+    if (reduce) {
+      commit();
+    } else {
+      setLeaving({ id, mode });
+      setTimeout(commit, 170);
+    }
+  }
+
+  function openAnnonce(o: OpportunityWithApplication) {
+    window.open(o.url, "_blank", "noreferrer");
+  }
+
+  // Raccourcis clavier j/k/s/e/o/Enter.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const el = e.target as HTMLElement;
+      if (el.matches("input, textarea")) return;
+      const modalOpen = state.drawerId !== null;
+      const list = visible;
+      const move = (dir: number) => {
+        if (list.length === 0) return;
+        const i = list.findIndex((o) => o.id === selId);
+        const ni = i === -1 ? 0 : Math.min(Math.max(i + dir, 0), list.length - 1);
+        setSelId(list[ni].id);
+        feedRef.current
+          ?.querySelector(`[data-id="${list[ni].id}"]`)
+          ?.scrollIntoView({ block: "nearest" });
+        if (modalOpen) store.openDrawer(list[ni].id);
+      };
+      switch (e.key) {
+        case "j": e.preventDefault(); move(1); break;
+        case "k": e.preventDefault(); move(-1); break;
+        case "s": if (!modalOpen && selId) triage(selId, "like"); break;
+        case "e": if (!modalOpen && selId) triage(selId, "skip"); break;
+        case "o": if (!modalOpen && selId) { const o = list.find((x) => x.id === selId); if (o) openAnnonce(o); } break;
+        case "Enter": if (!modalOpen && selId) store.openDrawer(selId); break;
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [visible, selId, state.drawerId, store]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const totalNew = all.filter((o) => selectIsNew(state, o)).length;
+
+  return (
+    <div className="scroll">
+      <main className="inbox">
+        <div className="inbox-head">
+          <h1>Inbox</h1>
+          <p className="page-sum">
+            <b>{totalNew}</b> nouveaux signaux depuis ton dernier passage
+            <span className="sep">·</span>triés par score
+          </p>
+        </div>
+
+        <div className="toolbar">
+          <FilterDropdown label="Type" value={kindFilter} options={kindOptions} onChange={setKindFilter} />
+          <FilterDropdown label="Score" value={scoreFilter} options={SCORE_FILTERS.map((f) => f.label)} onChange={setScoreFilter} />
+          <FilterDropdown label="Source" value={sourceFilter} options={sourceOptions} onChange={setSourceFilter} />
+          <div className="right">
+            {visible.length} signal{visible.length > 1 ? "s" : ""}
+          </div>
+        </div>
+
+        <section className="panel feed" ref={feedRef} aria-label="Signaux à trier">
+          {visible.length === 0 ? (
+            <div className="empty">
+              <svg className="glyph" viewBox="0 0 44 24" fill="none" aria-hidden="true">
+                <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <circle className="dot" cx="22" cy="8" r="3.4" />
+              </svg>
+              <b>{all.length ? "Rien avec ces filtres." : "Inbox zéro — l'horizon est dégagé."}</b>
+              <p>{all.length ? "Élargis les filtres pour revoir les signaux masqués." : "Prochain scan automatique demain à 06:00."}</p>
+            </div>
+          ) : (
+            <>
+              {fresh.length > 0 && (
+                <>
+                  <div className="group-head">Nouveau depuis ton dernier passage <span className="mono">{fresh.length}</span></div>
+                  {fresh.map((o, i) => (
+                    <FeedRow key={o.id} index={i} opp={o} sel={o.id === selId} leaving={leaving} onOpen={() => store.openDrawer(o.id)} onSelect={() => setSelId(o.id)} onLike={() => triage(o.id, "like")} onSkip={() => triage(o.id, "skip")} onAnnonce={() => openAnnonce(o)} />
+                  ))}
+                </>
+              )}
+              {seen.length > 0 && (
+                <>
+                  <div className="group-head">Déjà vu <span className="mono">{seen.length}</span></div>
+                  {seen.map((o, i) => (
+                    <FeedRow key={o.id} index={fresh.length + i} opp={o} sel={o.id === selId} leaving={leaving} onOpen={() => store.openDrawer(o.id)} onSelect={() => setSelId(o.id)} onLike={() => triage(o.id, "like")} onSkip={() => triage(o.id, "skip")} onAnnonce={() => openAnnonce(o)} />
+                  ))}
+                </>
+              )}
+            </>
+          )}
+        </section>
+      </main>
+
+      <div className="hints" aria-hidden="true">
+        <span><span className="kbd">j</span><span className="kbd">k</span> naviguer</span>
+        <span><span className="kbd">s</span> wishlist</span>
+        <span><span className="kbd">e</span> ignorer</span>
+        <span><span className="kbd">↵</span> détail</span>
+      </div>
+    </div>
+  );
+}
+
+function FeedRow({
+  opp,
+  index,
+  sel,
+  leaving,
+  onOpen,
+  onSelect,
+  onLike,
+  onSkip,
+  onAnnonce,
+}: {
+  opp: OpportunityWithApplication;
+  index: number;
+  sel: boolean;
+  leaving: Leaving | null;
+  onOpen: () => void;
+  onSelect: () => void;
+  onLike: () => void;
+  onSkip: () => void;
+  onAnnonce: () => void;
+}) {
+  const du = opp.deadline ? daysUntil(opp.deadline) : null;
+  const tone = du === null ? "" : du <= 3 ? "danger" : du <= 7 ? "warn" : "";
+  const leaveClass =
+    leaving?.id === opp.id ? ` leaving ${leaving.mode === "like" ? "like" : "skip"}` : "";
+
+  return (
+    <article
+      className={`feed-row list-in${sel ? " sel" : ""}${leaveClass}`}
+      style={{ animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))` }}
+      data-id={opp.id}
+      tabIndex={0}
+      onClick={onOpen}
+      onFocus={onSelect}
+      aria-label={`${opp.company}, ${opp.title}, score ${opp.score}`}
+    >
+      <ScoreBadge score={opp.score} />
+      <Tile company={opp.company} />
+      <div style={{ minWidth: 0 }}>
+        <div className="f-title">{opp.title}</div>
+        <div className="f-reason" title={opp.scoreReason}>
+          {HORIZON_GLYPH}
+          <span>{opp.scoreReason}</span>
+        </div>
+        <div className="f-meta">
+          {opp.company}<span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
+        </div>
+      </div>
+      {opp.deadline ? (
+        <span className={`due f-due ${tone}`}>
+          <b>{du! < 0 ? "Dépassée" : `dans ${du} j`}</b>
+          <span className="mono">{formatDateShort(opp.deadline)}</span>
+        </span>
+      ) : (
+        <span className="due f-due">
+          <b>Rolling</b>
+          <span className="mono">continu</span>
+        </span>
+      )}
+      <div className="acts">
+        <button className="btn btn-ghost btn-sm like" onClick={(e) => { e.stopPropagation(); onLike(); }}>
+          Wishlist <span className="kbd">s</span>
+        </button>
+        <button className="btn btn-ghost btn-sm skip" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
+          Ignorer <span className="kbd">e</span>
+        </button>
+        <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onAnnonce(); }} aria-label="Ouvrir l'annonce">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function FilterDropdown({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const isDefault = value === options[0];
+
+  useEffect(() => {
+    function onDoc(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("click", onDoc);
+    return () => document.removeEventListener("click", onDoc);
+  }, []);
+
+  return (
+    <div className="dd" ref={ref}>
+      <button
+        className={`filter${isDefault ? "" : " on"}`}
+        aria-haspopup="true"
+        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
+      >
+        {label} <i>{value}</i>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="menu">
+          {options.map((opt) => (
+            <button key={opt} className={value === opt ? "on" : ""} onClick={() => { onChange(opt); setOpen(false); }}>
+              {opt}
+              <svg className="check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 13 4 4L19 7" /></svg>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

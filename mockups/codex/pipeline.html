@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c0b">
+  <title>Pipeline — KAIRO</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    .pipeline-page { width: min(1700px, calc(100% - 44px)); padding-top: 29px; }
+    .pipeline-heading { align-items: center; margin-bottom: 23px; }
+    .pipeline-tools { display: flex; align-items: center; gap: 8px; }
+    .view-switch { display: flex; padding: 3px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--canvas-raised); }
+    .view-switch button { display: grid; width: 29px; height: 27px; place-items: center; border-radius: 6px; background: transparent; color: var(--ink-4); }
+    .view-switch button.active { background: var(--surface-3); color: var(--ink-2); }
+    .view-switch svg { width: 13px; }
+
+    .pipeline-summary { display: flex; align-items: center; gap: 19px; margin-top: 13px; }
+    .pipeline-summary span { display: flex; align-items: center; gap: 6px; color: var(--ink-4); font-size: 9px; }
+    .pipeline-summary strong { color: var(--ink-2); font-family: var(--font-mono); font-size: 9px; font-weight: 500; }
+    .summary-swatch { width: 5px; height: 5px; border-radius: 50%; background: var(--swatch, var(--ink-4)); }
+
+    .board-wrap { overflow-x: auto; padding: 1px 1px 18px; scroll-snap-type: x proximity; }
+    .board { display: grid; grid-template-columns: repeat(5, minmax(250px, 1fr)); gap: 10px; min-width: 1310px; }
+    .kanban-column {
+      --column-accent: var(--ink-3);
+      min-height: 590px;
+      overflow: hidden;
+      border: 1px solid var(--line-soft);
+      border-radius: var(--radius-md);
+      background: rgba(13,17,15,.72);
+      scroll-snap-align: start;
+      transition: border-color .2s var(--ease), background .2s var(--ease);
+    }
+    .kanban-column.drag-over { border-color: color-mix(in srgb, var(--column-accent) 48%, transparent); background: color-mix(in srgb, var(--column-accent) 4%, var(--canvas-raised)); }
+    .column-header { display: flex; align-items: center; gap: 10px; min-height: 61px; padding: 0 13px; border-bottom: 1px solid var(--line-soft); }
+    .column-signal { position: relative; width: 23px; height: 23px; border: 1px solid color-mix(in srgb, var(--column-accent) 32%, transparent); border-radius: 50%; }
+    .column-signal::before { position: absolute; top: 4px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--column-accent); content: ''; }
+    .column-signal::after { position: absolute; right: 5px; bottom: 4px; left: 5px; height: 1px; background: color-mix(in srgb, var(--column-accent) 45%, transparent); transform: rotate(-28deg); content: ''; }
+    .column-title { min-width: 0; }
+    .column-title h2 { margin-bottom: 1px; font-size: 11px; }
+    .column-title span { color: var(--ink-4); font-family: var(--font-mono); font-size: 8px; letter-spacing: .055em; text-transform: uppercase; }
+    .column-count { display: grid; min-width: 21px; height: 21px; margin-left: auto; place-items: center; border: 1px solid color-mix(in srgb, var(--column-accent) 20%, transparent); border-radius: 50%; color: var(--column-accent); font-family: var(--font-mono); font-size: 8px; }
+    .column-menu { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 6px; background: transparent; color: var(--ink-4); }
+    .column-menu:hover { background: var(--surface-3); color: var(--ink-2); }
+    .column-menu svg { width: 13px; }
+    .card-list { display: grid; align-content: start; gap: 8px; min-height: 526px; padding: 9px; }
+    .card-list:empty::after { display: grid; min-height: 90px; place-items: center; border: 1px dashed var(--line); border-radius: 9px; color: var(--ink-4); font-size: 9px; content: 'Déposer ici'; }
+
+    .kanban-card {
+      position: relative;
+      padding: 13px;
+      border: 1px solid var(--line-soft);
+      border-radius: 10px;
+      background: var(--surface-1);
+      box-shadow: 0 3px 11px rgba(0,0,0,.08);
+      cursor: grab;
+      transition: transform .18s var(--ease), border-color .18s var(--ease), background .18s var(--ease), opacity .18s var(--ease);
+    }
+    .kanban-card::after { position: absolute; top: -1px; right: 18px; left: 18px; height: 1px; background: color-mix(in srgb, var(--card-accent, var(--ink-4)) 48%, transparent); content: ''; opacity: .7; }
+    .kanban-card:hover { border-color: var(--line); background: var(--surface-2); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+    .kanban-card:active { cursor: grabbing; }
+    .kanban-card.dragging { opacity: .38; transform: rotate(1deg) scale(.98); }
+    .card-top { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 11px; }
+    .kanban-card .company-logo { width: 32px; height: 32px; border-radius: 9px; font-size: 9px; }
+    .card-title-wrap { min-width: 0; }
+    .card-title { display: -webkit-box; overflow: hidden; margin-bottom: 3px; color: var(--ink); font-size: 11px; font-weight: 650; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .card-company { overflow: hidden; color: var(--ink-3); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .card-score { margin-left: auto; color: var(--card-accent, var(--accent)); font-family: var(--font-mono); font-size: 9px; }
+    .card-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 11px; }
+    .card-footer { display: flex; align-items: center; min-height: 20px; padding-top: 9px; border-top: 1px solid var(--line-soft); color: var(--ink-4); font-size: 9px; }
+    .card-footer svg { width: 11px; margin-right: 4px; }
+    .card-footer .location { overflow: hidden; max-width: 95px; text-overflow: ellipsis; white-space: nowrap; }
+    .stale-badge { margin-left: auto; padding: 3px 5px; border: 1px solid rgba(243,201,108,.18); border-radius: 5px; background: var(--amber-soft); color: var(--amber); font-family: var(--font-mono); font-size: 8px; white-space: nowrap; }
+    .date-badge { margin-left: auto; color: var(--ink-3); font-family: var(--font-mono); font-size: 8px; }
+    .deadline-badge { margin-left: auto; color: var(--coral); font-family: var(--font-mono); font-size: 8px; }
+
+    .drop-indicator { height: 54px; border: 1px dashed var(--accent-line); border-radius: 8px; background: var(--accent-soft); }
+
+    .archive { margin-top: 12px; overflow: hidden; border: 1px solid var(--line-soft); border-radius: 11px; background: rgba(13,17,15,.6); }
+    .archive-toggle { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0 15px; background: transparent; color: var(--ink-3); text-align: left; }
+    .archive-toggle:hover { background: rgba(255,255,255,.015); color: var(--ink-2); }
+    .archive-toggle svg { width: 13px; margin-right: 9px; transition: transform .2s var(--ease); }
+    .archive.open .archive-toggle svg { transform: rotate(90deg); }
+    .archive-toggle strong { margin-right: 8px; font-size: 10px; font-weight: 600; }
+    .archive-toggle span { color: var(--ink-4); font-size: 8px; }
+    .archive-toggle .count-badge { margin-left: auto; }
+    .archive-body { display: none; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; padding: 0 10px 10px; }
+    .archive.open .archive-body { display: grid; }
+    .archive-item { display: flex; align-items: center; gap: 9px; padding: 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-1); opacity: .7; }
+    .archive-item .company-logo { width: 28px; height: 28px; border-radius: 8px; font-size: 8px; filter: grayscale(.8); }
+    .archive-copy { min-width: 0; }
+    .archive-copy strong { display: block; overflow: hidden; margin-bottom: 2px; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .archive-copy span { color: var(--ink-4); font-size: 8px; }
+    .archive-status { margin-left: auto; }
+
+    .drag-tip { display: flex; align-items: center; gap: 6px; margin-top: 9px; color: var(--ink-4); font-size: 8px; }
+    .drag-tip svg { width: 11px; }
+
+    @media (max-width: 720px) {
+      .pipeline-page { width: calc(100% - 20px); }
+      .pipeline-tools .button { display: none; }
+      .board { grid-template-columns: repeat(5, 268px); min-width: max-content; }
+      .kanban-column { min-height: 530px; }
+      .card-list { min-height: 466px; }
+      .archive-body { grid-template-columns: 1fr; }
+      .pipeline-summary { gap: 11px; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="aujourdhui.html" aria-label="KAIRO, accueil"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M21.4 6.8A10 10 0 1 0 24 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8.8 16.8c2.8-5.3 6.8-7.8 12-7.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".62"/><circle cx="21.5" cy="7" r="2" fill="currentColor"/></svg></span><span class="wordmark">KAIR<span class="orbit-letter">O</span></span><span class="brand-edition">PERSONAL</span></a>
+      <nav class="main-nav" aria-label="Navigation principale">
+        <a href="aujourdhui.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Aujourd'hui</a>
+        <a href="inbox.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 14h4l2 2h4l2-2h4"/></svg>Inbox <span class="count-badge">8</span></a>
+        <a class="active" href="pipeline.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>Pipeline</a>
+      </nav>
+      <div class="top-actions"><button class="search-trigger" type="button" data-command-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.3 4.3"/></svg><span>Rechercher</span><kbd>⌘ K</kbd></button><button class="avatar" type="button" aria-label="Profil de Ben">BA</button></div>
+    </header>
+
+    <div class="contextbar">
+      <span class="context-label">Espace</span><span class="context-divider"></span>
+      <div class="space-switch" aria-label="Changer d'espace"><button class="active" type="button">Stages</button><button type="button">Jobs</button><button type="button">Programmes</button></div>
+      <div class="context-meta"><span class="status-dot"></span><span>Dernier scan aujourd'hui, 07:42 · 18 nouveautés</span><button class="button compact" type="button" data-scan><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>Scanner</button></div>
+    </div>
+
+    <main class="page pipeline-page">
+      <div class="page-heading pipeline-heading">
+        <div><div class="eyebrow">Trajectoire active</div><h1>Du signal à l'offre.</h1><p class="page-subtitle">12 opportunités en mouvement · glissez les cartes pour faire avancer leur statut.</p><div class="pipeline-summary"><span><i class="summary-swatch" style="--swatch:var(--accent)"></i><strong>3</strong> à décider</span><span><i class="summary-swatch" style="--swatch:var(--amber)"></i><strong>2</strong> relances dues</span><span><i class="summary-swatch" style="--swatch:var(--cyan)"></i><strong>4</strong> réponses actives</span></div></div>
+        <div class="pipeline-tools"><button class="button" type="button" data-filter-toggle><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtres <span class="tag accent" data-filter-badge style="display:none">Urgent</span></button><div class="view-switch" aria-label="Type de vue"><button class="active" type="button" aria-label="Vue kanban"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg></button><button type="button" aria-label="Vue liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></button></div></div>
+      </div>
+
+      <div class="board-wrap">
+        <section class="board" aria-label="Pipeline de candidatures">
+          <article class="kanban-column" data-status="Wishlist" style="--column-accent:var(--violet)">
+            <header class="column-header"><span class="column-signal"></span><div class="column-title"><h2>Wishlist</h2><span>À décider</span></div><span class="column-count">3</span><button class="column-menu" type="button" aria-label="Options Wishlist"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button></header>
+            <div class="card-list">
+              <article class="kanban-card" draggable="true" data-card data-urgent="true" style="--card-accent:#f08e7e"><div class="card-top"><span class="company-logo" style="--logo-color:#f08e7e">MI</span><div class="card-title-wrap"><div class="card-title">Applied Scientist Intern</div><div class="card-company">Mistral AI</div></div><span class="card-score">84</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">Paris</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg>Ajouté hier<span class="deadline-badge">échéance 18 juil.</span></footer></article>
+              <article class="kanban-card" draggable="true" data-card data-urgent="false" style="--card-accent:#73d9d1"><div class="card-top"><span class="company-logo" style="--logo-color:#73d9d1">ST</span><div class="card-title-wrap"><div class="card-title">Software Engineer Intern</div><div class="card-company">Stripe</div></div><span class="card-score">88</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">Dublin</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M14 7l5 5-5 5"/></svg>À examiner<span class="date-badge">12 juil.</span></footer></article>
+              <article class="kanban-card" draggable="true" data-card data-urgent="true" style="--card-accent:#d3a4ff"><div class="card-top"><span class="company-logo" style="--logo-color:#d3a4ff">AC</span><div class="card-title-wrap"><div class="card-title">Startup Program · API Credits</div><div class="card-company">Anthropic</div></div><span class="card-score">76</span></div><div class="card-tags"><span class="tag blue">Crédits API</span><span class="tag">Remote</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg>Ajouté lundi<span class="deadline-badge">échéance 15 juil.</span></footer></article>
+            </div>
+          </article>
+
+          <article class="kanban-column" data-status="Candidaté" style="--column-accent:var(--blue)">
+            <header class="column-header"><span class="column-signal"></span><div class="column-title"><h2>Candidaté</h2><span>En attente</span></div><span class="column-count">3</span><button class="column-menu" type="button" aria-label="Options Candidaté"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button></header>
+            <div class="card-list">
+              <article class="kanban-card" draggable="true" data-card data-urgent="false" style="--card-accent:#d3a4ff"><div class="card-top"><span class="company-logo" style="--logo-color:#d3a4ff">AN</span><div class="card-title-wrap"><div class="card-title">Research Engineer Intern</div><div class="card-company">Anthropic</div></div><span class="card-score">96</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">Remote</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16M12 4v16"/></svg>Candidaté 10 juil.<span class="date-badge">3 j</span></footer></article>
+              <article class="kanban-card" draggable="true" data-card data-urgent="true" style="--card-accent:#9bb7ff"><div class="card-top"><span class="company-logo" style="--logo-color:#9bb7ff">CI</span><div class="card-title-wrap"><div class="card-title">Software Engineer Intern</div><div class="card-company">Citadel</div></div><span class="card-score">81</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">London</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v11H8l-3 3V5Z"/></svg>Relancer aujourd'hui<span class="stale-badge">8 j sans action</span></footer></article>
+              <article class="kanban-card" draggable="true" data-card data-urgent="false" style="--card-accent:#8ca8ff"><div class="card-top"><span class="company-logo" style="--logo-color:#8ca8ff">LI</span><div class="card-title-wrap"><div class="card-title">Product Engineer Intern</div><div class="card-company">Linear</div></div><span class="card-score">89</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">EU Remote</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16M12 4v16"/></svg>Candidaté 9 juil.<span class="date-badge">4 j</span></footer></article>
+            </div>
+          </article>
+
+          <article class="kanban-column" data-status="Réponse" style="--column-accent:var(--amber)">
+            <header class="column-header"><span class="column-signal"></span><div class="column-title"><h2>Réponse</h2><span>Conversation</span></div><span class="column-count">2</span><button class="column-menu" type="button" aria-label="Options Réponse"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button></header>
+            <div class="card-list">
+              <article class="kanban-card" draggable="true" data-card data-urgent="true" style="--card-accent:#f3d26f"><div class="card-top"><span class="company-logo" style="--logo-color:#f3d26f">JS</span><div class="card-title-wrap"><div class="card-title">Software Engineering Internship</div><div class="card-company">Jane Street</div></div><span class="card-score">93</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">London</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v11H8l-3 3V5Z"/></svg>Répondre au recruteur<span class="stale-badge">11 j sans action</span></footer></article>
+              <article class="kanban-card" draggable="true" data-card data-urgent="false" style="--card-accent:#70d6c9"><div class="card-top"><span class="company-logo" style="--logo-color:#70d6c9">LZ</span><div class="card-title-wrap"><div class="card-title">LauzHack 2026</div><div class="card-company">EPFL</div></div><span class="card-score">78</span></div><div class="card-tags"><span class="tag cyan">Hackathon</span><span class="tag">Lausanne</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 12 4 4 8-9"/></svg>Équipe confirmée<span class="date-badge">hier</span></footer></article>
+            </div>
+          </article>
+
+          <article class="kanban-column" data-status="Entretien" style="--column-accent:var(--cyan)">
+            <header class="column-header"><span class="column-signal"></span><div class="column-title"><h2>Entretien</h2><span>À préparer</span></div><span class="column-count">2</span><button class="column-menu" type="button" aria-label="Options Entretien"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button></header>
+            <div class="card-list">
+              <article class="kanban-card" draggable="true" data-card data-urgent="true" style="--card-accent:#73d9d1"><div class="card-top"><span class="company-logo" style="--logo-color:#73d9d1">DM</span><div class="card-title-wrap"><div class="card-title">Student Researcher, ML</div><div class="card-company">Google DeepMind</div></div><span class="card-score">87</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">Paris</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3v3M17 3v3M4 9h16M5 5h14v15H5z"/></svg>Technique · 15 juil.<span class="deadline-badge">dans 2 j</span></footer></article>
+              <article class="kanban-card" draggable="true" data-card data-urgent="false" style="--card-accent:#b8ee77"><div class="card-top"><span class="company-logo" style="--logo-color:#b8ee77">OP</span><div class="card-title-wrap"><div class="card-title">Quantitative Developer Intern</div><div class="card-company">Optiver</div></div><span class="card-score">85</span></div><div class="card-tags"><span class="tag violet">Stage</span><span class="tag">Amsterdam</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3v3M17 3v3M4 9h16M5 5h14v15H5z"/></svg>RH · 19 juil.<span class="date-badge">dans 6 j</span></footer></article>
+            </div>
+          </article>
+
+          <article class="kanban-column" data-status="Offre" style="--column-accent:var(--accent)">
+            <header class="column-header"><span class="column-signal"></span><div class="column-title"><h2>Offre</h2><span>Issue positive</span></div><span class="column-count">2</span><button class="column-menu" type="button" aria-label="Options Offre"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button></header>
+            <div class="card-list">
+              <article class="kanban-card" draggable="true" data-card data-urgent="false" style="--card-accent:#c3a6ff"><div class="card-top"><span class="company-logo" style="--logo-color:#c3a6ff">HZ</span><div class="card-title-wrap"><div class="card-title">HackZurich 2026</div><div class="card-company">Digital Festival</div></div><span class="card-score">82</span></div><div class="card-tags"><span class="tag cyan">Hackathon</span><span class="tag">Zürich</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 12 4 4 8-9"/></svg>Participation confirmée<span class="date-badge">10 juil.</span></footer></article>
+              <article class="kanban-card" draggable="true" data-card data-urgent="true" style="--card-accent:#9fb9ff"><div class="card-top"><span class="company-logo" style="--logo-color:#9fb9ff">EX</span><div class="card-title-wrap"><div class="card-title">Bourse d'excellence 2026</div><div class="card-company">ETH Zürich</div></div><span class="card-score">86</span></div><div class="card-tags"><span class="tag blue">Bourse</span><span class="tag">Zürich</span></div><footer class="card-footer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 12 4 4 8-9"/></svg>Attribuée · à accepter<span class="deadline-badge">avant 18 juil.</span></footer></article>
+            </div>
+          </article>
+        </section>
+      </div>
+
+      <section class="archive" data-archive>
+        <button class="archive-toggle" type="button" data-archive-toggle aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg><strong>Refusés & ghostés</strong><span>Masqués pour garder la trajectoire lisible</span><span class="count-badge">3</span></button>
+        <div class="archive-body"><div class="archive-item"><span class="company-logo" style="--logo-color:#86a8ff">NV</span><div class="archive-copy"><strong>ML Engineer Intern</strong><span>NVIDIA · 2 juil.</span></div><span class="tag coral archive-status">Refusé</span></div><div class="archive-item"><span class="company-logo" style="--logo-color:#b8ee77">PL</span><div class="archive-copy"><strong>Founding Engineer Intern</strong><span>Perplexity · 28 juin</span></div><span class="tag archive-status">Ghosté</span></div><div class="archive-item"><span class="company-logo" style="--logo-color:#f3c96c">HS</span><div class="archive-copy"><strong>AI Residency</strong><span>Helsing · 16 juin</span></div><span class="tag coral archive-status">Refusé</span></div></div>
+      </section>
+      <div class="drag-tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 5h8M8 12h8M8 19h8"/></svg>Astuce : glissez une carte entre les colonnes — le changement est enregistré automatiquement.</div>
+    </main>
+  </div>
+
+  <div class="command-overlay" data-command-overlay aria-hidden="true"><div class="command-dialog" role="dialog" aria-modal="true" aria-label="Recherche rapide"><div class="command-input-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.3 4.3"/></svg><input class="command-input" autofocus placeholder="Rechercher une opportunité ou une commande…"><kbd>ESC</kbd></div><div class="command-list"><a class="command-item" href="aujourdhui.html"><span class="command-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3"/></svg></span><span>Ouvrir Aujourd'hui<small>5 actions prioritaires</small></span><kbd>G A</kbd></a><a class="command-item" href="inbox.html"><span class="command-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M4 14h4l2 2h4l2-2h4"/></svg></span><span>Ouvrir l'Inbox<small>8 signaux à trier</small></span><kbd>G I</kbd></a></div></div></div>
+  <div class="toast" role="status"><span class="toast-dot"></span><span data-toast-text>Action enregistrée</span></div>
+
+  <script>
+    const toast = document.querySelector('.toast');
+    const toastText = document.querySelector('[data-toast-text]');
+    let toastTimer;
+    function notify(message) { toastText.textContent = message; toast.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('visible'), 2500); }
+
+    let draggedCard = null;
+    document.querySelectorAll('[data-card]').forEach(card => {
+      card.addEventListener('dragstart', event => { draggedCard = card; card.classList.add('dragging'); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.querySelector('.card-title').textContent); });
+      card.addEventListener('dragend', () => { card.classList.remove('dragging'); document.querySelectorAll('.kanban-column').forEach(column => column.classList.remove('drag-over')); draggedCard = null; });
+      card.addEventListener('click', () => notify(`${card.querySelector('.card-company').textContent} · ouvrez l'Inbox pour le détail complet`));
+    });
+    document.querySelectorAll('.kanban-column').forEach(column => {
+      const list = column.querySelector('.card-list');
+      column.addEventListener('dragover', event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; column.classList.add('drag-over'); });
+      column.addEventListener('dragleave', event => { if (!column.contains(event.relatedTarget)) column.classList.remove('drag-over'); });
+      column.addEventListener('drop', event => {
+        event.preventDefault(); column.classList.remove('drag-over'); if (!draggedCard || draggedCard.parentElement === list) return;
+        const previous = draggedCard.closest('.kanban-column').dataset.status;
+        list.appendChild(draggedCard); updateCounts(); notify(`${draggedCard.querySelector('.card-company').textContent} · ${previous} → ${column.dataset.status}`);
+      });
+    });
+    function updateCounts() { document.querySelectorAll('.kanban-column').forEach(column => column.querySelector('.column-count').textContent = column.querySelectorAll('[data-card]').length); }
+
+    const archive = document.querySelector('[data-archive]');
+    document.querySelector('[data-archive-toggle]').addEventListener('click', event => { const open = archive.classList.toggle('open'); event.currentTarget.setAttribute('aria-expanded', String(open)); });
+    document.querySelector('[data-filter-toggle]').addEventListener('click', event => { const badge = event.currentTarget.querySelector('[data-filter-badge]'); const active = badge.style.display === 'none'; badge.style.display = active ? '' : 'none'; document.querySelectorAll('[data-card]').forEach(card => card.style.display = !active || card.dataset.urgent === 'true' ? '' : 'none'); notify(active ? 'Filtre : actions urgentes' : 'Tous les éléments affichés'); });
+    document.querySelectorAll('.view-switch button').forEach((button, index) => button.addEventListener('click', () => { document.querySelectorAll('.view-switch button').forEach(item => item.classList.remove('active')); button.classList.add('active'); if (index === 1) notify('La vue liste sera disponible dans l’application finale'); }));
+    document.querySelectorAll('.space-switch button').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('.space-switch button').forEach(item => item.classList.remove('active')); button.classList.add('active'); notify(`Espace ${button.textContent} activé`); }));
+    document.querySelector('[data-scan]').addEventListener('click', event => { const button = event.currentTarget; button.classList.add('loading'); button.disabled = true; setTimeout(() => { button.classList.remove('loading'); button.disabled = false; notify('Scan terminé · 3 nouveaux signaux'); }, 1300); });
+
+    const overlay = document.querySelector('[data-command-overlay]');
+    function setCommand(open) { overlay.classList.toggle('open', open); overlay.setAttribute('aria-hidden', String(!open)); if (open) setTimeout(() => overlay.querySelector('input').focus(), 80); }
+    document.querySelector('[data-command-open]').addEventListener('click', () => setCommand(true));
+    overlay.addEventListener('click', event => { if (event.target === overlay) setCommand(false); });
+    document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommand(true); } if (event.key === 'Escape') setCommand(false); });
+  </script>
+</body>
+</html>

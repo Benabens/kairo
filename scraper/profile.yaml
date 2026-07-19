@@ -1,0 +1,275 @@
+# Profil de scoring (Étape 2). Pilote le pré-filtre à règles ET le prompt LLM.
+# Modifie librement : plus la description est fidèle, plus les scores sont justes.
+
+headline: >-
+  Étudiant M2 en informatique / machine learning. Cherche : stages ML / SWE
+  (priorité), postes new-grad / junior software & data, et programmes
+  (graduate programs, fellowships, résidences de recherche). Zones : France,
+  Suisse, Royaume-Uni, États-Unis, Union européenne.
+
+# Mots-clés POSITIFS : signalent une offre a priori pertinente (tech / ML / SWE).
+keywords:
+  - machine learning
+  - deep learning
+  - artificial intelligence
+  - ai
+  - ml
+  - nlp
+  - computer vision
+  - data science
+  - data scientist
+  - research
+  - research engineer
+  - software engineer
+  - software developer
+  - swe
+  - backend
+  - full stack
+  - full-stack
+  - python
+  - intern
+  - internship
+  - stage
+  - graduate
+  - new grad
+  - new-grad
+  - junior
+  - apprenti
+  - alternance
+  - phd
+  - llm
+  - mlops
+
+# Mots-clés INTERDITS : métiers clairement hors-sujet → écartés (sauf si un
+# mot-clé positif est aussi présent, auquel cas c'est marqué « suspect »).
+exclude_keywords:
+  - mécanicien
+  - mechanic
+  - hydrologist
+  - hydrologue
+  - territory manager
+  - account manager
+  - sales representative
+  - vendeur
+  - commercial terrain
+  - caissier
+  - cashier
+  - nurse
+  - infirmier
+  - chauffeur
+  - driver
+  - livreur
+  - plombier
+  - plumber
+  - electrician
+  - électricien
+  - welder
+  - soudeur
+  - serveur
+  - waiter
+  - barista
+  - cuisinier
+  - cook
+  - chef de rang
+  - réceptionniste
+  - receptionist
+  - coiffeur
+  - hairdresser
+  - agent d'entretien
+  - cleaner
+  - magasinier
+  - warehouse
+  - agent de sécurité
+  - security guard
+  - maçon
+  - painter
+  - peintre
+  - jardinier
+  - gardener
+  - dentist
+  - pharmacist
+  - teacher
+  - professeur
+  - comptable
+  - accountant
+  - recruiter
+  - recruteur
+  - assistant administratif
+
+# Termes de SÉNIORITÉ : incompatibles avec un stage / poste new-grad.
+# → marqués « suspects » (pas supprimés) : le LLM re-catégorise et abaisse.
+seniority_terms:
+  - senior
+  - sr.
+  - staff
+  - principal
+  - lead
+  - director
+  - directeur
+  - manager
+  - head of
+  - vp
+  - chief
+  - architect
+  - architecte
+  - "5+ years"
+  - "6+ years"
+  - "7+ years"
+  - "8+ years"
+  - "10+ years"
+
+# Localisations ACCEPTÉES : tokens (mot entier) qui rendent une offre « dans le
+# périmètre ». Un lieu sans aucun de ces tokens ET avec un token exclu est écarté.
+locations:
+  - remote
+  - télétravail
+  - hybrid
+  - france
+  - paris
+  - lyon
+  - toulouse
+  - grenoble
+  - nantes
+  - lille
+  - bordeaux
+  - île-de-france
+  - ile-de-france
+  - switzerland
+  - suisse
+  - schweiz
+  - genève
+  - geneva
+  - zürich
+  - zurich
+  - lausanne
+  - basel
+  - bâle
+  - united kingdom
+  - uk
+  - london
+  - england
+  - manchester
+  - cambridge
+  - oxford
+  - united states
+  - usa
+  - u.s.
+  - new york
+  - san francisco
+  - boston
+  - seattle
+  - austin
+  - europe
+  - european union
+  - eu
+  - germany
+  - deutschland
+  - berlin
+  - münchen
+  - munich
+  - netherlands
+  - amsterdam
+  - ireland
+  - dublin
+  - spain
+  - madrid
+  - barcelona
+  - italy
+  - milan
+  - belgium
+  - brussels
+  - bruxelles
+  - portugal
+  - lisbon
+  - sweden
+  - stockholm
+  - denmark
+  - copenhagen
+  - poland
+  - warsaw
+  - luxembourg
+
+# Localisations HORS-PÉRIMÈTRE : régions clairement hors des zones cibles.
+# Un lieu qui contient un de ces tokens et AUCUN token accepté est écarté.
+exclude_locations:
+  - india
+  - bengaluru
+  - bangalore
+  - hyderabad
+  - mumbai
+  - pune
+  - delhi
+  - new delhi
+  - noida
+  - gurgaon
+  - gurugram
+  - chennai
+  - kolkata
+  - ahmedabad
+  - jaipur
+  - pakistan
+  - karachi
+  - lahore
+  - bangladesh
+  - dhaka
+  - sri lanka
+  - nigeria
+  - lagos
+  - kenya
+  - nairobi
+  - ghana
+  - egypt
+  - cairo
+  - philippines
+  - manila
+  - indonesia
+  - jakarta
+  - vietnam
+  - thailand
+  - bangkok
+  - malaysia
+  - china
+  - beijing
+  - shanghai
+  - shenzhen
+  - hong kong
+  - japan
+  - tokyo
+  - korea
+  - seoul
+  - brazil
+  - brasil
+  - são paulo
+  - sao paulo
+  - mexico
+  - méxico
+  - argentina
+  - colombia
+  - chile
+  - peru
+  - dubai
+  - u.a.e
+  - uae
+  - united arab emirates
+  - abu dhabi
+  - saudi
+  - riyadh
+  - qatar
+  - doha
+  - turkey
+  - türkiye
+  - istanbul
+  - russia
+  - moscow
+  - ukraine
+  - canada
+  - toronto
+  - vancouver
+  - montreal
+  - montréal
+  - australia
+  - sydney
+  - melbourne
+
+# Seuil au-dessus duquel une offre déclencherait une alerte (Étape 5, pas ici).
+alert_threshold: 70

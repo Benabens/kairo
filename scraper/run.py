@@ -1,0 +1,144 @@
+"""Point d'entrée du scraper (Étape 1).
+
+Lance toutes les sources, dédoublonne (URL + hash titre/société/lieu), écrit un
+CSV horodaté dans `scraper/output/`, et imprime un compte-rendu (nb par source,
+nb après dédoublonnage, erreurs).
+
+    cd scraper && uv run python run.py
+
+Pas de base de données, pas de scoring, pas d'alertes : c'est une passe de
+validation de la QUALITÉ des données brutes.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import re
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+from sources.base import RawOpportunity, Source
+from sources.jobspy_source import JobSpySource
+
+ROOT = Path(__file__).resolve().parent
+CONFIG_PATH = ROOT / "config.yaml"
+OUTPUT_DIR = ROOT / "output"
+
+
+def load_config() -> dict:
+    with CONFIG_PATH.open(encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def _norm(s: str) -> str:
+    """Normalise pour le hash : minuscules, sans ponctuation, espaces compactés."""
+    s = s.lower().strip()
+    s = re.sub(r"[^\w\s]", " ", s, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _content_hash(o: RawOpportunity) -> str:
+    key = f"{_norm(o.title)}|{_norm(o.company)}|{_norm(o.location)}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
+    """Retire les doublons par URL ET par hash (titre + société + lieu)."""
+    seen_urls: set[str] = set()
+    seen_hashes: set[str] = set()
+    kept: list[RawOpportunity] = []
+    removed = 0
+    for o in items:
+        url_key = o.url.strip().lower() if o.url else ""
+        h = _content_hash(o)
+        if (url_key and url_key in seen_urls) or h in seen_hashes:
+            removed += 1
+            continue
+        if url_key:
+            seen_urls.add(url_key)
+        seen_hashes.add(h)
+        kept.append(o)
+    return kept, removed
+
+
+def write_csv(items: list[RawOpportunity], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    columns = RawOpportunity.csv_columns()
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=columns)
+        writer.writeheader()
+        for o in items:
+            writer.writerow({c: getattr(o, c) for c in columns})
+
+
+def main() -> None:
+    started = datetime.now()
+    config = load_config()
+
+    n_queries = len(config.get("queries", []))
+    n_locations = len(config.get("locations", []))
+    sites = config.get("sites", [])
+    print("=" * 64)
+    print(f"Vigie scraper — run {started:%Y-%m-%d %H:%M}")
+    print(
+        f"Config : {n_queries} requêtes × {n_locations} localisations × "
+        f"{len(sites)} sites ({', '.join(sites)})"
+    )
+    print(f"         results_wanted={config.get('results_wanted')} · "
+          f"hours_old={config.get('hours_old')}")
+    print("=" * 64)
+
+    sources: list[Source] = [JobSpySource(config)]
+
+    raw: list[RawOpportunity] = []
+    errors: list[str] = []
+    for source in sources:
+        print(f"\n▸ Source « {source.name} »")
+        items = source.fetch()
+        raw.extend(items)
+        errors.extend(source.errors)
+
+    # --- Compte-rendu ---
+    per_source = Counter(o.source for o in raw)
+    per_kind = Counter(o.kind for o in raw)
+
+    print("\n" + "-" * 64)
+    print("Par source (avant dédoublonnage) :")
+    for site in sorted(set(sites) | set(per_source)):
+        n = per_source.get(site, 0)
+        flag = "  ⚠ 0 résultat (bloqué / rate-limited ?)" if n == 0 else ""
+        print(f"  {site:<12} : {n:>4}{flag}")
+    print(f"  {'TOTAL brut':<12} : {len(raw):>4}")
+    print("\nPar type : " + ", ".join(f"{k}={v}" for k, v in per_kind.items()))
+
+    deduped, removed = dedupe(raw)
+    print(f"\nAprès dédoublonnage : {len(deduped)}  ({removed} doublon(s) retiré(s))")
+
+    if errors:
+        by_msg = Counter(errors)
+        print(f"\nIncidents ({len(errors)} — {len(by_msg)} distinct(s)) :")
+        for msg, n in by_msg.most_common(25):
+            print(f"  · {msg}" + (f"  (×{n})" if n > 1 else ""))
+        if len(by_msg) > 25:
+            print(f"  … et {len(by_msg) - 25} type(s) de plus")
+    else:
+        print("\nIncidents : aucun")
+
+    stamp = started.strftime("%Y%m%d_%H%M")
+    out_path = OUTPUT_DIR / f"opportunities_{stamp}.csv"
+    write_csv(deduped, out_path)
+
+    elapsed = (datetime.now() - started).total_seconds()
+    rel = out_path.relative_to(ROOT.parent) if ROOT.parent in out_path.parents else out_path
+    print("\n" + "=" * 64)
+    print(f"CSV écrit : {rel}  ({len(deduped)} lignes)")
+    print(f"Terminé en {elapsed:.0f}s")
+    print("=" * 64)
+
+
+if __name__ == "__main__":
+    main()

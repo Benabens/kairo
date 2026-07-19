@@ -1,0 +1,45 @@
+# Configuration du scraper JobSpy (Étape 1 — validation qualité).
+# Chaque couple (requête × localisation) est scrapé sur tous les `sites`.
+# Ajuste librement : plus de requêtes/localisations = plus de couverture, mais
+# plus de risque de rate-limit (surtout LinkedIn / Glassdoor).
+
+sites: [indeed, linkedin]   # glassdoor/google sortaient 0 à l'étape 1 → retirés
+
+results_wanted: 15          # cibles par (requête × localisation × site)
+hours_old: 336              # ne garder que les annonces des 14 derniers jours
+linkedin_fetch_description: false   # true = beaucoup plus lent + rate-limit
+delay_seconds: 2            # pause entre deux requêtes (politesse / anti-ban)
+
+# Profil : M2 CS/ML — stages (priorité) + jobs new-grad.
+queries:
+  - term: "machine learning intern"
+    kind: internship
+    job_type: internship
+  - term: "software engineer intern"
+    kind: internship
+    job_type: internship
+  - term: "research intern machine learning"
+    kind: internship
+    job_type: internship
+  - term: "new grad software engineer"
+    kind: job
+    job_type: fulltime
+
+# country_indeed : requis par Indeed (nom de pays supporté par JobSpy).
+# « Remote » est désormais contraint par pays cible (FR, CH, UK, US) — sans pays,
+# l'étape 1 a ramené un « Remote » mondial dominé par l'Inde (bruit géographique).
+locations:
+  - location: "Remote, France"
+    country_indeed: "france"
+  - location: "Remote, Switzerland"
+    country_indeed: "switzerland"
+  - location: "Remote, United Kingdom"
+    country_indeed: "uk"
+  - location: "Remote, United States"
+    country_indeed: "usa"
+  - location: "Paris, France"
+    country_indeed: "france"
+  - location: "London, United Kingdom"
+    country_indeed: "uk"
+  - location: "New York, NY, USA"
+    country_indeed: "usa"

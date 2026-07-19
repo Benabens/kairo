@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d12">
+  <title>Aujourd'hui — KAIRO</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    .overview { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 20px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+    .overview-cell { display: flex; min-height: 72px; align-items: center; gap: 12px; padding: 14px 17px; border-right: 1px solid var(--border); }
+    .overview-cell:last-child { border-right: 0; }
+    .overview-icon { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 1px solid color-mix(in srgb, var(--cell-color) 22%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--cell-color) 8%, transparent); color: var(--cell-color); }
+    .overview-icon svg { width: 14px; height: 14px; }
+    .overview-copy strong { display: block; margin-bottom: 2px; font-size: 14px; font-weight: 620; letter-spacing: -.02em; }
+    .overview-copy span { color: var(--muted); font-size: 9px; }
+    .today-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, .7fr); gap: 16px; align-items: start; }
+    .today-main, .today-side { display: grid; gap: 16px; }
+    .agenda-row { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 13px; min-height: 76px; padding: 12px 14px; border-bottom: 1px solid var(--border); transition: background .16s var(--ease); }
+    .agenda-row:last-child { border-bottom: 0; }
+    .agenda-row:hover { background: rgba(255,255,255,.017); }
+    .agenda-copy { min-width: 0; }
+    .agenda-title { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; font-size: 11px; font-weight: 620; }
+    .agenda-company { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .agenda-company strong { color: var(--text-2); font-weight: 520; }
+    .agenda-meta { display: flex; align-items: center; gap: 11px; }
+    .deadline { min-width: 72px; text-align: right; }
+    .deadline strong, .deadline span { display: block; }
+    .deadline strong { margin-bottom: 2px; color: var(--coral); font-family: var(--mono); font-size: 9px; font-weight: 500; }
+    .deadline span { color: var(--faint); font-size: 8px; }
+    .panel-foot { display: flex; align-items: center; min-height: 42px; padding: 0 14px; border-top: 1px solid var(--border); color: var(--faint); font-size: 8px; }
+    .panel-foot svg { width: 12px; height: 12px; margin-right: 7px; color: var(--accent); }
+    .panel-foot a { margin-left: auto; color: var(--text-2); font-weight: 550; }
+    .follow-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; min-height: 68px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+    .follow-row:last-child { border-bottom: 0; }
+    .follow-symbol { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(230,184,107,.2); border-radius: 8px; background: var(--amber-soft); color: var(--amber); }
+    .follow-symbol svg { width: 14px; height: 14px; }
+    .follow-copy { min-width: 0; }
+    .follow-copy strong, .follow-copy span { display: block; }
+    .follow-copy strong { overflow: hidden; margin-bottom: 3px; color: var(--text-2); font-size: 10px; font-weight: 580; text-overflow: ellipsis; white-space: nowrap; }
+    .follow-copy span { color: var(--faint); font-size: 8px; }
+    .stale { margin-bottom: 4px; color: var(--amber); font-family: var(--mono); font-size: 8px; text-align: right; }
+    .scan-card { padding: 17px; }
+    .scan-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+    .scan-radar { position: relative; display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border: 1px solid var(--accent-line); border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+    .scan-radar::before { position: absolute; width: 18px; height: 18px; border: 1px solid rgba(131,147,255,.22); border-radius: 50%; content: ''; }
+    .scan-radar::after { width: 4px; height: 4px; border-radius: 50%; background: currentColor; content: ''; box-shadow: 7px -5px 0 -1px var(--violet); }
+    .scan-head h2 { margin: 1px 0 3px; }
+    .scan-head p { margin: 0; color: var(--muted); font-size: 9px; }
+    .scan-stats { display: grid; grid-template-columns: repeat(3,1fr); margin-bottom: 14px; padding: 11px 0; border-block: 1px solid var(--border); }
+    .scan-stat { padding-left: 10px; border-left: 1px solid var(--border); }
+    .scan-stat:first-child { padding-left: 0; border-left: 0; }
+    .scan-stat strong, .scan-stat span { display: block; }
+    .scan-stat strong { color: var(--text-2); font-family: var(--mono); font-size: 11px; font-weight: 500; }
+    .scan-stat span { margin-top: 2px; color: var(--faint); font-size: 7px; }
+    .scan-card .button { width: 100%; }
+    .signal-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 11px 13px; border-bottom: 1px solid var(--border); transition: background .16s var(--ease); }
+    .signal-row:last-child { border-bottom: 0; }
+    .signal-row:hover { background: rgba(255,255,255,.017); }
+    .signal-row .logo { width: 30px; height: 30px; border-radius: 8px; font-size: 9px; }
+    .signal-copy { min-width: 0; }
+    .signal-copy strong, .signal-copy span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .signal-copy strong { margin-bottom: 2px; color: var(--text-2); font-size: 9px; font-weight: 600; }
+    .signal-copy span { color: var(--faint); font-size: 8px; }
+    .signal-row .score { width: 29px; height: 29px; font-size: 8px; }
+    @media (max-width: 1000px) { .today-grid { grid-template-columns: 1fr; } .today-side { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+    @media (max-width: 720px) { .overview { grid-template-columns: 1fr; } .overview-cell { min-height: 60px; border-right: 0; border-bottom: 1px solid var(--border); } .overview-cell:last-child { border-bottom: 0; } .today-side { grid-template-columns: 1fr; } .agenda-row { grid-template-columns: auto minmax(0,1fr); } .agenda-meta { grid-column: 2; justify-content: space-between; } .deadline { text-align: left; } }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="aujourdhui.html" aria-label="KAIRO, accueil"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark">KAIRO</span><span class="brand-plan">01</span></a>
+      <div class="nav-section">
+        <div class="nav-label">Espace personnel</div>
+        <nav class="nav-list" aria-label="Navigation principale">
+          <a class="nav-link active" href="aujourdhui.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Aujourd'hui</span><span class="nav-count">5</span></a>
+          <a class="nav-link" href="inbox.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 14h4l2 2h4l2-2h4"/></svg><span>Inbox</span><span class="nav-count">8</span></a>
+          <a class="nav-link" href="pipeline.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg><span>Pipeline</span><span class="nav-count">12</span></a>
+        </nav>
+      </div>
+      <div class="nav-section">
+        <div class="nav-label">Système</div>
+        <div class="nav-list"><a class="nav-link" href="#" data-settings><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg><span>Réglages</span></a></div>
+      </div>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-foot"><div class="profile"><span class="avatar">BA</span><span class="profile-copy"><strong>Ben A.</strong><span>Profil personnel</span></span></div></div>
+    </aside>
+
+    <header class="topbar">
+      <div class="workspace-switch" aria-label="Espace actif"><button class="active" type="button">Stages</button><button type="button">Jobs</button><button type="button">Programmes</button></div>
+      <div class="topbar-spacer"></div>
+      <button class="search-button" type="button" data-command-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4 4"/></svg><span>Rechercher</span><kbd>⌘K</kbd></button>
+      <div class="scan-state"><span class="status-dot"></span><span>07:42 · à jour</span></div>
+      <button class="button" type="button" data-scan><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v6h-6"/></svg>Scanner</button>
+    </header>
+
+    <main class="page">
+      <header class="page-header">
+        <div><div class="page-kicker">Mardi 14 juillet</div><h1>Bonjour Ben.</h1><p class="page-subtitle">Cinq actions méritent votre attention aujourd'hui.</p></div>
+        <button class="button" type="button" data-clear-day><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 4 4L19 6"/></svg>Tout marquer vu</button>
+      </header>
+
+      <section class="overview" aria-label="Résumé du jour">
+        <div class="overview-cell" style="--cell-color:var(--coral)"><span class="overview-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3v3M17 3v3M4 9h16M5 5h14v15H5z"/></svg></span><span class="overview-copy"><strong>3 échéances</strong><span>dont une demain</span></span></div>
+        <div class="overview-cell" style="--cell-color:var(--amber)"><span class="overview-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v11H8l-3 3V5Z"/></svg></span><span class="overview-copy"><strong>2 relances</strong><span>8 et 11 jours sans action</span></span></div>
+        <div class="overview-cell" style="--cell-color:var(--accent)"><span class="overview-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.2 6.1L20 12l-5.8 2.9L12 21l-2.2-6.1L4 12l5.8-2.9L12 3Z"/></svg></span><span class="overview-copy"><strong>3 signaux forts</strong><span>score supérieur à 88</span></span></div>
+      </section>
+
+      <div class="today-grid">
+        <div class="today-main">
+          <section class="panel">
+            <header class="panel-header"><h2>Échéances imminentes</h2><span class="count">3</span><span class="panel-label">Tous espaces</span></header>
+            <div data-deadlines>
+              <article class="agenda-row"><span class="logo" style="--logo:#b093f6">AN</span><div class="agenda-copy"><div class="agenda-title">Anthropic Fellows Program <span class="tag violet">Programme</span></div><div class="agenda-company"><strong>Anthropic</strong> · San Francisco / Remote · Non trié</div></div><div class="agenda-meta"><span class="tag">Score 91</span><div class="deadline"><strong>Demain</strong><span>15 juil. · 23:59</span></div><a class="button icon small" href="inbox.html#anthropic" aria-label="Voir Anthropic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M14 7l5 5-5 5"/></svg></a></div></article>
+              <article class="agenda-row"><span class="logo" style="--logo:#6fc7d8">LZ</span><div class="agenda-copy"><div class="agenda-title">LauzHack 2026 <span class="tag cyan">Hackathon</span></div><div class="agenda-company"><strong>EPFL</strong> · Lausanne · Wishlist</div></div><div class="agenda-meta"><span class="tag">Score 78</span><div class="deadline"><strong style="color:var(--amber)">2 jours</strong><span>16 juil. · 18:00</span></div><a class="button icon small" href="pipeline.html" aria-label="Voir LauzHack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M14 7l5 5-5 5"/></svg></a></div></article>
+              <article class="agenda-row"><span class="logo" style="--logo:#8393ff">EX</span><div class="agenda-copy"><div class="agenda-title">Bourse d'excellence 2026 <span class="tag indigo">Bourse</span></div><div class="agenda-company"><strong>ETH Zürich</strong> · Zürich · Non trié</div></div><div class="agenda-meta"><span class="tag">Score 86</span><div class="deadline"><strong style="color:var(--amber)">4 jours</strong><span>18 juil. · 17:00</span></div><a class="button icon small" href="inbox.html" aria-label="Voir la bourse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M14 7l5 5-5 5"/></svg></a></div></article>
+            </div>
+            <footer class="panel-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg>Les échéances couvrent les opportunités triées et non triées.<a href="inbox.html">Ouvrir l'Inbox →</a></footer>
+          </section>
+
+          <section class="panel" data-follow-panel>
+            <header class="panel-header"><h2>Relances à faire</h2><span class="count" data-follow-count>2</span><span class="panel-label">En retard</span></header>
+            <div data-follow-list>
+              <article class="follow-row"><span class="follow-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v11H8l-3 3V5Z"/><path d="M8 9h8M8 12h5"/></svg></span><div class="follow-copy"><strong>Jane Street · SWE Internship</strong><span>Dernier contact le 3 juillet · Réponse</span></div><div><div class="stale">11 jours sans action</div><button class="button small" type="button" data-complete>Marquer fait</button></div></article>
+              <article class="follow-row"><span class="follow-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v11H8l-3 3V5Z"/><path d="M8 9h8M8 12h5"/></svg></span><div class="follow-copy"><strong>Citadel · Software Engineer Intern</strong><span>Dernier contact le 6 juillet · Candidaté</span></div><div><div class="stale">8 jours sans action</div><button class="button small" type="button" data-complete>Marquer fait</button></div></article>
+            </div>
+          </section>
+        </div>
+
+        <aside class="today-side">
+          <section class="panel scan-card"><div class="scan-head"><span class="scan-radar"></span><div><h2>Dernier scan réussi</h2><p>Aujourd'hui à 07:42 · 42 sources</p></div></div><div class="scan-stats"><div class="scan-stat"><strong>184</strong><span>analysées</span></div><div class="scan-stat"><strong>8</strong><span>nouvelles</span></div><div class="scan-stat"><strong>3</strong><span>fortes</span></div></div><button class="button primary" type="button" data-scan><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v6h-6"/></svg>Scanner maintenant</button></section>
+          <section class="panel"><header class="panel-header"><h2>Top signaux</h2><span class="panel-label">Dernier scan</span></header><a class="signal-row" href="inbox.html#anthropic"><span class="logo" style="--logo:#b093f6">AN</span><span class="signal-copy"><strong>Research Engineer Intern</strong><span>Anthropic · recherche IA</span></span><span class="score top">96</span></a><a class="signal-row" href="inbox.html"><span class="logo" style="--logo:#e6b86b">JS</span><span class="signal-copy"><strong>SWE Internship</strong><span>Jane Street · systèmes</span></span><span class="score top">93</span></a><a class="signal-row" href="inbox.html"><span class="logo" style="--logo:#8393ff">LI</span><span class="signal-copy"><strong>Product Engineer Intern</strong><span>Linear · affinité produit</span></span><span class="score good">89</span></a></section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <div class="command-overlay" data-command-overlay aria-hidden="true"><div class="command-dialog" role="dialog" aria-modal="true" aria-label="Recherche rapide"><div class="command-input-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4 4"/></svg><input class="command-input" placeholder="Rechercher une opportunité ou une commande…"><kbd>ESC</kbd></div><div class="command-list"><a class="command-item" href="inbox.html"><span class="command-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M4 14h4l2 2h4l2-2h4"/></svg></span><span>Ouvrir l'Inbox<small>8 signaux à trier</small></span><kbd>G I</kbd></a><a class="command-item" href="pipeline.html"><span class="command-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16"/><rect x="10" y="4" width="5" height="10"/><rect x="17" y="4" width="4" height="13"/></svg></span><span>Ouvrir le Pipeline<small>12 opportunités actives</small></span><kbd>G P</kbd></a></div></div></div>
+  <div class="toast" role="status"><span class="toast-dot"></span><span data-toast-text>Action enregistrée</span></div>
+
+  <script>
+    const toast = document.querySelector('.toast'); const toastText = document.querySelector('[data-toast-text]'); let toastTimer;
+    function notify(message) { toastText.textContent = message; toast.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('visible'), 2200); }
+    document.querySelectorAll('.workspace-switch button').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('.workspace-switch button').forEach(item => item.classList.remove('active')); button.classList.add('active'); notify(`Espace ${button.textContent} activé`); }));
+    document.querySelectorAll('[data-scan]').forEach(button => button.addEventListener('click', () => { if (button.disabled) return; document.querySelectorAll('[data-scan]').forEach(item => { item.disabled = true; item.classList.add('is-loading'); }); setTimeout(() => { document.querySelectorAll('[data-scan]').forEach(item => { item.disabled = false; item.classList.remove('is-loading'); }); notify('Scan terminé · 3 nouveaux signaux'); }, 1200); }));
+    document.querySelectorAll('[data-complete]').forEach(button => button.addEventListener('click', () => { const row = button.closest('.follow-row'); row.style.opacity = '.25'; setTimeout(() => { row.remove(); const total = document.querySelectorAll('.follow-row').length; document.querySelector('[data-follow-count]').textContent = total; if (!total) document.querySelector('[data-follow-list]').innerHTML = '<div style="padding:20px;color:var(--muted);font-size:10px;text-align:center">Toutes les relances sont à jour.</div>'; }, 220); notify('Relance marquée comme faite'); }));
+    document.querySelector('[data-clear-day]').addEventListener('click', () => notify('Les cinq actions restent accessibles dans leurs espaces'));
+    document.querySelector('[data-settings]').addEventListener('click', event => { event.preventDefault(); notify('Réglages disponibles dans l’application finale'); });
+    const command = document.querySelector('[data-command-overlay]'); const commandInput = command.querySelector('input');
+    function setCommand(open) { command.classList.toggle('open', open); command.setAttribute('aria-hidden', String(!open)); if (open) setTimeout(() => commandInput.focus(), 50); }
+    document.querySelector('[data-command-open]').addEventListener('click', () => setCommand(true)); command.addEventListener('click', event => { if (event.target === command) setCommand(false); });
+    document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommand(true); } if (event.key === 'Escape') setCommand(false); });
+  </script>
+</body>
+</html>

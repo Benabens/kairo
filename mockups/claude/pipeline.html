@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Pipeline — Kairo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1e25'/%3E%3Cline x1='7' y1='21' x2='25' y2='21' stroke='%23808a9e' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='12' r='3.4' fill='%239ed36e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&family=Spline+Sans+Mono:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  .page-head {
+    display: flex; align-items: flex-end; gap: 14px;
+    padding: 26px 24px 14px; flex: none;
+  }
+  .page-head h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+  .page-note { font-size: 13px; color: var(--ink-2); padding-bottom: 2px; }
+  .page-note b { color: var(--ink); font-weight: 600; }
+  .page-head .right { margin-left: auto; font-size: 12px; color: var(--ink-3); padding-bottom: 2px; }
+
+  .boardwrap { flex: 1; min-height: 0; overflow: auto; padding: 0 24px 8px; }
+  /* les colonnes épousent leur contenu : pas de dalles vides pleine hauteur */
+  .board {
+    display: grid; grid-template-columns: repeat(5, minmax(238px, 1fr));
+    gap: 10px; min-width: 1230px; align-items: start;
+  }
+  .col-k {
+    display: flex; flex-direction: column; min-height: 0; max-height: 100%;
+    background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--r-3);
+    padding: 7px;
+    transition: border-color var(--t-fast), background var(--t-fast);
+  }
+  .col-k.dragover {
+    border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
+    background: color-mix(in oklab, var(--accent) 3%, var(--bg-1));
+  }
+  .col-head { display: flex; align-items: center; gap: 7px; padding: 4px 6px 9px; flex: none; }
+  .col-title { font-size: 12px; font-weight: 600; }
+  .col-count { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3);
+    background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 1px 6px; }
+  .col-add { margin-left: auto; width: 24px; height: 24px; border-radius: var(--r-1);
+    display: grid; place-items: center; color: var(--ink-3); font-size: 15px; line-height: 1; }
+  .col-add:hover { background: var(--bg-2); color: var(--ink); }
+  .col-cards { flex: 1; min-height: 34px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
+  .col-empty {
+    display: none;
+    margin: 2px 2px 0; padding: 16px 10px; text-align: center;
+    border: 1px dashed var(--line-strong); border-radius: var(--r-2);
+    font-size: 11.5px; color: var(--ink-3);
+  }
+  .col-k.dragover .col-empty { display: block; }
+
+  .card {
+    background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-2);
+    padding: 10px 10px 9px; cursor: grab; flex: none;
+    transition: border-color var(--t-fast), transform var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast);
+  }
+  .card:hover {
+    border-color: var(--line-strong); transform: translateY(-1px);
+    box-shadow: 0 4px 8px oklch(0% 0 0 / 0.18);
+  }
+  .card.dragging { opacity: 0.35; transform: rotate(1.5deg); cursor: grabbing; }
+  .card-top { display: flex; align-items: center; gap: 8px; }
+  .card-co { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-age { margin-left: auto; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); white-space: nowrap; }
+  .card-title {
+    font-size: 12.5px; font-weight: 600; letter-spacing: -0.005em; line-height: 1.35;
+    margin-top: 7px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .card-note { display: flex; align-items: center; gap: 5px; margin-top: 6px;
+    font-size: 11.5px; color: var(--ink-3); }
+  .card-note.warn { color: var(--warn); }
+  .card-note.danger { color: var(--danger); }
+  .card-note svg { flex: none; }
+  .card-foot { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+  .card-kind { font-size: 11px; color: var(--ink-3); }
+  .card-foot .stale { margin-left: auto; }
+  .card-foot .score { margin-left: auto; }
+  .card-foot .stale + .score { margin-left: 0; }
+
+  /* --- Archivés repliés --- */
+  .arch { flex: none; margin: 8px 24px 16px; }
+  .arch-head {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: 10px 14px; text-align: left;
+    font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+  }
+  .arch-head:hover { color: var(--ink); }
+  .arch-head .chev { transition: transform var(--t-fast); color: var(--ink-3); }
+  .arch.open .chev { transform: rotate(90deg); }
+  .arch-head .mono { font-size: 11px; color: var(--ink-3); font-weight: 500; }
+  .arch-head .note { margin-left: auto; font-size: 11.5px; color: var(--ink-3); font-weight: 400; }
+  .arch-body { display: none; }
+  .arch.open .arch-body { display: block; }
+  .arch-row {
+    display: grid; grid-template-columns: 24px minmax(0, 1fr) 90px 90px 40px;
+    gap: 11px; align-items: center; padding: 8px 14px;
+    border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px;
+  }
+  .arch-row .t { color: var(--ink-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .arch-row .tile { opacity: 0.55; }
+  .arch-row .mono { font-size: 11px; }
+
+  @media (max-width: 900px) {
+    body { overflow: auto; height: auto; }
+    .boardwrap { overflow-x: auto; }
+    .board { height: auto; }
+    .col-k { min-height: 40vh; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="aujourdhui.html" aria-label="Kairo — accueil">
+    <svg class="mark" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="0.5" y="0.5" width="23" height="23" rx="6.5" style="fill:var(--bg-2);stroke:var(--line-strong)"/>
+      <line x1="5.5" y1="15.5" x2="18.5" y2="15.5" style="stroke:var(--ink-3)" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="12" cy="9" r="2.6" style="fill:var(--accent)"/>
+    </svg>
+    Kairo
+  </a>
+  <nav class="nav-tabs" aria-label="Pages">
+    <a class="nav-tab" href="aujourdhui.html">Aujourd'hui</a>
+    <a class="nav-tab" href="inbox.html">Inbox<span class="nav-count">12</span></a>
+    <a class="nav-tab active" href="pipeline.html" aria-current="page">Pipeline<span class="nav-count" id="navCount">12</span></a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="seg" id="seg" role="group" aria-label="Espace"></div>
+  <button class="searchbtn" id="searchBtn" aria-label="Rechercher (Cmd K)">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></svg>
+    <span class="label">Rechercher…</span>
+    <span class="kbd">⌘K</span>
+  </button>
+  <button class="scanbtn" id="scanTop" aria-label="Scanner maintenant">
+    <span class="scan-dot"></span>
+    <span id="scanTopLabel">Scanner</span>
+    <time id="scanTopTime">il y a 8 h</time>
+  </button>
+</header>
+
+<main>
+  <div class="page-head">
+    <h1>Pipeline</h1>
+    <p class="page-note" id="pipeNote"></p>
+    <span class="right">glisse les cartes — ou <span class="kbd">[</span> <span class="kbd">]</span> sur la carte active</span>
+  </div>
+  <div class="boardwrap">
+    <div class="board" id="board"></div>
+  </div>
+  <section class="arch panel" id="arch">
+    <button class="arch-head" id="archToggle" aria-expanded="false">
+      <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 6 6 6-6 6"/></svg>
+      Refusés &amp; ghostés <span class="mono" id="archCount">4</span>
+      <span class="note">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><line x1="4" y1="9.5" x2="20" y2="9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="2.8" fill="currentColor" opacity="0.55"/></svg>passés sous l'horizon — repliés pour garder la vue nette</span>
+    </button>
+    <div class="arch-body" id="archBody"></div>
+  </section>
+</main>
+
+<!-- Drawer détail -->
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Détail de la candidature" aria-hidden="true">
+  <div class="drawer-head">
+    <button class="iconbtn" id="drawerClose" aria-label="Fermer (Échap)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <span class="ref" id="drawerRef"></span>
+    <div style="margin-left:auto"></div>
+    <button class="btn btn-ghost btn-sm" id="drawerOpenLink">Annonce
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17 17 7M9 7h8v8"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot">
+    <button class="btn btn-primary" id="drawerNext"></button>
+    <button class="btn btn-ghost" id="drawerArchive">Archiver</button>
+    <span style="margin-left:auto;font-size:11.5px;color:var(--ink-3)"><span class="kbd">Échap</span> fermer</span>
+  </div>
+</aside>
+
+<!-- ⌘K -->
+<div class="cmdk-back" id="cmdkBack"></div>
+<div class="cmdk" id="cmdk" role="dialog" aria-label="Palette de commandes">
+  <input id="cmdkInput" placeholder="Rechercher ou lancer une action…" autocomplete="off">
+  <div class="cmdk-list" id="cmdkList"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Mock ---------- */
+const TILES = {
+  "Anthropic": ["A", 45], "Jane Street": ["JS", 255], "Linear": ["L", 285],
+  "Citadel": ["C", 230], "DeepMind": ["DM", 250], "Mistral": ["M", 60],
+  "Stripe": ["S", 275], "Optiver": ["O", 25], "LauzHack": ["LH", 15],
+  "HackZurich": ["HZ", 210], "Paris-Saclay": ["PS", 300], "Fondation de l'X": ["X", 195]
+};
+const COLS = [
+  ["wishlist", "Wishlist", "--st-wishlist"],
+  ["applied", "Candidaté", "--st-applied"],
+  ["response", "Réponse", "--st-response"],
+  ["interview", "Entretien", "--st-interview"],
+  ["offer", "Offre", "--st-offer"]
+];
+let CARDS = [
+  { id: "OPP-031", co: "Optiver", title: "Software Engineer Intern", col: "wishlist", space: "stages", kind: "Stage",
+    loc: "Amsterdam", age: "2 j", stale: 0, sc: 89, sal: "€4 000 / mois", due: "1 sept",
+    note: null,
+    tl: [["Ajouté à la Wishlist", "11 juil"], ["Signal détecté", "9 juil", "Scan quotidien — source Careers."]] },
+  { id: "OPP-027", co: "Mistral", title: "Research Intern — Évaluations", col: "wishlist", space: "stages", kind: "Stage",
+    loc: "Paris", age: "5 j", stale: 0, sc: 87, sal: "2 200 € / mois", due: "Rolling",
+    note: null,
+    tl: [["Ajouté à la Wishlist", "8 juil"], ["Signal détecté", "6 juil", "Scan quotidien — source Careers."]] },
+  { id: "OPP-033", co: "Stripe", title: "Backend Engineer, Payments — New Grad", col: "wishlist", space: "jobs", kind: "Job",
+    loc: "Dublin", age: "1 j", stale: 0, sc: 78, sal: "€82k", due: "Rolling",
+    note: null,
+    tl: [["Ajouté à la Wishlist", "12 juil"], ["Signal détecté", "12 juil", "Scan quotidien — source LinkedIn."]] },
+  { id: "OPP-024", co: "LauzHack", title: "LauzHack 2026 — inscription équipe", col: "wishlist", space: "programmes", kind: "Hackathon",
+    loc: "Lausanne", age: "7 j", stale: 0, sc: 76, sal: "—", due: "23 juil",
+    note: ["warn", "early bird jusqu'au 23 juil"],
+    tl: [["Ajouté à la Wishlist", "6 juil"], ["Signal détecté", "5 juil", "Scan quotidien — source JobSpy."]] },
+
+  { id: "OPP-019", co: "Citadel", title: "Quantitative Research Intern", col: "applied", space: "stages", kind: "Stage",
+    loc: "Paris", age: "9 j", stale: 9, sc: 88, sal: "10 000 € / mois", due: "15 sept",
+    note: null,
+    tl: [["Candidature envoyée", "4 juil", "Via le portail carrière."], ["Ajouté à la Wishlist", "1 juil"], ["Signal détecté", "28 juin"]] },
+  { id: "OPP-016", co: "Stripe", title: "Software Engineer Intern", col: "applied", space: "stages", kind: "Stage",
+    loc: "Dublin", age: "12 j", stale: 12, sc: 85, sal: "€3 400 / mois", due: "Rolling",
+    note: null,
+    tl: [["Candidature envoyée", "1 juil", "Formulaire + CV ciblé payments."], ["Ajouté à la Wishlist", "28 juin"], ["Signal détecté", "26 juin"]] },
+  { id: "OPP-029", co: "Jane Street", title: "INSIGHT Programme", col: "applied", space: "programmes", kind: "Programme",
+    loc: "London", age: "3 j", stale: 3, sc: 81, sal: "—", due: "31 juil",
+    note: null,
+    tl: [["Candidature envoyée", "10 juil", "Essai de motivation + CV."], ["Signal détecté", "7 juil"]] },
+
+  { id: "OPP-021", co: "DeepMind", title: "ML Engineering Intern", col: "response", space: "stages", kind: "Stage",
+    loc: "Zurich", age: "1 j", stale: 0, sc: 86, sal: "CHF 4 500 / mois", due: "—",
+    note: ["", "screen recruteur à planifier"],
+    tl: [["Réponse reçue", "12 juil", "Proposition de créneaux pour un screen de 30 min."], ["Candidature envoyée", "3 juil"], ["Signal détecté", "30 juin"]] },
+  { id: "OPP-022", co: "Linear", title: "Product Engineer Intern", col: "response", space: "stages", kind: "Stage",
+    loc: "Remote EU", age: "2 j", stale: 0, sc: 91, sal: "€3 200 / mois", due: "16 juil",
+    note: ["danger", "take-home à rendre avant le 16 juil"],
+    tl: [["Take-home reçu", "11 juil", "Mini-feature à shipper — 4 h max, deadline 16 juil."], ["Candidature envoyée", "8 juil"], ["Ajouté à la Wishlist", "6 juil"]] },
+
+  { id: "OPP-011", co: "Anthropic", title: "ML Systems Intern", col: "interview", space: "stages", kind: "Stage",
+    loc: "London", age: "3 j", stale: 0, sc: 95, sal: "£3 800 / mois", due: "—",
+    note: ["warn", "technique mar. 21 juil, 17:00"],
+    tl: [["Entretien technique planifié", "10 juil", "Mardi 21 juil 17:00 — systèmes distribués + CUDA."], ["Screen recruteur réussi", "8 juil"], ["Candidature envoyée", "30 juin"]] },
+  { id: "OPP-014", co: "Optiver", title: "Quant Trader Intern", col: "interview", space: "stages", kind: "Stage",
+    loc: "Amsterdam", age: "1 j", stale: 0, sc: 90, sal: "€4 500 / mois", due: "—",
+    note: ["danger", "entretien ven. 17 juil, 10:00"],
+    tl: [["Entretien planifié", "12 juil", "Vendredi 17 juil 10:00 — maths mentales + probas."], ["OA réussi", "9 juil", "80e percentile."], ["Candidature envoyée", "2 juil"]] },
+
+  { id: "OPP-008", co: "Fondation de l'X", title: "Bourse d'excellence — 8 000 €", col: "offer", space: "programmes", kind: "Bourse",
+    loc: "Palaiseau", age: "4 j", stale: 0, sc: 83, sal: "8 000 € / an", due: "19 juil",
+    note: ["warn", "répondre avant le 19 juil"],
+    tl: [["Offre reçue", "9 juil", "Bourse accordée — confirmation attendue avant le 19 juil."], ["Dossier envoyé", "12 juin"], ["Signal détecté", "5 juin"]] }
+];
+const ARCHIVED = [
+  { co: "Mistral", title: "Infrastructure Intern", st: "Refusé", date: "2 juil", sc: 74 },
+  { co: "Citadel", title: "SWE Off-cycle Intern", st: "Refusé", date: "26 juin", sc: 71 },
+  { co: "Stripe", title: "SWE Intern — Paris", st: "Ghosté", date: "21 j", sc: 78 },
+  { co: "HackZurich", title: "Mentor application", st: "Ghosté", date: "30 j", sc: 65 }
+];
+
+/* ---------- Helpers ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, m =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const tile = (c, size = "") => {
+  const [ini, h] = TILES[c] || [c.slice(0, 2).toUpperCase(), 252];
+  return `<span class="tile ${size}" style="--th:${h}" aria-hidden="true">${ini}</span>`;
+};
+const scoreVar = n => n >= 90 ? "--score-90" : n >= 75 ? "--score-75" : n >= 55 ? "--score-55" : "--score-0";
+const score = n => `<span class="score" style="--sc:var(${scoreVar(n)})">${n}</span>`;
+const toast = (msg, action, onUndo) => {
+  const t = document.getElementById("toast");
+  t.innerHTML = msg + (action ? ` <button>${action}</button>` : "");
+  t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 4200);
+  if (action) t.querySelector("button").onclick = () => { t.classList.remove("show"); onUndo && onUndo(); };
+};
+
+const SPACES = [["stages", "Stages"], ["jobs", "Jobs"], ["programmes", "Programmes"]];
+const SPACE_LABEL = Object.fromEntries(SPACES);
+let space = localStorage.getItem("kairo-space") || "stages";
+let dragId = null;
+
+/* ---------- Rendu board ---------- */
+const board = document.getElementById("board");
+function cardHtml(c) {
+  const noteIcon = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+  return `<article class="card" draggable="true" data-id="${c.id}" tabindex="0"
+            aria-label="${c.co}, ${c.title}, score ${c.sc}">
+    <div class="card-top">${tile(c.co, "tile-24")}<span class="card-co">${c.co}</span><span class="card-age" title="temps dans cette étape">${c.age}</span></div>
+    <div class="card-title">${c.title}</div>
+    ${c.note ? `<div class="card-note ${c.note[0]}">${noteIcon}${c.note[1]}</div>` : ""}
+    <div class="card-foot">
+      <span class="card-kind">${c.kind}</span>
+      ${c.stale > 7 ? `<span class="stale ${c.stale > 10 ? "overdue" : ""}">${c.stale} j sans action</span>` : ""}
+      ${score(c.sc)}
+    </div>
+  </article>`;
+}
+function render() {
+  const inSpace = CARDS.filter(c => c.space === space);
+  board.innerHTML = COLS.map(([key, label, colVar]) => {
+    const cards = inSpace.filter(c => c.col === key);
+    return `<section class="col-k" data-col="${key}" aria-label="${label}">
+      <div class="col-head">
+        <span class="st-dot" style="--st:var(${colVar})"></span>
+        <span class="col-title">${label}</span>
+        <span class="col-count">${cards.length}</span>
+        <button class="col-add" aria-label="Ajouter dans ${label}" title="Ajouter">+</button>
+      </div>
+      <div class="col-cards">
+        ${cards.map(cardHtml).join("") || `<div class="col-empty">Glisse une carte ici</div>`}
+      </div>
+    </section>`;
+  }).join("");
+  const stale = inSpace.filter(c => c.stale > 7).length;
+  document.getElementById("pipeNote").innerHTML =
+    `<b>${inSpace.length} candidature${inSpace.length > 1 ? "s" : ""}</b> actives — ${SPACE_LABEL[space]}` +
+    (stale ? ` · <b>${stale}</b> sans action depuis 7 j+` : "");
+  document.getElementById("navCount").textContent = CARDS.length;
+  attachDnD();
+}
+
+/* ---------- Drag & drop ---------- */
+function attachDnD() {
+  board.querySelectorAll(".card").forEach(el => {
+    el.addEventListener("dragstart", e => {
+      dragId = el.dataset.id; el.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+    });
+    el.addEventListener("dragend", () => {
+      el.classList.remove("dragging");
+      board.querySelectorAll(".col-k").forEach(c => c.classList.remove("dragover"));
+    });
+  });
+  board.querySelectorAll(".col-k").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("dragover"); });
+    col.addEventListener("dragleave", e => { if (!col.contains(e.relatedTarget)) col.classList.remove("dragover"); });
+    col.addEventListener("drop", e => {
+      e.preventDefault();
+      moveCard(dragId, col.dataset.col);
+    });
+  });
+}
+
+/* Déplacement d'étape (drag, clavier, drawer) avec undo complet */
+function moveCard(id, target) {
+  const card = CARDS.find(c => c.id === id);
+  if (!card || !target || card.col === target) return;
+  const prev = { col: card.col, age: card.age, stale: card.stale };
+  card.col = target; card.age = "auj."; card.stale = 0;
+  render();
+  toast(`<b>${card.co}</b>&nbsp;déplacé vers ${COLS.find(c => c[0] === target)[1]}`, "Annuler",
+    () => { Object.assign(card, prev); render(); });
+}
+
+/* ---------- Archivés ---------- */
+function renderArch() {
+  document.getElementById("archBody").innerHTML = ARCHIVED.map(a => `
+    <div class="arch-row">
+      ${tile(a.co, "tile-24")}
+      <span class="t">${a.title} — ${a.co}</span>
+      <span class="st-label" style="color:var(--ink-3)"><span class="st-dot" style="--st:var(--st-archived)"></span>${a.st}</span>
+      <span class="mono">${a.date}</span>
+      <span class="score" style="--sc:var(--st-archived);justify-self:end">${a.sc}</span>
+    </div>`).join("");
+  document.getElementById("archCount").textContent = ARCHIVED.length;
+}
+renderArch();
+const arch = document.getElementById("arch");
+document.getElementById("archToggle").onclick = () => {
+  arch.classList.toggle("open");
+  document.getElementById("archToggle").setAttribute("aria-expanded", arch.classList.contains("open"));
+};
+
+/* ---------- Drawer ---------- */
+const drawer = document.getElementById("drawer"), backdrop = document.getElementById("backdrop");
+let drawerId = null, drawerPrevFocus = null;
+function openDrawer(id) {
+  const c = CARDS.find(x => x.id === id); if (!c) return;
+  drawerId = id;
+  const colDef = COLS.find(x => x[0] === c.col);
+  const nextCol = COLS[COLS.findIndex(x => x[0] === c.col) + 1];
+  document.getElementById("drawerRef").textContent = c.id;
+  document.getElementById("drawerNext").textContent = nextCol ? `Passer en ${nextCol[1]} →` : "Marquer acceptée ✓";
+  document.getElementById("drawerBody").innerHTML = `
+    <div class="d-hero">
+      <div class="d-company">
+        ${tile(c.co, "tile-36")}
+        <div><b>${c.co}</b><span>${c.loc} · ${SPACE_LABEL[c.space]}</span></div>
+      </div>
+      <h2 class="d-title">${c.title}</h2>
+      <div class="d-score" style="--sc:var(${scoreVar(c.sc)})">
+        <span class="big">${c.sc}<small> / 100</small></span>
+        <span class="gauge" aria-hidden="true"><i style="--pct:${c.sc}%"></i></span>
+      </div>
+      <div class="props">
+        <div class="prop"><label>Statut</label><span class="st-label"><span class="st-dot" style="--st:var(${colDef[2]})"></span>${colDef[1]}</span></div>
+        <div class="prop"><label>Échéance</label><span class="mono">${c.due}</span></div>
+        <div class="prop"><label>Type</label><span>${c.kind}</span></div>
+        <div class="prop"><label>Rémunération</label><span class="mono">${c.sal}</span></div>
+        <div class="prop"><label>Dans cette étape</label><span class="mono">${c.age}</span></div>
+        <div class="prop"><label>Sans action</label><span class="mono">${c.stale > 0 ? c.stale + " j" : "—"}</span></div>
+      </div>
+    </div>
+    ${c.note ? `<div class="d-sect">
+      <h3>Prochaine action</h3>
+      <div class="next-action" style="margin-top:0">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 11h18"/></svg>
+        <span style="color:var(--${c.note[0] || "ink-2"})">${c.note[1]}</span>
+        <button class="btn btn-subtle btn-sm" id="planBtn">Modifier</button>
+      </div>
+    </div>` : ""}
+    <div class="d-sect">
+      <h3>Activité</h3>
+      <div class="timeline">
+        ${c.tl.map(([b, t, p], i) => `<div class="tl-event ${i === 0 ? "fresh" : ""}"><b>${b}</b><time>${t}</time>${p ? `<p>${p}</p>` : ""}</div>`).join("")}
+      </div>
+    </div>
+    <div class="d-sect" style="border-bottom:0">
+      <h3>Notes</h3>
+      <textarea class="notes" placeholder="Une note, un contact, un angle d'attaque…"></textarea>
+    </div>`;
+  const plan = document.getElementById("planBtn");
+  if (plan) plan.onclick = () => toast("Rappel planifié — visible dans Aujourd'hui", "Annuler");
+  const wasOpen = drawer.classList.contains("open");
+  drawer.classList.add("open"); backdrop.classList.add("open");
+  drawer.setAttribute("aria-hidden", "false");
+  /* focus modal : entrer dans le drawer, isoler le reste, retour à la carte en sortie */
+  if (!wasOpen) {
+    drawerPrevFocus = document.activeElement;
+    document.querySelector("main").inert = true;
+    document.querySelector(".topbar").inert = true;
+    document.getElementById("drawerClose").focus();
+  }
+}
+function closeDrawer() {
+  if (!drawerId) return;
+  const backTo = drawerId;
+  drawer.classList.remove("open"); backdrop.classList.remove("open");
+  drawer.setAttribute("aria-hidden", "true"); drawerId = null;
+  document.querySelector("main").inert = false;
+  document.querySelector(".topbar").inert = false;
+  const card = board.querySelector(`[data-id="${backTo}"]`);
+  (card || drawerPrevFocus)?.focus?.({ preventScroll: true });
+}
+document.getElementById("drawerClose").onclick = closeDrawer;
+backdrop.onclick = closeDrawer;
+document.getElementById("drawerOpenLink").onclick = () => toast("Annonce ouverte dans un nouvel onglet");
+document.getElementById("drawerNext").onclick = () => {
+  const c = CARDS.find(x => x.id === drawerId); if (!c) return;
+  const i = COLS.findIndex(x => x[0] === c.col);
+  if (i < COLS.length - 1) {
+    closeDrawer(); moveCard(c.id, COLS[i + 1][0]);
+  } else { closeDrawer(); toast("Offre marquée acceptée — bravo 🎉"); }
+};
+document.getElementById("drawerArchive").onclick = () => {
+  const c = CARDS.find(x => x.id === drawerId); if (!c) return;
+  const idx = CARDS.findIndex(x => x.id === c.id);
+  CARDS.splice(idx, 1);
+  ARCHIVED.unshift({ co: c.co, title: c.title, st: "Refusé", date: "auj.", sc: c.sc });
+  renderArch(); closeDrawer(); render();
+  toast(`<b>${c.co}</b>&nbsp;archivé`, "Annuler", () => {
+    ARCHIVED.shift(); CARDS.splice(idx, 0, c);
+    renderArch(); render();
+  });
+};
+
+board.addEventListener("click", e => {
+  if (e.target.closest(".col-add")) { toast("Ajout manuel — bientôt branché"); return; }
+  const card = e.target.closest(".card");
+  if (card) openDrawer(card.dataset.id);
+});
+board.addEventListener("keydown", e => {
+  const card = e.target.closest(".card");
+  if (card && e.key === "Enter") openDrawer(card.dataset.id);
+});
+
+/* ---------- Switch d'espaces ---------- */
+const seg = document.getElementById("seg");
+function renderSeg() {
+  seg.innerHTML = SPACES.map(([k, l]) =>
+    `<button class="${k === space ? "active" : ""}" data-space="${k}" aria-pressed="${k === space}">${l}</button>`).join("");
+}
+seg.addEventListener("click", e => {
+  const b = e.target.closest("[data-space]"); if (!b) return;
+  space = b.dataset.space; localStorage.setItem("kairo-space", space);
+  renderSeg(); render();
+});
+renderSeg();
+
+/* ---------- Scan + ⌘K ---------- */
+let scanning = false;
+function runScan() {
+  if (scanning) return; scanning = true;
+  document.body.classList.add("scanning");
+  document.getElementById("scanTopLabel").textContent = "Scan en cours…";
+  setTimeout(() => {
+    scanning = false; document.body.classList.remove("scanning");
+    document.getElementById("scanTopLabel").textContent = "Scanner";
+    document.getElementById("scanTopTime").textContent = "à l'instant";
+    toast("Scan terminé — 3 nouveaux signaux");
+  }, 2200);
+}
+document.getElementById("scanTop").onclick = runScan;
+
+const CMDK = [
+  { group: "Navigation", items: [
+    { label: "Aller à Aujourd'hui", go: "aujourdhui.html" },
+    { label: "Aller à l'Inbox", go: "inbox.html" },
+    { label: "Aller au Pipeline", go: "pipeline.html" }
+  ]},
+  { group: "Actions", items: [
+    { label: "Scanner maintenant", run: runScan },
+    { label: "Espace : Stages", run: () => setSpace("stages") },
+    { label: "Espace : Jobs", run: () => setSpace("jobs") },
+    { label: "Espace : Programmes", run: () => setSpace("programmes") }
+  ]},
+  { group: "Candidatures", items: CARDS.map(x => ({ label: `${x.co} — ${x.title}`, hint: x.sc, run: () => {
+    if (x.space !== space) { space = x.space; localStorage.setItem("kairo-space", space); renderSeg(); render(); }
+    openDrawer(x.id);
+  }})) }
+];
+function setSpace(k) { space = k; localStorage.setItem("kairo-space", k); renderSeg(); render(); }
+
+const cmdk = document.getElementById("cmdk"), cmdkBack = document.getElementById("cmdkBack"),
+      cmdkInput = document.getElementById("cmdkInput"), cmdkList = document.getElementById("cmdkList");
+let cmdkIdx = 0, cmdkFlat = [];
+function cmdkRender() {
+  const q = cmdkInput.value.toLowerCase().trim();
+  cmdkFlat = []; let html = "";
+  CMDK.forEach(g => {
+    const items = g.items.filter(i => i.label.toLowerCase().includes(q));
+    if (!items.length) return;
+    html += `<div class="cmdk-group">${g.group}</div>`;
+    items.forEach(i => {
+      const idx = cmdkFlat.length; cmdkFlat.push(i);
+      html += `<button class="cmdk-item ${idx === cmdkIdx ? "active" : ""}" data-i="${idx}">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${i.go ? '<path d="M5 12h14m-6-6 6 6-6 6"/>' : '<path d="m13 2-9 13h7l-1 7 9-13h-7z"/>'}</svg>
+        ${i.label}${i.hint ? `<span class="hint">${i.hint}</span>` : ""}</button>`;
+    });
+  });
+  cmdkList.innerHTML = html || `<div class="cmdk-empty">Aucun résultat pour « ${esc(cmdkInput.value)} »</div>`;
+}
+let cmdkPrevFocus = null;
+function cmdkOpen() {
+  cmdkPrevFocus = document.activeElement;
+  document.querySelector("main").inert = true;
+  cmdk.classList.add("open"); cmdkBack.classList.add("open");
+  cmdkIdx = 0; cmdkInput.value = ""; cmdkRender(); cmdkInput.focus();
+}
+function cmdkClose() {
+  cmdk.classList.remove("open"); cmdkBack.classList.remove("open");
+  document.querySelector("main").inert = false;
+  cmdkPrevFocus?.focus?.({ preventScroll: true });
+}
+function cmdkExec(i) { cmdkClose(); if (i.go) location.href = i.go; else if (i.run) i.run(); }
+document.getElementById("searchBtn").onclick = cmdkOpen;
+cmdkBack.onclick = cmdkClose;
+cmdkInput.addEventListener("input", () => { cmdkIdx = 0; cmdkRender(); });
+cmdkList.addEventListener("click", e => { const b = e.target.closest(".cmdk-item"); if (b) cmdkExec(cmdkFlat[+b.dataset.i]); });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); cmdk.classList.contains("open") ? cmdkClose() : cmdkOpen(); return; }
+  if (cmdk.classList.contains("open")) {
+    if (e.key === "Escape") cmdkClose();
+    if (e.key === "ArrowDown") { e.preventDefault(); cmdkIdx = Math.min(cmdkIdx + 1, cmdkFlat.length - 1); cmdkRender(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); cmdkIdx = Math.max(cmdkIdx - 1, 0); cmdkRender(); }
+    if (e.key === "Enter" && cmdkFlat[cmdkIdx]) cmdkExec(cmdkFlat[cmdkIdx]);
+    return;
+  }
+  if (e.key === "Escape") { closeDrawer(); return; }
+  /* [ / ] : reculer / avancer la carte active d'une étape, au clavier */
+  if (e.key === "[" || e.key === "]") {
+    if (e.target.matches("input, textarea")) return;
+    const id = drawerId || document.activeElement?.closest?.(".card")?.dataset?.id;
+    if (!id) return;
+    const c = CARDS.find(x => x.id === id); if (!c) return;
+    const i = COLS.findIndex(x => x[0] === c.col);
+    const target = COLS[i + (e.key === "]" ? 1 : -1)]?.[0];
+    if (!target) return;
+    e.preventDefault();
+    if (drawerId) closeDrawer();
+    moveCard(id, target);
+    board.querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true });
+  }
+});
+
+const qp = new URLSearchParams(location.search);
+if (qp.get("space")) { space = qp.get("space"); renderSeg(); }
+render();
+if (qp.get("drawer")) openDrawer(qp.get("drawer"));
+if (qp.has("cmdk")) cmdkOpen();
+</script>
+</body>
+</html>
