@@ -1,26 +1,26 @@
-# deps
-node_modules/
-.venv/
-__pycache__/
 
 # builds
-.next/
-out/
-dist/
-*.tsbuildinfo
-
+# deps
+# données scrapées (volumineuses, régénérables)
 # env & secrets
-.env
-.env.local
-.env*.local
-scraper/.env
-
-# scraper output (données scrapées)
-scraper/output/
-
-# os / editeur
-.DS_Store
-kairo.run.code-workspace
-
 # gros fichiers
+# os / editeur
+# scraper output (données scrapées)
+# secrets
 *.dmg
+*.tsbuildinfo
+.DS_Store
+.env
+.env*.local
+.env.local
+.next/
+.venv/
+__pycache__/
+app/.env.local
+dist/
+kairo.run.code-workspace
+node_modules/
+out/
+scraper/.env
+scraper/output/
+scraper/output/*.csv
