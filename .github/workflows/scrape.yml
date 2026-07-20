@@ -1,0 +1,79 @@
+# Scrape quotidien : sources → règles → scoring LLM (si clé) → Supabase → alertes.
+#
+# Secrets requis   : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (déjà posés).
+# Secrets optionnels :
+#   ANTHROPIC_API_KEY — scoring LLM (sans elle : run "règles seules", offres
+#                       ingérées avec score vide + avertissement, jamais d'échec).
+#                       gh secret set ANTHROPIC_API_KEY
+#   RESEND_API_KEY    — envoi réel des alertes email (sinon : simulation loggée).
+#   KAIRO_ALERT_TO    — destinataire des alertes (défaut dans le code).
+name: Scrape quotidien
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC — le retard possible du cron GitHub est sans enjeu
+  workflow_dispatch:
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: scraper
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      KAIRO_ALERT_TO: ${{ secrets.KAIRO_ALERT_TO }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Dépendances
+        run: uv sync --frozen
+
+      - name: Scrape (toutes les sources — une source qui plante n'arrête pas le run)
+        run: uv run python run.py 2>&1 | tee scrape.log
+
+      - name: Scoring
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "Clé API présente → scoring LLM (API officielle)."
+            uv run python score.py --backend sdk 2>&1 | tee score.log
+          else
+            echo "::warning::ANTHROPIC_API_KEY absent — offres ingérées SANS scoring LLM (règles seules). Pour activer : gh secret set ANTHROPIC_API_KEY"
+            uv run python score.py --backend none 2>&1 | tee score.log
+          fi
+
+      - name: Ingestion Supabase + alertes
+        run: |
+          uv run python ingest.py \
+            --trigger "${{ github.event_name == 'workflow_dispatch' && 'manual' || 'cron' }}" \
+            2>&1 | tee ingest.log
+
+      - name: Récapitulatif
+        if: always()
+        run: |
+          {
+            echo "## Kairo — run du scraper (${{ github.event_name }})"
+            if [ -z "$ANTHROPIC_API_KEY" ]; then
+              echo ""
+              echo "> ⚠️ **Sans scoring LLM** — \`ANTHROPIC_API_KEY\` absent : les offres de ce run sont ingérées avec un score vide (règles appliquées). \`gh secret set ANTHROPIC_API_KEY\` pour activer."
+            fi
+            echo ""
+            echo "### Scrape"
+            echo '```'
+            tail -n 30 scrape.log 2>/dev/null || echo "(non exécuté)"
+            echo '```'
+            echo "### Ingestion"
+            echo '```'
+            tail -n 45 ingest.log 2>/dev/null || echo "(non exécutée)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

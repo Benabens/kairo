@@ -13,6 +13,7 @@ validation de la QUALITÉ des données brutes.
 from __future__ import annotations
 
 import csv
+import json
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -118,6 +119,18 @@ def main() -> None:
     stamp = started.strftime("%Y%m%d_%H%M")
     out_path = OUTPUT_DIR / f"opportunities_{stamp}.csv"
     write_csv(deduped, out_path)
+
+    # Méta pour l'ingestion : les incidents de scrape finissent dans
+    # scrape_run.errors (visibles dans l'UI), le détail par source aussi.
+    meta = {
+        "errors": errors[:50],
+        "per_source": dict(per_source),
+        "raw_total": len(raw),
+        "kept": len(deduped),
+    }
+    out_path.with_suffix(".meta.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     elapsed = (datetime.now() - started).total_seconds()
     rel = out_path.relative_to(ROOT.parent) if ROOT.parent in out_path.parents else out_path

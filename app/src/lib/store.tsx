@@ -309,10 +309,30 @@ export class AppStore {
 
   /* ---------------- Scraper ---------------- */
 
-  /** Mock du bouton "Scanner maintenant" (l'API GitHub Actions arrive à l'étape 5). */
-  scanNow(): Promise<ScrapeRun> {
-    if (this.state.scanning) return Promise.reject(new Error("scan en cours"));
+  /**
+   * "Scanner maintenant". Base réelle : déclenche le workflow GitHub Actions
+   * via /api/scan (le token GitHub vit STRICTEMENT côté serveur) ; sans token,
+   * la route répond en mode dégradé avec un message explicite. Mode mocks :
+   * simulation locale. Résout le message à afficher en toast.
+   */
+  scanNow(): Promise<string> {
+    if (this.state.scanning) return Promise.reject(new Error("Un scan est déjà en cours"));
     this.set({ scanning: true });
+
+    if (supabaseConfigured) {
+      return fetch("/api/scan", { method: "POST" })
+        .then(async (res) => {
+          const body = (await res.json().catch(() => null)) as {
+            status: string;
+            message: string;
+          } | null;
+          if (!body?.message) throw new Error(`Réponse inattendue (${res.status})`);
+          if (body.status === "error") throw new Error(body.message);
+          return body.message;
+        })
+        .finally(() => this.set({ scanning: false }));
+    }
+
     return new Promise((resolve) => {
       setTimeout(() => {
         const run: ScrapeRun = {
@@ -321,18 +341,12 @@ export class AppStore {
           finishedAt: nowIso(),
           trigger: "manual",
           newCount: 0,
-          scoredCount: supabaseConfigured ? 0 : 34,
+          scoredCount: 34,
           alertsSent: 0,
           errors: [],
         };
-        if (supabaseConfigured) {
-          // Base réelle : pas de run fabriqué dans l'historique — le résultat
-          // sert uniquement au toast ("aucune nouvelle opportunité").
-          this.set({ scanning: false });
-        } else {
-          this.set({ scanning: false, runs: [run, ...this.state.runs] });
-        }
-        resolve(run);
+        this.set({ scanning: false, runs: [run, ...this.state.runs] });
+        resolve("Scan terminé · aucune nouvelle opportunité (démo)");
       }, 1400);
     });
   }

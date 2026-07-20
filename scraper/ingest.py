@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +36,10 @@ PROFILE_PATH = ROOT / "profile.yaml"
 KIND_ALIASES = {"program": "excellence_program"}
 # Espace UI par kind : tout ce qui n'est ni stage ni emploi va dans « Programmes ».
 SPACE_BY_KIND = {"internship": "internship", "job": "job"}
+# Kinds posés par les sources custom (hackathons, confs, crédits API…) : le LLM
+# ne connaît que internship/job/program, sa « correction » ne doit pas les écraser.
+NON_CORRECTABLE_KINDS = {"hackathon", "conference", "api_credits", "scholarship",
+                         "excellence_program"}
 
 SPACE_LABELS = {"internship": "Stages", "job": "Jobs", "program": "Programmes"}
 SCORE_BUCKETS = [(80, "80-100"), (60, "60-79"), (40, "40-59"), (20, "20-39"), (0, "0-19")]
@@ -56,13 +61,20 @@ def _int_or_none(value: str | None) -> int | None:
 
 
 def to_payload(row: dict) -> dict:
-    """Ligne CSV scorée → ligne `opportunity` (kind corrigé prioritaire)."""
-    kind_raw = (row.get("kind_corrigé") or row.get("kind_corrige") or row.get("kind") or "").strip()
+    """Ligne CSV scorée → ligne `opportunity` (kind corrigé prioritaire).
+
+    Un run sans LLM (--backend none) laisse `score` vide → NULL en base, jamais
+    un faux 0 (les offres écartées par les règles, elles, portent un vrai 0).
+    """
+    original = (row.get("kind") or "").strip()
+    corrected = (row.get("kind_corrigé") or row.get("kind_corrige") or "").strip()
+    kind_raw = original if original in NON_CORRECTABLE_KINDS else (corrected or original)
     kind = KIND_ALIASES.get(kind_raw, kind_raw) or "internship"
     title = (row.get("title") or "").strip()
     company = (row.get("company") or "").strip()
     location = (row.get("location") or "").strip()
     flags = (row.get("rule_flags") or "").strip()
+    raw_score = str(row.get("score") or "").strip()
     return {
         "dedupe_hash": content_hash(title, company, location),
         "space": SPACE_BY_KIND.get(kind, "program"),
@@ -78,17 +90,29 @@ def to_payload(row: dict) -> dict:
         "currency": (row.get("currency") or "").strip() or None,
         "source": (row.get("source") or "").strip(),
         "posted_at": (row.get("posted_at") or "").strip() or None,
-        "score": max(0, min(100, int(float(row.get("score") or 0)))),
-        "score_reason": (row.get("reason") or "").strip(),
+        "deadline": (row.get("deadline") or "").strip() or None,
+        "score": max(0, min(100, int(float(raw_score)))) if raw_score else None,
+        "score_reason": (row.get("reason") or "").strip() or None,
         "rule_action": (row.get("rule_action") or "").strip() or None,
         "rule_flags": flags.split(";") if flags else [],
     }
+
+
+def _read_meta(csv_path: Path) -> dict:
+    """Méta `.meta.json` accolée à un CSV (erreurs de scrape, coût LLM…)."""
+    p = csv_path.with_suffix(".meta.json")
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Ingestion du CSV scoré dans Supabase (Étape 3).")
     ap.add_argument("csv", nargs="?", help="CSV scoré (défaut : dernier output/scored_*.csv)")
     ap.add_argument("--dry-run", action="store_true", help="mapping seul, aucune écriture")
+    ap.add_argument("--trigger", default="manual", choices=["manual", "cron"],
+                    help="origine du run, journalisée dans scrape_run")
     args = ap.parse_args()
 
     started = datetime.now(UTC)
@@ -114,10 +138,17 @@ def main() -> None:
     dupes = len(payloads) - len(unique)
     payloads = list(unique.values())
 
-    scored_count = sum(1 for p in payloads if p["rule_action"] != "drop")
+    scored_count = sum(
+        1 for p in payloads if p["rule_action"] != "drop" and p["score"] is not None
+    )
+    unscored_count = sum(
+        1 for p in payloads if p["rule_action"] != "drop" and p["score"] is None
+    )
     per_space = Counter(p["space"] for p in payloads)
     buckets: Counter[str] = Counter()
     for p in payloads:
+        if p["score"] is None:
+            continue
         buckets[next(label for floor, label in SCORE_BUCKETS if p["score"] >= floor)] += 1
 
     print("=" * 64)
@@ -139,16 +170,24 @@ def main() -> None:
         print(f"▸ opportunity : upsert de {len(payloads)} offres…")
         report = db.upsert_opportunities(client, payloads)
 
+        # Métas produites par run.py / score.py : incidents et coût → scrape_run.
+        score_meta = _read_meta(in_path)
+        opp_metas = sorted(OUTPUT_DIR.glob("opportunities_*.meta.json"))
+        run_meta = _read_meta(opp_metas[-1].with_suffix(".csv")) if opp_metas else {}
+        all_errors = (
+            run_meta.get("errors", []) + score_meta.get("llm_errors", []) + report.errors
+        )[:30]
+
         finished = datetime.now(UTC)
         run_id = db.insert_scrape_run(client, {
             "started_at": started.isoformat(),
             "finished_at": finished.isoformat(),
-            "trigger": "manual",
+            "trigger": args.trigger,
             "new_count": report.inserted,
             "scored_count": scored_count,
             "alerts_sent": 0,
-            "cost_usd": 0,
-            "errors": report.errors[:20],
+            "cost_usd": float(score_meta.get("cost_usd") or 0),
+            "errors": all_errors,
         })
 
         print(f"▸ scrape_run : {run_id}")
@@ -171,6 +210,8 @@ def main() -> None:
         n = buckets.get(label, 0)
         print(f"  {label:>6} : {n:>4}  {'█' * round(n / total * 40)}")
     print(f"\ndont scorées LLM (non écartées par les règles) : {scored_count}")
+    if unscored_count:
+        print(f"⚠ sans score (backend 'none' — à noter par un futur run LLM) : {unscored_count}")
 
     elapsed = (datetime.now(UTC) - started).total_seconds()
     print("\n" + "=" * 64)

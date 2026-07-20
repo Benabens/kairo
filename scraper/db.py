@@ -36,6 +36,7 @@ OPPORTUNITY_COLUMNS = [
     "currency",
     "source",
     "posted_at",
+    "deadline",
     "score",
     "score_reason",
     "rule_action",
@@ -47,7 +48,9 @@ _WRITE_CHUNK = 200  # lignes par POST
 
 # Champs de contenu nullables : une re-scrape qui ne les fournit plus (date ou
 # salaire disparus du listing) ne doit pas écraser une valeur connue par NULL.
-_PRESERVE_IF_NONE = ["description", "salary_min", "salary_max", "currency", "posted_at"]
+_PRESERVE_IF_NONE = [
+    "description", "salary_min", "salary_max", "currency", "posted_at", "deadline",
+]
 
 
 def get_client() -> Client:
@@ -93,6 +96,13 @@ def _merge(prev: dict, new: dict) -> dict:
     for c in _PRESERVE_IF_NONE:
         if merged.get(c) is None:
             merged[c] = prev.get(c)
+    # Run sans LLM (score vide) : ne jamais dégrader un scoring existant — le
+    # score, sa raison, le kind corrigé et l'espace qui en découle restent
+    # ceux déjà en base.
+    if new.get("score") is None:
+        for c in ("score", "score_reason", "kind", "space"):
+            if prev.get(c) is not None:
+                merged[c] = prev[c]
     return merged
 
 

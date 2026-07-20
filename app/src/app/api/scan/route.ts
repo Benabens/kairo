@@ -1,0 +1,64 @@
+/**
+ * "Scanner maintenant" : déclenche le workflow GitHub Actions `scrape.yml`
+ * (workflow_dispatch) via l'API GitHub. Le token reste STRICTEMENT côté
+ * serveur ; sans token, mode dégradé explicite (jamais d'erreur muette).
+ */
+import { NextResponse } from "next/server";
+import { supabaseConfigured } from "@/lib/supabase";
+import { createServerSupabase } from "@/lib/supabase-server";
+
+const WORKFLOW = "scrape.yml";
+
+export async function POST(): Promise<NextResponse> {
+  if (supabaseConfigured) {
+    const supabase = await createServerSupabase();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json(
+        { status: "error", message: "Non authentifié." },
+        { status: 401 },
+      );
+    }
+  }
+
+  const token = process.env.GITHUB_TOKEN;
+  const repo = process.env.GITHUB_REPO ?? "Benabens/kairo";
+  if (!token) {
+    return NextResponse.json({
+      status: "degraded",
+      message:
+        "Déclenchement distant non configuré (GITHUB_TOKEN absent côté serveur). " +
+        "Lance le scan depuis l'onglet Actions de GitHub, ou ajoute le token dans .env.local.",
+    });
+  }
+
+  const res = await fetch(
+    `https://api.github.com/repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      body: JSON.stringify({ ref: "main" }),
+    },
+  );
+
+  if (res.status === 204) {
+    return NextResponse.json({
+      status: "launched",
+      message: "Scan lancé sur GitHub Actions — nouvelles offres en base d'ici ~15 min.",
+    });
+  }
+  const body = (await res.text()).slice(0, 140);
+  return NextResponse.json(
+    {
+      status: "error",
+      message: `GitHub a refusé le déclenchement (${res.status}) : ${body}`,
+    },
+    { status: 502 },
+  );
+}
