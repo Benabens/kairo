@@ -31,7 +31,10 @@ class RawOpportunity:
     currency: str | None
     source: str  # 'indeed' | 'linkedin' | 'glassdoor' | 'google' | 'custom:...'
     posted_at: str | None  # date ISO 'YYYY-MM-DD' si connue
-    kind: str  # V1 : 'internship' | 'job'
+    kind: str  # 'internship' | 'job' | 'hackathon' | 'conference' | 'api_credits' | 'program'
+    # Date à ne pas rater (début d'événement, fin de candidature…) — alimente
+    # l'écran « Aujourd'hui » et les badges deadline de l'inbox.
+    deadline: str | None = None
 
     @classmethod
     def csv_columns(cls) -> list[str]:

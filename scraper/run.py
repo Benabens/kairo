@@ -22,7 +22,11 @@ import yaml
 
 from dedupe import content_hash
 from sources.base import RawOpportunity, Source
+from sources.confs_tech import ConfsTechSource
+from sources.devpost import DevpostSource
 from sources.jobspy_source import JobSpySource
+from sources.mlh import MLHSource
+from sources.programs import ProgramsSource
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.yaml"
@@ -80,7 +84,13 @@ def main() -> None:
           f"hours_old={config.get('hours_old')}")
     print("=" * 64)
 
-    sources: list[Source] = [JobSpySource(config)]
+    sources: list[Source] = [
+        JobSpySource(config),
+        MLHSource(),
+        DevpostSource(),
+        ConfsTechSource(),
+        ProgramsSource(),
+    ]
 
     raw: list[RawOpportunity] = []
     errors: list[str] = []
