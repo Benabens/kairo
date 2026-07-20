@@ -20,6 +20,7 @@ import {
   MOCK_PROFILE,
   MOCK_SCRAPE_RUNS,
 } from "./mock-data";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { SPACE_IDS } from "./constants";
 import { referenceNowMs } from "./format";
 import { getSupabase, supabaseConfigured } from "./supabase";
@@ -237,7 +238,7 @@ export interface BootstrapData {
   lastVisitAt: string;
 }
 
-function mockBootstrapData(): BootstrapData {
+export function mockBootstrapData(): BootstrapData {
   return {
     opportunities: MOCK_OPPORTUNITIES,
     applications: MOCK_APPLICATIONS,
@@ -270,8 +271,11 @@ async function fetchAllRows<Row>(
   }
 }
 
-async function supabaseBootstrapData(): Promise<BootstrapData> {
-  const sb = getSupabase();
+/** Photo complète depuis Supabase. Le client est injecté : navigateur (legacy)
+ *  ou client serveur lié aux cookies (`data-server.ts` — cas nominal). */
+export async function supabaseBootstrapData(
+  sb: SupabaseClient,
+): Promise<BootstrapData> {
   const [oppRows, appRows, actRows, runs, profiles] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
@@ -313,8 +317,9 @@ export async function getBootstrapData(): Promise<BootstrapData> {
   // Fixtures UNIQUEMENT quand Supabase n'est pas configuré. Configuré mais en
   // panne → on laisse l'erreur remonter : servir des mocks en silence pendant
   // que le client, lui, écrirait en base réelle serait bien pire qu'une 500.
+  // Côté serveur, préférer `data-server.ts` (session cookies + RLS).
   if (!supabaseConfigured) return mockBootstrapData();
-  return supabaseBootstrapData();
+  return supabaseBootstrapData(getSupabase());
 }
 
 /* ------------------------------------------------------------------ */
