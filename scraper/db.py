@@ -69,6 +69,8 @@ class UpsertReport:
     updated: int = 0
     unchanged: int = 0
     errors: list[str] = field(default_factory=list)
+    # Hashes des lignes nouvellement insérées — base des alertes (chantier 3).
+    inserted_hashes: list[str] = field(default_factory=list)
 
 
 def _chunks(items: list, size: int) -> list[list]:
@@ -161,6 +163,7 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
 
     report.inserted = len(new_rows)
     report.updated = len(changed_rows) + len(url_rows)
+    report.inserted_hashes = [r["dedupe_hash"] for r in new_rows]
     _write(client, new_rows, report, "inserted", on_conflict="dedupe_hash")
     _write(client, changed_rows, report, "updated", on_conflict="dedupe_hash")
     _write(client, url_rows, report, "updated", on_conflict="url")

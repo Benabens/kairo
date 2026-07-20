@@ -25,6 +25,7 @@ from pathlib import Path
 import yaml
 
 import db
+from alerts import send_alerts
 from dedupe import content_hash
 
 ROOT = Path(__file__).resolve().parent
@@ -170,12 +171,25 @@ def main() -> None:
         print(f"▸ opportunity : upsert de {len(payloads)} offres…")
         report = db.upsert_opportunities(client, payloads)
 
+        # Chantier 3 : alerte les NOUVELLES offres au-dessus du seuil du profil
+        # (le seuil réglé dans l'app fait foi ; repli sur profile.yaml).
+        prof_rows = client.table("profile").select("alert_threshold").limit(1).execute().data
+        threshold = (
+            int(prof_rows[0]["alert_threshold"])
+            if prof_rows
+            else int(load_profile().get("alert_threshold", 70))
+        )
+        alerts_sent, alert_errors = send_alerts(client, report.inserted_hashes, threshold)
+
         # Métas produites par run.py / score.py : incidents et coût → scrape_run.
         score_meta = _read_meta(in_path)
         opp_metas = sorted(OUTPUT_DIR.glob("opportunities_*.meta.json"))
         run_meta = _read_meta(opp_metas[-1].with_suffix(".csv")) if opp_metas else {}
         all_errors = (
-            run_meta.get("errors", []) + score_meta.get("llm_errors", []) + report.errors
+            run_meta.get("errors", [])
+            + score_meta.get("llm_errors", [])
+            + alert_errors
+            + report.errors
         )[:30]
 
         finished = datetime.now(UTC)
@@ -185,7 +199,7 @@ def main() -> None:
             "trigger": args.trigger,
             "new_count": report.inserted,
             "scored_count": scored_count,
-            "alerts_sent": 0,
+            "alerts_sent": alerts_sent,
             "cost_usd": float(score_meta.get("cost_usd") or 0),
             "errors": all_errors,
         })
