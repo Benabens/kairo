@@ -86,6 +86,12 @@ class DevpostSource(Source):
                 continue
             start, end = _parse_period(h.get("submission_period_dates") or "")
             loc = h.get("displayed_location") or {}
+            # Le lieu inclut souvent le nom du venue (« India Community Centre,
+            # Milpitas, CA ») qui piège les règles géo : on garde ville + région.
+            location = loc.get("location") or "Online"
+            parts = [p.strip() for p in location.split(",") if p.strip()]
+            if len(parts) > 2:
+                location = ", ".join(parts[-2:])
             prize = re.sub(r"<[^>]+>", "", h.get("prize_amount") or "")
             org = (h.get("organization_name") or "").strip()
             desc_bits = [b for b in (
@@ -97,7 +103,7 @@ class DevpostSource(Source):
                 RawOpportunity(
                     title=title,
                     company=org or "Devpost",
-                    location=loc.get("location") or "Online",
+                    location=location,
                     remote=loc.get("icon") == "globe",
                     url=h.get("url") or "",
                     description=" — ".join(desc_bits) or None,

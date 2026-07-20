@@ -10,17 +10,23 @@ import { createServerSupabase } from "@/lib/supabase-server";
 const WORKFLOW = "scrape.yml";
 
 export async function POST(): Promise<NextResponse> {
-  if (supabaseConfigured) {
-    const supabase = await createServerSupabase();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json(
-        { status: "error", message: "Non authentifié." },
-        { status: 401 },
-      );
-    }
+  // Sans Supabase il n'y a AUCUNE authentification possible : on refuse le
+  // dispatch (sinon un GITHUB_TOKEN présent serait déclenchable par n'importe qui).
+  if (!supabaseConfigured) {
+    return NextResponse.json({
+      status: "degraded",
+      message: "Mode démo (Supabase non configuré) — pas de déclenchement distant.",
+    });
+  }
+  const supabase = await createServerSupabase();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json(
+      { status: "error", message: "Non authentifié." },
+      { status: 401 },
+    );
   }
 
   const token = process.env.GITHUB_TOKEN;

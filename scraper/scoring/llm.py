@@ -64,6 +64,8 @@ class Stats:
     calls: int = 0
     real_batches: int = 0
     mock_batches: int = 0
+    # Lots laissés SANS score après échec LLM (failure_mode="none", CI).
+    skipped_batches: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
@@ -243,12 +245,19 @@ def mock_score_batch(
 # Backends
 # --------------------------------------------------------------------------- #
 class LLMClient:
-    """Base : orchestre prompt → complétion → parse, avec repli mock par lot."""
+    """Base : orchestre prompt → complétion → parse.
+
+    En cas d'échec d'un lot, le repli dépend de ``failure_mode`` :
+    - ``"mock"`` (défaut, local) : scores heuristiques déterministes ;
+    - ``"none"`` (CI) : le lot ressort en ``None`` par offre — AUCUN score
+      inventé n'est jamais écrit en base, un run ultérieur les notera.
+    """
 
     mode = "mock"
 
-    def __init__(self, model: str = DEFAULT_MODEL) -> None:
+    def __init__(self, model: str = DEFAULT_MODEL, failure_mode: str = "mock") -> None:
         self.model = model
+        self.failure_mode = failure_mode
         self.stats = Stats()
         self._had_success = False
         self._degraded = False
@@ -259,12 +268,20 @@ class LLMClient:
         """Retourne (texte, coût_usd, input_tokens, output_tokens)."""
         raise NotImplementedError
 
+    def _fallback(
+        self, profile: dict, offers: list[dict], flags: list[list[str]]
+    ) -> list[Scored | None]:
+        if self.failure_mode == "none":
+            self.stats.skipped_batches += 1
+            return [None] * len(offers)
+        self.stats.mock_batches += 1
+        return mock_score_batch(profile, offers, flags)
+
     def score_batch(
         self, profile: dict, offers: list[dict], flags: list[list[str]]
-    ) -> list[Scored]:
+    ) -> list[Scored | None]:
         if self._degraded:
-            self.stats.mock_batches += 1
-            return mock_score_batch(profile, offers, flags)
+            return self._fallback(profile, offers, flags)
 
         system, user = build_prompt(profile, offers)
         # ~90 tokens/offre (JSON + raison FR) + marge ; borné pour éviter la troncature.
@@ -276,8 +293,7 @@ class LLMClient:
             self.stats.errors.append(f"{type(exc).__name__}: {exc}")
             if not self._had_success:
                 self._degraded = True  # backend indisponible dès le 1er appel
-            self.stats.mock_batches += 1
-            return mock_score_batch(profile, offers, flags)
+            return self._fallback(profile, offers, flags)
 
         self._had_success = True
         self.stats.calls += 1
@@ -307,8 +323,14 @@ class SDKClient(LLMClient):
         super().__init__(model)
         import anthropic  # import tardif : ne casse pas si le SDK est absent
 
-        self._client = anthropic.Anthropic()
         base = os.environ.get("ANTHROPIC_BASE_URL")
+        if base and not (
+            os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
+        ):
+            # Proxy local sans auth : le SDK exige quand même un jeton.
+            self._client = anthropic.Anthropic(auth_token="proxy-local")
+        else:
+            self._client = anthropic.Anthropic()
         self.mode = f"proxy Anthropic ({base})" if base else "API Claude officielle"
 
     def _complete(self, system, user, max_out):
@@ -367,11 +389,20 @@ def _find_claude_binary() -> str | None:
 # Fabrique
 # --------------------------------------------------------------------------- #
 def resolve_client(
-    backend: str = "auto", model: str = DEFAULT_MODEL
+    backend: str = "auto", model: str = DEFAULT_MODEL, failure_mode: str = "mock"
 ) -> tuple[LLMClient, list[str]]:
-    """Retourne (client, notes). ``notes`` explique le mode retenu."""
+    """Retourne (client, notes). ``notes`` explique le mode retenu.
+
+    ``failure_mode="none"`` (CI) : un backend réel qui échoue laisse les lots
+    sans score au lieu de retomber sur l'heuristique mock.
+    """
     notes: list[str] = []
     backend = (backend or "auto").lower()
+
+    def _with_mode(client: LLMClient | None) -> LLMClient | None:
+        if client is not None:
+            client.failure_mode = failure_mode
+        return client
 
     def _try_sdk() -> LLMClient | None:
         try:
@@ -390,17 +421,17 @@ def resolve_client(
     if backend == "mock":
         return MockClient(model), ["Backend forcé : mock."]
     if backend == "sdk":
-        return _try_sdk() or MockClient(model), notes
+        return _with_mode(_try_sdk()) or MockClient(model), notes
     if backend == "claude-cli":
-        return _try_cli() or MockClient(model), notes
+        return _with_mode(_try_cli()) or MockClient(model), notes
 
     # auto : clé officielle > proxy > CLI locale > mock
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_BASE_URL"):
-        client = _try_sdk()
+        client = _with_mode(_try_sdk())
         if client:
             return client, notes
     if _find_claude_binary():
-        client = _try_cli()
+        client = _with_mode(_try_cli())
         if client:
             return client, notes
     notes.append("Aucun backend LLM disponible (ni clé, ni proxy, ni CLI) → mock.")

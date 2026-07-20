@@ -24,6 +24,9 @@ jobs:
     timeout-minutes: 45
     defaults:
       run:
+        # `shell: bash` explicite ⇒ GitHub ajoute -o pipefail : sans lui, les
+        # `… | tee x.log` masqueraient TOUT échec du pipeline (steps toujours verts).
+        shell: bash
         working-directory: scraper
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -31,6 +34,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       KAIRO_ALERT_TO: ${{ secrets.KAIRO_ALERT_TO }}
+      # URL publique de l'app (liens des emails d'alerte) — variable de repo :
+      # gh variable set KAIRO_APP_URL --body https://…
+      KAIRO_APP_URL: ${{ vars.KAIRO_APP_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -46,11 +52,17 @@ jobs:
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "Clé API présente → scoring LLM (API officielle)."
-            uv run python score.py --backend sdk 2>&1 | tee score.log
+            # --on-llm-failure none : si l'API échoue, les offres partent SANS
+            # score (jamais de score heuristique inventé écrit en base).
+            uv run python score.py --backend sdk --on-llm-failure none 2>&1 | tee score.log
           else
             echo "::warning::ANTHROPIC_API_KEY absent — offres ingérées SANS scoring LLM (règles seules). Pour activer : gh secret set ANTHROPIC_API_KEY"
             uv run python score.py --backend none 2>&1 | tee score.log
           fi
+
+      - name: Rattrapage des offres sans score
+        if: ${{ env.ANTHROPIC_API_KEY != '' }}
+        run: uv run python rescore.py --backend sdk 2>&1 | tee rescore.log
 
       - name: Ingestion Supabase + alertes
         run: |

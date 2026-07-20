@@ -128,9 +128,10 @@ def send_alerts(client, threshold: int) -> tuple[int, list[str]]:
     if not rows:
         print(f"▸ alertes : aucune offre en attente ≥ {threshold}")
         return 0, []
-    app_url = os.environ.get("KAIRO_APP_URL", "http://localhost:3000")
+    # `or` (pas de défaut de get) : en CI, une variable non posée arrive en "".
+    app_url = os.environ.get("KAIRO_APP_URL") or "http://localhost:3000"
     subject, text, body_html = build_email(rows, threshold, app_url)
-    to = os.environ.get("KAIRO_ALERT_TO", DEFAULT_TO)
+    to = os.environ.get("KAIRO_ALERT_TO") or DEFAULT_TO
 
     api_key = os.environ.get("RESEND_API_KEY")
     if not api_key:
@@ -150,7 +151,7 @@ def send_alerts(client, threshold: int) -> tuple[int, list[str]]:
             timeout=20,
             headers={"Authorization": f"Bearer {api_key}"},
             json={
-                "from": os.environ.get("KAIRO_ALERT_FROM", DEFAULT_FROM),
+                "from": os.environ.get("KAIRO_ALERT_FROM") or DEFAULT_FROM,
                 "to": [to],
                 "subject": subject,
                 "text": text,
@@ -196,5 +197,5 @@ if __name__ == "__main__":
         .execute()
         .data
     )
-    subject, text, _ = build_email(top, 70, os.environ.get("KAIRO_APP_URL", "http://localhost:3000"))
+    subject, text, _ = build_email(top, 70, os.environ.get("KAIRO_APP_URL") or "http://localhost:3000")
     print(f"Sujet : {subject}\n\n{text}")

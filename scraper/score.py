@@ -85,6 +85,9 @@ def main() -> None:
     ap.add_argument("csv", nargs="?", help="CSV d'entrée (défaut : dernier output/)")
     ap.add_argument("--backend", default="auto",
                     choices=["auto", "sdk", "claude-cli", "mock", "none"])
+    ap.add_argument("--on-llm-failure", default="mock", choices=["mock", "none"],
+                    help="si le backend LLM échoue : scores heuristiques (mock, "
+                         "défaut local) ou lots laissés sans score (none, CI)")
     ap.add_argument("--model", default=llm.DEFAULT_MODEL)
     ap.add_argument("--batch-size", type=int, default=20)
     ap.add_argument("--limit", type=int, default=0, help="ne scorer que N offres (test)")
@@ -107,7 +110,17 @@ def main() -> None:
             "score (aucun score inventé ; un run LLM ultérieur les notera)."
         ]
     else:
-        client, notes = llm.resolve_client(args.backend, args.model)
+        client, notes = llm.resolve_client(args.backend, args.model, args.on_llm_failure)
+
+    # Les réglages édités dans l'app (table profile) priment sur profile.yaml —
+    # sans Supabase accessible (local pur), le YAML seul fait foi.
+    try:
+        import db as _db
+
+        profile = _db.merge_profile_from_db(_db.get_client(), profile)
+        notes.append("Profil : réglages de l'app (table profile) fusionnés sur le YAML.")
+    except Exception:  # noqa: BLE001 — pas de Supabase → YAML seul, silencieux
+        pass
 
     print("=" * 68)
     print(f"Vigie scoring — run {started:%Y-%m-%d %H:%M}")
@@ -213,6 +226,9 @@ def main() -> None:
 
         print(f"Scorées               : {len(to_score)} "
               f"({st.real_batches} lot(s) LLM réel(s), {st.mock_batches} lot(s) mock)")
+        if st.skipped_batches:
+            print(f"  ⚠ {st.skipped_batches} lot(s) laissés SANS score (--on-llm-failure none) "
+                  "— rattrapage via rescore.py")
 
         if st.real_batches:
             print(f"Coût LLM              : ${st.cost_usd:.4f}  "

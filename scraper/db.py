@@ -96,10 +96,14 @@ def _merge(prev: dict, new: dict) -> dict:
     for c in _PRESERVE_IF_NONE:
         if merged.get(c) is None:
             merged[c] = prev.get(c)
-    # Run sans LLM (score vide) : ne jamais dégrader un scoring existant — le
-    # score, sa raison, le kind corrigé et l'espace qui en découle restent
-    # ceux déjà en base.
-    if new.get("score") is None:
+    # Ne jamais dégrader un scoring LLM existant :
+    # - run sans LLM (score vide) → score, raison, kind corrigé et espace
+    #   restent ceux déjà en base ;
+    # - offre re-DROPpée par les règles (score 0) alors qu'elle avait un vrai
+    #   score → on garde le scoring, seuls rule_action/rule_flags tracent le
+    #   nouveau verdict des règles.
+    redropped = new.get("rule_action") == "drop" and prev.get("score") not in (None, 0)
+    if new.get("score") is None or redropped:
         for c in ("score", "score_reason", "kind", "space"):
             if prev.get(c) is not None:
                 merged[c] = prev[c]
@@ -118,6 +122,17 @@ def _write(
                 try:
                     client.table("opportunity").upsert(row, on_conflict=on_conflict).execute()
                 except Exception as exc:  # noqa: BLE001 — on journalise, le run continue
+                    # Cas rare : l'url de la ligne appartient déjà à une AUTRE
+                    # ligne (contrainte unique). On réécrit sans toucher l'url.
+                    if "opportunity_url_key" in str(exc) and "url" in row:
+                        try:
+                            retry = {k: v for k, v in row.items() if k != "url"}
+                            client.table("opportunity").upsert(
+                                retry, on_conflict=on_conflict
+                            ).execute()
+                            continue
+                        except Exception as exc2:  # noqa: BLE001
+                            exc = exc2
                     setattr(report, bucket, getattr(report, bucket) - 1)
                     report.errors.append(f"{row.get('title', '?')[:60]} — {exc}")
 
@@ -165,6 +180,29 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
     _write(client, changed_rows, report, "updated", on_conflict="dedupe_hash")
     _write(client, url_rows, report, "updated", on_conflict="url")
     return report
+
+
+def merge_profile_from_db(client: Client, profile: dict) -> dict:
+    """Réglages édités dans l'app (table profile) par-dessus profile.yaml.
+
+    Seuls les champs couverts par la table (headline, keywords, exclusions,
+    localisations, seuil) sont remplacés ; seniority_terms / exclude_locations
+    restent pilotés par le YAML.
+    """
+    rows = (
+        client.table("profile")
+        .select("headline,keywords,exclude_keywords,locations,alert_threshold")
+        .limit(1)
+        .execute()
+        .data
+    )
+    if not rows:
+        return profile
+    merged = dict(profile)
+    for key, value in rows[0].items():
+        if value not in (None, "", []):
+            merged[key] = value
+    return merged
 
 
 def upsert_profile(client: Client, profile: dict) -> str:

@@ -19,7 +19,7 @@ import argparse
 import csv
 import json
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import yaml
@@ -37,10 +37,11 @@ PROFILE_PATH = ROOT / "profile.yaml"
 KIND_ALIASES = {"program": "excellence_program"}
 # Espace UI par kind : tout ce qui n'est ni stage ni emploi va dans « Programmes ».
 SPACE_BY_KIND = {"internship": "internship", "job": "job"}
-# Kinds posés par les sources custom (hackathons, confs, crédits API…) : le LLM
-# ne connaît que internship/job/program, sa « correction » ne doit pas les écraser.
+# Kinds posés par les sources custom (hackathons, confs, crédits API, programmes
+# du watcher) : le LLM ne connaît que internship/job/program, sa « correction »
+# ne doit jamais les écraser ni les sortir de l'espace Programmes.
 NON_CORRECTABLE_KINDS = {"hackathon", "conference", "api_credits", "scholarship",
-                         "excellence_program"}
+                         "excellence_program", "program"}
 
 SPACE_LABELS = {"internship": "Stages", "job": "Jobs", "program": "Programmes"}
 SCORE_BUCKETS = [(80, "80-100"), (60, "60-79"), (40, "40-59"), (20, "20-39"), (0, "0-19")]
@@ -99,13 +100,17 @@ def to_payload(row: dict) -> dict:
     }
 
 
-def _read_meta(csv_path: Path) -> dict:
-    """Méta `.meta.json` accolée à un CSV (erreurs de scrape, coût LLM…)."""
-    p = csv_path.with_suffix(".meta.json")
+def _read_meta_file(path: Path) -> dict:
+    """Lit un `.meta.json` (erreurs de scrape, coût LLM…), tolérant."""
     try:
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, json.JSONDecodeError):
         return {}
+
+
+def _read_meta(csv_path: Path) -> dict:
+    """Méta accolée à un CSV : `xxx.csv` → `xxx.meta.json`."""
+    return _read_meta_file(csv_path.with_suffix(".meta.json"))
 
 
 def main() -> None:
@@ -161,7 +166,8 @@ def main() -> None:
     if args.dry_run:
         print("\n--dry-run : aucune écriture. Aperçu du mapping :")
         for p in payloads[:3]:
-            print(f"  {p['score']:>3}  {p['space']:<10}  {p['kind']:<18}  {p['title'][:48]}")
+            score_label = "—" if p["score"] is None else str(p["score"])
+            print(f"  {score_label:>3}  {p['space']:<10}  {p['kind']:<18}  {p['title'][:48]}")
     else:
         client = db.get_client()
 
@@ -181,10 +187,35 @@ def main() -> None:
         )
         alerts_sent, alert_errors = send_alerts(client, threshold)
 
+        # Nettoyage : un événement (hackathon/conférence) terminé depuis plus de
+        # 7 jours sort de l'inbox — sauf s'il est suivi au kanban (la cascade
+        # application/activity emporterait la carte).
+        try:
+            cutoff = (started - timedelta(days=7)).date().isoformat()
+            tracked = {
+                r["opportunity_id"]
+                for r in client.table("application").select("opportunity_id").execute().data
+            }
+            expired = (
+                client.table("opportunity")
+                .select("id")
+                .in_("kind", ["hackathon", "conference"])
+                .lt("deadline", cutoff)
+                .execute()
+                .data
+            )
+            stale_ids = [r["id"] for r in expired if r["id"] not in tracked]
+            for i in range(0, len(stale_ids), 100):
+                client.table("opportunity").delete().in_("id", stale_ids[i : i + 100]).execute()
+            if stale_ids:
+                print(f"▸ nettoyage : {len(stale_ids)} événement(s) expiré(s) retiré(s)")
+        except Exception as exc:  # noqa: BLE001 — le ménage ne fait pas échouer le run
+            print(f"▸ nettoyage : ignoré ({type(exc).__name__}: {exc})")
+
         # Métas produites par run.py / score.py : incidents et coût → scrape_run.
         score_meta = _read_meta(in_path)
         opp_metas = sorted(OUTPUT_DIR.glob("opportunities_*.meta.json"))
-        run_meta = _read_meta(opp_metas[-1].with_suffix(".csv")) if opp_metas else {}
+        run_meta = _read_meta_file(opp_metas[-1]) if opp_metas else {}
         all_errors = (
             run_meta.get("errors", [])
             + score_meta.get("llm_errors", [])

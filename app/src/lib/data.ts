@@ -148,7 +148,10 @@ function toOpportunity(row: OpportunityRow): Opportunity {
     postedAt: row.posted_at ?? row.scraped_at.slice(0, 10),
     deadline: row.deadline,
     score: row.score ?? 0,
-    scoreReason: row.score_reason ?? "",
+    // NULL (run CI sans LLM) ≠ vrai 0 : la raison l'explique dans le feed.
+    scoreReason:
+      row.score_reason ??
+      (row.score === null ? "Pas encore scoré — en attente d'un run LLM." : ""),
     scrapedAt: row.scraped_at,
     dedupeHash: row.dedupe_hash,
   };

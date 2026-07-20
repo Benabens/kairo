@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from dedupe import content_hash
+from dedupe import content_hash, norm
 from sources.base import RawOpportunity, Source
 from sources.confs_tech import ConfsTechSource
 from sources.devpost import DevpostSource
@@ -38,21 +38,36 @@ def load_config() -> dict:
         return yaml.safe_load(f) or {}
 
 
+# Un même événement remonte parfois via deux sources (SpartaHack sur MLH ET
+# Devpost) avec des company/url différentes : pour ces kinds, le titre normalisé
+# suffit à dédoublonner (l'ordre des sources décide qui est gardé — MLH d'abord).
+_EVENT_KINDS = frozenset({"hackathon", "conference"})
+
+
 def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
-    """Retire les doublons par URL ET par hash (titre + société + lieu)."""
+    """Retire les doublons par URL, par hash (titre+société+lieu) et, pour les
+    événements, par titre normalisé inter-sources."""
     seen_urls: set[str] = set()
     seen_hashes: set[str] = set()
+    seen_events: set[tuple[str, str]] = set()
     kept: list[RawOpportunity] = []
     removed = 0
     for o in items:
         url_key = o.url.strip().lower() if o.url else ""
         h = content_hash(o.title, o.company, o.location)
-        if (url_key and url_key in seen_urls) or h in seen_hashes:
+        event_key = (o.kind, norm(o.title)) if o.kind in _EVENT_KINDS else None
+        if (
+            (url_key and url_key in seen_urls)
+            or h in seen_hashes
+            or (event_key and event_key in seen_events)
+        ):
             removed += 1
             continue
         if url_key:
             seen_urls.add(url_key)
         seen_hashes.add(h)
+        if event_key:
+            seen_events.add(event_key)
         kept.append(o)
     return kept, removed
 
@@ -96,7 +111,12 @@ def main() -> None:
     errors: list[str] = []
     for source in sources:
         print(f"\n▸ Source « {source.name} »")
-        items = source.fetch()
+        try:
+            items = source.fetch()
+        except Exception as exc:  # noqa: BLE001 — ceinture : une source qui viole
+            # son contrat (exception non capturée) ne tue pas le run quotidien.
+            source.errors.append(f"{source.name} — {type(exc).__name__}: {exc}")
+            items = []
         raw.extend(items)
         errors.extend(source.errors)
 

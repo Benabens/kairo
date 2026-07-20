@@ -43,11 +43,12 @@ class ConfsTechSource(Source):
                         if resp.status_code == 404:
                             continue  # topic pas encore créé pour cette année
                         resp.raise_for_status()
-                        entries = resp.json()
+                        # Le parsing reste DANS le try : une entrée malformée du
+                        # repo communautaire ne doit pas tuer le run quotidien.
+                        out.extend(self._items(resp.json(), topic, today, seen))
                     except Exception as exc:  # noqa: BLE001
                         self.errors.append(f"confs.tech {y}/{topic} — {type(exc).__name__}: {exc}")
                         continue
-                    out.extend(self._items(entries, topic, today, seen))
         return out
 
     def _items(
