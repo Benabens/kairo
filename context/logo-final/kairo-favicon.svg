@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  
+  <g fill="currentColor">
+    <polygon points="48,6 64,74 48,52 32,74"></polygon>
+    <path d="M6 58 H26" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"></path>
+    <path d="M70 58 H90" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"></path>
+  </g>
+</svg>

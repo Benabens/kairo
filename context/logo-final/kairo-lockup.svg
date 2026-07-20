@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 96">
+  
+  <g fill="currentColor">
+    <polygon points="48,8 62,72 48,52 34,72"></polygon>
+    <path d="M8 58 H28" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"></path>
+    <path d="M68 58 H88" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"></path>
+    <text x="106" y="60" font-family="Space Grotesk, ui-sans-serif, sans-serif" font-weight="500" font-size="46" letter-spacing="0.5">kairo</text>
+  </g>
+</svg>

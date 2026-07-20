@@ -1,23 +1,24 @@
 # Identité de marque — Kairo (VALIDÉE, définitive)
 
-Le produit s'appelle **Kairo**. Tout ce qui portait le nom de travail "Vigie" doit être rebrandé.
+Le produit s'appelle **Kairo**. Ancien nom de travail "Vigie" — abandonné.
 
 ## Nom
-**Kairo**, du grec *kairos* : l'instant opportun, le bon moment pour agir (par opposition à *chronos*, le temps qui s'écoule). Le produit détecte l'opportunité et aide à la saisir pile au bon moment.
+**Kairo**, du grec *kairos* : l'instant opportun, le bon moment pour agir (vs *chronos*, le temps qui s'écoule). Le produit détecte l'opportunité et aide à la saisir pile au bon moment.
 
-## Symbole — "La Stèle pleine"
-Une **stèle pleine à coins arrondis** (carré arrondi, fond clair en mode dark) dans laquelle le **"i-comète" est gravé en réserve** (creux sombre) : fût du i + point ascendant détaché + traînée en tiret unique sous le point. Marges intérieures généreuses. C'est l'app icon et le favicon de référence.
+## Logo FINAL — lockup n°16 (validé le 21/07/2026)
+Fichiers de référence : `context/logo-final/kairo-lockup-FINAL.svg` (+ .png). Assets app : `app/public/logo/`. Composant : `app/src/components/shell/brand.tsx` (entièrement vectorisé, aucune dépendance de police).
 
-## Wordmark
-- **Police : Clash Display Semibold (600)** — Fontshare, libre. (À télécharger sur fontshare.com ; pour le SVG, texte converti en contours.)
-- **Le "i" du mot est SANS POINT** (glyphe ı, dotless i) — le point vit dans la stèle. C'est la signature du lockup.
-- **Letter-spacing : -1%**
-- **Corps : 0.80 × la hauteur de la stèle** (ex. stèle 56px → texte 45px)
-- **Alignement : bande d'x centrée sur la stèle**
-- Casse : bas-de-casse "kaıro"
+**Symbole (stèle)** : carré plein à coins arrondis (rx ≈ 23%) avec le **i-comète gravé en réserve** via masque : un disque (le point) en haut, un tiret arrondi (la traînée) au milieu, un fût arrondi (la jambe du i) en bas — vertical et centré.
 
-## Lockup
-Stèle à gauche + wordmark à droite. Déclinaisons à produire : lockup horizontal (dark + light), symbole seul, favicon 16/32px, app icon carrée, version sidebar compacte (~20px de haut).
+**Wordmark** : le mot **« kairo »** entièrement vectorisé (contours, pas de police à charger). Détail signature : le **« i » du mot est lui aussi une comète** (point + traînée + fût), en écho au i gravé dans la stèle. Grotesque humaniste chaleureux.
 
-## Fichier
-SVG final : `logo/kairo-lockup-v2.svg` (stèle en paths définitifs + mot en contours).
+**Couleur** : monochrome, pilotée par les tokens (`var(--ink)` / `currentColor`) → s'adapte au thème. Pas de dégradé. Off-white de référence : #F2EFE9 sur fond #0c0e17.
+
+## Déclinaisons dans l'app
+- `KairoLockup` — stèle + mot (sidebar, header)
+- `KairoMark` — stèle seule (favicon, app icon)
+- `KairoWordmark` — mot seul (sidebar repliée)
+- Assets statiques : `kairo-lockup.svg`, `kairo-mark.svg`, `favicon.svg`, + PNG PWA (icon-192/512, apple-touch).
+
+## Historique
+Choisi après 7 rounds d'exploration (voir `context/logo-moodboard/`). Parcours : le point du i = l'instant → concept comète → stèle gravée → intégration de la comète dans le wordmark. Typo testée en parallèle GPT Image 2 + Claude Design ; lockup n°16 retenu.

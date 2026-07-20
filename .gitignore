@@ -26,3 +26,6 @@ scraper/output/
 scraper/output/*.csv
 # artefacts locaux de la CLI Supabase (link)
 supabase/.temp/
+
+.vercel-url.txt
+deploy.sh

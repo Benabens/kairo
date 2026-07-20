@@ -1,30 +1,46 @@
 /**
- * Logo Kairo — « La Stèle pleine » : carré arrondi plein (dégradé périwinkle)
- * avec le i-comète gravé EN RÉSERVE (creux sombre = --bg-app). Le wordmark
- * « kaıro » (i sans point) est en contours Clash Display Semibold.
- *
- * Couleurs pilotées par les tokens du design system → le logo reste solidaire
- * de la palette (l'app est en dark uniquement). Rendu vectoriel : net à toute
- * taille, y compris à 20px dans la sidebar.
+ * Logo Kairo — logo FINAL validé (lockup n°16).
+ * Stèle pleine à coins arrondis avec le « i-comète » gravé en réserve (masque :
+ * point + traînée + fût), et le wordmark « kairo » entièrement vectorisé — le
+ * « i » du mot est lui aussi une comète (point + traînée + fût), en écho à la
+ * stèle. Aucune dépendance de police (contours). Couleur pilotée par les tokens
+ * (currentColor / var(--ink)) → net à toute taille, y compris 20px en sidebar.
  */
 
-// « kaıro » en contours Clash Display Semibold (dotless i), coords viewBox lockup.
-const WORDMARK =
-  "M141.2 70.04H129.2V16.44H141.2V44.84H150.32L160.56 29.96H174.8L160.16 49.32L174.56 70.04H160.4L150.4 55.56H141.2ZM189.2 70.84Q182.72 70.84 179.04 68Q175.36 65.16 175.36 60.12Q175.36 51 188.32 49.64L205.52 47.88V46.36Q205.52 42.52 203.6 41.12Q201.68 39.72 196.8 39.72Q192.16 39.72 190.2 41.12Q188.24 42.52 188.24 45.88V46.2H176.16V45.96Q176.16 38.44 182 33.8Q187.84 29.16 197.68 29.16Q207.44 29.16 212.4 33.8Q217.36 38.44 217.36 46.52V70.04H206.16V60.84H205.52Q204.08 65.56 199.92 68.2Q195.76 70.84 189.2 70.84ZM187.44 59.32Q187.44 62.36 192.64 62.36Q198.96 62.36 202.12 60.64Q205.28 58.92 205.52 54.76L191.6 56.36Q187.44 56.68 187.44 59.32ZM235.36 70.04H223.36V30.04H235.36ZM253.68 70.04H241.68V29.96H252.8V40.6H253.52Q254.4 35.4 257.8 32.28Q261.2 29.16 266.96 29.16Q273.36 29.16 276.48 33Q279.6 36.84 279.6 43.16V49.8H267.6V45.64Q267.6 42.28 266.08 40.8Q264.56 39.32 260.96 39.32Q257.04 39.32 255.36 41.16Q253.68 43 253.68 46.84ZM281.6 50.04Q281.6 40.52 287.88 34.84Q294.16 29.16 304.48 29.16Q314.8 29.16 321.08 34.84Q327.36 40.52 327.36 50.04Q327.36 59.48 321.08 65.16Q314.8 70.84 304.48 70.84Q294.16 70.84 287.88 65.16Q281.6 59.48 281.6 50.04ZM304.48 39.72Q298.48 39.72 296 42.16Q293.52 44.6 293.52 50.04Q293.52 55.4 296 57.8Q298.48 60.2 304.48 60.2Q310.48 60.2 312.96 57.8Q315.44 55.4 315.44 50.04Q315.44 44.68 312.92 42.2Q310.4 39.72 304.48 39.72Z";
-
-// i-comète gravé en réserve (partagé stèle + lockup) : point ascendant +
-// traînée-tiret + fût, vertical et centré — conforme au logo validé.
-function Comet() {
+// Découpe du i-comète dans la stèle (masque luminance : blanc = plein, noir = creux).
+function SteleMask({ id }: { id: string }) {
   return (
-    <g fill="var(--bg-app)">
-      <circle cx="50" cy="29.2" r="7.8" />
-      <rect x="44.3" y="44.8" width="11.5" height="6.25" rx="3.1" />
-      <rect x="44.3" y="56.25" width="11.5" height="22.9" rx="2.1" />
+    <defs>
+      <mask id={id}>
+        <rect width="96" height="96" fill="#fff" />
+        <circle cx="48" cy="25" r="8" fill="#000" />
+        <rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#000" />
+        <rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#000" />
+      </mask>
+    </defs>
+  );
+}
+
+// Wordmark « kairo » vectorisé (le « i » du mot = comète). Coords viewBox lockup.
+const WORD_KA =
+  "M7.48 0L2.60 0L2.60-28.92L7.48-28.92L7.48-12.08L15.04-21.04L20.76-21.04L13.72-12.88L21.16 0L15.56 0L10.60-9.32L7.48-6.32L7.48 0ZM28.72 0.48L28.72 0.48Q27.84 0.48 26.70 0.26Q25.56 0.04 24.50-0.56Q23.44-1.16 22.76-2.34Q22.08-3.52 22.08-5.44L22.08-5.44Q22.08-8.32 23.76-9.90Q25.44-11.48 28.40-12.12Q31.36-12.76 35.20-12.76L35.20-12.76L35.20-14.48Q35.20-15.84 34.54-16.76Q33.88-17.68 31.68-17.68L31.68-17.68Q29.44-17.68 28.66-16.92Q27.88-16.16 27.88-15.36L27.88-15.36L27.88-14.80L23.16-14.80Q23.12-15 23.12-15.20Q23.12-15.40 23.12-15.68L23.12-15.68Q23.12-18.40 25.48-19.96Q27.84-21.52 31.64-21.52L31.64-21.52Q35.92-21.52 38-19.76Q40.08-18 40.08-14.84L40.08-14.84L40.08-4.92Q40.08-4.16 40.52-3.84Q40.96-3.52 41.48-3.52L41.48-3.52L42.76-3.52L42.76-0.16Q42.36 0 41.60 0.22Q40.84 0.44 39.72 0.44L39.72 0.44Q38.16 0.44 37.10-0.32Q36.04-1.08 35.68-2.40L35.68-2.40L35.44-2.40Q34.40-1.12 32.80-0.32Q31.20 0.48 28.72 0.48ZM30.20-3.52L30.20-3.52Q32.60-3.52 33.90-4.88Q35.20-6.24 35.20-8.44L35.20-8.44L35.20-9.40Q33-9.40 31.14-9.12Q29.28-8.84 28.18-8.08Q27.08-7.32 27.08-5.92L27.08-5.92Q27.08-4.80 27.86-4.16Q28.64-3.52 30.20-3.52Z";
+const WORD_RO =
+  "M7.48 0L2.60 0L2.60-21.04L6.68-21.04L7.08-17.72L7.36-17.72Q7.92-19.24 9.02-20.38Q10.12-21.52 12.08-21.52L12.08-21.52Q12.72-21.52 13.26-21.40Q13.80-21.28 14.08-21.16L14.08-21.16L14.08-16.56L12.60-16.56Q7.48-16.56 7.48-10.84L7.48-10.84L7.48 0ZM26.04 0.48L26.04 0.48Q20.88 0.48 18.26-2.18Q15.64-4.84 15.64-10.52L15.64-10.52Q15.64-16.20 18.26-18.86Q20.88-21.52 26.04-21.52L26.04-21.52Q31.24-21.52 33.84-18.86Q36.44-16.20 36.44-10.52L36.44-10.52Q36.44-4.84 33.84-2.18Q31.24 0.48 26.04 0.48ZM26.04-3.52L26.04-3.52Q28.92-3.52 30.16-5.18Q31.40-6.84 31.40-10.24L31.40-10.24L31.40-10.80Q31.40-14.16 30.16-15.84Q28.92-17.52 26.04-17.52L26.04-17.52Q23.16-17.52 21.92-15.84Q20.68-14.16 20.68-10.80L20.68-10.80L20.68-10.24Q20.68-6.84 21.92-5.18Q23.16-3.52 26.04-3.52Z";
+
+// Contenu du wordmark (ka + i-comète + ro), à placer dans un <g fill> teinté.
+function Wordmark() {
+  return (
+    <g>
+      <path transform="translate(68,36)" d={WORD_KA} />
+      <circle cx="119.98" cy="9" r="4" />
+      <rect x="117.46" y="16" width="5" height="6" rx="2.5" />
+      <rect x="117.46" y="25" width="5" height="11" rx="2.5" />
+      <path transform="translate(128.97,36)" d={WORD_RO} />
     </g>
   );
 }
 
-/** Lockup horizontal : stèle + « kaıro ». `height` pilote toute l'échelle. */
+/** Lockup horizontal : stèle + « kairo ». `height` pilote toute l'échelle. */
 export function KairoLockup({
   height = 22,
   className,
@@ -32,25 +48,29 @@ export function KairoLockup({
   height?: number;
   className?: string;
 }) {
-  const width = (339.4 / 100) * height;
+  const width = (215 / 94) * height;
   return (
     <svg
       className={className}
       width={width}
       height={height}
-      viewBox="0 0 339.4 100"
-      fill="none"
+      viewBox="0 0 215 94"
+      fill="var(--ink)"
       role="img"
       aria-label="Kairo"
     >
-      <rect width="100" height="100" rx="23" fill="var(--ink)" />
-      <Comet />
-      <path d={WORDMARK} fill="var(--ink)" />
+      <SteleMask id="kairo-lockup-cut" />
+      <g transform="translate(24,24)">
+        <g transform="scale(0.4792)">
+          <rect width="96" height="96" rx="22" fill="var(--ink)" mask="url(#kairo-lockup-cut)" />
+        </g>
+        <Wordmark />
+      </g>
     </svg>
   );
 }
 
-/** Wordmark seul « kaıro » (contours), sans stèle — pour la sidebar repliable. */
+/** Wordmark seul « kairo » (contours) — pour la sidebar repliée. */
 export function KairoWordmark({
   height = 15,
   className,
@@ -58,23 +78,25 @@ export function KairoWordmark({
   height?: number;
   className?: string;
 }) {
-  const width = (198.2 / 54.4) * height;
+  const width = (110 / 36) * height;
   return (
     <svg
       className={className}
       width={width}
       height={height}
-      viewBox="129.2 16.4 198.2 54.4"
-      fill="none"
+      viewBox="66 0 110 42"
+      fill="var(--ink)"
       role="img"
       aria-label="Kairo"
     >
-      <path d={WORDMARK} fill="var(--ink)" />
+      <g transform="translate(0,0)">
+        <Wordmark />
+      </g>
     </svg>
   );
 }
 
-/** Symbole seul (stèle + i-comète), carré. */
+/** Symbole seul (stèle + i-comète gravé), carré. */
 export function KairoMark({
   size = 26,
   className,
@@ -87,13 +109,13 @@ export function KairoMark({
       className={className}
       width={size}
       height={size}
-      viewBox="0 0 100 100"
-      fill="none"
+      viewBox="0 0 96 96"
+      fill="var(--ink)"
       role="img"
       aria-label="Kairo"
     >
-      <rect width="100" height="100" rx="23" fill="var(--ink)" />
-      <Comet />
+      <SteleMask id="kairo-mark-cut" />
+      <rect width="96" height="96" rx="22" fill="var(--ink)" mask="url(#kairo-mark-cut)" />
     </svg>
   );
 }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 214 72">
+  
+  <g fill="currentColor">
+    <g transform="translate(-2.32,0.63) scale(0.7368)">
+      <path fill-rule="evenodd" d="M30 10 H66 A16 16 0 0 1 82 26 V70 A16 16 0 0 1 66 86 H30 A16 16 0 0 1 14 70 V26 A16 16 0 0 1 30 10 Z&#xA;        M44.5 54 H51.5 A2 2 0 0 1 53.5 56 V74 A2 2 0 0 1 51.5 76 H44.5 A2 2 0 0 1 42.5 74 V56 A2 2 0 0 1 44.5 54 Z&#xA;        M45.5 43 H50.5 A3 3 0 0 1 53.5 46 A3 3 0 0 1 50.5 49 H45.5 A3 3 0 0 1 42.5 46 A3 3 0 0 1 45.5 43 Z&#xA;        M55.5 28 A7.5 7.5 0 1 1 40.5 28 A7.5 7.5 0 1 1 55.5 28 Z"></path>
+    </g>
+    <text x="81" y="48" font-family="Clash Display, ui-sans-serif, sans-serif" font-weight="600" font-size="44.8" letter-spacing="-0.45">kaıro</text>
+  </g>
+</svg>
