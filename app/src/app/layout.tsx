@@ -42,6 +42,11 @@ export const viewport: Viewport = {
   themeColor: "#0a0b0e",
 };
 
+// Données lues à CHAQUE requête : pas de prerender statique qui figerait un
+// snapshot Supabase au moment du build (likes/déplacements doivent survivre
+// à un rechargement, y compris derrière `next start`).
+export const dynamic = "force-dynamic";
+
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {

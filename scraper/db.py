@@ -1,0 +1,181 @@
+"""Client Supabase (service_role) + écritures idempotentes (Étape 3).
+
+Le scraper écrit avec la clé service_role (bypass RLS) ; l'app lit via la clé
+anon. Toutes les écritures d'opportunités passent par un upsert sur
+`dedupe_hash` : relancer l'ingestion ne duplique jamais rien, et ne met à jour
+une ligne que si un champ a réellement changé (score, raison, kind…).
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from supabase import Client, create_client
+
+ROOT = Path(__file__).resolve().parent
+
+# Colonnes pilotées par l'ingestion. `deadline` et `scraped_at` n'en font PAS
+# partie : absentes du CSV, elles gardent leur valeur en base (scraped_at est
+# posé par le default now() à l'insertion).
+OPPORTUNITY_COLUMNS = [
+    "dedupe_hash",
+    "space",
+    "kind",
+    "title",
+    "company",
+    "location",
+    "remote",
+    "url",
+    "description",
+    "salary_min",
+    "salary_max",
+    "currency",
+    "source",
+    "posted_at",
+    "score",
+    "score_reason",
+    "rule_action",
+    "rule_flags",
+]
+
+_SELECT_CHUNK = 80  # hashes par requête GET (longueur d'URL bornée)
+_WRITE_CHUNK = 200  # lignes par POST
+
+# Champs de contenu nullables : une re-scrape qui ne les fournit plus (date ou
+# salaire disparus du listing) ne doit pas écraser une valeur connue par NULL.
+_PRESERVE_IF_NONE = ["description", "salary_min", "salary_max", "currency", "posted_at"]
+
+
+def get_client() -> Client:
+    """Client service_role — lit SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (scraper/.env)."""
+    load_dotenv(ROOT / ".env")
+    url = os.environ.get("SUPABASE_URL")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    if not url or not key:
+        raise SystemExit("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquants (scraper/.env).")
+    return create_client(url, key)
+
+
+@dataclass
+class UpsertReport:
+    inserted: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+def _chunks(items: list, size: int) -> list[list]:
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]:
+    """Lignes existantes indexées par `column` (colonnes comparées uniquement)."""
+    out: dict[str, dict] = {}
+    cols = ",".join(OPPORTUNITY_COLUMNS)
+    for chunk in _chunks(values, _SELECT_CHUNK):
+        res = client.table("opportunity").select(cols).in_(column, chunk).execute()
+        for row in res.data:
+            out[row[column]] = row
+    return out
+
+
+def _changed(prev: dict, new: dict) -> bool:
+    return any(prev.get(c) != new.get(c) for c in OPPORTUNITY_COLUMNS)
+
+
+def _merge(prev: dict, new: dict) -> dict:
+    """Nouvelle version de la ligne, sans perdre les champs connus devenus None."""
+    merged = dict(new)
+    for c in _PRESERVE_IF_NONE:
+        if merged.get(c) is None:
+            merged[c] = prev.get(c)
+    return merged
+
+
+def _write(
+    client: Client, rows: list[dict], report: UpsertReport, bucket: str, on_conflict: str
+) -> None:
+    """Upsert par lots ; en cas d'échec d'un lot, retombe ligne à ligne pour isoler."""
+    for chunk in _chunks(rows, _WRITE_CHUNK):
+        try:
+            client.table("opportunity").upsert(chunk, on_conflict=on_conflict).execute()
+        except Exception:
+            for row in chunk:
+                try:
+                    client.table("opportunity").upsert(row, on_conflict=on_conflict).execute()
+                except Exception as exc:  # noqa: BLE001 — on journalise, le run continue
+                    setattr(report, bucket, getattr(report, bucket) - 1)
+                    report.errors.append(f"{row.get('title', '?')[:60]} — {exc}")
+
+
+def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
+    """Upsert idempotent sur dedupe_hash. Ne réécrit que les lignes qui changent.
+
+    Une même annonce peut revenir avec un titre ou un lieu reformulés (donc un
+    hash différent) mais la même URL : ces lignes sont rapprochées par URL et
+    mises à jour via un upsert sur `url` — sans ça, l'insert violerait la
+    contrainte unique sur url à chaque run.
+    """
+    report = UpsertReport()
+    existing = _fetch_by(client, "dedupe_hash", [r["dedupe_hash"] for r in rows])
+    unmatched_urls = [
+        r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")
+    ]
+    by_url = _fetch_by(client, "url", unmatched_urls) if unmatched_urls else {}
+
+    new_rows: list[dict] = []
+    changed_rows: list[dict] = []
+    url_rows: list[dict] = []
+    for row in rows:
+        prev = existing.get(row["dedupe_hash"])
+        if prev is None and row.get("url") in by_url:
+            prev_url = by_url[row["url"]]
+            merged = _merge(prev_url, row)
+            if _changed(prev_url, merged):
+                url_rows.append(merged)
+            else:
+                report.unchanged += 1
+            continue
+        if prev is None:
+            new_rows.append(row)
+        else:
+            merged = _merge(prev, row)
+            if _changed(prev, merged):
+                changed_rows.append(merged)
+            else:
+                report.unchanged += 1
+
+    report.inserted = len(new_rows)
+    report.updated = len(changed_rows) + len(url_rows)
+    _write(client, new_rows, report, "inserted", on_conflict="dedupe_hash")
+    _write(client, changed_rows, report, "updated", on_conflict="dedupe_hash")
+    _write(client, url_rows, report, "updated", on_conflict="url")
+    return report
+
+
+def upsert_profile(client: Client, profile: dict) -> str:
+    """Seed de la ligne unique `profile` depuis profile.yaml — insertion UNIQUEMENT
+    si la ligne est absente. Une fois en base, l'app (réglages) fait foi : un run
+    d'ingestion ne doit jamais écraser des réglages modifiés dans l'UI.
+    """
+    res = client.table("profile").select("id").limit(1).execute()
+    if res.data:
+        return "déjà en base — conservé (les réglages de l'app font foi)"
+    client.table("profile").insert({
+        "headline": str(profile.get("headline", "")).strip(),
+        "keywords": list(profile.get("keywords", [])),
+        "exclude_keywords": list(profile.get("exclude_keywords", [])),
+        "locations": list(profile.get("locations", [])),
+        "alert_threshold": int(profile.get("alert_threshold", 75)),
+    }).execute()
+    return "créé depuis profile.yaml"
+
+
+def insert_scrape_run(client: Client, run: dict[str, Any]) -> str:
+    """Journalise le run dans `scrape_run`, retourne son id."""
+    res = client.table("scrape_run").insert(run).execute()
+    return res.data[0]["id"]

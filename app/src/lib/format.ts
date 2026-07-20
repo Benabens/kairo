@@ -1,16 +1,38 @@
 /**
  * Formatage FR des dates et montants — 100 % déterministe.
  *
- * Tout le relatif ("il y a 3 j", "J-5") se calcule contre `REFERENCE_NOW_MS`
- * (horloge fixe des mocks) pour garantir SSR = client, zéro mismatch
- * d'hydratation. Au branchement Supabase, cette constante deviendra une
- * horloge réelle sans toucher aux composants.
+ * Tout le relatif ("il y a 3 j", "J-5") se calcule contre `referenceNowMs()`,
+ * stable sur la journée pour garantir SSR = client, zéro mismatch
+ * d'hydratation. Mode Supabase : début du jour courant (date Europe/Paris),
+ * recalculé À CHAQUE APPEL — jamais figé à l'init du module (un process
+ * serveur qui traverse minuit resterait sinon sur la veille). Mode mocks :
+ * horloge fixe des fixtures. Conséquence assumée en mode Supabase : la
+ * granularité du relatif est la journée ("hier", "il y a 3 j"), pas l'heure.
  */
 import { MOCK_NOW_MS } from "./mock-data";
+import { supabaseConfigured } from "./supabase";
 
-export const REFERENCE_NOW_MS = MOCK_NOW_MS;
+const PARIS_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
+
+/** Minuit UTC de la date courante à Paris — même valeur côté serveur et client. */
+function startOfTodayMs(): number {
+  return Date.parse(`${PARIS_DAY.format(new Date())}T00:00:00Z`);
+}
+
+/** Horloge de référence du rendu. Voir l'en-tête du fichier. */
+export function referenceNowMs(): number {
+  return supabaseConfigured ? startOfTodayMs() : MOCK_NOW_MS;
+}
 
 const DAY_MS = 86_400_000;
+
+/** Jours calendaires (Paris) entre `iso` et la référence — exact aux bords de journée. */
+function calendarDaysSince(iso: string, nowMs: number): number {
+  const eventDay = PARIS_DAY.format(new Date(iso));
+  // +12 h : viser midi pour rester dans la bonne journée quel que soit le DST.
+  const refDay = PARIS_DAY.format(new Date(nowMs + DAY_MS / 2));
+  return Math.round((Date.parse(refDay) - Date.parse(eventDay)) / DAY_MS);
+}
 
 // timeZone explicite partout : le rendu ne doit jamais dépendre du fuseau
 // de la machine (SSR sur Vercel = UTC, client = local) → zéro mismatch.
@@ -50,20 +72,31 @@ export function formatDateTime(iso: string): string {
 }
 
 /** Jours entiers écoulés depuis `iso` (négatif si futur). */
-export function daysSince(iso: string, nowMs: number = REFERENCE_NOW_MS): number {
+export function daysSince(iso: string, nowMs: number = referenceNowMs()): number {
   return Math.floor((nowMs - Date.parse(iso)) / DAY_MS);
 }
 
 /** Jours restants jusqu'à `iso` (négatif si passé). */
-export function daysUntil(iso: string, nowMs: number = REFERENCE_NOW_MS): number {
+export function daysUntil(iso: string, nowMs: number = referenceNowMs()): number {
   return Math.ceil((Date.parse(iso) - nowMs) / DAY_MS);
 }
 
-/** "à l'instant", "il y a 25 min", "il y a 6 h", "il y a 3 j", sinon date. */
+/**
+ * Mocks : "à l'instant", "il y a 25 min", "il y a 6 h", "il y a 3 j", sinon date.
+ * Supabase : granularité jour — "aujourd'hui", "hier", "il y a 3 j", sinon date
+ * (la référence est minuit, l'infra-journalier serait mensonger).
+ */
 export function formatRelative(
   iso: string,
-  nowMs: number = REFERENCE_NOW_MS,
+  nowMs: number = referenceNowMs(),
 ): string {
+  if (supabaseConfigured) {
+    const days = calendarDaysSince(iso, nowMs);
+    if (days <= 0) return "aujourd'hui";
+    if (days === 1) return "hier";
+    if (days < 30) return `il y a ${days} j`;
+    return formatDateShort(iso);
+  }
   const delta = nowMs - Date.parse(iso);
   if (delta < 60_000) return "à l'instant";
   const minutes = Math.floor(delta / 60_000);
@@ -76,7 +109,14 @@ export function formatRelative(
 }
 
 /** Badge d'âge compact façon Huntr : "6 h", "3 j", "2 sem", "1 mois". */
-export function formatAge(iso: string, nowMs: number = REFERENCE_NOW_MS): string {
+export function formatAge(iso: string, nowMs: number = referenceNowMs()): string {
+  if (supabaseConfigured) {
+    const days = calendarDaysSince(iso, nowMs);
+    if (days <= 0) return "auj.";
+    if (days < 7) return `${days} j`;
+    if (days < 30) return `${Math.floor(days / 7)} sem`;
+    return `${Math.floor(days / 30)} mois`;
+  }
   const delta = nowMs - Date.parse(iso);
   const hours = Math.floor(delta / 3_600_000);
   if (hours < 1) return "< 1 h";
@@ -97,7 +137,7 @@ export interface DeadlineInfo {
 
 export function deadlineInfo(
   iso: string,
-  nowMs: number = REFERENCE_NOW_MS,
+  nowMs: number = referenceNowMs(),
 ): DeadlineInfo {
   const days = daysUntil(iso, nowMs);
   if (days < 0) return { label: "Dépassée", urgent: true, overdue: true };

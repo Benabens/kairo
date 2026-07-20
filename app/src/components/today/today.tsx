@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import { Tile, ScoreBadge } from "@/components/ui/atoms";
 import { APPLICATION_STATUS_LABELS, KANBAN_ARCHIVED_STATUSES, KIND_TAG_LABELS } from "@/lib/constants";
 import {
-  REFERENCE_NOW_MS,
   daysSince,
   daysUntil,
   formatDateShort,
   formatRelative,
+  referenceNowMs,
 } from "@/lib/format";
 import { runScan } from "@/lib/scan";
 import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
@@ -75,7 +75,7 @@ export function Today() {
 
   const newCount = opportunities.filter((o) => selectIsNew(state, o)).length;
   const sourceCount = new Set(opportunities.map((o) => o.source)).size;
-  const todayLabel = cap(DATE_HEADER.format(new Date(REFERENCE_NOW_MS)));
+  const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
 
   return (
     <div className="scroll">

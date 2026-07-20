@@ -2,12 +2,17 @@
 
 /**
  * Store client de session — optimistic UI par-dessus la photo initiale
- * fournie par `data.ts` (getBootstrapData). Aucune persistance : c'est
- * l'étape "UX first avec mocks" (SPEC.md §8). Au branchement Supabase,
- * chaque action écrira en base puis revalidera ; l'API du store ne bouge pas.
+ * fournie par `data.ts` (getBootstrapData). Chaque mutation est appliquée
+ * localement PUIS répercutée en base via les `persist*` de `data.ts`
+ * (no-op en mode mocks) : l'UI ne bloque jamais sur le réseau.
  *
- * Les horodatages créés ici utilisent l'horloge de référence fixe
- * (REFERENCE_NOW_MS) → "à l'instant" dans l'UI, rendu déterministe.
+ * Les écritures partent dans une file séquentielle : l'ordre est garanti
+ * (une candidature est insérée avant sa première ligne de timeline) et un
+ * échec ne casse pas la file — il est signalé par un toast.
+ *
+ * Les horodatages créés ici utilisent l'horloge de référence du jour
+ * (referenceNowMs) → rendu déterministe ; en base, les timestamps réels
+ * sont posés par Postgres (default now()).
  */
 import {
   createContext,
@@ -17,8 +22,16 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { BootstrapData } from "./data";
-import { REFERENCE_NOW_MS } from "./format";
+import { toast } from "sonner";
+import {
+  persistActivity,
+  persistApplication,
+  persistProfile,
+  removeApplication,
+  type BootstrapData,
+} from "./data";
+import { supabaseConfigured } from "./supabase";
+import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS } from "./constants";
 import type {
   Activity,
@@ -47,13 +60,20 @@ export interface AppState {
 }
 
 function nowIso(): string {
-  return new Date(REFERENCE_NOW_MS).toISOString();
+  return new Date(referenceNowMs()).toISOString();
 }
 
-let uid = 0;
-function nextId(prefix: string): string {
-  uid += 1;
-  return `${prefix}-session-${uid}`;
+/** UUID v4 : ids générés côté client, insérés tels quels en base (PK uuid). */
+function newId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  // crypto.randomUUID exige un contexte sécurisé (https / localhost) ; en http
+  // LAN on fabrique un v4 valide — les PK uuid de la base le refuseraient sinon.
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
 }
 
 export class AppStore {
@@ -99,9 +119,47 @@ export class AppStore {
     this.listeners.forEach((l) => l());
   }
 
+  /* ---------------- Persistance (Supabase) ---------------- */
+
+  private persistQueue: Promise<void> = Promise.resolve();
+
+  /**
+   * Sérialise les écritures : FIFO strict (les FK application → activity
+   * imposent l'ordre), un échec est signalé sans bloquer la suite.
+   */
+  private persist(op: () => Promise<void>): void {
+    this.persistQueue = this.persistQueue.then(op).catch((err) => {
+      console.error("[store] écriture Supabase échouée", err);
+      toast.error("Synchro impossible — modification locale uniquement");
+    });
+  }
+
+  private debounces = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * Regroupe les écritures nées de la frappe (notes, réglages) : une seule
+   * écriture ~600 ms après la dernière modification, qui lit l'état du moment
+   * — pas un aller-retour Supabase par caractère.
+   */
+  private persistDebounced(key: string, op: () => Promise<void>): void {
+    clearTimeout(this.debounces.get(key));
+    this.debounces.set(
+      key,
+      setTimeout(() => {
+        this.debounces.delete(key);
+        this.persist(op);
+      }, 600),
+    );
+  }
+
+  private cancelDebounced(key: string): void {
+    clearTimeout(this.debounces.get(key));
+    this.debounces.delete(key);
+  }
+
   private pushActivity(applicationId: string, type: Activity["type"], content: string): void {
     const entry: Activity = {
-      id: nextId("act"),
+      id: newId(),
       applicationId,
       type,
       content,
@@ -113,12 +171,24 @@ export class AppStore {
         [applicationId]: [entry, ...(this.state.activities[applicationId] ?? [])],
       },
     });
+    this.persist(() => persistActivity(entry));
   }
 
-  private upsertApplication(app: Application): void {
+  private upsertApplication(
+    app: Application,
+    persist: "now" | "debounced" = "now",
+  ): void {
     this.set({
       applications: { ...this.state.applications, [app.opportunityId]: app },
     });
+    if (persist === "now") {
+      this.persist(() => persistApplication(app));
+    } else {
+      this.persistDebounced(`app:${app.opportunityId}`, () => {
+        const latest = this.state.applications[app.opportunityId];
+        return latest ? persistApplication(latest) : Promise.resolve();
+      });
+    }
   }
 
   /* ---------------- Actions du feed ---------------- */
@@ -128,7 +198,7 @@ export class AppStore {
     const opp = this.state.opportunities[opportunityId];
     if (!opp || this.state.applications[opportunityId]) return;
     const app: Application = {
-      id: nextId("app"),
+      id: newId(),
       opportunityId,
       status: "saved",
       appliedAt: null,
@@ -149,7 +219,7 @@ export class AppStore {
   ignore(opportunityId: string): void {
     if (this.state.applications[opportunityId]) return;
     const app: Application = {
-      id: nextId("app"),
+      id: newId(),
       opportunityId,
       status: "ignored",
       appliedAt: null,
@@ -176,6 +246,10 @@ export class AppStore {
     const activities = { ...this.state.activities };
     delete activities[removed.id];
     this.set({ applications: rest, activities });
+    // Une écriture de notes en attente ne doit pas ressusciter la ligne.
+    this.cancelDebounced(`app:${opportunityId}`);
+    // La suppression emporte la timeline (on delete cascade).
+    this.persist(() => removeApplication(removed.id));
   }
 
   /* ---------------- Kanban / drawer ---------------- */
@@ -203,7 +277,10 @@ export class AppStore {
   saveNotes(opportunityId: string, notes: string): void {
     const app = this.state.applications[opportunityId];
     if (!app) return;
-    this.upsertApplication({ ...app, notes: notes.trim() === "" ? null : notes });
+    this.upsertApplication(
+      { ...app, notes: notes.trim() === "" ? null : notes },
+      "debounced",
+    );
   }
 
   saveNextAction(
@@ -213,7 +290,7 @@ export class AppStore {
   ): void {
     const app = this.state.applications[opportunityId];
     if (!app) return;
-    this.upsertApplication({ ...app, nextAction, nextActionDate });
+    this.upsertApplication({ ...app, nextAction, nextActionDate }, "debounced");
   }
 
   addNote(opportunityId: string, content: string): void {
@@ -232,23 +309,29 @@ export class AppStore {
 
   /* ---------------- Scraper ---------------- */
 
-  /** Mock du bouton "Scanner maintenant" (appellera l'API GitHub plus tard). */
+  /** Mock du bouton "Scanner maintenant" (l'API GitHub Actions arrive à l'étape 5). */
   scanNow(): Promise<ScrapeRun> {
     if (this.state.scanning) return Promise.reject(new Error("scan en cours"));
     this.set({ scanning: true });
     return new Promise((resolve) => {
       setTimeout(() => {
         const run: ScrapeRun = {
-          id: nextId("run"),
+          id: newId(),
           startedAt: nowIso(),
           finishedAt: nowIso(),
           trigger: "manual",
           newCount: 0,
-          scoredCount: 34,
+          scoredCount: supabaseConfigured ? 0 : 34,
           alertsSent: 0,
           errors: [],
         };
-        this.set({ scanning: false, runs: [run, ...this.state.runs] });
+        if (supabaseConfigured) {
+          // Base réelle : pas de run fabriqué dans l'historique — le résultat
+          // sert uniquement au toast ("aucune nouvelle opportunité").
+          this.set({ scanning: false });
+        } else {
+          this.set({ scanning: false, runs: [run, ...this.state.runs] });
+        }
         resolve(run);
       }, 1400);
     });
@@ -256,6 +339,7 @@ export class AppStore {
 
   saveProfile(profile: Profile): void {
     this.set({ profile });
+    this.persistDebounced("profile", () => persistProfile(this.state.profile));
   }
 }
 

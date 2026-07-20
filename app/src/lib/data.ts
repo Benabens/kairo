@@ -1,10 +1,16 @@
 /**
- * Couche d'accès aux données — LE point de bascule vers Supabase.
+ * Couche d'accès aux données — Supabase quand il est configuré, fixtures sinon.
  *
- * Toute l'UI passe par ces fonctions, jamais par `mock-data.ts` en direct.
- * Aujourd'hui : lecture des fixtures en mémoire. Demain (SPEC.md §8 étape 3) :
- * on remplace le corps de chaque fonction par une requête Supabase, sans toucher
- * aux composants. C'est pour ça que tout est déjà `async` (Promise).
+ * Toute l'UI passe par ces fonctions, jamais par `mock-data.ts` ni par le
+ * client Supabase en direct. Les signatures n'ont pas bougé depuis l'étape
+ * mocks : les composants ne savent pas d'où viennent les données.
+ *
+ * - Lectures : `getBootstrapData()` (appelé une fois par le layout serveur)
+ *   photographie la base ; le store client gère ensuite la session.
+ * - Écritures : les fonctions `persist*` / `removeApplication` sont appelées
+ *   par le store APRÈS sa mutation optimiste (fire-and-forget séquencé).
+ * - Sans variables d'env (ou si Supabase est injoignable) : fallback mocks,
+ *   l'app tourne toujours.
  */
 import {
   LAST_VISIT_AT,
@@ -15,105 +21,202 @@ import {
   MOCK_SCRAPE_RUNS,
 } from "./mock-data";
 import { SPACE_IDS } from "./constants";
+import { referenceNowMs } from "./format";
+import { getSupabase, supabaseConfigured } from "./supabase";
 import type {
   Activity,
+  ActivityType,
   Application,
+  ApplicationStatus,
+  Kind,
   Opportunity,
   OpportunityWithApplication,
   Profile,
   ScrapeRun,
+  ScrapeTrigger,
   Space,
 } from "./types";
 
-/** Simule une latence réseau (désactivé par défaut, utile pour tester les loaders). */
-async function tick<T>(value: T): Promise<T> {
-  return value;
+/* ------------------------------------------------------------------ */
+/* Correspondance colonnes Postgres (snake_case) → domaine (camelCase) */
+/* ------------------------------------------------------------------ */
+
+/** Colonne `space` ('internship' | 'job' | 'program') → espace UI. */
+const SPACE_FROM_DB: Record<string, Space> = {
+  internship: "stages",
+  job: "jobs",
+  program: "programmes",
+};
+
+/** Kind de repli si la base contient une valeur hors nomenclature. */
+const FALLBACK_KIND: Record<Space, Kind> = {
+  stages: "internship",
+  jobs: "job",
+  programmes: "excellence_program",
+};
+
+const KNOWN_KINDS = new Set<string>([
+  "internship",
+  "job",
+  "scholarship",
+  "hackathon",
+  "excellence_program",
+  "api_credits",
+  "conference",
+]);
+
+interface OpportunityRow {
+  id: string;
+  space: string;
+  kind: string;
+  title: string;
+  company: string;
+  location: string;
+  remote: boolean;
+  url: string | null;
+  description: string | null;
+  salary_min: number | null;
+  salary_max: number | null;
+  currency: string | null;
+  source: string;
+  posted_at: string | null;
+  deadline: string | null;
+  score: number | null;
+  score_reason: string | null;
+  scraped_at: string;
+  dedupe_hash: string;
 }
 
-const applicationByOpportunity = new Map<string, Application>(
-  MOCK_APPLICATIONS.map((app) => [app.opportunityId, app]),
-);
+interface ApplicationRow {
+  id: string;
+  opportunity_id: string;
+  status: string;
+  applied_at: string | null;
+  last_contact_at: string | null;
+  next_action: string | null;
+  next_action_date: string | null;
+  notes: string | null;
+}
 
-function join(space?: Space): OpportunityWithApplication[] {
-  return MOCK_OPPORTUNITIES.filter((o) => !space || o.space === space).map(
-    (o) => ({ ...o, application: applicationByOpportunity.get(o.id) ?? null }),
-  );
+interface ActivityRow {
+  id: string;
+  application_id: string;
+  type: string;
+  content: string;
+  created_at: string;
+}
+
+interface ScrapeRunRow {
+  id: string;
+  started_at: string;
+  finished_at: string | null;
+  trigger: string;
+  new_count: number;
+  scored_count: number;
+  alerts_sent: number;
+  errors: unknown;
+}
+
+interface ProfileRow {
+  headline: string;
+  keywords: string[];
+  exclude_keywords: string[];
+  locations: string[];
+  alert_threshold: number;
+}
+
+function toOpportunity(row: OpportunityRow): Opportunity {
+  const space = SPACE_FROM_DB[row.space] ?? "stages";
+  return {
+    id: row.id,
+    space,
+    kind: KNOWN_KINDS.has(row.kind) ? (row.kind as Kind) : FALLBACK_KIND[space],
+    title: row.title,
+    company: row.company,
+    companyDomain: null,
+    location: row.location,
+    remote: row.remote,
+    url: row.url ?? "",
+    description: row.description ?? "",
+    salaryMin: row.salary_min,
+    salaryMax: row.salary_max,
+    currency: row.currency,
+    source: row.source,
+    // posted_at peut manquer (25 offres du run 1) : l'âge affiché retombe
+    // sur la date de scrape plutôt que sur un NaN.
+    postedAt: row.posted_at ?? row.scraped_at.slice(0, 10),
+    deadline: row.deadline,
+    score: row.score ?? 0,
+    scoreReason: row.score_reason ?? "",
+    scrapedAt: row.scraped_at,
+    dedupeHash: row.dedupe_hash,
+  };
+}
+
+function toApplication(row: ApplicationRow): Application {
+  return {
+    id: row.id,
+    opportunityId: row.opportunity_id,
+    status: row.status as ApplicationStatus,
+    appliedAt: row.applied_at,
+    lastContactAt: row.last_contact_at,
+    nextAction: row.next_action,
+    nextActionDate: row.next_action_date,
+    notes: row.notes,
+  };
+}
+
+function toActivity(row: ActivityRow): Activity {
+  return {
+    id: row.id,
+    applicationId: row.application_id,
+    type: row.type as ActivityType,
+    content: row.content,
+    createdAt: row.created_at,
+  };
+}
+
+function toScrapeRun(row: ScrapeRunRow): ScrapeRun {
+  return {
+    id: row.id,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    trigger: row.trigger as ScrapeTrigger,
+    newCount: row.new_count,
+    scoredCount: row.scored_count,
+    alertsSent: row.alerts_sent,
+    errors: Array.isArray(row.errors) ? row.errors.map(String) : [],
+  };
+}
+
+function toProfile(row: ProfileRow): Profile {
+  return {
+    headline: row.headline,
+    keywords: row.keywords,
+    excludeKeywords: row.exclude_keywords,
+    locations: row.locations,
+    alertThreshold: row.alert_threshold,
+  };
 }
 
 /* ------------------------------------------------------------------ */
-/* Lectures                                                           */
+/* "Nouveau depuis le dernier passage"                                */
 /* ------------------------------------------------------------------ */
 
-/** Toutes les opportunités (optionnellement filtrées par espace), + candidature jointe. */
-export async function getOpportunities(
-  space?: Space,
-): Promise<OpportunityWithApplication[]> {
-  return tick(join(space));
-}
+const DAY_MS = 86_400_000;
 
-/** Une opportunité par id, avec sa candidature éventuelle. */
-export async function getOpportunity(
-  id: string,
-): Promise<OpportunityWithApplication | null> {
-  const opp = MOCK_OPPORTUNITIES.find((o) => o.id === id);
-  if (!opp) return tick(null);
-  return tick({
-    ...opp,
-    application: applicationByOpportunity.get(opp.id) ?? null,
-  });
-}
-
-/**
- * Feed / Inbox : opportunités d'un espace pas encore triées (aucune candidature),
- * triées par score décroissant. Les items "ignorés" ou déjà suivis n'y sont plus.
- */
-export async function getInboxOpportunities(
-  space: Space,
-): Promise<OpportunityWithApplication[]> {
-  const items = join(space)
-    .filter((o) => o.application === null)
-    .sort((a, b) => b.score - a.score);
-  return tick(items);
-}
-
-/** Kanban : opportunités d'un espace ayant une candidature (tous statuts). */
-export async function getTrackedOpportunities(
-  space: Space,
-): Promise<OpportunityWithApplication[]> {
-  const items = join(space).filter((o) => o.application !== null);
-  return tick(items);
+// Pas encore de suivi de visite en base : en mode Supabase, "nouveau" =
+// scrapé dans les dernières 24 h. Sur les mocks, horodatage fixe des fixtures.
+// Fonction (pas constante) : recalculé par appel, comme l'horloge de référence.
+function lastVisitIso(): string {
+  return supabaseConfigured
+    ? new Date(referenceNowMs() - DAY_MS).toISOString()
+    : LAST_VISIT_AT;
 }
 
 /** Vrai si l'opportunité a été scrapée après le dernier passage de l'utilisateur. */
 export function isNew(opp: { scrapedAt: string }): boolean {
-  return opp.scrapedAt > LAST_VISIT_AT;
-}
-
-/** Timeline d'activité d'une candidature (plus récent d'abord). */
-export async function getActivities(
-  applicationId: string,
-): Promise<Activity[]> {
-  const items = MOCK_ACTIVITIES.filter(
-    (a) => a.applicationId === applicationId,
-  ).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  return tick(items);
-}
-
-/** Historique des runs du scraper (plus récent d'abord). */
-export async function getScrapeRuns(): Promise<ScrapeRun[]> {
-  return tick(
-    [...MOCK_SCRAPE_RUNS].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)),
-  );
-}
-
-export async function getLatestScrapeRun(): Promise<ScrapeRun | null> {
-  const runs = await getScrapeRuns();
-  return runs[0] ?? null;
-}
-
-/** Profil de scoring (une seule ligne). */
-export async function getProfile(): Promise<Profile> {
-  return tick(MOCK_PROFILE);
+  return opp.scrapedAt > lastVisitIso();
 }
 
 /* ------------------------------------------------------------------ */
@@ -123,8 +226,7 @@ export async function getProfile(): Promise<Profile> {
 /**
  * Photo complète des données au chargement. Le layout la passe une fois au
  * store client (`store.tsx`) qui gère ensuite les mutations optimistes de la
- * session. Au branchement Supabase : ce payload devient le résultat des
- * requêtes initiales, les mutations du store écriront en base.
+ * session ; chaque mutation est répercutée en base via `persist*`.
  */
 export interface BootstrapData {
   opportunities: Opportunity[];
@@ -135,8 +237,8 @@ export interface BootstrapData {
   lastVisitAt: string;
 }
 
-export async function getBootstrapData(): Promise<BootstrapData> {
-  return tick({
+function mockBootstrapData(): BootstrapData {
+  return {
     opportunities: MOCK_OPPORTUNITIES,
     applications: MOCK_APPLICATIONS,
     activities: MOCK_ACTIVITIES,
@@ -145,7 +247,142 @@ export async function getBootstrapData(): Promise<BootstrapData> {
     ),
     profile: MOCK_PROFILE,
     lastVisitAt: LAST_VISIT_AT,
-  });
+  };
+}
+
+// PostgREST plafonne chaque réponse à max-rows (1000 par défaut), quel que
+// soit le .limit() demandé : on pagine pour ne jamais tronquer en silence.
+const PAGE_SIZE = 1000;
+
+async function fetchAllRows<Row>(
+  page: (from: number, to: number) => PromiseLike<{
+    data: unknown;
+    error: { message: string } | null;
+  }>,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (;;) {
+    const { data, error } = await page(rows.length, rows.length + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const batch = (data ?? []) as Row[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) return rows;
+  }
+}
+
+async function supabaseBootstrapData(): Promise<BootstrapData> {
+  const sb = getSupabase();
+  const [oppRows, appRows, actRows, runs, profiles] = await Promise.all([
+    fetchAllRows<OpportunityRow>((from, to) =>
+      sb
+        .from("opportunity")
+        .select("*")
+        .order("score", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true }) // tri secondaire stable entre pages
+        .range(from, to),
+    ),
+    fetchAllRows<ApplicationRow>((from, to) =>
+      sb.from("application").select("*").order("id", { ascending: true }).range(from, to),
+    ),
+    fetchAllRows<ActivityRow>((from, to) =>
+      sb
+        .from("activity")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    sb.from("scrape_run").select("*").order("started_at", { ascending: false }).limit(30),
+    sb.from("profile").select("*").limit(1),
+  ]);
+  if (runs.error) throw new Error(runs.error.message);
+  if (profiles.error) throw new Error(profiles.error.message);
+
+  const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
+  return {
+    opportunities: oppRows.map(toOpportunity),
+    applications: appRows.map(toApplication),
+    activities: actRows.map(toActivity),
+    runs: ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun),
+    profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
+    lastVisitAt: lastVisitIso(),
+  };
+}
+
+export async function getBootstrapData(): Promise<BootstrapData> {
+  // Fixtures UNIQUEMENT quand Supabase n'est pas configuré. Configuré mais en
+  // panne → on laisse l'erreur remonter : servir des mocks en silence pendant
+  // que le client, lui, écrirait en base réelle serait bien pire qu'une 500.
+  if (!supabaseConfigured) return mockBootstrapData();
+  return supabaseBootstrapData();
+}
+
+/* ------------------------------------------------------------------ */
+/* Lectures                                                           */
+/* ------------------------------------------------------------------ */
+
+function join(data: BootstrapData, space?: Space): OpportunityWithApplication[] {
+  const byOpportunity = new Map(data.applications.map((a) => [a.opportunityId, a]));
+  return data.opportunities
+    .filter((o) => !space || o.space === space)
+    .map((o) => ({ ...o, application: byOpportunity.get(o.id) ?? null }));
+}
+
+/** Toutes les opportunités (optionnellement filtrées par espace), + candidature jointe. */
+export async function getOpportunities(
+  space?: Space,
+): Promise<OpportunityWithApplication[]> {
+  return join(await getBootstrapData(), space);
+}
+
+/** Une opportunité par id, avec sa candidature éventuelle. */
+export async function getOpportunity(
+  id: string,
+): Promise<OpportunityWithApplication | null> {
+  return join(await getBootstrapData()).find((o) => o.id === id) ?? null;
+}
+
+/**
+ * Feed / Inbox : opportunités d'un espace pas encore triées (aucune candidature),
+ * triées par score décroissant. Les items "ignorés" ou déjà suivis n'y sont plus.
+ */
+export async function getInboxOpportunities(
+  space: Space,
+): Promise<OpportunityWithApplication[]> {
+  return join(await getBootstrapData(), space)
+    .filter((o) => o.application === null)
+    .sort((a, b) => b.score - a.score);
+}
+
+/** Kanban : opportunités d'un espace ayant une candidature (tous statuts). */
+export async function getTrackedOpportunities(
+  space: Space,
+): Promise<OpportunityWithApplication[]> {
+  return join(await getBootstrapData(), space).filter((o) => o.application !== null);
+}
+
+/** Timeline d'activité d'une candidature (plus récent d'abord). */
+export async function getActivities(
+  applicationId: string,
+): Promise<Activity[]> {
+  const data = await getBootstrapData();
+  return data.activities
+    .filter((a) => a.applicationId === applicationId)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+/** Historique des runs du scraper (plus récent d'abord). */
+export async function getScrapeRuns(): Promise<ScrapeRun[]> {
+  return (await getBootstrapData()).runs;
+}
+
+export async function getLatestScrapeRun(): Promise<ScrapeRun | null> {
+  return (await getScrapeRuns())[0] ?? null;
+}
+
+/** Profil de scoring (une seule ligne). */
+export async function getProfile(): Promise<Profile> {
+  return (await getBootstrapData()).profile;
 }
 
 /* ------------------------------------------------------------------ */
@@ -163,9 +400,10 @@ export interface SpaceCounts {
 
 /** Compteurs par espace, pour badges de nav et switch d'espace. */
 export async function getSpaceCounts(): Promise<Record<Space, SpaceCounts>> {
+  const data = await getBootstrapData();
   const counts = {} as Record<Space, SpaceCounts>;
   for (const space of SPACE_IDS) {
-    const all = join(space);
+    const all = join(data, space);
     const inbox = all.filter((o) => o.application === null);
     counts[space] = {
       inbox: inbox.length,
@@ -173,5 +411,85 @@ export async function getSpaceCounts(): Promise<Record<Space, SpaceCounts>> {
       tracked: all.filter((o) => o.application !== null).length,
     };
   }
-  return tick(counts);
+  return counts;
+}
+
+/* ------------------------------------------------------------------ */
+/* Écritures (mutations optimistes du store → base)                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Insère ou met à jour une candidature (l'id UUID est généré côté client,
+ * l'upsert couvre donc création ET édition). No-op sans Supabase.
+ */
+export async function persistApplication(app: Application): Promise<void> {
+  if (!supabaseConfigured) return;
+  const sb = getSupabase();
+  const row = {
+    id: app.id,
+    opportunity_id: app.opportunityId,
+    status: app.status,
+    applied_at: app.appliedAt,
+    last_contact_at: app.lastContactAt,
+    next_action: app.nextAction,
+    next_action_date: app.nextActionDate,
+    notes: app.notes,
+  };
+  let { error } = await sb.from("application").upsert(row);
+  if (error?.code === "23505") {
+    // unique(opportunity_id) : une ligne rivale existe (autre onglet/session).
+    // Dernier écrivain gagnant — on remplace la rivale (sa timeline suit en cascade).
+    await sb
+      .from("application")
+      .delete()
+      .eq("opportunity_id", app.opportunityId)
+      .neq("id", app.id);
+    ({ error } = await sb.from("application").upsert(row));
+  }
+  if (error) throw new Error(error.message);
+}
+
+/** Supprime une candidature (undo Suivre/Ignorer) — la timeline suit en cascade. */
+export async function removeApplication(applicationId: string): Promise<void> {
+  if (!supabaseConfigured) return;
+  const { error } = await getSupabase()
+    .from("application")
+    .delete()
+    .eq("id", applicationId);
+  if (error) throw new Error(error.message);
+}
+
+/** Ajoute une ligne de timeline. `created_at` est posé par la base (heure réelle). */
+export async function persistActivity(activity: Activity): Promise<void> {
+  if (!supabaseConfigured) return;
+  const { error } = await getSupabase().from("activity").insert({
+    id: activity.id,
+    application_id: activity.applicationId,
+    type: activity.type,
+    content: activity.content,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Écrit le profil (ligne unique, seedée par le scraper). */
+export async function persistProfile(profile: Profile): Promise<void> {
+  if (!supabaseConfigured) return;
+  const sb = getSupabase();
+  const { data, error } = await sb.from("profile").select("id").limit(1);
+  if (error) throw new Error(error.message);
+  const id = (data as { id: string }[] | null)?.[0]?.id;
+  // Pas de policy d'insert anon sur profile : la ligne est seedée par le
+  // scraper. Échouer bruyamment vaut mieux qu'un no-op perdu en silence.
+  if (!id) throw new Error("profil absent en base — lance `uv run python ingest.py` (seed)");
+  const { error: updateError } = await sb
+    .from("profile")
+    .update({
+      headline: profile.headline,
+      keywords: profile.keywords,
+      exclude_keywords: profile.excludeKeywords,
+      locations: profile.locations,
+      alert_threshold: profile.alertThreshold,
+    })
+    .eq("id", id);
+  if (updateError) throw new Error(updateError.message);
 }

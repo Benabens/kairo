@@ -13,14 +13,13 @@ validation de la QUALITÉ des données brutes.
 from __future__ import annotations
 
 import csv
-import hashlib
-import re
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 import yaml
 
+from dedupe import content_hash
 from sources.base import RawOpportunity, Source
 from sources.jobspy_source import JobSpySource
 
@@ -34,18 +33,6 @@ def load_config() -> dict:
         return yaml.safe_load(f) or {}
 
 
-def _norm(s: str) -> str:
-    """Normalise pour le hash : minuscules, sans ponctuation, espaces compactés."""
-    s = s.lower().strip()
-    s = re.sub(r"[^\w\s]", " ", s, flags=re.UNICODE)
-    return re.sub(r"\s+", " ", s).strip()
-
-
-def _content_hash(o: RawOpportunity) -> str:
-    key = f"{_norm(o.title)}|{_norm(o.company)}|{_norm(o.location)}"
-    return hashlib.sha256(key.encode("utf-8")).hexdigest()
-
-
 def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
     """Retire les doublons par URL ET par hash (titre + société + lieu)."""
     seen_urls: set[str] = set()
@@ -54,7 +41,7 @@ def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
     removed = 0
     for o in items:
         url_key = o.url.strip().lower() if o.url else ""
-        h = _content_hash(o)
+        h = content_hash(o.title, o.company, o.location)
         if (url_key and url_key in seen_urls) or h in seen_hashes:
             removed += 1
             continue
