@@ -179,7 +179,7 @@ def main() -> None:
             if prof_rows
             else int(load_profile().get("alert_threshold", 70))
         )
-        alerts_sent, alert_errors = send_alerts(client, report.inserted_hashes, threshold)
+        alerts_sent, alert_errors = send_alerts(client, threshold)
 
         # Métas produites par run.py / score.py : incidents et coût → scrape_run.
         score_meta = _read_meta(in_path)

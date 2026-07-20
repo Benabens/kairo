@@ -103,38 +103,42 @@ def build_email(offers: list[dict], threshold: int, app_url: str) -> tuple[str, 
     return subject, text, body_html
 
 
-def send_alerts(client, new_hashes: list[str], threshold: int) -> tuple[int, list[str]]:
-    """Alerte les offres insérées CE run (jamais alertées, score ≥ seuil).
+def send_alerts(client, threshold: int) -> tuple[int, list[str]]:
+    """Alerte TOUTES les offres jamais alertées (alerted_at NULL) de score ≥ seuil.
 
-    Retourne (nb d'offres alertées, erreurs). Idempotent : `alerted_at` posé
-    uniquement après un envoi réel réussi.
+    La sélection est globale, pas limitée aux insertions du run courant : une
+    offre entrée pendant une période sans clé Resend, ou ingérée sans score
+    puis notée par un run LLM ultérieur, est rattrapée au run suivant — puis
+    marquée `alerted_at`, donc alertée UNE seule fois. Retourne
+    (nb d'offres alertées, erreurs) ; aucune erreur ne fait échouer le run.
     """
-    if not new_hashes:
-        return 0, []
-
-    rows: list[dict] = []
-    for i in range(0, len(new_hashes), _CHUNK):
+    try:
         res = (
             client.table("opportunity")
             .select("dedupe_hash,title,company,location,score,score_reason,url,deadline")
-            .in_("dedupe_hash", new_hashes[i : i + _CHUNK])
             .gte("score", threshold)
             .is_("alerted_at", "null")
+            .order("score", desc=True)
+            .limit(500)
             .execute()
         )
-        rows.extend(res.data)
+        rows: list[dict] = res.data
+    except Exception as exc:  # noqa: BLE001
+        return 0, [f"alertes (sélection) — {type(exc).__name__}: {exc}"]
     if not rows:
-        print(f"▸ alertes : aucune nouvelle offre ≥ {threshold}")
+        print(f"▸ alertes : aucune offre en attente ≥ {threshold}")
         return 0, []
-
-    rows.sort(key=lambda r: -(r.get("score") or 0))
     app_url = os.environ.get("KAIRO_APP_URL", "http://localhost:3000")
     subject, text, body_html = build_email(rows, threshold, app_url)
     to = os.environ.get("KAIRO_ALERT_TO", DEFAULT_TO)
 
     api_key = os.environ.get("RESEND_API_KEY")
     if not api_key:
-        print("▸ alertes : RESEND_API_KEY absent → SIMULATION (aucun envoi, alerted_at intact)")
+        print(
+            "▸ alertes : RESEND_API_KEY absent → SIMULATION "
+            f"({len(rows)} offre(s) en attente, alerted_at intact — "
+            "rattrapées dès que la clé existe)"
+        )
         print(f"  À : {to}\n  Sujet : {subject}")
         for line in text.splitlines()[:14]:
             print(f"  | {line}")
@@ -159,10 +163,16 @@ def send_alerts(client, new_hashes: list[str], threshold: int) -> tuple[int, lis
 
     now = datetime.now(UTC).isoformat()
     hashes = [r["dedupe_hash"] for r in rows]
-    for i in range(0, len(hashes), _CHUNK):
-        client.table("opportunity").update({"alerted_at": now}).in_(
-            "dedupe_hash", hashes[i : i + _CHUNK]
-        ).execute()
+    try:
+        for i in range(0, len(hashes), _CHUNK):
+            client.table("opportunity").update({"alerted_at": now}).in_(
+                "dedupe_hash", hashes[i : i + _CHUNK]
+            ).execute()
+    except Exception as exc:  # noqa: BLE001
+        # Email déjà parti : sans marquage complet, le prochain run peut renvoyer
+        # ces offres — un doublon d'email vaut mieux qu'une alerte perdue, et
+        # l'incident est journalisé dans scrape_run.errors.
+        return len(rows), [f"alertes (marquage alerted_at) — {type(exc).__name__}: {exc}"]
     print(f"▸ alertes : email envoyé ({len(rows)} offre(s) ≥ {threshold}) → {to}")
     return len(rows), []
 
