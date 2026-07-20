@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: "Connexion — Kairo" };
 const URL_ERRORS: Record<string, string> = {
   forbidden: "Cette adresse n'est pas autorisée sur ce Kairo.",
   invalid: "Lien invalide ou expiré — redemande un lien.",
+  session: "Session expirée ou invalide — reconnecte-toi.",
 };
 
 /** Page de connexion (hors shell) : magic link, mono-utilisateur. */

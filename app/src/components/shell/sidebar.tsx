@@ -12,14 +12,8 @@ import {
   useAppStore,
 } from "@/lib/store";
 import { useSpace } from "@/lib/space";
-import { getSupabase, supabaseConfigured } from "@/lib/supabase";
+import { supabaseConfigured } from "@/lib/supabase";
 import { KairoMark, KairoWordmark } from "./brand";
-
-async function signOut(): Promise<void> {
-  await getSupabase().auth.signOut();
-  // Navigation dure : purge le store de session et repasse par le middleware.
-  window.location.assign("/login");
-}
 
 const ICON = {
   today: (
@@ -52,8 +46,8 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <Link className="brand" href="/" aria-label="Kairo — accueil">
-        <KairoMark className="mark" />
-        <KairoWordmark className="wordmark" />
+        <KairoMark className="mark" size={40} />
+        <KairoWordmark className="wordmark" height={26} />
       </Link>
 
       <nav className="side-sec" aria-label="Navigation">
@@ -103,9 +97,9 @@ export function Sidebar() {
           <span className="avatar">BA</span>
           <span className="who"><b>Benjamin A.</b><span>M2 · ML / LLM</span></span>
           {supabaseConfigured ? (
-            <button
+            <a
               className="iconbtn side-logout"
-              onClick={() => void signOut()}
+              href="/auth/signout"
               aria-label="Se déconnecter"
               title="Se déconnecter"
             >
@@ -114,7 +108,7 @@ export function Sidebar() {
                 <path d="M16 17l5-5-5-5" />
                 <path d="M21 12H9" />
               </svg>
-            </button>
+            </a>
           ) : null}
         </div>
       </div>

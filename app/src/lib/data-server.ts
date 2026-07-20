@@ -1,16 +1,29 @@
 /**
  * Lectures serveur (layout du shell) : même BootstrapData que `data.ts`, mais
  * via le client serveur lié aux cookies — la RLS exige `authenticated`.
+ *
+ * Défensif : une session illisible (token expiré, corrompu, ou rejeté par
+ * PostgREST pour cause de décalage d'horloge — « JWT issued at future ») ne
+ * doit JAMAIS produire un 500. On redirige alors vers /auth/signout, qui purge
+ * le cookie invalide puis renvoie sur /login.
  */
 import "server-only";
+import { redirect } from "next/navigation";
+import { isAuthLikeError } from "./auth-guard";
 import { mockBootstrapData, supabaseBootstrapData, type BootstrapData } from "./data";
 import { supabaseConfigured } from "./supabase";
 import { createServerSupabase } from "./supabase-server";
 
 export async function getServerBootstrapData(): Promise<BootstrapData> {
-  // Fixtures UNIQUEMENT sans config. Configuré mais en panne → l'erreur
-  // remonte (surtout pas de mocks silencieux pendant que le client écrirait
-  // en base réelle).
+  // Fixtures UNIQUEMENT sans config.
   if (!supabaseConfigured) return mockBootstrapData();
-  return supabaseBootstrapData(await createServerSupabase());
+
+  try {
+    return await supabaseBootstrapData(await createServerSupabase());
+  } catch (err) {
+    // Erreur d'auth/session → déconnexion propre (purge + login), pas un crash.
+    if (isAuthLikeError(err)) redirect("/auth/signout");
+    // Panne réelle (base indisponible…) : on laisse remonter, honnête.
+    throw err;
+  }
 }
