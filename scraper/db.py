@@ -16,6 +16,8 @@ from typing import Any
 from dotenv import load_dotenv
 from supabase import Client, create_client
 
+from dedupe import fuzzy_key, variant_note
+
 ROOT = Path(__file__).resolve().parent
 
 # Colonnes pilotées par l'ingestion. `deadline` et `scraped_at` n'en font PAS
@@ -227,3 +229,96 @@ def insert_scrape_run(client: Client, run: dict[str, Any]) -> str:
     """Journalise le run dans `scrape_run`, retourne son id."""
     res = client.table("scrape_run").insert(run).execute()
     return res.data[0]["id"]
+
+
+# --------------------------------------------------------------------------- #
+# Dédoublonnage flou (quasi-doublons : même titre + société, lieux/URLs ≠)
+# --------------------------------------------------------------------------- #
+@dataclass
+class DedupeReport:
+    groups: int = 0          # groupes contenant des quasi-doublons
+    merged: int = 0          # lignes supprimées (variantes fusionnées)
+    kept_tracked: int = 0    # variantes conservées car suivies au kanban
+    examples: list[str] = field(default_factory=list)
+
+
+def _rank(row: dict, tracked: set[str]) -> tuple:
+    """Meilleure occurrence : suivie d'abord, puis meilleur score, description la
+    plus complète, présence d'une deadline réelle (départage stable par id)."""
+    return (
+        row["id"] in tracked,
+        row["score"] if row["score"] is not None else -1,
+        len(row.get("description") or ""),
+        row.get("deadline") is not None,
+        row["id"],
+    )
+
+
+def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeReport:
+    """Fusionne les quasi-doublons en base par (titre + société normalisés).
+
+    Garde la meilleure occurrence, y appose une trace des lieux fusionnés, et
+    supprime les autres — SAUF celles suivies au kanban (une `application`
+    entraînerait la carte en cascade), jamais supprimées.
+    """
+    cols = "id,title,company,location,description,score,deadline"
+    rows: list[dict] = []
+    page = 0
+    while True:
+        batch = (
+            client.table("opportunity")
+            .select(cols)
+            .order("id")
+            .range(page * 1000, page * 1000 + 999)
+            .execute()
+            .data
+        )
+        rows.extend(batch)
+        if len(batch) < 1000:
+            break
+        page += 1
+
+    tracked = {
+        r["opportunity_id"]
+        for r in client.table("application").select("opportunity_id").execute().data
+    }
+
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for r in rows:
+        groups.setdefault(fuzzy_key(r["title"], r["company"]), []).append(r)
+
+    report = DedupeReport()
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        winner = max(members, key=lambda r: _rank(r, tracked))
+        losers = [m for m in members if m["id"] != winner["id"]]
+        deletable = [m for m in losers if m["id"] not in tracked]
+        report.kept_tracked += len(losers) - len(deletable)
+        if not deletable:
+            continue  # tous les autres sont suivis → on n'y touche pas
+
+        report.groups += 1
+        report.merged += len(deletable)
+        if len(report.examples) < 12:
+            report.examples.append(
+                f"[{len(members)}] {winner['title'][:44]} @ {winner['company'][:22]} "
+                f"— fusionne {[m['location'][:16] for m in deletable]}"
+            )
+
+        # Trace : lieux distincts des variantes fusionnées, apposés au gagnant.
+        variant_locs = sorted(
+            {m["location"].strip() for m in deletable if m.get("location")}
+            - {(winner.get("location") or "").strip()}
+        )
+        if not dry_run:
+            if variant_locs:
+                new_desc = variant_note(winner.get("description"), variant_locs)
+                client.table("opportunity").update({"description": new_desc}).eq(
+                    "id", winner["id"]
+                ).execute()
+            ids = [m["id"] for m in deletable]
+            for i in range(0, len(ids), 100):
+                client.table("opportunity").delete().in_("id", ids[i : i + 100]).execute()
+
+    return report

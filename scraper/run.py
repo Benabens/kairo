@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from dedupe import content_hash, norm
+from dedupe import content_hash, fuzzy_key, norm, variant_note
 from sources.base import RawOpportunity, Source
 from sources.confs_tech import ConfsTechSource
 from sources.devpost import DevpostSource
@@ -69,6 +69,43 @@ def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
         if event_key:
             seen_events.add(event_key)
         kept.append(o)
+
+    # 2e passe : quasi-doublons (même titre + société, lieux/URLs différents —
+    # ex. une offre publiée à Paris ET London). On garde la description la plus
+    # complète et on trace les lieux fusionnés ; réduit aussi le volume LLM.
+    kept, fuzzy_removed = _collapse_fuzzy(kept)
+    return kept, removed + fuzzy_removed
+
+
+def _collapse_fuzzy(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
+    groups: dict[tuple[str, str], list[RawOpportunity]] = {}
+    order: list[tuple[str, str]] = []
+    for o in items:
+        k = fuzzy_key(o.title, o.company)
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(o)
+
+    kept: list[RawOpportunity] = []
+    removed = 0
+    for k in order:
+        members = groups[k]
+        if len(members) == 1:
+            kept.append(members[0])
+            continue
+        # Sans score à ce stade : on garde la description la plus complète
+        # (puis présence d'une deadline) comme meilleure occurrence.
+        winner = max(members, key=lambda o: (len(o.description or ""), o.deadline is not None))
+        others = [m for m in members if m is not winner]
+        removed += len(others)
+        locs = sorted(
+            {m.location.strip() for m in others if m.location}
+            - {(winner.location or "").strip()}
+        )
+        if locs:
+            winner.description = variant_note(winner.description, locs)
+        kept.append(winner)
     return kept, removed
 
 

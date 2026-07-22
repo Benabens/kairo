@@ -187,6 +187,17 @@ def main() -> None:
         )
         alerts_sent, alert_errors = send_alerts(client, threshold)
 
+        # Correction #2 : fusionne les quasi-doublons (même titre + société,
+        # lieux/URLs différents) apparus au fil des runs — self-heal à chaque
+        # ingestion, en gardant la meilleure occurrence.
+        try:
+            dd = db.collapse_fuzzy_duplicates(client, dry_run=False)
+            if dd.merged:
+                print(f"▸ doublons : {dd.merged} variante(s) fusionnée(s) "
+                      f"sur {dd.groups} groupe(s)")
+        except Exception as exc:  # noqa: BLE001 — le dédoublonnage ne fait pas échouer le run
+            print(f"▸ doublons : ignoré ({type(exc).__name__}: {exc})")
+
         # Nettoyage : un événement (hackathon/conférence) terminé depuis plus de
         # 7 jours sort de l'inbox — sauf s'il est suivi au kanban (la cascade
         # application/activity emporterait la carte).
