@@ -14,11 +14,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { allowedEmail, isPublicPath, purgeSupabaseCookies, redirectTo } from "./auth-guard";
+import { devAuthEnabled } from "./dev-auth";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
+  // Bypass dev local (DEV_SKIP_AUTH) : laisse passer TOUTES les routes sans
+  // exiger de session. Impossible en production (cf. devAuthEnabled).
+  if (devAuthEnabled()) return NextResponse.next({ request });
+
   // Sans config Supabase (mode démo/fixtures), il n'y a rien à protéger.
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return NextResponse.next({ request });
 

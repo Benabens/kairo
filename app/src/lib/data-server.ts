@@ -11,10 +11,15 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { isAuthLikeError } from "./auth-guard";
 import { mockBootstrapData, supabaseBootstrapData, type BootstrapData } from "./data";
+import { devAuthEnabled } from "./dev-auth";
 import { supabaseConfigured } from "./supabase";
 import { createServerSupabase } from "./supabase-server";
 
 export async function getServerBootstrapData(): Promise<BootstrapData> {
+  // Bypass dev local : pas de session → la RLS renverrait 0 ligne. On sert les
+  // fixtures pour travailler le front avec des données cohérentes.
+  if (devAuthEnabled()) return mockBootstrapData();
+
   // Fixtures UNIQUEMENT sans config.
   if (!supabaseConfigured) return mockBootstrapData();
 

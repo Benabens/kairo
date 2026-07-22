@@ -4,29 +4,34 @@
  * serveur ; sans token, mode dégradé explicite (jamais d'erreur muette).
  */
 import { NextResponse } from "next/server";
+import { devAuthEnabled } from "@/lib/dev-auth";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 const WORKFLOW = "scrape.yml";
 
 export async function POST(): Promise<NextResponse> {
-  // Sans Supabase il n'y a AUCUNE authentification possible : on refuse le
-  // dispatch (sinon un GITHUB_TOKEN présent serait déclenchable par n'importe qui).
-  if (!supabaseConfigured) {
-    return NextResponse.json({
-      status: "degraded",
-      message: "Mode démo (Supabase non configuré) — pas de déclenchement distant.",
-    });
-  }
-  const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json(
-      { status: "error", message: "Non authentifié." },
-      { status: 401 },
-    );
+  // Bypass dev local : l'utilisateur "dev" est considéré authentifié (sinon
+  // getUser renverrait null → 401). Sauté de force en prod (devAuthEnabled).
+  if (!devAuthEnabled()) {
+    // Sans Supabase il n'y a AUCUNE authentification possible : on refuse le
+    // dispatch (sinon un GITHUB_TOKEN présent serait déclenchable par n'importe qui).
+    if (!supabaseConfigured) {
+      return NextResponse.json({
+        status: "degraded",
+        message: "Mode démo (Supabase non configuré) — pas de déclenchement distant.",
+      });
+    }
+    const supabase = await createServerSupabase();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json(
+        { status: "error", message: "Non authentifié." },
+        { status: 401 },
+      );
+    }
   }
 
   const token = process.env.GITHUB_TOKEN;
