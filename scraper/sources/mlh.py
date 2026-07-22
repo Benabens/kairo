@@ -85,7 +85,10 @@ class MLHSource(Source):
                     source="custom:mlh",
                     posted_at=None,
                     kind="hackathon",
-                    deadline=start,
+                    # MLH ne fournit AUCUNE date limite d'inscription — la date de
+                    # début d'événement n'est pas une deadline. On laisse NULL
+                    # plutôt que d'inventer une échéance (la date reste en desc).
+                    deadline=None,
                 )
             )
         return items

@@ -113,7 +113,11 @@ class DevpostSource(Source):
                     source="custom:devpost",
                     posted_at=None,
                     kind="hackathon",
-                    deadline=end,  # fin de la période de soumission
+                    # Un hackathon n'a pas de « date limite d'inscription » au sens
+                    # de l'app (on rejoint jusqu'à la fin) : pas de deadline, pour
+                    # ne pas inonder « Aujourd'hui ». La fenêtre de soumission
+                    # reste visible dans la description ci-dessus.
+                    deadline=None,
                 )
             )
         return items

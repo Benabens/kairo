@@ -79,9 +79,13 @@ class ConfsTechSource(Source):
             else:
                 location = "Online" if online else (country or "?")
 
+            # La seule vraie « date limite » d'une conférence est le CFP (call for
+            # papers). Le début de conférence n'est PAS une deadline → on ne
+            # renseigne `deadline` que si un CFP encore ouvert existe, sinon NULL.
             cfp = e.get("cfpEndDate")
+            cfp_open = bool(cfp and cfp >= today)
             desc_bits = [f"Conférence · du {start} au {end}"]
-            if cfp and cfp >= today:
+            if cfp_open:
                 desc_bits.append(f"CFP ouvert jusqu'au {cfp}")
             items.append(
                 RawOpportunity(
@@ -97,7 +101,7 @@ class ConfsTechSource(Source):
                     source="custom:confs.tech",
                     posted_at=None,
                     kind="conference",
-                    deadline=start,
+                    deadline=cfp if cfp_open else None,
                 )
             )
         return items
