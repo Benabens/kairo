@@ -13,7 +13,7 @@ import {
   referenceNowMs,
 } from "@/lib/format";
 import { runScan } from "@/lib/scan";
-import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
+import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
 
 const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", {
   weekday: "long",
@@ -73,7 +73,10 @@ export function Today() {
     .sort((a, b) => b.score - a.score)
     .slice(0, 4);
 
-  const newCount = opportunities.filter((o) => selectIsNew(state, o)).length;
+  // Compteur du pied de page : le vrai total d'opportunités en base. Le store
+  // est le snapshot complet chargé par le layout (une seule source de vérité,
+  // = le count réel de la table), pas une heuristique « nouveaux depuis… ».
+  const totalCount = opportunities.length;
   const sourceCount = new Set(opportunities.map((o) => o.source)).size;
   const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
 
@@ -194,7 +197,7 @@ export function Today() {
         <div className="scanline">
           <span className="live"><span className="scan-dot" />Scraper</span>
           <span className="dim">
-            dernier scan <span className="mono">{scanTime}</span> · {sourceCount} sources · {newCount} nouveaux
+            dernier scan <span className="mono">{scanTime}</span> · {sourceCount} sources · {totalCount} opportunités
             {lastRun ? ` · ${formatRelative(lastRun.startedAt)}` : ""}
           </span>
           <span className="grow" />
