@@ -102,6 +102,11 @@ export function Today() {
                 <span className="block-note">wishlist ou non — rien ne passe inaperçu</span>
               </div>
               <div className="agenda">
+                {deadlines.length === 0 && (
+                  <p className="block-empty">
+                    Aucune échéance dans les 12 prochains jours — rien ne presse.
+                  </p>
+                )}
                 {deadlines.map(({ o, du }, i) => {
                   const app = state.applications[o.id];
                   const stateLabel = app ? APPLICATION_STATUS_LABELS[app.status] : "À trier";
@@ -139,6 +144,11 @@ export function Today() {
                 <span className="block-note">candidatures sans réponse</span>
               </div>
               <div className="agenda">
+                {relances.length === 0 && (
+                  <p className="block-empty">
+                    Aucune relance à faire — tes candidatures sont à jour.
+                  </p>
+                )}
                 {relances.map(({ o, a, stale, overdue }, i) => (
                   <div
                     className="ag-row list-in"
@@ -178,6 +188,11 @@ export function Today() {
                 </Link>
               </div>
               <div className="agenda">
+                {signaux.length === 0 && (
+                  <p className="block-empty">
+                    Rien de neuf à trier — l&apos;horizon est dégagé.
+                  </p>
+                )}
                 {signaux.map((o, i) => (
                   <Link className="ag-row list-in" href="/inbox" style={{ "--lead": "var(--tile-sm)", ...delay(i) } as CSSProperties} key={o.id}>
                     <Tile company={o.company} size={24} />

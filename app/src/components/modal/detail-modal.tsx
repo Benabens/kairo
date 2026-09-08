@@ -258,6 +258,7 @@ export function DetailModal() {
                 <h3>Notes</h3>
                 <textarea
                   className="notes"
+                  aria-label="Notes sur l'opportunité"
                   placeholder="Une note, un contact, un angle d'attaque…"
                   value={notes}
                   onChange={(e) => updateNotes(e.target.value)}

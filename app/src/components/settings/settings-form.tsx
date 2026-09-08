@@ -34,6 +34,7 @@ export function SettingsForm() {
             </div>
             <input
               className="field-in"
+              aria-label="Intitulé du profil de scoring"
               value={profile.headline}
               onChange={(e) => patch({ headline: e.target.value })}
             />
@@ -46,6 +47,7 @@ export function SettingsForm() {
             </div>
             <TagField
               variant="pos"
+              label="mot-clé recherché"
               tags={profile.keywords}
               onAdd={(t) => patch({ keywords: [...profile.keywords, t] })}
               onRemove={(t) => patch({ keywords: profile.keywords.filter((k) => k !== t) })}
@@ -59,6 +61,7 @@ export function SettingsForm() {
             </div>
             <TagField
               variant="neg"
+              label="mot-clé exclu"
               tags={profile.excludeKeywords}
               onAdd={(t) => patch({ excludeKeywords: [...profile.excludeKeywords, t] })}
               onRemove={(t) => patch({ excludeKeywords: profile.excludeKeywords.filter((k) => k !== t) })}
@@ -72,6 +75,7 @@ export function SettingsForm() {
             </div>
             <TagField
               variant=""
+              label="localisation"
               tags={profile.locations}
               onAdd={(t) => patch({ locations: [...profile.locations, t] })}
               onRemove={(t) => patch({ locations: profile.locations.filter((k) => k !== t) })}
@@ -89,6 +93,8 @@ export function SettingsForm() {
                 min={50}
                 max={95}
                 step={1}
+                aria-label="Seuil d'alerte email"
+                aria-valuetext={`${profile.alertThreshold} sur 95`}
                 value={profile.alertThreshold}
                 onChange={(e) => patch({ alertThreshold: Number(e.target.value) })}
               />
@@ -100,6 +106,11 @@ export function SettingsForm() {
         <section className="set-sect">
           <h2>Historique des scans</h2>
           <div className="runs">
+            {state.runs.length === 0 && (
+              <p className="block-empty">
+                Aucun scan pour l&apos;instant — lance-en un depuis la barre du haut.
+              </p>
+            )}
             {state.runs.slice(0, 8).map((run) => (
               <div className="run-row" key={run.id}>
                 <span className="when">{formatDateShort(run.startedAt)}</span>
@@ -121,11 +132,13 @@ export function SettingsForm() {
 
 function TagField({
   variant,
+  label,
   tags,
   onAdd,
   onRemove,
 }: {
   variant: "pos" | "neg" | "";
+  label: string;
   tags: string[];
   onAdd: (tag: string) => void;
   onRemove: (tag: string) => void;
@@ -155,6 +168,7 @@ function TagField({
       <input
         className="field-in"
         placeholder="Ajouter…"
+        aria-label={`Ajouter un ${label}`}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={commit}

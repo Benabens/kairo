@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { KairoLockup } from "@/components/shell/brand";
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Connexion — Kairo" };
+export const metadata: Metadata = { title: "Connexion" };
 
 const URL_ERRORS: Record<string, string> = {
   forbidden: "Cette adresse n'est pas autorisée sur ce Kairo.",

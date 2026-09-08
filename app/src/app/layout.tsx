@@ -15,18 +15,56 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+// URL de base pour résoudre les chemins Open Graph en absolu (og:image doit être
+// une URL complète). Vercel expose VERCEL_URL ; en local on retombe sur localhost.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:3000");
+
+const description =
+  "CRM personnel de recherche d'opportunités — stages, jobs, programmes.";
+
 export const metadata: Metadata = {
-  title: "Kairo — Career CRM",
-  description:
-    "CRM personnel de recherche d'opportunités — stages, jobs, programmes.",
+  metadataBase: new URL(siteUrl),
+  // Template d'onglet cohérent : les pages posent leur nom, « · Kairo » est ajouté.
+  title: { default: "Kairo — Career CRM", template: "%s · Kairo" },
+  description,
   applicationName: "Kairo",
   manifest: "/manifest.webmanifest",
+  // Favicons monochromes cohérents avec le mark de la sidebar (fond sombre
+  // #0a0b0e, i-comète clair). Si l'ancien logo violet persiste dans l'onglet,
+  // c'est le cache navigateur : vider le cache / hard-reload le règle (rien à
+  // corriger côté code — les fichiers servis sont bien la version sombre).
   icons: {
     icon: [
       { url: "/logo/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico", sizes: "48x48 32x32 16x16" },
     ],
     apple: [{ url: "/logo/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: "Kairo",
+    title: "Kairo — Career CRM",
+    description,
+    url: "/",
+    images: [
+      {
+        url: "/logo/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Kairo — Career CRM personnel",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Kairo — Career CRM",
+    description,
+    images: ["/logo/og.png"],
   },
 };
 

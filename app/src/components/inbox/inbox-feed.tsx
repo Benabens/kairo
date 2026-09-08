@@ -306,7 +306,9 @@ function FilterDropdown({
     <div className="dd" ref={ref}>
       <button
         className={`filter${isDefault ? "" : " on"}`}
-        aria-haspopup="true"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Filtre ${label} : ${value}`}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
       >
         {label} <i>{value}</i>

@@ -209,6 +209,7 @@ function Column({
       </button>
       <div className="col-cards">
         {children}
+        {count === 0 ? <div className="col-rest-empty">Aucune carte</div> : null}
         <div className="col-empty">Déposer ici</div>
       </div>
     </section>
