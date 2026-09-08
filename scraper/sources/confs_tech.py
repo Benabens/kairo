@@ -1,11 +1,11 @@
-"""Source confs.tech : conférences IA/ML/data depuis le repo open source
+"""Source confs.tech : conférences CS/engineering depuis le repo open source
 tech-conferences/conference-data (JSON brut via CDN raw.githubusercontent.com,
 pas de rate limit API).
 
-Il n'existe PAS de topic machine-learning/ai : l'IA vit dans `data`. `python`
-complète (PyData…), `general` est filtré par mots-clés. Les fichiers annuels
-gardent tout l'historique → filtre sur endDate ≥ aujourd'hui, et un topic/année
-absent répond 404 (normal, toléré).
+Les topics couvrent data, langages/systèmes, cyber, cloud/DevOps/SRE, mobile,
+réseau, IoT et open source. `general` reste filtré par mots-clés. Les fichiers
+annuels gardent tout l'historique → filtre sur endDate ≥ aujourd'hui, et un
+topic/année absent répond 404 (normal, toléré).
 """
 
 from __future__ import annotations
@@ -21,9 +21,35 @@ _RAW = (
     "https://raw.githubusercontent.com/tech-conferences/conference-data"
     "/main/conferences/{year}/{topic}.json"
 )
-_TOPICS = ("data", "python", "general")
+_TOPICS = (
+    "android",
+    "api",
+    "clojure",
+    "cpp",
+    "data",
+    "devops",
+    "dotnet",
+    "general",
+    "graphql",
+    "groovy",
+    "ios",
+    "iot",
+    "java",
+    "javascript",
+    "kotlin",
+    "networking",
+    "opensource",
+    "performance",
+    "python",
+    "rust",
+    "security",
+    "sre",
+    "testing",
+    "typescript",
+)
 _GENERAL_RELEVANT = re.compile(
-    r"(?i)(?<!\w)(ai|ml|machine.?learning|artificial|genai|llm|data)(?!\w)"
+    r"(?i)(?<!\w)(ai|ml|machine.?learning|artificial|genai|llm|data|security|cyber|"
+    r"software|developer|cloud|devops|sre|infrastructure|systems|quantum|robot)(?!\w)"
 )
 
 

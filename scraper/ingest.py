@@ -95,6 +95,7 @@ def to_payload(row: dict) -> dict:
         "deadline": (row.get("deadline") or "").strip() or None,
         "score": max(0, min(100, int(float(raw_score)))) if raw_score else None,
         "score_reason": (row.get("reason") or "").strip() or None,
+        "score_version": (row.get("score_version") or "").strip() or None,
         "rule_action": (row.get("rule_action") or "").strip() or None,
         "rule_flags": flags.split(";") if flags else [],
     }
@@ -243,6 +244,7 @@ def main() -> None:
             "scored_count": scored_count,
             "alerts_sent": alerts_sent,
             "cost_usd": float(score_meta.get("cost_usd") or 0),
+            "source_metrics": run_meta.get("source_metrics") or {},
             "errors": all_errors,
         })
 
@@ -267,7 +269,10 @@ def main() -> None:
         print(f"  {label:>6} : {n:>4}  {'█' * round(n / total * 40)}")
     print(f"\ndont scorées LLM (non écartées par les règles) : {scored_count}")
     if unscored_count:
-        print(f"⚠ sans score (backend 'none' — à noter par un futur run LLM) : {unscored_count}")
+        print(
+            "⚠ sans score (quota ou backend 'none' — rattrapage futur) : "
+            f"{unscored_count}"
+        )
 
     elapsed = (datetime.now(UTC) - started).total_seconds()
     print("\n" + "=" * 64)

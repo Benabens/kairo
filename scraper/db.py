@@ -41,6 +41,7 @@ OPPORTUNITY_COLUMNS = [
     "deadline",
     "score",
     "score_reason",
+    "score_version",
     "rule_action",
     "rule_flags",
 ]
@@ -88,6 +89,64 @@ def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]
     return out
 
 
+def _fetch_score_rows(client: Client, column: str, values: list[str]) -> list[dict]:
+    """Charge uniquement les champs nécessaires pour réutiliser un scoring.
+
+    Cette requête est volontairement séparée de ``_fetch_by`` : le scoring lit
+    la base avant l'ingestion et n'a pas besoin de télécharger les descriptions
+    (souvent volumineuses) de toutes les offres déjà connues.
+    """
+    out: list[dict] = []
+    unique_values = list(dict.fromkeys(v for v in values if v))
+    cols = "dedupe_hash,url,score,score_reason,score_version,kind,rule_action"
+    for chunk in _chunks(unique_values, _SELECT_CHUNK):
+        res = client.table("opportunity").select(cols).in_(column, chunk).execute()
+        out.extend(res.data or [])
+    return out
+
+
+def _has_reusable_score(row: dict, accepted_versions: set[str]) -> bool:
+    """Un 0 produit par les règles n'est pas un vrai scoring LLM réutilisable."""
+    reason = str(row.get("score_reason") or "")
+    return (
+        row.get("score") is not None
+        and row.get("score_version") in accepted_versions
+        and not reason.startswith("[écarté par règles]")
+    )
+
+
+def fetch_scored_opportunities(
+    client: Client,
+    identities: list[tuple[str, str | None]],
+    accepted_versions: set[str],
+) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Retrouve les scores existants par hash puis, en secours, par URL.
+
+    Le hash couvre le cas normal. L'URL rattrape une annonce dont le titre ou
+    le lieu a légèrement changé depuis le run précédent. Les URL ne sont
+    interrogées que pour les hashes inconnus afin de limiter les appels réseau.
+    """
+    hashes = [dedupe_hash for dedupe_hash, _ in identities]
+    hash_rows = _fetch_score_rows(client, "dedupe_hash", hashes)
+    known_hashes = {row["dedupe_hash"] for row in hash_rows}
+    unmatched_urls = [
+        url for dedupe_hash, url in identities if dedupe_hash not in known_hashes and url
+    ]
+    url_rows = _fetch_score_rows(client, "url", unmatched_urls)
+
+    by_hash = {
+        row["dedupe_hash"]: row
+        for row in hash_rows
+        if row.get("dedupe_hash") and _has_reusable_score(row, accepted_versions)
+    }
+    by_url = {
+        row["url"]: row
+        for row in url_rows
+        if row.get("url") and _has_reusable_score(row, accepted_versions)
+    }
+    return by_hash, by_url
+
+
 def _changed(prev: dict, new: dict) -> bool:
     return any(prev.get(c) != new.get(c) for c in OPPORTUNITY_COLUMNS)
 
@@ -106,7 +165,7 @@ def _merge(prev: dict, new: dict) -> dict:
     #   nouveau verdict des règles.
     redropped = new.get("rule_action") == "drop" and prev.get("score") not in (None, 0)
     if new.get("score") is None or redropped:
-        for c in ("score", "score_reason", "kind", "space"):
+        for c in ("score", "score_reason", "score_version", "kind", "space"):
             if prev.get(c) is not None:
                 merged[c] = prev[c]
     return merged

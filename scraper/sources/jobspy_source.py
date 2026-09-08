@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 import pandas as pd
@@ -93,6 +94,63 @@ class JobSpySource(Source):
             config.get("linkedin_fetch_description", False)
         )
         self.delay_seconds: float = float(config.get("delay_seconds", 2))
+        self.max_workers: int = max(1, min(4, int(config.get("jobspy_max_workers", 1))))
+
+    def _fetch_combo(self, query: dict[str, Any], loc: dict[str, Any]) -> list[RawOpportunity]:
+        """Exécute une recherche isolée ; appelée par le pool à concurrence bornée."""
+        term = str(query["term"])
+        location = str(loc["location"])
+        label = f'"{term}" @ {location}'
+        try:
+            df = scrape_jobs(
+                site_name=self.sites,
+                search_term=term,
+                google_search_term=f"{term} jobs near {location}",
+                location=location,
+                job_type=query.get("job_type"),
+                results_wanted=self.results_wanted,
+                hours_old=self.hours_old,
+                country_indeed=loc.get("country_indeed", "worldwide"),
+                linkedin_fetch_description=self.linkedin_fetch_description,
+                description_format="markdown",
+                verbose=0,
+            )
+        except Exception as exc:  # noqa: BLE001 — une combo qui plante ne bloque rien
+            self.errors.append(f"[{label}] {type(exc).__name__}: {exc}")
+            return []
+        finally:
+            # Chaque worker se régule lui-même avant de prendre la recherche
+            # suivante. On garde ainsi du parallélisme sans rafale illimitée.
+            if self.delay_seconds:
+                time.sleep(self.delay_seconds)
+
+        if df is None or df.empty:
+            return []
+
+        items: list[RawOpportunity] = []
+        kind = str(query.get("kind", "job"))
+        for row in df.to_dict("records"):
+            url = _str(row.get("job_url")) or _str(row.get("job_url_direct"))
+            title = _str(row.get("title"))
+            if not title:
+                continue
+            items.append(
+                RawOpportunity(
+                    title=title,
+                    company=_str(row.get("company")) or "(inconnu)",
+                    location=_str(row.get("location")) or location,
+                    remote=_bool(row.get("is_remote")),
+                    url=url or "",
+                    description=_str(row.get("description")),
+                    salary_min=_int(row.get("min_amount")),
+                    salary_max=_int(row.get("max_amount")),
+                    currency=_str(row.get("currency")),
+                    source=_str(row.get("site")) or "unknown",
+                    posted_at=_date(row.get("date_posted")),
+                    kind=kind,
+                )
+            )
+        return items
 
     def fetch(self) -> list[RawOpportunity]:
         results: list[RawOpportunity] = []
@@ -104,57 +162,23 @@ class JobSpySource(Source):
         for lg in attached:
             lg.addHandler(handler)
         try:
-            for i, (query, loc) in enumerate(combos, start=1):
-                term = str(query["term"])
-                location = str(loc["location"])
-                label = f'"{term}" @ {location}'
-                print(f"  [{i:>2}/{total}] {label} …", flush=True)
-                try:
-                    df = scrape_jobs(
-                        site_name=self.sites,
-                        search_term=term,
-                        google_search_term=f"{term} jobs near {location}",
-                        location=location,
-                        job_type=query.get("job_type"),
-                        results_wanted=self.results_wanted,
-                        hours_old=self.hours_old,
-                        country_indeed=loc.get("country_indeed", "worldwide"),
-                        linkedin_fetch_description=self.linkedin_fetch_description,
-                        description_format="markdown",
-                        verbose=0,
+            ordered: dict[int, list[RawOpportunity]] = {}
+            with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
+                futures = {
+                    pool.submit(self._fetch_combo, query, loc): (i, query, loc)
+                    for i, (query, loc) in enumerate(combos, start=1)
+                }
+                for completed, future in enumerate(as_completed(futures), start=1):
+                    i, query, loc = futures[future]
+                    items = future.result()
+                    ordered[i] = items
+                    print(
+                        f"  [{completed:>3}/{total}] {query['term']} @ "
+                        f"{loc['location']} → {len(items)}",
+                        flush=True,
                     )
-                except Exception as exc:  # noqa: BLE001 — une combo qui plante ne bloque rien
-                    self.errors.append(f"[{label}] {type(exc).__name__}: {exc}")
-                    continue
-
-                if df is None or df.empty:
-                    continue
-
-                kind = str(query.get("kind", "job"))
-                for r in df.to_dict("records"):
-                    url = _str(r.get("job_url")) or _str(r.get("job_url_direct"))
-                    title = _str(r.get("title"))
-                    if not title:
-                        continue
-                    results.append(
-                        RawOpportunity(
-                            title=title,
-                            company=_str(r.get("company")) or "(inconnu)",
-                            location=_str(r.get("location")) or location,
-                            remote=_bool(r.get("is_remote")),
-                            url=url or "",
-                            description=_str(r.get("description")),
-                            salary_min=_int(r.get("min_amount")),
-                            salary_max=_int(r.get("max_amount")),
-                            currency=_str(r.get("currency")),
-                            source=_str(r.get("site")) or "unknown",
-                            posted_at=_date(r.get("date_posted")),
-                            kind=kind,
-                        )
-                    )
-
-                if self.delay_seconds and i < total:
-                    time.sleep(self.delay_seconds)
+            for i in range(1, total + 1):
+                results.extend(ordered.get(i, []))
         finally:
             for lg in attached:
                 lg.removeHandler(handler)

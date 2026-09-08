@@ -4,8 +4,114 @@
 headline: >-
   Étudiant M2 en informatique / machine learning. Cherche : stages ML / SWE
   (priorité), postes new-grad / junior software & data, et programmes
-  (graduate programs, fellowships, résidences de recherche). Zones : France,
-  Suisse, Royaume-Uni, États-Unis, Union européenne.
+  (graduate programs, fellowships, résidences de recherche). Recherche mondiale,
+  avec intérêt prioritaire pour Israël, États-Unis, Royaume-Uni, Europe, Inde,
+  Chine, Hong Kong, Singapour et les opportunités remote. Intérêts larges : CS,
+  software engineering, data, AI/ML, cybersécurité, quant finance/trading,
+  fintech et ingénierie informatique. Une firme d'exception peut rendre un rôle
+  adjacent pertinent, surtout s'il est accessible à un étudiant ou new-grad.
+
+# Toujours ajouté au prompt, même si l'ancien champ `headline` stocké dans
+# Supabase n'a pas encore été réédité depuis l'app.
+global_context: >-
+  Recherche mondiale sans pays interdit. Évalue surtout l'adéquation du rôle et
+  l'éligibilité étudiant/new-grad dans les domaines CS, software, data, AI/ML,
+  cybersécurité, quant finance/trading, fintech, infrastructure, robotique et embedded.
+
+# Domaines structurels du produit. Contrairement aux mots-clés éditables dans
+# l'app, ils restent présents quand le profil Supabase est fusionné sur ce YAML.
+domains:
+  - software engineering
+  - data science et data engineering
+  - artificial intelligence et machine learning
+  - cybersécurité
+  - quantitative finance et trading
+  - fintech
+  - distributed systems et infrastructure
+  - robotique, embedded et firmware
+
+# Signal distinct du domaine : un rôle technique adjacent peut devenir très
+# intéressant dans une firme exceptionnelle. Ce bonus ne sauve jamais à lui
+# seul un métier non technique ni un poste clairement senior.
+priority_companies:
+  - OpenAI
+  - Anthropic
+  - Mistral AI
+  - Cohere
+  - Google
+  - Google DeepMind
+  - Microsoft
+  - Meta
+  - Apple
+  - Amazon
+  - AWS
+  - NVIDIA
+  - Stripe
+  - Cloudflare
+  - Databricks
+  - Palantir
+  - Figma
+  - Jane Street
+  - Hudson River Trading
+  - Citadel
+  - Citadel Securities
+  - Two Sigma
+  - Jump Trading
+  - Jump Crypto
+  - Optiver
+  - IMC Trading
+  - Wiz
+  - CrowdStrike
+  - Palo Alto Networks
+  - Okta
+  - Coinbase
+  - Ramp
+  - Revolut
+  - Spotify
+  - Ubisoft
+  - SpaceX
+  - Neuralink
+  - Samsara
+  - Modal
+
+core_keywords:
+  - applied scientist
+  - ai engineer
+  - data engineer
+  - analytics engineer
+  - data platform
+  - distributed systems
+  - infrastructure engineer
+  - platform engineer
+  - systems engineer
+  - robotics
+  - embedded systems
+  - firmware
+  - cybersecurity
+  - cyber security
+  - information security
+  - security engineer
+  - security research
+  - security researcher
+  - application security
+  - product security
+  - cloud security
+  - cryptography
+  - threat intelligence
+  - detection engineer
+  - red team
+  - quantitative researcher
+  - quantitative developer
+  - quantitative analyst
+  - quant researcher
+  - quant developer
+  - quant
+  - financial engineering
+  - fintech
+  - algorithmic trading
+  - systematic trading
+  - electronic trading
+  - trading systems
 
 # Mots-clés POSITIFS : signalent une offre a priori pertinente (tech / ML / SWE).
 keywords:
@@ -118,6 +224,24 @@ seniority_terms:
   - "8+ years"
   - "10+ years"
 
+# Les titres explicitement seniors restent collectés et stockés (traçabilité),
+# mais ne consomment pas de tokens LLM. Une mention early-career dans le même
+# titre garde l'offre pour éviter les faux positifs.
+drop_explicit_seniority: true
+early_career_terms:
+  - intern
+  - internship
+  - stage
+  - apprentice
+  - apprenticeship
+  - working student
+  - graduate
+  - new grad
+  - entry level
+  - junior
+  - campus
+  - fellow
+
 # Localisations ACCEPTÉES : tokens (mot entier) qui rendent une offre « dans le
 # périmètre ». Un lieu sans aucun de ces tokens ET avec un token exclu est écarté.
 locations:
@@ -188,88 +312,43 @@ locations:
   - poland
   - warsaw
   - luxembourg
-
-# Localisations HORS-PÉRIMÈTRE : régions clairement hors des zones cibles.
-# Un lieu qui contient un de ces tokens et AUCUN token accepté est écarté.
-exclude_locations:
+  - israel
+  - israël
+  - tel aviv
+  - jerusalem
+  - haifa
   - india
   - bengaluru
   - bangalore
   - hyderabad
   - mumbai
-  - pune
   - delhi
-  - new delhi
-  - noida
-  - gurgaon
-  - gurugram
-  - chennai
-  - kolkata
-  - ahmedabad
-  - jaipur
-  - pakistan
-  - karachi
-  - lahore
-  - bangladesh
-  - dhaka
-  - sri lanka
-  - nigeria
-  - lagos
-  - kenya
-  - nairobi
-  - ghana
-  - egypt
-  - cairo
-  - philippines
-  - manila
-  - indonesia
-  - jakarta
-  - vietnam
-  - thailand
-  - bangkok
-  - malaysia
   - china
   - beijing
   - shanghai
   - shenzhen
   - hong kong
-  - japan
-  - tokyo
-  - korea
-  - seoul
-  - brazil
-  - brasil
-  - são paulo
-  - sao paulo
-  - mexico
-  - méxico
-  - argentina
-  - colombia
-  - chile
-  - peru
-  - dubai
-  - u.a.e
-  - uae
-  - united arab emirates
-  - abu dhabi
-  - saudi
-  - riyadh
-  - qatar
-  - doha
-  - turkey
-  - türkiye
-  - istanbul
-  - russia
-  - moscow
-  - ukraine
+  - singapore
   - canada
   - toronto
   - vancouver
-  - montreal
-  - montréal
   - australia
   - sydney
   - melbourne
+  - united arab emirates
+  - uae
+  - dubai
+  - japan
+  - tokyo
+  - south korea
+  - korea
+  - seoul
+  - taiwan
+  - taipei
+
+# Acquisition mondiale : aucune zone n'est supprimée avant le scoring. La
+# préférence géographique reste un signal du profil/LLM, pas une perte de donnée.
+exclude_locations: []
 
 # Seuil au-dessus duquel une offre déclencherait une alerte (Étape 5, pas ici).
 alert_threshold: 70

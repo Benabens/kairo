@@ -15,16 +15,19 @@ from __future__ import annotations
 import csv
 import json
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import yaml
+from dotenv import load_dotenv
 
 from dedupe import content_hash, fuzzy_key, norm, variant_note
+from sources.ats import ATSBoardsSource
 from sources.base import RawOpportunity, Source
 from sources.confs_tech import ConfsTechSource
 from sources.devpost import DevpostSource
 from sources.jobspy_source import JobSpySource
+from sources.jsearch import JSearchSource
 from sources.mlh import MLHSource
 from sources.programs import ProgramsSource
 
@@ -77,6 +80,65 @@ def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
     return kept, removed + fuzzy_removed
 
 
+def dedupe_with_increment(
+    items: list[RawOpportunity], source_prefix: str, today: date | None = None
+) -> tuple[list[RawOpportunity], int, dict[str, int | float]]:
+    """Dédoublonne et mesure le gain net d'une source ajoutée en dernier recours."""
+    without_source = [o for o in items if not o.source.startswith(source_prefix)]
+    base_deduped, _ = dedupe(without_source)
+    deduped, removed = dedupe(items)
+    raw_count = len(items) - len(without_source)
+    unique_increment = max(0, len(deduped) - len(base_deduped))
+    lift_pct = unique_increment / max(1, len(base_deduped)) * 100
+
+    # Identifie les candidats JSearch absents de la base avec les mêmes clés que
+    # le dédoublonnage commun, afin de comparer leur fraîcheur réelle.
+    seen_urls = {o.url.strip().lower() for o in base_deduped if o.url}
+    seen_hashes = {content_hash(o.title, o.company, o.location) for o in base_deduped}
+    seen_fuzzy = {fuzzy_key(o.title, o.company) for o in base_deduped}
+    incremental: list[RawOpportunity] = []
+    for item in (o for o in items if o.source.startswith(source_prefix)):
+        url = item.url.strip().lower() if item.url else ""
+        item_hash = content_hash(item.title, item.company, item.location)
+        item_fuzzy = fuzzy_key(item.title, item.company)
+        if (url and url in seen_urls) or item_hash in seen_hashes or item_fuzzy in seen_fuzzy:
+            continue
+        incremental.append(item)
+        if url:
+            seen_urls.add(url)
+        seen_hashes.add(item_hash)
+        seen_fuzzy.add(item_fuzzy)
+
+    reference_day = today or date.today()
+    cutoff = reference_day - timedelta(days=3)
+
+    def freshness(rows: list[RawOpportunity]) -> tuple[int, int, float]:
+        dates: list[date] = []
+        for row in rows:
+            try:
+                if row.posted_at:
+                    dates.append(date.fromisoformat(row.posted_at[:10]))
+            except ValueError:
+                continue
+        fresh = sum(posted >= cutoff for posted in dates)
+        return len(dates), fresh, fresh / max(1, len(dates)) * 100
+
+    base_dated, base_fresh, base_fresh_pct = freshness(base_deduped)
+    unique_dated, unique_fresh, unique_fresh_pct = freshness(incremental)
+    return deduped, removed, {
+        "raw": raw_count,
+        "base_kept": len(base_deduped),
+        "unique_increment": unique_increment,
+        "lift_pct": round(lift_pct, 2),
+        "base_dated": base_dated,
+        "base_fresh_3d": base_fresh,
+        "base_fresh_3d_pct": round(base_fresh_pct, 2),
+        "unique_dated": unique_dated,
+        "unique_fresh_3d": unique_fresh,
+        "unique_fresh_3d_pct": round(unique_fresh_pct, 2),
+    }
+
+
 def _collapse_fuzzy(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
     groups: dict[tuple[str, str], list[RawOpportunity]] = {}
     order: list[tuple[str, str]] = []
@@ -121,6 +183,7 @@ def write_csv(items: list[RawOpportunity], path: Path) -> None:
 
 def main() -> None:
     started = datetime.now()
+    load_dotenv(ROOT / ".env")
     config = load_config()
 
     n_queries = len(config.get("queries", []))
@@ -137,7 +200,10 @@ def main() -> None:
     print("=" * 64)
 
     sources: list[Source] = [
+        ATSBoardsSource(config),
         JobSpySource(config),
+        # Après JobSpy : sa contribution nette se mesure contre ATS + JobSpy.
+        JSearchSource(config),
         MLHSource(),
         DevpostSource(),
         ConfsTechSource(),
@@ -170,8 +236,20 @@ def main() -> None:
     print(f"  {'TOTAL brut':<12} : {len(raw):>4}")
     print("\nPar type : " + ", ".join(f"{k}={v}" for k, v in per_kind.items()))
 
-    deduped, removed = dedupe(raw)
+    deduped, removed, jsearch_contribution = dedupe_with_increment(raw, "jsearch:")
     print(f"\nAprès dédoublonnage : {len(deduped)}  ({removed} doublon(s) retiré(s))")
+
+    jsearch_source = next(source for source in sources if source.name == "jsearch")
+    jsearch_metrics = {
+        **jsearch_source.stats,
+        **jsearch_contribution,
+    }
+    print(
+        "Pilote JSearch : "
+        f"statut={jsearch_metrics.get('status')} · brut={jsearch_metrics['raw']} · "
+        f"nouveautés nettes={jsearch_metrics['unique_increment']} · "
+        f"lift={jsearch_metrics['lift_pct']:.2f}%"
+    )
 
     if errors:
         by_msg = Counter(errors)
@@ -192,6 +270,7 @@ def main() -> None:
     meta = {
         "errors": errors[:50],
         "per_source": dict(per_source),
+        "source_metrics": {"jsearch": jsearch_metrics},
         "raw_total": len(raw),
         "kept": len(deduped),
     }

@@ -1,14 +1,16 @@
 # Vigie — scraper (Étapes 1 & 2 : scraping → CSV → scoring)
 
-- **Étape 1** — `run.py` : scrape jobs & stages depuis **Indeed & LinkedIn** (via
-  [python-jobspy](https://github.com/speedyapply/JobSpy)), dédoublonne, et écrit
-  un **CSV brut** dans `output/opportunities_*.csv`.
+- **Étape 1** — `run.py` : collecte jobs & stages depuis les boards officiels
+  **Greenhouse, Lever, Ashby et SmartRecruiters**, puis Indeed & LinkedIn via
+  [python-jobspy](https://github.com/speedyapply/JobSpy), dédoublonne et écrit un
+  **CSV brut** dans `output/opportunities_*.csv`.
 - **Étape 2** — `score.py` : applique un **pré-filtre à règles** (gratuit) puis
   un **scoring LLM** (Claude Haiku) sur ce CSV, et écrit `output/scored_*.csv`
   trié par pertinence (score 0-100 + raison + `kind` corrigé).
 
-> Toujours minimal : **pas** de base de données, **pas** d'alertes, **pas** de
-> cron. Ces briques viennent ensuite.
+`score.py` peut lire Supabase pour réutiliser une note compatible, mais n'écrit
+jamais dans la base et n'envoie aucune alerte. Les écritures restent isolées
+dans `ingest.py`.
 
 ## Installer
 
@@ -40,13 +42,32 @@ Le run :
 
 Tout se règle dans [`config.yaml`](config.yaml) :
 
+- `ats.boards` : entreprises suivies directement, avec fournisseur et identifiant
+  public ; `include_title_terms` filtre avant le LLM pour contrôler le volume ;
 - `sites` : sous-ensemble de `[indeed, linkedin]`. **Indeed** est le plus fiable ;
   **LinkedIn** rate-limite souvent (un compteur à 0 dans le rapport = source
   bloquée). Glassdoor/Google ont été retirés (0 résultat à l'étape 1).
 - `queries` : mots-clés + `kind` (`internship` / `job`) + `job_type` JobSpy.
 - `locations` : `location` + `country_indeed`. « Remote » est **contraint par
-  pays cible** (FR/CH/UK/US) — sinon LinkedIn ramène un « Remote » mondial.
+  pays cible** — sinon LinkedIn ramène un « Remote » mondial.
 - `results_wanted`, `hours_old`, `delay_seconds`.
+- `jobspy_max_workers` : parallélisme borné (défaut projet : 3, maximum code :
+  4) pour que les 300 couples mondiaux restent déployables sans créer une
+  rafale incontrôlée contre Indeed/LinkedIn.
+- `jsearch` : pilote RapidAPI optionnel. Il sélectionne quatre termes par défaut
+  par run et fait tourner le marché cible du lundi au dimanche. Sans
+  `JSEARCH_API_KEY`, la source est silencieusement inactive. Monter à six
+  uniquement après vérification du quota et des frais de dépassement du plan.
+
+Après sept runs avec JSearch :
+
+```bash
+uv run python jsearch_report.py
+```
+
+Le rapport compare le lift unique après dédoublonnage et la proportion d'offres
+datant de trois jours ou moins. Seuils actuels : 10 % de lift ou +15 points de
+fraîcheur pour recommander de conserver la source.
 
 ## Scoring (Étape 2)
 
@@ -55,13 +76,28 @@ cd scraper
 uv run python score.py                    # dernier output/opportunities_*.csv, backend auto
 uv run python score.py output/xxx.csv     # fichier précis
 uv run python score.py --backend mock     # force l'heuristique locale (aucun réseau)
+uv run python score.py --rescore-all      # ignore la mémoire DB et renote tout
+uv run python score.py --max-new-scores 500  # quota, surplus ingéré sans score
 ```
 
 Le run : **règles** (écarte le bruit géo + métiers hors-sujet, marque
 « suspects » les incohérences) → **LLM** (lots de ~20, JSON strict) →
 `output/scored_YYYYMMDD_HHMM.csv` (colonnes Étape 1 + `score`, `reason`,
-`kind_corrigé`, `rule_action`, `rule_flags`), trié par score décroissant.
+`score_version`, `kind_corrigé`, `rule_action`, `rule_flags`), trié par score décroissant.
 Le profil de scoring vit dans [`profile.yaml`](profile.yaml).
+
+Quand Supabase est disponible, `score.py` retrouve les offres déjà notées par
+leur empreinte puis par leur URL et **ne les renvoie pas au LLM**. Le CSV garde
+leur score existant ; seules les nouveautés coûtent des tokens. `--rescore-all`
+est réservé à un changement volontaire de modèle, de prompt ou de profil.
+Le profil distingue aussi les `priority_companies` : elles donnent un bonus à
+un rôle technique adjacent, sans pouvoir sauver un métier hors-sujet ou senior.
+Les titres explicitement Senior/Staff/Lead/Manager sont toujours collectés et
+ingérés pour ne rien perdre, mais les règles les écartent gratuitement du LLM
+sauf si le titre contient aussi un signal early-career.
+En production, le workflow borne par défaut le scoring des nouveautés à 500
+offres par run (`KAIRO_MAX_NEW_SCORES`). Le surplus n'est jamais supprimé : il
+est ingéré avec `score = NULL`, puis repris par `rescore.py` aux runs suivants.
 
 ### Client LLM — configurable par variables d'env (cf. [`.env.example`](.env.example))
 
@@ -93,13 +129,17 @@ scraper/
 ├── profile.yaml           # profil de scoring : mots-clés, exclusions, zones, seuil
 ├── .env.example           # variables d'env du client LLM (4 modes)
 ├── run.py                 # Étape 1 : orchestration, dédoublonnage, CSV brut, rapport
+├── jsearch_report.py      # verdict chiffré après 7 runs du pilote
 ├── score.py               # Étape 2 : règles → LLM → CSV scoré, rapport
 ├── sources/
 │   ├── base.py            # RawOpportunity (dataclass) + interface Source.fetch()
-│   └── jobspy_source.py   # source JobSpy (Indeed / LinkedIn)
+│   ├── ats.py             # APIs publiques Greenhouse/Lever/Ashby/SmartRecruiters
+│   ├── jobspy_source.py   # source JobSpy (Indeed / LinkedIn)
+│   └── jsearch.py         # complément RapidAPI optionnel, quota + rotation
 ├── scoring/
 │   ├── rules.py           # pré-filtre gratuit (keep / suspect / drop)
-│   └── llm.py             # client LLM configurable (SDK / CLI / mock) + prompt
+│   ├── llm.py             # client LLM configurable (SDK / CLI / mock) + prompt
+│   └── version.py         # empreinte profil + prompt + modèle + provenance
 └── output/                # CSV horodatés (gitignored)
 ```
 
@@ -113,4 +153,5 @@ de `run.py`.
 ```bash
 cd scraper
 uv run ruff check .
+uv run python -m unittest discover -s tests -v
 ```

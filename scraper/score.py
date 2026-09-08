@@ -17,7 +17,8 @@ Pipeline :
    kind_corrigé, rule_action, rule_flags), trié par score décroissant ;
 5. imprime un compte-rendu (entrées, après règles, scoré, coût LLM, répartition).
 
-Pas de Supabase, pas d'alerte, pas de cron : juste régler/valider le scoring.
+Si Supabase est accessible, les scores déjà présents sont réutilisés par hash
+ou URL : seuls les résultats réellement nouveaux consomment un appel LLM.
 """
 
 from __future__ import annotations
@@ -31,14 +32,23 @@ from pathlib import Path
 
 import yaml
 
+from dedupe import content_hash
 from scoring import llm, rules
+from scoring.version import build_score_version
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "output"
 PROFILE_PATH = ROOT / "profile.yaml"
 
 # Colonnes ajoutées au CSV de sortie (après les colonnes Étape 1).
-EXTRA_COLUMNS = ["score", "reason", "kind_corrigé", "rule_action", "rule_flags"]
+EXTRA_COLUMNS = [
+    "score",
+    "reason",
+    "score_version",
+    "kind_corrigé",
+    "rule_action",
+    "rule_flags",
+]
 
 
 def latest_input_csv() -> Path | None:
@@ -80,6 +90,55 @@ def _print_table(rows: list[dict]) -> None:
         print(f"       ↳ {_trunc(r['reason'], 96)}")
 
 
+def _identity(row: dict) -> tuple[str, str | None]:
+    dedupe_hash = content_hash(
+        str(row.get("title") or ""),
+        str(row.get("company") or ""),
+        str(row.get("location") or ""),
+    )
+    url = str(row.get("url") or "").strip() or None
+    return dedupe_hash, url
+
+
+def reuse_existing_scores(
+    rows_with_flags: list[tuple[dict, list[str]]],
+    by_hash: dict[str, dict],
+    by_url: dict[str, dict],
+) -> tuple[list[dict], list[dict], list[list[str]]]:
+    """Sépare les scores connus des offres qui doivent réellement passer au LLM."""
+    reused: list[dict] = []
+    to_score: list[dict] = []
+    to_score_flags: list[list[str]] = []
+    for row, flags in rows_with_flags:
+        dedupe_hash, url = _identity(row)
+        existing = by_hash.get(dedupe_hash) or (by_url.get(url) if url else None)
+        if existing is None:
+            to_score.append(row)
+            to_score_flags.append(flags)
+            continue
+        row["score"] = existing["score"]
+        row["reason"] = existing.get("score_reason") or ""
+        row["score_version"] = existing.get("score_version") or ""
+        row["kind_corrigé"] = existing.get("kind") or row.get("kind", "")
+        reused.append(row)
+    return reused, to_score, to_score_flags
+
+
+def cap_scoring_queue(
+    rows: list[dict], flags: list[list[str]], limit: int
+) -> tuple[list[dict], list[list[str]], list[dict]]:
+    """Borne les nouveautés scorées maintenant ; le reste demeure ingérable en NULL."""
+    if limit <= 0 or len(rows) <= limit:
+        return rows, flags, []
+    deferred = rows[limit:]
+    for row in deferred:
+        row["score"] = ""
+        row["reason"] = ""
+        row["score_version"] = ""
+        row["kind_corrigé"] = ""
+    return rows[:limit], flags[:limit], deferred
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Scoring règles + LLM (Étape 2).")
     ap.add_argument("csv", nargs="?", help="CSV d'entrée (défaut : dernier output/)")
@@ -91,6 +150,17 @@ def main() -> None:
     ap.add_argument("--model", default=llm.DEFAULT_MODEL)
     ap.add_argument("--batch-size", type=int, default=20)
     ap.add_argument("--limit", type=int, default=0, help="ne scorer que N offres (test)")
+    ap.add_argument(
+        "--rescore-all",
+        action="store_true",
+        help="ignore les scores Supabase et rescore tout (changement de stratégie/modèle)",
+    )
+    ap.add_argument(
+        "--max-new-scores",
+        type=int,
+        default=0,
+        help="maximum de nouveautés envoyées au LLM (0 = illimité ; surplus différé)",
+    )
     args = ap.parse_args()
 
     started = datetime.now()
@@ -114,13 +184,24 @@ def main() -> None:
 
     # Les réglages édités dans l'app (table profile) priment sur profile.yaml —
     # sans Supabase accessible (local pur), le YAML seul fait foi.
+    db_client = None
+    db_module = None
     try:
         import db as _db
 
-        profile = _db.merge_profile_from_db(_db.get_client(), profile)
+        db_client = _db.get_client()
+        db_module = _db
+        profile = _db.merge_profile_from_db(db_client, profile)
         notes.append("Profil : réglages de l'app (table profile) fusionnés sur le YAML.")
-    except Exception:  # noqa: BLE001 — pas de Supabase → YAML seul, silencieux
+    except (Exception, SystemExit):  # noqa: BLE001 — pas de Supabase → YAML seul
         pass
+
+    real_score_version = build_score_version(profile, args.model, "llm")
+    mock_score_version = build_score_version(profile, args.model, "mock")
+    if isinstance(client, llm.MockClient):
+        accepted_score_versions = {real_score_version, mock_score_version}
+    else:
+        accepted_score_versions = {real_score_version}
 
     print("=" * 68)
     print(f"Vigie scoring — run {started:%Y-%m-%d %H:%M}")
@@ -132,11 +213,10 @@ def main() -> None:
     print("=" * 68)
 
     # --- 1) Règles ------------------------------------------------------------
-    to_score: list[dict] = []
-    to_score_flags: list[list[str]] = []
+    retained_with_flags: list[tuple[dict, list[str]]] = []
     dropped: list[dict] = []
     drop_reasons: Counter[str] = Counter()
-    suspect_flags: Counter[str] = Counter()
+    retained_signals: Counter[str] = Counter()
 
     for row in rows:
         res = rules.apply_rules(row, profile)
@@ -145,22 +225,59 @@ def main() -> None:
         if res.dropped:
             row["score"] = 0
             row["reason"] = "[écarté par règles] " + "; ".join(res.reasons)
+            row["score_version"] = ""
             row["kind_corrigé"] = row.get("kind", "")
             dropped.append(row)
             for fl in res.flags:
-                drop_reasons[fl] += 1
+                if fl != "company:priority":
+                    drop_reasons[fl] += 1
         else:
-            to_score.append(row)
-            to_score_flags.append(res.flags)
+            retained_with_flags.append((row, res.flags))
             for fl in res.flags:
-                suspect_flags[fl] += 1
+                retained_signals[fl] += 1
 
-    # --- 2) Scoring LLM par lots ---------------------------------------------
+    # --- 2) Mémoire de scoring ------------------------------------------------
+    reused: list[dict] = []
+    to_score = [row for row, _ in retained_with_flags]
+    to_score_flags = [flags for _, flags in retained_with_flags]
+    cache_note = "Mémoire de scoring : Supabase indisponible, aucune réutilisation."
+    if db_client is not None and db_module is not None and not args.rescore_all:
+        try:
+            identities = [_identity(row) for row, _ in retained_with_flags]
+            by_hash, by_url = db_module.fetch_scored_opportunities(
+                db_client, identities, accepted_score_versions
+            )
+            reused, to_score, to_score_flags = reuse_existing_scores(
+                retained_with_flags, by_hash, by_url
+            )
+            cache_note = f"Mémoire de scoring : {len(reused)} score(s) Supabase réutilisé(s)."
+        except Exception as exc:  # noqa: BLE001 — cache indisponible → scoring normal
+            cache_note = (
+                "Mémoire de scoring indisponible "
+                f"({type(exc).__name__}) → scoring normal de toutes les offres."
+            )
+    elif args.rescore_all:
+        cache_note = "--rescore-all : mémoire Supabase ignorée volontairement."
+    print(f"\n▸ {cache_note}")
+
+    deferred: list[dict] = []
+    if client is not None:
+        to_score, to_score_flags, deferred = cap_scoring_queue(
+            to_score, to_score_flags, args.max_new_scores
+        )
+        if deferred:
+            print(
+                f"▸ Quota LLM : {len(to_score)} nouveauté(s) maintenant, "
+                f"{len(deferred)} différée(s) sans perte."
+            )
+
+    # --- 3) Scoring LLM des seules nouveautés --------------------------------
     if client is None:
-        print(f"\n▸ Scoring LLM désactivé : {len(to_score)} offres retenues sans score.")
+        print(f"\n▸ Scoring LLM désactivé : {len(to_score)} nouveauté(s) sans score.")
         for row in to_score:
             row["score"] = ""
             row["reason"] = ""
+            row["score_version"] = ""
             row["kind_corrigé"] = ""
     else:
         bs = max(1, args.batch_size)
@@ -172,16 +289,27 @@ def main() -> None:
             print(f"  lot {b + 1}/{n_batches} ({len(batch)} offres)…", flush=True)
             scored = client.score_batch(profile, batch, flags)
             for row, sc in zip(batch, scored, strict=True):
-                row["score"] = sc.score
-                row["reason"] = sc.reason
-                row["kind_corrigé"] = sc.kind
+                if sc is None:
+                    row["score"] = ""
+                    row["reason"] = ""
+                    row["score_version"] = ""
+                    row["kind_corrigé"] = ""
+                else:
+                    row["score"] = sc.score
+                    row["reason"] = sc.reason
+                    row["score_version"] = (
+                        mock_score_version
+                        if sc.reason.startswith("[heuristique]")
+                        else real_score_version
+                    )
+                    row["kind_corrigé"] = sc.kind
 
-    # --- 3) CSV trié (score vide = après les scorés, avant les écartés) ------
+    # --- 4) CSV trié (score vide = après les scorés, avant les écartés) ------
     def _sort_key(r: dict) -> tuple:
         raw = str(r["score"]).strip()
         return (r["rule_action"] == "drop", raw == "", -int(raw or 0))
 
-    all_rows = to_score + dropped
+    all_rows = reused + to_score + deferred + dropped
     all_rows.sort(key=_sort_key)
     stamp = started.strftime("%Y%m%d_%H%M")
     out_path = OUTPUT_DIR / f"scored_{stamp}.csv"
@@ -193,38 +321,50 @@ def main() -> None:
         "cost_usd": round(client.stats.cost_usd, 4) if client else 0.0,
         "entries": len(rows),
         "dropped": len(dropped),
-        "scored": len(to_score) if client else 0,
+        "reused_scores": len(reused),
+        "scored": sum(1 for row in to_score if str(row.get("score") or "").strip()),
+        "deferred": len(deferred),
         "llm_errors": (client.stats.errors if client else [])[:20],
     }
     out_path.with_suffix(".meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    # --- 4) Compte-rendu ------------------------------------------------------
+    # --- 5) Compte-rendu ------------------------------------------------------
     print("\n" + "-" * 68)
     print(f"Entrées               : {len(rows)}")
     print(f"Écartées (règles)     : {len(dropped)}"
           + (f"   [{', '.join(f'{k}×{v}' for k, v in drop_reasons.most_common())}]"
              if dropped else ""))
-    print(f"Retenues (→ LLM)      : {len(to_score)}"
-          + (f"   dont suspects [{', '.join(f'{k}×{v}' for k, v in suspect_flags.most_common())}]"
-             if suspect_flags else ""))
+    retained_count = len(retained_with_flags)
+    print(f"Retenues après règles : {retained_count}"
+          + (f"   signaux [{', '.join(f'{k}×{v}' for k, v in retained_signals.most_common())}]"
+             if retained_signals else ""))
+    print(f"Déjà notées (réutil.) : {len(reused)}")
+    print(f"Nouvelles détectées   : {len(to_score) + len(deferred)}")
+    print(f"Envoyées au LLM       : {len(to_score)}")
+    if deferred:
+        print(f"Différées (quota)      : {len(deferred)}")
 
     if client is None:
-        print("Scorées               : 0  ⚠ backend 'none' — offres retenues SANS score")
+        print("Scorées ce run        : 0  ⚠ backend 'none' — nouveautés SANS score")
         print("Coût LLM              : $0.0000  (aucun appel)")
     else:
         st = client.stats
-        scored_rows = sorted(to_score, key=lambda r: -int(r["score"]))
+        scored_rows = [
+            row for row in reused + to_score if str(row.get("score") or "").strip()
+        ]
+        scored_rows.sort(key=lambda r: -int(r["score"]))
         buckets = Counter()
-        for r in to_score:
+        for r in scored_rows:
             s = int(r["score"])
             buckets[min(s // 20, 4)] += 1
         labels = {0: "0-19", 1: "20-39", 2: "40-59", 3: "60-79", 4: "80-100"}
         threshold = int(profile.get("alert_threshold", 70))
-        n_alert = sum(1 for r in to_score if int(r["score"]) >= threshold)
+        n_alert = sum(1 for r in scored_rows if int(r["score"]) >= threshold)
+        newly_scored = sum(1 for r in to_score if str(r.get("score") or "").strip())
 
-        print(f"Scorées               : {len(to_score)} "
+        print(f"Scorées ce run        : {newly_scored} "
               f"({st.real_batches} lot(s) LLM réel(s), {st.mock_batches} lot(s) mock)")
         if st.skipped_batches:
             print(f"  ⚠ {st.skipped_batches} lot(s) laissés SANS score (--on-llm-failure none) "
@@ -233,26 +373,31 @@ def main() -> None:
         if st.real_batches:
             print(f"Coût LLM              : ${st.cost_usd:.4f}  "
                   f"({st.calls} appel(s), {st.input_tokens}+{st.output_tokens} tokens)")
-        else:
+        elif st.mock_batches:
             print("Coût LLM              : $0.0000  (mode mock, aucun appel réseau)")
+        else:
+            print("Coût LLM              : $0.0000  (aucun scoring LLM réussi)")
         if st.mock_batches and st.real_batches == 0:
-            print("  ⚠ LLM indisponible → scores calculés par HEURISTIQUE (mock). "
-                  "Fournis une clé/API ou lance --backend claude-cli pour des scores réels.")
+            if args.backend == "mock":
+                print("  · Mode mock demandé : scores heuristiques de test, aucun appel LLM.")
+            else:
+                print("  ⚠ LLM indisponible → scores calculés par HEURISTIQUE (mock). "
+                      "Fournis une clé/API ou lance --backend claude-cli pour des scores réels.")
         elif st.mock_batches:
             print(f"  ⚠ {st.mock_batches} lot(s) sont retombés en mock (échecs LLM).")
         if st.errors:
             uniq = Counter(st.errors)
             print("  Incidents LLM : " + " | ".join(f"{m} ×{n}" for m, n in uniq.most_common(3)))
 
-        print("\nRépartition des scores (offres scorées) :")
+        print("\nRépartition des scores présents (nouveaux + réutilisés) :")
         for k in sorted(labels):
             n = buckets.get(k, 0)
-            bar = "█" * round(n / max(1, len(to_score)) * 40)
+            bar = "█" * round(n / max(1, len(scored_rows)) * 40)
             print(f"  {labels[k]:>7} : {n:>3}  {bar}")
         print(f"  ≥ seuil alerte ({threshold}) : {n_alert}")
 
         print("\n" + "=" * 68)
-        print(f"TOP {min(20, len(scored_rows))} offres scorées")
+        print(f"TOP {min(20, len(scored_rows))} offres notées")
         print("=" * 68)
         _print_table(scored_rows[:20])
 

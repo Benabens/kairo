@@ -21,7 +21,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         # `shell: bash` explicite ⇒ GitHub ajoute -o pipefail : sans lui, les
@@ -34,6 +34,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       KAIRO_ALERT_TO: ${{ secrets.KAIRO_ALERT_TO }}
+      JSEARCH_API_KEY: ${{ secrets.JSEARCH_API_KEY }}
+      # Quota du scoring quotidien ; variable de repo optionnelle, défaut 500.
+      KAIRO_MAX_NEW_SCORES: ${{ vars.KAIRO_MAX_NEW_SCORES }}
       # URL publique de l'app (liens des emails d'alerte) — variable de repo :
       # gh variable set KAIRO_APP_URL --body https://…
       KAIRO_APP_URL: ${{ vars.KAIRO_APP_URL }}
@@ -48,21 +51,24 @@ jobs:
       - name: Scrape (toutes les sources — une source qui plante n'arrête pas le run)
         run: uv run python run.py 2>&1 | tee scrape.log
 
-      - name: Scoring
+      # Le rattrapage passe AVANT le CSV du jour : les offres anciennes remises
+      # à niveau seront ensuite reconnues par score.py, donc jamais payées deux fois.
+      - name: Rattrapage des offres sans score ou avec une ancienne stratégie
+        if: ${{ env.ANTHROPIC_API_KEY != '' }}
+        run: uv run python rescore.py --backend sdk 2>&1 | tee rescore.log
+
+      - name: Scoring incrémental du scan du jour
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "Clé API présente → scoring LLM (API officielle)."
             # --on-llm-failure none : si l'API échoue, les offres partent SANS
             # score (jamais de score heuristique inventé écrit en base).
-            uv run python score.py --backend sdk --on-llm-failure none 2>&1 | tee score.log
+            uv run python score.py --backend sdk --on-llm-failure none \
+              --max-new-scores "${KAIRO_MAX_NEW_SCORES:-500}" 2>&1 | tee score.log
           else
             echo "::warning::ANTHROPIC_API_KEY absent — offres ingérées SANS scoring LLM (règles seules). Pour activer : gh secret set ANTHROPIC_API_KEY"
             uv run python score.py --backend none 2>&1 | tee score.log
           fi
-
-      - name: Rattrapage des offres sans score
-        if: ${{ env.ANTHROPIC_API_KEY != '' }}
-        run: uv run python rescore.py --backend sdk 2>&1 | tee rescore.log
 
       - name: Ingestion Supabase + alertes
         run: |
@@ -83,6 +89,10 @@ jobs:
             echo "### Scrape"
             echo '```'
             tail -n 30 scrape.log 2>/dev/null || echo "(non exécuté)"
+            echo '```'
+            echo "### Rattrapage historique"
+            echo '```'
+            tail -n 20 rescore.log 2>/dev/null || echo "(non exécuté : pas de clé LLM)"
             echo '```'
             echo "### Ingestion"
             echo '```'

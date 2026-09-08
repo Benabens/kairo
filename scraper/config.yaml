@@ -9,6 +9,164 @@ results_wanted: 15          # cibles par (requête × localisation × site)
 hours_old: 336              # ne garder que les annonces des 14 derniers jours
 linkedin_fetch_description: false   # true = beaucoup plus lent + rate-limit
 delay_seconds: 2            # pause entre deux requêtes (politesse / anti-ban)
+jobspy_max_workers: 3       # parallélisme prudent ; éviter >4 (rate-limit LinkedIn)
+
+# Pilote complémentaire JSearch (RapidAPI). Sans JSEARCH_API_KEY, zéro appel et
+# aucune erreur. Quatre requêtes/jour donnent ~120 appels/mois ; passer à six
+# seulement après vérification du quota exact du plan RapidAPI souscrit.
+jsearch:
+  enabled: true
+  host: jsearch.p.rapidapi.com
+  timeout_seconds: 20
+  max_queries_per_run: 4
+  num_pages: 1
+  date_posted: week
+  terms:
+    - machine learning intern
+    - software engineer intern
+    - new grad software engineer
+    - data engineer intern
+    - cybersecurity intern OR security engineer new grad
+    - quantitative researcher intern OR quantitative developer new grad
+  # Rotation lisible lundi→dimanche : les sept marchés prioritaires sont tous
+  # testés chaque semaine sans dépasser le quota gratuit visé.
+  markets:
+    - {name: United States, query_location: United States, country: us}
+    - {name: United Kingdom, query_location: United Kingdom, country: gb}
+    - {name: Israel, query_location: Israel, country: il}
+    - {name: India, query_location: India, country: in}
+    - {name: Singapore, query_location: Singapore, country: sg}
+    - {name: Hong Kong, query_location: Hong Kong, country: hk}
+    - {name: China, query_location: China, country: cn}
+
+# Boards carrière officiels. Ces endpoints publics sont plus stables et plus
+# frais que les copies LinkedIn/Indeed. Le filtre de titres s'applique AVANT le
+# scoring LLM : ajouter une grosse entreprise ne signifie pas scorer toutes ses
+# offres. Aucun fournisseur payant n'est utilisé dans ce premier lot.
+ats:
+  enabled: true
+  timeout_seconds: 20
+  retries: 2
+  max_results_per_board: 1000
+  include_title_terms:
+    - intern
+    - internship
+    - working student
+    - new grad
+    - graduate
+    - apprenticeship
+    - machine learning
+    - artificial intelligence
+    - research engineer
+    - research scientist
+    - fellow
+    - applied scientist
+    - ai engineer
+    - computer vision
+    - natural language processing
+    - reinforcement learning
+    - data scientist
+    - data engineer
+    - data analyst
+    - analytics engineer
+    - software engineer
+    - product engineer
+    - frontend engineer
+    - front end engineer
+    - full stack engineer
+    - backend engineer
+    - mobile engineer
+    - android engineer
+    - ios engineer
+    - platform engineer
+    - infrastructure engineer
+    - site reliability engineer
+    - devops engineer
+    - cloud engineer
+    - network engineer
+    - database engineer
+    - systems engineer
+    - distributed systems
+    - performance engineer
+    - compiler engineer
+    - kernel engineer
+    - gpu engineer
+    - hardware engineer
+    - robotics engineer
+    - embedded engineer
+    - firmware engineer
+    - security engineer
+    - security researcher
+    - security analyst
+    - cybersecurity
+    - cyber security
+    - application security
+    - product security
+    - cloud security
+    - cryptography
+    - vulnerability research
+    - incident response
+    - reverse engineer
+    - malware
+    - red team
+    - threat intelligence
+    - quantitative researcher
+    - quantitative developer
+    - quantitative analyst
+    - quantitative trader
+    - quant researcher
+    - quant developer
+    - trader
+    - financial engineer
+    - algorithmic trading
+    - systematic trading
+    - trading engineer
+    - blockchain engineer
+    - crypto engineer
+  boards:
+    - {provider: greenhouse, name: Stripe, slug: stripe}
+    - {provider: greenhouse, name: Cloudflare, slug: cloudflare}
+    - {provider: greenhouse, name: Datadog, slug: datadog}
+    - {provider: greenhouse, name: Figma, slug: figma}
+    - {provider: ashby, name: OpenAI, slug: openai}
+    - {provider: ashby, name: Linear, slug: linear}
+    - {provider: lever, name: Spotify, slug: spotify}
+    - {provider: lever, name: Palantir, slug: palantir}
+    - {provider: smartrecruiters, name: Ubisoft, slug: Ubisoft2}
+    # Quant / trading
+    - {provider: greenhouse, name: Jane Street, slug: janestreet}
+    - {provider: greenhouse, name: Hudson River Trading, slug: wehrtyou}
+    - {provider: greenhouse, name: IMC Trading, slug: imc}
+    - {provider: greenhouse, name: Optiver, slug: optiverus}
+    # Fintech / crypto
+    - {provider: greenhouse, name: Robinhood, slug: robinhood}
+    - {provider: greenhouse, name: Coinbase, slug: coinbase}
+    - {provider: greenhouse, name: Affirm, slug: affirm}
+    - {provider: greenhouse, name: Brex, slug: brex}
+    - {provider: ashby, name: Ramp, slug: ramp}
+    # AI / data / developer infrastructure
+    - {provider: greenhouse, name: Databricks, slug: databricks}
+    - {provider: greenhouse, name: Scale AI, slug: scaleai}
+    - {provider: ashby, name: Perplexity, slug: perplexity}
+    - {provider: ashby, name: Cursor, slug: cursor}
+    # Cybersecurity
+    - {provider: greenhouse, name: Wiz, slug: wizinc}
+    - {provider: greenhouse, name: Okta, slug: okta}
+    - {provider: ashby, name: Semgrep, slug: semgrep}
+    - {provider: ashby, name: 1Password, slug: 1password}
+    # Frontier AI / recherche
+    - {provider: greenhouse, name: Anthropic, slug: anthropic}
+    - {provider: greenhouse, name: Google DeepMind, slug: deepmind}
+    - {provider: ashby, name: Mistral AI, slug: mistral.ai}
+    - {provider: ashby, name: Cohere, slug: cohere}
+    - {provider: ashby, name: Modal, slug: modal}
+    # Quant / crypto supplémentaires
+    - {provider: greenhouse, name: Jump Trading, slug: jumptrading}
+    - {provider: greenhouse, name: Jump Crypto, slug: jumpcrypto}
+    # Deep tech / infrastructure
+    - {provider: greenhouse, name: SpaceX, slug: spacex}
+    - {provider: greenhouse, name: Neuralink, slug: neuralink}
+    - {provider: greenhouse, name: Samsara, slug: samsara}
 
 # Profil : M2 CS/ML — stages (priorité) + jobs new-grad.
 queries:
@@ -24,10 +182,28 @@ queries:
   - term: "new grad software engineer"
     kind: job
     job_type: fulltime
+  - term: "data engineer intern"
+    kind: internship
+    job_type: internship
+  - term: "applied scientist intern"
+    kind: internship
+    job_type: internship
+  - term: "cybersecurity intern"
+    kind: internship
+    job_type: internship
+  - term: "security engineer new grad"
+    kind: job
+    job_type: fulltime
+  - term: "quantitative researcher intern"
+    kind: internship
+    job_type: internship
+  - term: "quantitative developer new grad"
+    kind: job
+    job_type: fulltime
 
 # country_indeed : requis par Indeed (nom de pays supporté par JobSpy).
-# « Remote » est désormais contraint par pays cible (FR, CH, UK, US) — sans pays,
-# l'étape 1 a ramené un « Remote » mondial dominé par l'Inde (bruit géographique).
+# Les recherches Remote restent contraintes par pays. Les marchés supplémentaires
+# ont une ville d'amorçage ; les boards ATS directs complètent le reste du pays.
 locations:
   - location: "Remote, France"
     country_indeed: "france"
@@ -43,3 +219,49 @@ locations:
     country_indeed: "uk"
   - location: "New York, NY, USA"
     country_indeed: "usa"
+  - location: "Tel Aviv, Israel"
+    country_indeed: "israel"
+  - location: "Bengaluru, India"
+    country_indeed: "india"
+  - location: "Singapore"
+    country_indeed: "singapore"
+  - location: "Hong Kong"
+    country_indeed: "hong kong"
+  - location: "Shanghai, China"
+    country_indeed: "china"
+  - location: "Beijing, China"
+    country_indeed: "china"
+  - location: "Shenzhen, China"
+    country_indeed: "china"
+  - location: "Hyderabad, India"
+    country_indeed: "india"
+  - location: "Mumbai, India"
+    country_indeed: "india"
+  - location: "Zurich, Switzerland"
+    country_indeed: "switzerland"
+  - location: "Toronto, Canada"
+    country_indeed: "canada"
+  - location: "Vancouver, Canada"
+    country_indeed: "canada"
+  - location: "Berlin, Germany"
+    country_indeed: "germany"
+  - location: "Amsterdam, Netherlands"
+    country_indeed: "netherlands"
+  - location: "Dublin, Ireland"
+    country_indeed: "ireland"
+  - location: "Warsaw, Poland"
+    country_indeed: "poland"
+  - location: "Stockholm, Sweden"
+    country_indeed: "sweden"
+  - location: "Dubai, United Arab Emirates"
+    country_indeed: "united arab emirates"
+  - location: "Tokyo, Japan"
+    country_indeed: "japan"
+  - location: "Seoul, South Korea"
+    country_indeed: "south korea"
+  - location: "Taipei, Taiwan"
+    country_indeed: "taiwan"
+  - location: "Sydney, Australia"
+    country_indeed: "australia"
+  - location: "Melbourne, Australia"
+    country_indeed: "australia"

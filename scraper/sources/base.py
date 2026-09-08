@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
+from typing import Any
 
 
 @dataclass(slots=True)
@@ -49,6 +50,7 @@ class Source(ABC):
 
     def __init__(self) -> None:
         self.errors: list[str] = []
+        self.stats: dict[str, Any] = {}
 
     @abstractmethod
     def fetch(self) -> list[RawOpportunity]:

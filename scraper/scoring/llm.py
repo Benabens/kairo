@@ -84,14 +84,23 @@ def _clip(text: str | None, n: int = 240) -> str:
 
 def build_prompt(profile: dict, offers: list[dict]) -> tuple[str, str]:
     """Construit (system, user). Concaténés pour la CLI, séparés pour le SDK."""
-    kw = ", ".join(profile.get("keywords", [])[:20])
+    all_keywords = list(dict.fromkeys(
+        [*profile.get("keywords", []), *profile.get("core_keywords", [])]
+    ))
+    kw = ", ".join(all_keywords[:35])
+    domains = ", ".join(profile.get("domains", []))
+    priority_companies = ", ".join(profile.get("priority_companies", [])[:40])
     avoid = ", ".join(profile.get("exclude_keywords", [])[:12])
     system = (
         "Tu es un filtre de pertinence pour un chercheur d'opportunités.\n\n"
         f"PROFIL : {' '.join(profile.get('headline', '').split())}\n"
+        f"CONTEXTE GLOBAL : {' '.join(profile.get('global_context', '').split())}\n"
+        f"DOMAINES : {domains}.\n"
+        f"FIRMES PRIORITAIRES : {priority_companies}.\n"
         f"Recherche notamment : {kw}.\n"
         f"À éviter : {avoid}.\n"
-        "Zones cibles : France, Suisse, Royaume-Uni, États-Unis, Union européenne.\n\n"
+        "Géographie : recherche MONDIALE. N'abaisse jamais une offre uniquement "
+        "à cause de son pays ; utilise surtout l'adéquation du rôle et l'éligibilité.\n\n"
         "Pour CHAQUE offre numérotée, renvoie :\n"
         "- score : entier 0-100 de pertinence pour ce profil ;\n"
         "- reason : UNE phrase courte en français (le pourquoi du score) ;\n"
@@ -100,10 +109,12 @@ def build_prompt(profile: dict, offers: list[dict]) -> tuple[str, str]:
         "résidence). Corrige l'étiquette annoncée si besoin : un poste "
         "« Senior »/« Lead »/« Manager » n'est PAS un stage → \"job\".\n\n"
         "Barème :\n"
-        "- 80-100 : stage ou poste new-grad/junior ML·IA·SWE, en zone cible.\n"
-        "- 50-79 : pertinent mais imparfait (séniorité modérée, zone limite, "
-        "lien indirect avec ML/SWE).\n"
-        "- 0-49 : hors-sujet (métier sans rapport, séniorité élevée, hors zone).\n\n"
+        "- 80-100 : stage ou poste new-grad/junior dans un des domaines, ou rôle "
+        "tech adjacent particulièrement intéressant dans une firme d'exception.\n"
+        "Le prestige de la firme est un bonus, jamais une raison suffisante pour "
+        "sur-noter un métier non technique ou un poste senior inaccessible.\n"
+        "- 50-79 : domaine pertinent mais adéquation imparfaite ou séniorité modérée.\n"
+        "- 0-49 : métier non technique sans rapport, ou séniorité clairement élevée.\n\n"
         "Réponds UNIQUEMENT par un tableau JSON, un objet par offre, dans l'ordre, "
         "sans aucun texte autour :\n"
         '[{"i":1,"score":87,"reason":"…","kind":"internship"}, …]'
@@ -188,7 +199,9 @@ def parse_batch(
 # --------------------------------------------------------------------------- #
 _STRONG = (
     "machine learning", "deep learning", "research", "data scientist",
-    "software engineer", "ml", "ai", "nlp", "llm", "computer vision",
+    "data engineer", "software engineer", "security engineer", "cybersecurity",
+    "quantitative", "algorithmic trading", "financial engineering", "platform engineer",
+    "distributed systems", "robotics", "ml", "ai", "nlp", "llm", "computer vision",
 )
 _INTERN = ("intern", "internship", "stage", "apprenti", "alternance", "graduate")
 
@@ -200,13 +213,21 @@ def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
     kind = (offer.get("kind") or "job").strip()
     hay = f"{title} {company}".lower()
 
-    positives = _matches(hay, profile.get("keywords", []))
+    keywords = list(dict.fromkeys(
+        [*profile.get("keywords", []), *profile.get("core_keywords", [])]
+    ))
+    positives = _matches(hay, keywords)
     score = 45 + min(len(positives) * 7, 28)
     bits: list[str] = []
 
     if any(_token_re(s).search(hay) for s in _STRONG):
         score += 8
         bits.append("coeur ML/SWE")
+
+    priority = _matches(company.lower(), profile.get("priority_companies", []))
+    if priority:
+        score += 10
+        bits.append(f"firme prioritaire ({priority[0]})")
 
     intern_words = any(_token_re(w).search(title.lower()) for w in _INTERN)
     kind_corr = kind

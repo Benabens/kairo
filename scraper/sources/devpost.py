@@ -1,8 +1,8 @@
 """Source Devpost : hackathons ouverts/à venir via l'API JSON publique.
 
-Seuls les hackathons à thème IA/ML/data sont retenus (l'API en liste ~170
-tous domaines confondus — le reste serait du bruit pour ce profil). `per_page`
-est plafonné serveur à 40 → pagination sur `meta.total_count`.
+Les hackathons sont filtrés sur l'ensemble des domaines techniques du profil :
+SWE, data/AI, cyber, fintech/quant, cloud, blockchain, robotique et deep tech.
+`per_page` est plafonné serveur à 40 → pagination sur `meta.total_count`.
 """
 
 from __future__ import annotations
@@ -28,7 +28,10 @@ _DATE_RE = re.compile(
 
 _RELEVANT = re.compile(
     r"(?i)(?<!\w)(ai|ml|llm|machine.?learning|artificial intelligence|deep learning|"
-    r"generative|agents?|data|computer vision|nlp|robot\w*)(?!\w)"
+    r"generative|agents?|data|computer vision|nlp|robot\w*|software|developer|coding|"
+    r"cyber\w*|security|cryptograph\w*|privacy|fintech|finance|quant\w*|trading|"
+    r"blockchain|web3|crypto\w*|cloud|devops|infrastructure|distributed|api|open source|"
+    r"hardware|embedded|firmware|iot|quantum)(?!\w)"
 )
 
 

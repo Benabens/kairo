@@ -67,13 +67,24 @@ def apply_rules(offer: dict, profile: dict) -> RuleResult:
     haystack = f"{title} {company}".lower()
     loc = location.lower()
 
-    keywords: list[str] = profile.get("keywords", [])
+    # `keywords` est éditable dans l'app ; `core_keywords` porte les domaines
+    # structurels (cyber, quant, data engineering…) et n'est pas écrasé par la
+    # fusion du profil Supabase.
+    keywords: list[str] = list(dict.fromkeys(
+        [*profile.get("keywords", []), *profile.get("core_keywords", [])]
+    ))
     exclude_keywords: list[str] = profile.get("exclude_keywords", [])
     seniority_terms: list[str] = profile.get("seniority_terms", [])
+    priority_companies: list[str] = profile.get("priority_companies", [])
     in_locations: list[str] = profile.get("locations", [])
     out_locations: list[str] = profile.get("exclude_locations", [])
 
     res = RuleResult()
+
+    company_signals = _matches(company.lower(), priority_companies)
+    if company_signals:
+        res.flags.append("company:priority")
+        res.reasons.append(f"firme prioritaire ({company_signals[0]})")
 
     # 1) Géographie — le plus gros gisement de bruit (étape 1 : « Remote » mondial).
     geo_in = _matches(loc, in_locations)
@@ -104,6 +115,12 @@ def apply_rules(offer: dict, profile: dict) -> RuleResult:
     # 3) Séniorité incohérente avec le kind annoncé (stage « Senior », etc.).
     seniority = _matches(title, seniority_terms)
     if seniority:
+        early_career = _matches(title, profile.get("early_career_terms", []))
+        if profile.get("drop_explicit_seniority", False) and not early_career:
+            res.action = DROP
+            res.flags.append("séniorité:inaccessible")
+            res.reasons.append(f"séniorité explicite ({', '.join(seniority)})")
+            return res
         res.action = SUSPECT
         if kind == "internship":
             res.flags.append("kind:incohérent")

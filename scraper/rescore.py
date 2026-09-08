@@ -17,6 +17,7 @@ import argparse
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
 from scoring import llm
+from scoring.version import build_score_version
 
 _BATCH = 20
 _PAGE = 200
@@ -39,13 +40,14 @@ def main() -> None:
         return
 
     profile = db.merge_profile_from_db(client, load_profile())
+    score_version = build_score_version(profile, args.model, "llm")
 
     rows: list[dict] = []
     while len(rows) < args.limit:
         page = (
             client.table("opportunity")
-            .select("id,title,company,location,kind,description")
-            .is_("score", "null")
+            .select("id,title,company,location,kind,description,score_version")
+            .or_(f"score.is.null,score_version.is.null,score_version.neq.{score_version}")
             .neq("rule_action", "drop")
             .order("scraped_at", desc=True)
             .range(len(rows), min(len(rows) + _PAGE, args.limit) - 1)
@@ -73,6 +75,7 @@ def main() -> None:
             client.table("opportunity").update({
                 "score": sc.score,
                 "score_reason": sc.reason,
+                "score_version": score_version,
                 "kind": kind,
                 "space": SPACE_BY_KIND.get(kind, "program"),
             }).eq("id", row["id"]).execute()
