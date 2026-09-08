@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kairo — app (Next.js)
 
-## Getting Started
+[![CI](https://github.com/Benabens/kairo/actions/workflows/ci.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/ci.yml)
 
-First, run the development server:
+Poste de pilotage du CRM de carrière **Kairo** : une inbox d'opportunités
+triées par score, un kanban de candidatures et une page « Aujourd'hui » qui
+remonte échéances, relances et signaux à trier. Dark, dense, façon Linear,
+pilotable au clavier (`j`/`k`, `s` wishlist, `e` ignorer, `↵` détail, `⌘K`).
+
+Le scraper Python (`../scraper/`) alimente la base ; cette app ne fait que la
+lire, la trier et y consigner tes décisions.
+
+## Captures
+
+| Aujourd'hui | Inbox | Pipeline |
+|---|---|---|
+| ![Aujourd'hui](../mockups/screens/claude-v3-aujourdhui.png) | ![Inbox](../mockups/screens/claude-v2-inbox.png) | ![Pipeline](../mockups/screens/claude-v3-pipeline.png) |
+
+## Stack
+
+- **Next.js 15** (App Router, React 19, TypeScript, Turbopack) · **Tailwind 4**
+- **Supabase** : Postgres + Auth **magic link** mono-utilisateur + RLS
+  (`authenticated` uniquement — la clé anon seule ne peut rien lire)
+- `sonner` (toasts), `cmdk` (palette ⌘K), `@dnd-kit` (kanban)
+- Déploiement **Vercel**
+
+## Lancer en local
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sans aucune variable d'environnement, l'app tourne sur des **fixtures**
+(`src/lib/mock-data.ts`) : tout fonctionne, rien n'est écrit nulle part.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Avec Supabase, copie `.env.example` en `.env.local` :
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Rôle |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | projet Supabase |
+| `ALLOWED_EMAIL` | seule adresse autorisée à se connecter (doublé d'un trigger en base) |
+| `GITHUB_TOKEN` / `GITHUB_REPO` | optionnel — bouton « Scanner maintenant » (dispatch du workflow) |
+| `DEV_SKIP_AUTH=true` | optionnel, **dev local uniquement** : saute le magic link. Inopérant en production et dès que l'hôte n'est pas `localhost` |
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run dev      # serveur de dev (Turbopack)
+npm run build    # build de production (celui de la CI)
+npm run lint     # eslint
+npx tsc --noEmit # types
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Structure
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+src/app/            routes App Router — (shell)/ = pages authentifiées, login/, auth/, api/scan
+src/components/     today · inbox · pipeline (kanban) · modal (détail) · settings · shell (sidebar, ⌘K)
+src/lib/data.ts     couche d'accès aux données (Supabase ou fixtures) — l'UI ne voit jamais le client
+src/lib/store.tsx   store de session : mutations optimistes + écriture en base avec rollback/« Réessayer »
+src/lib/types.ts    modèle (aligné sur supabase/migrations/)
+```
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Conventions : dark mode uniquement, tokens dans `globals.css`, aucune
+dépendance UI lourde, accessibilité clavier partout.

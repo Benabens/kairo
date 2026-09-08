@@ -1,5 +1,9 @@
 # Kairo — Career CRM personnel
 
+[![CI](https://github.com/Benabens/kairo/actions/workflows/ci.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/ci.yml)
+[![Scrape quotidien](https://github.com/Benabens/kairo/actions/workflows/scrape.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/scrape.yml)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 CRM personnel de détection d'opportunités de carrière : un scraper quotidien agrège
 stages, jobs, hackathons, conférences et programmes (crédits API, fellowships…),
 un scoring hybride règles + LLM note chaque offre 0-100 pour **mon** profil, et
@@ -12,11 +16,16 @@ quasi gratuite, coût LLM variable et borné par quota.
 Claude Haiku (scoring) · Vercel.
 
 ```
-app/       Next.js — inbox, kanban 2 espaces, vue détail, réglages (dark, raccourcis j/k/s/e)
-scraper/   Python — sources → dédoublonnage → règles → scoring LLM → Supabase → alertes
-supabase/  migrations SQL (source de vérité du schéma)
-.github/   workflow scrape.yml (cron quotidien 06:00 UTC + déclenchement manuel)
+app/           Next.js — inbox, kanban, vue détail, réglages (dark, raccourcis j/k/s/e) — voir app/README.md
+scraper/       Python — sources → dédoublonnage → règles → scoring LLM → Supabase → alertes
+supabase/      migrations SQL (source de vérité du schéma)
+.github/       ci.yml (ruff + pytest, tsc + eslint + build) · scrape.yml (cron 06:00 UTC + manuel)
+docs/prompts/  briefs successifs donnés aux agents de code (historique du projet)
 ```
+
+| Aujourd'hui | Pipeline |
+|---|---|
+| ![Aujourd'hui](mockups/screens/claude-v3-aujourdhui.png) | ![Pipeline](mockups/screens/claude-v3-pipeline.png) |
 
 ## Lancer l'app
 
@@ -39,6 +48,7 @@ trigger en base qui refuse tout autre signup.
 | `SUPABASE_SERVICE_ROLE_KEY` | jamais utilisée par le front — présente pour les scripts |
 | `ALLOWED_EMAIL` | seule adresse autorisée à se connecter |
 | `GITHUB_TOKEN` / `GITHUB_REPO` | optionnel — bouton « Scanner maintenant » (dispatch du workflow) ; sans token le bouton l'explique au lieu d'échouer |
+| `DEV_SKIP_AUTH=true` | optionnel, dev local uniquement : saute le magic link. Inopérant en production (`NODE_ENV`) **et** dès que l'hôte de la requête n'est pas local (tunnel, IP LAN) |
 
 ## Lancer le pipeline à la main
 
@@ -49,6 +59,10 @@ uv run python run.py                    # scrape toutes les sources → output/o
 uv run python score.py                  # règles + scoring LLM → output/scored_*.csv
 uv run python ingest.py                 # upsert Supabase (idempotent) + alertes + journal scrape_run
 uv run python alerts.py --test          # aperçu (simulation) de l'email d'alerte
+uv run python rescore.py --dry-run      # plan de rattrapage / re-scoring + coût estimé
+uv run python dedupe_cleanup.py         # dry-run des quasi-doublons (--apply pour fusionner)
+uv run python backfill_dates.py         # dry-run des dates d'événement (--apply, --purge-past)
+uv run pytest -q                        # 46 tests
 ```
 
 `scraper/.env` : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (écriture, bypass RLS),
@@ -61,9 +75,12 @@ offres sans jamais dégrader un score existant.
 
 Le scoring est incrémental : si une offre possède déjà un vrai score en base,
 il est réutilisé par empreinte ou URL. Seules les nouvelles offres appellent le
-LLM ; `uv run python score.py --rescore-all` force exceptionnellement une renotation complète.
-Le workflow applique aussi un quota de 500 nouvelles notes par jour par défaut ;
-le surplus est conservé sans score et rattrapé progressivement, sans perte de données.
+LLM. **Plafonds de coût** (variables de repo) : `KAIRO_MAX_NEW_SCORES` (500
+nouveautés/run) et `KAIRO_MAX_RESCORE_STALE` (100 offres à ancienne
+stratégie/run — changer un mot-clé dans Réglages invalide les scores, le
+rattrapage est progressif). Renoter tout d'un coup exige une confirmation
+explicite : input `mass_rescore` du workflow ou `rescore.py --confirm-mass-rescore`
+(coût estimé affiché, `--dry-run` disponible).
 
 ## Scan automatique (GitHub Actions)
 
@@ -128,6 +145,17 @@ si le lift atteint 10 % ou si les offres sont nettement plus fraîches.
 - Migrations dans `supabase/migrations/` (appliquées via `supabase db push`) :
   `001` tables + RLS, `002` accès anon transitoire (historique), `003` **révocation
   anon** + verrou signup, `004` `alerted_at`, `008` version de scoring,
-  `009` métriques des fournisseurs.
+  `009` métriques des fournisseurs, `010` **dates d'événement**.
+- Sémantique des dates (`010`) : `deadline` = date limite de **candidature**
+  uniquement (CFP…) ; `starts_at` / `ends_at` = fenêtre de l'**événement**
+  (hackathon, conférence, soumissions). Jamais déduites l'une de l'autre, NULL
+  quand la source ne les donne pas. Les événements terminés depuis plus de 7 j
+  (d'après `ends_at`) sortent de l'inbox, sauf s'ils sont suivis au kanban.
+- Les quasi-doublons (même titre + société + **ville**) ne sont jamais fusionnés
+  automatiquement : l'ingestion journalise, `dedupe_cleanup.py --apply` exécute.
 - Le front lit/écrit en rôle `authenticated` (session magic link) ; le scraper
   écrit en `service_role` ; la clé anon seule ne peut ni lire ni écrire.
+
+## Licence
+
+[MIT](LICENSE).
