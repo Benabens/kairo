@@ -11,7 +11,7 @@ jamais entre le test local (gratuit) et la prod (API payante) :
    clé payante**.
 4. sinon → **fallback mock déterministe** (aucun réseau), clairement signalé.
 
-Le mode est choisi automatiquement (``VIGIE_LLM_BACKEND=auto``) ou forcé
+Le mode est choisi automatiquement (``--backend auto``) ou forcé
 (``sdk`` | ``claude-cli`` | ``mock``). Si le backend choisi échoue dès le premier
 appel, on bascule tout le run en mock et on le dit.
 
@@ -30,7 +30,10 @@ from dataclasses import dataclass, field
 
 from .rules import _matches, _token_re
 
-DEFAULT_MODEL = os.environ.get("VIGIE_LLM_MODEL", "claude-haiku-4-5")
+# KAIRO_LLM_MODEL fait foi ; VIGIE_LLM_MODEL (ancien nom de travail) reste accepté.
+DEFAULT_MODEL = (
+    os.environ.get("KAIRO_LLM_MODEL") or os.environ.get("VIGIE_LLM_MODEL") or "claude-haiku-4-5"
+)
 VALID_KINDS = {"internship", "job", "program"}
 
 # Tarifs indicatifs (USD / million de tokens) pour estimer le coût du mode SDK.

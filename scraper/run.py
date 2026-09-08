@@ -190,7 +190,7 @@ def main() -> None:
     n_locations = len(config.get("locations", []))
     sites = config.get("sites", [])
     print("=" * 64)
-    print(f"Vigie scraper — run {started:%Y-%m-%d %H:%M}")
+    print(f"Kairo scraper — run {started:%Y-%m-%d %H:%M}")
     print(
         f"Config : {n_queries} requêtes × {n_locations} localisations × "
         f"{len(sites)} sites ({', '.join(sites)})"

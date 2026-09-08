@@ -1,7 +1,7 @@
 [project]
-name = "vigie-scraper"
+name = "kairo-scraper"
 version = "0.1.0"
-description = "Scraper d'opportunités (jobs, stages) pour Vigie — Étape 1 : JobSpy → CSV."
+description = "Kairo — scraper d'opportunités (stages, jobs, hackathons, confs, programmes) : sources → règles → scoring LLM → Supabase."
 requires-python = ">=3.12"
 dependencies = [
     "python-jobspy>=1.1.80",
@@ -15,6 +15,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "ruff>=0.6.0",
+    "pytest>=8.3",
 ]
 
 [tool.uv]
@@ -26,3 +27,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

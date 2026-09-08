@@ -204,7 +204,7 @@ def main() -> None:
         accepted_score_versions = {real_score_version}
 
     print("=" * 68)
-    print(f"Vigie scoring — run {started:%Y-%m-%d %H:%M}")
+    print(f"Kairo scoring — run {started:%Y-%m-%d %H:%M}")
     print(f"Entrée : {in_path.name}  ({len(rows)} offres)")
     print(f"Backend LLM : {'aucun (règles seules)' if client is None else client.mode}"
           f"  ·  modèle {args.model}")

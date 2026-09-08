@@ -1,4 +1,4 @@
-# Vigie — scraper (Étapes 1 & 2 : scraping → CSV → scoring)
+# Kairo — scraper (Étapes 1 & 2 : scraping → CSV → scoring)
 
 - **Étape 1** — `run.py` : collecte jobs & stages depuis les boards officiels
   **Greenhouse, Lever, Ashby et SmartRecruiters**, puis Indeed & LinkedIn via
@@ -115,7 +115,8 @@ variables. Ordre de priorité en mode `auto` :
   local** (gratuit) — ou par le mock si le binaire est absent.
 - **Demain** : il suffit d'exporter une vraie `ANTHROPIC_API_KEY` pour basculer
   sur l'API officielle, sans toucher au code.
-- Modèle réglable via `VIGIE_LLM_MODEL` (défaut `claude-haiku-4-5`), backend
+- Modèle réglable via `KAIRO_LLM_MODEL` (défaut `claude-haiku-4-5` ; l'ancien nom
+  `VIGIE_LLM_MODEL` reste accepté), backend
   forçable via `--backend {auto,sdk,claude-cli,mock}`.
 
 Si le LLM est **indisponible**, le run bascule en **mock** et le signale
