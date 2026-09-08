@@ -93,6 +93,9 @@ def to_payload(row: dict) -> dict:
         "source": (row.get("source") or "").strip(),
         "posted_at": (row.get("posted_at") or "").strip() or None,
         "deadline": (row.get("deadline") or "").strip() or None,
+        # Fenêtre d'événement — colonnes dédiées (migration 010), jamais déduites.
+        "starts_at": (row.get("starts_at") or "").strip() or None,
+        "ends_at": (row.get("ends_at") or "").strip() or None,
         "score": max(0, min(100, int(float(raw_score)))) if raw_score else None,
         "score_reason": (row.get("reason") or "").strip() or None,
         "score_version": (row.get("score_version") or "").strip() or None,
@@ -199,28 +202,16 @@ def main() -> None:
         except Exception as exc:  # noqa: BLE001 — le dédoublonnage ne fait pas échouer le run
             print(f"▸ doublons : ignoré ({type(exc).__name__}: {exc})")
 
-        # Nettoyage : un événement (hackathon/conférence) terminé depuis plus de
-        # 7 jours sort de l'inbox — sauf s'il est suivi au kanban (la cascade
-        # application/activity emporterait la carte).
+        # Nettoyage : un événement (hackathon/conférence) TERMINÉ depuis plus de
+        # 7 jours — d'après ends_at, sinon starts_at ; JAMAIS deadline, qui reste
+        # NULL pour un événement (l'ancien `deadline < now` ne matchait donc
+        # jamais) — sort de l'inbox, sauf s'il est suivi au kanban.
         try:
             cutoff = (started - timedelta(days=7)).date().isoformat()
-            tracked = {
-                r["opportunity_id"]
-                for r in client.table("application").select("opportunity_id").execute().data
-            }
-            expired = (
-                client.table("opportunity")
-                .select("id")
-                .in_("kind", ["hackathon", "conference"])
-                .lt("deadline", cutoff)
-                .execute()
-                .data
-            )
-            stale_ids = [r["id"] for r in expired if r["id"] not in tracked]
-            for i in range(0, len(stale_ids), 100):
-                client.table("opportunity").delete().in_("id", stale_ids[i : i + 100]).execute()
+            stale_ids = [r["id"] for r in db.fetch_expired_events(client, cutoff)]
+            db.delete_opportunities(client, stale_ids)
             if stale_ids:
-                print(f"▸ nettoyage : {len(stale_ids)} événement(s) expiré(s) retiré(s)")
+                print(f"▸ nettoyage : {len(stale_ids)} événement(s) terminé(s) retiré(s)")
         except Exception as exc:  # noqa: BLE001 — le ménage ne fait pas échouer le run
             print(f"▸ nettoyage : ignoré ({type(exc).__name__}: {exc})")
 

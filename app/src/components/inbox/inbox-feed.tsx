@@ -228,6 +228,9 @@ function FeedRow({
 }) {
   const du = opp.deadline ? daysUntil(opp.deadline) : null;
   const tone = du === null ? "" : du <= 3 ? "danger" : du <= 7 ? "warn" : "";
+  // Événement sans date limite de candidature : on montre son début (ou « en cours »).
+  const ds = !opp.deadline && opp.startsAt ? daysUntil(opp.startsAt) : null;
+  const dsTone = ds === null ? "" : ds >= 0 && ds <= 7 ? "warn" : "";
   const leaveClass =
     leaving?.id === opp.id ? ` leaving ${leaving.mode === "like" ? "like" : "skip"}` : "";
 
@@ -257,6 +260,11 @@ function FeedRow({
         <span className={`due f-due ${tone}`}>
           <b>{du! < 0 ? "Dépassée" : `dans ${du} j`}</b>
           <span className="mono">{formatDateShort(opp.deadline)}</span>
+        </span>
+      ) : ds !== null ? (
+        <span className={`due f-due ${dsTone}`}>
+          <b>{ds < 0 ? "En cours" : ds === 0 ? "Débute auj." : `Début dans ${ds} j`}</b>
+          <span className="mono">{formatDateShort(opp.startsAt!)}</span>
         </span>
       ) : (
         <span className="due f-due">

@@ -39,6 +39,8 @@ OPPORTUNITY_COLUMNS = [
     "source",
     "posted_at",
     "deadline",
+    "starts_at",
+    "ends_at",
     "score",
     "score_reason",
     "score_version",
@@ -53,6 +55,7 @@ _WRITE_CHUNK = 200  # lignes par POST
 # salaire disparus du listing) ne doit pas écraser une valeur connue par NULL.
 _PRESERVE_IF_NONE = [
     "description", "salary_min", "salary_max", "currency", "posted_at", "deadline",
+    "starts_at", "ends_at",
 ]
 
 
@@ -288,6 +291,46 @@ def insert_scrape_run(client: Client, run: dict[str, Any]) -> str:
     """Journalise le run dans `scrape_run`, retourne son id."""
     res = client.table("scrape_run").insert(run).execute()
     return res.data[0]["id"]
+
+
+# --------------------------------------------------------------------------- #
+# Événements passés (hackathons / conférences) — purge sur ends_at, pas deadline
+# --------------------------------------------------------------------------- #
+EVENT_KINDS: tuple[str, ...] = ("hackathon", "conference")
+
+
+def event_end_date(row: dict) -> str | None:
+    """Fin effective d'un événement : `ends_at`, sinon `starts_at`. Jamais
+    `deadline` (date limite de candidature — sémantique différente, et NULL pour
+    la quasi-totalité des événements : l'ancien nettoyage `deadline < now` ne
+    matchait donc jamais et les événements expirés s'accumulaient sans fin)."""
+    return row.get("ends_at") or row.get("starts_at")
+
+
+def fetch_expired_events(client: Client, cutoff_iso: str) -> list[dict]:
+    """Événements terminés avant `cutoff_iso` (fin connue, sinon début) et NON
+    suivis au kanban — candidats à la purge. Un événement sans aucune date
+    n'expire jamais : rien n'est inventé."""
+    tracked = {
+        r["opportunity_id"]
+        for r in client.table("application").select("opportunity_id").execute().data
+    }
+    rows = (
+        client.table("opportunity")
+        .select("id,kind,title,source,starts_at,ends_at")
+        .in_("kind", list(EVENT_KINDS))
+        .or_(f"ends_at.lt.{cutoff_iso},and(ends_at.is.null,starts_at.lt.{cutoff_iso})")
+        .execute()
+        .data
+    )
+    return [r for r in rows if r["id"] not in tracked]
+
+
+def delete_opportunities(client: Client, ids: list[str]) -> int:
+    """Supprime par lots de 100 ; retourne le nombre supprimé."""
+    for i in range(0, len(ids), 100):
+        client.table("opportunity").delete().in_("id", ids[i : i + 100]).execute()
+    return len(ids)
 
 
 # --------------------------------------------------------------------------- #

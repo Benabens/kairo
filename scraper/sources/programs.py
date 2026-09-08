@@ -124,6 +124,8 @@ class ProgramsSource(Source):
                         posted_at=None,
                         kind=entry["kind"],
                         deadline=None,
+                        starts_at=None,  # pages permanentes : aucune date, rien d'inventé
+                        ends_at=None,
                     )
                 )
         return out

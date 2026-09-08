@@ -904,6 +904,9 @@ export const MOCK_OPPORTUNITIES: Opportunity[] = RAW.map((raw, index) => {
     space: KIND_TO_SPACE[raw.kind],
     postedAt: isoDate(-postedDaysAgo),
     deadline: deadlineInDays === null ? null : isoDate(deadlineInDays),
+    // Fixtures : aucune fenêtre d'événement (le type RAW est un Pick, rien à déclarer).
+    startsAt: null,
+    endsAt: null,
     scrapedAt: isoDateTime(-Math.min(postedDaysAgo, 34)),
     dedupeHash: `${slug(raw.company)}--${slug(raw.title)}`,
   };

@@ -55,7 +55,11 @@ export interface Opportunity {
   /** Provenance : 'linkedin', 'indeed', 'custom:mlh', ... */
   source: string;
   postedAt: string; // ISO date (YYYY-MM-DD)
+  /** Date limite de CANDIDATURE / inscription uniquement — jamais une date d'événement. */
   deadline: string | null; // ISO date
+  /** Fenêtre de l'ÉVÉNEMENT (hackathon, conf, soumissions) — distincte de la deadline. */
+  startsAt: string | null; // ISO date
+  endsAt: string | null; // ISO date
   score: number; // 0-100
   scoreReason: string; // explication LLM affichée dans l'UI
   scrapedAt: string; // ISO datetime — 1er passage du scraper

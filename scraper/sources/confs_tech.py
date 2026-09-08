@@ -128,6 +128,8 @@ class ConfsTechSource(Source):
                     posted_at=None,
                     kind="conference",
                     deadline=cfp if cfp_open else None,
+                    starts_at=start,
+                    ends_at=end,
                 )
             )
         return items

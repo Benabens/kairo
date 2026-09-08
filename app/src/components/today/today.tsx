@@ -14,6 +14,28 @@ import {
 } from "@/lib/format";
 import { runScan } from "@/lib/scan";
 import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
+import type { Opportunity } from "@/lib/types";
+
+/** Entrée du bloc Échéances — la sémantique n'est jamais confondue. */
+interface Echeance {
+  o: Opportunity;
+  /** Jours restants (≥ 0). */
+  du: number;
+  /** Date limite de candidature, début d'événement, ou événement en cours (fin). */
+  what: "candidature" | "debut" | "en_cours";
+}
+
+const WHAT_LABEL: Record<Echeance["what"], string> = {
+  candidature: "date limite de candidature",
+  debut: "début de l'événement",
+  en_cours: "en cours — se termine",
+};
+
+function whenDate(e: Echeance): string {
+  if (e.what === "candidature") return e.o.deadline!;
+  if (e.what === "debut") return e.o.startsAt!;
+  return e.o.endsAt ?? e.o.startsAt!;
+}
 
 const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", {
   weekday: "long",
@@ -44,15 +66,31 @@ export function Today() {
   const lastRun = selectLastRun(state);
   const scanTime = lastRun ? TIME_FMT.format(new Date(lastRun.startedAt)) : "—";
 
-  const deadlines = opportunities
+  // Deux sémantiques distinctes, jamais déduites l'une de l'autre :
+  // - `deadline`  : date limite de CANDIDATURE / inscription (CFP, clôture…) ;
+  // - `startsAt`/`endsAt` : fenêtre d'un ÉVÉNEMENT (hackathon, conf, soumissions).
+  // Une offre avec une deadline dans les 12 j remonte comme « candidature » ;
+  // sinon un événement qui débute dans les 12 j (« début ») ou déjà commencé
+  // et pas terminé (« en cours »). Sans aucune date : rien — jamais inventé.
+  const deadlines: Echeance[] = opportunities
     .filter((o) => {
-      if (!o.deadline) return false;
       const app = state.applications[o.id];
       // Une candidature morte (refusée/ghostée/ignorée) ne remonte plus.
       return !app || !KANBAN_ARCHIVED_STATUSES.includes(app.status);
     })
-    .map((o) => ({ o, du: daysUntil(o.deadline!) }))
-    .filter((x) => x.du >= 0 && x.du <= 12)
+    .flatMap((o): Echeance[] => {
+      if (o.deadline) {
+        const du = daysUntil(o.deadline);
+        if (du >= 0 && du <= 12) return [{ o, du, what: "candidature" }];
+      }
+      if (o.startsAt) {
+        const start = daysUntil(o.startsAt);
+        const end = o.endsAt ? daysUntil(o.endsAt) : start;
+        if (start >= 0 && start <= 12) return [{ o, du: start, what: "debut" }];
+        if (start < 0 && end >= 0) return [{ o, du: end, what: "en_cours" }];
+      }
+      return [];
+    })
     .sort((a, b) => a.du - b.du)
     .slice(0, 6);
 
@@ -104,16 +142,17 @@ export function Today() {
               <div className="agenda">
                 {deadlines.length === 0 && (
                   <p className="block-empty">
-                    Aucune échéance dans les 12 prochains jours — rien ne presse.
+                    Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.
                   </p>
                 )}
-                {deadlines.map(({ o, du }, i) => {
+                {deadlines.map((e, i) => {
+                  const { o, du, what } = e;
                   const app = state.applications[o.id];
                   const stateLabel = app ? APPLICATION_STATUS_LABELS[app.status] : "À trier";
                   const tone = du <= 3 ? "danger" : du <= 7 ? "warn" : "";
                   const dest = app ? "/pipeline" : "/inbox";
                   return (
-                    <Link className="ag-row list-in" style={delay(i)} href={dest} key={o.id}>
+                    <Link className="ag-row list-in" style={delay(i)} href={dest} key={`${o.id}-${what}`}>
                       <Tile company={o.company} />
                       <div className="ag-body">
                         <div className="ag-title">{o.title}</div>
@@ -122,11 +161,13 @@ export function Today() {
                           <span className="full">{KIND_TAG_LABELS[o.kind]}</span>
                           <span className="sep full">·</span>
                           {stateLabel}
+                          <span className="sep">·</span>
+                          {WHAT_LABEL[what]}
                         </div>
                       </div>
                       <div className={`ag-when ${tone}`}>
                         <b>{du} j</b>
-                        <span className="sub">{formatDateShort(o.deadline!)}</span>
+                        <span className="sub">{formatDateShort(whenDate(e))}</span>
                       </div>
                     </Link>
                   );

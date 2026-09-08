@@ -89,6 +89,8 @@ class MLHSource(Source):
                     # début d'événement n'est pas une deadline. On laisse NULL
                     # plutôt que d'inventer une échéance (la date reste en desc).
                     deadline=None,
+                    starts_at=start,
+                    ends_at=end,
                 )
             )
         return items

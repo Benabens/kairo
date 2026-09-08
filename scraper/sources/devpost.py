@@ -121,6 +121,9 @@ class DevpostSource(Source):
                     # ne pas inonder « Aujourd'hui ». La fenêtre de soumission
                     # reste visible dans la description ci-dessus.
                     deadline=None,
+                    # Fenêtre de soumission = dates de l'événement (jamais la deadline).
+                    starts_at=start,
+                    ends_at=end,
                 )
             )
         return items

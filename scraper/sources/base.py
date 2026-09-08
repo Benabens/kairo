@@ -33,9 +33,15 @@ class RawOpportunity:
     source: str  # 'indeed' | 'linkedin' | 'glassdoor' | 'google' | 'custom:...'
     posted_at: str | None  # date ISO 'YYYY-MM-DD' si connue
     kind: str  # 'internship' | 'job' | 'hackathon' | 'conference' | 'api_credits' | 'program'
-    # Date à ne pas rater (début d'événement, fin de candidature…) — alimente
-    # l'écran « Aujourd'hui » et les badges deadline de l'inbox.
+    # `deadline` = date limite de CANDIDATURE / inscription uniquement (CFP d'une
+    # conférence, clôture d'un programme…). JAMAIS une date d'événement : quand la
+    # source ne donne pas de vraie date limite, on laisse None plutôt qu'inventer.
     deadline: str | None = None
+    # Fenêtre de l'ÉVÉNEMENT (hackathon, conférence, période de soumission…) —
+    # distincte de la deadline, jamais déduite d'elle ni l'inverse. Alimente
+    # « Aujourd'hui » (à venir / en cours) et l'archivage du passé (ends_at).
+    starts_at: str | None = None
+    ends_at: str | None = None
 
     @classmethod
     def csv_columns(cls) -> list[str]:

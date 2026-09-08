@@ -82,6 +82,8 @@ interface OpportunityRow {
   source: string;
   posted_at: string | null;
   deadline: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
   score: number | null;
   score_reason: string | null;
   scraped_at: string;
@@ -147,6 +149,8 @@ function toOpportunity(row: OpportunityRow): Opportunity {
     // sur la date de scrape plutôt que sur un NaN.
     postedAt: row.posted_at ?? row.scraped_at.slice(0, 10),
     deadline: row.deadline,
+    startsAt: row.starts_at ?? null,
+    endsAt: row.ends_at ?? null,
     score: row.score ?? 0,
     // NULL (run CI sans LLM) ≠ vrai 0 : la raison l'explique dans le feed.
     scoreReason:
