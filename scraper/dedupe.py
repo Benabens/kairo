@@ -22,11 +22,32 @@ def content_hash(title: str, company: str, location: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
-def fuzzy_key(title: str, company: str) -> tuple[str, str]:
-    """Clé de regroupement flou (titre + société normalisés), SANS le lieu :
-    fusionne les quasi-doublons d'une même annonce publiée à plusieurs endroits
-    ou via plusieurs URLs (ex. « Research Engineer, ML @ Mistral » Paris + London)."""
-    return (norm(title), norm(company))
+# Libellés « sans lieu » (télétravail / en ligne) → une seule clé, quel que soit le mot.
+_REMOTE_WORDS = frozenset(
+    {"remote", "online", "worldwide", "anywhere", "virtual", "teletravail", "télétravail"}
+)
+
+
+def location_key(location: str | None) -> str:
+    """Ville normalisée (1er segment avant la virgule), ou « remote ».
+
+    Assez grossier pour rapprocher « Paris, France » de « Paris, Île-de-France »
+    (même annonce, libellé différent) ; assez fin pour ne JAMAIS confondre
+    « Zurich » et « Mountain View » — deux postes distincts."""
+    n = norm((location or "").split(",")[0])
+    if not n:
+        return ""
+    return "remote" if any(w in _REMOTE_WORDS for w in n.split()) else n
+
+
+def fuzzy_key(title: str, company: str, location: str | None) -> tuple[str, str, str]:
+    """Clé de regroupement flou : titre + société + VILLE normalisés.
+
+    Le lieu fait partie de la clé (correction audit) : l'ancienne clé
+    titre+société fusionnait « SWE Intern @ Google, Zurich » avec « … Mountain
+    View » et SUPPRIMAIT l'un des deux. Seules les variantes d'un même lieu
+    (URL différente, « Paris » vs « Paris, France ») se regroupent encore."""
+    return (norm(title), norm(company), location_key(location))
 
 
 # Marqueur de la trace des variantes fusionnées, apposée à la description de

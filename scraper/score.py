@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -158,8 +159,9 @@ def main() -> None:
     ap.add_argument(
         "--max-new-scores",
         type=int,
-        default=0,
-        help="maximum de nouveautés envoyées au LLM (0 = illimité ; surplus différé)",
+        default=int(os.environ.get("KAIRO_MAX_NEW_SCORES") or 500),
+        help="plafond de nouveautés envoyées au LLM par run (défaut : KAIRO_MAX_NEW_SCORES "
+             "ou 500 ; 0 = illimité ; le surplus est différé sans perte)",
     )
     args = ap.parse_args()
 

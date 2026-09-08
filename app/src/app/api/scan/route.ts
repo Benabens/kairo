@@ -10,10 +10,11 @@ import { createServerSupabase } from "@/lib/supabase-server";
 
 const WORKFLOW = "scrape.yml";
 
-export async function POST(): Promise<NextResponse> {
+export async function POST(request: Request): Promise<NextResponse> {
   // Bypass dev local : l'utilisateur "dev" est considéré authentifié (sinon
-  // getUser renverrait null → 401). Sauté de force en prod (devAuthEnabled).
-  if (!devAuthEnabled()) {
+  // getUser renverrait null → 401). Sauté de force en prod et hors hôte local
+  // (devAuthEnabled) : exposé sur le réseau, le dispatch exige une session.
+  if (!devAuthEnabled(request.headers.get("host"))) {
     // Sans Supabase il n'y a AUCUNE authentification possible : on refuse le
     // dispatch (sinon un GITHUB_TOKEN présent serait déclenchable par n'importe qui).
     if (!supabaseConfigured) {

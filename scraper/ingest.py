@@ -191,14 +191,19 @@ def main() -> None:
         )
         alerts_sent, alert_errors = send_alerts(client, threshold)
 
-        # Correction #2 : fusionne les quasi-doublons (même titre + société,
-        # lieux/URLs différents) apparus au fil des runs — self-heal à chaque
-        # ingestion, en gardant la meilleure occurrence.
+        # Quasi-doublons (même titre + société + VILLE, URL différente) : l'ingestion
+        # ne fait qu'un DRY-RUN — elle journalise ce qui fusionnerait mais ne
+        # supprime JAMAIS rien d'elle-même (audit : une fusion automatique avait
+        # effacé des postes distincts). La fusion effective est un acte explicite :
+        # `uv run python dedupe_cleanup.py --apply`.
         try:
-            dd = db.collapse_fuzzy_duplicates(client, dry_run=False)
+            dd = db.collapse_fuzzy_duplicates(client, dry_run=True)
             if dd.merged:
-                print(f"▸ doublons : {dd.merged} variante(s) fusionnée(s) "
-                      f"sur {dd.groups} groupe(s)")
+                print(f"▸ doublons : {dd.merged} variante(s) fusionnable(s) sur "
+                      f"{dd.groups} groupe(s) — aucune suppression automatique "
+                      "(dedupe_cleanup.py --apply pour exécuter)")
+                for e in dd.examples[:5]:
+                    print(f"    · {e}")
         except Exception as exc:  # noqa: BLE001 — le dédoublonnage ne fait pas échouer le run
             print(f"▸ doublons : ignoré ({type(exc).__name__}: {exc})")
 

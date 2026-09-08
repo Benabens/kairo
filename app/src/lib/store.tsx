@@ -63,6 +63,19 @@ function nowIso(): string {
   return new Date(referenceNowMs()).toISOString();
 }
 
+/** Délai avant la seconde (et dernière) tentative d'écriture. */
+const RETRY_DELAY_MS = 1500;
+
+/** Quoi défaire et rejouer quand une écriture échoue définitivement. */
+interface Recovery {
+  /** Libellé humain de la modification (toast d'erreur). */
+  label: string;
+  /** Rollback de la mutation optimiste — no-op si l'état a bougé depuis. */
+  undo: () => void;
+  /** Rejoue la mutation puis l'écriture (bouton « Réessayer »). */
+  retry: () => void;
+}
+
 /** UUID v4 : ids générés côté client, insérés tels quels en base (PK uuid). */
 function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -125,13 +138,34 @@ export class AppStore {
 
   /**
    * Sérialise les écritures : FIFO strict (les FK application → activity
-   * imposent l'ordre), un échec est signalé sans bloquer la suite.
+   * imposent l'ordre). Un échec ne casse pas la file, mais n'est plus avalé :
+   * 1. nouvelle tentative après un court délai (réseau instable) ;
+   * 2. sinon ROLLBACK de la mutation optimiste (`undo`) — l'écran cesse
+   *    d'afficher un état qui n'existe pas en base et disparaîtrait au
+   *    rechargement — et toast d'erreur visible avec « Réessayer » (`retry`).
    */
-  private persist(op: () => Promise<void>): void {
-    this.persistQueue = this.persistQueue.then(op).catch((err) => {
-      console.error("[store] écriture Supabase échouée", err);
-      toast.error("Synchro impossible — modification locale uniquement");
-    });
+  private persist(op: () => Promise<void>, recovery?: Recovery): void {
+    const attempt = async (): Promise<void> => {
+      try {
+        await op();
+        return;
+      } catch (first) {
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        try {
+          await op();
+          return;
+        } catch (err) {
+          console.error("[store] écriture Supabase échouée", first, err);
+          recovery?.undo();
+          const reason = err instanceof Error ? err.message : String(err);
+          toast.error(`${recovery?.label ?? "Modification"} non enregistrée — ${reason}`, {
+            duration: 10_000,
+            action: recovery ? { label: "Réessayer", onClick: recovery.retry } : undefined,
+          });
+        }
+      }
+    };
+    this.persistQueue = this.persistQueue.then(attempt);
   }
 
   private debounces = new Map<string, ReturnType<typeof setTimeout>>();
@@ -141,13 +175,17 @@ export class AppStore {
    * écriture ~600 ms après la dernière modification, qui lit l'état du moment
    * — pas un aller-retour Supabase par caractère.
    */
-  private persistDebounced(key: string, op: () => Promise<void>): void {
+  private persistDebounced(
+    key: string,
+    op: () => Promise<void>,
+    recovery?: Recovery,
+  ): void {
     clearTimeout(this.debounces.get(key));
     this.debounces.set(
       key,
       setTimeout(() => {
         this.debounces.delete(key);
-        this.persist(op);
+        this.persist(op, recovery);
       }, 600),
     );
   }
@@ -165,30 +203,70 @@ export class AppStore {
       content,
       createdAt: nowIso(),
     };
-    this.set({
-      activities: {
-        ...this.state.activities,
-        [applicationId]: [entry, ...(this.state.activities[applicationId] ?? [])],
-      },
-    });
-    this.persist(() => persistActivity(entry));
+    const without = () =>
+      (this.state.activities[applicationId] ?? []).filter((a) => a.id !== entry.id);
+    const apply = () =>
+      this.set({
+        activities: { ...this.state.activities, [applicationId]: [entry, ...without()] },
+      });
+    const undo = () =>
+      this.set({ activities: { ...this.state.activities, [applicationId]: without() } });
+    apply();
+    const write = (): void =>
+      this.persist(() => persistActivity(entry), {
+        label: "Timeline",
+        undo,
+        retry: () => {
+          apply();
+          write();
+        },
+      });
+    write();
   }
 
   private upsertApplication(
     app: Application,
     persist: "now" | "debounced" = "now",
   ): void {
-    this.set({
-      applications: { ...this.state.applications, [app.opportunityId]: app },
-    });
-    if (persist === "now") {
-      this.persist(() => persistApplication(app));
-    } else {
-      this.persistDebounced(`app:${app.opportunityId}`, () => {
-        const latest = this.state.applications[app.opportunityId];
-        return latest ? persistApplication(latest) : Promise.resolve();
+    const prev = this.state.applications[app.opportunityId];
+    const apply = () =>
+      this.set({
+        applications: { ...this.state.applications, [app.opportunityId]: app },
       });
-    }
+    const undo = () => {
+      // Ne défait que si l'état optimiste est encore celui-ci (pas une mutation plus récente).
+      if (this.state.applications[app.opportunityId] !== app) return;
+      const applications = { ...this.state.applications };
+      if (prev) applications[app.opportunityId] = prev;
+      else delete applications[app.opportunityId];
+      this.set({ applications });
+    };
+    apply();
+    const label =
+      persist === "now" ? `Candidature (${APPLICATION_STATUS_LABELS[app.status]})` : "Notes";
+    const write = (): void => {
+      const recovery: Recovery = {
+        label,
+        undo,
+        retry: () => {
+          if (this.state.applications[app.opportunityId] !== app) apply();
+          write();
+        },
+      };
+      if (persist === "now") {
+        this.persist(() => persistApplication(app), recovery);
+      } else {
+        this.persistDebounced(
+          `app:${app.opportunityId}`,
+          () => {
+            const latest = this.state.applications[app.opportunityId];
+            return latest ? persistApplication(latest) : Promise.resolve();
+          },
+          recovery,
+        );
+      }
+    };
+    write();
   }
 
   /* ---------------- Actions du feed ---------------- */
@@ -240,16 +318,38 @@ export class AppStore {
     opportunityId: string,
     expectedStatus?: ApplicationStatus,
   ): void {
-    const { [opportunityId]: removed, ...rest } = this.state.applications;
+    const removed = this.state.applications[opportunityId];
     if (!removed) return;
     if (expectedStatus && removed.status !== expectedStatus) return;
-    const activities = { ...this.state.activities };
-    delete activities[removed.id];
-    this.set({ applications: rest, activities });
+    const removedActivities = this.state.activities[removed.id] ?? [];
+    const apply = () => {
+      const applications = { ...this.state.applications };
+      delete applications[opportunityId];
+      const activities = { ...this.state.activities };
+      delete activities[removed.id];
+      this.set({ applications, activities });
+    };
+    const undo = () => {
+      if (this.state.applications[opportunityId]) return; // re-suivie entre-temps
+      this.set({
+        applications: { ...this.state.applications, [opportunityId]: removed },
+        activities: { ...this.state.activities, [removed.id]: removedActivities },
+      });
+    };
+    apply();
     // Une écriture de notes en attente ne doit pas ressusciter la ligne.
     this.cancelDebounced(`app:${opportunityId}`);
     // La suppression emporte la timeline (on delete cascade).
-    this.persist(() => removeApplication(removed.id));
+    const write = (): void =>
+      this.persist(() => removeApplication(removed.id), {
+        label: "Retour dans l'inbox",
+        undo,
+        retry: () => {
+          if (this.state.applications[opportunityId]) apply();
+          write();
+        },
+      });
+    write();
   }
 
   /* ---------------- Kanban / drawer ---------------- */
@@ -352,8 +452,22 @@ export class AppStore {
   }
 
   saveProfile(profile: Profile): void {
-    this.set({ profile });
-    this.persistDebounced("profile", () => persistProfile(this.state.profile));
+    const prev = this.state.profile;
+    const apply = () => this.set({ profile });
+    const undo = () => {
+      if (this.state.profile === profile) this.set({ profile: prev });
+    };
+    apply();
+    const write = (): void =>
+      this.persistDebounced("profile", () => persistProfile(this.state.profile), {
+        label: "Réglages",
+        undo,
+        retry: () => {
+          if (this.state.profile === prev) apply();
+          write();
+        },
+      });
+    write();
   }
 }
 

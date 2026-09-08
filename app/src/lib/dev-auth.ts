@@ -17,11 +17,28 @@ export const DEV_USER = {
   email: "dev@kairo.local",
 } as const;
 
+/** Hôtes considérés locaux — seul contexte où le bypass est acceptable. */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"]);
+
+/** Vrai si l'en-tête Host désigne la machine elle-même (port ignoré). */
+export function isLocalHost(host: string | null | undefined): boolean {
+  if (!host) return false;
+  const name = host.trim().toLowerCase().replace(/:\d+$/, "");
+  return LOCAL_HOSTS.has(name) || name.endsWith(".localhost");
+}
+
 /**
- * Vrai uniquement hors production ET quand `DEV_SKIP_AUTH === "true"`.
- * En production, retourne toujours `false` (garde-fou dur).
+ * Vrai uniquement hors production ET `DEV_SKIP_AUTH === "true"` ET, quand
+ * l'hôte de la requête est fourni, s'il est local.
+ *
+ * Deuxième ligne de défense : le garde-fou `NODE_ENV` protège la prod, mais un
+ * `npm run dev` exposé (tunnel ngrok, IP LAN, démo réseau) ouvrait l'app
+ * entière. Un Host non local (ou absent) désarme le bypass — l'auth normale
+ * reprend la main. Passer `host` partout où la requête est connue.
  */
-export function devAuthEnabled(): boolean {
+export function devAuthEnabled(host?: string | null): boolean {
   if (process.env.NODE_ENV === "production") return false; // garde-fou prod
-  return process.env.DEV_SKIP_AUTH === "true";
+  if (process.env.DEV_SKIP_AUTH !== "true") return false;
+  if (host !== undefined && !isLocalHost(host)) return false; // garde-fou réseau
+  return true;
 }

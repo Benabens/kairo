@@ -21,8 +21,10 @@ const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
   // Bypass dev local (DEV_SKIP_AUTH) : laisse passer TOUTES les routes sans
-  // exiger de session. Impossible en production (cf. devAuthEnabled).
-  if (devAuthEnabled()) return NextResponse.next({ request });
+  // exiger de session. Impossible en production, et uniquement si la requête
+  // vient d'un hôte local (cf. devAuthEnabled) : exposé sur le réseau, l'auth
+  // normale s'applique.
+  if (devAuthEnabled(request.headers.get("host"))) return NextResponse.next({ request });
 
   // Sans config Supabase (mode démo/fixtures), il n'y a rien à protéger.
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return NextResponse.next({ request });

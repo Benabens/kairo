@@ -3,10 +3,13 @@
     uv run python dedupe_cleanup.py            # DRY-RUN : montre ce qui fusionnerait
     uv run python dedupe_cleanup.py --apply    # exécute réellement la fusion
 
-Regroupe par (titre + société normalisés), garde la meilleure occurrence (score,
-description, deadline ; les offres suivies au kanban ne sont jamais supprimées)
-et retire les variantes en apposant une trace des lieux fusionnés au gagnant.
-La même logique tourne automatiquement à chaque ingestion (`ingest.py`).
+Regroupe par (titre + société + VILLE normalisés) — deux villes sont deux postes,
+jamais fusionnés —, garde la meilleure occurrence (score, description, deadline ;
+les offres suivies au kanban ne sont jamais supprimées) et retire les variantes en
+apposant une trace des libellés de lieu fusionnés au gagnant.
+
+L'ingestion (`ingest.py`) ne fait qu'un DRY-RUN de cette logique : elle journalise
+ce qui fusionnerait, mais SEUL ce script, avec `--apply`, supprime réellement.
 """
 
 from __future__ import annotations

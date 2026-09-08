@@ -8,6 +8,7 @@
  * le cookie invalide puis renvoie sur /login.
  */
 import "server-only";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAuthLikeError } from "./auth-guard";
 import { mockBootstrapData, supabaseBootstrapData, type BootstrapData } from "./data";
@@ -18,7 +19,7 @@ import { createServerSupabase } from "./supabase-server";
 export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Bypass dev local : pas de session → la RLS renverrait 0 ligne. On sert les
   // fixtures pour travailler le front avec des données cohérentes.
-  if (devAuthEnabled()) return mockBootstrapData();
+  if (devAuthEnabled((await headers()).get("host"))) return mockBootstrapData();
 
   // Fixtures UNIQUEMENT sans config.
   if (!supabaseConfigured) return mockBootstrapData();

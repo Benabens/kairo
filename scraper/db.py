@@ -334,7 +334,7 @@ def delete_opportunities(client: Client, ids: list[str]) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# Dédoublonnage flou (quasi-doublons : même titre + société, lieux/URLs ≠)
+# Dédoublonnage flou (quasi-doublons : même titre + société + ville, URLs ≠)
 # --------------------------------------------------------------------------- #
 @dataclass
 class DedupeReport:
@@ -357,11 +357,15 @@ def _rank(row: dict, tracked: set[str]) -> tuple:
 
 
 def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeReport:
-    """Fusionne les quasi-doublons en base par (titre + société normalisés).
+    """Fusionne les quasi-doublons en base par (titre + société + VILLE normalisés).
 
-    Garde la meilleure occurrence, y appose une trace des lieux fusionnés, et
-    supprime les autres — SAUF celles suivies au kanban (une `application`
-    entraînerait la carte en cascade), jamais supprimées.
+    Garde la meilleure occurrence, y appose une trace des libellés de lieu
+    fusionnés, et supprime les autres — SAUF celles suivies au kanban (une
+    `application` entraînerait la carte en cascade), jamais supprimées.
+
+    `dry_run=True` (défaut de l'ingestion) : rien n'est écrit ni supprimé, le
+    rapport dit ce qui fusionnerait. La suppression n'a lieu que sur demande
+    explicite (`dedupe_cleanup.py --apply`).
     """
     cols = "id,title,company,location,description,score,deadline"
     rows: list[dict] = []
@@ -387,7 +391,7 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
 
     groups: dict[tuple[str, str], list[dict]] = {}
     for r in rows:
-        groups.setdefault(fuzzy_key(r["title"], r["company"]), []).append(r)
+        groups.setdefault(fuzzy_key(r["title"], r["company"], r.get("location")), []).append(r)
 
     report = DedupeReport()
     for members in groups.values():

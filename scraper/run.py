@@ -73,9 +73,9 @@ def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
             seen_events.add(event_key)
         kept.append(o)
 
-    # 2e passe : quasi-doublons (même titre + société, lieux/URLs différents —
-    # ex. une offre publiée à Paris ET London). On garde la description la plus
-    # complète et on trace les lieux fusionnés ; réduit aussi le volume LLM.
+    # 2e passe : quasi-doublons (même titre + société + VILLE, URLs ou libellés
+    # de lieu différents — « Paris » / « Paris, France »). Deux villes = deux
+    # postes, jamais fusionnés. On garde la description la plus complète.
     kept, fuzzy_removed = _collapse_fuzzy(kept)
     return kept, removed + fuzzy_removed
 
@@ -95,12 +95,12 @@ def dedupe_with_increment(
     # le dédoublonnage commun, afin de comparer leur fraîcheur réelle.
     seen_urls = {o.url.strip().lower() for o in base_deduped if o.url}
     seen_hashes = {content_hash(o.title, o.company, o.location) for o in base_deduped}
-    seen_fuzzy = {fuzzy_key(o.title, o.company) for o in base_deduped}
+    seen_fuzzy = {fuzzy_key(o.title, o.company, o.location) for o in base_deduped}
     incremental: list[RawOpportunity] = []
     for item in (o for o in items if o.source.startswith(source_prefix)):
         url = item.url.strip().lower() if item.url else ""
         item_hash = content_hash(item.title, item.company, item.location)
-        item_fuzzy = fuzzy_key(item.title, item.company)
+        item_fuzzy = fuzzy_key(item.title, item.company, item.location)
         if (url and url in seen_urls) or item_hash in seen_hashes or item_fuzzy in seen_fuzzy:
             continue
         incremental.append(item)
@@ -140,10 +140,10 @@ def dedupe_with_increment(
 
 
 def _collapse_fuzzy(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
-    groups: dict[tuple[str, str], list[RawOpportunity]] = {}
-    order: list[tuple[str, str]] = []
+    groups: dict[tuple[str, str, str], list[RawOpportunity]] = {}
+    order: list[tuple[str, str, str]] = []
     for o in items:
-        k = fuzzy_key(o.title, o.company)
+        k = fuzzy_key(o.title, o.company, o.location)
         if k not in groups:
             groups[k] = []
             order.append(k)

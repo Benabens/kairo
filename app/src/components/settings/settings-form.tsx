@@ -43,7 +43,11 @@ export function SettingsForm() {
           <div className="set-field">
             <div className="lab">
               <b>Mots-clés recherchés</b>
-              <span>Remontent le score. Entrée pour ajouter.</span>
+              <span>
+                Remontent le score. Entrée pour ajouter. Changer la liste invalide les
+                scores existants : le re-scoring est plafonné par run et progressif —
+                jamais massif sans confirmation explicite.
+              </span>
             </div>
             <TagField
               variant="pos"
