@@ -386,14 +386,28 @@ class ClaudeCLIClient(LLMClient):
 
     def _complete(self, system, user, max_out):  # max_out : la CLI gère son propre plafond
         prompt = f"{system}\n\n{user}"
+        # Environnement nettoyé : ce backend utilise l'auth PROPRE du binaire
+        # (abonnement Claude Code). Or `db.load_dotenv()` injecte les variables
+        # de `.env` — dont ANTHROPIC_BASE_URL (proxy local, route du backend
+        # sdk) — que la CLI honorerait : le trafic partirait vers le proxy et
+        # échouerait en 404 sur les modèles qu'il ne sert pas.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
         proc = subprocess.run(
             [self.binary, "-p", prompt, "--output-format", "json", "--model", self.model],
+            # stdin fermé : hérité d'un pipe vide, `claude` attend des données
+            # 3 s puis sort en erreur (« no stdin data received »). Le prompt
+            # passe entièrement par l'argument -p.
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=240,
+            env=env,
         )
         if proc.returncode != 0:
-            raise RuntimeError(f"claude exit {proc.returncode}: {proc.stderr.strip()[:200]}")
+            # stderr est souvent vide : l'erreur réelle (`result`) est dans
+            # l'enveloppe JSON de stdout.
+            detail = proc.stderr.strip() or proc.stdout.strip()
+            raise RuntimeError(f"claude exit {proc.returncode}: {detail[:200]}")
         env = json.loads(proc.stdout)
         if env.get("is_error"):
             raise RuntimeError(f"claude error: {env.get('subtype')}")
