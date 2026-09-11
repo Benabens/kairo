@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Tile, ScoreBadge } from "@/components/ui/atoms";
-import { APPLICATION_STATUS_LABELS, compareByScore, KANBAN_ARCHIVED_STATUSES, KIND_TAG_LABELS } from "@/lib/constants";
+import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, KANBAN_ARCHIVED_STATUSES, KIND_TAG_LABELS } from "@/lib/constants";
 import {
   daysSince,
   daysUntil,
@@ -13,7 +13,7 @@ import {
   referenceNowMs,
 } from "@/lib/format";
 import { runScan } from "@/lib/scan";
-import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
+import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 
 /** Entrée du bloc Échéances — la sémantique n'est jamais confondue. */
@@ -72,11 +72,15 @@ export function Today() {
   // Une offre avec une deadline dans les 12 j remonte comme « candidature » ;
   // sinon un événement qui débute dans les 12 j (« début ») ou déjà commencé
   // et pas terminé (« en cours »). Sans aucune date : rien — jamais inventé.
-  const deadlines: Echeance[] = opportunities
+  // Les compteurs portent sur la liste complète ; on n'affiche que les plus
+  // proches.
+  const deadlinesAll: Echeance[] = opportunities
     .filter((o) => {
       const app = state.applications[o.id];
-      // Une candidature morte (refusée/ghostée/ignorée) ne remonte plus.
-      return !app || !KANBAN_ARCHIVED_STATUSES.includes(app.status);
+      // Une candidature morte (refusée/ghostée/ignorée) ne remonte plus. Hors
+      // pipeline, seules les offres pertinentes (score > 0, comme l'Inbox par
+      // défaut) méritent l'alerte — ni les écartées, ni les non-scorées.
+      return app ? !KANBAN_ARCHIVED_STATUSES.includes(app.status) : isRelevant(o.score);
     })
     .flatMap((o): Echeance[] => {
       if (o.deadline) {
@@ -91,10 +95,10 @@ export function Today() {
       }
       return [];
     })
-    .sort((a, b) => a.du - b.du)
-    .slice(0, 6);
+    .sort((a, b) => a.du - b.du || compareByScore(a.o, b.o));
+  const deadlines = deadlinesAll.slice(0, 6);
 
-  const relances = Object.values(state.applications)
+  const relancesAll = Object.values(state.applications)
     .filter((a) => a.status === "applied" || a.status === "followed_up")
     .map((a) => {
       const o = state.opportunities[a.opportunityId];
@@ -103,13 +107,16 @@ export function Today() {
       return { o, a, stale, overdue: overdue !== null && overdue > 0 ? overdue : null };
     })
     .filter((x) => x.stale > 7 || x.overdue !== null)
-    .sort((a, b) => b.stale - a.stale)
-    .slice(0, 4);
+    .sort((a, b) => b.stale - a.stale);
+  const relances = relancesAll.slice(0, 4);
 
-  const signaux = opportunities
-    .filter((o) => !state.applications[o.id])
-    .sort(compareByScore)
-    .slice(0, 4);
+  // À trier = les signaux pertinents sans candidature, tous espaces (même
+  // règle que l'Inbox par défaut) ; on affiche les 4 meilleurs.
+  const signauxAll = opportunities
+    .filter((o) => !state.applications[o.id] && isRelevant(o.score))
+    .sort(compareByScore);
+  const signaux = signauxAll.slice(0, 4);
+  const signauxFresh = signauxAll.filter((o) => selectIsNew(state, o)).length;
 
   // Compteur du pied de page : le vrai total d'opportunités en base. Le store
   // est le snapshot complet chargé par le layout (une seule source de vérité,
@@ -125,8 +132,8 @@ export function Today() {
           <p className="today-date">{todayLabel} · les 3 espaces</p>
           <h1>Aujourd&apos;hui</h1>
           <p className="today-lede">
-            <b>{deadlines.length} échéances</b> à venir, <b>{relances.length} relances</b> à faire,{" "}
-            <b>{signaux.length} signaux</b> à trier depuis le scan de {scanTime}.
+            <b>{deadlinesAll.length} échéances</b> à venir, <b>{relancesAll.length} relances</b> à faire,{" "}
+            <b>{signauxAll.length} signaux</b> à trier — {signauxFresh} nouveaux depuis le scan de {scanTime}.
           </p>
         </div>
 
@@ -136,7 +143,7 @@ export function Today() {
             <section className="block" aria-labelledby="dl-title">
               <div className="block-head">
                 <h2 id="dl-title">Échéances</h2>
-                <span className="block-count">{deadlines.length}</span>
+                <span className="block-count">{deadlinesAll.length}</span>
                 <span className="block-note">wishlist ou non — rien ne passe inaperçu</span>
               </div>
               <div className="agenda">
@@ -181,7 +188,7 @@ export function Today() {
             <section className="block" aria-labelledby="rl-title">
               <div className="block-head">
                 <h2 id="rl-title">Relances</h2>
-                <span className="block-count">{relances.length}</span>
+                <span className="block-count">{relancesAll.length}</span>
                 <span className="block-note">candidatures sans réponse</span>
               </div>
               <div className="agenda">
@@ -190,7 +197,7 @@ export function Today() {
                     Aucune relance à faire — tes candidatures sont à jour.
                   </p>
                 )}
-                {relances.map(({ o, a, stale, overdue }, i) => (
+                {relances.map(({ o, stale, overdue }, i) => (
                   <div
                     className="ag-row list-in"
                     style={{ gridTemplateColumns: "var(--tile) minmax(0,1fr) auto auto", ...delay(i) }}
@@ -206,9 +213,12 @@ export function Today() {
                     </div>
                     <button
                       className="ag-act"
-                      onClick={() => toast(`Relance notée pour ${o.company}`, { action: { label: "Annuler", onClick: () => {} } })}
+                      onClick={() => {
+                        store.followUp(o.id);
+                        toast(`Relance notée pour ${o.company} · passé en Relancé`);
+                      }}
                     >
-                      {a.nextActionDate ? "Relancer" : "Planifier"}
+                      Relancer
                     </button>
                     <div className="ag-when warn">
                       <b>{stale} j</b>
@@ -222,7 +232,7 @@ export function Today() {
             <section className="block" aria-labelledby="sig-title">
               <div className="block-head">
                 <h2 id="sig-title">À trier</h2>
-                <span className="block-count">{signaux.length}</span>
+                <span className="block-count">{signauxAll.length}</span>
                 <Link className="block-link" href="/inbox">
                   Ouvrir l&apos;Inbox
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>

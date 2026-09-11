@@ -189,6 +189,15 @@ export function compareByScore(
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/**
+ * Une offre « pertinente » a un score strictement positif : ni écartée par les
+ * règles (0), ni en attente de scoring (null). C'est la vue par défaut de
+ * l'Inbox ; les compteurs (badge de la sidebar, Aujourd'hui) s'y alignent.
+ */
+export function isRelevant(score: number | null): boolean {
+  return score !== null && score > 0;
+}
+
 /** Libellés courts des kinds pour les tags denses (cartes, feed). */
 export const KIND_TAG_LABELS: Record<Kind, string> = {
   internship: "Stage",
@@ -210,6 +219,20 @@ export function sourceLabel(source: string): string {
     "confs.tech": "confs.tech",
   };
   if (KNOWN[source]) return KNOWN[source];
+  if (source.startsWith("ats:")) {
+    // 'ats:<fournisseur>:<slug société>' — la société est déjà affichée à
+    // côté : on nomme le fournisseur d'ATS, ce qui regroupe aussi le filtre
+    // Source (« Greenhouse » plutôt que 40 entrées « ats:greenhouse:… »).
+    const provider = source.split(":")[1] ?? "";
+    const ATS: Record<string, string> = {
+      greenhouse: "Greenhouse",
+      ashby: "Ashby",
+      lever: "Lever",
+      smartrecruiters: "SmartRecruiters",
+      workday: "Workday",
+    };
+    return ATS[provider] ?? (provider ? provider[0].toUpperCase() + provider.slice(1) : source);
+  }
   if (source.startsWith("custom:")) {
     const rest = source.slice("custom:".length);
     const CUSTOM: Record<string, string> = {

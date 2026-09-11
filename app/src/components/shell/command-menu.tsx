@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { compareByScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
@@ -11,6 +11,7 @@ import type { Opportunity } from "@/lib/types";
 
 export function CommandMenu() {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const router = useRouter();
   const store = useAppStore();
   const state = useAppState();
@@ -34,6 +35,25 @@ export function CommandMenu() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+
+  // 14 000 opportunités : cmdk ne peut pas monter et filtrer tout le
+  // catalogue à chaque frappe. On ne liste que les correspondances d'une
+  // requête d'au moins 2 caractères, plafonnées, meilleurs scores d'abord.
+  const opportunities = useMemo(
+    () => Object.values(state.opportunities).sort(compareByScore),
+    [state.opportunities],
+  );
+  const q = query.trim().toLowerCase();
+  const matches =
+    q.length >= 2
+      ? opportunities
+          .filter((o) => `${o.company} ${o.title}`.toLowerCase().includes(q))
+          .slice(0, 40)
+      : [];
+
   function run(action: () => void) {
     setOpen(false);
     action();
@@ -48,8 +68,6 @@ export function CommandMenu() {
 
   if (!open) return null;
 
-  const opportunities = Object.values(state.opportunities).sort(compareByScore);
-
   return (
     <>
       <div className="cmdk-back" onClick={() => setOpen(false)} />
@@ -61,7 +79,12 @@ export function CommandMenu() {
           if (e.key === "Escape") setOpen(false);
         }}
       >
-        <Command.Input placeholder="Rechercher ou lancer une action…" autoFocus />
+        <Command.Input
+          placeholder="Rechercher ou lancer une action…"
+          autoFocus
+          value={query}
+          onValueChange={setQuery}
+        />
         <Command.List className="cmdk-list">
           <Command.Empty className="cmdk-empty">Aucun résultat.</Command.Empty>
 
@@ -85,7 +108,7 @@ export function CommandMenu() {
           </Command.Group>
 
           <Command.Group heading="Opportunités">
-            {opportunities.map((opp) => (
+            {matches.map((opp) => (
               <CmdItem
                 key={opp.id}
                 label={`${opp.company} — ${opp.title}`}

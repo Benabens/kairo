@@ -675,6 +675,8 @@ a.ag-row { cursor: pointer; }
 .toolbar .right .mono { font-size: 1.1rem; color: var(--ink-3); }
 
 .feed { overflow: visible; }
+/* Fenêtre de rendu de l'Inbox : « Afficher plus » sous les lignes montées */
+.feed-more { display: flex; margin: 10px auto 12px; gap: 6px; }
 .group-head {
   display: flex; align-items: baseline; gap: 8px;
   padding: 13px 18px 10px; border-top: 1px solid var(--line);

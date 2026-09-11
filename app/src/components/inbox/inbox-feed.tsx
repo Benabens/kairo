@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Tile, ScoreBadge } from "@/components/ui/atoms";
-import { KIND_TAG_LABELS, sourceLabel } from "@/lib/constants";
+import { isRelevant, KIND_TAG_LABELS, sourceLabel } from "@/lib/constants";
 import { daysUntil, formatDateShort } from "@/lib/format";
 import {
   selectInbox,
@@ -25,12 +25,17 @@ const HORIZON_GLYPH = (
 // pas encore scorées (null) sont masquées ; « Tous » les révèle, reléguées en
 // bas de liste par le tri (score décroissant, non scorées en dernier).
 const SCORE_FILTERS: { label: string; show: (score: number | null) => boolean }[] = [
-  { label: "Pertinents", show: (s) => s !== null && s > 0 },
+  { label: "Pertinents", show: isRelevant },
   { label: "≥ 90", show: (s) => s !== null && s >= 90 },
   { label: "≥ 80", show: (s) => s !== null && s >= 80 },
   { label: "≥ 70", show: (s) => s !== null && s >= 70 },
   { label: "Tous", show: () => true },
 ];
+
+// Rendu fenêtré : ~1 900 signaux pertinents (7 500 avec « Tous ») montés
+// d'un coup, c'est 45 000 nœuds DOM et un onglet qui fige. On monte PAGE
+// lignes, puis « Afficher plus » (ou j/k qui étend la fenêtre en butée).
+const PAGE = 120;
 
 interface Leaving {
   id: string;
@@ -42,11 +47,14 @@ export function InboxFeed() {
   const store = useAppStore();
   const { space } = useSpace();
 
-  const all = selectInbox(state, space);
+  // Mémoïsé : selectInbox trie ~7 500 lignes, inutile de le refaire à chaque
+  // frappe ou survol tant que le store et l'espace n'ont pas bougé.
+  const all = useMemo(() => selectInbox(state, space), [state, space]);
 
   const [kindFilter, setKindFilter] = useState("Tous");
   const [scoreFilter, setScoreFilter] = useState(SCORE_FILTERS[0].label);
   const [sourceFilter, setSourceFilter] = useState("Toutes");
+  const [limit, setLimit] = useState(PAGE);
   const [selId, setSelId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -61,30 +69,56 @@ export function InboxFeed() {
   );
 
   const showScore = SCORE_FILTERS.find((f) => f.label === scoreFilter)?.show ?? SCORE_FILTERS[0].show;
-  const visible = all.filter(
-    (o) =>
-      (kindFilter === "Tous" || KIND_TAG_LABELS[o.kind] === kindFilter) &&
-      showScore(o.score) &&
-      (sourceFilter === "Toutes" || sourceLabel(o.source) === sourceFilter),
+  const visible = useMemo(
+    () =>
+      all.filter(
+        (o) =>
+          (kindFilter === "Tous" || KIND_TAG_LABELS[o.kind] === kindFilter) &&
+          showScore(o.score) &&
+          (sourceFilter === "Toutes" || sourceLabel(o.source) === sourceFilter),
+      ),
+    [all, kindFilter, showScore, sourceFilter],
   );
+
+  // Ordre d'affichage : les nouveaux d'abord, puis le reste — c'est aussi
+  // l'ordre de navigation clavier (j/k) et celui de la fenêtre de rendu.
+  const { fresh, seen, ordered } = useMemo(() => {
+    const fresh = visible.filter((o) => selectIsNew(state, o));
+    const seen = visible.filter((o) => !selectIsNew(state, o));
+    return { fresh, seen, ordered: fresh.concat(seen) };
+  }, [visible, state]);
+  const shown = ordered.slice(0, limit);
+  const freshShown = shown.filter((o) => selectIsNew(state, o));
+  const seenShown = shown.filter((o) => !selectIsNew(state, o));
+
+  // Nouveau filtre ou nouvel espace : on repart d'une fenêtre courte.
+  useEffect(() => {
+    setLimit(PAGE);
+  }, [kindFilter, scoreFilter, sourceFilter, space]);
 
   // Sélection : garder valide quand la liste change.
   useEffect(() => {
-    if (visible.length === 0) {
+    if (ordered.length === 0) {
       if (selId !== null) setSelId(null);
-    } else if (!selId || !visible.some((o) => o.id === selId)) {
-      setSelId(visible[0].id);
+    } else if (!selId || !ordered.some((o) => o.id === selId)) {
+      setSelId(ordered[0].id);
     }
-  }, [visible, selId]);
+  }, [ordered, selId]);
 
-  const fresh = visible.filter((o) => selectIsNew(state, o));
-  const seen = visible.filter((o) => !selectIsNew(state, o));
+  // La ligne sélectionnée reste en vue — y compris quand elle vient d'être
+  // montée par l'extension de la fenêtre.
+  useEffect(() => {
+    if (!selId) return;
+    feedRef.current
+      ?.querySelector(`[data-id="${selId}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [selId, shown.length]);
 
   function triage(id: string, mode: "like" | "skip") {
     const opp = state.opportunities[id];
     if (!opp) return;
-    const idx = visible.findIndex((o) => o.id === id);
-    const next = visible[idx + 1] ?? visible[idx - 1] ?? null;
+    const idx = ordered.findIndex((o) => o.id === id);
+    const next = ordered[idx + 1] ?? ordered[idx - 1] ?? null;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const commit = () => {
       if (mode === "like") store.follow(id);
@@ -120,15 +154,14 @@ export function InboxFeed() {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea")) return;
       const modalOpen = state.drawerId !== null;
-      const list = visible;
+      const list = ordered;
       const move = (dir: number) => {
         if (list.length === 0) return;
         const i = list.findIndex((o) => o.id === selId);
         const ni = i === -1 ? 0 : Math.min(Math.max(i + dir, 0), list.length - 1);
         setSelId(list[ni].id);
-        feedRef.current
-          ?.querySelector(`[data-id="${list[ni].id}"]`)
-          ?.scrollIntoView({ block: "nearest" });
+        // En butée de la fenêtre de rendu : on l'étend d'une page.
+        if (ni >= limit) setLimit((l) => Math.max(l, ni + PAGE));
         if (modalOpen) store.openDrawer(list[ni].id);
       };
       switch (e.key) {
@@ -142,7 +175,7 @@ export function InboxFeed() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [visible, selId, state.drawerId, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ordered, selId, limit, state.drawerId, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cohérent avec la section « Nouveau » : compte les nouveaux VISIBLES
   // (les non-scorés/écartés masqués par le filtre n'en font pas partie).
@@ -169,7 +202,7 @@ export function InboxFeed() {
         </div>
 
         <section className="panel feed" ref={feedRef} aria-label="Signaux à trier">
-          {visible.length === 0 ? (
+          {ordered.length === 0 ? (
             <div className="empty">
               <svg className="glyph" viewBox="0 0 44 24" fill="none" aria-hidden="true">
                 <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -180,21 +213,30 @@ export function InboxFeed() {
             </div>
           ) : (
             <>
-              {fresh.length > 0 && (
+              {freshShown.length > 0 && (
                 <>
                   <div className="group-head">Nouveau depuis ton dernier passage <span className="mono">{fresh.length}</span></div>
-                  {fresh.map((o, i) => (
+                  {freshShown.map((o, i) => (
                     <FeedRow key={o.id} index={i} opp={o} sel={o.id === selId} leaving={leaving} onOpen={() => store.openDrawer(o.id)} onSelect={() => setSelId(o.id)} onLike={() => triage(o.id, "like")} onSkip={() => triage(o.id, "skip")} onAnnonce={() => openAnnonce(o)} />
                   ))}
                 </>
               )}
-              {seen.length > 0 && (
+              {seenShown.length > 0 && (
                 <>
                   <div className="group-head">Déjà vu <span className="mono">{seen.length}</span></div>
-                  {seen.map((o, i) => (
-                    <FeedRow key={o.id} index={fresh.length + i} opp={o} sel={o.id === selId} leaving={leaving} onOpen={() => store.openDrawer(o.id)} onSelect={() => setSelId(o.id)} onLike={() => triage(o.id, "like")} onSkip={() => triage(o.id, "skip")} onAnnonce={() => openAnnonce(o)} />
+                  {seenShown.map((o, i) => (
+                    <FeedRow key={o.id} index={freshShown.length + i} opp={o} sel={o.id === selId} leaving={leaving} onOpen={() => store.openDrawer(o.id)} onSelect={() => setSelId(o.id)} onLike={() => triage(o.id, "like")} onSkip={() => triage(o.id, "skip")} onAnnonce={() => openAnnonce(o)} />
                   ))}
                 </>
+              )}
+              {ordered.length > shown.length && (
+                <button
+                  className="btn btn-ghost btn-sm feed-more"
+                  onClick={() => setLimit((l) => l + PAGE)}
+                >
+                  Afficher {Math.min(PAGE, ordered.length - shown.length)} de plus
+                  <span className="mono">· {ordered.length - shown.length} restants</span>
+                </button>
               )}
             </>
           )}

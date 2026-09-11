@@ -34,7 +34,7 @@ import {
 } from "./data-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
-import { APPLICATION_STATUS_LABELS, compareByScore } from "./constants";
+import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant } from "./constants";
 import type {
   Activity,
   Application,
@@ -384,6 +384,21 @@ export class AppStore {
     );
   }
 
+  /**
+   * Relance notée depuis « Aujourd'hui » : statut Relancé (même colonne que
+   * Candidaté), dernier contact = aujourd'hui, ligne de timeline.
+   */
+  followUp(opportunityId: string): void {
+    const app = this.state.applications[opportunityId];
+    if (!app) return;
+    this.upsertApplication({
+      ...app,
+      status: "followed_up",
+      lastContactAt: nowIso().slice(0, 10),
+    });
+    this.pushActivity(app.id, "email_sent", "Relance envoyée.");
+  }
+
   saveNotes(opportunityId: string, notes: string): void {
     const app = this.state.applications[opportunityId];
     if (!app) return;
@@ -589,8 +604,9 @@ export function selectLastRun(state: AppState): ScrapeRun | null {
   return state.runs[0] ?? null;
 }
 
+/** Badge Inbox de la sidebar : les signaux pertinents à trier (= vue par défaut de l'Inbox). */
 export function selectInboxCount(state: AppState, space: Space): number {
   return Object.values(state.opportunities).filter(
-    (o) => o.space === space && !state.applications[o.id],
+    (o) => o.space === space && !state.applications[o.id] && isRelevant(o.score),
   ).length;
 }
