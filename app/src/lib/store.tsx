@@ -32,7 +32,7 @@ import {
 } from "./data";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
-import { APPLICATION_STATUS_LABELS } from "./constants";
+import { APPLICATION_STATUS_LABELS, compareByScore } from "./constants";
 import type {
   Activity,
   Application,
@@ -289,7 +289,9 @@ export class AppStore {
     this.pushActivity(
       app.id,
       "status_change",
-      `Ajouté à la Wishlist depuis le feed (score ${opp.score}).`,
+      opp.score === null
+        ? "Ajouté à la Wishlist depuis le feed (pas encore scoré)."
+        : `Ajouté à la Wishlist depuis le feed (score ${opp.score}).`,
     );
   }
 
@@ -525,14 +527,14 @@ export function selectOpportunity(
   return opp ? withApplication(state, opp) : null;
 }
 
-/** Inbox : sans candidature, tri score décroissant. */
+/** Inbox : sans candidature, tri score décroissant (non scorées en dernier). */
 export function selectInbox(
   state: AppState,
   space: Space,
 ): OpportunityWithApplication[] {
   return Object.values(state.opportunities)
     .filter((o) => o.space === space && !state.applications[o.id])
-    .sort((a, b) => b.score - a.score)
+    .sort(compareByScore)
     .map((o) => withApplication(state, o));
 }
 

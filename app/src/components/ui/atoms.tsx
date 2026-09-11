@@ -24,11 +24,11 @@ export function Tile({
   );
 }
 
-/** Pastille de score, teintée au palier (couleur = information). */
-export function ScoreBadge({ score }: { score: number }) {
+/** Pastille de score, teintée au palier (couleur = information). null = pas encore scoré. */
+export function ScoreBadge({ score }: { score: number | null }) {
   return (
     <span className="score" style={{ "--sc": scoreColorVar(score) } as CSSProperties}>
-      {score}
+      {score ?? "—"}
     </span>
   );
 }

@@ -163,7 +163,7 @@ export function Board() {
                 {APPLICATION_STATUS_LABELS[o.application!.status]}
               </span>
               <span className="mono">{o.application!.lastContactAt ? formatDateShort(o.application!.lastContactAt) : "—"}</span>
-              <span className="score" style={{ "--sc": "var(--st-archived)" } as CSSProperties}>{o.score}</span>
+              <span className="score" style={{ "--sc": "var(--st-archived)" } as CSSProperties}>{o.score ?? "—"}</span>
             </button>
           ))}
         </div>
@@ -251,7 +251,7 @@ function Card({
       {...listeners}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
-      aria-label={`${opp.company}, ${opp.title}, score ${opp.score}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}`}`}
     >
       <div className="card-title">{opp.title}</div>
       <div className="card-org">

@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Tile, ScoreBadge } from "@/components/ui/atoms";
-import { APPLICATION_STATUS_LABELS, KANBAN_ARCHIVED_STATUSES, KIND_TAG_LABELS } from "@/lib/constants";
+import { APPLICATION_STATUS_LABELS, compareByScore, KANBAN_ARCHIVED_STATUSES, KIND_TAG_LABELS } from "@/lib/constants";
 import {
   daysSince,
   daysUntil,
@@ -108,7 +108,7 @@ export function Today() {
 
   const signaux = opportunities
     .filter((o) => !state.applications[o.id])
-    .sort((a, b) => b.score - a.score)
+    .sort(compareByScore)
     .slice(0, 4);
 
   // Compteur du pied de page : le vrai total d'opportunités en base. Le store

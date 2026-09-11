@@ -21,11 +21,15 @@ const HORIZON_GLYPH = (
   </svg>
 );
 
-const SCORE_FILTERS = [
-  { label: "Tous", min: 0 },
-  { label: "≥ 90", min: 90 },
-  { label: "≥ 80", min: 80 },
-  { label: "≥ 70", min: 70 },
+// Par défaut (« Pertinents »), les offres écartées par les règles (score 0) et
+// pas encore scorées (null) sont masquées ; « Tous » les révèle, reléguées en
+// bas de liste par le tri (score décroissant, non scorées en dernier).
+const SCORE_FILTERS: { label: string; show: (score: number | null) => boolean }[] = [
+  { label: "Pertinents", show: (s) => s !== null && s > 0 },
+  { label: "≥ 90", show: (s) => s !== null && s >= 90 },
+  { label: "≥ 80", show: (s) => s !== null && s >= 80 },
+  { label: "≥ 70", show: (s) => s !== null && s >= 70 },
+  { label: "Tous", show: () => true },
 ];
 
 interface Leaving {
@@ -41,7 +45,7 @@ export function InboxFeed() {
   const all = selectInbox(state, space);
 
   const [kindFilter, setKindFilter] = useState("Tous");
-  const [scoreFilter, setScoreFilter] = useState("Tous");
+  const [scoreFilter, setScoreFilter] = useState(SCORE_FILTERS[0].label);
   const [sourceFilter, setSourceFilter] = useState("Toutes");
   const [selId, setSelId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
@@ -56,11 +60,11 @@ export function InboxFeed() {
     [all],
   );
 
-  const minScore = SCORE_FILTERS.find((f) => f.label === scoreFilter)?.min ?? 0;
+  const showScore = SCORE_FILTERS.find((f) => f.label === scoreFilter)?.show ?? SCORE_FILTERS[0].show;
   const visible = all.filter(
     (o) =>
       (kindFilter === "Tous" || KIND_TAG_LABELS[o.kind] === kindFilter) &&
-      o.score >= minScore &&
+      showScore(o.score) &&
       (sourceFilter === "Toutes" || sourceLabel(o.source) === sourceFilter),
   );
 
@@ -140,7 +144,9 @@ export function InboxFeed() {
     return () => document.removeEventListener("keydown", onKey);
   }, [visible, selId, state.drawerId, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const totalNew = all.filter((o) => selectIsNew(state, o)).length;
+  // Cohérent avec la section « Nouveau » : compte les nouveaux VISIBLES
+  // (les non-scorés/écartés masqués par le filtre n'en font pas partie).
+  const totalNew = fresh.length;
 
   return (
     <div className="scroll">
@@ -242,7 +248,7 @@ function FeedRow({
       tabIndex={0}
       onClick={onOpen}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, score ${opp.score}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}`}`}
     >
       <ScoreBadge score={opp.score} />
       <Tile company={opp.company} />

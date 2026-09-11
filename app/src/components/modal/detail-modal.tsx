@@ -242,7 +242,7 @@ export function DetailModal() {
                     <>
                       <div className="tl-event fresh"><b>Fiche consultée</b><time>maintenant</time></div>
                       <div className="tl-event">
-                        <b>Score {opp.score} — raison générée</b>
+                        <b>{opp.score === null ? "En attente de scoring" : `Score ${opp.score} — raison générée`}</b>
                         <p>Scoring règles + LLM sur ton profil M2 ML/LLM.</p>
                       </div>
                       <div className="tl-event">
@@ -269,13 +269,13 @@ export function DetailModal() {
             <aside className="m-meta">
               <div className="m-score" style={{ "--sc": sc } as CSSProperties}>
                 <span className="big">
-                  {opp.score}
+                  {opp.score ?? "—"}
                   <small> / 100</small>
                 </span>
                 <span style={{ marginLeft: "auto", fontSize: "1.1rem", color: "var(--ink-4)" }}>score</span>
               </div>
               <div className="m-gauge" style={{ "--sc": sc } as CSSProperties}>
-                <i style={{ "--pct": `${opp.score}%` } as CSSProperties} />
+                <i style={{ "--pct": `${opp.score ?? 0}%` } as CSSProperties} />
               </div>
 
               <div style={{ marginTop: "14px" }}>

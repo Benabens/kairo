@@ -60,7 +60,8 @@ export interface Opportunity {
   /** Fenêtre de l'ÉVÉNEMENT (hackathon, conf, soumissions) — distincte de la deadline. */
   startsAt: string | null; // ISO date
   endsAt: string | null; // ISO date
-  score: number; // 0-100
+  /** 0-100 ; 0 = écarté par les règles. null = pas encore scoré (run sans LLM). */
+  score: number | null;
   scoreReason: string; // explication LLM affichée dans l'UI
   scrapedAt: string; // ISO datetime — 1er passage du scraper
   dedupeHash: string;

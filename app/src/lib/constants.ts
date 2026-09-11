@@ -2,7 +2,7 @@
  * Métadonnées de présentation (labels FR, ordres, regroupements).
  * Pas de logique de données ici — juste la nomenclature partagée par l'UI.
  */
-import type { ApplicationStatus, Kind, Space } from "./types";
+import type { ApplicationStatus, Kind, Opportunity, Space } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Espaces                                                            */
@@ -156,19 +156,37 @@ export const KANBAN_ARCHIVED_STATUSES: ApplicationStatus[] = [
 export type ScoreBucket = "low" | "mid" | "high" | "top";
 
 /** Palier de score pour la couleur du badge. Affinage visuel plus tard. */
-export function scoreBucket(score: number): ScoreBucket {
-  if (score >= 90) return "top";
-  if (score >= 75) return "high";
-  if (score >= 55) return "mid";
+export function scoreBucket(score: number | null): ScoreBucket {
+  if (score !== null && score >= 90) return "top";
+  if (score !== null && score >= 75) return "high";
+  if (score !== null && score >= 55) return "mid";
   return "low";
 }
 
 /** Variable CSS de la teinte d'un palier de score (noms tokens Kairo V3). */
-export function scoreColorVar(score: number): string {
-  if (score >= 90) return "var(--score-hi)";
-  if (score >= 75) return "var(--score-mid)";
-  if (score >= 55) return "var(--score-low)";
+export function scoreColorVar(score: number | null): string {
+  if (score !== null && score >= 90) return "var(--score-hi)";
+  if (score !== null && score >= 75) return "var(--score-mid)";
+  if (score !== null && score >= 55) return "var(--score-low)";
   return "var(--score-min)";
+}
+
+/**
+ * Tri de référence des listes d'opportunités : score décroissant, les non
+ * scorées (null) EN DERNIER — jamais en tête d'inbox —, à score égal la plus
+ * fraîchement scrapée d'abord, id en départage stable.
+ */
+export function compareByScore(
+  a: Pick<Opportunity, "score" | "scrapedAt" | "id">,
+  b: Pick<Opportunity, "score" | "scrapedAt" | "id">,
+): number {
+  if (a.score !== b.score) {
+    if (a.score === null) return 1;
+    if (b.score === null) return -1;
+    return b.score - a.score;
+  }
+  if (a.scrapedAt !== b.scrapedAt) return a.scrapedAt < b.scrapedAt ? 1 : -1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /** Libellés courts des kinds pour les tags denses (cartes, feed). */

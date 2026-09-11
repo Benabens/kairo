@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { KIND_TAG_LABELS, SPACES } from "@/lib/constants";
+import { compareByScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import { runScan } from "@/lib/scan";
 import { useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
@@ -48,9 +48,7 @@ export function CommandMenu() {
 
   if (!open) return null;
 
-  const opportunities = Object.values(state.opportunities).sort(
-    (a, b) => b.score - a.score,
-  );
+  const opportunities = Object.values(state.opportunities).sort(compareByScore);
 
   return (
     <>
@@ -92,7 +90,7 @@ export function CommandMenu() {
                 key={opp.id}
                 label={`${opp.company} — ${opp.title}`}
                 value={`${opp.company} ${opp.title} ${KIND_TAG_LABELS[opp.kind]}`}
-                hint={String(opp.score)}
+                hint={opp.score === null ? "—" : String(opp.score)}
                 go
                 onSelect={() => run(() => openOpportunity(opp))}
               />

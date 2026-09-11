@@ -21,7 +21,7 @@ import {
   MOCK_SCRAPE_RUNS,
 } from "./mock-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SPACE_IDS } from "./constants";
+import { compareByScore, SPACE_IDS } from "./constants";
 import { referenceNowMs } from "./format";
 import { getSupabase, supabaseConfigured } from "./supabase";
 import type {
@@ -151,8 +151,9 @@ function toOpportunity(row: OpportunityRow): Opportunity {
     deadline: row.deadline,
     startsAt: row.starts_at ?? null,
     endsAt: row.ends_at ?? null,
-    score: row.score ?? 0,
-    // NULL (run CI sans LLM) ≠ vrai 0 : la raison l'explique dans le feed.
+    // NULL (run CI sans LLM) ≠ vrai 0 : conservé tel quel, l'UI trie les
+    // non-scorées en dernier et affiche « — » à la place du badge.
+    score: row.score,
     scoreReason:
       row.score_reason ??
       (row.score === null ? "Pas encore scoré — en attente d'un run LLM." : ""),
@@ -289,6 +290,7 @@ export async function supabaseBootstrapData(
         .from("opportunity")
         .select("*")
         .order("score", { ascending: false, nullsFirst: false })
+        .order("scraped_at", { ascending: false }) // à score égal, le plus récent d'abord
         .order("id", { ascending: true }) // tri secondaire stable entre pages
         .range(from, to),
     ),
@@ -356,14 +358,15 @@ export async function getOpportunity(
 
 /**
  * Feed / Inbox : opportunités d'un espace pas encore triées (aucune candidature),
- * triées par score décroissant. Les items "ignorés" ou déjà suivis n'y sont plus.
+ * triées par score décroissant (non scorées en dernier). Les items "ignorés" ou
+ * déjà suivis n'y sont plus.
  */
 export async function getInboxOpportunities(
   space: Space,
 ): Promise<OpportunityWithApplication[]> {
   return join(await getBootstrapData(), space)
     .filter((o) => o.application === null)
-    .sort((a, b) => b.score - a.score);
+    .sort(compareByScore);
 }
 
 /** Kanban : opportunités d'un espace ayant une candidature (tous statuts). */
