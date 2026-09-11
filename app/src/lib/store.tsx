@@ -2,9 +2,9 @@
 
 /**
  * Store client de session — optimistic UI par-dessus la photo initiale
- * fournie par `data.ts` (getBootstrapData). Chaque mutation est appliquée
- * localement PUIS répercutée en base via les `persist*` de `data.ts`
- * (no-op en mode mocks) : l'UI ne bloque jamais sur le réseau.
+ * fournie par le layout serveur (`data-server.ts`). Chaque mutation est
+ * appliquée localement PUIS répercutée en base via les actions serveur de
+ * `data-actions.ts` (no-op en mode mocks) : l'UI ne bloque jamais sur le réseau.
  *
  * Les écritures partent dans une file séquentielle : l'ordre est garanti
  * (une candidature est insérée avant sa première ligne de timeline) et un
@@ -23,13 +23,15 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import type { BootstrapData } from "./data";
 import {
-  persistActivity,
-  persistApplication,
-  persistProfile,
-  removeApplication,
-  type BootstrapData,
-} from "./data";
+  deleteApplication as deleteApplicationAction,
+  fetchDescription as fetchDescriptionAction,
+  saveActivity as saveActivityAction,
+  saveApplication as saveApplicationAction,
+  saveProfile as saveProfileAction,
+  type ActionResult,
+} from "./data-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, compareByScore } from "./constants";
@@ -65,6 +67,12 @@ function nowIso(): string {
 
 /** Délai avant la seconde (et dernière) tentative d'écriture. */
 const RETRY_DELAY_MS = 1500;
+
+/** Une action serveur RENVOIE son échec : on le relève pour la file d'écriture. */
+async function run(result: Promise<ActionResult>): Promise<void> {
+  const r = await result;
+  if (!r.ok) throw new Error(r.error);
+}
 
 /** Quoi défaire et rejouer quand une écriture échoue définitivement. */
 interface Recovery {
@@ -213,7 +221,7 @@ export class AppStore {
       this.set({ activities: { ...this.state.activities, [applicationId]: without() } });
     apply();
     const write = (): void =>
-      this.persist(() => persistActivity(entry), {
+      this.persist(() => run(saveActivityAction(entry)), {
         label: "Timeline",
         undo,
         retry: () => {
@@ -254,13 +262,13 @@ export class AppStore {
         },
       };
       if (persist === "now") {
-        this.persist(() => persistApplication(app), recovery);
+        this.persist(() => run(saveApplicationAction(app)), recovery);
       } else {
         this.persistDebounced(
           `app:${app.opportunityId}`,
           () => {
             const latest = this.state.applications[app.opportunityId];
-            return latest ? persistApplication(latest) : Promise.resolve();
+            return latest ? run(saveApplicationAction(latest)) : Promise.resolve();
           },
           recovery,
         );
@@ -343,7 +351,7 @@ export class AppStore {
     this.cancelDebounced(`app:${opportunityId}`);
     // La suppression emporte la timeline (on delete cascade).
     const write = (): void =>
-      this.persist(() => removeApplication(removed.id), {
+      this.persist(() => run(deleteApplicationAction(removed.id)), {
         label: "Retour dans l'inbox",
         undo,
         retry: () => {
@@ -405,6 +413,30 @@ export class AppStore {
     this.set({ drawerId: opportunityId });
   }
 
+  /**
+   * Texte de l'annonce, absent du snapshot initial : chargé à la première
+   * ouverture de la fiche puis mis en cache dans le store. Résout `false` si
+   * la lecture a échoué (la fiche l'indique sans bloquer le reste).
+   */
+  async loadDescription(opportunityId: string): Promise<boolean> {
+    const opp = this.state.opportunities[opportunityId];
+    if (!opp) return false;
+    if (opp.description !== null) return true;
+    try {
+      const description = await fetchDescriptionAction(opportunityId);
+      const current = this.state.opportunities[opportunityId];
+      if (current && current.description === null) {
+        this.set({
+          opportunities: { ...this.state.opportunities, [opportunityId]: { ...current, description } },
+        });
+      }
+      return true;
+    } catch (err) {
+      console.error("[store] lecture de la description échouée", err);
+      return false;
+    }
+  }
+
   closeDrawer(): void {
     this.set({ drawerId: null });
   }
@@ -461,7 +493,7 @@ export class AppStore {
     };
     apply();
     const write = (): void =>
-      this.persistDebounced("profile", () => persistProfile(this.state.profile), {
+      this.persistDebounced("profile", () => run(saveProfileAction(this.state.profile)), {
         label: "Réglages",
         undo,
         retry: () => {

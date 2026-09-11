@@ -45,14 +45,6 @@ function isoDateTime(offsetDays: number, hour = 7, minute = 30): string {
   return d.toISOString();
 }
 
-function slug(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
 
 /**
  * Horodatage du dernier passage de l'utilisateur (pour "Nouveau depuis...").
@@ -908,7 +900,6 @@ export const MOCK_OPPORTUNITIES: Opportunity[] = RAW.map((raw, index) => {
     startsAt: null,
     endsAt: null,
     scrapedAt: isoDateTime(-Math.min(postedDaysAgo, 34)),
-    dedupeHash: `${slug(raw.company)}--${slug(raw.title)}`,
   };
 });
 

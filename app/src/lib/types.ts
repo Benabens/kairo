@@ -48,7 +48,11 @@ export interface Opportunity {
   remote: boolean;
   /** URL de l'annonce — clé de dédoublonnage côté scraper. */
   url: string;
-  description: string;
+  /**
+   * Texte de l'annonce. `null` = pas encore chargé : le snapshot initial ne
+   * l'embarque pas (36 Mo sur 14 000 offres), la fiche le charge à l'ouverture.
+   */
+  description: string | null;
   salaryMin: number | null;
   salaryMax: number | null;
   currency: string | null;
@@ -64,7 +68,6 @@ export interface Opportunity {
   score: number | null;
   scoreReason: string; // explication LLM affichée dans l'UI
   scrapedAt: string; // ISO datetime — 1er passage du scraper
-  dedupeHash: string;
 }
 
 /** Suivi de candidature (table `application`), créé quand on "active" une opportunité. */

@@ -75,6 +75,22 @@ export function DetailModal() {
     if (open && opp) setNotes(opp.application?.notes ?? "");
   }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à
+  // l'ouverture de la fiche et mis en cache par le store.
+  const [descriptionFailed, setDescriptionFailed] = useState(false);
+  const descriptionId = open && opp && opp.description === null ? opp.id : null;
+  useEffect(() => {
+    if (!descriptionId) return;
+    let cancelled = false;
+    setDescriptionFailed(false);
+    store.loadDescription(descriptionId).then((ok) => {
+      if (!cancelled && !ok) setDescriptionFailed(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [descriptionId, store]);
+
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -211,12 +227,18 @@ export function DetailModal() {
               {!tracked && (
                 <div className="m-sect">
                   <h3>Description</h3>
-                  {opp.description
-                    .split(/\n{2,}|\n/)
-                    .filter(Boolean)
-                    .map((p, i) => (
-                      <p key={i}>{p}</p>
-                    ))}
+                  {opp.description === null ? (
+                    <p className="block-empty">
+                      {descriptionFailed ? "Description indisponible." : "Chargement de la description…"}
+                    </p>
+                  ) : opp.description.trim() === "" ? (
+                    <p className="block-empty">Pas de description dans l&apos;annonce.</p>
+                  ) : (
+                    opp.description
+                      .split(/\n{2,}|\n/)
+                      .filter(Boolean)
+                      .map((p, i) => <p key={i}>{p}</p>)
+                  )}
                 </div>
               )}
 

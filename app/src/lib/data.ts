@@ -7,8 +7,9 @@
  *
  * - Lectures : `getBootstrapData()` (appelé une fois par le layout serveur)
  *   photographie la base ; le store client gère ensuite la session.
- * - Écritures : les fonctions `persist*` / `removeApplication` sont appelées
- *   par le store APRÈS sa mutation optimiste (fire-and-forget séquencé).
+ * - Écritures : les fonctions `persist*` / `removeApplication` reçoivent le
+ *   client à utiliser ; elles sont appelées par les actions serveur de
+ *   `data-actions.ts` APRÈS la mutation optimiste du store.
  * - Sans variables d'env (ou si Supabase est injoignable) : fallback mocks,
  *   l'app tourne toujours.
  */
@@ -75,7 +76,6 @@ interface OpportunityRow {
   location: string;
   remote: boolean;
   url: string | null;
-  description: string | null;
   salary_min: number | null;
   salary_max: number | null;
   currency: string | null;
@@ -87,8 +87,16 @@ interface OpportunityRow {
   score: number | null;
   score_reason: string | null;
   scraped_at: string;
-  dedupe_hash: string;
 }
+
+/**
+ * Colonnes embarquées dans le snapshot initial — tout ce que les listes, le
+ * kanban et la fiche affichent, SAUF `description` (36 Mo sur 14 000 offres,
+ * lue à l'ouverture de la fiche par `data-actions.ts`) et `dedupe_hash` (clé
+ * interne du scraper, inutile à l'UI).
+ */
+const OPPORTUNITY_COLUMNS =
+  "id,space,kind,title,company,location,remote,url,salary_min,salary_max,currency,source,posted_at,deadline,starts_at,ends_at,score,score_reason,scraped_at";
 
 interface ApplicationRow {
   id: string;
@@ -140,7 +148,7 @@ function toOpportunity(row: OpportunityRow): Opportunity {
     location: row.location,
     remote: row.remote,
     url: row.url ?? "",
-    description: row.description ?? "",
+    description: null, // chargée à l'ouverture de la fiche (data-actions.ts)
     salaryMin: row.salary_min,
     salaryMax: row.salary_max,
     currency: row.currency,
@@ -158,7 +166,6 @@ function toOpportunity(row: OpportunityRow): Opportunity {
       row.score_reason ??
       (row.score === null ? "Pas encore scoré — en attente d'un run LLM." : ""),
     scrapedAt: row.scraped_at,
-    dedupeHash: row.dedupe_hash,
   };
 }
 
@@ -261,22 +268,44 @@ export function mockBootstrapData(): BootstrapData {
 
 // PostgREST plafonne chaque réponse à max-rows (1000 par défaut), quel que
 // soit le .limit() demandé : on pagine pour ne jamais tronquer en silence.
+// La première page rapporte le total (`count: "exact"`) et les suivantes
+// partent EN PARALLÈLE — 14 pages en série coûtaient ~10 s par rendu.
 const PAGE_SIZE = 1000;
 
+interface PageResult {
+  data: unknown;
+  error: { message: string } | null;
+  count?: number | null;
+}
+
 async function fetchAllRows<Row>(
-  page: (from: number, to: number) => PromiseLike<{
-    data: unknown;
-    error: { message: string } | null;
-  }>,
+  page: (from: number, to: number) => PromiseLike<PageResult>,
 ): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (;;) {
-    const { data, error } = await page(rows.length, rows.length + PAGE_SIZE - 1);
-    if (error) throw new Error(error.message);
-    const batch = (data ?? []) as Row[];
-    rows.push(...batch);
-    if (batch.length < PAGE_SIZE) return rows;
+  const first = await page(0, PAGE_SIZE - 1);
+  if (first.error) throw new Error(first.error.message);
+  const rows = [...((first.data ?? []) as Row[])];
+  if (rows.length < PAGE_SIZE) return rows;
+
+  const total = first.count ?? null;
+  if (total === null) {
+    // Sans total connu : pagination séquentielle classique.
+    for (;;) {
+      const { data, error } = await page(rows.length, rows.length + PAGE_SIZE - 1);
+      if (error) throw new Error(error.message);
+      const batch = (data ?? []) as Row[];
+      rows.push(...batch);
+      if (batch.length < PAGE_SIZE) return rows;
+    }
   }
+  const pending: PromiseLike<PageResult>[] = [];
+  for (let from = rows.length; from < total; from += PAGE_SIZE) {
+    pending.push(page(from, from + PAGE_SIZE - 1));
+  }
+  for (const result of await Promise.all(pending)) {
+    if (result.error) throw new Error(result.error.message);
+    rows.push(...((result.data ?? []) as Row[]));
+  }
+  return rows;
 }
 
 /** Photo complète depuis Supabase. Le client est injecté : navigateur (legacy)
@@ -288,19 +317,23 @@ export async function supabaseBootstrapData(
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
         .from("opportunity")
-        .select("*")
+        .select(OPPORTUNITY_COLUMNS, { count: "exact" })
         .order("score", { ascending: false, nullsFirst: false })
         .order("scraped_at", { ascending: false }) // à score égal, le plus récent d'abord
         .order("id", { ascending: true }) // tri secondaire stable entre pages
         .range(from, to),
     ),
     fetchAllRows<ApplicationRow>((from, to) =>
-      sb.from("application").select("*").order("id", { ascending: true }).range(from, to),
+      sb
+        .from("application")
+        .select("*", { count: "exact" })
+        .order("id", { ascending: true })
+        .range(from, to),
     ),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
         .from("activity")
-        .select("*")
+        .select("*", { count: "exact" })
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to),
@@ -431,15 +464,15 @@ export async function getSpaceCounts(): Promise<Record<Space, SpaceCounts>> {
 
 /* ------------------------------------------------------------------ */
 /* Écritures (mutations optimistes du store → base)                   */
+/* Appelées par les actions serveur de `data-actions.ts`, qui choisissent  */
+/* le client (service-role en bypass dev, session cookies sinon).       */
 /* ------------------------------------------------------------------ */
 
 /**
  * Insère ou met à jour une candidature (l'id UUID est généré côté client,
- * l'upsert couvre donc création ET édition). No-op sans Supabase.
+ * l'upsert couvre donc création ET édition).
  */
-export async function persistApplication(app: Application): Promise<void> {
-  if (!supabaseConfigured) return;
-  const sb = getSupabase();
+export async function persistApplication(sb: SupabaseClient, app: Application): Promise<void> {
   const row = {
     id: app.id,
     opportunity_id: app.opportunityId,
@@ -465,19 +498,14 @@ export async function persistApplication(app: Application): Promise<void> {
 }
 
 /** Supprime une candidature (undo Suivre/Ignorer) — la timeline suit en cascade. */
-export async function removeApplication(applicationId: string): Promise<void> {
-  if (!supabaseConfigured) return;
-  const { error } = await getSupabase()
-    .from("application")
-    .delete()
-    .eq("id", applicationId);
+export async function removeApplication(sb: SupabaseClient, applicationId: string): Promise<void> {
+  const { error } = await sb.from("application").delete().eq("id", applicationId);
   if (error) throw new Error(error.message);
 }
 
 /** Ajoute une ligne de timeline. `created_at` est posé par la base (heure réelle). */
-export async function persistActivity(activity: Activity): Promise<void> {
-  if (!supabaseConfigured) return;
-  const { error } = await getSupabase().from("activity").insert({
+export async function persistActivity(sb: SupabaseClient, activity: Activity): Promise<void> {
+  const { error } = await sb.from("activity").insert({
     id: activity.id,
     application_id: activity.applicationId,
     type: activity.type,
@@ -487,9 +515,7 @@ export async function persistActivity(activity: Activity): Promise<void> {
 }
 
 /** Écrit le profil (ligne unique, seedée par le scraper). */
-export async function persistProfile(profile: Profile): Promise<void> {
-  if (!supabaseConfigured) return;
-  const sb = getSupabase();
+export async function persistProfile(sb: SupabaseClient, profile: Profile): Promise<void> {
   const { data, error } = await sb.from("profile").select("id").limit(1);
   if (error) throw new Error(error.message);
   const id = (data as { id: string }[] | null)?.[0]?.id;
