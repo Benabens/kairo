@@ -181,7 +181,9 @@ export function InboxFeed() {
         case "s": if (!modalOpen && selId) triage(selId, "like"); break;
         case "e": if (!modalOpen && selId) triage(selId, "skip"); break;
         case "o": if (!modalOpen && selId) { const o = list.find((x) => x.id === selId); if (o) openAnnonce(o); } break;
-        case "Enter": if (!modalOpen && selId) store.openDrawer(selId); break;
+        // preventDefault : sinon le keypress Entrée qui suit atterrit sur le
+        // bouton Fermer que la fiche vient de focaliser, et la referme aussitôt.
+        case "Enter": if (!modalOpen && selId) { e.preventDefault(); store.openDrawer(selId); } break;
       }
     }
     document.addEventListener("keydown", onKey);

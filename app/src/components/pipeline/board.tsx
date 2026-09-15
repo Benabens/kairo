@@ -330,7 +330,9 @@ function Card({
       {...attributes}
       {...listeners}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
+      // preventDefault : le keypress Entrée qui suit irait au bouton Fermer
+      // que la fiche vient de focaliser, et la refermerait aussitôt.
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpen(); } }}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}`}`}
     >
       <div className="card-title">{opp.title}</div>
@@ -347,8 +349,13 @@ function Card({
         </div>
       ) : null}
       <div className="card-foot">
-        <span className="card-age" title="temps dans cette étape">{CLOCK}{age <= 0 ? "auj." : `${age} j`}</span>
-        {age > 7 ? <span className="stale">{age} j sans action</span> : null}
+        {age > 7 ? (
+          // Le badge porte déjà l'âge : pas de « 58 j » en double, qui
+          // poussait le score hors de la carte.
+          <span className="stale" title="temps dans cette étape">{age} j sans action</span>
+        ) : (
+          <span className="card-age" title="temps dans cette étape">{CLOCK}{age <= 0 ? "auj." : `${age} j`}</span>
+        )}
         <ScoreBadge score={opp.score} />
       </div>
     </article>

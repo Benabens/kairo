@@ -76,9 +76,11 @@ export function DetailModal() {
   }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à
-  // l'ouverture de la fiche et mis en cache par le store.
+  // l'ouverture de la fiche et mis en cache par le store. Une carte suivie
+  // n'affiche pas la section : inutile d'aller le lire.
   const [descriptionFailed, setDescriptionFailed] = useState(false);
-  const descriptionId = open && opp && opp.description === null ? opp.id : null;
+  const descriptionId =
+    open && opp && !opp.application && opp.description === null ? opp.id : null;
   useEffect(() => {
     if (!descriptionId) return;
     let cancelled = false;
