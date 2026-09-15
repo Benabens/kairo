@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from rescore import plan_rescore, score_rows
+import rescore
+from rescore import WriteError, make_writer, plan_rescore, score_rows
 from scoring import llm
 from scoring.llm import Scored, parse_batch
 
@@ -81,6 +82,65 @@ class RescoreLoopTests(unittest.TestCase):
     def test_plan_never_sends_the_same_row_twice(self) -> None:
         rows, _ = plan_rescore(_rows("x", 3), _rows("x", 3), 0, 100, False)
         self.assertEqual([r["id"] for r in rows], ["x0", "x1", "x2"])
+
+
+class WriterTests(unittest.TestCase):
+    class _Client:
+        """Fausse chaîne table().update().eq().execute() qui échoue `fails` fois."""
+
+        def __init__(self, fails: int) -> None:
+            self.fails = fails
+            self.calls = 0
+            self.payloads: list[dict] = []
+
+        def table(self, _name):
+            return self
+
+        def update(self, payload):
+            self.payloads.append(payload)
+            return self
+
+        def eq(self, _col, _val):
+            return self
+
+        def execute(self):
+            self.calls += 1
+            if self.calls <= self.fails:
+                raise TimeoutError("read timed out")
+            return self
+
+    def setUp(self) -> None:
+        self._backoff = rescore._WRITE_BACKOFF
+        rescore._WRITE_BACKOFF = 0.0
+
+    def tearDown(self) -> None:
+        rescore._WRITE_BACKOFF = self._backoff
+
+    def test_transient_failure_is_retried(self) -> None:
+        client = self._Client(fails=2)
+        make_writer(client, "v1")({"id": "x", "kind": "job"}, Scored(70, "ok", "internship"))
+        self.assertEqual(client.calls, 3)
+        self.assertEqual(client.payloads[-1]["kind"], "internship")
+        self.assertEqual(client.payloads[-1]["space"], "internship")
+
+    def test_persistent_failure_raises_write_error(self) -> None:
+        client = self._Client(fails=99)
+        with self.assertRaises(WriteError):
+            make_writer(client, "v1")({"id": "x", "kind": "job"}, Scored(70, "ok", "job"))
+        self.assertEqual(client.calls, rescore._WRITE_RETRIES)
+
+    def test_loop_survives_write_errors_and_stops_when_db_is_down(self) -> None:
+        def broken(_row, _sc):
+            raise WriteError("boom")
+
+        client = _ScriptedClient(["ok"] * 5)
+        report = score_rows(
+            _rows("u", 10), {}, client, broken, batch_size=2, max_failures=3,
+            log=lambda _m: None,
+        )
+        self.assertEqual(report.scored, 0)
+        self.assertEqual(report.write_failures, 6)  # 3 lots × 2 offres, puis arrêt
+        self.assertTrue(report.stopped_early)
 
 
 class ParseBatchMissingTests(unittest.TestCase):

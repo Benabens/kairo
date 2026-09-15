@@ -48,6 +48,9 @@ ROOT = Path(__file__).resolve().parent
 
 _BATCH = 20
 _PAGE = 200
+# Écriture d'un score : tentatives et répit entre deux (réseau/PostgREST capricieux).
+_WRITE_RETRIES = 3
+_WRITE_BACKOFF = 2.0
 _SELECT = "id,title,company,location,kind,description,score,score_version"
 # Ordre de grandeur par offre (prompt compact + JSON de sortie) pour l'estimation.
 _EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
@@ -155,6 +158,10 @@ def count_unscored(client) -> int | None:
 # --------------------------------------------------------------------------- #
 # Boucle de scoring — pure vis-à-vis de la base (client LLM + writer injectés)
 # --------------------------------------------------------------------------- #
+class WriteError(RuntimeError):
+    """Écriture en base impossible après plusieurs tentatives — la ligne reste NULL."""
+
+
 @dataclass
 class RunReport:
     scored: int = 0
@@ -162,6 +169,8 @@ class RunReport:
     failed_batches: int = 0
     # Offres d'un lot réussi mais absentes de la réponse (retentées au prochain run).
     left_unscored: int = 0
+    # Scores obtenus mais non écrits (base injoignable) — retentés au prochain run.
+    write_failures: int = 0
     stopped_early: bool = False
     interrupted: bool = False
     # (ligne, score) des offres notées — pour les exemples du compte-rendu.
@@ -183,8 +192,9 @@ def score_rows(
 
     Chaque ligne notée est écrite immédiatement via `write` (donc un Ctrl-C ne
     perd que le lot en cours). Un lot en échec — ou une offre absente de la
-    réponse — n'écrit rien. Après `max_failures` lots ratés d'affilée, on
-    s'arrête : le backend est probablement indisponible, on ne tourne pas à vide.
+    réponse — n'écrit rien. Une écriture qui échoue (`WriteError`) laisse la
+    ligne NULL, retentée au prochain run. Après `max_failures` lots ratés
+    d'affilée (LLM ou base), on s'arrête : on ne tourne pas à vide.
     """
     batches = [rows[i : i + batch_size] for i in range(0, len(rows), batch_size)]
     report = RunReport()
@@ -203,13 +213,21 @@ def score_rows(
             for k, (batch, scored) in enumerate(zip(wave, results, strict=True)):
                 n = w + k + 1
                 written = 0
+                unwritten = 0
                 for row, sc in zip(batch, scored, strict=True):
                     # None : lot en échec / offre absente. « [heuristique] » :
                     # repli mock — n'arrive pas en failure_mode 'none', mais on
                     # n'écrit JAMAIS un score inventé, quoi qu'il arrive.
                     if sc is None or sc.reason.startswith("[heuristique]"):
                         continue
-                    write(row, sc)
+                    try:
+                        write(row, sc)
+                    except WriteError as exc:
+                        unwritten += 1
+                        report.write_failures += 1
+                        if report.write_failures <= 3:
+                            log(f"  ⚠ écriture impossible ({exc}) — ligne laissée sans score")
+                        continue
                     written += 1
                     report.examples.append((row, sc))
                 report.batches += 1
@@ -218,8 +236,9 @@ def score_rows(
                 if written == 0:
                     report.failed_batches += 1
                     consecutive += 1
+                    what = "base injoignable" if unwritten else "échec LLM"
                     log(
-                        f"  lot {n}/{len(batches)} — échec LLM, {len(batch)} offre(s) "
+                        f"  lot {n}/{len(batches)} — {what}, {len(batch)} offre(s) "
                         f"laissée(s) sans score ({consecutive} échec(s) d'affilée)"
                     )
                 else:
@@ -242,19 +261,32 @@ def score_rows(
 
 
 def make_writer(client, score_version: str) -> Callable[[dict, llm.Scored], None]:
-    """Écrit un score en base (score, raison, version, kind corrigé, espace)."""
+    """Écrit un score en base (score, raison, version, kind corrigé, espace).
+
+    Un timeout ou une coupure réseau (PostgREST, DNS) est retenté
+    `_WRITE_RETRIES` fois avec répit ; au-delà, `WriteError` — la ligne reste
+    NULL et sera renotée au prochain run plutôt que de faire tomber le run.
+    """
 
     def write(row: dict, sc: llm.Scored) -> None:
         original = (row.get("kind") or "").strip()
         kind_raw = original if original in NON_CORRECTABLE_KINDS else (sc.kind or original)
         kind = KIND_ALIASES.get(kind_raw, kind_raw) or original
-        client.table("opportunity").update({
+        payload = {
             "score": sc.score,
             "score_reason": sc.reason,
             "score_version": score_version,
             "kind": kind,
             "space": SPACE_BY_KIND.get(kind, "program"),
-        }).eq("id", row["id"]).execute()
+        }
+        for attempt in range(_WRITE_RETRIES):
+            try:
+                client.table("opportunity").update(payload).eq("id", row["id"]).execute()
+                return
+            except Exception as exc:  # noqa: BLE001 — réseau/PostgREST : on retente
+                if attempt == _WRITE_RETRIES - 1:
+                    raise WriteError(f"{type(exc).__name__}: {exc}") from exc
+                time.sleep(_WRITE_BACKOFF * (attempt + 1))
 
     return write
 
@@ -414,6 +446,11 @@ def main() -> None:
         print(
             f"  · {report.left_unscored} offre(s) absentes des réponses — "
             "retentées au prochain run"
+        )
+    if report.write_failures:
+        print(
+            f"  ⚠ {report.write_failures} score(s) obtenu(s) mais non écrit(s) (base "
+            "injoignable) — lignes laissées sans score, retentées au prochain run"
         )
     if report.interrupted:
         print(
