@@ -156,7 +156,9 @@ ats:
     - {provider: ashby, name: 1Password, slug: 1password}
     # Frontier AI / recherche
     - {provider: greenhouse, name: Anthropic, slug: anthropic}
-    - {provider: greenhouse, name: Google DeepMind, slug: deepmind}
+    # Google DeepMind n'a plus de board Greenhouse (404 à chaque run) : ses
+    # offres passent par Google Careers, hors API publique — couvert par les
+    # recherches JobSpy et la firme prioritaire du profil.
     - {provider: ashby, name: Mistral AI, slug: mistral.ai}
     - {provider: ashby, name: Cohere, slug: cohere}
     - {provider: ashby, name: Modal, slug: modal}

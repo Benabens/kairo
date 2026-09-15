@@ -141,7 +141,7 @@ Ajouter une source = un fichier dans `scraper/sources/` exposant
 URL), règles et scoring s'appliquent ensuite sans rien toucher d'autre.
 
 Les entreprises suivies directement sont déclarées dans la section `ats` de
-`scraper/config.yaml` : **36 boards officiels** vérifiés (frontier AI, big tech,
+`scraper/config.yaml` : **35 boards officiels** vérifiés (frontier AI, big tech,
 quant/trading, fintech, cyber et deep tech). Ce socle n'utilise aucun fournisseur de données
 payant : il interroge les boards publics des employeurs et filtre les titres
 avant le scoring. Le périmètre inclut SWE, data, AI/ML, cybersécurité, quant et
