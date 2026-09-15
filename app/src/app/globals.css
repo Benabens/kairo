@@ -677,6 +677,7 @@ a.ag-row { cursor: pointer; }
 .feed { overflow: visible; }
 /* Fenêtre de rendu de l'Inbox : « Afficher plus » sous les lignes montées */
 .feed-more { display: flex; margin: 10px auto 12px; gap: 6px; }
+.feed-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-size: 1.2rem; color: var(--ink-4); border-top: 1px solid var(--line); }
 .group-head {
   display: flex; align-items: baseline; gap: 8px;
   padding: 13px 18px 10px; border-top: 1px solid var(--line);
@@ -746,9 +747,6 @@ a.ag-row { cursor: pointer; }
 .col-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--col); flex: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--col) 16%, transparent); }
 .col-title { font-size: 1.25rem; font-weight: 600; color: var(--ink); letter-spacing: -0.005em; }
 .col-count { font-family: var(--font-mono); font-size: 1.05rem; color: var(--ink-3); background: var(--bg-app); border: 1px solid var(--line); border-radius: 20px; padding: 1px 7px; }
-.col-menu { margin-left: auto; width: 22px; height: 22px; border-radius: var(--r-1); display: grid; place-items: center; color: var(--ink-4); opacity: 0.4; transition: opacity var(--t-fast), background var(--t-fast), color var(--t-fast); }
-.col-k:hover .col-menu { opacity: 0.85; }
-.col-menu:hover { opacity: 1; background: var(--bg-card); color: var(--ink-2); }
 .col-add {
   flex: none; display: flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px; margin: 0 1px 9px;
@@ -759,6 +757,17 @@ a.ag-row { cursor: pointer; }
 }
 .col-add svg { opacity: 0.9; }
 .col-add:hover { border-color: var(--accent); color: var(--accent-bright); background: color-mix(in oklab, var(--accent) 8%, transparent); }
+/* Formulaire d'ajout manuel, à la place du bouton « Ajouter » de la colonne. */
+.col-addform {
+  flex: none; display: flex; flex-direction: column; gap: 6px;
+  margin: 0 1px 9px; padding: 9px;
+  border: 1px solid var(--accent-line); border-radius: var(--r-3);
+  background: var(--bg-card);
+}
+.col-addform .field-in { height: 30px; padding: 0 9px; font-size: 1.2rem; background: var(--bg-panel); }
+.col-addform .err { font-size: 1.15rem; color: var(--danger); line-height: 1.4; text-wrap: pretty; }
+.col-addform .hint { font-size: 1.1rem; color: var(--ink-4); line-height: 1.35; text-wrap: pretty; }
+.col-addform .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .col-cards { flex: 1; min-height: 40px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 1px; }
 .col-empty { display: none; margin: 2px 1px; padding: 20px 10px; text-align: center; border: 1px dashed var(--accent-line); border-radius: var(--r-2); font-size: 1.15rem; color: var(--accent-bright); background: color-mix(in oklab, var(--accent) 5%, transparent); }
 .col-k.dragover .col-empty { display: block; }

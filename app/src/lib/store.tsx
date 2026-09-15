@@ -23,10 +23,12 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import type { BootstrapData } from "./data";
+import type { BootstrapData, ManualOpportunityInput } from "./data";
 import {
+  addManualOpportunity as addManualOpportunityAction,
   deleteApplication as deleteApplicationAction,
   fetchDescription as fetchDescriptionAction,
+  loadHiddenOpportunities as loadHiddenOpportunitiesAction,
   saveActivity as saveActivityAction,
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
@@ -34,7 +36,7 @@ import {
 } from "./data-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
-import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant } from "./constants";
+import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS } from "./constants";
 import type {
   Activity,
   Application,
@@ -46,9 +48,18 @@ import type {
   Space,
 } from "./types";
 
+/** Chargement des offres écartées / non scorées d'un espace (filtre « Tous »). */
+export type HiddenStatus = "idle" | "loading" | "done" | "error";
+
 export interface AppState {
-  /** Statique sur la session (le scraper est le seul écrivain). */
+  /**
+   * Offres pertinentes (score > 0) + cartes du kanban au chargement ; les
+   * écartées et non scorées d'un espace s'y ajoutent via `loadHidden`.
+   */
   opportunities: Record<string, Opportunity>;
+  hidden: Record<Space, HiddenStatus>;
+  /** Total réel de la table `opportunity`, écartées et non scorées comprises. */
+  totalOpportunities: number;
   /** opportunityId -> candidature. Absent = encore dans l'inbox. */
   applications: Record<string, Application>;
   /** applicationId -> events, du plus récent au plus ancien. */
@@ -116,6 +127,8 @@ export class AppStore {
         },
         {},
       ),
+      hidden: Object.fromEntries(SPACE_IDS.map((s) => [s, "idle"])) as Record<Space, HiddenStatus>,
+      totalOpportunities: initial.totalOpportunities,
       runs: initial.runs,
       profile: initial.profile,
       lastVisitAt: initial.lastVisitAt,
@@ -454,6 +467,51 @@ export class AppStore {
 
   closeDrawer(): void {
     this.set({ drawerId: null });
+  }
+
+  /**
+   * Offres écartées (0) et non scorées (NULL) d'un espace : hors du snapshot
+   * initial (~73 % du poids), chargées une fois quand l'Inbox passe sur
+   * « Tous ». Une ligne déjà présente (carte suivie, ou notée entre-temps)
+   * n'est jamais écrasée.
+   */
+  async loadHidden(space: Space): Promise<void> {
+    const status = this.state.hidden[space];
+    if (status === "loading" || status === "done") return;
+    this.set({ hidden: { ...this.state.hidden, [space]: "loading" } });
+    try {
+      const rows = await loadHiddenOpportunitiesAction(space);
+      const opportunities = { ...this.state.opportunities };
+      for (const o of rows) opportunities[o.id] ??= o;
+      this.set({ opportunities, hidden: { ...this.state.hidden, [space]: "done" } });
+    } catch (err) {
+      console.error("[store] chargement des offres masquées échoué", err);
+      this.set({ hidden: { ...this.state.hidden, [space]: "error" } });
+      const reason = err instanceof Error ? err.message : String(err);
+      toast.error(`Signaux écartés et non scorés non chargés — ${reason}`, {
+        action: { label: "Réessayer", onClick: () => void this.loadHidden(space) },
+      });
+    }
+  }
+
+  /**
+   * « Ajouter » du kanban : l'offre et sa candidature naissent côté serveur
+   * (empreinte de dédoublonnage, réutilisation d'une annonce déjà en base),
+   * puis entrent dans le store. Lève une erreur lisible si l'ajout est refusé.
+   */
+  async addManual(input: ManualOpportunityInput): Promise<Opportunity> {
+    const r = await addManualOpportunityAction(input);
+    if (!r.ok) throw new Error(r.error);
+    const { opportunity, application, activity } = r.result;
+    this.set({
+      opportunities: { ...this.state.opportunities, [opportunity.id]: opportunity },
+      applications: { ...this.state.applications, [opportunity.id]: application },
+      activities: {
+        ...this.state.activities,
+        [application.id]: [activity, ...(this.state.activities[application.id] ?? [])],
+      },
+    });
+    return opportunity;
   }
 
   /* ---------------- Scraper ---------------- */

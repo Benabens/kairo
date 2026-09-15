@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import {
   DndContext,
   PointerSensor,
@@ -131,6 +131,8 @@ export function Board() {
                   droppableId={`col-${col.status}`}
                   colorVar={col.colorVar}
                   label={col.label}
+                  status={col.status}
+                  space={space}
                   count={cards.length}
                   over={overCol === `col-${col.status}`}
                 >
@@ -176,6 +178,8 @@ function Column({
   droppableId,
   colorVar,
   label,
+  status,
+  space,
   count,
   over,
   children,
@@ -183,11 +187,14 @@ function Column({
   droppableId: string;
   colorVar: string;
   label: string;
+  status: ApplicationStatus;
+  space: Space;
   count: number;
   over: boolean;
   children: React.ReactNode;
 }) {
   const { setNodeRef } = useDroppable({ id: droppableId });
+  const [adding, setAdding] = useState(false);
   return (
     <section
       ref={setNodeRef}
@@ -199,20 +206,93 @@ function Column({
         <span className="col-dot" />
         <span className="col-title">{label}</span>
         <span className="col-count">{count}</span>
-        <button className="col-menu" aria-label={`Options ${label}`} onClick={() => toast("Options de colonne — bientôt")}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
-        </button>
       </div>
-      <button className="col-add" aria-label={`Ajouter dans ${label}`} onClick={() => toast("Ajout manuel — bientôt branché")}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-        Ajouter
-      </button>
+      {adding ? (
+        <AddCardForm label={label} status={status} space={space} onClose={() => setAdding(false)} />
+      ) : (
+        <button className="col-add" aria-label={`Ajouter dans ${label}`} onClick={() => setAdding(true)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          Ajouter
+        </button>
+      )}
       <div className="col-cards">
         {children}
         {count === 0 ? <div className="col-rest-empty">Aucune carte</div> : null}
         <div className="col-empty">Déposer ici</div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Ajout manuel : une annonce vue ailleurs (cooptation, mail, site carrière)
+ * entre directement dans la colonne. L'offre naît côté serveur (source
+ * « Ajout manuel », pas encore scorée — le prochain rattrapage la notera) ;
+ * si le scraper la connaît déjà, c'est cette annonce-là qui est suivie.
+ */
+function AddCardForm({
+  label,
+  status,
+  space,
+  onClose,
+}: {
+  label: string;
+  status: ApplicationStatus;
+  space: Space;
+  onClose: () => void;
+}) {
+  const store = useAppStore();
+  const [title, setTitle] = useState("");
+  const [company, setCompany] = useState("");
+  const [url, setUrl] = useState("");
+  const [location, setLocation] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const firstRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    firstRef.current?.focus();
+  }, []);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    if (!title.trim() || !company.trim()) {
+      setError("Titre et entreprise obligatoires.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const opp = await store.addManual({ title, company, url, location, space, status });
+      toast(`${opp.company} · ajouté dans ${label}`, {
+        action: { label: "Ouvrir", onClick: () => store.openDrawer(opp.id) },
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setPending(false);
+    }
+  }
+
+  return (
+    <form
+      className="col-addform"
+      onSubmit={submit}
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
+      aria-label={`Ajouter une carte dans ${label}`}
+    >
+      <input ref={firstRef} className="field-in" placeholder="Intitulé du poste *" value={title} onChange={(e) => setTitle(e.target.value)} required />
+      <input className="field-in" placeholder="Entreprise *" value={company} onChange={(e) => setCompany(e.target.value)} required />
+      <input className="field-in" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
+      <input className="field-in" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
+      {error ? <p className="err" role="alert">{error}</p> : null}
+      <p className="hint">Pas encore scorée : notée au prochain rattrapage.</p>
+      <div className="row">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={pending}>Annuler</button>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Ajout…" : "Ajouter"}</button>
+      </div>
+    </form>
   );
 }
 

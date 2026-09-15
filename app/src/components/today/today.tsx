@@ -118,10 +118,10 @@ export function Today() {
   const signaux = signauxAll.slice(0, 4);
   const signauxFresh = signauxAll.filter((o) => selectIsNew(state, o)).length;
 
-  // Compteur du pied de page : le vrai total d'opportunités en base. Le store
-  // est le snapshot complet chargé par le layout (une seule source de vérité,
-  // = le count réel de la table), pas une heuristique « nouveaux depuis… ».
-  const totalCount = opportunities.length;
+  // Compteur du pied de page : le vrai total de la table (compté en base au
+  // chargement) — le store ne porte que les offres pertinentes et les cartes
+  // suivies, pas les écartées ni les non scorées.
+  const totalCount = state.totalOpportunities;
   const sourceCount = new Set(opportunities.map((o) => o.source)).size;
   const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
 

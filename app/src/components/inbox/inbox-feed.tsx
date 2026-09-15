@@ -23,13 +23,16 @@ const HORIZON_GLYPH = (
 
 // Par défaut (« Pertinents »), les offres écartées par les règles (score 0) et
 // pas encore scorées (null) sont masquées ; « Tous » les révèle, reléguées en
-// bas de liste par le tri (score décroissant, non scorées en dernier).
+// bas de liste par le tri (score décroissant, non scorées en dernier). Ces
+// lignes ne font pas partie du snapshot initial (~73 % du poids) : le premier
+// passage sur « Tous » les charge pour l'espace courant (`store.loadHidden`).
+const ALL_FILTER = "Tous";
 const SCORE_FILTERS: { label: string; show: (score: number | null) => boolean }[] = [
   { label: "Pertinents", show: isRelevant },
   { label: "≥ 90", show: (s) => s !== null && s >= 90 },
   { label: "≥ 80", show: (s) => s !== null && s >= 80 },
   { label: "≥ 70", show: (s) => s !== null && s >= 70 },
-  { label: "Tous", show: () => true },
+  { label: ALL_FILTER, show: () => true },
 ];
 
 // Rendu fenêtré : ~1 900 signaux pertinents (7 500 avec « Tous ») montés
@@ -95,6 +98,14 @@ export function InboxFeed() {
   useEffect(() => {
     setLimit(PAGE);
   }, [kindFilter, scoreFilter, sourceFilter, space]);
+
+  // « Tous » : les écartées et non scorées de l'espace se chargent à la demande.
+  const wantsHidden = scoreFilter === ALL_FILTER;
+  const hiddenStatus = state.hidden[space];
+  useEffect(() => {
+    if (wantsHidden && hiddenStatus === "idle") void store.loadHidden(space);
+  }, [wantsHidden, hiddenStatus, space, store]);
+  const hiddenLoading = wantsHidden && hiddenStatus === "loading";
 
   // Sélection : garder valide quand la liste change.
   useEffect(() => {
@@ -197,7 +208,9 @@ export function InboxFeed() {
           <FilterDropdown label="Score" value={scoreFilter} options={SCORE_FILTERS.map((f) => f.label)} onChange={setScoreFilter} />
           <FilterDropdown label="Source" value={sourceFilter} options={sourceOptions} onChange={setSourceFilter} />
           <div className="right">
-            {visible.length} signal{visible.length > 1 ? "s" : ""}
+            {hiddenLoading
+              ? "chargement des écartés et non scorés…"
+              : `${visible.length} signal${visible.length > 1 ? "s" : ""}`}
           </div>
         </div>
 
@@ -240,6 +253,16 @@ export function InboxFeed() {
               )}
             </>
           )}
+          {hiddenLoading ? (
+            <div className="feed-loading" role="status">
+              Chargement des signaux écartés et non scorés…
+            </div>
+          ) : wantsHidden && hiddenStatus === "error" ? (
+            <div className="feed-loading">
+              Signaux écartés et non scorés non chargés.
+              <button className="btn btn-ghost btn-sm" onClick={() => void store.loadHidden(space)}>Réessayer</button>
+            </div>
+          ) : null}
         </section>
       </main>
 

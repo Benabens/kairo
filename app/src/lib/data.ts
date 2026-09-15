@@ -22,7 +22,7 @@ import {
   MOCK_SCRAPE_RUNS,
 } from "./mock-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { compareByScore, SPACE_IDS } from "./constants";
+import { APPLICATION_STATUS_LABELS, compareByScore, SPACE_IDS } from "./constants";
 import { referenceNowMs } from "./format";
 import { getSupabase, supabaseConfigured } from "./supabase";
 import type {
@@ -48,6 +48,13 @@ const SPACE_FROM_DB: Record<string, Space> = {
   internship: "stages",
   job: "jobs",
   program: "programmes",
+};
+
+/** Espace UI → colonne `space` en base. */
+const DB_SPACE: Record<Space, string> = {
+  stages: "internship",
+  jobs: "job",
+  programmes: "program",
 };
 
 /** Kind de repli si la base contient une valeur hors nomenclature. */
@@ -94,6 +101,11 @@ interface OpportunityRow {
  * kanban et la fiche affichent, SAUF `description` (36 Mo sur 14 000 offres,
  * lue à l'ouverture de la fiche par `data-actions.ts`) et `dedupe_hash` (clé
  * interne du scraper, inutile à l'UI).
+ *
+ * Le snapshot ne contient que les offres PERTINENTES (score > 0) et les cartes
+ * du kanban ; les écartées (0) et non scorées (NULL) — ~73 % des lignes — se
+ * chargent à la demande par espace (`supabaseHiddenOpportunities`, filtre
+ * « Tous » de l'Inbox).
  */
 const OPPORTUNITY_COLUMNS =
   "id,space,kind,title,company,location,remote,url,salary_min,salary_max,currency,source,posted_at,deadline,starts_at,ends_at,score,score_reason,scraped_at";
@@ -245,12 +257,15 @@ export function isNew(opp: { scrapedAt: string }): boolean {
  * session ; chaque mutation est répercutée en base via `persist*`.
  */
 export interface BootstrapData {
+  /** Offres pertinentes (score > 0) + cartes du kanban — pas tout le catalogue. */
   opportunities: Opportunity[];
   applications: Application[];
   activities: Activity[];
   runs: ScrapeRun[];
   profile: Profile;
   lastVisitAt: string;
+  /** Total réel de la table `opportunity` (écartées et non scorées comprises). */
+  totalOpportunities: number;
 }
 
 export function mockBootstrapData(): BootstrapData {
@@ -263,6 +278,7 @@ export function mockBootstrapData(): BootstrapData {
     ),
     profile: MOCK_PROFILE,
     lastVisitAt: LAST_VISIT_AT,
+    totalOpportunities: MOCK_OPPORTUNITIES.length,
   };
 }
 
@@ -308,17 +324,42 @@ async function fetchAllRows<Row>(
   return rows;
 }
 
-/** Photo complète depuis Supabase. Le client est injecté : navigateur (legacy)
- *  ou client serveur lié aux cookies (`data-server.ts` — cas nominal). */
+// Lignes relues par id (cartes du kanban hors snapshot) : longueur d'URL bornée.
+const ID_CHUNK = 100;
+
+async function fetchOpportunitiesByIds(
+  sb: SupabaseClient,
+  ids: string[],
+): Promise<OpportunityRow[]> {
+  const unique = Array.from(new Set(ids));
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += ID_CHUNK) chunks.push(unique.slice(i, i + ID_CHUNK));
+  const results = await Promise.all(
+    chunks.map((chunk) => sb.from("opportunity").select(OPPORTUNITY_COLUMNS).in("id", chunk)),
+  );
+  const rows: OpportunityRow[] = [];
+  for (const r of results) {
+    if (r.error) throw new Error(r.error.message);
+    rows.push(...((r.data ?? []) as OpportunityRow[]));
+  }
+  return rows;
+}
+
+/** Photo depuis Supabase : offres pertinentes (score > 0) + cartes du kanban.
+ *  Le client est injecté : navigateur (legacy) ou client serveur lié aux
+ *  cookies (`data-server.ts` — cas nominal). */
 export async function supabaseBootstrapData(
   sb: SupabaseClient,
 ): Promise<BootstrapData> {
-  const [oppRows, appRows, actRows, runs, profiles] = await Promise.all([
+  const [oppRows, appRows, actRows, runs, profiles, total] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
         .from("opportunity")
         .select(OPPORTUNITY_COLUMNS, { count: "exact" })
-        .order("score", { ascending: false, nullsFirst: false })
+        // Pertinentes seulement : les écartées (0) et non scorées (NULL)
+        // pesaient ~73 % du snapshot pour ne servir que le filtre « Tous ».
+        .gt("score", 0)
+        .order("score", { ascending: false })
         .order("scraped_at", { ascending: false }) // à score égal, le plus récent d'abord
         .order("id", { ascending: true }) // tri secondaire stable entre pages
         .range(from, to),
@@ -340,19 +381,50 @@ export async function supabaseBootstrapData(
     ),
     sb.from("scrape_run").select("*").order("started_at", { ascending: false }).limit(30),
     sb.from("profile").select("*").limit(1),
+    sb.from("opportunity").select("id", { count: "exact", head: true }),
   ]);
   if (runs.error) throw new Error(runs.error.message);
   if (profiles.error) throw new Error(profiles.error.message);
+  if (total.error) throw new Error(total.error.message);
+
+  // Cartes du kanban à score 0 ou NULL : hors du snapshot pertinent, relues par id.
+  const loaded = new Set(oppRows.map((r) => r.id));
+  const missing = appRows.map((a) => a.opportunity_id).filter((id) => !loaded.has(id));
+  const trackedRows = await fetchOpportunitiesByIds(sb, missing);
 
   const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
   return {
-    opportunities: oppRows.map(toOpportunity),
+    opportunities: [...oppRows, ...trackedRows].map(toOpportunity),
     applications: appRows.map(toApplication),
     activities: actRows.map(toActivity),
     runs: ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun),
     profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
     lastVisitAt: lastVisitIso(),
+    totalOpportunities: total.count ?? oppRows.length + trackedRows.length,
   };
+}
+
+/**
+ * Offres d'un espace hors du snapshot : écartées par les règles (0) et pas
+ * encore scorées (NULL). Chargées à la demande quand l'Inbox passe sur
+ * « Tous » — sans candidature (les cartes suivies sont déjà dans le snapshot).
+ */
+export async function supabaseHiddenOpportunities(
+  sb: SupabaseClient,
+  space: Space,
+): Promise<Opportunity[]> {
+  const rows = await fetchAllRows<OpportunityRow>((from, to) =>
+    sb
+      .from("opportunity")
+      .select(OPPORTUNITY_COLUMNS, { count: "exact" })
+      .eq("space", DB_SPACE[space])
+      .or("score.is.null,score.eq.0")
+      .order("score", { ascending: false, nullsFirst: false })
+      .order("scraped_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  return rows.map(toOpportunity);
 }
 
 export async function getBootstrapData(): Promise<BootstrapData> {
@@ -534,3 +606,195 @@ export async function persistProfile(sb: SupabaseClient, profile: Profile): Prom
     .eq("id", id);
   if (updateError) throw new Error(updateError.message);
 }
+
+/* ------------------------------------------------------------------ */
+/* Ajout manuel (bouton « Ajouter » du kanban)                        */
+/* ------------------------------------------------------------------ */
+
+export interface ManualOpportunityInput {
+  title: string;
+  company: string;
+  location: string;
+  url: string;
+  space: Space;
+  /** Colonne de dépôt (statut de la candidature créée). */
+  status: ApplicationStatus;
+}
+
+export interface ManualAddResult {
+  opportunity: Opportunity;
+  application: Application;
+  activity: Activity;
+  /** L'annonce existait déjà en base (même URL, ou même titre + société + lieu). */
+  existed: boolean;
+}
+
+/** Kind d'une offre saisie à la main, selon l'espace courant. */
+const MANUAL_KIND: Record<Space, Kind> = {
+  stages: "internship",
+  jobs: "job",
+  programmes: "excellence_program",
+};
+
+// Même normalisation que `scraper/dedupe.py::norm` (minuscules, ponctuation →
+// espace, espaces compactés) : `\w` Python = lettres + chiffres + `_` Unicode.
+const NON_WORD = new RegExp("[^\\p{L}\\p{N}_\\s]+", "gu");
+
+function normForHash(s: string): string {
+  return s.toLowerCase().trim().replace(NON_WORD, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Empreinte `dedupe_hash` identique à celle du scraper : une offre ajoutée à
+ * la main est reconnue (pas dupliquée) si le scraper la croise plus tard.
+ */
+export async function contentHash(
+  title: string,
+  company: string,
+  location: string,
+): Promise<string> {
+  const key = `${normForHash(title)}|${normForHash(company)}|${normForHash(location)}`;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function normalizeUrl(raw: string): string | null {
+  const u = raw.trim();
+  if (!u) return null;
+  return /^https?:\/\//i.test(u) ? u : `https://${u}`;
+}
+
+function manualRow(input: ManualOpportunityInput, id: string, hash: string): OpportunityRow & {
+  dedupe_hash: string;
+  rule_action: string;
+  rule_flags: string[];
+} {
+  const location = input.location.trim();
+  const nowIso = new Date().toISOString();
+  return {
+    id,
+    dedupe_hash: hash,
+    space: DB_SPACE[input.space],
+    kind: MANUAL_KIND[input.space],
+    title: input.title.trim(),
+    company: input.company.trim(),
+    location,
+    remote: /remote|télétravail|à distance/i.test(location),
+    url: normalizeUrl(input.url),
+    salary_min: null,
+    salary_max: null,
+    currency: null,
+    source: "custom:manual",
+    posted_at: nowIso.slice(0, 10),
+    deadline: null,
+    starts_at: null,
+    ends_at: null,
+    // Pas encore scorée : `rescore.py` la notera au prochain rattrapage —
+    // `keep` la rend éligible (les règles n'y sont jamais passées).
+    score: null,
+    score_reason: null,
+    scraped_at: nowIso,
+    rule_action: "keep",
+    rule_flags: [],
+  };
+}
+
+function manualApplication(opportunityId: string, status: ApplicationStatus): Application {
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    id: crypto.randomUUID(),
+    opportunityId,
+    status,
+    appliedAt: status === "applied" || status === "followed_up" ? today : null,
+    lastContactAt: null,
+    nextAction: null,
+    nextActionDate: null,
+    notes: null,
+  };
+}
+
+function manualActivity(applicationId: string, status: ApplicationStatus, existed: boolean): Activity {
+  const column = APPLICATION_STATUS_LABELS[status];
+  return {
+    id: crypto.randomUUID(),
+    applicationId,
+    type: "status_change",
+    content: existed
+      ? `Ajouté à la main dans ${column} — annonce déjà connue du scraper.`
+      : `Ajouté à la main dans ${column}.`,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** Mode fixtures : même résultat, rien n'est persisté. */
+export async function mockManualAdd(input: ManualOpportunityInput): Promise<ManualAddResult> {
+  const row = manualRow(input, crypto.randomUUID(), "");
+  const application = manualApplication(row.id, input.status);
+  return {
+    opportunity: toOpportunity(row),
+    application,
+    activity: manualActivity(application.id, input.status, false),
+    existed: false,
+  };
+}
+
+async function findOpportunity(
+  sb: SupabaseClient,
+  column: "dedupe_hash" | "url",
+  value: string,
+): Promise<OpportunityRow | null> {
+  const { data, error } = await sb
+    .from("opportunity")
+    .select(OPPORTUNITY_COLUMNS)
+    .eq(column, value)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as OpportunityRow | null) ?? null;
+}
+
+/**
+ * Crée l'offre (source `custom:manual`, score NULL) et sa candidature dans la
+ * colonne choisie. Si l'annonce existe déjà en base (même empreinte titre +
+ * société + lieu, sinon même URL), on la réutilise plutôt que de la dupliquer ;
+ * si elle est déjà suivie, on refuse — la carte est déjà dans le pipeline.
+ */
+export async function persistManualOpportunity(
+  sb: SupabaseClient,
+  input: ManualOpportunityInput,
+): Promise<ManualAddResult> {
+  const title = input.title.trim();
+  const company = input.company.trim();
+  if (!title || !company) throw new Error("titre et entreprise obligatoires");
+  const hash = await contentHash(title, company, input.location.trim());
+  const url = normalizeUrl(input.url);
+
+  let existing = await findOpportunity(sb, "dedupe_hash", hash);
+  if (!existing && url) existing = await findOpportunity(sb, "url", url);
+
+  let opportunity: Opportunity;
+  if (existing) {
+    const { data: tracked, error } = await sb
+      .from("application")
+      .select("status")
+      .eq("opportunity_id", existing.id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (tracked) {
+      const status = (tracked as { status: ApplicationStatus }).status;
+      throw new Error(`déjà dans le pipeline (${APPLICATION_STATUS_LABELS[status]})`);
+    }
+    opportunity = toOpportunity(existing);
+  } else {
+    const row = manualRow(input, crypto.randomUUID(), hash);
+    const { error } = await sb.from("opportunity").insert(row);
+    if (error) throw new Error(error.message);
+    opportunity = toOpportunity(row);
+  }
+
+  const application = manualApplication(opportunity.id, input.status);
+  await persistApplication(sb, application);
+  const activity = manualActivity(application.id, input.status, existing !== null);
+  await persistActivity(sb, activity);
+  return { opportunity, application, activity, existed: existing !== null };
+}
+

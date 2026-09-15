@@ -19,10 +19,15 @@
 import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  mockManualAdd,
   persistActivity,
   persistApplication,
+  persistManualOpportunity,
   persistProfile,
   removeApplication,
+  supabaseHiddenOpportunities,
+  type ManualAddResult,
+  type ManualOpportunityInput,
 } from "./data";
 import { devAuthEnabled } from "./dev-auth";
 import { htmlToText } from "./html-text";
@@ -30,7 +35,7 @@ import { MOCK_OPPORTUNITIES } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
 import { createDevServiceSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
-import type { Activity, Application, Profile } from "./types";
+import type { Activity, Application, Opportunity, Profile, Space } from "./types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -89,3 +94,36 @@ export async function fetchDescription(opportunityId: string): Promise<string> {
   if (error) throw new Error(error.message);
   return htmlToText((data as { description: string | null } | null)?.description ?? "");
 }
+
+/**
+ * Offres écartées (score 0) ou non scorées (NULL) d'un espace — hors du
+ * snapshot initial, chargées quand l'Inbox passe sur « Tous ». En mode
+ * fixtures tout est déjà dans le snapshot : rien à ajouter.
+ */
+export async function loadHiddenOpportunities(space: Space): Promise<Opportunity[]> {
+  const sb = await serverSupabase();
+  if (!sb) return [];
+  return supabaseHiddenOpportunities(sb, space);
+}
+
+export type ManualAddActionResult =
+  | { ok: true; result: ManualAddResult }
+  | { ok: false; error: string };
+
+/**
+ * « Ajouter » du kanban : crée l'offre (ou retrouve celle déjà en base) et sa
+ * candidature dans la colonne choisie, côté serveur — pas de mutation optimiste
+ * ici : l'id et l'empreinte de dédoublonnage naissent en base.
+ */
+export async function addManualOpportunity(
+  input: ManualOpportunityInput,
+): Promise<ManualAddActionResult> {
+  try {
+    const sb = await serverSupabase();
+    const result = sb ? await persistManualOpportunity(sb, input) : await mockManualAdd(input);
+    return { ok: true, result };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
