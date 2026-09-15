@@ -450,6 +450,10 @@ class ClaudeCLIClient(LLMClient):
         # sdk) — que la CLI honorerait : le trafic partirait vers le proxy et
         # échouerait en 404 sur les modèles qu'il ne sert pas.
         env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
+        # Sans réflexion étendue, comme l'API (backend sdk) : sur ce barème,
+        # Haiku « réfléchissait » ~7 000 tokens par lot pour des notes
+        # équivalentes — 75 s le lot de 20 contre 13 s sans. Surchargeable.
+        env.setdefault("MAX_THINKING_TOKENS", "0")
         proc = subprocess.run(
             [self.binary, "-p", prompt, "--output-format", "json", "--model", self.model],
             # stdin fermé : hérité d'un pipe vide, `claude` attend des données

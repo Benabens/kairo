@@ -107,6 +107,8 @@ uv run python rescore.py --limit 300        # note 300 offres sans score (+100 �
 uv run python rescore.py --limit 0 --workers 3   # tout le backlog, 3 lots en parallèle
 ```
 
+Ordre de grandeur mesuré (Haiku via la CLI, sans réflexion étendue) : ~13 s par
+lot de 20, soit ~250 offres/min avec 3 workers.
 Les plus récentes d'abord ; chaque ligne est écrite dès que son lot répond, donc
 **Ctrl-C puis relance reprend** sans rien renoter. Un lot en échec (CLI ou API
 indisponible, réponse illisible) ne produit aucun score ; après `--max-failures`

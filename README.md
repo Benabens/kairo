@@ -83,9 +83,10 @@ dans les deux cas (un lot dont le LLM échoue reste sans score et sera retenté)
 `rescore.py` note d'abord les offres **sans score** (les plus récentes en
 premier, `--limit` par run, `0` = tout), puis jusqu'à `--max-stale` offres notées
 avec une ancienne stratégie (mots-clés, prompt, modèle, ou score heuristique).
-Lots de 20, `--workers 3` en parallèle, écriture ligne à ligne : **Ctrl-C puis
-relance reprend là où on s'est arrêté**, une offre n'est jamais notée deux fois,
-et le run s'arrête seul après `--max-failures` lots ratés d'affilée. Le compte-rendu
+Lots de 20, `--workers 3` en parallèle (~250 offres/min via la CLI, sans
+réflexion étendue comme l'API), écriture ligne à ligne : **Ctrl-C puis relance
+reprend là où on s'est arrêté**, une offre n'est jamais notée deux fois, et le
+run s'arrête seul après `--max-failures` lots ratés d'affilée. Le compte-rendu
 affiche les meilleures notes du lot et ce qui reste en base.
 
 Le scoring est incrémental : si une offre possède déjà un vrai score en base,
