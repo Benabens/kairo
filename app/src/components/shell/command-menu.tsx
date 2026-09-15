@@ -1,21 +1,38 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Command } from "cmdk";
-import { compareByScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
+import { compareByScore, SPACES } from "@/lib/constants";
+import { searchOpportunities } from "@/lib/data-actions";
 import { runScan } from "@/lib/scan";
+import { foldText, matchesWords, SEARCH_LIMIT, SEARCH_MIN_CHARS, searchWords } from "@/lib/search";
 import { useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import type { Opportunity } from "@/lib/types";
+
+const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<
+  Opportunity["space"],
+  string
+>;
+
+/** Délai après la dernière frappe avant d'interroger le serveur. */
+const REMOTE_DEBOUNCE_MS = 180;
+
+/** Résultats serveur d'une requête (ids : les lignes vivent dans le store). */
+interface RemoteResult {
+  key: string;
+  ids: string[];
+}
 
 export function CommandMenu() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const router = useRouter();
+  const pathname = usePathname();
   const store = useAppStore();
   const state = useAppState();
-  const { setSpace } = useSpace();
+  const { space, setSpace } = useSpace();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -35,38 +52,121 @@ export function CommandMenu() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
-
-  // 14 000 opportunités : cmdk ne peut pas monter et filtrer tout le
-  // catalogue à chaque frappe. On ne liste que les correspondances d'une
-  // requête d'au moins 2 caractères, plafonnées, meilleurs scores d'abord.
+  // Les 15 000 offres ne tiennent pas dans cmdk : on filtre nous-mêmes
+  // (`shouldFilter={false}`), sur au moins 2 caractères, plafonné, meilleurs
+  // scores d'abord. Deux sources fusionnées :
+  // 1. les offres déjà chargées (pertinentes, suivies, espaces passés sur
+  //    « Tous ») — résultat instantané à la frappe ;
+  // 2. le serveur, qui cherche dans TOUT le catalogue (écartées et non scorées
+  //    comprises, tous espaces) après un court délai — les lignes trouvées
+  //    entrent dans le store pour que la fiche puisse s'ouvrir dessus.
   const opportunities = useMemo(
     () => Object.values(state.opportunities).sort(compareByScore),
     [state.opportunities],
   );
-  const q = query.trim().toLowerCase();
-  const matches =
-    q.length >= 2
-      ? opportunities
-          .filter((o) => `${o.company} ${o.title}`.toLowerCase().includes(q))
-          .slice(0, 40)
-      : [];
+  const words = useMemo(() => searchWords(query), [query]);
+  const key = words.join(" ");
+  const active = key.length >= SEARCH_MIN_CHARS;
+
+  const [remote, setRemote] = useState<RemoteResult | null>(null);
+  const [searching, setSearching] = useState(false);
+  const cache = useRef(new Map<string, string[]>());
+  const seq = useRef(0);
+
+  useEffect(() => {
+    if (open) return;
+    // Fermeture : on repart propre (requête, résultats, cache de la session).
+    setQuery("");
+    setRemote(null);
+    setSearching(false);
+    cache.current.clear();
+    seq.current += 1;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !active) {
+      setSearching(false);
+      return;
+    }
+    const cached = cache.current.get(key);
+    if (cached) {
+      setRemote({ key, ids: cached });
+      setSearching(false);
+      return;
+    }
+    const id = ++seq.current;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await searchOpportunities(key);
+        // Réponse valide pour sa requête, même dépassée : on la garde en cache.
+        store.absorb(rows);
+        const ids = rows.map((o) => o.id);
+        cache.current.set(key, ids);
+        if (id === seq.current) setRemote({ key, ids });
+      } catch (err) {
+        console.error("[cmdk] recherche serveur échouée", err);
+        // Les résultats locaux restent affichés.
+      } finally {
+        if (id === seq.current) setSearching(false);
+      }
+    }, REMOTE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [open, active, key, store]);
+
+  const results = useMemo(() => {
+    if (!active) return [];
+    const byId = new Map<string, Opportunity>();
+    for (const o of opportunities) {
+      if (byId.size >= SEARCH_LIMIT) break;
+      if (matchesWords(o, words)) byId.set(o.id, o);
+    }
+    if (remote?.key === key) {
+      for (const id of remote.ids) {
+        const o = state.opportunities[id];
+        if (o) byId.set(id, o);
+      }
+    }
+    return Array.from(byId.values()).sort(compareByScore).slice(0, SEARCH_LIMIT);
+  }, [active, opportunities, words, remote, key, state.opportunities]);
+
+  // Entrées statiques : filtrées sur le libellé, sans accents ni casse.
+  const folded = foldText(query.trim());
+  const showsStatic = (label: string) => folded === "" || foldText(label).includes(folded);
 
   function run(action: () => void) {
     setOpen(false);
     action();
   }
 
+  /**
+   * Navigation seulement si la route change : un `push` vers la route
+   * courante rejoue tout le layout serveur (bootstrap Supabase, ~2,5 s) pour
+   * rien — et le rendu qui en résulte volait le focus à la palette.
+   */
+  function go(href: string) {
+    if (pathname !== href) router.push(href);
+  }
+
   function openOpportunity(opp: Opportunity) {
     const tracked = !!state.applications[opp.id];
     setSpace(opp.space);
     store.openDrawer(opp.id);
-    router.push(tracked ? "/pipeline" : "/inbox");
+    go(tracked ? "/pipeline" : "/inbox");
   }
 
   if (!open) return null;
+
+  const nav: { label: string; href: string }[] = [
+    { label: "Aller à Aujourd'hui", href: "/" },
+    { label: "Aller à l'Inbox", href: "/inbox" },
+    { label: "Aller au Pipeline", href: "/pipeline" },
+    { label: "Aller aux Réglages", href: "/reglages" },
+  ];
+  const navShown = nav.filter((n) => showsStatic(n.label));
+  const scanShown = showsStatic("Scanner maintenant");
+  const spacesShown = SPACES.filter((s) => showsStatic(`Espace : ${s.label}`));
+  const pendingRemote = searching && remote?.key !== key;
 
   return (
     <>
@@ -75,50 +175,63 @@ export function CommandMenu() {
         className="cmdk"
         label="Palette de commandes"
         loop
+        shouldFilter={false}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
         }}
       >
         <Command.Input
-          placeholder="Rechercher ou lancer une action…"
+          placeholder="Rechercher une offre ou lancer une action…"
           autoFocus
           value={query}
           onValueChange={setQuery}
         />
         <Command.List className="cmdk-list">
-          <Command.Empty className="cmdk-empty">Aucun résultat.</Command.Empty>
+          <Command.Empty className="cmdk-empty">
+            {pendingRemote ? "Recherche dans tout le catalogue…" : "Aucun résultat."}
+          </Command.Empty>
 
-          <Command.Group heading="Navigation">
-            <CmdItem label="Aller à Aujourd'hui" onSelect={() => run(() => router.push("/"))} go />
-            <CmdItem label="Aller à l'Inbox" onSelect={() => run(() => router.push("/inbox"))} go />
-            <CmdItem label="Aller au Pipeline" onSelect={() => run(() => router.push("/pipeline"))} go />
-            <CmdItem label="Aller aux Réglages" onSelect={() => run(() => router.push("/reglages"))} go />
-          </Command.Group>
+          {navShown.length > 0 ? (
+            <Command.Group heading="Navigation">
+              {navShown.map((n) => (
+                <CmdItem key={n.href} label={n.label} onSelect={() => run(() => go(n.href))} go />
+              ))}
+            </Command.Group>
+          ) : null}
 
-          <Command.Group heading="Actions">
-            <CmdItem label="Scanner maintenant" onSelect={() => run(() => runScan(store))} />
-            {SPACES.map((s) => (
-              <CmdItem
-                key={s.id}
-                label={`Espace : ${s.label}`}
-                value={`espace ${s.label}`}
-                onSelect={() => run(() => setSpace(s.id))}
-              />
-            ))}
-          </Command.Group>
+          {scanShown || spacesShown.length > 0 ? (
+            <Command.Group heading="Actions">
+              {scanShown ? (
+                <CmdItem label="Scanner maintenant" onSelect={() => run(() => runScan(store))} />
+              ) : null}
+              {spacesShown.map((s) => (
+                <CmdItem
+                  key={s.id}
+                  label={`Espace : ${s.label}`}
+                  value={`espace ${s.label}`}
+                  onSelect={() => run(() => setSpace(s.id))}
+                />
+              ))}
+            </Command.Group>
+          ) : null}
 
-          <Command.Group heading="Opportunités">
-            {matches.map((opp) => (
-              <CmdItem
-                key={opp.id}
-                label={`${opp.company} — ${opp.title}`}
-                value={`${opp.company} ${opp.title} ${KIND_TAG_LABELS[opp.kind]}`}
-                hint={opp.score === null ? "—" : String(opp.score)}
-                go
-                onSelect={() => run(() => openOpportunity(opp))}
-              />
-            ))}
-          </Command.Group>
+          {results.length > 0 ? (
+            <Command.Group heading={pendingRemote ? "Opportunités · recherche dans tout le catalogue…" : "Opportunités"}>
+              {results.map((opp) => (
+                <CmdItem
+                  key={opp.id}
+                  label={`${opp.company} — ${opp.title}`}
+                  value={`opp ${opp.id}`}
+                  hint={
+                    (opp.score === null ? "—" : String(opp.score)) +
+                    (opp.space === space ? "" : ` · ${SPACE_LABEL[opp.space]}`)
+                  }
+                  go
+                  onSelect={() => run(() => openOpportunity(opp))}
+                />
+              ))}
+            </Command.Group>
+          ) : null}
         </Command.List>
       </Command>
     </>

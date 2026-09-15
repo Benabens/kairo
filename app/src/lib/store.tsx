@@ -481,9 +481,10 @@ export class AppStore {
     this.set({ hidden: { ...this.state.hidden, [space]: "loading" } });
     try {
       const rows = await loadHiddenOpportunitiesAction(space);
-      const opportunities = { ...this.state.opportunities };
-      for (const o of rows) opportunities[o.id] ??= o;
-      this.set({ opportunities, hidden: { ...this.state.hidden, [space]: "done" } });
+      this.set({
+        ...(this.withAbsorbed(rows) ?? {}),
+        hidden: { ...this.state.hidden, [space]: "done" },
+      });
     } catch (err) {
       console.error("[store] chargement des offres masquées échoué", err);
       this.set({ hidden: { ...this.state.hidden, [space]: "error" } });
@@ -492,6 +493,29 @@ export class AppStore {
         action: { label: "Réessayer", onClick: () => void this.loadHidden(space) },
       });
     }
+  }
+
+  /**
+   * Catalogue augmenté des lignes lues à la demande, ou `null` si aucune
+   * n'est nouvelle. Une ligne déjà présente (carte suivie, offre notée ou
+   * décrite entre-temps) n'est jamais écrasée.
+   */
+  private withAbsorbed(rows: Opportunity[]): Pick<AppState, "opportunities"> | null {
+    const fresh = rows.filter((o) => !this.state.opportunities[o.id]);
+    if (fresh.length === 0) return null;
+    const opportunities = { ...this.state.opportunities };
+    for (const o of fresh) opportunities[o.id] = o;
+    return { opportunities };
+  }
+
+  /**
+   * Résultats ⌘K hors snapshot (écartées, non scorées) : entrent dans le
+   * store pour que la fiche puisse s'ouvrir dessus. Sans effet sur l'Inbox
+   * par défaut (« Pertinents » les masque) ni sur les compteurs.
+   */
+  absorb(rows: Opportunity[]): void {
+    const absorbed = this.withAbsorbed(rows);
+    if (absorbed) this.set(absorbed);
   }
 
   /**

@@ -25,6 +25,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { APPLICATION_STATUS_LABELS, compareByScore, SPACE_IDS } from "./constants";
 import { referenceNowMs } from "./format";
 import { getSupabase, supabaseConfigured } from "./supabase";
+import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type {
   Activity,
   ActivityType,
@@ -425,6 +426,56 @@ export async function supabaseHiddenOpportunities(
       .range(from, to),
   );
   return rows.map(toOpportunity);
+}
+
+/* ------------------------------------------------------------------ */
+/* Recherche plein catalogue (⌘K)                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Motif `ilike` d'un mot pour un filtre `or=` PostgREST : les jokers LIKE
+ * (`%`, `_`, `\`) sont neutralisés, puis la valeur est mise entre guillemets
+ * — `,` `.` `(` `)` y sont réservés — avec `\` et `"` échappés.
+ */
+function ilikePattern(word: string): string {
+  const like = word.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const quoted = like.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return `"%${quoted}%"`;
+}
+
+/**
+ * Recherche ⌘K sur TOUT le catalogue — écartées (0) et non scorées (NULL)
+ * comprises, pas seulement le snapshot. Chaque mot doit apparaître dans le
+ * titre ou la société (un filtre `or` par mot, ET entre eux). Meilleurs
+ * scores d'abord (non scorées en dernier), plafonnée à `SEARCH_LIMIT`.
+ */
+export async function supabaseSearchOpportunities(
+  sb: SupabaseClient,
+  query: string,
+  limit = SEARCH_LIMIT,
+): Promise<Opportunity[]> {
+  const words = searchWords(query);
+  if (words.length === 0) return [];
+  let q = sb.from("opportunity").select(OPPORTUNITY_COLUMNS);
+  for (const word of words) {
+    const pattern = ilikePattern(word);
+    q = q.or(`title.ilike.${pattern},company.ilike.${pattern}`);
+  }
+  const { data, error } = await q
+    .order("score", { ascending: false, nullsFirst: false })
+    .order("scraped_at", { ascending: false })
+    .order("id", { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as OpportunityRow[]).map(toOpportunity);
+}
+
+/** Mode fixtures : même règle, en mémoire. */
+export function mockSearchOpportunities(query: string, limit = SEARCH_LIMIT): Opportunity[] {
+  const words = searchWords(query);
+  return MOCK_OPPORTUNITIES.filter((o) => matchesWords(o, words))
+    .sort(compareByScore)
+    .slice(0, limit);
 }
 
 export async function getBootstrapData(): Promise<BootstrapData> {

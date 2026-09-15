@@ -20,12 +20,14 @@ import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   mockManualAdd,
+  mockSearchOpportunities,
   persistActivity,
   persistApplication,
   persistManualOpportunity,
   persistProfile,
   removeApplication,
   supabaseHiddenOpportunities,
+  supabaseSearchOpportunities,
   type ManualAddResult,
   type ManualOpportunityInput,
 } from "./data";
@@ -104,6 +106,18 @@ export async function loadHiddenOpportunities(space: Space): Promise<Opportunity
   const sb = await serverSupabase();
   if (!sb) return [];
   return supabaseHiddenOpportunities(sb, space);
+}
+
+/**
+ * Recherche ⌘K sur l'ensemble du catalogue (titre ou société, chaque mot),
+ * pas seulement les offres du snapshot : écartées et non scorées comprises,
+ * quel que soit l'espace. Lancée à la frappe, jamais au chargement initial.
+ * Fixtures : même filtre, en mémoire.
+ */
+export async function searchOpportunities(query: string): Promise<Opportunity[]> {
+  const sb = await serverSupabase();
+  if (!sb) return mockSearchOpportunities(query);
+  return supabaseSearchOpportunities(sb, query);
 }
 
 export type ManualAddActionResult =
