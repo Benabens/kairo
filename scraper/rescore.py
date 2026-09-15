@@ -1,34 +1,50 @@
-"""Rattrapage / re-scoring des offres en base, sous plafond de coût LLM.
+"""Rattrapage / re-scoring des offres en base — par lots, reprise possible.
 
-    uv run python rescore.py                         # backend auto, plafonds par défaut
-    uv run python rescore.py --backend sdk           # CI (après le step Scoring)
-    uv run python rescore.py --dry-run               # plan + coût estimé, aucun appel
-    uv run python rescore.py --confirm-mass-rescore  # renote TOUT l'ancien profil (coûteux)
+    uv run python rescore.py --limit 300              # local : backend de KAIRO_LLM_BACKEND
+    uv run python rescore.py --backend claude-cli     # force la CLI Claude Code (gratuit)
+    uv run python rescore.py --backend sdk            # CI / prod (ANTHROPIC_API_KEY)
+    uv run python rescore.py --dry-run                # plan + coût estimé, aucun appel
+    uv run python rescore.py --confirm-mass-rescore   # renote TOUT l'ancien profil
 
 Deux populations, traitées dans cet ordre :
 
 1. offres SANS score (run CI sans clé, quota atteint) — rattrapage prioritaire,
-   plafonné par --limit (KAIRO_MAX_NEW_SCORES, 400 par défaut) ;
+   les plus récentes d'abord, plafonné par --limit (KAIRO_MAX_NEW_SCORES, 400
+   par défaut ; 0 = tout le backlog) ;
 2. offres notées avec une ANCIENNE stratégie (mots-clés changés dans Réglages,
-   prompt ou modèle modifié) — re-scoring plafonné par --max-stale
-   (KAIRO_MAX_RESCORE_STALE, 100 par défaut). Changer un mot-clé ne relance
-   plus ~900 offres d'un coup : le rattrapage est progressif, run après run.
-   Tout renoter d'un coup exige --confirm-mass-rescore (input `mass_rescore`
-   du workflow) ; le coût estimé est affiché avant tout appel.
+   prompt, modèle, ou score heuristique « mock ») — re-scoring plafonné par
+   --max-stale (KAIRO_MAX_RESCORE_STALE, 100 par défaut). Tout renoter d'un
+   coup exige --confirm-mass-rescore (input `mass_rescore` du workflow) ; le
+   coût estimé est affiché avant tout appel.
 
-Sans backend LLM réel disponible, le script ne fait RIEN — jamais de score inventé.
+Le backlog se traite par lots successifs : chaque ligne notée sort de la
+population « sans score », relancer la même commande reprend là où on s'est
+arrêté (Ctrl-C compris). Une offre n'est jamais notée deux fois dans un run.
+
+Jamais de score inventé : un lot dont le backend échoue (ou une offre absente
+de sa réponse) reste tel quel et sera retenté au prochain run ; après
+--max-failures échecs consécutifs, le run s'arrête proprement.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import sys
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
 from scoring import llm
 from scoring.version import build_score_version
+
+ROOT = Path(__file__).resolve().parent
 
 _BATCH = 20
 _PAGE = 200
@@ -69,7 +85,15 @@ def plan_rescore(
             "pour tout renoter d'un coup"
         )
         stale = stale[:max_stale]
-    return unscored + stale, notes
+    # Garde-fou : une même ligne ne part jamais deux fois dans le run.
+    seen: set[str] = set()
+    rows: list[dict] = []
+    for row in unscored + stale:
+        if row["id"] in seen:
+            continue
+        seen.add(row["id"])
+        rows.append(row)
+    return rows, notes
 
 
 def _fetch(build: Callable[[], object], limit: int) -> list[dict]:
@@ -95,6 +119,7 @@ def fetch_candidates(
             .select(_SELECT)
             .neq("rule_action", "drop")
             .order("scraped_at", desc=True)
+            .order("id")  # départage stable : la pagination ne saute ni ne répète rien
         )
 
     def unscored_q():
@@ -112,12 +137,174 @@ def fetch_candidates(
     return unscored, stale
 
 
+def count_unscored(client) -> int | None:
+    """Offres encore sans score (hors écartées) — pour dire ce qui reste à faire."""
+    try:
+        res = (
+            client.table("opportunity")
+            .select("id", count="exact", head=True)
+            .is_("score", "null")
+            .neq("rule_action", "drop")
+            .execute()
+        )
+        return res.count
+    except Exception:  # noqa: BLE001 — purement informatif
+        return None
+
+
+# --------------------------------------------------------------------------- #
+# Boucle de scoring — pure vis-à-vis de la base (client LLM + writer injectés)
+# --------------------------------------------------------------------------- #
+@dataclass
+class RunReport:
+    scored: int = 0
+    batches: int = 0
+    failed_batches: int = 0
+    # Offres d'un lot réussi mais absentes de la réponse (retentées au prochain run).
+    left_unscored: int = 0
+    stopped_early: bool = False
+    interrupted: bool = False
+    # (ligne, score) des offres notées — pour les exemples du compte-rendu.
+    examples: list[tuple[dict, llm.Scored]] = field(default_factory=list)
+
+
+def score_rows(
+    rows: list[dict],
+    profile: dict,
+    client: llm.LLMClient,
+    write: Callable[[dict, llm.Scored], None],
+    *,
+    workers: int = 1,
+    batch_size: int = _BATCH,
+    max_failures: int = 3,
+    log: Callable[[str], None] = print,
+) -> RunReport:
+    """Note `rows` par lots de `batch_size`, `workers` lots en parallèle.
+
+    Chaque ligne notée est écrite immédiatement via `write` (donc un Ctrl-C ne
+    perd que le lot en cours). Un lot en échec — ou une offre absente de la
+    réponse — n'écrit rien. Après `max_failures` lots ratés d'affilée, on
+    s'arrête : le backend est probablement indisponible, on ne tourne pas à vide.
+    """
+    batches = [rows[i : i + batch_size] for i in range(0, len(rows), batch_size)]
+    report = RunReport()
+    consecutive = 0
+    started = time.monotonic()
+    workers = max(1, workers)
+
+    def _score(batch: list[dict]) -> list[llm.Scored | None]:
+        return client.score_batch(profile, batch, [[] for _ in batch])
+
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        for w in range(0, len(batches), workers):
+            wave = batches[w : w + workers]
+            results = list(pool.map(_score, wave))
+            for k, (batch, scored) in enumerate(zip(wave, results, strict=True)):
+                n = w + k + 1
+                written = 0
+                for row, sc in zip(batch, scored, strict=True):
+                    # None : lot en échec / offre absente. « [heuristique] » :
+                    # repli mock — n'arrive pas en failure_mode 'none', mais on
+                    # n'écrit JAMAIS un score inventé, quoi qu'il arrive.
+                    if sc is None or sc.reason.startswith("[heuristique]"):
+                        continue
+                    write(row, sc)
+                    written += 1
+                    report.examples.append((row, sc))
+                report.batches += 1
+                report.scored += written
+                elapsed = time.monotonic() - started
+                if written == 0:
+                    report.failed_batches += 1
+                    consecutive += 1
+                    log(
+                        f"  lot {n}/{len(batches)} — échec LLM, {len(batch)} offre(s) "
+                        f"laissée(s) sans score ({consecutive} échec(s) d'affilée)"
+                    )
+                else:
+                    consecutive = 0
+                    report.left_unscored += len(batch) - written
+                    log(
+                        f"  lot {n}/{len(batches)} — {written}/{len(batch)} notée(s) · "
+                        f"cumul {report.scored} · {elapsed:.0f} s"
+                    )
+                if consecutive >= max_failures:
+                    report.stopped_early = True
+                    break
+            if report.stopped_early:
+                break
+    except KeyboardInterrupt:
+        report.interrupted = True
+    finally:
+        pool.shutdown(wait=not report.interrupted, cancel_futures=True)
+    return report
+
+
+def make_writer(client, score_version: str) -> Callable[[dict, llm.Scored], None]:
+    """Écrit un score en base (score, raison, version, kind corrigé, espace)."""
+
+    def write(row: dict, sc: llm.Scored) -> None:
+        original = (row.get("kind") or "").strip()
+        kind_raw = original if original in NON_CORRECTABLE_KINDS else (sc.kind or original)
+        kind = KIND_ALIASES.get(kind_raw, kind_raw) or original
+        client.table("opportunity").update({
+            "score": sc.score,
+            "score_reason": sc.reason,
+            "score_version": score_version,
+            "kind": kind,
+            "space": SPACE_BY_KIND.get(kind, "program"),
+        }).eq("id", row["id"]).execute()
+
+    return write
+
+
+# --------------------------------------------------------------------------- #
+# Compte-rendu
+# --------------------------------------------------------------------------- #
+def _trunc(s: str | None, n: int) -> str:
+    s = (s or "").replace("\n", " ").strip()
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def print_examples(examples: list[tuple[dict, llm.Scored]], n: int) -> None:
+    """Les `n` meilleures notes du run, puis la plus basse (contrôle du filtre)."""
+    if not examples or n <= 0:
+        return
+    ranked = sorted(examples, key=lambda e: -e[1].score)
+    shown = ranked[:n]
+    if len(ranked) > n:
+        shown.append(ranked[-1])
+    print(f"\nExemples ({min(n, len(ranked))} meilleures notes du run"
+          + (", puis la plus basse" if len(ranked) > n else "") + ") :")
+    for row, sc in shown:
+        print(
+            f"  {sc.score:>3}  {sc.kind:<10}  {_trunc(row.get('title'), 44):<44}  "
+            f"{_trunc(row.get('company'), 20):<20}  {_trunc(row.get('location'), 22):<22}"
+        )
+        print(f"       ↳ {_trunc(sc.reason, 96)}")
+
+
+def _fmt_duration(seconds: float) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m} min {s:02d} s" if m else f"{s} s"
+
+
 def main() -> None:
+    # Progression visible même derrière `| tee` (stdout bloc-bufferisé sinon).
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
+    # `.env` d'abord : KAIRO_LLM_BACKEND / KAIRO_LLM_MODEL y vivent en local.
+    load_dotenv(ROOT / ".env")
     ap = argparse.ArgumentParser(
         description="Note les offres en base sans score ou notées avec une ancienne stratégie."
     )
-    ap.add_argument("--backend", default="auto", choices=["auto", "sdk", "claude-cli"])
-    ap.add_argument("--model", default=llm.DEFAULT_MODEL)
+    ap.add_argument(
+        "--backend",
+        default=llm.default_backend(),
+        choices=["auto", "sdk", "claude-cli"],
+        help="défaut : KAIRO_LLM_BACKEND (claude-cli en local, gratuit) sinon auto",
+    )
+    ap.add_argument("--model", default=llm.default_model())
     ap.add_argument(
         "--limit",
         type=int,
@@ -136,13 +323,33 @@ def main() -> None:
         help="lève le plafond --max-stale : renote TOUTES les offres à ancienne stratégie",
     )
     ap.add_argument(
+        "--workers", type=int, default=3, help="lots notés en parallèle (défaut 3)"
+    )
+    ap.add_argument(
+        "--max-failures",
+        type=int,
+        default=3,
+        help="arrêt après N lots en échec d'affilée (backend indisponible)",
+    )
+    ap.add_argument(
+        "--show", type=int, default=8, help="exemples de notes affichés en fin de run"
+    )
+    ap.add_argument(
         "--dry-run", action="store_true", help="plan + coût estimé, aucun appel LLM ni écriture"
     )
     args = ap.parse_args()
+    started = time.monotonic()
 
     client = db.get_client()
     profile = db.merge_profile_from_db(client, load_profile())
     score_version = build_score_version(profile, args.model, "llm")
+
+    # Backend résolu AVANT le plan (aucun appel réseau) : le message de coût en dépend.
+    # failure_mode='none' : un échec LLM laisse la ligne en l'état (retentée plus tard).
+    llm_client, llm_notes = llm.resolve_client(args.backend, args.model, failure_mode="none")
+    llm_client.retries = 1  # un lot capricieux a droit à une seconde chance
+    llm_client.auto_degrade = False  # l'arrêt est piloté ici (--max-failures)
+    real_backend = not isinstance(llm_client, llm.MockClient)
 
     unscored, stale = fetch_candidates(
         client, score_version, args.limit, args.max_stale, args.confirm_mass_rescore
@@ -150,12 +357,18 @@ def main() -> None:
     rows, notes = plan_rescore(
         unscored, stale, args.limit, args.max_stale, args.confirm_mass_rescore
     )
+    cost = (
+        f"≈ ${estimate_cost_usd(len(rows), args.model):.2f} avec {args.model}"
+        if llm_client.billed
+        else f"gratuit — {llm_client.mode}, modèle {args.model}"
+    )
     print(
         f"▸ rescore : {len(unscored)} sans score, {len(stale)} à ancienne stratégie "
-        f"→ {len(rows)} à noter ce run "
-        f"(≈ ${estimate_cost_usd(len(rows), args.model):.2f} avec {args.model})"
+        f"→ {len(rows)} à noter ce run ({cost})"
     )
     for n in notes:
+        print(f"  · {n}")
+    for n in llm_notes:
         print(f"  · {n}")
     if not rows:
         print("Rien à noter — rien à faire.")
@@ -163,41 +376,70 @@ def main() -> None:
     if args.dry_run:
         print("--dry-run : aucun appel LLM, aucune écriture.")
         return
+    if not real_backend:
+        print(
+            "Aucun backend LLM réel disponible → rien à faire (aucun score inventé).\n"
+            "  En local : KAIRO_LLM_BACKEND=claude-cli (ou --backend claude-cli) avec "
+            "Claude Code installé et connecté.\n"
+            "  En CI/prod : ANTHROPIC_API_KEY (--backend sdk)."
+        )
+        raise SystemExit(2)
 
-    # failure_mode='none' : un échec LLM laisse la ligne en l'état (retentée plus tard).
-    llm_client, llm_notes = llm.resolve_client(args.backend, args.model, failure_mode="none")
-    for n in llm_notes:
-        print(f"· {n}")
-    if isinstance(llm_client, llm.MockClient):
-        print("Aucun backend LLM réel disponible → rien à faire (aucun score inventé).")
-        return
-
-    print(f"▸ backend {llm_client.mode}")
-    updated = 0
-    for i in range(0, len(rows), _BATCH):
-        batch = rows[i : i + _BATCH]
-        scored = llm_client.score_batch(profile, batch, [[] for _ in batch])
-        for row, sc in zip(batch, scored, strict=True):
-            if sc is None:
-                continue  # échec LLM : la ligne reste telle quelle, retentée au prochain run
-            original = (row.get("kind") or "").strip()
-            kind_raw = original if original in NON_CORRECTABLE_KINDS else (sc.kind or original)
-            kind = KIND_ALIASES.get(kind_raw, kind_raw) or original
-            client.table("opportunity").update({
-                "score": sc.score,
-                "score_reason": sc.reason,
-                "score_version": score_version,
-                "kind": kind,
-                "space": SPACE_BY_KIND.get(kind, "program"),
-            }).eq("id", row["id"]).execute()
-            updated += 1
-        print(f"  lot {i // _BATCH + 1}/{(len(rows) + _BATCH - 1) // _BATCH} — {updated} notée(s)")
+    n_batches = (len(rows) + _BATCH - 1) // _BATCH
+    print(
+        f"▸ backend {llm_client.mode} · {n_batches} lot(s) de ≤{_BATCH}, "
+        f"{max(1, args.workers)} en parallèle — Ctrl-C reprend au prochain run"
+    )
+    report = score_rows(
+        rows,
+        profile,
+        llm_client,
+        make_writer(client, score_version),
+        workers=args.workers,
+        max_failures=args.max_failures,
+    )
 
     st = llm_client.stats
-    print(f"Terminé : {updated}/{len(rows)} notées, coût ${st.cost_usd:.4f}"
-          + (f", {st.skipped_batches} lot(s) laissés sans score" if st.skipped_batches else ""))
-    for e in st.errors[:3]:
+    elapsed = _fmt_duration(time.monotonic() - started)
+    cost_line = (
+        f"coût ${st.cost_usd:.4f}"
+        if llm_client.billed
+        else f"coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
+    )
+    print(
+        f"\nTerminé : {report.scored}/{len(rows)} notée(s) en {elapsed} · "
+        f"{report.batches} lot(s) dont {report.failed_batches} en échec · {cost_line}"
+    )
+    if report.left_unscored:
+        print(
+            f"  · {report.left_unscored} offre(s) absentes des réponses — "
+            "retentées au prochain run"
+        )
+    if report.interrupted:
+        print(
+            "  · interrompu (Ctrl-C) — les lignes déjà notées sont en base, "
+            "relance pour reprendre"
+        )
+    if report.stopped_early:
+        print(
+            f"  ⚠ arrêt après {args.max_failures} lot(s) en échec d'affilée — backend "
+            "indisponible ? Relance plus tard, rien n'a été inventé."
+        )
+    for e in list(dict.fromkeys(st.errors))[:3]:  # dédoublonnées, 3 max
         print(f"  ⚠ {e}")
+    print_examples(report.examples, args.show)
+
+    remaining = count_unscored(client)
+    if remaining is not None:
+        print(
+            f"\nReste en base : {remaining} offre(s) sans score"
+            + (" → relance la même commande pour continuer." if remaining else " — backlog à jour.")
+        )
+    sys.stdout.flush()
+    if report.interrupted:
+        os._exit(130)  # n'attend pas les appels CLI encore en vol
+    if report.stopped_early:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

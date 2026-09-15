@@ -99,6 +99,21 @@ En production, le workflow borne par défaut le scoring des nouveautés à 500
 offres par run (`KAIRO_MAX_NEW_SCORES`). Le surplus n'est jamais supprimé : il
 est ingéré avec `score = NULL`, puis repris par `rescore.py` aux runs suivants.
 
+### Rattrapage du backlog (`rescore.py`)
+
+```bash
+uv run python rescore.py --dry-run          # plan : combien sans score / à ancienne stratégie
+uv run python rescore.py --limit 300        # note 300 offres sans score (+100 « stale »), lots de 20
+uv run python rescore.py --limit 0 --workers 3   # tout le backlog, 3 lots en parallèle
+```
+
+Les plus récentes d'abord ; chaque ligne est écrite dès que son lot répond, donc
+**Ctrl-C puis relance reprend** sans rien renoter. Un lot en échec (CLI ou API
+indisponible, réponse illisible) ne produit aucun score ; après `--max-failures`
+(3) échecs d'affilée le run s'arrête. Sans backend réel → code de sortie 2,
+aucune écriture. Fin de run : meilleures notes du lot + nombre d'offres restant
+sans score.
+
 ### Client LLM — configurable par variables d'env (cf. [`.env.example`](.env.example))
 
 Le code ne change **jamais** entre local et prod ; on ne fait que renseigner les
@@ -111,13 +126,15 @@ variables. Ordre de priorité en mode `auto` :
 | 3        | *(aucune)* + binaire Claude Code présent    | `claude -p` local, **déjà authentifié**   |
 | 4        | *(rien de disponible)*                      | **Mock déterministe** (heuristique)       |
 
-- **Aujourd'hui** : sans clé ni proxy, le scoring passe par le **Claude Code
-  local** (gratuit) — ou par le mock si le binaire est absent.
-- **Demain** : il suffit d'exporter une vraie `ANTHROPIC_API_KEY` pour basculer
-  sur l'API officielle, sans toucher au code.
+- **Local / démo** : `KAIRO_LLM_BACKEND=claude-cli` dans `.env` → le scoring
+  passe par le **Claude Code local** (abonnement, aucun appel facturé), même si
+  un proxy est déclaré. Sans cette variable ni clé ni proxy, la CLI est choisie
+  d'office ; sans binaire, mock (signalé).
+- **CI / prod** : `ANTHROPIC_API_KEY` (le workflow force `--backend sdk`) —
+  l'API officielle, sans toucher au code.
 - Modèle réglable via `KAIRO_LLM_MODEL` (défaut `claude-haiku-4-5` ; l'ancien nom
-  `VIGIE_LLM_MODEL` reste accepté), backend
-  forçable via `--backend {auto,sdk,claude-cli,mock}`.
+  `VIGIE_LLM_MODEL` reste accepté), backend forçable via
+  `--backend {auto,sdk,claude-cli,mock}`. `.env` est lu avant les options.
 
 Si le LLM est **indisponible**, le run bascule en **mock** et le signale
 clairement dans le compte-rendu.
@@ -154,5 +171,5 @@ de `run.py`.
 ```bash
 cd scraper
 uv run ruff check .
-uv run python -m unittest discover -s tests -v
+uv run pytest -q
 ```

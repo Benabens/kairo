@@ -59,19 +59,34 @@ uv run python run.py                    # scrape toutes les sources → output/o
 uv run python score.py                  # règles + scoring LLM → output/scored_*.csv
 uv run python ingest.py                 # upsert Supabase (idempotent) + alertes + journal scrape_run
 uv run python alerts.py --test          # aperçu (simulation) de l'email d'alerte
-uv run python rescore.py --dry-run      # plan de rattrapage / re-scoring + coût estimé
+uv run python rescore.py --limit 300    # rattrapage du backlog par lots (--dry-run : plan seul)
 uv run python dedupe_cleanup.py         # dry-run des quasi-doublons (--apply pour fusionner)
 uv run python backfill_dates.py         # dry-run des dates d'événement (--apply, --purge-past)
-uv run pytest -q                        # 46 tests
+uv run pytest -q                        # 56 tests
 ```
 
 `scraper/.env` : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (écriture, bypass RLS),
-et en local `ANTHROPIC_BASE_URL` (proxy Claude gratuit via abonnement Max).
+et en local `KAIRO_LLM_BACKEND=claude-cli` (voir ci-dessous).
 
-Backends de scoring, choisis automatiquement (`--backend auto`) :
-clé/proxy Anthropic → CLI Claude Code → mock heuristique. En CI, `--backend none`
-ingère **sans** score (jamais de score inventé) ; un run LLM ultérieur note ces
-offres sans jamais dégrader un score existant.
+## Scoring : local gratuit (claude-cli) vs CI/prod (ANTHROPIC_API_KEY)
+
+Deux chemins, même code, choisis par l'environnement — jamais de score inventé
+dans les deux cas (un lot dont le LLM échoue reste sans score et sera retenté).
+
+| | Local / démo quotidienne | CI / déploiement |
+|---|---|---|
+| Backend | `claude-cli` : binaire Claude Code déjà connecté (`claude -p`), **abonnement, aucun appel facturé** | `sdk` : API Claude officielle via `ANTHROPIC_API_KEY` (secret Actions) |
+| Réglage | `KAIRO_LLM_BACKEND=claude-cli` dans `scraper/.env` (ou `--backend claude-cli`) | `gh secret set ANTHROPIC_API_KEY` — le workflow passe `--backend sdk` |
+| Rattrapage | `uv run python rescore.py --limit 300` | step « Rattrapage » de `scrape.yml`, plafonds `KAIRO_MAX_*` |
+| Sans backend | le script s'arrête (code 2), rien n'est écrit | run « règles seules », offres ingérées avec score vide |
+
+`rescore.py` note d'abord les offres **sans score** (les plus récentes en
+premier, `--limit` par run, `0` = tout), puis jusqu'à `--max-stale` offres notées
+avec une ancienne stratégie (mots-clés, prompt, modèle, ou score heuristique).
+Lots de 20, `--workers 3` en parallèle, écriture ligne à ligne : **Ctrl-C puis
+relance reprend là où on s'est arrêté**, une offre n'est jamais notée deux fois,
+et le run s'arrête seul après `--max-failures` lots ratés d'affilée. Le compte-rendu
+affiche les meilleures notes du lot et ce qui reste en base.
 
 Le scoring est incrémental : si une offre possède déjà un vrai score en base,
 il est réutilisé par empreinte ou URL. Seules les nouvelles offres appellent le

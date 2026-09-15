@@ -3,7 +3,8 @@
     uv run python score.py                 # dernier CSV de output/, backend auto
     uv run python score.py output/xxx.csv  # CSV précis
     uv run python score.py --backend mock  # force le fallback déterministe
-    uv run python score.py --backend claude-cli   # Claude Code local (gratuit)
+    uv run python score.py --backend claude-cli   # Claude Code local (gratuit) —
+                                           # défaut si KAIRO_LLM_BACKEND=claude-cli
     uv run python score.py --backend none  # règles seules, AUCUN score LLM
                                            # (CI sans clé : offres ingérées avec
                                            # score vide, jamais de score inventé)
@@ -32,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 
 import yaml
+from dotenv import load_dotenv
 
 from dedupe import content_hash
 from scoring import llm, rules
@@ -141,14 +143,17 @@ def cap_scoring_queue(
 
 
 def main() -> None:
+    # `.env` d'abord : KAIRO_LLM_BACKEND / KAIRO_LLM_MODEL y vivent en local.
+    load_dotenv(ROOT / ".env")
     ap = argparse.ArgumentParser(description="Scoring règles + LLM (Étape 2).")
     ap.add_argument("csv", nargs="?", help="CSV d'entrée (défaut : dernier output/)")
-    ap.add_argument("--backend", default="auto",
-                    choices=["auto", "sdk", "claude-cli", "mock", "none"])
+    ap.add_argument("--backend", default=llm.default_backend(),
+                    choices=["auto", "sdk", "claude-cli", "mock", "none"],
+                    help="défaut : KAIRO_LLM_BACKEND (claude-cli en local, gratuit) sinon auto")
     ap.add_argument("--on-llm-failure", default="mock", choices=["mock", "none"],
                     help="si le backend LLM échoue : scores heuristiques (mock, "
                          "défaut local) ou lots laissés sans score (none, CI)")
-    ap.add_argument("--model", default=llm.DEFAULT_MODEL)
+    ap.add_argument("--model", default=llm.default_model())
     ap.add_argument("--batch-size", type=int, default=20)
     ap.add_argument("--limit", type=int, default=0, help="ne scorer que N offres (test)")
     ap.add_argument(

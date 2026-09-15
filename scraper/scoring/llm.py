@@ -26,6 +26,8 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+import time
 from dataclasses import dataclass, field
 
 from .rules import _matches, _token_re
@@ -34,6 +36,20 @@ from .rules import _matches, _token_re
 DEFAULT_MODEL = (
     os.environ.get("KAIRO_LLM_MODEL") or os.environ.get("VIGIE_LLM_MODEL") or "claude-haiku-4-5"
 )
+
+
+def default_model() -> str:
+    """Modèle par défaut, lu au moment de l'appel (après chargement de `.env`)."""
+    return (
+        os.environ.get("KAIRO_LLM_MODEL") or os.environ.get("VIGIE_LLM_MODEL") or DEFAULT_MODEL
+    )
+
+
+def default_backend() -> str:
+    """Backend par défaut : `KAIRO_LLM_BACKEND` (ex. `claude-cli` en local), sinon `auto`."""
+    return (os.environ.get("KAIRO_LLM_BACKEND") or "auto").strip().lower()
+
+
 VALID_KINDS = {"internship", "job", "program"}
 
 # Tarifs indicatifs (USD / million de tokens) pour estimer le coût du mode SDK.
@@ -165,8 +181,18 @@ def _extract_json_array(text: str) -> list:
 
 
 def parse_batch(
-    text: str, offers: list[dict], profile: dict, flags: list[list[str]]
-) -> list[Scored]:
+    text: str,
+    offers: list[dict],
+    profile: dict,
+    flags: list[list[str]],
+    on_missing: str = "mock",
+) -> list[Scored | None]:
+    """Réponse LLM → un `Scored` par offre, dans l'ordre.
+
+    Une offre absente de la réponse (ou au score illisible) reçoit un score
+    heuristique (`on_missing="mock"`, défaut local) ou `None`
+    (`on_missing="none"`) — jamais un score inventé quand l'appelant l'interdit.
+    """
     data = _extract_json_array(text)
     by_index: dict[int, dict] = {}
     for pos, obj in enumerate(data, start=1):
@@ -178,16 +204,16 @@ def parse_batch(
             idx = pos  # « i » malformé → on retombe sur l'ordre
         by_index[idx] = obj
 
-    out: list[Scored] = []
+    out: list[Scored | None] = []
     for i, offer in enumerate(offers, start=1):
         obj = by_index.get(i)
         if not obj:
-            out.append(mock_score(offer, profile, flags[i - 1]))
+            out.append(None if on_missing == "none" else mock_score(offer, profile, flags[i - 1]))
             continue
         try:
             score = max(0, min(100, int(round(float(obj["score"])))))
         except (KeyError, TypeError, ValueError):
-            out.append(mock_score(offer, profile, flags[i - 1]))
+            out.append(None if on_missing == "none" else mock_score(offer, profile, flags[i - 1]))
             continue
         reason = str(obj.get("reason") or "").strip() or "(sans raison)"
         kind = str(obj.get("kind") or "").strip().lower()
@@ -278,13 +304,22 @@ class LLMClient:
     """
 
     mode = "mock"
+    # Appels facturés à l'usage (API officielle) — faux pour la CLI (abonnement) et le mock.
+    billed = False
 
     def __init__(self, model: str = DEFAULT_MODEL, failure_mode: str = "mock") -> None:
         self.model = model
         self.failure_mode = failure_mode
         self.stats = Stats()
+        # Nouvelles tentatives d'un lot avant de le déclarer en échec (0 = aucune).
+        self.retries = 0
+        # Un backend qui échoue dès son premier lot est abandonné pour tout le
+        # run (évite 50 timeouts d'affilée). `False` : l'appelant gère lui-même
+        # l'arrêt (rescore.py compte les échecs consécutifs).
+        self.auto_degrade = True
         self._had_success = False
         self._degraded = False
+        self._lock = threading.Lock()  # score_batch peut tourner sur plusieurs threads
 
     def _complete(
         self, system: str, user: str, max_out: int
@@ -295,10 +330,11 @@ class LLMClient:
     def _fallback(
         self, profile: dict, offers: list[dict], flags: list[list[str]]
     ) -> list[Scored | None]:
-        if self.failure_mode == "none":
-            self.stats.skipped_batches += 1
-            return [None] * len(offers)
-        self.stats.mock_batches += 1
+        with self._lock:
+            if self.failure_mode == "none":
+                self.stats.skipped_batches += 1
+                return [None] * len(offers)
+            self.stats.mock_batches += 1
         return mock_score_batch(profile, offers, flags)
 
     def score_batch(
@@ -310,21 +346,31 @@ class LLMClient:
         system, user = build_prompt(profile, offers)
         # ~90 tokens/offre (JSON + raison FR) + marge ; borné pour éviter la troncature.
         max_out = min(8192, 512 + len(offers) * 90)
-        try:
-            text, cost, itok, otok = self._complete(system, user, max_out)
-            scored = parse_batch(text, offers, profile, flags)
-        except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
-            self.stats.errors.append(f"{type(exc).__name__}: {exc}")
-            if not self._had_success:
-                self._degraded = True  # backend indisponible dès le 1er appel
+        # Sans repli heuristique autorisé, une offre absente de la réponse reste None.
+        on_missing = "none" if self.failure_mode == "none" else "mock"
+        for attempt in range(self.retries + 1):
+            try:
+                text, cost, itok, otok = self._complete(system, user, max_out)
+                scored = parse_batch(text, offers, profile, flags, on_missing=on_missing)
+                break
+            except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
+                with self._lock:
+                    self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+                if attempt < self.retries:
+                    time.sleep(1.5 * (attempt + 1))  # court répit : CLI/API parfois capricieuses
+        else:
+            with self._lock:
+                if self.auto_degrade and not self._had_success:
+                    self._degraded = True  # backend indisponible dès le 1er appel
             return self._fallback(profile, offers, flags)
 
-        self._had_success = True
-        self.stats.calls += 1
-        self.stats.real_batches += 1
-        self.stats.cost_usd += cost
-        self.stats.input_tokens += itok
-        self.stats.output_tokens += otok
+        with self._lock:
+            self._had_success = True
+            self.stats.calls += 1
+            self.stats.real_batches += 1
+            self.stats.cost_usd += cost
+            self.stats.input_tokens += itok
+            self.stats.output_tokens += otok
         return scored
 
 
@@ -342,6 +388,8 @@ class SDKClient(LLMClient):
     Le SDK lit tout seul l'environnement : ``ANTHROPIC_API_KEY`` (clé officielle),
     ``ANTHROPIC_BASE_URL`` (proxy) et ``ANTHROPIC_AUTH_TOKEN`` (bearer du proxy).
     """
+
+    billed = True
 
     def __init__(self, model: str = DEFAULT_MODEL) -> None:
         super().__init__(model)
@@ -375,14 +423,24 @@ class SDKClient(LLMClient):
 
 
 class ClaudeCLIClient(LLMClient):
-    """Binaire Claude Code (déjà authentifié) en mode headless — test local gratuit."""
+    """Binaire Claude Code (déjà authentifié) en mode headless — local, gratuit.
+
+    C'est le backend de la démo quotidienne : abonnement Claude Code, aucun
+    appel facturé. Le `total_cost_usd` remonté par la CLI est un coût NOMINAL
+    (tarif public équivalent), pas une facture.
+    """
+
+    billed = False
 
     def __init__(self, model: str = DEFAULT_MODEL, binary: str | None = None) -> None:
         super().__init__(model)
         self.binary = binary or _find_claude_binary()
         if not self.binary:
-            raise RuntimeError("binaire Claude Code introuvable")
-        self.mode = "Claude Code CLI (local, authentifié)"
+            raise RuntimeError(
+                "binaire Claude Code introuvable (PATH ou CLAUDE_CODE_EXECPATH) — "
+                "installe Claude Code et connecte-toi une fois (`claude`)"
+            )
+        self.mode = "Claude Code CLI (local, abonnement)"
 
     def _complete(self, system, user, max_out):  # max_out : la CLI gère son propre plafond
         prompt = f"{system}\n\n{user}"
@@ -408,10 +466,16 @@ class ClaudeCLIClient(LLMClient):
             # l'enveloppe JSON de stdout.
             detail = proc.stderr.strip() or proc.stdout.strip()
             raise RuntimeError(f"claude exit {proc.returncode}: {detail[:200]}")
-        env = json.loads(proc.stdout)
+        try:
+            env = json.loads(proc.stdout)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"claude : sortie non JSON ({proc.stdout[:120]!r})") from exc
         if env.get("is_error"):
-            raise RuntimeError(f"claude error: {env.get('subtype')}")
+            detail = str(env.get("result", ""))[:160]
+            raise RuntimeError(f"claude error: {env.get('subtype')} {detail}")
         text = env.get("result", "")
+        if not str(text).strip():
+            raise RuntimeError("claude : réponse vide")
         cost = float(env.get("total_cost_usd", 0.0) or 0.0)
         usage = env.get("usage", {}) or {}
         itok = int(usage.get("input_tokens", 0) or 0)
