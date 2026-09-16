@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { siteUrl } from "@/lib/site-url";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
 
@@ -38,11 +39,11 @@ export async function sendMagicLink(
     return { error: "Cette adresse n'est pas autorisée sur ce Kairo." };
   }
 
+  // Origine de la requête (le navigateur l'envoie sur un POST) ; sinon l'URL
+  // publique du site. Le lien doit figurer dans les « Redirect URLs » de
+  // Supabase Auth (cf. DEPLOY.md), faute de quoi Supabase retombe sur son Site URL.
   const h = await headers();
-  const origin =
-    h.get("origin") ??
-    process.env.NEXT_PUBLIC_APP_URL ??
-    "http://localhost:3000";
+  const origin = h.get("origin") ?? siteUrl();
 
   const supabase = await createServerSupabase();
   const { error } = await supabase.auth.signInWithOtp({

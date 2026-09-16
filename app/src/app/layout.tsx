@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "sonner";
+import { siteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 // Décisions actées : Inter (UI) + JetBrains Mono (données), dark uniquement.
@@ -16,18 +17,14 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 // URL de base pour résoudre les chemins Open Graph en absolu (og:image doit être
-// une URL complète). Vercel expose VERCEL_URL ; en local on retombe sur localhost.
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : "http://localhost:3000");
+// une URL complète) — domaine custom, sinon domaine de prod Vercel (site-url.ts).
+const baseUrl = siteUrl();
 
 const description =
   "CRM personnel de recherche d'opportunités — stages, jobs, programmes.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(baseUrl),
   // Template d'onglet cohérent : les pages posent leur nom, « · Kairo » est ajouté.
   title: { default: "Kairo — Career CRM", template: "%s · Kairo" },
   description,
