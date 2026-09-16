@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { formatRelative, formatDateShort } from "@/lib/format";
+import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
 import { runScan } from "@/lib/scan";
 import {
   selectInboxCount,
@@ -58,7 +58,7 @@ export function Sidebar() {
         <Link className={`side-link${isActive("/inbox") ? " active" : ""}`} href="/inbox" aria-current={isActive("/inbox") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.inbox}</svg>
           <span>Inbox</span>
-          <span className="side-count">{inboxCount}</span>
+          <span className="side-count">{formatCount(inboxCount)}</span>
         </Link>
         <Link className={`side-link${isActive("/pipeline") ? " active" : ""}`} href="/pipeline" aria-current={isActive("/pipeline") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
@@ -67,7 +67,7 @@ export function Sidebar() {
             <rect x="16.4" y="5" width="4.6" height="12" rx="1.2" />
           </svg>
           <span>Pipeline</span>
-          <span className="side-count">{pipelineCount}</span>
+          <span className="side-count">{formatCount(pipelineCount)}</span>
         </Link>
       </nav>
 

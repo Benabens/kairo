@@ -8,6 +8,7 @@ import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, KANBAN_ARCHIVED_
 import {
   daysSince,
   daysUntil,
+  formatCount,
   formatDateShort,
   formatRelative,
   referenceNowMs,
@@ -95,8 +96,16 @@ export function Today() {
       }
       return [];
     })
-    .sort((a, b) => a.du - b.du || compareByScore(a.o, b.o));
-  const deadlines = deadlinesAll.slice(0, 6);
+    // Les dates limites de CANDIDATURE d'abord (c'est là qu'on peut rater
+    // quelque chose), puis les événements ; à égalité, la plus proche, puis le score.
+    .sort(
+      (a, b) =>
+        Number(a.what !== "candidature") - Number(b.what !== "candidature") ||
+        a.du - b.du ||
+        compareByScore(a.o, b.o),
+    );
+  const deadlines = deadlinesAll.slice(0, 8);
+  const candidatureCount = deadlinesAll.filter((e) => e.what === "candidature").length;
 
   const relancesAll = Object.values(state.applications)
     .filter((a) => a.status === "applied" || a.status === "followed_up")
@@ -132,8 +141,8 @@ export function Today() {
           <p className="today-date">{todayLabel} · les 3 espaces</p>
           <h1>Aujourd&apos;hui</h1>
           <p className="today-lede">
-            <b>{deadlinesAll.length} échéances</b> à venir, <b>{relancesAll.length} relances</b> à faire,{" "}
-            <b>{signauxAll.length} signaux</b> à trier — {signauxFresh} nouveaux depuis le scan de {scanTime}.
+            <b>{formatCount(deadlinesAll.length)} échéances</b> à venir, <b>{formatCount(relancesAll.length)} relances</b> à faire,{" "}
+            <b>{formatCount(signauxAll.length)} signaux</b> à trier — {formatCount(signauxFresh)} nouveaux depuis le scan de {scanTime}.
           </p>
         </div>
 
@@ -143,8 +152,12 @@ export function Today() {
             <section className="block" aria-labelledby="dl-title">
               <div className="block-head">
                 <h2 id="dl-title">Échéances</h2>
-                <span className="block-count">{deadlinesAll.length}</span>
-                <span className="block-note">wishlist ou non — rien ne passe inaperçu</span>
+                <span className="block-count">{formatCount(deadlinesAll.length)}</span>
+                <span className="block-note">
+                  {candidatureCount > 0
+                    ? `${formatCount(candidatureCount)} date${candidatureCount > 1 ? "s" : ""} limite${candidatureCount > 1 ? "s" : ""} de candidature · ${formatCount(deadlinesAll.length - candidatureCount)} événement${deadlinesAll.length - candidatureCount > 1 ? "s" : ""}`
+                    : "wishlist ou non — rien ne passe inaperçu"}
+                </span>
               </div>
               <div className="agenda">
                 {deadlines.length === 0 && (
@@ -232,7 +245,7 @@ export function Today() {
             <section className="block" aria-labelledby="sig-title">
               <div className="block-head">
                 <h2 id="sig-title">À trier</h2>
-                <span className="block-count">{signauxAll.length}</span>
+                <span className="block-count">{formatCount(signauxAll.length)}</span>
                 <Link className="block-link" href="/inbox">
                   Ouvrir l&apos;Inbox
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
@@ -263,7 +276,7 @@ export function Today() {
         <div className="scanline">
           <span className="live"><span className="scan-dot" />Scraper</span>
           <span className="dim">
-            dernier scan <span className="mono">{scanTime}</span> · {sourceCount} sources · {totalCount} opportunités
+            dernier scan <span className="mono">{scanTime}</span> · {sourceCount} sources · {formatCount(totalCount)} opportunités
             {lastRun ? ` · ${formatRelative(lastRun.startedAt)}` : ""}
           </span>
           <span className="grow" />

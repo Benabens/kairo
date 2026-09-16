@@ -63,7 +63,8 @@ uv run python alerts.py --test          # aperçu (simulation) de l'email d'aler
 uv run python rescore.py --limit 300    # rattrapage du backlog par lots (--dry-run : plan seul)
 uv run python dedupe_cleanup.py         # dry-run des quasi-doublons (--apply pour fusionner)
 uv run python backfill_dates.py         # dry-run des dates d'événement (--apply, --purge-past)
-uv run pytest -q                        # 56 tests
+uv run python backfill_deadlines.py     # dry-run des deadlines lues dans les descriptions (--apply)
+uv run pytest -q                        # 69 tests
 ```
 
 `scraper/.env` : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (écriture, bypass RLS),
@@ -98,6 +99,33 @@ stratégie/run — changer un mot-clé dans Réglages invalide les scores, le
 rattrapage est progressif). Renoter tout d'un coup exige une confirmation
 explicite : input `mass_rescore` du workflow ou `rescore.py --confirm-mass-rescore`
 (coût estimé affiché, `--dry-run` disponible).
+
+## Échéances (deadline de candidature)
+
+Les sources ne fournissent presque jamais la date limite de candidature : au
+17/09, `deadline` était NULL sur 100 % des stages et des jobs. Le scraper la
+lit désormais **dans la description** quand l'annonce l'écrit en clair
+(`scraper/deadlines.py`, appelé par `run.py`) : « Application deadline:
+September 30, 2026 », « Closing date: 25th September 2026 », « Date limite de
+candidature : 6 octobre 2026 », formes NL/DE/ES. Règles : une formule de
+clôture explicite suivie d'une date **avec son année** dans la même phrase ;
+un « 8/12/2026 » ambigu n'est retenu que si une seule lecture est compatible
+avec la date de publication ; rien n'est jamais déduit, ni sur un événement
+(hackathon, conférence : leurs dates vivent dans `starts_at`/`ends_at`).
+
+Couverture réelle : seules les annonces **avec description** sont lisibles
+(Indeed, ATS ; LinkedIn n'en fournit pas sans `linkedin_fetch_description`,
+coûteux en rate-limit), et une petite fraction d'entre elles donne une date —
+le backfill du 17/09 en a rempli 101 sur ~16 000 offres. L'Inbox reste utile
+sans : tri « Échéance » = dates connues d'abord (la plus proche en tête), puis
+le reste par score, puis les dépassées ; filtre « Avec échéance connue »,
+« Dans les 7 / 30 jours », « Sans échéance ».
+
+```bash
+cd scraper
+uv run python backfill_deadlines.py            # dry-run : ce qui serait rempli, avec extraits
+uv run python backfill_deadlines.py --apply    # écrit les deadlines manquantes (jamais d'écrasement)
+```
 
 ## Scan automatique (GitHub Actions)
 
