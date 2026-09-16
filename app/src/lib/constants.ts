@@ -189,6 +189,54 @@ export function compareByScore(
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* Paliers de score (structure de l'Inbox)                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Paliers lisibles de l'Inbox, avec compteurs : la distribution réelle est
+ * très étalée (~4 % à 90+, la moitié entre 70 et 89), et une liste à plat
+ * masquait cette structure. Les bornes sont celles que Ben lit naturellement
+ * (dizaines), distinctes des seuils de couleur du badge (`scoreColorVar`).
+ */
+export interface ScoreTier {
+  id: TierId;
+  label: string;
+  /** Intervalle affiché (« 80-89 »). */
+  range: string;
+  min: number;
+  max: number;
+}
+
+export type TierId = "top" | "great" | "good" | "fair" | "weak" | "dropped" | "unscored";
+
+export const SCORE_TIERS: ScoreTier[] = [
+  { id: "top", label: "Excellent", range: "90+", min: 90, max: 100 },
+  { id: "great", label: "Très bon", range: "80-89", min: 80, max: 89 },
+  { id: "good", label: "Bon", range: "70-79", min: 70, max: 79 },
+  { id: "fair", label: "Moyen", range: "60-69", min: 60, max: 69 },
+  { id: "weak", label: "Faible", range: "1-59", min: 1, max: 59 },
+];
+
+/**
+ * Paliers hors « pertinents » : écartées par les règles (0) et pas encore
+ * scorées (null). Hors du snapshot initial, chargées à la demande.
+ */
+export const HIDDEN_TIERS: { id: TierId; label: string; range: string }[] = [
+  { id: "dropped", label: "Écartées par les règles", range: "0" },
+  { id: "unscored", label: "Non scorées", range: "—" },
+];
+
+export const TIER_LABELS: Record<TierId, string> = Object.fromEntries(
+  [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => [t.id, t.label]),
+) as Record<TierId, string>;
+
+export function tierOf(score: number | null): TierId {
+  if (score === null) return "unscored";
+  if (score <= 0) return "dropped";
+  return SCORE_TIERS.find((t) => score >= t.min)?.id ?? "weak";
+}
+
 /**
  * Une offre « pertinente » a un score strictement positif : ni écartée par les
  * règles (0), ni en attente de scoring (null). C'est la vue par défaut de

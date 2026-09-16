@@ -267,6 +267,29 @@ export interface BootstrapData {
   lastVisitAt: string;
   /** Total réel de la table `opportunity` (écartées et non scorées comprises). */
   totalOpportunities: number;
+  /**
+   * Effectifs hors snapshot par espace : l'Inbox les affiche dans ses paliers
+   * (« Écartées · 580 », « Non scorées · 245 ») avant même de les charger —
+   * c'est ce qui permet de savoir ce qu'on met de côté.
+   */
+  hiddenCounts: Record<Space, HiddenCounts>;
+}
+
+/** Offres écartées par les règles (score 0) et pas encore scorées (NULL). */
+export interface HiddenCounts {
+  dropped: number;
+  unscored: number;
+}
+
+function mockHiddenCounts(): Record<Space, HiddenCounts> {
+  const counts = Object.fromEntries(
+    SPACE_IDS.map((s) => [s, { dropped: 0, unscored: 0 }]),
+  ) as Record<Space, HiddenCounts>;
+  for (const o of MOCK_OPPORTUNITIES) {
+    if (o.score === null) counts[o.space].unscored++;
+    else if (o.score === 0) counts[o.space].dropped++;
+  }
+  return counts;
 }
 
 export function mockBootstrapData(): BootstrapData {
@@ -280,6 +303,7 @@ export function mockBootstrapData(): BootstrapData {
     profile: MOCK_PROFILE,
     lastVisitAt: LAST_VISIT_AT,
     totalOpportunities: MOCK_OPPORTUNITIES.length,
+    hiddenCounts: mockHiddenCounts(),
   };
 }
 
@@ -346,13 +370,39 @@ async function fetchOpportunitiesByIds(
   return rows;
 }
 
+/**
+ * Effectifs écartées / non scorées par espace — six comptages `head` en
+ * parallèle (une requête groupée exigerait une RPC). Les cartes suivies à
+ * score 0 ou NULL y sont comptées : cas rare, sans effet sur la lecture.
+ */
+async function supabaseHiddenCounts(sb: SupabaseClient): Promise<Record<Space, HiddenCounts>> {
+  const head = (space: Space, filter: "score.is.null" | "score.eq.0") =>
+    sb
+      .from("opportunity")
+      .select("id", { count: "exact", head: true })
+      .eq("space", DB_SPACE[space])
+      .or(filter);
+  const results = await Promise.all(
+    SPACE_IDS.flatMap((space) => [head(space, "score.eq.0"), head(space, "score.is.null")]),
+  );
+  const counts = {} as Record<Space, HiddenCounts>;
+  SPACE_IDS.forEach((space, i) => {
+    const dropped = results[i * 2];
+    const unscored = results[i * 2 + 1];
+    if (dropped.error) throw new Error(dropped.error.message);
+    if (unscored.error) throw new Error(unscored.error.message);
+    counts[space] = { dropped: dropped.count ?? 0, unscored: unscored.count ?? 0 };
+  });
+  return counts;
+}
+
 /** Photo depuis Supabase : offres pertinentes (score > 0) + cartes du kanban.
  *  Le client est injecté : navigateur (legacy) ou client serveur lié aux
  *  cookies (`data-server.ts` — cas nominal). */
 export async function supabaseBootstrapData(
   sb: SupabaseClient,
 ): Promise<BootstrapData> {
-  const [oppRows, appRows, actRows, runs, profiles, total] = await Promise.all([
+  const [oppRows, appRows, actRows, runs, profiles, total, hiddenCounts] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
         .from("opportunity")
@@ -383,6 +433,7 @@ export async function supabaseBootstrapData(
     sb.from("scrape_run").select("*").order("started_at", { ascending: false }).limit(30),
     sb.from("profile").select("*").limit(1),
     sb.from("opportunity").select("id", { count: "exact", head: true }),
+    supabaseHiddenCounts(sb),
   ]);
   if (runs.error) throw new Error(runs.error.message);
   if (profiles.error) throw new Error(profiles.error.message);
@@ -402,6 +453,7 @@ export async function supabaseBootstrapData(
     profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
     lastVisitAt: lastVisitIso(),
     totalOpportunities: total.count ?? oppRows.length + trackedRows.length,
+    hiddenCounts,
   };
 }
 

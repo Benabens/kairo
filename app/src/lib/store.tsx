@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import type { BootstrapData, ManualOpportunityInput } from "./data";
+import type { BootstrapData, HiddenCounts, ManualOpportunityInput } from "./data";
 import {
   addManualOpportunity as addManualOpportunityAction,
   deleteApplication as deleteApplicationAction,
@@ -58,6 +58,8 @@ export interface AppState {
    */
   opportunities: Record<string, Opportunity>;
   hidden: Record<Space, HiddenStatus>;
+  /** Effectifs écartées / non scorées par espace, comptés en base au chargement. */
+  hiddenCounts: Record<Space, HiddenCounts>;
   /** Total réel de la table `opportunity`, écartées et non scorées comprises. */
   totalOpportunities: number;
   /** opportunityId -> candidature. Absent = encore dans l'inbox. */
@@ -128,6 +130,7 @@ export class AppStore {
         {},
       ),
       hidden: Object.fromEntries(SPACE_IDS.map((s) => [s, "idle"])) as Record<Space, HiddenStatus>,
+      hiddenCounts: initial.hiddenCounts,
       totalOpportunities: initial.totalOpportunities,
       runs: initial.runs,
       profile: initial.profile,

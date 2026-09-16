@@ -146,6 +146,12 @@ export function deadlineInfo(
   return { label: `J-${days}`, urgent: days <= 7, overdue: false };
 }
 
+/** Compteurs lisibles : « 6 921 » plutôt que « 6921 » (espace fine insécable). */
+const COUNT = new Intl.NumberFormat("fr-FR");
+export function formatCount(n: number): string {
+  return COUNT.format(n);
+}
+
 const CURRENCY_SYMBOLS: Record<string, string> = {
   EUR: "€",
   USD: "$",

@@ -574,18 +574,6 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .empty b { display: block; font-size: 1.35rem; font-weight: 600; color: var(--ink); }
 .empty p { font-size: 1.25rem; color: var(--ink-3); margin-top: 5px; }
 
-/* ============ Barre d'indices clavier ============ */
-.hints {
-  position: fixed; left: calc(50% + var(--side-w) / 2); bottom: 16px; z-index: var(--z-nav);
-  transform: translateX(-50%);
-  display: flex; align-items: center; gap: 15px; padding: 8px 15px;
-  background: color-mix(in oklab, var(--bg-raised) 92%, transparent);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--line-strong); border-radius: var(--r-3);
-  font-size: 1.15rem; color: var(--ink-3); white-space: nowrap; box-shadow: var(--sh-2);
-}
-.hints span { display: flex; align-items: center; gap: 6px; }
-
 /* ============================================================
    PAGE — Aujourd'hui
    ============================================================ */
@@ -663,28 +651,67 @@ a.ag-row { cursor: pointer; }
 /* ============================================================
    PAGE — Inbox
    ============================================================ */
-.inbox { max-width: var(--content-max); margin: 0 auto; width: 100%; padding: 26px var(--gutter) 96px; }
+.inbox { max-width: var(--content-max); margin: 0 auto; width: 100%; padding: 26px var(--gutter) 72px; }
 .inbox-head { margin-bottom: 18px; }
 .inbox-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .page-sum { font-size: 1.3rem; color: var(--ink-3); margin-top: 5px; }
 .page-sum b { font-weight: 600; color: var(--ink-2); }
 .page-sum .sep { color: var(--line-strong); margin: 0 8px; }
 
-.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
-.toolbar .right { margin-left: auto; font-size: 1.2rem; color: var(--ink-4); }
-.toolbar .right .mono { font-size: 1.1rem; color: var(--ink-3); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.toolbar .right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-4); white-space: nowrap; }
+.toolbar .right .sep { color: var(--line-strong); }
+.toolbar .right b { font-weight: 600; color: var(--ink-3); }
+/* Filtre-bascule (« Nouveaux · 142 ») : même habillage que les menus */
+.filter.toggle i { font-style: normal; font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); }
+.filter.toggle.on i { color: var(--accent-bright); }
+.filter.toggle.on { background: var(--accent-soft); border-color: var(--accent-line); }
+
+/* Paliers de score : la distribution en un coup d'œil ; chaque chip filtre
+   (cumulables). Les deux derniers (écartées, non scorées) se chargent au clic. */
+.tiers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.tier {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 9px;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-panel);
+  font-size: 1.2rem; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+  transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast), opacity var(--t-fast);
+}
+.tier::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 0 2px color-mix(in oklab, var(--tc) 20%, transparent); }
+.tier .range { font-family: var(--font-mono); font-size: 1.05rem; color: var(--ink-4); }
+.tier .n { font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink); margin-left: 1px; }
+.tier:hover { border-color: var(--line-strong); background: var(--bg-card); }
+.tier.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+.tier.dim { opacity: 0.5; }
+.tier.dim:hover { opacity: 0.85; }
+.tier.zero .n { color: var(--ink-4); }
+.tier.busy .n { color: var(--ink-4); animation: skeleton-pulse 1.3s ease-in-out infinite; }
+.tiers-sep { width: 1px; height: 18px; background: var(--line-strong); margin: 0 3px; }
+.tiers-reset { height: 30px; padding: 0 8px; font-size: 1.15rem; color: var(--accent-bright); border-radius: var(--r-1); }
+.tiers-reset:hover { background: var(--accent-soft); }
 
 .feed { overflow: visible; }
 /* Fenêtre de rendu de l'Inbox : « Afficher plus » sous les lignes montées */
 .feed-more { display: flex; margin: 10px auto 12px; gap: 6px; }
 .feed-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-size: 1.2rem; color: var(--ink-4); border-top: 1px solid var(--line); }
+/* En-tête de groupe : collant en haut du défilement, repliable (le compteur
+   reste visible replié — on sait ce qu'on met de côté). */
 .group-head {
-  display: flex; align-items: baseline; gap: 8px;
-  padding: 13px 18px 10px; border-top: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  padding: 11px 18px 9px; border-top: 1px solid var(--line);
+  background: var(--bg-panel);
   font-size: 1.2rem; font-weight: 600; color: var(--ink-3);
+  transition: color var(--t-fast);
 }
+.group-head:hover { color: var(--ink-2); }
 .group-head:first-child { border-top: 0; }
-.group-head .mono { font-size: 1.1rem; color: var(--ink-4); font-weight: 500; }
+.group-head .chev { flex: none; color: var(--ink-4); transition: transform var(--t-fast); }
+.group-head.collapsed .chev { transform: rotate(-90deg); }
+.group-head .swatch { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 0 2px color-mix(in oklab, var(--tc) 20%, transparent); }
+.group-head .n { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); font-weight: 500; }
+.group-head .note { font-size: 1.1rem; font-weight: 400; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group-head .later { margin-left: auto; font-size: 1.05rem; font-weight: 400; color: var(--ink-4); }
+.group-head.beyond { color: var(--ink-4); }
 
 .feed-row {
   position: relative;
@@ -701,6 +728,7 @@ a.ag-row { cursor: pointer; }
 .feed-row.leaving.skip { transform: translateX(-28px); }
 .feed-row .score { justify-self: start; }
 .f-title { font-size: 1.35rem; font-weight: 600; letter-spacing: -0.008em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-new { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-bright); box-shadow: 0 0 0 2px var(--accent-soft); margin: 0 7px 2px 0; vertical-align: middle; }
 .f-reason { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 1.2rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .f-reason .glyph { flex: none; color: var(--accent-bright); }
 .f-reason span { overflow: hidden; text-overflow: ellipsis; }
@@ -719,6 +747,23 @@ a.ag-row { cursor: pointer; }
 .feed-row:hover .f-due, .feed-row.sel .f-due, .feed-row:focus-within .f-due { visibility: hidden; }
 .acts .like:hover { color: var(--accent-bright); border-color: var(--accent-line); }
 .acts .skip:hover { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, var(--line)); }
+
+/* Ce que les filtres mettent de côté — toujours dit, jamais perdu */
+.feed-aside {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px 18px; border-top: 1px solid var(--line);
+  font-size: 1.15rem; color: var(--ink-4); line-height: 1.45;
+}
+.feed-aside b { font-weight: 600; color: var(--ink-3); }
+.feed-aside .btn { margin-left: auto; }
+
+/* Aide clavier : un « ? » discret dans la barre d'outils, menu au clic ou sur ? */
+.help .iconbtn { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 600; color: var(--ink-4); }
+.help .iconbtn[aria-expanded="true"] { color: var(--ink); background: var(--bg-card); }
+.help .menu { left: auto; right: 0; min-width: 250px; padding: 8px; }
+.help-title { padding: 4px 6px 8px; font-size: 1.05rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-4); }
+.help-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; height: 28px; padding: 0 6px; font-size: 1.2rem; color: var(--ink-2); }
+.help-row .keys { display: inline-flex; gap: 4px; }
 
 /* ============================================================
    PAGE — Pipeline (kanban)
@@ -920,12 +965,11 @@ textarea.field-in { height: auto; min-height: 70px; padding: 9px 11px; resize: v
   .side-count { display: none; }
   .scan-mini { padding: 8px; }
   .scanbtn time { display: none; }
-  .hints { left: 50%; }
 }
 @media (max-width: 860px) {
   .feed-row { grid-template-columns: 34px 30px minmax(0, 1fr); }
   .f-due { display: none; }
-  .hints { display: none; }
+  .tier .range { display: none; }
 }
 @media (max-width: 720px) {
   .modal-body { grid-template-columns: 1fr; }
