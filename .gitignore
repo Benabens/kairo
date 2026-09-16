@@ -28,4 +28,4 @@ scraper/output/*.csv
 supabase/.temp/
 
 .vercel-url.txt
-deploy.sh
+.claude/settings.local.json

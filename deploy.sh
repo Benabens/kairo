@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Déploiement KAIRO sur Vercel — environnement PRODUCTION.
+#
+#   1. pousse une LISTE BLANCHE de variables lues dans app/.env.local vers l'env
+#      production du projet Vercel lié (app/.vercel/project.json) ;
+#   2. retire de production les variables interdites si elles y traînent ;
+#   3. `vercel deploy --prod`, puis vérifie que le domaine de prod refuse tout
+#      sans session (redirection vers /login) et que /login répond 200.
+#
+# POURQUOI UNE LISTE BLANCHE (et plus « tout .env.local ») : le fichier local
+# porte des variables DEV-ONLY — DEV_SKIP_AUTH (contournement de l'auth),
+# VERCEL_OIDC_TOKEN (jeton posé par `vercel env pull`), la clé service-role
+# (bypass RLS, consommée uniquement par le bypass dev). Le code neutralise le
+# bypass sous NODE_ENV=production, mais un flag de contournement et une clé
+# maîtresse n'ont rien à faire dans la config d'un hôte tiers. Ce qui n'est pas
+# listé dans REQUIRED_VARS / OPTIONAL_VARS ne part JAMAIS en production.
+#
+# Prérequis : `vercel login` (le script s'arrête sans session Vercel).
+# Options :   --dry-run   aucun appel Vercel — affiche ce qui serait poussé/retiré
+#             --skip-env  ne touche pas aux variables, déploie seulement
+# Doc :       DEPLOY.md à la racine du dépôt.
+set -euo pipefail
+
+DRY_RUN=0
+SKIP_ENV=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    --skip-env) SKIP_ENV=1 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    *) echo "✗ Option inconnue : $arg (voir --help)" >&2; exit 2 ;;
+  esac
+done
+
+cd "$(dirname "$0")/app"
+ENV_FILE=".env.local"
+TARGET="production"
+
+# ---------------------------------------------------------------------------
+# LISTE BLANCHE — chaque nom correspond à un usage réel dans app/src (DEPLOY.md).
+# ---------------------------------------------------------------------------
+# Obligatoires : le script refuse de déployer si l'une manque dans .env.local.
+REQUIRED_VARS=(
+  NEXT_PUBLIC_SUPABASE_URL      # client Supabase (anon + cookies de session, RLS `authenticated`)
+  NEXT_PUBLIC_SUPABASE_ANON_KEY # clé publique : ne lit RIEN sans session magic link
+  ALLOWED_EMAIL                 # verrou mono-utilisateur (login, middleware, callback)
+)
+# Optionnelles : poussées seulement si renseignées localement (une valeur déjà
+# posée sur Vercel et absente d'ici est laissée telle quelle).
+OPTIONAL_VARS=(
+  GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
+  GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
+  NEXT_PUBLIC_SITE_URL          # domaine custom : base des URLs OG et du lien magique (src/lib/site-url.ts)
+)
+# Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
+SENSITIVE_VARS=(GITHUB_TOKEN)
+
+# ---------------------------------------------------------------------------
+# EXCLUSIONS EXPLICITES — jamais poussées, retirées de production si présentes.
+# ---------------------------------------------------------------------------
+# DEV_SKIP_AUTH              bypass d'auth dev (src/lib/dev-auth.ts). Inerte sous
+#                            NODE_ENV=production, mais un contournement d'auth n'a
+#                            rien à faire dans la config d'un hôte de production.
+# VERCEL_OIDC_TOKEN          jeton local écrit par `vercel env pull` — pas une config.
+# SUPABASE_SERVICE_ROLE_KEY  bypass RLS. Seul consommateur côté front :
+#                            src/lib/supabase-dev.ts, qui renvoie null en prod.
+#                            Inutile sur Vercel → n'y dort pas. Sa place : secrets
+#                            GitHub Actions (scraper) et .env.local (scripts locaux).
+FORBIDDEN_VARS=(DEV_SKIP_AUTH VERCEL_OIDC_TOKEN SUPABASE_SERVICE_ROLE_KEY)
+
+# ---------------------------------------------------------------------------
+is_in() { local needle="$1" x; shift; for x in "$@"; do [[ "$x" == "$needle" ]] && return 0; done; return 1; }
+
+# Valeur de KEY dans .env.local (première occurrence) : sans retour chariot ni
+# guillemets englobants. Vide si absente.
+env_value() {
+  local line
+  line=$(grep -E "^${1}=" "$ENV_FILE" | head -n 1 || true)
+  [[ -n "$line" ]] || return 0
+  line="${line#*=}"
+  line="${line%$'\r'}"
+  if [[ "$line" =~ ^\"(.*)\"$ ]] || [[ "$line" =~ ^\'(.*)\'$ ]]; then line="${BASH_REMATCH[1]}"; fi
+  printf '%s' "$line"
+}
+
+# Auto-contrôle : une variable ne peut pas être à la fois autorisée et interdite.
+for key in "${REQUIRED_VARS[@]}" "${OPTIONAL_VARS[@]}"; do
+  if is_in "$key" "${FORBIDDEN_VARS[@]}"; then
+    echo "✗ Incohérence dans deploy.sh : $key est en liste blanche ET interdite." >&2; exit 1
+  fi
+done
+
+# --- Pré-vol ------------------------------------------------------------------
+[[ -f "$ENV_FILE" ]] || { echo "✗ $ENV_FILE introuvable (copier .env.example)." >&2; exit 1; }
+for key in "${REQUIRED_VARS[@]}"; do
+  [[ -n "$(env_value "$key")" ]] || { echo "✗ $key manquante dans $ENV_FILE — déploiement refusé." >&2; exit 1; }
+done
+
+if (( DRY_RUN )); then
+  echo "▶ Mode --dry-run : aucun appel Vercel."
+else
+  # `vercel whoami` sans identifiants lance un flux de login interactif : on
+  # vérifie d'abord la présence d'un token pour donner une consigne nette.
+  AUTH_FILE="${XDG_DATA_HOME:-$HOME/Library/Application Support}/com.vercel.cli/auth.json"
+  if [[ ! -s "$AUTH_FILE" ]] || ! grep -q '"token"' "$AUTH_FILE" \
+     || ! WHO=$(vercel whoami 2>/dev/null </dev/null); then
+    echo "✗ Non connecté à Vercel. Lance :  vercel login   puis relance ./deploy.sh" >&2; exit 1
+  fi
+  echo "▶ Connecté à Vercel : $WHO"
+  if [[ ! -f .vercel/project.json ]]; then
+    echo "▶ Projet non lié — vercel link…"; vercel link --yes
+  fi
+fi
+
+# --- Variables d'environnement -------------------------------------------------
+FAILED=0
+push_var() {  # $1 = nom, $2 = valeur (lue sur stdin par la CLI : jamais dans argv)
+  local -a flags=("$1" "$TARGET" --force)
+  local tag=""
+  if is_in "$1" "${SENSITIVE_VARS[@]}"; then flags+=(--sensitive); tag=" (sensible)"; fi
+  if (( DRY_RUN )); then echo "   [dry-run] pousserait $1$tag"; return 0; fi
+  if printf '%s' "$2" | vercel env add "${flags[@]}" >/dev/null 2>&1; then
+    echo "   ✓ $1$tag"
+  else
+    echo "   ✗ $1 (échec)"; FAILED=1
+  fi
+}
+
+if (( SKIP_ENV )); then
+  echo "▶ --skip-env : variables laissées telles quelles."
+else
+  echo "▶ Variables d'environnement → $TARGET (liste blanche)…"
+  for key in "${REQUIRED_VARS[@]}"; do push_var "$key" "$(env_value "$key")"; done
+  for key in "${OPTIONAL_VARS[@]}"; do
+    val=$(env_value "$key")
+    if [[ -n "$val" ]]; then push_var "$key" "$val"; else echo "   · $key absente de $ENV_FILE — ignorée"; fi
+  done
+
+  echo "▶ Variables interdites en ${TARGET}…"
+  if (( DRY_RUN )); then
+    for key in "${FORBIDDEN_VARS[@]}"; do echo "   [dry-run] retirerait $key si présente"; done
+  else
+    LISTED=$(vercel env ls "$TARGET" 2>/dev/null || true)
+    for key in "${FORBIDDEN_VARS[@]}"; do
+      if printf '%s\n' "$LISTED" | grep -qE "^ *${key} "; then
+        if vercel env rm "$key" "$TARGET" --yes >/dev/null 2>&1; then
+          echo "   – $key retirée"
+        else
+          echo "   ✗ $key : retrait impossible"; FAILED=1
+        fi
+      else
+        echo "   ✓ $key absente"
+      fi
+    done
+  fi
+  (( FAILED == 0 )) || { echo "✗ Des variables n'ont pas pu être posées/retirées — déploiement annulé." >&2; exit 1; }
+fi
+
+# --- Déploiement ----------------------------------------------------------------
+if (( DRY_RUN )); then
+  echo "▶ [dry-run] vercel deploy --prod --yes"
+  echo "✅ Dry-run terminé — rien n'a été envoyé."
+  exit 0
+fi
+
+echo "▶ Déploiement en production…"
+# stdout = résultat, progression sur stderr. En terminal la CLI écrit l'URL nue ;
+# hors TTY (script, agent) elle écrit un objet JSON — on gère les deux.
+RAW=$(vercel deploy --prod --yes)
+if [[ "$RAW" == \{* ]]; then
+  DEPLOY_URL=$(printf '%s\n' "$RAW" | sed -nE 's/^ *"url": *"([^"]+)".*/\1/p' | head -n 1)
+else
+  DEPLOY_URL=$(printf '%s\n' "$RAW" | tail -n 1)
+fi
+[[ "$DEPLOY_URL" == https://* ]] || { echo "✗ Déploiement échoué (aucune URL renvoyée) : $RAW" >&2; exit 1; }
+
+# Domaine de production = premier alias du déploiement. L'URL unique
+# (app-xxxx-….vercel.app) peut être derrière le SSO Vercel (Deployment
+# Protection) ; le domaine de prod, lui, est public.
+PROD_URL=$(vercel inspect "$DEPLOY_URL" 2>&1 \
+  | awk '/Aliases/{f=1;next} f && /https?:\/\//{print $NF; exit}' || true)
+PROD_URL="${PROD_URL:-$DEPLOY_URL}"
+echo "✅ Déployé : $DEPLOY_URL"
+echo "   Prod    : $PROD_URL"
+printf '%s\n' "$PROD_URL" > ../.vercel-url.txt
+
+# --- Vérification : rien d'accessible sans session -----------------------------
+echo "▶ Vérification de ${PROD_URL}…"
+probe() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X "$1" "$PROD_URL$2"; }
+VERIFY_OK=1
+code=""; loc=""
+for path in / /inbox /pipeline /reglages /api/scan; do
+  method=GET; [[ "$path" == /api/* ]] && method=POST
+  read -r code loc <<<"$(probe "$method" "$path")"
+  if [[ "$code" =~ ^30[1278]$ && "$loc" == */login* ]]; then
+    echo "   ✓ $method $path → $code /login"
+  elif [[ "$loc" == *vercel.com/sso-api* ]]; then
+    echo "   ~ $method $path → SSO Vercel (Deployment Protection active sur ce domaine)"
+  else
+    echo "   ✗ $method $path → $code ${loc:-—}"; VERIFY_OK=0
+  fi
+done
+read -r code loc <<<"$(probe GET /login)"
+if [[ "$code" == 200 ]]; then echo "   ✓ GET /login → 200"
+elif [[ "$loc" == *vercel.com/sso-api* ]]; then echo "   ~ GET /login → SSO Vercel"
+else echo "   ✗ GET /login → $code ${loc:-—}"; VERIFY_OK=0; fi
+
+(( VERIFY_OK )) || { echo "✗ Vérification post-déploiement en échec — à examiner avant d'utiliser la prod." >&2; exit 1; }
+echo "✅ Production vérifiée : $PROD_URL"
