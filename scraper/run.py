@@ -21,6 +21,7 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
+from deadlines import fill_missing_deadlines
 from dedupe import content_hash, fuzzy_key, norm, variant_note
 from sources.ats import ATSBoardsSource
 from sources.base import RawOpportunity, Source
@@ -238,6 +239,12 @@ def main() -> None:
 
     deduped, removed, jsearch_contribution = dedupe_with_increment(raw, "jsearch:")
     print(f"\nAprès dédoublonnage : {len(deduped)}  ({removed} doublon(s) retiré(s))")
+
+    # Date limite de candidature lue dans la description quand l'annonce la
+    # donne en clair (« Application deadline: … », « Date limite : … ») — les
+    # sources la fournissent rarement. Jamais devinée, jamais sur un événement.
+    n_deadlines = fill_missing_deadlines(deduped)
+    print(f"Deadlines de candidature extraites des descriptions : {n_deadlines}")
 
     jsearch_source = next(source for source in sources if source.name == "jsearch")
     jsearch_metrics = {

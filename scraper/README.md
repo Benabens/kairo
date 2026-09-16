@@ -34,9 +34,16 @@ Le run :
 2. interroge chaque source (tolérant à l'échec : une source rate-limited
    n'interrompt pas le run) ;
 3. dédoublonne par **URL** et par **hash (titre + société + lieu)** ;
-4. écrit `output/opportunities_YYYYMMDD_HHMM.csv` ;
-5. imprime un compte-rendu : nb par source, par type, après dédoublonnage,
-   incidents.
+4. lit la **date limite de candidature** dans la description quand l'annonce
+   l'écrit en clair (`deadlines.py` — formule explicite + date avec année,
+   jamais devinée, jamais sur un événement) ;
+5. écrit `output/opportunities_YYYYMMDD_HHMM.csv` ;
+6. imprime un compte-rendu : nb par source, par type, après dédoublonnage,
+   deadlines extraites, incidents.
+
+Rattrapage des offres déjà en base : `uv run python backfill_deadlines.py`
+(dry-run avec extraits ; `--apply` pour écrire — seules les lignes sans
+deadline sont touchées).
 
 ## Configurer le scraping
 
@@ -149,6 +156,8 @@ scraper/
 ├── profile.yaml           # profil de scoring : mots-clés, exclusions, zones, seuil
 ├── .env.example           # variables d'env du client LLM (4 modes)
 ├── run.py                 # Étape 1 : orchestration, dédoublonnage, CSV brut, rapport
+├── deadlines.py           # deadline de candidature lue dans la description (jamais devinée)
+├── backfill_deadlines.py  # rattrapage des deadlines en base (dry-run par défaut)
 ├── jsearch_report.py      # verdict chiffré après 7 runs du pilote
 ├── score.py               # Étape 2 : règles → LLM → CSV scoré, rapport
 ├── sources/
