@@ -292,7 +292,7 @@ export function DetailModal() {
                         <p>
                           {provisional
                             ? "Titre et société seulement : le LLM n'a pas lu l'annonce. Renoté au prochain rattrapage."
-                            : "Scoring règles + LLM sur ton profil M2 ML/LLM."}
+                            : "Scoring règles + LLM sur l'intitulé de ton profil (Réglages)."}
                         </p>
                       </div>
                       <div className="tl-event">

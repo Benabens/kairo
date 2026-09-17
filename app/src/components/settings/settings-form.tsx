@@ -1,9 +1,43 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState, useAppStore } from "@/lib/store";
 import type { Profile } from "@/lib/types";
+
+/* ------------------------------------------------------------------ */
+/* Effet d'un champ sur le catalogue (brief 17/09, « ne rien louper »)  */
+/*                                                                     */
+/* Vérifié dans scraper/scoring/rules.py et llm.py :                   */
+/* - `exclude_keywords` est la SEULE liste éditable ici qui écarte une  */
+/*   offre avant le LLM (score 0, rangée sous « Écartées ») ;           */
+/* - `exclude_locations` (profile.yaml, vide) est la seule exclusion    */
+/*   géographique — `locations` n'écarte rien ;                        */
+/* - headline / keywords / locations ne font que peser sur la note ;    */
+/* - le seuil ne touche ni la note ni le catalogue (email seulement).   */
+/* ------------------------------------------------------------------ */
+type Effect = "excludes" | "score" | "alerts";
+
+const EFFECT_LABEL: Record<Effect, string> = {
+  excludes: "Exclut des offres",
+  score: "Note seulement",
+  alerts: "Alertes seulement",
+};
+
+const EFFECT_TITLE: Record<Effect, string> = {
+  excludes: "Ce réglage écarte des offres avant la note : elles passent à 0 et restent visibles sous « Écartées » et dans ⌘K.",
+  score: "Ce réglage n'écarte aucune offre : il ne fait que peser sur la note.",
+  alerts: "Ce réglage ne touche ni les offres ni leur note : il ne pilote que l'email d'alerte.",
+};
+
+/** Nombre de tags affichés avant le bouton « Afficher les N autres ». */
+const TAG_FOLD = 24;
 
 export function SettingsForm() {
   const state = useAppState();
@@ -26,29 +60,31 @@ export function SettingsForm() {
 
         <section className="set-sect">
           <h2>Profil de scoring</h2>
+          <p className="set-intro">
+            Chaque champ affiche son effet. <b className="set-effect excludes">Exclut des offres</b>{" "}
+            : écartée avant la note (score 0), jamais supprimée — elle reste sous « Écartées » et dans ⌘K.{" "}
+            <b className="set-effect score">Note seulement</b> : rien n&apos;est perdu, seul le score bouge.
+            Modifier l&apos;intitulé ou les mots-clés invalide les notes : re-scoring progressif, plafonné par run.
+          </p>
 
-          <div className="set-field">
-            <div className="lab">
-              <b>Intitulé</b>
-              <span>Ton contexte, passé au LLM pour noter la pertinence.</span>
-            </div>
-            <input
-              className="field-in"
-              aria-label="Intitulé du profil de scoring"
+          <Field
+            label="Intitulé"
+            effect="score"
+            help="N'exclut rien. Le profil que le LLM lit pour noter chaque offre : le champ qui pèse le plus."
+          >
+            <AutoTextarea
+              ariaLabel="Intitulé du profil de scoring"
               value={profile.headline}
-              onChange={(e) => patch({ headline: e.target.value })}
+              onChange={(v) => patch({ headline: v })}
             />
-          </div>
+          </Field>
 
-          <div className="set-field">
-            <div className="lab">
-              <b>Mots-clés recherchés</b>
-              <span>
-                Remontent le score. Entrée pour ajouter. Changer la liste invalide les
-                scores existants : le re-scoring est plafonné par run et progressif —
-                jamais massif sans confirmation explicite.
-              </span>
-            </div>
+          <Field
+            label="Mots-clés recherchés"
+            effect="score"
+            count={profile.keywords.length}
+            help="N'excluent rien : remontent la note. Dans un titre, un mot-clé recherché protège aussi l'offre d'un mot-clé exclu (le LLM tranche). Entrée pour ajouter."
+          >
             <TagField
               variant="pos"
               label="mot-clé recherché"
@@ -56,13 +92,14 @@ export function SettingsForm() {
               onAdd={(t) => patch({ keywords: [...profile.keywords, t] })}
               onRemove={(t) => patch({ keywords: profile.keywords.filter((k) => k !== t) })}
             />
-          </div>
+          </Field>
 
-          <div className="set-field">
-            <div className="lab">
-              <b>Mots-clés exclus</b>
-              <span>Éliminés avant même le scoring LLM.</span>
-            </div>
+          <Field
+            label="Mots-clés exclus"
+            effect="excludes"
+            count={profile.excludeKeywords.length}
+            help="Écarte (score 0) une offre dont le titre ou la société contient un de ces mots entiers, sans mot-clé recherché à côté. Aussi « à éviter » pour le LLM. Entrée pour ajouter."
+          >
             <TagField
               variant="neg"
               label="mot-clé exclu"
@@ -70,13 +107,14 @@ export function SettingsForm() {
               onAdd={(t) => patch({ excludeKeywords: [...profile.excludeKeywords, t] })}
               onRemove={(t) => patch({ excludeKeywords: profile.excludeKeywords.filter((k) => k !== t) })}
             />
-          </div>
+          </Field>
 
-          <div className="set-field">
-            <div className="lab">
-              <b>Localisations</b>
-              <span>Pays, villes, ou « remote ».</span>
-            </div>
+          <Field
+            label="Localisations"
+            effect="score"
+            count={profile.locations.length}
+            help="N'excluent rien, la recherche reste mondiale. Zone cible : léger bonus sur la note de repli seulement (le LLM lit la géographie dans l'Intitulé). Entrée pour ajouter."
+          >
             <TagField
               variant=""
               label="localisation"
@@ -84,13 +122,24 @@ export function SettingsForm() {
               onAdd={(t) => patch({ locations: [...profile.locations, t] })}
               onRemove={(t) => patch({ locations: profile.locations.filter((k) => k !== t) })}
             />
-          </div>
+          </Field>
 
-          <div className="set-field">
-            <div className="lab">
-              <b>Seuil d&apos;alerte email</b>
-              <span>Score minimum déclenchant une alerte immédiate (Resend).</span>
-            </div>
+          <Field
+            label="Localisations exclues"
+            effect="excludes"
+            help="Seule liste qui écarterait une offre pour son lieu. Vide, pilotée par scraper/profile.yaml (pas depuis l'app) : aucune offre n'est perdue pour sa géographie."
+          >
+            <p className="set-static">
+              <span className="tag">Aucune</span>
+              <span className="dim">liste vide — aucune exclusion géographique</span>
+            </p>
+          </Field>
+
+          <Field
+            label="Seuil d'alerte email"
+            effect="alerts"
+            help="N'exclut rien, ne change aucune note : score minimum de l'email immédiat (Resend)."
+          >
             <div className="thr">
               <input
                 type="range"
@@ -104,7 +153,7 @@ export function SettingsForm() {
               />
               <span className="val">{profile.alertThreshold}</span>
             </div>
-          </div>
+          </Field>
         </section>
 
         <section className="set-sect">
@@ -134,6 +183,78 @@ export function SettingsForm() {
   );
 }
 
+/** Ligne de réglage : libellé, badge d'effet (exclut / note / alertes), aide courte. */
+function Field({
+  label,
+  effect,
+  count,
+  help,
+  children,
+}: {
+  label: string;
+  effect: Effect;
+  count?: number;
+  help: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="set-field">
+      <div className="lab">
+        <b>
+          {label}
+          {count !== undefined && (
+            <span className="set-count" aria-label={`${count} entrées`}>
+              {count}
+            </span>
+          )}
+        </b>
+        <span className={`set-effect ${effect}`} title={EFFECT_TITLE[effect]}>
+          {EFFECT_LABEL[effect]}
+        </span>
+        <span>{help}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Zone de texte qui grandit avec son contenu (mini ~5 lignes, jamais de scroll horizontal). */
+function AutoTextarea({
+  ariaLabel,
+  value,
+  onChange,
+}: {
+  ariaLabel: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "auto";
+      const border = el.offsetHeight - el.clientHeight;
+      el.style.height = `${el.scrollHeight + border}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      className="field-in field-area"
+      rows={5}
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
 function TagField({
   variant,
   label,
@@ -148,6 +269,10 @@ function TagField({
   onRemove: (tag: string) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const folded = !expanded && tags.length > TAG_FOLD + 4;
+  const visible = folded ? tags.slice(0, TAG_FOLD) : tags;
+  const hidden = tags.length - visible.length;
 
   function commit(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key !== "Enter") return;
@@ -160,7 +285,7 @@ function TagField({
   return (
     <div>
       <div className="taglist" style={{ marginBottom: tags.length ? 8 : 0 }}>
-        {tags.map((tag) => (
+        {visible.map((tag) => (
           <span className={`tag ${variant}`} key={tag}>
             {tag}
             <button onClick={() => onRemove(tag)} aria-label={`Retirer ${tag}`}>
@@ -168,6 +293,16 @@ function TagField({
             </button>
           </span>
         ))}
+        {tags.length > TAG_FOLD + 4 && (
+          <button
+            type="button"
+            className="tag-more"
+            aria-expanded={!folded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {folded ? `Afficher les ${hidden} autres` : "Replier"}
+          </button>
+        )}
       </div>
       <input
         className="field-in"

@@ -121,6 +121,13 @@ rattrapage est progressif). Renoter tout d'un coup exige une confirmation
 explicite : input `mass_rescore` du workflow ou `rescore.py --confirm-mass-rescore`
 (coût estimé affiché, `--dry-run` disponible).
 
+Dans **Réglages**, chaque champ porte un badge d'effet : « Exclut des offres »
+(seuls les mots-clés exclus et `exclude_locations` — vide — écartent une offre :
+score 0, jamais supprimée, visible sous « Écartées » et dans ⌘K) ou « Note
+seulement » (intitulé, mots-clés recherchés, localisations) ; le seuil d'alerte
+ne pilote que l'email. L'intitulé s'édite dans une zone multi-lignes qui grandit
+avec le texte ; les longues listes se replient (« Afficher les N autres »).
+
 ## Échéances (deadline de candidature)
 
 Les sources ne fournissent presque jamais la date limite de candidature : au
