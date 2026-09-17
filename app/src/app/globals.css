@@ -616,6 +616,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   border-radius: var(--r-2);
   transition: background var(--t-fast);
 }
+/* Échéances : le score (même pill que l'Inbox) entre le corps et la date */
+.ag-row-scored { grid-template-columns: var(--lead, var(--tile)) minmax(0, 1fr) auto auto; }
 .agenda .ag-row:first-child { border-top: 0; }
 a.ag-row { cursor: pointer; }
 .ag-row:hover { background: color-mix(in oklab, var(--bg-card) 42%, transparent); border-top-color: transparent; }

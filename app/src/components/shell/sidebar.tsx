@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SPACES } from "@/lib/constants";
 import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
 import { runScan } from "@/lib/scan";
 import {
@@ -37,6 +38,7 @@ export function Sidebar() {
   const { space } = useSpace();
 
   const inboxCount = selectInboxCount(state, space);
+  const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pipelineCount = selectTracked(state, space).length;
   const lastRun = selectLastRun(state);
 
@@ -58,7 +60,7 @@ export function Sidebar() {
         <Link className={`side-link${isActive("/inbox") ? " active" : ""}`} href="/inbox" aria-current={isActive("/inbox") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.inbox}</svg>
           <span>Inbox</span>
-          <span className="side-count">{formatCount(inboxCount)}</span>
+          <span className="side-count" title={`${formatCount(inboxCount)} à trier dans ${spaceLabel} — la page Aujourd'hui compte les 3 espaces`}>{formatCount(inboxCount)}</span>
         </Link>
         <Link className={`side-link${isActive("/pipeline") ? " active" : ""}`} href="/pipeline" aria-current={isActive("/pipeline") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
