@@ -189,7 +189,9 @@ class SkillMatchingTests(unittest.TestCase):
         statut, note = self.prof.domain_status("Cybersecurity")
         self.assertEqual(statut, fit.AU_PROGRAMME)
         self.assertIn("COM-301", note)
-        self.assertIn("à confirmer", self.prof.domain_status("Signal processing")[1])
+        statut, note = self.prof.domain_status("Signal processing")
+        self.assertEqual(statut, fit.AU_PROGRAMME)
+        self.assertIn("non suivi", note)
 
     def test_technologies_are_never_requalified_by_a_covered_domain(self) -> None:
         for tech in (

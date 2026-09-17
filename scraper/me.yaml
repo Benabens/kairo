@@ -101,7 +101,7 @@ academics:
     - name: signal processing
       aliases: [traitement du signal, dsp, digital signal processing]
       course: COM-202 Signal processing
-      note: à confirmer — peut-être déjà validé en BA4
+      note: non suivi à ce jour, aucun cours ne l'a remplacé — au programme d'un semestre ultérieur si le plan le permet
     - name: stochastic models
       aliases: [stochastic processes, modèles stochastiques, random processes]
       course: COM-300 Modèles stochastiques
