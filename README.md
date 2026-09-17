@@ -65,7 +65,9 @@ uv run python dedupe_cleanup.py         # dry-run des quasi-doublons (--apply po
 uv run python backfill_dates.py         # dry-run des dates d'événement (--apply, --purge-past)
 uv run python backfill_deadlines.py     # dry-run des deadlines lues dans les descriptions (--apply)
 uv run python deadlines_llm.py --limit 200   # relecture LLM (claude-cli, gratuit) des annonces sans deadline, reprise par lots
-uv run pytest -q                        # 89 tests
+nohup ./deadlines_all.sh > /dev/null 2>&1 &  # TOUT le backlog deadlines en fond (journal /tmp/kairo-deadlines-all.log)
+uv run python reset_dropped_scores.py   # écartées par les règles à score > 0 → 0 (--dry-run : liste seule)
+uv run pytest -q                        # 98 tests
 ```
 
 `scraper/.env` : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (écriture, bypass RLS),
@@ -166,6 +168,7 @@ uv run python backfill_deadlines.py            # dry-run : ce qui serait rempli,
 uv run python backfill_deadlines.py --apply    # écrit les deadlines manquantes (jamais d'écrasement)
 uv run python deadlines_llm.py --dry-run       # plan de la relecture LLM (annonces jamais relues)
 uv run python deadlines_llm.py --limit 200     # relit 200 annonces (claude-cli, gratuit), reprise par lots
+nohup ./deadlines_all.sh > /dev/null 2>&1 &    # tout le backlog en fond, survit au terminal — tail -f /tmp/kairo-deadlines-all.log
 ```
 
 ## Scan automatique (GitHub Actions)

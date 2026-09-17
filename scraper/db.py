@@ -164,9 +164,14 @@ def _merge(prev: dict, new: dict) -> dict:
     # - run sans LLM (score vide) → score, raison, kind corrigé et espace
     #   restent ceux déjà en base ;
     # - offre re-DROPpée par les règles (score 0) alors qu'elle avait un vrai
-    #   score → on garde le scoring, seuls rule_action/rule_flags tracent le
-    #   nouveau verdict des règles.
-    redropped = new.get("rule_action") == "drop" and prev.get("score") not in (None, 0)
+    #   score LLM → on garde le scoring, seuls rule_action/rule_flags tracent le
+    #   nouveau verdict des règles. Un score de REPLI (« [heuristique] », LLM
+    #   indisponible) n'est pas une vraie note : il ne survit pas au verdict
+    #   des règles (sinon une « Senior… » écartée reste affichée « provisoire »
+    #   au milieu des pertinentes — les 6 lignes remises à 0 le 17/09).
+    prev_reason = str(prev.get("score_reason") or "")
+    real_score = prev.get("score") not in (None, 0) and not prev_reason.startswith("[heuristique]")
+    redropped = new.get("rule_action") == "drop" and real_score
     if new.get("score") is None or redropped:
         for c in ("score", "score_reason", "score_version", "kind", "space"):
             if prev.get(c) is not None:

@@ -125,12 +125,26 @@ indisponible, réponse illisible) ne produit aucun score ; après `--max-failure
 aucune écriture. Fin de run : meilleures notes du lot + nombre d'offres restant
 sans score.
 
+**Écartées par les règles ⇒ score 0.** L'app appelle « écartée » une offre à
+score 0 (masquée par « Pertinents », visible sous « Tous »). `db._merge` garde
+le score **LLM** d'une offre déjà notée que les règles re-DROPpent ensuite
+(ex. « Senior » ajouté aux termes de séniorité), mais plus un score de REPLI
+heuristique (« [heuristique] », affiché provisoire) — c'est ce qui laissait 6
+« Senior/Staff » écartées au milieu des pertinentes. Rattrapage :
+`uv run python reset_dropped_scores.py --dry-run` liste les `rule_action = drop`
+à score > 0, re-applique les règles (une offre qu'elles n'écarteraient plus est
+laissée telle quelle), et sans `--dry-run` remet à 0 avec la raison
+« [écarté par règles] … · ancien score N remis à 0 le <date> ». `rescore.py` et
+`deadlines_llm.py` ignorent les écartées.
+
 ### Relecture LLM des deadlines (`deadlines_llm.py`) — local, gratuit
 
 ```bash
 uv run python deadlines_llm.py --dry-run             # plan : annonces jamais relues, aucun appel
 uv run python deadlines_llm.py --limit 200           # relit 200 annonces (CLI Claude Code, non facturé)
 uv run python deadlines_llm.py --limit 0 --workers 3 # tout le backlog, 3 lots en parallèle, reprise
+nohup ./deadlines_all.sh > /dev/null 2>&1 &          # TOUT le backlog en fond, survit au terminal
+tail -f /tmp/kairo-deadlines-all.log                 # suivre ; kill "$(cat /tmp/kairo-deadlines-all.pid)" pour arrêter
 ```
 
 Le LLM relit les annonces qui ont une **description mais aucune deadline**
@@ -159,6 +173,19 @@ leur citation dans `output/deadlines_llm.jsonl`. Ordre de grandeur (Haiku via
 la CLI) : ~8 s par lot de 8, ~100 annonces relues par le LLM / min avec 3
 workers. Pour refaire relire des annonces (prompt amélioré), remettre
 `deadline_llm_checked_at` à NULL sur les lignes voulues.
+
+**Tout le backlog en fond : `deadlines_all.sh`.** Boucle zsh qui relance
+`deadlines_llm.py` par passes de 300 (`LIMIT`, 3 workers) **jusqu'à
+épuisement**, lancée avec `nohup` pour survivre à la fermeture du terminal (et
+sous `caffeinate -i` : pas de veille d'inactivité — capot fermé = veille quand
+même, la boucle reprend au réveil). Journal lisible dans
+`/tmp/kairo-deadlines-all.log` (`LOG`) : lot en cours, puis par passe « N
+relues, N deadlines gagnées, N refus · cumul · reste » ; pid dans
+`/tmp/kairo-deadlines-all.pid` (verrou : un seul exemplaire à la fois). Une
+passe en échec (CLI indisponible, limite de débit) est retentée après un répit
+croissant (1 → 30 min), abandon après 8 échecs d'affilée ; toutes les
+garanties de `deadlines_llm.py` s'appliquent (rien de plus n'est écrit).
+Relancer le script reprend là où il s'est arrêté.
 
 ### Client LLM — configurable par variables d'env (cf. [`.env.example`](.env.example))
 
@@ -201,6 +228,8 @@ scraper/
 ├── deadlines.py           # deadline de candidature lue dans la description (jamais devinée)
 ├── backfill_deadlines.py  # rattrapage des deadlines en base (dry-run par défaut)
 ├── deadlines_llm.py       # relecture LLM (claude-cli, gratuit) des annonces sans deadline — citation vérifiée, reprise
+├── deadlines_all.sh       # boucle nohup : deadlines_llm.py par passes jusqu'à épuisement, journal /tmp/kairo-deadlines-all.log
+├── reset_dropped_scores.py # écartées par les règles à score > 0 → 0 (dry-run par défaut)
 ├── jsearch_report.py      # verdict chiffré après 7 runs du pilote
 ├── score.py               # Étape 2 : règles → LLM → CSV scoré, rapport
 ├── sources/
