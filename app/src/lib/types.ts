@@ -124,3 +124,39 @@ export interface Profile {
 export interface OpportunityWithApplication extends Opportunity {
   application: Application | null;
 }
+
+/**
+ * Pont Kairo ↔ Trame (migration 013) : un contact que Ben connaît dans
+ * l'entreprise d'une offre, tel que renvoyé par le RPC
+ * `trame_contacts_for_opportunity` (rapprochement par alias explicites
+ * seulement, jamais de fuzzy matching).
+ */
+export interface TrameContact {
+  personId: string;
+  slug: string;
+  name: string;
+  organizationId: string;
+  organizationName: string;
+  role: string | null;
+  isPrimary: boolean;
+  metAt: string | null;
+  metOn: string | null; // ISO date
+  metContext: string | null;
+  lastContactAt: string | null; // ISO date
+  lastInteractionAt: string | null; // ISO date
+  lastInteractionTitle: string | null;
+}
+
+/** Organisation Trame de Ben (pour « lier une entreprise »). */
+export interface TrameOrganization {
+  id: string;
+  name: string;
+  kind: string;
+  contactCount: number;
+}
+
+/** Réponse du pont : `available` = false quand le schéma trame n'est pas (encore) en place. */
+export interface TrameLookup {
+  available: boolean;
+  contacts: TrameContact[];
+}

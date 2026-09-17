@@ -15,6 +15,8 @@ import type {
   Opportunity,
   Profile,
   ScrapeRun,
+  TrameContact,
+  TrameOrganization,
 } from "./types";
 import { KIND_TO_SPACE } from "./constants";
 
@@ -1252,4 +1254,48 @@ export const MOCK_PROFILE: Profile = {
   excludeKeywords: ["sales", "PHP", "manager", "alternance"],
   locations: ["Paris", "Île-de-France", "Remote", "London", "Europe"],
   alertThreshold: 85,
+};
+
+/**
+ * Pont Trame en mode fixtures (sans Supabase) : un réseau chez Anthropic pour
+ * exercer le bloc « Ton réseau ici » ; les autres entreprises n'ont rien.
+ */
+export const MOCK_TRAME_ORGANIZATIONS: TrameOrganization[] = [
+  { id: "org-anthropic", name: "Anthropic", kind: "entreprise", contactCount: 2 },
+  { id: "org-epfl", name: "EPFL", kind: "école", contactCount: 0 },
+];
+
+export const MOCK_TRAME_CONTACTS: Record<string, TrameContact[]> = {
+  anthropic: [
+    {
+      personId: "p-1",
+      slug: "lea-perrin",
+      name: "Léa Perrin",
+      organizationId: "org-anthropic",
+      organizationName: "Anthropic",
+      role: "Research Engineer",
+      isPrimary: true,
+      metAt: "Forum EPFL",
+      metOn: "2026-03-12",
+      metContext: "stand Anthropic, discussion interprétabilité",
+      lastContactAt: "2026-09-02",
+      lastInteractionAt: "2026-09-02",
+      lastInteractionTitle: "Relance LinkedIn",
+    },
+    {
+      personId: "p-2",
+      slug: "recruteur-anthropic",
+      name: "Recruteur Anthropic du forum",
+      organizationId: "org-anthropic",
+      organizationName: "Anthropic",
+      role: null,
+      isPrimary: false,
+      metAt: null,
+      metOn: null,
+      metContext: null,
+      lastContactAt: null,
+      lastInteractionAt: null,
+      lastInteractionTitle: null,
+    },
+  ],
 };

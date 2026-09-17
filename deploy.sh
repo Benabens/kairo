@@ -51,6 +51,7 @@ OPTIONAL_VARS=(
   GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
   NEXT_PUBLIC_SITE_URL          # domaine custom : base des URLs OG et du lien magique (src/lib/site-url.ts)
+  NEXT_PUBLIC_TRAME_URL         # pont Trame : base des liens « Ouvrir dans Trame » (src/lib/trame.ts), public
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
 SENSITIVE_VARS=(GITHUB_TOKEN)

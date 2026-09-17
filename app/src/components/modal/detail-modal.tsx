@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
+import { TrameNetwork } from "./trame-network";
 import {
   APPLICATION_STATUS_LABELS,
   isProvisionalScore,
@@ -241,6 +242,8 @@ export function DetailModal() {
                   </div>
                 </div>
               )}
+
+              <TrameNetwork opp={opp} />
 
               {!tracked && (
                 <div className="m-sect">
