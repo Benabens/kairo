@@ -10,6 +10,7 @@ dependencies = [
     "supabase>=2.31.0",
     "python-dotenv>=1.2.2",
     "httpx>=0.28.1",
+    "psycopg[binary]>=3.2",
 ]
 
 [dependency-groups]
