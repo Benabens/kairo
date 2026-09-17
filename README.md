@@ -159,8 +159,18 @@ before October 9, 2026 » (Google), « The closing date for applications is
 September 28 » (Barclays), « Applications are due at 11:59PM ET on Thursday,
 October 1, 2026 » (BCG) — 4 propositions refusées par la validation
 (« 10/12/2026 » ambigu, « Advertising End Date », confiance basse, hors
-fenêtre) ; 169 deadlines en base (125 avant), 4 247 annonces restent à relire
-par lots.
+fenêtre) ; 169 deadlines en base (125 avant). **Tout le backlog (17/09, #25)** :
+`deadlines_all.sh` (boucle `nohup`, voir plus bas) a relu les 4 398 annonces
+restantes en 15 passes de 300 et 23 min (3 workers, 0 lot en échec) :
+**166 deadlines gagnées** (164 Indeed, 2 ATS — Google « Please complete your
+application before February 26, 2027 », RBC « Application Deadline:
+2026-10-15 », TNO « until the 31st of July 2026 », « Je kunt reageren t/m
+1 september 2026 »…), 95 propositions refusées par la validation (50 « pas une
+clôture » — début de contrat, diplôme… —, 18 confiance basse, 9 mois absent de
+la citation, 7 citation introuvable, 4 date citée différente, 3 jour absent,
+2 hors fenêtre, 2 ambiguës). **338 deadlines en base** (206 stages / 7 825,
+95 jobs / 8 038, 37 programmes / 581), 0 annonce à relire : les prochaines
+viendront du scan quotidien (relancer `nohup ./deadlines_all.sh &`).
 
 ```bash
 cd scraper
