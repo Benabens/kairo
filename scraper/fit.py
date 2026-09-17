@@ -39,7 +39,9 @@ LEVEL_LABEL = {
 }
 BLOQUANT, OK = "bloquant", "ok"
 ACQUIS, PARTIEL, MANQUANT = "acquis", "partiel", "manquant"
-_STATUS_RANK = {MANQUANT: 0, PARTIEL: 1, ACQUIS: 2}
+# Domaines académiques seulement : le cours arrive (automne 2026) ou est au plan (BA5/BA6).
+EN_COURS, AU_PROGRAMME = "en_cours", "au_programme"
+_STATUS_RANK = {MANQUANT: 0, PARTIEL: 1, AU_PROGRAMME: 2, EN_COURS: 3, ACQUIS: 4}
 
 _SPOKEN = {
     "english": "anglais",
@@ -97,6 +99,9 @@ class Gap:
     dur: bool = True
     bloquant: bool = False
     note: str = ""
+    # Blocage de PRÉAVIS (pas de principe) : début que même un décalage de
+    # semestre ne rattrape pas. Compte dans le verdict, listé à part.
+    preavis: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -169,18 +174,31 @@ class Profile:
         self.level_now: str = str(ident.get("level_now") or "")
         self.final_year_from = _ym(ident.get("final_year_from"))
         self.enrolled: bool = bool(ident.get("enrolled", True))
-        self.max_full_time_months: float = float(avail.get("max_full_time_months") or 3)
+        self.max_full_time_months: float = float(avail.get("max_full_time_months") or 6)
         self.part_time: bool = bool(avail.get("part_time", True))
-        self.busy: list[tuple[tuple, tuple, str]] = []
-        for b in avail.get("busy") or []:
+        self.earliest_start = _ym(avail.get("earliest_start"))
+        self.commitments: list[tuple[tuple, tuple, str]] = []
+        for b in avail.get("commitments") or avail.get("busy") or []:
             w = parse_window(f"{b.get('from')}..{b.get('to')}")
             if w:
-                self.busy.append((w[0], w[1], str(b.get("what") or "")))
-        self.full_time_windows: list[tuple] = []
-        for b in avail.get("full_time_windows") or []:
-            w = parse_window(f"{b.get('from')}..{b.get('to')}")
-            if w:
-                self.full_time_windows.append(w)
+                self.commitments.append((w[0], w[1], str(b.get("what") or "")))
+        # Domaines académiques : (statut, libellé du cours, note) par formulation.
+        self.academics: dict[str, tuple[str, str, str]] = {}
+        acad = me.get("academics") or {}
+        for statut, key in (
+            (ACQUIS, "acquired"),
+            (EN_COURS, "in_progress"),
+            (AU_PROGRAMME, "upcoming"),
+        ):
+            for item in acad.get(key) or []:
+                if not isinstance(item, dict) or not item.get("name"):
+                    continue
+                course = str(item.get("course") or "")
+                note = str(item.get("note") or "")
+                for label in [item["name"], *(item.get("aliases") or [])]:
+                    self.academics.setdefault(_norm(label), (statut, course, note))
+        # Formulations académiques triées longues d'abord (pour la recherche de phrase).
+        self._academic_phrases = sorted(self.academics, key=len, reverse=True)
         self.acquired = {_norm(x) for x in skills.get("acquired") or []}
         self.not_yet = {_norm(x) for x in skills.get("not_yet") or []}
         self.aliases = {_norm(k): _norm(v) for k, v in (skills.get("aliases") or {}).items()}
@@ -217,6 +235,31 @@ class Profile:
                 return PARTIEL, f"en partie — {detail}"
         return MANQUANT, "absent de me.yaml"
 
+    def academic_status(self, name: str, *, phrase: bool) -> tuple[str, str] | None:
+        """Domaine académique couvert par le cursus → (statut, note « cours »). None sinon.
+        `phrase` : accepter aussi une formulation contenue dans l'exigence (« degree in
+        computer science ») — réservé aux `domains`, jamais aux technos."""
+        n = _norm(name)
+        hit = self.academics.get(n)
+        if hit is None and phrase:
+            # Seules les formulations multi-mots peuvent se lire DANS une exigence
+            # (« degree in computer science ») : un mot seul (« architecture »,
+            # « electronics ») ferait passer « Cloud Architecture » pour un cours.
+            for ph in self._academic_phrases:
+                if " " in ph and re.search(rf"(?<![^\W\d_]){re.escape(ph)}(?![^\W\d_])", n):
+                    hit = self.academics[ph]
+                    break
+        if hit is None:
+            return None
+        statut, course, note = hit
+        return statut, " — ".join(x for x in (course, note) if x)
+
+    def domain_status(self, name: str, *, phrase: bool = True) -> tuple[str, str]:
+        """Un domaine : d'abord le cursus (acquis / en cours / au programme), sinon
+        une techno (jamais requalifiée par le domaine)."""
+        acad = self.academic_status(name, phrase=phrase)
+        return acad if acad is not None else self.skill_status(name)
+
     def spoken_status(self, name: str) -> tuple[str, str]:
         key = _SPOKEN.get(_norm(name), _norm(name))
         level = self.spoken.get(key)
@@ -246,6 +289,14 @@ def doc_kind(label: str) -> str:
 # Verdict
 # --------------------------------------------------------------------------- #
 def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
+    """Temps plein / durée / fenêtre de début contre la disponibilité.
+
+    Décaler un semestre est possible : un temps plein n'est plus bloquant en
+    soi. Seul bloque — par PRÉAVIS — un début que même un décalage ne rattrape
+    pas : fenêtre entièrement avant `earliest_start` (ou déjà passée). Une
+    durée au-delà d'un semestre est « à vérifier » (partiel), jamais bloquante.
+    Engagement non précisé → jamais bloquant (un temps partiel reste possible).
+    """
     com = req.get("commitment") or {}
     dur = req.get("duration_months") or {}
     st = req.get("start_window") or {}
@@ -271,10 +322,23 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
         parts.append(f"début {_fmt_window(window)}")
     exigence = "Engagement : " + " · ".join(parts)
 
+    earliest = prof.earliest_start or (today.year, today.month)
+    earliest_txt = f"{earliest[0]}-{earliest[1]:02d}"
+    too_soon = window is not None and window[1] < earliest
     too_long = months is not None and months > prof.max_full_time_months
-    in_summer = window is not None and any(_overlaps(window, w) for w in prof.full_time_windows)
-    busy_hits = [what for lo, hi, what in prof.busy if window and _overlaps(window, (lo, hi))]
-    busy_note = f" ({busy_hits[0]})" if busy_hits else ""
+    hits = [what for lo, hi, what in prof.commitments if window and _overlaps(window, (lo, hi))]
+    why_soon = (
+        f"préavis : début {_fmt_window(window)} avant {earliest_txt}"
+        + (f" ({hits[0]})" if hits else "")
+        + " — décaler un semestre ne suffit pas"
+        if window is not None
+        else ""
+    )
+    why_long = (
+        f"{months:g} mois > {prof.max_full_time_months:g} (un semestre libérable) : à vérifier"
+        if months is not None
+        else ""
+    )
 
     if commitment == "part_time":
         if prof.part_time:
@@ -286,22 +350,10 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
         )
 
     if commitment == "full_time":
-        reasons: list[str] = []
+        if too_soon:
+            return Gap("engagement", exigence, MANQUANT, quotes, preavis=True, note=why_soon)
         if too_long:
-            reasons.append(
-                f"{months:g} mois à temps plein > {prof.max_full_time_months:g} mois d'été"
-            )
-        if window is not None and not in_summer:
-            reasons.append(f"début {_fmt_window(window)} hors des étés{busy_note}")
-        if reasons:
-            return Gap(
-                "engagement",
-                exigence,
-                MANQUANT,
-                quotes,
-                bloquant=True,
-                note="temps plein pendant un semestre : " + " ; ".join(reasons),
-            )
+            return Gap("engagement", exigence, PARTIEL, quotes, note=why_long)
         if months is None and window is None:
             return Gap(
                 "engagement",
@@ -310,16 +362,13 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
                 quotes,
                 note="temps plein : durée et début non précisés",
             )
-        return Gap("engagement", exigence, ACQUIS, quotes, note="compatible avec un été")
+        return Gap("engagement", exigence, ACQUIS, quotes, note="faisable en libérant un semestre")
 
-    # Engagement non précisé : jamais bloquant (un temps partiel reste possible).
     notes: list[str] = []
+    if too_soon:
+        notes.append(f"début {_fmt_window(window)} avant {earliest_txt} : temps partiel seulement")
     if too_long:
-        notes.append(f"{months:g} mois : faisable seulement à temps partiel")
-    if window is not None and not in_summer:
-        notes.append(
-            f"début {_fmt_window(window)} pendant le semestre{busy_note} : temps partiel seulement"
-        )
+        notes.append(why_long)
     if notes:
         return Gap(
             "engagement",
@@ -328,7 +377,7 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
             quotes,
             note="temps plein non précisé — " + " ; ".join(notes),
         )
-    return Gap("engagement", exigence, ACQUIS, quotes, note="compatible avec un été")
+    return Gap("engagement", exigence, ACQUIS, quotes, note="faisable (engagement non précisé)")
 
 
 def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fit:
@@ -408,7 +457,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
                     )
                 )
                 continue
-            statut, note = prof.skill_status(name)
+            statut, note = prof.domain_status(name, phrase=categorie == "domaine")
             skill_gaps.append(
                 Gap(
                     categorie,
@@ -446,14 +495,24 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
         statut, note = prof.document_status(doc_kind(label))
         skill_gaps.append(Gap("document", label, statut, note=note))
 
-    fit_gaps.sort(key=lambda g: (not g.bloquant, _STATUS_RANK[g.statut]))
+    fit_gaps.sort(key=lambda g: (not g.bloquant, not g.preavis, _STATUS_RANK[g.statut]))
     skill_gaps.sort(key=lambda g: (not g.dur, _STATUS_RANK[g.statut]))
-    verdict = BLOQUANT if any(g.bloquant for g in fit_gaps) else OK
+    verdict = BLOQUANT if any(g.bloquant or g.preavis for g in fit_gaps) else OK
     return Fit(verdict, fit_gaps, skill_gaps)
 
 
+def notice_reasons(fit_gaps: list[dict] | list[Gap]) -> list[str]:
+    """Blocages de PRÉAVIS (début trop proche pour décaler un semestre)."""
+    out: list[str] = []
+    for g in fit_gaps:
+        d = g.to_dict() if isinstance(g, Gap) else g
+        if d.get("preavis"):
+            out.append(str(d.get("exigence") or ""))
+    return out
+
+
 def blocking_reasons(fit_gaps: list[dict] | list[Gap]) -> list[str]:
-    """Libellés courts des raisons bloquantes (pour les rapports)."""
+    """Raisons bloquantes DE PRINCIPE (niveau, inscription…) — sans les préavis."""
     out: list[str] = []
     for g in fit_gaps:
         d = g.to_dict() if isinstance(g, Gap) else g

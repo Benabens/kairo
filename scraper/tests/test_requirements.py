@@ -213,7 +213,8 @@ class LoopTests(unittest.TestCase):
         rid, req, verdict = written[0]
         self.assertEqual(rid, "sony")
         self.assertEqual(verdict.verdict, fit.BLOQUANT)
-        self.assertEqual(len([g for g in verdict.fit_gaps if g.bloquant]), 2)
+        self.assertEqual(len(fit.blocking_reasons(verdict.fit_gaps)), 1)  # master requis
+        self.assertEqual(len(fit.notice_reasons(verdict.fit_gaps)), 1)  # début oct. 2026 : préavis
         self.assertEqual(
             {g.exigence for g in verdict.skill_gaps if g.statut == fit.MANQUANT and g.dur},
             {"C++", "Computer Vision", "Academic transcripts or grade overview"},

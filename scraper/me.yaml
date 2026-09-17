@@ -1,37 +1,123 @@
 # me.yaml — profil RÉEL de Ben : la vérité que `fit.py` confronte aux exigences
-# lues dans les annonces (verdict bloquant / écart / ok). Distinct de
-# `profile.yaml`, qui pilote les mots-clés du scoring.
+# lues dans les annonces (éligibilité bloquant / ok, écarts de compétences).
+# Distinct de `profile.yaml`, qui pilote les mots-clés du scoring et ne doit
+# JAMAIS recevoir ces compétences (le score mesure l'intérêt de l'offre).
 #
-# ⚠ À CONFIRMER PAR BEN avant de s'y fier comme vérité : les lignes marquées
-# « # à confirmer » sont des hypothèses posées à partir de ce qu'il a dit,
-# pas des faits validés mot pour mot. Après modification : 
-#   cd scraper && uv run python requirements.py --refit   (recalcule les verdicts, sans LLM)
+# Données tranchées par Ben le 17/09/2026 (plan d'études officiel SC 2026-27 +
+# Moodle). Après modification :
+#   cd scraper && uv run python requirements.py --refit && uv run python requirements_report.py
 
 identity:
   school: EPFL
   section: Systèmes de communication
   # Échelle de fit.py : highschool < bsc < bsc_final < msc < phd.
   study_level: bsc
-  level_now: BA3                 # automne 2026 ; parcours « en escalier » (BA4 fait au printemps 2026)
-  bsc_expected: 2027             # à confirmer : BA5/BA6 restent après l'automne 2026 → fin 2027 ?
-  final_year_from: 2027-02       # à confirmer : à partir de quand « final-year bachelor » s'applique
+  level_now: BA3                 # automne 2026 ; en escalier : BA4 validé au printemps 2026, BA5 au printemps 2027
+  bsc_expected: 2027-2028        # toujours en bachelor, jamais en master
+  final_year_from: 2027-02       # BA5 (printemps 2027) ouvre la dernière année de bachelor (BA5/BA6)
   msc_expected: 2029             # ~2029 → les postes new-grad 2027 et les PhD ne le concernent pas
   enrolled: true                 # inscription universitaire continue
 
 availability:
-  # Jamais de temps plein pendant un semestre. Créneaux réalistes : les étés,
-  # et des stages à temps partiel pendant l'année.
-  full_time_semester: false
-  max_full_time_months: 3        # à confirmer : un stage d'été = 2 à 3 mois
-  busy:
+  # Prêt à décaler un semestre pour un bon stage : un temps plein pendant un
+  # semestre n'est PLUS bloquant en soi. Seul bloque un début que même un
+  # décalage ne rattrape pas — avant `earliest_start` : le semestre d'automne
+  # 2026 est en cours et l'assistanat Physique Méca est signé jusqu'à fin
+  # janvier 2027. Un début dès février 2027 est jouable ; octobre ou novembre
+  # 2026 ne l'est pas (blocage de « préavis », pas de principe).
+  earliest_start: 2027-02
+  max_full_time_months: 6        # un semestre entier libérable ; au-delà : à vérifier (partiel), jamais bloquant
+  commitments:
     - from: 2026-09
-      to: 2027-01                # à confirmer : bornes exactes du semestre
-      what: assistanat Physique Méca (Galland + Rusponi)
-  full_time_windows:             # étés — à confirmer
-    - { from: 2027-06, to: 2027-08 }
-    - { from: 2028-06, to: 2028-08 }
+      to: 2027-01
+      what: assistanat Physique Méca (Galland + Rusponi), signé jusqu'à fin janvier 2027
   part_time: true                # temps partiel possible toute l'année
 
+# DOMAINES ACADÉMIQUES — couverts par le cursus : « acquis » (cours validé),
+# « en cours » (automne 2026) ou « au programme » (BA5/BA6). Une TECHNO n'est
+# jamais requalifiée en acquis sous prétexte que le domaine est couvert (voir
+# `skills`). `aliases` : formulations lues dans les annonces.
+academics:
+  acquired:
+    - name: computer science
+      aliases: [informatique, cs, computer science or related field, computer science or engineering, computer engineering, computer science or related, computer science or a related field]
+      course: cursus Systèmes de communication EPFL
+    - name: algorithms
+      aliases: [algorithmes, algorithms and data structures, data structures and algorithms, algorithm design, algorithmics]
+      course: CS-250 Algorithms I (BA4, validé)
+    - name: data structures
+      aliases: [structures de données]
+      course: CS-250 Algorithms I (BA4, validé)
+    - name: computer systems
+      aliases: [operating systems, os, networks, networking, computer networks, systems programming, system programming, tcp/ip, sockets, multithreading, multi-threading, concurrency, linux, unix, systems]
+      course: CS-202 Computer systems (BA4, validé) — OS, réseaux, programmation système en C
+    - name: machine learning
+      aliases: [ml, introduction to machine learning, ai/ml, ai/machine learning, artificial intelligence, machine learning and ai, deep learning basics]
+      course: CS-233 Introduction to machine learning (BA4, validé)
+      note: niveau bases (MLP, backprop, K-means écrits from scratch)
+    - name: object-oriented programming
+      aliases: [oop, programmation orientée objet, object oriented programming, object-oriented design]
+      course: PPOO (BA2)
+    - name: cryptography
+      aliases: [information theory, fondements de cryptographie, cryptographie]
+      course: AICC I et II (BA1, BA2) — information, calcul et communication
+    - name: mathematics
+      aliases: [maths, math, analysis, calculus, linear algebra, algèbre linéaire, analyse, mathématiques, applied mathematics]
+      course: Analyse I et II, Algèbre linéaire (BA1, BA2)
+    - name: physics
+      aliases: [mechanics, mécanique, physique, classical mechanics]
+      course: PHYS-101 Mécanique — et assistant en 2026-27
+    - name: digital systems
+      aliases: [systèmes numériques, digital design, logic design, digital logic]
+      course: systèmes numériques / Verilog
+    - name: software development
+      aliases: [software engineering, software development lifecycle, programming, coding, software design]
+      course: cursus (CS-202, PPOO, projets ReCHor, transfert de fichiers, Kairo)
+  in_progress:                   # automne 2026 (inscriptions Moodle)
+    - name: computer architecture
+      aliases: [processor design, cpu architecture]
+      course: CS-200 Computer architecture
+    - name: responsible software
+      aliases: [software ethics]
+      course: CS-290 Responsible software
+    - name: numerical methods
+      aliases: [numerical methods for visual computing, scientific computing, numerical analysis, numerical computing]
+      course: CS-328 Numerical methods for visual computing and ML
+    - name: electronics
+      aliases: [électronique, circuits, analog electronics]
+      course: EE-202(b) Électronique I
+    - name: analysis iii
+      aliases: [multivariable calculus, vector calculus]
+      course: MATH-203 Analysis III
+    - name: probability and statistics
+      aliases: [statistics, statistiques, probability, probabilités, probabilities, stats, probability theory, statistical analysis, statistical methods]
+      course: MATH-232 Probabilités et statistique (pour IC)
+    - name: electromagnetism
+      aliases: [électromagnétisme]
+      course: PHYS-114 Physique générale — électromagnétisme
+    - name: digital society
+      course: SHS Enjeux mondiaux de la société numérique
+  upcoming:                      # plan d'études SC, BA5/BA6
+    - name: signal processing
+      aliases: [traitement du signal, dsp, digital signal processing]
+      course: COM-202 Signal processing
+      note: à confirmer — peut-être déjà validé en BA4
+    - name: stochastic models
+      aliases: [stochastic processes, modèles stochastiques, random processes]
+      course: COM-300 Modèles stochastiques
+    - name: computer security
+      aliases: [security, cybersecurity, cyber security, information security, privacy, security and privacy, application security, network security]
+      course: COM-301 Computer security and privacy
+    - name: digital communications
+      aliases: [communications, telecommunications, wireless communications, communication systems]
+      course: COM-302 Principles of digital communications
+    - name: algebra
+      aliases: [abstract algebra]
+      course: MATH-310 Algebra
+
+# TECHNOS — restent « manquant » tant qu'elles ne sont pas codées (SQL, C++,
+# JavaScript, Go, AWS, Azure, React, TypeScript, Power BI, Tableau, C#, R…) :
+# c'est la liste de ce que Ben doit aller coder lui-même.
 skills:
   acquired:
     - python
@@ -42,15 +128,6 @@ skills:
     - risc-v assembly
     - numpy
     - git
-    - algorithms
-    - data structures            # ReCHor : structures bit-packed memory-mapped
-    - operating systems
-    - networks
-    - sockets
-    - multithreading
-    - concurrency
-    - machine learning basics    # MLP + backprop + K-means écrits from scratch (CS-233)
-    - digital systems
     - scraping
   not_yet:                       # explicitement PAS ENCORE — un « manquant » sûr
     - c++
@@ -63,22 +140,16 @@ skills:
     cpp: c++
     "version control": git
     "version control (git)": git
-    "linux": operating systems
-    "os": operating systems
-    "networking": networks
-    "tcp/ip": networks
-    "multithreaded programming": multithreading
-    "multi-threading": multithreading
-    "deep learning": machine learning
-    "ml": machine learning
     "risc-v": risc-v assembly
     "x86": x86 assembly
     "assembly": x86 assembly
+    "assembly language": x86 assembly
     "embedded software": embedded
     "embedded systems": embedded
     "embedded software development": embedded
     "cv": computer vision
     "image processing": computer vision
+    "web scraping": scraping
   projects:
     - ReCHor — Java, recherche d'itinéraire Pareto-optimale, structures bit-packed memory-mapped
     - Transfert de fichiers fiable en C — multithread, sockets

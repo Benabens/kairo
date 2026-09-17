@@ -24,18 +24,24 @@ class SonyTests(unittest.TestCase):
     def setUp(self) -> None:
         self.f = fit.assess(SONY, ME, TODAY)
 
-    def test_verdict_is_blocking_for_two_independent_reasons(self) -> None:
+    def test_verdict_is_blocking_for_one_principle_reason_plus_a_notice(self) -> None:
         self.assertEqual(self.f.verdict, fit.BLOQUANT)
-        blocking = [g for g in self.f.fit_gaps if g.bloquant]
-        self.assertEqual({g.categorie for g in blocking}, {"niveau", "engagement"})
-        level = next(g for g in blocking if g.categorie == "niveau")
-        self.assertIn("master", level.exigence)
+        # UNE seule raison de principe : master requis.
+        self.assertEqual(
+            fit.blocking_reasons(self.f.fit_gaps), ["Niveau d'études : master minimum"]
+        )
+        level = next(g for g in self.f.fit_gaps if g.categorie == "niveau")
         self.assertIn("Currently pursuing an MSc degree", level.citation)
-        eng = next(g for g in blocking if g.categorie == "engagement")
+        # Le début octobre 2026 est un blocage de PRÉAVIS (avant 2027-02), pas de principe.
+        eng = next(g for g in self.f.fit_gaps if g.categorie == "engagement")
+        self.assertTrue(eng.preavis)
+        self.assertFalse(eng.bloquant)
         self.assertIn("temps plein", eng.exigence)
         self.assertIn("6 mois", eng.exigence)
         self.assertIn("2026-10", eng.exigence)
+        self.assertIn("préavis", eng.note)
         self.assertIn("should preferably start in October or November 2026", eng.citation)
+        self.assertEqual(fit.notice_reasons(self.f.fit_gaps), [eng.exigence])
 
     def test_enrollment_is_satisfied_not_blocking(self) -> None:
         enr = next(g for g in self.f.fit_gaps if g.categorie == "inscription")
@@ -47,7 +53,9 @@ class SonyTests(unittest.TestCase):
         self.assertEqual(by_name["C++"].statut, fit.MANQUANT)
         self.assertEqual(by_name["Computer Vision"].statut, fit.MANQUANT)
         self.assertEqual(by_name["Python"].statut, fit.ACQUIS)
-        self.assertEqual(by_name["Machine Learning"].statut, fit.PARTIEL)
+        # Domaine académique couvert par le cursus (CS-233) : acquis, avec le cours en note.
+        self.assertEqual(by_name["Machine Learning"].statut, fit.ACQUIS)
+        self.assertIn("CS-233", by_name["Machine Learning"].note)
         self.assertIn(
             "Proficiency in programming languages such as Python, C++", by_name["C++"].citation
         )
@@ -95,17 +103,18 @@ class EligibilityRulesTests(unittest.TestCase):
         self.assertEqual(fit.assess(req, ME, date(2026, 9, 17)).verdict, fit.BLOQUANT)
         self.assertEqual(fit.assess(req, ME, date(2027, 3, 1)).verdict, fit.OK)
 
-    def test_full_time_summer_internship_is_ok(self) -> None:
+    def test_full_time_from_february_2027_is_fine_even_during_a_semester(self) -> None:
         req = _req(
             commitment={"value": "full_time", "quote": "full-time"},
-            duration_months={"value": 3, "quote": "3-month internship"},
-            start_window={"value": "2027-06..2027-07", "quote": "starting June or July 2027"},
+            duration_months={"value": 6, "quote": "6-month internship"},
+            start_window={"value": "2027-02..2027-03", "quote": "starting February or March 2027"},
         )
         f = fit.assess(req, ME, TODAY)
         self.assertEqual(f.verdict, fit.OK)
         self.assertEqual(f.fit_gaps[0].statut, fit.ACQUIS)
+        self.assertIn("libérant un semestre", f.fit_gaps[0].note)
 
-    def test_full_time_during_semester_blocks_even_if_short(self) -> None:
+    def test_full_time_starting_before_february_2027_is_a_notice_block(self) -> None:
         req = _req(
             commitment={"value": "full_time", "quote": "full-time"},
             duration_months={"value": 2, "quote": "2 months"},
@@ -113,7 +122,28 @@ class EligibilityRulesTests(unittest.TestCase):
         )
         f = fit.assess(req, ME, TODAY)
         self.assertEqual(f.verdict, fit.BLOQUANT)
+        self.assertTrue(f.fit_gaps[0].preavis)
+        self.assertFalse(f.fit_gaps[0].bloquant)
         self.assertIn("assistanat", f.fit_gaps[0].note)
+        self.assertEqual(fit.blocking_reasons(f.fit_gaps), [])
+
+    def test_window_straddling_february_2027_is_playable(self) -> None:
+        req = _req(
+            commitment={"value": "full_time", "quote": "full-time"},
+            start_window={"value": "2027-01..2027-03", "quote": "January to March 2027"},
+        )
+        self.assertEqual(fit.assess(req, ME, TODAY).verdict, fit.OK)
+
+    def test_more_than_a_semester_is_to_check_not_blocking(self) -> None:
+        req = _req(
+            commitment={"value": "full_time", "quote": "full-time"},
+            duration_months={"value": 12, "quote": "12-month placement"},
+            start_window={"value": "2027-07", "quote": "from July 2027"},
+        )
+        f = fit.assess(req, ME, TODAY)
+        self.assertEqual(f.verdict, fit.OK)
+        self.assertEqual(f.fit_gaps[0].statut, fit.PARTIEL)
+        self.assertIn("semestre libérable", f.fit_gaps[0].note)
 
     def test_unknown_commitment_never_blocks(self) -> None:
         req = _req(
@@ -145,10 +175,43 @@ class SkillMatchingTests(unittest.TestCase):
         self.assertEqual(self.prof.skill_status("cpp")[0], fit.MANQUANT)
         self.assertEqual(self.prof.skill_status("PyTorch")[0], fit.MANQUANT)
 
-    def test_basics_only_is_partial(self) -> None:
-        statut, note = self.prof.skill_status("machine learning")
-        self.assertEqual(statut, fit.PARTIEL)
-        self.assertIn("bases", note)
+    def test_academic_domains_are_covered_by_the_curriculum(self) -> None:
+        self.assertEqual(self.prof.domain_status("Computer Science")[0], fit.ACQUIS)
+        self.assertEqual(
+            self.prof.domain_status("degree in Computer Science or related")[0], fit.ACQUIS
+        )
+        self.assertEqual(self.prof.domain_status("data structures or algorithms")[0], fit.ACQUIS)
+        self.assertEqual(self.prof.domain_status("Mathematics")[0], fit.ACQUIS)
+        self.assertEqual(self.prof.domain_status("software development")[0], fit.ACQUIS)
+        statut, note = self.prof.domain_status("Statistics")
+        self.assertEqual(statut, fit.EN_COURS)
+        self.assertIn("MATH-232", note)
+        statut, note = self.prof.domain_status("Cybersecurity")
+        self.assertEqual(statut, fit.AU_PROGRAMME)
+        self.assertIn("COM-301", note)
+        self.assertIn("à confirmer", self.prof.domain_status("Signal processing")[1])
+
+    def test_technologies_are_never_requalified_by_a_covered_domain(self) -> None:
+        for tech in (
+            "SQL",
+            "Javascript",
+            "Go",
+            "AWS",
+            "React",
+            "TypeScript",
+            "Power BI",
+            "C#",
+            "R",
+        ):
+            self.assertEqual(self.prof.domain_status(tech)[0], fit.MANQUANT, tech)
+        # Un mot seul d'un cours ne contamine pas une exigence qui le contient.
+        self.assertEqual(self.prof.domain_status("Cloud Architecture")[0], fit.MANQUANT)
+        self.assertEqual(self.prof.domain_status("consumer electronics")[0], fit.MANQUANT)
+        self.assertEqual(self.prof.domain_status("computer architecture")[0], fit.EN_COURS)
+        # Une techno filée dans `tools` ne cherche pas de phrase académique.
+        self.assertEqual(
+            self.prof.domain_status("Web Application Development", phrase=False)[0], fit.MANQUANT
+        )
 
     def test_compound_requirement(self) -> None:
         self.assertEqual(self.prof.skill_status("Python/Java")[0], fit.ACQUIS)

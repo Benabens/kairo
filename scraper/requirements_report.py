@@ -31,7 +31,13 @@ _SELECT = (
     "id,title,company,kind,space,deadline,score,url,requirements_checked_at,"
     "fit_verdict,fit_gaps,skill_gaps"
 )
-_STATUS_LABEL = {fit.ACQUIS: "acquis ✓", fit.PARTIEL: "partiel ~", fit.MANQUANT: "manquant ✗"}
+_STATUS_LABEL = {
+    fit.ACQUIS: "acquis ✓",
+    fit.PARTIEL: "partiel ~",
+    fit.MANQUANT: "manquant ✗",
+    fit.EN_COURS: "en cours 📘",
+    fit.AU_PROGRAMME: "au programme 📅",
+}
 _CAT_LABEL = {
     "langage": "langage",
     "domaine": "domaine",
@@ -142,10 +148,16 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
 
     # --- éligibilité --------------------------------------------------------------
     reasons: Counter[str] = Counter()
+    notice_only = 0
     for r in blocking_rows:
-        for g in r.get("fit_gaps") or []:
+        gaps = r.get("fit_gaps") or []
+        if not fit.blocking_reasons(gaps):
+            notice_only += 1
+        for g in gaps:
             if g.get("bloquant"):
                 reasons[g.get("exigence") or "?"] += 1
+            elif g.get("preavis"):
+                reasons[f"Préavis — {g.get('exigence') or '?'}"] += 1
 
     # --- rendu -----------------------------------------------------------------
     out: list[str] = []
@@ -163,14 +175,18 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
     by_status = Counter(g["statut"] for g in ranked)
     missing = [g for g in ranked if g["statut"] == fit.MANQUANT]
     partial = [g for g in ranked if g["statut"] == fit.PARTIEL]
+    in_progress = [g for g in ranked if g["statut"] == fit.EN_COURS]
+    upcoming = [g for g in ranked if g["statut"] == fit.AU_PROGRAMME]
     acquired = [g for g in ranked if g["statut"] == fit.ACQUIS]
     out.append("## En bref\n")
     out.append(
-        f"- **{n} annonces** analysées · **{len(blocking_rows)} bloquantes** (administratif / calendaire) · {n - len(blocking_rows)} ok."
+        f"- **{n} annonces** analysées · **{len(blocking_rows)} bloquantes** (administratif / calendaire, "
+        f"dont {notice_only} par préavis seul : début avant février 2027) · {n - len(blocking_rows)} ok."
     )
     out.append(
-        f"- **{len(ranked)} compétences distinctes** demandées : {by_status.get(fit.ACQUIS, 0)} acquises, "
-        f"{by_status.get(fit.PARTIEL, 0)} partielles, {by_status.get(fit.MANQUANT, 0)} manquantes."
+        f"- **{len(ranked)} exigences distinctes** : {by_status.get(fit.ACQUIS, 0)} acquises (cursus ou techno), "
+        f"{by_status.get(fit.EN_COURS, 0)} en cours ce semestre, {by_status.get(fit.AU_PROGRAMME, 0)} au programme BA5/BA6, "
+        f"{by_status.get(fit.PARTIEL, 0)} partielles, **{by_status.get(fit.MANQUANT, 0)} manquantes** (technos à coder)."
     )
     if missing:
         top = ", ".join(f"**{g['label']}** ({g['offres']})" for g in missing[:6])
@@ -221,19 +237,31 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
     table(
         missing,
         "À aller chercher (manquant) — quoi coder ensuite",
-        "Compétences demandées que tes projets actuels ne couvrent pas. En haut : ce qui ouvre le plus d'offres.",
+        "Technos demandées que ni le cursus ni tes projets ne couvrent : c'est à coder toi-même. En haut : ce qui ouvre le plus d'offres.",
         show_status=False,
     )
     table(
         partial,
         "À approfondir (partiel)",
-        "Tu as des bases (ou une partie d'une exigence composée) : un projet ciblé en fait un « acquis ».",
+        "Une partie d'une exigence composée est couverte : un projet ciblé en fait un « acquis ».",
+        show_status=False,
+    )
+    table(
+        in_progress,
+        "En cours ce semestre (automne 2026)",
+        "Domaines académiques dont le cours est en cours : à mentionner comme tels, pas à coder.",
+        show_status=False,
+    )
+    table(
+        upcoming,
+        "Au programme (BA5/BA6)",
+        "Domaines académiques au plan d'études SC : « je l'aurai », pas « je ne l'ai pas ».",
         show_status=False,
     )
     table(
         acquired,
-        "Ce que tes projets couvrent déjà (acquis) — à mettre en avant sur le CV",
-        "Demandé par les annonces ET déjà dans me.yaml : ce sont les lignes à rendre visibles.",
+        "Ce que le cursus et tes projets couvrent déjà (acquis) — à mettre en avant sur le CV",
+        "Demandé par les annonces ET couvert (cours validé ou techno pratiquée) : ce sont les lignes à rendre visibles.",
         show_status=False,
     )
 
@@ -255,9 +283,10 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
 
     out.append(f"## Éligibilité — {len(blocking_rows)} annonce(s) bloquante(s)\n")
     out.append(
-        "Purement informatif (aucun écran existant ne s'en sert). Bloquant = ce qu'aucun effort d'ici la "
-        "deadline ne change : niveau de diplôme exigé au-dessus du tien, temps plein pendant un semestre, "
-        "fenêtre de début hors des étés, inscription impossible.\n"
+        "Purement informatif (aucun écran existant ne s'en sert). Bloquant de principe = niveau de diplôme "
+        "exigé au-dessus du tien, inscription impossible. Préavis = début que même un décalage de semestre "
+        "ne rattrape pas (avant février 2027 : assistanat signé jusqu'à fin janvier). Un temps plein pendant "
+        "un semestre n'est plus bloquant en soi.\n"
     )
     if reasons:
         out.append("| Raison | Annonces |")
@@ -274,6 +303,10 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
             if g.get("bloquant"):
                 out.append(
                     f"  - ✗ {_md(g.get('exigence'))} — « {_md(_q(g.get('citation'), 140))} »"
+                )
+            elif g.get("preavis"):
+                out.append(
+                    f"  - ⏳ préavis · {_md(g.get('exigence'))} — « {_md(_q(g.get('citation'), 140))} »"
                 )
     out.append("")
 

@@ -205,12 +205,16 @@ un filtre ou un écran existant. Le score continue de mesurer l'intérêt de
 l'offre ; une offre qui demande du C++ que Ben n'a pas encore fait reste
 excellente — c'est lui qui a un travail à faire, pas l'offre qui baisse.
 
-- **`me.yaml`** : le profil RÉEL (niveau BA3, BSc attendu 2027, master ~2029,
-  inscription continue, jamais de temps plein pendant un semestre, étés et
-  temps partiel, langages/domaines acquis, « pas encore » explicites, projets,
-  langues, documents — dont le **relevé de notes EPFL manquant**). Distinct de
-  `profile.yaml` (mots-clés de scoring). Lignes « # à confirmer » : hypothèses
-  à valider par Ben.
+- **`me.yaml`** : le profil RÉEL, tranché par Ben le 17/09 (plan d'études SC
+  2026-27 + Moodle) : BA3 à l'automne 2026 en escalier (BA4 validé, BA5 au
+  printemps 2027), BSc 2027-2028, master ~2029, inscription continue ;
+  disponibilité : prêt à **libérer un semestre** pour un bon stage, seul un
+  début **avant février 2027** est hors d'atteinte (`earliest_start`, assistanat
+  signé jusqu'à fin janvier) ; `academics` = domaines couverts par le cursus
+  (acquis / en cours automne 2026 / au programme BA5/BA6, avec le code du
+  cours) ; `skills` = technos pratiquées et « pas encore » explicites ;
+  projets, langues, documents — dont le **relevé de notes EPFL manquant**.
+  Distinct de `profile.yaml` (mots-clés de scoring).
 - **`requirements.py`** : extraction par LLM, **claude-cli uniquement** (backend
   facturé refusé), une annonce par appel, schéma fixe (niveau, inscription,
   durée, fenêtre de début, engagement, langages, domaines, outils, documents,
@@ -223,21 +227,29 @@ excellente — c'est lui qui a un travail à faire, pas l'offre qui baisse.
   Périmètre par défaut : stages dont la deadline tombe dans les 60 jours.
 - **`fit.py`** : déterministe, sans LLM, testé — deux sorties **qui ne se
   mélangent jamais**. *Éligibilité* (`fit_verdict` `bloquant` | `ok` +
-  `fit_gaps`) : uniquement l'administratif et le calendaire, ce qu'aucun effort
-  d'ici la deadline ne change — niveau de diplôme exigé au-dessus du sien,
-  inscription impossible, temps plein pendant un semestre / début hors des étés.
-  *Écarts de compétences* (`skill_gaps`) : langages, domaines, outils, langues,
-  documents, avec statut acquis / partiel / manquant et la citation — purement
-  informatif. Engagement non précisé → jamais bloquant.
+  `fit_gaps`) : uniquement l'administratif et le calendaire — bloquant **de
+  principe** (niveau de diplôme exigé au-dessus du sien, inscription
+  impossible) ou **de préavis** (`preavis` : début que même un décalage de
+  semestre ne rattrape pas, avant `earliest_start`). Un temps plein pendant un
+  semestre n'est plus bloquant en soi ; plus d'un semestre = « à vérifier »
+  (partiel) ; engagement non précisé → jamais bloquant.
+  *Écarts de compétences* (`skill_gaps`) : un **domaine académique** couvert
+  par le cursus est acquis / en cours / au programme (jamais requalifié en
+  techno), une **techno** (SQL, C++, JavaScript, Go, AWS…) reste manquante tant
+  qu'elle n'est pas codée ; langues, documents ; statut + citation — purement
+  informatif.
 - **`requirements_report.py`** : l'agrégat — pour chaque exigence, combien
   d'offres la demandent (dont exigée), ce que les projets couvrent déjà, ce qui
   manque, une citation d'exemple ; documents demandés ; annonces bloquantes et
   leurs raisons citées. Markdown régénérable, aucune écriture en base.
 
 Cas de référence (testé) : l'annonce Sony « Computer Vision Research Intern »
-→ `bloquant` pour deux raisons indépendantes (master requis ; 6 mois à temps
-plein dès octobre 2026), C++ et Computer Vision en `skill_gaps` manquants, score
-85 inchangé.
+→ `bloquant` pour UNE raison de principe (master requis) plus un préavis (6 mois
+à temps plein dès octobre 2026, avant février 2027), C++ et Computer Vision en
+`skill_gaps` manquants, Machine Learning acquis via CS-233, score 85 inchangé.
+Sur les 148 stages du 17/09 : 59 bloquantes avec la première règle → **38**
+avec la disponibilité réelle (dont 12 par préavis seul), 110 ok ; le top des
+technos manquantes ne bouge pas (SQL 31, C++ 29, JavaScript 27, Go 22, AWS 14).
  (cf. [`.env.example`](.env.example))
 
 Le code ne change **jamais** entre local et prod ; on ne fait que renseigner les

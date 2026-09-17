@@ -188,10 +188,12 @@ l'**agrégat** `docs/requirements-report.md` (`requirements_report.py`) : quelle
 exigences reviennent le plus, lesquelles les projets couvrent déjà, lesquelles
 manquent — avec le nombre d'offres et une citation d'exemple. Premier run (17/09) :
 148 stages à deadline < 60 j analysés en 10 min (claude-cli, 0 appel en échec, 242
-exigences jetées faute de citation), **59 bloquantes** (master requis × 15, temps plein
-pendant le semestre…), 89 ok ; 574 compétences distinctes demandées, en tête des
-manquantes SQL (31 offres), C++ (29), JavaScript (27), Go (22), AWS (14) ; relevé de
-notes demandé par 30 annonces. Doc détaillée : `scraper/README.md` « Exigences,
+exigences jetées faute de citation). Avec le profil réel tranché par Ben (BA3, un
+semestre libérable, seul un début avant février 2027 bloque « par préavis », matières du
+cursus distinguées des technos) : **38 bloquantes** (master requis × 15, dernière année
+de bachelor × 7, doctorat × 4, préavis × 12), 110 ok ; 577 exigences distinctes, en tête
+des technos manquantes SQL (31 offres), C++ (29), JavaScript (27), Go (22), AWS (14) ;
+relevé de notes demandé par 30 annonces. Doc détaillée : `scraper/README.md` « Exigences,
 éligibilité et écarts de compétences ».
 
 ```bash
