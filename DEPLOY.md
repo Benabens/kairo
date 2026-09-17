@@ -46,6 +46,7 @@ dans `app/src`.
 | `GITHUB_TOKEN` | optionnelle | bouton « Scanner maintenant » : dispatch du workflow. Serveur seulement, stockée *sensitive* sur Vercel (illisible après dépôt) |
 | `GITHUB_REPO` | optionnelle | dépôt visé par le dispatch (défaut dans le code : `Benabens/kairo`) |
 | `NEXT_PUBLIC_SITE_URL` | optionnelle | domaine custom : base des URLs absolues (Open Graph, lien magique sans en-tête Origin). Poussée seulement si renseignée dans `.env.local` |
+| `NEXT_PUBLIC_TRAME_URL` | optionnelle | pont Trame : base des liens « Ouvrir dans Trame » de la fiche (`https://trame-nine.vercel.app`). Publique. Poussée seulement si renseignée |
 
 **Exclues explicitement** (jamais poussées, et *retirées* de production si
 elles y traînent) :

@@ -286,6 +286,29 @@ Le gain net et la fraîcheur sont stockés dans `scrape_run.source_metrics`. Apr
 sept runs, `uv run python jsearch_report.py` recommande de le garder uniquement
 si le lift atteint 10 % ou si les offres sont nettement plus fraîches.
 
+## Pont Trame (réseau de contacts) — prêt, non basculé
+
+Trame (le CRM de networking de Ben, dépôt `../trame`) doit rejoindre le
+projet Supabase de Kairo dans un schéma `trame` (option A de
+[docs/PONT-TRAME.md](docs/PONT-TRAME.md)). Une offre affiche alors, dans sa
+fiche, « Ton réseau ici » : les contacts connus chez l'employeur. Le
+rapprochement passe **uniquement** par une table d'alias explicites
+(`trame.organization_alias`, clé normalisée par
+`trame.organization_match_key`) — jamais de fuzzy matching ; sans alias, la
+fiche propose « Lier « X » à une organisation Trame ».
+
+```bash
+cd scraper
+uv run python import_trame.py export --trame-env ../../trame/app/.env.local   # lecture seule → output/trame-export-<date>.json
+uv run python import_trame.py import --snapshot output/trame-export-….json \
+  --db-url postgresql://… --owner-email abensur.benjamin@gmail.com --skip-seed --dry-run
+KAIRO_TEST_DB_URL=postgresql://… uv run pytest tests/test_trame_bridge_db.py -q  # tests SQL (base locale)
+```
+
+Migration `013_trame_schema.sql` écrite et répétée hors prod, **pas encore
+appliquée** ; liens « Ouvrir dans Trame » via `NEXT_PUBLIC_TRAME_URL`. Étapes
+de bascule, tests faits et risques : [docs/PONT-TRAME-BASCULE.md](docs/PONT-TRAME-BASCULE.md).
+
 ## Schéma & sécurité
 
 - Migrations dans `supabase/migrations/` (appliquées via `supabase db push`) :
