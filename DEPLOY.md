@@ -104,6 +104,7 @@ avec un score vide** (jamais inventé, jamais dégradé) — voir ci-dessous.
 | Où | ta machine uniquement — `KAIRO_LLM_BACKEND=claude-cli` dans `scraper/.env` | GitHub Actions (`scrape.yml` passe `--backend sdk`) |
 | Commande | `cd scraper && uv run python rescore.py --limit 300` (reprise après Ctrl-C) | automatique à chaque run si le secret existe |
 | Sans clé | — | run « règles seules » : offres ingérées, `score = NULL` |
+| Deadlines LLM | `cd scraper && uv run python deadlines_llm.py --limit 200` (claude-cli **seulement**, reprise par lots) | jamais en CI : relecture locale gratuite uniquement |
 
 Le front déployé n'appelle **aucun** LLM : il affiche les scores présents en
 base. Tant que `ANTHROPIC_API_KEY` n'est pas posé en CI, les offres du cron

@@ -43,7 +43,9 @@ Le run :
 
 Rattrapage des offres déjà en base : `uv run python backfill_deadlines.py`
 (dry-run avec extraits ; `--apply` pour écrire — seules les lignes sans
-deadline sont touchées).
+deadline sont touchées). Ce que les règles ratent, un LLM local et gratuit le
+relit : `uv run python deadlines_llm.py --limit 200` (voir « Relecture LLM des
+deadlines » plus bas).
 
 ## Configurer le scraping
 
@@ -123,6 +125,41 @@ indisponible, réponse illisible) ne produit aucun score ; après `--max-failure
 aucune écriture. Fin de run : meilleures notes du lot + nombre d'offres restant
 sans score.
 
+### Relecture LLM des deadlines (`deadlines_llm.py`) — local, gratuit
+
+```bash
+uv run python deadlines_llm.py --dry-run             # plan : annonces jamais relues, aucun appel
+uv run python deadlines_llm.py --limit 200           # relit 200 annonces (CLI Claude Code, non facturé)
+uv run python deadlines_llm.py --limit 0 --workers 3 # tout le backlog, 3 lots en parallèle, reprise
+```
+
+Le LLM relit les annonces qui ont une **description mais aucune deadline**
+(hors événements, hors offres écartées par les règles ; les mieux notées
+d'abord) pour attraper les tournures que `deadlines.py` rate : « Please
+complete your application before October 9, 2026 », « The closing date for
+applications is September 28 », « Applications will be accepted until
+November 23, 2026 ». **Seul backend accepté : `claude-cli`** (abonnement, aucun
+appel facturé) — un backend facturé est refusé. Il ne reçoit que des extraits
+autour des signaux de date (année, nom de mois, date numérique) ; une annonce
+sans aucun signal est marquée relue sans appel. Les annonces LinkedIn sans
+description restent hors périmètre (pas de `linkedin_fetch_description`).
+
+**Jamais de date inventée.** La validation (`validate()`, testée) exige une
+citation retrouvée mot pour mot dans l'annonce, avec jour et mois écrits —
+l'année seule peut venir de la date de publication (première occurrence à
+venir) ; elle refuse « rolling / open until filled », « end of October », les
+dates de début, de diplôme ou de publication, les écritures ambiguës
+(« 8/12/2026 »), les dates incohérentes (avant la publication, > 2 ans) et
+tout doute du LLM (`confidence != high`). Chaque annonce relue est marquée
+(`deadline_llm_checked_at`, migration 011), trouvée ou non : relancer la même
+commande **reprend** là où on s'est arrêté (Ctrl-C compris) ; un lot en échec
+n'écrit rien et sera retenté ; après `--max-failures` échecs d'affilée le run
+s'arrête. Deadlines écrites et propositions refusées sont journalisées avec
+leur citation dans `output/deadlines_llm.jsonl`. Ordre de grandeur (Haiku via
+la CLI) : ~8 s par lot de 8, ~100 annonces relues par le LLM / min avec 3
+workers. Pour refaire relire des annonces (prompt amélioré), remettre
+`deadline_llm_checked_at` à NULL sur les lignes voulues.
+
 ### Client LLM — configurable par variables d'env (cf. [`.env.example`](.env.example))
 
 Le code ne change **jamais** entre local et prod ; on ne fait que renseigner les
@@ -158,6 +195,7 @@ scraper/
 ├── run.py                 # Étape 1 : orchestration, dédoublonnage, CSV brut, rapport
 ├── deadlines.py           # deadline de candidature lue dans la description (jamais devinée)
 ├── backfill_deadlines.py  # rattrapage des deadlines en base (dry-run par défaut)
+├── deadlines_llm.py       # relecture LLM (claude-cli, gratuit) des annonces sans deadline — citation vérifiée, reprise
 ├── jsearch_report.py      # verdict chiffré après 7 runs du pilote
 ├── score.py               # Étape 2 : règles → LLM → CSV scoré, rapport
 ├── sources/

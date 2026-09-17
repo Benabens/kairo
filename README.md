@@ -64,7 +64,8 @@ uv run python rescore.py --limit 300    # rattrapage du backlog par lots (--dry-
 uv run python dedupe_cleanup.py         # dry-run des quasi-doublons (--apply pour fusionner)
 uv run python backfill_dates.py         # dry-run des dates d'événement (--apply, --purge-past)
 uv run python backfill_deadlines.py     # dry-run des deadlines lues dans les descriptions (--apply)
-uv run pytest -q                        # 69 tests
+uv run python deadlines_llm.py --limit 200   # relecture LLM (claude-cli, gratuit) des annonces sans deadline, reprise par lots
+uv run pytest -q                        # 89 tests
 ```
 
 `scraper/.env` : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (écriture, bypass RLS),
@@ -121,10 +122,36 @@ sans : tri « Échéance » = dates connues d'abord (la plus proche en tête), p
 le reste par score, puis les dépassées ; filtre « Avec échéance connue »,
 « Dans les 7 / 30 jours », « Sans échéance ».
 
+**Relecture LLM (option B, 17/09).** Ce que les règles ratent, un LLM local et
+gratuit le relit : `scraper/deadlines_llm.py`, backend **`claude-cli` uniquement**
+(abonnement Claude Code, aucun appel facturé, jamais en CI — un backend facturé
+est refusé). Périmètre : les annonces **avec description mais sans deadline**,
+hors événements et hors écartées, les mieux notées d'abord ; les annonces
+LinkedIn sans description restent hors périmètre (aller chercher leurs
+descriptions — option A — a été écarté : rate-limit). Le LLM ne voit que des
+extraits autour des signaux de date et doit **citer** la phrase ; la
+validation retrouve la citation mot pour mot dans l'annonce, exige jour et
+mois écrits (l'année seule peut venir de la date de publication) et refuse
+« rolling / until filled », « end of October », les dates de début, de diplôme
+ou de publication, les écritures ambiguës (« 8/12/2026 »), les dates
+incohérentes et tout doute du LLM — rien n'est jamais inventé. Chaque annonce
+relue est marquée (`deadline_llm_checked_at`, migration 011), trouvée ou non :
+relancer la commande **reprend** là où elle s'est arrêtée. Premier lot du 17/09 :
+1 000 annonces relues en 5 min 30 (278 sans aucune date dans le texte, relues
+sans appel), **44 deadlines gagnées** — « Please complete your application
+before October 9, 2026 » (Google), « The closing date for applications is
+September 28 » (Barclays), « Applications are due at 11:59PM ET on Thursday,
+October 1, 2026 » (BCG) — 4 propositions refusées par la validation
+(« 10/12/2026 » ambigu, « Advertising End Date », confiance basse, hors
+fenêtre) ; 169 deadlines en base (125 avant), 4 247 annonces restent à relire
+par lots.
+
 ```bash
 cd scraper
 uv run python backfill_deadlines.py            # dry-run : ce qui serait rempli, avec extraits
 uv run python backfill_deadlines.py --apply    # écrit les deadlines manquantes (jamais d'écrasement)
+uv run python deadlines_llm.py --dry-run       # plan de la relecture LLM (annonces jamais relues)
+uv run python deadlines_llm.py --limit 200     # relit 200 annonces (claude-cli, gratuit), reprise par lots
 ```
 
 ## Scan automatique (GitHub Actions)

@@ -327,6 +327,23 @@ class LLMClient:
         """Retourne (texte, coût_usd, input_tokens, output_tokens)."""
         raise NotImplementedError
 
+    def complete(self, system: str, user: str, max_out: int = 4096) -> str:
+        """Une complétion brute (texte), comptabilisée dans `stats`.
+
+        Point d'entrée des usages hors scoring (ex. relecture des deadlines,
+        `deadlines_llm.py`) : même backend, mêmes compteurs, aucune logique de
+        repli — une exception remonte telle quelle à l'appelant.
+        """
+        text, cost, itok, otok = self._complete(system, user, max_out)
+        with self._lock:
+            self._had_success = True
+            self.stats.calls += 1
+            self.stats.real_batches += 1
+            self.stats.cost_usd += cost
+            self.stats.input_tokens += itok
+            self.stats.output_tokens += otok
+        return text
+
     def _fallback(
         self, profile: dict, offers: list[dict], flags: list[list[str]]
     ) -> list[Scored | None]:
