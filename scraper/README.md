@@ -187,7 +187,58 @@ croissant (1 → 30 min), abandon après 8 échecs d'affilée ; toutes les
 garanties de `deadlines_llm.py` s'appliquent (rien de plus n'est écrit).
 Relancer le script reprend là où il s'est arrêté.
 
-### Client LLM — configurable par variables d'env (cf. [`.env.example`](.env.example))
+### Exigences, éligibilité et écarts de compétences — module À PART (`requirements.py`, `fit.py`, `me.yaml`)
+
+```bash
+uv run python requirements.py --dry-run             # plan : stages à deadline < 60 j jamais analysés
+uv run python requirements.py                       # extraction (claude-cli, gratuit), 3 appels en parallèle, reprise
+uv run python requirements.py --days 90 --kind all  # élargir le périmètre
+uv run python requirements.py --refit               # me.yaml a changé : verdicts recalculés, sans LLM
+uv run python requirements_report.py                # → docs/requirements-report.md (l'agrégat, le vrai livrable)
+```
+
+But : savoir **ce qu'on demandera à Ben**, pour choisir ses prochains projets et
+construire son CV. Ce module écrit dans SES colonnes (`requirements`,
+`requirements_checked_at`, `fit_verdict`, `fit_gaps`, `skill_gaps` — migration
+012, additive) et **ne touche à rien d'autre** : jamais `score`, jamais un tri,
+un filtre ou un écran existant. Le score continue de mesurer l'intérêt de
+l'offre ; une offre qui demande du C++ que Ben n'a pas encore fait reste
+excellente — c'est lui qui a un travail à faire, pas l'offre qui baisse.
+
+- **`me.yaml`** : le profil RÉEL (niveau BA3, BSc attendu 2027, master ~2029,
+  inscription continue, jamais de temps plein pendant un semestre, étés et
+  temps partiel, langages/domaines acquis, « pas encore » explicites, projets,
+  langues, documents — dont le **relevé de notes EPFL manquant**). Distinct de
+  `profile.yaml` (mots-clés de scoring). Lignes « # à confirmer » : hypothèses
+  à valider par Ben.
+- **`requirements.py`** : extraction par LLM, **claude-cli uniquement** (backend
+  facturé refusé), une annonce par appel, schéma fixe (niveau, inscription,
+  durée, fenêtre de début, engagement, langages, domaines, outils, documents,
+  langues parlées, `hard` = exigé / souhaité). **Rien d'inventé** (`validate()`,
+  testé) : chaque exigence dure doit porter une citation retrouvée mot pour mot
+  dans l'annonce, sinon elle est jetée ; champ absent → null ; une fenêtre de
+  début dont les mois/années ne se lisent pas dans la citation → null ; une
+  durée doit se lire dans sa citation (« 10 weeks » → 2,3 mois, pas 10).
+  Reprise via `requirements_checked_at` ; journal `output/requirements.jsonl`.
+  Périmètre par défaut : stages dont la deadline tombe dans les 60 jours.
+- **`fit.py`** : déterministe, sans LLM, testé — deux sorties **qui ne se
+  mélangent jamais**. *Éligibilité* (`fit_verdict` `bloquant` | `ok` +
+  `fit_gaps`) : uniquement l'administratif et le calendaire, ce qu'aucun effort
+  d'ici la deadline ne change — niveau de diplôme exigé au-dessus du sien,
+  inscription impossible, temps plein pendant un semestre / début hors des étés.
+  *Écarts de compétences* (`skill_gaps`) : langages, domaines, outils, langues,
+  documents, avec statut acquis / partiel / manquant et la citation — purement
+  informatif. Engagement non précisé → jamais bloquant.
+- **`requirements_report.py`** : l'agrégat — pour chaque exigence, combien
+  d'offres la demandent (dont exigée), ce que les projets couvrent déjà, ce qui
+  manque, une citation d'exemple ; documents demandés ; annonces bloquantes et
+  leurs raisons citées. Markdown régénérable, aucune écriture en base.
+
+Cas de référence (testé) : l'annonce Sony « Computer Vision Research Intern »
+→ `bloquant` pour deux raisons indépendantes (master requis ; 6 mois à temps
+plein dès octobre 2026), C++ et Computer Vision en `skill_gaps` manquants, score
+85 inchangé.
+ (cf. [`.env.example`](.env.example))
 
 Le code ne change **jamais** entre local et prod ; on ne fait que renseigner les
 variables. Ordre de priorité en mode `auto` :
@@ -230,6 +281,10 @@ scraper/
 ├── deadlines_llm.py       # relecture LLM (claude-cli, gratuit) des annonces sans deadline — citation vérifiée, reprise
 ├── deadlines_all.sh       # boucle nohup : deadlines_llm.py par passes jusqu'à épuisement, journal /tmp/kairo-deadlines-all.log
 ├── reset_dropped_scores.py # écartées par les règles à score > 0 → 0 (dry-run par défaut)
+├── me.yaml                # profil RÉEL de Ben (niveau, disponibilité, compétences, projets, documents) — vérité de fit.py
+├── requirements.py        # exigences des annonces par LLM (claude-cli, gratuit), citations vérifiées, reprise — module à part
+├── fit.py                 # éligibilité (bloquant | ok) et écarts de compétences, déterministe, jamais `score`
+├── requirements_report.py # agrégat des exigences → docs/requirements-report.md (quoi coder ensuite, quoi mettre sur le CV)
 ├── jsearch_report.py      # verdict chiffré après 7 runs du pilote
 ├── score.py               # Étape 2 : règles → LLM → CSV scoré, rapport
 ├── sources/

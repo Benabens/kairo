@@ -1,0 +1,681 @@
+"""Extraction des EXIGENCES des annonces — LLM local GRATUIT, citations vérifiées.
+
+    uv run python requirements.py --dry-run            # plan : combien d'annonces, aucun appel
+    uv run python requirements.py                      # stages à deadline < 60 j, jamais analysés
+    uv run python requirements.py --days 90 --kind all # élargir le périmètre
+    uv run python requirements.py --ids <uuid>,<uuid>  # annonces précises
+    uv run python requirements.py --refit              # me.yaml a changé : verdicts recalculés
+
+Module À PART : il écrit dans SES colonnes (`requirements`,
+`requirements_checked_at`, `fit_verdict`, `fit_gaps`, `skill_gaps`, migration
+012) et ne touche à rien d'autre — jamais `score`, jamais un tri, jamais un
+écran existant. Son but : savoir ce qu'on demandera à Ben, pour aller le
+chercher (projets, CV) — voir `requirements_report.py` pour l'agrégat.
+
+Garde-fous, identiques à `deadlines_llm.py` :
+
+- **backend `claude-cli` uniquement** (abonnement Claude Code, aucun appel
+  facturé) — un backend facturé est refusé ;
+- **rien d'inventé** : chaque exigence dure doit porter une citation VERBATIM
+  retrouvée mot pour mot dans la description (`validate()`, testée) ; citation
+  introuvable → l'exigence est jetée ; champ absent → null, jamais déduit ;
+  une fenêtre de début dont les mois/années ne sont pas dans la citation → null ;
+- **reprise par lots** : chaque annonce analysée est marquée
+  (`requirements_checked_at`) ; relancer reprend là où on s'est arrêté ; une
+  annonce dont l'appel échoue n'est pas marquée et sera retentée ; après
+  --max-failures échecs d'affilée, le run s'arrête ;
+- le verdict d'éligibilité et les écarts sont calculés SANS LLM par `fit.py`
+  (déterministe, testé) contre `me.yaml` — `--refit` les recalcule seuls.
+
+Journal : `output/requirements.jsonl` (verdict, raisons, exigences jetées).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+import db
+import fit
+from deadlines import _MONTHS
+from deadlines_llm import WriteError, _fold, _plain
+from scoring import llm
+
+ROOT = Path(__file__).resolve().parent
+LOG_PATH = ROOT / "output" / "requirements.jsonl"
+
+_PAGE = 100
+_WRITE_RETRIES = 3
+_WRITE_BACKOFF = 2.0
+_SELECT = "id,title,company,kind,source,url,deadline,posted_at,score,description"
+_FIT_SELECT = "id,title,company,kind,requirements"
+# Texte envoyé au LLM : tête + queue quand l'annonce est trop longue (les
+# exigences et les documents demandés sont souvent en fin d'annonce).
+TEXT_HEAD, TEXT_TAIL = 5000, 4000
+DEFAULT_DAYS = 60
+DEFAULT_KINDS = ("internship",)
+
+# Prompt validé par Ben sur l'annonce Sony (17/09) — repris tel quel.
+PROMPT = (
+    "Tu extrais les EXIGENCES d'une annonce. Regle absolue : ne JAMAIS inventer. "
+    "Chaque exigence dure (hard) doit etre accompagnee d'une citation VERBATIM tiree "
+    "de l'annonce. Si une information est absente, mets null. Ne deduis rien.\n\n"
+    "Reponds UNIQUEMENT par un objet JSON, sans texte autour, au schema suivant :\n"
+    "{\n"
+    ' "study_level": {"min": "highschool|bsc|bsc_final|msc|phd|null", "quote": "..."},\n'
+    ' "enrollment_required": {"value": true|false|null, "quote": "..."},\n'
+    ' "duration_months": {"value": <nombre>|null, "quote": "..."},\n'
+    ' "start_window": {"value": "AAAA-MM..AAAA-MM"|null, "quote": "..."},\n'
+    ' "commitment": {"value": "full_time|part_time|null", "quote": "..."},\n'
+    ' "languages": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
+    ' "domains": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
+    ' "tools": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
+    ' "documents": ["..."],\n'
+    ' "spoken_languages": [{"name": "...", "level": "...", "quote": "..."}]\n'
+    "}\n"
+    '"hard" = exige ("must", "you are and have", "required"). "hard": false = souhaite '
+    '("beneficial", "nice to have", "is a plus").'
+)
+
+_SCALARS = ("study_level", "enrollment_required", "duration_months", "start_window", "commitment")
+_LISTS = ("languages", "domains", "tools")
+_MIN_QUOTE = 6
+_MONTH_BY_NUM: dict[int, list[str]] = {}
+for _name, _num in _MONTHS.items():
+    _MONTH_BY_NUM.setdefault(_num, []).append(_name)
+
+
+# --------------------------------------------------------------------------- #
+# Prompt et parsing
+# --------------------------------------------------------------------------- #
+def description_text(text: str | None) -> str:
+    plain = _plain(text or "")
+    if len(plain) <= TEXT_HEAD + TEXT_TAIL:
+        return plain
+    return plain[:TEXT_HEAD] + " […] " + plain[-TEXT_TAIL:]
+
+
+def build_prompt(row: dict, text: str) -> tuple[str, str]:
+    user = (
+        f"ANNONCE\n"
+        f"Titre : {(row.get('title') or '').strip()}\n"
+        f"Société : {(row.get('company') or '').strip() or '(inconnue)'}\n"
+        f"Type : {(row.get('kind') or 'job').strip()}\n"
+        f"Date limite de candidature : {row.get('deadline') or '(inconnue)'}\n"
+        f"Texte :\n{text}"
+    )
+    return PROMPT, user
+
+
+def parse_response(text: str) -> dict:
+    """Réponse LLM → objet JSON (clôtures ``` tolérées). ValueError sinon."""
+    body = text.strip()
+    body = re.sub(r"^```(?:json)?\s*|\s*```$", "", body, flags=re.I | re.S)
+    start, end = body.find("{"), body.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("aucun objet JSON dans la réponse")
+    obj = json.loads(body[start : end + 1])
+    if not isinstance(obj, dict):
+        raise ValueError("la réponse n'est pas un objet JSON")
+    return obj
+
+
+# --------------------------------------------------------------------------- #
+# Validation — chaque exigence citée, jamais déduite
+# --------------------------------------------------------------------------- #
+def _cited(quote: object, folded_desc: str) -> str | None:
+    """Citation retrouvée mot pour mot (forme repliée) → citation nettoyée, sinon None."""
+    q = " ".join(str(quote or "").split())
+    fq = _fold(q)
+    if len(fq) < _MIN_QUOTE or fq not in folded_desc:
+        return None
+    return q
+
+
+_DURATION_RE = re.compile(
+    r"(?<![\d.])(\d{1,2}(?:[.,]\d)?)\s*(?:-|–|to|à|a)?\s*(?:\d{1,2}(?:[.,]\d)?\s*)?"
+    r"(months?|mois|monate?n?|maanden|meses|weeks?|semaines?|wochen|weken|semanas)\b",
+    re.I,
+)
+_WEEK_UNITS = ("week", "semaine", "woche", "weken", "semana")
+
+
+def months_from_quote(quote: str) -> float | None:
+    """Durée en mois lue dans la citation — « 10 weeks » → 2.3, « 3-6 months » → 3 (le
+    minimum, le moins bloquant). None si la citation ne porte aucune durée."""
+    found: list[float] = []
+    for m in _DURATION_RE.finditer(quote or ""):
+        n = float(m.group(1).replace(",", "."))
+        unit = m.group(2).lower()
+        found.append(round(n / 4.33, 1) if unit.startswith(_WEEK_UNITS) else n)
+    return min(found) if found else None
+
+
+def normalize(req: dict) -> tuple[dict, list[str]]:
+    """Cohérences déterministes après validation (rejouées par --refit sur les lignes
+    stockées) : la durée doit se lire dans sa citation, semaines converties en mois."""
+    out = dict(req)
+    notes: list[str] = []
+    dur = dict(out.get("duration_months") or {})
+    if dur.get("value") is not None:
+        cited = months_from_quote(dur.get("quote") or "")
+        if cited is None:
+            notes.append(f"duration_months={dur['value']!r} : aucune durée dans la citation")
+            dur["value"] = None
+        elif abs(float(dur["value"]) - cited) > 0.6:
+            notes.append(f"duration_months={dur['value']!r} → {cited:g} (durée citée)")
+            dur["value"] = cited
+        out["duration_months"] = dur
+    return out, notes
+
+
+def _window_matches_quote(value: str, quote: str) -> bool:
+    """Les années ET les mois de « AAAA-MM..AAAA-MM » doivent se lire dans la citation."""
+    w = fit.parse_window(value)
+    if w is None:
+        return False
+    fq = _fold(quote)
+    for y, m in {w[0], w[1]}:
+        if str(y) not in fq:
+            return False
+        names = _MONTH_BY_NUM.get(m, [])
+        has_name = any(re.search(rf"(?<![^\W\d_]){re.escape(n)}(?![^\W\d_])", fq) for n in names)
+        has_num = re.search(rf"(?<!\d)0?{m}(?!\d)", fq) is not None
+        if not (has_name or has_num):
+            return False
+    return True
+
+
+def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
+    """Objet LLM → exigences gardées (citées, typées) + liste de ce qui a été jeté."""
+    folded = _fold(row.get("description") or "")
+    out: dict = {}
+    dropped: list[str] = []
+
+    def scalar(key: str, field_name: str, check: Callable[[object], object | None]) -> None:
+        raw = obj.get(key)
+        raw = raw if isinstance(raw, dict) else {}
+        value = check(raw.get(field_name))
+        quote = _cited(raw.get("quote"), folded) if value is not None else None
+        if value is not None and quote is None:
+            dropped.append(f"{key}={raw.get(field_name)!r} : citation absente ou introuvable")
+            value = None
+        if (
+            key == "start_window"
+            and value is not None
+            and not _window_matches_quote(str(value), quote or "")
+        ):
+            dropped.append(f"start_window={value!r} : mois/année absents de la citation")
+            value, quote = None, None
+        out[key] = {field_name: value, "quote": quote or ""}
+
+    scalar("study_level", "min", lambda v: v if v in fit.LEVELS else None)
+    scalar("enrollment_required", "value", lambda v: v if isinstance(v, bool) else None)
+
+    def _months(v: object) -> float | None:
+        try:
+            f = float(v)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+        return f if 0 < f <= 36 else None
+
+    scalar("duration_months", "value", _months)
+    scalar("start_window", "value", lambda v: v if fit.parse_window(v) else None)
+    scalar("commitment", "value", lambda v: v if v in ("full_time", "part_time") else None)
+
+    for key in _LISTS:
+        kept: list[dict] = []
+        for item in obj.get(key) or []:
+            if not isinstance(item, dict):
+                continue
+            name = " ".join(str(item.get("name") or "").split())
+            if not name:
+                continue
+            quote = _cited(item.get("quote"), folded)
+            if quote is None:
+                dropped.append(f"{key}:{name} : citation absente ou introuvable")
+                continue
+            kept.append({"name": name, "hard": bool(item.get("hard")), "quote": quote})
+        out[key] = kept
+
+    kept_sp: list[dict] = []
+    for item in obj.get("spoken_languages") or []:
+        if not isinstance(item, dict):
+            continue
+        name = " ".join(str(item.get("name") or "").split())
+        if not name:
+            continue
+        quote = _cited(item.get("quote"), folded)
+        if quote is None:
+            dropped.append(f"spoken_languages:{name} : citation absente ou introuvable")
+            continue
+        level = " ".join(str(item.get("level") or "").split())
+        kept_sp.append({"name": name, "level": level, "quote": quote})
+    out["spoken_languages"] = kept_sp
+
+    docs: list[str] = []
+    for doc in obj.get("documents") or []:
+        label = " ".join(str(doc or "").split())
+        if not label:
+            continue
+        # Le libellé est lui-même la citation : il doit se lire dans l'annonce.
+        if _cited(label, folded) is None:
+            dropped.append(f"documents:{label[:40]} : libellé introuvable dans l'annonce")
+            continue
+        docs.append(label)
+    out["documents"] = docs
+    out, notes = normalize(out)
+    dropped.extend(notes)
+    return out, dropped
+
+
+# --------------------------------------------------------------------------- #
+# Boucle — pure vis-à-vis de la base (client LLM + writer injectés)
+# --------------------------------------------------------------------------- #
+@dataclass
+class RunReport:
+    checked: int = 0
+    blocking: int = 0
+    ok: int = 0
+    failed: int = 0
+    dropped_items: int = 0
+    write_failures: int = 0
+    stopped_early: bool = False
+    interrupted: bool = False
+    examples: list[tuple[dict, fit.Fit, list[str]]] = field(default_factory=list)
+
+
+def check_rows(
+    rows: list[dict],
+    client: llm.LLMClient,
+    write: Callable[[dict, dict, fit.Fit, list[str]], None],
+    *,
+    me: dict,
+    today: date | None = None,
+    workers: int = 1,
+    max_failures: int = 3,
+    log: Callable[[str], None] = print,
+) -> RunReport:
+    """Une annonce = un appel LLM ; `workers` appels en parallèle ; écriture immédiate."""
+    today = today or date.today()
+    report = RunReport()
+    started = time.monotonic()
+    workers = max(1, workers)
+
+    def _ask(row: dict) -> dict | None:
+        system, user = build_prompt(row, description_text(row.get("description")))
+        try:
+            return parse_response(client.complete(system, user, 2048))
+        except Exception as exc:  # noqa: BLE001 — une annonce qui plante ne bloque rien
+            with client._lock:
+                client.stats.errors.append(f"{type(exc).__name__}: {exc}")
+            return None
+
+    consecutive = 0
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        for w in range(0, len(rows), workers):
+            wave = rows[w : w + workers]
+            results = list(pool.map(_ask, wave))
+            for k, (row, obj) in enumerate(zip(wave, results, strict=True)):
+                n = w + k + 1
+                elapsed = time.monotonic() - started
+                if obj is None:
+                    report.failed += 1
+                    consecutive += 1
+                    log(
+                        f"  {n}/{len(rows)} — échec LLM, annonce laissée candidate "
+                        f"({consecutive} d'affilée)"
+                    )
+                    if consecutive >= max_failures:
+                        report.stopped_early = True
+                        break
+                    continue
+                consecutive = 0
+                requirements, dropped = validate(row, obj)
+                verdict = fit.assess(requirements, me, today)
+                try:
+                    write(row, requirements, verdict, dropped)
+                except WriteError as exc:
+                    report.write_failures += 1
+                    if report.write_failures <= 3:
+                        log(f"  ⚠ écriture impossible ({exc}) — annonce laissée candidate")
+                    continue
+                report.checked += 1
+                report.dropped_items += len(dropped)
+                if verdict.verdict == fit.BLOQUANT:
+                    report.blocking += 1
+                else:
+                    report.ok += 1
+                report.examples.append((row, verdict, dropped))
+                missing = [
+                    g.exigence for g in verdict.skill_gaps if g.statut == fit.MANQUANT and g.dur
+                ]
+                log(
+                    f"  {n}/{len(rows)} — {verdict.verdict:<8} "
+                    f"{_trunc(row.get('company'), 16):<16} {_trunc(row.get('title'), 38):<38} "
+                    f"manquant : {', '.join(missing[:4]) or '—'}"
+                    + (f" · {len(dropped)} jetée(s)" if dropped else "")
+                    + f" · {elapsed:.0f} s"
+                )
+            if report.stopped_early:
+                break
+    except KeyboardInterrupt:
+        report.interrupted = True
+    finally:
+        pool.shutdown(wait=not report.interrupted, cancel_futures=True)
+    return report
+
+
+# --------------------------------------------------------------------------- #
+# Base
+# --------------------------------------------------------------------------- #
+def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date):
+    q = (
+        q.is_("requirements_checked_at", "null")
+        .neq("rule_action", "drop")
+        .not_.is_("description", "null")
+    )
+    if days is not None:
+        q = q.gte("deadline", today.isoformat()).lte(
+            "deadline", (today + timedelta(days=days)).isoformat()
+        )
+    if kinds:
+        q = q.in_("kind", list(kinds))
+    return q
+
+
+def fetch_candidates(
+    client,
+    *,
+    days: int | None,
+    kinds: tuple[str, ...],
+    limit: int,
+    ids: list[str] | None = None,
+    today: date | None = None,
+) -> list[dict]:
+    """Annonces jamais analysées dans le périmètre — deadline la plus proche d'abord, puis score."""
+    today = today or date.today()
+    if ids:
+        return client.table("opportunity").select(_SELECT).in_("id", ids).execute().data
+    rows: list[dict] = []
+    while limit <= 0 or len(rows) < limit:
+        hi = len(rows) + _PAGE - 1 if limit <= 0 else min(len(rows) + _PAGE, limit) - 1
+        q = _scope(client.table("opportunity").select(_SELECT), days=days, kinds=kinds, today=today)
+        page = (
+            q.order("deadline", desc=False, nullsfirst=False)
+            .order("score", desc=True, nullsfirst=False)
+            .order("id")
+            .range(len(rows), hi)
+            .execute()
+            .data
+        )
+        rows.extend(page)
+        if len(page) < _PAGE:
+            break
+    return rows
+
+
+def count_candidates(
+    client, *, days: int | None, kinds: tuple[str, ...], today: date | None = None
+) -> int | None:
+    try:
+        q = client.table("opportunity").select("id", count="exact", head=True)
+        return _scope(q, days=days, kinds=kinds, today=today or date.today()).execute().count
+    except Exception:  # noqa: BLE001 — purement informatif
+        return None
+
+
+def make_writer(
+    client, log_path: Path | None = LOG_PATH
+) -> Callable[[dict, dict, fit.Fit, list[str]], None]:
+    """Écrit exigences + verdict + écarts, marque l'annonce analysée. Jamais `score`."""
+
+    def write(row: dict, requirements: dict, verdict: fit.Fit, dropped: list[str]) -> None:
+        now = datetime.now(UTC).isoformat()
+        payload = {
+            "requirements": requirements,
+            "requirements_checked_at": now,
+            **verdict.to_columns(),
+        }
+        assert "score" not in payload and "score_reason" not in payload  # module à part
+        for attempt in range(_WRITE_RETRIES):
+            try:
+                client.table("opportunity").update(payload).eq("id", row["id"]).execute()
+                break
+            except Exception as exc:  # noqa: BLE001 — réseau/PostgREST : on retente
+                if attempt == _WRITE_RETRIES - 1:
+                    raise WriteError(f"{type(exc).__name__}: {exc}") from exc
+                time.sleep(_WRITE_BACKOFF * (attempt + 1))
+        if log_path is not None:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "at": now,
+                            "id": row["id"],
+                            "title": row.get("title"),
+                            "company": row.get("company"),
+                            "verdict": verdict.verdict,
+                            "bloquant": fit.blocking_reasons(verdict.fit_gaps),
+                            "manquant": [
+                                g.exigence for g in verdict.skill_gaps if g.statut == fit.MANQUANT
+                            ],
+                            "dropped": dropped,
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+
+    return write
+
+
+def refit(
+    client, me: dict, today: date | None = None, log: Callable[[str], None] = print
+) -> tuple[int, int]:
+    """me.yaml (ou une règle de cohérence) a changé : renormalise les exigences stockées
+    et recalcule verdict + écarts — aucun appel LLM."""
+    today = today or date.today()
+    done = blocking = 0
+    offset = 0
+    while True:
+        page = (
+            client.table("opportunity")
+            .select(_FIT_SELECT)
+            .not_.is_("requirements", "null")
+            .order("id")
+            .range(offset, offset + _PAGE - 1)
+            .execute()
+            .data
+        )
+        for row in page:
+            req, notes = normalize(row.get("requirements") or {})
+            verdict = fit.assess(req, me, today)
+            payload = verdict.to_columns()
+            if notes:
+                payload["requirements"] = req
+                log(f"  {row.get('company')} — {row.get('title')} : {'; '.join(notes)}")
+            client.table("opportunity").update(payload).eq("id", row["id"]).execute()
+            done += 1
+            blocking += verdict.verdict == fit.BLOQUANT
+        offset += len(page)
+        if len(page) < _PAGE:
+            break
+        log(f"  {done} recalculée(s)…")
+    return done, blocking
+
+
+# --------------------------------------------------------------------------- #
+# Compte-rendu
+# --------------------------------------------------------------------------- #
+def _trunc(s: str | None, n: int) -> str:
+    s = " ".join((s or "").split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def _fmt_duration(seconds: float) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m} min {s:02d} s" if m else f"{s} s"
+
+
+def print_examples(report: RunReport, n: int) -> None:
+    blocking = [(r, v, d) for r, v, d in report.examples if v.verdict == fit.BLOQUANT]
+    if blocking:
+        print(f"\nBloquantes ({min(n, len(blocking))} sur {len(blocking)}) :")
+        for row, v, _d in blocking[:n]:
+            print(f"  {_trunc(row.get('company'), 18):<18} {_trunc(row.get('title'), 44):<44}")
+            for g in v.fit_gaps:
+                if g.bloquant:
+                    print(f"      ✗ {g.exigence} — « {_trunc(g.citation, 90)} »")
+    dropped = [(r, d) for r, _v, d in report.examples if d]
+    if dropped:
+        k = min(max(3, n // 2), len(dropped))
+        print(f"\nExigences jetées par la validation ({k} annonce(s) sur {len(dropped)}) :")
+        for row, d in dropped[:k]:
+            print(f"  {_trunc(row.get('title'), 44):<44}  {'; '.join(d)[:120]}")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
+    load_dotenv(ROOT / ".env")
+    ap = argparse.ArgumentParser(
+        description="Extrait les exigences des annonces (CLI Claude Code, gratuit)."
+    )
+    ap.add_argument(
+        "--backend", default="claude-cli", choices=["claude-cli"], help="seul backend accepté"
+    )
+    ap.add_argument("--model", default=llm.default_model())
+    ap.add_argument(
+        "--days", type=int, default=DEFAULT_DAYS, help="deadline dans les N jours (0 = sans borne)"
+    )
+    ap.add_argument(
+        "--kind",
+        action="append",
+        default=None,
+        help="type d'annonce (répétable ; défaut internship ; « all » = tous)",
+    )
+    ap.add_argument("--limit", type=int, default=0, help="annonces par run (0 = tout le périmètre)")
+    ap.add_argument("--ids", default=None, help="ids précis, séparés par des virgules")
+    ap.add_argument("--workers", type=int, default=3, help="appels en parallèle (défaut 3)")
+    ap.add_argument("--max-failures", type=int, default=3, help="arrêt après N échecs d'affilée")
+    ap.add_argument("--show", type=int, default=8, help="exemples affichés en fin de run")
+    ap.add_argument(
+        "--dry-run", action="store_true", help="plan seul : aucun appel, aucune écriture"
+    )
+    ap.add_argument(
+        "--refit",
+        action="store_true",
+        help="recalcule verdicts et écarts depuis les exigences stockées",
+    )
+    args = ap.parse_args()
+    started = time.monotonic()
+
+    client = db.get_client()
+    me = fit.load_me()
+    if args.refit:
+        done, blocking = refit(client, me)
+        print(
+            f"Recalculé : {done} annonce(s), {blocking} bloquante(s) — "
+            "depuis me.yaml, aucun appel LLM."
+        )
+        return
+
+    kinds: tuple[str, ...] = tuple(args.kind) if args.kind else DEFAULT_KINDS
+    if "all" in kinds:
+        kinds = ()
+    days = args.days if args.days > 0 else None
+    ids = [s.strip() for s in args.ids.split(",") if s.strip()] if args.ids else None
+
+    llm_client, notes = llm.resolve_client(args.backend, args.model, failure_mode="none")
+    llm_client.auto_degrade = False
+    for n in notes:
+        print(f"  · {n}")
+    if isinstance(llm_client, llm.MockClient):
+        print("Claude Code CLI indisponible → rien à faire (rien d'inventé).")
+        raise SystemExit(2)
+    if llm_client.billed:
+        raise SystemExit("Backend facturé refusé : requirements.py ne tourne qu'en claude-cli.")
+
+    total = count_candidates(client, days=days, kinds=kinds)
+    rows = fetch_candidates(client, days=days, kinds=kinds, limit=args.limit, ids=ids)
+    horizon = f"< {days} j" if days else "sans borne"
+    scope = f"{'/'.join(kinds) or 'tous types'}, deadline {horizon}"
+    print(
+        f"▸ exigences : {total if total is not None else '?'} annonce(s) jamais analysée(s) "
+        f"({scope}) "
+        f"→ {len(rows)} ce run · gratuit — {llm_client.mode}, modèle {args.model}"
+    )
+    if not rows:
+        print("Rien à analyser — périmètre à jour.")
+        return
+    if args.dry_run:
+        print(
+            f"--dry-run : {len(rows)} appel(s) LLM prévus (une annonce par appel). Aucune écriture."
+        )
+        return
+    print(
+        f"▸ {len(rows)} appel(s), {max(1, args.workers)} en parallèle — "
+        "Ctrl-C reprend au prochain run"
+    )
+    report = check_rows(
+        rows,
+        llm_client,
+        make_writer(client),
+        me=me,
+        workers=args.workers,
+        max_failures=args.max_failures,
+    )
+
+    st = llm_client.stats
+    print(
+        f"\nTerminé : {report.checked} annonce(s) analysée(s) en "
+        f"{_fmt_duration(time.monotonic() - started)} · "
+        f"{report.blocking} bloquante(s), {report.ok} ok · "
+        f"{report.dropped_items} exigence(s) jetée(s) "
+        f"(citation introuvable) · {report.failed} appel(s) en échec · "
+        f"coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
+    )
+    if report.write_failures:
+        print(
+            f"  ⚠ {report.write_failures} annonce(s) non écrite(s) (base injoignable) — "
+            "retentées au prochain run"
+        )
+    if report.interrupted:
+        print("  · interrompu (Ctrl-C) — relance pour reprendre")
+    if report.stopped_early:
+        print(
+            f"  ⚠ arrêt après {args.max_failures} échec(s) d'affilée — "
+            "CLI indisponible ? Relance plus tard."
+        )
+    for e in list(dict.fromkeys(st.errors))[:3]:
+        print(f"  ⚠ {e}")
+    print_examples(report, args.show)
+    remaining = count_candidates(client, days=days, kinds=kinds)
+    if remaining is not None:
+        print(
+            f"\nReste dans le périmètre : {remaining} annonce(s) jamais analysée(s)"
+            + (" — à jour." if not remaining else ".")
+        )
+    print("Agrégat : uv run python requirements_report.py")
+    sys.stdout.flush()
+    if report.interrupted:
+        os._exit(130)
+    if report.stopped_early:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

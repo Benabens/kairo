@@ -1,0 +1,239 @@
+"""requirements.py : chaque exigence est CITÉE (sinon jetée), un champ absent
+est null, un appel en échec ne marque rien, l'écriture ne touche jamais `score`."""
+
+from __future__ import annotations
+
+import json
+import unittest
+from datetime import date
+from pathlib import Path
+
+import fit
+from requirements import (
+    build_prompt,
+    check_rows,
+    description_text,
+    months_from_quote,
+    normalize,
+    parse_response,
+    validate,
+)
+from scoring import llm
+
+FIXTURES = Path(__file__).parent / "fixtures"
+TODAY = date(2026, 9, 17)
+SONY_TEXT = (FIXTURES / "sony.txt").read_text(encoding="utf-8")
+SONY_OBJ = json.loads((FIXTURES / "sony_requirements.json").read_text(encoding="utf-8"))
+ME = fit.load_me()
+
+
+def _row(description: str = SONY_TEXT, **kw) -> dict:
+    base = {
+        "id": "sony",
+        "title": "Computer Vision Research Intern (m/f)",
+        "company": "Sony",
+        "kind": "internship",
+        "source": "indeed",
+        "deadline": "2026-09-18",
+        "score": 85,
+        "description": description,
+    }
+    base.update(kw)
+    return base
+
+
+class ParseTests(unittest.TestCase):
+    def test_fenced_json_object(self) -> None:
+        obj = parse_response('```json\n{"study_level": {"min": "msc", "quote": "x"}}\n```')
+        self.assertEqual(obj["study_level"]["min"], "msc")
+
+    def test_text_around_is_tolerated_but_not_absence(self) -> None:
+        self.assertEqual(parse_response('Voici : {"documents": []} merci')["documents"], [])
+        with self.assertRaises(ValueError):
+            parse_response("pas de json")
+        with self.assertRaises(ValueError):
+            parse_response("[1, 2]")
+
+    def test_prompt_is_ben_s_prompt_plus_the_ad(self) -> None:
+        system, user = build_prompt(_row(), description_text(SONY_TEXT))
+        self.assertIn("ne JAMAIS inventer", system)
+        self.assertIn('"study_level"', system)
+        self.assertIn("Sony", user)
+        self.assertIn("Currently pursuing an MSc degree", user)
+
+    def test_long_descriptions_keep_head_and_tail(self) -> None:
+        text = "A" * 6000 + " MIDDLE " + "Z" * 6000
+        cut = description_text(text)
+        self.assertLess(len(cut), 9200)
+        self.assertTrue(cut.startswith("AAAA"))
+        self.assertTrue(cut.endswith("ZZZZ"))
+        self.assertNotIn("MIDDLE", cut)
+
+
+class ValidateTests(unittest.TestCase):
+    def test_sony_object_is_fully_cited_and_kept(self) -> None:
+        req, dropped = validate(_row(), SONY_OBJ)
+        self.assertEqual(dropped, [])
+        self.assertEqual(req["study_level"]["min"], "msc")
+        self.assertEqual(req["commitment"]["value"], "full_time")
+        self.assertEqual(req["duration_months"]["value"], 6)
+        self.assertEqual(req["start_window"]["value"], "2026-10..2026-11")
+        self.assertEqual({x["name"] for x in req["languages"]}, {"Python", "C++"})
+        self.assertEqual(len(req["documents"]), 3)
+        self.assertEqual(req["spoken_languages"][0]["name"], "English")
+
+    def test_hard_requirement_without_a_findable_quote_is_dropped(self) -> None:
+        obj = {
+            "study_level": {
+                "min": "msc",
+                "quote": "Master's degree mandatory",
+            },  # pas dans l'annonce
+            "languages": [{"name": "Rust", "hard": True, "quote": "Rust expert"}],
+            "documents": ["Portfolio of past work"],
+        }
+        req, dropped = validate(_row(), obj)
+        self.assertIsNone(req["study_level"]["min"])
+        self.assertEqual(req["languages"], [])
+        self.assertEqual(req["documents"], [])
+        self.assertEqual(len(dropped), 3)
+
+    def test_invented_values_become_null(self) -> None:
+        obj = {
+            "study_level": {"min": "postdoc", "quote": "Currently pursuing an MSc degree"},
+            "commitment": {"value": "freelance", "quote": "Full time"},
+            "duration_months": {"value": "six", "quote": "should last 6 months"},
+            "enrollment_required": {"value": "yes", "quote": "must maintain student enrollment"},
+        }
+        req, _dropped = validate(_row(), obj)
+        self.assertIsNone(req["study_level"]["min"])
+        self.assertIsNone(req["commitment"]["value"])
+        self.assertIsNone(req["duration_months"]["value"])
+        self.assertIsNone(req["enrollment_required"]["value"])
+
+    def test_start_window_must_read_in_the_quote(self) -> None:
+        good = {
+            "start_window": {
+                "value": "2026-10..2026-11",
+                "quote": "start in October or November 2026",
+            }
+        }
+        bad = {"start_window": {"value": "2027-01", "quote": "start in October or November 2026"}}
+        self.assertEqual(validate(_row(), good)[0]["start_window"]["value"], "2026-10..2026-11")
+        req, dropped = validate(_row(), bad)
+        self.assertIsNone(req["start_window"]["value"])
+        self.assertTrue(any("start_window" in d for d in dropped))
+
+    def test_quote_matching_ignores_markdown_and_case(self) -> None:
+        row = _row(description="You **must** hold a *Master\\'s* degree in CS.")
+        obj = {"study_level": {"min": "msc", "quote": "must hold a Master's degree in CS"}}
+        self.assertEqual(validate(row, obj)[0]["study_level"]["min"], "msc")
+
+    def test_missing_keys_are_null_not_guessed(self) -> None:
+        req, dropped = validate(_row(), {})
+        self.assertEqual(dropped, [])
+        for key in (
+            "study_level",
+            "enrollment_required",
+            "duration_months",
+            "start_window",
+            "commitment",
+        ):
+            self.assertIn(key, req)
+        self.assertEqual(req["languages"], [])
+        self.assertEqual(req["documents"], [])
+
+
+class DurationTests(unittest.TestCase):
+    def test_weeks_are_converted_and_llm_months_corrected(self) -> None:
+        self.assertEqual(months_from_quote("Spend 10 weeks diving into real projects"), 2.3)
+        self.assertEqual(months_from_quote("internship positions should last 6 months"), 6)
+        self.assertEqual(months_from_quote("a 3-6 month internship"), 3)
+        self.assertEqual(months_from_quote("stage de 4 mois"), 4)
+        self.assertIsNone(months_from_quote("full-time basis from June 2027"))
+
+    def test_validate_rewrites_an_inconsistent_duration(self) -> None:
+        row = _row(description="Spend 10 weeks diving into real projects.")
+        obj = {
+            "duration_months": {"value": 10, "quote": "Spend 10 weeks diving into real projects"}
+        }
+        req, dropped = validate(row, obj)
+        self.assertEqual(req["duration_months"]["value"], 2.3)
+        self.assertTrue(any("durée citée" in d for d in dropped))
+
+    def test_validate_nulls_a_duration_without_any_duration_in_the_quote(self) -> None:
+        row = _row(description="Full time internship starting in June.")
+        obj = {"duration_months": {"value": 6, "quote": "Full time internship starting in June"}}
+        req, dropped = validate(row, obj)
+        self.assertIsNone(req["duration_months"]["value"])
+        self.assertTrue(any("aucune durée" in d for d in dropped))
+
+    def test_normalize_is_idempotent_on_stored_requirements(self) -> None:
+        req, _ = validate(_row(), SONY_OBJ)
+        again, notes = normalize(req)
+        self.assertEqual(again, req)
+        self.assertEqual(notes, [])
+
+
+class _ScriptedClient(llm.LLMClient):
+    mode = "scripté"
+
+    def __init__(self, script: list[str]) -> None:
+        super().__init__("test", failure_mode="none")
+        self.script = script
+        self.calls = 0
+
+    def _complete(self, system, user, max_out):  # type: ignore[override]
+        outcome = self.script[self.calls] if self.calls < len(self.script) else "{}"
+        self.calls += 1
+        if outcome == "fail":
+            raise RuntimeError("claude exit 1")
+        return outcome, 0.0, 10, 5
+
+
+class LoopTests(unittest.TestCase):
+    def _run(self, script: list[str], rows: list[dict], **kw):
+        written: list[tuple[str, dict, fit.Fit]] = []
+        client = _ScriptedClient(script)
+        report = check_rows(
+            rows,
+            client,
+            lambda row, req, verdict, _dropped: written.append((row["id"], req, verdict)),
+            me=ME,
+            today=TODAY,
+            log=lambda _m: None,
+            **kw,
+        )
+        return written, report, client
+
+    def test_sony_end_to_end_is_blocking_and_score_is_untouched(self) -> None:
+        rows = [_row(id="sony")]
+        written, report, _c = self._run([json.dumps(SONY_OBJ)], rows)
+        self.assertEqual(report.checked, 1)
+        self.assertEqual(report.blocking, 1)
+        rid, req, verdict = written[0]
+        self.assertEqual(rid, "sony")
+        self.assertEqual(verdict.verdict, fit.BLOQUANT)
+        self.assertEqual(len([g for g in verdict.fit_gaps if g.bloquant]), 2)
+        self.assertEqual(
+            {g.exigence for g in verdict.skill_gaps if g.statut == fit.MANQUANT and g.dur},
+            {"C++", "Computer Vision", "Academic transcripts or grade overview"},
+        )
+        self.assertNotIn("score", verdict.to_columns())
+        self.assertEqual(rows[0]["score"], 85)  # la ligne source n'est jamais modifiée
+
+    def test_failed_call_marks_nothing_and_next_rows_continue(self) -> None:
+        rows = [_row(id="a"), _row(id="b"), _row(id="c")]
+        written, report, client = self._run(["fail", "{}", json.dumps(SONY_OBJ)], rows)
+        self.assertEqual([w[0] for w in written], ["b", "c"])
+        self.assertEqual(report.failed, 1)
+        self.assertEqual(report.ok, 1)  # « {} » : rien de lu → ok, sans exigence
+        self.assertEqual(client.calls, 3)
+
+    def test_stops_after_max_failures_in_a_row(self) -> None:
+        rows = [_row(id=str(i)) for i in range(5)]
+        written, report, client = self._run(
+            ["fail", "fail", json.dumps(SONY_OBJ)], rows, max_failures=2
+        )
+        self.assertEqual(written, [])
+        self.assertTrue(report.stopped_early)
+        self.assertEqual(client.calls, 2)

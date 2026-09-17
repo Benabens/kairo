@@ -1,0 +1,30 @@
+Computer Vision Research Intern (m/f) — Sony Europe Limited, Switzerland Branch — Schlieren — Full time — JR-119565
+End Date: September 19, 2026
+
+We offer an exciting position as part of a small R&D team which develops algorithm prototypes and solutions for Sony sensors. Join the Sony Advanced Visual Sensing (AVS) group, an R&D center of Sony Semiconductor Solutions in Zurich, Switzerland. We specialize in developing innovative computer vision algorithms and sensing systems, working with the wide range of sensors offered by Sony. This includes the latest CMOS cameras, event-based vision sensors and others.
+
+To speed up ongoing activities to validate commercial applications of our sensors, we are seeking a skilled, motivated, and software proficient Computer Vision Research Intern (m/f) to conduct algorithm development, work on demonstration prototypes with camera hardware and help to build a strong technology portfolio from bottom up.
+
+This internship is based in Zurich and should preferably start in October or November 2026.
+
+You will:
+Investigate, innovate, and put into effect new algorithms and systems for prototyping and validating the commercial value of our sensors in specific applications
+Learn how we can better understand the world around us through photons
+Collaborate with wider team to improve and future-proof our processes, software and tools
+
+You are and have:
+Currently pursuing an MSc degree or equivalent experience in Computer Science or Engineering (Robotics, Mechanical, Electrical, or similar)
+Experience with Computer Vision and Machine Learning with understanding of their underlying theory
+Proficiency in programming languages such as Python, C++, or similar
+Experience with image sensors, embedded software development and version control (git) is beneficial
+Effective communication skills and professional working proficiency in English
+Ambition to continuously learn and improve
+
+We are looking forward to receiving your application - Deadline is September 18th, 2026
+
+Required Documents to upload in the Resume/CV section:
+Current CV/Resume
+Academic transcripts or grade overview
+Cover letter including: Your motivation for this internship; Earliest possible start date
+
+Applications without a complete CV and list of grades cannot be considered. In general, internship positions should last 6 months. Note that applicants must maintain student enrollment at an accredited university throughout the internship period.

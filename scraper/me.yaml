@@ -1,0 +1,112 @@
+# me.yaml — profil RÉEL de Ben : la vérité que `fit.py` confronte aux exigences
+# lues dans les annonces (verdict bloquant / écart / ok). Distinct de
+# `profile.yaml`, qui pilote les mots-clés du scoring.
+#
+# ⚠ À CONFIRMER PAR BEN avant de s'y fier comme vérité : les lignes marquées
+# « # à confirmer » sont des hypothèses posées à partir de ce qu'il a dit,
+# pas des faits validés mot pour mot. Après modification : 
+#   cd scraper && uv run python requirements.py --refit   (recalcule les verdicts, sans LLM)
+
+identity:
+  school: EPFL
+  section: Systèmes de communication
+  # Échelle de fit.py : highschool < bsc < bsc_final < msc < phd.
+  study_level: bsc
+  level_now: BA3                 # automne 2026 ; parcours « en escalier » (BA4 fait au printemps 2026)
+  bsc_expected: 2027             # à confirmer : BA5/BA6 restent après l'automne 2026 → fin 2027 ?
+  final_year_from: 2027-02       # à confirmer : à partir de quand « final-year bachelor » s'applique
+  msc_expected: 2029             # ~2029 → les postes new-grad 2027 et les PhD ne le concernent pas
+  enrolled: true                 # inscription universitaire continue
+
+availability:
+  # Jamais de temps plein pendant un semestre. Créneaux réalistes : les étés,
+  # et des stages à temps partiel pendant l'année.
+  full_time_semester: false
+  max_full_time_months: 3        # à confirmer : un stage d'été = 2 à 3 mois
+  busy:
+    - from: 2026-09
+      to: 2027-01                # à confirmer : bornes exactes du semestre
+      what: assistanat Physique Méca (Galland + Rusponi)
+  full_time_windows:             # étés — à confirmer
+    - { from: 2027-06, to: 2027-08 }
+    - { from: 2028-06, to: 2028-08 }
+  part_time: true                # temps partiel possible toute l'année
+
+skills:
+  acquired:
+    - python
+    - java
+    - c
+    - verilog
+    - x86 assembly
+    - risc-v assembly
+    - numpy
+    - git
+    - algorithms
+    - data structures            # ReCHor : structures bit-packed memory-mapped
+    - operating systems
+    - networks
+    - sockets
+    - multithreading
+    - concurrency
+    - machine learning basics    # MLP + backprop + K-means écrits from scratch (CS-233)
+    - digital systems
+    - scraping
+  not_yet:                       # explicitement PAS ENCORE — un « manquant » sûr
+    - c++
+    - computer vision
+    - pytorch
+    - cuda
+    - embedded
+  # Synonymes lus dans les annonces → entrée de `acquired` / `not_yet`.
+  aliases:
+    cpp: c++
+    "version control": git
+    "version control (git)": git
+    "linux": operating systems
+    "os": operating systems
+    "networking": networks
+    "tcp/ip": networks
+    "multithreaded programming": multithreading
+    "multi-threading": multithreading
+    "deep learning": machine learning
+    "ml": machine learning
+    "risc-v": risc-v assembly
+    "x86": x86 assembly
+    "assembly": x86 assembly
+    "embedded software": embedded
+    "embedded systems": embedded
+    "embedded software development": embedded
+    "cv": computer vision
+    "image processing": computer vision
+  projects:
+    - ReCHor — Java, recherche d'itinéraire Pareto-optimale, structures bit-packed memory-mapped
+    - Transfert de fichiers fiable en C — multithread, sockets
+    - EPFL course monitor — Python, scraping + pipeline planifié
+    - Réseau de neurones from scratch — NumPy
+    - Kairo — ce CRM de carrière (Next.js, Python, Supabase, LLM)
+    - Flare AIO — automation retail à l'échelle (2021-2022)
+
+spoken_languages:
+  - { name: français, level: natif }
+  - { name: anglais, level: courant }
+  - { name: hébreu, level: notions }
+  - { name: espagnol, level: notions }
+
+# Documents : `statut` acquis | partiel | manquant, tel que fit.py le reporte
+# quand une annonce l'exige.
+documents:
+  cv:
+    statut: acquis
+    note: CV de juillet 2026 (calibré « stage été 2026 »), à refaire
+  transcript_bac:
+    statut: acquis
+    note: relevé de notes du bac
+  transcript:
+    # ⚠ TROU VISIBLE : pas de relevé de notes EPFL. Bloque les candidatures
+    # qui exigent un « academic transcript » — à demander à l'EPFL.
+    statut: manquant
+    note: pas de relevé de notes EPFL (seul le relevé du bac est disponible)
+  cover_letter:
+    statut: partiel
+    note: à rédiger pour chaque candidature

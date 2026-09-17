@@ -1,0 +1,75 @@
+{
+ "study_level": {
+  "min": "msc",
+  "quote": "Currently pursuing an MSc degree or equivalent experience in Computer Science or Engineering"
+ },
+ "enrollment_required": {
+  "value": true,
+  "quote": "applicants must maintain student enrollment at an accredited university throughout the internship period"
+ },
+ "duration_months": {
+  "value": 6,
+  "quote": "In general, internship positions should last 6 months"
+ },
+ "start_window": {
+  "value": "2026-10..2026-11",
+  "quote": "should preferably start in October or November 2026"
+ },
+ "commitment": {
+  "value": "full_time",
+  "quote": "Full time"
+ },
+ "languages": [
+  {
+   "name": "Python",
+   "hard": true,
+   "quote": "Proficiency in programming languages such as Python, C++, or similar"
+  },
+  {
+   "name": "C++",
+   "hard": true,
+   "quote": "Proficiency in programming languages such as Python, C++, or similar"
+  }
+ ],
+ "domains": [
+  {
+   "name": "Computer Vision",
+   "hard": true,
+   "quote": "Experience with Computer Vision and Machine Learning with understanding of their underlying theory"
+  },
+  {
+   "name": "Machine Learning",
+   "hard": true,
+   "quote": "Experience with Computer Vision and Machine Learning with understanding of their underlying theory"
+  },
+  {
+   "name": "Embedded Software Development",
+   "hard": false,
+   "quote": "Experience with image sensors, embedded software development and version control (git) is beneficial"
+  }
+ ],
+ "tools": [
+  {
+   "name": "git",
+   "hard": false,
+   "quote": "Experience with image sensors, embedded software development and version control (git) is beneficial"
+  },
+  {
+   "name": "Image Sensors",
+   "hard": false,
+   "quote": "Experience with image sensors, embedded software development and version control (git) is beneficial"
+  }
+ ],
+ "documents": [
+  "Current CV/Resume",
+  "Academic transcripts or grade overview",
+  "Cover letter including: Your motivation for this internship; Earliest possible start date"
+ ],
+ "spoken_languages": [
+  {
+   "name": "English",
+   "level": "professional working proficiency",
+   "quote": "professional working proficiency in English"
+  }
+ ]
+}

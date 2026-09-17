@@ -67,6 +67,8 @@ uv run python backfill_deadlines.py     # dry-run des deadlines lues dans les de
 uv run python deadlines_llm.py --limit 200   # relecture LLM (claude-cli, gratuit) des annonces sans deadline, reprise par lots
 nohup ./deadlines_all.sh > /dev/null 2>&1 &  # TOUT le backlog deadlines en fond (journal /tmp/kairo-deadlines-all.log)
 uv run python reset_dropped_scores.py   # écartées par les règles à score > 0 → 0 (--dry-run : liste seule)
+uv run python requirements.py           # exigences des stages à deadline < 60 j (claude-cli, gratuit) — module à part
+uv run python requirements_report.py    # agrégat → docs/requirements-report.md : quoi coder ensuite, quoi mettre sur le CV
 uv run pytest -q                        # 98 tests
 ```
 
@@ -172,6 +174,26 @@ la citation, 7 citation introuvable, 4 date citée différente, 3 jour absent,
 95 jobs / 8 038, 37 programmes / 581), 0 annonce à relire : les prochaines
 viendront du scan quotidien (relancer `nohup ./deadlines_all.sh &`).
 
+**Exigences et éligibilité (17/09, module À PART).** Un stage Sony noté 85 remontait en
+tête des Échéances alors qu'il exige un MSc en cours et 6 mois à temps plein dès
+octobre 2026 — infaisable pour un BA3 avec assistanat. `scraper/requirements.py`
+(claude-cli uniquement) extrait les exigences des annonces avec **citation
+vérifiée mot pour mot** (sinon jetée, jamais rien d'inventé), `scraper/fit.py`
+(déterministe, testé) les confronte au profil réel `scraper/me.yaml` et produit
+deux lectures séparées : l'**éligibilité** (`fit_verdict` bloquant | ok — seulement
+l'administratif et le calendaire) et les **écarts de compétences** (`skill_gaps`,
+purement informatifs : C++, computer vision… avec la phrase de l'annonce). Rien
+de tout cela ne touche au score, au tri ni aux écrans existants. Le livrable est
+l'**agrégat** `docs/requirements-report.md` (`requirements_report.py`) : quelles
+exigences reviennent le plus, lesquelles les projets couvrent déjà, lesquelles
+manquent — avec le nombre d'offres et une citation d'exemple. Premier run (17/09) :
+148 stages à deadline < 60 j analysés en 10 min (claude-cli, 0 appel en échec, 242
+exigences jetées faute de citation), **59 bloquantes** (master requis × 15, temps plein
+pendant le semestre…), 89 ok ; 574 compétences distinctes demandées, en tête des
+manquantes SQL (31 offres), C++ (29), JavaScript (27), Go (22), AWS (14) ; relevé de
+notes demandé par 30 annonces. Doc détaillée : `scraper/README.md` « Exigences,
+éligibilité et écarts de compétences ».
+
 ```bash
 cd scraper
 uv run python backfill_deadlines.py            # dry-run : ce qui serait rempli, avec extraits
@@ -258,7 +280,8 @@ si le lift atteint 10 % ou si les offres sont nettement plus fraîches.
 - Migrations dans `supabase/migrations/` (appliquées via `supabase db push`) :
   `001` tables + RLS, `002` accès anon transitoire (historique), `003` **révocation
   anon** + verrou signup, `004` `alerted_at`, `008` version de scoring,
-  `009` métriques des fournisseurs, `010` **dates d'événement**.
+  `009` métriques des fournisseurs, `010` **dates d'événement**, `011` relecture LLM des
+  deadlines, `012` exigences / éligibilité / écarts de compétences (module à part).
 - Sémantique des dates (`010`) : `deadline` = date limite de **candidature**
   uniquement (CFP…) ; `starts_at` / `ends_at` = fenêtre de l'**événement**
   (hackathon, conférence, soumissions). Jamais déduites l'une de l'autre, NULL
