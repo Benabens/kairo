@@ -105,6 +105,7 @@ avec un score vide** (jamais inventé, jamais dégradé) — voir ci-dessous.
 | Commande | `cd scraper && uv run python rescore.py --limit 300` (reprise après Ctrl-C) | automatique à chaque run si le secret existe |
 | Sans clé | — | run « règles seules » : offres ingérées, `score = NULL` |
 | Deadlines LLM | `cd scraper && uv run python deadlines_llm.py --limit 200` (claude-cli **seulement**, reprise par lots) ; tout le backlog en fond : `nohup ./deadlines_all.sh &`, journal `/tmp/kairo-deadlines-all.log` |
+| Re-scoring complet | `cd scraper && uv run python sync_profile_headline.py --apply` puis `nohup ./rescore_all.sh &` (claude-cli, journal `/tmp/kairo-rescore-all.log`, bilan `score_diff.py compare`) | jamais en CI : ~14 000 offres, ~1 h 30 en local gratuit |
 | Exigences / éligibilité | `cd scraper && uv run python requirements.py` puis `uv run python requirements_report.py` (claude-cli **seulement**, module à part, jamais `score`) | jamais en CI : analyse locale gratuite uniquement | jamais en CI : relecture locale gratuite uniquement |
 
 Le front déployé n'appelle **aucun** LLM : il affiche les scores présents en

@@ -125,6 +125,23 @@ indisponible, réponse illisible) ne produit aucun score ; après `--max-failure
 aucune écriture. Fin de run : meilleures notes du lot + nombre d'offres restant
 sans score.
 
+**Re-scoring COMPLET après un changement de profil (`rescore_all.sh`).** Le
+`headline` (et `global_context`, `keywords`…) entre dans `score_version` : le
+changer rend TOUTES les notes « stale ». La table `profile` de Supabase (éditée
+dans les Réglages de l'app) **fait foi** sur `profile.yaml` : corriger le YAML
+seul ne change rien à ce que le LLM lit — `uv run python
+sync_profile_headline.py --apply` pousse le headline du YAML dans la table
+(aperçu sans `--apply`). Puis `uv run python score_diff.py snapshot
+/tmp/kairo-scores-before.json` (photo), `nohup ./rescore_all.sh > /dev/null
+2>&1 &` (boucle `nohup` + `caffeinate`, `--confirm-mass-rescore`, journal
+`/tmp/kairo-rescore-all.log`, pid `/tmp/kairo-rescore-all.pid`, reprise,
+répit croissant sur échec — modèle de `deadlines_all.sh`), et à la fin
+`uv run python score_diff.py compare /tmp/kairo-scores-before.json` : renotées,
+mouvements ≥ 10 points, anciens 90+, moyenne par famille de titre (PhD /
+new-grad / stage / senior), plus fortes hausses et baisses. Le headline décrit
+ce que Ben CHERCHE et son niveau réel, jamais ses technos : le score note
+l'intérêt de l'offre, pas son niveau.
+
 **Écartées par les règles ⇒ score 0.** L'app appelle « écartée » une offre à
 score 0 (masquée par « Pertinents », visible sous « Tous »). `db._merge` garde
 le score **LLM** d'une offre déjà notée que les règles re-DROPpent ensuite
@@ -293,6 +310,9 @@ scraper/
 ├── deadlines_llm.py       # relecture LLM (claude-cli, gratuit) des annonces sans deadline — citation vérifiée, reprise
 ├── deadlines_all.sh       # boucle nohup : deadlines_llm.py par passes jusqu'à épuisement, journal /tmp/kairo-deadlines-all.log
 ├── reset_dropped_scores.py # écartées par les règles à score > 0 → 0 (dry-run par défaut)
+├── rescore_all.sh         # boucle nohup : rescore.py --confirm-mass-rescore jusqu'à épuisement, journal /tmp/kairo-rescore-all.log
+├── sync_profile_headline.py # headline de profile.yaml → table profile (qui fait foi) ; --apply pour écrire
+├── score_diff.py          # photo des scores avant un re-scoring, puis bilan des mouvements par famille de titre
 ├── me.yaml                # profil RÉEL de Ben (niveau, disponibilité, compétences, projets, documents) — vérité de fit.py
 ├── requirements.py        # exigences des annonces par LLM (claude-cli, gratuit), citations vérifiées, reprise — module à part
 ├── fit.py                 # éligibilité (bloquant | ok) et écarts de compétences, déterministe, jamais `score`

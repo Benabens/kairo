@@ -67,6 +67,8 @@ uv run python backfill_deadlines.py     # dry-run des deadlines lues dans les de
 uv run python deadlines_llm.py --limit 200   # relecture LLM (claude-cli, gratuit) des annonces sans deadline, reprise par lots
 nohup ./deadlines_all.sh > /dev/null 2>&1 &  # TOUT le backlog deadlines en fond (journal /tmp/kairo-deadlines-all.log)
 uv run python reset_dropped_scores.py   # écartées par les règles à score > 0 → 0 (--dry-run : liste seule)
+uv run python sync_profile_headline.py --apply   # headline de profile.yaml → table profile (qui fait foi) → toutes les notes « stale »
+nohup ./rescore_all.sh > /dev/null 2>&1 &        # re-scoring COMPLET en fond (journal /tmp/kairo-rescore-all.log) ; score_diff.py pour le bilan
 uv run python requirements.py           # exigences des stages à deadline < 60 j (claude-cli, gratuit) — module à part
 uv run python requirements_report.py    # agrégat → docs/requirements-report.md : quoi coder ensuite, quoi mettre sur le CV
 uv run pytest -q                        # 98 tests

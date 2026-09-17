@@ -2,21 +2,29 @@
 # Modifie librement : plus la description est fidèle, plus les scores sont justes.
 
 headline: >-
-  Étudiant M2 en informatique / machine learning. Cherche : stages ML / SWE
-  (priorité), postes new-grad / junior software & data, et programmes
-  (graduate programs, fellowships, résidences de recherche). Recherche mondiale,
-  avec intérêt prioritaire pour Israël, États-Unis, Royaume-Uni, Europe, Inde,
-  Chine, Hong Kong, Singapour et les opportunités remote. Intérêts larges : CS,
-  software engineering, data, AI/ML, cybersécurité, quant finance/trading,
-  fintech et ingénierie informatique. Une firme d'exception peut rendre un rôle
-  adjacent pertinent, surtout s'il est accessible à un étudiant ou new-grad.
+  Étudiant en bachelor à l'EPFL, section Systèmes de communication : BA3 à
+  l'automne 2026 en escalier (BA4 déjà validé), BSc vers 2027-2028, master visé
+  vers 2029. Cherche des STAGES : l'été, ou un semestre complet à partir de
+  février 2027 (un semestre peut être décalé pour un bon stage). Les postes
+  new-grad / graduate 2027 et les postes PhD ne le concernent pas — trop tôt
+  dans son cycle. Domaines d'intérêt : software engineering, data, AI/ML,
+  cybersécurité, quant finance et trading, fintech, systèmes distribués et
+  infrastructure, robotique et embarqué. Recherche mondiale, avec intérêt
+  prioritaire pour Israël, États-Unis, Royaume-Uni, Europe, Inde, Chine,
+  Hong Kong, Singapour et les opportunités remote. Une firme d'exception peut
+  rendre un rôle adjacent pertinent, surtout s'il est accessible à un étudiant
+  de bachelor.
 
 # Toujours ajouté au prompt, même si l'ancien champ `headline` stocké dans
 # Supabase n'a pas encore été réédité depuis l'app.
 global_context: >-
   Recherche mondiale sans pays interdit. Évalue surtout l'adéquation du rôle et
-  l'éligibilité étudiant/new-grad dans les domaines CS, software, data, AI/ML,
-  cybersécurité, quant finance/trading, fintech, infrastructure, robotique et embedded.
+  l'accessibilité à un étudiant de BACHELOR qui cherche un stage (été ou
+  semestre dès février 2027) dans les domaines CS, software, data, AI/ML,
+  cybersécurité, quant finance/trading, fintech, infrastructure, robotique et
+  embedded. Un poste new-grad / graduate 2027, un poste PhD ou un poste qui
+  exige un master en cours est hors de portée : note-le bas. Note l'intérêt de
+  l'offre, jamais le niveau technique actuel du candidat.
 
 # Domaines structurels du produit. Contrairement aux mots-clés éditables dans
 # l'app, ils restent présents quand le profil Supabase est fusionné sur ce YAML.
