@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
-import { Tile, ScoreBadge } from "@/components/ui/atoms";
+import { ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
 import {
   HIDDEN_TIERS,
+  isProvisionalScore,
   isRelevant,
   KIND_TAG_LABELS,
   SCORE_TIERS,
   scoreColorVar,
+  scoreReasonText,
   sourceLabel,
   tierOf,
   type TierId,
@@ -311,6 +313,9 @@ export function InboxFeed() {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Entrée sur le lien du titre (Tab depuis la ligne) : c'est le lien qui
+      // joue — on n'ouvre pas la fiche à sa place.
+      if (e.key === "Enter" && el.closest("a[href]")) return;
       const modalOpen = state.drawerId !== null;
       const list = ordered;
       const move = (dir: number) => {
@@ -614,6 +619,8 @@ function FeedRow({
   const dsTone = ds === null ? "" : ds >= 0 && ds <= 7 ? "warn" : "";
   const leaveClass =
     leaving?.id === opp.id ? ` leaving ${leaving.mode === "like" ? "like" : "skip"}` : "";
+  const provisional = isProvisionalScore(opp);
+  const reason = scoreReasonText(opp.scoreReason);
 
   return (
     <article
@@ -623,18 +630,20 @@ function FeedRow({
       tabIndex={0}
       onClick={onOpen}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}`}${fresh ? ", nouveau" : ""}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}`}
     >
-      <ScoreBadge score={opp.score} />
+      <ScoreBadge score={opp.score} provisional={provisional} />
       <Tile company={opp.company} />
       <div style={{ minWidth: 0 }}>
+        {/* Titre = vrai lien vers l'annonce ; le reste de la ligne ouvre la fiche. */}
         <div className="f-title">
           {fresh ? <span className="f-new" title="Nouveau depuis ton dernier passage" /> : null}
-          {opp.title}
+          <TitleLink url={opp.url}>{opp.title}</TitleLink>
         </div>
-        <div className="f-reason" title={opp.scoreReason}>
+        <div className="f-reason" title={provisional ? `Score provisoire (repli heuristique) — ${reason}` : reason}>
           {HORIZON_GLYPH}
-          <span>{opp.scoreReason}</span>
+          {provisional ? <span className="prov-tag">provisoire</span> : null}
+          <span>{reason}</span>
         </div>
         <div className="f-meta">
           {opp.company}<span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}

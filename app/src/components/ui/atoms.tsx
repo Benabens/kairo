@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { scoreColorVar } from "@/lib/constants";
 
@@ -24,11 +24,69 @@ export function Tile({
   );
 }
 
-/** Pastille de score, teintée au palier (couleur = information). null = pas encore scoré. */
-export function ScoreBadge({ score }: { score: number | null }) {
+/**
+ * Pastille de score, teintée au palier (couleur = information). null = pas
+ * encore scoré. `provisional` : score de REPLI (heuristique titre + société,
+ * LLM indisponible au scan) — bord pointillé et tilde, pour ne jamais le
+ * confondre avec une vraie évaluation.
+ */
+export function ScoreBadge({
+  score,
+  provisional = false,
+}: {
+  score: number | null;
+  provisional?: boolean;
+}) {
+  const prov = provisional && score !== null;
   return (
-    <span className="score" style={{ "--sc": scoreColorVar(score) } as CSSProperties}>
+    <span
+      className={`score${prov ? " provisional" : ""}`}
+      style={{ "--sc": scoreColorVar(score) } as CSSProperties}
+      title={
+        prov
+          ? "Score provisoire : repli heuristique (titre et société), pas encore évalué par le LLM"
+          : undefined
+      }
+    >
       {score ?? "—"}
+      {prov ? <i aria-hidden="true">~</i> : null}
     </span>
   );
+}
+
+/**
+ * Titre d'une ligne = VRAI lien vers l'annonce d'origine (⌘-clic, clic
+ * milieu, « ouvrir dans un nouvel onglet » marchent comme sur n'importe quel
+ * lien). Le clic s'arrête ici : la ligne qui l'entoure, elle, ouvre la fiche.
+ * Sans URL (ajout manuel) : texte simple, la ligne reste cliquable.
+ */
+export function TitleLink({ url, children }: { url: string; children: ReactNode }) {
+  if (!url) return <>{children}</>;
+  return (
+    <a
+      className="tlink"
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      title="Ouvrir l'annonce d'origine"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children}
+    </a>
+  );
+}
+
+/**
+ * Clavier d'une ligne cliquable : Entrée / Espace SUR LA LIGNE ouvre la
+ * fiche ; sur le lien du titre (ou un bouton) qu'elle contient, c'est
+ * l'élément focalisé qui joue — on ne lui vole pas la touche.
+ */
+export function openOnKey(open: () => void) {
+  return (e: KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      open();
+    }
+  };
 }

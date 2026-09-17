@@ -183,7 +183,12 @@ variables. Ordre de priorité en mode `auto` :
   `--backend {auto,sdk,claude-cli,mock}`. `.env` est lu avant les options.
 
 Si le LLM est **indisponible**, le run bascule en **mock** et le signale
-clairement dans le compte-rendu.
+clairement dans le compte-rendu. Ce score de repli (heuristique titre + société,
+raison préfixée `[heuristique]`) est **plafonné à 79** (`MOCK_CEILING`) : un
+repli ne produit jamais une note « Très bon » ou « Excellent », réservées aux
+vraies évaluations. L'app l'affiche comme provisoire ; `rescore.py` le remplace
+par une vraie note dès qu'un backend réel est disponible (les mieux notés
+d'abord). En CI, `--on-llm-failure none` : aucun repli n'est jamais écrit.
 
 ## Architecture
 

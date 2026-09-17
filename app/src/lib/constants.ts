@@ -171,20 +171,47 @@ export function scoreColorVar(score: number | null): string {
   return "var(--score-min)";
 }
 
+/* ------------------------------------------------------------------ */
+/* Score provisoire (repli heuristique du scraper)                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Préfixe posé par le scraper (`scoring/llm.py`, `HEURISTIC_PREFIX`) sur la
+ * raison d'un score de REPLI : calculé sur le titre et la société quand le
+ * LLM était indisponible, jamais sur l'annonce. L'UI le dit partout (badge
+ * pointillé, fiche) et ne le laisse pas passer devant une vraie évaluation à
+ * score égal. Le rattrapage (`rescore.py`) le remplace par une vraie note.
+ */
+export const HEURISTIC_PREFIX = "[heuristique]";
+
+/** Score présent mais provisoire : repli heuristique en attente du LLM. */
+export function isProvisionalScore(o: Pick<Opportunity, "score" | "scoreReason">): boolean {
+  return o.score !== null && o.scoreReason.startsWith(HEURISTIC_PREFIX);
+}
+
+/** Raison lisible : sans le marqueur technique (le badge « provisoire » le porte). */
+export function scoreReasonText(reason: string): string {
+  return reason.startsWith(HEURISTIC_PREFIX) ? reason.slice(HEURISTIC_PREFIX.length).trim() : reason;
+}
+
 /**
  * Tri de référence des listes d'opportunités : score décroissant, les non
- * scorées (null) EN DERNIER — jamais en tête d'inbox —, à score égal la plus
+ * scorées (null) EN DERNIER — jamais en tête d'inbox —, à score égal la vraie
+ * évaluation LLM AVANT un score provisoire (repli heuristique), puis la plus
  * fraîchement scrapée d'abord, id en départage stable.
  */
 export function compareByScore(
-  a: Pick<Opportunity, "score" | "scrapedAt" | "id">,
-  b: Pick<Opportunity, "score" | "scrapedAt" | "id">,
+  a: Pick<Opportunity, "score" | "scoreReason" | "scrapedAt" | "id">,
+  b: Pick<Opportunity, "score" | "scoreReason" | "scrapedAt" | "id">,
 ): number {
   if (a.score !== b.score) {
     if (a.score === null) return 1;
     if (b.score === null) return -1;
     return b.score - a.score;
   }
+  const pa = isProvisionalScore(a);
+  const pb = isProvisionalScore(b);
+  if (pa !== pb) return pa ? 1 : -1;
   if (a.scrapedAt !== b.scrapedAt) return a.scrapedAt < b.scrapedAt ? 1 : -1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }

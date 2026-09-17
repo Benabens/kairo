@@ -85,7 +85,21 @@ dans les deux cas (un lot dont le LLM échoue reste sans score et sera retenté)
 
 `rescore.py` note d'abord les offres **sans score** (les plus récentes en
 premier, `--limit` par run, `0` = tout), puis jusqu'à `--max-stale` offres notées
-avec une ancienne stratégie (mots-clés, prompt, modèle, ou score heuristique).
+avec une ancienne stratégie (mots-clés, prompt, modèle, ou score heuristique) —
+**les mieux notées d'abord**, car ce sont elles qui faussent le haut du
+classement. Le compte-rendu final dit comment les notes ont bougé (moyenne
+avant → après, hausses / baisses, anciens 90+ confirmés par le LLM ou non).
+
+**Score provisoire (repli heuristique).** Quand le LLM est indisponible lors
+d'un run local (`score.py --on-llm-failure mock`, défaut hors CI), l'offre reçoit
+un score de **repli** calculé sur le titre et la société seulement, marqué
+`[heuristique]` dans `score_reason`. Ce repli est **plafonné à 79** (jamais
+« Très bon » ni « Excellent », paliers réservés aux vraies évaluations), l'UI
+l'affiche comme **provisoire** (badge pointillé `72~`, étiquette « provisoire »
+dans la ligne et la fiche, « Pourquoi ce score · provisoire ») et, à score égal,
+la vraie évaluation passe devant. `rescore.py` les remplace par une vraie note
+(population « ancienne stratégie »). Le 17/09, 3 077 offres portaient un tel
+score (26 à 100 en tête de l'Inbox) : renotées par `claude-cli`, gratuitement.
 Lots de 20, `--workers 3` en parallèle (~250 offres/min via la CLI, sans
 réflexion étendue comme l'API), écriture ligne à ligne : **Ctrl-C puis relance
 reprend là où on s'est arrêté**, une offre n'est jamais notée deux fois, et le

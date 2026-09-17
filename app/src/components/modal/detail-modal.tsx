@@ -4,10 +4,12 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import {
   APPLICATION_STATUS_LABELS,
+  isProvisionalScore,
   KANBAN_COLUMNS,
   KIND_LABELS,
   SPACES,
   scoreColorVar,
+  scoreReasonText,
   sourceLabel,
 } from "@/lib/constants";
 import {
@@ -96,6 +98,9 @@ export function DetailModal() {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
+    // La ligne (ou carte) qui a ouvert la fiche : le focus y revient à la
+    // fermeture, si elle existe encore — sinon on ne le rend à personne.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const shell = document.querySelector<HTMLElement>(".app");
     if (shell) shell.inert = true;
@@ -106,6 +111,7 @@ export function DetailModal() {
     return () => {
       document.removeEventListener("keydown", onKey);
       if (shell) shell.inert = false;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [open, store]);
 
@@ -121,6 +127,10 @@ export function DetailModal() {
   const app = opp.application;
   const tracked = app !== null;
   const sc = scoreColorVar(opp.score);
+  // Score de REPLI (heuristique titre + société) : dit en clair, jamais
+  // présenté comme une évaluation de l'annonce.
+  const provisional = isProvisionalScore(opp);
+  const reason = scoreReasonText(opp.scoreReason);
   const dl = opp.deadline ? deadlineInfo(opp.deadline) : null;
   const salary = formatSalary(opp.salaryMin, opp.salaryMax, opp.currency);
   const activities = app ? state.activities[app.id] ?? [] : [];
@@ -220,8 +230,14 @@ export function DetailModal() {
                 <div className="reason">
                   {HORIZON_GLYPH}
                   <div>
-                    <span className="lab">Pourquoi ce score</span>
-                    {opp.scoreReason}
+                    <span className="lab">{provisional ? "Pourquoi ce score · provisoire" : "Pourquoi ce score"}</span>
+                    {reason}
+                    {provisional ? (
+                      <p className="prov-note">
+                        Score de repli calculé sur le titre et la société (LLM indisponible au
+                        scan) — pas une évaluation de l&apos;annonce. Renoté au prochain rattrapage.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               )}
@@ -266,8 +282,18 @@ export function DetailModal() {
                     <>
                       <div className="tl-event fresh"><b>Fiche consultée</b><time>maintenant</time></div>
                       <div className="tl-event">
-                        <b>{opp.score === null ? "En attente de scoring" : `Score ${opp.score} — raison générée`}</b>
-                        <p>Scoring règles + LLM sur ton profil M2 ML/LLM.</p>
+                        <b>
+                          {opp.score === null
+                            ? "En attente de scoring"
+                            : provisional
+                              ? `Score provisoire ${opp.score} — repli heuristique`
+                              : `Score ${opp.score} — raison générée`}
+                        </b>
+                        <p>
+                          {provisional
+                            ? "Titre et société seulement : le LLM n'a pas lu l'annonce. Renoté au prochain rattrapage."
+                            : "Scoring règles + LLM sur ton profil M2 ML/LLM."}
+                        </p>
                       </div>
                       <div className="tl-event">
                         <b>Signal détecté</b>
@@ -296,7 +322,17 @@ export function DetailModal() {
                   {opp.score ?? "—"}
                   <small> / 100</small>
                 </span>
-                <span style={{ marginLeft: "auto", fontSize: "1.1rem", color: "var(--ink-4)" }}>score</span>
+                {provisional ? (
+                  <span
+                    className="prov-tag"
+                    style={{ marginLeft: "auto" }}
+                    title="Repli heuristique (titre et société), pas encore évalué par le LLM"
+                  >
+                    provisoire
+                  </span>
+                ) : (
+                  <span style={{ marginLeft: "auto", fontSize: "1.1rem", color: "var(--ink-4)" }}>score</span>
+                )}
               </div>
               <div className="m-gauge" style={{ "--sc": sc } as CSSProperties}>
                 <i style={{ "--pct": `${opp.score ?? 0}%` } as CSSProperties} />

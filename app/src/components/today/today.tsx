@@ -3,8 +3,16 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Tile, ScoreBadge } from "@/components/ui/atoms";
-import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, KANBAN_ARCHIVED_STATUSES, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
+import { openOnKey, ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
+import {
+  APPLICATION_STATUS_LABELS,
+  compareByScore,
+  isProvisionalScore,
+  isRelevant,
+  KANBAN_ARCHIVED_STATUSES,
+  KIND_TAG_LABELS,
+  SPACES,
+} from "@/lib/constants";
 import {
   daysSince,
   daysUntil,
@@ -172,17 +180,27 @@ export function Today() {
                     Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.
                   </p>
                 )}
+                {/* Clic sur le TITRE : l'annonce d'origine (vrai lien) ; clic
+                    ailleurs dans la ligne : la fiche (score, raison, description,
+                    Wishlist / Ignorer) — comme dans l'Inbox et le Pipeline. */}
                 {deadlines.map((e, i) => {
                   const { o, du, what } = e;
                   const app = state.applications[o.id];
                   const stateLabel = app ? APPLICATION_STATUS_LABELS[app.status] : "À trier";
                   const tone = du <= 3 ? "danger" : du <= 7 ? "warn" : "";
-                  const dest = app ? "/pipeline" : "/inbox";
+                  const open = () => store.openDrawer(o.id);
                   return (
-                    <Link className="ag-row ag-row-scored list-in" style={delay(i)} href={dest} key={`${o.id}-${what}`}>
+                    <div
+                      className="ag-row ag-row-scored list-in"
+                      style={delay(i)}
+                      key={`${o.id}-${what}`}
+                      tabIndex={0}
+                      onClick={open}
+                      onKeyDown={openOnKey(open)}
+                    >
                       <Tile company={o.company} />
                       <div className="ag-body">
-                        <div className="ag-title">{o.title}</div>
+                        <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
                         <div className="ag-meta">
                           {o.company}<span className="sep">·</span>
                           <span className="full">{KIND_TAG_LABELS[o.kind]}</span>
@@ -192,12 +210,12 @@ export function Today() {
                           {WHAT_LABEL[what]}
                         </div>
                       </div>
-                      <ScoreBadge score={o.score} />
+                      <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
                       <div className={`ag-when ${tone}`}>
                         <b>{du} j</b>
                         <span className="sub">{formatDateShort(whenDate(e))}</span>
                       </div>
-                    </Link>
+                    </div>
                   );
                 })}
               </div>
@@ -223,10 +241,13 @@ export function Today() {
                     className="ag-row list-in"
                     style={{ gridTemplateColumns: "var(--tile) minmax(0,1fr) auto auto", ...delay(i) }}
                     key={o.id}
+                    tabIndex={0}
+                    onClick={() => store.openDrawer(o.id)}
+                    onKeyDown={openOnKey(() => store.openDrawer(o.id))}
                   >
                     <Tile company={o.company} />
                     <div className="ag-body">
-                      <div className="ag-title">{o.title}</div>
+                      <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
                       <div className="ag-meta">
                         {o.company}<span className="sep">·</span>
                         {overdue !== null ? `relance dépassée de ${overdue} j` : "aucune relance planifiée"}
@@ -234,7 +255,8 @@ export function Today() {
                     </div>
                     <button
                       className="ag-act"
-                      onClick={() => {
+                      onClick={(ev) => {
+                        ev.stopPropagation();
                         store.followUp(o.id);
                         toast(`Relance notée pour ${o.company} · passé en Relancé`);
                       }}
@@ -267,14 +289,21 @@ export function Today() {
                   </p>
                 )}
                 {signaux.map((o, i) => (
-                  <Link className="ag-row list-in" href="/inbox" style={{ "--lead": "var(--tile-sm)", ...delay(i) } as CSSProperties} key={o.id}>
+                  <div
+                    className="ag-row list-in"
+                    style={{ "--lead": "var(--tile-sm)", ...delay(i) } as CSSProperties}
+                    key={o.id}
+                    tabIndex={0}
+                    onClick={() => store.openDrawer(o.id)}
+                    onKeyDown={openOnKey(() => store.openDrawer(o.id))}
+                  >
                     <Tile company={o.company} size={24} />
                     <div className="ag-body">
-                      <div className="ag-title">{o.title}</div>
+                      <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
                       <div className="ag-meta">{o.company}</div>
                     </div>
-                    <ScoreBadge score={o.score} />
-                  </Link>
+                    <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
+                  </div>
                 ))}
               </div>
             </section>

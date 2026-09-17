@@ -234,6 +234,18 @@ _STRONG = (
 )
 _INTERN = ("intern", "internship", "stage", "apprenti", "alternance", "graduate")
 
+# Marqueur d'un score de repli : rescore.py, score.py et l'app (badge
+# « provisoire », tri) s'appuient sur ce préfixe — ne pas le changer seul.
+HEURISTIC_PREFIX = "[heuristique]"
+
+# Plafond d'un score de repli. Une heuristique ne lit que le titre et la
+# société : elle ne produit JAMAIS une note « Très bon » ou « Excellent »
+# (80+), paliers réservés aux vraies évaluations LLM. Avant ce plafond, la
+# somme des bonus montait à 107 (tronquée à 100) : 26 offres affichaient 100
+# en tête de l'Inbox avec une note inventée — un repli ne doit pas produire
+# la note maximale. Les poids ci-dessous totalisent exactement MOCK_CEILING.
+MOCK_CEILING = 79
+
 
 def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
     title = (offer.get("title") or "").strip()
@@ -246,16 +258,16 @@ def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
         [*profile.get("keywords", []), *profile.get("core_keywords", [])]
     ))
     positives = _matches(hay, keywords)
-    score = 45 + min(len(positives) * 7, 28)
+    score = 40 + min(len(positives) * 5, 15)  # 40-55 : signal mots-clés
     bits: list[str] = []
 
     if any(_token_re(s).search(hay) for s in _STRONG):
-        score += 8
+        score += 6
         bits.append("coeur ML/SWE")
 
     priority = _matches(company.lower(), profile.get("priority_companies", []))
     if priority:
-        score += 10
+        score += 8
         bits.append(f"firme prioritaire ({priority[0]})")
 
     intern_words = any(_token_re(w).search(title.lower()) for w in _INTERN)
@@ -264,24 +276,24 @@ def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
         kind_corr = "internship"
     seniority = _matches(title, profile.get("seniority_terms", []))
     if seniority:
-        score -= 28
+        score -= 25
         kind_corr = "job"
         bits.append(f"séniorité ({seniority[0]}) → poste, pas stage")
     elif kind == "internship" and intern_words:
-        score += 10
+        score += 6
         bits.append("stage confirmé")
 
     geo = _matches(location.lower(), profile.get("locations", []))
     if geo:
-        score += 6
+        score += 4
         bits.append(f"zone cible ({geo[0]})")
 
     if "aucun-signal-tech" in flags or not positives:
-        score -= 18
+        score -= 15
         bits.append("peu de signal tech")
 
-    score = max(0, min(100, score))
-    reason = "[heuristique] " + ("; ".join(bits) if bits else "pertinence moyenne")
+    score = max(0, min(MOCK_CEILING, score))
+    reason = f"{HEURISTIC_PREFIX} " + ("; ".join(bits) if bits else "pertinence moyenne")
     return Scored(score, reason, kind_corr)
 
 

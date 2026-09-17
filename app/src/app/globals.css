@@ -365,6 +365,25 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   border: 1px solid color-mix(in oklab, var(--sc) 26%, transparent);
 }
 
+/* Score PROVISOIRE (repli heuristique, LLM indisponible au scan) : bord
+   pointillé + tilde — jamais confondu avec une vraie évaluation */
+.score.provisional { border-style: dashed; background: color-mix(in oklab, var(--sc) 7%, transparent); }
+.score.provisional i { font-style: normal; margin-left: 2px; opacity: 0.75; }
+.prov-tag {
+  display: inline-flex; align-items: center; flex: none;
+  height: 16px; padding: 0 5px; border-radius: var(--r-1);
+  border: 1px dashed var(--line-strong);
+  font-family: var(--font-mono); font-size: 0.95rem; font-weight: 500; letter-spacing: 0.02em;
+  color: var(--ink-4); white-space: nowrap;
+}
+.prov-note { margin-top: 5px; font-size: 1.15rem; color: var(--ink-4); line-height: 1.45; }
+
+/* Titre = VRAI lien vers l'annonce (⌘-clic, clic milieu, nouvel onglet) ;
+   le reste de la ligne ouvre la fiche. Souligné au survol, jamais avant. */
+.tlink { color: inherit; cursor: pointer; }
+.tlink:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
+.tlink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: 2px; }
+
 /* Tuile logo (initiales, couleur de marque dérivée --th) */
 .tile {
   display: grid; place-items: center; flex: none;
@@ -619,7 +638,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* Échéances : le score (même pill que l'Inbox) entre le corps et la date */
 .ag-row-scored { grid-template-columns: var(--lead, var(--tile)) minmax(0, 1fr) auto auto; }
 .agenda .ag-row:first-child { border-top: 0; }
-a.ag-row { cursor: pointer; }
+.ag-row[tabindex] { cursor: pointer; }
+.ag-row[tabindex]:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .ag-row:hover { background: color-mix(in oklab, var(--bg-card) 42%, transparent); border-top-color: transparent; }
 .ag-row:hover + .ag-row { border-top-color: transparent; }
 .ag-body { min-width: 0; }
@@ -853,7 +873,9 @@ a.ag-row { cursor: pointer; }
 .arch-head .note { margin-left: auto; font-size: 1.15rem; color: var(--ink-4); font-weight: 400; display: flex; align-items: center; gap: 6px; }
 .arch-body { display: none; }
 .arch.open .arch-body { display: block; }
-.arch-row { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) 96px 92px 42px; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 1.2rem; }
+.arch-row { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) 96px 92px 42px; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 1.2rem; cursor: pointer; }
+.arch-row:hover { background: color-mix(in oklab, var(--bg-card) 55%, transparent); }
+.arch-row:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .arch-row .t { color: var(--ink-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .arch-row .tile { opacity: 0.6; }
 .arch-row .mono { font-size: 1.1rem; }

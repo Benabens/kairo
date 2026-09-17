@@ -12,9 +12,10 @@ import {
   type DragOverEvent,
 } from "@dnd-kit/core";
 import { toast } from "sonner";
-import { Tile, ScoreBadge } from "@/components/ui/atoms";
+import { openOnKey, ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
 import {
   APPLICATION_STATUS_LABELS,
+  isProvisionalScore,
   KANBAN_ARCHIVED_STATUSES,
   KANBAN_COLUMNS,
   SPACES,
@@ -157,16 +158,22 @@ export function Board() {
         </button>
         <div className="arch-body">
           {archived.map((o) => (
-            <button className="arch-row" key={o.id} onClick={() => store.openDrawer(o.id)}>
+            <div
+              className="arch-row"
+              key={o.id}
+              tabIndex={0}
+              onClick={() => store.openDrawer(o.id)}
+              onKeyDown={openOnKey(() => store.openDrawer(o.id))}
+            >
               <Tile company={o.company} size={24} />
-              <span className="t">{o.title} — {o.company}</span>
+              <span className="t"><TitleLink url={o.url}>{o.title}</TitleLink> — {o.company}</span>
               <span className="st-label" style={{ color: "var(--ink-4)" }}>
                 <span className="st-dot" style={{ "--st": "var(--st-archived)" } as CSSProperties} />
                 {APPLICATION_STATUS_LABELS[o.application!.status]}
               </span>
               <span className="mono">{o.application!.lastContactAt ? formatDateShort(o.application!.lastContactAt) : "—"}</span>
               <span className="score" style={{ "--sc": "var(--st-archived)" } as CSSProperties}>{o.score ?? "—"}</span>
-            </button>
+            </div>
           ))}
         </div>
       </section>
@@ -330,12 +337,14 @@ function Card({
       {...attributes}
       {...listeners}
       onClick={onOpen}
-      // preventDefault : le keypress Entrée qui suit irait au bouton Fermer
-      // que la fiche vient de focaliser, et la refermerait aussitôt.
-      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpen(); } }}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}`}`}
+      // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui
+      // suit irait au bouton Fermer que la fiche vient de focaliser, et la
+      // refermerait aussitôt). Sur le lien du titre, c'est le lien qui joue.
+      onKeyDown={openOnKey(onOpen)}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${isProvisionalScore(opp) ? " provisoire" : ""}`}`}
     >
-      <div className="card-title">{opp.title}</div>
+      {/* Titre = vrai lien vers l'annonce ; le reste de la carte ouvre la fiche (ou se glisse). */}
+      <div className="card-title"><TitleLink url={opp.url}>{opp.title}</TitleLink></div>
       <div className="card-org">
         <Tile company={opp.company} size={24} />
         <span className="co">{opp.company}</span>
@@ -356,7 +365,7 @@ function Card({
         ) : (
           <span className="card-age" title="temps dans cette étape">{CLOCK}{age <= 0 ? "auj." : `${age} j`}</span>
         )}
-        <ScoreBadge score={opp.score} />
+        <ScoreBadge score={opp.score} provisional={isProvisionalScore(opp)} />
       </div>
     </article>
   );

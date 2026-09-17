@@ -112,7 +112,7 @@ function dueRank(d: Due): 0 | 1 | 2 {
 /* Tri                                                                */
 /* ------------------------------------------------------------------ */
 
-type Row = Pick<Opportunity, "score" | "scrapedAt" | "id" | "deadline" | "startsAt" | "endsAt">;
+type Row = Pick<Opportunity, "score" | "scoreReason" | "scrapedAt" | "id" | "deadline" | "startsAt" | "endsAt">;
 
 /**
  * Comparateur du tri choisi. « Échéance » : les dates connues d'abord (la

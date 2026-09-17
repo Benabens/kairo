@@ -66,7 +66,11 @@ export interface Opportunity {
   endsAt: string | null; // ISO date
   /** 0-100 ; 0 = écarté par les règles. null = pas encore scoré (run sans LLM). */
   score: number | null;
-  scoreReason: string; // explication LLM affichée dans l'UI
+  /**
+   * Explication affichée dans l'UI. Préfixée « [heuristique] » quand le score
+   * est un REPLI (titre + société, LLM indisponible) : voir `isProvisionalScore`.
+   */
+  scoreReason: string;
   scrapedAt: string; // ISO datetime — 1er passage du scraper
 }
 

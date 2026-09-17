@@ -12,10 +12,15 @@ Deux populations, traitées dans cet ordre :
    les plus récentes d'abord, plafonné par --limit (KAIRO_MAX_NEW_SCORES, 400
    par défaut ; 0 = tout le backlog) ;
 2. offres notées avec une ANCIENNE stratégie (mots-clés changés dans Réglages,
-   prompt, modèle, ou score heuristique « mock ») — re-scoring plafonné par
-   --max-stale (KAIRO_MAX_RESCORE_STALE, 100 par défaut). Tout renoter d'un
-   coup exige --confirm-mass-rescore (input `mass_rescore` du workflow) ; le
-   coût estimé est affiché avant tout appel.
+   prompt, modèle, ou score heuristique « mock ») — les MIEUX NOTÉES d'abord :
+   ce sont elles qui faussent le haut du classement (26 repli(s) à 100 en tête
+   de l'Inbox le 17/09) — re-scoring plafonné par --max-stale
+   (KAIRO_MAX_RESCORE_STALE, 100 par défaut). Tout renoter d'un coup exige
+   --confirm-mass-rescore (input `mass_rescore` du workflow) ; le coût estimé
+   est affiché avant tout appel.
+
+Le compte-rendu final dit comment les notes renotées ont bougé (moyenne avant
+→ après, hausses / baisses, anciens 90+ confirmés ou non).
 
 Le backlog se traite par lots successifs : chaque ligne notée sort de la
 population « sans score », relancer la même commande reprend là où on s'est
@@ -51,7 +56,7 @@ _PAGE = 200
 # Écriture d'un score : tentatives et répit entre deux (réseau/PostgREST capricieux).
 _WRITE_RETRIES = 3
 _WRITE_BACKOFF = 2.0
-_SELECT = "id,title,company,location,kind,description,score,score_version"
+_SELECT = "id,title,company,location,kind,description,score,score_reason,score_version"
 # Ordre de grandeur par offre (prompt compact + JSON de sortie) pour l'estimation.
 _EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
 
@@ -114,22 +119,24 @@ def _fetch(build: Callable[[], object], limit: int) -> list[dict]:
 def fetch_candidates(
     client, score_version: str, max_unscored: int, max_stale: int, confirm_mass: bool
 ) -> tuple[list[dict], list[dict]]:
-    """(sans score, à ancienne stratégie) — hors offres écartées par les règles."""
+    """(sans score, à ancienne stratégie) — hors offres écartées par les règles.
 
-    def base():
-        return (
-            client.table("opportunity")
-            .select(_SELECT)
-            .neq("rule_action", "drop")
-            .order("scraped_at", desc=True)
-            .order("id")  # départage stable : la pagination ne saute ni ne répète rien
-        )
+    Sans score : les plus récentes d'abord. Ancienne stratégie : les mieux
+    notées d'abord — une note obsolète ou heuristique à 95 trompe plus qu'une
+    à 40 —, puis les plus récentes.
+    """
+
+    def base(*order: str):
+        q = client.table("opportunity").select(_SELECT).neq("rule_action", "drop")
+        for col in order:
+            q = q.order(col, desc=True)
+        return q.order("id")  # départage stable : la pagination ne saute ni ne répète rien
 
     def unscored_q():
-        return base().is_("score", "null")
+        return base("scraped_at").is_("score", "null")
 
     def stale_q():
-        return base().not_.is_("score", "null").or_(
+        return base("score", "scraped_at").not_.is_("score", "null").or_(
             f"score_version.is.null,score_version.neq.{score_version}"
         )
 
@@ -317,6 +324,44 @@ def print_examples(examples: list[tuple[dict, llm.Scored]], n: int) -> None:
         print(f"       ↳ {_trunc(sc.reason, 96)}")
 
 
+def summarize_movement(examples: list[tuple[dict, llm.Scored]]) -> str | None:
+    """Comment les notes RENOTÉES ont bougé — None si aucune n'avait de score.
+
+    Lignes à ancienne stratégie seulement (celles qui avaient déjà un score) :
+    moyenne avant → après, hausses / baisses / inchangées, et le sort des
+    anciens 90+ (combien le LLM confirme). Les anciens scores heuristiques
+    sont comptés à part : c'est le repli qui gonflait le haut du classement.
+    """
+    moved = [
+        (
+            int(row["score"]),
+            sc.score,
+            (row.get("score_reason") or "").startswith(llm.HEURISTIC_PREFIX),
+        )
+        for row, sc in examples
+        if row.get("score") is not None
+    ]
+    if not moved:
+        return None
+    before = sum(b for b, _, _ in moved) / len(moved)
+    after = sum(a for _, a, _ in moved) / len(moved)
+    up = sum(1 for b, a, _ in moved if a > b)
+    down = sum(1 for b, a, _ in moved if a < b)
+    same = len(moved) - up - down
+    top_before = [(b, a) for b, a, _ in moved if b >= 90]
+    top_kept = sum(1 for _, a in top_before if a >= 90)
+    heur = sum(1 for _, _, h in moved if h)
+    lines = [
+        f"Renotées : {len(moved)} (dont {heur} heuristique(s)) · "
+        f"moyenne {before:.0f} → {after:.0f} · ↑ {up} · ↓ {down} · = {same}"
+    ]
+    if top_before:
+        lines.append(
+            f"  · anciens 90+ : {len(top_before)}, dont {top_kept} confirmé(s) à 90+ par le LLM"
+        )
+    return "\n".join(lines)
+
+
 def _fmt_duration(seconds: float) -> str:
     m, s = divmod(int(seconds), 60)
     return f"{m} min {s:02d} s" if m else f"{s} s"
@@ -464,6 +509,9 @@ def main() -> None:
         )
     for e in list(dict.fromkeys(st.errors))[:3]:  # dédoublonnées, 3 max
         print(f"  ⚠ {e}")
+    movement = summarize_movement(report.examples)
+    if movement:
+        print(movement)
     print_examples(report.examples, args.show)
 
     remaining = count_unscored(client)
