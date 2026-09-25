@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#E7D8BC">
+<title>Kairo — hero « la déchirure » (maquette)</title>
+
+<!-- ============================================================================
+     COPY — Ben remplace ici. Chaque clé est injectée dans l'élément [data-copy="clé"]
+     (le texte présent dans le corps de la page est le même, en repli sans JavaScript).
+     Aucun claim, chiffre ni témoignage : ce sont des PLACEHOLDERS, calibrés en longueur.
+     ============================================================================ -->
+<script id="copy" type="application/json">
+{
+  "nav_link":   "Lien de navigation",
+  "pill":       "Étiquette courte · placeholder",
+  "h1":         "Titre du hero en sept mots max",
+  "sub":        "Sous-titre en deux phrases courtes. Il précise la promesse du titre et tient sur deux lignes à 1440\u00a0px.",
+  "cta1":       "Action principale",
+  "cta2":       "Action secondaire",
+  "next_title": "Titre de la section suivante",
+  "next_line1": "Première ligne de placeholder, une phrase de longueur moyenne pour tester la mesure.",
+  "next_line2": "Deuxième ligne de placeholder, un peu plus courte."
+}
+</script>
+
+<style>
+/* ---------- Tokens landing (voir context/DESIGN-LANDING.md) ---------- */
+:root {
+  --navy: #04123F;        /* profondeur : ce qu'il y a DERRIÈRE le papier */
+  --navy-2: #0B1F5C;      /* survol du CTA primaire */
+  --sand: #E7D8BC;        /* papier */
+  --sand-2: #D9C7A6;      /* papier ombré */
+  --fiber: #F7F1E4;       /* fibre claire du bord déchiré */
+  --ink: #04123F;         /* encre = navy */
+  --ink-2: #363F63;       /* encre atténuée (sous-titre) : navy mêlé de papier, 7.4:1 sur sand */
+  --line: color-mix(in srgb, var(--navy) 60%, var(--sand)); /* bordure du CTA secondaire, 4.3:1 */
+  --on-navy: #E7D8BC;     /* texte sur navy = sand */
+  --on-navy-2: #B9AE94;   /* texte secondaire sur navy, 8.2:1 */
+
+  --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --nav-h: 72px;
+  --pad-x: clamp(max(20px, env(safe-area-inset-left, 0px)), 4.5vw, 64px);
+  --container: 1240px;
+  --radius-btn: 10px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 150ms;
+
+  /* Le trou : boîte 528×880 CSS max (ratio 0,6), 2× dans les assets. */
+  --tear-ratio: 0.6;
+  --tear-h: clamp(560px, calc(100svh - 260px), 880px);
+
+  --z-paper: 0; --z-tear: 1; --z-content: 2; --z-nav: 3; --z-skip: 4;
+}
+
+/* @font-face Inter et mask-image du trou / du bord bas : dans assets/inline.css (généré, data: URI —
+   voir scripts/landing/inline.mjs : en file:// Chrome refuse les polices et masques chargés par URL). */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--navy);           /* la profondeur : tout ce qui n'est pas papier est navy */
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+h1, h2, p { margin: 0; }
+a { color: inherit; }
+img, svg { display: block; }
+
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+.next :focus-visible { outline-color: var(--on-navy); }
+
+.skip {
+  position: absolute; left: var(--pad-x); top: 12px; z-index: var(--z-skip);
+  padding: 10px 14px; background: var(--navy); color: var(--on-navy);
+  border-radius: 8px; font-weight: 600; text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip:focus-visible { transform: none; outline-color: var(--on-navy); }
+
+/* ---------- Hero = surface de papier ---------- */
+.hero {
+  position: relative;
+  isolation: isolate;
+  min-height: max(100svh, calc(var(--tear-h) + 260px));
+  display: flex; flex-direction: column;
+}
+.paper {
+  position: absolute; inset: 0; z-index: var(--z-paper);
+  background-color: var(--sand);
+  background-image:
+    radial-gradient(130% 95% at 34% 38%, transparent 58%, rgba(58, 46, 30, 0.10) 100%), /* vignette de vieux papier */
+    url("assets/paper-shade.webp"),                                                       /* voile de ton, non répété */
+    image-set(url("assets/paper-1x.webp") 1x, url("assets/paper-2x.webp") 2x);          /* grain + fibres, tuile 256 px */
+  background-size: 100% 100%, 100% 100%, 256px 256px;
+  background-repeat: no-repeat, no-repeat, repeat;
+  /* Bas du papier arraché : union (mask-composite: add, le défaut) d'un aplat qui s'arrête
+     10 px sous le haut de la bande et de la bande déchirée (alpha = papier). */
+  -webkit-mask-size: 100% calc(100% - 150px), 2048px 160px;
+  -webkit-mask-position: 0 0, 0 100%;
+  -webkit-mask-repeat: no-repeat, repeat-x;
+  mask-size: 100% calc(100% - 150px), 2048px 160px;
+  mask-position: 0 0, 0 100%;
+  mask-repeat: no-repeat, repeat-x;
+}
+.edge-rim { /* fibres, tranche et ombre portée du bord bas, au-dessus du papier ET du navy */
+  position: absolute; left: 0; right: 0; bottom: 0; height: 160px; z-index: var(--z-tear);
+  background: url("assets/edge-rim.webp") 0 0 / 2048px 160px repeat-x;
+  pointer-events: none;
+}
+
+/* ---------- Nav ---------- */
+.nav {
+  position: relative; z-index: var(--z-nav);
+  height: var(--nav-h);
+  display: flex; align-items: center; justify-content: space-between;
+  width: min(100% - 2 * var(--pad-x), var(--container));
+  margin-inline: auto;
+}
+.nav-in { display: contents; }
+.hero-in:focus { outline: none; } /* cible du lien d'évitement, non interactive */
+.brand { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: none; }
+.brand svg { height: 26px; width: auto; }
+.nav-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;
+  font-size: 15px; font-weight: 520; color: var(--ink); text-decoration: none;
+  text-underline-offset: 4px; text-decoration-thickness: 1px;
+}
+.nav-link:hover { text-decoration: underline; }
+
+/* ---------- Composition ---------- */
+.hero-in {
+  position: relative; z-index: var(--z-content);
+  flex: 1;
+  width: min(100% - 2 * var(--pad-x), var(--container));
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: clamp(32px, 5vw, 80px);
+  padding-block: 16px 124px; /* réserve pour le bord déchiré */
+}
+.copy { max-width: 680px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 9px;
+  min-height: 30px; padding: 0 12px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--navy) 45%, transparent);
+  border-radius: 999px;
+  font-size: 13px; font-weight: 560; letter-spacing: 0.01em; line-height: 1;
+  color: var(--ink);
+}
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+h1 {
+  margin-top: 26px;
+  font-size: clamp(2.5rem, 1.5rem + 3.3vw, 4.5rem);
+  line-height: 1.04;
+  letter-spacing: -0.028em;
+  font-weight: 650;
+  text-wrap: balance;
+  max-width: 15ch;
+  color: var(--ink);
+}
+.sub {
+  margin-top: 22px;
+  font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.1875rem);
+  line-height: 1.55;
+  font-weight: 430;
+  color: var(--ink-2);
+  max-width: 46ch;
+  text-wrap: pretty;
+}
+.ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 0 22px;
+  border-radius: var(--radius-btn);
+  font-size: 15px; font-weight: 600; letter-spacing: -0.005em; line-height: 1;
+  text-decoration: none; white-space: nowrap;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+}
+.btn-primary { background: var(--navy); color: var(--on-navy); border: 1px solid var(--navy); }
+.btn-primary:hover { background: var(--navy-2); border-color: var(--navy-2); }
+.btn-primary:active { background: var(--navy); }
+.btn-ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.btn-ghost:hover { background: color-mix(in srgb, var(--navy) 8%, transparent); border-color: var(--navy); }
+
+/* ---------- La déchirure ---------- */
+.tear {
+  position: relative; z-index: var(--z-tear);
+  height: var(--tear-h);
+  width: calc(var(--tear-h) * var(--tear-ratio));
+  justify-self: end;
+}
+.cavity { /* la cavité posée SUR le papier, découpée au masque du trou */
+  position: absolute; inset: 0;
+  background: var(--navy);
+  overflow: hidden;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+.stele-wrap { /* même géométrie que scripts/landing/tear.py (image = 84 % de la hauteur, centrée) */
+  position: absolute;
+  left: 12.784%; top: 8.011%; width: 74.337%;
+  will-change: transform;
+}
+.stele-wrap img { width: 100%; height: auto; }
+.rim { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* ---------- Section suivante : navy plein ---------- */
+.next {
+  position: relative; z-index: var(--z-content);
+  background: var(--navy); color: var(--on-navy);
+  padding: clamp(72px, 9vw, 128px) 0 clamp(120px, 14vw, 200px);
+}
+.next-in { width: min(100% - 2 * var(--pad-x), var(--container)); margin-inline: auto; max-width: 100%; }
+.next h2 {
+  font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.75rem);
+  line-height: 1.1; letter-spacing: -0.02em; font-weight: 640;
+  color: var(--on-navy); text-wrap: balance; max-width: 22ch;
+}
+.next p { margin-top: 14px; max-width: 60ch; color: var(--on-navy-2); font-size: 1.0625rem; line-height: 1.6; }
+.next h2 + p { margin-top: 20px; }
+
+/* ---------- Mobile : texte au-dessus, déchirure en dessous, stèle entière ---------- */
+@media (max-width: 899px) {
+  :root { --nav-h: 64px; }
+  .hero { min-height: 0; }
+  .hero-in { grid-template-columns: 1fr; row-gap: 40px; padding-block: 24px 170px; }
+  .copy { max-width: none; padding-top: 8px; }
+  h1 { max-width: none; }
+  .tear {
+    height: auto;
+    width: min(100%, 420px);
+    aspect-ratio: 3 / 5;
+    justify-self: center;
+  }
+  .ctas .btn { flex: 1 1 auto; }
+}
+@media (max-width: 420px) {
+  .ctas { flex-direction: column; }
+}
+
+/* ---------- Mouvement réduit : aucune transition, aucune parallaxe (le script lit aussi la requête) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+  .stele-wrap { transform: none !important; will-change: auto; }
+}
+</style>
+<link rel="stylesheet" href="assets/inline.css">
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+
+<main id="main">
+<section class="hero">
+  <div class="paper" aria-hidden="true"></div>
+
+  <header class="nav">
+    <nav class="nav-in" aria-label="Principale">
+    <a class="brand" href="#" aria-label="Kairo — accueil">
+      <!-- Lockup Kairo (n°16, vectorisé), recoloré via currentColor -->
+      <svg viewBox="20 20 172 54" width="83" height="26" fill="currentColor" aria-hidden="true" focusable="false">
+        <defs>
+          <mask id="kairo-cut">
+            <rect width="96" height="96" fill="#fff"/>
+            <circle cx="48" cy="25" r="8" fill="#000"/>
+            <rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#000"/>
+            <rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#000"/>
+          </mask>
+        </defs>
+        <g transform="translate(24,24)">
+          <g transform="scale(0.4792)"><rect width="96" height="96" rx="22" mask="url(#kairo-cut)"/></g>
+          <path transform="translate(68,36)" d="M7.48 0L2.60 0L2.60-28.92L7.48-28.92L7.48-12.08L15.04-21.04L20.76-21.04L13.72-12.88L21.16 0L15.56 0L10.60-9.32L7.48-6.32L7.48 0ZM28.72 0.48L28.72 0.48Q27.84 0.48 26.70 0.26Q25.56 0.04 24.50-0.56Q23.44-1.16 22.76-2.34Q22.08-3.52 22.08-5.44L22.08-5.44Q22.08-8.32 23.76-9.90Q25.44-11.48 28.40-12.12Q31.36-12.76 35.20-12.76L35.20-12.76L35.20-14.48Q35.20-15.84 34.54-16.76Q33.88-17.68 31.68-17.68L31.68-17.68Q29.44-17.68 28.66-16.92Q27.88-16.16 27.88-15.36L27.88-15.36L27.88-14.80L23.16-14.80Q23.12-15 23.12-15.20Q23.12-15.40 23.12-15.68L23.12-15.68Q23.12-18.40 25.48-19.96Q27.84-21.52 31.64-21.52L31.64-21.52Q35.92-21.52 38-19.76Q40.08-18 40.08-14.84L40.08-14.84L40.08-4.92Q40.08-4.16 40.52-3.84Q40.96-3.52 41.48-3.52L41.48-3.52L42.76-3.52L42.76-0.16Q42.36 0 41.60 0.22Q40.84 0.44 39.72 0.44L39.72 0.44Q38.16 0.44 37.10-0.32Q36.04-1.08 35.68-2.40L35.68-2.40L35.44-2.40Q34.40-1.12 32.80-0.32Q31.20 0.48 28.72 0.48ZM30.20-3.52L30.20-3.52Q32.60-3.52 33.90-4.88Q35.20-6.24 35.20-8.44L35.20-8.44L35.20-9.40Q33-9.40 31.14-9.12Q29.28-8.84 28.18-8.08Q27.08-7.32 27.08-5.92L27.08-5.92Q27.08-4.80 27.86-4.16Q28.64-3.52 30.20-3.52Z"/>
+          <circle cx="119.98" cy="9" r="4"/>
+          <rect x="117.46" y="16" width="5" height="6" rx="2.5"/>
+          <rect x="117.46" y="25" width="5" height="11" rx="2.5"/>
+          <path transform="translate(128.97,36)" d="M7.48 0L2.60 0L2.60-21.04L6.68-21.04L7.08-17.72L7.36-17.72Q7.92-19.24 9.02-20.38Q10.12-21.52 12.08-21.52L12.08-21.52Q12.72-21.52 13.26-21.40Q13.80-21.28 14.08-21.16L14.08-21.16L14.08-16.56L12.60-16.56Q7.48-16.56 7.48-10.84L7.48-10.84L7.48 0ZM26.04 0.48L26.04 0.48Q20.88 0.48 18.26-2.18Q15.64-4.84 15.64-10.52L15.64-10.52Q15.64-16.20 18.26-18.86Q20.88-21.52 26.04-21.52L26.04-21.52Q31.24-21.52 33.84-18.86Q36.44-16.20 36.44-10.52L36.44-10.52Q36.44-4.84 33.84-2.18Q31.24 0.48 26.04 0.48ZM26.04-3.52L26.04-3.52Q28.92-3.52 30.16-5.18Q31.40-6.84 31.40-10.24L31.40-10.24L31.40-10.80Q31.40-14.16 30.16-15.84Q28.92-17.52 26.04-17.52L26.04-17.52Q23.16-17.52 21.92-15.84Q20.68-14.16 20.68-10.80L20.68-10.80L20.68-10.24Q20.68-6.84 21.92-5.18Q23.16-3.52 26.04-3.52Z"/>
+        </g>
+      </svg>
+    </a>
+    <a class="nav-link" href="#" data-copy="nav_link">Lien de navigation</a>
+    </nav>
+  </header>
+
+  <div class="hero-in" id="contenu" tabindex="-1">
+    <div class="copy">
+      <p class="pill" data-copy="pill">Étiquette courte · placeholder</p>
+      <h1 data-copy="h1">Titre du hero en sept mots max</h1>
+      <p class="sub" data-copy="sub">Sous-titre en deux phrases courtes. Il précise la promesse du titre et tient sur deux lignes à 1440&nbsp;px.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="#" data-copy="cta1">Action principale</a>
+        <a class="btn btn-ghost" href="#" data-copy="cta2">Action secondaire</a>
+      </div>
+    </div>
+
+    <div class="tear">
+      <div class="cavity">
+        <div class="stele-wrap">
+          <picture>
+            <source type="image/avif" srcset="assets/stele-1x.avif 1x, assets/stele-2x.avif 2x">
+            <img src="assets/stele-1x.webp" srcset="assets/stele-1x.webp 1x, assets/stele-2x.webp 2x"
+                 width="384" height="722" fetchpriority="high" decoding="async"
+                 alt="Stèle Kairo en pierre, enlacée de lierre, vue à travers le papier déchiré">
+          </picture>
+        </div>
+      </div>
+      <img class="rim" src="assets/hole-rim.webp" width="1056" height="1760" alt="" decoding="async">
+    </div>
+  </div>
+
+  <div class="edge-rim" aria-hidden="true"></div>
+</section>
+
+<section class="next">
+  <div class="next-in">
+    <h2 data-copy="next_title">Titre de la section suivante</h2>
+    <p data-copy="next_line1">Première ligne de placeholder, une phrase de longueur moyenne pour tester la mesure.</p>
+    <p data-copy="next_line2">Deuxième ligne de placeholder, un peu plus courte.</p>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  // 1. Copy : le bloc JSON en tête de fichier fait foi.
+  try {
+    const copy = JSON.parse(document.getElementById("copy").textContent);
+    for (const el of document.querySelectorAll("[data-copy]")) {
+      const v = copy[el.dataset.copy];
+      if (typeof v === "string") el.textContent = v;
+    }
+  } catch (e) { /* le texte du corps reste */ }
+
+  // 2. Parallaxe au pointeur : la stèle bouge de quelques px DERRIÈRE le papier (le papier ne
+  //    bouge pas) → on sent le trou. Coupée si prefers-reduced-motion, ou sans pointeur fin.
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const fine = matchMedia("(hover: hover) and (pointer: fine)");
+  const wrap = document.querySelector(".stele-wrap");
+  if (!wrap) return;
+  const MAX_X = 10, MAX_Y = 7;
+  let tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+  const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+  function tick() {
+    cx += (tx - cx) * 0.12; cy += (ty - cy) * 0.12;
+    wrap.style.transform = `translate3d(${cx.toFixed(2)}px, ${cy.toFixed(2)}px, 0)`;
+    raf = (Math.abs(tx - cx) > 0.05 || Math.abs(ty - cy) > 0.05) ? requestAnimationFrame(tick) : 0;
+  }
+  function onMove(e) {
+    if (reduce.matches || !fine.matches) return;
+    // Pas de lecture de layout : centre du viewport comme référence (l'objet est vu « à travers »).
+    tx = -clamp1((e.clientX / innerWidth - 0.5) * 2) * MAX_X;
+    ty = -clamp1((e.clientY / innerHeight - 0.5) * 2) * MAX_Y;
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function reset() { tx = 0; ty = 0; if (!raf) raf = requestAnimationFrame(tick); }
+  addEventListener("pointermove", onMove, { passive: true });
+  document.documentElement.addEventListener("pointerleave", reset);
+  addEventListener("blur", reset);
+  reduce.addEventListener("change", () => { if (reduce.matches) { tx = ty = cx = cy = 0; wrap.style.transform = ""; } });
+})();
+</script>
+</body>
+</html>

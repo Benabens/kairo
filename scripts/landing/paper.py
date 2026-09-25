@@ -75,7 +75,7 @@ def main() -> None:
     flecks /= flecks.max() + 1e-9
 
     # Assemblage en luminance relative (0 = sand nominal).
-    lum = 0.030 * grain + 0.055 * fibers_light - 0.030 * fibers_dark + 0.022 * mottle - 0.22 * flecks
+    lum = 0.040 * grain + 0.075 * fibers_light - 0.040 * fibers_dark + 0.028 * mottle - 0.22 * flecks
     dark = np.clip(-lum, 0, None)  # part sombre → tirée vers « papier ombré » (plus chaud)
     light = np.clip(lum, 0, None)  # part claire → tirée vers « fibre claire »
     rgb = SAND[None, None, :] * (1 - dark[..., None] * 2.2) + SAND_SHADE[None, None, :] * (dark[..., None] * 2.2)
@@ -88,9 +88,9 @@ def main() -> None:
 
     # Voile de ton (non tuilé, étiré) : navy très dilué, alpha 0–0.10, fBm large.
     shade_shape = (256, 256)
-    m = fbm(shade_shape, 96, np.random.default_rng(SEED + 1), octaves=3)
-    m2 = fbm(shade_shape, 40, np.random.default_rng(SEED + 2), octaves=2)
-    alpha = np.clip(0.05 + 0.045 * m + 0.02 * m2, 0, 0.12)
+    m = fbm(shade_shape, 64, np.random.default_rng(SEED + 1), octaves=3)
+    m2 = fbm(shade_shape, 24, np.random.default_rng(SEED + 2), octaves=2)
+    alpha = np.clip(0.045 + 0.04 * m + 0.018 * m2, 0, 0.10)
     shade = np.zeros((*shade_shape, 4), dtype=np.float64)
     shade[..., :3] = np.array([0x5A, 0x4A, 0x30])[None, None, :]  # brun-ombre chaud (papier ombré, pas navy)
     shade[..., 3] = alpha * 255
