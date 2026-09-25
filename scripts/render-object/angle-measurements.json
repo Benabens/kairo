@@ -1,0 +1,350 @@
+{
+  "angles": [
+    {
+      "angle": 0,
+      "yavg": 15.4983,
+      "ymax": 194.102,
+      "stoneSaturationAvg": 15.6876,
+      "indigoPercent": 4.3837,
+      "stoneP10": 28.0682,
+      "stoneP90": 144.5404,
+      "stoneDecileContrast": 116.4722,
+      "stoneLuminanceStdDev": 43.3138,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 995,
+          "maxX": 1153,
+          "minY": 638,
+          "maxY": 848,
+          "width": 159,
+          "height": 211
+        },
+        {
+          "minX": 997,
+          "maxX": 1155,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 159,
+          "height": 395
+        }
+      ]
+    },
+    {
+      "angle": 45,
+      "yavg": 15.6034,
+      "ymax": 213.2384,
+      "stoneSaturationAvg": 16.2409,
+      "indigoPercent": 4.3549,
+      "stoneP10": 25.357,
+      "stoneP90": 164.749,
+      "stoneDecileContrast": 139.392,
+      "stoneLuminanceStdDev": 50.602,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 996,
+          "maxX": 1151,
+          "minY": 638,
+          "maxY": 848,
+          "width": 156,
+          "height": 211
+        },
+        {
+          "minX": 995,
+          "maxX": 1153,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 159,
+          "height": 395
+        }
+      ]
+    },
+    {
+      "angle": 90,
+      "yavg": 15.6781,
+      "ymax": 226.3788,
+      "stoneSaturationAvg": 16.2035,
+      "indigoPercent": 4.3107,
+      "stoneP10": 22.996,
+      "stoneP90": 179.102,
+      "stoneDecileContrast": 156.106,
+      "stoneLuminanceStdDev": 57.1103,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 998,
+          "maxX": 1145,
+          "minY": 638,
+          "maxY": 848,
+          "width": 148,
+          "height": 211
+        },
+        {
+          "minX": 998,
+          "maxX": 1150,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 153,
+          "height": 395
+        }
+      ]
+    },
+    {
+      "angle": 135,
+      "yavg": 16.2623,
+      "ymax": 213.455,
+      "stoneSaturationAvg": 16.0922,
+      "indigoPercent": 4.5188,
+      "stoneP10": 24.9278,
+      "stoneP90": 176.8894,
+      "stoneDecileContrast": 151.9616,
+      "stoneLuminanceStdDev": 55.4755,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 997,
+          "maxX": 1144,
+          "minY": 638,
+          "maxY": 848,
+          "width": 148,
+          "height": 211
+        },
+        {
+          "minX": 996,
+          "maxX": 1149,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 154,
+          "height": 395
+        }
+      ]
+    },
+    {
+      "angle": 180,
+      "yavg": 16.8176,
+      "ymax": 226.3788,
+      "stoneSaturationAvg": 15.7977,
+      "indigoPercent": 4.1026,
+      "stoneP10": 24.5014,
+      "stoneP90": 188.2424,
+      "stoneDecileContrast": 163.741,
+      "stoneLuminanceStdDev": 59.9884,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 994,
+          "maxX": 1153,
+          "minY": 638,
+          "maxY": 848,
+          "width": 160,
+          "height": 211
+        },
+        {
+          "minX": 993,
+          "maxX": 1152,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 160,
+          "height": 395
+        }
+      ]
+    },
+    {
+      "angle": 225,
+      "yavg": 16.5132,
+      "ymax": 226.3788,
+      "stoneSaturationAvg": 16.1505,
+      "indigoPercent": 4.0476,
+      "stoneP10": 25.0682,
+      "stoneP90": 179.102,
+      "stoneDecileContrast": 154.0338,
+      "stoneLuminanceStdDev": 57.6239,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 996,
+          "maxX": 1151,
+          "minY": 638,
+          "maxY": 848,
+          "width": 156,
+          "height": 211
+        },
+        {
+          "minX": 995,
+          "maxX": 1153,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 159,
+          "height": 395
+        }
+      ]
+    },
+    {
+      "angle": 270,
+      "yavg": 16.0478,
+      "ymax": 224.451,
+      "stoneSaturationAvg": 16.3368,
+      "indigoPercent": 3.9283,
+      "stoneP10": 27.2888,
+      "stoneP90": 181.8894,
+      "stoneDecileContrast": 154.6006,
+      "stoneLuminanceStdDev": 57.7491,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 1001,
+          "maxX": 1149,
+          "minY": 638,
+          "maxY": 848,
+          "width": 149,
+          "height": 211
+        },
+        {
+          "minX": 998,
+          "maxX": 1150,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 153,
+          "height": 395
+        }
+      ]
+    },
+    {
+      "angle": 315,
+      "yavg": 15.6871,
+      "ymax": 222.451,
+      "stoneSaturationAvg": 16.229,
+      "indigoPercent": 4.7571,
+      "stoneP10": 25,
+      "stoneP90": 164.749,
+      "stoneDecileContrast": 139.749,
+      "stoneLuminanceStdDev": 51.148,
+      "distinct": true,
+      "bands": [
+        {
+          "minX": 934,
+          "maxX": 1213,
+          "minY": 256,
+          "maxY": 537,
+          "width": 280,
+          "height": 282
+        },
+        {
+          "minX": 1004,
+          "maxX": 1150,
+          "minY": 638,
+          "maxY": 848,
+          "width": 147,
+          "height": 211
+        },
+        {
+          "minX": 999,
+          "maxX": 1152,
+          "minY": 954,
+          "maxY": 1348,
+          "width": 154,
+          "height": 395
+        }
+      ]
+    }
+  ],
+  "motion": [
+    {
+      "pair": "0→45",
+      "pixels": 147253,
+      "mae": 23.2777
+    },
+    {
+      "pair": "45→90",
+      "pixels": 145642,
+      "mae": 27.3176
+    },
+    {
+      "pair": "90→135",
+      "pixels": 144333,
+      "mae": 26.5547
+    },
+    {
+      "pair": "135→180",
+      "pixels": 146972,
+      "mae": 21.0363
+    },
+    {
+      "pair": "180→225",
+      "pixels": 147912,
+      "mae": 16.8187
+    },
+    {
+      "pair": "225→270",
+      "pixels": 146467,
+      "mae": 21.5307
+    },
+    {
+      "pair": "270→315",
+      "pixels": 142351,
+      "mae": 23.6394
+    },
+    {
+      "pair": "315→0",
+      "pixels": 146312,
+      "mae": 21.4093
+    }
+  ]
+}

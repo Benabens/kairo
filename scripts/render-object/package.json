@@ -1,0 +1,15 @@
+{
+  "name": "kairo-object-renderer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs",
+    "preview": "node render.mjs --preview"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "pngjs": "^7.0.0",
+    "puppeteer-core": "^25.11.0",
+    "three": "^0.186.0"
+  }
+}

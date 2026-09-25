@@ -1,4 +1,6 @@
 
+# Landing — artefacts générés (rendu 3D / build local)
+# artefacts locaux de la CLI Supabase (link)
 # builds
 # deps
 # données scrapées (volumineuses, régénérables)
@@ -10,22 +12,24 @@
 *.dmg
 *.tsbuildinfo
 .DS_Store
+.claude/settings.local.json
 .env
 .env*.local
 .env.local
 .next/
 .venv/
+.vercel-url.txt
 __pycache__/
 app/.env.local
 dist/
 kairo.run.code-workspace
+mockups/landing/.kairo-object.entry.js
 node_modules/
 out/
 scraper/.env
 scraper/output/
 scraper/output/*.csv
-# artefacts locaux de la CLI Supabase (link)
+scripts/landing/.build/
+scripts/landing/__pycache__/
+scripts/render-object/render.bundle.js
 supabase/.temp/
-
-.vercel-url.txt
-.claude/settings.local.json
