@@ -286,6 +286,14 @@ Le gain net et la fraîcheur sont stockés dans `scrape_run.source_metrics`. Apr
 sept runs, `uv run python jsearch_report.py` recommande de le garder uniquement
 si le lift atteint 10 % ou si les offres sont nettement plus fraîches.
 
+## Audit design (25/09/2026)
+
+Rapport : `docs/audit-design-2026-09.md` — verdict AI slop (franc), scores (Nielsen, impeccable audit, StyleSeed), preuves
+navigateur, la liste des problèmes objectifs corrigés (contrastes, échelle typo, responsive 390/1440, accessibilité, tokens)
+et les propositions subjectives S1-S14 laissées à la décision de Ben. Captures avant / après : `docs/audit-2026-09/`.
+`DESIGN.md` est régénéré depuis `app/src/app/globals.css` et documente les règles de contraste (ink-4 seulement sur
+app / side / panel) et le plancher typographique (11 px).
+
 ## Pont Trame (réseau de contacts) — prêt, non basculé
 
 Trame (le CRM de networking de Ben, dépôt `../trame`) doit rejoindre le

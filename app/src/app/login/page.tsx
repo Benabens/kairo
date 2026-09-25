@@ -30,7 +30,7 @@ export default async function LoginPage({
             lien de connexion par email.
           </p>
         </div>
-        {urlError ? <p className="login-msg error">{urlError}</p> : null}
+        {urlError ? <p className="login-msg error" role="alert">{urlError}</p> : null}
         <LoginForm />
       </div>
     </main>

@@ -238,8 +238,8 @@ export function Today() {
                 )}
                 {relances.map(({ o, stale, overdue }, i) => (
                   <div
-                    className="ag-row list-in"
-                    style={{ gridTemplateColumns: "var(--tile) minmax(0,1fr) auto auto", ...delay(i) }}
+                    className="ag-row ag-row-act list-in"
+                    style={delay(i)}
                     key={o.id}
                     tabIndex={0}
                     onClick={() => store.openDrawer(o.id)}
@@ -290,8 +290,8 @@ export function Today() {
                 )}
                 {signaux.map((o, i) => (
                   <div
-                    className="ag-row list-in"
-                    style={{ "--lead": "var(--tile-sm)", ...delay(i) } as CSSProperties}
+                    className="ag-row ag-row-sm list-in"
+                    style={delay(i)}
                     key={o.id}
                     tabIndex={0}
                     onClick={() => store.openDrawer(o.id)}

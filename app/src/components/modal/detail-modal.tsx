@@ -170,7 +170,7 @@ export function DetailModal() {
       store.setStatus(opp.id, nextCol.status);
       toast(`${opp.company} · passé en ${nextCol.label}`);
     } else {
-      toast("Offre marquée acceptée — bravo 🎉");
+      toast("Offre marquée acceptée — bravo");
     }
     close();
   }
@@ -195,10 +195,11 @@ export function DetailModal() {
       <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
         <div className="modal" role="dialog" aria-modal="true" aria-label="Détail de l'opportunité">
           <div className="modal-head">
-            <span className="ref mono">{opp.id}</span>
+            {/* Référence courte (8 hex) : l'UUID complet n'aide personne à l'écran, il reste en title. */}
+            <span className="ref mono" title={opp.id}>{opp.id.slice(0, 8)}</span>
             <span className="crumb">
               <span className="slash">/</span>
-              {opp.company}
+              <span className="co">{opp.company}</span>
               <span className="slash">/</span>
               {SPACE_LABEL[opp.space]}
             </span>
@@ -271,7 +272,7 @@ export function DetailModal() {
                       activities.map((a, i) => (
                         <div key={a.id} className={`tl-event${i === 0 ? " fresh" : ""}`}>
                           <b>{ACTIVITY_TITLE[a.type]}</b>
-                          <time>{formatRelative(a.createdAt)}</time>
+                          <time dateTime={a.createdAt}>{formatRelative(a.createdAt)}</time>
                           {a.content ? <p>{a.content}</p> : null}
                         </div>
                       ))
@@ -283,7 +284,7 @@ export function DetailModal() {
                     )
                   ) : (
                     <>
-                      <div className="tl-event fresh"><b>Fiche consultée</b><time>maintenant</time></div>
+                      <div className="tl-event fresh"><b>Fiche consultée</b><span className="tl-when">maintenant</span></div>
                       <div className="tl-event">
                         <b>
                           {opp.score === null
@@ -328,20 +329,19 @@ export function DetailModal() {
                 {provisional ? (
                   <span
                     className="prov-tag"
-                    style={{ marginLeft: "auto" }}
                     title="Repli heuristique (titre et société), pas encore évalué par le LLM"
                   >
                     provisoire
                   </span>
                 ) : (
-                  <span style={{ marginLeft: "auto", fontSize: "1.1rem", color: "var(--ink-4)" }}>score</span>
+                  <span className="unit">score</span>
                 )}
               </div>
               <div className="m-gauge" style={{ "--sc": sc } as CSSProperties}>
                 <i style={{ "--pct": `${opp.score ?? 0}%` } as CSSProperties} />
               </div>
 
-              <div style={{ marginTop: "14px" }}>
+              <div className="m-props">
                 {tracked && (
                   <div className="m-prop">
                     <label>Statut</label>
@@ -398,7 +398,17 @@ export function DetailModal() {
                 {tracked ? (
                   <>
                     <button className="btn btn-primary" onClick={advance}>
-                      {nextCol ? `Passer en ${nextCol.label} →` : "Marquer acceptée ✓"}
+                      {nextCol ? (
+                        <>
+                          Passer en {nextCol.label}
+                          <svg className="glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                        </>
+                      ) : (
+                        <>
+                          Marquer acceptée
+                          <svg className="glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="m5 13 4 4L19 7" /></svg>
+                        </>
+                      )}
                     </button>
                     <button className="btn btn-ghost" onClick={archive}>Archiver</button>
                   </>

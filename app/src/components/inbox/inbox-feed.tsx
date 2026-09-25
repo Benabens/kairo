@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { toast } from "sonner";
 import { ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
 import {
@@ -634,7 +634,7 @@ function FeedRow({
     >
       <ScoreBadge score={opp.score} provisional={provisional} />
       <Tile company={opp.company} />
-      <div style={{ minWidth: 0 }}>
+      <div className="f-body">
         {/* Titre = vrai lien vers l'annonce ; le reste de la ligne ouvre la fiche. */}
         <div className="f-title">
           {fresh ? <span className="f-new" title="Nouveau depuis ton dernier passage" /> : null}
@@ -745,12 +745,35 @@ function FilterDropdown({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const isDefault = value === options[0];
   useClickOutside(ref, () => setOpen(false));
+
+  // Menu au clavier : l'option courante prend le focus à l'ouverture, ↑/↓
+  // circulent, Échap referme et rend le focus au bouton.
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current?.querySelector<HTMLButtonElement>("button.on, button")?.focus();
+  }, [open]);
+  function onMenuKey(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      const d = e.key === "ArrowDown" ? 1 : -1;
+      items[(i + d + items.length) % items.length]?.focus();
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+  }
 
   return (
     <div className="dd" ref={ref}>
       <button
+        ref={triggerRef}
         className={`filter${isDefault ? "" : " on"}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -761,9 +784,15 @@ function FilterDropdown({
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {open && (
-        <div className="menu">
+        <div className="menu" role="menu" aria-label={`Filtre ${label}`} ref={menuRef} onKeyDown={onMenuKey}>
           {options.map((opt) => (
-            <button key={opt} className={value === opt ? "on" : ""} onClick={() => { onChange(opt); setOpen(false); }}>
+            <button
+              key={opt}
+              role="menuitemradio"
+              aria-checked={value === opt}
+              className={value === opt ? "on" : ""}
+              onClick={() => { onChange(opt); setOpen(false); triggerRef.current?.focus(); }}
+            >
               {opt}
               <svg className="check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 13 4 4L19 7" /></svg>
             </button>

@@ -86,13 +86,12 @@ export default function RootLayout({
           gap={8}
           toastOptions={{
             unstyled: true,
+            // Classes à tokens (globals.css, .toast*) : aucune valeur en dur ici.
             classNames: {
-              toast:
-                "flex items-center gap-3.5 rounded-[10px] border border-line-strong bg-raised px-[15px] py-[11px] text-[12.5px] text-ink shadow-[0_8px_24px_oklch(0_0_0/0.36)]",
-              title: "font-medium",
-              description: "text-[11.5px] text-ink-2",
-              actionButton:
-                "ml-3 shrink-0 font-semibold text-accent-bright hover:text-accent",
+              toast: "toast",
+              title: "toast-title",
+              description: "toast-desc",
+              actionButton: "toast-action",
             },
           }}
         />

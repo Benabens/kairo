@@ -38,12 +38,12 @@ export function Topbar() {
   return (
     <header className="topbar">
       {global ? (
-        <span className="seg-static" title="Couvre les 3 espaces">
+        <span className="seg-static" title="Couvre les 3 espaces" aria-label="Tous les espaces">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
             <path d="m12 3 9 4.5-9 4.5-9-4.5z" />
             <path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5" />
           </svg>
-          Tous les espaces
+          <span className="label">Tous les espaces</span>
         </span>
       ) : (
         <div className="seg" role="group" aria-label="Espace">
@@ -52,12 +52,14 @@ export function Topbar() {
               key={s.id}
               className={s.id === space ? "active" : ""}
               aria-pressed={s.id === space}
+              aria-label={s.label}
+              title={s.label}
               onClick={() => setSpace(s.id)}
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
                 {SPACE_ICON[s.id]}
               </svg>
-              {s.label}
+              <span className="label">{s.label}</span>
             </button>
           ))}
         </div>
@@ -86,7 +88,7 @@ export function Topbar() {
       >
         <span className="scan-dot" />
         <span>{scanning ? "Scan en cours…" : "Scanner"}</span>
-        {lastRun && !scanning ? <time>{formatRelative(lastRun.startedAt)}</time> : null}
+        {lastRun && !scanning ? <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time> : null}
       </button>
     </header>
   );

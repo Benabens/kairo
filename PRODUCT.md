@@ -6,7 +6,7 @@ product
 
 ## Users
 
-Un seul utilisateur : Benjamin, M2 Computer Science à Paris, en recherche active de stages ML/LLM, de jobs new-grad et de programmes d'excellence. Contexte d'usage : sessions quotidiennes courtes et denses (soir, entre deux cours), souvent au clavier, dark room. Il vit dans Linear/Superhuman et attend ce niveau d'outillage.
+Un seul utilisateur : Benjamin, étudiant en bachelor à l'EPFL (Systèmes de communication, BA3 en escalier, BSc vers 2027-28, master visé vers 2029), en recherche active de stages (été ou semestre dès février 2027) et de programmes d'excellence ; les postes new-grad 2027 et PhD sont hors de portée pour l'instant. Contexte d'usage : sessions quotidiennes courtes et denses (soir, entre deux cours), souvent au clavier, dark room. Il vit dans Linear/Superhuman et attend ce niveau d'outillage.
 
 ## Product Purpose
 

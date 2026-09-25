@@ -1,37 +1,92 @@
 # Design
 
-Système visuel du Career CRM (`app/`). Référence : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/huntr-kanban-wishlist-applied.png` (modèle fonctionnel kanban, transposé dark). Les tokens vivent dans `app/src/app/globals.css` — ce fichier documente l'intention.
+Système visuel du Career CRM (`app/`), tel qu'il est **réellement codé** dans `app/src/app/globals.css`
+(porté de la maquette validée `mockups/claude-v3/tokens.css`). Ce fichier documente l'intention ; le CSS fait foi.
+Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/huntr-kanban-wishlist-applied.png`
+(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`).
 
 ## Theme
 
-Dark uniquement (V1). Gris-bleuté profond façon Linear (teinte ~262), jamais de noir pur. Quatre niveaux de fond : app (sidebar) < contenu < surface (cartes, inputs) < raised (popovers, toasts, ⌘K). Les inputs de formulaire sont toujours sur `surface` ; seule exception assumée : le champ de recherche de la topbar sur `app` (affordance bouton, pas input). Les séparations se font par bordures 1px subtiles, pas par ombres.
+Dark uniquement. Gris-bleuté profond (teinte 264), jamais de noir pur. Cinq niveaux de fond :
+`--bg-app` (fond de page et topbar) < `--bg-side` (sidebar) < `--bg-panel` (panneaux, colonnes, modal, chips) <
+`--bg-card` (cartes kanban, inputs, widget scraper) < `--bg-raised` (menus, ⌘K, toasts, survol des cartes).
+Les séparations se font par bordures 1 px (`--line`, `--line-soft`, `--line-strong`), pas par ombres.
+Les ombres (`--sh-2`, `--sh-3`) ne servent qu'aux surfaces flottantes (menus, modal, ⌘K, toast), jamais en décoration
+ni au survol.
 
 ## Color
 
-- **Fonds** : `--bg-app` oklch(0.165 0.006 262) · `--bg-content` oklch(0.195 0.007 262) · `--bg-surface` oklch(0.225 0.008 262) · `--bg-raised` (hover/popover) oklch(0.26 0.01 262)
-- **Bordures** : `--line` oklch(0.275 0.01 262), `--line-strong` oklch(0.33 0.012 262)
-- **Texte** : `--ink` oklch(0.93 0.005 262) · `--ink-2` oklch(0.74 0.01 262) · `--ink-3` oklch(0.62 0.012 262). Contrainte : ink-3 tient 4.5:1 sur surface mais **pas sur raised** — sur `--bg-raised` (⌘K, popovers), le texte descend au maximum à ink-2.
-- **Accent** (actions primaires, sélection, focus) : indigo Linear oklch(0.55 0.15 277) (hover 0.60) — seule couleur "de marque", ≤ 10 % de la surface. Texte accent sur fond teinté : `--accent-text` oklch(0.74 0.11 277).
-- **Score (0-100), couleur = palier** : 90+ violet · 75-89 vert · 55-74 ambre · <55 rouge. Toujours accompagné du chiffre en mono.
-- **Statuts kanban** : Wishlist violet · Candidaté bleu · Réponse ambre · Entretien turquoise · Offre rose · archivés gris.
-- **Sémantique** : danger (deadline proche, relance dépassée) rouge ; warning (>7 j sans action) ambre.
+- **Fonds** : `--bg-app` oklch(15 % 0.007 264) · `--bg-side` 17 % · `--bg-panel` 20.2 % · `--bg-card` 23 % · `--bg-raised` 26.5 %.
+- **Bordures** : `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % · `--line-hover` 42 % (pouce de scrollbar).
+- **Texte** : `--ink` 95 % · `--ink-2` 78.5 % · `--ink-3` 64.5 % · `--ink-4` 60 %.
+  **Règle de contraste (4.5:1 mesuré sur le rendu)** : `ink-4` ne se pose que sur `--bg-app`, `--bg-side`, `--bg-panel` ;
+  sur `--bg-card` et `--bg-raised` le texte descend au plus à `ink-3` ; sur une rangée sélectionnée (`--accent-soft`), à `ink-2`.
+  Les séparateurs « · » et « / » en `--line-strong` sont décoratifs (exemptés).
+- **Accent** (actions primaires, sélection, focus, lien de titre au survol) : périwinkle `--accent` oklch(66 % 0.155 274),
+  `--accent-bright` (texte accent), `--accent-solid` / `--accent-solid-h` (bouton primaire), `--accent-soft` (fond teinté 15 %),
+  `--accent-line` (bordure teintée). Seule couleur de marque, ≤ 10 % de la surface.
+- **Sémantique** : `--danger` (échéance ≤ 3 j, relance dépassée, mots-clés exclus) · `--warn` (échéance ≤ 7 j, > 7 j sans action) · `--ok`.
+- **Score 0-100, couleur = palier, le chiffre est toujours donné** : `--score-hi` vert (≥ 90) · `--score-mid` bleu (75-89) ·
+  `--score-low` ambre (55-74) · `--score-min` rouge (< 55). Un score de repli (heuristique) est **provisoire** : bord pointillé + tilde.
+- **Statuts pipeline** : Wishlist violet · Candidaté bleu · Réponse ambre · Entretien turquoise · Offre vert · archivés `--ink-4`.
+- **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante.
+- **Tokens divers** : `--scrim` (voile du modal), `--accent-solid-2` (2e arrêt du dégradé de l'avatar), `--hover` (survol de rangée, partout le même).
 
 ## Typography
 
-Inter (UI) + JetBrains Mono (scores, dates, données chiffrées) — déjà câblées via `next/font`. Base 13px, échelle serrée : 11 / 12 / 13 / 14 / 16 / 20. Poids : 450-500 courant, 600 titres. Pas de police display.
+Inter (UI, `cv05` + `ss01`) + JetBrains Mono (scores, dates, compteurs, raccourcis). `1rem = 10px` (`--fs-root` 62.5 %),
+corps 13 px. **Échelle : 11 · 11.5 · 12 · 12.5 · 13 · 13.5 · 14 · 14.5 · 17 · 21 · 22 (h1) · 26 (score de la fiche).**
+Plancher **11 px** pour tout texte porteur d'information (compteurs, dates, badges, raccourcis) ; seules les initiales
+décoratives des tuiles (aria-hidden) descendent en dessous. Poids : 500 courant, 600 titres, 650 h1. Letter-spacing ≥ -0.02 em.
+Libellés de section en capitales 11 px espacées (+0.05/0.06 em) : sidebar, fiche (Description / Activité / Notes), Réglages, ⌘K.
+Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70 % ≥ 1728 px) — c'est le seul point où la typo dépend du viewport.
+
+## Layout
+
+- Shell fixe : sidebar 234 px (250 ≥ 1440) + zone principale ; le scroll vit dans chaque page (`.scroll`), jamais sur `body`.
+- Contenu centré `--content-max` 1120 px (1500 ≥ 1440, 1580 ≥ 1728), gouttières `--gutter`.
+- Rayons : `--r-0` 4 · `--r-1` 6 · `--r-2` 8 (boutons, inputs, rangées) · `--r-3` 10 (cartes, notes) · `--r-4` 14 (panneaux, modal, ⌘K).
+- Z-index sémantique : `--z-sticky` 2 · `--z-nav` 10 · `--z-dropdown` 30 · `--z-drag` 40 · `--z-overlay` 50 · `--z-modal` 60 · `--z-cmdk` 70 · `--z-toast` 80.
+- Responsive structurel : ≤ 1080 recherche en icône ; ≤ 920 sidebar en rail d'icônes (libellés `.sr-only`, jamais `display:none`) ;
+  ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche en une colonne (méta d'abord), Réglages en une colonne,
+  en-tête Pipeline qui s'enroule ; ≤ 640 sélecteur d'espace en icônes (aria-label). Le kanban tient sur 5 colonnes à 1440 px
+  (colonnes ≥ 210 px, `min-width` 1090 px) et défile horizontalement en dessous.
+- Écrans tactiles (`pointer: coarse`) : cibles ≥ 44 px (boutons, filtres, chips, liens de navigation), sans changer le rendu souris.
 
 ## Components
 
-- **Feed row** : ligne dense (pas une card), séparée par border 1px ; badge score (pill mono teintée au palier), initiales entreprise en couleur dérivée du nom, titre 13/600, méta 12 secondary, raison LLM 12 tertiary sur une ligne ; actions au hover/sélection. Sélection clavier = fond subtil + barre accent 2px à gauche.
-- **Carte kanban** : surface + border, barre de statut 2px à gauche (modèle Huntr), logo initiales 24px, titre 12.5/600, badge d'âge mono, score mono coloré. Drag : opacité + légère rotation, colonne cible en surbrillance subtile.
-- **Drawer détail** : panneau droit 480px par-dessus le contenu (pas une page), header fin, hero (logo + société + score), grille de propriétés 2 colonnes bordée, sections (raison du score, description, timeline, notes), Escape ferme.
-- **⌘K** : cmdk, fond raised, résultats denses 13px, groupes Navigation / Actions / Opportunités.
-- **Toast** : sonner bas-droite, sobre, action Annuler pour Ignorer.
+- **Feed row (Inbox)** : rangée dense (pas une carte) dans un `.panel`, `border-top` 1 px ; pill de score mono teintée au palier,
+  tuile initiales, titre 13.5/600 = **vrai lien** vers l'annonce, raison LLM 12 `ink-2` sur une ligne, méta 11.5 `ink-4`
+  (`ink-2` quand la rangée est sélectionnée), échéance à droite. Sélection clavier = `--accent-soft` + barre accent 2 px (inset).
+  Actions (Wishlist / Ignorer / Annonce) au survol ou à la sélection, ≥ 861 px seulement.
+- **Rangée agenda (Aujourd'hui)** : même grille, sans panneau — la respiration vient de l'espace. Variantes `.ag-row-scored`,
+  `.ag-row-act` (bouton Relancer), `.ag-row-sm` (tuile compacte).
+- **Carte kanban** : `--bg-card` + bordure, barre de statut 3 px à gauche (modèle Huntr), titre 13/600 sur 2 lignes,
+  société (prioritaire) · lieu (rogné), badge d'âge mono ou « N j sans action », score. Survol = `--bg-raised` + `--line-strong`
+  (palier de surface, pas d'ombre). Drag : opacité 0.4, `--z-drag`.
+- **Fiche (modal centré)** : `--modal-w` 880 px (940 ≥ 1440), voile `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1.
+  En-tête : référence courte (8 hex, UUID en `title`) / société / espace, bouton Annonce, Fermer. Corps : titre, callout accent
+  « Pourquoi ce score », réseau Trame (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
+  + jauge, propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
+- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Opportunités, texte ≥ `ink-3`.
+- **Menus de filtre** : `role="menu"` / `menuitemradio`, ↑/↓, Échap rend le focus au bouton.
+- **Boutons** : `.btn` 32 px (`.btn-sm` 27), `.btn-primary` accent-solid, `.btn-ghost` bordé, `.btn-subtle` nu, `.btn-block` pleine largeur.
+  Une seule vocabulaire d'icônes : SVG monoligne (jamais de flèche/coche en texte, jamais d'emoji).
+- **Champs** : `.field-in` sur `--bg-card`, placeholder `ink-3`, focus = bordure `--accent-line` **et** anneau `:focus-visible` global
+  (accent 75 %, 2 px, offset 1 px) — la bordure seule ne tient pas 3:1.
+- **Toast** : sonner bas-centre, classes `.toast*` à tokens (`--bg-raised`, `--line-strong`, `--sh-2`), action « Annuler » pour Ignorer / Wishlist / Archiver.
+- **Squelette** : `.sk` pendant le bootstrap Supabase.
 
 ## Motion
 
-CSS transitions uniquement, 120-150 ms, ease-out. Le drawer glisse en 200 ms cubic-bezier(0.2, 0.8, 0.2, 1). Pas de lib d'animation, pas d'entrées orchestrées au chargement. `prefers-reduced-motion` : tout passe en instantané/fondu.
+CSS uniquement, une courbe (`--ease` ease-out-quint) et une échelle : `--t-fast` 120 · `--t-med` 190 · `--t-page` 200 · `--t-enter` 220 ·
+`--t-modal` 180 · `--t-stagger` 26 ms. Transition de page = crossfade + 6 px ; entrée de liste = fade + 4 px, décalage plafonné
+à 8 items ; rangée triée = glissement latéral 160 ms ; modal = scale 0.98 → 1. Transform/opacity seulement (le flou du voile
+est posé, pas animé). `prefers-reduced-motion` : tout passe en instantané.
 
 ## Interdits
 
-Gradients décoratifs, glow néon, ombres > 8px de blur en décoration, spinners quand l'optimistic UI suffit, images/favicons distants (logos = initiales CSS).
+Gradients décoratifs (le seul dégradé est la tuile/avatar, deux arrêts de la même teinte), glow néon, ombres au survol ou en
+décoration, flou de fond décoratif (la topbar est opaque : rien ne défile dessous), valeurs de couleur / rayon / z-index en dur
+hors tokens (y compris en classes Tailwind arbitraires), texte informatif < 11 px, `display:none` sur un libellé de contrôle,
+placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / favicons distants (logos = initiales CSS).

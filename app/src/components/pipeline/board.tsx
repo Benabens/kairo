@@ -27,18 +27,17 @@ import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib
 
 const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
 
-const CLOCK = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 7.5v5l3 1.6" />
-  </svg>
-);
-const NOTE_GLYPH = (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 7v5l3 2" />
-  </svg>
-);
+// Un seul glyphe « horloge » (âge dans l'étape, prochaine action), deux tailles.
+function clock(size: 10 | 12) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5l3 1.6" />
+    </svg>
+  );
+}
+const CLOCK = clock(10);
+const NOTE_GLYPH = clock(12);
 
 function stageAge(o: OpportunityWithApplication): number {
   const a = o.application!;
@@ -109,7 +108,7 @@ export function Board() {
   }
 
   return (
-    <div className="board-page">
+    <main className="board-page">
       <div className="board-head">
         <h1>Pipeline</h1>
         <p className="board-note">
@@ -167,7 +166,7 @@ export function Board() {
             >
               <Tile company={o.company} size={24} />
               <span className="t"><TitleLink url={o.url}>{o.title}</TitleLink> — {o.company}</span>
-              <span className="st-label" style={{ color: "var(--ink-4)" }}>
+              <span className="st-label">
                 <span className="st-dot" style={{ "--st": "var(--st-archived)" } as CSSProperties} />
                 {APPLICATION_STATUS_LABELS[o.application!.status]}
               </span>
@@ -177,7 +176,7 @@ export function Board() {
           ))}
         </div>
       </section>
-    </div>
+    </main>
   );
 }
 
@@ -289,10 +288,11 @@ function AddCardForm({
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
       aria-label={`Ajouter une carte dans ${label}`}
     >
-      <input ref={firstRef} className="field-in" placeholder="Intitulé du poste *" value={title} onChange={(e) => setTitle(e.target.value)} required />
-      <input className="field-in" placeholder="Entreprise *" value={company} onChange={(e) => setCompany(e.target.value)} required />
-      <input className="field-in" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
-      <input className="field-in" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
+      {/* Le placeholder n'est pas un libellé : chaque champ porte son aria-label. */}
+      <input ref={firstRef} className="field-in" aria-label="Intitulé du poste (obligatoire)" placeholder="Intitulé du poste *" value={title} onChange={(e) => setTitle(e.target.value)} required />
+      <input className="field-in" aria-label="Entreprise (obligatoire)" placeholder="Entreprise *" value={company} onChange={(e) => setCompany(e.target.value)} required />
+      <input className="field-in" aria-label="Lien de l'annonce" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
+      <input className="field-in" aria-label="Lieu (ou Remote)" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
       {error ? <p className="err" role="alert">{error}</p> : null}
       <p className="hint">Pas encore scorée : notée au prochain rattrapage.</p>
       <div className="row">
@@ -324,7 +324,6 @@ function Card({
   const style: CSSProperties = {
     "--col": colorVar,
     transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined,
-    zIndex: isDragging ? 40 : undefined,
     animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))`,
   } as CSSProperties;
 
@@ -361,7 +360,7 @@ function Card({
         {age > 7 ? (
           // Le badge porte déjà l'âge : pas de « 58 j » en double, qui
           // poussait le score hors de la carte.
-          <span className="stale" title="temps dans cette étape">{age} j sans action</span>
+          <span className="stale" title={`${age} j sans action dans cette étape`}>{age} j<span className="long"> sans action</span></span>
         ) : (
           <span className="card-age" title="temps dans cette étape">{CLOCK}{age <= 0 ? "auj." : `${age} j`}</span>
         )}

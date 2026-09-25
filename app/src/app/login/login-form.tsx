@@ -23,13 +23,9 @@ export function LoginForm() {
         placeholder="prenom@exemple.com"
         className="field-in"
       />
-      {state.error ? <p className="login-msg error">{state.error}</p> : null}
-      {state.ok ? <p className="login-msg ok">{state.ok}</p> : null}
-      <button
-        className="btn btn-primary"
-        disabled={pending}
-        style={{ width: "100%" }}
-      >
+      {state.error ? <p className="login-msg error" role="alert">{state.error}</p> : null}
+      {state.ok ? <p className="login-msg ok" role="status">{state.ok}</p> : null}
+      <button className="btn btn-primary btn-block" disabled={pending}>
         {pending ? "Envoi…" : "Recevoir le lien de connexion"}
       </button>
     </form>

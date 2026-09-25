@@ -284,7 +284,7 @@ function TagField({
 
   return (
     <div>
-      <div className="taglist" style={{ marginBottom: tags.length ? 8 : 0 }}>
+      <div className="taglist">
         {visible.map((tag) => (
           <span className={`tag ${variant}`} key={tag}>
             {tag}
