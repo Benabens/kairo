@@ -3,7 +3,7 @@
 Système visuel du Career CRM (`app/`), tel qu'il est **réellement codé** dans `app/src/app/globals.css`
 (porté de la maquette validée `mockups/claude-v3/tokens.css`). Ce fichier documente l'intention ; le CSS fait foi.
 Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/huntr-kanban-wishlist-applied.png`
-(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`).
+(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`) et décisions de Ben sur ses propositions (#38).
 
 ## Theme
 
@@ -11,13 +11,14 @@ Dark uniquement. Gris-bleuté profond (teinte 264), jamais de noir pur. Cinq niv
 `--bg-app` (fond de page et topbar) < `--bg-side` (sidebar) < `--bg-panel` (panneaux, colonnes, modal, chips) <
 `--bg-card` (cartes kanban, inputs, widget scraper) < `--bg-raised` (menus, ⌘K, toasts, survol des cartes).
 Les séparations se font par bordures 1 px (`--line`, `--line-soft`, `--line-strong`), pas par ombres.
-Les ombres (`--sh-2`, `--sh-3`) ne servent qu'aux surfaces flottantes (menus, modal, ⌘K, toast), jamais en décoration
-ni au survol.
+Les ombres, courtes (`--sh-2` 4/12 px, `--sh-3` 12/32 px), ne servent qu'aux surfaces flottantes (menus, modal, ⌘K, toast) —
+c'est la bordure `--line-strong` qui porte le bord —, jamais en décoration ni au survol. Scrollbars : le standard
+(`scrollbar-width: thin`, pouce `--line-strong`), pas de `::-webkit-scrollbar`.
 
 ## Color
 
 - **Fonds** : `--bg-app` oklch(15 % 0.007 264) · `--bg-side` 17 % · `--bg-panel` 20.2 % · `--bg-card` 23 % · `--bg-raised` 26.5 %.
-- **Bordures** : `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % · `--line-hover` 42 % (pouce de scrollbar).
+- **Bordures** : `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % (aussi pouce de scrollbar).
 - **Texte** : `--ink` 95 % · `--ink-2` 78.5 % · `--ink-3` 64.5 % · `--ink-4` 60 %.
   **Règle de contraste (4.5:1 mesuré sur le rendu)** : `ink-4` ne se pose que sur `--bg-app`, `--bg-side`, `--bg-panel` ;
   sur `--bg-card` et `--bg-raised` le texte descend au plus à `ink-3` ; sur une rangée sélectionnée (`--accent-soft`), à `ink-2`.
@@ -30,7 +31,7 @@ ni au survol.
   `--score-low` ambre (55-74) · `--score-min` rouge (< 55). Un score de repli (heuristique) est **provisoire** : bord pointillé + tilde.
 - **Statuts pipeline** : Wishlist violet · Candidaté bleu · Réponse ambre · Entretien turquoise · Offre vert · archivés `--ink-4`.
 - **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante.
-- **Tokens divers** : `--scrim` (voile du modal), `--accent-solid-2` (2e arrêt du dégradé de l'avatar), `--hover` (survol de rangée, partout le même).
+- **Tokens divers** : `--scrim` (voile du modal), `--hover` (survol de rangée, partout le même). Aucun dégradé décoratif : l'avatar est plat (`--accent-solid`), seules les tuiles d'initiales ont deux arrêts de la même teinte.
 
 ## Typography
 
@@ -38,7 +39,10 @@ Inter (UI, `cv05` + `ss01`) + JetBrains Mono (scores, dates, compteurs, raccourc
 corps 13 px. **Échelle : 11 · 11.5 · 12 · 12.5 · 13 · 13.5 · 14 · 14.5 · 17 · 21 · 22 (h1) · 26 (score de la fiche).**
 Plancher **11 px** pour tout texte porteur d'information (compteurs, dates, badges, raccourcis) ; seules les initiales
 décoratives des tuiles (aria-hidden) descendent en dessous. Poids : 500 courant, 600 titres, 650 h1. Letter-spacing ≥ -0.02 em.
-Libellés de section en capitales 11 px espacées (+0.05/0.06 em) : sidebar, fiche (Description / Activité / Notes), Réglages, ⌘K.
+**Titres de section en casse normale** (Linear, Raycast) : 13 px / 600 / `ink-2` dans la fiche (Description / Activité / Notes /
+Ton réseau ici) et les Réglages ; 11.5 px / 500 / `ink-3` pour les groupes de ⌘K et de l'aide « ? » ; l'étiquette du callout
+« Pourquoi ce score » en 11.5 px / 600 accent. Les **capitales espacées sont réservées aux badges** (« provisoire », effet d'un
+réglage « Exclut des offres », « poste principal »), jamais à un titre. La sidebar n'a pas de titre de section.
 Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70 % ≥ 1728 px) — c'est le seul point où la typo dépend du viewport.
 
 ## Layout
@@ -57,8 +61,10 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 
 - **Feed row (Inbox)** : rangée dense (pas une carte) dans un `.panel`, `border-top` 1 px ; pill de score mono teintée au palier,
   tuile initiales, titre 13.5/600 = **vrai lien** vers l'annonce, raison LLM 12 `ink-2` sur une ligne, méta 11.5 `ink-4`
-  (`ink-2` quand la rangée est sélectionnée), échéance à droite. Sélection clavier = `--accent-soft` + barre accent 2 px (inset).
-  Actions (Wishlist / Ignorer / Annonce) au survol ou à la sélection, ≥ 861 px seulement.
+  (`ink-2` quand la rangée est sélectionnée), **échéance à droite seulement si une date est connue** (colonne fixe 104 px ;
+  sans date : rien — « Rolling » ne se lit que dans la fiche). Sélection clavier = `--accent-soft` + barre accent 2 px (inset).
+  Actions (Wishlist / Ignorer / Annonce) au survol ou à la sélection, ≥ 861 px seulement ; ≥ 1100 px elles se posent à gauche
+  de l'échéance, qui reste lisible. Chips de paliers : point gris, coloré au palier seulement coché ou survolé.
 - **Rangée agenda (Aujourd'hui)** : même grille, sans panneau — la respiration vient de l'espace. Variantes `.ag-row-scored`,
   `.ag-row-act` (bouton Relancer), `.ag-row-sm` (tuile compacte).
 - **Carte kanban** : `--bg-card` + bordure, barre de statut 3 px à gauche (modèle Huntr), titre 13/600 sur 2 lignes,
@@ -67,8 +73,13 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Fiche (modal centré)** : `--modal-w` 880 px (940 ≥ 1440), voile `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1.
   En-tête : référence courte (8 hex, UUID en `title`) / société / espace, bouton Annonce, Fermer. Corps : titre, callout accent
   « Pourquoi ce score », réseau Trame (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
-  + jauge, propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
-- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Opportunités, texte ≥ `ink-3`.
+  (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
+- **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
+- **Topbar** : sélecteur d'espace, recherche ⌘K, **un seul bouton « Scanner »** (statut + dernier scan) et l'aide « ? » (globale :
+  raccourcis de l'écran courant puis ceux valables partout). La sidebar ne montre que « Dernier scan … », sans bouton ; Aujourd'hui
+  n'a plus de ligne de pied. Pied de sidebar : avatar plat + intitulé court du profil (table `profile`) + email de session, rien en dur.
+- **Réglages** : chips neutres (`--bg-card` + `--line`) ; le badge d'effet du champ porte seul la couleur ; le « × » d'un mot-clé
+  exclu rougit au survol.
 - **Menus de filtre** : `role="menu"` / `menuitemradio`, ↑/↓, Échap rend le focus au bouton.
 - **Boutons** : `.btn` 32 px (`.btn-sm` 27), `.btn-primary` accent-solid, `.btn-ghost` bordé, `.btn-subtle` nu, `.btn-block` pleine largeur.
   Une seule vocabulaire d'icônes : SVG monoligne (jamais de flèche/coche en texte, jamais d'emoji).
@@ -86,7 +97,16 @@ est posé, pas animé). `prefers-reduced-motion` : tout passe en instantané.
 
 ## Interdits
 
-Gradients décoratifs (le seul dégradé est la tuile/avatar, deux arrêts de la même teinte), glow néon, ombres au survol ou en
+Gradients décoratifs (le seul dégradé est la tuile d'initiales, deux arrêts de la même teinte), glow néon, ombres au survol ou en
 décoration, flou de fond décoratif (la topbar est opaque : rien ne défile dessous), valeurs de couleur / rayon / z-index en dur
 hors tokens (y compris en classes Tailwind arbitraires), texte informatif < 11 px, `display:none` sur un libellé de contrôle,
 placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / favicons distants (logos = initiales CSS).
+
+## UX writing — glossaire (un mot par objet)
+
+- **signal** : une offre pas encore triée (Inbox, bloc « À trier » d'Aujourd'hui, toasts « Signal ignoré », raccourcis j/k).
+- **offre** : l'objet en général (Réglages « Exclut des offres », compteurs, ⌘K « Offres », fiche « Fiche de l'offre »).
+- **annonce** : la page d'origine (bouton « Annonce », lien du titre « Ouvrir l'annonce »).
+- **candidature** : une carte du Pipeline (« candidatures actives », « Ajouter une candidature dans Wishlist »).
+- « opportunité » ne vit plus que dans le code (`Opportunity`, table `opportunity`).
+Motion : le stagger d'entrée des listes ne joue qu'au premier montage d'une page (`useEntrance`), jamais au changement d'espace ou de filtre.

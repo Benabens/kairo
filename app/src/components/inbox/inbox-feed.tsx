@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { toast } from "sonner";
-import { ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
+import { ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import {
   HIDDEN_TIERS,
   isProvisionalScore,
@@ -97,6 +97,8 @@ export function InboxFeed() {
   const store = useAppStore();
   const { space } = useSpace();
   const nowMs = referenceNowMs();
+  // Stagger d'entrée au premier montage de la page seulement.
+  const entering = useEntrance();
 
   // Mémoïsé : selectInbox trie ~7 500 lignes, inutile de le refaire à chaque
   // frappe ou survol tant que le store et l'espace n'ont pas bougé.
@@ -304,10 +306,7 @@ export function InboxFeed() {
     window.open(o.url, "_blank", "noreferrer");
   }
 
-  /* ---------------- Aide clavier ---------------- */
-  const [helpOpen, setHelpOpen] = useState(false);
-
-  // Raccourcis clavier j/k/s/e/o/Enter/?.
+  // Raccourcis clavier j/k/s/e/o/Enter (l'aide « ? » est globale : topbar).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
@@ -334,8 +333,6 @@ export function InboxFeed() {
         case "s": if (!modalOpen && selId) triage(selId, "like"); break;
         case "e": if (!modalOpen && selId) triage(selId, "skip"); break;
         case "o": if (!modalOpen && selId) { const o = list.find((x) => x.id === selId); if (o) openAnnonce(o); } break;
-        case "?": if (!modalOpen) { e.preventDefault(); setHelpOpen((v) => !v); } break;
-        case "Escape": if (helpOpen) setHelpOpen(false); break;
         // preventDefault : sinon le keypress Entrée qui suit atterrit sur le
         // bouton Fermer que la fiche vient de focaliser, et la referme aussitôt.
         case "Enter": if (!modalOpen && selId) { e.preventDefault(); store.openDrawer(selId); } break;
@@ -343,7 +340,7 @@ export function InboxFeed() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [ordered, selId, limit, state.drawerId, store, helpOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ordered, selId, limit, state.drawerId, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------------- Fenêtre de rendu par groupe ---------------- */
   // Chaque groupe déplié consomme la fenêtre dans l'ordre. Au-delà, on
@@ -447,7 +444,6 @@ export function InboxFeed() {
                 <span title="Détail sous la liste">{formatCount(aside.total)} mis de côté</span>
               </>
             ) : null}
-            <HelpMenu open={helpOpen} onToggle={() => setHelpOpen((v) => !v)} onClose={() => setHelpOpen(false)} />
           </div>
         </div>
 
@@ -491,6 +487,7 @@ export function InboxFeed() {
                     <FeedRow
                       key={o.id}
                       index={startIndex + i}
+                      entering={entering}
                       opp={o}
                       fresh={selectIsNew(state, o)}
                       sel={o.id === selId}
@@ -592,6 +589,7 @@ function TierChip({
 function FeedRow({
   opp,
   index,
+  entering,
   fresh,
   sel,
   leaving,
@@ -603,6 +601,7 @@ function FeedRow({
 }: {
   opp: OpportunityWithApplication;
   index: number;
+  entering: boolean;
   fresh: boolean;
   sel: boolean;
   leaving: Leaving | null;
@@ -624,8 +623,8 @@ function FeedRow({
 
   return (
     <article
-      className={`feed-row list-in${sel ? " sel" : ""}${leaveClass}`}
-      style={{ animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))` }}
+      className={`feed-row${entering ? " list-in" : ""}${sel ? " sel" : ""}${leaveClass}`}
+      style={entering ? { animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))` } : undefined}
       data-id={opp.id}
       tabIndex={0}
       onClick={onOpen}
@@ -659,12 +658,7 @@ function FeedRow({
           <b>{ds < 0 ? "En cours" : ds === 0 ? "Débute auj." : `Début dans ${ds} j`}</b>
           <span className="mono">{formatDateShort(opp.startsAt!)}</span>
         </span>
-      ) : (
-        <span className="due f-due">
-          <b>Rolling</b>
-          <span className="mono">continu</span>
-        </span>
-      )}
+      ) : null /* sans date connue : rien — « Rolling » n'est pas une information, il reste dans la fiche */}
       <div className="acts">
         <button className="btn btn-ghost btn-sm like" onClick={(e) => { e.stopPropagation(); onLike(); }}>
           Wishlist <span className="kbd">s</span>
@@ -689,47 +683,6 @@ function useClickOutside(ref: React.RefObject<HTMLElement | null>, onOutside: ()
     document.addEventListener("click", onDoc);
     return () => document.removeEventListener("click", onDoc);
   }, [ref, onOutside]);
-}
-
-const SHORTCUTS: { keys: string[]; label: string }[] = [
-  { keys: ["j", "k"], label: "Signal suivant / précédent" },
-  { keys: ["↵"], label: "Ouvrir la fiche" },
-  { keys: ["s"], label: "Ajouter à la Wishlist" },
-  { keys: ["e"], label: "Ignorer" },
-  { keys: ["o"], label: "Ouvrir l'annonce" },
-  { keys: ["⌘K"], label: "Rechercher, naviguer" },
-  { keys: ["Échap"], label: "Fermer" },
-  { keys: ["?"], label: "Cette aide" },
-];
-
-function HelpMenu({ open, onToggle, onClose }: { open: boolean; onToggle: () => void; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useClickOutside(ref, onClose);
-  return (
-    <div className="dd help" ref={ref}>
-      <button
-        className="iconbtn"
-        aria-label="Raccourcis clavier"
-        title="Raccourcis clavier (?)"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={(e) => { e.stopPropagation(); onToggle(); }}
-      >
-        ?
-      </button>
-      {open ? (
-        <div className="menu" role="dialog" aria-label="Raccourcis clavier">
-          <div className="help-title">Raccourcis clavier</div>
-          {SHORTCUTS.map((s) => (
-            <div className="help-row" key={s.label}>
-              <span>{s.label}</span>
-              <span className="keys">{s.keys.map((k) => <span className="kbd" key={k}>{k}</span>)}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 function FilterDropdown({

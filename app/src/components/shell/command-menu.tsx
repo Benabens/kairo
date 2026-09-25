@@ -216,7 +216,7 @@ export function CommandMenu() {
           ) : null}
 
           {results.length > 0 ? (
-            <Command.Group heading={pendingRemote ? "Opportunités · recherche dans tout le catalogue…" : "Opportunités"}>
+            <Command.Group heading={pendingRemote ? "Offres · recherche dans tout le catalogue…" : "Offres"}>
               {results.map((opp) => (
                 <CmdItem
                   key={opp.id}

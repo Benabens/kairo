@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { scoreColorVar } from "@/lib/constants";
 
@@ -74,6 +74,22 @@ export function TitleLink({ url, children }: { url: string; children: ReactNode 
       {children}
     </a>
   );
+}
+
+/**
+ * Fenêtre d'entrée d'une liste : vrai pendant les premières `ms` millisecondes
+ * après le montage du composant, faux ensuite. Les lignes ne reçoivent la
+ * classe `list-in` (fade + 4 px, stagger) que dans cette fenêtre : changer
+ * d'espace, filtrer ou « Afficher plus » ne ré-anime plus toute la liste.
+ * Vrai au rendu serveur → aucun mismatch d'hydratation.
+ */
+export function useEntrance(ms = 700): boolean {
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setEntering(false), ms);
+    return () => clearTimeout(t);
+  }, [ms]);
+  return entering;
 }
 
 /**

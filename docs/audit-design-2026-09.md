@@ -5,8 +5,9 @@ registre **product**), recoupée avec **styleseed-design-review** (rubrique 74 r
 **ui-ux-pro-max**, et comparée aux design systems de référence **Linear** et **Raycast** (`~/.claude/design-systems/`).
 Cinq surfaces auditées : Aujourd'hui, Inbox + fiche, Pipeline, Réglages, `/login`, plus ⌘K.
 
-Captures : `docs/audit-2026-09/before/` (état du commit `c4b2cd9`) et `docs/audit-2026-09/after/` (après corrections),
-en 1440 × 900 et 390 × 844, Chrome 153 headless (Playwright, `deviceScaleFactor` 1, mobile avec émulation tactile).
+Captures : `docs/audit-2026-09/before/` (état du commit `c4b2cd9`), `docs/audit-2026-09/after/` (après corrections objectives, #37)
+et `docs/audit-2026-09/after-decisions/` (après les décisions de Ben sur les propositions § 5, #38 — voir § 8),
+en 1440 × 900 et 390 × 844, Chrome headless (Playwright, `deviceScaleFactor` 1, mobile avec émulation tactile).
 
 ---
 
@@ -183,7 +184,7 @@ Intro des Réglages ~91 caractères par ligne → 60 ch.
 
 ---
 
-## 5. Choix SUBJECTIFS — propositions à trancher par Ben (rien n'a été modifié)
+## 5. Choix SUBJECTIFS — propositions tranchées par Ben (décisions et application : § 8)
 
 Classées par impact. Illustrations : captures `before/`.
 
@@ -269,3 +270,72 @@ raccourcis de l'écran courant ([ ] sur Pipeline, ↵ / Échap partout).
 - Serveur dev local `next dev` sur 3005 (`DEV_SKIP_AUTH`, données réelles, lecture seule), arrêté avant le build ; aucun appel LLM ; aucune écriture en base.
 - Fichiers temporaires : scratchpad de session uniquement (`evidence.mjs`, `inject.mjs`, `contrast.mjs`, `slop-test/`).
 - Vérifications finales : `tsc` ✓, `eslint` ✓, `next build` ✓, mesures « après » ✓ (0 contraste informatif < 4.5:1, 0 texte informatif < 11 px, 0 débordement, 0 focus manquant).
+
+---
+
+## 8. Après application des décisions de Ben (#38, 25/09)
+
+Ben a tranché les propositions du § 5 : **S1, S2, S3, S5 à S14 appliquées**, **S4 refusée** (la barre colorée de 3 px des cartes
+kanban, élément Huntr qu'il a choisi, reste — les colonnes, « + Ajouter » et les états vides n'ont pas été retouchés non plus).
+Commandes impeccable mobilisées : `distill` (S1, S5, S7), `clarify` (S2), `typeset` (S3), `quieter` (S6, S8, S11), `polish` (S9, S10,
+S12, S13), `harden` (S14) ; rubriques StyleSeed, ui-ux-pro-max et web-design-guidelines rejouées ; design systems Linear / Raycast
+pour les titres de section et les ombres. Rien n'est sorti du design validé ni des tokens existants.
+
+### 8.1 Ce qui a été appliqué
+
+| # | Appliqué | Où |
+|---|---|---|
+| S1 | **Un seul « Scanner » par écran** : bouton de la topbar (statut + dernier scan) et ⌘K. Le widget de la sidebar devient une ligne « Dernier scan · aujourd'hui » (`.scan-last`, sans bouton, `aria-live`) ; la ligne de pied d'Aujourd'hui est supprimée. | `sidebar.tsx`, `today.tsx`, `globals.css` |
+| S2 | **Glossaire** appliqué partout : *signal* = pas encore trié (Inbox, Aujourd'hui, toasts, raccourcis), *offre* = l'objet (⌘K « Offres », « Fiche de l'offre », « Notes sur l'offre », Réglages, toast démo, 404, description du manifeste), *annonce* = la page d'origine, *candidature* = carte du Pipeline (« Ajouter une candidature dans… », « Aucune candidature », « Candidature marquée acceptée »). « opportunité » ne subsiste que dans le code. | 12 fichiers, dont `command-menu.tsx`, `detail-modal.tsx`, `board.tsx`, `layout.tsx`, `manifest.ts`, `not-found.tsx`, `store.tsx` |
+| S3 | **Plus d'eyebrow en capitales** : titres de section de la fiche (Description / Activité / Notes / Ton réseau ici) et des Réglages en 13 px / 600 / `ink-2` casse normale ; groupes de ⌘K et de l'aide en 11.5 px / 500 / `ink-3` ; étiquette « Pourquoi ce score » en casse normale ; code des pages de statut sans tracking ; « Général » supprimé de la sidebar (Réglages = un lien, séparé par l'espace). Les capitales espacées restent aux **badges** (effet d'un réglage, « poste principal »). | `globals.css`, `sidebar.tsx` |
+| S5 | **« Rolling · continu » disparaît des rangées** : la colonne échéance ne montre que les vraies dates (candidature, début / en cours d'événement), vide sinon ; « Rolling » reste dans la propriété Échéance de la fiche. | `inbox-feed.tsx` |
+| S6 | **Chips neutres dans les Réglages** (`bg-card` + `line`, `ink-2`) : le badge d'effet porte seul la couleur ; le « × » d'un mot-clé exclu rougit au survol. | `globals.css` |
+| S7 | **Jauge retirée** sous le score de la fiche ; un hairline sépare le score des propriétés. | `detail-modal.tsx`, `globals.css` |
+| S8 | **Ombres courtes** : `--sh-3` 0 24/70 → 0 12/32 px (0.40), `--sh-2` 0 8/24 → 0 4/12 px (0.32) ; bordure `line-strong` conservée. | `globals.css` |
+| S9 | **Pied de sidebar lu depuis les données** : intitulé court du profil (table `profile`, `profileTagline`) + email de session (claims JWT, `getClaims`, aucun aller-retour réseau ; `ALLOWED_EMAIL` en bypass dev ; fixture en mode démo), initiales dérivées, avatar plat `--accent-solid` (dernier dégradé supprimé, token `--accent-solid-2` retiré). | `lib/user.ts`, `data-server.ts`, `data.ts`, `store.tsx`, `sidebar.tsx` |
+| S10 | **L'échéance ne disparaît plus au survol** ≥ 1100 px : colonne échéance fixe (104 px), les actions se posent à sa gauche (`:has(.f-due)`) ; sous 1100 px, comportement précédent. | `globals.css` |
+| S11 | **Chips de paliers** : point gris au repos, coloré au palier seulement coché ou survolé. | `globals.css` |
+| S12 | **Scrollbars standard** : `scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent` sur `html`, plus aucun `::-webkit-scrollbar` (token `--line-hover` retiré). | `globals.css` |
+| S13 | **Stagger au premier montage seulement** : `useEntrance()` (700 ms) — changer d'espace, filtrer, « Afficher plus » ou déplacer une carte ne ré-anime plus la liste ; vrai côté serveur, zéro mismatch. | `atoms.tsx`, `inbox-feed.tsx`, `today.tsx`, `board.tsx` |
+| S14 | **Aide « ? » globale** dans la topbar : raccourcis de l'écran courant (Aujourd'hui, Inbox j/k/s/e/o, Pipeline [ ], Réglages) puis ceux valables partout ; touche ? hors saisie et fiche fermée ; `role="dialog"`, Échap rend le focus au bouton ; masquée ≤ 640 px (pas de clavier, et la barre tient en 328 px). Le « ? » de l'Inbox et son gestionnaire local sont supprimés. | `shell/help-menu.tsx`, `topbar.tsx`, `inbox-feed.tsx` |
+
+### 8.2 Re-mesure (rendu réel, `after-decisions/measures.json`, 7 surfaces × 2 viewports)
+
+| Mesure | Résultat |
+|---|---|
+| Contraste texte informatif < 4.5:1 (fond composité, opacité cumulée) | **0** sur 14 rendus |
+| Texte informatif < 11 px | **0** |
+| Débordement horizontal (`html`, `.main`) | **0** (le « ? » ajouté débordait de 6 px à 390 : masqué ≤ 640 px) |
+| Cibles tactiles < 24 px à 390 px (émulation tactile, liens inline exemptés) | **0** |
+| Focus visible sur 30 tabulations (Aujourd'hui, Inbox, Pipeline, Réglages, login) | **0 manquant** |
+| Erreurs console | **0** |
+| Eyebrows en capitales hors badges | **0** (8 avant) |
+| Boutons « Scanner » par écran | **1** (3 avant) |
+| Rangées Inbox « Rolling » | **0** (~90 % avant) |
+| Chips colorés dans Réglages | **0** (119 avant) |
+| Ombres > 32 px de flou | **0** (modal 70 px avant) |
+| Jauge de score, `::-webkit-scrollbar` | **0** |
+| Détecteur déterministe impeccable (`detect.mjs app/src`) | **0 finding** |
+| Vérifié à la main (Playwright) | survol d'une rangée à échéance : actions à gauche, date visible, aucun chevauchement ; aide ouverte par ?, fermée par Échap avec focus rendu ; pied de sidebar « Étudiant en bachelor à l'EPFL · abensur.benjamin@… », avatar « AB » ; points de paliers gris sauf le palier coché |
+
+Captures : `docs/audit-2026-09/after-decisions/{aujourdhui,inbox,fiche,pipeline,reglages,login,cmdk}-{1440,390}.png`, plus
+`inbox-hover-1440.png` (S10) et `aide-1440.png` (S14).
+
+### 8.3 Scores après décisions
+
+**Nielsen (impeccable `critique`)** : 31 → **35 / 40**. H2 Adéquation au monde réel 3 → 4 (un mot par objet, plus d'UUID) ;
+H4 Cohérence 3 → 4 (une seule commande Scanner, une seule aide, une seule grammaire de titres) ; H8 Esthétique et minimalisme
+3 → 4 (plus de « Rolling » répété, de triple Scanner, de jauge ni de chips colorés) ; H10 Aide et documentation 2 → 3 (aide sur
+tous les écrans, contextuelle ; il manque encore une documentation au-delà des raccourcis). Charge cognitive : 1 échec sur 8
+(*chunking* de la barre d'outils Inbox, inchangé) — *minimal choices* résolu.
+
+**Audit technique (impeccable `audit`)** : 16 → **17 / 20** (Good). Anti-patterns 3 → 4 : plus d'eyebrows, ombres courtes, chips
+neutres, scrollbars standard ; la barre latérale du kanban reste le seul *tell* du détecteur, **assumé par Ben** (S4 refusée).
+Accessibilité 3, performance 3, responsive 3, thème 4 inchangés (rangées cliquables toujours sans rôle explicite).
+
+**StyleSeed (74 règles)** : 90 → **95 / 100 (A)**. Cohérence 17 → 18 (une grammaire de titres ; −2 : traits d'icônes 1.7 / 2 / 2.4 / 2.6),
+Discipline de couleur 14 → 16 (chips neutres, points de paliers gris), UX writing 10 → 12 (glossaire), Hiérarchie 15 (12 tailles),
+Layout 11 (« + Ajouter » ×5, conservé avec S4), États 11 (`aria-invalid` absent), Motion 12.
+
+Ce qui n'est **pas** fait, à dessein : S4 (barre colorée des cartes, décision de Ben), le rôle ARIA des rangées cliquables (hors des
+propositions), l'`aria-invalid` des champs, l'unification des épaisseurs de trait des icônes.

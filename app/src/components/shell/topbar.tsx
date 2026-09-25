@@ -7,6 +7,7 @@ import { runScan } from "@/lib/scan";
 import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import type { Space } from "@/lib/types";
+import { HelpMenu } from "./help-menu";
 
 const SPACE_ICON: Record<Space, React.ReactNode> = {
   stages: (
@@ -90,6 +91,8 @@ export function Topbar() {
         <span>{scanning ? "Scan en cours…" : "Scanner"}</span>
         {lastRun && !scanning ? <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time> : null}
       </button>
+
+      <HelpMenu />
     </header>
   );
 }

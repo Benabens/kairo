@@ -11,12 +11,35 @@
 import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { isAuthLikeError } from "./auth-guard";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { allowedEmail, isAuthLikeError } from "./auth-guard";
 import { mockBootstrapData, supabaseBootstrapData, type BootstrapData } from "./data";
-import { devAuthEnabled } from "./dev-auth";
+import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { supabaseConfigured } from "./supabase";
 import { createDevServiceSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
+import type { SessionUser } from "./user";
+
+/**
+ * Identité de la session pour le pied de la sidebar : lue dans les claims du
+ * JWT (vérification locale, comme le middleware — aucun aller-retour réseau).
+ * Un échec ne casse rien : l'affichage retombe sur l'intitulé du profil.
+ */
+async function sessionUser(sb: SupabaseClient): Promise<SessionUser> {
+  try {
+    const { data } = await sb.auth.getClaims();
+    const claims = data?.claims as
+      | { email?: unknown; user_metadata?: Record<string, unknown> }
+      | undefined;
+    const email = typeof claims?.email === "string" ? claims.email : null;
+    const meta = claims?.user_metadata ?? {};
+    const raw = meta.full_name ?? meta.name;
+    const name = typeof raw === "string" && raw.trim() !== "" ? raw.trim() : null;
+    return { email, name };
+  } catch {
+    return { email: null, name: null };
+  }
+}
 
 export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Bypass dev local : pas de session → la RLS renverrait 0 ligne. On lit donc
@@ -26,14 +49,16 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   // en erreur, honnête (même politique que le chemin authentifié).
   if (devAuthEnabled((await headers()).get("host"))) {
     const devSupabase = createDevServiceSupabase();
-    return devSupabase ? supabaseBootstrapData(devSupabase) : mockBootstrapData();
+    const user: SessionUser = { email: allowedEmail() || DEV_USER.email, name: null };
+    return devSupabase ? supabaseBootstrapData(devSupabase, user) : mockBootstrapData();
   }
 
   // Fixtures UNIQUEMENT sans config.
   if (!supabaseConfigured) return mockBootstrapData();
 
   try {
-    return await supabaseBootstrapData(await createServerSupabase());
+    const sb = await createServerSupabase();
+    return await supabaseBootstrapData(sb, await sessionUser(sb));
   } catch (err) {
     // Erreur d'auth/session → déconnexion propre (purge + login), pas un crash.
     if (isAuthLikeError(err)) redirect("/auth/signout");

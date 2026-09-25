@@ -28,7 +28,7 @@ export default function Error({
         <h1>Quelque chose a lâché</h1>
         <p className="status-lede">
           Une erreur inattendue est survenue. Tu peux réessayer — si ça persiste,
-          relance un scan depuis les Réglages.
+          recharge la page ou relance un scan depuis la barre du haut.
         </p>
         <div className="status-actions">
           <button className="btn btn-primary" onClick={() => reset()}>

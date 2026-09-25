@@ -54,6 +54,7 @@ import type {
   TrameContact,
   TrameOrganization,
 } from "./types";
+import type { SessionUser } from "./user";
 
 /** Chargement des offres écartées / non scorées d'un espace (filtre « Tous »). */
 export type HiddenStatus = "idle" | "loading" | "done" | "error";
@@ -75,6 +76,8 @@ export interface AppState {
   activities: Record<string, Activity[]>;
   runs: ScrapeRun[];
   profile: Profile;
+  /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
+  user: SessionUser;
   lastVisitAt: string;
   scanning: boolean;
   /** Opportunité ouverte dans le drawer détail (null = fermé). */
@@ -152,6 +155,7 @@ export class AppStore {
       totalOpportunities: initial.totalOpportunities,
       runs: initial.runs,
       profile: initial.profile,
+      user: initial.user,
       lastVisitAt: initial.lastVisitAt,
       scanning: false,
       drawerId: null,
@@ -645,7 +649,7 @@ export class AppStore {
           errors: [],
         };
         this.set({ scanning: false, runs: [run, ...this.state.runs] });
-        resolve("Scan terminé · aucune nouvelle opportunité (démo)");
+        resolve("Scan terminé · aucune nouvelle offre (démo)");
       }, 1400);
     });
   }

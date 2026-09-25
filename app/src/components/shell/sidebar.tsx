@@ -4,16 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
 import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
-import { runScan } from "@/lib/scan";
 import {
   selectInboxCount,
   selectLastRun,
   selectTracked,
   useAppState,
-  useAppStore,
 } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { supabaseConfigured } from "@/lib/supabase";
+import { userInitials, userPrimaryLine, userSecondaryLine } from "@/lib/user";
 import { KairoMark, KairoWordmark } from "./brand";
 
 // Icônes monolignes 24×24 (trait 1.7 à 16 px). `pipeline` et `settings`
@@ -43,13 +42,15 @@ const ICON = {
 export function Sidebar() {
   const pathname = usePathname();
   const state = useAppState();
-  const store = useAppStore();
   const { space } = useSpace();
 
   const inboxCount = selectInboxCount(state, space);
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pipelineCount = selectTracked(state, space).length;
   const lastRun = selectLastRun(state);
+  // Pied de sidebar : lu depuis la session et la table `profile`, jamais en dur.
+  const primary = userPrimaryLine(state.user, state.profile.headline);
+  const secondary = userSecondaryLine(state.user, state.profile.headline);
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -69,40 +70,46 @@ export function Sidebar() {
         <Link className={`side-link${isActive("/inbox") ? " active" : ""}`} href="/inbox" aria-current={isActive("/inbox") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.inbox}</svg>
           <span>Inbox</span>
-          <span className="side-count" title={`${formatCount(inboxCount)} à trier dans ${spaceLabel} — la page Aujourd'hui compte les 3 espaces`}>{formatCount(inboxCount)}</span>
+          <span className="side-count" title={`${formatCount(inboxCount)} signaux à trier dans ${spaceLabel} — la page Aujourd'hui compte les 3 espaces`}>{formatCount(inboxCount)}</span>
         </Link>
         <Link className={`side-link${isActive("/pipeline") ? " active" : ""}`} href="/pipeline" aria-current={isActive("/pipeline") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.pipeline}</svg>
           <span>Pipeline</span>
-          <span className="side-count">{formatCount(pipelineCount)}</span>
+          <span className="side-count" title={`${formatCount(pipelineCount)} candidatures suivies dans ${spaceLabel}`}>{formatCount(pipelineCount)}</span>
         </Link>
       </nav>
 
-      <div className="side-sec">
-        <div className="side-eyebrow">Général</div>
+      {/* Réglages : un seul lien, pas de titre de section au-dessus. */}
+      <nav className="side-sec" aria-label="Réglages">
         <Link className={`side-link${isActive("/reglages") ? " active" : ""}`} href="/reglages" aria-current={isActive("/reglages") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.settings}</svg>
           <span>Réglages</span>
         </Link>
-      </div>
+      </nav>
 
       <div className="side-foot">
-        <div className="scan-mini">
-          <div className="row1">
-            <span className="live"><span className="scan-dot"></span><span className="txt">Scraper</span></span>
-            <button className="go" onClick={() => runScan(store)} aria-label="Scanner maintenant" title="Scanner maintenant">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 4v5h-5" /></svg>
-            </button>
-          </div>
-          <div className="row2 txt">
-            Dernier scan{" "}
-            <span className="mono">{lastRun ? formatDateShort(lastRun.startedAt) : "—"}</span>
-            {lastRun ? ` · ${formatRelative(lastRun.startedAt)}` : ""}
-          </div>
-        </div>
+        {/* État du scraper seulement : la commande « Scanner » vit dans la topbar et ⌘K. */}
+        <p className={`scan-last${state.scanning ? " scanning" : ""}`} aria-live="polite">
+          <span className="scan-dot" aria-hidden="true" />
+          <span className="txt">
+            {state.scanning ? (
+              "Scan en cours…"
+            ) : lastRun ? (
+              <>
+                Dernier scan{" "}
+                <time dateTime={lastRun.startedAt} title={formatDateShort(lastRun.startedAt)}>{formatRelative(lastRun.startedAt)}</time>
+              </>
+            ) : (
+              "Aucun scan pour l'instant"
+            )}
+          </span>
+        </p>
         <div className="side-user">
-          <span className="avatar">BA</span>
-          <span className="who"><b>Benjamin A.</b><span>Bachelor EPFL · SC</span></span>
+          <span className="avatar" aria-hidden="true">{userInitials(state.user)}</span>
+          <span className="who" title={[primary, secondary].filter(Boolean).join(" · ")}>
+            <b>{primary}</b>
+            {secondary ? <span>{secondary}</span> : null}
+          </span>
           {supabaseConfigured ? (
             <a
               className="iconbtn side-logout"

@@ -170,7 +170,7 @@ export function DetailModal() {
       store.setStatus(opp.id, nextCol.status);
       toast(`${opp.company} · passé en ${nextCol.label}`);
     } else {
-      toast("Offre marquée acceptée — bravo");
+      toast("Candidature marquée acceptée — bravo");
     }
     close();
   }
@@ -193,7 +193,7 @@ export function DetailModal() {
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={close} />
       <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Détail de l'opportunité">
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Fiche de l'offre">
           <div className="modal-head">
             {/* Référence courte (8 hex) : l'UUID complet n'aide personne à l'écran, il reste en title. */}
             <span className="ref mono" title={opp.id}>{opp.id.slice(0, 8)}</span>
@@ -312,7 +312,7 @@ export function DetailModal() {
                 <h3>Notes</h3>
                 <textarea
                   className="notes"
-                  aria-label="Notes sur l'opportunité"
+                  aria-label="Notes sur l'offre"
                   placeholder="Une note, un contact, un angle d'attaque…"
                   value={notes}
                   onChange={(e) => updateNotes(e.target.value)}
@@ -337,10 +337,6 @@ export function DetailModal() {
                   <span className="unit">score</span>
                 )}
               </div>
-              <div className="m-gauge" style={{ "--sc": sc } as CSSProperties}>
-                <i style={{ "--pct": `${opp.score ?? 0}%` } as CSSProperties} />
-              </div>
-
               <div className="m-props">
                 {tracked && (
                   <div className="m-prop">

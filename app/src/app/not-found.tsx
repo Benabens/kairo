@@ -13,7 +13,7 @@ export default function NotFound() {
         <span className="status-code mono">404</span>
         <h1>Page introuvable</h1>
         <p className="status-lede">
-          Ce lien ne mène nulle part — l&apos;opportunité a peut-être glissé sous
+          Ce lien ne mène nulle part — l&apos;offre a peut-être glissé sous
           l&apos;horizon.
         </p>
         <div className="status-actions">

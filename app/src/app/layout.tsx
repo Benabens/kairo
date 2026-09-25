@@ -21,7 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
 const baseUrl = siteUrl();
 
 const description =
-  "CRM personnel de recherche d'opportunités — stages, jobs, programmes.";
+  "CRM personnel de recherche de stages, jobs et programmes.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),

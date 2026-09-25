@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Kairo — Career CRM",
     short_name: "Kairo",
     description:
-      "CRM personnel de recherche d'opportunités — stages, jobs, programmes.",
+      "CRM personnel de recherche de stages, jobs et programmes.",
     start_url: "/",
     display: "standalone",
     background_color: "#0a0b0e",

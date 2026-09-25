@@ -12,7 +12,7 @@ import {
   type DragOverEvent,
 } from "@dnd-kit/core";
 import { toast } from "sonner";
-import { openOnKey, ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
+import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import {
   APPLICATION_STATUS_LABELS,
   isProvisionalScore,
@@ -56,6 +56,8 @@ export function Board() {
   const { space } = useSpace();
   const [overCol, setOverCol] = useState<string | null>(null);
   const [archOpen, setArchOpen] = useState(false);
+  // Entrée des cartes au premier montage seulement (un déplacement de colonne ne ré-anime pas).
+  const entering = useEntrance();
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -137,7 +139,7 @@ export function Board() {
                   over={overCol === `col-${col.status}`}
                 >
                   {cards.map((o, i) => (
-                    <Card key={o.id} index={i} opp={o} colorVar={col.colorVar} onOpen={() => store.openDrawer(o.id)} />
+                    <Card key={o.id} index={i} entering={entering} opp={o} colorVar={col.colorVar} onOpen={() => store.openDrawer(o.id)} />
                   ))}
                 </Column>
               );
@@ -216,14 +218,14 @@ function Column({
       {adding ? (
         <AddCardForm label={label} status={status} space={space} onClose={() => setAdding(false)} />
       ) : (
-        <button className="col-add" aria-label={`Ajouter dans ${label}`} onClick={() => setAdding(true)}>
+        <button className="col-add" aria-label={`Ajouter une candidature dans ${label}`} onClick={() => setAdding(true)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
           Ajouter
         </button>
       )}
       <div className="col-cards">
         {children}
-        {count === 0 ? <div className="col-rest-empty">Aucune carte</div> : null}
+        {count === 0 ? <div className="col-rest-empty">Aucune candidature</div> : null}
         <div className="col-empty">Déposer ici</div>
       </div>
     </section>
@@ -286,7 +288,7 @@ function AddCardForm({
       className="col-addform"
       onSubmit={submit}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
-      aria-label={`Ajouter une carte dans ${label}`}
+      aria-label={`Ajouter une candidature dans ${label}`}
     >
       {/* Le placeholder n'est pas un libellé : chaque champ porte son aria-label. */}
       <input ref={firstRef} className="field-in" aria-label="Intitulé du poste (obligatoire)" placeholder="Intitulé du poste *" value={title} onChange={(e) => setTitle(e.target.value)} required />
@@ -294,7 +296,7 @@ function AddCardForm({
       <input className="field-in" aria-label="Lien de l'annonce" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
       <input className="field-in" aria-label="Lieu (ou Remote)" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
       {error ? <p className="err" role="alert">{error}</p> : null}
-      <p className="hint">Pas encore scorée : notée au prochain rattrapage.</p>
+      <p className="hint">Offre pas encore scorée : notée au prochain rattrapage.</p>
       <div className="row">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={pending}>Annuler</button>
         <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Ajout…" : "Ajouter"}</button>
@@ -306,11 +308,13 @@ function AddCardForm({
 function Card({
   opp,
   index,
+  entering,
   colorVar,
   onOpen,
 }: {
   opp: OpportunityWithApplication;
   index: number;
+  entering: boolean;
   colorVar: string;
   onOpen: () => void;
 }) {
@@ -324,13 +328,13 @@ function Card({
   const style: CSSProperties = {
     "--col": colorVar,
     transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined,
-    animationDelay: `calc(${Math.min(index, 8)} * var(--t-stagger))`,
+    animationDelay: entering ? `calc(${Math.min(index, 8)} * var(--t-stagger))` : undefined,
   } as CSSProperties;
 
   return (
     <article
       ref={setNodeRef}
-      className={`card list-in${isDragging ? " dragging" : ""}`}
+      className={`card${entering ? " list-in" : ""}${isDragging ? " dragging" : ""}`}
       style={style}
       data-id={opp.id}
       {...attributes}

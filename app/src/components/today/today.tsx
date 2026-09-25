@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { openOnKey, ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
+import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import {
   APPLICATION_STATUS_LABELS,
   compareByScore,
@@ -18,10 +18,8 @@ import {
   daysUntil,
   formatCount,
   formatDateShort,
-  formatRelative,
   referenceNowMs,
 } from "@/lib/format";
-import { runScan } from "@/lib/scan";
 import { useSpace } from "@/lib/space";
 import { selectInboxCount, selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
@@ -64,15 +62,18 @@ function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-// Décalage d'entrée, plafonné pour que les longues listes ne traînent pas.
-function delay(i: number): CSSProperties {
-  return { animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` };
+// Décalage d'entrée, plafonné pour que les longues listes ne traînent pas ;
+// rien après la fenêtre d'entrée (les listes ne se ré-animent pas).
+function delay(i: number, entering: boolean): CSSProperties | undefined {
+  return entering ? { animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` } : undefined;
 }
 
 export function Today() {
   const state = useAppState();
   const store = useAppStore();
   const { space } = useSpace();
+  const entering = useEntrance();
+  const rowClass = entering ? " list-in" : "";
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const opportunities = Object.values(state.opportunities);
   const lastRun = selectLastRun(state);
@@ -142,11 +143,6 @@ export function Today() {
   const signauxFresh = signauxAll.filter((o) => selectIsNew(state, o)).length;
   const inboxCount = selectInboxCount(state, space);
 
-  // Compteur du pied de page : le vrai total de la table (compté en base au
-  // chargement) — le store ne porte que les offres pertinentes et les cartes
-  // suivies, pas les écartées ni les non scorées.
-  const totalCount = state.totalOpportunities;
-  const sourceCount = new Set(opportunities.map((o) => o.source)).size;
   const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
 
   return (
@@ -191,8 +187,8 @@ export function Today() {
                   const open = () => store.openDrawer(o.id);
                   return (
                     <div
-                      className="ag-row ag-row-scored list-in"
-                      style={delay(i)}
+                      className={`ag-row ag-row-scored${rowClass}`}
+                      style={delay(i, entering)}
                       key={`${o.id}-${what}`}
                       tabIndex={0}
                       onClick={open}
@@ -238,8 +234,8 @@ export function Today() {
                 )}
                 {relances.map(({ o, stale, overdue }, i) => (
                   <div
-                    className="ag-row ag-row-act list-in"
-                    style={delay(i)}
+                    className={`ag-row ag-row-act${rowClass}`}
+                    style={delay(i, entering)}
                     key={o.id}
                     tabIndex={0}
                     onClick={() => store.openDrawer(o.id)}
@@ -290,8 +286,8 @@ export function Today() {
                 )}
                 {signaux.map((o, i) => (
                   <div
-                    className="ag-row ag-row-sm list-in"
-                    style={delay(i)}
+                    className={`ag-row ag-row-sm${rowClass}`}
+                    style={delay(i, entering)}
                     key={o.id}
                     tabIndex={0}
                     onClick={() => store.openDrawer(o.id)}
@@ -309,19 +305,7 @@ export function Today() {
             </section>
           </div>
         </div>
-
-        {/* Scanner — ligne calme pleine largeur */}
-        <div className="scanline">
-          <span className="live"><span className="scan-dot" />Scraper</span>
-          <span className="dim">
-            dernier scan <span className="mono">{scanTime}</span> · {sourceCount} sources · {formatCount(totalCount)} opportunités
-            {lastRun ? ` · ${formatRelative(lastRun.startedAt)}` : ""}
-          </span>
-          <span className="grow" />
-          <button className="btn btn-ghost btn-sm" onClick={() => runScan(store)} disabled={state.scanning}>
-            {state.scanning ? "Scan en cours…" : "Scanner maintenant"}
-          </button>
-        </div>
+        {/* Un écran, une commande : « Scanner » vit dans la topbar (et ⌘K), plus de ligne de pied. */}
       </main>
     </div>
   );

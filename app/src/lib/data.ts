@@ -26,6 +26,7 @@ import { APPLICATION_STATUS_LABELS, compareByScore, SPACE_IDS } from "./constant
 import { referenceNowMs } from "./format";
 import { getSupabase, supabaseConfigured } from "./supabase";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
+import type { SessionUser } from "./user";
 import type {
   Activity,
   ActivityType,
@@ -264,6 +265,8 @@ export interface BootstrapData {
   activities: Activity[];
   runs: ScrapeRun[];
   profile: Profile;
+  /** Session : email et nom éventuel, pour le pied de la sidebar (jamais en dur). */
+  user: SessionUser;
   lastVisitAt: string;
   /** Total réel de la table `opportunity` (écartées et non scorées comprises). */
   totalOpportunities: number;
@@ -292,6 +295,9 @@ function mockHiddenCounts(): Record<Space, HiddenCounts> {
   return counts;
 }
 
+/** Session des fixtures (mode sans Supabase). */
+const MOCK_USER: SessionUser = { email: "demo@kairo.local", name: null };
+
 export function mockBootstrapData(): BootstrapData {
   return {
     opportunities: MOCK_OPPORTUNITIES,
@@ -301,6 +307,7 @@ export function mockBootstrapData(): BootstrapData {
       a.startedAt < b.startedAt ? 1 : -1,
     ),
     profile: MOCK_PROFILE,
+    user: MOCK_USER,
     lastVisitAt: LAST_VISIT_AT,
     totalOpportunities: MOCK_OPPORTUNITIES.length,
     hiddenCounts: mockHiddenCounts(),
@@ -401,6 +408,7 @@ async function supabaseHiddenCounts(sb: SupabaseClient): Promise<Record<Space, H
  *  cookies (`data-server.ts` — cas nominal). */
 export async function supabaseBootstrapData(
   sb: SupabaseClient,
+  user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const [oppRows, appRows, actRows, runs, profiles, total, hiddenCounts] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
@@ -451,6 +459,7 @@ export async function supabaseBootstrapData(
     activities: actRows.map(toActivity),
     runs: ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun),
     profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
+    user,
     lastVisitAt: lastVisitIso(),
     totalOpportunities: total.count ?? oppRows.length + trackedRows.length,
     hiddenCounts,
