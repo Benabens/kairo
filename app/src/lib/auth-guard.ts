@@ -71,3 +71,44 @@ export function redirectTo(
   if (opts.purge) purgeSupabaseCookies(request, response);
   return response;
 }
+
+/**
+ * Vrai si l'erreur est celle d'un jeton VALIDE rejeté par PostgREST pour cause
+ * de décalage d'horloge entre Supabase Auth et PostgREST : « JWT issued at
+ * future » (PGRST303). Constaté en prod le 25/09/2026 à 22:25:06 — 2 s après
+ * un rafraîchissement réussi, 1 requête sur 12 refusée avec le même jeton.
+ * Cette erreur se résout seule en 1 à 3 s : elle se RÉESSAIE, elle ne se
+ * purge pas.
+ */
+export function isClockSkewError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+  return (
+    msg.includes("issued at future") ||
+    msg.includes("issued in the future") ||
+    msg.includes("not yet valid") ||
+    msg.includes("pgrst303")
+  );
+}
+
+/**
+ * Vrai si l'échec d'auth est TRANSITOIRE (réseau, 5xx de Supabase) : la
+ * session n'est pas morte, seuls les cookies permettent de la rafraîchir plus
+ * tard — il ne faut donc jamais les purger sur ce type d'erreur.
+ */
+export function isTransientAuthError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { name?: unknown; status?: unknown; message?: unknown };
+  if (e.name === "AuthRetryableFetchError") return true;
+  if (typeof e.status === "number" && e.status >= 500) return true;
+  const msg = typeof e.message === "string" ? e.message.toLowerCase() : "";
+  return (
+    msg.includes("fetch failed") ||
+    msg.includes("network") ||
+    msg.includes("timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("econnreset") ||
+    msg.includes("econnrefused") ||
+    msg.includes("enotfound") ||
+    msg.includes("socket hang up")
+  );
+}

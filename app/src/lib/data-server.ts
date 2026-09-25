@@ -3,16 +3,22 @@
  * via le client serveur lié aux cookies — la RLS exige `authenticated`.
  * Exception : le bypass dev local lit via service-role (`supabase-dev.ts`).
  *
- * Défensif : une session illisible (token expiré, corrompu, ou rejeté par
- * PostgREST pour cause de décalage d'horloge — « JWT issued at future ») ne
- * doit JAMAIS produire un 500. On redirige alors vers /auth/signout, qui purge
- * le cookie invalide puis renvoie sur /login.
+ * Défensif : une lecture refusée par PostgREST (401) ne doit JAMAIS produire
+ * un 500 — ni, surtout, tuer une session valide. Ordre des opérations :
+ *   1. réessai borné (~3 s) : un jeton FRAIS est parfois rejeté « JWT issued
+ *      at future » (PGRST303) par décalage d'horloge Auth ↔ PostgREST — c'est
+ *      la vraie cause des « sessions expirées » de septembre 2026 ;
+ *   2. si l'échec persiste, vérification LOCALE du jeton (signature + exp) :
+ *      jeton valide → panne côté Supabase, on remonte l'erreur SANS toucher
+ *      aux cookies (un rechargement suffit) ; jeton réellement invalide →
+ *      /auth/signout, qui purge et renvoie sur /login.
  */
 import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { allowedEmail, isAuthLikeError } from "./auth-guard";
+import { withClockSkewRetry } from "./auth-retry";
 import { mockBootstrapData, supabaseBootstrapData, type BootstrapData } from "./data";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { supabaseConfigured } from "./supabase";
@@ -41,6 +47,22 @@ async function sessionUser(sb: SupabaseClient): Promise<SessionUser> {
   }
 }
 
+/**
+ * Le jeton porté par les cookies est-il valide LOCALEMENT (signature vérifiée
+ * contre les clés publiques du projet, `exp` dans le futur) ? Vrai = la
+ * session est vivante quoi qu'en dise PostgREST ; faux = réellement morte.
+ * Toute exception vaut « inconnu » → on ne purge pas sur un doute.
+ */
+async function sessionLooksValid(sb: SupabaseClient): Promise<boolean> {
+  try {
+    const { data, error } = await sb.auth.getClaims();
+    if (error) return false;
+    return typeof (data?.claims as { email?: unknown } | undefined)?.email === "string";
+  } catch {
+    return true;
+  }
+}
+
 export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Bypass dev local : pas de session → la RLS renverrait 0 ligne. On lit donc
   // la base avec le client service-role (bypass RLS, jamais disponible en prod
@@ -56,13 +78,22 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Fixtures UNIQUEMENT sans config.
   if (!supabaseConfigured) return mockBootstrapData();
 
+  const sb = await createServerSupabase();
   try {
-    const sb = await createServerSupabase();
-    return await supabaseBootstrapData(sb, await sessionUser(sb));
+    const user = await sessionUser(sb);
+    return await withClockSkewRetry(() => supabaseBootstrapData(sb, user), {
+      onRetry: (attempt, err) =>
+        console.warn(
+          `[kairo/auth] lecture refusée (${err instanceof Error ? err.message : String(err)}) — réessai ${attempt}`,
+        ),
+    });
   } catch (err) {
-    // Erreur d'auth/session → déconnexion propre (purge + login), pas un crash.
-    if (isAuthLikeError(err)) redirect("/auth/signout");
     // Panne réelle (base indisponible…) : on laisse remonter, honnête.
-    throw err;
+    if (!isAuthLikeError(err)) throw err;
+    // Jeton valide mais PostgREST le refuse encore après ~3 s : panne côté
+    // Supabase, PAS une session morte. Cookies intacts, erreur honnête.
+    if (await sessionLooksValid(sb)) throw err;
   }
+  // Session réellement invalide → déconnexion propre (purge + login).
+  redirect("/auth/signout?error=session");
 }

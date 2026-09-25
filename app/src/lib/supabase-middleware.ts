@@ -5,19 +5,33 @@
  * - `getClaims()` (et non `getUser()`) : vérification locale signature + exp,
  *   SANS contrôle d'`iat` → tolérante au décalage d'horloge (clock skew) entre
  *   Vercel (UTC) et Supabase. C'est le contrôle recommandé par la doc.
+ *   `getClaims()` passe par `getSession()`, qui RAFRAÎCHIT un access token
+ *   expiré avec le refresh token ; les nouveaux cookies sont réécrits sur la
+ *   requête (pour le rendu serveur qui suit) ET sur la réponse (navigateur).
  * - Toute erreur d'auth (token illisible, expiré, réseau…) est ATTRAPÉE : on
  *   considère l'utilisateur déconnecté, jamais d'exception non gérée → jamais
  *   de 500. Les routes publiques restent accessibles même cookie corrompu.
- * - Le rafraîchissement de token (cookies) est propagé via `request.cookies.set`
- *   puis réécrit sur la réponse, comme l'exige le SSR.
+ * - On ne PURGE les cookies que sur une erreur DÉFINITIVE (refresh token
+ *   invalide ou déjà utilisé, JWT illisible). Une erreur transitoire (réseau,
+ *   5xx) redirige vers /login SANS toucher aux cookies : la session survit et
+ *   la prochaine requête la rafraîchit. Purger sur une panne réseau, c'était
+ *   perdre une session valide — plus jamais.
  */
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { allowedEmail, isPublicPath, purgeSupabaseCookies, redirectTo } from "./auth-guard";
+import {
+  allowedEmail,
+  isPublicPath,
+  isTransientAuthError,
+  purgeSupabaseCookies,
+  redirectTo,
+} from "./auth-guard";
 import { devAuthEnabled } from "./dev-auth";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+const SESSION_COOKIE_PREFIX = "sb-";
 
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
   // Bypass dev local (DEV_SKIP_AUTH) : laisse passer TOUTES les routes sans
@@ -31,9 +45,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   const path = request.nextUrl.pathname;
 
-  // Les routes /auth/* (callback magic link, purge) gèrent elles-mêmes leurs
-  // cookies : on ne les rafraîchit pas ici pour ne pas ré-poser un token qu'une
-  // route de déconnexion vient de supprimer.
+  // Les routes /auth/* (callbacks magic link et Google, purge) gèrent
+  // elles-mêmes leurs cookies : on ne les rafraîchit pas ici pour ne pas
+  // ré-poser un token qu'une route de déconnexion vient de supprimer.
   if (path.startsWith("/auth/")) return NextResponse.next({ request });
 
   let response = NextResponse.next({ request });
@@ -52,42 +66,60 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   // IMPORTANT : rien entre createServerClient et getClaims (recommandation SSR).
   let email: string | null = null;
-  let authErrored = false;
+  let authError: unknown = null;
   try {
     const { data, error } = await supabase.auth.getClaims();
-    if (error) authErrored = true;
+    if (error) authError = error;
     else {
       const claimEmail = (data?.claims as { email?: unknown } | undefined)?.email;
       email = typeof claimEmail === "string" ? claimEmail.toLowerCase() : null;
     }
-  } catch {
+  } catch (err) {
     // Token illisible / réseau / clock skew extrême → traité comme déconnecté.
-    authErrored = true;
+    authError = err ?? new Error("auth failure");
   }
 
   const isAuthed = email !== null;
   const isPublic = isPublicPath(path);
+  const hadSessionCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith(SESSION_COOKIE_PREFIX));
+  const transient = authError !== null && isTransientAuthError(authError);
+  // Purge seulement si un cookie de session était là ET que l'erreur est
+  // définitive : le jeton est réellement mort, le garder ne servirait qu'à
+  // répéter l'échec.
+  const definitiveFailure = authError !== null && hadSessionCookie && !transient;
 
   // Verrou d'allowlist : une session dont l'adresse n'est pas l'adresse
-  // autorisée est purgée (le trigger DB bloque déjà la création du compte).
+  // autorisée est purgée (le trigger DB bloque déjà la création du compte, et
+  // le callback Google déconnecte avant même d'arriver ici).
   const allowed = allowedEmail();
   if (isAuthed && allowed && email !== allowed) {
     return redirectTo(request, "/login", { search: "?error=forbidden", purge: true });
   }
 
   if (!isAuthed && !isPublic) {
+    if (transient) {
+      // Supabase injoignable : la session n'est pas morte, on garde les
+      // cookies et on l'explique. Un rechargement plus tard rentre.
+      return redirectTo(request, "/login", { search: "?error=network" });
+    }
     // Protégé sans session valide → login. On purge si un cookie de session
-    // était présent mais invalide (token expiré, corrompu, clock skew).
-    return redirectTo(request, "/login", { purge: authErrored });
+    // était présent mais définitivement invalide (refresh token révoqué,
+    // token corrompu). Sans cookie du tout : simple visite anonyme.
+    return redirectTo(request, "/login", {
+      search: definitiveFailure ? "?error=session" : "",
+      purge: definitiveFailure,
+    });
   }
 
   if (isAuthed && path === "/login") {
     return redirectTo(request, "/");
   }
 
-  // Défensif : si l'auth a échoué sur une route publique avec un cookie présent,
-  // on nettoie au passage pour éviter des tentatives répétées.
-  if (authErrored && isPublic) purgeSupabaseCookies(request, response);
+  // Défensif : si l'auth a échoué DÉFINITIVEMENT sur une route publique avec
+  // un cookie présent, on nettoie au passage pour éviter des tentatives répétées.
+  if (definitiveFailure && isPublic) purgeSupabaseCookies(request, response);
 
   return response;
 }

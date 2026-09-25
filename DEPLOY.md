@@ -75,10 +75,12 @@ réglages du projet (c'est le défaut). Résultat en prod : `og:url` et
 4. `gh variable set KAIRO_APP_URL --body https://<domaine>` : lien vers l'app
    dans les alertes email du scraper (`scraper/alerts.py`).
 
-Même check-list, aujourd'hui, pour `https://app-liart-one-13.vercel.app` : le
-callback `…/auth/confirm` doit figurer dans les *Redirect URLs* Supabase (et
-`http://localhost:3005/auth/confirm` pour le dev). Le callback accepte les deux
-formes de lien (`token_hash` recommandé, ou `code` PKCE).
+Même check-list, aujourd'hui, pour `https://app-liart-one-13.vercel.app` : les
+callbacks `…/auth/confirm` (lien magique) et `…/auth/callback` (Google) doivent
+figurer dans les *Redirect URLs* Supabase (et `http://localhost:3005/auth/confirm`
++ `http://localhost:3005/auth/callback` pour le dev). Le callback du lien magique
+accepte les deux formes (`token_hash` recommandé, ou `code` PKCE). Activation de
+Google (identifiants à saisir par Ben) : `docs/AUTH-GOOGLE.md`.
 
 ## Secrets et variables GitHub Actions (scraper)
 
@@ -141,6 +143,9 @@ Retour arrière : `cd app && vercel rollback` (déploiement précédent) ou
 - Demander le lien avec `ALLOWED_EMAIL` → mail reçu → retour sur `/`
   avec les vraies données ; une autre adresse → « Cette adresse n'est pas
   autorisée sur ce Kairo. ».
+- « Continuer avec Google » : actif une fois le fournisseur activé dans
+  Supabase (sinon bouton désactivé + message) ; un autre compte Google →
+  « Ce compte n'est pas autorisé sur ce Kairo. ».
 - Console navigateur vide d'erreurs ; favicon sombre (`/logo/favicon.svg`),
   `og:image` absolu (`/logo/og.png`).
 - Bouton « Scanner maintenant » → toast « Scan lancé sur GitHub Actions »
@@ -151,9 +156,15 @@ Retour arrière : `cd app && vercel rollback` (déploiement précédent) ou
 - **« Lien invalide ou expiré »** au clic sur le mail : callback absent des
   *Redirect URLs* Supabase, ou lien ouvert dans un autre navigateur avec le
   template `code` (préférer le template `token_hash`).
-- **Boucle vers /login avec « Session expirée »** : token illisible ou
-  décalage d'horloge ; `/auth/signout` purge les cookies `sb-*`. Se
-  reconnecter.
+- **« Session expirée ou invalide »** : refresh token réellement révoqué ou
+  jeton illisible ; les cookies `sb-*` ont été purgés. Se reconnecter. Depuis
+  le 26/09, un 401 PostgREST « JWT issued at future » (décalage d'horloge
+  Auth ↔ PostgREST, PGRST303) ne déconnecte PLUS : la lecture est réessayée
+  (~3 s) et le jeton vérifié localement avant toute purge
+  (`app/src/lib/data-server.ts`, `auth-retry.ts`, tests `npm test`).
+- **« Le service de connexion ne répond pas »** (`?error=network`) : Supabase
+  injoignable au moment du rafraîchissement ; la session est conservée,
+  recharger plus tard.
 - **`og:url` pointe sur localhost** : variables système Vercel non exposées
   (réglage du projet) — ou poser `NEXT_PUBLIC_SITE_URL`.
 - **`./deploy.sh` : « Non connecté à Vercel »** : `vercel login` puis relancer.

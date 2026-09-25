@@ -1072,6 +1072,12 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .login-msg { font-size: 1.2rem; line-height: 1.45; border: 1px solid var(--line); border-radius: var(--r-2); padding: 8px 11px; background: var(--bg-card); }
 .login-msg.error { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, var(--line)); }
 .login-msg.ok { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 35%, var(--line)); }
+.login-google { display: flex; flex-direction: column; gap: 8px; }
+.btn-google { height: 36px; gap: 9px; font-weight: 550; color: var(--ink); }
+.btn-google[disabled] { opacity: 0.55; }
+.login-hint { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+.login-or { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; color: var(--ink-3); }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
 /* Déconnexion discrète (pied de sidebar) */
 .side-user .side-logout { margin-left: auto; flex-shrink: 0; }

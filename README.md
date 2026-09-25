@@ -36,9 +36,14 @@ npm run dev          # http://localhost:3000
 ```
 
 Sans configuration, l'app tourne sur des données de démonstration (fixtures).
-Avec Supabase configuré, la connexion se fait par **magic link** (email), et
-seule l'adresse `ALLOWED_EMAIL` est acceptée — verrou côté serveur **et**
-trigger en base qui refuse tout autre signup.
+Avec Supabase configuré, la connexion se fait par **Google** (« Continuer avec
+Google », à activer une fois par Ben : `docs/AUTH-GOOGLE.md`) ou par **magic
+link** (email) ; seule l'adresse `ALLOWED_EMAIL` est acceptée — verrou côté
+serveur (callback + middleware), trigger en base qui refuse tout autre signup,
+et RLS qui n'ouvre les tables qu'au JWT portant cette adresse (migration 014).
+Les sessions durent des semaines : le middleware rafraîchit le jeton, et un
+401 PostgREST transitoire (« JWT issued at future », décalage d'horloge) est
+réessayé au lieu de déconnecter (`app/src/lib/auth-retry.ts`, `npm test`).
 
 `app/.env.local` :
 
@@ -323,7 +328,9 @@ de bascule, tests faits et risques : [docs/PONT-TRAME-BASCULE.md](docs/PONT-TRAM
   `001` tables + RLS, `002` accès anon transitoire (historique), `003` **révocation
   anon** + verrou signup, `004` `alerted_at`, `008` version de scoring,
   `009` métriques des fournisseurs, `010` **dates d'événement**, `011` relecture LLM des
-  deadlines, `012` exigences / éligibilité / écarts de compétences (module à part).
+  deadlines, `012` exigences / éligibilité / écarts de compétences (module à part),
+  `013` schéma `trame` (pont Trame), `014` **RLS = rôle `authenticated` ET adresse du
+  propriétaire** (`public.kairo_is_owner()`, défense en profondeur pour Google).
 - Sémantique des dates (`010`) : `deadline` = date limite de **candidature**
   uniquement (CFP…) ; `starts_at` / `ends_at` = fenêtre de l'**événement**
   (hackathon, conférence, soumissions). Jamais déduites l'une de l'autre, NULL
@@ -331,8 +338,9 @@ de bascule, tests faits et risques : [docs/PONT-TRAME-BASCULE.md](docs/PONT-TRAM
   (d'après `ends_at`) sortent de l'inbox, sauf s'ils sont suivis au kanban.
 - Les quasi-doublons (même titre + société + **ville**) ne sont jamais fusionnés
   automatiquement : l'ingestion journalise, `dedupe_cleanup.py --apply` exécute.
-- Le front lit/écrit en rôle `authenticated` (session magic link) ; le scraper
-  écrit en `service_role` ; la clé anon seule ne peut ni lire ni écrire.
+- Le front lit/écrit en rôle `authenticated` (session Google ou magic link, adresse
+  = propriétaire) ; le scraper écrit en `service_role` ; la clé anon seule ne peut ni
+  lire ni écrire.
 
 ## Licence
 
