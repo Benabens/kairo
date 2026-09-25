@@ -238,3 +238,47 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(written, [])
         self.assertTrue(report.stopped_early)
         self.assertEqual(client.calls, 2)
+
+
+class DegreeCountryAndVisaExtractionTests(unittest.TestCase):
+    """Le pays du diplôme et le droit au travail suivent la règle : cité ou jeté."""
+
+    def test_degree_country_kept_only_with_a_verbatim_quote(self) -> None:
+        text = (
+            "You must be currently pursuing a degree program in the US and return to school after."
+        )
+        obj = {"degree_country": {"value": "us", "quote": "pursuing a degree program in the US"}}
+        out, dropped = validate(_row(description=text), obj)
+        self.assertEqual(out["degree_country"]["value"], "US")
+        self.assertEqual(out["degree_country"]["quote"], "pursuing a degree program in the US")
+        self.assertEqual(dropped, [])
+        out2, dropped2 = validate(
+            _row(description=text), {"degree_country": {"value": "CA", "quote": "in Canada"}}
+        )
+        self.assertIsNone(out2["degree_country"]["value"])
+        self.assertTrue(any("degree_country" in d for d in dropped2))
+
+    def test_work_authorization_values_and_country(self) -> None:
+        text = "Barclays will provide a skilled worker visa for this role."
+        obj = {
+            "work_authorization": {
+                "value": "sponsorship_available",
+                "country": "gb",
+                "quote": "will provide a skilled worker visa",
+            }
+        }
+        out, dropped = validate(_row(description=text), obj)
+        self.assertEqual(out["work_authorization"]["value"], "sponsorship_available")
+        self.assertEqual(out["work_authorization"]["country"], "GB")
+        self.assertEqual(dropped, [])
+        bad, dropped_bad = validate(
+            _row(description=text),
+            {
+                "work_authorization": {
+                    "value": "maybe",
+                    "quote": "will provide a skilled worker visa",
+                }
+            },
+        )
+        self.assertIsNone(bad["work_authorization"]["value"])
+        self.assertNotIn("country", bad["work_authorization"])

@@ -36,8 +36,9 @@ import yaml
 from dotenv import load_dotenv
 
 from dedupe import content_hash
+from ingest import SPACE_BY_KIND
 from scoring import llm, rules
-from scoring.version import build_score_version
+from scoring.version import score_versions
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "output"
@@ -203,12 +204,16 @@ def main() -> None:
     except (Exception, SystemExit):  # noqa: BLE001 — pas de Supabase → YAML seul
         pass
 
-    real_score_version = build_score_version(profile, args.model, "llm")
-    mock_score_version = build_score_version(profile, args.model, "mock")
+    # Versions PAR ESPACE (scoring/version.py) : le barème des postes salariés
+    # peut changer sans rendre « stale » les stages et les programmes.
+    real_score_versions = score_versions(profile, args.model, "llm")
+    mock_score_versions = score_versions(profile, args.model, "mock")
     if isinstance(client, llm.MockClient):
-        accepted_score_versions = {real_score_version, mock_score_version}
+        accepted_score_versions = set(real_score_versions.values()) | set(
+            mock_score_versions.values()
+        )
     else:
-        accepted_score_versions = {real_score_version}
+        accepted_score_versions = set(real_score_versions.values())
 
     print("=" * 68)
     print(f"Kairo scoring — run {started:%Y-%m-%d %H:%M}")
@@ -304,11 +309,12 @@ def main() -> None:
                 else:
                     row["score"] = sc.score
                     row["reason"] = sc.reason
+                    space = SPACE_BY_KIND.get(sc.kind or row.get("kind") or "", "program")
                     row["score_version"] = (
-                        mock_score_version
+                        mock_score_versions
                         if sc.reason.startswith("[heuristique]")
-                        else real_score_version
-                    )
+                        else real_score_versions
+                    )[space]
                     row["kind_corrigé"] = sc.kind
 
     # --- 4) CSV trié (score vide = après les scorés, avant les écartés) ------

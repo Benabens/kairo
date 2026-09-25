@@ -78,6 +78,10 @@ PROMPT = (
     ' "duration_months": {"value": <nombre>|null, "quote": "..."},\n'
     ' "start_window": {"value": "AAAA-MM..AAAA-MM"|null, "quote": "..."},\n'
     ' "commitment": {"value": "full_time|part_time|null", "quote": "..."},\n'
+    ' "degree_country": {"value": "<code pays ISO-2 (US, CA, GB, CH...) où le candidat doit '
+    'être inscrit / poursuivre son diplôme>|null", "quote": "..."},\n'
+    ' "work_authorization": {"value": "required_no_sponsorship|sponsorship_available|null", '
+    '"country": "<code pays ISO-2>|null", "quote": "..."},\n'
     ' "languages": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
     ' "domains": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
     ' "tools": [{"name": "...", "hard": true|false, "quote": "..."}],\n'
@@ -85,10 +89,26 @@ PROMPT = (
     ' "spoken_languages": [{"name": "...", "level": "...", "quote": "..."}]\n'
     "}\n"
     '"hard" = exige ("must", "you are and have", "required"). "hard": false = souhaite '
-    '("beneficial", "nice to have", "is a plus").'
+    '("beneficial", "nice to have", "is a plus"). '
+    '"degree_country" : seulement si l\'annonce exige d\'être inscrit dans un programme '
+    'd\'un pays précis ("pursuing a degree program in the US"), null sinon. '
+    '"work_authorization" : "required_no_sponsorship" si le droit au travail est exigé sans '
+    'sponsoring ("must be authorized to work", "will not sponsor"), "sponsorship_available" '
+    'si l\'annonce propose explicitement un visa ("will provide a skilled worker visa", '
+    '"visa sponsorship available"), null si rien n\'est dit.'
 )
 
-_SCALARS = ("study_level", "enrollment_required", "duration_months", "start_window", "commitment")
+_SCALARS = (
+    "study_level",
+    "enrollment_required",
+    "duration_months",
+    "start_window",
+    "commitment",
+    "degree_country",
+    "work_authorization",
+)
+_COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+_WORK_AUTH = ("required_no_sponsorship", "sponsorship_available")
 _LISTS = ("languages", "domains", "tools")
 _MIN_QUOTE = 6
 _MONTH_BY_NUM: dict[int, list[str]] = {}
@@ -233,6 +253,18 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
     scalar("duration_months", "value", _months)
     scalar("start_window", "value", lambda v: v if fit.parse_window(v) else None)
     scalar("commitment", "value", lambda v: v if v in ("full_time", "part_time") else None)
+
+    def _country(v: object) -> str | None:
+        c = str(v or "").strip().upper()
+        return c if _COUNTRY_RE.match(c) else None
+
+    # Pays du diplôme exigé : citation verbatim obligatoire (blocage administratif).
+    scalar("degree_country", "value", _country)
+    # Droit au travail : exigé sans sponsoring = bloquant, sponsoring proposé = ok.
+    scalar("work_authorization", "value", lambda v: v if v in _WORK_AUTH else None)
+    wa_raw = obj.get("work_authorization")
+    if out["work_authorization"]["value"] is not None and isinstance(wa_raw, dict):
+        out["work_authorization"]["country"] = _country(wa_raw.get("country"))
 
     for key in _LISTS:
         kept: list[dict] = []
@@ -381,12 +413,10 @@ def check_rows(
 # --------------------------------------------------------------------------- #
 # Base
 # --------------------------------------------------------------------------- #
-def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date):
-    q = (
-        q.is_("requirements_checked_at", "null")
-        .neq("rule_action", "drop")
-        .not_.is_("description", "null")
-    )
+def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date, recheck: bool = False):
+    q = q.neq("rule_action", "drop").not_.is_("description", "null")
+    if not recheck:
+        q = q.is_("requirements_checked_at", "null")
     if days is not None:
         q = q.gte("deadline", today.isoformat()).lte(
             "deadline", (today + timedelta(days=days)).isoformat()
@@ -404,15 +434,23 @@ def fetch_candidates(
     limit: int,
     ids: list[str] | None = None,
     today: date | None = None,
+    recheck: bool = False,
 ) -> list[dict]:
-    """Annonces jamais analysées dans le périmètre — deadline la plus proche d'abord, puis score."""
+    """Annonces jamais analysées dans le périmètre — deadline la plus proche d'abord, puis
+    score. `recheck` : aussi celles déjà analysées (nouveaux champs du schéma)."""
     today = today or date.today()
     if ids:
         return client.table("opportunity").select(_SELECT).in_("id", ids).execute().data
     rows: list[dict] = []
     while limit <= 0 or len(rows) < limit:
         hi = len(rows) + _PAGE - 1 if limit <= 0 else min(len(rows) + _PAGE, limit) - 1
-        q = _scope(client.table("opportunity").select(_SELECT), days=days, kinds=kinds, today=today)
+        q = _scope(
+            client.table("opportunity").select(_SELECT),
+            days=days,
+            kinds=kinds,
+            today=today,
+            recheck=recheck,
+        )
         page = (
             q.order("deadline", desc=False, nullsfirst=False)
             .order("score", desc=True, nullsfirst=False)
@@ -428,11 +466,20 @@ def fetch_candidates(
 
 
 def count_candidates(
-    client, *, days: int | None, kinds: tuple[str, ...], today: date | None = None
+    client,
+    *,
+    days: int | None,
+    kinds: tuple[str, ...],
+    today: date | None = None,
+    recheck: bool = False,
 ) -> int | None:
     try:
         q = client.table("opportunity").select("id", count="exact", head=True)
-        return _scope(q, days=days, kinds=kinds, today=today or date.today()).execute().count
+        return (
+            _scope(q, days=days, kinds=kinds, today=today or date.today(), recheck=recheck)
+            .execute()
+            .count
+        )
     except Exception:  # noqa: BLE001 — purement informatif
         return None
 
@@ -576,6 +623,11 @@ def main() -> None:
         "--dry-run", action="store_true", help="plan seul : aucun appel, aucune écriture"
     )
     ap.add_argument(
+        "--recheck",
+        action="store_true",
+        help="ré-analyse aussi les annonces déjà vues (schéma d'exigences enrichi)",
+    )
+    ap.add_argument(
         "--refit",
         action="store_true",
         help="recalcule verdicts et écarts depuis les exigences stockées",
@@ -609,12 +661,15 @@ def main() -> None:
     if llm_client.billed:
         raise SystemExit("Backend facturé refusé : requirements.py ne tourne qu'en claude-cli.")
 
-    total = count_candidates(client, days=days, kinds=kinds)
-    rows = fetch_candidates(client, days=days, kinds=kinds, limit=args.limit, ids=ids)
+    total = count_candidates(client, days=days, kinds=kinds, recheck=args.recheck)
+    rows = fetch_candidates(
+        client, days=days, kinds=kinds, limit=args.limit, ids=ids, recheck=args.recheck
+    )
     horizon = f"< {days} j" if days else "sans borne"
     scope = f"{'/'.join(kinds) or 'tous types'}, deadline {horizon}"
     print(
-        f"▸ exigences : {total if total is not None else '?'} annonce(s) jamais analysée(s) "
+        f"▸ exigences : {total if total is not None else '?'} annonce(s) "
+        f"{'à ré-analyser' if args.recheck else 'jamais analysée(s)'} "
         f"({scope}) "
         f"→ {len(rows)} ce run · gratuit — {llm_client.mode}, modèle {args.model}"
     )

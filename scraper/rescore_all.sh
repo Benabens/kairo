@@ -16,7 +16,9 @@
 # (capot fermé = veille quand même, la boucle reprend au réveil).
 #
 # Variables : LOG, PIDFILE, MAX_STALE (offres « stale » par passe), WORKERS,
-# MAX_RUNS, MAX_CONSECUTIVE_FAILURES.
+# MAX_RUNS, MAX_CONSECUTIVE_FAILURES, RESCORE_ARGS (options supplémentaires de
+# rescore.py, ex. `--space job --exclude-intern-titles` pour ne renoter que les
+# postes salariés sans toucher à la famille « Stage / intern »).
 set -u
 cd "$(dirname "$0")" || exit 1
 
@@ -26,6 +28,7 @@ MAX_STALE=${MAX_STALE:-1500}
 WORKERS=${WORKERS:-3}
 MAX_RUNS=${MAX_RUNS:-60}
 MAX_CONSECUTIVE_FAILURES=${MAX_CONSECUTIVE_FAILURES:-8}
+RESCORE_ARGS=${RESCORE_ARGS:-}
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG"; }
 
@@ -37,7 +40,7 @@ echo $$ > "$PIDFILE"
 trap 'rm -f "$PIDFILE"' EXIT
 command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 
-log "=== DÉMARRAGE — passes de $MAX_STALE offres stale, $WORKERS lots en parallèle, backend claude-cli (gratuit), pid $$"
+log "=== DÉMARRAGE — passes de $MAX_STALE offres stale, $WORKERS lots en parallèle, backend claude-cli (gratuit), pid $$${RESCORE_ARGS:+ · options : $RESCORE_ARGS}"
 tot=0; fails=0; remaining="?"
 backoffs=(60 120 300 600 900 1800)
 
@@ -45,7 +48,7 @@ for ((i = 1; i <= MAX_RUNS; i++)); do
   log "=== passe $i/$MAX_RUNS — stale avant la passe : $remaining"
   before=$(wc -l < "$LOG")
   uv run python rescore.py --backend claude-cli --limit 0 --max-stale "$MAX_STALE" \
-    --confirm-mass-rescore --workers "$WORKERS" --show 5 >> "$LOG" 2>&1
+    --confirm-mass-rescore --workers "$WORKERS" --show 5 ${=RESCORE_ARGS} >> "$LOG" 2>&1
   rc=$?
   chunk=$(tail -n +"$((before + 1))" "$LOG")
 

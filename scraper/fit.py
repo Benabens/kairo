@@ -38,6 +38,29 @@ LEVEL_LABEL = {
     "phd": "doctorat",
 }
 BLOQUANT, OK = "bloquant", "ok"
+COUNTRY_LABEL = {
+    "US": "États-Unis",
+    "CA": "Canada",
+    "GB": "Royaume-Uni",
+    "UK": "Royaume-Uni",
+    "CH": "Suisse",
+    "FR": "France",
+    "DE": "Allemagne",
+    "NL": "Pays-Bas",
+    "IE": "Irlande",
+    "SG": "Singapour",
+    "JP": "Japon",
+    "AU": "Australie",
+    "IL": "Israël",
+}
+COUNTRY_LABEL_IN = {
+    "US": "aux États-Unis",
+    "CA": "au Canada",
+    "GB": "au Royaume-Uni",
+    "CH": "en Suisse (EPFL)",
+    "FR": "en France",
+    "DE": "en Allemagne",
+}
 ACQUIS, PARTIEL, MANQUANT = "acquis", "partiel", "manquant"
 # Domaines académiques seulement : le cours arrive (automne 2026) ou est au plan (BA5/BA6).
 EN_COURS, AU_PROGRAMME = "en_cours", "au_programme"
@@ -174,6 +197,14 @@ class Profile:
         self.level_now: str = str(ident.get("level_now") or "")
         self.final_year_from = _ym(ident.get("final_year_from"))
         self.enrolled: bool = bool(ident.get("enrolled", True))
+        # Pays d'inscription (ISO-2) : une annonce qui exige d'être inscrit dans un
+        # programme d'un AUTRE pays est un blocage administratif.
+        self.enrollment_country: str = str(ident.get("enrollment_country") or "").strip().upper()
+        # Pays où le droit au travail est acquis sans sponsoring (ISO-2). Vide =
+        # tout « droit au travail exigé sans sponsoring » bloque.
+        self.work_rights: set[str] = {
+            str(c).strip().upper() for c in (me.get("work_rights") or []) if str(c).strip()
+        }
         self.max_full_time_months: float = float(avail.get("max_full_time_months") or 6)
         self.part_time: bool = bool(avail.get("part_time", True))
         self.earliest_start = _ym(avail.get("earliest_start"))
@@ -431,6 +462,62 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
     eng = _engagement(req, prof, today)
     if eng is not None:
         fit_gaps.append(eng)
+
+    # 4) Pays du diplôme exigé (« pursuing a degree program in the US ») : inscrit
+    #    ailleurs = bloquant, rien ne le rattrape d'ici la deadline.
+    dc = req.get("degree_country") or {}
+    country = str(dc.get("value") or "").strip().upper()
+    if country:
+        same = bool(prof.enrollment_country) and country == prof.enrollment_country
+        fit_gaps.append(
+            Gap(
+                "pays",
+                f"Inscrit dans un programme : {COUNTRY_LABEL.get(country, country)}",
+                ACQUIS if same else MANQUANT,
+                dc.get("quote") or "",
+                bloquant=not same,
+                note=(
+                    "toi : inscrit "
+                    + COUNTRY_LABEL_IN.get(prof.enrollment_country, prof.enrollment_country)
+                    if prof.enrollment_country
+                    else "toi : pays d'inscription non renseigné (me.yaml)"
+                ),
+            )
+        )
+
+    # 5) Droit au travail : exigé SANS sponsoring = bloquant (sauf pays où le
+    #    droit est acquis, me.yaml `work_rights`) ; sponsoring proposé = ok.
+    wa = req.get("work_authorization") or {}
+    wa_value = wa.get("value")
+    if wa_value == "sponsorship_available":
+        fit_gaps.append(
+            Gap(
+                "visa",
+                "Droit au travail : sponsoring de visa proposé",
+                ACQUIS,
+                wa.get("quote") or "",
+                bloquant=False,
+                note="l'employeur sponsorise",
+            )
+        )
+    elif wa_value == "required_no_sponsorship":
+        wa_country = str(wa.get("country") or "").strip().upper()
+        has_right = bool(wa_country) and wa_country in prof.work_rights
+        where = f" ({COUNTRY_LABEL.get(wa_country, wa_country)})" if wa_country else ""
+        fit_gaps.append(
+            Gap(
+                "visa",
+                f"Droit au travail exigé sans sponsoring{where}",
+                ACQUIS if has_right else MANQUANT,
+                wa.get("quote") or "",
+                bloquant=not has_right,
+                note=(
+                    "droit acquis"
+                    if has_right
+                    else "pas de sponsoring : à ne pas candidater sans droit au travail"
+                ),
+            )
+        )
 
     # 4) Compétences — informatif, jamais dans le verdict.
     for categorie, key in (("langage", "languages"), ("domaine", "domains"), ("outil", "tools")):

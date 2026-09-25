@@ -33,3 +33,6 @@ scripts/landing/.build/
 scripts/landing/__pycache__/
 scripts/render-object/render.bundle.js
 supabase/.temp/
+
+# secrets locaux (jamais commités)
+SECRETS.local.md

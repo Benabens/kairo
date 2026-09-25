@@ -262,3 +262,79 @@ class WindowTests(unittest.TestCase):
         self.assertIsNone(fit.parse_window("2026-11..2026-10"))
         self.assertIsNone(fit.parse_window(None))
         self.assertIsNone(fit.parse_window("Q4 2026"))
+
+
+class DegreeCountryAndVisaTests(unittest.TestCase):
+    """26/09 : pays du diplôme exigé (Google New York / Toronto) et droit au travail."""
+
+    def test_degree_program_in_another_country_is_blocking(self) -> None:
+        f = fit.assess(
+            _req(degree_country={"value": "US", "quote": "pursuing a degree program in the US"}),
+            ME,
+            TODAY,
+        )
+        self.assertEqual(f.verdict, fit.BLOQUANT)
+        g = next(g for g in f.fit_gaps if g.categorie == "pays")
+        self.assertTrue(g.bloquant)
+        self.assertIn("États-Unis", g.exigence)
+        self.assertIn("Suisse", g.note)
+        self.assertEqual(g.citation, "pursuing a degree program in the US")
+
+    def test_degree_program_in_switzerland_is_fine(self) -> None:
+        f = fit.assess(
+            _req(degree_country={"value": "CH", "quote": "enrolled at a Swiss university"}),
+            ME,
+            TODAY,
+        )
+        self.assertEqual(f.verdict, fit.OK)
+        self.assertEqual(next(g for g in f.fit_gaps if g.categorie == "pays").statut, fit.ACQUIS)
+
+    def test_visa_sponsorship_offered_is_not_blocking(self) -> None:
+        f = fit.assess(
+            _req(
+                work_authorization={
+                    "value": "sponsorship_available",
+                    "country": "GB",
+                    "quote": "will provide a skilled worker visa",
+                }
+            ),
+            ME,
+            TODAY,
+        )
+        self.assertEqual(f.verdict, fit.OK)
+        g = next(g for g in f.fit_gaps if g.categorie == "visa")
+        self.assertFalse(g.bloquant)
+        self.assertIn("sponsoring", g.exigence)
+
+    def test_work_authorization_without_sponsorship_is_blocking(self) -> None:
+        me = dict(ME, work_rights=[])
+        f = fit.assess(
+            _req(
+                work_authorization={
+                    "value": "required_no_sponsorship",
+                    "country": "US",
+                    "quote": "must be authorized to work in the United States; we will not sponsor",
+                }
+            ),
+            me,
+            TODAY,
+        )
+        self.assertEqual(f.verdict, fit.BLOQUANT)
+        g = next(g for g in f.fit_gaps if g.categorie == "visa")
+        self.assertTrue(g.bloquant)
+        self.assertIn("États-Unis", g.exigence)
+
+    def test_work_authorization_is_fine_where_the_right_is_acquired(self) -> None:
+        me = dict(ME, work_rights=["CH"])
+        f = fit.assess(
+            _req(
+                work_authorization={
+                    "value": "required_no_sponsorship",
+                    "country": "CH",
+                    "quote": "must hold a valid Swiss work permit",
+                }
+            ),
+            me,
+            TODAY,
+        )
+        self.assertEqual(f.verdict, fit.OK)

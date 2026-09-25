@@ -160,3 +160,33 @@ class IncrementalScoringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PerSpaceVersionTests(unittest.TestCase):
+    """26/09 : le barème des postes salariés change sans rendre « stale » les stages."""
+
+    def test_job_version_differs_but_internship_and_program_keep_the_base_version(self) -> None:
+        from scoring.version import PROMPT_VERSION, PROMPT_VERSION_BY_SPACE, score_versions
+
+        profile = {"headline": "x", "domains": ["a"]}
+        versions = score_versions(profile, "model-a", "llm")
+        self.assertEqual(set(versions), {"internship", "job", "program"})
+        self.assertTrue(versions["job"].startswith(PROMPT_VERSION_BY_SPACE["job"] + "-llm-"))
+        self.assertTrue(versions["internship"].startswith(PROMPT_VERSION + "-llm-"))
+        self.assertEqual(versions["internship"], versions["program"])
+        self.assertNotEqual(versions["job"], versions["internship"])
+        # Sans espace : la version de base — celle qu'ont aujourd'hui les stages.
+        self.assertEqual(build_score_version(profile, "model-a", "llm"), versions["internship"])
+
+    def test_stale_filter_targets_each_space_with_its_own_version(self) -> None:
+        from rescore import stale_filter
+
+        versions = {"internship": "v2", "job": "v3", "program": "v2"}
+        self.assertEqual(
+            stale_filter(versions, "job"), "score_version.is.null,score_version.neq.v3"
+        )
+        self.assertEqual(
+            stale_filter(versions),
+            "score_version.is.null,and(space.eq.internship,score_version.neq.v2),"
+            "and(space.eq.job,score_version.neq.v3),and(space.eq.program,score_version.neq.v2)",
+        )

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Rattrapage quotidien Kairo (scraper/nightly_update.sh) : 08:30 heure locale,
+       rejoué au réveil si le Mac dormait. Copie installée dans ~/Library/LaunchAgents/,
+       chargée avec : launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-nightly.plist -->
+  <key>Label</key>
+  <string>com.ben.kairo-nightly</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/abensurbenjamin/Projects/kairo/scraper/nightly_update.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>8</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/launchd.out</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/launchd.err</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/Users/abensurbenjamin/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/Users/abensurbenjamin</string>
+  </dict>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>RunAtLoad</key>
+  <false/>
+</dict>
+</plist>

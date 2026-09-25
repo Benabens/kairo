@@ -297,6 +297,66 @@ vraies évaluations. L'app l'affiche comme provisoire ; `rescore.py` le remplace
 par une vraie note dès qu'un backend réel est disponible (les mieux notés
 d'abord). En CI, `--on-llm-failure none` : aucun repli n'est jamais écrit.
 
+**Pays du diplôme et droit au travail (26/09)** : `requirements.py` extrait aussi
+`degree_country` (« pursuing a degree program in the US » → `US`, citation verbatim
+obligatoire) et `work_authorization` (`required_no_sponsorship` | `sponsorship_available`,
++ pays). `fit.py` : pays exigé ≠ `identity.enrollment_country` (CH, EPFL) = **bloquant** ;
+droit au travail exigé sans sponsoring = **bloquant** sauf pays listé dans `work_rights`
+(vide tant que Ben ne l'a pas confirmé) ; sponsoring explicitement proposé (« will provide a
+skilled worker visa ») = jamais bloquant. `requirements.py --recheck` ré-analyse les annonces
+déjà vues (schéma enrichi) ; `--refit` recalcule les verdicts sans LLM. Tests : `tests/test_fit.py`,
+`tests/test_requirements.py`.
+
+### Version de scoring PAR ESPACE et rescore des seuls postes salariés (26/09)
+
+`scoring/version.py` porte une version de prompt **par espace** : `PROMPT_VERSION`
+(base, stages et programmes) et `PROMPT_VERSION_BY_SPACE = {"job": "global-v3"}`.
+Le barème « type de contrat » du 26/09 (un poste salarié — full-time, new-grad,
+graduate, campus full-time, entry-level, junior, PhD — vaut au plus 49, même dans
+une firme prioritaire ou d'exception ; une techno manquante ne baisse jamais une
+note) ne concerne que `space = job` : bumper cette seule version laisse les
+~8 300 stages et les programmes à leur version courante — ils ne passent pas
+« stale », le rattrapage de nuit ne les renote pas. `score.py`, `rescore.py` et
+`db._has_reusable_score` raisonnent avec `score_versions(profile, model)`
+(`space` → version) ; une ligne reçoit la version de son espace.
+
+```bash
+cd scraper
+uv run python score_diff.py snapshot /tmp/kairo-scores-before-jobs.json
+LOG=/tmp/kairo-rescore-jobs.log PIDFILE=/tmp/kairo-rescore-jobs.pid \
+  RESCORE_ARGS="--space job --exclude-intern-titles" nohup ./rescore_all.sh &
+uv run python score_diff.py compare /tmp/kairo-scores-before-jobs.json   # famille « Stage / intern » identique
+```
+
+`rescore.py --space job` restreint le périmètre ; `--exclude-intern-titles` ne
+touche jamais aux titres de la famille « Stage / intern » (même regex que
+`score_diff.py`, filtre PostgREST `not.imatch`). `RESCORE_ARGS` passe ces options
+à `rescore_all.sh` (journal et pid séparés via `LOG` / `PIDFILE`).
+
+## Rattrapage quotidien local (launchd)
+
+Le cron GitHub Actions de 06:00 UTC ingère **sans scorer** (pas de clé API en CI,
+choix assumé : tout le LLM reste sur l'abonnement Claude Code). Le rattrapage
+tourne sur le Mac : `scraper/nightly_update.sh`, lancé par le LaunchAgent
+`com.ben.kairo-nightly` (copie de `scraper/com.ben.kairo-nightly.plist` dans
+`~/Library/LaunchAgents/`) **chaque jour à 08:30 heure locale**, et au réveil si
+le Mac dormait à cette heure-là (launchd rejoue un `StartCalendarInterval` manqué).
+
+Enchaînement : `rescore_all.sh` (offres sans score, reprise) → `requirements.py
+--days 60 --limit 0` (exigences / éligibilité des stages à deadline < 60 j) →
+`requirements_report.py` (docs/requirements-report.md). Garde-fous : verrou pid
+(`~/Library/Logs/kairo/nightly.pid`, jamais deux instances), `caffeinate -i`
+pendant le run, journal lisible `~/Library/Logs/kairo/nightly.log` (+ sorties
+brutes `launchd.out` / `launchd.err`).
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-nightly.plist   # charger
+launchctl print gui/$(id -u)/com.ben.kairo-nightly | grep -E "state|last exit"      # voir
+launchctl kickstart gui/$(id -u)/com.ben.kairo-nightly                                # forcer un run
+launchctl bootout gui/$(id -u)/com.ben.kairo-nightly                                  # retirer
+tail -f ~/Library/Logs/kairo/nightly.log
+```
+
 ## Architecture
 
 ```

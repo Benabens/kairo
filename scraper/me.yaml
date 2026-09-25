@@ -17,6 +17,12 @@ identity:
   final_year_from: 2027-02       # BA5 (printemps 2027) ouvre la dernière année de bachelor (BA5/BA6)
   msc_expected: 2029             # ~2029 → les postes new-grad 2027 et les PhD ne le concernent pas
   enrolled: true                 # inscription universitaire continue
+  enrollment_country: CH         # inscrit en Suisse (EPFL) : une annonce qui exige « pursuing a degree program in the US / Canada » est bloquante
+
+# Pays (ISO-2) où le droit au travail est ACQUIS sans sponsoring. Vide = toute
+# annonce qui exige le droit au travail sans sponsoring est bloquante ; un
+# sponsoring de visa explicitement proposé n'est jamais bloquant.
+work_rights: []                  # à confirmer par Ben (ex. [CH, FR] selon nationalité / permis)
 
 availability:
   # Prêt à décaler un semestre pour un bon stage : un temps plein pendant un

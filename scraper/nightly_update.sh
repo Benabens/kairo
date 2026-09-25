@@ -1,0 +1,58 @@
+#!/bin/zsh
+# Rattrapage quotidien LOCAL et GRATUIT — lancé par launchd (com.ben.kairo-nightly)
+# chaque jour à 08:30 (heure du Mac, Zurich), et au réveil si le Mac dormait à
+# cette heure-là (launchd rejoue un StartCalendarInterval manqué).
+#
+# Pourquoi : le cron GitHub Actions de 06:00 UTC ingère SANS scorer (pas de clé
+# API en CI, choix assumé : tout le LLM reste sur l'abonnement Claude Code).
+# Enchaînement, comme l'ancien /tmp/kairo-update.sh :
+#   1. rescore des offres sans score (rescore_all.sh, claude-cli, reprise) ;
+#   2. exigences / éligibilité des stages à deadline < 60 j (requirements.py) ;
+#   3. rapport docs/requirements-report.md (requirements_report.py).
+#
+# Garde-fous : verrou pid (jamais deux instances), caffeinate (pas de veille
+# d'inactivité pendant le run), journal lisible ~/Library/Logs/kairo/nightly.log
+# (+ stdout/stderr bruts de launchd dans launchd.out / launchd.err).
+#
+#   ./nightly_update.sh            # à la main (mêmes garde-fous)
+#   tail -f ~/Library/Logs/kairo/nightly.log
+#   launchctl kickstart gui/$(id -u)/com.ben.kairo-nightly   # forcer un run
+set -u
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+cd "$(dirname "$0")" || exit 1
+
+LOGDIR="$HOME/Library/Logs/kairo"
+LOG="$LOGDIR/nightly.log"
+PIDFILE="$LOGDIR/nightly.pid"
+mkdir -p "$LOGDIR"
+
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG"; }
+
+if [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+  log "déjà en cours (pid $(cat "$PIDFILE")) — rien lancé"
+  exit 0
+fi
+echo $$ > "$PIDFILE"
+trap 'rm -f "$PIDFILE"' EXIT
+command -v caffeinate >/dev/null && caffeinate -i -w $$ &
+
+started=$(date +%s)
+log "=== DÉMARRAGE rattrapage quotidien (pid $$)"
+
+log "--- 1/3 rescore des offres sans score (rescore_all.sh, journal /tmp/kairo-rescore-all.log)"
+LOG=/tmp/kairo-rescore-all.log PIDFILE=/tmp/kairo-rescore-all.pid ./rescore_all.sh
+rc1=$?
+log "--- 1/3 terminé (exit $rc1) · $(grep -E '^\[.*=== (TERMINÉ|ABANDON|ARRÊT)' /tmp/kairo-rescore-all.log | tail -n 1 | cut -c22-)"
+
+log "--- 2/3 exigences des stages à deadline < 60 j (requirements.py)"
+uv run python requirements.py --days 60 --limit 0 >> "$LOG" 2>&1
+rc2=$?
+log "--- 2/3 terminé (exit $rc2)"
+
+log "--- 3/3 rapport (requirements_report.py)"
+uv run python requirements_report.py >> "$LOG" 2>&1
+rc3=$?
+log "--- 3/3 terminé (exit $rc3)"
+
+log "=== FINI en $(( ($(date +%s) - started) / 60 )) min — rescore $rc1 · exigences $rc2 · rapport $rc3"
+[[ $rc1 -eq 0 && $rc2 -eq 0 && $rc3 -eq 0 ]]

@@ -47,7 +47,7 @@ from dotenv import load_dotenv
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
 from scoring import llm
-from scoring.version import build_score_version
+from scoring.version import SPACES, score_versions
 
 ROOT = Path(__file__).resolve().parent
 
@@ -56,7 +56,11 @@ _PAGE = 200
 # Écriture d'un score : tentatives et répit entre deux (réseau/PostgREST capricieux).
 _WRITE_RETRIES = 3
 _WRITE_BACKOFF = 2.0
-_SELECT = "id,title,company,location,kind,description,score,score_reason,score_version"
+_SELECT = "id,title,company,location,kind,space,description,score,score_reason,score_version"
+# Titres de la famille « Stage / intern » (même regex que score_diff.py) : avec
+# --exclude-intern-titles, ces lignes ne sont jamais renotées — un rescore
+# limité aux postes salariés laisse cette famille identique à l'unité près.
+INTERN_TITLE_RE = r"\mintern|\mstage\M|stagiaire|co-?op\M|working student|werkstudent|praktik"
 # Ordre de grandeur par offre (prompt compact + JSON de sortie) pour l'estimation.
 _EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
 
@@ -116,18 +120,41 @@ def _fetch(build: Callable[[], object], limit: int) -> list[dict]:
     return rows
 
 
+def stale_filter(versions: dict[str, str], space: str | None = None) -> str:
+    """Filtre PostgREST `or=(…)` des offres notées avec une AUTRE version que celle
+    de leur espace (ou sans version). Limité à `space` si donné."""
+    if space:
+        return f"score_version.is.null,score_version.neq.{versions[space]}"
+    per_space = ",".join(
+        f"and(space.eq.{s},score_version.neq.{versions[s]})" for s in SPACES if s in versions
+    )
+    return f"score_version.is.null,{per_space}"
+
+
 def fetch_candidates(
-    client, score_version: str, max_unscored: int, max_stale: int, confirm_mass: bool
+    client,
+    versions: dict[str, str],
+    max_unscored: int,
+    max_stale: int,
+    confirm_mass: bool,
+    *,
+    space: str | None = None,
+    exclude_intern_titles: bool = False,
 ) -> tuple[list[dict], list[dict]]:
     """(sans score, à ancienne stratégie) — hors offres écartées par les règles.
 
     Sans score : les plus récentes d'abord. Ancienne stratégie : les mieux
     notées d'abord — une note obsolète ou heuristique à 95 trompe plus qu'une
-    à 40 —, puis les plus récentes.
+    à 40 —, puis les plus récentes. `versions` : version courante PAR ESPACE
+    (scoring/version.py) ; `space` restreint le périmètre à un espace.
     """
 
     def base(*order: str):
         q = client.table("opportunity").select(_SELECT).neq("rule_action", "drop")
+        if space:
+            q = q.eq("space", space)
+        if exclude_intern_titles:
+            q = q.filter("title", "not.imatch", INTERN_TITLE_RE)
         for col in order:
             q = q.order(col, desc=True)
         return q.order("id")  # départage stable : la pagination ne saute ni ne répète rien
@@ -136,8 +163,10 @@ def fetch_candidates(
         return base("scraped_at").is_("score", "null")
 
     def stale_q():
-        return base("score", "scraped_at").not_.is_("score", "null").or_(
-            f"score_version.is.null,score_version.neq.{score_version}"
+        return (
+            base("score", "scraped_at")
+            .not_.is_("score", "null")
+            .or_(stale_filter(versions, space))
         )
 
     unscored = _fetch(unscored_q, max_unscored)
@@ -267,8 +296,11 @@ def score_rows(
     return report
 
 
-def make_writer(client, score_version: str) -> Callable[[dict, llm.Scored], None]:
+def make_writer(client, score_version: str | dict[str, str]) -> Callable[[dict, llm.Scored], None]:
     """Écrit un score en base (score, raison, version, kind corrigé, espace).
+
+    `score_version` : une version unique, ou la version PAR ESPACE (`space` →
+    version) — la ligne reçoit alors celle de son espace (déduit du kind corrigé).
 
     Un timeout ou une coupure réseau (PostgREST, DNS) est retenté
     `_WRITE_RETRIES` fois avec répit ; au-delà, `WriteError` — la ligne reste
@@ -279,12 +311,14 @@ def make_writer(client, score_version: str) -> Callable[[dict, llm.Scored], None
         original = (row.get("kind") or "").strip()
         kind_raw = original if original in NON_CORRECTABLE_KINDS else (sc.kind or original)
         kind = KIND_ALIASES.get(kind_raw, kind_raw) or original
+        space = SPACE_BY_KIND.get(kind, "program")
+        version = score_version[space] if isinstance(score_version, dict) else score_version
         payload = {
             "score": sc.score,
             "score_reason": sc.reason,
-            "score_version": score_version,
+            "score_version": version,
             "kind": kind,
-            "space": SPACE_BY_KIND.get(kind, "program"),
+            "space": space,
         }
         for attempt in range(_WRITE_RETRIES):
             try:
@@ -414,12 +448,23 @@ def main() -> None:
     ap.add_argument(
         "--dry-run", action="store_true", help="plan + coût estimé, aucun appel LLM ni écriture"
     )
+    ap.add_argument(
+        "--space",
+        choices=list(SPACES),
+        default=None,
+        help="ne considère que cet espace (ex. `job` : les postes salariés seuls)",
+    )
+    ap.add_argument(
+        "--exclude-intern-titles",
+        action="store_true",
+        help="ne touche jamais aux titres « Stage / intern » (regex de score_diff.py)",
+    )
     args = ap.parse_args()
     started = time.monotonic()
 
     client = db.get_client()
     profile = db.merge_profile_from_db(client, load_profile())
-    score_version = build_score_version(profile, args.model, "llm")
+    versions = score_versions(profile, args.model, "llm")
 
     # Backend résolu AVANT le plan (aucun appel réseau) : le message de coût en dépend.
     # failure_mode='none' : un échec LLM laisse la ligne en l'état (retentée plus tard).
@@ -429,7 +474,13 @@ def main() -> None:
     real_backend = not isinstance(llm_client, llm.MockClient)
 
     unscored, stale = fetch_candidates(
-        client, score_version, args.limit, args.max_stale, args.confirm_mass_rescore
+        client,
+        versions,
+        args.limit,
+        args.max_stale,
+        args.confirm_mass_rescore,
+        space=args.space,
+        exclude_intern_titles=args.exclude_intern_titles,
     )
     rows, notes = plan_rescore(
         unscored, stale, args.limit, args.max_stale, args.confirm_mass_rescore
@@ -471,7 +522,7 @@ def main() -> None:
         rows,
         profile,
         llm_client,
-        make_writer(client, score_version),
+        make_writer(client, versions),
         workers=args.workers,
         max_failures=args.max_failures,
     )
