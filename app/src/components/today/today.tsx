@@ -21,7 +21,7 @@ import {
   referenceNowMs,
 } from "@/lib/format";
 import { useSpace } from "@/lib/space";
-import { selectInboxCount, selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
+import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 
 /** Entrée du bloc Échéances — la sémantique n'est jamais confondue. */
@@ -75,7 +75,10 @@ export function Today() {
   const entering = useEntrance();
   const rowClass = entering ? " list-in" : "";
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
-  const opportunities = Object.values(state.opportunities);
+  // Aujourd'hui suit l'espace du sélecteur (Stages par défaut, choix mémorisé) :
+  // échéances, signaux à trier et compteurs du chapeau portent sur cet espace.
+  // Les relances, elles, concernent toutes les candidatures.
+  const opportunities = Object.values(state.opportunities).filter((o) => o.space === space);
   const lastRun = selectLastRun(state);
   const scanTime = lastRun ? TIME_FMT.format(new Date(lastRun.startedAt)) : "—";
 
@@ -131,17 +134,14 @@ export function Today() {
     .sort((a, b) => b.stale - a.stale);
   const relances = relancesAll.slice(0, 4);
 
-  // À trier = les signaux pertinents sans candidature, TOUS espaces (même
-  // règle que l'Inbox par défaut) ; on affiche les 4 meilleurs. La sidebar,
-  // elle, compte le même ensemble restreint à l'espace courant : on donne les
-  // deux pour que l'écart (13 414 vs 6 919) se lise comme un périmètre, pas
-  // comme une incohérence.
+  // À trier = les signaux pertinents sans candidature de l'espace courant
+  // (même règle et même effectif que l'Inbox et la sidebar) ; on affiche les
+  // 4 meilleurs.
   const signauxAll = opportunities
     .filter((o) => !state.applications[o.id] && isRelevant(o.score))
     .sort(compareByScore);
   const signaux = signauxAll.slice(0, 4);
   const signauxFresh = signauxAll.filter((o) => selectIsNew(state, o)).length;
-  const inboxCount = selectInboxCount(state, space);
 
   const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
 
@@ -149,11 +149,11 @@ export function Today() {
     <div className="scroll">
       <main className="today">
         <div className="today-head">
-          <p className="today-date">{todayLabel} · les 3 espaces</p>
+          <p className="today-date">{todayLabel} · {spaceLabel}</p>
           <h1>Aujourd&apos;hui</h1>
           <p className="today-lede">
             <b>{formatCount(deadlinesAll.length)} échéances</b> à venir, <b>{formatCount(relancesAll.length)} relances</b> à faire,{" "}
-            <b>{formatCount(signauxAll.length)} signaux</b> à trier sur les 3 espaces, dont {formatCount(inboxCount)} dans {spaceLabel} — {formatCount(signauxFresh)} nouveaux depuis le scan de {scanTime}.
+            <b>{formatCount(signauxAll.length)} signaux</b> à trier dans {spaceLabel} — {formatCount(signauxFresh)} nouveaux depuis le scan de {scanTime}.
           </p>
         </div>
 
@@ -272,7 +272,7 @@ export function Today() {
               <div className="block-head">
                 <h2 id="sig-title">À trier</h2>
                 <span className="block-count">{formatCount(signauxAll.length)}</span>
-                <span className="block-note">3 espaces · {formatCount(inboxCount)} dans {spaceLabel}</span>
+                <span className="block-note">{spaceLabel} · les mêmes que l&apos;Inbox</span>
                 <Link className="block-link" href="/inbox">
                   Ouvrir l&apos;Inbox
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
