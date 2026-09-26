@@ -6,6 +6,7 @@
 # Pourquoi : le cron GitHub Actions de 06:00 UTC ingère SANS scorer (pas de clé
 # API en CI, choix assumé : tout le LLM reste sur l'abonnement Claude Code).
 # Enchaînement, comme l'ancien /tmp/kairo-update.sh :
+#   0. la file llm_job (llm_worker.py --drain : jobs enfilés par l'app ou la CI) ;
 #   1. rescore des offres sans score (rescore_all.sh, claude-cli, reprise) ;
 #   2. exigences / éligibilité des stages à deadline < 60 j (requirements.py) ;
 #   3. rapport docs/requirements-report.md (requirements_report.py).
@@ -39,10 +40,19 @@ command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 started=$(date +%s)
 log "=== DÉMARRAGE rattrapage quotidien (pid $$)"
 
+# 0/3 : la file llm_job (jobs enfilés par l'app — Réglages modifiés — ou par la CI
+# après l'ingestion). Chaque job tourne par passes bornées ; un échec le remet en
+# attente avec un répit (jamais de bascule vers l'API payante). Journal : llm-worker.log.
+log "--- 0/3 file llm_job (llm_worker.py --drain, journal $LOGDIR/llm-worker.log)"
+uv run python llm_worker.py --backend claude-cli --once >> "$LOGDIR/llm-worker.log" 2>&1
+rc0=$?
+log "--- 0/3 terminé (exit $rc0) · $(tail -n 1 "$LOGDIR/llm-worker.log" 2>/dev/null)"
+
 # Rescore borné : 2 passes en échec d'affilée (CLI indisponible, limite d'usage
 # de l'abonnement…) suffisent pour passer à la suite — les offres restent
 # NULL et seront reprises demain. Jamais plus de 10 passes. Un échec ici ne
-# bloque NI les exigences NI le rapport.
+# bloque NI les exigences NI le rapport. (Le plus souvent la file a déjà tout
+# noté : la passe s'arrête aussitôt sur « Rien à noter ».)
 log "--- 1/3 rescore des offres sans score (rescore_all.sh, journal /tmp/kairo-rescore-all.log)"
 LOG=/tmp/kairo-rescore-all.log PIDFILE=/tmp/kairo-rescore-all.pid \
   MAX_CONSECUTIVE_FAILURES=${NIGHTLY_MAX_FAILURES:-2} MAX_RUNS=${NIGHTLY_MAX_RUNS:-10} ./rescore_all.sh

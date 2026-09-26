@@ -30,9 +30,18 @@ def db():
     conn.close()
 
 
+# Depuis la 014, lire `opportunity` exige l'email du propriétaire dans le JWT (la
+# RLS Trame, elle, reste par owner_id = auth.uid()).
+OWNER_EMAIL = "abensur.benjamin@gmail.com"
+
+
 def as_user(cur, user_id: str | None, role: str = "authenticated") -> None:
     cur.execute("reset role")
-    claims = json.dumps({"sub": user_id, "role": role}) if user_id else json.dumps({"role": role})
+    claims = (
+        json.dumps({"sub": user_id, "role": role, "email": OWNER_EMAIL})
+        if user_id
+        else json.dumps({"role": role})
+    )
     cur.execute("select set_config('request.jwt.claims', %s, true)", (claims,))
     cur.execute(f"set local role {role}")
 

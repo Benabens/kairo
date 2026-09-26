@@ -620,6 +620,38 @@ class ClaudeCLIClient(LLMClient):
 
 
 # --------------------------------------------------------------------------- #
+# Compte-rendu d'usage (worker de la file : --usage-json)
+# --------------------------------------------------------------------------- #
+def usage_summary(client: LLMClient, **extra: object) -> dict:
+    """Compteurs d'un run (backend, modèle, tokens, coût) + compteurs propres au script."""
+    st = client.stats
+    return {
+        "backend": client.name,
+        "mode": client.mode,
+        "model": client.model,
+        "billed": bool(client.billed),
+        "calls": st.calls,
+        "input_tokens": st.input_tokens,
+        "output_tokens": st.output_tokens,
+        "cache_read_tokens": st.cache_read_tokens,
+        "cache_write_tokens": st.cache_write_tokens,
+        "cost_usd": round(st.cost_usd, 6),
+        "errors": list(dict.fromkeys(st.errors))[:5],
+        **extra,
+    }
+
+
+def write_usage_json(path: str | None, client: LLMClient | None, **extra: object) -> None:
+    """Écrit le compte-rendu d'usage pour le worker (`llm_worker.py`) ; rien sans `path`."""
+    if not path:
+        return
+    summary = usage_summary(client, **extra) if client is not None else {"backend": None, **extra}
+    p = __import__("pathlib").Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- #
 # Fabrique
 # --------------------------------------------------------------------------- #
 def resolve_client(

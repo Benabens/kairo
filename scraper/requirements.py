@@ -56,7 +56,7 @@ import db
 import fit
 from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
-from scoring import limiter, llm, routing
+from scoring import jobs, limiter, llm, routing
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "requirements.jsonl"
@@ -922,6 +922,7 @@ def main() -> None:
         action="store_true",
         help="recalcule verdicts et écarts depuis les exigences stockées",
     )
+    ap.add_argument("--usage-json", default=None, help="compteurs du run (worker de la file)")
     args = ap.parse_args()
     started = time.monotonic()
 
@@ -966,7 +967,11 @@ def main() -> None:
     )
     if not rows:
         print("Rien à analyser — périmètre à jour.")
+        llm.write_usage_json(
+            args.usage_json, llm_client, scored=0, planned=0, remaining=0, nothing_to_do=True
+        )
         return
+    jobs.enable_batch_mode(llm_client, client)
     bs = max(1, args.batch_size)
     n_calls = (len(rows) + bs - 1) // bs
     if args.dry_run:
@@ -1024,6 +1029,17 @@ def main() -> None:
             + (" — à jour." if not remaining else ".")
         )
     print("Agrégat : uv run python requirements_report.py")
+    llm.write_usage_json(
+        args.usage_json,
+        llm_client,
+        scored=report.checked,
+        planned=len(rows),
+        remaining=remaining or 0,
+        blocking=report.blocking,
+        failed=report.failed,
+        stopped_early=report.stopped_early,
+        nothing_to_do=not remaining,
+    )
     sys.stdout.flush()
     if report.interrupted:
         os._exit(130)

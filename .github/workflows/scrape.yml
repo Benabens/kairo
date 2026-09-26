@@ -10,8 +10,10 @@
 # Variables de repo (plafonds de coût LLM, optionnelles) :
 #   KAIRO_MAX_NEW_SCORES     — nouveautés notées par run (défaut 500)
 #   KAIRO_MAX_RESCORE_STALE  — offres à ancienne stratégie renotées par run (défaut 100)
-# Input manuel `mass_rescore` : lève ce second plafond une fois (confirmation
-# explicite d'un re-scoring massif après changement de profil/mots-clés).
+# Variable de repo KAIRO_OWNER_EMAIL : adresse du propriétaire (routage des jobs
+# enfilés par la CI ; sinon l'enfilement est sauté avec un message).
+# Input manuel `mass_rescore` : enfile un rescore sans plafond de « stale »
+# (re-scoring massif après changement de profil, consommé sur le Mac).
 name: Scrape quotidien
 
 on:
@@ -81,6 +83,18 @@ jobs:
           uv run python ingest.py \
             --trigger "${{ github.event_name == 'workflow_dispatch' && 'manual' || 'cron' }}" \
             2>&1 | tee ingest.log
+
+      # Vercel et la CI n'appellent jamais de LLM pour le propriétaire : ils ENFILENT.
+      # Le job (idempotent : un seul ouvert par type) est consommé sur le Mac par
+      # llm_worker.py (LaunchAgent) ou nightly_update.sh, sur l'abonnement.
+      - name: Enfiler le rattrapage du propriétaire (file llm_job)
+        env:
+          KAIRO_OWNER_EMAIL: ${{ vars.KAIRO_OWNER_EMAIL }}
+        run: |
+          uv run python llm_enqueue.py rescore --if-unscored --reason scan \
+            ${{ inputs.mass_rescore == true && '--max-stale 100000' || '' }} \
+            2>&1 | tee enqueue.log
+
 
       - name: Récapitulatif
         if: always()

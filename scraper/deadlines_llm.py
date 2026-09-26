@@ -59,7 +59,7 @@ from deadlines import (
     _clean,
     _plausible,
 )
-from scoring import limiter, llm, routing
+from scoring import jobs, limiter, llm, routing
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "deadlines_llm.jsonl"
@@ -662,6 +662,7 @@ def main() -> None:
     ap.add_argument(
         "--dry-run", action="store_true", help="plan seul : aucun appel LLM, aucune écriture"
     )
+    ap.add_argument("--usage-json", default=None, help="compteurs du run (worker de la file)")
     args = ap.parse_args()
     started = time.monotonic()
 
@@ -689,6 +690,9 @@ def main() -> None:
     )
     if not rows:
         print("Rien à relire — backlog à jour.")
+        llm.write_usage_json(
+            args.usage_json, llm_client, scored=0, planned=0, remaining=0, nothing_to_do=True
+        )
         return
     if args.dry_run:
         with_signal = sum(1 for r in rows if date_snippets(r.get("description")) is not None)
@@ -698,6 +702,7 @@ def main() -> None:
         )
         return
 
+    jobs.enable_batch_mode(llm_client, client)
     n_batches = (len(rows) + args.batch_size - 1) // args.batch_size
     workers = limiter.effective_workers(args.workers)
     print(
@@ -748,6 +753,17 @@ def main() -> None:
     print("\nCouverture des deadlines en base :")
     for line in coverage(client):
         print(line)
+    llm.write_usage_json(
+        args.usage_json,
+        llm_client,
+        scored=report.checked,
+        planned=len(rows),
+        remaining=remaining or 0,
+        found=report.found,
+        failed_batches=report.failed_batches,
+        stopped_early=report.stopped_early,
+        nothing_to_do=not remaining,
+    )
     sys.stdout.flush()
     if report.interrupted:
         os._exit(130)

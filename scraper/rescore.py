@@ -46,7 +46,7 @@ from dotenv import load_dotenv
 
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
-from scoring import limiter, llm, routing
+from scoring import jobs, limiter, llm, routing
 from scoring.version import SPACES, score_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -476,6 +476,11 @@ def main() -> None:
         action="store_true",
         help="ne touche jamais aux titres « Stage / intern » (regex de score_diff.py)",
     )
+    ap.add_argument(
+        "--usage-json",
+        default=None,
+        help="écrit les compteurs du run (tokens, coût, notées, reste) — worker de la file",
+    )
     args = ap.parse_args()
     started = time.monotonic()
 
@@ -518,6 +523,9 @@ def main() -> None:
         print(f"  · {n}")
     if not rows:
         print("Rien à noter — rien à faire.")
+        llm.write_usage_json(
+            args.usage_json, llm_client, scored=0, planned=0, remaining=0, nothing_to_do=True
+        )
         return
     if args.dry_run:
         print("--dry-run : aucun appel LLM, aucune écriture.")
@@ -531,6 +539,7 @@ def main() -> None:
         )
         raise SystemExit(2)
 
+    jobs.enable_batch_mode(llm_client, client)
     n_batches = (len(rows) + _BATCH - 1) // _BATCH
     workers = limiter.effective_workers(args.workers)
     print(
@@ -592,6 +601,19 @@ def main() -> None:
             f"\nReste en base : {remaining} offre(s) sans score"
             + (" → relance la même commande pour continuer." if remaining else " — backlog à jour.")
         )
+    # Stale restantes (au-delà de cette passe) : ce que la prochaine passe verra.
+    renoted = sum(1 for r, _ in report.examples if r.get("score") is not None)
+    stale_left = max(0, len(stale) - renoted)
+    llm.write_usage_json(
+        args.usage_json,
+        llm_client,
+        scored=report.scored,
+        planned=len(rows),
+        remaining=(remaining or 0) + stale_left,
+        failed_batches=report.failed_batches,
+        stopped_early=report.stopped_early,
+        nothing_to_do=False,
+    )
     sys.stdout.flush()
     if report.interrupted:
         os._exit(130)  # n'attend pas les appels CLI encore en vol
