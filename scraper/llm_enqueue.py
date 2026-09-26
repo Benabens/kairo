@@ -1,15 +1,17 @@
-"""Enfiler un job LLM à la main ou depuis la CI (chantier LLM, point 7).
+"""Enfiler un job LLM à la main ou depuis la CI (chantier backend LLM, point 7).
 
     uv run python llm_enqueue.py rescore --reason profile_changed
     uv run python llm_enqueue.py rescore --if-unscored           # CI : s'il reste du non scoré
-    uv run python llm_enqueue.py rescore --space job --exclude-intern-titles
+    uv run python llm_enqueue.py rescore --space job --confirm-mass-rescore --max-stale 1500
     uv run python llm_enqueue.py requirements --days 60
     uv run python llm_enqueue.py deadlines --limit 300
     uv run python llm_enqueue.py --list                          # jobs récents du propriétaire
 
 Idempotent : un seul job ouvert (en attente / en cours) par utilisateur et par type ;
-relancer ne crée rien de plus. Le backend est ROUTÉ (propriétaire → claude-cli,
-consommé sur le Mac ; externe → sdk, worker CI). Aucun appel LLM ici : on enfile.
+relancer ne crée rien de plus. Le backend est ROUTÉ (`routing.backend_for` : propriétaire
+→ claude-cli, consommé sur le Mac par `llm_worker.py --backend claude-cli` ; externe →
+sdk, worker CI). Les options du payload sont celles que `llm_worker.command_for`
+accepte (liste blanche par type). Aucun appel LLM ici : on enfile.
 """
 
 from __future__ import annotations
@@ -37,15 +39,37 @@ def count_unscored(client) -> int:
     return int(res.count or 0)
 
 
+def build_payload(args: argparse.Namespace, unscored: int | None = None) -> dict:
+    """Options du job — uniquement celles de la liste blanche de llm_worker.command_for."""
+    payload: dict = {"reason": args.reason}
+    if unscored is not None:
+        payload["unscored"] = unscored
+    if args.kind == "rescore":
+        if args.space:
+            payload["space"] = args.space
+        if args.max_stale is not None:
+            payload["max_stale"] = args.max_stale
+        if args.confirm_mass_rescore:
+            payload["confirm_mass_rescore"] = True
+    elif args.kind == "requirements":
+        if args.days is not None:
+            payload["days"] = args.days
+        if args.limit is not None:
+            payload["limit"] = args.limit
+    elif args.kind == "deadlines" and args.limit is not None:
+        payload["limit"] = args.limit
+    return payload
+
+
 def main() -> None:
     load_dotenv(ROOT / ".env")
     ap = argparse.ArgumentParser(description="Enfile un job LLM (aucun appel LLM ici).")
-    ap.add_argument("kind", nargs="?", choices=list(KINDS))
+    ap.add_argument("kind", nargs="?", choices=[k for k in KINDS if k != "apply_plan"])
     ap.add_argument("--user", default=None, help="email (défaut : le propriétaire)")
     ap.add_argument("--reason", default="manual")
     ap.add_argument("--space", choices=["internship", "job", "program"], default=None)
-    ap.add_argument("--exclude-intern-titles", action="store_true")
     ap.add_argument("--max-stale", type=int, default=None)
+    ap.add_argument("--confirm-mass-rescore", action="store_true")
     ap.add_argument("--days", type=int, default=None)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument(
@@ -60,48 +84,37 @@ def main() -> None:
 
     client = db.get_client()
     queue = JobQueue(SupabaseJobStore(client))
-    user = (args.user or routing.owner_email() or "").strip().lower()
-    if not user:
-        raise SystemExit(
-            "propriétaire inconnu : pose KAIRO_OWNER_EMAIL (ou ALLOWED_EMAIL) ou --user"
-        )
+    email = (args.user or routing.owner_email() or "").strip().lower()
+    if not email:
+        raise SystemExit("propriétaire inconnu : ALLOWED_EMAIL (app/.env.local) ou --user")
+    user_id = routing.user_id_for(client, email)
+    if not user_id:
+        raise SystemExit(f"utilisateur inconnu dans auth.users : {email} (vue kairo_users, 016)")
 
     if args.list:
-        for job in queue.recent(user, limit=10):
+        for job in queue.recent(user_id, limit=10):
+            when = job.created_at.isoformat(timespec="minutes") if job.created_at else ""
             print(
                 f"  {job.status:<8} {job.kind:<13} {job.backend:<10} tentatives {job.attempts:<2} "
-                f"{(job.created_at.isoformat(timespec='minutes') if job.created_at else ''):<17} "
-                f"{job.error or ''}"
+                f"{when:<17} {job.last_error or ''}"
             )
         return
     if not args.kind:
-        ap.error("kind requis (rescore | requirements | deadlines) ou --list")
+        ap.error("kind requis (score | rescore | deadlines | requirements) ou --list")
 
-    payload: dict = {"reason": args.reason}
-    if args.kind == "rescore":
-        if args.if_unscored:
-            n = count_unscored(client)
-            if n == 0:
-                print("Aucune offre sans score — rien à enfiler.")
-                return
-            payload["unscored"] = n
-        if args.space:
-            payload["space"] = args.space
-        if args.exclude_intern_titles:
-            payload["exclude_intern_titles"] = True
-        if args.max_stale is not None:
-            payload["max_stale"] = args.max_stale
-    if args.kind == "requirements" and args.days is not None:
-        payload["days"] = args.days
-    if args.kind == "deadlines" and args.limit is not None:
-        payload["limit"] = args.limit
-
-    job = queue.enqueue(user, args.kind, payload)
+    unscored: int | None = None
+    if args.kind == "rescore" and args.if_unscored:
+        unscored = count_unscored(client)
+        if unscored == 0:
+            print("Aucune offre sans score — rien à enfiler.")
+            return
+    payload = build_payload(args, unscored)
+    job = queue.enqueue(user_id, args.kind, payload, backend=routing.backend_for(email))
     fresh = (
         job.payload.get("reason") == args.reason and job.attempts == 0 and job.status == "queued"
     )
     print(
-        f"job {job.kind} pour {job.user_email} : {job.status} ({job.backend}) — "
+        f"job {job.kind} pour {email} : {job.status} ({job.backend}) — "
         + ("enfilé." if fresh else "déjà ouvert, rien de nouveau.")
     )
     sys.stdout.flush()

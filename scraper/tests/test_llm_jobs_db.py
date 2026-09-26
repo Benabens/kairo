@@ -1,10 +1,9 @@
-"""Tests SQL de la migration 016 (file `llm_job`, `llm_usage`, `llm_backend_for`,
-`llm_job_enqueue`) contre une base où 001→016 sont appliquées. Ignorés sans
-KAIRO_TEST_DB_URL (jamais la prod) — voir tests/pg/embedded.sh.
+"""Tests SQL de la migration 018 (progress / usage / batch / worker sur `llm_job`, index
+unique partiel, `llm_backend_for`, RPC `llm_job_enqueue`) contre une base où 001→018 sont
+appliquées. Ignorés sans KAIRO_TEST_DB_URL (jamais la prod) — voir tests/pg/embedded.sh.
 
-Tout se joue dans UNE transaction annulée à la fin. La RLS et auth.jwt() sont
-exercés en `set local role` + `request.jwt.claims` (email du JWT = propriétaire
-de la 014, soit abensur.benjamin@gmail.com)."""
+Tout se joue dans UNE transaction annulée à la fin. RLS et auth.uid() / auth.jwt() sont
+exercés en `set local role` + `request.jwt.claims` (email du JWT = propriétaire de la 014)."""
 
 from __future__ import annotations
 
@@ -30,12 +29,26 @@ def db():
     conn.close()
 
 
-def as_user(cur, email: str | None, role: str = "authenticated", sub: str | None = None) -> None:
+@pytest.fixture
+def users(db):
+    """Deux comptes auth : le propriétaire et un inconnu (trigger d'allowlist contourné)."""
+    cur = db.cursor()
+    owner, other = str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
+    cur.execute(
+        "insert into auth.users (id, email) values (%s, %s), (%s, %s)",
+        (owner, OWNER, other, OTHER),
+    )
+    return {"owner": owner, "other": other}
+
+
+def as_user(cur, user_id: str | None, email: str | None, role: str = "authenticated") -> None:
     cur.execute("reset role")
     claims: dict = {"role": role}
+    if user_id:
+        claims["sub"] = user_id
     if email:
         claims["email"] = email
-        claims["sub"] = sub or str(uuid.uuid5(uuid.NAMESPACE_DNS, email))
     cur.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps(claims),))
     cur.execute(f"set local role {role}")
 
@@ -47,20 +60,23 @@ def as_admin(cur) -> None:
 
 def test_backend_for_is_the_owner_rule(db):
     cur = db.cursor()
-    cur.execute("select public.llm_backend_for(%s), public.llm_backend_for(%s), "
-                "public.llm_backend_for(null)", (OWNER.upper(), OTHER))
+    cur.execute(
+        "select public.llm_backend_for(%s), public.llm_backend_for(%s), "
+        "public.llm_backend_for(null)",
+        (OWNER.upper(), OTHER),
+    )
     assert cur.fetchone() == ("claude-cli", "sdk", "sdk")
 
 
-def test_enqueue_is_idempotent_and_routed_for_the_owner(db):
+def test_enqueue_is_idempotent_and_routed_for_the_owner(db, users):
     cur = db.cursor()
-    as_user(cur, OWNER)
+    as_user(cur, users["owner"], OWNER)
     cur.execute(
-        "select id, backend, status, payload, user_email from public.llm_job_enqueue(%s, %s)",
+        "select id, backend, status, payload, user_id from public.llm_job_enqueue(%s, %s)",
         ("rescore", json.dumps({"reason": "profile_changed"})),
     )
-    job_id, backend, status, payload, email = cur.fetchone()
-    assert (backend, status, email) == ("claude-cli", "queued", OWNER)
+    job_id, backend, status, payload, uid = cur.fetchone()
+    assert (backend, status, str(uid)) == ("claude-cli", "queued", users["owner"])
     assert payload["reason"] == "profile_changed"
     assert "estimated" in payload  # estimation pour Réglages, posée par le RPC
     cur.execute(
@@ -74,32 +90,36 @@ def test_enqueue_is_idempotent_and_routed_for_the_owner(db):
     assert cur.fetchone()[0] == 2
 
 
-def test_enqueue_refuses_anon_unknown_kind_and_non_owner(db):
+def test_enqueue_refuses_anon_unknown_kind_and_non_owner(db, users):
     psycopg = pytest.importorskip("psycopg")
     cur = db.cursor()
-    as_user(cur, None, role="anon")
+    as_user(cur, None, None, role="anon")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         cur.execute("select public.llm_job_enqueue('rescore', '{}'::jsonb)")
     db.rollback()
     cur = db.cursor()
-    as_user(cur, OWNER)
+    cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
+    cur.execute("insert into auth.users (id, email) values (%s, %s)", (users["owner"], OWNER))
+    as_user(cur, users["owner"], OWNER)
     with pytest.raises(psycopg.errors.RaiseException):
         cur.execute("select public.llm_job_enqueue('invent', '{}'::jsonb)")
     db.rollback()
     cur = db.cursor()
-    as_user(cur, OTHER)
+    cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
+    cur.execute("insert into auth.users (id, email) values (%s, %s)", (users["other"], OTHER))
+    as_user(cur, users["other"], OTHER)
     # RLS 014 (propriétaire seul) : un inconnu authentifié ne peut rien enfiler.
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         cur.execute("select public.llm_job_enqueue('rescore', '{}'::jsonb)")
 
 
-def test_rls_owner_reads_own_rows_others_nothing_service_role_all(db):
+def test_rls_owner_reads_own_rows_others_nothing_service_role_all(db, users):
     cur = db.cursor()
-    as_user(cur, OWNER)
+    as_user(cur, users["owner"], OWNER)
     cur.execute("select public.llm_job_enqueue('deadlines', '{}'::jsonb)")
     cur.execute("select count(*) from public.llm_job")
     assert cur.fetchone()[0] == 1
-    as_user(cur, OTHER)
+    as_user(cur, users["other"], OTHER)
     cur.execute("select count(*) from public.llm_job")
     assert cur.fetchone()[0] == 0
     cur.execute("reset role")
@@ -108,52 +128,53 @@ def test_rls_owner_reads_own_rows_others_nothing_service_role_all(db):
     assert cur.fetchone()[0] == 1
 
 
-def test_one_open_job_per_user_and_kind_is_enforced_by_the_index(db):
+def test_one_open_job_per_user_and_kind_is_enforced_by_the_index(db, users):
     psycopg = pytest.importorskip("psycopg")
     cur = db.cursor()
     as_admin(cur)
-    insert = "insert into public.llm_job (user_email, kind, backend) values (%s, 'rescore', 'sdk')"
-    cur.execute(insert, (OTHER,))
+    insert = "insert into public.llm_job (user_id, kind, backend) values (%s, 'rescore', 'sdk')"
+    cur.execute(insert, (users["other"],))
     with pytest.raises(psycopg.errors.UniqueViolation):
-        cur.execute(insert, (OTHER,))
+        cur.execute(insert, (users["other"],))
     db.rollback()
     cur = db.cursor()
-    as_admin(cur)
-    cur.execute("insert into public.llm_job (user_email, kind, backend, status) "
-                "values (%s, 'rescore', 'sdk', 'done')", (OTHER,))
-    cur.execute(insert, (OTHER,))  # un job terminé n'empêche rien
-    cur.execute("select count(*) from public.llm_job where user_email = %s", (OTHER,))
+    cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
+    cur.execute("insert into auth.users (id, email) values (%s, %s)", (users["other"], OTHER))
+    cur.execute(
+        "insert into public.llm_job (user_id, kind, backend, status) "
+        "values (%s, 'rescore', 'sdk', 'done')", (users["other"],),
+    )
+    cur.execute(insert, (users["other"],))  # un job terminé n'empêche rien
+    cur.execute("select count(*) from public.llm_job where user_id = %s", (users["other"],))
     assert cur.fetchone()[0] == 2
 
 
-def test_usage_rows_follow_the_same_rls(db):
+def test_new_columns_default_and_updated_at_is_touched(db, users):
     cur = db.cursor()
     as_admin(cur)
     cur.execute(
-        "insert into public.llm_usage (user_email, backend, model, input_tokens, output_tokens, "
-        "cost_usd, billed) values (%s, 'claude-cli', 'claude-haiku-4-5', 1000, 100, 0.001, false)",
-        (OWNER,),
+        "insert into public.llm_job (user_id, kind, backend, updated_at) "
+        "values (%s, 'rescore', 'sdk', now() - interval '1 hour') "
+        "returning id, updated_at, progress, usage, batch, worker",
+        (users["other"],),
     )
-    as_user(cur, OWNER)
-    cur.execute("select count(*) from public.llm_usage")
-    assert cur.fetchone()[0] == 1
-    as_user(cur, OTHER)
-    cur.execute("select count(*) from public.llm_usage")
-    assert cur.fetchone()[0] == 0
+    job_id, before, progress, usage, batch, worker = cur.fetchone()
+    assert (progress, usage, batch, worker) == (None, None, None, None)
+    cur.execute(
+        "update public.llm_job set progress = '{\"scored\": 3}'::jsonb where id = %s "
+        "returning updated_at, progress", (job_id,),
+    )
+    after, progress = cur.fetchone()
+    assert after > before and progress == {"scored": 3}
 
 
-def test_updated_at_is_touched(db):
+def test_llm_usage_gets_calls_and_cache_columns(db, users):
     cur = db.cursor()
     as_admin(cur)
-    # now() est figé dans la transaction : on insère une valeur ancienne, le trigger
-    # BEFORE UPDATE la ramène à now().
     cur.execute(
-        "insert into public.llm_job (user_email, kind, backend, updated_at) "
-        "values (%s, 'rescore', 'sdk', now() - interval '1 hour') returning id, updated_at",
-        (OTHER,),
+        "insert into public.llm_usage (user_id, backend, model, input_tokens, output_tokens, "
+        "cost_usd, items, calls, cache_read_tokens) values (%s, 'sdk', 'claude-haiku-4-5', "
+        "1000, 100, 0.001, 20, 3, 500) returning calls, cache_read_tokens, cache_write_tokens",
+        (users["other"],),
     )
-    job_id, before = cur.fetchone()
-    cur.execute(
-        "update public.llm_job set status = 'running' where id = %s returning updated_at", (job_id,)
-    )
-    assert cur.fetchone()[0] > before
+    assert cur.fetchone() == (3, 500, 0)
