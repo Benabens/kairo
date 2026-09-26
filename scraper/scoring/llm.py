@@ -26,12 +26,16 @@ backend le permet, parsing tolérant sinon), et **re-catégorise le `kind` réel
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import threading
 import time
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import limiter
 from .backends import (
@@ -40,7 +44,6 @@ from .backends import (
     Completion,
     SDKBackend,
     _find_claude_binary,
-    price_for,
 )
 from .batches import BatchItem, MessageBatchRunner
 from .rules import _matches, _token_re
@@ -66,10 +69,6 @@ def default_backend() -> str | None:
 
 
 VALID_KINDS = {"internship", "job", "program"}
-
-
-def _price_for(model: str) -> tuple[float, float]:  # compat : rescore.py l'utilise
-    return price_for(model)
 
 
 @dataclass(slots=True)
@@ -214,6 +213,21 @@ def _unwrap_items(data: object) -> list | None:
     if isinstance(data, dict) and isinstance(data.get("items"), list):
         return data["items"]
     return None
+
+
+def items_of(comp: Completion) -> list:
+    """Les objets d'une réponse : la forme structurée si le schéma a été honoré, sinon
+    le texte (parsing tolérant). ValueError si rien n'est lisible."""
+    items = _unwrap_items(comp.structured)
+    return items if items is not None else _extract_json_array(comp.text)
+
+
+def content_key(ids: Iterable[object]) -> str:
+    """Identifiant STABLE d'un lot pour Message Batches (`custom_id`, ≤ 64 caractères) :
+    empreinte des ids des lignes, jamais leur position — après une interruption, un lot
+    ne reprend que si la sélection est exactement la même."""
+    raw = ",".join(str(i) for i in ids)
+    return "k" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:24]
 
 
 def _extract_json_array(text: str) -> list:
@@ -378,6 +392,10 @@ def mock_score_batch(
 # --------------------------------------------------------------------------- #
 # Client orchestrateur
 # --------------------------------------------------------------------------- #
+# Une requête de complétion : (system, user, max_out, schéma JSON ou None).
+Request = tuple[str, str, int, dict | None]
+
+
 class LLMClient:
     """Orchestre prompt → complétion → parse, par-dessus un backend de transport.
 
@@ -449,6 +467,11 @@ class LLMClient:
                 return self.backend.complete(system, user, max_out, schema)
         return self.backend.complete(system, user, max_out, schema)
 
+    def record_error(self, exc: BaseException) -> None:
+        """Journalise une exception (dédoublonnée dans le compte-rendu) — thread-safe."""
+        with self._lock:
+            self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+
     def _account(self, comp: Completion) -> None:
         with self._lock:
             self._had_success = True
@@ -464,32 +487,34 @@ class LLMClient:
     def batch_mode(self) -> bool:
         return self.batch_runner is not None
 
+    def _complete_one(self, request: Request) -> Completion | None:
+        try:
+            comp = self._call(*request)
+        except Exception as exc:  # noqa: BLE001 — une requête qui plante ne bloque rien
+            self.record_error(exc)
+            return None
+        self._account(comp)
+        return comp
+
     def complete_many(
-        self, requests: list[tuple[str, str, int, dict | None]]
+        self, requests: list[Request], keys: list[str] | None = None
     ) -> list[Completion | None]:
         """Complétions de requêtes INDÉPENDANTES (system, user, max_out, schéma) ;
         None = échec de cette requête (journalisé). Appels directs, un par un, sauf
-        en `batch_mode` : un seul lot Message Batches, résultats réalignés par index."""
-        out: list[Completion | None] = []
+        en `batch_mode` : un seul lot Message Batches, résultats réalignés par index.
+        `keys` (facultatif) = `custom_id` STABLE par requête (`content_key`) : c'est
+        ce qui rend la reprise d'un lot sûre après une interruption."""
         if self.batch_runner is None:
-            for system, user, max_out, schema in requests:
-                try:
-                    comp = self._call(system, user, max_out, schema)
-                except Exception as exc:  # noqa: BLE001 — une requête qui plante ne bloque rien
-                    with self._lock:
-                        self.stats.errors.append(f"{type(exc).__name__}: {exc}")
-                    out.append(None)
-                    continue
-                self._account(comp)
-                out.append(comp)
-            return out
+            return [self._complete_one(r) for r in requests]
+        ids = keys if keys is not None else [str(i) for i in range(len(requests))]
         items = [
-            BatchItem(str(i), system, user, max_out, schema)
-            for i, (system, user, max_out, schema) in enumerate(requests)
+            BatchItem(cid, system, user, max_out, schema)
+            for cid, (system, user, max_out, schema) in zip(ids, requests, strict=True)
         ]
         results = self.batch_runner.run(items)
-        for i in range(len(requests)):
-            res = results.get(str(i))
+        out: list[Completion | None] = []
+        for cid in ids:
+            res = results.get(cid)
             if isinstance(res, Completion):
                 self._account(res)
                 out.append(res)
@@ -500,6 +525,20 @@ class LLMClient:
                     )
                 out.append(None)
         return out
+
+    def complete_each(
+        self,
+        requests: list[Request],
+        keys: list[str] | None = None,
+        pool: ThreadPoolExecutor | None = None,
+    ) -> list[Completion | None]:
+        """Une vague de requêtes : en `batch_mode` un seul lot Message Batches, sinon
+        des appels directs en parallèle sur `pool` (ou un par un). None = échec."""
+        if self.batch_runner is not None:
+            return self.complete_many(requests, keys)
+        if pool is None:
+            return [self._complete_one(r) for r in requests]
+        return list(pool.map(self._complete_one, requests))
 
     # -- usages hors notation ------------------------------------------------ #
     def complete_structured(
@@ -543,10 +582,7 @@ class LLMClient:
         for attempt in range(self.retries + 1):
             try:
                 comp = self._call(system, user, max_out, self.schema)
-                items = _unwrap_items(comp.structured)
-                if items is None:
-                    items = _extract_json_array(comp.text)
-                scored = parse_items(items, offers, profile, flags, on_missing=on_missing)
+                scored = parse_items(items_of(comp), offers, profile, flags, on_missing=on_missing)
                 break
             except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
                 with self._lock:
@@ -571,23 +607,23 @@ class LLMClient:
         if self.batch_runner is None:
             return [self.score_batch(profile, b, f) for b, f in zip(batches, flags, strict=True)]
         on_missing = "none" if self.failure_mode == "none" else "mock"
-        requests: list[tuple[str, str, int, dict | None]] = []
-        for offers in batches:
+        requests: list[Request] = []
+        keys: list[str] = []
+        for i, offers in enumerate(batches):
             system, user = build_prompt(profile, offers)
             requests.append((system, user, min(8192, 512 + len(offers) * 90), self.schema))
+            ids = [o.get("id") for o in offers]
+            keys.append(content_key(ids) if all(ids) else str(i))
         out: list[list[Scored | None]] = []
-        for offers, fl, comp in zip(batches, flags, self.complete_many(requests), strict=True):
+        comps = self.complete_many(requests, keys)
+        for offers, fl, comp in zip(batches, flags, comps, strict=True):
             if comp is None:
                 out.append(self._fallback(profile, offers, fl))
                 continue
             try:
-                items = _unwrap_items(comp.structured)
-                if items is None:
-                    items = _extract_json_array(comp.text)
-                out.append(parse_items(items, offers, profile, fl, on_missing=on_missing))
+                out.append(parse_items(items_of(comp), offers, profile, fl, on_missing=on_missing))
             except Exception as exc:  # noqa: BLE001
-                with self._lock:
-                    self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+                self.record_error(exc)
                 out.append(self._fallback(profile, offers, fl))
         return out
 
@@ -646,9 +682,9 @@ def write_usage_json(path: str | None, client: LLMClient | None, **extra: object
     if not path:
         return
     summary = usage_summary(client, **extra) if client is not None else {"backend": None, **extra}
-    p = __import__("pathlib").Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- #

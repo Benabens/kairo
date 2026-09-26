@@ -90,7 +90,7 @@ def _read_usage(path: Path | None) -> dict | None:
 def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     return (
         client.table("llm_job")
-        .select("id,user_id,kind,payload,backend,status,attempts")
+        .select("id,user_id,kind,payload,backend,status,attempts,progress,usage")
         .eq("backend", backend)
         .in_("status", ["queued", "waiting"])
         .lte("run_after", now().isoformat())
@@ -110,8 +110,23 @@ def _update(client, job_id: str, **fields) -> None:
     client.table("llm_job").update(fields).eq("id", job_id).execute()
 
 
+def _claim(client, job_id: str, **fields) -> bool:
+    """Réclamation ATOMIQUE : `UPDATE … WHERE id = … AND status IN (queued, waiting)` — si un
+    autre consommateur (LaunchAgent toutes les 30 min, nightly_update.sh) l'a pris entre la
+    lecture et ici, aucune ligne ne bouge et le job n'est pas exécuté deux fois."""
+    data = (
+        client.table("llm_job")
+        .update(fields)
+        .eq("id", job_id)
+        .in_("status", ["queued", "waiting"])
+        .execute()
+        .data
+    )
+    return bool(data)
+
+
 def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS, log=print) -> str:
-    """Exécute un job ; retourne le statut final (done / waiting / failed)."""
+    """Exécute un job ; retourne le statut final (done / waiting / failed / skipped)."""
     job_id = job["id"]
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
@@ -172,7 +187,7 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         _update(client, job_id, status="failed", finished_at=now().isoformat(), last_error=str(e))
         log(f"  ✗ {job_id[:8]} routage : {e}")
         return "failed"
-    _update(
+    if not _claim(
         client,
         job_id,
         status="running",
@@ -180,7 +195,9 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         started_at=now().isoformat(),
         last_error=None,
         worker=f"{socket.gethostname()}:{os.getpid()}",
-    )
+    ):
+        log(f"  · {job_id[:8]} déjà pris par un autre worker — ignoré")
+        return "skipped"
     env = dict(
         os.environ,
         KAIRO_USER_EMAIL=email,
@@ -205,11 +222,15 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=6 * 3600
             )
         except subprocess.TimeoutExpired:
+            # Pas « failed » : le registre Message Batches (llm_job.batch) et le cumul
+            # restent, la prochaine tentative REPREND là où la passe s'est arrêtée.
             _update(
-                client, job_id, status="failed", finished_at=now().isoformat(),
-                last_error="timeout 6 h",
+                client, job_id, status="waiting",
+                run_after=(now() + timedelta(minutes=RETRY_DELAY_MIN)).isoformat(),
+                last_error="passe interrompue après 6 h — reprise plus tard",
             )
-            return "failed"
+            log(f"  · {job_id[:8]} passe interrompue après 6 h — reprise plus tard")
+            return "waiting"
         passes += 1
         usage = _read_usage(usage_path)
         if usage is not None:

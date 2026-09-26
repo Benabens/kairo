@@ -19,16 +19,17 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 
 from scoring import routing
-from scoring.jobs import KINDS, JobQueue, SupabaseJobStore
+from scoring.jobs import JOB_KINDS, JobQueue, SupabaseJobStore
 
 ROOT = Path(__file__).resolve().parent
 
 
-def count_unscored(client) -> int:
+def count_unscored(client: Any) -> int:
     res = (
         client.table("opportunity")
         .select("id", count="exact", head=True)
@@ -64,7 +65,7 @@ def build_payload(args: argparse.Namespace, unscored: int | None = None) -> dict
 def main() -> None:
     load_dotenv(ROOT / ".env")
     ap = argparse.ArgumentParser(description="Enfile un job LLM (aucun appel LLM ici).")
-    ap.add_argument("kind", nargs="?", choices=[k for k in KINDS if k != "apply_plan"])
+    ap.add_argument("kind", nargs="?", choices=[k for k in JOB_KINDS if k != "apply_plan"])
     ap.add_argument("--user", default=None, help="email (défaut : le propriétaire)")
     ap.add_argument("--reason", default="manual")
     ap.add_argument("--space", choices=["internship", "job", "program"], default=None)
@@ -84,12 +85,17 @@ def main() -> None:
 
     client = db.get_client()
     queue = JobQueue(SupabaseJobStore(client))
+    # Configuration manquante = enfilement SAUTÉ avec un message, jamais un run rouge
+    # (la CI appelle ce script après l'ingestion : les offres restent NULL, rattrapées
+    # par nightly_update.sh) — exit 0.
     email = (args.user or routing.owner_email() or "").strip().lower()
     if not email:
-        raise SystemExit("propriétaire inconnu : ALLOWED_EMAIL (app/.env.local) ou --user")
+        print("propriétaire inconnu (ALLOWED_EMAIL absent) — enfilement sauté, rien à faire.")
+        return
     user_id = routing.user_id_for(client, email)
     if not user_id:
-        raise SystemExit(f"utilisateur inconnu dans auth.users : {email} (vue kairo_users, 016)")
+        print(f"utilisateur {email} inconnu dans auth.users (vue kairo_users) — enfilement sauté.")
+        return
 
     if args.list:
         for job in queue.recent(user_id, limit=10):
@@ -109,13 +115,12 @@ def main() -> None:
             print("Aucune offre sans score — rien à enfiler.")
             return
     payload = build_payload(args, unscored)
-    job = queue.enqueue(user_id, args.kind, payload, backend=routing.backend_for(email))
-    fresh = (
-        job.payload.get("reason") == args.reason and job.attempts == 0 and job.status == "queued"
+    job, created = queue.enqueue_or_existing(
+        user_id, args.kind, payload, backend=routing.backend_for(email)
     )
     print(
         f"job {job.kind} pour {email} : {job.status} ({job.backend}) — "
-        + ("enfilé." if fresh else "déjà ouvert, rien de nouveau.")
+        + ("enfilé." if created else "déjà ouvert, rien de nouveau.")
     )
     sys.stdout.flush()
 

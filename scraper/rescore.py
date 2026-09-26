@@ -47,6 +47,7 @@ from dotenv import load_dotenv
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
 from scoring import jobs, limiter, llm, routing
+from scoring.backends import price_for
 from scoring.version import SPACES, score_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -69,7 +70,7 @@ _EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
 
 def estimate_cost_usd(n_offers: int, model: str) -> float:
     """Coût LLM approximatif (USD) pour noter `n_offers` offres avec `model`."""
-    price_in, price_out = llm._price_for(model)
+    price_in, price_out = price_for(model)
     return n_offers * (_EST_IN_TOKENS * price_in + _EST_OUT_TOKENS * price_out) / 1e6
 
 
@@ -176,6 +177,32 @@ def fetch_candidates(
     # borné pour ne pas télécharger toute la base sans confirmation.
     stale = _fetch(stale_q, 0 if confirm_mass else max(max_stale * 5, 500))
     return unscored, stale
+
+
+def count_stale(
+    client,
+    versions: dict[str, str],
+    *,
+    space: str | None = None,
+    exclude_intern_titles: bool = False,
+) -> int | None:
+    """Offres notées avec une AUTRE version que celle de leur espace (hors écartées) —
+    le VRAI reste à renoter, non borné par la page lue par `fetch_candidates`."""
+    try:
+        q = (
+            client.table("opportunity")
+            .select("id", count="exact", head=True)
+            .neq("rule_action", "drop")
+            .not_.is_("score", "null")
+            .or_(stale_filter(versions, space))
+        )
+        if space:
+            q = q.eq("space", space)
+        if exclude_intern_titles:
+            q = q.filter("title", "not.imatch", INTERN_TITLE_RE)
+        return q.execute().count
+    except Exception:  # noqa: BLE001 — purement informatif
+        return None
 
 
 def count_unscored(client) -> int | None:
@@ -410,14 +437,6 @@ def _fmt_duration(seconds: float) -> str:
     return f"{m} min {s:02d} s" if m else f"{s} s"
 
 
-def _workers_note(requested: int, effective: int) -> str:
-    """« (3 demandés, budget global 2) » quand le limiteur a rogné `--workers`."""
-    if effective >= max(1, requested):
-        return ""
-    reason = "batterie" if limiter.on_battery() else "budget global"
-    return f" ({requested} demandés, {reason} : {effective})"
-
-
 def main() -> None:
     # Progression visible même derrière `| tee` (stdout bloc-bufferisé sinon).
     sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
@@ -544,7 +563,7 @@ def main() -> None:
     workers = limiter.effective_workers(args.workers)
     print(
         f"▸ backend {llm_client.mode} · {n_batches} lot(s) de ≤{_BATCH}, "
-        f"{workers} en parallèle{_workers_note(args.workers, workers)} — "
+        f"{workers} en parallèle{limiter.workers_note(args.workers, workers)} — "
         "Ctrl-C reprend au prochain run"
     )
     report = score_rows(
@@ -601,9 +620,13 @@ def main() -> None:
             f"\nReste en base : {remaining} offre(s) sans score"
             + (" → relance la même commande pour continuer." if remaining else " — backlog à jour.")
         )
-    # Stale restantes (au-delà de cette passe) : ce que la prochaine passe verra.
-    renoted = sum(1 for r, _ in report.examples if r.get("score") is not None)
-    stale_left = max(0, len(stale) - renoted)
+    # Stale restantes (au-delà de cette passe) : le VRAI compte en base, pas la page lue.
+    stale_left = count_stale(
+        client, versions, space=args.space, exclude_intern_titles=args.exclude_intern_titles
+    )
+    if stale_left is None:
+        renoted = sum(1 for r, _ in report.examples if r.get("score") is not None)
+        stale_left = max(0, len(stale) - renoted)
     llm.write_usage_json(
         args.usage_json,
         llm_client,

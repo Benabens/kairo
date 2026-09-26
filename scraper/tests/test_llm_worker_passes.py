@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,7 +17,7 @@ from unittest import mock
 
 import llm_worker
 from scoring import llm
-from tests.test_llm_routing import OWNER, FakeDb
+from tests.fakes import OWNER, FakeDb
 
 
 def _usage(scored: int, remaining: int, nothing_to_do: bool = False) -> dict:
@@ -136,6 +137,49 @@ class PassesTests(unittest.TestCase):
         _cmd, env = runner.calls[0]
         self.assertEqual(env["KAIRO_LLM_BATCH_MODE"], "1")
         self.assertEqual(env["KAIRO_LLM_JOB_ID"], "job-ext")
+
+    def test_retry_resumes_the_cumul_instead_of_overwriting_it(self) -> None:
+        # Tentative précédente : 300 notées, 3 000 tokens, puis limite d'usage → waiting.
+        job = self._job("job-ben")
+        job.update({
+            "status": "waiting", "attempts": 1,
+            "progress": {"scored": 300, "planned": 1245, "remaining": 945, "passes": 1},
+            "usage": {"calls": 3, "input_tokens": 3000, "output_tokens": 300, "cost_usd": 0.006},
+        })
+        runner = _Runner([_usage(200, 0, nothing_to_do=True)])
+        status = self._run("job-ben", runner)
+        self.assertEqual(status, "done")
+        self.assertEqual(job["progress"]["scored"], 500)  # 300 + 200, rien d'écrasé
+        self.assertEqual(job["progress"]["passes"], 2)
+        self.assertEqual(job["usage"]["input_tokens"], 4000)
+        self.assertEqual(job["attempts"], 2)
+
+    def test_a_job_already_claimed_by_another_worker_is_skipped(self) -> None:
+        job = self._job("job-ben")
+        job["status"] = "running"  # pris par l'autre consommateur entre la lecture et ici
+        runner = _Runner([_usage(1, 0, nothing_to_do=True)])
+        status = self._run("job-ben", runner)
+        self.assertEqual(status, "skipped")
+        self.assertEqual(runner.calls, [])  # jamais exécuté deux fois
+
+    def test_timeout_waits_and_keeps_the_batch_ledger(self) -> None:
+        job = self._job("job-ext")
+        job["batch"] = {"batch_id": "msgbatch_9", "custom_ids": ["k1"]}
+        sdk = mock.Mock(spec=llm.SDKClient)
+        sdk.billed = True
+
+        def boom(cmd, **kw):
+            raise subprocess.TimeoutExpired(cmd, 1)
+
+        with (
+            mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test"}),
+            mock.patch.object(llm_worker.routing, "check_quota", return_value=None),
+            mock.patch.object(llm, "resolve_client", return_value=(sdk, [])),
+            mock.patch.object(llm_worker.subprocess, "run", side_effect=boom),
+        ):
+            status = llm_worker.run_job(self.db, job, "sdk", log=lambda *_: None)
+        self.assertEqual(status, "waiting")
+        self.assertEqual(job["batch"]["batch_id"], "msgbatch_9")  # registre conservé : reprise
 
     def test_command_for_adds_usage_json_only_when_asked(self) -> None:
         self.assertNotIn("--usage-json", llm_worker.command_for("rescore", {}))

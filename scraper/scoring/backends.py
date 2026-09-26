@@ -182,26 +182,26 @@ def cli_cwd() -> str:
 def parse_cli_envelope(stdout: str) -> Completion:
     """Enveloppe JSON de `claude -p --output-format json` → Completion."""
     try:
-        env = json.loads(stdout)
+        envelope = json.loads(stdout)
     except (json.JSONDecodeError, TypeError) as exc:
         raise RuntimeError(f"claude : sortie non JSON ({str(stdout)[:120]!r})") from exc
-    if not isinstance(env, dict):
+    if not isinstance(envelope, dict):
         raise RuntimeError("claude : enveloppe inattendue")
-    if env.get("is_error"):
-        detail = str(env.get("result", ""))[:160]
-        raise RuntimeError(f"claude error: {env.get('subtype')} {detail}")
-    text = str(env.get("result") or "")
-    structured = env.get("structured_output")
+    if envelope.get("is_error"):
+        detail = str(envelope.get("result", ""))[:160]
+        raise RuntimeError(f"claude error: {envelope.get('subtype')} {detail}")
+    text = str(envelope.get("result") or "")
+    structured = envelope.get("structured_output")
     if not text.strip() and structured is None:
         raise RuntimeError("claude : réponse vide")
-    usage = env.get("usage") or {}
+    usage = envelope.get("usage") or {}
     return Completion(
         text=text,
         input_tokens=int(usage.get("input_tokens", 0) or 0),
         output_tokens=int(usage.get("output_tokens", 0) or 0),
         cache_read_tokens=int(usage.get("cache_read_input_tokens", 0) or 0),
         cache_write_tokens=int(usage.get("cache_creation_input_tokens", 0) or 0),
-        cost_usd=float(env.get("total_cost_usd", 0.0) or 0.0),
+        cost_usd=float(envelope.get("total_cost_usd", 0.0) or 0.0),
         structured=structured,
     )
 

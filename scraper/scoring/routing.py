@@ -270,6 +270,10 @@ def record_usage(
             "output_tokens": st.output_tokens,
             "cost_usd": round(st.cost_usd, 6),
             "items": max(0, int(items)),
+            # Colonnes de la 018 : appels et tokens de cache (lecture 10 %, écriture 125 %).
+            "calls": st.calls,
+            "cache_read_tokens": st.cache_read_tokens,
+            "cache_write_tokens": st.cache_write_tokens,
         }
     ).execute()
 

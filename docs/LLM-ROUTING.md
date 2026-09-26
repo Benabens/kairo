@@ -108,8 +108,12 @@ base sont inchangés.
   Opus 5 / Fable 5 = 512) — avec Haiku, le system de notation (~700 tokens) n'est pas marqué.
 - Jobs de masse (rescore, requirements, deadlines) : un lot Message Batches par vague (50 % moins
   cher), id du lot persisté dans `llm_job.batch` AVANT le polling → reprise si le process meurt
-  (`scoring/batches.py`, registre `JobLedger`). `score.py` (scan du jour) reste en appels directs.
-  Activé par le worker via `KAIRO_LLM_BATCH_MODE=1` (jobs sdk uniquement).
+  (`scoring/batches.py`, registre `JobLedger`). Le `custom_id` de chaque requête est une empreinte
+  du CONTENU (`llm.content_key` = ids des lignes du lot), jamais la position : après une
+  interruption, le lot n'est repris que si la sélection est identique — sinon un nouveau lot, et
+  jamais un score écrit sur une autre offre. `score.py` (scan du jour) reste en appels directs.
+  Activé par le worker via `KAIRO_LLM_BATCH_MODE=1` (jobs sdk uniquement) ; une passe interrompue
+  (6 h) remet le job en `waiting` en gardant le registre.
 
 ### 7. File : progression, usage, idempotence (migration 018, additive)
 
@@ -118,10 +122,13 @@ base sont inchangés.
   aux jobs facturés) : chaque passe écrit un JSON (`--usage-json`) que `llm_worker.py` cumule ; un
   job `rescore` enchaîne des passes bornées (`MAX_PASSES`) jusqu'à « Rien à noter ».
 - Index unique partiel `(user_id, kind)` sur les jobs ouverts : un seul job en attente / en cours
-  par type, quoi qu'il arrive (app et CI en même temps).
-- RPC `llm_job_enqueue(kind, payload)` (security invoker, RLS 014) : l'app enfile un `rescore`
+  par type, quoi qu'il arrive (app et CI en même temps). Réclamation ATOMIQUE par le worker
+  (`UPDATE … WHERE status IN (queued, waiting)`) : LaunchAgent et `nightly_update.sh` peuvent se
+  croiser sans exécuter deux fois le même job.
+- RPC `llm_job_enqueue(kind, payload)` (security invoker, RLS 014 ; 019 : le backend vient de
+  `kairo_is_owner()`, la seule adresse en dur reste celle de la 014) : l'app enfile un `rescore`
   quand l'intitulé ou les mots-clés changent (`saveProfile` → `profileMakesScoresStale`), avec
-  `payload.estimated` = offres notées à renoter ; `llm_backend_for(email)` = la règle en SQL.
+  `payload.estimated` = offres notées à renoter ; `llm_backend_for(email)` reste disponible.
 - Réglages → « Notation par l'IA » : « N offres à renoter · en attente / en cours (S notées) /
   terminé / en échec · backend · tokens ».
 - `llm_enqueue.py` (CI après ingestion : `rescore --if-unscored`, ou à la main) ;

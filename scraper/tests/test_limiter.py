@@ -42,19 +42,19 @@ BATT = (
 class ConfigTests(unittest.TestCase):
     def test_default_is_two_slots(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(max_concurrency(on_battery=False), 2)
+            self.assertEqual(max_concurrency(battery=False), 2)
 
     def test_env_overrides_and_is_at_least_one(self) -> None:
         with mock.patch.dict(os.environ, {"KAIRO_LLM_MAX_CONCURRENCY": "4"}):
-            self.assertEqual(max_concurrency(on_battery=False), 4)
+            self.assertEqual(max_concurrency(battery=False), 4)
         with mock.patch.dict(os.environ, {"KAIRO_LLM_MAX_CONCURRENCY": "0"}):
-            self.assertEqual(max_concurrency(on_battery=False), 1)
+            self.assertEqual(max_concurrency(battery=False), 1)
         with mock.patch.dict(os.environ, {"KAIRO_LLM_MAX_CONCURRENCY": "abc"}):
-            self.assertEqual(max_concurrency(on_battery=False), 2)
+            self.assertEqual(max_concurrency(battery=False), 2)
 
     def test_battery_forces_one_slot(self) -> None:
         with mock.patch.dict(os.environ, {"KAIRO_LLM_MAX_CONCURRENCY": "4"}):
-            self.assertEqual(max_concurrency(on_battery=True), 1)
+            self.assertEqual(max_concurrency(battery=True), 1)
 
 
 class BatteryTests(unittest.TestCase):
@@ -199,10 +199,10 @@ class WorkersAndPriorityTests(unittest.TestCase):
         from scoring.limiter import effective_workers
 
         with mock.patch.dict(os.environ, {"KAIRO_LLM_MAX_CONCURRENCY": "2"}):
-            self.assertEqual(effective_workers(3, on_battery=False), 2)
-            self.assertEqual(effective_workers(1, on_battery=False), 1)
-            self.assertEqual(effective_workers(0, on_battery=False), 1)
-            self.assertEqual(effective_workers(3, on_battery=True), 1)
+            self.assertEqual(effective_workers(3, battery=False), 2)
+            self.assertEqual(effective_workers(1, battery=False), 1)
+            self.assertEqual(effective_workers(0, battery=False), 1)
+            self.assertEqual(effective_workers(3, battery=True), 1)
 
     def test_claude_cli_client_lowers_the_process_priority_once(self) -> None:
         from scoring import limiter as lim

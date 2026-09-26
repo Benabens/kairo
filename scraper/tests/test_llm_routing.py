@@ -11,75 +11,7 @@ from unittest import mock
 
 import llm_worker
 from scoring import llm, routing
-
-OWNER = "owner@example.com"
-
-
-class _FakeTable:
-    def __init__(self, store: dict, name: str) -> None:
-        self.store, self.name, self._filters, self._update = store, name, [], None
-
-    def select(self, *_a, **_k):
-        return self
-
-    def eq(self, col, val):
-        self._filters.append((col, val))
-        return self
-
-    def in_(self, col, vals):
-        self._filters.append((col, tuple(vals)))
-        return self
-
-    def gte(self, col, val):
-        self._filters.append((col + ">=", val))
-        return self
-
-    def lte(self, *_a):
-        return self
-
-    def order(self, *_a, **_k):
-        return self
-
-    def limit(self, *_a):
-        return self
-
-    def insert(self, row):
-        self.store.setdefault(self.name, []).append(row)
-        self._inserted = True
-        return self
-
-    def update(self, fields):
-        self._update = fields
-        return self
-
-    def execute(self):
-        rows = self.store.get(self.name, [])
-        if self._update is not None:
-            for r in rows:
-                if all(r.get(c) == v for c, v in self._filters if not c.endswith(">=")):
-                    r.update(self._update)
-            return mock.Mock(data=rows)
-        out = []
-        for r in rows:
-            ok = True
-            for c, v in self._filters:
-                if c.endswith(">="):
-                    ok &= str(r.get(c[:-2], "")) >= str(v)
-                elif isinstance(v, tuple):
-                    ok &= r.get(c) in v
-                else:
-                    ok &= r.get(c) == v
-            if ok:
-                out.append(r)
-        return mock.Mock(data=out)
-
-
-class FakeDb:
-    def __init__(self, store: dict | None = None) -> None:
-        self.store = store or {}
-
-    def table(self, name):
-        return _FakeTable(self.store, name)
+from tests.fakes import OWNER, FakeDb  # noqa: E402 — faux Supabase partagé
 
 
 class BackendForTests(unittest.TestCase):

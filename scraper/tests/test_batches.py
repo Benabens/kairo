@@ -233,22 +233,62 @@ class ClientIntegrationTests(unittest.TestCase):
         self.assertEqual(out[1], [None])  # lot en échec : rien d'inventé (failure_mode none)
 
 
+class ContentKeyTests(unittest.TestCase):
+    """La reprise d'un lot est sûre parce que le `custom_id` vient du CONTENU (ids des
+    lignes), jamais de la position : une sélection différente = un nouveau lot."""
+
+    def test_keys_are_stable_short_and_content_bound(self) -> None:
+        from scoring.llm import content_key
+
+        k1 = content_key(["a", "b"])
+        self.assertEqual(k1, content_key(["a", "b"]))
+        self.assertNotEqual(k1, content_key(["b", "a"]))
+        self.assertLessEqual(len(k1), 64)
+
+    def test_resume_only_when_the_same_rows_are_selected(self) -> None:
+        from scoring.llm import content_key
+
+        # Registre d'un lot interrompu, clés = contenu de la sélection précédente.
+        old_keys = [content_key(["u0", "u1"]), content_key(["u2", "u3"])]
+        ledger = MemoryLedger({"batch_id": "msgbatch_old", "custom_ids": old_keys})
+        batches = FakeBatches(ended_after=1, results=[
+            _ok(old_keys[0], _score_answer(70)), _ok(old_keys[1], _score_answer(60)),
+        ])
+        client = _batch_client(batches)
+        client.batch_runner.ledger = ledger
+        same = [[{"id": "u0"}, {"id": "u1"}], [{"id": "u2"}, {"id": "u3"}]]
+        out = client.score_batches({}, same, [[[], []], [[], []]])
+        self.assertEqual(batches.created, [])  # même sélection : REPRISE, rien recréé
+        self.assertEqual(out[0][0].score, 70)  # type: ignore[union-attr]
+        # Sélection différente (une offre fraîche en tête) : le vieux lot ne peut pas
+        # être appliqué à d'autres offres → nouveau lot.
+        ledger2 = MemoryLedger({"batch_id": "msgbatch_old", "custom_ids": old_keys})
+        batches2 = FakeBatches(ended_after=1, results=[])
+        client2 = _batch_client(batches2)
+        client2.batch_runner.ledger = ledger2
+        shifted = [[{"id": "u9"}, {"id": "u0"}], [{"id": "u1"}, {"id": "u2"}]]
+        client2.score_batches({}, shifted, [[[], []], [[], []]])
+        self.assertEqual(len(batches2.created), 1)
+
+
 class ScriptsInBatchModeTests(unittest.TestCase):
     """Les trois jobs de masse passent par UN lot Message Batches quand le client est en
     mode lot ; les écritures et les garde-fous (rien d'inventé) sont inchangés."""
 
     def test_rescore_writes_every_row_from_one_message_batch(self) -> None:
         import rescore
+        from scoring.llm import content_key
 
         rows = [{"id": f"u{i}", "title": f"Role {i}", "kind": "internship"} for i in range(5)]
+        keys = [content_key(["u0", "u1"]), content_key(["u2", "u3"]), content_key(["u4"])]
         answers = [
-            _ok("0", json.dumps({"items": [
+            _ok(keys[0], json.dumps({"items": [
                 {"i": k, "score": 80 + k, "reason": "r", "kind": "internship"} for k in (1, 2)
             ]})),
-            _ok("1", json.dumps({"items": [
+            _ok(keys[1], json.dumps({"items": [
                 {"i": k, "score": 60 + k, "reason": "r", "kind": "internship"} for k in (1, 2)
             ]})),
-            _err("2"),
+            _err(keys[2]),
         ]
         batches = FakeBatches(ended_after=1, results=answers)
         client = _batch_client(batches)
@@ -274,7 +314,12 @@ class ScriptsInBatchModeTests(unittest.TestCase):
         found = json.dumps({"items": [{"i": 1, "deadline": "2026-10-09",
                                         "quote": "application before October 9, 2026",
                                         "confidence": "high"}]})
-        batches = FakeBatches(ended_after=1, results=[_ok("0", found), _ok("1", found), _err("2")])
+        from scoring.llm import content_key
+
+        keys = [content_key([f"r{i}"]) for i in range(3)]
+        batches = FakeBatches(
+            ended_after=1, results=[_ok(keys[0], found), _ok(keys[1], found), _err(keys[2])]
+        )
         client = _batch_client(batches)
         written: dict[str, str] = {}
         report = deadlines_llm.check_rows(
@@ -300,7 +345,10 @@ class ScriptsInBatchModeTests(unittest.TestCase):
             {"items": [{"id": "id-0", "documents": []}, {"id": "id-1", "documents": []}]}
         )
         alone = json.dumps({"items": [{"id": "id-2", "documents": []}]})
-        batches = FakeBatches(ended_after=1, results=[[_ok("0", lot)], [_ok("0", alone)]])
+        from scoring.llm import content_key
+
+        k_lot, k_alone = content_key(["id-0", "id-1", "id-2"]), content_key(["id-2"])
+        batches = FakeBatches(ended_after=1, results=[[_ok(k_lot, lot)], [_ok(k_alone, alone)]])
         client = _batch_client(batches)
         written: list[str] = []
         report = requirements.check_rows(

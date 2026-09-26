@@ -60,6 +60,7 @@ from deadlines import (
     _plausible,
 )
 from scoring import jobs, limiter, llm, routing
+from scoring.backends import Completion
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "deadlines_llm.jsonl"
@@ -415,28 +416,19 @@ def check_rows(
 
     batches = [to_ask[i : i + batch_size] for i in range(0, len(to_ask), batch_size)]
 
-    def _request(batch: list[tuple[dict, str]]) -> tuple[str, str, int, dict]:
+    def _request(batch: list[tuple[dict, str]]) -> llm.Request:
         b_rows = [r for r, _ in batch]
         system, user = build_prompt(b_rows, [s for _, s in batch], today)
         return system, user, min(4096, 256 + 120 * len(batch)), DEADLINE_SCHEMA
 
-    def _one(req: tuple[str, str, int, dict]):
-        try:
-            return client.complete_structured(*req)
-        except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
-            with client._lock:
-                client.stats.errors.append(f"{type(exc).__name__}: {exc}")
-            return None
-
-    def _parse(batch: list[tuple[dict, str]], comp) -> dict[int, dict] | None:
+    def _parse(batch: list[tuple[dict, str]], comp: Completion | None) -> dict[int, dict] | None:
         if comp is None:
             return None
         try:
             payload = comp.structured if comp.structured is not None else comp.text
             return parse_response(payload, len(batch))
-        except Exception as exc:  # noqa: BLE001
-            with client._lock:
-                client.stats.errors.append(f"{type(exc).__name__}: {exc}")
+        except Exception as exc:  # noqa: BLE001 — réponse illisible : lot laissé candidat
+            client.record_error(exc)
             return None
 
     # Mode lot (sdk, Message Batches) : tous les lots en une soumission ; sinon des
@@ -448,8 +440,8 @@ def check_rows(
     try:
         for w in range(0, len(batches), step):
             wave = batches[w : w + step]
-            reqs = [_request(b) for b in wave]
-            comps = client.complete_many(reqs) if batch_mode else list(pool.map(_one, reqs))
+            keys = [llm.content_key(r["id"] for r, _ in b) for b in wave]
+            comps = client.complete_each([_request(b) for b in wave], keys, pool)
             results = [_parse(b, c) for b, c in zip(wave, comps, strict=True)]
             for k, (batch, parsed) in enumerate(zip(wave, results, strict=True)):
                 n = w + k + 1
@@ -678,8 +670,10 @@ def main() -> None:
             "  Installe Claude Code et connecte-toi une fois (`claude`)."
         )
         raise SystemExit(2)
-    if llm_client.billed:  # ceinture et bretelles : jamais d'appel facturé ici
-        raise SystemExit("Backend facturé refusé : deadlines_llm.py ne tourne qu'en claude-cli.")
+    if llm_client.billed and routing.is_owner(route.user_email):
+        # Ceinture et bretelles : jamais un appel facturé pour le propriétaire (un
+        # utilisateur externe, lui, est servi par sdk — Message Batches).
+        raise SystemExit("Backend facturé refusé pour le propriétaire (abonnement seulement).")
 
     total = count_candidates(client)
     rows = fetch_candidates(client, args.limit)
@@ -707,8 +701,7 @@ def main() -> None:
     workers = limiter.effective_workers(args.workers)
     print(
         f"▸ ≤{n_batches} lot(s) de ≤{args.batch_size}, {workers} en parallèle"
-        f"{'' if workers >= max(1, args.workers) else f' ({args.workers} demandés, budget global)'}"
-        " — Ctrl-C reprend au prochain run"
+        f"{limiter.workers_note(args.workers, workers)} — Ctrl-C reprend au prochain run"
     )
     report = check_rows(
         rows,

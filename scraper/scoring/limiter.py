@@ -88,11 +88,11 @@ def on_battery() -> bool:
     return _PROBE.on_battery()
 
 
-def max_concurrency(on_battery: bool | None = None) -> int:  # noqa: F811 — paramètre volontaire
-    """Nombre de slots : env (défaut 2, minimum 1), 1 sur batterie."""
-    if on_battery is None:
-        on_battery = _PROBE.on_battery()
-    if on_battery:
+def max_concurrency(battery: bool | None = None) -> int:
+    """Nombre de slots : env (défaut 2, minimum 1), 1 sur batterie (`battery` None = sondée)."""
+    if battery is None:
+        battery = _PROBE.on_battery()
+    if battery:
         return 1
     raw = (os.environ.get(_ENV_SLOTS) or "").strip()
     try:
@@ -183,9 +183,17 @@ def held_slots(cfg: LimiterConfig | None = None) -> list[int]:
     return busy
 
 
-def effective_workers(requested: int, on_battery: bool | None = None) -> int:
+def effective_workers(requested: int, battery: bool | None = None) -> int:
     """`--workers` d'un script plafonné par le budget global (au moins 1)."""
-    return max(1, min(max(1, requested), max_concurrency(on_battery)))
+    return max(1, min(max(1, requested), max_concurrency(battery)))
+
+
+def workers_note(requested: int, effective: int) -> str:
+    """« (3 demandés, budget global : 2) » quand le limiteur a rogné `--workers`, sinon rien."""
+    if effective >= max(1, requested):
+        return ""
+    reason = "batterie" if on_battery() else "budget global"
+    return f" ({requested} demandés, {reason} : {effective})"
 
 
 # --------------------------------------------------------------------------- #
