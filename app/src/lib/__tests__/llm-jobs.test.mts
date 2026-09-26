@@ -1,0 +1,83 @@
+/**
+ * File llm_job côté app (chantier backend LLM) — fonctions pures, sans réseau :
+ * quels changements de profil rendent les notes obsolètes (→ job rescore enfilé),
+ * et le texte de Réglages « N offres à renoter · état · backend · tokens ».
+ * Lancer : `npm test`.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+const { profileMakesScoresStale, jobHeadline, jobState, jobMeta, formatTokens, featuredJob } =
+  await import("../llm-jobs");
+
+const base = { headline: "BA3 EPFL", keywords: ["ml", "quant"], excludeKeywords: ["senior"] };
+/** Les séparateurs de milliers fr-FR sont des espaces insécables : on compare sur des espaces simples. */
+const norm = (s: string) => s.replace(/[\u202f\u00a0]/g, " ");
+
+function job(over: Record<string, unknown> = {}) {
+  return {
+    id: "j1", kind: "rescore", backend: "claude-cli", status: "queued", attempts: 0,
+    createdAt: "2026-09-27T08:30:00Z", startedAt: null, finishedAt: null, runAfter: null,
+    lastError: null, estimated: 1245, reason: "profile_changed", progress: null, usage: null,
+    ...over,
+  } as Parameters<typeof jobHeadline>[0];
+}
+
+describe("profileMakesScoresStale : seuls les champs de l'empreinte de scoring comptent", () => {
+  it("intitulé, mots-clés recherchés ou exclus modifiés → stale", () => {
+    assert.equal(profileMakesScoresStale(base, { ...base, headline: "BA4 EPFL" }), true);
+    assert.equal(profileMakesScoresStale(base, { ...base, keywords: ["ml"] }), true);
+    assert.equal(profileMakesScoresStale(base, { ...base, excludeKeywords: [] }), true);
+  });
+  it("même contenu (espaces autour de l'intitulé tolérés) → rien à renoter", () => {
+    assert.equal(profileMakesScoresStale(base, { ...base, headline: "  BA3 EPFL " }), false);
+    assert.equal(profileMakesScoresStale(base, { ...base }), false);
+  });
+  it("l'ordre des mots-clés fait partie de l'empreinte (comme côté scraper)", () => {
+    assert.equal(profileMakesScoresStale(base, { ...base, keywords: ["quant", "ml"] }), true);
+  });
+});
+
+describe("texte de Réglages", () => {
+  it("job en attente : l'estimation du RPC", () => {
+    assert.equal(norm(jobHeadline(job())), "1 245 offres à renoter");
+    assert.deepEqual(jobState(job()), { label: "en attente", tone: "muted" });
+    assert.equal(jobMeta(job()), "abonnement Claude Code");
+  });
+  it("job en cours : notées + reste, tokens cumulés", () => {
+    const j = job({
+      status: "running",
+      progress: { scored: 612, remaining: 633, planned: 1245, passes: 2 },
+      usage: { inputTokens: 800_000, outputTokens: 12_000, callsCount: 60, costUsd: 1.2, billed: false },
+    });
+    assert.equal(norm(jobHeadline(j)), "1 245 offres à renoter");
+    assert.deepEqual(jobState(j), { label: "en cours (612 notées)", tone: "active" });
+    assert.equal(jobMeta(j), "abonnement Claude Code · 812 k tokens");
+  });
+  it("job terminé : offres renotées ; job en échec : la raison", () => {
+    const done = job({ status: "done", progress: { scored: 1245, remaining: 0 } });
+    assert.equal(norm(jobHeadline(done)), "1 245 offres renotées");
+    assert.equal(jobState(done).tone, "ok");
+    const failed = job({ status: "failed", lastError: "exit 2 après 6 tentatives", attempts: 6 });
+    assert.equal(jobState(failed).label, "en échec — exit 2 après 6 tentatives");
+    assert.equal(jobMeta(failed), "abonnement Claude Code · 6 tentatives");
+  });
+  it("job sdk facturé : coût affiché ; autres types : libellé du type", () => {
+    const sdk = job({ backend: "sdk", kind: "requirements", status: "done", progress: { scored: 40 },
+      usage: { inputTokens: 20_000, outputTokens: 4_000, costUsd: 0.031, billed: true } });
+    assert.equal(jobHeadline(sdk), "Exigences des annonces · 40 annonces traitées");
+    assert.equal(norm(jobMeta(sdk)), "API Anthropic (crédits) · 24 k tokens · 0,031 $");
+  });
+  it("formatTokens", () => {
+    assert.equal(norm(formatTokens(3200)), "3 200 tokens");
+    assert.equal(formatTokens(812_000), "812 k tokens");
+    assert.equal(formatTokens(1_250_000), "1,3 M tokens");
+  });
+  it("featuredJob : le rescore ouvert avant le plus récent", () => {
+    const recent = job({ id: "a", kind: "deadlines", status: "done" });
+    const open = job({ id: "b", status: "waiting" });
+    assert.equal(featuredJob([recent, open])?.id, "b");
+    assert.equal(featuredJob([recent])?.id, "a");
+    assert.equal(featuredJob([]), null);
+  });
+});

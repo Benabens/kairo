@@ -178,6 +178,41 @@ export interface Activity {
 
 export type ScrapeTrigger = "cron" | "manual";
 
+/** Types de job LLM (`llm_job.kind`, migration 016) — même liste que scraper/llm_worker.py. */
+export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan";
+export type LlmJobStatus = "queued" | "waiting" | "running" | "done" | "failed";
+export type LlmBackend = "claude-cli" | "sdk";
+
+/**
+ * Job de la file `llm_job` (migrations 016 + 018), affiché dans Réglages :
+ * « N offres à renoter · état · backend · tokens ». Vercel ne fait jamais
+ * d'appel LLM : il enfile (RPC `llm_job_enqueue`), le worker du backend exécute.
+ */
+export interface LlmJob {
+  id: string;
+  kind: LlmJobKind;
+  backend: LlmBackend;
+  status: LlmJobStatus;
+  attempts: number;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  runAfter: string | null;
+  lastError: string | null;
+  /** payload.estimated posé par le RPC : offres notées au moment de l'enfilement. */
+  estimated: number | null;
+  reason: string | null;
+  progress: { planned?: number; scored?: number; remaining?: number; passes?: number } | null;
+  usage: {
+    calls?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    costUsd?: number;
+    model?: string;
+    billed?: boolean;
+  } | null;
+}
+
 /** Journal d'un run du scraper (table `scrape_run`), affiché dans les réglages. */
 export interface ScrapeRun {
   id: string;

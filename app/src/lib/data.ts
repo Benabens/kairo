@@ -18,6 +18,7 @@ import {
   MOCK_ACTIVITIES,
   MOCK_APPLICATIONS,
   MOCK_OPPORTUNITIES,
+  MOCK_LLM_JOBS,
   MOCK_PROFILE,
   MOCK_SCRAPE_RUNS,
 } from "./mock-data";
@@ -37,6 +38,7 @@ import type {
   Dossier,
   DossierField,
   Kind,
+  LlmJob,
   Opportunity,
   OpportunityWithApplication,
   Profile,
@@ -44,6 +46,7 @@ import type {
   ScrapeTrigger,
   Space,
 } from "./types";
+import { profileMakesScoresStale } from "./llm-jobs";
 
 /* ------------------------------------------------------------------ */
 /* Correspondance colonnes Postgres (snake_case) → domaine (camelCase) */
@@ -151,6 +154,63 @@ interface ScrapeRunRow {
   scored_count: number;
   alerts_sent: number;
   errors: unknown;
+}
+
+/** Ligne `llm_job` (migrations 016 + 018) — payload/progress/usage en jsonb. */
+interface LlmJobRow {
+  id: string;
+  kind: string;
+  backend: string;
+  status: string;
+  attempts: number;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  run_after: string | null;
+  last_error: string | null;
+  payload: Record<string, unknown> | null;
+  progress: Record<string, unknown> | null;
+  usage: Record<string, unknown> | null;
+}
+
+const LLM_JOB_COLUMNS =
+  "id,kind,backend,status,attempts,created_at,started_at,finished_at,run_after,last_error,payload,progress,usage";
+
+function num(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
+export function toLlmJob(row: LlmJobRow): LlmJob {
+  const payload = row.payload ?? {};
+  const progress = row.progress;
+  const usage = row.usage;
+  return {
+    id: row.id,
+    kind: row.kind as LlmJob["kind"],
+    backend: row.backend as LlmJob["backend"],
+    status: row.status as LlmJob["status"],
+    attempts: row.attempts ?? 0,
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    runAfter: row.run_after,
+    lastError: row.last_error,
+    estimated: num(payload.estimated) ?? null,
+    reason: typeof payload.reason === "string" ? payload.reason : null,
+    progress: progress
+      ? { planned: num(progress.planned), scored: num(progress.scored), remaining: num(progress.remaining), passes: num(progress.passes) }
+      : null,
+    usage: usage
+      ? {
+          calls: num(usage.calls),
+          inputTokens: num(usage.input_tokens),
+          outputTokens: num(usage.output_tokens),
+          costUsd: num(usage.cost_usd),
+          model: typeof usage.model === "string" ? usage.model : undefined,
+          billed: typeof usage.billed === "boolean" ? usage.billed : undefined,
+        }
+      : null,
+  };
 }
 
 interface ProfileRow {
@@ -370,6 +430,8 @@ export interface BootstrapData {
   applications: Application[];
   activities: Activity[];
   runs: ScrapeRun[];
+  /** Jobs LLM récents (file `llm_job`) : état de la re-notation dans Réglages. */
+  llmJobs: LlmJob[];
   profile: Profile;
   /** Session : email et nom éventuel, pour le pied de la sidebar (jamais en dur). */
   user: SessionUser;
@@ -412,6 +474,7 @@ export function mockBootstrapData(): BootstrapData {
     runs: [...MOCK_SCRAPE_RUNS].sort((a, b) =>
       a.startedAt < b.startedAt ? 1 : -1,
     ),
+    llmJobs: MOCK_LLM_JOBS,
     profile: MOCK_PROFILE,
     user: MOCK_USER,
     lastVisitAt: LAST_VISIT_AT,
@@ -516,7 +579,7 @@ export async function supabaseBootstrapData(
   sb: SupabaseClient,
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
-  const [oppRows, appRows, actRows, runs, profiles, total, hiddenCounts] = await Promise.all([
+  const [oppRows, appRows, actRows, runs, profiles, total, hiddenCounts, llmJobs] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
         .from("opportunity")
@@ -548,8 +611,11 @@ export async function supabaseBootstrapData(
     sb.from("profile").select("*").limit(1),
     sb.from("opportunity").select("id", { count: "exact", head: true }),
     supabaseHiddenCounts(sb),
+    // File llm_job (016 + 018) : jamais bloquant — table ou colonnes absentes → liste vide.
+    sb.from("llm_job").select(LLM_JOB_COLUMNS).order("created_at", { ascending: false }).limit(6),
   ]);
   if (runs.error) throw new Error(runs.error.message);
+  if (llmJobs.error) console.warn("[kairo/llm] file llm_job illisible :", llmJobs.error.message);
   if (profiles.error) throw new Error(profiles.error.message);
   if (total.error) throw new Error(total.error.message);
 
@@ -564,6 +630,7 @@ export async function supabaseBootstrapData(
     applications: appRows.map(toApplication),
     activities: actRows.map(toActivity),
     runs: ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun),
+    llmJobs: llmJobs.error ? [] : ((llmJobs.data ?? []) as LlmJobRow[]).map(toLlmJob),
     profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
     user,
     lastVisitAt: lastVisitIso(),
@@ -812,13 +879,28 @@ export async function persistActivity(sb: SupabaseClient, activity: Activity): P
 }
 
 /** Écrit le profil (ligne unique, seedée par le scraper). */
-export async function persistProfile(sb: SupabaseClient, profile: Profile): Promise<void> {
-  const { data, error } = await sb.from("profile").select("id").limit(1);
+/**
+ * Écrit le profil ; renvoie `true` si le changement rend les notes obsolètes
+ * (intitulé, mots-clés recherchés ou exclus — l'empreinte de scoring du scraper) :
+ * l'action `saveProfile` enfile alors un job `rescore` (jamais d'appel LLM ici).
+ */
+export async function persistProfile(sb: SupabaseClient, profile: Profile): Promise<boolean> {
+  const { data, error } = await sb
+    .from("profile")
+    .select("id,headline,keywords,exclude_keywords")
+    .limit(1);
   if (error) throw new Error(error.message);
-  const id = (data as { id: string }[] | null)?.[0]?.id;
+  const prev = (data as
+    | { id: string; headline: string; keywords: string[]; exclude_keywords: string[] }[]
+    | null)?.[0];
+  const id = prev?.id;
   // Pas de policy d'insert anon sur profile : la ligne est seedée par le
   // scraper. Échouer bruyamment vaut mieux qu'un no-op perdu en silence.
-  if (!id) throw new Error("profil absent en base — lance `uv run python ingest.py` (seed)");
+  if (!id || !prev) throw new Error("profil absent en base — lance `uv run python ingest.py` (seed)");
+  const stale = profileMakesScoresStale(
+    { headline: prev.headline ?? "", keywords: prev.keywords ?? [], excludeKeywords: prev.exclude_keywords ?? [] },
+    profile,
+  );
   const { error: updateError } = await sb
     .from("profile")
     .update({
@@ -830,6 +912,7 @@ export async function persistProfile(sb: SupabaseClient, profile: Profile): Prom
     })
     .eq("id", id);
   if (updateError) throw new Error(updateError.message);
+  return stale;
 }
 
 /* ------------------------------------------------------------------ */

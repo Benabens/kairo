@@ -269,33 +269,27 @@ avec la disponibilité réelle (dont 12 par préavis seul), 110 ok ; le top des
 technos manquantes ne bouge pas (SQL 31, C++ 29, JavaScript 27, Go 22, AWS 14).
  (cf. [`.env.example`](.env.example))
 
-Le code ne change **jamais** entre local et prod ; on ne fait que renseigner les
-variables. Ordre de priorité en mode `auto` :
+Le code ne change **jamais** entre local et prod. Depuis le 26/09 le backend est **routé par
+utilisateur** (`scoring/routing.py`, voir « Routage LLM par utilisateur » plus bas) : le
+propriétaire → `claude-cli` (abonnement, jamais facturé), un externe → `sdk` (`ANTHROPIC_API_KEY`).
+`--backend mock` reste possible pour les tests (aucun appel). Modèle réglable via
+`KAIRO_LLM_MODEL` (défaut `claude-haiku-4-5`).
 
-| Priorité | Variables                                   | Backend                                   |
-| -------- | ------------------------------------------- | ----------------------------------------- |
-| 1        | `ANTHROPIC_API_KEY`                         | API Claude officielle (SDK `anthropic`)   |
-| 2        | `ANTHROPIC_BASE_URL` (+ `ANTHROPIC_AUTH_TOKEN`) | Proxy compatible Anthropic (SDK)      |
-| 3        | *(aucune)* + binaire Claude Code présent    | `claude -p` local, **déjà authentifié**   |
-| 4        | *(rien de disponible)*                      | **Mock déterministe** (heuristique)       |
+**CLI isolée (26/09, `scoring/backends.py`)** : chaque `claude -p` tourne en session isolée —
+`--system-prompt` et `-p` séparés, `--setting-sources project` dans un dossier vide dédié
+(`~/.kairo/llm-cwd`, réglable par `KAIRO_LLM_CWD`), aucun serveur MCP, aucun outil, aucun hook, pas
+de persistance de session, `--json-schema` pour une sortie contrainte. Mesuré : 41 939 tokens de
+contexte et 7 processus annexes par appel → 1 220 tokens (1 894 avec schéma) et 0 processus.
 
-- **Local / démo** : `KAIRO_LLM_BACKEND=claude-cli` dans `.env` → le scoring
-  passe par le **Claude Code local** (abonnement, aucun appel facturé), même si
-  un proxy est déclaré. Sans cette variable ni clé ni proxy, la CLI est choisie
-  d'office ; sans binaire, mock (signalé).
-- **CI / prod** : `ANTHROPIC_API_KEY` (le workflow force `--backend sdk`) —
-  l'API officielle, sans toucher au code.
-- Modèle réglable via `KAIRO_LLM_MODEL` (défaut `claude-haiku-4-5` ; l'ancien nom
-  `VIGIE_LLM_MODEL` reste accepté), backend forçable via
-  `--backend {auto,sdk,claude-cli,mock}`. `.env` est lu avant les options.
+**Budget de concurrence global (`scoring/limiter.py`)** : `KAIRO_LLM_MAX_CONCURRENCY` slots (défaut
+2), 1 sur batterie, verrous `flock` dans `~/.kairo/locks/` partagés par tous les scripts ; les
+`--workers` sont plafonnés par ce budget ; `nice 10` pour les workers CLI.
 
-Si le LLM est **indisponible**, le run bascule en **mock** et le signale
-clairement dans le compte-rendu. Ce score de repli (heuristique titre + société,
-raison préfixée `[heuristique]`) est **plafonné à 79** (`MOCK_CEILING`) : un
-repli ne produit jamais une note « Très bon » ou « Excellent », réservées aux
-vraies évaluations. L'app l'affiche comme provisoire ; `rescore.py` le remplace
-par une vraie note dès qu'un backend réel est disponible (les mieux notés
-d'abord). En CI, `--on-llm-failure none` : aucun repli n'est jamais écrit.
+Si le backend routé est **indisponible** (CLI absente, limite d'usage), `routing.resolve_for_user`
+lève `BackendUnavailable` : le job attend, rien n'est inventé. `score.py --on-llm-failure mock`
+(local seulement) garde un score de repli heuristique préfixé `[heuristique]`, **plafonné à 79**
+(`MOCK_CEILING`), affiché provisoire dans l'app et remplacé par `rescore.py` ; en CI,
+`--on-llm-failure none` : aucun repli n'est jamais écrit.
 
 **Éligibilité à trois niveaux (27/09)** : `fit_verdict` ∈ `ok` · `a_risque` (négociable, raison
 citée, il postule quand même : « MSc or equivalent », qualifications « preferred », début un peu tôt, durée ou calendrier discutable, droit au travail / visa qui
@@ -405,7 +399,7 @@ with Jane Street before? » (à remplir par Ben), visa visiteur (profil local), 
 major (listes « maison » non ouvertes), langues (absent du formulaire) ; reCAPTCHA présent
 → l'envoi réel demandera la main de Ben. Tests : `tests/test_apply_plan.py`.
 
-## Routage LLM par utilisateur (26/09)
+## Routage LLM par utilisateur (26/09) et file de jobs
 
 `scoring/routing.py` : `backend_for(email)` — propriétaire (`ALLOWED_EMAIL`) → `claude-cli`
 (abonnement, jamais facturé), tout autre utilisateur → `sdk` (crédits API). Deux règles dures,
@@ -416,6 +410,19 @@ les tests. File `llm_job` (migration 016) consommée par `llm_worker.py --backen
 (LaunchAgent `com.ben.kairo-llm-worker`, toutes les 30 min) et `--backend sdk` (CI, inactif
 sans clé). Usage (`llm_usage`) et plafond mensuel (`llm_quota`) pour les jobs facturés
 seulement. Doc complète : `docs/LLM-ROUTING.md` ; multi-utilisateur : `docs/MULTI-USER-PLAN.md`.
+
+**Chantier backend LLM (27/09, migration 018)** : `llm_enqueue.py rescore|requirements|deadlines`
+enfile un job (idempotent : un seul ouvert par type ; `--if-unscored` en CI après l'ingestion,
+`--list` pour voir la file) ; le worker exécute chaque job par PASSES (`rescore.py --limit 0
+--max-stale N` jusqu'à « Rien à noter »), lit le JSON d'usage écrit par le script (`--usage-json`)
+et pose `llm_job.progress` / `llm_job.usage` — ce que Réglages affiche (« N offres à renoter ·
+état · backend · tokens »). Jobs sdk : mode lot (`KAIRO_LLM_BATCH_MODE=1`, Message Batches, reprise
+via `llm_job.batch`). `nightly_update.sh` consomme la file (étape 0/3) avant son rescore.
+`requirements.py` traite les annonces par lots de 5 (`--batch-size`, ids stricts, relance seule).
+
+Base locale de répétition (jamais la prod) : `./tests/pg/embedded.sh up` (Postgres Homebrew,
+stub `auth`, migrations 001→N) puis
+`KAIRO_TEST_DB_URL=postgresql://postgres@127.0.0.1:54329/postgres uv run pytest tests/test_*_db.py`.
 
 ## Architecture
 

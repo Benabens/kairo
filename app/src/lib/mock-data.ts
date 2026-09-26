@@ -12,6 +12,7 @@
 import type {
   Activity,
   Application,
+  LlmJob,
   Opportunity,
   Profile,
   ScrapeRun,
@@ -1253,6 +1254,46 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
     scoredCount: 130,
     alertsSent: 4,
     errors: [],
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/* File llm_job (réglages) — un rescore en cours après un changement    */
+/* de profil, un job d'exigences terminé.                              */
+/* ------------------------------------------------------------------ */
+
+export const MOCK_LLM_JOBS: LlmJob[] = [
+  {
+    id: "job-001",
+    kind: "rescore",
+    backend: "claude-cli",
+    status: "running",
+    attempts: 1,
+    createdAt: isoDateTime(0, 8, 31),
+    startedAt: isoDateTime(0, 8, 32),
+    finishedAt: null,
+    runAfter: null,
+    lastError: null,
+    estimated: 1245,
+    reason: "profile_changed",
+    progress: { planned: 1245, scored: 612, remaining: 633, passes: 2 },
+    usage: { calls: 62, inputTokens: 803_000, outputTokens: 9_400, costUsd: 0.85, model: "claude-haiku-4-5", billed: false },
+  },
+  {
+    id: "job-002",
+    kind: "requirements",
+    backend: "claude-cli",
+    status: "done",
+    attempts: 1,
+    createdAt: isoDateTime(-1, 8, 30),
+    startedAt: isoDateTime(-1, 8, 31),
+    finishedAt: isoDateTime(-1, 8, 40),
+    runAfter: null,
+    lastError: null,
+    estimated: null,
+    reason: "nightly",
+    progress: { planned: 40, scored: 40, remaining: 0, passes: 1 },
+    usage: { calls: 8, inputTokens: 96_000, outputTokens: 12_000, costUsd: 0.16, model: "claude-haiku-4-5", billed: false },
   },
 ];
 

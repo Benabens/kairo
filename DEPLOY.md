@@ -101,19 +101,22 @@ avec un score vide** (jamais inventé, jamais dégradé) — voir ci-dessous.
 
 ## Scoring : local gratuit vs CI/prod
 
-| | Local gratuit | CI / prod |
-|---|---|---|
-| Backend | `claude-cli` (binaire Claude Code déjà connecté : abonnement, aucun appel facturé) | `sdk` : API Claude via `ANTHROPIC_API_KEY` (secret Actions), facturée |
-| Où | ta machine uniquement — `KAIRO_LLM_BACKEND=claude-cli` dans `scraper/.env` | GitHub Actions (`scrape.yml` passe `--backend sdk`) |
-| Commande | `cd scraper && uv run python rescore.py --limit 300` (reprise après Ctrl-C) | automatique à chaque run si le secret existe |
-| Sans clé | — | run « règles seules » : offres ingérées, `score = NULL` |
-| Deadlines LLM | `cd scraper && uv run python deadlines_llm.py --limit 200` (claude-cli **seulement**, reprise par lots) ; tout le backlog en fond : `nohup ./deadlines_all.sh &`, journal `/tmp/kairo-deadlines-all.log` |
-| Re-scoring complet | `cd scraper && uv run python sync_profile_headline.py --apply` puis `nohup ./rescore_all.sh &` (claude-cli, journal `/tmp/kairo-rescore-all.log`, bilan `score_diff.py compare`) | jamais en CI : ~14 000 offres, ~1 h 30 en local gratuit |
-| Exigences / éligibilité | `cd scraper && uv run python requirements.py` puis `uv run python requirements_report.py` (claude-cli **seulement**, module à part, jamais `score`) | jamais en CI : analyse locale gratuite uniquement | jamais en CI : relecture locale gratuite uniquement |
+Depuis le 26/09 le backend est **routé par utilisateur** (`docs/LLM-ROUTING.md`) : le propriétaire
+passe TOUJOURS par son abonnement Claude Code (`claude-cli`, sur son Mac, session isolée), un
+utilisateur externe par les crédits API (`sdk`). Plus aucun `--backend` en dur : les scripts
+appellent `routing.resolve_for_user()` ; `--backend mock` sert aux tests.
 
-Le front déployé n'appelle **aucun** LLM : il affiche les scores présents en
-base. Tant que `ANTHROPIC_API_KEY` n'est pas posé en CI, les offres du cron
-restent sans score jusqu'au prochain rattrapage local.
+| | Propriétaire (Mac de Ben) | Externes (serveur) |
+|---|---|---|
+| Backend | `claude-cli` — binaire Claude Code déjà connecté, **isolé** (1 220 tokens de contexte par appel au lieu de 41 939, aucun hook) | `sdk` : API Claude via `ANTHROPIC_API_KEY` (secret Actions), Message Batches (moitié prix), quotas par plan |
+| Qui note | file `llm_job` consommée par `llm_worker.py --backend claude-cli --once` (LaunchAgent `com.ben.kairo-llm-worker`, toutes les 30 min) et `nightly_update.sh` (08:30) | `llm_worker.py --backend sdk --once` en fin de `scrape.yml`, inactif sans clé |
+| Le CI | ingère avec les règles seules (`score.py --backend none`) puis **enfile** un `rescore` pour le propriétaire s'il reste des offres sans score (`llm_enqueue.py rescore --if-unscored`) | même run ; les jobs sdk des externes sont consommés sur place |
+| L'app (Vercel) | **jamais d'appel LLM** : modifier l'intitulé ou les mots-clés enfile un `rescore` (RPC `llm_job_enqueue`, idempotent) ; Réglages → « Notation par l'IA » affiche l'état | idem, backend décidé en SQL (`llm_backend_for`) |
+| À la main | `cd scraper && uv run python rescore.py --limit 300` (reprise après Ctrl-C), `deadlines_llm.py --limit 200`, `requirements.py` — tous routés vers la CLI, budget global de 2 appels en parallèle (1 sur batterie) | — |
+| Re-scoring complet | `uv run python llm_enqueue.py rescore --confirm-mass-rescore` (le worker enchaîne les passes) ou `nohup ./rescore_all.sh &` (journal `/tmp/kairo-rescore-all.log`) | jamais en CI |
+
+Le front déployé n'appelle **aucun** LLM. Migrations 016 (file) / 017 (Stripe) / 018 (progression,
+usage, RPC d'enfilement) appliquées ; `docs/LLM-ROUTING.md` pour le détail.
 
 ## (Re)déployer
 

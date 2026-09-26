@@ -46,6 +46,7 @@ import { trameCompanyKey } from "./trame";
 import type {
   Activity,
   Application,
+  LlmJob,
   Opportunity,
   Profile,
   Space,
@@ -53,8 +54,11 @@ import type {
   TrameLookup,
   TrameOrganization,
 } from "./types";
+import { toLlmJob } from "./data";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
+export type SaveProfileResult = { ok: true; job: LlmJob | null } | { ok: false; error: string };
+export type EnqueueResult = { ok: true; job: LlmJob | null } | { ok: false; error: string };
 
 /** Client serveur du contexte courant, ou `null` sans config Supabase (fixtures). */
 async function serverSupabase(): Promise<SupabaseClient | null> {
@@ -88,8 +92,41 @@ export async function saveActivity(activity: Activity): Promise<ActionResult> {
   return attempt((sb) => persistActivity(sb, activity));
 }
 
-export async function saveProfile(profile: Profile): Promise<ActionResult> {
-  return attempt((sb) => persistProfile(sb, profile));
+/**
+ * Enregistre le profil ; si le changement rend les notes obsolètes (intitulé,
+ * mots-clés recherchés ou exclus), enfile un job `rescore` — idempotent (RPC
+ * `llm_job_enqueue`, migration 018), consommé par le worker du backend de
+ * l'utilisateur. Un enfilement qui échoue (migration absente…) n'annule
+ * jamais l'enregistrement du profil : il est journalisé, `job` reste null.
+ */
+export async function saveProfile(profile: Profile): Promise<SaveProfileResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, job: null };
+    const stale = await persistProfile(sb, profile);
+    if (!stale) return { ok: true, job: null };
+    try {
+      const job = await enqueueViaRpc(sb, "rescore", { reason: "profile_changed", max_stale: 500 });
+      return { ok: true, job };
+    } catch (err) {
+      console.warn("[kairo/llm] job rescore non enfilé :", err instanceof Error ? err.message : err);
+      return { ok: true, job: null };
+    }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** RPC `llm_job_enqueue` (018) : un seul job ouvert par type, renvoyé tel quel s'il existe. */
+async function enqueueViaRpc(
+  sb: SupabaseClient,
+  kind: LlmJobKind,
+  payload: Record<string, unknown>,
+): Promise<LlmJob | null> {
+  const { data, error } = await sb.rpc("llm_job_enqueue", { p_kind: kind, p_payload: payload });
+  if (error) throw new Error(error.message);
+  const row = (Array.isArray(data) ? data[0] : data) as Parameters<typeof toLlmJob>[0] | null;
+  return row ? toLlmJob(row) : null;
 }
 
 /**
@@ -268,22 +305,33 @@ export async function unlinkTrameCompany(company: string): Promise<ActionResult>
 export async function enqueueLlmJob(
   kind: LlmJobKind,
   payload: Record<string, unknown>,
-): Promise<ActionResult> {
-  return attempt(async (sb) => {
-    const { data, error } = await sb.auth.getClaims();
-    if (error || !data?.claims) throw new Error("session illisible — job non enfilé");
-    const claims = data.claims as { sub?: string; email?: string };
-    if (!claims.sub) throw new Error("identifiant de session absent");
-    const backend = backendFor(claims.email, allowedEmail());
-    const { error: insErr } = await sb.from("llm_job").insert({
-      user_id: claims.sub,
-      kind,
-      payload,
-      backend,
-      status: "queued",
-    });
-    if (insErr) throw new Error(insErr.message);
-  });
+): Promise<EnqueueResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, job: null };
+    try {
+      // Chemin nominal (018) : RPC idempotent, backend décidé en SQL (llm_backend_for).
+      return { ok: true, job: await enqueueViaRpc(sb, kind, payload) };
+    } catch (rpcErr) {
+      // Repli (016 seule) : insertion directe, backend décidé ici (même règle).
+      const { data, error } = await sb.auth.getClaims();
+      if (error || !data?.claims) throw new Error("session illisible — job non enfilé");
+      const claims = data.claims as { sub?: string; email?: string };
+      if (!claims.sub) throw new Error("identifiant de session absent");
+      const backend = backendFor(claims.email, allowedEmail());
+      const { error: insErr } = await sb.from("llm_job").insert({
+        user_id: claims.sub,
+        kind,
+        payload,
+        backend,
+        status: "queued",
+      });
+      if (insErr) throw new Error(`${insErr.message} (RPC : ${rpcErr instanceof Error ? rpcErr.message : rpcErr})`);
+      return { ok: true, job: null };
+    }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** Réglages → « Abonnement » : plan, quotas consommés, état Stripe. Propriétaire = jamais facturé. */
