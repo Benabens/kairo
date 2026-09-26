@@ -6,7 +6,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /** Préfixes toujours accessibles, même avec un cookie de session corrompu. */
-export const PUBLIC_PREFIXES = ["/login", "/auth", "/legal"] as const;
+// /api/billing/webhook : appelé par Stripe sans session — sa protection est la signature
+// (STRIPE_WEBHOOK_SECRET) vérifiée dans la route, pas le cookie.
+export const PUBLIC_PREFIXES = ["/login", "/auth", "/legal", "/api/billing/webhook"] as const;
 
 /** Préfixe des cookies de session posés par @supabase/ssr (chunkés `.0`, `.1`…). */
 const SUPABASE_COOKIE_PREFIX = "sb-";

@@ -9,6 +9,8 @@ describe("pages légales", () => {
     for (const l of LEGAL_LINKS) assert.equal(isPublicPath(l.href), true, l.href);
     assert.equal(isPublicPath("/legal"), true);
     assert.equal(isPublicPath("/legalese"), false);
+    assert.equal(isPublicPath("/api/billing/webhook"), true, "Stripe poste sans session");
+    assert.equal(isPublicPath("/api/billing/checkout"), false, "les autres routes billing exigent la session");
     assert.equal(isPublicPath("/inbox"), false);
   });
   it("portent une date de mise à jour valide et listent les points à compléter", () => {
