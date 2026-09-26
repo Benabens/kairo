@@ -55,9 +55,11 @@ OPTIONAL_VARS=(
   STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — clé de TEST tant que le live n'est pas activé ; Ben la colle
   STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — Ben la colle
   BILLING_RPC_SECRET            # jeton interne webhook → RPC billing_apply (table billing_secret) — pas une clé Stripe
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY # clé publiable Stripe (pk_test_…), publique par nature
+  ANTHROPIC_API_KEY             # worker sdk (utilisateurs externes seulement, docs/LLM-ROUTING.md) — Ben la colle, jamais pour lui
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
-SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET)
+SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY)
 
 # ---------------------------------------------------------------------------
 # EXCLUSIONS EXPLICITES — jamais poussées, retirées de production si présentes.

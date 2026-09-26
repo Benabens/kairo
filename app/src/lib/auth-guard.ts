@@ -6,7 +6,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /** Préfixes toujours accessibles, même avec un cookie de session corrompu. */
-export const PUBLIC_PREFIXES = ["/login", "/auth"] as const;
+export const PUBLIC_PREFIXES = ["/login", "/auth", "/legal"] as const;
 
 /** Préfixe des cookies de session posés par @supabase/ssr (chunkés `.0`, `.1`…). */
 const SUPABASE_COOKIE_PREFIX = "sb-";

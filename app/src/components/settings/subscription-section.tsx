@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
 import { PRICES } from "@/lib/plans";
+import { LegalFooter } from "@/components/legal/legal-footer";
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "";
@@ -98,6 +99,7 @@ export function SubscriptionSection() {
               )}
             </p>
           </div>
+          <LegalFooter className="set-legal" />
         </>
       )}
     </section>

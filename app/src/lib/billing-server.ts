@@ -7,6 +7,7 @@
 import "server-only";
 import Stripe from "stripe";
 import { LOOKUP_KEYS, PRICES } from "./plans";
+import { SITE_URL } from "./legal";
 
 export function billingEnabled(): boolean {
   return Boolean(process.env.STRIPE_SECRET_KEY);
@@ -59,6 +60,13 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<strin
     },
     payment_method_collection: "always",
     allow_promotion_codes: true,
+    // CGV : acceptation obligatoire (exécution immédiate = renonciation à la rétractation).
+    consent_collection: { terms_of_service: "required" },
+    custom_text: {
+      terms_of_service_acceptance: {
+        message: `J'accepte les [conditions générales](${SITE_URL}/legal/cgv) de Kairo et demande l'exécution immédiate du service (renonciation au droit de rétractation).`,
+      },
+    },
     success_url: `${input.origin}/reglages?billing=success`,
     cancel_url: `${input.origin}/reglages?billing=cancel`,
     metadata: { user_id: input.userId },

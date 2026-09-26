@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LegalFooter } from "@/components/legal/legal-footer";
 import { KairoLockup } from "@/components/shell/brand";
 import { googleProviderEnabled } from "@/lib/auth-providers";
 import { GoogleButton } from "./google-button";
@@ -41,6 +42,7 @@ export default async function LoginPage({
           <span>ou par email</span>
         </div>
         <LoginForm />
+        <LegalFooter />
       </div>
     </main>
   );

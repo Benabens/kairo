@@ -34,10 +34,16 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
    metadata du produit (`llm_scores_per_day=100`, `apply_dossiers_per_month=30`,
    `deadline_extractions_per_day=50`, `api_spend_cap_usd_per_month=4`) arrivent dans
    `subscription.limits` à chaque événement d'abonnement.
+   Plus simple : `bash scripts/setup-vercel-billing.sh` (saisie masquée, clés jamais écrites sur
+   disque ni dans un chat) pose STRIPE_SECRET_KEY, NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+   STRIPE_WEBHOOK_SECRET et ANTHROPIC_API_KEY dans Vercel (production + preview), puis redéployer.
 3. Webhook prod : Stripe → Developers → Webhooks → Add endpoint
    `https://app-liart-one-13.vercel.app/api/billing/webhook`, événements : `checkout.session.completed`,
    `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
-   `invoice.paid`, `invoice.payment_failed` → copier le **signing secret** dans `STRIPE_WEBHOOK_SECRET`.
+   `invoice.paid`, `invoice.payment_failed` → copier le **signing secret** (`whsec_…`) puis relancer
+   `bash scripts/setup-vercel-billing.sh` en ne remplissant que STRIPE_WEBHOOK_SECRET, et redéployer.
+   Tant que STRIPE_SECRET_KEY manque en prod, Réglages → Abonnement affiche « Pro — bientôt » (grisé)
+   et `/api/billing/checkout` répond 503.
 4. En local : `stripe listen --forward-to localhost:3005/api/billing/webhook` (le secret `whsec_…`
    affiché va dans `app/.env.local`), puis `stripe trigger customer.subscription.updated`.
 5. Vérifier : Réglages → Abonnement avec un compte **non propriétaire** (tests uniquement : les
@@ -52,3 +58,10 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 - Ouvrir le multi-utilisateur (`docs/MULTI-USER-PLAN.md`) avant toute inscription externe.
 - `ANTHROPIC_API_KEY` en secret CI pour le worker `sdk` (docs/LLM-ROUTING.md).
 - Surveiller `llm_usage` / `billing_event` la première semaine ; plafond 4 $ à ajuster avec les coûts réels.
+
+## Pages légales
+
+`/legal/mentions`, `/legal/cgv`, `/legal/confidentialite` (publiques, hors garde d'auth), liens en pied
+de `/login` et de Réglages → Abonnement (`LegalFooter`, réutilisable par la future landing). Le
+Checkout exige l'acceptation des CGV (`consent_collection.terms_of_service = required`, texte avec
+lien). Points à compléter par Ben : `docs/LEGAL-TODO.md`.
