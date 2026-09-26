@@ -59,7 +59,7 @@ _PAGE = 100
 _WRITE_RETRIES = 3
 _WRITE_BACKOFF = 2.0
 _SELECT = "id,title,company,kind,source,url,deadline,posted_at,score,description"
-_FIT_SELECT = "id,title,company,kind,requirements"
+_FIT_SELECT = "id,title,company,kind,requirements,description"
 # Texte envoyé au LLM : tête + queue quand l'annonce est trop longue (les
 # exigences et les documents demandés sont souvent en fin d'annonce).
 TEXT_HEAD, TEXT_TAIL = 5000, 4000
@@ -95,8 +95,65 @@ PROMPT = (
     '"work_authorization" : "required_no_sponsorship" si le droit au travail est exigé sans '
     'sponsoring ("must be authorized to work", "will not sponsor"), "sponsorship_available" '
     'si l\'annonce propose explicitement un visa ("will provide a skilled worker visa", '
-    '"visa sponsorship available"), null si rien n\'est dit.'
+    '"visa sponsorship available"), null si rien n\'est dit. Une simple obligation de '
+    'présence ("located in the US for the duration") n\'est NI un pays de diplôme NI un '
+    'droit au travail : null.'
 )
+
+# Règle TEXTUELLE déterministe (26/09) : Google écrit « Currently attending a
+# degree program in the US / in Canada » dans ses annonces (le LLM ne la relève
+# qu'une fois sur deux). La phrase exacte devient la citation ; le pays vient de
+# la phrase elle-même. Appliquée après le LLM (validate) et au refit.
+_DEGREE_COUNTRY_TEXT_RE = re.compile(
+    r"(?:attending|pursuing|enrolled in|enrolled at)[^.\n]{0,40}?"
+    r"degree program(?:me)? in (?:the )?"
+    r"(US|USA|U\.S\.|United States|Canada|UK|United Kingdom|Switzerland|France|Germany|"
+    r"Poland|Ireland|Israel|India|Singapore|Australia|Netherlands|Japan)\b",
+    re.I,
+)
+_COUNTRY_CODE = {
+    "us": "US",
+    "usa": "US",
+    "u.s.": "US",
+    "united states": "US",
+    "canada": "CA",
+    "uk": "GB",
+    "united kingdom": "GB",
+    "switzerland": "CH",
+    "france": "FR",
+    "germany": "DE",
+    "poland": "PL",
+    "ireland": "IE",
+    "israel": "IL",
+    "india": "IN",
+    "singapore": "SG",
+    "australia": "AU",
+    "netherlands": "NL",
+    "japan": "JP",
+}
+
+
+def degree_country_rule(description: str | None) -> dict | None:
+    """« attending a degree program in the US » → {"value": "US", "quote": phrase exacte}."""
+    m = _DEGREE_COUNTRY_TEXT_RE.search(description or "")
+    if not m:
+        return None
+    code = _COUNTRY_CODE.get(m.group(1).lower())
+    if not code:
+        return None
+    return {"value": code, "quote": " ".join(m.group(0).split())}
+
+
+def apply_text_rules(req: dict, description: str | None) -> dict:
+    """Complète les exigences stockées avec les règles textuelles (jamais n'écrase une
+    valeur déjà citée par le LLM)."""
+    dc = req.get("degree_country") or {}
+    if not dc.get("value"):
+        found = degree_country_rule(description)
+        if found:
+            req = dict(req, degree_country=found)
+    return req
+
 
 _SCALARS = (
     "study_level",
@@ -258,10 +315,24 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
         c = str(v or "").strip().upper()
         return c if _COUNTRY_RE.match(c) else None
 
-    # Pays du diplôme exigé : citation verbatim obligatoire (blocage administratif).
+    # Pays du diplôme exigé : citation verbatim obligatoire (blocage administratif),
+    # et la citation doit parler d'études — « located in Canada » n'en est pas une.
     scalar("degree_country", "value", _country)
-    # Droit au travail : exigé sans sponsoring = bloquant, sponsoring proposé = ok.
+    dc = out["degree_country"]
+    if dc["value"] and not fit.degree_country_cited(dc["quote"]):
+        dropped.append(
+            f"degree_country={out['degree_country']['value']!r} : la citation ne parle pas d'études"
+        )
+        out["degree_country"] = {"value": None, "quote": ""}
+    # Droit au travail : exigé sans sponsoring = bloquant (citation parlant de
+    # sponsoring / autorisation / permis / visa), sponsoring proposé = ok.
     scalar("work_authorization", "value", lambda v: v if v in _WORK_AUTH else None)
+    wa = out["work_authorization"]
+    if wa["value"] == "required_no_sponsorship" and not fit.no_sponsorship_cited(wa["quote"]):
+        dropped.append(
+            "work_authorization=required_no_sponsorship : citation sans sponsoring/autorisation"
+        )
+        out["work_authorization"] = {"value": None, "quote": ""}
     wa_raw = obj.get("work_authorization")
     if out["work_authorization"]["value"] is not None and isinstance(wa_raw, dict):
         out["work_authorization"]["country"] = _country(wa_raw.get("country"))
@@ -307,6 +378,7 @@ def validate(row: dict, obj: dict) -> tuple[dict, list[str]]:
             continue
         docs.append(label)
     out["documents"] = docs
+    out = apply_text_rules(out, row.get("description"))
     out, notes = normalize(out)
     dropped.extend(notes)
     return out, dropped
@@ -549,10 +621,11 @@ def refit(
             .data
         )
         for row in page:
-            req, notes = normalize(row.get("requirements") or {})
+            stored = row.get("requirements") or {}
+            req, notes = normalize(apply_text_rules(stored, row.get("description")))
             verdict = fit.assess(req, me, today)
             payload = verdict.to_columns()
-            if notes:
+            if notes or req != stored:
                 payload["requirements"] = req
                 log(f"  {row.get('company')} — {row.get('title')} : {'; '.join(notes)}")
             client.table("opportunity").update(payload).eq("id", row["id"]).execute()

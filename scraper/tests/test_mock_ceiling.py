@@ -75,3 +75,25 @@ class MovementSummaryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContractCeilingTests(unittest.TestCase):
+    """26/09 : un poste salarié (kind corrigé = job) ne dépasse jamais 49."""
+
+    def test_job_is_capped_and_traced_internship_is_not(self) -> None:
+        from scoring.llm import JOB_CEILING, Scored, apply_contract_ceiling
+
+        job = apply_contract_ceiling(Scored(89, "Research Engineer, firme d'exception", "job"))
+        self.assertEqual(job.score, JOB_CEILING)
+        self.assertIn("poste salarié", job.reason)
+        stage = apply_contract_ceiling(Scored(94, "stage Jane Street", "internship"))
+        self.assertEqual(stage.score, 94)
+        low = apply_contract_ceiling(Scored(30, "poste senior", "job"))
+        self.assertEqual(low.reason, "poste senior")
+
+    def test_parse_batch_applies_the_ceiling(self) -> None:
+        from scoring.llm import parse_batch
+
+        text = '[{"i":1,"score":88,"reason":"génial","kind":"job"}]'
+        out = parse_batch(text, [{"kind": "job"}], {}, [[]])
+        self.assertEqual(out[0].score, 49)

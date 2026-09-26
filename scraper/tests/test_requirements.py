@@ -252,11 +252,18 @@ class DegreeCountryAndVisaExtractionTests(unittest.TestCase):
         self.assertEqual(out["degree_country"]["value"], "US")
         self.assertEqual(out["degree_country"]["quote"], "pursuing a degree program in the US")
         self.assertEqual(dropped, [])
+        # Citation LLM introuvable → jetée ; la règle textuelle relit alors la
+        # phrase de l'annonce elle-même (« pursuing a degree program in the US »).
         out2, dropped2 = validate(
             _row(description=text), {"degree_country": {"value": "CA", "quote": "in Canada"}}
         )
-        self.assertIsNone(out2["degree_country"]["value"])
         self.assertTrue(any("degree_country" in d for d in dropped2))
+        self.assertEqual(out2["degree_country"]["value"], "US")
+        self.assertEqual(out2["degree_country"]["quote"], "pursuing a degree program in the US")
+        nothing, _ = validate(
+            _row(description="Nothing here."), {"degree_country": {"value": "CA", "quote": "x"}}
+        )
+        self.assertIsNone(nothing["degree_country"]["value"])
 
     def test_work_authorization_values_and_country(self) -> None:
         text = "Barclays will provide a skilled worker visa for this role."
@@ -282,3 +289,52 @@ class DegreeCountryAndVisaExtractionTests(unittest.TestCase):
         )
         self.assertIsNone(bad["work_authorization"]["value"])
         self.assertNotIn("country", bad["work_authorization"])
+
+
+class CitationGuardExtractionTests(unittest.TestCase):
+    def test_location_only_quote_is_dropped_with_a_note(self) -> None:
+        text = (
+            "Participation requires that you are located in Canada "
+            "for the duration of the internship."
+        )
+        obj = {
+            "degree_country": {
+                "value": "CA",
+                "quote": "you are located in Canada for the duration",
+            },
+            "work_authorization": {
+                "value": "required_no_sponsorship",
+                "country": "CA",
+                "quote": "you are located in Canada for the duration",
+            },
+        }
+        out, dropped = validate(_row(description=text), obj)
+        self.assertIsNone(out["degree_country"]["value"])
+        self.assertIsNone(out["work_authorization"]["value"])
+        guarded = [d for d in dropped if "degree_country" in d or "work_authorization" in d]
+        self.assertEqual(len(guarded), 2)
+
+
+class DegreeCountryTextRuleTests(unittest.TestCase):
+    """Google : « Currently attending a degree program in the US » — règle déterministe."""
+
+    GOOGLE = (
+        "### Preferred qualifications:\n\n* Currently attending a degree program in Canada "
+        "and available to work full time for 12 weeks outside of university term time.\n"
+    )
+
+    def test_rule_reads_the_country_and_quotes_the_sentence(self) -> None:
+        from requirements import apply_text_rules, degree_country_rule
+
+        found = degree_country_rule(self.GOOGLE)
+        self.assertEqual(found["value"], "CA")
+        self.assertEqual(found["quote"], "attending a degree program in Canada")
+        self.assertIsNone(degree_country_rule("Located in Canada for the duration."))
+        # Ne remplace jamais une valeur déjà citée par le LLM.
+        kept = apply_text_rules({"degree_country": {"value": "US", "quote": "x"}}, self.GOOGLE)
+        self.assertEqual(kept["degree_country"]["value"], "US")
+
+    def test_validate_fills_degree_country_when_the_llm_missed_it(self) -> None:
+        out, _ = validate(_row(description=self.GOOGLE), {})
+        self.assertEqual(out["degree_country"]["value"], "CA")
+        self.assertEqual(fit.assess(out, ME, TODAY).verdict, fit.BLOQUANT)

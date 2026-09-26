@@ -147,7 +147,7 @@ class ParseBatchMissingTests(unittest.TestCase):
     OFFERS = [{"title": "A", "kind": "job"}, {"title": "B", "kind": "job"}]
 
     def test_missing_entry_is_none_when_no_fallback_allowed(self) -> None:
-        text = '[{"i":1,"score":77,"reason":"ok","kind":"job"}]'
+        text = '[{"i":1,"score":77,"reason":"ok","kind":"internship"}]'
         out = parse_batch(text, self.OFFERS, {}, [[], []], on_missing="none")
         self.assertEqual(out[0].score, 77)  # type: ignore[union-attr]
         self.assertIsNone(out[1])
@@ -174,7 +174,7 @@ class ClientRetryTests(unittest.TestCase):
                 self.attempts += 1
                 if self.attempts < 2:
                     raise RuntimeError("boom")
-                return '[{"i":1,"score":66,"reason":"r","kind":"job"}]', 0.0, 1, 1
+                return '[{"i":1,"score":66,"reason":"r","kind":"internship"}]', 0.0, 1, 1
 
         c = Flaky()
         c.retries = 1

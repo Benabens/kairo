@@ -338,3 +338,40 @@ class DegreeCountryAndVisaTests(unittest.TestCase):
             TODAY,
         )
         self.assertEqual(f.verdict, fit.OK)
+
+
+class CitationGuardTests(unittest.TestCase):
+    """« located in Canada for the duration » n'est ni un pays de diplôme ni un droit au travail."""
+
+    def test_location_only_quotes_are_ignored(self) -> None:
+        f = fit.assess(
+            _req(
+                degree_country={
+                    "value": "CA",
+                    "quote": "you are located in Canada for the duration",
+                },
+                work_authorization={
+                    "value": "required_no_sponsorship",
+                    "country": "CA",
+                    "quote": "you are located in Canada for the duration",
+                },
+            ),
+            ME,
+            TODAY,
+        )
+        self.assertEqual(f.verdict, fit.OK)
+        self.assertEqual([g for g in f.fit_gaps if g.categorie in ("pays", "visa")], [])
+
+    def test_google_no_sponsorship_sentence_blocks(self) -> None:
+        f = fit.assess(
+            _req(
+                work_authorization={
+                    "value": "required_no_sponsorship",
+                    "country": None,
+                    "quote": "will not be eligible for immigration sponsorship",
+                }
+            ),
+            ME,
+            TODAY,
+        )
+        self.assertEqual(f.verdict, fit.BLOQUANT)

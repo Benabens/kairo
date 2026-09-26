@@ -78,6 +78,21 @@ class Scored:
     kind: str  # kind_corrigé
 
 
+# Plafond « type de contrat » (26/09) : un poste SALARIÉ (kind corrigé = job)
+# ne dépasse jamais JOB_CEILING, même si le LLM s'est laissé séduire par une
+# firme d'exception — ce n'est pas ce que le profil cherche. Déterministe et
+# tracé dans la raison ; un vrai stage mal étiqueté sort du plafond parce que
+# le LLM corrige son kind en « internship ».
+JOB_CEILING = 49
+JOB_CEILING_NOTE = "plafonné à 49 : poste salarié"
+
+
+def apply_contract_ceiling(sc: Scored) -> Scored:
+    if sc.kind == "job" and sc.score > JOB_CEILING:
+        return Scored(JOB_CEILING, f"{sc.reason} · {JOB_CEILING_NOTE}", sc.kind)
+    return sc
+
+
 @dataclass(slots=True)
 class Stats:
     calls: int = 0
@@ -226,7 +241,7 @@ def parse_batch(
         kind = str(obj.get("kind") or "").strip().lower()
         if kind not in VALID_KINDS:
             kind = (offer.get("kind") or "job").strip()
-        out.append(Scored(score, reason, kind))
+        out.append(apply_contract_ceiling(Scored(score, reason, kind)))
     return out
 
 
@@ -307,7 +322,7 @@ def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
 def mock_score_batch(
     profile: dict, offers: list[dict], flags: list[list[str]]
 ) -> list[Scored]:
-    return [mock_score(o, profile, flags[i]) for i, o in enumerate(offers)]
+    return [apply_contract_ceiling(mock_score(o, profile, flags[i])) for i, o in enumerate(offers)]
 
 
 # --------------------------------------------------------------------------- #

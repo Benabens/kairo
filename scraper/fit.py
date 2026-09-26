@@ -38,6 +38,29 @@ LEVEL_LABEL = {
     "phd": "doctorat",
 }
 BLOQUANT, OK = "bloquant", "ok"
+# Garde-fous de citation (le LLM confond « located in Canada for the duration »
+# avec un pays de diplôme ou un droit au travail) : la citation d'un pays de
+# diplôme doit parler d'études, celle d'un droit au travail sans sponsoring de
+# sponsoring / autorisation / permis / visa. Sinon l'exigence est ignorée.
+DEGREE_QUOTE_RE = re.compile(
+    r"degree|program|programme|enrol|student|universit|school|college|studies|étud|inscri|"
+    r"bachelor|master|phd|diplôm|diploma",
+    re.I,
+)
+NO_SPONSOR_QUOTE_RE = re.compile(
+    r"sponsor|authori[sz]|permit|visa|right to work|eligib|work status|citizen|résident|"
+    r"resident|immigration|autoris|droit au travail|clearance",
+    re.I,
+)
+
+
+def degree_country_cited(quote: str) -> bool:
+    return bool(DEGREE_QUOTE_RE.search(quote or ""))
+
+
+def no_sponsorship_cited(quote: str) -> bool:
+    return bool(NO_SPONSOR_QUOTE_RE.search(quote or ""))
+
 COUNTRY_LABEL = {
     "US": "États-Unis",
     "CA": "Canada",
@@ -467,7 +490,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
     #    ailleurs = bloquant, rien ne le rattrape d'ici la deadline.
     dc = req.get("degree_country") or {}
     country = str(dc.get("value") or "").strip().upper()
-    if country:
+    if country and degree_country_cited(str(dc.get("quote") or "")):
         same = bool(prof.enrollment_country) and country == prof.enrollment_country
         fit_gaps.append(
             Gap(
@@ -500,7 +523,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
                 note="l'employeur sponsorise",
             )
         )
-    elif wa_value == "required_no_sponsorship":
+    elif wa_value == "required_no_sponsorship" and no_sponsorship_cited(str(wa.get("quote") or "")):
         wa_country = str(wa.get("country") or "").strip().upper()
         has_right = bool(wa_country) and wa_country in prof.work_rights
         where = f" ({COUNTRY_LABEL.get(wa_country, wa_country)})" if wa_country else ""
