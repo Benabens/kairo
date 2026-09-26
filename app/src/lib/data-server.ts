@@ -17,7 +17,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { allowedEmail, isAuthLikeError } from "./auth-guard";
+import { allowedEmail, isAuthLikeError, isClockSkewError } from "./auth-guard";
 import { withClockSkewRetry } from "./auth-retry";
 import { mockBootstrapData, supabaseBootstrapData, type BootstrapData } from "./data";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
@@ -63,6 +63,26 @@ async function sessionLooksValid(sb: SupabaseClient): Promise<boolean> {
   }
 }
 
+/**
+ * Résultat d'un chargement serveur : les données, ou « en attente » quand
+ * PostgREST refuse encore un jeton FRAIS pour cause de décalage d'horloge après
+ * ~15 s de réessais. Le shell affiche alors un état de chargement qui se
+ * rafraîchit seul — jamais l'écran d'erreur, jamais de purge, jamais /login.
+ */
+export type ServerBootstrap = { data: BootstrapData } | { pending: "clock_skew" };
+
+export async function getServerBootstrap(): Promise<ServerBootstrap> {
+  try {
+    return { data: await getServerBootstrapData() };
+  } catch (err) {
+    if (isClockSkewError(err)) {
+      console.warn("[kairo/auth] JWT issued at future après ~15 s : état d'attente rendu, session conservée");
+      return { pending: "clock_skew" };
+    }
+    throw err;
+  }
+}
+
 export async function getServerBootstrapData(): Promise<BootstrapData> {
   // Bypass dev local : pas de session → la RLS renverrait 0 ligne. On lit donc
   // la base avec le client service-role (bypass RLS, jamais disponible en prod
@@ -90,6 +110,9 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   } catch (err) {
     // Panne réelle (base indisponible…) : on laisse remonter, honnête.
     if (!isAuthLikeError(err)) throw err;
+    // Décalage d'horloge persistant (~15 s) : JAMAIS une session morte — remonte
+    // tel quel, `getServerBootstrap` rend l'état d'attente.
+    if (isClockSkewError(err)) throw err;
     // Jeton valide mais PostgREST le refuse encore après ~3 s : panne côté
     // Supabase, PAS une session morte. Cookies intacts, erreur honnête.
     if (await sessionLooksValid(sb)) throw err;

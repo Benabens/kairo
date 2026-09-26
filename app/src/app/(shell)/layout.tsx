@@ -1,4 +1,5 @@
-import { getServerBootstrapData } from "@/lib/data-server";
+import { getServerBootstrap } from "@/lib/data-server";
+import { ClockSkewWait } from "@/components/shell/clock-skew-wait";
 import { AppStoreProvider } from "@/lib/store";
 import { SpaceProvider } from "@/lib/space";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -16,7 +17,11 @@ export const dynamic = "force-dynamic";
 export default async function ShellLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const initial = await getServerBootstrapData();
+  const boot = await getServerBootstrap();
+  // Jeton frais encore refusé par PostgREST (décalage d'horloge) : on attend
+  // et on recharge seul — la session est intacte, rien à faire pour Ben.
+  if ("pending" in boot) return <ClockSkewWait />;
+  const initial = boot.data;
 
   return (
     <AppStoreProvider initial={initial}>

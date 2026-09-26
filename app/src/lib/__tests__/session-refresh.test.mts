@@ -134,6 +134,21 @@ describe("réessai borné sur « JWT issued at future » (PGRST303)", () => {
     assert.deepEqual(waits, [1000]);
   });
 
+  it("« JWT issued at future » a un budget long (~15 s), une autre erreur d'auth un budget court", async () => {
+    const waits: number[] = [];
+    await assert.rejects(
+      withClockSkewRetry(async () => { throw new Error("JWT issued at future"); }, { sleep: async (ms) => { waits.push(ms); } }),
+      /issued at future/,
+    );
+    assert.deepEqual(waits, [1000, 2000, 3000, 4000, 5000], "5 réessais, 15 s au total");
+    const short: number[] = [];
+    await assert.rejects(
+      withClockSkewRetry(async () => { throw new Error("JWT expired"); }, { sleep: async (ms) => { short.push(ms); } }),
+      /expired/,
+    );
+    assert.deepEqual(short, [1000, 2000]);
+  });
+
   it("épuise le budget puis remonte la dernière erreur d'auth", async () => {
     let n = 0;
     await assert.rejects(
