@@ -253,3 +253,22 @@ class WorkerTests(unittest.TestCase):
     def test_command_whitelist(self) -> None:
         cmd = llm_worker.command_for("requirements", {"days": 60, "recheck": True, "evil": "--rm"})
         self.assertEqual(cmd[1:], ["requirements.py", "--days", "60", "--recheck"])
+
+
+class OwnerUndefinedTests(unittest.TestCase):
+    def test_no_owner_means_every_llm_script_refuses(self) -> None:
+        with (
+            mock.patch.dict(
+                os.environ,
+                {
+                    "ALLOWED_EMAIL": "",
+                    "OWNER_EMAIL": "",
+                    "KAIRO_OWNER_EMAIL": "",
+                    "KAIRO_USER_EMAIL": "",
+                },
+            ),
+            mock.patch.object(routing, "_APP_ENV", routing.Path("/nonexistent/.env.local")),
+        ):
+            self.assertEqual(routing.owner_email(), "")
+            with self.assertRaises(routing.RoutingError):
+                routing.resolve_for_user()

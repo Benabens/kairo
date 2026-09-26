@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 from scoring import llm
 
@@ -41,13 +42,23 @@ class QuotaExceeded(RuntimeError):
     """Plafond mensuel de l'utilisateur atteint : aucun appel payant."""
 
 
+_APP_ENV = Path(__file__).resolve().parents[2] / "app" / ".env.local"
+
+
 def owner_email() -> str:
-    """Adresse du propriétaire (ALLOWED_EMAIL, comme l'app ; OWNER_EMAIL / KAIRO_OWNER_EMAIL
-    acceptés)."""
+    """Adresse du propriétaire : ALLOWED_EMAIL (comme l'app ; OWNER_EMAIL / KAIRO_OWNER_EMAIL
+    acceptés), sinon la valeur ALLOWED_EMAIL de app/.env.local (même machine, même repo).
+    Vide = propriétaire inconnu → tout script LLM refuse de tourner (fail closed)."""
     for key in ("ALLOWED_EMAIL", "OWNER_EMAIL", "KAIRO_OWNER_EMAIL"):
         v = (os.environ.get(key) or "").strip().lower()
         if v:
             return v
+    try:
+        for line in _APP_ENV.read_text(encoding="utf-8").splitlines():
+            if line.startswith("ALLOWED_EMAIL="):
+                return line.split("=", 1)[1].strip().strip("\"'").lower()
+    except OSError:
+        pass
     return ""
 
 

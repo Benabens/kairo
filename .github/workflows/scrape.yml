@@ -42,6 +42,8 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # Propriétaire (routage LLM, docs/LLM-ROUTING.md) : gh variable set ALLOWED_EMAIL
+      ALLOWED_EMAIL: ${{ vars.ALLOWED_EMAIL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       KAIRO_ALERT_TO: ${{ secrets.KAIRO_ALERT_TO }}
       JSEARCH_API_KEY: ${{ secrets.JSEARCH_API_KEY }}

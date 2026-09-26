@@ -202,6 +202,9 @@ def main() -> None:
     if args.backend == routing.SDK and not os.environ.get("ANTHROPIC_API_KEY"):
         print("Worker sdk inactif : ANTHROPIC_API_KEY absente (aucun appel payant).")
         return
+    if not routing.owner_email():
+        # Fail closed : sans propriétaire connu, impossible de garantir le routage.
+        raise SystemExit("ALLOWED_EMAIL manquant (scraper/.env ou app/.env.local) — worker refusé.")
     client = db.get_client()
     jobs = pick_jobs(client, args.backend, args.limit)
     print(
