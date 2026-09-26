@@ -50,7 +50,7 @@ import db
 import fit
 from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
-from scoring import llm
+from scoring import llm, routing
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "requirements.jsonl"
@@ -675,7 +675,10 @@ def main() -> None:
         description="Extrait les exigences des annonces (CLI Claude Code, gratuit)."
     )
     ap.add_argument(
-        "--backend", default="claude-cli", choices=["claude-cli"], help="seul backend accepté"
+        "--backend",
+        default=None,
+        choices=["mock"],
+        help="tests seulement (mock) ; sinon le backend découle de l'utilisateur (routing.py)",
     )
     ap.add_argument("--model", default=llm.default_model())
     ap.add_argument(
@@ -724,7 +727,8 @@ def main() -> None:
     days = args.days if args.days > 0 else None
     ids = [s.strip() for s in args.ids.split(",") if s.strip()] if args.ids else None
 
-    llm_client, notes = llm.resolve_client(args.backend, args.model, failure_mode="none")
+    route = routing.resolve_for_user(model=args.model, failure_mode="none", override=args.backend)
+    llm_client, notes = route.client, route.notes
     llm_client.auto_degrade = False
     for n in notes:
         print(f"  · {n}")
@@ -768,6 +772,7 @@ def main() -> None:
     )
 
     st = llm_client.stats
+    routing.record_usage_env(route, "requirements")  # jobs facturés (sdk) seulement
     print(
         f"\nTerminé : {report.checked} annonce(s) analysée(s) en "
         f"{_fmt_duration(time.monotonic() - started)} · "

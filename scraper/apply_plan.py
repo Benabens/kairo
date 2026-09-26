@@ -26,7 +26,7 @@ import fit
 from apply import profile as prof
 from apply.greenhouse import board_and_id, fetch_schema
 from apply.planner import Planner, status_for
-from scoring import llm
+from scoring import llm, routing
 
 _OPP = "id,title,company,location,url,source,kind,space,fit_verdict,fit_gaps"
 
@@ -148,13 +148,13 @@ def main() -> None:
     bank = prof.load_answer_bank()
     llm_client = None
     if not args.no_llm:
-        client_llm, notes = llm.resolve_client(
-            "claude-cli", llm.default_model(), failure_mode="none"
-        )
-        if not isinstance(client_llm, llm.MockClient) and not client_llm.billed:
-            llm_client = client_llm
-        else:
-            print("  · claude-cli indisponible : textes libres = banque brute")
+        # Backend de l'utilisateur (scoring/routing.py) : abonnement pour Ben, API pour un
+        # tiers. Indisponible → banque brute, jamais de bascule vers un backend payant.
+        try:
+            route = routing.resolve_for_user(model=llm.default_model(), failure_mode="none")
+            llm_client = route.client
+        except routing.BackendUnavailable as e:
+            print(f"  · {e} : textes libres = banque brute")
     planner = Planner(profile, bank, llm=llm_client)
     client = db.get_client()
 

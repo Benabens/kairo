@@ -397,6 +397,18 @@ with Jane Street before? » (à remplir par Ben), visa visiteur (profil local), 
 major (listes « maison » non ouvertes), langues (absent du formulaire) ; reCAPTCHA présent
 → l'envoi réel demandera la main de Ben. Tests : `tests/test_apply_plan.py`.
 
+## Routage LLM par utilisateur (26/09)
+
+`scoring/routing.py` : `backend_for(email)` — propriétaire (`ALLOWED_EMAIL`) → `claude-cli`
+(abonnement, jamais facturé), tout autre utilisateur → `sdk` (crédits API). Deux règles dures,
+testées (`tests/test_llm_routing.py`) : le propriétaire ne bascule jamais vers un backend
+payant (CLI indisponible = le job attend), un tiers n'utilise jamais l'abonnement. Tous les
+scripts obtiennent leur client par `resolve_for_user()` ; `--backend mock` reste possible pour
+les tests. File `llm_job` (migration 016) consommée par `llm_worker.py --backend claude-cli`
+(LaunchAgent `com.ben.kairo-llm-worker`, toutes les 30 min) et `--backend sdk` (CI, inactif
+sans clé). Usage (`llm_usage`) et plafond mensuel (`llm_quota`) pour les jobs facturés
+seulement. Doc complète : `docs/LLM-ROUTING.md` ; multi-utilisateur : `docs/MULTI-USER-PLAN.md`.
+
 ## Architecture
 
 ```

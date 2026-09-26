@@ -31,6 +31,7 @@ import {
   fetchDescription as fetchDescriptionAction,
   loadHiddenOpportunities as loadHiddenOpportunitiesAction,
   saveActivity as saveActivityAction,
+  enqueueLlmJob as enqueueLlmJobAction,
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
   type ActionResult,
@@ -374,6 +375,11 @@ export class AppStore {
     if (!existing) {
       this.pushActivity(app.id, "status_change", "Ajouté à la Wishlist — candidature mise en file (Kairo « Candidater »).");
     }
+    // Job LLM pour le planificateur : l'app enfile, le worker du backend de
+    // l'utilisateur (abonnement de Ben ou crédits API) l'exécute.
+    void enqueueLlmJobAction("apply_plan", { opportunity: opportunityId }).then((r) => {
+      if (!r.ok) toast(`Job non enfilé : ${r.error}`);
+    });
   }
 
   /** Édition d'un champ du dossier (texte libre, case d'attestation cochée par Ben). */

@@ -31,7 +31,9 @@ import {
   type ManualAddResult,
   type ManualOpportunityInput,
 } from "./data";
+import { allowedEmail } from "./auth-guard";
 import { devAuthEnabled } from "./dev-auth";
+import { backendFor, type LlmJobKind } from "./llm-routing";
 import { htmlToText } from "./html-text";
 import { MOCK_OPPORTUNITIES, MOCK_TRAME_CONTACTS, MOCK_TRAME_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
@@ -252,5 +254,31 @@ export async function unlinkTrameCompany(company: string): Promise<ActionResult>
   return attempt(async (sb) => {
     const { error } = await sb.rpc("trame_unlink_company", { p_company: company });
     if (error) throw new Error(error.message);
+  });
+}
+
+/**
+ * Enfile un job LLM pour l'utilisateur de la session : backend déduit de son
+ * adresse (`backendFor`), jamais d'appel LLM depuis Vercel. Le worker du
+ * backend (Mac de Ben pour claude-cli, serveur pour sdk) l'exécutera.
+ */
+export async function enqueueLlmJob(
+  kind: LlmJobKind,
+  payload: Record<string, unknown>,
+): Promise<ActionResult> {
+  return attempt(async (sb) => {
+    const { data, error } = await sb.auth.getClaims();
+    if (error || !data?.claims) throw new Error("session illisible — job non enfilé");
+    const claims = data.claims as { sub?: string; email?: string };
+    if (!claims.sub) throw new Error("identifiant de session absent");
+    const backend = backendFor(claims.email, allowedEmail());
+    const { error: insErr } = await sb.from("llm_job").insert({
+      user_id: claims.sub,
+      kind,
+      payload,
+      backend,
+      status: "queued",
+    });
+    if (insErr) throw new Error(insErr.message);
   });
 }

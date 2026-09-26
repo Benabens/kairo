@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Worker de la file llm_job, backend claude-cli (abonnement de Ben) : toutes les 30 min.
+       Installer : cp scraper/com.ben.kairo-llm-worker.plist ~/Library/LaunchAgents/ &&
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-llm-worker.plist -->
+  <key>Label</key>
+  <string>com.ben.kairo-llm-worker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/uv</string>
+    <string>run</string>
+    <string>python</string>
+    <string>llm_worker.py</string>
+    <string>--backend</string>
+    <string>claude-cli</string>
+    <string>--once</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
+  <key>StartInterval</key>
+  <integer>1800</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/llm-worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/llm-worker.err</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/Users/abensurbenjamin/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/Users/abensurbenjamin</string>
+  </dict>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>RunAtLoad</key>
+  <false/>
+</dict>
+</plist>

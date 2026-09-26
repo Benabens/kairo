@@ -37,7 +37,7 @@ from dotenv import load_dotenv
 
 from dedupe import content_hash
 from ingest import SPACE_BY_KIND
-from scoring import llm, rules
+from scoring import llm, routing, rules
 from scoring.version import score_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -148,9 +148,9 @@ def main() -> None:
     load_dotenv(ROOT / ".env")
     ap = argparse.ArgumentParser(description="Scoring règles + LLM (Étape 2).")
     ap.add_argument("csv", nargs="?", help="CSV d'entrée (défaut : dernier output/)")
-    ap.add_argument("--backend", default=llm.default_backend(),
-                    choices=["auto", "sdk", "claude-cli", "mock", "none"],
-                    help="défaut : KAIRO_LLM_BACKEND (claude-cli en local, gratuit) sinon auto")
+    ap.add_argument("--backend", default=None, choices=["mock", "none"],
+                    help="mock (tests) ou none (règles seules, CI sans LLM) ; sinon le backend "
+                         "découle de l'utilisateur (scoring/routing.py)")
     ap.add_argument("--on-llm-failure", default="mock", choices=["mock", "none"],
                     help="si le backend LLM échoue : scores heuristiques (mock, "
                          "défaut local) ou lots laissés sans score (none, CI)")
@@ -182,13 +182,17 @@ def main() -> None:
     if args.limit:
         rows = rows[: args.limit]
 
+    route = None
     if args.backend == "none":
         client, notes = None, [
             "Backend 'none' : règles seules — les offres retenues partent SANS "
             "score (aucun score inventé ; un run LLM ultérieur les notera)."
         ]
     else:
-        client, notes = llm.resolve_client(args.backend, args.model, args.on_llm_failure)
+        route = routing.resolve_for_user(
+            model=args.model, failure_mode=args.on_llm_failure, override=args.backend
+        )
+        client, notes = route.client, route.notes
 
     # Les réglages édités dans l'app (table profile) priment sur profile.yaml —
     # sans Supabase accessible (local pur), le YAML seul fait foi.
@@ -423,6 +427,8 @@ def main() -> None:
     elapsed = (datetime.now() - started).total_seconds()
     print("\n" + "=" * 68)
     print(f"CSV écrit : {out_path.relative_to(ROOT.parent)}  ({len(all_rows)} lignes)")
+    if route is not None:
+        routing.record_usage_env(route, "score")  # jobs facturés (sdk) seulement
     print(f"Terminé en {elapsed:.0f}s")
     print("=" * 68)
 

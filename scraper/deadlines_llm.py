@@ -59,7 +59,7 @@ from deadlines import (
     _clean,
     _plausible,
 )
-from scoring import llm
+from scoring import llm, routing
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "deadlines_llm.jsonl"
@@ -594,9 +594,9 @@ def main() -> None:
     )
     ap.add_argument(
         "--backend",
-        default="claude-cli",
-        choices=["claude-cli"],
-        help="seul backend accepté : la CLI Claude Code locale (abonnement, non facturé)",
+        default=None,
+        choices=["mock"],
+        help="tests seulement (mock) ; sinon le backend découle de l'utilisateur (routing.py)",
     )
     ap.add_argument("--model", default=llm.default_model())
     ap.add_argument(
@@ -615,7 +615,8 @@ def main() -> None:
     started = time.monotonic()
 
     client = db.get_client()
-    llm_client, notes = llm.resolve_client(args.backend, args.model, failure_mode="none")
+    route = routing.resolve_for_user(model=args.model, failure_mode="none", override=args.backend)
+    llm_client, notes = route.client, route.notes
     llm_client.auto_degrade = False
     for n in notes:
         print(f"  · {n}")
@@ -662,6 +663,7 @@ def main() -> None:
 
     st = llm_client.stats
     elapsed = _fmt_duration(time.monotonic() - started)
+    routing.record_usage_env(route, "deadlines")  # jobs facturés (sdk) seulement
     print(
         f"\nTerminé : {report.found} deadline(s) trouvée(s) sur {report.checked} annonce(s) "
         f"relue(s) en {elapsed} · {report.rejected} proposition(s) refusée(s) · "

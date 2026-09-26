@@ -46,7 +46,7 @@ from dotenv import load_dotenv
 
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
-from scoring import llm
+from scoring import llm, routing
 from scoring.version import SPACES, score_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -413,9 +413,9 @@ def main() -> None:
     )
     ap.add_argument(
         "--backend",
-        default=llm.default_backend(),
-        choices=["auto", "sdk", "claude-cli"],
-        help="défaut : KAIRO_LLM_BACKEND (claude-cli en local, gratuit) sinon auto",
+        default=None,
+        choices=["mock"],
+        help="tests seulement (mock) ; sinon le backend découle de l'utilisateur (routing.py)",
     )
     ap.add_argument("--model", default=llm.default_model())
     ap.add_argument(
@@ -470,7 +470,8 @@ def main() -> None:
 
     # Backend résolu AVANT le plan (aucun appel réseau) : le message de coût en dépend.
     # failure_mode='none' : un échec LLM laisse la ligne en l'état (retentée plus tard).
-    llm_client, llm_notes = llm.resolve_client(args.backend, args.model, failure_mode="none")
+    route = routing.resolve_for_user(model=args.model, failure_mode="none", override=args.backend)
+    llm_client, llm_notes = route.client, route.notes
     llm_client.retries = 1  # un lot capricieux a droit à une seconde chance
     llm_client.auto_degrade = False  # l'arrêt est piloté ici (--max-failures)
     real_backend = not isinstance(llm_client, llm.MockClient)
@@ -536,6 +537,7 @@ def main() -> None:
         if llm_client.billed
         else f"coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
     )
+    routing.record_usage_env(route, "rescore")  # jobs facturés (sdk) seulement
     print(
         f"\nTerminé : {report.scored}/{len(rows)} notée(s) en {elapsed} · "
         f"{report.batches} lot(s) dont {report.failed_batches} en échec · {cost_line}"

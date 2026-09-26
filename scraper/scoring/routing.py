@@ -1,0 +1,210 @@
+"""Routage LLM par utilisateur — décision de Ben (26/09/2026).
+
+Règle unique, `backend_for(user_email)` :
+- le PROPRIÉTAIRE (ALLOWED_EMAIL / OWNER_EMAIL) passe TOUJOURS par son abonnement
+  Claude Code (`claude-cli`, non facturé). Jamais de bascule silencieuse vers l'API
+  payante : si la CLI est indisponible (Mac éteint, limite d'usage), le job ATTEND
+  (`BackendUnavailable`) et sera repris plus tard — zéro euro dépensé pour Ben ;
+- tout AUTRE utilisateur passe par les crédits API (`sdk`, ANTHROPIC_API_KEY) —
+  jamais par la CLI : l'abonnement est personnel, il ne sert pas des tiers.
+
+Tous les scripts (score, rescore, deadlines_llm, requirements, apply_plan…) obtiennent
+leur client par `resolve_for_user()` : plus aucun choix de backend en dur. `--backend
+mock` reste possible pour les tests (aucun appel).
+
+Comptage d'usage (`llm_usage`) et plafond mensuel par utilisateur (`llm_quota`,
+défaut `KAIRO_DEFAULT_MONTHLY_QUOTA_USD`) : vérifiés AVANT tout appel `sdk`.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from scoring import llm
+
+CLI, SDK = "claude-cli", "sdk"
+BACKENDS = (CLI, SDK)
+DEFAULT_QUOTA_USD = 5.0
+
+
+class RoutingError(RuntimeError):
+    """Violation d'une règle de routage (ne doit jamais arriver en prod)."""
+
+
+class BackendUnavailable(RuntimeError):
+    """Le backend imposé à cet utilisateur ne répond pas : le job doit ATTENDRE."""
+
+
+class QuotaExceeded(RuntimeError):
+    """Plafond mensuel de l'utilisateur atteint : aucun appel payant."""
+
+
+def owner_email() -> str:
+    """Adresse du propriétaire (ALLOWED_EMAIL, comme l'app ; OWNER_EMAIL / KAIRO_OWNER_EMAIL
+    acceptés)."""
+    for key in ("ALLOWED_EMAIL", "OWNER_EMAIL", "KAIRO_OWNER_EMAIL"):
+        v = (os.environ.get(key) or "").strip().lower()
+        if v:
+            return v
+    return ""
+
+
+def current_user_email() -> str:
+    """Utilisateur au nom duquel tourne le script : `KAIRO_USER_EMAIL`, sinon le propriétaire
+    (les scripts lancés sur le Mac de Ben sont les siens)."""
+    return (os.environ.get("KAIRO_USER_EMAIL") or owner_email()).strip().lower()
+
+
+def is_owner(user_email: str | None) -> bool:
+    owner = owner_email()
+    return bool(owner) and (user_email or "").strip().lower() == owner
+
+
+def backend_for(user_email: str | None) -> str:
+    """`claude-cli` pour le propriétaire, `sdk` pour tout le monde d'autre."""
+    return CLI if is_owner(user_email) else SDK
+
+
+@dataclass(slots=True)
+class Route:
+    user_email: str
+    backend: str
+    client: llm.LLMClient
+    notes: list[str]
+
+
+def resolve_for_user(
+    user_email: str | None = None,
+    model: str | None = None,
+    failure_mode: str = "none",
+    *,
+    override: str | None = None,
+) -> Route:
+    """Client LLM de CET utilisateur, avec les garde-fous durs.
+
+    `override="mock"` : tests uniquement (aucun appel). Tout autre override est refusé :
+    la règle ne se contourne pas par un flag.
+    """
+    email = (user_email or current_user_email()).strip().lower()
+    model = model or llm.default_model()
+    if override == "mock":
+        client, notes = llm.resolve_client("mock", model, failure_mode)
+        return Route(email, "mock", client, notes)
+    if override not in (None, "", "auto"):
+        raise RoutingError(
+            f"backend {override!r} imposé : interdit — le backend découle de l'utilisateur "
+            f"({backend_for(email)} pour {email or '(inconnu)'})"
+        )
+    if not email:
+        raise RoutingError("utilisateur inconnu : ALLOWED_EMAIL / KAIRO_USER_EMAIL manquant")
+    backend = backend_for(email)
+    client, notes = llm.resolve_client(backend, model, failure_mode)
+    if backend == CLI:
+        if client.billed:
+            raise RoutingError("le propriétaire ne passe jamais par un backend facturé")
+        if isinstance(client, llm.MockClient):
+            raise BackendUnavailable(
+                "Claude Code CLI indisponible (Mac éteint, limite d'usage ?) — le job attend, "
+                "aucune bascule vers l'API payante"
+            )
+    else:
+        if isinstance(client, llm.ClaudeCLIClient):
+            raise RoutingError("un utilisateur externe ne passe jamais par l'abonnement (CLI)")
+        if isinstance(client, llm.MockClient):
+            raise BackendUnavailable(
+                "API Anthropic indisponible (ANTHROPIC_API_KEY absente ?) — le job attend"
+            )
+    return Route(email, backend, client, notes)
+
+
+# --------------------------------------------------------------------------- #
+# Usage et plafonds (jobs `sdk` seulement : la CLI n'est pas facturée)
+# --------------------------------------------------------------------------- #
+def month_start(now: datetime | None = None) -> str:
+    now = now or datetime.now(UTC)
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+
+def user_id_for(client, user_email: str) -> str | None:
+    """auth.users.id de cet email (service role), None si inconnu."""
+    try:
+        rows = (
+            client.table("kairo_users").select("id").eq("email", user_email.lower()).execute().data
+        )
+    except Exception:  # noqa: BLE001 — vue absente (migration 016 non appliquée)
+        return None
+    return rows[0]["id"] if rows else None
+
+
+def monthly_spend_usd(client, user_id: str, now: datetime | None = None) -> float:
+    rows = (
+        client.table("llm_usage")
+        .select("cost_usd")
+        .eq("user_id", user_id)
+        .gte("created_at", month_start(now))
+        .execute()
+        .data
+    )
+    return float(sum(float(r.get("cost_usd") or 0) for r in rows))
+
+
+def quota_usd(client, user_id: str) -> float:
+    rows = client.table("llm_quota").select("monthly_usd").eq("user_id", user_id).execute().data
+    if rows and rows[0].get("monthly_usd") is not None:
+        return float(rows[0]["monthly_usd"])
+    return float(os.environ.get("KAIRO_DEFAULT_MONTHLY_QUOTA_USD") or DEFAULT_QUOTA_USD)
+
+
+def check_quota(client, user_id: str, estimated_usd: float, now: datetime | None = None) -> None:
+    """Avant un appel `sdk` : dépense du mois + estimation ≤ plafond, sinon QuotaExceeded."""
+    spent = monthly_spend_usd(client, user_id, now)
+    cap = quota_usd(client, user_id)
+    if spent + max(0.0, estimated_usd) > cap:
+        raise QuotaExceeded(
+            f"plafond mensuel atteint : {spent:.2f} $ dépensés + {estimated_usd:.2f} $ estimés "
+            f"> {cap:.2f} $"
+        )
+
+
+def record_usage(
+    client, route: Route, *, user_id: str | None, job_id: str | None = None, kind: str = ""
+) -> None:
+    """Écrit une ligne `llm_usage` pour un job facturé (sdk). La CLI n'écrit rien (0 $)."""
+    st = route.client.stats
+    if route.backend != SDK or not user_id or st.calls == 0:
+        return
+    client.table("llm_usage").insert(
+        {
+            "user_id": user_id,
+            "job_id": job_id,
+            "kind": kind,
+            "backend": route.backend,
+            "model": route.client.model,
+            "input_tokens": st.input_tokens,
+            "output_tokens": st.output_tokens,
+            "cost_usd": round(st.cost_usd, 6),
+        }
+    ).execute()
+
+
+def record_usage_env(route: Route, kind: str | None = None) -> None:
+    """Fin de script : enregistre l'usage d'un job FACTURÉ (sdk). Sans effet pour la CLI.
+    `KAIRO_LLM_JOB_ID` / `KAIRO_LLM_KIND` sont posés par llm_worker.py."""
+    if route.backend != SDK:
+        return
+    try:
+        import db  # import tardif : les tests n'ont pas de base
+
+        client = db.get_client()
+        user_id = user_id_for(client, route.user_email)
+        record_usage(
+            client,
+            route,
+            user_id=user_id,
+            job_id=os.environ.get("KAIRO_LLM_JOB_ID") or None,
+            kind=kind or os.environ.get("KAIRO_LLM_KIND") or "",
+        )
+    except Exception as exc:  # noqa: BLE001 — le comptage ne doit jamais faire échouer un run
+        print(f"  ⚠ usage LLM non enregistré : {exc}")

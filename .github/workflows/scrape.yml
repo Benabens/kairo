@@ -62,27 +62,17 @@ jobs:
       - name: Scrape (toutes les sources — une source qui plante n'arrête pas le run)
         run: uv run python run.py 2>&1 | tee scrape.log
 
-      # Le rattrapage passe AVANT le CSV du jour : les offres anciennes remises
-      # à niveau seront ensuite reconnues par score.py, donc jamais payées deux fois.
-      - name: Rattrapage des offres sans score ou avec une ancienne stratégie
-        if: ${{ env.ANTHROPIC_API_KEY != '' }}
-        run: |
-          uv run python rescore.py --backend sdk \
-            ${{ inputs.mass_rescore == true && '--confirm-mass-rescore' || '' }} \
-            2>&1 | tee rescore.log
+      # Routage LLM par utilisateur (docs/LLM-ROUTING.md) : le scoring du PROPRIÉTAIRE
+      # tourne sur son Mac (abonnement Claude Code, LaunchAgents com.ben.kairo-nightly /
+      # com.ben.kairo-llm-worker), jamais ici. Le CI ingère avec les règles seules ; le
+      # worker sdk ci-dessous ne sert que les jobs des utilisateurs EXTERNES (crédits API)
+      # et reste inactif tant que la clé n'existe pas.
+      - name: Scoring du scan du jour — règles seules (le LLM du propriétaire tourne en local)
+        run: uv run python score.py --backend none 2>&1 | tee score.log
 
-      - name: Scoring incrémental du scan du jour
-        run: |
-          if [ -n "$ANTHROPIC_API_KEY" ]; then
-            echo "Clé API présente → scoring LLM (API officielle)."
-            # --on-llm-failure none : si l'API échoue, les offres partent SANS
-            # score (jamais de score heuristique inventé écrit en base).
-            uv run python score.py --backend sdk --on-llm-failure none \
-              --max-new-scores "${KAIRO_MAX_NEW_SCORES:-500}" 2>&1 | tee score.log
-          else
-            echo "::warning::ANTHROPIC_API_KEY absent — offres ingérées SANS scoring LLM (règles seules). Pour activer : gh secret set ANTHROPIC_API_KEY"
-            uv run python score.py --backend none 2>&1 | tee score.log
-          fi
+      - name: Worker sdk — jobs llm_job des utilisateurs externes (inactif sans clé)
+        if: ${{ env.ANTHROPIC_API_KEY != '' }}
+        run: uv run python llm_worker.py --backend sdk --once 2>&1 | tee llm-worker.log
 
       - name: Ingestion Supabase + alertes
         run: |
