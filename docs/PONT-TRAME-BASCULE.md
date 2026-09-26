@@ -1,5 +1,10 @@
 # Pont Kairo ↔ Trame — ce qui est prêt, comment basculer
 
+> **✅ BASCULE TERMINÉE — 27/09/2026 (#47).** Migration 013 appliquée (26/09), import `--skip-seed` (2 contacts + 4 faits),
+> organisations créées, schéma `trame` exposé, Google actif (client dédié « Kairo »), **app Trame basculée sur la base Kairo**
+> (repo trame `a3ff009`). Détail, vérifications et rollback : CLAUDE.md, bloc « Trame BASCULÉ sur la base Kairo ».
+
+
 État au 18/09/2026 (commits #32→#35). L'analyse et le plan sont dans
 [PONT-TRAME.md](PONT-TRAME.md) (option A retenue) ; ce document dit ce qui est
 **construit et testé hors production**, et ce qu'il reste à faire **avec le feu
