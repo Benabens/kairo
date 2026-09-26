@@ -243,11 +243,18 @@ def score_rows(
     def _score(batch: list[dict]) -> list[llm.Scored | None]:
         return client.score_batch(profile, batch, [[] for _ in batch])
 
+    # Mode lot (sdk, Message Batches) : TOUS les lots partent en une seule
+    # soumission — sinon des vagues de `workers` lots, notés en parallèle.
+    batch_mode = getattr(client, "batch_mode", False)
+    step = len(batches) if batch_mode else workers
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
-        for w in range(0, len(batches), workers):
-            wave = batches[w : w + workers]
-            results = list(pool.map(_score, wave))
+        for w in range(0, len(batches), max(1, step)):
+            wave = batches[w : w + step]
+            if batch_mode:
+                results = client.score_batches(profile, wave, [[[] for _ in b] for b in wave])
+            else:
+                results = list(pool.map(_score, wave))
             for k, (batch, scored) in enumerate(zip(wave, results, strict=True)):
                 n = w + k + 1
                 written = 0

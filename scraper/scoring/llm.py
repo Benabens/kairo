@@ -42,6 +42,7 @@ from .backends import (
     _find_claude_binary,
     price_for,
 )
+from .batches import BatchItem, MessageBatchRunner
 from .rules import _matches, _token_re
 
 # KAIRO_LLM_MODEL fait foi ; VIGIE_LLM_MODEL (ancien nom de travail) reste accepté.
@@ -418,6 +419,9 @@ class LLMClient:
             self.real = backend.real
         self.limiter_config = limiter_config  # None = ~/.kairo/locks, budget global
         self.schema: dict | None = SCORE_SCHEMA
+        # Jobs de masse sdk : un `MessageBatchRunner` branché ici fait passer
+        # `complete_many` / `score_batches` par l'API Message Batches (point 5).
+        self.batch_runner: MessageBatchRunner | None = None
         self.stats = Stats()
         # Nouvelles tentatives d'un lot avant de le déclarer en échec (0 = aucune).
         self.retries = 0
@@ -455,6 +459,47 @@ class LLMClient:
             self.stats.output_tokens += comp.output_tokens
             self.stats.cache_read_tokens += comp.cache_read_tokens
             self.stats.cache_write_tokens += comp.cache_write_tokens
+
+    @property
+    def batch_mode(self) -> bool:
+        return self.batch_runner is not None
+
+    def complete_many(
+        self, requests: list[tuple[str, str, int, dict | None]]
+    ) -> list[Completion | None]:
+        """Complétions de requêtes INDÉPENDANTES (system, user, max_out, schéma) ;
+        None = échec de cette requête (journalisé). Appels directs, un par un, sauf
+        en `batch_mode` : un seul lot Message Batches, résultats réalignés par index."""
+        out: list[Completion | None] = []
+        if self.batch_runner is None:
+            for system, user, max_out, schema in requests:
+                try:
+                    comp = self._call(system, user, max_out, schema)
+                except Exception as exc:  # noqa: BLE001 — une requête qui plante ne bloque rien
+                    with self._lock:
+                        self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+                    out.append(None)
+                    continue
+                self._account(comp)
+                out.append(comp)
+            return out
+        items = [
+            BatchItem(str(i), system, user, max_out, schema)
+            for i, (system, user, max_out, schema) in enumerate(requests)
+        ]
+        results = self.batch_runner.run(items)
+        for i in range(len(requests)):
+            res = results.get(str(i))
+            if isinstance(res, Completion):
+                self._account(res)
+                out.append(res)
+            else:
+                with self._lock:
+                    self.stats.errors.append(
+                        f"BatchError: {getattr(res, 'kind', '?')} {getattr(res, 'message', '')}"
+                    )
+                out.append(None)
+        return out
 
     # -- usages hors notation ------------------------------------------------ #
     def complete_structured(
@@ -516,6 +561,35 @@ class LLMClient:
 
         self._account(comp)
         return scored
+
+    def score_batches(
+        self, profile: dict, batches: list[list[dict]], flags: list[list[list[str]]]
+    ) -> list[list[Scored | None]]:
+        """Plusieurs lots d'un coup (jobs de masse) : un seul lot Message Batches en
+        `batch_mode`, sinon `score_batch` lot après lot. Un lot en échec suit
+        `failure_mode` (None par offre, jamais rien d'inventé en « none »)."""
+        if self.batch_runner is None:
+            return [self.score_batch(profile, b, f) for b, f in zip(batches, flags, strict=True)]
+        on_missing = "none" if self.failure_mode == "none" else "mock"
+        requests: list[tuple[str, str, int, dict | None]] = []
+        for offers in batches:
+            system, user = build_prompt(profile, offers)
+            requests.append((system, user, min(8192, 512 + len(offers) * 90), self.schema))
+        out: list[list[Scored | None]] = []
+        for offers, fl, comp in zip(batches, flags, self.complete_many(requests), strict=True):
+            if comp is None:
+                out.append(self._fallback(profile, offers, fl))
+                continue
+            try:
+                items = _unwrap_items(comp.structured)
+                if items is None:
+                    items = _extract_json_array(comp.text)
+                out.append(parse_items(items, offers, profile, fl, on_missing=on_missing))
+            except Exception as exc:  # noqa: BLE001
+                with self._lock:
+                    self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+                out.append(self._fallback(profile, offers, fl))
+        return out
 
 
 class MockClient(LLMClient):

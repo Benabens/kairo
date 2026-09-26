@@ -558,24 +558,43 @@ def check_rows(
     workers = max(1, workers)
     batch_size = max(1, batch_size)
 
-    def _ask(batch: list[dict]) -> dict[str, dict] | None:
-        """{id: objet} du lot (ids manquants absents), ou None si l'appel a échoué."""
+    def _request(batch: list[dict]) -> tuple[str, str, int, dict]:
         texts = [description_text(r.get("description")) for r in batch]
         system, user = build_batch_prompt(batch, texts)
+        return system, user, _max_out(len(batch)), REQUIREMENTS_SCHEMA
+
+    def _one(req: tuple[str, str, int, dict]):
+        try:
+            return client.complete_structured(*req)
+        except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
+            with client._lock:
+                client.stats.errors.append(f"{type(exc).__name__}: {exc}")
+            return None
+
+    def _parse(batch: list[dict], comp) -> dict[str, dict] | None:
+        """{id: objet} du lot (ids manquants absents), ou None si l'appel a échoué."""
+        if comp is None:
+            return None
         expected = [r["id"] for r in batch]
         try:
-            comp = client.complete_structured(
-                system, user, _max_out(len(batch)), REQUIREMENTS_SCHEMA
-            )
             payload = comp.structured if comp.structured is not None else comp.text
             by_id, problems = parse_batch_response(payload, expected)
-        except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
+        except Exception as exc:  # noqa: BLE001 — réponse illisible : lot à relancer
             with client._lock:
                 client.stats.errors.append(f"{type(exc).__name__}: {exc}")
             return None
         for p in problems:
             log(f"  · lot : {p}")
         return by_id
+
+    # Mode lot (sdk, Message Batches) : tous les lots en une soumission (puis une
+    # seconde pour les relances seules) ; sinon des vagues de `workers` lots.
+    batch_mode = getattr(client, "batch_mode", False)
+
+    def _ask_many(wave: list[list[dict]]) -> list[dict[str, dict] | None]:
+        reqs = [_request(b) for b in wave]
+        comps = client.complete_many(reqs) if batch_mode else list(pool.map(_one, reqs))
+        return [_parse(b, c) for b, c in zip(wave, comps, strict=True)]
 
     consecutive = 0
     done = 0
@@ -617,11 +636,12 @@ def check_rows(
         return consecutive >= max_failures
 
     batches = [rows[i : i + batch_size] for i in range(0, len(rows), batch_size)]
+    step = max(1, len(batches) if batch_mode else workers)
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
-        for w in range(0, len(batches), workers):
-            wave = batches[w : w + workers]
-            results = list(pool.map(_ask, wave))
+        for w in range(0, len(batches), step):
+            wave = batches[w : w + step]
+            results = _ask_many(wave)
             retry: list[dict] = []
             for batch, by_id in zip(wave, results, strict=True):
                 if by_id is None:
@@ -651,7 +671,7 @@ def check_rows(
                 break
             if retry:
                 report.retried_alone += len(retry)
-                singles = list(pool.map(_ask, [[r] for r in retry]))
+                singles = _ask_many([[r] for r in retry])
                 for row, by_id in zip(retry, singles, strict=True):
                     obj = None if by_id is None else by_id.get(row["id"])
                     if obj is None:

@@ -176,6 +176,31 @@ def date_snippets(
 # --------------------------------------------------------------------------- #
 # Prompt et parsing
 # --------------------------------------------------------------------------- #
+# Schéma de la réponse (structured outputs SDK, `--json-schema` CLI) : un objet
+# {"items": [...]} — deadline null autorisée, quote et confidence facultatives.
+DEADLINE_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "i": {"type": "integer"},
+                    "deadline": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "quote": {"type": "string"},
+                    "confidence": {"type": "string", "enum": ["high", "low"]},
+                },
+                "required": ["i", "deadline", "quote", "confidence"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["items"],
+    "additionalProperties": False,
+}
+
+
 def build_prompt(rows: list[dict], snippets: list[str], today: date) -> tuple[str, str]:
     system = (
         "Tu lis des extraits d'annonces (stages, postes, programmes) et tu cherches "
@@ -203,9 +228,10 @@ def build_prompt(rows: list[dict], snippets: list[str], today: date) -> tuple[st
         '{"i": <numéro>, "deadline": "AAAA-MM-JJ" ou null, '
         '"quote": "<citation EXACTE de l\'extrait, 10 à 120 caractères, contenant la '
         'date et la formule de clôture>", "confidence": "high" ou "low"}\n'
-        "Sans deadline : {\"i\": <numéro>, \"deadline\": null}.\n"
-        "Réponds UNIQUEMENT par un tableau JSON, un objet par annonce, dans l'ordre, "
-        "sans aucun texte autour."
+        "Sans deadline : {\"i\": <numéro>, \"deadline\": null, \"quote\": \"\", "
+        "\"confidence\": \"low\"}.\n"
+        "Réponds UNIQUEMENT par un objet JSON {\"items\": [...]}, un objet par annonce, "
+        "dans l'ordre, sans aucun texte autour."
     )
     lines: list[str] = []
     for i, (row, snip) in enumerate(zip(rows, snippets, strict=True), start=1):
@@ -224,9 +250,15 @@ def build_prompt(rows: list[dict], snippets: list[str], today: date) -> tuple[st
     return system, user
 
 
-def parse_response(text: str, n: int) -> dict[int, dict]:
-    """Réponse LLM → {numéro d'annonce: objet}. Les objets malformés sont ignorés."""
-    data = llm._extract_json_array(text)
+def parse_response(payload: str | dict | list, n: int) -> dict[int, dict]:
+    """Réponse LLM (texte, ou objet déjà validé par le schéma) → {numéro: objet}.
+    Les objets malformés sont ignorés."""
+    if isinstance(payload, str):
+        data = llm._extract_json_array(payload)
+    else:
+        data = llm._unwrap_items(payload)
+        if data is None:
+            raise ValueError("réponse structurée sans tableau « items »")
     out: dict[int, dict] = {}
     for pos, obj in enumerate(data, start=1):
         if not isinstance(obj, dict):
@@ -383,23 +415,42 @@ def check_rows(
 
     batches = [to_ask[i : i + batch_size] for i in range(0, len(to_ask), batch_size)]
 
-    def _ask(batch: list[tuple[dict, str]]) -> dict[int, dict] | None:
+    def _request(batch: list[tuple[dict, str]]) -> tuple[str, str, int, dict]:
         b_rows = [r for r, _ in batch]
         system, user = build_prompt(b_rows, [s for _, s in batch], today)
+        return system, user, min(4096, 256 + 120 * len(batch)), DEADLINE_SCHEMA
+
+    def _one(req: tuple[str, str, int, dict]):
         try:
-            text = client.complete(system, user, min(4096, 256 + 120 * len(batch)))
-            return parse_response(text, len(batch))
+            return client.complete_structured(*req)
         except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
             with client._lock:
                 client.stats.errors.append(f"{type(exc).__name__}: {exc}")
             return None
 
+    def _parse(batch: list[tuple[dict, str]], comp) -> dict[int, dict] | None:
+        if comp is None:
+            return None
+        try:
+            payload = comp.structured if comp.structured is not None else comp.text
+            return parse_response(payload, len(batch))
+        except Exception as exc:  # noqa: BLE001
+            with client._lock:
+                client.stats.errors.append(f"{type(exc).__name__}: {exc}")
+            return None
+
+    # Mode lot (sdk, Message Batches) : tous les lots en une soumission ; sinon des
+    # vagues de `workers` lots en parallèle.
+    batch_mode = getattr(client, "batch_mode", False)
+    step = max(1, len(batches) if batch_mode else workers)
     consecutive = 0
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
-        for w in range(0, len(batches), workers):
-            wave = batches[w : w + workers]
-            results = list(pool.map(_ask, wave))
+        for w in range(0, len(batches), step):
+            wave = batches[w : w + step]
+            reqs = [_request(b) for b in wave]
+            comps = client.complete_many(reqs) if batch_mode else list(pool.map(_one, reqs))
+            results = [_parse(b, c) for b, c in zip(wave, comps, strict=True)]
             for k, (batch, parsed) in enumerate(zip(wave, results, strict=True)):
                 n = w + k + 1
                 report.batches += 1
