@@ -5,6 +5,7 @@
     uv run python requirements.py --days 90 --kind all # élargir le périmètre
     uv run python requirements.py --ids <uuid>,<uuid>  # annonces précises
     uv run python requirements.py --refit              # me.yaml a changé : verdicts recalculés
+    uv run python requirements.py --batch-size 1       # une annonce par appel (ancien mode)
 
 Module À PART : il écrit dans SES colonnes (`requirements`,
 `requirements_checked_at`, `fit_verdict`, `fit_gaps`, `skill_gaps`, migration
@@ -20,6 +21,11 @@ Garde-fous, identiques à `deadlines_llm.py` :
   retrouvée mot pour mot dans la description (`validate()`, testée) ; citation
   introuvable → l'exigence est jetée ; champ absent → null, jamais déduit ;
   une fenêtre de début dont les mois/années ne sont pas dans la citation → null ;
+- **lots de 5 annonces par appel** (`--batch-size`, chantier LLM du 26/09) :
+  la réponse est indexée par id et validée STRICTEMENT (ids attendus = ids
+  reçus) ; un élément manquant ou invalide est relancé SEUL, un id en trop est
+  ignoré, un JSON cassé relance chaque annonce seule ; le schéma JSON
+  (`REQUIREMENTS_SCHEMA`) contraint la sortie quand le backend le permet ;
 - **reprise par lots** : chaque annonce analysée est marquée
   (`requirements_checked_at`) ; relancer reprend là où on s'est arrêté ; une
   annonce dont l'appel échoue n'est pas marquée et sera retentée ; après
@@ -50,7 +56,8 @@ import db
 import fit
 from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
-from scoring import llm, routing
+from scoring import jobs, limiter, llm, routing
+from scoring.backends import Completion
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "requirements.jsonl"
@@ -65,6 +72,9 @@ _FIT_SELECT = "id,title,company,kind,requirements,description"
 TEXT_HEAD, TEXT_TAIL = 5000, 4000
 DEFAULT_DAYS = 60
 DEFAULT_KINDS = ("internship",)
+# Annonces par appel LLM (défaut de la ligne de commande) ; `check_rows` garde 1
+# par défaut — le seam historique « une annonce = un appel ».
+DEFAULT_BATCH = 5
 
 # Prompt validé par Ben sur l'annonce Sony (17/09) — repris tel quel.
 PROMPT = (
@@ -99,6 +109,79 @@ PROMPT = (
     'présence ("located in the US for the duration") n\'est NI un pays de diplôme NI un '
     'droit au travail : null.'
 )
+
+# Complément pour les LOTS : plusieurs annonces par appel, réponse indexée par id.
+BATCH_PROMPT = (
+    "\n\nPlusieurs annonces peuvent etre fournies, chacune avec son ID. Reponds par UN objet "
+    'JSON {"items": [...]} contenant EXACTEMENT un objet par annonce, dans le meme ordre, '
+    'chaque objet portant "id" recopie tel quel puis les champs du schema ci-dessus. '
+    "N'invente jamais un id ; une annonce = un objet, meme si tu n'y lis aucune exigence."
+)
+
+
+def _nullable(t: str) -> dict:
+    return {"anyOf": [{"type": t}, {"type": "null"}]}
+
+
+def _quoted(value_key: str, value_schema: dict, extra: dict | None = None) -> dict:
+    props = {value_key: value_schema, "quote": {"type": "string"}}
+    if extra:
+        props.update(extra)
+    return {
+        "type": "object",
+        "properties": props,
+        "required": list(props),
+        "additionalProperties": False,
+    }
+
+
+def _named(extra: dict) -> dict:
+    props = {"name": {"type": "string"}, **extra, "quote": {"type": "string"}}
+    return {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": props,
+            "required": list(props),
+            "additionalProperties": False,
+        },
+    }
+
+
+# Schéma de la réponse d'un lot (structured outputs SDK, `--json-schema` CLI) —
+# même forme que le prompt : un objet par annonce, indexé par id, null autorisé.
+REQUIREMENTS_ITEM_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "study_level": _quoted("min", _nullable("string")),
+        "enrollment_required": _quoted("value", _nullable("boolean")),
+        "duration_months": _quoted("value", _nullable("number")),
+        "start_window": _quoted("value", _nullable("string")),
+        "commitment": _quoted("value", _nullable("string")),
+        "degree_country": _quoted("value", _nullable("string")),
+        "work_authorization": _quoted(
+            "value", _nullable("string"), {"country": _nullable("string")}
+        ),
+        "languages": _named({"hard": {"type": "boolean"}}),
+        "domains": _named({"hard": {"type": "boolean"}}),
+        "tools": _named({"hard": {"type": "boolean"}}),
+        "documents": {"type": "array", "items": {"type": "string"}},
+        "spoken_languages": _named({"level": {"type": "string"}}),
+    },
+    "required": [
+        "id", "study_level", "enrollment_required", "duration_months", "start_window",
+        "commitment", "degree_country", "work_authorization", "languages", "domains",
+        "tools", "documents", "spoken_languages",
+    ],
+    "additionalProperties": False,
+}
+REQUIREMENTS_SCHEMA: dict = {
+    "type": "object",
+    "properties": {"items": {"type": "array", "items": REQUIREMENTS_ITEM_SCHEMA}},
+    "required": ["items"],
+    "additionalProperties": False,
+}
 
 # Règle TEXTUELLE déterministe (26/09) : Google écrit « Currently attending a
 # degree program in the US / in Canada » dans ses annonces (le LLM ne la relève
@@ -183,16 +266,29 @@ def description_text(text: str | None) -> str:
     return plain[:TEXT_HEAD] + " […] " + plain[-TEXT_TAIL:]
 
 
+def build_batch_prompt(rows: list[dict], texts: list[str]) -> tuple[str, str]:
+    """(system, user) pour un LOT d'annonces — chacune identifiée par son id."""
+    blocks: list[str] = []
+    for n, (row, text) in enumerate(zip(rows, texts, strict=True), start=1):
+        blocks.append(
+            f"ANNONCE {n} (id: {row['id']})\n"
+            f"Titre : {(row.get('title') or '').strip()}\n"
+            f"Société : {(row.get('company') or '').strip() or '(inconnue)'}\n"
+            f"Type : {(row.get('kind') or 'job').strip()}\n"
+            f"Date limite de candidature : {row.get('deadline') or '(inconnue)'}\n"
+            f"Texte :\n{text}"
+        )
+    return PROMPT + BATCH_PROMPT, "\n\n".join(blocks)
+
+
 def build_prompt(row: dict, text: str) -> tuple[str, str]:
-    user = (
-        f"ANNONCE\n"
-        f"Titre : {(row.get('title') or '').strip()}\n"
-        f"Société : {(row.get('company') or '').strip() or '(inconnue)'}\n"
-        f"Type : {(row.get('kind') or 'job').strip()}\n"
-        f"Date limite de candidature : {row.get('deadline') or '(inconnue)'}\n"
-        f"Texte :\n{text}"
-    )
-    return PROMPT, user
+    """Une annonce = un lot de un."""
+    return build_batch_prompt([row], [text])
+
+
+def _max_out(n: int) -> int:
+    """Plafond de sortie d'un lot (SDK ; la CLI gère le sien) : ~1 500 tokens par annonce."""
+    return min(8192, 800 + 1500 * max(1, n))
 
 
 def parse_response(text: str) -> dict:
@@ -206,6 +302,46 @@ def parse_response(text: str) -> dict:
     if not isinstance(obj, dict):
         raise ValueError("la réponse n'est pas un objet JSON")
     return obj
+
+
+def parse_batch_response(
+    payload: str | dict, expected_ids: list[str]
+) -> tuple[dict[str, dict], list[str]]:
+    """Réponse d'un lot (texte, ou objet déjà validé par le schéma) → {id: objet}.
+
+    STRICT sur les ids : un id absent de la réponse est signalé « manquant » (à
+    relancer seul), un id inattendu est ignoré, un doublon garde la première
+    réponse, un élément qui n'est pas un objet est ignoré. Un lot de UNE annonce
+    accepte l'ancienne forme (l'objet nu, sans `items`). JSON illisible ou sans
+    `items` → ValueError (tout le lot est à relancer annonce par annonce).
+    """
+    obj = parse_response(payload) if isinstance(payload, str) else payload
+    if not isinstance(obj, dict):
+        raise ValueError("la réponse n'est pas un objet JSON")
+    items = obj.get("items")
+    if not isinstance(items, list):
+        if len(expected_ids) == 1 and "items" not in obj:
+            return {expected_ids[0]: obj}, []
+        raise ValueError("réponse sans tableau « items »")
+    expected = set(expected_ids)
+    by_id: dict[str, dict] = {}
+    problems: list[str] = []
+    for pos, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            problems.append(f"élément {pos} : pas un objet, ignoré")
+            continue
+        rid = str(item.get("id") or "").strip()
+        if rid not in expected:
+            problems.append(f"id inattendu {rid or '(vide)'!r} : ignoré")
+            continue
+        if rid in by_id:
+            problems.append(f"id {rid} en double : première réponse gardée")
+            continue
+        by_id[rid] = {k: v for k, v in item.items() if k != "id"}
+    for rid in expected_ids:
+        if rid not in by_id:
+            problems.append(f"id {rid} manquant dans la réponse : relancé seul")
+    return by_id, problems
 
 
 # --------------------------------------------------------------------------- #
@@ -395,6 +531,8 @@ class RunReport:
     failed: int = 0
     dropped_items: int = 0
     write_failures: int = 0
+    # Annonces relancées SEULES après un lot partiel / illisible (chantier LLM, point 3).
+    retried_alone: int = 0
     stopped_early: bool = False
     interrupted: bool = False
     examples: list[tuple[dict, fit.Fit, list[str]]] = field(default_factory=list)
@@ -408,73 +546,135 @@ def check_rows(
     me: dict,
     today: date | None = None,
     workers: int = 1,
+    batch_size: int = 1,
     max_failures: int = 3,
     log: Callable[[str], None] = print,
 ) -> RunReport:
-    """Une annonce = un appel LLM ; `workers` appels en parallèle ; écriture immédiate."""
+    """Lots de `batch_size` annonces par appel LLM, `workers` lots en parallèle,
+    écriture immédiate. Un lot partiel ou illisible relance les annonces
+    manquantes SEULES ; un appel en échec ne marque rien (retenté au prochain run)."""
     today = today or date.today()
     report = RunReport()
     started = time.monotonic()
     workers = max(1, workers)
+    batch_size = max(1, batch_size)
 
-    def _ask(row: dict) -> dict | None:
-        system, user = build_prompt(row, description_text(row.get("description")))
-        try:
-            return parse_response(client.complete(system, user, 2048))
-        except Exception as exc:  # noqa: BLE001 — une annonce qui plante ne bloque rien
-            with client._lock:
-                client.stats.errors.append(f"{type(exc).__name__}: {exc}")
+    def _request(batch: list[dict]) -> llm.Request:
+        texts = [description_text(r.get("description")) for r in batch]
+        system, user = build_batch_prompt(batch, texts)
+        return system, user, _max_out(len(batch)), REQUIREMENTS_SCHEMA
+
+    def _parse(batch: list[dict], comp: Completion | None) -> dict[str, dict] | None:
+        """{id: objet} du lot (ids manquants absents), ou None si l'appel a échoué."""
+        if comp is None:
             return None
+        expected = [r["id"] for r in batch]
+        try:
+            payload = comp.structured if comp.structured is not None else comp.text
+            by_id, problems = parse_batch_response(payload, expected)
+        except Exception as exc:  # noqa: BLE001 — réponse illisible : lot à relancer
+            client.record_error(exc)
+            return None
+        for p in problems:
+            log(f"  · lot : {p}")
+        return by_id
+
+    # Mode lot (sdk, Message Batches) : tous les lots en une soumission (puis une
+    # seconde pour les relances seules) ; sinon des vagues de `workers` lots.
+    batch_mode = getattr(client, "batch_mode", False)
+
+    def _ask_many(wave: list[list[dict]]) -> list[dict[str, dict] | None]:
+        keys = [llm.content_key(r["id"] for r in b) for b in wave]
+        comps = client.complete_each([_request(b) for b in wave], keys, pool)
+        return [_parse(b, c) for b, c in zip(wave, comps, strict=True)]
 
     consecutive = 0
+    done = 0
+
+    def _settle(row: dict, obj: dict) -> None:
+        nonlocal done
+        requirements, dropped = validate(row, obj)
+        verdict = fit.assess(requirements, me, today)
+        try:
+            write(row, requirements, verdict, dropped)
+        except WriteError as exc:
+            report.write_failures += 1
+            if report.write_failures <= 3:
+                log(f"  ⚠ écriture impossible ({exc}) — annonce laissée candidate")
+            return
+        done += 1
+        report.checked += 1
+        report.dropped_items += len(dropped)
+        if verdict.verdict == fit.BLOQUANT:
+            report.blocking += 1
+        else:
+            report.ok += 1
+        report.examples.append((row, verdict, dropped))
+        missing = [g.exigence for g in verdict.skill_gaps if g.statut == fit.MANQUANT and g.dur]
+        log(
+            f"  {done}/{len(rows)} — {verdict.verdict:<8} "
+            f"{_trunc(row.get('company'), 16):<16} {_trunc(row.get('title'), 38):<38} "
+            f"manquant : {', '.join(missing[:4]) or '—'}"
+            + (f" · {len(dropped)} jetée(s)" if dropped else "")
+            + f" · {time.monotonic() - started:.0f} s"
+        )
+
+    def _fail(row: dict, why: str) -> bool:
+        """Compte un échec ; True si le run doit s'arrêter."""
+        nonlocal consecutive
+        report.failed += 1
+        consecutive += 1
+        log(f"  ✗ {_trunc(row.get('title'), 40)} — {why} ({consecutive} d'affilée)")
+        return consecutive >= max_failures
+
+    batches = [rows[i : i + batch_size] for i in range(0, len(rows), batch_size)]
+    step = max(1, len(batches) if batch_mode else workers)
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
-        for w in range(0, len(rows), workers):
-            wave = rows[w : w + workers]
-            results = list(pool.map(_ask, wave))
-            for k, (row, obj) in enumerate(zip(wave, results, strict=True)):
-                n = w + k + 1
-                elapsed = time.monotonic() - started
-                if obj is None:
-                    report.failed += 1
-                    consecutive += 1
-                    log(
-                        f"  {n}/{len(rows)} — échec LLM, annonce laissée candidate "
-                        f"({consecutive} d'affilée)"
-                    )
+        for w in range(0, len(batches), step):
+            wave = batches[w : w + step]
+            results = _ask_many(wave)
+            retry: list[dict] = []
+            for batch, by_id in zip(wave, results, strict=True):
+                if by_id is None:
+                    if len(batch) > 1:
+                        consecutive += 1
+                        log(f"  lot de {len(batch)} en échec → annonces relancées seules")
+                        retry.extend(batch)
+                    elif _fail(batch[0], "échec LLM, annonce laissée candidate"):
+                        report.stopped_early = True
                     if consecutive >= max_failures:
                         report.stopped_early = True
                         break
                     continue
                 consecutive = 0
-                requirements, dropped = validate(row, obj)
-                verdict = fit.assess(requirements, me, today)
-                try:
-                    write(row, requirements, verdict, dropped)
-                except WriteError as exc:
-                    report.write_failures += 1
-                    if report.write_failures <= 3:
-                        log(f"  ⚠ écriture impossible ({exc}) — annonce laissée candidate")
-                    continue
-                report.checked += 1
-                report.dropped_items += len(dropped)
-                if verdict.verdict == fit.BLOQUANT:
-                    report.blocking += 1
-                else:
-                    report.ok += 1
-                report.examples.append((row, verdict, dropped))
-                missing = [
-                    g.exigence for g in verdict.skill_gaps if g.statut == fit.MANQUANT and g.dur
-                ]
-                log(
-                    f"  {n}/{len(rows)} — {verdict.verdict:<8} "
-                    f"{_trunc(row.get('company'), 16):<16} {_trunc(row.get('title'), 38):<38} "
-                    f"manquant : {', '.join(missing[:4]) or '—'}"
-                    + (f" · {len(dropped)} jetée(s)" if dropped else "")
-                    + f" · {elapsed:.0f} s"
-                )
+                for row in batch:
+                    obj = by_id.get(row["id"])
+                    if obj is None:
+                        if len(batch) > 1:
+                            retry.append(row)
+                        elif _fail(row, "réponse sans cet id, annonce laissée candidate"):
+                            report.stopped_early = True
+                        continue
+                    _settle(row, obj)
+                if report.stopped_early:
+                    break
             if report.stopped_early:
                 break
+            if retry:
+                report.retried_alone += len(retry)
+                singles = _ask_many([[r] for r in retry])
+                for row, by_id in zip(retry, singles, strict=True):
+                    obj = None if by_id is None else by_id.get(row["id"])
+                    if obj is None:
+                        if _fail(row, "relance seule en échec, annonce laissée candidate"):
+                            report.stopped_early = True
+                            break
+                        continue
+                    consecutive = 0
+                    _settle(row, obj)
+                if report.stopped_early:
+                    break
     except KeyboardInterrupt:
         report.interrupted = True
     finally:
@@ -692,7 +892,13 @@ def main() -> None:
     )
     ap.add_argument("--limit", type=int, default=0, help="annonces par run (0 = tout le périmètre)")
     ap.add_argument("--ids", default=None, help="ids précis, séparés par des virgules")
-    ap.add_argument("--workers", type=int, default=3, help="appels en parallèle (défaut 3)")
+    ap.add_argument(
+        "--batch-size",
+        type=int,
+        default=DEFAULT_BATCH,
+        help=f"annonces par appel LLM (défaut {DEFAULT_BATCH} ; 1 = une annonce par appel)",
+    )
+    ap.add_argument("--workers", type=int, default=3, help="lots en parallèle (défaut 3)")
     ap.add_argument("--max-failures", type=int, default=3, help="arrêt après N échecs d'affilée")
     ap.add_argument("--show", type=int, default=8, help="exemples affichés en fin de run")
     ap.add_argument(
@@ -708,6 +914,7 @@ def main() -> None:
         action="store_true",
         help="recalcule verdicts et écarts depuis les exigences stockées",
     )
+    ap.add_argument("--usage-json", default=None, help="compteurs du run (worker de la file)")
     args = ap.parse_args()
     started = time.monotonic()
 
@@ -735,8 +942,9 @@ def main() -> None:
     if isinstance(llm_client, llm.MockClient):
         print("Claude Code CLI indisponible → rien à faire (rien d'inventé).")
         raise SystemExit(2)
-    if llm_client.billed:
-        raise SystemExit("Backend facturé refusé : requirements.py ne tourne qu'en claude-cli.")
+    if llm_client.billed and routing.is_owner(route.user_email):
+        # Jamais un appel facturé pour le propriétaire ; un externe est servi par sdk.
+        raise SystemExit("Backend facturé refusé pour le propriétaire (abonnement seulement).")
 
     total = count_candidates(client, days=days, kinds=kinds, recheck=args.recheck)
     rows = fetch_candidates(
@@ -752,22 +960,31 @@ def main() -> None:
     )
     if not rows:
         print("Rien à analyser — périmètre à jour.")
-        return
-    if args.dry_run:
-        print(
-            f"--dry-run : {len(rows)} appel(s) LLM prévus (une annonce par appel). Aucune écriture."
+        llm.write_usage_json(
+            args.usage_json, llm_client, scored=0, planned=0, remaining=0, nothing_to_do=True
         )
         return
+    jobs.enable_batch_mode(llm_client, client)
+    bs = max(1, args.batch_size)
+    n_calls = (len(rows) + bs - 1) // bs
+    if args.dry_run:
+        print(
+            f"--dry-run : {n_calls} appel(s) LLM prévus (lots de ≤{bs} annonce(s)). "
+            "Aucune écriture."
+        )
+        return
+    workers = limiter.effective_workers(args.workers)
     print(
-        f"▸ {len(rows)} appel(s), {max(1, args.workers)} en parallèle — "
-        "Ctrl-C reprend au prochain run"
+        f"▸ {n_calls} lot(s) de ≤{bs}, {workers} en parallèle"
+        f"{limiter.workers_note(args.workers, workers)} — Ctrl-C reprend au prochain run"
     )
     report = check_rows(
         rows,
         llm_client,
         make_writer(client),
         me=me,
-        workers=args.workers,
+        workers=workers,
+        batch_size=bs,
         max_failures=args.max_failures,
     )
 
@@ -778,8 +995,9 @@ def main() -> None:
         f"{_fmt_duration(time.monotonic() - started)} · "
         f"{report.blocking} bloquante(s), {report.ok} ok · "
         f"{report.dropped_items} exigence(s) jetée(s) "
-        f"(citation introuvable) · {report.failed} appel(s) en échec · "
-        f"coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
+        f"(citation introuvable) · {report.failed} annonce(s) en échec"
+        + (f" · {report.retried_alone} relancée(s) seule(s)" if report.retried_alone else "")
+        + f" · coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
     )
     if report.write_failures:
         print(
@@ -803,6 +1021,17 @@ def main() -> None:
             + (" — à jour." if not remaining else ".")
         )
     print("Agrégat : uv run python requirements_report.py")
+    llm.write_usage_json(
+        args.usage_json,
+        llm_client,
+        scored=report.checked,
+        planned=len(rows),
+        remaining=remaining or 0,
+        blocking=report.blocking,
+        failed=report.failed,
+        stopped_early=report.stopped_early,
+        nothing_to_do=not remaining,
+    )
     sys.stdout.flush()
     if report.interrupted:
         os._exit(130)

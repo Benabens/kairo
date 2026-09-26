@@ -937,6 +937,10 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .run-row .when { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); }
 .run-row .what { color: var(--ink-2); }
 .run-row .trig { font-size: 1.1rem; color: var(--ink-4); }
+/* Notation par l'IA : une re-notation en cours ou en échec se distingue de la liste. */
+.run-row[data-tone="active"] .what { color: var(--accent-bright); }
+.run-row[data-tone="error"] .what { color: var(--danger); }
+.run-row[data-tone="ok"] .when { color: var(--ok); }
 
 /* ============================================================
    MOTION — entrées de page & de listes. transform/opacity only.

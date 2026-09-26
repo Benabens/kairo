@@ -59,7 +59,8 @@ from deadlines import (
     _clean,
     _plausible,
 )
-from scoring import llm, routing
+from scoring import jobs, limiter, llm, routing
+from scoring.backends import Completion
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "deadlines_llm.jsonl"
@@ -176,6 +177,31 @@ def date_snippets(
 # --------------------------------------------------------------------------- #
 # Prompt et parsing
 # --------------------------------------------------------------------------- #
+# Schéma de la réponse (structured outputs SDK, `--json-schema` CLI) : un objet
+# {"items": [...]} — deadline null autorisée, quote et confidence facultatives.
+DEADLINE_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "i": {"type": "integer"},
+                    "deadline": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "quote": {"type": "string"},
+                    "confidence": {"type": "string", "enum": ["high", "low"]},
+                },
+                "required": ["i", "deadline", "quote", "confidence"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["items"],
+    "additionalProperties": False,
+}
+
+
 def build_prompt(rows: list[dict], snippets: list[str], today: date) -> tuple[str, str]:
     system = (
         "Tu lis des extraits d'annonces (stages, postes, programmes) et tu cherches "
@@ -203,9 +229,10 @@ def build_prompt(rows: list[dict], snippets: list[str], today: date) -> tuple[st
         '{"i": <numéro>, "deadline": "AAAA-MM-JJ" ou null, '
         '"quote": "<citation EXACTE de l\'extrait, 10 à 120 caractères, contenant la '
         'date et la formule de clôture>", "confidence": "high" ou "low"}\n'
-        "Sans deadline : {\"i\": <numéro>, \"deadline\": null}.\n"
-        "Réponds UNIQUEMENT par un tableau JSON, un objet par annonce, dans l'ordre, "
-        "sans aucun texte autour."
+        "Sans deadline : {\"i\": <numéro>, \"deadline\": null, \"quote\": \"\", "
+        "\"confidence\": \"low\"}.\n"
+        "Réponds UNIQUEMENT par un objet JSON {\"items\": [...]}, un objet par annonce, "
+        "dans l'ordre, sans aucun texte autour."
     )
     lines: list[str] = []
     for i, (row, snip) in enumerate(zip(rows, snippets, strict=True), start=1):
@@ -224,9 +251,15 @@ def build_prompt(rows: list[dict], snippets: list[str], today: date) -> tuple[st
     return system, user
 
 
-def parse_response(text: str, n: int) -> dict[int, dict]:
-    """Réponse LLM → {numéro d'annonce: objet}. Les objets malformés sont ignorés."""
-    data = llm._extract_json_array(text)
+def parse_response(payload: str | dict | list, n: int) -> dict[int, dict]:
+    """Réponse LLM (texte, ou objet déjà validé par le schéma) → {numéro: objet}.
+    Les objets malformés sont ignorés."""
+    if isinstance(payload, str):
+        data = llm._extract_json_array(payload)
+    else:
+        data = llm._unwrap_items(payload)
+        if data is None:
+            raise ValueError("réponse structurée sans tableau « items »")
     out: dict[int, dict] = {}
     for pos, obj in enumerate(data, start=1):
         if not isinstance(obj, dict):
@@ -383,23 +416,33 @@ def check_rows(
 
     batches = [to_ask[i : i + batch_size] for i in range(0, len(to_ask), batch_size)]
 
-    def _ask(batch: list[tuple[dict, str]]) -> dict[int, dict] | None:
+    def _request(batch: list[tuple[dict, str]]) -> llm.Request:
         b_rows = [r for r, _ in batch]
         system, user = build_prompt(b_rows, [s for _, s in batch], today)
+        return system, user, min(4096, 256 + 120 * len(batch)), DEADLINE_SCHEMA
+
+    def _parse(batch: list[tuple[dict, str]], comp: Completion | None) -> dict[int, dict] | None:
+        if comp is None:
+            return None
         try:
-            text = client.complete(system, user, min(4096, 256 + 120 * len(batch)))
-            return parse_response(text, len(batch))
-        except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
-            with client._lock:
-                client.stats.errors.append(f"{type(exc).__name__}: {exc}")
+            payload = comp.structured if comp.structured is not None else comp.text
+            return parse_response(payload, len(batch))
+        except Exception as exc:  # noqa: BLE001 — réponse illisible : lot laissé candidat
+            client.record_error(exc)
             return None
 
+    # Mode lot (sdk, Message Batches) : tous les lots en une soumission ; sinon des
+    # vagues de `workers` lots en parallèle.
+    batch_mode = getattr(client, "batch_mode", False)
+    step = max(1, len(batches) if batch_mode else workers)
     consecutive = 0
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
-        for w in range(0, len(batches), workers):
-            wave = batches[w : w + workers]
-            results = list(pool.map(_ask, wave))
+        for w in range(0, len(batches), step):
+            wave = batches[w : w + step]
+            keys = [llm.content_key(r["id"] for r, _ in b) for b in wave]
+            comps = client.complete_each([_request(b) for b in wave], keys, pool)
+            results = [_parse(b, c) for b, c in zip(wave, comps, strict=True)]
             for k, (batch, parsed) in enumerate(zip(wave, results, strict=True)):
                 n = w + k + 1
                 report.batches += 1
@@ -611,6 +654,7 @@ def main() -> None:
     ap.add_argument(
         "--dry-run", action="store_true", help="plan seul : aucun appel LLM, aucune écriture"
     )
+    ap.add_argument("--usage-json", default=None, help="compteurs du run (worker de la file)")
     args = ap.parse_args()
     started = time.monotonic()
 
@@ -626,8 +670,10 @@ def main() -> None:
             "  Installe Claude Code et connecte-toi une fois (`claude`)."
         )
         raise SystemExit(2)
-    if llm_client.billed:  # ceinture et bretelles : jamais d'appel facturé ici
-        raise SystemExit("Backend facturé refusé : deadlines_llm.py ne tourne qu'en claude-cli.")
+    if llm_client.billed and routing.is_owner(route.user_email):
+        # Ceinture et bretelles : jamais un appel facturé pour le propriétaire (un
+        # utilisateur externe, lui, est servi par sdk — Message Batches).
+        raise SystemExit("Backend facturé refusé pour le propriétaire (abonnement seulement).")
 
     total = count_candidates(client)
     rows = fetch_candidates(client, args.limit)
@@ -638,6 +684,9 @@ def main() -> None:
     )
     if not rows:
         print("Rien à relire — backlog à jour.")
+        llm.write_usage_json(
+            args.usage_json, llm_client, scored=0, planned=0, remaining=0, nothing_to_do=True
+        )
         return
     if args.dry_run:
         with_signal = sum(1 for r in rows if date_snippets(r.get("description")) is not None)
@@ -647,16 +696,18 @@ def main() -> None:
         )
         return
 
+    jobs.enable_batch_mode(llm_client, client)
     n_batches = (len(rows) + args.batch_size - 1) // args.batch_size
+    workers = limiter.effective_workers(args.workers)
     print(
-        f"▸ ≤{n_batches} lot(s) de ≤{args.batch_size}, {max(1, args.workers)} en parallèle — "
-        "Ctrl-C reprend au prochain run"
+        f"▸ ≤{n_batches} lot(s) de ≤{args.batch_size}, {workers} en parallèle"
+        f"{limiter.workers_note(args.workers, workers)} — Ctrl-C reprend au prochain run"
     )
     report = check_rows(
         rows,
         llm_client,
         make_writer(client),
-        workers=args.workers,
+        workers=workers,
         batch_size=args.batch_size,
         max_failures=args.max_failures,
     )
@@ -695,6 +746,17 @@ def main() -> None:
     print("\nCouverture des deadlines en base :")
     for line in coverage(client):
         print(line)
+    llm.write_usage_json(
+        args.usage_json,
+        llm_client,
+        scored=report.checked,
+        planned=len(rows),
+        remaining=remaining or 0,
+        found=report.found,
+        failed_batches=report.failed_batches,
+        stopped_early=report.stopped_early,
+        nothing_to_do=not remaining,
+    )
     sys.stdout.flush()
     if report.interrupted:
         os._exit(130)

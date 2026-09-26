@@ -36,7 +36,7 @@ import { billingEnabled } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
 import type { Plan, QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
-import { backendFor, type LlmJobKind } from "./llm-routing";
+import type { LlmJobKind } from "./llm-routing";
 import { htmlToText } from "./html-text";
 import { MOCK_OPPORTUNITIES, MOCK_TRAME_CONTACTS, MOCK_TRAME_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
@@ -46,6 +46,7 @@ import { trameCompanyKey } from "./trame";
 import type {
   Activity,
   Application,
+  LlmJob,
   Opportunity,
   Profile,
   Space,
@@ -53,8 +54,11 @@ import type {
   TrameLookup,
   TrameOrganization,
 } from "./types";
+import { toLlmJob } from "./data";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
+/** Résultat d'une action qui peut enfiler un job LLM (`saveProfile`, `enqueueLlmJob`). */
+export type JobActionResult = { ok: true; job: LlmJob | null } | { ok: false; error: string };
 
 /** Client serveur du contexte courant, ou `null` sans config Supabase (fixtures). */
 async function serverSupabase(): Promise<SupabaseClient | null> {
@@ -88,8 +92,41 @@ export async function saveActivity(activity: Activity): Promise<ActionResult> {
   return attempt((sb) => persistActivity(sb, activity));
 }
 
-export async function saveProfile(profile: Profile): Promise<ActionResult> {
-  return attempt((sb) => persistProfile(sb, profile));
+/**
+ * Enregistre le profil ; si le changement rend les notes obsolètes (intitulé,
+ * mots-clés recherchés ou exclus), enfile un job `rescore` — idempotent (RPC
+ * `llm_job_enqueue`, migration 018), consommé par le worker du backend de
+ * l'utilisateur. Un enfilement qui échoue (migration absente…) n'annule
+ * jamais l'enregistrement du profil : il est journalisé, `job` reste null.
+ */
+export async function saveProfile(profile: Profile): Promise<JobActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, job: null };
+    const stale = await persistProfile(sb, profile);
+    if (!stale) return { ok: true, job: null };
+    try {
+      const job = await enqueueViaRpc(sb, "rescore", { reason: "profile_changed", max_stale: 500 });
+      return { ok: true, job };
+    } catch (err) {
+      console.warn("[kairo/llm] job rescore non enfilé :", err instanceof Error ? err.message : err);
+      return { ok: true, job: null };
+    }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** RPC `llm_job_enqueue` (018) : un seul job ouvert par type, renvoyé tel quel s'il existe. */
+async function enqueueViaRpc(
+  sb: SupabaseClient,
+  kind: LlmJobKind,
+  payload: Record<string, unknown>,
+): Promise<LlmJob | null> {
+  const { data, error } = await sb.rpc("llm_job_enqueue", { p_kind: kind, p_payload: payload });
+  if (error) throw new Error(error.message);
+  const row = (Array.isArray(data) ? data[0] : data) as Parameters<typeof toLlmJob>[0] | null;
+  return row ? toLlmJob(row) : null;
 }
 
 /**
@@ -268,22 +305,16 @@ export async function unlinkTrameCompany(company: string): Promise<ActionResult>
 export async function enqueueLlmJob(
   kind: LlmJobKind,
   payload: Record<string, unknown>,
-): Promise<ActionResult> {
-  return attempt(async (sb) => {
-    const { data, error } = await sb.auth.getClaims();
-    if (error || !data?.claims) throw new Error("session illisible — job non enfilé");
-    const claims = data.claims as { sub?: string; email?: string };
-    if (!claims.sub) throw new Error("identifiant de session absent");
-    const backend = backendFor(claims.email, allowedEmail());
-    const { error: insErr } = await sb.from("llm_job").insert({
-      user_id: claims.sub,
-      kind,
-      payload,
-      backend,
-      status: "queued",
-    });
-    if (insErr) throw new Error(insErr.message);
-  });
+): Promise<JobActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, job: null };
+    // RPC idempotent (018/019) : backend décidé en SQL par kairo_is_owner(), un seul job
+    // ouvert par type, renvoyé tel quel s'il existe. Vercel n'appelle jamais un LLM.
+    return { ok: true, job: await enqueueViaRpc(sb, kind, payload) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** Réglages → « Abonnement » : plan, quotas consommés, état Stripe. Propriétaire = jamais facturé. */

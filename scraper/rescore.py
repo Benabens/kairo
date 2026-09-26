@@ -46,7 +46,8 @@ from dotenv import load_dotenv
 
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
-from scoring import llm, routing
+from scoring import jobs, limiter, llm, routing
+from scoring.backends import price_for
 from scoring.version import SPACES, score_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -69,7 +70,7 @@ _EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
 
 def estimate_cost_usd(n_offers: int, model: str) -> float:
     """Coût LLM approximatif (USD) pour noter `n_offers` offres avec `model`."""
-    price_in, price_out = llm._price_for(model)
+    price_in, price_out = price_for(model)
     return n_offers * (_EST_IN_TOKENS * price_in + _EST_OUT_TOKENS * price_out) / 1e6
 
 
@@ -178,6 +179,32 @@ def fetch_candidates(
     return unscored, stale
 
 
+def count_stale(
+    client,
+    versions: dict[str, str],
+    *,
+    space: str | None = None,
+    exclude_intern_titles: bool = False,
+) -> int | None:
+    """Offres notées avec une AUTRE version que celle de leur espace (hors écartées) —
+    le VRAI reste à renoter, non borné par la page lue par `fetch_candidates`."""
+    try:
+        q = (
+            client.table("opportunity")
+            .select("id", count="exact", head=True)
+            .neq("rule_action", "drop")
+            .not_.is_("score", "null")
+            .or_(stale_filter(versions, space))
+        )
+        if space:
+            q = q.eq("space", space)
+        if exclude_intern_titles:
+            q = q.filter("title", "not.imatch", INTERN_TITLE_RE)
+        return q.execute().count
+    except Exception:  # noqa: BLE001 — purement informatif
+        return None
+
+
 def count_unscored(client) -> int | None:
     """Offres encore sans score (hors écartées) — pour dire ce qui reste à faire."""
     try:
@@ -243,11 +270,18 @@ def score_rows(
     def _score(batch: list[dict]) -> list[llm.Scored | None]:
         return client.score_batch(profile, batch, [[] for _ in batch])
 
+    # Mode lot (sdk, Message Batches) : TOUS les lots partent en une seule
+    # soumission — sinon des vagues de `workers` lots, notés en parallèle.
+    batch_mode = getattr(client, "batch_mode", False)
+    step = len(batches) if batch_mode else workers
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
-        for w in range(0, len(batches), workers):
-            wave = batches[w : w + workers]
-            results = list(pool.map(_score, wave))
+        for w in range(0, len(batches), max(1, step)):
+            wave = batches[w : w + step]
+            if batch_mode:
+                results = client.score_batches(profile, wave, [[[] for _ in b] for b in wave])
+            else:
+                results = list(pool.map(_score, wave))
             for k, (batch, scored) in enumerate(zip(wave, results, strict=True)):
                 n = w + k + 1
                 written = 0
@@ -461,6 +495,11 @@ def main() -> None:
         action="store_true",
         help="ne touche jamais aux titres « Stage / intern » (regex de score_diff.py)",
     )
+    ap.add_argument(
+        "--usage-json",
+        default=None,
+        help="écrit les compteurs du run (tokens, coût, notées, reste) — worker de la file",
+    )
     args = ap.parse_args()
     started = time.monotonic()
 
@@ -503,6 +542,9 @@ def main() -> None:
         print(f"  · {n}")
     if not rows:
         print("Rien à noter — rien à faire.")
+        llm.write_usage_json(
+            args.usage_json, llm_client, scored=0, planned=0, remaining=0, nothing_to_do=True
+        )
         return
     if args.dry_run:
         print("--dry-run : aucun appel LLM, aucune écriture.")
@@ -516,17 +558,20 @@ def main() -> None:
         )
         raise SystemExit(2)
 
+    jobs.enable_batch_mode(llm_client, client)
     n_batches = (len(rows) + _BATCH - 1) // _BATCH
+    workers = limiter.effective_workers(args.workers)
     print(
         f"▸ backend {llm_client.mode} · {n_batches} lot(s) de ≤{_BATCH}, "
-        f"{max(1, args.workers)} en parallèle — Ctrl-C reprend au prochain run"
+        f"{workers} en parallèle{limiter.workers_note(args.workers, workers)} — "
+        "Ctrl-C reprend au prochain run"
     )
     report = score_rows(
         rows,
         profile,
         llm_client,
         make_writer(client, versions),
-        workers=args.workers,
+        workers=workers,
         max_failures=args.max_failures,
     )
 
@@ -575,6 +620,23 @@ def main() -> None:
             f"\nReste en base : {remaining} offre(s) sans score"
             + (" → relance la même commande pour continuer." if remaining else " — backlog à jour.")
         )
+    # Stale restantes (au-delà de cette passe) : le VRAI compte en base, pas la page lue.
+    stale_left = count_stale(
+        client, versions, space=args.space, exclude_intern_titles=args.exclude_intern_titles
+    )
+    if stale_left is None:
+        renoted = sum(1 for r, _ in report.examples if r.get("score") is not None)
+        stale_left = max(0, len(stale) - renoted)
+    llm.write_usage_json(
+        args.usage_json,
+        llm_client,
+        scored=report.scored,
+        planned=len(rows),
+        remaining=(remaining or 0) + stale_left,
+        failed_batches=report.failed_batches,
+        stopped_early=report.stopped_early,
+        nothing_to_do=False,
+    )
     sys.stdout.flush()
     if report.interrupted:
         os._exit(130)  # n'attend pas les appels CLI encore en vol

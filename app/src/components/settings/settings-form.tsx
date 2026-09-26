@@ -9,6 +9,7 @@ import {
 } from "react";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState, useAppStore } from "@/lib/store";
+import { LlmJobsSection } from "./llm-jobs-section";
 import { SubscriptionSection } from "./subscription-section";
 import type { Profile } from "@/lib/types";
 
@@ -156,6 +157,8 @@ export function SettingsForm() {
             </div>
           </Field>
         </section>
+
+        <LlmJobsSection />
 
         <SubscriptionSection />
 

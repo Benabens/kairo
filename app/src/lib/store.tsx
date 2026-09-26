@@ -50,6 +50,7 @@ import type {
   Dossier,
   DossierField,
   ApplicationStatus,
+  LlmJob,
   Opportunity,
   OpportunityWithApplication,
   Profile,
@@ -80,6 +81,8 @@ export interface AppState {
   /** applicationId -> events, du plus récent au plus ancien. */
   activities: Record<string, Activity[]>;
   runs: ScrapeRun[];
+  /** Jobs LLM récents (file `llm_job`) : état de la re-notation dans Réglages. */
+  llmJobs: LlmJob[];
   profile: Profile;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
   user: SessionUser;
@@ -159,6 +162,7 @@ export class AppStore {
       hiddenCounts: initial.hiddenCounts,
       totalOpportunities: initial.totalOpportunities,
       runs: initial.runs,
+      llmJobs: initial.llmJobs,
       profile: initial.profile,
       user: initial.user,
       lastVisitAt: initial.lastVisitAt,
@@ -741,15 +745,31 @@ export class AppStore {
     };
     apply();
     const write = (): void =>
-      this.persistDebounced("profile", () => run(saveProfileAction(this.state.profile)), {
-        label: "Réglages",
-        undo,
-        retry: () => {
-          if (this.state.profile === prev) apply();
-          write();
+      this.persistDebounced(
+        "profile",
+        async () => {
+          const r = await saveProfileAction(this.state.profile);
+          if (!r.ok) throw new Error(r.error);
+          // Changement qui rend les notes obsolètes : le job rescore enfilé
+          // apparaît aussitôt dans Réglages (« N offres à renoter · en attente »).
+          if (r.job) this.upsertLlmJob(r.job);
         },
-      });
+        {
+          label: "Réglages",
+          undo,
+          retry: () => {
+            if (this.state.profile === prev) apply();
+            write();
+          },
+        },
+      );
     write();
+  }
+
+  /** Remplace (ou ajoute en tête) un job de la file `llm_job`. */
+  upsertLlmJob(job: LlmJob): void {
+    const rest = this.state.llmJobs.filter((j) => j.id !== job.id);
+    this.set({ llmJobs: [job, ...rest].slice(0, 6) });
   }
 }
 

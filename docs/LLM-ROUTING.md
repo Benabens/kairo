@@ -57,6 +57,89 @@ AVANT l'appel (`check_quota`) : dépense du mois + estimation > plafond → `Quo
    place de la 014). Tant que ce n'est pas fait, seul le propriétaire existe et rien n'est facturé.
 4. Rien à changer côté Ben : ses jobs restent sur le Mac (`com.ben.kairo-llm-worker`).
 
+## Chantier backend LLM (27/09) — ce qui s'ajoute au routage
+
+Sept points, tous mesurés ou testés en mock (aucun appel payant) ; le code de scoring est
+découpé en `scoring/backends.py` (transport), `scoring/limiter.py` (budget global),
+`scoring/batches.py` (Message Batches), `scoring/jobs.py` (file), `scoring/routing.py` (règle
+par utilisateur), `scoring/llm.py` restant l'interface des scripts.
+
+### 1. CLI isolée — un appel `claude -p` ne charge plus tout Claude Code
+
+Mesure du 26/09 (même prompt minuscule, Haiku 4.5) :
+
+| | avant | après |
+|---|---|---|
+| tokens d'entrée | 41 939 (3 + 28 409 en création de cache + 13 527 lus) | 1 220 (1 894 avec `--json-schema`) |
+| durée | 5,4 s | 3,0 s |
+| coût nominal | 0,058 $ | 0,0028 $ |
+| processus annexes lancés | 7 (obs-send.sh ×3, send_event.py ×3, kairo-run-finished) | 0 |
+
+Avant, le modèle lisait aussi le `CLAUDE.md` du projet et répondait à côté du prompt. Flags
+(`scoring/backends.py`, noms vérifiés dans `claude --help` 2.1.263) : `--system-prompt` et `-p`
+séparés, `--setting-sources project` dans un cwd vide dédié (`~/.kairo/llm-cwd`, aucun réglage ni
+hook ni CLAUDE.md), `--strict-mcp-config --mcp-config '{"mcpServers":{}}'`, `--tools ""`,
+`--no-session-persistence`, `--disable-slash-commands`, `--no-chrome`, `--json-schema` quand un
+schéma est fourni (la CLI renvoie `structured_output` déjà parsé). `--bare` est exclu : il ignore
+l'OAuth, donc l'abonnement. L'environnement est nettoyé de tout `ANTHROPIC_*`.
+
+### 2. Budget de concurrence global (inter-processus)
+
+`KAIRO_LLM_MAX_CONCURRENCY` slots (défaut 2), **1 sur batterie** (`pmset -g batt`, sondé au plus
+une fois par minute et par process ; sans `pmset` aucune restriction), un verrou `flock` par slot
+dans `~/.kairo/locks/llm-slot-{i}` : tout appel LLM réel, de n'importe quel script, prend un slot.
+Les `--workers` restent mais sont plafonnés par ce budget (message « 3 demandés, budget global :
+2 ») ; `rescore_all.sh` et `deadlines_all.sh` partent avec `WORKERS=${KAIRO_LLM_MAX_CONCURRENCY:-2}` ;
+`ClaudeCLIClient` abaisse la priorité du process (`nice 10`, hérité par chaque `claude -p`).
+
+### 3. `requirements.py` par lots de 5
+
+`--batch-size` (défaut 5) annonces par appel, réponse `{"items": [...]}` indexée par id et validée
+STRICTEMENT (id manquant → relancé seul, id inattendu → ignoré, JSON cassé → chaque annonce
+relancée seule), schéma `REQUIREMENTS_SCHEMA` ; `validate()` (citations vérifiées) et le format en
+base sont inchangés.
+
+### 5–6. Backend sdk : sorties structurées, cache, Message Batches
+
+- `output_config.format` (schéma JSON) pour la notation, les échéances et les exigences ; parsing
+  tolérant conservé pour la CLI sans schéma.
+- `cache_control` sur le system **seulement** s'il dépasse le minimum cacheable du modèle
+  (`CACHE_MIN_TOKENS`, doc Anthropic du 24/06/2026 : Haiku 4.5 = 4 096 tokens, Sonnet 5 = 1 024,
+  Opus 5 / Fable 5 = 512) — avec Haiku, le system de notation (~700 tokens) n'est pas marqué.
+- Jobs de masse (rescore, requirements, deadlines) : un lot Message Batches par vague (50 % moins
+  cher), id du lot persisté dans `llm_job.batch` AVANT le polling → reprise si le process meurt
+  (`scoring/batches.py`, registre `JobLedger`). Le `custom_id` de chaque requête est une empreinte
+  du CONTENU (`llm.content_key` = ids des lignes du lot), jamais la position : après une
+  interruption, le lot n'est repris que si la sélection est identique — sinon un nouveau lot, et
+  jamais un score écrit sur une autre offre. `score.py` (scan du jour) reste en appels directs.
+  Activé par le worker via `KAIRO_LLM_BATCH_MODE=1` (jobs sdk uniquement) ; une passe interrompue
+  (6 h) remet le job en `waiting` en gardant le registre.
+
+### 7. File : progression, usage, idempotence (migration 018, additive)
+
+- `llm_job.progress` `{planned, scored, remaining, passes}` et `llm_job.usage` (cumul tokens /
+  coût, tous backends — la CLI compte ses tokens sans rien facturer ; `llm_usage` reste réservée
+  aux jobs facturés) : chaque passe écrit un JSON (`--usage-json`) que `llm_worker.py` cumule ; un
+  job `rescore` enchaîne des passes bornées (`MAX_PASSES`) jusqu'à « Rien à noter ».
+- Index unique partiel `(user_id, kind)` sur les jobs ouverts : un seul job en attente / en cours
+  par type, quoi qu'il arrive (app et CI en même temps). Réclamation ATOMIQUE par le worker
+  (`UPDATE … WHERE status IN (queued, waiting)`) : LaunchAgent et `nightly_update.sh` peuvent se
+  croiser sans exécuter deux fois le même job.
+- RPC `llm_job_enqueue(kind, payload)` (security invoker, RLS 014 ; 019 : le backend vient de
+  `kairo_is_owner()`, la seule adresse en dur reste celle de la 014) : l'app enfile un `rescore`
+  quand l'intitulé ou les mots-clés changent (`saveProfile` → `profileMakesScoresStale`), avec
+  `payload.estimated` = offres notées à renoter ; `llm_backend_for(email)` reste disponible.
+- Réglages → « Notation par l'IA » : « N offres à renoter · en attente / en cours (S notées) /
+  terminé / en échec · backend · tokens ».
+- `llm_enqueue.py` (CI après ingestion : `rescore --if-unscored`, ou à la main) ;
+  `nightly_update.sh` consomme la file (étape 0/3) avant son rescore habituel.
+
+### Activer `sdk` le jour du lancement (complément)
+
+`ANTHROPIC_API_KEY` en secret Actions suffit au worker sdk ; les jobs de masse passent alors
+automatiquement par Message Batches. Le propriétaire reste sur `claude-cli` (LaunchAgent
+`com.ben.kairo-llm-worker`, toutes les 30 min, + `nightly_update.sh` à 08:30).
+
 ## Reste à décider (Ben)
 
 Prix et plan payant, quotas par plan, fournisseur de paiement (Stripe ?), modèle par défaut
