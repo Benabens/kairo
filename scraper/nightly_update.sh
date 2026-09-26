@@ -39,10 +39,16 @@ command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 started=$(date +%s)
 log "=== DÉMARRAGE rattrapage quotidien (pid $$)"
 
+# Rescore borné : 2 passes en échec d'affilée (CLI indisponible, limite d'usage
+# de l'abonnement…) suffisent pour passer à la suite — les offres restent
+# NULL et seront reprises demain. Jamais plus de 10 passes. Un échec ici ne
+# bloque NI les exigences NI le rapport.
 log "--- 1/3 rescore des offres sans score (rescore_all.sh, journal /tmp/kairo-rescore-all.log)"
-LOG=/tmp/kairo-rescore-all.log PIDFILE=/tmp/kairo-rescore-all.pid ./rescore_all.sh
+LOG=/tmp/kairo-rescore-all.log PIDFILE=/tmp/kairo-rescore-all.pid \
+  MAX_CONSECUTIVE_FAILURES=${NIGHTLY_MAX_FAILURES:-2} MAX_RUNS=${NIGHTLY_MAX_RUNS:-10} ./rescore_all.sh
 rc1=$?
 log "--- 1/3 terminé (exit $rc1) · $(grep -E '^\[.*=== (TERMINÉ|ABANDON|ARRÊT)' /tmp/kairo-rescore-all.log | tail -n 1 | cut -c22-)"
+[[ $rc1 -ne 0 ]] && log "--- 1/3 en échec : on passe aux exigences quand même (les offres sans score seront reprises demain)"
 
 log "--- 2/3 exigences des stages à deadline < 60 j (requirements.py)"
 uv run python requirements.py --days 60 --limit 0 >> "$LOG" 2>&1

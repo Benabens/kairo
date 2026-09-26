@@ -37,7 +37,8 @@ FAMILIES: list[tuple[str, re.Pattern[str]]] = [
     (
         "Stage / intern",
         re.compile(
-            r"\bintern|\bstage\b|stagiaire|co-?op\b|working student|werkstudent|praktik", re.I
+            r"\bintern(ship|s)?\b|\bstage\b|stagiaire|co-?op\b|working student|werkstudent|praktik",
+            re.I,
         ),
     ),
     (

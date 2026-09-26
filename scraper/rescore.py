@@ -60,7 +60,9 @@ _SELECT = "id,title,company,location,kind,space,description,score,score_reason,s
 # Titres de la famille « Stage / intern » (même regex que score_diff.py) : avec
 # --exclude-intern-titles, ces lignes ne sont jamais renotées — un rescore
 # limité aux postes salariés laisse cette famille identique à l'unité près.
-INTERN_TITLE_RE = r"\mintern|\mstage\M|stagiaire|co-?op\M|working student|werkstudent|praktik"
+INTERN_TITLE_RE = (
+    r"\mintern(ship|s)?\M|\mstage\M|stagiaire|co-?op\M|working student|werkstudent|praktik"
+)
 # Ordre de grandeur par offre (prompt compact + JSON de sortie) pour l'estimation.
 _EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
 
