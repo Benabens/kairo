@@ -19,10 +19,12 @@ identity:
   enrolled: true                 # inscription universitaire continue
   enrollment_country: CH         # inscrit en Suisse (EPFL) : une annonce qui exige « pursuing a degree program in the US / Canada » est bloquante
 
-# Pays (ISO-2) où le droit au travail est ACQUIS sans sponsoring. Vide = toute
-# annonce qui exige le droit au travail sans sponsoring est bloquante ; un
-# sponsoring de visa explicitement proposé n'est jamais bloquant.
-work_rights: []                  # à confirmer par Ben (ex. [CH, FR] selon nationalité / permis)
+# Pays (ISO-2) où le droit au travail est ACQUIS sans sponsoring. Le visa ne
+# BLOQUE JAMAIS (décision du 27/09) : une annonce qui exige le droit au travail
+# sans sponsoring est « à risque » (à confirmer avant de candidater), pas hors
+# cible ; un sponsoring explicitement proposé = ok. Nationalité non sourcée
+# (le vault écarte des postes US pour « autorisation de travail US requise »).
+work_rights: []                  # à confirmer par Ben — laissé vide volontairement
 
 availability:
   # Prêt à décaler un semestre pour un bon stage : un temps plein pendant un

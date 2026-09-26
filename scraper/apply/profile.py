@@ -27,12 +27,15 @@ def load_profile(path: Path = PROFILE_PATH) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
+PLACEHOLDERS = ("À REMPLIR", "À CONFIRMER", "A REMPLIR", "A CONFIRMER")
+
+
 def known(value: object) -> bool:
-    """Vrai si la valeur est renseignée (ni vide, ni None, ni « À REMPLIR »)."""
+    """Vrai si la valeur est renseignée (ni vide, ni None, ni « À REMPLIR » / « À CONFIRMER… »)."""
     if value is None:
         return False
     s = str(value).strip()
-    return bool(s) and s.upper() != UNKNOWN.upper()
+    return bool(s) and not s.upper().startswith(PLACEHOLDERS)
 
 
 def get(profile: dict, dotted: str) -> tuple[object | None, str]:

@@ -209,12 +209,14 @@ class LoopTests(unittest.TestCase):
         rows = [_row(id="sony")]
         written, report, _c = self._run([json.dumps(SONY_OBJ)], rows)
         self.assertEqual(report.checked, 1)
-        self.assertEqual(report.blocking, 1)
+        self.assertEqual(report.blocking, 0)  # Sony = à risque, plus « bloquant » (hors cible)
         rid, req, verdict = written[0]
         self.assertEqual(rid, "sony")
-        self.assertEqual(verdict.verdict, fit.BLOQUANT)
-        self.assertEqual(len(fit.blocking_reasons(verdict.fit_gaps)), 1)  # master requis
-        self.assertEqual(len(fit.notice_reasons(verdict.fit_gaps)), 1)  # début oct. 2026 : préavis
+        self.assertEqual(verdict.verdict, fit.A_RISQUE)
+        self.assertEqual(len(fit.blocking_reasons(verdict.fit_gaps)), 0)
+        self.assertEqual(
+            len(fit.risk_reasons(verdict.fit_gaps)), 2
+        )  # master requis, début oct. 2026
         self.assertEqual(
             {g.exigence for g in verdict.skill_gaps if g.statut == fit.MANQUANT and g.dur},
             {"C++", "Computer Vision", "Academic transcripts or grade overview"},
@@ -227,7 +229,9 @@ class LoopTests(unittest.TestCase):
         written, report, client = self._run(["fail", "{}", json.dumps(SONY_OBJ)], rows)
         self.assertEqual([w[0] for w in written], ["b", "c"])
         self.assertEqual(report.failed, 1)
-        self.assertEqual(report.ok, 1)  # « {} » : rien de lu → ok, sans exigence
+        # « {} » : rien de lu → ok ; Sony = à risque, compté « ok » par requirements.py
+        # (≠ hors cible)
+        self.assertEqual(report.ok, 2)
         self.assertEqual(client.calls, 3)
 
     def test_stops_after_max_failures_in_a_row(self) -> None:

@@ -86,7 +86,9 @@ def _q(s: str | None, n: int = 110) -> str:
 def build_report(rows: list[dict], me: dict, today: date) -> str:
     prof = fit.Profile(me)
     n = len(rows)
-    blocking_rows = [r for r in rows if r.get("fit_verdict") == fit.BLOQUANT]
+    blocking_rows = [r for r in rows if r.get("fit_verdict") == fit.HORS_CIBLE]
+    risk_rows = [r for r in rows if r.get("fit_verdict") == fit.A_RISQUE]
+    ok_rows = [r for r in rows if r.get("fit_verdict") == fit.OK]
 
     # --- compétences : une entrée par (clé canonique), offres distinctes -------
     groups: dict[str, dict] = {}
@@ -148,16 +150,13 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
 
     # --- éligibilité --------------------------------------------------------------
     reasons: Counter[str] = Counter()
-    notice_only = 0
+    risk_reasons: Counter[str] = Counter()
     for r in blocking_rows:
-        gaps = r.get("fit_gaps") or []
-        if not fit.blocking_reasons(gaps):
-            notice_only += 1
-        for g in gaps:
-            if g.get("bloquant"):
-                reasons[g.get("exigence") or "?"] += 1
-            elif g.get("preavis"):
-                reasons[f"Préavis — {g.get('exigence') or '?'}"] += 1
+        for reason in fit.blocking_reasons(r.get("fit_gaps") or []):
+            reasons[reason] += 1
+    for r in blocking_rows + risk_rows:
+        for reason in fit.risk_reasons(r.get("fit_gaps") or []):
+            risk_reasons[reason] += 1
 
     # --- rendu -----------------------------------------------------------------
     out: list[str] = []
@@ -180,8 +179,9 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
     acquired = [g for g in ranked if g["statut"] == fit.ACQUIS]
     out.append("## En bref\n")
     out.append(
-        f"- **{n} annonces** analysées · **{len(blocking_rows)} bloquantes** (administratif / calendaire, "
-        f"dont {notice_only} par préavis seul : début avant février 2027) · {n - len(blocking_rows)} ok."
+        f"- **{n} annonces** analysées · **{len(ok_rows)} ok · {len(risk_rows)} à risque · "
+        f"{len(blocking_rows)} hors cible** (administratif / calendaire, "
+        "non négociable ; à risque = négociable, il postule quand même)."
     )
     out.append(
         f"- **{len(ranked)} exigences distinctes** : {by_status.get(fit.ACQUIS, 0)} acquises (cursus ou techno), "
@@ -281,32 +281,54 @@ def build_report(rows: list[dict], me: dict, today: date) -> str:
             )
         out.append("")
 
-    out.append(f"## Éligibilité — {len(blocking_rows)} annonce(s) bloquante(s)\n")
     out.append(
-        "Purement informatif (aucun écran existant ne s'en sert). Bloquant de principe = niveau de diplôme "
-        "exigé au-dessus du tien, inscription impossible. Préavis = début que même un décalage de semestre "
-        "ne rattrape pas (avant février 2027 : assistanat signé jusqu'à fin janvier). Un temps plein pendant "
-        "un semestre n'est plus bloquant en soi.\n"
+        f"## Éligibilité — {len(ok_rows)} ok · {len(risk_rows)} à risque · {len(blocking_rows)} hors cible\n"
+    )
+    out.append(
+        "Purement informatif (aucun écran, tri ni score ne s'en sert). **Hors cible** = non négociable : "
+        "doctorat exigé, programme réservé aux inscrits d'une université d'un autre pays, dates objectivement "
+        "impossibles. **À risque** = négociable, il postule quand même : « MSc or equivalent », qualifications "
+        "« preferred », début un peu tôt, durée ou calendrier discutable, droit au travail / visa (jamais "
+        "bloquant). Un temps plein pendant un semestre n'est pas un risque en soi.\n"
     )
     if reasons:
-        out.append("| Raison | Annonces |")
+        out.append("| Raison hors cible | Annonces |")
         out.append("|---|---:|")
         for reason, c in reasons.most_common():
             out.append(f"| {_md(reason)} | {c} |")
         out.append("")
+    if risk_reasons:
+        out.append("| Raison à risque | Annonces |")
+        out.append("|---|---:|")
+        for reason, c in risk_reasons.most_common():
+            out.append(f"| {_md(reason)} | {c} |")
+        out.append("")
+    out.append(f"### Hors cible ({len(blocking_rows)})\n")
     for r in blocking_rows:
         head = f"- **{_md(r.get('title'))}** — {_md(r.get('company'))} · deadline {r.get('deadline') or '—'} · score {r.get('score') if r.get('score') is not None else '—'}"
         if r.get("url"):
             head += f" · [annonce]({r['url']})"
         out.append(head)
         for g in r.get("fit_gaps") or []:
-            if g.get("bloquant"):
+            if g.get("niveau") == fit.HORS_CIBLE or g.get("bloquant"):
                 out.append(
                     f"  - ✗ {_md(g.get('exigence'))} — « {_md(_q(g.get('citation'), 140))} »"
                 )
-            elif g.get("preavis"):
+            elif g.get("niveau") == fit.A_RISQUE or g.get("preavis"):
                 out.append(
-                    f"  - ⏳ préavis · {_md(g.get('exigence'))} — « {_md(_q(g.get('citation'), 140))} »"
+                    f"  - ⚠ à risque · {_md(g.get('exigence'))} — « {_md(_q(g.get('citation'), 140))} »"
+                )
+    out.append("")
+    out.append(f"### À risque ({len(risk_rows)}) — il postule quand même\n")
+    for r in risk_rows:
+        head = f"- **{_md(r.get('title'))}** — {_md(r.get('company'))} · deadline {r.get('deadline') or '—'} · score {r.get('score') if r.get('score') is not None else '—'}"
+        if r.get("url"):
+            head += f" · [annonce]({r['url']})"
+        out.append(head)
+        for g in r.get("fit_gaps") or []:
+            if g.get("niveau") == fit.A_RISQUE or g.get("preavis"):
+                out.append(
+                    f"  - ⚠ {_md(g.get('exigence'))} — « {_md(_q(g.get('citation'), 140))} »"
                 )
     out.append("")
 
@@ -336,9 +358,11 @@ def main() -> None:
     md = build_report(rows, fit.load_me(), date.today())
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(md, encoding="utf-8")
-    blocking = sum(1 for r in rows if r.get("fit_verdict") == fit.BLOQUANT)
+    counts = Counter(r.get("fit_verdict") for r in rows)
     print(
-        f"Rapport écrit : {args.out} — {len(rows)} annonce(s) analysée(s), {blocking} bloquante(s)."
+        f"Rapport écrit : {args.out} — {len(rows)} annonce(s) analysée(s) : "
+        f"{counts.get(fit.OK, 0)} ok · {counts.get(fit.A_RISQUE, 0)} à risque · "
+        f"{counts.get(fit.HORS_CIBLE, 0)} hors cible."
     )
 
 

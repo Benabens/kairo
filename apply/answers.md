@@ -1,7 +1,7 @@
 # Banque de réponses — textes libres des formulaires (versionnée)
 
 Chaque bloc est un **brouillon — à valider par Ben**, tiré UNIQUEMENT de la fiche CV
-(`Cortex/CV/CV.md`, V5, §9) et de ses règles d'honnêteté (§8). Le planificateur peut
+(`Brain/CV/CV.md`, V5, §9) et de ses règles d'honnêteté (§8). Le planificateur peut
 adapter un bloc à une offre (claude-cli local), mais seulement à partir de ces blocs et des
 faits du CV ; chaque texte généré cite ses sources (`answers:<id>` et `cv:<section>`).
 Règles §8 rappelées : pas de « solo / built alone », pas de « RAG », diplôme = Communication

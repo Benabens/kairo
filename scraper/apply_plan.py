@@ -2,10 +2,11 @@
 
     uv run python apply_plan.py --opportunity <uuid>   # une offre (crée la candidature si besoin)
     uv run python apply_plan.py --queued               # tous les dossiers mis en file depuis l'app
-    uv run python apply_plan.py --opportunity <uuid> --force    # ignore un fit_verdict bloquant
+    uv run python apply_plan.py --opportunity <uuid> --force    # ignore un fit_verdict hors_cible
     uv run python apply_plan.py --opportunity <uuid> --no-llm   # banque brute, sans claude-cli
 
-Refuse une offre bloquante (fit_verdict, pays du diplôme, visa) sauf --force ; refuse un
+Refuse une offre HORS CIBLE (fit_verdict : doctorat, pays du diplôme, dates impossibles) sauf
+--force — « à risque » (visa, master « or equivalent »…) passe, raisons notées ; refuse un
 doublon (autre candidature sur la même entreprise + intitulé). Écrit apply_status
 drafted (champ requis manquant) ou ready, le dossier (sans donnée sensible) et son hash.
 """
@@ -61,7 +62,8 @@ def duplicate_of(client, opp: dict) -> dict | None:
 
 
 def eligibility(opp: dict) -> dict:
-    reasons = fit.blocking_reasons(opp.get("fit_gaps") or []) if opp.get("fit_gaps") else []
+    gaps = opp.get("fit_gaps") or []
+    reasons = fit.blocking_reasons(gaps) + [f"à risque : {r}" for r in fit.risk_reasons(gaps)]
     return {"verdict": opp.get("fit_verdict"), "reasons": reasons, "forced": False}
 
 
@@ -74,14 +76,14 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
         )
         return "skipped"
     elig = eligibility(opp)
-    if elig["verdict"] == fit.BLOQUANT and not force:
+    if elig["verdict"] == fit.HORS_CIBLE and not force:
         why = "; ".join(elig["reasons"]) or "fit_verdict"
         log(
-            f"  ✗ {opp['company']} — {opp['title']} : BLOQUANT ({why}) — "
+            f"  ✗ {opp['company']} — {opp['title']} : HORS CIBLE ({why}) — "
             "relance avec --force pour passer outre"
         )
         return "blocked"
-    elig["forced"] = bool(force and elig["verdict"] == fit.BLOQUANT)
+    elig["forced"] = bool(force and elig["verdict"] == fit.HORS_CIBLE)
     dup = duplicate_of(client, opp)
     if dup:
         log(
@@ -133,7 +135,7 @@ def main() -> None:
     ap.add_argument(
         "--queued", action="store_true", help="toutes les candidatures apply_status = queued"
     )
-    ap.add_argument("--force", action="store_true", help="passe outre un fit_verdict bloquant")
+    ap.add_argument("--force", action="store_true", help="passe outre un fit_verdict hors_cible")
     ap.add_argument(
         "--no-llm", action="store_true", help="ne pas adapter les textes libres (banque brute)"
     )

@@ -43,12 +43,19 @@ _RX = {
     "website": re.compile(r"website|portfolio|personal site", re.I),
     "student": re.compile(r"currently (a )?student|are you a student|enrolled", re.I),
     "school": re.compile(r"college|university|school|institution", re.I),
-    "major": re.compile(r"major|field of study|degree subject|discipline", re.I),
+    "major": re.compile(r"major|field of study|area of study|degree subject|discipline", re.I),
     "education_level": re.compile(
         r"education level|highest (level of )?education|degree level", re.I
     ),
     "grad_year": re.compile(
-        r"graduat(e|ion) (year|date)|expected graduation|year (you )?graduate", re.I
+        r"graduat(e|ion) (year|date)|expected graduation|year (you )?graduate|"
+        r"complete your (education|degree|studies)|degree end date|end date of (your )?degree",
+        re.I,
+    ),
+    "degree_start": re.compile(
+        r"degree start date|start date of (your )?degree|begin your undergraduate|"
+        r"start(ed)? your (undergraduate|bachelor|degree)",
+        re.I,
     ),
     "full_time_year": re.compile(
         r"begin full[- ]?time|start(ing)? full[- ]?time|available (for )?full[- ]?time", re.I
@@ -136,6 +143,7 @@ _ROLE_BY_SOURCE = {
     "profile:education.field": "major",
     "profile:education.degree": "education_level",
     "profile:education.graduation_year": "grad_year",
+    "profile:education.start_year": "degree_start",
     "profile:education.high_school_year": "high_school_year",
     "profile:employment.current": "employer",
     "profile:spoken_languages": "languages",
@@ -365,6 +373,8 @@ class Planner:
             return self._known(key, q, "education.field")
         if _RX["school"].search(label) and q.type not in _SELECT_TYPES:
             return self._known(key, q, "education.school")
+        if _RX["degree_start"].search(label):
+            return self._known(key, q, "education.start_year", confidence="medium")
         if _RX["full_time_year"].search(label) or _RX["grad_year"].search(label):
             return self._known(key, q, "education.graduation_year", confidence="medium")
         if _RX["employer"].search(label):

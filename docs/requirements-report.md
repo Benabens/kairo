@@ -1,10 +1,10 @@
-# Ce qu'on te demande — exigences des stages à échéance proche (2026-09-26)
+# Ce qu'on te demande — exigences des stages à échéance proche (2026-09-27)
 
 Généré par `scraper/requirements_report.py` à partir de **166 annonces** analysées par `requirements.py` (stages dont la deadline tombe dans les 60 jours, hors écartées). Chaque exigence dure a été **citée mot pour mot** dans l'annonce (sinon jetée) ; les statuts viennent de `scraper/me.yaml` (à confirmer par Ben — après modification : `uv run python requirements.py --refit` puis régénérer ce rapport). Ce rapport est **informatif** : il ne touche ni au score, ni au tri, ni aux écrans de l'app.
 
 ## En bref
 
-- **166 annonces** analysées · **80 bloquantes** (administratif / calendaire, dont 14 par préavis seul : début avant février 2027) · 86 ok.
+- **166 annonces** analysées · **69 ok · 70 à risque · 27 hors cible** (administratif / calendaire, non négociable ; à risque = négociable, il postule quand même).
 - **624 exigences distinctes** : 37 acquises (cursus ou techno), 3 en cours ce semestre, 6 au programme BA5/BA6, 2 partielles, **576 manquantes** (technos à coder).
 - À aller chercher en priorité (offres concernées) : **SQL** (38), **Javascript** (30), **C++** (28), **Go** (23), **AWS** (19), **Data Science** (15).
 - ⚠ **Relevé de notes demandé par 31 annonces** — pas de relevé de notes EPFL disponible : trou à combler avant de candidater.
@@ -724,135 +724,62 @@ Demandé par les annonces ET couvert (cours validé ou techno pratiquée) : ce s
 | Lettre de motivation | 28 | partiel ~ | à rédiger pour chaque candidature |
 | Autre | 17 | partiel ~ | à préparer |
 
-## Éligibilité — 80 annonce(s) bloquante(s)
+## Éligibilité — 69 ok · 70 à risque · 27 hors cible
 
-Purement informatif (aucun écran existant ne s'en sert). Bloquant de principe = niveau de diplôme exigé au-dessus du tien, inscription impossible. Préavis = début que même un décalage de semestre ne rattrape pas (avant février 2027 : assistanat signé jusqu'à fin janvier). Un temps plein pendant un semestre n'est plus bloquant en soi.
+Purement informatif (aucun écran, tri ni score ne s'en sert). **Hors cible** = non négociable : doctorat exigé, programme réservé aux inscrits d'une université d'un autre pays, dates objectivement impossibles. **À risque** = négociable, il postule quand même : « MSc or equivalent », qualifications « preferred », début un peu tôt, durée ou calendrier discutable, droit au travail / visa (jamais bloquant). Un temps plein pendant un semestre n'est pas un risque en soi.
 
-| Raison | Annonces |
+| Raison hors cible | Annonces |
+|---|---:|
+| Inscrit dans un programme : États-Unis | 8 |
+| Inscrit dans un programme : Royaume-Uni | 8 |
+| Inscrit dans un programme : Canada | 5 |
+| Niveau d'études : doctorat minimum | 4 |
+| Inscrit dans un programme : France | 1 |
+| Inscrit dans un programme : Israël | 1 |
+
+| Raison à risque | Annonces |
 |---|---:|
 | Droit au travail exigé sans sponsoring (États-Unis) | 16 |
 | Niveau d'études : master minimum | 15 |
-| Inscrit dans un programme : États-Unis | 8 |
 | Droit au travail exigé sans sponsoring | 8 |
-| Inscrit dans un programme : Royaume-Uni | 8 |
-| Préavis — Engagement : temps plein · 8 mois · début 2027-01 | 5 |
-| Inscrit dans un programme : Canada | 5 |
-| Préavis — Engagement : temps plein · 4 mois · début 2027-01 | 4 |
-| Niveau d'études : doctorat minimum | 4 |
-| Niveau d'études : dernière année de bachelor minimum | 4 |
-| Préavis — Engagement : temps plein · début 2026-11 | 4 |
-| Droit au travail exigé sans sponsoring (Pays-Bas) | 4 |
+| Engagement : temps plein · 12 mois | 8 |
+| Engagement : temps plein · 8 mois · début 2027-01 | 5 |
 | Droit au travail exigé sans sponsoring (Canada) | 4 |
-| Préavis — Engagement : temps plein · début 2027-01 | 3 |
+| Engagement : temps plein · 4 mois · début 2027-01 | 4 |
+| Niveau d'études : dernière année de bachelor minimum | 4 |
+| Engagement : temps plein · début 2026-11 | 4 |
+| Engagement : temps plein · 12 mois · début 2027-07 | 4 |
+| Droit au travail exigé sans sponsoring (Pays-Bas) | 4 |
+| Engagement : temps plein · début 2027-01 | 3 |
 | Droit au travail exigé sans sponsoring (Royaume-Uni) | 2 |
-| Préavis — Engagement : temps plein · 12 mois · début 2027-01 | 1 |
-| Inscrit dans un programme : France | 1 |
-| Inscrit dans un programme : Israël | 1 |
+| Engagement : temps plein · 13 mois · début 2027-07 | 2 |
+| Engagement : 8 mois · début 2027-01 | 2 |
 | Droit au travail exigé sans sponsoring (Israël) | 1 |
+| Engagement : 6 mois · début 2026-10 → 2026-11 | 1 |
+| Engagement : temps plein · 12 mois · début 2027-01 | 1 |
+| Engagement : temps plein · 9 mois | 1 |
+| Engagement : 4 mois · début 2027-01 | 1 |
+| Engagement : 12 mois | 1 |
 
-- **Computer Vision Research Intern (m/f)** — Sony · deadline 2026-09-18 · score 88 · [annonce](https://ch.indeed.com/viewjob?jk=7acf03175d5d4943)
-  - ✗ Niveau d'études : master minimum — « Currently pursuing an MSc degree or equivalent experience in Computer Science or Engineering »
-- **2027 Winter - ECCO, Data Scientist Intern (4 Months)** — RBC · deadline 2026-09-20 · score 86 · [annonce](https://ca.indeed.com/viewjob?jk=d97c1fdf6c14831b)
-  - ⏳ préavis · Engagement : temps plein · 4 mois · début 2027-01 — « Employment Type: Full time ; This posting is for a 4-months Winter 2027 Student placement with a start date of January 2027, and end date o… »
-- **2027 Winter - GRM, ALM Risk Data & Automation Analyst Intern (4 Months)** — RBC · deadline 2026-09-20 · score 48 · [annonce](https://ca.indeed.com/viewjob?jk=5236c9e4caf45e06)
-  - ⏳ préavis · Engagement : temps plein · 4 mois · début 2027-01 — « Work hours/week: 37.5 ; This posting is for a 4-months Winter 2027 Student placement with a start date of January 2027, and end date of Apr… »
-- **Winter 2027 - GRM, BSLR Liquidity Data & AI Intern (4 Months)** — RBC · deadline 2026-09-20 · score 80 · [annonce](https://ca.indeed.com/viewjob?jk=5a411be41a66b5e4)
-  - ⏳ préavis · Engagement : temps plein · 4 mois · début 2027-01 — « Work hours/week: 37.5 Employment Type: Full time ; This posting is for a 4-months Winter 2027 Student placement with a start date of Januar… »
+### Hors cible (27)
+
 - **PhD Research Intern, Quantum and AI for Chemistry - 2027** — NVIDIA · deadline 2026-09-20 · score 28 · [annonce](https://ca.indeed.com/viewjob?jk=b336f8aae6d56906)
   - ✗ Niveau d'études : doctorat minimum — « Pursuing a PhD Degree in Chemistry, Physics, Computer Science, Applied Mathematics, Engineering, or related engineering field. »
-- **2027 Winter - GRM, FC Insights and Analytics Intern (4 Months)** — RBC · deadline 2026-09-20 · score 79 · [annonce](https://ca.indeed.com/viewjob?jk=492a94682c509742)
-  - ⏳ préavis · Engagement : temps plein · 4 mois · début 2027-01 — « Employment Type: Full time ; This posting is for a 4-months Winter 2027 Student placement with a start date of January 2027, and end date o… »
-- **2027 Winter - GRM, Data Analyst Developer Intern (8 Months)** — RBC · deadline 2026-09-20 · score 79 · [annonce](https://ca.indeed.com/viewjob?jk=dae96c85bcd558a4)
-  - ⏳ préavis · Engagement : temps plein · 8 mois · début 2027-01 — « Employment Type: Full time ; This posting is for a 8-months Winter 2027 Student placement with a start date of January 2027, and end date o… »
 - **Software Engineering Intern, BS, Summer 2027** — Google · deadline 2026-09-25 · score 92 · [annonce](https://www.indeed.com/viewjob?jk=3ac4d90ed9ba697a)
   - ✗ Inscrit dans un programme : États-Unis — « attending a degree program in the US »
-- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 52 · [annonce](https://au.indeed.com/viewjob?jk=0af625aa9376a806)
-  - ✗ Niveau d'études : dernière année de bachelor minimum — « We welcome applications from students who have recently completed or are entering the final year of their studies »
-  - ⏳ préavis · Engagement : temps plein · début 2026-11 — « Paid internship ; Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 working weeks) ; Tentative Program Dates: 30 November 2026 –… »
-- **Co-op/Intern Project Coordinator, Product Delivery & Execution** — Kinaxis · deadline 2026-09-25 · score 38 · [annonce](https://ca.indeed.com/viewjob?jk=bd4cf7c02ebdf891)
-  - ⏳ préavis · Engagement : temps plein · 12 mois · début 2027-01 — « This is a full-time, 12-month position, starting January 2027. ; This is a full-time, 12-month position, starting January 2027. ; This is a… »
-- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 71 · [annonce](https://au.indeed.com/viewjob?jk=aca42d96f1d47d8d)
-  - ⏳ préavis · Engagement : temps plein · début 2026-11 — « Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 working weeks) ; Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 … »
-- **Internship \| Health-aware operation for renewable hybrid power plant** — TNO · deadline 2026-09-25 · score 72 · [annonce](https://nl.indeed.com/viewjob?jk=6bb88a0890cf1f07)
-  - ✗ Niveau d'études : master minimum — « This internship vacancy seeks an enthusiastic Master's student »
 - **Software Developer Intern, MS, Summer 2027** — Google · deadline 2026-09-25 · score 88 · [annonce](https://ca.indeed.com/viewjob?jk=0ba4c7fede3be826)
-  - ✗ Niveau d'études : master minimum — « This internship is intended for students in all academic years who are pursuing a Master's degree program in Computer Science or a related … »
   - ✗ Inscrit dans un programme : Canada — « attending a degree program in Canada »
-- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 62 · [annonce](https://au.indeed.com/viewjob?jk=f35db66a4888add6)
-  - ⏳ préavis · Engagement : temps plein · début 2026-11 — « This is a unique opportunity to gain hands-on experience in the medical technology field ; Tentative Program Dates: 30 November 2026 – 5 Ma… »
+  - ⚠ à risque · Niveau d'études : master minimum — « This internship is intended for students in all academic years who are pursuing a Master's degree program in Computer Science or a related … »
 - **Software Engineering Intern, MS, Summer 2027** — Google · deadline 2026-09-25 · score 90 · [annonce](https://www.indeed.com/viewjob?jk=375b05ec45f530d0)
-  - ✗ Niveau d'études : master minimum — « This internship is intended for students in all academic years who are pursuing a Master's degree program in Computer Science or a related … »
   - ✗ Inscrit dans un programme : États-Unis — « attending a degree program in the US »
-- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 68 · [annonce](https://au.indeed.com/viewjob?jk=3e320920e64c849d)
-  - ✗ Niveau d'études : dernière année de bachelor minimum — « We welcome applications from students who have recently completed or are entering the final year of their studies »
-  - ⏳ préavis · Engagement : temps plein · début 2026-11 — « 12 working weeks ; Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 working weeks) ; Tentative Program Dates: 30 November 2026 … »
+  - ⚠ à risque · Niveau d'études : master minimum — « This internship is intended for students in all academic years who are pursuing a Master's degree program in Computer Science or a related … »
 - **Software Developer Intern, BS, Summer 2027** — Google · deadline 2026-09-25 · score 89 · [annonce](https://ca.indeed.com/viewjob?jk=d8637bb20758666b)
   - ✗ Inscrit dans un programme : Canada — « attending a degree program in Canada »
-- **Software Developer (Co-op)** — Zaber Technologies · deadline 2026-09-26 · score 78 · [annonce](https://ca.indeed.com/viewjob?jk=b389cf7065cae824)
-  - ⏳ préavis · Engagement : temps plein · 8 mois · début 2027-01 — « This role is primarily on site with some flexibility for working from home ; Length of position: 8 months preferred ; Start Date: January 4… »
-- **Embedded Software Developer (Co-op)** — Zaber Technologies · deadline 2026-09-26 · score 82 · [annonce](https://ca.indeed.com/viewjob?jk=39332524d68467c5)
-  - ⏳ préavis · Engagement : temps plein · 8 mois · début 2027-01 — « Length of position: 8 months preferred ; Length of position: 8 months preferred ; Start Date: January 4, 2027 »
-- **Internship \| Smart surveillance: AI-Based Suspicious Behaviour Detection** — TNO · deadline 2026-09-27 · score 76 · [annonce](https://nl.indeed.com/viewjob?jk=522b136704860473)
-  - ✗ Niveau d'études : master minimum — « You are in the final stages of a master's degree in Artificial Intelligence, Computer Science, Robotics, Data Science, or a related field. »
-  - ✗ Droit au travail exigé sans sponsoring (Pays-Bas) — « Interns at TNO must have a registered residential address in the Netherlands at the start of the internship. Carrying out internship activi… »
-- **2027 Technology Cyber & Security Summer Internship Program Whippany** — Barclays · deadline 2026-09-28 · score 81 · [annonce](https://www.indeed.com/viewjob?jk=0bbc87cb3b582800)
-  - ✗ Niveau d'études : dernière année de bachelor minimum — « you must be graduating between December 2027 and June 2028 »
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Barclays will not offer or consider offering sponsorship for work visas or offer any employment-based immigration sponsorship for individua… »
-- **2027 Technology Developer Summer Internship Program Whippany** — Barclays · deadline 2026-09-28 · score 76 · [annonce](https://www.indeed.com/viewjob?jk=f4f497b366cab3d9)
-  - ✗ Niveau d'études : dernière année de bachelor minimum — « you must be graduating between December 2027 and June 2028 »
-- **Graduate Intern** — Dell Technologies · deadline 2026-09-30 · score 48 · [annonce](https://sg.indeed.com/viewjob?jk=0b320ef75743954d)
-  - ✗ Niveau d'études : master minimum — « MBA Class of 2026 »
-- **Summer 2027 Information Technology Intern** — Mutual of Omaha · deadline 2026-09-30 · score 55 · [annonce](https://www.indeed.com/viewjob?jk=7644535dd11125b6)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants for this position must not now, nor at any point in the future, require sponsorship for employment. »
-- **Internship \| Teaching a Drone Where to Look for Better 3D Reconstructions** — TNO · deadline 2026-10-01 · score 79 · [annonce](https://nl.indeed.com/viewjob?jk=ea94feee81060950)
-  - ✗ Niveau d'études : master minimum — « This internship suits a student in a Master's programme like Artificial Intelligence, Computer Science, Robotics, or a related technical fi… »
-- **BCG Platinion \| AI Tech Architect (Internship)** — Boston Consulting Group · deadline 2026-10-01 · score 82 · [annonce](https://www.indeed.com/viewjob?jk=c25c9d4a670061aa)
-  - ✗ Niveau d'études : master minimum — « Master's degree in information technology, computer science, information systems, business management, engineering management or system con… »
-- **Internship \| Learning to Chase Objects with a Drone VLA** — TNO · deadline 2026-10-01 · score 79 · [annonce](https://nl.indeed.com/viewjob?jk=f7c3938a48b4f94a)
-  - ✗ Niveau d'études : master minimum — « This internship suits a student in a Master's programme like Artificial Intelligence, Computer Science, Robotics, or a related technical fi… »
-  - ✗ Droit au travail exigé sans sponsoring (Pays-Bas) — « Interns at TNO must have a registered residential address in the Netherlands at the start of the internship. Carrying out internship activi… »
-- **Software Engineer Co-op/Internship (Winter 2027)** — British Columbia Investment Management Corporation (BCI) · deadline 2026-10-01 · score 75 · [annonce](https://ca.indeed.com/viewjob?jk=3177a7bdfa9e4891)
-  - ✗ Droit au travail exigé sans sponsoring (Canada) — « You will need to be legally authorized to work in the country where this job is located. If you currently do not have authorization or if y… »
-  - ⏳ préavis · Engagement : temps plein · début 2027-01 — « All co-ops/internships will need to be completed in person at our Victoria office ; Work term: Winter 2027 (January to April) ; Work term: … »
-- **BCG Platinion \| AI Tech Consultant, Enterprise Solutions (Internship)** — Boston Consulting Group · deadline 2026-10-01 · score 71 · [annonce](https://www.indeed.com/viewjob?jk=316dde629808e275)
-  - ✗ Niveau d'études : master minimum — « Pursuing master's degree in business or a STEM field, with MIS or similar preferred »
-- **Geo-Commerce Internship - Winter/Spring '27** — APCO Worldwide · deadline 2026-10-02 · score 26 · [annonce](https://www.indeed.com/viewjob?jk=66926b1999fe4b9f)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Requires US Work Authorization, unable to consider candidates with CPT/OPT/Post-OPT status »
-- **Actuarial Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 18 · [annonce](https://www.indeed.com/viewjob?jk=d0238fdf76f28ef1)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) at an… »
-- **Internship \| Technicus Engineering Graduation Internship** — TNO · deadline 2026-10-02 · score 77 · [annonce](https://nl.indeed.com/viewjob?jk=095142cd227d5eff)
-  - ✗ Droit au travail exigé sans sponsoring (Pays-Bas) — « Please note that you must have a BSN (Dutch citizen service number) before the start of your internship »
-- **Actuarial Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 38 · [annonce](https://www.indeed.com/viewjob?jk=2b2c42365393d909)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) at an… »
-- **AI Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 82 · [annonce](https://www.indeed.com/viewjob?jk=10146fd82f776fdf)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) after… »
-- **Tech Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 75 · [annonce](https://www.indeed.com/viewjob?jk=24cf5cfebd3d821f)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be legally authorized to work in the country of employment without current or future employer sponsorship. Verisk does not … »
-- **AI Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 82 · [annonce](https://www.indeed.com/viewjob?jk=68f68e50911d2e63)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) after… »
-- **Sales Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 28 · [annonce](https://www.indeed.com/viewjob?jk=7df9b8c9671849da)
-  - ✗ Droit au travail exigé sans sponsoring — « Visa sponsorship is not available for internship positions. Applicants must be legally authorized to work in the country of employment with… »
-- **Sales Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 15 · [annonce](https://www.indeed.com/viewjob?jk=39d01ed6efc31437)
-  - ✗ Droit au travail exigé sans sponsoring — « Applicants must be legally authorized to work in the country of employment without current or future employer sponsorship. Verisk does not … »
-- **Tech Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 75 · [annonce](https://www.indeed.com/viewjob?jk=9c8742fec3e1e98d)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be legally authorized to work in the country of employment without current or future employer sponsorship. Verisk does not … »
-- **Internship \| Computer Vision in Limited Data Real-World Settings** — TNO · deadline 2026-10-02 · score 81 · [annonce](https://nl.indeed.com/viewjob?jk=8e38c76ca0fb87ca)
-  - ✗ Droit au travail exigé sans sponsoring (Pays-Bas) — « you must have a BSN (Dutch citizen service number) before the start of your internship »
-- **Winter 2027: AI Developer Co-op (8 months)** — CGI · deadline 2026-10-02 · score 82 · [annonce](https://ca.indeed.com/viewjob?jk=4c8c413a10beae4b)
-  - ⏳ préavis · Engagement : temps plein · 8 mois · début 2027-01 — « This is a hands-on, full-stack role ; Work Term Length: 8 months ; Start Date: January 2027 »
-- **Intern, Naval Architecture - 4 Months** — Seaspan ULC · deadline 2026-10-04 · score 8 · [annonce](https://ca.indeed.com/viewjob?jk=224ba5ffb7ff803d)
-  - ✗ Droit au travail exigé sans sponsoring (Canada) — « Be eligible to meet the criteria for Reliability and Controlled Goods Security Clearance. »
-- **Manufacturing Engineering Co-op (Onsite) - January 2027** — Kardium Inc. · deadline 2026-10-05 · score 40 · [annonce](https://ca.indeed.com/viewjob?jk=da6eaad337639e87)
-  - ⏳ préavis · Engagement : temps plein · début 2027-01 — « onsite work arrangement, located in Burnaby, BC ; Term: January 2027 »
-- **Equipment Engineering Co-op (Hybrid) - January 2027** — Kardium Inc. · deadline 2026-10-05 · score 35 · [annonce](https://ca.indeed.com/viewjob?jk=c461d6ed68590cca)
-  - ⏳ préavis · Engagement : temps plein · 8 mois · début 2027-01 — « Co-op/Intern term experience ; Duration: 8 months ; Term: January 2027 »
 - **Engineering (Multiple Roles and Locations) Industrial Placement, 2027** — GSK · deadline 2026-10-06 · score 78 · [annonce](https://uk.indeed.com/viewjob?jk=b84dce731a2a1892)
   - ✗ Inscrit dans un programme : Royaume-Uni — « You must be enrolled at a UK (United Kingdom) or ROI (Republic of Ireland) University for the duration of your placement. »
-- **AI Engineer Internship \| Undergraduate or Graduate - Summer 2027** — Endeavor · deadline 2026-10-07 · score 92 · [annonce](https://www.indeed.com/viewjob?jk=3e118bd96b186a6c)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Must be legally eligible to work in the U.S. We will not be able to interview or select candidates without valid U.S. work authorization fo… »
 - **Data Scientist, Product Intern, MS, Summer 2027** — Google · deadline 2026-10-09 · score 35 · [annonce](https://www.indeed.com/viewjob?jk=4f93e0689f606e2d)
-  - ✗ Niveau d'études : master minimum — « Currently pursuing a Master's degree in a quantitative field »
   - ✗ Inscrit dans un programme : États-Unis — « Currently attending a degree program in the US »
+  - ⚠ à risque · Niveau d'études : master minimum — « Currently pursuing a Master's degree in a quantitative field »
 - **Security Consultant Intern, BS/MS, Summer 2027** — Google · deadline 2026-10-09 · score 82 · [annonce](https://ca.indeed.com/viewjob?jk=cd32280891a68ffb)
   - ✗ Inscrit dans un programme : Canada — « attending a degree program in Canada »
 - **Hardware Engineering Intern, BS/MS, Summer 2027** — Google · deadline 2026-10-09 · score 68 · [annonce](https://www.indeed.com/viewjob?jk=96b070d8966dd0c8)
@@ -860,74 +787,200 @@ Purement informatif (aucun écran existant ne s'en sert). Bloquant de principe =
 - **Security Consultant Intern, BS/MS, Summer 2027** — Google · deadline 2026-10-09 · score 79 · [annonce](https://www.indeed.com/viewjob?jk=3f4722d7d0018d15)
   - ✗ Inscrit dans un programme : États-Unis — « attending a degree program in the US »
 - **User Experience Research Intern, MS, Summer 2027** — Google · deadline 2026-10-09 · score 68 · [annonce](https://www.indeed.com/viewjob?jk=f363deb49242170f)
-  - ✗ Niveau d'études : master minimum — « This internship is intended for students in their penultimate academic year, who are pursuing a Master's degree program in Human Factors, P… »
   - ✗ Inscrit dans un programme : États-Unis — « Currently attending a degree program in the US »
+  - ⚠ à risque · Niveau d'études : master minimum — « This internship is intended for students in their penultimate academic year, who are pursuing a Master's degree program in Human Factors, P… »
 - **Customer and Partner Solutions Engineering Intern, BS/MS, Summer 2027** — Google · deadline 2026-10-09 · score 81 · [annonce](https://www.indeed.com/viewjob?jk=289565564afc03c2)
   - ✗ Inscrit dans un programme : États-Unis — « Currently attending a degree program in the US »
 - **Security Engineering Intern, BS/MS, Summer 2027** — Google · deadline 2026-10-09 · score 83 · [annonce](https://www.indeed.com/viewjob?jk=203c72391214cf80)
   - ✗ Inscrit dans un programme : États-Unis — « Currently attending a degree program in the US and available to work full time for 12 weeks outside of university term time. »
 - **Software Engineering Intern - Vehicle Controls (January - August 2027)** — Rivian and Volkswagen Group Technologies · deadline 2026-10-09 · score 77 · [annonce](https://ca.indeed.com/viewjob?jk=7b50dc7e09a4125f)
   - ✗ Inscrit dans un programme : Canada — « Currently enrolled in a Bachelor's or Master's program at an accredited Canadian university »
-- **University Co-Op Student - Distribution Operations Management - 12 months - Winter 2027 - Markham** — Hydro One · deadline 2026-10-12 · score 65 · [annonce](https://ca.indeed.com/viewjob?jk=c0326a46376c3398)
-  - ✗ Droit au travail exigé sans sponsoring (Canada) — « If you are an international student, please ensure you have obtained a proper work permit and a Social Insurance Number (SIN). »
 - **College Co-Op Student - Area Distribution Engineering Technician - 4 Months - Winter 2027 -Newmarket** — Hydro One · deadline 2026-10-12 · score 28 · [annonce](https://ca.indeed.com/viewjob?jk=a6b1a89581514f06)
   - ✗ Inscrit dans un programme : Canada — « Students enrolled in the Electrical or Civil Engineering Tech Programs »
-  - ✗ Droit au travail exigé sans sponsoring (Canada) — « If you are an international student, please ensure you have obtained a proper work permit and a Social Insurance Number (SIN) »
-- **R&D Global Research Internship - Taste The Future Program Reading, UK** — Mondelēz International · deadline 2026-10-12 · score 32 · [annonce](https://uk.indeed.com/viewjob?jk=8e135609a684256f)
-  - ✗ Droit au travail exigé sans sponsoring (Royaume-Uni) — « have the right to work in the UK »
+  - ⚠ à risque · Droit au travail exigé sans sponsoring (Canada) — « If you are an international student, please ensure you have obtained a proper work permit and a Social Insurance Number (SIN) »
 - **Computational Sciences (Multiple Roles) Industrial Placement, 2027** — GSK · deadline 2026-10-13 · score 64 · [annonce](https://uk.indeed.com/viewjob?jk=ed34cd4a9dc1dc80)
   - ✗ Inscrit dans un programme : Royaume-Uni — « You must be enrolled at a UK (United Kingdom) or ROI (Republic of Ireland) University for the duration of your placement. »
 - **Software Engineering Intern - Spring/Summer 2027** — Frontapp · deadline 2026-10-14 · score 83 · [annonce](https://fr.indeed.com/viewjob?jk=c93a3c343cbeda3c)
   - ✗ Inscrit dans un programme : France — « Currently pursuing an engineering degree or equivalent in Computer Science in France (end-of-studies internship) »
-- **On-Site Service Engineer, 3rd Shift** — Labcorp · deadline 2026-10-15 · score 10 · [annonce](https://www.indeed.com/viewjob?jk=11b9a2cf9f02a570)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « This position requires permanent authorization to work in the United States without employer sponsorship now or in the future. Sponsorship … »
-- **Women in Trading and Technology Internship (WiTTI) – Winter 2027** — Hudson River Trading · deadline 2026-10-16 · score 88 · [annonce](https://www.hudsonrivertrading.com/careers/job/?gh_jid=8188637)
-  - ⏳ préavis · Engagement : temps plein · début 2027-01 — « You are a full-time undergraduate student ; This program begins on January 4, 2027 »
 - **2027 Data Scientist Internship Programme - P&C Insurance - London/Reigate** — WTW · deadline 2026-10-19 · score 72 · [annonce](https://uk.indeed.com/viewjob?jk=0b197c19a8e5b1fc)
   - ✗ Inscrit dans un programme : Royaume-Uni — « On course to achieve a 2:1 degree, as well as A-level Mathematics at grade A or above, and at least 136 UCAS points across three A levels »
 - **2027 Data Scientist Internship Programme - P&C Insurance - London/Reigate** — WTW · deadline 2026-10-19 · score 78 · [annonce](https://uk.indeed.com/viewjob?jk=86b439aaa3e22735)
   - ✗ Inscrit dans un programme : Royaume-Uni — « On course to achieve a 2:1 degree, as well as A-level Mathematics at grade A or above, and at least 136 UCAS points »
 - **Research Scientist PhD Intern, 2027** — Google · deadline 2026-10-23 · score 12 · [annonce](https://fr.indeed.com/viewjob?jk=298b1e8357dbe6a5)
   - ✗ Niveau d'études : doctorat minimum — « Currently enrolled in a PhD degree in Computer Science or a related technical field in the EMEA region, and in your penultimate/final year … »
-  - ✗ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
-- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 79 · [annonce](https://ch.indeed.com/viewjob?jk=d6c3bda301294405)
-  - ✗ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+  - ⚠ à risque · Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
 - **Software Engineering or SRE, PhD Intern, 2027** — Google · deadline 2026-10-23 · score 28 · [annonce](https://uk.indeed.com/viewjob?jk=4c5979da187938f4)
   - ✗ Niveau d'études : doctorat minimum — « Currently enrolled in a PhD degree in Computer Science or a related technical field in the EMEA region, and in your penultimate/final year … »
-  - ✗ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+  - ⚠ à risque · Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
 - **Data Science PhD Intern, 2027** — Google · deadline 2026-10-23 · score 35 · [annonce](https://pl.indeed.com/viewjob?jk=0ab41a2c04019e47)
   - ✗ Niveau d'études : doctorat minimum — « Currently enrolled in a PhD program in statistics, biostatistics, computer science, mathematics, operations research, or a related technica… »
-- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 91 · [annonce](https://fr.indeed.com/viewjob?jk=de8f87da57c2f9b5)
-  - ✗ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
 - **Part-Time Software Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 78 · [annonce](https://il.indeed.com/viewjob?jk=df62f5112fcbc4be)
   - ✗ Inscrit dans un programme : Israël — « This internship is intended for students in their penultimate/final year of education in an accredited full-time Bachelors or Masters degre… »
-  - ✗ Droit au travail exigé sans sponsoring (Israël) — « Individuals applying for this position will not be eligible for immigration sponsorship. »
-- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 89 · [annonce](https://ie.indeed.com/viewjob?jk=f5c614bea99f505a)
-  - ✗ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+  - ⚠ à risque · Droit au travail exigé sans sponsoring (Israël) — « Individuals applying for this position will not be eligible for immigration sponsorship. »
 - **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 88 · [annonce](https://uk.indeed.com/viewjob?jk=73ace686b99a592f)
   - ✗ Inscrit dans un programme : Royaume-Uni — « Participation in the internship program requires that you are located in the UK for the duration of the internship program. »
-  - ✗ Droit au travail exigé sans sponsoring (Royaume-Uni) — « Individuals applying for this position will not be eligible for immigration sponsorship. »
-- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 89 · [annonce](https://se.indeed.com/viewjob?jk=b89952e0586e271d)
-  - ✗ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+  - ⚠ à risque · Droit au travail exigé sans sponsoring (Royaume-Uni) — « Individuals applying for this position will not be eligible for immigration sponsorship. »
 - **Deutsche Bank Quantitative GSA Internship Programme - London - 2027** — Deutsche Bank · deadline 2026-10-30 · score 84 · [annonce](https://uk.indeed.com/viewjob?jk=31bd0d545866bb6f)
-  - ✗ Niveau d'études : master minimum — « You must be studying a post-graduate specialist degree (MSc or PhD) in a quantitative subject such as mathematics, engineering, physics, ec… »
   - ✗ Inscrit dans un programme : Royaume-Uni — « To be eligible for the 2027 UK Quant Internship programme »
+  - ⚠ à risque · Niveau d'études : master minimum — « You must be studying a post-graduate specialist degree (MSc or PhD) in a quantitative subject such as mathematics, engineering, physics, ec… »
 - **Deutsche Bank Quantitative QRD Lab Sales and Trading Internship Programme - London - 2027** — Deutsche Bank · deadline 2026-10-30 · score 88 · [annonce](https://uk.indeed.com/viewjob?jk=44060c7a284493d1)
-  - ✗ Niveau d'études : master minimum — « You must be studying a post-graduate specialist degree (MSc or PhD) in a quantitative subject such as mathematics, engineering, physics, ec… »
   - ✗ Inscrit dans un programme : Royaume-Uni — « To be eligible for the 2027 UK Quant Internship programme »
+  - ⚠ à risque · Niveau d'études : master minimum — « You must be studying a post-graduate specialist degree (MSc or PhD) in a quantitative subject such as mathematics, engineering, physics, ec… »
 - **Deutsche Bank Quantitative FIC Internship Programme - London - 2027** — Deutsche Bank · deadline 2026-10-30 · score 87 · [annonce](https://uk.indeed.com/viewjob?jk=0544f3c963073b91)
-  - ✗ Niveau d'études : master minimum — « You must be studying a post-graduate specialist degree (MSc or PhD) in a quantitative subject such as mathematics, engineering, physics, ec… »
   - ✗ Inscrit dans un programme : Royaume-Uni — « To be eligible for the 2027 UK Quant Internship programme »
+  - ⚠ à risque · Niveau d'études : master minimum — « You must be studying a post-graduate specialist degree (MSc or PhD) in a quantitative subject such as mathematics, engineering, physics, ec… »
+
+### À risque (70) — il postule quand même
+
+- **Computer Vision Research Intern (m/f)** — Sony · deadline 2026-09-18 · score 88 · [annonce](https://ch.indeed.com/viewjob?jk=7acf03175d5d4943)
+  - ⚠ Niveau d'études : master minimum — « Currently pursuing an MSc degree or equivalent experience in Computer Science or Engineering »
+  - ⚠ Engagement : 6 mois · début 2026-10 → 2026-11 — « In general, internship positions should last 6 months ; should preferably start in October or November 2026 »
+- **2027 Winter - ECCO, Data Scientist Intern (4 Months)** — RBC · deadline 2026-09-20 · score 86 · [annonce](https://ca.indeed.com/viewjob?jk=d97c1fdf6c14831b)
+  - ⚠ Engagement : temps plein · 4 mois · début 2027-01 — « Employment Type: Full time ; This posting is for a 4-months Winter 2027 Student placement with a start date of January 2027, and end date o… »
+- **2027 Winter - GRM, ALM Risk Data & Automation Analyst Intern (4 Months)** — RBC · deadline 2026-09-20 · score 48 · [annonce](https://ca.indeed.com/viewjob?jk=5236c9e4caf45e06)
+  - ⚠ Engagement : temps plein · 4 mois · début 2027-01 — « Work hours/week: 37.5 ; This posting is for a 4-months Winter 2027 Student placement with a start date of January 2027, and end date of Apr… »
+- **Winter 2027 - GRM, BSLR Liquidity Data & AI Intern (4 Months)** — RBC · deadline 2026-09-20 · score 80 · [annonce](https://ca.indeed.com/viewjob?jk=5a411be41a66b5e4)
+  - ⚠ Engagement : temps plein · 4 mois · début 2027-01 — « Work hours/week: 37.5 Employment Type: Full time ; This posting is for a 4-months Winter 2027 Student placement with a start date of Januar… »
+- **2027 Winter - GRM, FC Insights and Analytics Intern (4 Months)** — RBC · deadline 2026-09-20 · score 79 · [annonce](https://ca.indeed.com/viewjob?jk=492a94682c509742)
+  - ⚠ Engagement : temps plein · 4 mois · début 2027-01 — « Employment Type: Full time ; This posting is for a 4-months Winter 2027 Student placement with a start date of January 2027, and end date o… »
+- **2027 Winter - GRM, Data Analyst Developer Intern (8 Months)** — RBC · deadline 2026-09-20 · score 79 · [annonce](https://ca.indeed.com/viewjob?jk=dae96c85bcd558a4)
+  - ⚠ Engagement : temps plein · 8 mois · début 2027-01 — « Employment Type: Full time ; This posting is for a 8-months Winter 2027 Student placement with a start date of January 2027, and end date o… »
+- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 52 · [annonce](https://au.indeed.com/viewjob?jk=0af625aa9376a806)
+  - ⚠ Niveau d'études : dernière année de bachelor minimum — « We welcome applications from students who have recently completed or are entering the final year of their studies »
+  - ⚠ Engagement : temps plein · début 2026-11 — « Paid internship ; Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 working weeks) ; Tentative Program Dates: 30 November 2026 –… »
+- **Co-op/Intern Project Coordinator, Product Delivery & Execution** — Kinaxis · deadline 2026-09-25 · score 38 · [annonce](https://ca.indeed.com/viewjob?jk=bd4cf7c02ebdf891)
+  - ⚠ Engagement : temps plein · 12 mois · début 2027-01 — « This is a full-time, 12-month position, starting January 2027. ; This is a full-time, 12-month position, starting January 2027. ; This is a… »
+- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 71 · [annonce](https://au.indeed.com/viewjob?jk=aca42d96f1d47d8d)
+  - ⚠ Engagement : temps plein · début 2026-11 — « Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 working weeks) ; Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 … »
+- **Internship \| Health-aware operation for renewable hybrid power plant** — TNO · deadline 2026-09-25 · score 72 · [annonce](https://nl.indeed.com/viewjob?jk=6bb88a0890cf1f07)
+  - ⚠ Niveau d'études : master minimum — « This internship vacancy seeks an enthusiastic Master's student »
+  - ⚠ Engagement : temps plein · 9 mois — « A monthly internship allowance of € 615 for a full-time internship ; Duration: preferably 9 months, with some flexibility depending on univ… »
+- **Service Designer** — Nationaal Cyber Security Centrum (NCSC) · deadline 2026-09-25 · score 62 · [annonce](https://nl.indeed.com/viewjob?jk=d79d1ace0f39d81b)
+  - ⚠ Engagement : temps plein · 12 mois — « 32 - 36 uur ; 12 maanden »
+- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 62 · [annonce](https://au.indeed.com/viewjob?jk=f35db66a4888add6)
+  - ⚠ Engagement : temps plein · début 2026-11 — « This is a unique opportunity to gain hands-on experience in the medical technology field ; Tentative Program Dates: 30 November 2026 – 5 Ma… »
+- **Intern - Data, Analytics & AI** — Zimmer Biomet · deadline 2026-09-25 · score 68 · [annonce](https://au.indeed.com/viewjob?jk=3e320920e64c849d)
+  - ⚠ Niveau d'études : dernière année de bachelor minimum — « We welcome applications from students who have recently completed or are entering the final year of their studies »
+  - ⚠ Engagement : temps plein · début 2026-11 — « 12 working weeks ; Tentative Program Dates: 30 November 2026 – 5 March 2027 (12 working weeks) ; Tentative Program Dates: 30 November 2026 … »
+- **Software Developer (Co-op)** — Zaber Technologies · deadline 2026-09-26 · score 78 · [annonce](https://ca.indeed.com/viewjob?jk=b389cf7065cae824)
+  - ⚠ Engagement : temps plein · 8 mois · début 2027-01 — « This role is primarily on site with some flexibility for working from home ; Length of position: 8 months preferred ; Start Date: January 4… »
+- **Embedded Software Developer (Co-op)** — Zaber Technologies · deadline 2026-09-26 · score 82 · [annonce](https://ca.indeed.com/viewjob?jk=39332524d68467c5)
+  - ⚠ Engagement : temps plein · 8 mois · début 2027-01 — « Length of position: 8 months preferred ; Length of position: 8 months preferred ; Start Date: January 4, 2027 »
+- **Mechanical Engineering Placement (12 months)** — Airbus · deadline 2026-09-27 · score 11 · [annonce](https://uk.indeed.com/viewjob?jk=60c161b96dd09ee6)
+  - ⚠ Engagement : temps plein · 12 mois · début 2027-07 — « 37 hours per week ; Duration : 12 months ; Start date: 19 July 2027 »
+- **Electrical System Digital Transformation Placement (12 months)** — Airbus · deadline 2026-09-27 · score 76 · [annonce](https://uk.indeed.com/viewjob?jk=24b2e29de521b395)
+  - ⚠ Engagement : temps plein · 12 mois · début 2027-07 — « 37 hours per week ; Duration : 12 months ; Start date: 19 July 2027 »
+- **Software Developer Placement (13 months)** — Airbus · deadline 2026-09-27 · score 72 · [annonce](https://uk.indeed.com/viewjob?jk=cb322869485ad584)
+  - ⚠ Engagement : temps plein · 13 mois · début 2027-07 — « 37 hours per week ; Duration : 13 months ; Start date: 19 July 2027 »
+- **Space Software Engineering Placement (12 months)** — Airbus · deadline 2026-09-27 · score 74 · [annonce](https://uk.indeed.com/viewjob?jk=27ab499d20430a22)
+  - ⚠ Engagement : temps plein · 12 mois · début 2027-07 — « 37 hours per week ; Duration: 12 months ; Start date: 19 July 2027 »
+- **Thermal Engineering Placement (12 months)** — Airbus · deadline 2026-09-27 · score 58 · [annonce](https://uk.indeed.com/viewjob?jk=c916abfcdf8bf518)
+  - ⚠ Engagement : temps plein · 12 mois · début 2027-07 — « 37 hours per week ; Duration : 12 months ; Start date: 19 July 2027 »
+- **Internship \| Smart surveillance: AI-Based Suspicious Behaviour Detection** — TNO · deadline 2026-09-27 · score 76 · [annonce](https://nl.indeed.com/viewjob?jk=522b136704860473)
+  - ⚠ Niveau d'études : master minimum — « You are in the final stages of a master's degree in Artificial Intelligence, Computer Science, Robotics, Data Science, or a related field. »
+  - ⚠ Droit au travail exigé sans sponsoring (Pays-Bas) — « Interns at TNO must have a registered residential address in the Netherlands at the start of the internship. Carrying out internship activi… »
+- **2027 Technology Cyber & Security Summer Internship Program Whippany** — Barclays · deadline 2026-09-28 · score 81 · [annonce](https://www.indeed.com/viewjob?jk=0bbc87cb3b582800)
+  - ⚠ Niveau d'études : dernière année de bachelor minimum — « you must be graduating between December 2027 and June 2028 »
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Barclays will not offer or consider offering sponsorship for work visas or offer any employment-based immigration sponsorship for individua… »
+- **2027 Technology Developer Summer Internship Program Whippany** — Barclays · deadline 2026-09-28 · score 76 · [annonce](https://www.indeed.com/viewjob?jk=f4f497b366cab3d9)
+  - ⚠ Niveau d'études : dernière année de bachelor minimum — « you must be graduating between December 2027 and June 2028 »
+- **Cybersecurity Specialist Internationale Samenwerking** — Nationaal Cyber Security Centrum (NCSC) · deadline 2026-09-28 · score 49 · [annonce](https://nl.indeed.com/viewjob?jk=ab917d366a7cfa37)
+  - ⚠ Engagement : temps plein · 12 mois — « 32 - 36 uur ; 12 maanden »
+- **Biotech Intern (m/f/d)** — Givaudan · deadline 2026-09-30 · score 30 · [annonce](https://ch.indeed.com/viewjob?jk=443dc41506b00e13)
+  - ⚠ Engagement : temps plein · 12 mois — « 40 hour working week ; This internship is for a period of 12 months »
+- **Graduate Intern** — Dell Technologies · deadline 2026-09-30 · score 48 · [annonce](https://sg.indeed.com/viewjob?jk=0b320ef75743954d)
+  - ⚠ Niveau d'études : master minimum — « MBA Class of 2026 »
+- **Summer 2027 Information Technology Intern** — Mutual of Omaha · deadline 2026-09-30 · score 55 · [annonce](https://www.indeed.com/viewjob?jk=7644535dd11125b6)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants for this position must not now, nor at any point in the future, require sponsorship for employment. »
+- **Internship \| Teaching a Drone Where to Look for Better 3D Reconstructions** — TNO · deadline 2026-10-01 · score 79 · [annonce](https://nl.indeed.com/viewjob?jk=ea94feee81060950)
+  - ⚠ Niveau d'études : master minimum — « This internship suits a student in a Master's programme like Artificial Intelligence, Computer Science, Robotics, or a related technical fi… »
+- **BCG Platinion \| AI Tech Architect (Internship)** — Boston Consulting Group · deadline 2026-10-01 · score 82 · [annonce](https://www.indeed.com/viewjob?jk=c25c9d4a670061aa)
+  - ⚠ Niveau d'études : master minimum — « Master's degree in information technology, computer science, information systems, business management, engineering management or system con… »
+- **Internship \| Learning to Chase Objects with a Drone VLA** — TNO · deadline 2026-10-01 · score 79 · [annonce](https://nl.indeed.com/viewjob?jk=f7c3938a48b4f94a)
+  - ⚠ Niveau d'études : master minimum — « This internship suits a student in a Master's programme like Artificial Intelligence, Computer Science, Robotics, or a related technical fi… »
+  - ⚠ Droit au travail exigé sans sponsoring (Pays-Bas) — « Interns at TNO must have a registered residential address in the Netherlands at the start of the internship. Carrying out internship activi… »
+- **Software Engineer Co-op/Internship (Winter 2027)** — British Columbia Investment Management Corporation (BCI) · deadline 2026-10-01 · score 75 · [annonce](https://ca.indeed.com/viewjob?jk=3177a7bdfa9e4891)
+  - ⚠ Engagement : temps plein · début 2027-01 — « All co-ops/internships will need to be completed in person at our Victoria office ; Work term: Winter 2027 (January to April) ; Work term: … »
+  - ⚠ Droit au travail exigé sans sponsoring (Canada) — « You will need to be legally authorized to work in the country where this job is located. If you currently do not have authorization or if y… »
+- **BCG Platinion \| AI Tech Consultant, Enterprise Solutions (Internship)** — Boston Consulting Group · deadline 2026-10-01 · score 71 · [annonce](https://www.indeed.com/viewjob?jk=316dde629808e275)
+  - ⚠ Niveau d'études : master minimum — « Pursuing master's degree in business or a STEM field, with MIS or similar preferred »
+- **Geo-Commerce Internship - Winter/Spring '27** — APCO Worldwide · deadline 2026-10-02 · score 26 · [annonce](https://www.indeed.com/viewjob?jk=66926b1999fe4b9f)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Requires US Work Authorization, unable to consider candidates with CPT/OPT/Post-OPT status »
+- **Actuarial Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 18 · [annonce](https://www.indeed.com/viewjob?jk=d0238fdf76f28ef1)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) at an… »
+- **12 Month University Industrial Placement Student: Computational Chemistry** — AstraZeneca · deadline 2026-10-02 · score 38 · [annonce](https://uk.indeed.com/viewjob?jk=b6f17a81106c639e)
+  - ⚠ Engagement : temps plein · 12 mois — « 12 Month University Industrial Placement Student (UIPS): Computational Chemistry ; We are looking to recruit for a 12-Month Industrial Plac… »
+- **Internship \| Technicus Engineering Graduation Internship** — TNO · deadline 2026-10-02 · score 77 · [annonce](https://nl.indeed.com/viewjob?jk=095142cd227d5eff)
+  - ⚠ Droit au travail exigé sans sponsoring (Pays-Bas) — « Please note that you must have a BSN (Dutch citizen service number) before the start of your internship »
+- **Actuarial Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 38 · [annonce](https://www.indeed.com/viewjob?jk=2b2c42365393d909)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) at an… »
+- **AI Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 82 · [annonce](https://www.indeed.com/viewjob?jk=10146fd82f776fdf)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) after… »
+- **Tech Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 75 · [annonce](https://www.indeed.com/viewjob?jk=24cf5cfebd3d821f)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be legally authorized to work in the country of employment without current or future employer sponsorship. Verisk does not … »
+- **AI Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 82 · [annonce](https://www.indeed.com/viewjob?jk=68f68e50911d2e63)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « The Intern Program is not eligible for work visa sponsorship. If you will require work visa sponsorship (e.g. H1-B following CPT/OPT) after… »
+- **Sales Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 28 · [annonce](https://www.indeed.com/viewjob?jk=7df9b8c9671849da)
+  - ⚠ Droit au travail exigé sans sponsoring — « Visa sponsorship is not available for internship positions. Applicants must be legally authorized to work in the country of employment with… »
+- **Sales Intern \| 2027 Summer Internship Program** — Ignite Insurance Systems · deadline 2026-10-02 · score 15 · [annonce](https://www.indeed.com/viewjob?jk=39d01ed6efc31437)
+  - ⚠ Droit au travail exigé sans sponsoring — « Applicants must be legally authorized to work in the country of employment without current or future employer sponsorship. Verisk does not … »
+- **Tech Intern \| 2027 Summer Internship Program** — Verisk · deadline 2026-10-02 · score 75 · [annonce](https://www.indeed.com/viewjob?jk=9c8742fec3e1e98d)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be legally authorized to work in the country of employment without current or future employer sponsorship. Verisk does not … »
+- **Internship \| Computer Vision in Limited Data Real-World Settings** — TNO · deadline 2026-10-02 · score 81 · [annonce](https://nl.indeed.com/viewjob?jk=8e38c76ca0fb87ca)
+  - ⚠ Droit au travail exigé sans sponsoring (Pays-Bas) — « you must have a BSN (Dutch citizen service number) before the start of your internship »
+- **Velocity - DevOps Engineer- Capital Markets Internship/Co-op 12-16 Months - Winter 2027** — Scotiabank · deadline 2026-10-02 · score 78 · [annonce](https://ca.indeed.com/viewjob?jk=dd2e95699e5024fc)
+  - ⚠ Engagement : temps plein · 12 mois — « Work Hours/Week: 37.5 ; 12-16 Months »
+- **Winter 2027: WiSE AI Developer Co-op (4 months)** — CGI · deadline 2026-10-02 · score 81 · [annonce](https://ca.indeed.com/viewjob?jk=267f49d7ec171f7e)
+  - ⚠ Engagement : 4 mois · début 2027-01 — « Work Term Length: 4 months ; Start Date: January 2027 »
+- **Winter 2027: AI Developer Co-op (8 months)** — CGI · deadline 2026-10-02 · score 82 · [annonce](https://ca.indeed.com/viewjob?jk=4c8c413a10beae4b)
+  - ⚠ Engagement : temps plein · 8 mois · début 2027-01 — « This is a hands-on, full-stack role ; Work Term Length: 8 months ; Start Date: January 2027 »
+- **VCARB F1 Team - Industrial Placement Programme 2027/2028** — Red Bull · deadline 2026-10-04 · score 71 · [annonce](https://uk.indeed.com/viewjob?jk=b4f0f7756a1aaf75)
+  - ⚠ Engagement : temps plein · 13 mois · début 2027-07 — « This is a 13-months placement opportunity ; This is a 13-months placement opportunity, starting in July 2027 in Milton Keynes (UK). ; start… »
+- **Intern, Naval Architecture - 4 Months** — Seaspan ULC · deadline 2026-10-04 · score 8 · [annonce](https://ca.indeed.com/viewjob?jk=224ba5ffb7ff803d)
+  - ⚠ Droit au travail exigé sans sponsoring (Canada) — « Be eligible to meet the criteria for Reliability and Controlled Goods Security Clearance. »
+- **Manufacturing Engineering Co-op (Onsite) - January 2027** — Kardium Inc. · deadline 2026-10-05 · score 40 · [annonce](https://ca.indeed.com/viewjob?jk=da6eaad337639e87)
+  - ⚠ Engagement : temps plein · début 2027-01 — « onsite work arrangement, located in Burnaby, BC ; Term: January 2027 »
+- **Equipment Engineering Co-op (Hybrid) - January 2027** — Kardium Inc. · deadline 2026-10-05 · score 35 · [annonce](https://ca.indeed.com/viewjob?jk=c461d6ed68590cca)
+  - ⚠ Engagement : temps plein · 8 mois · début 2027-01 — « Co-op/Intern term experience ; Duration: 8 months ; Term: January 2027 »
+- **Software Engineering Co-op (Hybrid) - January 2027** — Kardium Inc. · deadline 2026-10-05 · score 84 · [annonce](https://ca.indeed.com/viewjob?jk=6aaf24609b90dacd)
+  - ⚠ Engagement : 8 mois · début 2027-01 — « Duration: 8 months ; Term: January 2027 »
+- **Software Developer Co-op (Hybrid) - January 2027** — Kardium Inc. · deadline 2026-10-05 · score 85 · [annonce](https://ca.indeed.com/viewjob?jk=1c5cd03a3c21c392)
+  - ⚠ Engagement : 8 mois · début 2027-01 — « Term: January 2027 Duration: 8 months ; Term: January 2027 »
+- **AI Engineer Internship \| Undergraduate or Graduate - Summer 2027** — Endeavor · deadline 2026-10-07 · score 92 · [annonce](https://www.indeed.com/viewjob?jk=3e118bd96b186a6c)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Must be legally eligible to work in the U.S. We will not be able to interview or select candidates without valid U.S. work authorization fo… »
+- **University Co-Op Student - Distribution Operations Management - 12 months - Winter 2027 - Markham** — Hydro One · deadline 2026-10-12 · score 65 · [annonce](https://ca.indeed.com/viewjob?jk=c0326a46376c3398)
+  - ⚠ Droit au travail exigé sans sponsoring (Canada) — « If you are an international student, please ensure you have obtained a proper work permit and a Social Insurance Number (SIN). »
+- **R&D Global Research Internship - Taste The Future Program Reading, UK** — Mondelēz International · deadline 2026-10-12 · score 32 · [annonce](https://uk.indeed.com/viewjob?jk=8e135609a684256f)
+  - ⚠ Droit au travail exigé sans sponsoring (Royaume-Uni) — « have the right to work in the UK »
+  - ⚠ Engagement : 12 mois — « Our R&D Internships - Taste The Future Program UK are 12 months long (although some roles have the flexibility to be shorter) »
+- **On-Site Service Engineer, 3rd Shift** — Labcorp · deadline 2026-10-15 · score 10 · [annonce](https://www.indeed.com/viewjob?jk=11b9a2cf9f02a570)
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « This position requires permanent authorization to work in the United States without employer sponsorship now or in the future. Sponsorship … »
+- **Women in Trading and Technology Internship (WiTTI) – Winter 2027** — Hudson River Trading · deadline 2026-10-16 · score 88 · [annonce](https://www.hudsonrivertrading.com/careers/job/?gh_jid=8188637)
+  - ⚠ Engagement : temps plein · début 2027-01 — « You are a full-time undergraduate student ; This program begins on January 4, 2027 »
+- **Ingénieur·e Plateforme – CDD 12 mois** — Institut Mines-Télécom · deadline 2026-10-16 · score 71 · [annonce](https://fr.indeed.com/viewjob?jk=7a335debfd4813a1)
+  - ⚠ Engagement : temps plein · 12 mois — « CDD de 12 mois ; CDD de 12 mois »
+- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 79 · [annonce](https://ch.indeed.com/viewjob?jk=d6c3bda301294405)
+  - ⚠ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+- **Quantitative Developer (Alpha Research Team) - GAM, Summer 2027 (Co-op/Internship) - 12 months** — BMO Financial Group · deadline 2026-10-23 · score 75 · [annonce](https://ca.indeed.com/viewjob?jk=ac70fd8511390e48)
+  - ⚠ Engagement : temps plein · 12 mois — « 12-month co-op placement ; 12-month co-op placement »
+- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 91 · [annonce](https://fr.indeed.com/viewjob?jk=de8f87da57c2f9b5)
+  - ⚠ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 89 · [annonce](https://ie.indeed.com/viewjob?jk=f5c614bea99f505a)
+  - ⚠ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+- **Software Engineering, Site Reliability Engineering BS/MS Intern, 2027** — Google · deadline 2026-10-23 · score 89 · [annonce](https://se.indeed.com/viewjob?jk=b89952e0586e271d)
+  - ⚠ Droit au travail exigé sans sponsoring — « Individuals applying for this position will not be eligible for immigration sponsorship. »
+- **12-Month Work Placement - Building Structures Engineer** — Arcadis · deadline 2026-11-06 · score 8 · [annonce](https://uk.indeed.com/viewjob?jk=da998bd87556ce43)
+  - ⚠ Engagement : temps plein · 12 mois — « Our paid Intern & Placement programme ; 12-month placement »
 - **2027 Guardian Summer Intern, Digital & Technology, Cybersecurity** — Guardian Life · deadline 2026-11-13 · score 76 · [annonce](https://www.indeed.com/viewjob?jk=185df589ed9113a8)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Guardian Life is not currently or in the foreseeable future sponsoring employment-based visas (e.g., such as an H-1B). In order to be a suc… »
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Guardian Life is not currently or in the foreseeable future sponsoring employment-based visas (e.g., such as an H-1B). In order to be a suc… »
 - **2027 Guardian Summer Intern, Digital & Technology – Data Engineering** — Guardian Life · deadline 2026-11-13 · score 85 · [annonce](https://www.indeed.com/viewjob?jk=2e21ceef6d890dd6)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be eligible to work in the U.S. without company sponsorship, now or in the future, for employment-based work authorization.… »
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be eligible to work in the U.S. without company sponsorship, now or in the future, for employment-based work authorization.… »
 - **2027 Guardian Summer Intern, Digital & Technology - Application Development** — Guardian Life · deadline 2026-11-13 · score 75 · [annonce](https://www.indeed.com/viewjob?jk=5f056e9d660155ca)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be eligible to work in the U.S. without company sponsorship, now or in the future, for employment-based work authorization.… »
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be eligible to work in the U.S. without company sponsorship, now or in the future, for employment-based work authorization.… »
 - **Broadridge Summer 2027 Technology Internship Program** — Broadridge · deadline 2026-11-13 · score 84 · [annonce](https://www.indeed.com/viewjob?jk=ee1d1a632f8bf56a)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « For this opportunity Broadridge will only consider candidates who are presently authorized to work in the United States and who will not re… »
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « For this opportunity Broadridge will only consider candidates who are presently authorized to work in the United States and who will not re… »
 - **2027 Guardian Summer Intern, Digital & Technology – AI & Machine Learning** — Guardian Life · deadline 2026-11-13 · score 73 · [annonce](https://www.indeed.com/viewjob?jk=6d887685ff9e87d6)
-  - ✗ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be eligible to work in the U.S. without company sponsorship, now or in the future, for employment-based work authorization.… »
+  - ⚠ Droit au travail exigé sans sponsoring (États-Unis) — « Applicants must be eligible to work in the U.S. without company sponsorship, now or in the future, for employment-based work authorization.… »
 
 ## Méthode et garanties
 

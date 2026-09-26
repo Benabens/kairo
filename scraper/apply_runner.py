@@ -69,8 +69,30 @@ def sensitive_value(field: dict, profile: dict) -> str | None:
         return eeo.get("veteran")
     if re.search(r"disabilit", label):
         return eeo.get("disability")
-    # Droit au travail : uniquement si le profil le dit pour ce pays — sinon vide (À REMPLIR).
-    return None
+    # Droit au travail : uniquement si le profil le dit pour ce pays (dict authorized /
+    # sponsorship_required), jamais deviné — sinon vide (À CONFIRMER PAR BEN).
+    wa = profile.get("work_authorization") or {}
+    country = None
+    if re.search(r"\b(u\.?s\.?a?|united states|america)\b", label):
+        country = "US"
+    elif re.search(r"\b(uk|united kingdom|britain)\b", label):
+        country = "GB"
+    elif re.search(r"\b(switzerland|swiss|suisse)\b", label):
+        country = "CH"
+    elif re.search(r"\b(eu|european union|europe)\b", label):
+        country = "EU"
+    entry = wa.get(country) if country else None
+    if not isinstance(entry, dict):
+        return None
+    if re.search(r"sponsor", label):
+        val = entry.get("sponsorship_required")
+    elif re.search(r"authori[sz]ed|legally|eligible|right to work|permit", label):
+        val = entry.get("authorized")
+    else:
+        return None
+    if val is None:
+        return None
+    return "Yes" if str(val).strip().lower() in ("yes", "oui", "true") else "No"
 
 
 # --------------------------------------------------------------------------- #
@@ -101,7 +123,8 @@ ROLE_ALIASES: dict[str, tuple[str, ...]] = {
     "hear_about": ("source", "how_did_you_hear"),
     "school": ("college", "school", "university"),
     "major": ("major", "field_of_study"),
-    "grad_year": ("ft_employment_start_year", "graduation_year", "grad_year"),
+    "grad_year": ("ft_employment_start_year", "graduation_year", "grad_year", "degree_end_year"),
+    "degree_start": ("degree_start_year", "undergrad_start_year", "start_year"),
     "high_school_year": ("high_school_grad_year",),
     "pronouns": ("pronouns",),
 }
@@ -162,19 +185,59 @@ class FormFiller:
         return None
 
     def _select_native(self, loc, values: list) -> None:
-        """<select> natif, parfois masqué par « chosen » : sélection forcée + événement change."""
+        """<select> natif. Masqué par « chosen » (#<id>_chosen) : on ouvre le widget et on
+        clique l'option, pour que l'UI ET le select reflètent le choix ; sinon select_option."""
+        sel_id = loc.get_attribute("id") or ""
+        chosen = self.page.locator(f"#{sel_id}_chosen") if sel_id else None
+        if chosen is not None and chosen.count():
+            chosen.locator("a.chosen-single, .chosen-choices").first.click()
+            self.page.wait_for_timeout(250)
+            search = chosen.locator(".chosen-search-input").first
+            if search.count():
+                search.fill(str(values[0]))
+                self.page.wait_for_timeout(250)
+            option = chosen.locator("li.active-result", has_text=str(values[0])).first
+            if option.count():
+                option.click()
+                return
+            self.page.keyboard.press("Escape")
         loc.select_option(label=[str(v) for v in values], force=True)
         loc.evaluate("el => { el.dispatchEvent(new Event('change', {bubbles: true})); }")
 
     def _dropdown_custom(self, hidden_loc, value) -> None:
-        """Liste « maison » (input hidden .dropdown-selection + champ de recherche voisin)."""
-        box = (
-            hidden_loc.locator("xpath=..").locator(".dropdown-search-input, input[type=text]").first
-        )
+        """Liste « maison » Greenhouse (Jane Street) : .standard-dropdown > .preview-box (input
+        hidden .dropdown-selection) + .search-box > .dropdown-search-input +
+        li[data-dropdown-selection]. Clés de plus en plus courtes (texte entier, avant « — »,
+        premier mot) ; première option qui contient la clé ; sinon rien n'est choisi."""
+        box = hidden_loc.locator("xpath=..")  # .preview-box
+        widget = box.locator("xpath=..")  # .standard-dropdown
+        text = str(value).strip()
+        keys = [text]
+        if " — " in text:
+            keys.append(text.split(" — ", 1)[0].strip())
+        if " (" in text:
+            keys.append(text.split(" (", 1)[0].strip())
+        first = text.split(" ", 1)[0].strip(" ,;:")
+        if len(first) >= 3:
+            keys.append(first)
         box.click()
-        box.fill(str(value))
-        self.page.wait_for_timeout(600)
-        self.page.keyboard.press("Enter")
+        self.page.wait_for_timeout(300)
+        search = widget.locator(".dropdown-search-input").first
+        for key in dict.fromkeys(keys):
+            if search.count():
+                search.fill(key)
+                self.page.wait_for_timeout(500)
+            option = widget.locator("li[data-dropdown-selection]:visible", has_text=key).first
+            if not option.count():
+                option = widget.locator("li[data-dropdown-selection]", has_text=key).first
+            if option.count():
+                option.scroll_into_view_if_needed()
+                option.click(force=True)
+                self.page.wait_for_timeout(300)
+                if (hidden_loc.input_value() or "").strip():
+                    return
+        self.page.keyboard.press("Escape")
+        raise RuntimeError(f"liste « maison » : aucune option ne correspond à {text!r}")
 
     def fill(self, field: dict, value) -> None:
         loc = self._locate(field)
@@ -220,19 +283,30 @@ class FormFiller:
             self.log(f"    ✗ {field['label']} : {str(e).splitlines()[0]}")
 
     def read_back(self, fields: list[dict]) -> dict[str, str]:
-        """Relit les champs TEXTE que l'on a remplis (contrôle « saisi = validé »)."""
+        """Relit ce que l'on a rempli (contrôle « saisi = validé ») : textes, selects (libellé
+        choisi) et listes « maison » (texte affiché)."""
         out: dict[str, str] = {}
         for f in fields:
-            if f["key"] not in self.filled or f["type"] not in ("input_text", "textarea"):
+            if f["key"] not in self.filled:
                 continue
             loc = self._locate(f)
             if loc is None:
                 continue
             try:
+                tag = loc.evaluate("el => el.tagName.toLowerCase()")
                 itype = (loc.get_attribute("type") or "").lower()
-                if itype in ("radio", "checkbox", "hidden", "file"):
+                if tag == "select":
+                    out[f["key"]] = loc.evaluate(
+                        "el => (el.options[el.selectedIndex] || {}).text?.trim() || ''"
+                    )
+                elif itype == "hidden":
+                    out[f["key"]] = (
+                        loc.locator("xpath=..").locator(".text").first.inner_text().strip()
+                    )
+                elif itype in ("radio", "checkbox", "file"):
                     continue
-                out[f["key"]] = loc.input_value()
+                else:
+                    out[f["key"]] = loc.input_value()
             except Exception:  # noqa: BLE001
                 continue
         return out
@@ -306,6 +380,30 @@ def run_one(
             ctx.close()
             return "needs_human"
         log(f"  formulaire : {opened}")
+        final_url = page.url
+        if str(job.get("gh_id") or "") not in final_url:
+            log(
+                f"  ⚠ redirigé vers {final_url} : autre annonce que celle du dossier "
+                f"(gh {job.get('gh_id')})"
+            )
+            if send:
+                client.table("application").update(
+                    {"apply_status": "needs_human", "apply_error": f"redirigé vers {final_url}"}
+                ).eq("id", app_row["id"]).execute()
+                notify("Kairo — candidature", f"{job.get('company')} : page redirigée, à vérifier")
+                ctx.close()
+                return "needs_human"
+        # Bannière cookies : refuser (jamais accepter) avant toute saisie.
+        for sel in ("#btn-reject-all", "a.cc-deny", "button:has-text('Reject all')"):
+            try:
+                btn = page.locator(sel).first
+                if btn.count() and btn.is_visible():
+                    btn.click()
+                    page.wait_for_timeout(400)
+                    log("  cookies : refusés")
+                    break
+            except Exception:  # noqa: BLE001
+                continue
 
         filler = FormFiller(page)
         for f in fields:
@@ -366,7 +464,7 @@ def run_one(
             for f in fields
             if f["key"] in actual
             and f["kind"] not in ("sensitive", "attestation")
-            and str(f.get("value") or "").strip() != actual[f["key"]].strip()
+            and str(f.get("value") or "").strip().lower() != actual[f["key"]].strip().lower()
         ]
         empties = filler.missing + [
             f["label"]

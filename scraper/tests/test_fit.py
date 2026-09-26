@@ -24,24 +24,27 @@ class SonyTests(unittest.TestCase):
     def setUp(self) -> None:
         self.f = fit.assess(SONY, ME, TODAY)
 
-    def test_verdict_is_blocking_for_one_principle_reason_plus_a_notice(self) -> None:
-        self.assertEqual(self.f.verdict, fit.BLOQUANT)
-        # UNE seule raison de principe : master requis.
-        self.assertEqual(
-            fit.blocking_reasons(self.f.fit_gaps), ["Niveau d'études : master minimum"]
-        )
+    def test_verdict_is_at_risk_master_and_early_start_are_negotiable(self) -> None:
+        # Trois niveaux (27/09) : master requis et début un peu tôt = À RISQUE, il postule
+        # quand même.
+        self.assertEqual(self.f.verdict, fit.A_RISQUE)
+        self.assertEqual(fit.blocking_reasons(self.f.fit_gaps), [])  # rien de hors cible
         level = next(g for g in self.f.fit_gaps if g.categorie == "niveau")
+        self.assertEqual(level.niveau, fit.A_RISQUE)
         self.assertIn("Currently pursuing an MSc degree", level.citation)
-        # Le début octobre 2026 est un blocage de PRÉAVIS (avant 2027-02), pas de principe.
+        # Le début octobre 2026 (3 mois avant 2027-02) : un peu tôt, négociable.
         eng = next(g for g in self.f.fit_gaps if g.categorie == "engagement")
-        self.assertTrue(eng.preavis)
+        self.assertEqual(eng.niveau, fit.A_RISQUE)
+        self.assertTrue(eng.preavis)  # dérivé, lecteurs historiques
         self.assertFalse(eng.bloquant)
         self.assertIn("temps plein", eng.exigence)
         self.assertIn("6 mois", eng.exigence)
         self.assertIn("2026-10", eng.exigence)
-        self.assertIn("préavis", eng.note)
+        self.assertIn("négocier", eng.note)
         self.assertIn("should preferably start in October or November 2026", eng.citation)
-        self.assertEqual(fit.notice_reasons(self.f.fit_gaps), [eng.exigence])
+        self.assertEqual(
+            fit.risk_reasons(self.f.fit_gaps), ["Niveau d'études : master minimum", eng.exigence]
+        )
 
     def test_enrollment_is_satisfied_not_blocking(self) -> None:
         enr = next(g for g in self.f.fit_gaps if g.categorie == "inscription")
@@ -100,8 +103,14 @@ class EligibilityRulesTests(unittest.TestCase):
 
     def test_final_year_bachelor_depends_on_the_date(self) -> None:
         req = _req(study_level={"min": "bsc_final", "quote": "final-year bachelor students"})
-        self.assertEqual(fit.assess(req, ME, date(2026, 9, 17)).verdict, fit.BLOQUANT)
+        self.assertEqual(fit.assess(req, ME, date(2026, 9, 17)).verdict, fit.A_RISQUE)
         self.assertEqual(fit.assess(req, ME, date(2027, 3, 1)).verdict, fit.OK)
+
+    def test_phd_or_equivalent_is_negotiable(self) -> None:
+        req = _req(study_level={"min": "phd", "quote": "PhD or equivalent experience"})
+        self.assertEqual(fit.assess(req, ME, TODAY).verdict, fit.A_RISQUE)
+        req = _req(study_level={"min": "phd", "quote": "PhD required"})
+        self.assertEqual(fit.assess(req, ME, TODAY).verdict, fit.HORS_CIBLE)
 
     def test_full_time_from_february_2027_is_fine_even_during_a_semester(self) -> None:
         req = _req(
@@ -121,11 +130,19 @@ class EligibilityRulesTests(unittest.TestCase):
             start_window={"value": "2026-10", "quote": "start in October 2026"},
         )
         f = fit.assess(req, ME, TODAY)
-        self.assertEqual(f.verdict, fit.BLOQUANT)
-        self.assertTrue(f.fit_gaps[0].preavis)
-        self.assertFalse(f.fit_gaps[0].bloquant)
+        self.assertEqual(f.verdict, fit.A_RISQUE)  # avant 2027-02 : un peu tôt, négociable
+        self.assertEqual(f.fit_gaps[0].niveau, fit.A_RISQUE)
         self.assertIn("assistanat", f.fit_gaps[0].note)
         self.assertEqual(fit.blocking_reasons(f.fit_gaps), [])
+
+    def test_a_window_already_gone_is_out_of_scope(self) -> None:
+        req = _req(
+            commitment={"value": "full_time", "quote": "full-time"},
+            start_window={"value": "2026-01..2026-03", "quote": "January to March 2026"},
+        )
+        f = fit.assess(req, ME, TODAY)
+        self.assertEqual(f.verdict, fit.HORS_CIBLE)
+        self.assertIn("impossible", f.fit_gaps[0].note)
 
     def test_window_straddling_february_2027_is_playable(self) -> None:
         req = _req(
@@ -141,7 +158,7 @@ class EligibilityRulesTests(unittest.TestCase):
             start_window={"value": "2027-07", "quote": "from July 2027"},
         )
         f = fit.assess(req, ME, TODAY)
-        self.assertEqual(f.verdict, fit.OK)
+        self.assertEqual(f.verdict, fit.A_RISQUE)  # durée discutable : à négocier
         self.assertEqual(f.fit_gaps[0].statut, fit.PARTIEL)
         self.assertIn("semestre libérable", f.fit_gaps[0].note)
 
@@ -151,7 +168,7 @@ class EligibilityRulesTests(unittest.TestCase):
             start_window={"value": "2026-10", "quote": "start in October 2026"},
         )
         f = fit.assess(req, ME, TODAY)
-        self.assertEqual(f.verdict, fit.OK)
+        self.assertEqual(f.verdict, fit.A_RISQUE)  # calendrier discutable, jamais hors cible
         self.assertEqual(f.fit_gaps[0].statut, fit.PARTIEL)
         self.assertIn("temps plein non précisé", f.fit_gaps[0].note)
 
@@ -306,7 +323,7 @@ class DegreeCountryAndVisaTests(unittest.TestCase):
         self.assertFalse(g.bloquant)
         self.assertIn("sponsoring", g.exigence)
 
-    def test_work_authorization_without_sponsorship_is_blocking(self) -> None:
+    def test_work_authorization_without_sponsorship_is_a_risk_never_out_of_scope(self) -> None:
         me = dict(ME, work_rights=[])
         f = fit.assess(
             _req(
@@ -319,9 +336,10 @@ class DegreeCountryAndVisaTests(unittest.TestCase):
             me,
             TODAY,
         )
-        self.assertEqual(f.verdict, fit.BLOQUANT)
+        self.assertEqual(f.verdict, fit.A_RISQUE)  # le visa ne bloque JAMAIS (27/09)
         g = next(g for g in f.fit_gaps if g.categorie == "visa")
-        self.assertTrue(g.bloquant)
+        self.assertEqual(g.niveau, fit.A_RISQUE)
+        self.assertFalse(g.bloquant)
         self.assertIn("États-Unis", g.exigence)
 
     def test_work_authorization_is_fine_where_the_right_is_acquired(self) -> None:
@@ -362,7 +380,7 @@ class CitationGuardTests(unittest.TestCase):
         self.assertEqual(f.verdict, fit.OK)
         self.assertEqual([g for g in f.fit_gaps if g.categorie in ("pays", "visa")], [])
 
-    def test_google_no_sponsorship_sentence_blocks(self) -> None:
+    def test_google_no_sponsorship_sentence_is_a_risk(self) -> None:
         f = fit.assess(
             _req(
                 work_authorization={
@@ -374,4 +392,25 @@ class CitationGuardTests(unittest.TestCase):
             ME,
             TODAY,
         )
-        self.assertEqual(f.verdict, fit.BLOQUANT)
+        self.assertEqual(f.verdict, fit.A_RISQUE)
+
+
+class VisaNeverOutOfScopeTests(unittest.TestCase):
+    """Verrou (Ben, 27/09) : un droit au travail / visa, US compris, n'écarte JAMAIS une offre."""
+
+    def test_us_authorization_without_sponsorship_is_a_risk_never_hors_cible(self) -> None:
+        req = _req(
+            work_authorization={
+                "value": "required_no_sponsorship",
+                "country": "US",
+                "quote": "must be authorized to work in the United States without sponsorship",
+            }
+        )
+        for me in (ME, dict(ME, work_rights=[]), dict(ME, work_rights=["CH"])):
+            f = fit.assess(req, me, TODAY)
+            self.assertEqual(f.verdict, fit.A_RISQUE)
+            g = next(g for g in f.fit_gaps if g.categorie == "visa")
+            self.assertEqual(g.niveau, fit.A_RISQUE)
+            self.assertFalse(g.bloquant)
+            self.assertIn("sponsoring", g.exigence.lower() + g.note.lower())
+            self.assertEqual(fit.blocking_reasons(f.fit_gaps), [])

@@ -297,6 +297,14 @@ vraies évaluations. L'app l'affiche comme provisoire ; `rescore.py` le remplace
 par une vraie note dès qu'un backend réel est disponible (les mieux notés
 d'abord). En CI, `--on-llm-failure none` : aucun repli n'est jamais écrit.
 
+**Éligibilité à trois niveaux (27/09)** : `fit_verdict` ∈ `ok` · `a_risque` (négociable, raison
+citée, il postule quand même : « MSc or equivalent », qualifications « preferred », début un peu tôt, durée ou calendrier discutable, droit au travail / visa qui
+ne bloque JAMAIS) · `hors_cible` (non négociable seulement : doctorat exigé, programme réservé aux
+inscrits d'une université d'un autre pays — Google « degree program in the US / Canada », même en
+« preferred » —, dates objectivement impossibles). Toujours purement informatif : aucun écran, tri ni
+score. `fit.BLOQUANT` reste un alias de `hors_cible` ; `Gap.niveau` fait foi, `bloquant` / `preavis`
+en sont dérivés. `apply_plan.py` refuse `hors_cible` sauf `--force`, laisse passer `a_risque`.
+
 **Pays du diplôme et droit au travail (26/09)** : `requirements.py` extrait aussi
 `degree_country` (« pursuing a degree program in the US » → `US`, citation verbatim
 obligatoire) et `work_authorization` (`required_no_sponsorship` | `sponsorship_available`,

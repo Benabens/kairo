@@ -8,7 +8,7 @@ QUI NE SE MÉLANGENT JAMAIS :
   et le calendaire, ce qu'aucun effort d'ici la deadline ne change : niveau
   de diplôme exigé au-dessus du sien, inscription universitaire impossible,
   temps plein pendant un semestre / fenêtre de début hors des étés.
-  Verdict `bloquant` ou `ok`, rien d'autre.
+  Verdict `ok`, `a_risque` (négociable, cité) ou `hors_cible` (non négociable).
 - **Écarts de compétences** — `skill_gaps` : langages, domaines, outils,
   langues parlées, documents. Purement informatif : statut acquis / partiel /
   manquant avec la citation de l'annonce. Ne déclasse rien, ne masque rien —
@@ -37,7 +37,24 @@ LEVEL_LABEL = {
     "msc": "master",
     "phd": "doctorat",
 }
-BLOQUANT, OK = "bloquant", "ok"
+# Verdict d'éligibilité à TROIS niveaux (27/09/2026, décision de Ben) — purement informatif :
+#   ok         : rien à signaler ;
+#   a_risque   : négociable — « MSc or equivalent », qualifications « preferred », début un peu
+#                tôt, durée ou calendrier discutable, droit au travail / visa (jamais bloquant).
+#                Il postule quand même, la raison est citée ;
+#   hors_cible : le non négociable seulement — doctorat exigé, programme réservé aux inscrits
+#                d'une université d'un autre pays, dates objectivement impossibles.
+OK, A_RISQUE, HORS_CIBLE = "ok", "a_risque", "hors_cible"
+BLOQUANT = HORS_CIBLE  # alias de compatibilité (requirements.py) — « bloquant » = hors cible
+VERDICT_LABEL = {OK: "ok", A_RISQUE: "à risque", HORS_CIBLE: "hors cible"}
+# Formules qui rendent une exigence négociable : au pire « à risque ».
+NEGOTIABLE_RE = re.compile(
+    r"or equivalent|ou équivalent|equivalent experience|equivalent practical|preferred|preferably|"
+    r"ideally|nice to have|a plus|desirable|souhait|de préférence|idéalement",
+    re.I,
+)
+# Un début avant la disponibilité est « un peu tôt » (négociable) ; seule une fenêtre déjà
+# PASSÉE est objectivement impossible.
 # Garde-fous de citation (le LLM confond « located in Canada for the duration »
 # avec un pays de diplôme ou un droit au travail) : la citation d'un pays de
 # diplôme doit parler d'études, celle d'un droit au travail sans sponsoring de
@@ -60,6 +77,7 @@ def degree_country_cited(quote: str) -> bool:
 
 def no_sponsorship_cited(quote: str) -> bool:
     return bool(NO_SPONSOR_QUOTE_RE.search(quote or ""))
+
 
 COUNTRY_LABEL = {
     "US": "États-Unis",
@@ -143,11 +161,18 @@ class Gap:
     statut: str
     citation: str = ""
     dur: bool = True
+    # `niveau` fait foi (ok | a_risque | hors_cible). `bloquant` / `preavis` en sont
+    # dérivés pour les lecteurs historiques (hors cible / à risque).
     bloquant: bool = False
     note: str = ""
-    # Blocage de PRÉAVIS (pas de principe) : début que même un décalage de
-    # semestre ne rattrape pas. Compte dans le verdict, listé à part.
     preavis: bool = False
+    niveau: str = OK
+
+    def __post_init__(self) -> None:
+        if self.niveau == OK and (self.bloquant or self.preavis):
+            self.niveau = HORS_CIBLE if self.bloquant else A_RISQUE
+        self.bloquant = self.niveau == HORS_CIBLE
+        self.preavis = self.niveau == A_RISQUE
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -379,12 +404,18 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
     earliest = prof.earliest_start or (today.year, today.month)
     earliest_txt = f"{earliest[0]}-{earliest[1]:02d}"
     too_soon = window is not None and window[1] < earliest
+    # Objectivement impossible = fenêtre entièrement passée ; sinon un peu tôt, négociable.
+    soon_level = HORS_CIBLE if too_soon and window[1] < (today.year, today.month) else A_RISQUE
     too_long = months is not None and months > prof.max_full_time_months
     hits = [what for lo, hi, what in prof.commitments if window and _overlaps(window, (lo, hi))]
     why_soon = (
-        f"préavis : début {_fmt_window(window)} avant {earliest_txt}"
+        f"début {_fmt_window(window)} avant {earliest_txt}"
         + (f" ({hits[0]})" if hits else "")
-        + " — décaler un semestre ne suffit pas"
+        + (
+            " — objectivement impossible"
+            if soon_level == HORS_CIBLE
+            else " — un peu tôt, à négocier (décalage d'un semestre)"
+        )
         if window is not None
         else ""
     )
@@ -400,14 +431,14 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
                 "engagement", exigence, ACQUIS, quotes, note="temps partiel possible toute l'année"
             )
         return Gap(
-            "engagement", exigence, MANQUANT, quotes, bloquant=True, note="pas de temps partiel"
+            "engagement", exigence, MANQUANT, quotes, niveau=HORS_CIBLE, note="pas de temps partiel"
         )
 
     if commitment == "full_time":
         if too_soon:
-            return Gap("engagement", exigence, MANQUANT, quotes, preavis=True, note=why_soon)
+            return Gap("engagement", exigence, MANQUANT, quotes, niveau=soon_level, note=why_soon)
         if too_long:
-            return Gap("engagement", exigence, PARTIEL, quotes, note=why_long)
+            return Gap("engagement", exigence, PARTIEL, quotes, niveau=A_RISQUE, note=why_long)
         if months is None and window is None:
             return Gap(
                 "engagement",
@@ -429,6 +460,7 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
             exigence,
             PARTIEL,
             quotes,
+            niveau=A_RISQUE,
             note="temps plein non précisé — " + " ; ".join(notes),
         )
     return Gap("engagement", exigence, ACQUIS, quotes, note="faisable (engagement non précisé)")
@@ -456,13 +488,20 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
             have = need
         statut = ACQUIS if have >= need else MANQUANT
         me_label = LEVEL_LABEL.get(prof.level, prof.level)
+        quote = lvl.get("quote") or ""
+        if statut == ACQUIS:
+            niveau = OK
+        elif mn == "phd" and not NEGOTIABLE_RE.search(quote):
+            niveau = HORS_CIBLE  # doctorat exigé : non négociable
+        else:
+            niveau = A_RISQUE  # master / dernière année : « or equivalent », se négocie
         fit_gaps.append(
             Gap(
                 "niveau",
                 f"Niveau d'études : {LEVEL_LABEL[mn]} minimum",
                 statut,
-                lvl.get("quote") or "",
-                bloquant=statut == MANQUANT,
+                quote,
+                niveau=niveau,
                 note=f"toi : {me_label}" + (f" ({prof.level_now})" if prof.level_now else ""),
             )
         )
@@ -476,7 +515,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
                 "Inscription universitaire pendant le stage",
                 ACQUIS if prof.enrolled else MANQUANT,
                 enr.get("quote") or "",
-                bloquant=not prof.enrolled,
+                niveau=OK if prof.enrolled else HORS_CIBLE,
                 note="inscrit en continu" if prof.enrolled else "pas d'inscription possible",
             )
         )
@@ -498,7 +537,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
                 f"Inscrit dans un programme : {COUNTRY_LABEL.get(country, country)}",
                 ACQUIS if same else MANQUANT,
                 dc.get("quote") or "",
-                bloquant=not same,
+                niveau=OK if same else HORS_CIBLE,  # non négociable, même en « preferred »
                 note=(
                     "toi : inscrit "
                     + COUNTRY_LABEL_IN.get(prof.enrollment_country, prof.enrollment_country)
@@ -519,7 +558,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
                 "Droit au travail : sponsoring de visa proposé",
                 ACQUIS,
                 wa.get("quote") or "",
-                bloquant=False,
+                niveau=OK,
                 note="l'employeur sponsorise",
             )
         )
@@ -533,11 +572,11 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
                 f"Droit au travail exigé sans sponsoring{where}",
                 ACQUIS if has_right else MANQUANT,
                 wa.get("quote") or "",
-                bloquant=not has_right,
+                niveau=OK if has_right else A_RISQUE,  # jamais hors cible : se négocie, à confirmer
                 note=(
                     "droit acquis"
                     if has_right
-                    else "pas de sponsoring : à ne pas candidater sans droit au travail"
+                    else "sans sponsoring : droit au travail à confirmer avant de candidater"
                 ),
             )
         )
@@ -605,27 +644,50 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
         statut, note = prof.document_status(doc_kind(label))
         skill_gaps.append(Gap("document", label, statut, note=note))
 
-    fit_gaps.sort(key=lambda g: (not g.bloquant, not g.preavis, _STATUS_RANK[g.statut]))
+    # Formule négociable dans la citation → au pire « à risque » (sauf pays du diplôme).
+    for g in fit_gaps:
+        if g.niveau == HORS_CIBLE and g.categorie != "pays" and NEGOTIABLE_RE.search(g.citation):
+            g.niveau, g.bloquant, g.preavis = A_RISQUE, False, True
+    _RANK = {HORS_CIBLE: 0, A_RISQUE: 1, OK: 2}
+    fit_gaps.sort(key=lambda g: (_RANK[g.niveau], _STATUS_RANK[g.statut]))
     skill_gaps.sort(key=lambda g: (not g.dur, _STATUS_RANK[g.statut]))
-    verdict = BLOQUANT if any(g.bloquant or g.preavis for g in fit_gaps) else OK
+    if any(g.niveau == HORS_CIBLE for g in fit_gaps):
+        verdict = HORS_CIBLE
+    elif any(g.niveau == A_RISQUE for g in fit_gaps):
+        verdict = A_RISQUE
+    else:
+        verdict = OK
     return Fit(verdict, fit_gaps, skill_gaps)
 
 
-def notice_reasons(fit_gaps: list[dict] | list[Gap]) -> list[str]:
-    """Blocages de PRÉAVIS (début trop proche pour décaler un semestre)."""
+def _niveau_of(d: dict) -> str:
+    n = d.get("niveau")
+    if n in (OK, A_RISQUE, HORS_CIBLE):
+        return str(n)
+    return HORS_CIBLE if d.get("bloquant") else A_RISQUE if d.get("preavis") else OK
+
+
+def risk_reasons(fit_gaps: list[dict] | list[Gap]) -> list[str]:
+    """Raisons « à risque » (négociables) — citées, il postule quand même."""
     out: list[str] = []
     for g in fit_gaps:
         d = g.to_dict() if isinstance(g, Gap) else g
-        if d.get("preavis"):
+        if _niveau_of(d) == A_RISQUE:
             out.append(str(d.get("exigence") or ""))
     return out
+
+
+notice_reasons = risk_reasons  # ancien nom (« préavis »)
 
 
 def blocking_reasons(fit_gaps: list[dict] | list[Gap]) -> list[str]:
-    """Raisons bloquantes DE PRINCIPE (niveau, inscription…) — sans les préavis."""
+    """Raisons HORS CIBLE (non négociables : doctorat, pays du diplôme, dates impossibles)."""
     out: list[str] = []
     for g in fit_gaps:
         d = g.to_dict() if isinstance(g, Gap) else g
-        if d.get("bloquant"):
+        if _niveau_of(d) == HORS_CIBLE:
             out.append(str(d.get("exigence") or ""))
     return out
+
+
+out_of_scope_reasons = blocking_reasons
