@@ -272,3 +272,78 @@ class OwnerUndefinedTests(unittest.TestCase):
             self.assertEqual(routing.owner_email(), "")
             with self.assertRaises(routing.RoutingError):
                 routing.resolve_for_user()
+
+
+class PlanQuotaTests(unittest.TestCase):
+    """Quotas par plan (docs/PRICING-DECISIONS.md) appliqués AVANT un job sdk."""
+
+    def _db(self, plan: str, status: str = "active", used_today: int = 0, limits=None) -> FakeDb:
+        return FakeDb(
+            {
+                "subscription": [
+                    {"user_id": "u1", "plan": plan, "status": status, "limits": limits}
+                ],
+                "llm_usage": [
+                    {
+                        "user_id": "u1",
+                        "kind": "score",
+                        "items": used_today,
+                        "cost_usd": 0.1,
+                        "created_at": "2026-09-27T08:00:00+00:00",
+                    }
+                ],
+                "llm_quota": [],
+            }
+        )
+
+    def test_free_plan_ten_scores_per_day(self) -> None:
+        from scoring import plans
+
+        now = datetime(2026, 9, 27, 12, tzinfo=UTC)
+        db = self._db(plans.FREE, used_today=8)
+        routing.check_quota(db, "u1", 0.01, now, kind="score", items=2)  # 10 ≤ 10
+        with self.assertRaises(routing.QuotaExceeded):
+            routing.check_quota(db, "u1", 0.01, now, kind="rescore", items=3)  # 11 > 10
+
+    def test_pro_plan_and_stripe_metadata_override(self) -> None:
+        from scoring import plans
+
+        now = datetime(2026, 9, 27, 12, tzinfo=UTC)
+        routing.check_quota(
+            self._db(plans.PRO, used_today=90), "u1", 0.01, now, kind="score", items=10
+        )
+        with self.assertRaises(routing.QuotaExceeded):
+            routing.check_quota(
+                self._db(plans.PRO, used_today=95), "u1", 0.01, now, kind="score", items=10
+            )
+        # metadata du produit Stripe : llm_scores_per_day=120 prime sur la constante 100
+        routing.check_quota(
+            self._db(plans.PRO, used_today=95, limits={"llm_scores_per_day": "120"}),
+            "u1",
+            0.01,
+            now,
+            kind="score",
+            items=10,
+        )
+        # abonnement inactif → plan free
+        with self.assertRaises(routing.QuotaExceeded):
+            routing.check_quota(
+                self._db(plans.PRO, status="canceled", used_today=8),
+                "u1",
+                0.01,
+                now,
+                kind="score",
+                items=3,
+            )
+
+    def test_spend_cap_four_dollars_all_plans(self) -> None:
+        from scoring import plans
+
+        now = datetime(2026, 9, 27, 12, tzinfo=UTC)
+        db = self._db(plans.PRO)
+        db.store["llm_usage"][0]["cost_usd"] = 3.9
+        with self.assertRaises(routing.QuotaExceeded):
+            routing.check_quota(db, "u1", 0.2, now, kind="score", items=1)
+        self.assertEqual(plans.spend_cap_usd(None), 4.0)
+        self.assertEqual(plans.limits_for("pro")["apply_dossiers_per_month"], 30)
+        self.assertEqual(plans.limits_for("free")["deadline_extractions_per_day"], 5)

@@ -428,7 +428,7 @@ def main() -> None:
     print("\n" + "=" * 68)
     print(f"CSV écrit : {out_path.relative_to(ROOT.parent)}  ({len(all_rows)} lignes)")
     if route is not None:
-        routing.record_usage_env(route, "score")  # jobs facturés (sdk) seulement
+        routing.record_usage_env(route, "score", items=len(to_score))  # sdk seulement
     print(f"Terminé en {elapsed:.0f}s")
     print("=" * 68)
 

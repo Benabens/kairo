@@ -52,9 +52,12 @@ OPTIONAL_VARS=(
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
   NEXT_PUBLIC_SITE_URL          # domaine custom : base des URLs OG et du lien magique (src/lib/site-url.ts)
   NEXT_PUBLIC_TRAME_URL         # pont Trame : base des liens « Ouvrir dans Trame » (src/lib/trame.ts), public
+  STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — clé de TEST tant que le live n'est pas activé ; Ben la colle
+  STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — Ben la colle
+  BILLING_RPC_SECRET            # jeton interne webhook → RPC billing_apply (table billing_secret) — pas une clé Stripe
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
-SENSITIVE_VARS=(GITHUB_TOKEN)
+SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET)
 
 # ---------------------------------------------------------------------------
 # EXCLUSIONS EXPLICITES — jamais poussées, retirées de production si présentes.

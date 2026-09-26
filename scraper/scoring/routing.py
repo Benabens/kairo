@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from scoring import llm
+from scoring import llm, plans
 
 CLI, SDK = "claude-cli", "sdk"
 BACKENDS = (CLI, SDK)
@@ -168,19 +168,92 @@ def quota_usd(client, user_id: str) -> float:
     return float(os.environ.get("KAIRO_DEFAULT_MONTHLY_QUOTA_USD") or DEFAULT_QUOTA_USD)
 
 
-def check_quota(client, user_id: str, estimated_usd: float, now: datetime | None = None) -> None:
-    """Avant un appel `sdk` : dépense du mois + estimation ≤ plafond, sinon QuotaExceeded."""
+def subscription_for(client, user_id: str) -> dict:
+    """Ligne `subscription` de l'utilisateur (plan free par défaut, sans limites Stripe)."""
+    try:
+        rows = (
+            client.table("subscription")
+            .select("plan,status,limits")
+            .eq("user_id", user_id)
+            .execute()
+            .data
+        )
+    except Exception:  # noqa: BLE001 — migration 017 absente : plan free
+        rows = []
+    if not rows:
+        return {"plan": plans.FREE, "status": "none", "limits": None}
+    row = rows[0]
+    active = (row.get("status") or "") in ("active", "trialing")
+    return {
+        "plan": row.get("plan") if active else plans.FREE,
+        "status": row.get("status") or "none",
+        "limits": row.get("limits") or None,
+    }
+
+
+def period_start(period: str, now: datetime | None = None) -> str:
+    now = now or datetime.now(UTC)
+    if period == "day":
+        return now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    return month_start(now)
+
+
+def items_used(client, user_id: str, kinds: tuple[str, ...], period: str, now=None) -> int:
+    rows = (
+        client.table("llm_usage")
+        .select("items,kind")
+        .eq("user_id", user_id)
+        .gte("created_at", period_start(period, now))
+        .execute()
+        .data
+    )
+    return int(sum(int(r.get("items") or 0) for r in rows if r.get("kind") in kinds))
+
+
+def check_quota(
+    client,
+    user_id: str,
+    estimated_usd: float,
+    now: datetime | None = None,
+    *,
+    kind: str | None = None,
+    items: int = 0,
+) -> None:
+    """Avant un appel `sdk` : (1) plafond de dépense du mois (4 $ par défaut, tous plans) ;
+    (2) quota du plan pour ce `kind` (offres / jour, dossiers / mois…). Sinon QuotaExceeded.
+    Le propriétaire n'arrive jamais ici (backend claude-cli)."""
+    sub = subscription_for(client, user_id)
+    cap = plans.spend_cap_usd(sub["limits"])
+    # llm_quota (plafond explicite par utilisateur) prime s'il existe.
+    rows = client.table("llm_quota").select("monthly_usd").eq("user_id", user_id).execute().data
+    if rows and rows[0].get("monthly_usd") is not None:
+        cap = float(rows[0]["monthly_usd"])
     spent = monthly_spend_usd(client, user_id, now)
-    cap = quota_usd(client, user_id)
     if spent + max(0.0, estimated_usd) > cap:
         raise QuotaExceeded(
             f"plafond mensuel atteint : {spent:.2f} $ dépensés + {estimated_usd:.2f} $ estimés "
-            f"> {cap:.2f} $"
+            f"> {cap:.2f} $ — règles seules jusqu'au mois prochain"
         )
+    if kind and kind in plans.QUOTA_BY_KIND:
+        quota_key, period = plans.QUOTA_BY_KIND[kind]
+        limit = plans.limits_for(sub["plan"], sub["limits"])[quota_key]
+        siblings = tuple(k for k, (q, _) in plans.QUOTA_BY_KIND.items() if q == quota_key)
+        used = items_used(client, user_id, siblings, period, now)
+        if used + max(0, items) > limit:
+            raise QuotaExceeded(
+                f"quota {sub['plan']} atteint : {quota_key} {used}+{items} > {limit} "
+                f"({'aujourd’hui' if period == 'day' else 'ce mois-ci'})"
+            )
 
 
 def record_usage(
-    client, route: Route, *, user_id: str | None, job_id: str | None = None, kind: str = ""
+    client,
+    route: Route,
+    *,
+    user_id: str | None,
+    job_id: str | None = None,
+    kind: str = "",
+    items: int = 0,
 ) -> None:
     """Écrit une ligne `llm_usage` pour un job facturé (sdk). La CLI n'écrit rien (0 $)."""
     st = route.client.stats
@@ -196,11 +269,12 @@ def record_usage(
             "input_tokens": st.input_tokens,
             "output_tokens": st.output_tokens,
             "cost_usd": round(st.cost_usd, 6),
+            "items": max(0, int(items)),
         }
     ).execute()
 
 
-def record_usage_env(route: Route, kind: str | None = None) -> None:
+def record_usage_env(route: Route, kind: str | None = None, items: int = 0) -> None:
     """Fin de script : enregistre l'usage d'un job FACTURÉ (sdk). Sans effet pour la CLI.
     `KAIRO_LLM_JOB_ID` / `KAIRO_LLM_KIND` sont posés par llm_worker.py."""
     if route.backend != SDK:
@@ -216,6 +290,7 @@ def record_usage_env(route: Route, kind: str | None = None) -> None:
             user_id=user_id,
             job_id=os.environ.get("KAIRO_LLM_JOB_ID") or None,
             kind=kind or os.environ.get("KAIRO_LLM_KIND") or "",
+            items=items,
         )
     except Exception as exc:  # noqa: BLE001 — le comptage ne doit jamais faire échouer un run
         print(f"  ⚠ usage LLM non enregistré : {exc}")

@@ -26,7 +26,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
-from scoring import llm, routing
+from scoring import llm, plans, routing
 
 ROOT = Path(__file__).resolve().parent
 RETRY_DELAY_MIN = 30
@@ -115,10 +115,16 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     try:
         route = routing.resolve_for_user(email, failure_mode="none")
         if route.backend == routing.SDK:
+            payload = job.get("payload") or {}
+            items = int(payload.get("limit") or payload.get("items") or 0)
             routing.check_quota(
                 client,
                 job["user_id"],
-                estimated_usd=float((job.get("payload") or {}).get("estimated_usd") or 0.5),
+                estimated_usd=float(
+                    payload.get("estimated_usd") or max(1, items) * plans.EST_USD_PER_OFFER
+                ),
+                kind=job["kind"],
+                items=items,
             )
     except routing.BackendUnavailable as e:
         _update(

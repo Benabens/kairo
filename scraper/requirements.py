@@ -772,7 +772,7 @@ def main() -> None:
     )
 
     st = llm_client.stats
-    routing.record_usage_env(route, "requirements")  # jobs facturés (sdk) seulement
+    routing.record_usage_env(route, "requirements", items=report.checked)  # sdk seulement
     print(
         f"\nTerminé : {report.checked} annonce(s) analysée(s) en "
         f"{_fmt_duration(time.monotonic() - started)} · "

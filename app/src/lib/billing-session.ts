@@ -1,0 +1,77 @@
+/**
+ * Identité de facturation de la session courante (RSC, routes, actions) :
+ * id + email des claims JWT, drapeau propriétaire (jamais facturé, jamais sdk),
+ * ligne `subscription` (RLS). Aucun appel Stripe ici.
+ */
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { allowedEmail } from "./auth-guard";
+import { backendFor } from "./llm-routing";
+import { quotaStatus, type Plan, type QuotaStatus } from "./plans";
+
+export interface BillingIdentity {
+  userId: string;
+  email: string;
+  owner: boolean;
+}
+
+export async function billingIdentity(sb: SupabaseClient): Promise<BillingIdentity | null> {
+  const { data, error } = await sb.auth.getClaims();
+  if (error || !data?.claims) return null;
+  const claims = data.claims as { sub?: string; email?: string };
+  if (!claims.sub || !claims.email) return null;
+  const email = claims.email.toLowerCase();
+  return { userId: claims.sub, email, owner: backendFor(email, allowedEmail()) === "claude-cli" };
+}
+
+export interface SubscriptionRow {
+  plan: Plan;
+  status: string;
+  stripeCustomerId: string | null;
+  currentPeriodEnd: string | null;
+  trialEnd: string | null;
+  limits: Record<string, unknown> | null;
+}
+
+export async function subscriptionOf(sb: SupabaseClient, userId: string): Promise<SubscriptionRow> {
+  const { data } = await sb
+    .from("subscription")
+    .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const active = data?.status === "active" || data?.status === "trialing";
+  return {
+    plan: active && data?.plan === "pro" ? "pro" : "free",
+    status: data?.status ?? "none",
+    stripeCustomerId: data?.stripe_customer_id ?? null,
+    currentPeriodEnd: data?.current_period_end ?? null,
+    trialEnd: data?.trial_end ?? null,
+    limits: (data?.limits as Record<string, unknown> | null) ?? null,
+  };
+}
+
+/** Consommation du jour / du mois lue dans llm_usage (jobs facturés seulement). */
+export async function quotaOf(sb: SupabaseClient, userId: string, sub: SubscriptionRow): Promise<QuotaStatus> {
+  const now = new Date();
+  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const { data } = await sb
+    .from("llm_usage")
+    .select("kind,items,cost_usd,created_at")
+    .eq("user_id", userId)
+    .gte("created_at", month);
+  const rows = (data ?? []) as { kind: string; items: number; cost_usd: number; created_at: string }[];
+  const today = rows.filter((r) => r.created_at >= day);
+  const sum = (list: typeof rows, kinds: string[]) =>
+    list.filter((r) => kinds.includes(r.kind)).reduce((n, r) => n + (r.items ?? 0), 0);
+  return quotaStatus(
+    sub.plan,
+    {
+      scoresToday: sum(today, ["score", "rescore"]),
+      deadlinesToday: sum(today, ["deadlines", "requirements"]),
+      dossiersMonth: sum(rows, ["apply_plan"]),
+      spendMonthUsd: rows.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0),
+    },
+    sub.limits,
+  );
+}

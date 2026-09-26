@@ -663,7 +663,7 @@ def main() -> None:
 
     st = llm_client.stats
     elapsed = _fmt_duration(time.monotonic() - started)
-    routing.record_usage_env(route, "deadlines")  # jobs facturés (sdk) seulement
+    routing.record_usage_env(route, "deadlines", items=report.checked)  # sdk seulement
     print(
         f"\nTerminé : {report.found} deadline(s) trouvée(s) sur {report.checked} annonce(s) "
         f"relue(s) en {elapsed} · {report.rejected} proposition(s) refusée(s) · "

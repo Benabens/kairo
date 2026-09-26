@@ -537,7 +537,7 @@ def main() -> None:
         if llm_client.billed
         else f"coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
     )
-    routing.record_usage_env(route, "rescore")  # jobs facturés (sdk) seulement
+    routing.record_usage_env(route, "rescore", items=report.scored)  # jobs sdk seulement
     print(
         f"\nTerminé : {report.scored}/{len(rows)} notée(s) en {elapsed} · "
         f"{report.batches} lot(s) dont {report.failed_batches} en échec · {cost_line}"

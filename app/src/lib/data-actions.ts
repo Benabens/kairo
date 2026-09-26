@@ -32,6 +32,9 @@ import {
   type ManualOpportunityInput,
 } from "./data";
 import { allowedEmail } from "./auth-guard";
+import { billingEnabled } from "./billing-server";
+import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
+import type { Plan, QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import { backendFor, type LlmJobKind } from "./llm-routing";
 import { htmlToText } from "./html-text";
@@ -281,4 +284,38 @@ export async function enqueueLlmJob(
     });
     if (insErr) throw new Error(insErr.message);
   });
+}
+
+/** Réglages → « Abonnement » : plan, quotas consommés, état Stripe. Propriétaire = jamais facturé. */
+export interface BillingSummary {
+  configured: boolean;
+  owner: boolean;
+  email: string | null;
+  plan: Plan;
+  status: string;
+  hasCustomer: boolean;
+  currentPeriodEnd: string | null;
+  trialEnd: string | null;
+  quota: QuotaStatus | null;
+  stripeEnabled: boolean;
+}
+
+export async function fetchBillingSummary(): Promise<BillingSummary> {
+  const empty: BillingSummary = {
+    configured: false, owner: true, email: null, plan: "free", status: "none", hasCustomer: false,
+    currentPeriodEnd: null, trialEnd: null, quota: null, stripeEnabled: false,
+  };
+  if (!supabaseConfigured) return empty;
+  if (devAuthEnabled((await headers()).get("host"))) return { ...empty, configured: true, email: allowedEmail() || null };
+  const sb = await createServerSupabase();
+  const me = await billingIdentity(sb);
+  if (!me) return { ...empty, configured: true };
+  if (me.owner) return { ...empty, configured: true, owner: true, email: me.email, stripeEnabled: billingEnabled() };
+  const sub = await subscriptionOf(sb, me.userId);
+  const quota = await quotaOf(sb, me.userId, sub);
+  return {
+    configured: true, owner: false, email: me.email, plan: sub.plan, status: sub.status,
+    hasCustomer: Boolean(sub.stripeCustomerId), currentPeriodEnd: sub.currentPeriodEnd, trialEnd: sub.trialEnd,
+    quota, stripeEnabled: billingEnabled(),
+  };
 }

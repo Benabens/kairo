@@ -9,6 +9,7 @@ import {
 } from "react";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState, useAppStore } from "@/lib/store";
+import { SubscriptionSection } from "./subscription-section";
 import type { Profile } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
@@ -155,6 +156,8 @@ export function SettingsForm() {
             </div>
           </Field>
         </section>
+
+        <SubscriptionSection />
 
         <section className="set-sect">
           <h2>Historique des scans</h2>
