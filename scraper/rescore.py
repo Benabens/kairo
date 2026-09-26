@@ -46,7 +46,7 @@ from dotenv import load_dotenv
 
 import db
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
-from scoring import llm, routing
+from scoring import limiter, llm, routing
 from scoring.version import SPACES, score_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -403,6 +403,14 @@ def _fmt_duration(seconds: float) -> str:
     return f"{m} min {s:02d} s" if m else f"{s} s"
 
 
+def _workers_note(requested: int, effective: int) -> str:
+    """« (3 demandés, budget global 2) » quand le limiteur a rogné `--workers`."""
+    if effective >= max(1, requested):
+        return ""
+    reason = "batterie" if limiter.on_battery() else "budget global"
+    return f" ({requested} demandés, {reason} : {effective})"
+
+
 def main() -> None:
     # Progression visible même derrière `| tee` (stdout bloc-bufferisé sinon).
     sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
@@ -517,16 +525,18 @@ def main() -> None:
         raise SystemExit(2)
 
     n_batches = (len(rows) + _BATCH - 1) // _BATCH
+    workers = limiter.effective_workers(args.workers)
     print(
         f"▸ backend {llm_client.mode} · {n_batches} lot(s) de ≤{_BATCH}, "
-        f"{max(1, args.workers)} en parallèle — Ctrl-C reprend au prochain run"
+        f"{workers} en parallèle{_workers_note(args.workers, workers)} — "
+        "Ctrl-C reprend au prochain run"
     )
     report = score_rows(
         rows,
         profile,
         llm_client,
         make_writer(client, versions),
-        workers=args.workers,
+        workers=workers,
         max_failures=args.max_failures,
     )
 

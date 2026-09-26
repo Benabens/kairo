@@ -50,7 +50,7 @@ import db
 import fit
 from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
-from scoring import llm, routing
+from scoring import limiter, llm, routing
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "requirements.jsonl"
@@ -758,16 +758,18 @@ def main() -> None:
             f"--dry-run : {len(rows)} appel(s) LLM prévus (une annonce par appel). Aucune écriture."
         )
         return
+    workers = limiter.effective_workers(args.workers)
     print(
-        f"▸ {len(rows)} appel(s), {max(1, args.workers)} en parallèle — "
-        "Ctrl-C reprend au prochain run"
+        f"▸ {len(rows)} appel(s), {workers} en parallèle"
+        f"{'' if workers >= max(1, args.workers) else f' ({args.workers} demandés, budget global)'}"
+        " — Ctrl-C reprend au prochain run"
     )
     report = check_rows(
         rows,
         llm_client,
         make_writer(client),
         me=me,
-        workers=args.workers,
+        workers=workers,
         max_failures=args.max_failures,
     )
 

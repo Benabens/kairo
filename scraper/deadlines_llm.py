@@ -59,7 +59,7 @@ from deadlines import (
     _clean,
     _plausible,
 )
-from scoring import llm, routing
+from scoring import limiter, llm, routing
 
 ROOT = Path(__file__).resolve().parent
 LOG_PATH = ROOT / "output" / "deadlines_llm.jsonl"
@@ -648,15 +648,17 @@ def main() -> None:
         return
 
     n_batches = (len(rows) + args.batch_size - 1) // args.batch_size
+    workers = limiter.effective_workers(args.workers)
     print(
-        f"▸ ≤{n_batches} lot(s) de ≤{args.batch_size}, {max(1, args.workers)} en parallèle — "
-        "Ctrl-C reprend au prochain run"
+        f"▸ ≤{n_batches} lot(s) de ≤{args.batch_size}, {workers} en parallèle"
+        f"{'' if workers >= max(1, args.workers) else f' ({args.workers} demandés, budget global)'}"
+        " — Ctrl-C reprend au prochain run"
     )
     report = check_rows(
         rows,
         llm_client,
         make_writer(client),
-        workers=args.workers,
+        workers=workers,
         batch_size=args.batch_size,
         max_failures=args.max_failures,
     )

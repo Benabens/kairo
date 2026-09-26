@@ -22,7 +22,7 @@ cd "$(dirname "$0")" || exit 1
 LOG=${LOG:-/tmp/kairo-deadlines-all.log}
 PIDFILE=${PIDFILE:-/tmp/kairo-deadlines-all.pid}
 LIMIT=${LIMIT:-300}
-WORKERS=${WORKERS:-3}
+WORKERS=${WORKERS:-${KAIRO_LLM_MAX_CONCURRENCY:-2}}
 MAX_RUNS=${MAX_RUNS:-80}
 MAX_CONSECUTIVE_FAILURES=${MAX_CONSECUTIVE_FAILURES:-8}
 
