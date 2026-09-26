@@ -70,6 +70,43 @@ def price_for(model: str) -> tuple[float, float]:
     return 1.0, 5.0  # défaut Haiku
 
 
+# Minimum cacheable du prompt (tokens) par modèle — doc Anthropic « Prompt caching »
+# (référence du skill claude-api, 24/06/2026). Sous ce seuil un marqueur
+# `cache_control` est ignoré en silence (`cache_creation_input_tokens: 0`), donc
+# on ne le pose que si le system le dépasse. Non monotone entre générations.
+CACHE_MIN_TOKENS: dict[str, int] = {
+    "claude-opus-5": 512,
+    "claude-fable-5": 512,
+    "claude-mythos-5": 512,
+    "claude-opus-4-8": 1024,
+    "claude-sonnet-5": 1024,
+    "claude-sonnet-4-6": 1024,
+    "claude-sonnet-4-5": 1024,
+    "claude-sonnet-4": 1024,
+    "claude-opus-4-1": 1024,
+    "claude-opus-4-7": 2048,
+    "claude-haiku-3-5": 2048,
+    "claude-opus-4-6": 4096,
+    "claude-opus-4-5": 4096,
+    "claude-haiku-4-5": 4096,
+}
+
+
+def cache_min_tokens(model: str) -> int:
+    """Minimum cacheable du modèle (préfixe le plus long) ; inconnu = le plus exigeant."""
+    best: tuple[int, int] | None = None
+    for prefix, minimum in CACHE_MIN_TOKENS.items():
+        if model.startswith(prefix) and (best is None or len(prefix) > best[0]):
+            best = (len(prefix), minimum)
+    return best[1] if best else max(CACHE_MIN_TOKENS.values())
+
+
+def estimate_tokens(text: str) -> int:
+    """Estimation BASSE (≈ 4 caractères par token) : on ne marque un system pour le
+    cache que s'il dépasse nettement le minimum — jamais un marqueur inutile."""
+    return len(text or "") // 4
+
+
 @dataclass(slots=True)
 class Completion:
     """Réponse brute d'un backend, avec ses compteurs."""
@@ -248,16 +285,27 @@ class SDKBackend:
         self.client = client
         self.mode = f"proxy Anthropic ({base})" if base else "API Claude officielle"
 
+    def system_param(self, system: str) -> str | list[dict[str, Any]]:
+        """Le system, marqué `cache_control` SEULEMENT s'il dépasse le minimum cacheable
+        du modèle (`CACHE_MIN_TOKENS`) — sinon le marqueur serait ignoré en silence."""
+        if estimate_tokens(system) >= cache_min_tokens(self.model):
+            return [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        return system
+
     def request_params(
         self, system: str, user: str, max_out: int, schema: dict | None = None
     ) -> dict[str, Any]:
-        """Paramètres d'un `messages.create` (aussi utilisés tels quels par les lots)."""
-        return {
+        """Paramètres d'un `messages.create` (aussi utilisés tels quels par les lots) :
+        sortie STRUCTURÉE (`output_config.format`, schéma JSON) quand un schéma est fourni."""
+        params: dict[str, Any] = {
             "model": self.model,
             "max_tokens": max_out,
-            "system": system,
+            "system": self.system_param(system),
             "messages": [{"role": "user", "content": user}],
         }
+        if schema is not None:
+            params["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
+        return params
 
     def complete(
         self, system: str, user: str, max_out: int, schema: dict | None = None
@@ -265,10 +313,18 @@ class SDKBackend:
         resp = self.client.messages.create(**self.request_params(system, user, max_out, schema))
         return self.completion_from_message(resp, schema)
 
-    def completion_from_message(self, resp: Any, schema: dict | None = None) -> Completion:
+    def completion_from_message(
+        self, resp: Any, schema: dict | None = None, discount: float = 1.0
+    ) -> Completion:
+        """Message de l'API → Completion ; `discount` = 0.5 pour un résultat de lot
+        (Message Batches, moitié prix)."""
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
         if getattr(resp, "stop_reason", None) == "max_tokens":
             raise RuntimeError("réponse tronquée (max_tokens) — réduire --batch-size")
+        structured = None
+        if schema is not None:
+            # Sous `output_config.format`, le premier bloc texte est du JSON valide.
+            structured = json.loads(text)
         usage = getattr(resp, "usage", None)
         itok = int(getattr(usage, "input_tokens", 0) or 0)
         otok = int(getattr(usage, "output_tokens", 0) or 0)
@@ -278,7 +334,7 @@ class SDKBackend:
         # Lecture de cache à 10 % du tarif, écriture à 125 % (tarif public).
         cost = (
             (itok + 0.1 * cread + 1.25 * cwrite) / 1e6 * price_in + otok / 1e6 * price_out
-        )
+        ) * discount
         return Completion(
             text=text,
             input_tokens=itok,
@@ -286,4 +342,5 @@ class SDKBackend:
             cache_read_tokens=cread,
             cache_write_tokens=cwrite,
             cost_usd=cost,
+            structured=structured,
         )
