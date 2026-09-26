@@ -1,0 +1,466 @@
+"""Planificateur : schéma Greenhouse + profil local + banque de réponses → DOSSIER.
+
+Pour chaque question : champ connu (profil, avec sa source), choix mappé sur une
+option, texte libre (banque de réponses, adaptée par claude-cli si disponible —
+sources obligatoires), SENSIBLE (EEO, démographique, droit au travail / visa :
+« rempli depuis le profil local » — jamais la valeur), ATTESTATION (jamais cochée
+automatiquement) ou INCONNU (vide + signalé « À REMPLIR par Ben »).
+
+Le dossier ne contient AUCUNE donnée sensible : ces valeurs sont lues dans
+apply/profile.yaml au moment de l'envoi seulement. `dossier_hash` couvre les
+valeurs remplies (hors sensibles) : l'exécuteur refuse d'envoyer si ce qu'il a
+saisi ne correspond pas à ce que Ben a validé.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import UTC, datetime
+from pathlib import Path
+
+from apply import profile as prof
+from apply.greenhouse import Question, apply_urls, job_summary, questions
+
+DOSSIER_VERSION = 1
+SENSITIVE_NOTE = "rempli depuis le profil local (EEO)"
+SENSITIVE_WORK_NOTE = "rempli depuis le profil local (droit au travail)"
+
+_RX = {
+    "first_name": re.compile(r"^(first|given)\s*name|prénom", re.I),
+    "last_name": re.compile(r"^(last|family|sur)\s*name|nom de famille", re.I),
+    "preferred_name": re.compile(r"preferred (first )?name", re.I),
+    "email": re.compile(r"^e-?mail( address)?$", re.I),
+    "university_email": re.compile(
+        r"(university|school|academic|\.edu).*e-?mail|e-?mail.*(university|school)", re.I
+    ),
+    "phone": re.compile(r"^phone|téléphone|mobile", re.I),
+    "resume": re.compile(r"resume|résumé|\bcv\b|curriculum", re.I),
+    "cover_letter": re.compile(r"cover letter|lettre de motivation", re.I),
+    "linkedin": re.compile(r"linkedin", re.I),
+    "github": re.compile(r"github", re.I),
+    "website": re.compile(r"website|portfolio|personal site", re.I),
+    "student": re.compile(r"currently (a )?student|are you a student|enrolled", re.I),
+    "school": re.compile(r"college|university|school|institution", re.I),
+    "major": re.compile(r"major|field of study|degree subject|discipline", re.I),
+    "education_level": re.compile(
+        r"education level|highest (level of )?education|degree level", re.I
+    ),
+    "grad_year": re.compile(
+        r"graduat(e|ion) (year|date)|expected graduation|year (you )?graduate", re.I
+    ),
+    "full_time_year": re.compile(
+        r"begin full[- ]?time|start(ing)? full[- ]?time|available (for )?full[- ]?time", re.I
+    ),
+    "employer": re.compile(r"current employer|current position|employer/position", re.I),
+    "languages": re.compile(r"languages? spoken|spoken languages?", re.I),
+    "city": re.compile(r"^(city|location|current location)$", re.I),
+    "country": re.compile(r"^country", re.I),
+    "start_date": re.compile(
+        r"(earliest|available) start|start date|when (can|could) you start", re.I
+    ),
+    "relocation": re.compile(r"reloc", re.I),
+    "gender_pronouns": re.compile(r"pronoun", re.I),
+}
+_RX_SENSITIVE = re.compile(
+    r"authori[sz]ed to work|work authori|sponsor|visa|work permit|legally (able|eligible|entitled)|"
+    r"right to work|citizen|immigration|eeo|ethnic|race|gender|veteran|disabilit|hispanic|latino|"
+    r"sexual orientation|religion|date of birth|birth date|national id|social security|passport",
+    re.I,
+)
+_RX_ATTESTATION = re.compile(
+    r"certify|acknowledge|consent|agree|privacy|policy|terms|criminal|convict|sanction|"
+    r"background check|"
+    r"i confirm|declare|truthful|accurate and complete",
+    re.I,
+)
+_RX_FREE_TEXT = re.compile(
+    r"why (do you want|are you interested|us|this)|tell us|describe|cover letter|anything else|"
+    r"additional information|motivation|what interests you|project",
+    re.I,
+)
+_FREE_TEXT_BANK = (
+    (re.compile(r"why .*(company|us|firm|join)|interested in", re.I), "why_company"),
+    (re.compile(r"why .*(role|position|team)|this role", re.I), "why_role"),
+    (re.compile(r"project|proud|built|accomplish", re.I), "project"),
+    (re.compile(r"anything else|additional information|extra", re.I), "anything_else"),
+    (re.compile(r"availab|start", re.I), "availability"),
+)
+_SELECT_TYPES = ("multi_value_single_select", "multi_value_multi_select")
+
+
+def _f(
+    key: str,
+    q: Question,
+    kind: str,
+    value,
+    source: str,
+    confidence: str,
+    flag: str | None,
+    **extra,
+) -> dict:
+    out = {
+        "key": key,
+        "label": q.label,
+        "field_name": q.name,
+        "type": q.type,
+        "required": q.required,
+        "kind": kind,
+        "value": value,
+        "source": source,
+        "confidence": confidence,
+        "flag": flag,
+    }
+    if q.options:
+        out["options"] = q.options[:60]
+    out.update(extra)
+    out.setdefault("role", role_of(q, source, kind))
+    return out
+
+
+_ROLE_BY_SOURCE = {
+    "profile:identity.first_name": "first_name",
+    "profile:identity.last_name": "last_name",
+    "profile:identity.email": "email",
+    "profile:identity.university_email": "university_email",
+    "profile:identity.phone": "phone",
+    "profile:identity.city": "city",
+    "profile:identity.country": "country",
+    "profile:links.linkedin": "linkedin",
+    "profile:links.github": "github",
+    "profile:links.website": "website",
+    "profile:documents.cv_general": "resume",
+    "profile:documents.cover_letter": "cover_letter",
+    "profile:education.school": "school",
+    "profile:education.field": "major",
+    "profile:education.degree": "education_level",
+    "profile:education.graduation_year": "grad_year",
+    "profile:education.high_school_year": "high_school_year",
+    "profile:employment.current": "employer",
+    "profile:spoken_languages": "languages",
+    "profile:availability.earliest_start": "start_date",
+    "profile:availability.relocation": "relocation",
+}
+
+
+def role_of(q: Question, source: str, kind: str) -> str:
+    """Rôle sémantique du champ (stable d'un formulaire à l'autre) — clé de l'exécuteur."""
+    if source in _ROLE_BY_SOURCE:
+        role = _ROLE_BY_SOURCE[source]
+        if role == "school" and q.type in _SELECT_TYPES:
+            return "student"
+        return role
+    label = q.label.lower()
+    if kind == "free_text":
+        return "comments"
+    if "interview" in label:
+        return "interviewed"
+    if "hear about" in label or "how did you" in label:
+        return "hear_about"
+    if "pronoun" in label:
+        return "pronouns"
+    if "visa" in label:
+        return "visitor_visa"
+    if "timeline" in label:
+        return "recruiting_timelines"
+    if "preferred" in label and "name" in label:
+        return "preferred_name"
+    return q.name
+
+
+def _match_option(options: list[str], wanted: str | None) -> str | None:
+    if not wanted:
+        return None
+    w = wanted.strip().lower()
+    for o in options:
+        if o.strip().lower() == w:
+            return o
+    for o in options:
+        if w in o.lower() or o.lower() in w:
+            return o
+    return None
+
+
+def _yes_no(options: list[str], yes: bool) -> str | None:
+    return _match_option(options, "Yes" if yes else "No")
+
+
+def _bank_for(label: str) -> str | None:
+    for rx, ident in _FREE_TEXT_BANK:
+        if rx.search(label):
+            return ident
+    return None
+
+
+class Planner:
+    def __init__(self, profile: dict, bank: dict[str, dict], *, llm=None, today=None) -> None:
+        self.profile = profile
+        self.bank = bank
+        self.llm = llm  # client avec .complete(system, user) ou None
+        self.today = today or datetime.now(UTC).date()
+
+    # -- champs connus ------------------------------------------------------
+    def _known(
+        self, key: str, q: Question, dotted: str, confidence: str = "high", kind: str = "known"
+    ) -> dict:
+        value, source = prof.get(self.profile, dotted)
+        flag = "a_remplir" if q.required else "optionnel"
+        if value is None:
+            return _f(key, q, "unknown", "", source, "low", flag)
+        if q.type in _SELECT_TYPES:
+            chosen = _match_option(q.options, str(value))
+            if chosen is None:
+                return _f(key, q, "unknown", "", source, "low", flag, wanted=str(value))
+            return _f(key, q, "choice", chosen, source, confidence, None)
+        return _f(key, q, kind, str(value), source, confidence, None)
+
+    def _file(self, key: str, q: Question, dotted: str) -> dict:
+        value, source = prof.get(self.profile, dotted)
+        if value is None or not Path(str(value)).exists():
+            return _f(
+                key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
+            )
+        return _f(key, q, "file", str(value), source, "high", None, filename=Path(str(value)).name)
+
+    def _free_text(self, key: str, q: Question, job: dict) -> dict:
+        ident = _bank_for(q.label)
+        entry = self.bank.get(ident or "")
+        if not entry:
+            return _f(
+                key,
+                q,
+                "free_text",
+                "",
+                "answers:(aucun bloc)",
+                "low",
+                "a_remplir" if q.required else "optionnel",
+            )
+        text, sources = entry["text"], [f"answers:{ident}", *entry["sources"]]
+        text = text.replace("{{company}}", str(job.get("company") or "the company"))
+        confidence = "medium"
+        if self.llm is not None:
+            adapted = self._adapt(q, text, job)
+            if adapted:
+                text, confidence = adapted, "medium"
+        return _f(
+            key,
+            q,
+            "free_text",
+            text,
+            "answers:" + (ident or ""),
+            confidence,
+            "a_valider",
+            sources=sources,
+        )
+
+    def _adapt(self, q: Question, draft: str, job: dict) -> str | None:
+        """Adaptation par claude-cli à partir de la banque SEULEMENT (aucun fait nouveau)."""
+        system = (
+            "Tu adaptes un brouillon de réponse à une question d'un formulaire de candidature. "
+            "Règle absolue : n'ajoute AUCUN fait, chiffre, projet ou compétence qui ne soit pas "
+            "déjà dans le brouillon. Tu peux réordonner, couper, adapter au nom de l'entreprise et "
+            "au poste. Longueur : au plus 900 caractères. Réponds UNIQUEMENT par le texte adapté, "
+            "en anglais, sans guillemets ni commentaire."
+        )
+        user = (
+            f"Entreprise : {job.get('company')}\n"
+            f"Poste : {job.get('title')} ({job.get('location')})\n"
+            f"Question : {q.label}\n{q.description}\n\nBrouillon :\n{draft}"
+        )
+        try:
+            out = self.llm.complete(system, user, 1200).strip()
+        except Exception:  # noqa: BLE001 — repli : brouillon brut
+            return None
+        return out if 40 <= len(out) <= 1500 else None
+
+    # -- une question → un champ -------------------------------------------
+    def field_for(self, q: Question, job: dict) -> dict:
+        key, label, name = q.name, q.label, q.name.lower()
+        if q.block in ("compliance", "demographic") or _RX_SENSITIVE.search(label):
+            note = (
+                SENSITIVE_WORK_NOTE
+                if re.search(
+                    r"authori|sponsor|visa|permit|right to work|citizen|immigration", label, re.I
+                )
+                else SENSITIVE_NOTE
+            )
+            return _f(key, q, "sensitive", note, "profile:(local)", "high", "sensitive")
+        if q.type == "input_hidden":
+            return _f(key, q, "hidden", "", "greenhouse", "high", None)
+        if _RX_ATTESTATION.search(label) and q.type in _SELECT_TYPES:
+            return _f(key, q, "attestation", "", "ben", "high", "attestation")
+        if name in ("first_name",) or _RX["first_name"].search(label):
+            return self._known(key, q, "identity.first_name")
+        if name in ("last_name",) or _RX["last_name"].search(label):
+            return self._known(key, q, "identity.last_name")
+        if name == "preferred_name" or _RX["preferred_name"].search(label):
+            return _f(key, q, "known", "", "profile:identity.first_name", "high", None)
+        if _RX["university_email"].search(label):
+            return self._known(key, q, "identity.university_email")
+        if name == "email" or _RX["email"].search(label):
+            return self._known(key, q, "identity.email")
+        if name == "phone" or _RX["phone"].search(label):
+            return self._known(key, q, "identity.phone")
+        if name == "resume" or (q.type == "input_file" and _RX["resume"].search(label)):
+            return self._file(key, q, "documents.cv_general")
+        if name == "cover_letter" or (q.type == "input_file" and _RX["cover_letter"].search(label)):
+            return _f(
+                key,
+                q,
+                "unknown",
+                "",
+                "profile:documents.cover_letter",
+                "low",
+                "a_remplir" if q.required else "optionnel",
+            )
+        if _RX["linkedin"].search(label):
+            return self._known(key, q, "links.linkedin")
+        if _RX["github"].search(label):
+            return self._known(key, q, "links.github")
+        if _RX["website"].search(label):
+            return self._known(key, q, "links.website")
+        if _RX["student"].search(label) and q.type in _SELECT_TYPES:
+            enrolled = prof.get(self.profile, "education.school")[0] is not None
+            chosen = _yes_no(q.options, enrolled)
+            return _f(
+                key,
+                q,
+                "choice",
+                chosen or "",
+                "profile:education.school",
+                "high",
+                None if chosen else "a_remplir",
+            )
+        if _RX["education_level"].search(label) and q.type in _SELECT_TYPES:
+            degree = str(prof.get(self.profile, "education.degree")[0] or "")
+            wanted = (
+                "Undergraduate"
+                if "bachelor" in degree.lower()
+                else ("Master's" if "master" in degree.lower() else None)
+            )
+            chosen = _match_option(q.options, wanted)
+            return _f(
+                key,
+                q,
+                "choice",
+                chosen or "",
+                "profile:education.degree",
+                "high" if chosen else "low",
+                None if chosen else "a_remplir",
+            )
+        if re.search(r"high school|lycée|secondary school", label, re.I):
+            return self._known(key, q, "education.high_school_year")
+        if re.search(r"secondary|minor", label, re.I) and _RX["major"].search(label):
+            return _f(
+                key,
+                q,
+                "unknown",
+                "",
+                "profile:education.field",
+                "low",
+                "a_remplir" if q.required else "optionnel",
+            )
+        if _RX["major"].search(label):
+            return self._known(key, q, "education.field")
+        if _RX["school"].search(label) and q.type not in _SELECT_TYPES:
+            return self._known(key, q, "education.school")
+        if _RX["full_time_year"].search(label) or _RX["grad_year"].search(label):
+            return self._known(key, q, "education.graduation_year", confidence="medium")
+        if _RX["employer"].search(label):
+            return self._known(key, q, "employment.current", confidence="medium")
+        if _RX["languages"].search(label) and q.type in _SELECT_TYPES:
+            spoken = [s for s in (self.profile.get("spoken_languages") or []) if prof.known(s)]
+            chosen = [o for o in (_match_option(q.options, s) for s in spoken) if o]
+            return _f(
+                key,
+                q,
+                "choice",
+                chosen,
+                "profile:spoken_languages",
+                "high" if chosen else "low",
+                None if chosen else ("a_remplir" if q.required else "optionnel"),
+            )
+        if _RX["start_date"].search(label):
+            return self._known(key, q, "availability.earliest_start", confidence="medium")
+        if _RX["relocation"].search(label):
+            return self._known(key, q, "availability.relocation")
+        if _RX["city"].search(label):
+            return self._known(key, q, "identity.city")
+        if _RX["country"].search(label):
+            return self._known(key, q, "identity.country")
+        if q.type == "textarea":
+            return self._free_text(key, q, job)
+        if _RX_FREE_TEXT.search(label) and q.type == "input_text":
+            # Complément court (« Additional information (for source) ») : pas un texte libre.
+            return _f(
+                key,
+                q,
+                "unknown",
+                "",
+                "(aucune source)",
+                "low",
+                "a_remplir" if q.required else "optionnel",
+            )
+        return _f(
+            key,
+            q,
+            "unknown",
+            "",
+            "(aucune source)",
+            "low",
+            "a_remplir" if q.required else "optionnel",
+        )
+
+    # -- dossier complet ----------------------------------------------------
+    def build(
+        self, schema: dict, *, token: str, job_id: str, eligibility: dict | None = None
+    ) -> dict:
+        job = job_summary(schema) | {
+            "provider": "greenhouse",
+            "board": token,
+            "gh_id": str(job_id),
+            "apply_urls": apply_urls(token, str(job_id)),
+        }
+        fields = [self.field_for(q, job) for q in questions(schema)]
+        empty = [
+            f["key"]
+            for f in fields
+            if f["kind"] == "unknown" or (f["kind"] == "free_text" and not f["value"])
+        ]
+        dossier = {
+            "version": DOSSIER_VERSION,
+            "job": job,
+            "eligibility": eligibility or {"verdict": None, "reasons": [], "forced": False},
+            "fields": fields,
+            "empty": empty,
+            "profile_missing": [
+                p for p in prof.missing_fields(self.profile) if not p.startswith("eeo")
+            ],
+            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
+        dossier["hash"] = dossier_hash(dossier)
+        return dossier
+
+
+def dossier_hash(dossier: dict) -> str:
+    """Empreinte des valeurs validées (hors sensibles) : l'exécuteur la revérifie avant
+    d'envoyer."""
+    payload = sorted(
+        (f["key"], f["value"] if not isinstance(f["value"], list) else list(f["value"]))
+        for f in dossier.get("fields", [])
+        if f.get("kind") not in ("sensitive", "hidden")
+    )
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+
+def status_for(dossier: dict) -> str:
+    """drafted = il manque un champ REQUIS ; ready = tout le requis est rempli (validation
+    de Ben à venir)."""
+    for f in dossier.get("fields", []):
+        if f.get("required") and f.get("kind") in ("unknown",) and not f.get("value"):
+            return "drafted"
+        if f.get("required") and f.get("kind") == "free_text" and not f.get("value"):
+            return "drafted"
+    return "ready"

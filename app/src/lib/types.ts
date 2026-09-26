@@ -75,6 +75,77 @@ export interface Opportunity {
 }
 
 /** Suivi de candidature (table `application`), créé quand on "active" une opportunité. */
+/** Préparation d'une candidature (« Candidater » phase 1) — à côté du statut kanban. */
+export type ApplyStatus =
+  | "queued"
+  | "drafted"
+  | "ready"
+  | "approved"
+  | "submitting"
+  | "submitted"
+  | "failed"
+  | "needs_human";
+
+export type DossierFieldKind =
+  | "known"
+  | "choice"
+  | "file"
+  | "free_text"
+  | "unknown"
+  | "attestation"
+  | "sensitive"
+  | "hidden";
+
+/** Un champ du formulaire : valeur + source + drapeau. Jamais de donnée sensible en clair. */
+export interface DossierField {
+  key: string;
+  label: string;
+  fieldName: string;
+  type: string;
+  required: boolean;
+  kind: DossierFieldKind;
+  value: string | string[] | boolean;
+  source: string;
+  confidence: "high" | "medium" | "low";
+  flag: "a_remplir" | "a_valider" | "attestation" | "sensitive" | "optionnel" | null;
+  options?: string[];
+  sources?: string[];
+  filename?: string;
+}
+
+export interface Dossier {
+  version: number;
+  job: {
+    provider: string;
+    board: string;
+    ghId: string;
+    title: string | null;
+    company: string | null;
+    location: string | null;
+    url: string | null;
+    employmentType: string | null;
+    duration: string | null;
+    applyUrls: string[];
+  };
+  eligibility: { verdict: string | null; reasons: string[]; forced: boolean };
+  fields: DossierField[];
+  empty: string[];
+  profileMissing: string[];
+  generatedAt: string;
+  hash: string;
+}
+
+/** Valeurs neutres des colonnes « Candidater » pour une candidature créée côté client. */
+export const NO_APPLY = {
+  applyStatus: null,
+  dossier: null,
+  dossierHash: null,
+  approvedAt: null,
+  submittedAt: null,
+  applyError: null,
+  captures: [] as string[],
+} as const;
+
 export interface Application {
   id: string;
   opportunityId: string;
@@ -84,6 +155,14 @@ export interface Application {
   nextAction: string | null;
   nextActionDate: string | null; // badge rouge si dépassé
   notes: string | null;
+  /** « Candidater » : null tant qu'aucun dossier n'a été demandé. */
+  applyStatus: ApplyStatus | null;
+  dossier: Dossier | null;
+  dossierHash: string | null;
+  approvedAt: string | null;
+  submittedAt: string | null;
+  applyError: string | null;
+  captures: string[];
 }
 
 export type ActivityType = "email_sent" | "reply" | "status_change" | "note";

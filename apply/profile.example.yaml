@@ -1,0 +1,47 @@
+# apply/profile.example.yaml — MODÈLE (versionné, sans valeurs). Copier en
+# apply/profile.yaml (gitignoré, JAMAIS commité ni envoyé en base) et remplir.
+# Règle : rien d'inventé. Une valeur inconnue reste « À REMPLIR » : le champ du
+# formulaire est alors laissé vide et signalé dans la relecture.
+identity:
+  first_name: ""
+  last_name: ""
+  email: ""
+  university_email: ""
+  phone: ""            # format international, ex. +41 79 000 00 00
+  city: ""
+  country: ""          # ISO-2
+links:
+  linkedin: ""
+  github: ""
+  website: ""
+education:
+  school: ""
+  degree: ""           # ex. Bachelor of Science
+  field: ""            # ex. Communication Systems
+  start_year: null
+  graduation_year: null
+  current_year: ""     # ex. BA3 (3e année)
+  high_school_year: null
+employment:
+  current: ""          # employeur / poste actuel, ex. « EPFL — Teaching Assistant »
+spoken_languages: []   # ex. [French, English]
+documents:
+  cv_general: ""       # chemin absolu du PDF
+  cv_tech: ""          # variante tech si elle existe
+  transcript: ""       # relevé de notes si disponible
+work_authorization:    # par pays (ISO-2) : authorized | needs_sponsorship | À REMPLIR
+  CH: "À REMPLIR"
+  US: "À REMPLIR"
+  GB: "À REMPLIR"
+  EU: "À REMPLIR"
+availability:
+  earliest_start: ""   # AAAA-MM
+  windows:
+    - { from: "", to: "", note: "" }
+  relocation: "À REMPLIR"   # yes | no | depends
+eeo:                   # jamais stocké en base : injecté à l'envoi depuis ce fichier
+  gender: "Decline to self-identify"
+  race: "Decline to self-identify"
+  veteran: "I don't wish to answer"
+  disability: "I don't wish to answer"
+  hispanic: "Decline to self-identify"

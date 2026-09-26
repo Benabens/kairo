@@ -357,6 +357,46 @@ launchctl bootout gui/$(id -u)/com.ben.kairo-nightly                            
 tail -f ~/Library/Logs/kairo/nightly.log
 ```
 
+## « Candidater » phase 1 — Greenhouse, dry-run (26/09)
+
+Kairo prépare une candidature Greenhouse jusqu'au bouton *Submit* ; Ben relit et valide
+dans l'app (fiche de l'offre → « Dossier de candidature ») ; un exécuteur LOCAL remplit
+le formulaire. **Rien ne part sans validation explicite de cette candidature, et le mode
+par défaut n'envoie jamais.** Détails et règles : `apply/README.md`, spec
+`docs/prompts/PROMPT-CANDIDATER-PHASE-1.md`.
+
+- `apply/profile.yaml` (gitignoré) : profil candidat local — identité, liens, études,
+  documents, droit au travail par pays, disponibilités, EEO. Rien d'inventé : « À REMPLIR »
+  = champ laissé vide et signalé. Modèle : `apply/profile.example.yaml`.
+- `apply/answers.md` : banque de réponses (brouillons tirés de la fiche CV, à valider).
+- `scraper/apply/greenhouse.py` : schéma via l'API publique
+  `boards-api.greenhouse.io/v1/boards/{token}/jobs/{id}?questions=true` (token lu dans
+  `opportunity.source` `ats:greenhouse:<token>`, id dans l'URL).
+- `scraper/apply/planner.py` : question → champ connu (source `profile:…`), choix mappé,
+  texte libre (banque, adaptée par claude-cli, sources listées), SENSIBLE (EEO, visa :
+  « rempli depuis le profil local », jamais la valeur), ATTESTATION (jamais cochée),
+  INCONNU (vide + « à remplir par Ben ») ; `role` sémantique par champ ; `dossier_hash`.
+- `scraper/apply_plan.py --opportunity <uuid> | --queued` : éligibilité (fit_verdict
+  bloquant refusé sauf `--force`), doublon entreprise + intitulé refusé, écrit
+  `application.apply_status` (`drafted` / `ready`), `dossier` (jsonb, sans donnée
+  sensible), `dossier_hash`. Migration `015_apply_dossier.sql` (additive).
+- App : bouton « Préparer la candidature » (offres Greenhouse) → `queued` ; relecture
+  champ par champ (valeur, source, drapeau), textes libres éditables, cases d'attestation
+  cochées par Ben, **Valider** (hash figé, `approved`) / **Rejeter**.
+- `scraper/apply_runner.py` (Playwright, fenêtre visible, profil `~/.kairo/browser-profile`) :
+  dossiers `approved` seulement ; remplit (ids de l'API, puis alias par rôle pour les job
+  boards personnalisés comme Jane Street, radios stylées, `<select>` chosen, listes
+  « maison »), téléverse le CV, capture AVANT envoi (`apply/captures/`), relit les champs
+  texte et compare au dossier validé, `--dry-run` PAR DÉFAUT. `--send --max 5` : envoi réel
+  (plafond quotidien) ; CAPTCHA / champ introuvable / écart → `needs_human` + notification
+  macOS, fenêtre laissée ouverte ; après envoi : capture, `submitted`, carte Pipeline « Candidaté ».
+
+Test du 26/09 (dry-run, Jane Street « Software Engineer » Londres, stage) : 12 champs
+remplis, 0 écart, laissés vides : « How did you hear about us? » et « Have you interviewed
+with Jane Street before? » (à remplir par Ben), visa visiteur (profil local), université /
+major (listes « maison » non ouvertes), langues (absent du formulaire) ; reCAPTCHA présent
+→ l'envoi réel demandera la main de Ben. Tests : `tests/test_apply_plan.py`.
+
 ## Architecture
 
 ```

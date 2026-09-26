@@ -1139,3 +1139,24 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .net-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .net-hint { font-size: 1.15rem; color: var(--ink-4); }
 .net-select { width: auto; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
+
+/* ============ Candidater — dossier de candidature (fiche) ============ */
+.apply-sec h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.apply-status { font-size: 1.1rem; font-weight: 500; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-2); padding: 1px 7px; }
+.apply-status.apply-approved, .apply-status.apply-submitted { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 35%, var(--line)); }
+.apply-status.apply-needs_human, .apply-status.apply-failed { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, var(--line)); }
+.apply-lede { font-size: 1.2rem; color: var(--ink-3); line-height: 1.5; margin: 6px 0 10px; }
+.apply-lede code { font-size: 1.1rem; }
+.apply-fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.apply-field { border: 1px solid var(--line); border-radius: var(--r-2); padding: 8px 10px; background: var(--bg-card); }
+.apply-field.apply-flag-a_remplir { border-color: color-mix(in oklab, var(--warn, #d9a441) 45%, var(--line)); }
+.apply-field.apply-kind-sensitive { border-style: dashed; }
+.apply-label { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 1.2rem; color: var(--ink-2); }
+.apply-req { color: var(--danger); }
+.apply-flag { font-size: 1.1rem; color: var(--ink-3); }
+.apply-value { font-size: 1.25rem; color: var(--ink); margin-top: 3px; word-break: break-word; }
+.apply-muted { color: var(--ink-3); font-style: italic; }
+.apply-source { font-size: 1.1rem; color: var(--ink-3); margin-top: 3px; font-family: var(--mono, ui-monospace, monospace); }
+.apply-textarea { height: auto; min-height: 84px; padding: 8px 10px; resize: vertical; line-height: 1.45; margin-top: 4px; }
+.apply-check { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink); margin-top: 4px; }
+.apply-actions { display: flex; gap: 8px; margin-top: 10px; }

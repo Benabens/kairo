@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
+import { ApplyDossier } from "./apply-dossier";
 import { TrameNetwork } from "./trame-network";
 import {
   APPLICATION_STATUS_LABELS,
@@ -245,6 +246,7 @@ export function DetailModal() {
               )}
 
               <TrameNetwork opp={opp} />
+              <ApplyDossier opp={opp} app={app} />
 
               {!tracked && (
                 <div className="m-sect">

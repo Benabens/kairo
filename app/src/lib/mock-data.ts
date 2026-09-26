@@ -18,6 +18,7 @@ import type {
   TrameContact,
   TrameOrganization,
 } from "./types";
+import { NO_APPLY } from "./types";
 import { KIND_TO_SPACE } from "./constants";
 
 /* ------------------------------------------------------------------ */
@@ -921,6 +922,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Préparer l'entretien technique (scaling laws, attention)",
     nextActionDate: isoDate(2),
     notes: "Contact chaleureux avec la recruteuse. Relire les papers pré-training.",
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-002", // Hugging Face — relance en retard
@@ -930,6 +932,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Relancer le recruteur",
     nextActionDate: isoDate(-1), // dépassé → badge rouge
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-004", // DeepMind — relancé
@@ -939,6 +942,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "En attente de réponse post-relance",
     nextActionDate: isoDate(5),
     notes: "Process réputé long, ne pas surrelancer.",
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-007", // Cohere — a répondu
@@ -948,6 +952,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Répondre au mail du recruteur",
     nextActionDate: isoDate(1),
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-010", // Alan — juste repéré
@@ -957,6 +962,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-008", // Booking — refusé
@@ -966,6 +972,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: "Refus après screening RH. Profil trop orienté LLM pour l'équipe reco.",
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-011", // Stripe SF — ghosté
@@ -975,6 +982,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   },
 
   // --- Jobs ---------------------------------------------------------------
@@ -986,6 +994,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: "Top priorité. Soigner la lettre de motivation.",
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-013", // Datadog New Grad — candidaté
@@ -995,6 +1004,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Suivre la candidature",
     nextActionDate: isoDate(3),
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-017", // OpenAI Applied Scientist — candidaté
@@ -1004,6 +1014,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: "Candidature envoyée juste avant la deadline.",
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-019", // Stripe Dublin — entretien
@@ -1013,6 +1024,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Call technique avec l'équipe payments",
     nextActionDate: isoDate(3),
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-016", // Spotify — offre 🎉
@@ -1022,6 +1034,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Répondre à l'offre avant la date limite",
     nextActionDate: isoDate(6),
     notes: "Offre reçue. Négocier le package / date de début.",
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-021", // Ramp — ghosté
@@ -1031,6 +1044,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   },
 
   // --- Programmes & Divers ------------------------------------------------
@@ -1042,6 +1056,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-024", // Entrepreneur First — repéré
@@ -1051,6 +1066,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-029", // Mistral Hackathon — repéré / inscrit
@@ -1060,6 +1076,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "S'inscrire avant la clôture",
     nextActionDate: isoDate(5),
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-023", // OpenAI Residency — candidaté
@@ -1069,6 +1086,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-027", // ELLIS — candidaté
@@ -1078,6 +1096,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Envoyer les lettres de recommandation",
     nextActionDate: isoDate(4),
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-040", // Hugging Face Grants — a répondu
@@ -1087,6 +1106,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: "Fournir le lien du Space de démo",
     nextActionDate: isoDate(2),
     notes: null,
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-035", // OpenAI credits — crédits accordés
@@ -1096,6 +1116,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: "Crédits accordés (1 000 $). À utiliser sur le projet NLP.",
+    ...NO_APPLY,
   },
   {
     opportunityId: "op-025", // Eiffel — ignoré (hors périmètre)
@@ -1105,6 +1126,7 @@ const RAW_APPLICATIONS: RawApplication[] = [
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   },
 ];
 

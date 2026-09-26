@@ -27,11 +27,15 @@ import { referenceNowMs } from "./format";
 import { getSupabase, supabaseConfigured } from "./supabase";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type { SessionUser } from "./user";
+import { NO_APPLY } from "./types";
 import type {
   Activity,
   ActivityType,
   Application,
   ApplicationStatus,
+  ApplyStatus,
+  Dossier,
+  DossierField,
   Kind,
   Opportunity,
   OpportunityWithApplication,
@@ -121,6 +125,13 @@ interface ApplicationRow {
   next_action: string | null;
   next_action_date: string | null;
   notes: string | null;
+  apply_status?: string | null;
+  dossier?: unknown;
+  dossier_hash?: string | null;
+  approved_at?: string | null;
+  submitted_at?: string | null;
+  apply_error?: string | null;
+  captures?: unknown;
 }
 
 interface ActivityRow {
@@ -183,6 +194,94 @@ function toOpportunity(row: OpportunityRow): Opportunity {
   };
 }
 
+/** Dossier JSON écrit par scraper/apply_plan.py (clés snake_case) → objet typé. */
+function toDossier(raw: unknown): Dossier | null {
+  if (!raw || typeof raw !== "object") return null;
+  const d = raw as Record<string, unknown>;
+  const job = (d.job ?? {}) as Record<string, unknown>;
+  const fields = Array.isArray(d.fields) ? (d.fields as Record<string, unknown>[]) : [];
+  const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+  return {
+    version: Number(d.version ?? 1),
+    job: {
+      provider: String(job.provider ?? "greenhouse"),
+      board: String(job.board ?? ""),
+      ghId: String(job.gh_id ?? ""),
+      title: str(job.title),
+      company: str(job.company),
+      location: str(job.location),
+      url: str(job.url),
+      employmentType: str(job.employment_type),
+      duration: str(job.duration),
+      applyUrls: list(job.apply_urls),
+    },
+    eligibility: {
+      verdict: str((d.eligibility as Record<string, unknown> | undefined)?.verdict),
+      reasons: list((d.eligibility as Record<string, unknown> | undefined)?.reasons),
+      forced: Boolean((d.eligibility as Record<string, unknown> | undefined)?.forced),
+    },
+    fields: fields.map((f) => ({
+      key: String(f.key ?? ""),
+      label: String(f.label ?? ""),
+      fieldName: String(f.field_name ?? ""),
+      type: String(f.type ?? "input_text"),
+      required: Boolean(f.required),
+      kind: (f.kind as DossierField["kind"]) ?? "unknown",
+      value: (f.value as DossierField["value"]) ?? "",
+      source: String(f.source ?? ""),
+      confidence: (f.confidence as DossierField["confidence"]) ?? "low",
+      flag: (f.flag as DossierField["flag"]) ?? null,
+      options: Array.isArray(f.options) ? f.options.map(String) : undefined,
+      sources: Array.isArray(f.sources) ? f.sources.map(String) : undefined,
+      filename: str(f.filename) ?? undefined,
+    })),
+    empty: list(d.empty),
+    profileMissing: list(d.profile_missing),
+    generatedAt: String(d.generated_at ?? ""),
+    hash: String(d.hash ?? ""),
+  };
+}
+
+/** Objet typé → JSON tel que le lit apply_runner.py (mêmes clés que le planificateur). */
+export function fromDossier(d: Dossier): Record<string, unknown> {
+  return {
+    version: d.version,
+    job: {
+      provider: d.job.provider,
+      board: d.job.board,
+      gh_id: d.job.ghId,
+      title: d.job.title,
+      company: d.job.company,
+      location: d.job.location,
+      url: d.job.url,
+      employment_type: d.job.employmentType,
+      duration: d.job.duration,
+      apply_urls: d.job.applyUrls,
+    },
+    eligibility: d.eligibility,
+    fields: d.fields.map((f) => ({
+      key: f.key,
+      label: f.label,
+      field_name: f.fieldName,
+      type: f.type,
+      required: f.required,
+      kind: f.kind,
+      value: f.value,
+      source: f.source,
+      confidence: f.confidence,
+      flag: f.flag,
+      ...(f.options ? { options: f.options } : {}),
+      ...(f.sources ? { sources: f.sources } : {}),
+      ...(f.filename ? { filename: f.filename } : {}),
+    })),
+    empty: d.empty,
+    profile_missing: d.profileMissing,
+    generated_at: d.generatedAt,
+    hash: d.hash,
+  };
+}
+
 function toApplication(row: ApplicationRow): Application {
   return {
     id: row.id,
@@ -193,6 +292,13 @@ function toApplication(row: ApplicationRow): Application {
     nextAction: row.next_action,
     nextActionDate: row.next_action_date,
     notes: row.notes,
+    applyStatus: (row.apply_status as ApplyStatus | null) ?? null,
+    dossier: toDossier(row.dossier),
+    dossierHash: row.dossier_hash ?? null,
+    approvedAt: row.approved_at ?? null,
+    submittedAt: row.submitted_at ?? null,
+    applyError: row.apply_error ?? null,
+    captures: Array.isArray(row.captures) ? row.captures.map(String) : [],
   };
 }
 
@@ -666,6 +772,13 @@ export async function persistApplication(sb: SupabaseClient, app: Application): 
     next_action: app.nextAction,
     next_action_date: app.nextActionDate,
     notes: app.notes,
+    apply_status: app.applyStatus,
+    dossier: app.dossier ? fromDossier(app.dossier) : null,
+    dossier_hash: app.dossierHash,
+    approved_at: app.approvedAt,
+    submitted_at: app.submittedAt,
+    apply_error: app.applyError,
+    captures: app.captures,
   };
   let { error } = await sb.from("application").upsert(row);
   if (error?.code === "23505") {
@@ -822,6 +935,7 @@ function manualApplication(opportunityId: string, status: ApplicationStatus): Ap
     nextAction: null,
     nextActionDate: null,
     notes: null,
+    ...NO_APPLY,
   };
 }
 

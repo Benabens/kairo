@@ -36,3 +36,7 @@ supabase/.temp/
 
 # secrets locaux (jamais commités)
 SECRETS.local.md
+
+# Candidater (phase 1) : profil candidat LOCAL (données personnelles) et captures d'écran
+apply/profile.yaml
+apply/captures/

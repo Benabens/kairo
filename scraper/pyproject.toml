@@ -11,6 +11,7 @@ dependencies = [
     "python-dotenv>=1.2.2",
     "httpx>=0.28.1",
     "psycopg[binary]>=3.2",
+    "playwright>=1.63.0",
 ]
 
 [dependency-groups]

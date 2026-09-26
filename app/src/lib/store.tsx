@@ -42,9 +42,12 @@ import {
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS } from "./constants";
+import { dossierHash } from "./dossier";
 import type {
   Activity,
   Application,
+  Dossier,
+  DossierField,
   ApplicationStatus,
   Opportunity,
   OpportunityWithApplication,
@@ -54,6 +57,7 @@ import type {
   TrameContact,
   TrameOrganization,
 } from "./types";
+import { NO_APPLY } from "./types";
 import type { SessionUser } from "./user";
 
 /** Chargement des offres écartées / non scorées d'un espace (filtre « Tous »). */
@@ -331,6 +335,7 @@ export class AppStore {
       nextAction: null,
       nextActionDate: null,
       notes: null,
+      ...NO_APPLY,
     };
     this.upsertApplication(app);
     this.pushActivity(
@@ -340,6 +345,73 @@ export class AppStore {
         ? "Ajouté à la Wishlist depuis le feed (pas encore scoré)."
         : `Ajouté à la Wishlist depuis le feed (score ${opp.score}).`,
     );
+  }
+
+  /**
+   * « Candidater » : met l'offre en file (crée la candidature en Wishlist si
+   * besoin) — le planificateur local (`scraper/apply_plan.py --queued`) lit le
+   * schéma Greenhouse et écrit le dossier à relire ici.
+   */
+  queueApply(opportunityId: string): void {
+    const opp = this.state.opportunities[opportunityId];
+    if (!opp) return;
+    const existing = this.state.applications[opportunityId];
+    const app: Application = existing
+      ? { ...existing, applyStatus: "queued", applyError: null }
+      : {
+          id: newId(),
+          opportunityId,
+          status: "saved",
+          appliedAt: null,
+          lastContactAt: null,
+          nextAction: null,
+          nextActionDate: null,
+          notes: null,
+          ...NO_APPLY,
+          applyStatus: "queued",
+        };
+    this.upsertApplication(app);
+    if (!existing) {
+      this.pushActivity(app.id, "status_change", "Ajouté à la Wishlist — candidature mise en file (Kairo « Candidater »).");
+    }
+  }
+
+  /** Édition d'un champ du dossier (texte libre, case d'attestation cochée par Ben). */
+  editDossierField(opportunityId: string, key: string, value: DossierField["value"]): void {
+    const app = this.state.applications[opportunityId];
+    if (!app?.dossier) return;
+    const dossier: Dossier = {
+      ...app.dossier,
+      fields: app.dossier.fields.map((f) => (f.key === key ? { ...f, value } : f)),
+    };
+    // Le hash sera recalculé à la validation ; en attendant l'ancien devient faux :
+    // l'exécuteur refuserait le dossier, ce qui est le comportement voulu.
+    this.upsertApplication({ ...app, dossier, applyStatus: app.applyStatus === "approved" ? "ready" : app.applyStatus, approvedAt: null });
+  }
+
+  /** Validation explicite de CETTE candidature : hash figé, statut approved. */
+  async approveDossier(opportunityId: string): Promise<void> {
+    const app = this.state.applications[opportunityId];
+    if (!app?.dossier) return;
+    const hash = await dossierHash(app.dossier);
+    const dossier: Dossier = { ...app.dossier, hash };
+    this.upsertApplication({
+      ...app,
+      dossier,
+      dossierHash: hash,
+      applyStatus: "approved",
+      approvedAt: new Date().toISOString(),
+      applyError: null,
+    });
+    this.pushActivity(app.id, "status_change", `Dossier de candidature validé (hash ${hash.slice(0, 10)}) — prêt pour l'exécuteur local.`);
+  }
+
+  /** Rejet : le dossier est abandonné (la candidature reste au kanban). */
+  rejectDossier(opportunityId: string): void {
+    const app = this.state.applications[opportunityId];
+    if (!app) return;
+    this.upsertApplication({ ...app, ...NO_APPLY });
+    this.pushActivity(app.id, "status_change", "Dossier de candidature rejeté.");
   }
 
   /** Ignorer — réversible via undo (toast). */
@@ -354,6 +426,7 @@ export class AppStore {
       nextAction: null,
       nextActionDate: null,
       notes: null,
+      ...NO_APPLY,
     };
     this.upsertApplication(app);
   }
