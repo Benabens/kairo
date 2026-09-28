@@ -65,3 +65,15 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 de `/login` et de Réglages → Abonnement (`LegalFooter`, réutilisable par la future landing). Le
 Checkout exige l'acceptation des CGV (`consent_collection.terms_of_service = required`, texte avec
 lien). Points à compléter par Ben : `docs/LEGAL-TODO.md`.
+
+## État au 28/09 (mode test, clé restreinte)
+
+`GET /api/billing/diag` (propriétaire seulement) : clé restreinte `rk_test` OK pour prix (lookup_keys :
+kairo_pro_monthly 1 200 EUR, kairo_pro_yearly 9 600 EUR), Customers, Subscriptions, Checkout Sessions
+(session d'essai créée puis expirée), Billing Portal (1 configuration), webhooks (endpoint
+we_1UK4OoK9Gza7lBE9IOFZfKPd actif, 6 événements) — aucune permission manquante. Le webhook prod
+répond 400 « signature invalide » sans signature (secret en place). Reste à jouer par Ben : un
+paiement de bout en bout avec un compte non propriétaire (inscriptions fermées → après
+docs/MULTI-USER-PLAN.md), ou un événement de test (`stripe login` puis
+`stripe trigger customer.subscription.updated`, ou « Send test event » dans le dashboard) pour voir
+le 200 et la ligne `billing_event`.
