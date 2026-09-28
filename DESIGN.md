@@ -3,7 +3,7 @@
 Système visuel du Career CRM (`app/`), tel qu'il est **réellement codé** dans `app/src/app/globals.css`
 (porté de la maquette validée `mockups/claude-v3/tokens.css`). Ce fichier documente l'intention ; le CSS fait foi.
 Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/huntr-kanban-wishlist-applied.png`
-(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`) et décisions de Ben sur ses propositions (#38).
+(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (fusion de Trame, 28/09, `docs/RESEAU-FUSION.md`).
 
 ## Theme
 
@@ -31,6 +31,8 @@ c'est la bordure `--line-strong` qui porte le bord —, jamais en décoration ni
   `--score-low` ambre (55-74) · `--score-min` rouge (< 55). Un score de repli (heuristique) est **provisoire** : bord pointillé + tilde.
 - **Statuts pipeline** : Wishlist violet · Candidaté bleu · Réponse ambre · Entretien turquoise · Offre vert · archivés `--ink-4`.
 - **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante.
+- **Groupes (Réseau)** : `--grp-cyan` · `--grp-green` · `--grp-amber` · `--grp-coral` · `--grp-violet` — les hues des statuts,
+  tempérées (texte ≥ 4.5:1 sur panel). Seul usage : le point d'un groupe et la teinte des types de fait.
 - **Tokens divers** : `--scrim` (voile du modal), `--hover` (survol de rangée, partout le même). Aucun dégradé décoratif : l'avatar est plat (`--accent-solid`), seules les tuiles d'initiales ont deux arrêts de la même teinte.
 
 ## Typography
@@ -87,6 +89,28 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   (accent 75 %, 2 px, offset 1 px) — la bordure seule ne tient pas 3:1.
 - **Toast** : sonner bas-centre, classes `.toast*` à tokens (`--bg-raised`, `--line-strong`, `--sh-2`), action « Annuler » pour Ignorer / Wishlist / Archiver.
 - **Squelette** : `.sk` pendant le bootstrap Supabase.
+- **Réseau (fusion de Trame, 28/09)** — même grammaire que l'Inbox et la fiche d'offre, pas de design propre :
+  - **Une personne est RONDE, une organisation CARRÉE** : avatar d'initiales rond (`.r-avatar`, même teinte dérivée du nom
+    que les tuiles ; « ? » neutre quand seul un descripteur est connu) ; organisations = `.tile`.
+  - **Rangée contact** (`.feed-row.r-row`) : avatar | nom 13.5/600 (+ badge pointillé ambre « nom à compléter ») · poste ·
+    organisation · lieu · groupes · tags | à droite : rappel proche, « N offres » (accent), dernier échange avec point de
+    fraîcheur (vert ≤ 60 j, ambre ≤ 100 j, rouge au-delà, gris jamais daté). ≤ 640 px : l'état passe sous le nom.
+  - **Groupes** : chips `.tier` avec point `--grp-*` (cyan, green, amber, coral, violet), « Tous » en accent ; en-tête du
+    groupe sélectionné (renommer au clic, « Ajouter des contacts », suppression en deux temps, jamais de `confirm()`).
+  - **Puce de lien** (`.r-rel`) : Y travaille (vert `--ok`) · Stage (bleu) · Y a travaillé (neutre) · Connaît quelqu'un
+    (violet) · À préciser (ambre pointillé). Selon l'organisation : école → Y étudie / Y a étudié, club → Membre.
+    Dans la fiche, la puce EST le sélecteur (`.r-rel-select`, un `<select>` habillé) : une chose à lire, une à changer.
+    La citation qui justifie le type s'affiche en `.r-quote` (italique, filet gauche, `ink-3`).
+  - **Fiche contact** : le cadre `.modal` de la fiche d'offre ; crumb « Réseau / organisation actuelle » ; callout accent
+    « Ce que tu sais » (résumé) ; sections Organisations, Offres ouvertes chez ses organisations, À garder en tête,
+    Interactions (timeline `.tl-event`), Rappels, Personnes liées ; méta : jours depuis le dernier échange (mono 26 px teinté
+    à la fraîcheur), rencontre, cadence, coordonnées, groupes, tags. **≤ 720 px : le nom d'abord** (exception assumée à
+    « méta d'abord » : la méta d'un contact est longue, celle d'une offre tient en un score).
+  - **Capture** : fenêtre `.modal` 720 px (ou page `/capture` hors shell au téléphone) ; saisie → lecture → validation
+    champ par champ (cases à cocher, lien à préciser en pointillé ambre, « déduit : … » pour une fin de poste proposée) →
+    « Créer la fiche » / « Ajouter à la fiche » ; barre d'action collante opaque.
+  - **Aujourd'hui** : bloc « Réseau » dans la colonne droite (rangées agenda avec avatar rond) + bandeau accent
+    « N signaux bien notés (70+) où tu as un contact → » vers l'Inbox filtrée (`?reseau=1`, filtre « Avec un contact »).
 
 ## Motion
 
@@ -109,4 +133,9 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
 - **annonce** : la page d'origine (bouton « Annonce », lien du titre « Ouvrir l'annonce »).
 - **candidature** : une carte du Pipeline (« candidatures actives », « Ajouter une candidature dans Wishlist »).
 - « opportunité » ne vit plus que dans le code (`Opportunity`, table `opportunity`).
+- **contact** : une personne du Réseau (jamais « relation », jamais « lead »).
+- **organisation** : là où un contact travaille, étudie ou est membre (côté offre, on dit « entreprise » ; « Lier à une
+  organisation » relie les deux par un alias explicite).
+- **rappel** : une chose à faire pour un contact (anniversaire, relance, événement) ; **rencontre** : ce que la Capture
+  enregistre (« Noter une rencontre ») ; **dernier échange** : la date du dernier contact réel (une simple note ne la bouge pas).
 Motion : le stagger d'entrée des listes ne joue qu'au premier montage d'une page (`useEntrance`), jamais au changement d'espace ou de filtre.
