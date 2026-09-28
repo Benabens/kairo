@@ -1,0 +1,158 @@
+/**
+ * Espace Réseau (fusion de Trame, 28/09/2026) — modèle de domaine.
+ *
+ * Les données vivent dans le schéma Postgres `trame` (migrations 013, 020, 021,
+ * 023) ; les noms ici sont ceux de l'UI. Vocabulaire (DESIGN.md) : un
+ * **contact** est une personne du Réseau ; une **organisation** est son
+ * employeur, son école ou son club (côté offre, on dit « entreprise ») ; un
+ * **rappel** est une chose à faire pour un contact.
+ */
+
+/** Type du lien contact ↔ organisation (migration 023). */
+export type RelationKind = "current" | "past" | "intern" | "knows_someone";
+export const RELATION_KINDS: RelationKind[] = ["current", "intern", "past", "knows_someone"];
+
+/** trame.org_kind */
+export type OrgKind = "entreprise" | "école" | "club" | "event";
+export const ORG_KINDS: OrgKind[] = ["entreprise", "école", "club", "event"];
+
+/** trame.fact_kind */
+export type FactKind = "joke" | "topic" | "event_mentioned" | "preference" | "family" | "info";
+export const FACT_KINDS: FactKind[] = ["topic", "info", "preference", "family", "joke", "event_mentioned"];
+
+/** trame.interaction_kind */
+export type InteractionKind = "rencontre" | "message" | "call" | "note";
+export const INTERACTION_KINDS: InteractionKind[] = ["rencontre", "message", "call", "note"];
+
+export type ReminderKind = "birthday" | "follow_up" | "event";
+export type ReminderStatus = "pending" | "done" | "snoozed" | "dismissed";
+
+/** Teintes des groupes (tokens --grp-*). */
+export type GroupTone = "cyan" | "green" | "amber" | "coral" | "violet";
+export const GROUP_TONES: GroupTone[] = ["cyan", "green", "amber", "violet", "coral"];
+
+/** Un lien contact ↔ organisation (trame.person_organization). */
+export interface Affiliation {
+  linkId: string;
+  orgId: string;
+  orgName: string;
+  orgKind: OrgKind;
+  relation: RelationKind;
+  role: string | null;
+  startDate: string | null; // ISO date
+  endDate: string | null; // ISO date
+  isPrimary: boolean;
+  /** Citation de la note qui justifie le type (capture), sinon null. */
+  evidence: string | null;
+}
+
+/** Un contact tel que listé (trame.person + liens + groupes). */
+export interface Contact {
+  id: string;
+  slug: string;
+  firstName: string | null;
+  lastName: string | null;
+  /** Titre de repli quand aucun nom (« Maire de Bougy-Villars »). */
+  descriptor: string | null;
+  /** Nom affiché : prénom + nom, sinon descripteur, sinon « Contact sans nom ». */
+  name: string;
+  nameKnown: boolean;
+  title: string | null;
+  location: string | null;
+  tags: string[];
+  phone: string | null;
+  email: string | null;
+  linkedinUrl: string | null;
+  birthday: string | null; // ISO date (année 2000 si inconnue)
+  birthdayHasYear: boolean;
+  metAt: string | null;
+  metOn: string | null; // ISO date
+  metContext: string | null;
+  summary: string | null;
+  lastContactAt: string | null; // ISO date
+  followUpEveryMonths: number | null;
+  createdAt: string;
+  affiliations: Affiliation[];
+  groupIds: string[];
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  tone: GroupTone;
+  position: number;
+  /** ids des contacts membres */
+  memberIds: string[];
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  kind: OrgKind;
+}
+
+/** Un rappel stocké (trame.reminder). */
+export interface StoredReminder {
+  id: string;
+  personId: string;
+  kind: ReminderKind;
+  dueDate: string | null;
+  angle: string | null;
+  factId: string | null;
+  status: ReminderStatus;
+}
+
+/** (offre, contact, organisation, type de lien) — RPC trame_network_opportunities (023). */
+export interface NetworkLink {
+  opportunityId: string;
+  personId: string;
+  organizationId: string;
+  organizationName: string;
+  relation: RelationKind;
+}
+
+/** Photo du Réseau lue par le layout (tolérante : null si le schéma manque). */
+export interface NetworkSnapshot {
+  contacts: Contact[];
+  groups: Group[];
+  organizations: Organization[];
+  /** rappels stockés EN ATTENTE seulement */
+  reminders: StoredReminder[];
+  links: NetworkLink[];
+  /** false tant que la migration 023 (RPC) n'est pas appliquée */
+  linksAvailable: boolean;
+  /** false tant que la migration 021 (groupes) n'est pas appliquée */
+  groupsAvailable: boolean;
+}
+
+export interface Fact {
+  id: string;
+  kind: FactKind;
+  content: string;
+  resurfaceOn: string | null;
+  createdAt: string;
+}
+
+export interface Interaction {
+  id: string;
+  kind: InteractionKind;
+  title: string | null;
+  content: string | null;
+  happenedAt: string; // ISO date
+  createdAt: string;
+}
+
+export interface RelatedPerson {
+  personId: string;
+  name: string;
+  how: string | null;
+}
+
+/** Détail d'une fiche, chargé à l'ouverture. */
+export interface ContactDetail {
+  personId: string;
+  facts: Fact[];
+  interactions: Interaction[];
+  reminders: StoredReminder[];
+  related: RelatedPerson[];
+}

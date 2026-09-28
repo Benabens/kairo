@@ -1,0 +1,628 @@
+/**
+ * Capture — contrat d'extraction et brouillon de validation (logique pure).
+ *
+ * Chemin : note en vrac → LLM (route /api/reseau/extract, Gemini) → JSON →
+ * `parseExtraction` (tolérant, coercitif, citations VÉRIFIÉES) →
+ * `draftFromExtraction` (contact reconnu, organisations rapprochées par nom
+ * exact normalisé, changements de liens proposés) → écran de validation →
+ * Ben valide → `saveCapture` (actions serveur). Rien n'est écrit sans lui.
+ *
+ * Règles reprises de Trame (rapport polish 27/09, bugs 1-4, 19) : le LLM reçoit
+ * les vrais contacts ; un contact existant est enrichi, jamais dupliqué ; les
+ * événements datés deviennent des faits + un rappel ; le poste est séparé de
+ * l'organisation et de la ville ; jamais de nom inventé.
+ *
+ * Nouveau (brief fusion) : chaque organisation porte un TYPE de lien
+ * (current / past / intern / knows_someone) justifié par une citation exacte
+ * de la note — citation introuvable → type « à préciser », jamais deviné.
+ */
+import { foldText } from "../search";
+import { periodToISO, toISODate } from "./dates";
+import { normalizePhone } from "./phone";
+import type { Affiliation, Contact, FactKind, Organization, OrgKind, RelationKind } from "./types";
+import { FACT_KINDS, ORG_KINDS, RELATION_KINDS } from "./types";
+
+/* ------------------------------------------------------------------ */
+/* Contrat                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface ExtractedOrg {
+  name: string;
+  kind: OrgKind;
+  /** null = à préciser (citation absente ou introuvable dans la note). */
+  relation: RelationKind | null;
+  role: string | null;
+  /** ISO (premier jour de la période) */
+  start: string | null;
+  end: string | null;
+  /** La note annonce un NOUVEAU poste (« a commencé un nouveau poste », « vient de rejoindre »). */
+  newPosition: boolean;
+  /** Extrait exact de la note, vérifié ; null sinon. */
+  quote: string | null;
+}
+
+export interface Extraction {
+  isExisting: boolean;
+  matchedSlug: string | null;
+  /** Vrai si la note décrit un échange avec la personne (pas une info lue ailleurs). */
+  isInteraction: boolean;
+  summary: string;
+  firstName: string | null;
+  lastName: string | null;
+  descriptor: string | null;
+  /** Poste actuel seul (sans organisation ni ville). */
+  title: string | null;
+  phone: string | null;
+  phoneCountry: string | null;
+  email: string | null;
+  metContext: string | null;
+  birthday: { iso: string; hasYear: boolean } | null;
+  city: string | null;
+  organizations: ExtractedOrg[];
+  facts: { kind: FactKind; content: string }[];
+  events: { content: string; date: string | null; reminder: string | null }[];
+  tags: string[];
+}
+
+/** Schéma JSON demandé au LLM (collé dans le prompt ; sortie validée par `parseExtraction`). */
+export const EXTRACTION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    is_existing_contact: { type: "boolean" },
+    matched_slug: { type: ["string", "null"] },
+    is_interaction: { type: "boolean" },
+    summary_clean: { type: "string" },
+    first_name: { type: ["string", "null"] },
+    last_name: { type: ["string", "null"] },
+    descriptor: { type: ["string", "null"] },
+    title: { type: ["string", "null"] },
+    phone: { type: ["string", "null"] },
+    phone_country_hint: { type: ["string", "null"] },
+    email: { type: ["string", "null"] },
+    met_context: { type: ["string", "null"] },
+    birthday: { type: ["string", "null"] },
+    city: { type: ["string", "null"] },
+    organizations: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          name: { type: "string" },
+          kind: { type: "string", enum: ORG_KINDS },
+          relation: { type: ["string", "null"], enum: [...RELATION_KINDS, null] },
+          role: { type: ["string", "null"] },
+          start: { type: ["string", "null"] },
+          end: { type: ["string", "null"] },
+          new_position: { type: "boolean" },
+          quote: { type: ["string", "null"] },
+        },
+        required: ["name", "kind", "relation", "role", "start", "end", "new_position", "quote"],
+      },
+    },
+    facts: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { kind: { type: "string", enum: FACT_KINDS }, content: { type: "string" } },
+        required: ["kind", "content"],
+      },
+    },
+    events: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          content: { type: "string" },
+          date: { type: ["string", "null"] },
+          reminder: { type: ["string", "null"] },
+        },
+        required: ["content", "date", "reminder"],
+      },
+    },
+    suggested_tags: { type: "array", items: { type: "string" } },
+  },
+  required: [
+    "is_existing_contact", "matched_slug", "is_interaction", "summary_clean", "first_name", "last_name",
+    "descriptor", "title", "phone", "phone_country_hint", "email", "met_context", "birthday", "city",
+    "organizations", "facts", "events", "suggested_tags",
+  ],
+} as const;
+
+/* ------------------------------------------------------------------ */
+/* Prompt                                                             */
+/* ------------------------------------------------------------------ */
+
+const REL_SHORT: Record<RelationKind, string> = {
+  current: "actuel",
+  past: "ancien",
+  intern: "stage",
+  knows_someone: "connaît quelqu'un",
+};
+
+/** Une ligne par contact : le LLM reconnaît un contact existant et réutilise ses tags. */
+export function rosterLines(contacts: Contact[], limit = 150): string {
+  return contacts
+    .slice(0, limit)
+    .map((c) => {
+      const orgs = c.affiliations.map((a) => `${a.orgName} (${REL_SHORT[a.relation]}${a.role ? `, ${a.role}` : ""})`);
+      const bits = [c.title, orgs.join(" ; ")].filter(Boolean).join(" — ");
+      return `- ${c.name}${bits ? ` — ${bits}` : ""} (slug: ${c.slug})`;
+    })
+    .join("\n");
+}
+
+export function buildSystemPrompt(contacts: Contact[], todayLabel: string, todayIso: string): string {
+  const tags = [...new Set(contacts.flatMap((c) => c.tags))].sort().join(", ");
+  return [
+    "Tu es le moteur d'extraction de l'espace Réseau d'un CRM personnel (Kairo).",
+    `Nous sommes le ${todayLabel} (${todayIso}). Résous les dates relatives (« hier », « vendredi », « en mars ») à partir de cette date.`,
+    "À partir d'une note en vrac (rencontre, message, profil collé, notification LinkedIn), tu produis une fiche structurée.",
+    "",
+    "Règles :",
+    "- N'INVENTE JAMAIS rien. first_name / last_name UNIQUEMENT si un vrai prénom / nom de personne est écrit. Sinon null.",
+    "- Sans nom, remplis TOUJOURS descriptor : titre court et identifiant (« Maire de Bougy-Villars », « Trader croisé au ski »). Jamais dans first_name. Avec un nom, descriptor = null.",
+    "- summary_clean = reformulation propre (1 à 3 phrases) en français correct, fautes corrigées. PAS une copie du texte brut.",
+    "- title = le poste ACTUEL seul (« Analyste quant »), sans l'organisation ni la ville.",
+    "- organizations = une entrée par organisation citée (entreprise, école, club, événement), avec kind et le TYPE du lien de la personne :",
+    "    current = y travaille / y étudie aujourd'hui ; past = y a travaillé ou étudié ; intern = y fait ou y a fait un STAGE ;",
+    "    knows_someone = n'y est pas mais y connaît quelqu'un.",
+    "  quote = l'extrait EXACT de la note, copié mot pour mot, qui justifie ce type (« a fait son stage chez Pictet en 2025 »). Si rien dans la note ne justifie le type : relation = null et quote = null.",
+    "  start / end = « AAAA », « AAAA-MM » ou « AAAA-MM-JJ » seulement si la note les donne, sinon null. role = le poste dans CETTE organisation si connu.",
+    "  new_position = true seulement si la note annonce un NOUVEAU poste (« a commencé un nouveau poste », « vient de rejoindre », « started a new position »).",
+    "- is_interaction = true si la note raconte un échange réel avec la personne (rencontre, appel, message) ; false pour une information lue ou rapportée (notification LinkedIn, profil collé).",
+    "- phone = le numéro tel qu'écrit. phone_country_hint = code pays à 2 lettres : mention explicite, sinon contexte géographique, sinon CH. email si présent.",
+    "- birthday = « AAAA-MM-JJ » si l'année est connue, « --MM-JJ » sinon, null si absent.",
+    "- facts = les faits typés (joke, topic, preference, family, info) : ce qu'il faut garder en tête pour la relation.",
+    "- events = les événements datés à venir (date ISO AAAA-MM-JJ résolue depuis aujourd'hui, null si inconnue), avec un angle de rappel (reminder) si pertinent.",
+    "- suggested_tags = 3 à 5 tags CONCRETS en minuscules (affiliations, domaine : ubs, epfl, quant…). Interdit : « réseau », « contact », « important », « networking ». Réutilise en priorité les tags existants.",
+    "- Si la personne est un contact existant de la liste, is_existing_contact = true et matched_slug = son slug exact.",
+    "",
+    `Tags existants : ${tags || "(aucun)"}`,
+    "",
+    "Contacts existants :",
+    rosterLines(contacts) || "(aucun)",
+    "",
+    "Réponds UNIQUEMENT avec un objet JSON conforme à ce schéma (aucun texte autour, pas de bloc markdown) :",
+    JSON.stringify(EXTRACTION_SCHEMA),
+  ].join("\n");
+}
+
+/* ------------------------------------------------------------------ */
+/* Vérification des citations                                         */
+/* ------------------------------------------------------------------ */
+
+function foldQuote(s: string): string {
+  return foldText(s)
+    .replace(/[’‘`´]/g, "'")
+    .replace(/[«»“”"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * La citation figure-t-elle dans la note (casse, accents, apostrophes et
+ * espaces près) ? Une ellipse (« … », « ... ») sépare des morceaux qui doivent
+ * apparaître dans l'ordre. Moins de 3 caractères utiles : refusée.
+ */
+export function quoteFound(note: string, quote: string | null | undefined): boolean {
+  if (!quote) return false;
+  const hay = foldQuote(note);
+  const parts = foldQuote(quote)
+    .replace(/^[\s.,;:!?'-]+|[\s.,;:!?'-]+$/g, "")
+    .split(/\s*(?:\.\.\.|…)\s*/)
+    .map((p) => p.replace(/^[\s.,;:!?'-]+|[\s.,;:!?'-]+$/g, ""))
+    .filter(Boolean);
+  if (parts.length === 0 || parts.join("").length < 3) return false;
+  let from = 0;
+  for (const p of parts) {
+    const at = hay.indexOf(p, from);
+    if (at < 0) return false;
+    from = at + p.length;
+  }
+  return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lecture tolérante de la sortie du LLM                              */
+/* ------------------------------------------------------------------ */
+
+/** Tags vides de sens refusés (garde-fou côté code, en plus du prompt). */
+export const TAG_BLACKLIST = new Set([
+  "réseau", "reseau", "conseil", "contact", "contacts", "important", "networking", "divers", "autre",
+  "autres", "pro", "professionnel", "relation", "relations", "perso", "personne", "gens",
+  "connaissance", "connaissances",
+]);
+
+export function normalizeTags(tags: unknown, max = 5): string[] {
+  if (!Array.isArray(tags)) return [];
+  const out: string[] = [];
+  for (const t of tags) {
+    if (typeof t !== "string") continue;
+    const v = t.trim().toLocaleLowerCase("fr").replace(/\s+/g, " ");
+    if (v && v.length <= 32 && !TAG_BLACKLIST.has(v) && !out.includes(v)) out.push(v);
+  }
+  return out.slice(0, max);
+}
+
+const str = (v: unknown): string | null => {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return s && s.toLowerCase() !== "null" ? s : null;
+};
+const bool = (v: unknown): boolean => v === true || v === "true";
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+/** « 1994-02-02 » → avec année ; « --02-02 » ou « 02-02 » → sans année (stockée en 2000). */
+export function parseBirthday(raw: unknown): { iso: string; hasYear: boolean } | null {
+  const s = str(raw);
+  if (!s) return null;
+  const full = toISODate(s);
+  if (full) return { iso: full, hasYear: true };
+  const md = s.match(/^-{0,2}(\d{2})-(\d{2})$/);
+  if (md) {
+    const iso = toISODate(`2000-${md[1]}-${md[2]}`);
+    return iso ? { iso, hasYear: false } : null;
+  }
+  return null;
+}
+
+/** JSON (déjà parsé) du LLM → extraction propre. Ne lève jamais : un champ illisible devient vide. */
+export function parseExtraction(raw: unknown, note: string): Extraction {
+  const r = obj(raw);
+  const firstName = str(r.first_name);
+  const organizations: ExtractedOrg[] = [];
+  const seen = new Set<string>();
+  for (const item of arr(r.organizations)) {
+    const o = obj(item);
+    const name = str(o.name);
+    if (!name) continue;
+    const kind = ORG_KINDS.includes(o.kind as OrgKind) ? (o.kind as OrgKind) : "entreprise";
+    const quote = str(o.quote);
+    const verified = quoteFound(note, quote);
+    const claimed = RELATION_KINDS.includes(o.relation as RelationKind) ? (o.relation as RelationKind) : null;
+    const key = `${orgNameKey(name)}|${verified ? claimed : "?"}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    organizations.push({
+      name,
+      kind,
+      relation: verified ? claimed : null,
+      role: str(o.role),
+      start: periodToISO(str(o.start)),
+      end: periodToISO(str(o.end)),
+      newPosition: bool(o.new_position),
+      quote: verified ? quote : null,
+    });
+  }
+  const facts = arr(r.facts)
+    .map(obj)
+    .map((f) => ({
+      kind: FACT_KINDS.includes(f.kind as FactKind) ? (f.kind as FactKind) : ("info" as FactKind),
+      content: str(f.content) ?? "",
+    }))
+    .filter((f) => f.content);
+  const events = arr(r.events)
+    .map(obj)
+    .map((e) => ({ content: str(e.content) ?? "", date: toISODate(str(e.date)), reminder: str(e.reminder) }))
+    .filter((e) => e.content);
+  return {
+    isExisting: bool(r.is_existing_contact) && Boolean(str(r.matched_slug)),
+    matchedSlug: bool(r.is_existing_contact) ? str(r.matched_slug) : null,
+    isInteraction: r.is_interaction === undefined ? true : bool(r.is_interaction),
+    summary: str(r.summary_clean) ?? note.trim(),
+    firstName,
+    lastName: firstName ? str(r.last_name) : null,
+    descriptor: firstName ? null : str(r.descriptor),
+    title: str(r.title) ?? str(r.role),
+    phone: str(r.phone),
+    phoneCountry: str(r.phone_country_hint),
+    email: str(r.email),
+    metContext: str(r.met_context),
+    birthday: parseBirthday(r.birthday),
+    city: str(r.city),
+    organizations,
+    facts,
+    events,
+    tags: normalizeTags(r.suggested_tags),
+  };
+}
+
+/** Texte brut de la réponse (bloc ```json toléré) → objet, ou null. */
+export function jsonFromText(text: string): unknown {
+  const t = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(t.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Brouillon de validation                                            */
+/* ------------------------------------------------------------------ */
+
+/** Clé de rapprochement d'un NOM d'organisation : même normalisation que trame.organization_match_key. */
+export function orgNameKey(name: string): string {
+  return foldText(name)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export interface AddChange {
+  key: string;
+  type: "add";
+  name: string;
+  kind: OrgKind;
+  /** organisation existante de même nom (normalisé), sinon créée à l'enregistrement */
+  orgId: string | null;
+  relation: RelationKind | null;
+  role: string | null;
+  start: string | null;
+  end: string | null;
+  evidence: string | null;
+  include: boolean;
+}
+
+export interface RetypeChange {
+  key: string;
+  type: "retype";
+  linkId: string;
+  orgName: string;
+  from: RelationKind;
+  to: RelationKind;
+  endDate: string | null;
+  evidence: string | null;
+  include: boolean;
+}
+
+export interface EndChange {
+  key: string;
+  type: "end";
+  linkId: string;
+  orgName: string;
+  endDate: string;
+  /** « nouveau poste chez Goldman Sachs » */
+  because: string;
+  include: boolean;
+}
+
+export type AffiliationChange = AddChange | RetypeChange | EndChange;
+
+type ResolvedOrg = ExtractedOrg & { orgId: string | null };
+
+/**
+ * Liens à proposer pour un contact EXISTANT, d'après les organisations de la
+ * note. Rien n'est appliqué ici : Ben coche, puis valide.
+ *   - organisation inconnue du contact → ajout ;
+ *   - même organisation, même type → rien (capture rejouée = idempotente) ;
+ *   - « past » ou stage terminé sur une organisation où il est « actuel » →
+ *     requalification (actuel → ancien, date de fin) ;
+ *   - autre type sur une organisation déjà liée → un lien de plus (stage puis
+ *     embauche = deux périodes) ;
+ *   - NOUVEAU poste annoncé → ses postes actuels en ENTREPRISE ailleurs sont
+ *     proposés « terminés » (fin = début du nouveau poste, sinon aujourd'hui).
+ */
+export function planAffiliationChanges(
+  existing: Affiliation[],
+  orgs: ResolvedOrg[],
+  todayIso: string,
+): AffiliationChange[] {
+  const changes: AffiliationChange[] = [];
+  const retyped = new Set<string>();
+  orgs.forEach((o, i) => {
+    const linked = o.orgId ? existing.filter((a) => a.orgId === o.orgId) : [];
+    const add = (): AddChange => ({
+      key: `add-${i}`,
+      type: "add",
+      name: o.name,
+      kind: o.kind,
+      orgId: o.orgId,
+      relation: o.relation,
+      role: o.role,
+      start: o.start,
+      end: o.end,
+      evidence: o.quote,
+      include: true,
+    });
+    if (linked.length === 0) {
+      changes.push(add());
+      return;
+    }
+    if (o.relation === null || linked.some((a) => a.relation === o.relation)) return;
+    const current = linked.find((a) => a.relation === "current" && !retyped.has(a.linkId));
+    const endsCurrent = o.relation === "past" || (o.relation === "intern" && o.end !== null);
+    if (current && endsCurrent) {
+      retyped.add(current.linkId);
+      changes.push({
+        key: `retype-${i}`,
+        type: "retype",
+        linkId: current.linkId,
+        orgName: current.orgName,
+        from: "current",
+        to: o.relation,
+        endDate: o.end ?? todayIso,
+        evidence: o.quote,
+        include: true,
+      });
+      return;
+    }
+    changes.push(add());
+  });
+
+  const fresh = orgs.find((o) => o.newPosition && o.relation === "current");
+  if (fresh) {
+    const endDate = fresh.start ?? todayIso;
+    for (const a of existing) {
+      if (a.relation !== "current" || a.orgKind !== "entreprise" || retyped.has(a.linkId)) continue;
+      if (fresh.orgId && a.orgId === fresh.orgId) continue;
+      if (orgNameKey(a.orgName) === orgNameKey(fresh.name)) continue;
+      changes.push({
+        key: `end-${a.linkId}`,
+        type: "end",
+        linkId: a.linkId,
+        orgName: a.orgName,
+        endDate,
+        because: `nouveau poste chez ${fresh.name}`,
+        include: true,
+      });
+    }
+  }
+  return changes;
+}
+
+export interface DraftFact {
+  key: string;
+  kind: FactKind;
+  content: string;
+  include: boolean;
+}
+
+export interface DraftEvent {
+  key: string;
+  content: string;
+  date: string | null;
+  reminder: string | null;
+  include: boolean;
+}
+
+/** Ce que Ben relit, corrige et valide — puis envoie tel quel à `saveCapture`. */
+export interface CaptureDraft {
+  mode: "new" | "existing";
+  /** contact enrichi (mode existing) */
+  personId: string | null;
+  personName: string;
+  note: string;
+  summary: string;
+  isInteraction: boolean;
+  firstName: string;
+  lastName: string;
+  descriptor: string;
+  title: string;
+  phone: string;
+  email: string;
+  metContext: string;
+  city: string;
+  birthday: { iso: string; hasYear: boolean } | null;
+  tags: string[];
+  changes: AffiliationChange[];
+  facts: DraftFact[];
+  events: DraftEvent[];
+}
+
+/**
+ * Extraction → brouillon. Le contact est reconnu sur le slug proposé par le
+ * LLM ET présent dans la base (sinon : nouveau contact, jamais un faux match).
+ */
+export function draftFromExtraction(
+  ex: Extraction,
+  note: string,
+  contacts: Contact[],
+  organizations: Organization[],
+  todayIso: string,
+): CaptureDraft {
+  const match = ex.isExisting && ex.matchedSlug ? contacts.find((c) => c.slug === ex.matchedSlug) ?? null : null;
+  const byKey = new Map(organizations.map((o) => [orgNameKey(o.name), o.id]));
+  const resolved: ResolvedOrg[] = ex.organizations.map((o) => ({ ...o, orgId: byKey.get(orgNameKey(o.name)) ?? null }));
+  const phone = ex.phone ? normalizePhone(ex.phone, ex.phoneCountry).display : "";
+  const name = [ex.firstName, ex.lastName].filter(Boolean).join(" ");
+  return {
+    mode: match ? "existing" : "new",
+    personId: match?.id ?? null,
+    personName: match?.name ?? (name || ex.descriptor || "Contact sans nom"),
+    note,
+    summary: ex.summary,
+    isInteraction: ex.isInteraction,
+    firstName: match ? (match.firstName ?? "") : (ex.firstName ?? ""),
+    lastName: match ? (match.lastName ?? "") : (ex.lastName ?? ""),
+    descriptor: match ? (match.descriptor ?? "") : (ex.descriptor ?? ""),
+    title: ex.title ?? "",
+    phone,
+    email: ex.email ?? "",
+    metContext: ex.metContext ?? "",
+    city: ex.city ?? "",
+    birthday: ex.birthday,
+    tags: ex.tags,
+    changes: planAffiliationChanges(match?.affiliations ?? [], resolved, todayIso),
+    facts: ex.facts.map((f, i) => ({ key: `fact-${i}`, ...f, include: true })),
+    events: ex.events.map((e, i) => ({ key: `event-${i}`, ...e, include: true })),
+  };
+}
+
+/** Ce qui manque avant d'enregistrer (bouton désactivé + message). null = prêt. */
+export function draftBlocker(d: CaptureDraft): string | null {
+  if (d.mode === "new" && !d.firstName.trim() && !d.descriptor.trim()) {
+    return "Donne un prénom ou un descripteur (« Recruteuse du forum ») au contact.";
+  }
+  const vague = d.changes.find((c) => c.type === "add" && c.include && c.relation === null);
+  if (vague && vague.type === "add") return `Précise le lien avec ${vague.name}.`;
+  return null;
+}
+
+/** Rappel d'un événement daté : 3 jours avant, ou aujourd'hui s'il est trop proche ; rien s'il est passé. */
+export function reminderDueFor(eventIso: string, todayIso: string): string | null {
+  if (eventIso < todayIso) return null;
+  const lead = new Date(Date.parse(`${eventIso}T12:00:00Z`) - 3 * 86_400_000).toISOString().slice(0, 10);
+  return lead >= todayIso ? lead : todayIso;
+}
+
+/* ------------------------------------------------------------------ */
+/* Extraction de secours, sans LLM (dev local, panne)                 */
+/* ------------------------------------------------------------------ */
+
+const ORG_RE = new RegExp(
+  String.raw`(stage\s+)?chez\s+(\p{Lu}[\p{L}\p{N}&'’. -]{1,40}?)(?=[,.;!\n]|\s+(?:en|depuis|pendant|il|elle|et)\b|$)`,
+  "u",
+);
+
+/**
+ * Heuristique minimale et honnête : première phrase comme descripteur, « chez
+ * X » comme organisation (stage si « stage chez »), aucun nom deviné.
+ */
+export function fallbackExtraction(note: string): Extraction {
+  const text = note.trim();
+  const first = text.split(/[.\n]/)[0]?.trim() ?? text;
+  const m = text.match(ORG_RE);
+  const org = m?.[2]?.trim().replace(/[.,]$/, "") ?? null;
+  return {
+    isExisting: false,
+    matchedSlug: null,
+    isInteraction: true,
+    summary: text,
+    firstName: null,
+    lastName: null,
+    descriptor: first.slice(0, 60) || "Contact sans nom",
+    title: null,
+    phone: null,
+    phoneCountry: null,
+    email: text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0] ?? null,
+    metContext: null,
+    birthday: null,
+    city: null,
+    organizations: org
+      ? [
+          {
+            name: org,
+            kind: "entreprise",
+            relation: m?.[1] ? "intern" : "current",
+            role: null,
+            start: null,
+            end: null,
+            newPosition: false,
+            quote: m![0].trim(),
+          },
+        ]
+      : [],
+    facts: [],
+    events: [],
+    tags: [],
+  };
+}
