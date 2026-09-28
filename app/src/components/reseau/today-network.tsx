@@ -33,13 +33,15 @@ export function TodayNetwork({ rowClass = "", delay }: { rowClass?: string; dela
   );
   if (!net.available || net.contacts.length === 0) return null;
   const shown = reminders.slice(0, 5);
+  const hasStrong = net.linksAvailable && strong.length > 0;
+  // Épure (28/09) : un bloc qui n'a rien à dire ne s'affiche pas.
+  if (shown.length === 0 && !hasStrong) return null;
 
   return (
     <section className="block" aria-labelledby="net-title">
       <div className="block-head">
         <h2 id="net-title">Réseau</h2>
-        <span className="block-count">{reminders.length}</span>
-        <span className="block-note">rappels de tes contacts</span>
+        {reminders.length ? <span className="block-count">{reminders.length}</span> : null}
         <Link className="block-link" href="/reseau">
           Ouvrir le Réseau
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -48,7 +50,7 @@ export function TodayNetwork({ rowClass = "", delay }: { rowClass?: string; dela
         </Link>
       </div>
       <div className="agenda">
-        {net.linksAvailable && strong.length > 0 ? (
+        {hasStrong ? (
           <Link className="r-strong" href="/inbox?reseau=1">
             <b>{formatCount(strong.length)}</b>
             {strong.length > 1 ? ` signaux bien notés (${STRONG_SCORE}+)` : ` signal bien noté (${STRONG_SCORE}+)`} où tu as un contact
@@ -57,7 +59,6 @@ export function TodayNetwork({ rowClass = "", delay }: { rowClass?: string; dela
             </svg>
           </Link>
         ) : null}
-        {shown.length === 0 ? <p className="block-empty">Aucun rappel cette semaine — ton réseau est à jour.</p> : null}
         {shown.map((r, i) => {
           const c = selectContact(net, r.personId);
           if (!c) return null;

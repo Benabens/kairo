@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * « Parcours » d'une candidature : timeline des étapes datées + ajout d'une étape en
- * deux clics (OA reçu, entretien fixé le…, réponse, refus, offre, relance) + Reprendre.
- * Le kanban se déduit de l'étape (lib/timeline.ts) — aucun second tracker.
+ * « Parcours » d'une candidature : la prochaine action, la timeline des étapes datées,
+ * et UN bouton « Ajouter une étape » qui déplie les choix (OA reçu, entretien fixé le…,
+ * réponse, refus, offre, relance). Le kanban se déduit de l'étape (lib/timeline.ts) —
+ * aucun second tracker. L'étape courante est dans la colonne méta de la fiche.
  */
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,9 +13,19 @@ import { POST_SEND_STEPS, STEP_LABELS, currentStepOf, fmtDay, nextActionFor, ste
 import type { Application, Opportunity } from "@/lib/types";
 import { formatRelative } from "@/lib/format";
 
-const SOURCE_LABEL = { manual: "", runner: "exécuteur", email: "email" } as const;
+const SOURCE_LABEL = { manual: "", runner: "par Kairo", email: "email" } as const;
 
-export function TimelineSection({ opp, app }: { opp: Opportunity; app: Application }) {
+export function TimelineSection({
+  opp,
+  app,
+  pickerOpen,
+  onPickerOpen,
+}: {
+  opp: Opportunity;
+  app: Application;
+  pickerOpen: boolean;
+  onPickerOpen: (open: boolean) => void;
+}) {
   const state = useAppState();
   const store = useAppStore();
   const events = state.events[app.id] ?? [];
@@ -28,6 +39,7 @@ export function TimelineSection({ opp, app }: { opp: Opportunity; app: Applicati
   const [link, setLink] = useState("");
 
   const sorted = [...events].sort((a, b) => (b.occurredAt + b.createdAt).localeCompare(a.occurredAt + a.createdAt));
+  const choices: Step[] = step === "wishlist" || step.startsWith("prep_") ? ["sent"] : POST_SEND_STEPS;
 
   function submit() {
     if (!adding) return;
@@ -39,28 +51,27 @@ export function TimelineSection({ opp, app }: { opp: Opportunity; app: Applicati
     });
     toast(`${STEP_LABELS[adding]} · ${opp.company}`);
     setAdding(null);
+    onPickerOpen(false);
     setNote("");
     setLink("");
     setDue("");
   }
 
   return (
-    <div className="m-sect tl-sect">
-      <h3>Parcours <span className="tl-step">{STEP_LABELS[step]}</span></h3>
+    <div className="m-sect tl-sect" id="parcours">
+      <h3>Parcours</h3>
       {next ? (
         <p className="tl-next">
-          <b>Prochaine action :</b> {next.label}
+          <span className="dim">Prochaine action :</span> {next.label}
           {next.dueAt ? <span className="dim"> · {fmtDay(next.dueAt)}</span> : null}
           {next.resume === "link" && next.link ? (
             <a className="btn btn-ghost btn-sm" href={next.link} target="_blank" rel="noreferrer">Ouvrir</a>
-          ) : next.resume === "dossier" || next.resume === "runner" ? (
-            <button className="btn btn-ghost btn-sm" onClick={() => store.resume(opp.id, next.resume as "dossier" | "runner")}>Reprendre</button>
           ) : null}
         </p>
       ) : null}
       <div className="timeline">
         {sorted.length === 0 ? (
-          <div className="tl-event fresh"><b>{STEP_LABELS[step]}</b><p>Aucune étape datée pour l&apos;instant.</p></div>
+          <div className="tl-event fresh"><b>{STEP_LABELS[step]}</b></div>
         ) : (
           sorted.map((e, i) => (
             <div key={e.id} className={`tl-event${i === 0 ? " fresh" : ""}`}>
@@ -74,23 +85,22 @@ export function TimelineSection({ opp, app }: { opp: Opportunity; app: Applicati
         )}
       </div>
       <div className="tl-add">
-        {adding === null ? (
-          <div className="tl-quick" role="group" aria-label="Ajouter une étape">
-            {(step === "wishlist" || step.startsWith("prep_") ? (["sent"] as Step[]) : POST_SEND_STEPS).map((s) => (
-              <button key={s} className="btn btn-ghost btn-sm" onClick={() => setAdding(s)}>
-                {s === "sent" ? "J'ai postulé" : STEP_LABELS[s]}
-              </button>
-            ))}
-          </div>
-        ) : (
+        {adding !== null ? (
           <form
             className="tl-form"
             onSubmit={(ev) => {
               ev.preventDefault();
               submit();
             }}
+            onKeyDown={(ev) => {
+              if (ev.key === "Escape") {
+                ev.preventDefault();
+                ev.stopPropagation();
+                setAdding(null);
+              }
+            }}
           >
-            <b>{STEP_LABELS[adding]}</b>
+            <b>{adding === "sent" ? "Candidature envoyée" : STEP_LABELS[adding]}</b>
             <label>Date <input className="field-in" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
             {adding === "oa" || adding === "offer" ? (
               <label>À faire avant le <input className="field-in" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
@@ -102,6 +112,20 @@ export function TimelineSection({ opp, app }: { opp: Opportunity; app: Applicati
               <button type="submit" className="btn btn-primary btn-sm">Ajouter</button>
             </div>
           </form>
+        ) : pickerOpen ? (
+          <div className="tl-quick" role="group" aria-label="Ajouter une étape">
+            {choices.map((s) => (
+              <button key={s} type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(s)}>
+                {s === "sent" ? "Envoyée" : STEP_LABELS[s]}
+              </button>
+            ))}
+            <button type="button" className="btn btn-subtle btn-sm" onClick={() => onPickerOpen(false)}>Fermer</button>
+          </div>
+        ) : (
+          <button type="button" className="btn btn-subtle btn-sm tl-add-btn" onClick={() => onPickerOpen(true)}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Ajouter une étape
+          </button>
         )}
       </div>
     </div>

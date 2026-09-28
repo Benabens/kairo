@@ -3,6 +3,7 @@
  * mapping étape → colonne du kanban, étape courante, prochaine action et urgence.
  * Aucune donnée n'est perdue : le kanban existant se déduit de l'étape courante.
  */
+import { dossierSummary } from "./dossier";
 import type { Application, ApplicationEvent, ApplicationStatus, ApplyStatus } from "./types";
 
 export type Step =
@@ -27,12 +28,12 @@ export type Step =
 
 export const STEP_LABELS: Record<Step, string> = {
   wishlist: "Wishlist",
-  prep_queued: "Dossier en file",
-  prep_drafted: "Brouillon à compléter",
-  prep_ready: "Dossier à relire",
+  prep_queued: "Dossier en préparation",
+  prep_drafted: "Dossier à compléter",
+  prep_ready: "Dossier à valider",
   prep_approved: "Dossier validé",
   prep_submitting: "Envoi en cours",
-  prep_needs_human: "Intervention nécessaire",
+  prep_needs_human: "Dossier à corriger",
   sent: "Envoyée",
   followed_up: "Relancée",
   replied: "Réponse reçue",
@@ -112,10 +113,20 @@ export function latestEvent(events: ApplicationEvent[]): ApplicationEvent | null
   return [...events].sort((a, b) => (b.occurredAt + b.createdAt).localeCompare(a.occurredAt + a.createdAt))[0];
 }
 
+/**
+ * Étape de préparation RÉELLE : un dossier validé dont l'essai a relevé des champs à
+ * régler est « à corriger », pas « validé » (même règle que la fiche, lib/dossier.ts).
+ */
+function realPrepStep(app: Application): Step | null {
+  const prep = prepStep(app.applyStatus);
+  if (prep === "prep_approved" && dossierSummary(app)?.state === "to_fix") return "prep_needs_human";
+  return prep;
+}
+
 /** Étape courante : dernier événement, sinon l'état de préparation, sinon l'héritage du kanban. */
 export function currentStepOf(app: Application, events: ApplicationEvent[]): Step {
   const last = latestEvent(events);
-  const prep = prepStep(app.applyStatus);
+  const prep = realPrepStep(app);
   // Un dossier en cours (non envoyé) prime sur un événement « wishlist » antérieur.
   if (prep && prep !== "sent" && (!last || last.step === "wishlist" || last.step.startsWith("prep_"))) return prep;
   if (last && isStep(last.step)) return last.step;
@@ -175,21 +186,23 @@ export function nextActionFor(app: Application, events: ApplicationEvent[], toda
   const mk = (label: string, dueAt: string | null, resume: NextAction["resume"], link: string | null = null): NextAction => ({
     label, dueAt, urgency: urgencyOf(dueAt, today), resume, link,
   });
+  // Préparation : un libellé court, le détail vit sur les champs du dossier.
+  const summary = step.startsWith("prep_") ? dossierSummary(app) : null;
+  const toSettle = summary?.issues.length ?? 0;
+  const settle = `${toSettle} champ${toSettle > 1 ? "s" : ""} à régler`;
   switch (step) {
     case "prep_queued":
-      return mk("Dossier en file — lancer apply_plan.py", today, "dossier");
-    case "prep_drafted": {
-      const empty = (app.dossier?.fields ?? []).filter((f) => f.required && f.kind === "unknown" && !f.value).length;
-      return mk(empty > 0 ? `${empty} champ${empty > 1 ? "s" : ""} à remplir` : "Dossier à compléter", today, "dossier");
-    }
+      return mk("Dossier en préparation", today, "dossier");
+    case "prep_drafted":
+      return mk(toSettle > 0 ? settle : "Dossier à compléter", today, "dossier");
     case "prep_ready":
-      return mk("Relire et valider le dossier", today, "dossier");
+      return mk("Valider le dossier", today, "dossier");
     case "prep_approved":
-      return mk("Lancer l'exécuteur (dry-run puis envoi)", today, "runner");
+      return mk(summary?.state === "ready_to_send" ? "Envoyer depuis ton Mac" : "Lancer l'essai à blanc sur ton Mac", today, "runner");
     case "prep_submitting":
-      return mk("Envoi en cours…", today, "runner");
+      return mk("Envoi en cours", today, "runner");
     case "prep_needs_human":
-      return mk(app.applyError ? `À toi de finir : ${app.applyError.slice(0, 80)}` : "À toi de finir l'envoi", today, "runner");
+      return mk(toSettle > 0 ? settle : "Finir l'envoi toi-même", today, "dossier");
     case "oa": {
       const due = last?.dueAt ?? null;
       return mk(due ? `OA à passer avant le ${fmtDay(due)}` : "OA à passer", due, "link", last?.link ?? null);

@@ -41,7 +41,7 @@ describe("migration des cartes existantes (miroir du backfill 022)", () => {
 });
 
 describe("étape courante et prochaine action", () => {
-  it("wishlist sans dossier : rien à faire ; dossier brouillon : N champs à remplir (dossier)", () => {
+  it("wishlist sans dossier : rien à faire ; dossier brouillon : N champs à régler (dossier)", () => {
     assert.equal(T.nextActionFor(app(), [], TODAY), null);
     const dossier = { version: 1, job: { provider: "greenhouse", board: "x", ghId: "1", title: null, company: null, location: null, url: null, employmentType: null, duration: null, applyUrls: [] }, eligibility: { verdict: null, reasons: [], forced: false }, fields: [
       { key: "a", label: "A", fieldName: "a", type: "input_text", required: true, kind: "unknown" as const, value: "", source: "", confidence: "low" as const, flag: "a_remplir" as const },
@@ -51,15 +51,16 @@ describe("étape courante et prochaine action", () => {
     const a = app({ applyStatus: "drafted", dossier });
     assert.equal(T.currentStepOf(a, []), "prep_drafted");
     const next = T.nextActionFor(a, [], TODAY);
-    assert.equal(next?.label, "2 champs à remplir");
+    assert.equal(next?.label, "2 champs à régler");
     assert.equal(next?.resume, "dossier");
     assert.equal(next?.urgency, "today");
   });
 
-  it("needs_human : « à toi de finir », urgent, reprend l'exécuteur", () => {
-    const next = T.nextActionFor(app({ applyStatus: "needs_human", applyError: "CAPTCHA" }), [], TODAY);
-    assert.match(next?.label ?? "", /À toi de finir : CAPTCHA/);
-    assert.equal(next?.resume, "runner");
+  it("needs_human : court, jamais le message brut de l'exécuteur, urgent", () => {
+    const next = T.nextActionFor(app({ applyStatus: "needs_human", applyError: "Locator.click: Timeout 30000ms exceeded." }), [], TODAY);
+    assert.equal(next?.label, "Finir l'envoi toi-même");
+    assert.doesNotMatch(next?.label ?? "", /Locator|Timeout/);
+    assert.equal(next?.resume, "dossier");
     assert.equal(next?.urgency, "today");
   });
 

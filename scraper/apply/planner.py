@@ -24,6 +24,9 @@ from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 
 DOSSIER_VERSION = 1
+# Options d'une liste gardées dans le dossier : assez pour que Ben choisisse dans l'app
+# (« How did you hear about us? » en a plus de 100), borné pour le jsonb.
+MAX_OPTIONS = 400
 SENSITIVE_NOTE = "rempli depuis le profil local (EEO)"
 SENSITIVE_WORK_NOTE = "rempli depuis le profil local (droit au travail)"
 
@@ -120,7 +123,7 @@ def _f(
         "flag": flag,
     }
     if q.options:
-        out["options"] = q.options[:60]
+        out["options"] = q.options[:MAX_OPTIONS]
     out.update(extra)
     out.setdefault("role", role_of(q, source, kind))
     return out
@@ -177,17 +180,22 @@ def role_of(q: Question, source: str, kind: str) -> str:
     return q.name
 
 
-def _match_option(options: list[str], wanted: str | None) -> str | None:
+def _match_option(
+    options: list[str], wanted: str | None, aliases: list[str] | tuple[str, ...] = ()
+) -> str | None:
+    """Option correspondant à la valeur du profil : égalité normalisée (accents, casse,
+    ponctuation) ou mêmes mots, alias compris ; à défaut, une option qui CONTIENT la
+    valeur (« French » → « French (native) ») seulement si elle est unique. Jamais deviné."""
     if not wanted:
         return None
-    w = wanted.strip().lower()
-    for o in options:
-        if o.strip().lower() == w:
-            return o
-    for o in options:
-        if w in o.lower() or o.lower() in w:
-            return o
-    return None
+    hit = prof.best_option(options, prof.variants(wanted, aliases))
+    if hit is not None:
+        return hit
+    w = prof.normalize(wanted)
+    if len(w) < 2:
+        return None
+    contains = [o for o in options if re.search(rf"\b{re.escape(w)}\b", prof.normalize(o))]
+    return contains[0] if len(contains) == 1 else None
 
 
 def _yes_no(options: list[str], yes: bool) -> str | None:
@@ -217,7 +225,8 @@ class Planner:
         if value is None:
             return _f(key, q, "unknown", "", source, "low", flag)
         if q.type in _SELECT_TYPES:
-            chosen = _match_option(q.options, str(value))
+            role = _ROLE_BY_SOURCE.get(f"profile:{dotted}", "")
+            chosen = _match_option(q.options, str(value), prof.aliases_for(role, self.profile))
             if chosen is None:
                 return _f(key, q, "unknown", "", source, "low", flag, wanted=str(value))
             return _f(key, q, "choice", chosen, source, confidence, None)
@@ -293,7 +302,22 @@ class Planner:
                 )
                 else SENSITIVE_NOTE
             )
-            return _f(key, q, "sensitive", note, "profile:(local)", "high", "sensitive")
+            # Seulement SI une réponse existe dans le profil local (et où), jamais laquelle.
+            answer = prof.sensitive_answer(label, self.profile)
+            usable = answer is not None and (
+                q.type not in _SELECT_TYPES or not q.options or answer in q.options
+            )
+            return _f(
+                key,
+                q,
+                "sensitive",
+                note,
+                "profile:(local)",
+                "high",
+                "sensitive",
+                answered=usable,
+                profile_key=prof.sensitive_key(label),
+            )
         if q.type == "input_hidden":
             return _f(key, q, "hidden", "", "greenhouse", "high", None)
         if _RX_ATTESTATION.search(label) and q.type in _SELECT_TYPES:
@@ -424,7 +448,13 @@ class Planner:
 
     # -- dossier complet ----------------------------------------------------
     def build(
-        self, schema: dict, *, token: str, job_id: str, eligibility: dict | None = None
+        self,
+        schema: dict,
+        *,
+        token: str,
+        job_id: str,
+        eligibility: dict | None = None,
+        previous: dict | None = None,
     ) -> dict:
         job = job_summary(schema) | {
             "provider": "greenhouse",
@@ -433,6 +463,8 @@ class Planner:
             "apply_urls": apply_urls(token, str(job_id)),
         }
         fields = [self.field_for(q, job) for q in questions(schema)]
+        if previous:
+            fields = keep_ben_values(fields, previous)
         empty = [
             f["key"]
             for f in fields
@@ -448,9 +480,36 @@ class Planner:
                 p for p in prof.missing_fields(self.profile) if not p.startswith("eeo")
             ],
             "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "profile_fingerprint": prof.fingerprint(self.profile),
         }
+        if previous and previous.get("runner"):
+            # Le dernier essai à blanc reste lisible (options relevées sur la page) : l'app
+            # n'en tient compte que tant que la valeur essayée n'a pas changé.
+            dossier["runner"] = previous["runner"]
         dossier["hash"] = dossier_hash(dossier)
         return dossier
+
+
+def keep_ben_values(fields: list[dict], previous: dict) -> list[dict]:
+    """Replanification : une valeur saisie ou corrigée par Ben (``edited``) et ses cases
+    d'attestation ne sont JAMAIS écrasées par le profil ou la banque de réponses."""
+    before = {f.get("key"): f for f in previous.get("fields") or []}
+    out: list[dict] = []
+    for f in fields:
+        old = before.get(f["key"])
+        if old and f["kind"] not in ("sensitive", "hidden"):
+            if old.get("edited"):
+                kind = f["kind"] if f["kind"] not in ("unknown",) else "known"
+                if f["type"] in _SELECT_TYPES:
+                    kind = "choice"
+                f = {**f, "value": old.get("value"), "kind": kind, "flag": None, "edited": True}
+            elif f["kind"] == "attestation" and old.get("value") is True:
+                f = {**f, "value": True}
+            elif f["kind"] == "free_text" and old.get("value"):
+                # Le brouillon déjà relu (adapté ou non) ne dépend pas du profil : on le garde.
+                f = {**f, "value": old.get("value")}
+        out.append(f)
+    return out
 
 
 def dossier_hash(dossier: dict) -> str:
@@ -469,8 +528,7 @@ def status_for(dossier: dict) -> str:
     """drafted = il manque un champ REQUIS ; ready = tout le requis est rempli (validation
     de Ben à venir)."""
     for f in dossier.get("fields", []):
-        if f.get("required") and f.get("kind") in ("unknown",) and not f.get("value"):
-            return "drafted"
-        if f.get("required") and f.get("kind") == "free_text" and not f.get("value"):
+        fillable = f.get("kind") in ("unknown", "free_text", "known", "choice")
+        if f.get("required") and fillable and f.get("value") in ("", None, []):
             return "drafted"
     return "ready"

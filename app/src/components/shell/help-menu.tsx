@@ -16,6 +16,13 @@ interface Shortcut {
   label: string;
 }
 
+/** Dans une fiche d'offre (valables sur tous les écrans). */
+const FICHE: Shortcut[] = [
+  { keys: ["[", "]"], label: "Fiche d'une candidature : la déplacer d'une colonne" },
+  { keys: ["Double-clic"], label: "Dossier : corriger une réponse (ou Entrée / F2 sur la réponse)" },
+  { keys: ["Échap"], label: "Annuler une correction, puis fermer la fiche" },
+];
+
 const EVERYWHERE: Shortcut[] = [
   { keys: ["⌘K"], label: "Rechercher une offre ou un contact, naviguer, noter une rencontre" },
   { keys: ["n"], label: "Noter une rencontre (page Capture)" },
@@ -47,7 +54,7 @@ const BY_SCREEN: { match: (path: string) => boolean; title: string; items: Short
     match: (p) => p.startsWith("/pipeline"),
     title: "Pipeline",
     items: [
-      { keys: ["[", "]"], label: "Déplacer la candidature active d'une colonne" },
+      { keys: ["[", "]"], label: "Déplacer la candidature active d'une colonne (ou glisser la carte)" },
       { keys: ["Tab"], label: "Parcourir les candidatures" },
     ],
   },
@@ -147,6 +154,8 @@ export function HelpMenu() {
               {screen.items.map((s) => <Row key={s.label} s={s} />)}
             </>
           ) : null}
+          <div className="help-sub">Fiche d&apos;une offre</div>
+          {FICHE.map((s) => <Row key={s.label} s={s} />)}
           <div className="help-sub">Partout</div>
           {EVERYWHERE.map((s) => <Row key={s.label} s={s} />)}
         </div>

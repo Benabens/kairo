@@ -111,6 +111,43 @@ export interface DossierField {
   options?: string[];
   sources?: string[];
   filename?: string;
+  /** Valeur saisie ou corrigée par Ben : jamais écrasée par une replanification. */
+  edited?: boolean;
+  /** Champ sensible : une réponse existe-t-elle dans le profil local ? (jamais laquelle) */
+  answered?: boolean;
+  /** Champ sensible : où la réponse vit dans apply/profile.yaml. */
+  profileKey?: string | null;
+  /** Clés du planificateur non typées ici (role, wanted…) : conservées telles quelles. */
+  extras?: Record<string, unknown>;
+}
+
+/** Statut d'un champ après un essai de l'exécuteur (apply_runner.py). */
+export type RunnerFieldStatus =
+  | "filled"
+  | "no_option"
+  | "not_found"
+  | "error"
+  | "mismatch"
+  | "sensitive_missing"
+  | "same_target";
+
+export interface RunnerFieldReport {
+  status: RunnerFieldStatus;
+  /** Valeur essayée (problèmes seulement) : le rapport ne vaut que tant qu'elle n'a pas changé. */
+  value?: DossierField["value"];
+  /** Options relevées sur la page quand aucune ne correspondait. */
+  options?: string[];
+  /** Option retenue par équivalence (alias du profil). */
+  chosen?: string;
+}
+
+/** Rapport du dernier essai (à blanc ou envoi) écrit dans le dossier par l'exécuteur. */
+export interface RunnerReport {
+  at: string;
+  ok: boolean;
+  captcha: boolean;
+  mode: string;
+  fields: Record<string, RunnerFieldReport>;
 }
 
 export interface Dossier {
@@ -133,6 +170,10 @@ export interface Dossier {
   profileMissing: string[];
   generatedAt: string;
   hash: string;
+  /** Dernier essai de l'exécuteur (null tant qu'aucun n'a tourné). */
+  runner?: RunnerReport | null;
+  /** Clés du planificateur non typées ici (profile_fingerprint, runner brut…) : conservées. */
+  extras?: Record<string, unknown>;
 }
 
 /** Valeurs neutres des colonnes « Candidater » pour une candidature créée côté client. */

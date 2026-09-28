@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Réplique minimale des listes « maison » du formulaire Greenhouse de Jane Street
+     (relevé le 28/09/2026) : options préchargées, filtrage à la frappe, Échap et Tab
+     ne referment PAS la liste (la preview-box reste masquée), un clic ailleurs si. -->
+<html><head><meta charset="utf-8"><style>
+.standard-dropdown .search-box { display: none; }
+.standard-dropdown.open .search-box { display: block; }
+.standard-dropdown.open .preview-box { display: none; }
+li.hidden { display: none; }
+</style></head><body>
+<form id="application-form">
+  <input id="first_name" name="first_name">
+  <label>Enter your college/university</label>
+  <div class="standard-dropdown college">
+    <div class="preview-box"><input type="hidden" class="dropdown-selection" name="college"><p class="text">Select…</p></div>
+    <div class="search-box"><input type="text" class="dropdown-search-input"><ul>
+      <li data-dropdown-selection="Ecole Polytechnique">Ecole Polytechnique</li>
+      <li data-dropdown-selection="Ecole Polytechnique Fédérale de Lausanne">Ecole Polytechnique Fédérale de Lausanne</li>
+      <li data-dropdown-selection="ETH Zurich">ETH Zurich</li>
+    </ul></div>
+  </div>
+  <label>Major</label>
+  <div class="standard-dropdown major">
+    <div class="preview-box"><input type="hidden" class="dropdown-selection" name="major"><p class="text">Select…</p></div>
+    <div class="search-box"><input type="text" class="dropdown-search-input"><ul>
+      <li data-dropdown-selection="Computer Science and Electrical Engineering">Computer Science and Electrical Engineering</li>
+      <li data-dropdown-selection="Electrical Engineering">Electrical Engineering</li>
+      <li data-dropdown-selection="Other">Other</li>
+    </ul></div>
+  </div>
+</form>
+<script>
+for (const w of document.querySelectorAll(".standard-dropdown")) {
+  const box = w.querySelector(".preview-box"), hid = w.querySelector(".dropdown-selection");
+  const search = w.querySelector(".dropdown-search-input");
+  box.addEventListener("click", (e) => { e.stopPropagation(); w.classList.add("open"); search.value = ""; search.focus(); });
+  w.querySelector(".search-box").addEventListener("click", (e) => e.stopPropagation());
+  search.addEventListener("keyup", () => {
+    const q = search.value.toLowerCase();
+    for (const li of w.querySelectorAll("li")) li.classList.toggle("hidden", !li.textContent.toLowerCase().includes(q));
+  });
+  for (const li of w.querySelectorAll("li")) li.addEventListener("click", (e) => {
+    e.stopPropagation();
+    hid.value = li.dataset.dropdownSelection; box.querySelector(".text").textContent = li.textContent;
+    w.classList.remove("open");
+  });
+}
+document.addEventListener("click", () => { for (const w of document.querySelectorAll(".standard-dropdown.open")) w.classList.remove("open"); });
+</script>
+</body></html>

@@ -9,7 +9,9 @@
 #   0. la file llm_job (llm_worker.py --backend claude-cli --once : jobs enfilés par l'app ou la CI) ;
 #   1. rescore des offres sans score (rescore_all.sh, claude-cli, reprise) ;
 #   2. exigences / éligibilité des stages à deadline < 60 j (requirements.py) ;
-#   3. rapport docs/requirements-report.md (requirements_report.py).
+#   3. rapport docs/requirements-report.md (requirements_report.py) ;
+#   4. dossiers « Candidater » préparés avec un ancien profil local : re-préparés
+#      (apply_plan.py --refresh --no-llm ; les valeurs de Ben ne sont jamais écrasées).
 #
 # Garde-fous : verrou pid (jamais deux instances), caffeinate (pas de veille
 # d'inactivité pendant le run), journal lisible ~/Library/Logs/kairo/nightly.log
@@ -40,35 +42,40 @@ command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 started=$(date +%s)
 log "=== DÉMARRAGE rattrapage quotidien (pid $$)"
 
-# 0/3 : la file llm_job (jobs enfilés par l'app — Réglages modifiés — ou par la CI
+# 0/4 : la file llm_job (jobs enfilés par l'app — Réglages modifiés — ou par la CI
 # après l'ingestion). Chaque job tourne par passes bornées ; un échec le remet en
 # attente avec un répit (jamais de bascule vers l'API payante). Journal : llm-worker.log.
-log "--- 0/3 file llm_job (llm_worker.py --backend claude-cli --once, journal $LOGDIR/llm-worker.log)"
+log "--- 0/4 file llm_job (llm_worker.py --backend claude-cli --once, journal $LOGDIR/llm-worker.log)"
 uv run python llm_worker.py --backend claude-cli --once >> "$LOGDIR/llm-worker.log" 2>&1
 rc0=$?
-log "--- 0/3 terminé (exit $rc0) · $(tail -n 1 "$LOGDIR/llm-worker.log" 2>/dev/null)"
+log "--- 0/4 terminé (exit $rc0) · $(tail -n 1 "$LOGDIR/llm-worker.log" 2>/dev/null)"
 
 # Rescore borné : 2 passes en échec d'affilée (CLI indisponible, limite d'usage
 # de l'abonnement…) suffisent pour passer à la suite — les offres restent
 # NULL et seront reprises demain. Jamais plus de 10 passes. Un échec ici ne
 # bloque NI les exigences NI le rapport. (Le plus souvent la file a déjà tout
 # noté : la passe s'arrête aussitôt sur « Rien à noter ».)
-log "--- 1/3 rescore des offres sans score (rescore_all.sh, journal /tmp/kairo-rescore-all.log)"
+log "--- 1/4 rescore des offres sans score (rescore_all.sh, journal /tmp/kairo-rescore-all.log)"
 LOG=/tmp/kairo-rescore-all.log PIDFILE=/tmp/kairo-rescore-all.pid \
   MAX_CONSECUTIVE_FAILURES=${NIGHTLY_MAX_FAILURES:-2} MAX_RUNS=${NIGHTLY_MAX_RUNS:-10} ./rescore_all.sh
 rc1=$?
-log "--- 1/3 terminé (exit $rc1) · $(grep -E '^\[.*=== (TERMINÉ|ABANDON|ARRÊT)' /tmp/kairo-rescore-all.log | tail -n 1 | cut -c22-)"
-[[ $rc1 -ne 0 ]] && log "--- 1/3 en échec : on passe aux exigences quand même (les offres sans score seront reprises demain)"
+log "--- 1/4 terminé (exit $rc1) · $(grep -E '^\[.*=== (TERMINÉ|ABANDON|ARRÊT)' /tmp/kairo-rescore-all.log | tail -n 1 | cut -c22-)"
+[[ $rc1 -ne 0 ]] && log "--- 1/4 en échec : on passe aux exigences quand même (les offres sans score seront reprises demain)"
 
-log "--- 2/3 exigences des stages à deadline < 60 j (requirements.py)"
+log "--- 2/4 exigences des stages à deadline < 60 j (requirements.py)"
 uv run python requirements.py --days 60 --limit 0 >> "$LOG" 2>&1
 rc2=$?
-log "--- 2/3 terminé (exit $rc2)"
+log "--- 2/4 terminé (exit $rc2)"
 
-log "--- 3/3 rapport (requirements_report.py)"
+log "--- 3/4 rapport (requirements_report.py)"
 uv run python requirements_report.py >> "$LOG" 2>&1
 rc3=$?
-log "--- 3/3 terminé (exit $rc3)"
+log "--- 3/4 terminé (exit $rc3)"
 
-log "=== FINI en $(( ($(date +%s) - started) / 60 )) min — rescore $rc1 · exigences $rc2 · rapport $rc3"
-[[ $rc1 -eq 0 && $rc2 -eq 0 && $rc3 -eq 0 ]]
+log "--- 4/4 dossiers de candidature périmés (apply_plan.py --refresh)"
+uv run python apply_plan.py --refresh --no-llm >> "$LOG" 2>&1
+rc4=$?
+log "--- 4/4 terminé (exit $rc4)"
+
+log "=== FINI en $(( ($(date +%s) - started) / 60 )) min — rescore $rc1 · exigences $rc2 · rapport $rc3 · dossiers $rc4"
+[[ $rc1 -eq 0 && $rc2 -eq 0 && $rc3 -eq 0 && $rc4 -eq 0 ]]

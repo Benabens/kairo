@@ -1,9 +1,11 @@
 /**
  * « Candidater » côté client : empreinte du dossier (même algorithme que
  * scraper/apply/planner.py `dossier_hash`, revérifiée par apply_runner.py avant
- * tout envoi) et petites aides d'affichage. Aucune donnée sensible ne transite ici.
+ * tout envoi), état RÉEL du dossier et statut humain de chaque champ.
+ * Aucune donnée sensible ne transite ici : un champ sensible ne dit que s'il a
+ * une réponse dans le profil local, jamais laquelle.
  */
-import type { Application, Dossier, DossierField, Opportunity } from "./types";
+import type { Application, Dossier, DossierField, Opportunity, RunnerFieldReport } from "./types";
 
 /** Une offre Greenhouse (seul ATS de la phase 1). */
 export function isGreenhouse(opp: Pick<Opportunity, "source" | "url">): boolean {
@@ -25,26 +27,179 @@ export async function dossierHash(d: Dossier): Promise<string> {
     .slice(0, 24);
 }
 
-export const APPLY_STATUS_LABELS: Record<NonNullable<Application["applyStatus"]>, string> = {
-  queued: "En file — à préparer (apply_plan.py)",
-  drafted: "Brouillon — des champs requis manquent",
-  ready: "Prêt à relire",
-  approved: "Validé — prêt pour l'exécuteur local",
-  submitting: "Envoi en cours",
-  submitted: "Envoyée",
-  failed: "Échec",
-  needs_human: "Intervention nécessaire",
-};
-
-export const FLAG_LABELS: Record<NonNullable<DossierField["flag"]>, string> = {
-  a_remplir: "à remplir par Ben",
-  a_valider: "brouillon à valider",
-  attestation: "attestation — à cocher toi-même",
-  sensitive: "sensible — depuis le profil local à l'envoi",
-  optionnel: "optionnel, vide",
-};
-
 /** Champs réellement visibles dans la relecture (les cachés ne disent rien à Ben). */
 export function reviewFields(d: Dossier): DossierField[] {
   return d.fields.filter((f) => f.kind !== "hidden");
+}
+
+export const SELECT_TYPES = new Set(["multi_value_single_select", "multi_value_multi_select"]);
+
+export function isEmptyValue(v: DossierField["value"] | undefined | null): boolean {
+  return v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+}
+
+/** Rapport de l'exécuteur pour ce champ, s'il vaut encore : la valeur essayée n'a pas changé. */
+export function runnerEntry(d: Dossier, f: DossierField): RunnerFieldReport | null {
+  const e = d.runner?.fields?.[f.key];
+  if (!e) return null;
+  if (e.value !== undefined && JSON.stringify(e.value) !== JSON.stringify(f.value)) return null;
+  return e;
+}
+
+/** Options proposées à Ben : celles relevées sur la page (liste « maison »), sinon celles de l'API. */
+export function fieldOptions(d: Dossier, f: DossierField): string[] {
+  const fromPage = d.runner?.fields?.[f.key]?.options;
+  if (fromPage && fromPage.length) return fromPage;
+  return f.options ?? [];
+}
+
+/** Problème BLOQUANT d'un champ : à régler avant l'envoi. */
+export type FieldIssue =
+  | "required_empty"
+  | "attestation"
+  | "no_option"
+  | "not_found"
+  | "error"
+  | "mismatch"
+  | "sensitive_missing";
+
+export const ISSUE_LABELS: Record<FieldIssue, string> = {
+  required_empty: "À compléter",
+  attestation: "À cocher toi-même",
+  no_option: "Pas dans la liste du formulaire : choisis",
+  not_found: "Introuvable sur la page du formulaire",
+  error: "Le remplissage a échoué à l'essai",
+  mismatch: "Saisi autrement sur la page : vérifie",
+  sensitive_missing: "Pas de réponse dans ton profil local (apply/profile.yaml)",
+};
+
+export interface FieldView {
+  f: DossierField;
+  issue: FieldIssue | null;
+  /** Information non bloquante, en clair (« À vérifier », « modifié par toi »…). */
+  note: string | null;
+  options: string[];
+  /** Éditable en place : ni sensible, ni fichier, ni caché. */
+  editable: boolean;
+  /** Facultatif, vide, sans problème : replié en bas. */
+  quiet: boolean;
+}
+
+export function fieldView(d: Dossier, f: DossierField): FieldView {
+  const r = runnerEntry(d, f);
+  const empty = isEmptyValue(f.value);
+  const options = fieldOptions(d, f);
+  const editable = f.kind !== "sensitive" && f.kind !== "file" && f.kind !== "hidden" && f.kind !== "attestation";
+  let issue: FieldIssue | null = null;
+  if (f.kind === "attestation") {
+    if (f.required && f.value !== true) issue = "attestation";
+  } else if (f.kind === "sensitive") {
+    if (f.answered === false || r?.status === "sensitive_missing") issue = "sensitive_missing";
+  } else if (f.required && empty) {
+    issue = "required_empty";
+  } else if (r?.status === "no_option") {
+    issue = "no_option";
+  } else if (r?.status === "not_found" && f.required) {
+    issue = "not_found";
+  } else if (r?.status === "error") {
+    issue = "error";
+  } else if (r?.status === "mismatch") {
+    issue = "mismatch";
+  }
+  let note: string | null = null;
+  if (!issue) {
+    if (f.edited) note = "modifié par toi";
+    else if (r?.status === "filled" && r.chosen) note = `Sur le formulaire : «\u00a0${r.chosen}\u00a0»`;
+    else if (r?.status === "not_found" && !empty) note = "Absent du formulaire en ligne";
+    else if (f.kind === "free_text" && !empty && f.flag === "a_valider") note = "Brouillon à relire";
+    else if (!empty && f.confidence === "low") note = "À vérifier";
+  }
+  const quiet = !issue && empty && !f.required && f.kind !== "sensitive" && f.kind !== "attestation";
+  return { f, issue, note, options, editable, quiet };
+}
+
+export type DossierState =
+  | "preparing"
+  | "to_complete"
+  | "to_validate"
+  | "validated"
+  | "ready_to_send"
+  | "to_fix"
+  | "sending"
+  | "sent";
+
+export const DOSSIER_STATE_LABELS: Record<DossierState, string> = {
+  preparing: "En préparation",
+  to_complete: "À compléter",
+  to_validate: "À valider",
+  validated: "Validé",
+  ready_to_send: "Prêt à envoyer",
+  to_fix: "À corriger",
+  sending: "Envoi en cours",
+  sent: "Envoyée",
+};
+
+export interface DossierSummary {
+  state: DossierState;
+  label: string;
+  /** Une ligne, en clair : ce qu'il reste à faire. */
+  line: string;
+  views: FieldView[];
+  issues: FieldView[];
+  /** Validation possible : rien de requis ne manque (le reste se règle à l'essai). */
+  canValidate: boolean;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n > 1 ? many : one}`;
+}
+
+/** État RÉEL du dossier : un dossier validé dont l'essai a échoué est « À corriger ». */
+export function dossierSummary(app: Pick<Application, "applyStatus" | "dossier" | "applyError" | "approvedAt">): DossierSummary | null {
+  const status = app.applyStatus;
+  if (!status) return null;
+  const d = app.dossier;
+  const views = d ? reviewFields(d).map((f) => fieldView(d, f)) : [];
+  const issues = views.filter((v) => v.issue);
+  const missingRequired = issues.some((v) => v.issue === "required_empty" || v.issue === "attestation");
+  const n = issues.length;
+  const toSettle = n ? `${plural(n, "champ", "champs")} à régler avant l'envoi` : "";
+  const mk = (state: DossierState, line: string): DossierSummary => ({
+    state, label: DOSSIER_STATE_LABELS[state], line, views, issues, canValidate: d !== null && !missingRequired,
+  });
+  if (status === "queued" || !d) return mk("preparing", "Kairo prépare le dossier depuis ton profil local.");
+  if (status === "submitted") return mk("sent", "Candidature envoyée.");
+  if (status === "submitting") return mk("sending", "Envoi en cours depuis ton Mac.");
+  if (n || status === "needs_human" || status === "failed") {
+    const line = toSettle || app.applyError || "L'envoi s'est arrêté : à reprendre.";
+    return mk(status === "approved" || status === "needs_human" || status === "failed" ? "to_fix" : "to_complete", line);
+  }
+  if (status === "drafted" || status === "ready") return mk("to_validate", "Relis les réponses, puis valide.");
+  // approved, sans problème connu
+  const ran = d.runner && (!app.approvedAt || d.runner.at >= app.approvedAt);
+  if (ran && d.runner?.ok) return mk("ready_to_send", "Essai à blanc réussi : rien n'est parti.");
+  return mk("validated", "Validé. L'essai à blanc se lance depuis ton Mac.");
+}
+
+/** Statut de préparation après une modification (miroir de planner.status_for). */
+export function statusFor(d: Dossier): "drafted" | "ready" {
+  const missing = d.fields.some(
+    (f) => f.required && ["unknown", "free_text", "known", "choice"].includes(f.kind) && isEmptyValue(f.value),
+  );
+  return missing ? "drafted" : "ready";
+}
+
+/** Nouvelle version d'un champ modifié par Ben (valeur marquée comme la sienne). */
+export function withBenValue(f: DossierField, value: DossierField["value"]): DossierField {
+  if (f.kind === "attestation") return { ...f, value, edited: true };
+  const kind: DossierField["kind"] = SELECT_TYPES.has(f.type) ? "choice" : f.kind === "unknown" ? "known" : f.kind;
+  return { ...f, value, kind: isEmptyValue(value) && f.kind === "unknown" ? "unknown" : kind, flag: null, edited: true };
+}
+
+/** Texte d'une valeur (listes jointes, fichier par son nom). */
+export function valueText(f: DossierField): string {
+  if (Array.isArray(f.value)) return f.value.join(", ");
+  if (typeof f.value === "boolean") return f.value ? "cochée" : "non cochée";
+  if (f.kind === "file") return f.filename ?? String(f.value).split("/").pop() ?? "";
+  return String(f.value ?? "");
 }

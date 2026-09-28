@@ -57,22 +57,16 @@ export function SettingsForm() {
       <main className="settings">
         <div className="settings-head">
           <h1>Réglages</h1>
-          <p>Profil de scoring et journal du scraper. Enregistré automatiquement.</p>
+          <p>Enregistré automatiquement.</p>
         </div>
 
         <section className="set-sect">
           <h2>Profil de scoring</h2>
-          <p className="set-intro">
-            Chaque champ affiche son effet. <b className="set-effect excludes">Exclut des offres</b>{" "}
-            : écartée avant la note (score 0), jamais supprimée — elle reste sous « Écartées » et dans ⌘K.{" "}
-            <b className="set-effect score">Note seulement</b> : rien n&apos;est perdu, seul le score bouge.
-            Modifier l&apos;intitulé ou les mots-clés invalide les notes : re-scoring progressif, plafonné par run.
-          </p>
 
           <Field
             label="Intitulé"
             effect="score"
-            help="N'exclut rien. Le profil que le LLM lit pour noter chaque offre : le champ qui pèse le plus."
+            help="Ce que le LLM lit pour noter chaque offre : le champ qui pèse le plus."
           >
             <AutoTextarea
               ariaLabel="Intitulé du profil de scoring"
@@ -85,7 +79,7 @@ export function SettingsForm() {
             label="Mots-clés recherchés"
             effect="score"
             count={profile.keywords.length}
-            help="N'excluent rien : remontent la note. Dans un titre, un mot-clé recherché protège aussi l'offre d'un mot-clé exclu (le LLM tranche). Entrée pour ajouter."
+            help="Remontent la note. Dans un titre, protègent aussi l'offre d'un mot-clé exclu."
           >
             <TagField
               variant="pos"
@@ -100,7 +94,7 @@ export function SettingsForm() {
             label="Mots-clés exclus"
             effect="excludes"
             count={profile.excludeKeywords.length}
-            help="Écarte (score 0) une offre dont le titre ou la société contient un de ces mots entiers, sans mot-clé recherché à côté. Aussi « à éviter » pour le LLM. Entrée pour ajouter."
+            help="Une offre dont le titre ou la société contient l'un de ces mots passe à 0 (visible sous « Écartées »)."
           >
             <TagField
               variant="neg"
@@ -115,7 +109,7 @@ export function SettingsForm() {
             label="Localisations"
             effect="score"
             count={profile.locations.length}
-            help="N'excluent rien, la recherche reste mondiale. Zone cible : léger bonus sur la note de repli seulement (le LLM lit la géographie dans l'Intitulé). Entrée pour ajouter."
+            help="Léger bonus sur la note de repli ; la recherche reste mondiale."
           >
             <TagField
               variant=""
@@ -129,18 +123,17 @@ export function SettingsForm() {
           <Field
             label="Localisations exclues"
             effect="excludes"
-            help="Seule liste qui écarterait une offre pour son lieu. Vide, pilotée par scraper/profile.yaml (pas depuis l'app) : aucune offre n'est perdue pour sa géographie."
+            help="Pilotée par scraper/profile.yaml : aucune offre n'est écartée pour son lieu."
           >
             <p className="set-static">
               <span className="tag">Aucune</span>
-              <span className="dim">liste vide — aucune exclusion géographique</span>
             </p>
           </Field>
 
           <Field
             label="Seuil d'alerte email"
             effect="alerts"
-            help="N'exclut rien, ne change aucune note : score minimum de l'email immédiat (Resend)."
+            help="Score minimum pour recevoir un email tout de suite."
           >
             <div className="thr">
               <input

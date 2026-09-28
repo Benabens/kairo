@@ -10,6 +10,8 @@
  * explicites uniquement ; sans correspondance, « Lier à une organisation »
  * remplit la table d'alias à l'usage ; pont absent → rien. Un clic sur un
  * contact ouvre sa fiche dans l'espace Réseau (plus de lien sortant vers Trame).
+ * Épure (28/09) : sans contact, rien ne s'affiche ; « Lier » vit dans le menu
+ * « Plus » de la fiche et n'ouvre son sélecteur que sur demande (`linkOpen`).
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -18,9 +20,24 @@ import { todayIso } from "@/lib/reseau/labels";
 import { metPhrase, relationPhrase } from "@/lib/reseau/relations";
 import { useNetworkStore } from "@/lib/reseau/store";
 import { trameCompanyKey, trameInitials, trameLastContactLine } from "@/lib/trame";
+import type { AppState } from "@/lib/store";
 import type { OpportunityWithApplication, TrameContact, TrameOrganization } from "@/lib/types";
 
-export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
+/** Lier l'entreprise au Réseau a un sens : pont disponible, contacts chargés, aucun trouvé. */
+export function canLinkNetwork(state: AppState, opp: Pick<OpportunityWithApplication, "company">): boolean {
+  const key = trameCompanyKey(opp.company);
+  return state.trame.available !== false && key !== "" && state.trame.contacts[key]?.length === 0;
+}
+
+export function TrameNetwork({
+  opp,
+  linkOpen = false,
+  onLinkClose,
+}: {
+  opp: OpportunityWithApplication;
+  linkOpen?: boolean;
+  onLinkClose?: () => void;
+}) {
   const state = useAppState();
   const store = useAppStore();
   const network = useNetworkStore();
@@ -32,7 +49,7 @@ export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
   }, [opp.id, store]);
 
   if (state.trame.available === false || key === "" || contacts === undefined) return null;
-  if (contacts.length === 0) return <LinkCompany opp={opp} />;
+  if (contacts.length === 0) return linkOpen ? <LinkCompany opp={opp} onClose={onLinkClose} /> : null;
 
   const org = contacts[0].organizationName;
   const viaAlias = trameCompanyKey(org) !== key;
@@ -113,24 +130,24 @@ function ContactRow({ c }: { c: TrameContact }) {
 }
 
 /** Aucun alias ne correspond : proposer de lier l'employeur à une organisation du Réseau. */
-function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
+function LinkCompany({ opp, onClose }: { opp: OpportunityWithApplication; onClose?: () => void }) {
   const store = useAppStore();
   const network = useNetworkStore();
-  const [open, setOpen] = useState(false);
   const [orgs, setOrgs] = useState<TrameOrganization[] | null>(null);
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function toggle() {
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    setOpen(true);
-    const list = await store.loadTrameOrganizations();
-    setOrgs(list);
-    if (list.length && !choice) setChoice(list[0].id);
-  }
+  useEffect(() => {
+    let cancelled = false;
+    void store.loadTrameOrganizations().then((list) => {
+      if (cancelled) return;
+      setOrgs(list);
+      if (list.length) setChoice((c) => c || list[0].id);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [store]);
 
   async function link() {
     if (!choice) return;
@@ -140,7 +157,7 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
     if (res.ok) {
       const name = orgs?.find((o) => o.id === choice)?.name ?? "l'organisation";
       toast.success(`« ${opp.company} » lié à ${name}.`);
-      setOpen(false);
+      onClose?.();
       // Le rapprochement change : les offres ouvertes du Réseau aussi (le cache par entreprise
       // est vidé par la relecture : on relit celle de la fiche ouverte).
       await network.refresh();
@@ -151,42 +168,35 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
   }
 
   return (
-    <div className="net-link">
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm"
-        onClick={toggle}
-        aria-expanded={open}
-        title="Aucun contact connu : lier cette entreprise à une organisation de ton Réseau"
-      >
-        Lier « {opp.company} » à une organisation
-      </button>
-      {open ? (
-        orgs === null ? (
-          <span className="net-hint">Chargement…</span>
-        ) : orgs.length === 0 ? (
-          <span className="net-hint">Aucune organisation dans ton Réseau : ajoute-la sur la fiche d&apos;un contact.</span>
-        ) : (
-          <>
-            <select
-              className="field-in net-select"
-              aria-label="Organisation du Réseau"
-              value={choice}
-              onChange={(e) => setChoice(e.target.value)}
-            >
-              {orgs.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                  {o.contactCount ? ` (${o.contactCount})` : ""}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="btn btn-sm" onClick={link} disabled={busy || !choice}>
-              Lier
-            </button>
-          </>
-        )
-      ) : null}
+    <div className="m-sect net-link" role="group" aria-label={`Lier « ${opp.company} » à une organisation du Réseau`}>
+      <h3>Lier « {opp.company} » au Réseau</h3>
+      {orgs === null ? (
+        <span className="net-hint">Chargement…</span>
+      ) : orgs.length === 0 ? (
+        <span className="net-hint">Aucune organisation dans ton Réseau : ajoute-la sur la fiche d&apos;un contact.</span>
+      ) : (
+        <div className="net-link-row">
+          <select
+            className="field-in net-select"
+            aria-label="Organisation du Réseau"
+            value={choice}
+            onChange={(e) => setChoice(e.target.value)}
+          >
+            {orgs.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+                {o.contactCount ? ` (${o.contactCount})` : ""}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn btn-sm" onClick={link} disabled={busy || !choice}>
+            Lier
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            Annuler
+          </button>
+        </div>
+      )}
     </div>
   );
 }

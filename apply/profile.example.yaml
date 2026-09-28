@@ -16,8 +16,10 @@ links:
   website: ""
 education:
   school: ""
+  school_aliases: []   # autres noms officiels, ex. [EPFL, École Polytechnique Fédérale de Lausanne]
   degree: ""           # ex. Bachelor of Science
   field: ""            # ex. Communication Systems
+  field_aliases: []    # intitulés équivalents acceptés par les listes des formulaires
   start_year: null
   graduation_year: null
   current_year: ""     # ex. BA3 (3e année)
@@ -30,6 +32,7 @@ documents:
   cv_tech: ""          # variante tech si elle existe
   transcript: ""       # relevé de notes si disponible
 work_authorization:    # par pays (ISO-2) : authorized | needs_sponsorship | À REMPLIR
+  visitor_visa_required: "À REMPLIR"   # visa ou autorisation d'entrée pour les entretiens : yes | no
   CH: "À REMPLIR"
   US: "À REMPLIR"
   GB: "À REMPLIR"

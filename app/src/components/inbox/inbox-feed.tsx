@@ -381,7 +381,6 @@ export function InboxFeed() {
   }
   const shownCount = ordered.length > limit ? limit : ordered.length;
   const moreCount = ordered.length - shownCount;
-  const sortLabel = SORT_OPTIONS.find((o) => o.id === sort)!.label.toLowerCase();
 
   let rowIndex = 0;
 
@@ -394,7 +393,6 @@ export function InboxFeed() {
             <b>{formatCount(relevantTotal)}</b> signaux pertinents
             <span className="sep">·</span>
             <b>{formatCount(newTotal)}</b> nouveaux depuis ton dernier passage
-            <span className="sep">·</span>triés par {sortLabel}
           </p>
         </div>
 
@@ -457,12 +455,15 @@ export function InboxFeed() {
             </button>
           ) : null}
           <div className="right">
-            <span>
-              <b>{formatCount(visible.length)}</b> affiché{visible.length > 1 ? "s" : ""}
-            </span>
+            {/* Le total est dans le chapeau : le compteur ne parle que quand un filtre le change. */}
+            {visible.length !== relevantTotal ? (
+              <span>
+                <b>{formatCount(visible.length)}</b> affiché{visible.length > 1 ? "s" : ""}
+              </span>
+            ) : null}
+            {aside.total > 0 && visible.length !== relevantTotal ? <span className="sep">·</span> : null}
             {aside.total > 0 ? (
               <>
-                <span className="sep">·</span>
                 <span title="Détail sous la liste">{formatCount(aside.total)} mis de côté</span>
               </>
             ) : null}

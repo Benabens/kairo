@@ -391,21 +391,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .st-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--st); flex: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--st) 16%, transparent); }
 .st-label { display: inline-flex; align-items: center; gap: 7px; font-size: 1.2rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 
-/* Badge d'inaction */
-.stale {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 20px; padding: 0 7px; border-radius: var(--r-1); white-space: nowrap;
-  font-family: var(--font-mono); font-size: 1.1rem; font-weight: 500;
-  color: var(--warn);
-  background: color-mix(in oklab, var(--warn) 12%, transparent);
-  border: 1px solid color-mix(in oklab, var(--warn) 22%, transparent);
-}
-.stale.overdue {
-  color: var(--danger);
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
-  border-color: color-mix(in oklab, var(--danger) 24%, transparent);
-}
-
 /* Échéance */
 .due { font-size: 1.25rem; color: var(--ink-3); white-space: nowrap; }
 .due b { font-weight: 600; color: var(--ink-2); }
@@ -476,7 +461,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   flex: none; display: flex; align-items: center; gap: 10px;
   padding: 11px 14px 11px 18px; border-bottom: 1px solid var(--line);
 }
-.modal-head .ref { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); }
 .modal-head .crumb { min-width: 0; font-size: 1.2rem; color: var(--ink-3); display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modal-head .crumb .co { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .modal-head .crumb .slash { color: var(--line-strong); }
@@ -543,7 +527,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 .m-actions { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
 .m-actions .btn { width: 100%; }
-.m-hint { margin-top: 12px; font-size: 1.1rem; color: var(--ink-4); display: flex; align-items: center; gap: 7px; justify-content: center; }
 
 /* ============ Palette ⌘K ============ */
 .cmdk-back { position: fixed; inset: 0; z-index: var(--z-cmdk); background: oklch(10% 0.01 264 / 0.5); backdrop-filter: blur(4px); }
@@ -793,7 +776,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .board-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .board-note { font-size: 1.3rem; color: var(--ink-3); padding-bottom: 2px; }
 .board-note b { color: var(--ink-2); font-weight: 600; }
-.board-head .board-hint { margin-left: auto; font-size: 1.2rem; color: var(--ink-4); padding-bottom: 2px; }
 
 .boardwrap { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--gutter) 12px; }
 .board {
@@ -850,20 +832,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .card-title { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.008em; line-height: 1.34; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-org { display: flex; align-items: center; gap: 7px; margin-top: 9px; font-size: 1.15rem; color: var(--ink-3); min-width: 0; }
 .card-org .tile { width: var(--tile-card); height: var(--tile-card); border-radius: 5px; font-size: 0.8rem; }
-.card-org .co { flex: 0 0 auto; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.card-org .loc { flex: 1 1 0; min-width: 0; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* la société prime, le lieu se rogne ; ink-3 sur bg-card */
-.card-org .sep { color: var(--line-strong); }
-.card-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 9px; font-size: 1.15rem; line-height: 1.4; color: var(--ink-3); text-wrap: pretty; }
-.card-note.warn { color: var(--warn); }
-.card-note.danger { color: var(--danger); }
-.card-note svg { flex: none; margin-top: 1px; }
+.card-org .co { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .card-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.card-age { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; flex: none; white-space: nowrap; font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); }
+.card-age { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; min-width: 0; white-space: nowrap; font-size: 1.15rem; color: var(--ink-3); }
 .card-age svg { opacity: 0.6; }
-.card-foot .stale { margin-right: auto; min-width: 0; }
-/* Carte étroite (5 colonnes à 1440 px → ~187 px) : le badge garde « 63 j », le reste est en title. */
-.card { container-type: inline-size; }
-@container (max-width: 200px) { .card-foot .stale .long { display: none; } }
 
 .arch { flex: none; margin: 10px var(--gutter) 18px; }
 .arch-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; text-align: left; font-size: 1.25rem; font-weight: 600; color: var(--ink-2); }
@@ -871,7 +843,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .arch-head .chev { transition: transform var(--t-fast); color: var(--ink-4); }
 .arch.open .chev { transform: rotate(90deg); }
 .arch-head .mono { font-size: 1.1rem; color: var(--ink-4); font-weight: 500; }
-.arch-head .note { margin-left: auto; font-size: 1.15rem; color: var(--ink-4); font-weight: 400; display: flex; align-items: center; gap: 6px; }
 .arch-body { display: none; }
 .arch.open .arch-body { display: block; }
 .arch-row { display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) 96px 92px 42px; gap: 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 1.2rem; cursor: pointer; }
@@ -900,8 +871,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .field-in:focus { border-color: var(--accent-line); }   /* + anneau :focus-visible global (accent-line seule = 2.9:1) */
 textarea.field-in { height: auto; min-height: 70px; padding: 9px 11px; resize: vertical; line-height: 1.5; font-family: inherit; }
 /* Réglages (17/09) : effet d'un champ sur le catalogue + Intitulé multi-lignes + listes repliables */
-.set-intro { font-size: 1.2rem; color: var(--ink-3); line-height: 1.55; margin: -2px 0 14px; max-width: 60ch; }   /* ~75 caractères par ligne */
-.set-intro b { font-weight: 600; }
 .set-effect, .set-field .lab .set-effect {
   display: inline-block; width: auto; margin-top: 5px; padding: 1px 6px; border-radius: var(--r-1);
   font-size: 1.1rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5;
@@ -1145,25 +1114,6 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .net-select { width: auto; max-width: 100%; height: 27px; padding: 0 8px; font-size: 1.2rem; }
 
 /* ============ Candidater — dossier de candidature (fiche) ============ */
-.apply-sec h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.apply-status { font-size: 1.1rem; font-weight: 500; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-2); padding: 1px 7px; }
-.apply-status.apply-approved, .apply-status.apply-submitted { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 35%, var(--line)); }
-.apply-status.apply-needs_human, .apply-status.apply-failed { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 35%, var(--line)); }
-.apply-lede { font-size: 1.2rem; color: var(--ink-3); line-height: 1.5; margin: 6px 0 10px; }
-.apply-lede code { font-size: 1.1rem; }
-.apply-fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.apply-field { border: 1px solid var(--line); border-radius: var(--r-2); padding: 8px 10px; background: var(--bg-card); }
-.apply-field.apply-flag-a_remplir { border-color: color-mix(in oklab, var(--warn, #d9a441) 45%, var(--line)); }
-.apply-field.apply-kind-sensitive { border-style: dashed; }
-.apply-label { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 1.2rem; color: var(--ink-2); }
-.apply-req { color: var(--danger); }
-.apply-flag { font-size: 1.1rem; color: var(--ink-3); }
-.apply-value { font-size: 1.25rem; color: var(--ink); margin-top: 3px; word-break: break-word; }
-.apply-muted { color: var(--ink-3); font-style: italic; }
-.apply-source { font-size: 1.1rem; color: var(--ink-3); margin-top: 3px; font-family: var(--mono, ui-monospace, monospace); }
-.apply-textarea { height: auto; min-height: 84px; padding: 8px 10px; resize: vertical; line-height: 1.45; margin-top: 4px; }
-.apply-check { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink); margin-top: 4px; }
-.apply-actions { display: flex; gap: 8px; margin-top: 10px; }
 
 /* ============ Abonnement (Réglages) ============ */
 .sub-quotas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; font-variant-numeric: tabular-nums; }
@@ -1193,10 +1143,6 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 @media (max-width: 640px) { .legal { padding: 22px 18px; } }
 
 /* ============ Timeline des candidatures ============ */
-.card-step { font-size: 1.1rem; color: var(--ink-3); margin-top: 4px; }
-.card-note .card-resume { margin-left: auto; font-size: 1.1rem; font-weight: 550; color: var(--accent-bright); background: none; border: 0; padding: 0 2px; cursor: pointer; }
-.card-note .card-resume:hover { text-decoration: underline; }
-.tl-sect h3 .tl-step { margin-left: 8px; font-size: 1.1rem; font-weight: 500; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-2); padding: 1px 7px; }
 .tl-next { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 1.2rem; color: var(--ink-2); margin: 4px 0 10px; }
 .tl-next .dim { color: var(--ink-3); }
 .tl-add { margin-top: 10px; }
@@ -1525,4 +1471,118 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .r-x { min-width: 44px; min-height: 44px; }
   .r-tl .r-tl-x { opacity: 1; }
   .cap-item input[type="checkbox"], .r-check input, .r-pick input { width: 20px; height: 20px; }
+}
+
+/* ============ Épure (28/09) : fiche, dossier éditable en place, carte Pipeline ============ */
+/* Actions de la fiche : une principale, puis « Plus » (menu). */
+.m-actions-row { display: flex; gap: 8px; }
+.m-actions-row > .btn, .m-actions-row > .more { flex: 1; }
+.more { position: relative; }
+.more-trigger { width: 100%; gap: 6px; }
+.more-menu { left: auto; right: 0; min-width: 232px; }
+.more-menu button.danger:hover, .more-menu button.danger:focus-visible { color: var(--danger); }
+
+/* Dossier de candidature */
+.dossier h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dossier-state { font-size: 1.1rem; font-weight: 550; color: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r-2); padding: 1px 7px; }
+.dossier-state.st-to_fix, .dossier-state.st-to_complete { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 40%, var(--line)); }
+.dossier-state.st-to_validate { color: var(--accent-bright); border-color: var(--accent-line); }
+.dossier-state.st-validated, .dossier-state.st-ready_to_send, .dossier-state.st-sent { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 35%, var(--line)); }
+.m-sect p.dossier-line { font-size: 1.25rem; color: var(--ink-2); margin: -2px 0 10px; }
+.df-list { list-style: none; margin: 0; padding: 0; }
+.df-list + .df-list, .df-list + .df-quiet { margin-top: 14px; }
+.df-list-issues { border: 1px solid color-mix(in oklab, var(--warn) 30%, var(--line)); border-radius: var(--r-3); padding: 2px 12px; background: color-mix(in oklab, var(--warn) 5%, transparent); }
+.df {
+  display: grid; grid-template-columns: minmax(0, 38%) minmax(0, 1fr); gap: 4px 14px; align-items: start;
+  padding: 9px 0; border-top: 1px solid var(--line-soft);
+}
+.df-list > .df:first-child { border-top: 0; }
+.df-label { font-size: 1.2rem; color: var(--ink-3); line-height: 1.45; padding-top: 5px; overflow-wrap: anywhere; }
+.df-req { color: var(--ink-3); margin-left: 3px; }
+.df[data-issue] .df-req { color: var(--warn); }
+.df-main { min-width: 0; }
+.df-view { display: flex; align-items: flex-start; gap: 4px; }
+.df-value {
+  flex: 1; min-width: 0; min-height: 28px; padding: 4px 6px; margin-left: -6px; border-radius: var(--r-1);
+  font-size: 1.25rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line;
+}
+.df-value.editable { cursor: text; }
+.df-value.editable:hover { background: var(--hover); }
+.df-sensitive .df-value { color: var(--ink-3); }
+.df-edit {
+  flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-top: 1px;
+  border-radius: var(--r-1); color: var(--ink-3); opacity: 0; transition: opacity var(--t-fast), background var(--t-fast);
+}
+.df-view:focus-within .df-edit { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .df:hover .df-edit { opacity: 1; } }
+.df-edit:hover { background: var(--hover); color: var(--ink); }
+.df-input { width: 100%; }
+.df-area { width: 100%; min-height: 96px; height: auto; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+.m-sect p.df-hint { font-size: 1.1rem; color: var(--ink-3); margin-top: 4px; }
+.df-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.df-chip {
+  height: 28px; padding: 0 12px; border-radius: var(--r-2); border: 1px solid var(--line-strong);
+  background: var(--bg-card); color: var(--ink-2); font-size: 1.2rem; font-weight: 500;
+}
+.df-chip { transition: transform 120ms var(--ease), border-color var(--t-fast), color var(--t-fast); }
+.df-chip:hover { color: var(--ink); border-color: var(--accent-line); }
+.df-chip:active { transform: scale(0.97); }
+.df-chip.on { color: var(--ink); background: var(--accent-soft); border-color: var(--accent-line); }
+.df-picker { position: relative; }
+.df-options {
+  list-style: none; margin: 4px 0 0; padding: 4px; max-height: 232px; overflow-y: auto;
+  background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: var(--r-2);
+}
+.df-options li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-1); font-size: 1.2rem; color: var(--ink-2); cursor: pointer; }
+.df-options li.active { background: var(--bg-card); color: var(--ink); }
+.df-options li.on { color: var(--ink); }
+.df-options .df-none { color: var(--ink-3); cursor: default; }
+.df-check { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--accent-bright); }
+.df-picker-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 1.15rem; color: var(--ink-3); }
+.df-picker-foot span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-sect p.df-status { display: flex; align-items: center; gap: 6px; font-size: 1.15rem; line-height: 1.4; color: var(--ink-3); margin-top: 3px; }
+.m-sect p.df-status.is-issue { color: var(--warn); }
+.df-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.df-attest { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 1.2rem; color: var(--ink); cursor: pointer; }
+.df-quiet { margin-top: 12px; }
+.df-quiet > summary { cursor: pointer; font-size: 1.2rem; color: var(--ink-3); padding: 4px 0; list-style-position: inside; }
+.df-quiet > summary:hover { color: var(--ink-2); }
+.df-quiet[open] > summary { margin-bottom: 4px; }
+.m-sect p.dossier-foot { margin-top: 12px; font-size: 1.15rem; color: var(--ink-3); }
+
+/* Journal hérité, replié sous le Parcours */
+.m-journal > summary { cursor: pointer; font-size: 1.3rem; font-weight: 600; color: var(--ink-2); list-style-position: inside; }
+.m-journal > summary .dim { font-weight: 500; color: var(--ink-3); margin-left: 4px; }
+.m-journal[open] > summary { margin-bottom: 10px; }
+.tl-add-btn { gap: 6px; }
+
+/* Lier au Réseau (sur demande, depuis « Plus ») */
+.net-link-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Carte Pipeline : une ligne d'état + lieu */
+/* La société ne se rogne jamais la première : le lieu prend la place qui reste (infobulle = lieu complet). */
+.card-org { gap: 6px; }
+.card-org .co { flex: 0 0 auto; max-width: calc(100% - 30px); }
+.card-org .where { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
+.card-org .sep { color: var(--line-strong); }
+.card-line { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 1.15rem; line-height: 1.4; color: var(--ink-2); min-width: 0; white-space: nowrap; }
+.card-line .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.card-age.late { color: var(--warn); }
+.card-age.late svg { opacity: 1; }
+.card-line.warn .card-dot { background: var(--warn); }
+.card-line.danger .card-dot { background: var(--danger); }
+
+/* Aujourd'hui : la prochaine action porte l'urgence en couleur de texte */
+.ag-next.danger { color: var(--danger); }
+.ag-next.warn { color: var(--warn); }
+
+@media (pointer: coarse) {
+  .df-edit { opacity: 1; width: 44px; height: 44px; margin-top: -8px; }
+  .df-chip { height: 44px; }
+  .df-options li { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .df { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .df-label { padding-top: 0; }
 }

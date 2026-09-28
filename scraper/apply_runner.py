@@ -3,6 +3,7 @@
     uv run python apply_runner.py                  # DRY-RUN (défaut) : remplit, capture, 0 envoi
     uv run python apply_runner.py --application <uuid>   # un dossier précis
     uv run python apply_runner.py --keep-open 120  # dry-run : fenêtre ouverte N s après remplissage
+    uv run python apply_runner.py --headless       # dry-run sans fenêtre (rien ne prend l'écran)
     uv run python apply_runner.py --send --max 5   # ENVOI RÉEL (jamais par défaut) : capture avant,
                                                    # hash vérifié, plafond quotidien
 
@@ -11,6 +12,12 @@ Ne prend que `apply_status = approved`. Profil navigateur : ~/.kairo/browser-pro
 entre ce qui est saisi et le dossier validé (hash) → `needs_human` + notification macOS,
 fenêtre laissée ouverte, rien n'est envoyé. Après un envoi réel : capture de la
 confirmation, `submitted`, carte Pipeline → « Candidaté » avec la date.
+
+Chaque essai écrit un RAPPORT PAR CHAMP dans le dossier (`dossier.runner`, lu par l'app :
+« Pas dans la liste du formulaire », « Introuvable sur la page »…, avec les options
+relevées sur la page quand aucune ne correspond). Les messages techniques (exceptions
+Playwright) restent dans le journal et `apply/captures/*-report.json`, jamais à l'écran.
+Un dossier préparé avec un ancien profil local est refusé : `apply_plan.py --refresh`.
 """
 
 from __future__ import annotations
@@ -57,42 +64,7 @@ def log(msg: str) -> None:
 # Valeurs sensibles : lues dans le profil local au moment de l'envoi seulement
 # --------------------------------------------------------------------------- #
 def sensitive_value(field: dict, profile: dict) -> str | None:
-    label = field["label"].lower()
-    eeo = profile.get("eeo") or {}
-    if re.search(r"gender|sexe", label):
-        return eeo.get("gender")
-    if re.search(r"hispanic|latino", label):
-        return eeo.get("hispanic")
-    if re.search(r"race|ethnic", label):
-        return eeo.get("race")
-    if re.search(r"veteran", label):
-        return eeo.get("veteran")
-    if re.search(r"disabilit", label):
-        return eeo.get("disability")
-    # Droit au travail : uniquement si le profil le dit pour ce pays (dict authorized /
-    # sponsorship_required), jamais deviné — sinon vide (À CONFIRMER PAR BEN).
-    wa = profile.get("work_authorization") or {}
-    country = None
-    if re.search(r"\b(u\.?s\.?a?|united states|america)\b", label):
-        country = "US"
-    elif re.search(r"\b(uk|united kingdom|britain)\b", label):
-        country = "GB"
-    elif re.search(r"\b(switzerland|swiss|suisse)\b", label):
-        country = "CH"
-    elif re.search(r"\b(eu|european union|europe)\b", label):
-        country = "EU"
-    entry = wa.get(country) if country else None
-    if not isinstance(entry, dict):
-        return None
-    if re.search(r"sponsor", label):
-        val = entry.get("sponsorship_required")
-    elif re.search(r"authori[sz]ed|legally|eligible|right to work|permit", label):
-        val = entry.get("authorized")
-    else:
-        return None
-    if val is None:
-        return None
-    return "Yes" if str(val).strip().lower() in ("yes", "oui", "true") else "No"
+    return prof.sensitive_answer(field["label"], profile)
 
 
 # --------------------------------------------------------------------------- #
@@ -130,13 +102,46 @@ ROLE_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 
+class NoOption(RuntimeError):
+    """Aucune option de la liste ne correspond : rien n'est choisi, Ben choisit dans l'app."""
+
+    def __init__(self, wanted: str, options: list[str]) -> None:
+        super().__init__(f"aucune option ne correspond à {wanted!r}")
+        self.options = options
+
+
+# Statuts d'un champ dans le rapport d'essai (lus par l'app, lib/dossier.ts).
+FIELD_FILLED = "filled"
+FIELD_NO_OPTION = "no_option"
+FIELD_NOT_FOUND = "not_found"
+FIELD_ERROR = "error"
+FIELD_MISMATCH = "mismatch"
+FIELD_SENSITIVE_MISSING = "sensitive_missing"
+FIELD_SAME_TARGET = "same_target"
+MAX_FORM_OPTIONS = 4000
+
+
 class FormFiller:
-    def __init__(self, page, *, log=log) -> None:
+    def __init__(self, page, *, profile: dict | None = None, log=log) -> None:
         self.page = page
         self.log = log
+        self.profile = profile or {}
         self.filled: dict[str, object] = {}
         self.missing: list[str] = []
         self.problems: list[str] = []
+        # Rapport par champ (clé du dossier → statut, valeur essayée, options…).
+        self.report: dict[str, dict] = {}
+        # Élément de page déjà rempli → clé du champ qui l'a rempli (deux questions du
+        # dossier peuvent viser la même liste, ex. « college » chez Jane Street).
+        self.targets: dict[str, str] = {}
+
+    def note(self, field: dict, status: str, value=None, **extra) -> None:
+        # La valeur essayée n'est gardée que pour un problème : l'app s'en sert pour savoir
+        # si Ben l'a corrigée depuis (sinon le dossier la porte déjà).
+        entry = {"status": status, **extra}
+        if status not in (FIELD_FILLED, FIELD_SAME_TARGET) and value is not None:
+            entry["value"] = value
+        self.report[field["key"]] = entry
 
     def _candidates(self, field: dict) -> list[str]:
         base = field["field_name"].rstrip("[]")
@@ -204,58 +209,81 @@ class FormFiller:
         loc.select_option(label=[str(v) for v in values], force=True)
         loc.evaluate("el => { el.dispatchEvent(new Event('change', {bubbles: true})); }")
 
-    def _dropdown_custom(self, hidden_loc, value) -> None:
+    def _close_dropdowns(self) -> None:
+        """Referme une liste « maison » restée ouverte : Échap et Tab ne le font pas (vérifié
+        sur Jane Street), un clic synthétique sur <body> si (aucun lien ni case touché)."""
+        with contextlib.suppress(Exception):
+            if self.page.locator(".standard-dropdown.open").count():
+                self.page.evaluate("() => document.body.click()")
+                self.page.wait_for_timeout(250)
+
+    def _dropdown_custom(self, hidden_loc, value, role: str = "") -> str:
         """Liste « maison » Greenhouse (Jane Street) : .standard-dropdown > .preview-box (input
         hidden .dropdown-selection) + .search-box > .dropdown-search-input +
-        li[data-dropdown-selection]. Clés de plus en plus courtes (texte entier, avant « — »,
-        premier mot) ; première option qui contient la clé ; sinon rien n'est choisi."""
+        li[data-dropdown-selection] (préchargées). On compare la valeur (et ses alias du
+        profil) à TOUTES les options, normalisées ; jamais de sous-chaîne. Aucune → NoOption
+        avec la liste, rien n'est choisi."""
         box = hidden_loc.locator("xpath=..")  # .preview-box
         widget = box.locator("xpath=..")  # .standard-dropdown
-        text = str(value).strip()
-        keys = [text]
-        if " — " in text:
-            keys.append(text.split(" — ", 1)[0].strip())
-        if " (" in text:
-            keys.append(text.split(" (", 1)[0].strip())
-        first = text.split(" ", 1)[0].strip(" ,;:")
-        if len(first) >= 3:
-            keys.append(first)
-        box.click()
-        self.page.wait_for_timeout(300)
+        options = [
+            o
+            for o in widget.locator("li[data-dropdown-selection]").evaluate_all(
+                "ls => ls.map(l => l.getAttribute('data-dropdown-selection') || '')"
+            )
+            if o.strip()
+        ]
+        wanted = prof.variants(str(value).strip(), prof.aliases_for(role, self.profile))
+        target = prof.best_option(options, wanted)
+        if target is None:
+            raise NoOption(str(value), options[:MAX_FORM_OPTIONS])
+        self._close_dropdowns()
+        box.click(timeout=8000)
+        self.page.wait_for_timeout(250)
         search = widget.locator(".dropdown-search-input").first
-        for key in dict.fromkeys(keys):
-            if search.count():
-                search.fill(key)
-                self.page.wait_for_timeout(500)
-            option = widget.locator("li[data-dropdown-selection]:visible", has_text=key).first
-            if not option.count():
-                option = widget.locator("li[data-dropdown-selection]", has_text=key).first
-            if option.count():
-                option.scroll_into_view_if_needed()
-                option.click(force=True)
-                self.page.wait_for_timeout(300)
-                if (hidden_loc.input_value() or "").strip():
-                    return
-        self.page.keyboard.press("Escape")
-        raise RuntimeError(f"liste « maison » : aucune option ne correspond à {text!r}")
+        if search.count():
+            search.press_sequentially(target[:24], delay=15)
+            self.page.wait_for_timeout(300)
+        # Option EXACTE (attribut égal), cliquée par le DOM : le clic Playwright échoue sur
+        # ces <li> (jugés invisibles pendant le filtrage).
+        clicked = widget.evaluate(
+            """(w, t) => { const li = [...w.querySelectorAll('li[data-dropdown-selection]')]
+                              .find(l => l.getAttribute('data-dropdown-selection') === t);
+                           if (!li) return false; li.click(); return true; }""",
+            target,
+        )
+        self.page.wait_for_timeout(300)
+        self._close_dropdowns()
+        if not clicked or (hidden_loc.input_value() or "").strip() != target:
+            raise RuntimeError(f"liste « maison » : l'option {target!r} n'a pas été retenue")
+        return target
 
     def fill(self, field: dict, value) -> None:
         loc = self._locate(field)
         if loc is None:
             self.missing.append(field["label"])
+            self.note(field, FIELD_NOT_FOUND, value)
             self.log(f"    ? introuvable : {field['label']}")
             return
         t = field["type"]
         try:
+            target_id = loc.evaluate(
+                "el => el.name || el.id || (el.closest('[id]') || {}).id || ''"
+            )
+            if target_id and target_id in self.targets:
+                # Même élément de page qu'un champ précédent : on ne le ressaisit pas.
+                self.note(field, FIELD_SAME_TARGET, value, of=self.targets[target_id])
+                self.log(f"    = {field['label'][:50]} : même champ que {self.targets[target_id]}")
+                return
             tag = loc.evaluate("el => el.tagName.toLowerCase()")
             itype = (loc.get_attribute("type") or "").lower()
             values = value if isinstance(value, list) else [value]
+            chosen = None
             if t == "input_file" or itype == "file":
                 loc.set_input_files(str(value))
             elif tag == "select":
                 self._select_native(loc, values)
             elif itype == "hidden":
-                self._dropdown_custom(loc, values[0])
+                chosen = self._dropdown_custom(loc, values[0], field.get("role") or "")
             elif itype == "radio" and str(values[0]).lower() in ("yes", "no"):
                 # Paires Oui/Non stylées (input masqué) : on clique le libellé <name>-true / -false.
                 radio_name = loc.get_attribute("name") or ""
@@ -277,10 +305,22 @@ class FormFiller:
             else:
                 loc.fill(str(value))
             self.filled[field["key"]] = value
-            self.log(f"    ✓ {field['label'][:50]} ← {str(value)[:50]}")
+            if target_id:
+                self.targets[target_id] = field["key"]
+            # Option retenue par équivalence (alias) : dite telle quelle à Ben.
+            extra = {"chosen": chosen} if chosen and chosen != str(value) else {}
+            self.note(field, FIELD_FILLED, value, **extra)
+            self.log(f"    ✓ {field['label'][:50]} ← {str(chosen or value)[:50]}")
+        except NoOption as e:
+            self.problems.append(f"{field['label']} : {e}")
+            self.note(field, FIELD_NO_OPTION, value, options=e.options)
+            self.log(f"    ✗ {field['label']} : {e} ({len(e.options)} options relevées)")
         except Exception as e:  # noqa: BLE001
             self.problems.append(f"{field['label']} : {str(e).splitlines()[0]}")
+            self.note(field, FIELD_ERROR, value)
             self.log(f"    ✗ {field['label']} : {str(e).splitlines()[0]}")
+        finally:
+            self._close_dropdowns()
 
     def read_back(self, fields: list[dict]) -> dict[str, str]:
         """Relit ce que l'on a rempli (contrôle « saisi = validé ») : textes, selects (libellé
@@ -342,6 +382,68 @@ def record_step(
         log(f"  · timeline non mise à jour : {exc}")
 
 
+def cookies_refused(page) -> bool:
+    """Bannière cookies : l'option la plus restrictive (« Reject All » / « Refuser »),
+    jamais « Accepter », AVANT toute saisie (elle recouvre le bas du formulaire)."""
+    for sel in (
+        "#btn-reject-all",
+        "a.cc-deny",
+        "button:has-text('Reject All')",
+        "button:has-text('Reject all')",
+        "a:has-text('Reject All')",
+        "button:has-text('Refuser')",
+        "button:has-text('Only necessary')",
+        "button:has-text('Necessary only')",
+    ):
+        try:
+            btn = page.locator(sel).first
+            if btn.count() and btn.is_visible():
+                btn.click()
+                page.wait_for_timeout(400)
+                return True
+        except Exception:  # noqa: BLE001
+            continue
+    return False
+
+
+def build_report(
+    fields: list[dict], filler: FormFiller, actual: dict[str, str], *, captcha: bool
+) -> dict:
+    """Rapport d'essai par champ, écrit dans le dossier (`dossier.runner`) pour l'app."""
+    by_key = dict(filler.report)
+    for f in fields:
+        key = f["key"]
+        if (
+            key in actual
+            and f["kind"] not in ("sensitive", "attestation")
+            and by_key.get(key, {}).get("status") == FIELD_FILLED
+            and prof.normalize(actual[key])
+            not in (
+                prof.normalize(str(f.get("value") or "")),
+                prof.normalize(str(by_key[key].get("chosen") or "")),
+            )
+        ):
+            by_key[key] = {"status": FIELD_MISMATCH, "value": f.get("value")}
+    ok = (FIELD_FILLED, FIELD_SAME_TARGET)
+    problems = [k for k, v in by_key.items() if v["status"] not in ok]
+    return {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "ok": not problems,
+        "captcha": captcha,
+        "problems": len(problems),
+        "fields": by_key,
+    }
+
+
+def save_report(client, app_row: dict, report: dict, **columns) -> None:
+    """Rapport dans le dossier (le hash ne couvre que les valeurs : il ne bouge pas)."""
+    dossier = dict(app_row.get("dossier") or {})
+    dossier["runner"] = report
+    client.table("application").update({"dossier": dossier, **columns}).eq(
+        "id", app_row["id"]
+    ).execute()
+
+
 def run_one(
     client, app_row: dict, *, profile: dict, send: bool, keep_open: int, headless: bool
 ) -> str:
@@ -354,11 +456,22 @@ def run_one(
         client.table("application").update(
             {
                 "apply_status": "needs_human",
-                "apply_error": "hash du dossier ≠ hash validé — relire et revalider dans l'app",
+                "apply_error": "Le dossier a changé depuis ta validation : relis-le et valide-le.",
             }
         ).eq("id", app_row["id"]).execute()
         log("  ✗ hash différent de celui validé : rien n'est fait")
         return "needs_human"
+    if dossier.get("profile_fingerprint") != prof.fingerprint(profile):
+        client.table("application").update(
+            {
+                "apply_error": (
+                    "Ton profil local a changé depuis la préparation du dossier : "
+                    "il doit être re-préparé (apply_plan.py --refresh)."
+                )
+            }
+        ).eq("id", app_row["id"]).execute()
+        log("  ✗ dossier préparé avec un ancien profil local : apply_plan.py --refresh d'abord")
+        return "stale"
     CAPTURES.mkdir(parents=True, exist_ok=True)
     BROWSER_PROFILE.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -388,10 +501,7 @@ def run_one(
             client.table("application").update(
                 {
                     "apply_status": "needs_human",
-                    "apply_error": (
-                        "formulaire Greenhouse introuvable "
-                        "(aucune URL n'a chargé le champ First Name)"
-                    ),
+                    "apply_error": "Formulaire introuvable sur la page de l'annonce.",
                 }
             ).eq("id", app_row["id"]).execute()
             notify("Kairo — candidature", f"{job.get('company')} : formulaire introuvable")
@@ -409,24 +519,18 @@ def run_one(
             )
             if send:
                 client.table("application").update(
-                    {"apply_status": "needs_human", "apply_error": f"redirigé vers {final_url}"}
+                    {
+                        "apply_status": "needs_human",
+                        "apply_error": "La page a redirigé vers une autre annonce : à vérifier.",
+                    }
                 ).eq("id", app_row["id"]).execute()
                 notify("Kairo — candidature", f"{job.get('company')} : page redirigée, à vérifier")
                 ctx.close()
                 return "needs_human"
-        # Bannière cookies : refuser (jamais accepter) avant toute saisie.
-        for sel in ("#btn-reject-all", "a.cc-deny", "button:has-text('Reject all')"):
-            try:
-                btn = page.locator(sel).first
-                if btn.count() and btn.is_visible():
-                    btn.click()
-                    page.wait_for_timeout(400)
-                    log("  cookies : refusés")
-                    break
-            except Exception:  # noqa: BLE001
-                continue
+        if cookies_refused(page):
+            log("  cookies : refusés")
 
-        filler = FormFiller(page)
+        filler = FormFiller(page, profile=profile)
         for f in fields:
             kind, value = f.get("kind"), f.get("value")
             if kind in ("hidden",):
@@ -437,13 +541,15 @@ def run_one(
                     filler.missing.append(
                         f"{f['label']} (sensible, non renseigné dans le profil local)"
                     )
+                    filler.note(f, FIELD_SENSITIVE_MISSING)
                     continue
                 if (
                     f["type"] in ("multi_value_single_select", "multi_value_multi_select")
                     and f.get("options")
                     and value not in f["options"]
                 ):
-                    filler.missing.append(f"{f['label']} (option « {value} » absente)")
+                    filler.missing.append(f"{f['label']} (option absente de la liste)")
+                    filler.note(f, FIELD_SENSITIVE_MISSING)
                     continue
             if kind == "attestation":
                 if value is not True:
@@ -453,24 +559,28 @@ def run_one(
                     try:
                         loc.check()
                         filler.filled[f["key"]] = True
+                        filler.note(f, FIELD_FILLED, True)
                     except Exception as e:  # noqa: BLE001
                         filler.problems.append(f"{f['label']} : {e}")
+                        filler.note(f, FIELD_ERROR, True)
                 continue
             if value in ("", None, []):
                 continue
+            # Le rapport ne garde JAMAIS une valeur sensible : seulement son statut.
             filler.fill(f, value)
+            if kind == "sensitive" and f["key"] in filler.report:
+                filler.report[f["key"]].pop("value", None)
             # Confirmation d'email des formulaires personnalisés : même valeur, même source.
             if f.get("role") == "email" and page.locator("#email_confirmation").count():
-                filler.fill(
-                    dict(
-                        f,
-                        key="email_confirmation",
-                        field_name="email_confirmation",
-                        label="Email confirmation",
-                        role="",
-                    ),
-                    value,
+                confirm = dict(
+                    f,
+                    key="email_confirmation",
+                    field_name="email_confirmation",
+                    label="Email confirmation",
+                    role="",
                 )
+                filler.fill(confirm, value)
+                filler.report.pop("email_confirmation", None)
 
         page.wait_for_timeout(1000)
         before = str(prefix.with_name(prefix.name + "-before.png"))
@@ -480,49 +590,38 @@ def run_one(
 
         # Contrôle : ce qui est dans le formulaire = ce que Ben a validé.
         actual = filler.read_back(fields)
-        mismatches = [
-            f["label"]
-            for f in fields
-            if f["key"] in actual
-            and f["kind"] not in ("sensitive", "attestation")
-            and str(f.get("value") or "").strip().lower() != actual[f["key"]].strip().lower()
-        ]
+        report = build_report(fields, filler, actual, captcha=captcha_present(page))
+        report["capture"] = Path(before).name
+        report["mode"] = "send" if send else "dry-run"
+        mismatches = [k for k, v in report["fields"].items() if v["status"] == FIELD_MISMATCH]
         empties = filler.missing + [
             f["label"]
             for f in fields
             if f.get("required")
             and f["key"] not in filler.filled
             and f.get("kind") not in ("hidden",)
+            and report["fields"].get(f["key"], {}).get("status") != FIELD_SAME_TARGET
         ]
-        report = {
-            "filled": len(filler.filled),
-            "missing": filler.missing,
-            "problems": filler.problems,
-            "mismatches": mismatches,
-            "required_empty": empties,
-            "captcha": captcha_present(page),
-            "url": opened,
-        }
         log(
-            f"  rempli : {report['filled']} · introuvables : {len(filler.missing)} · "
+            f"  rempli : {len(filler.filled)} · introuvables : {len(filler.missing)} · "
             f"écarts : {len(mismatches)} · requis vides : {len(empties)} · "
             f"captcha : {report['captcha']}"
         )
+        # Journal technique complet (exceptions comprises) : local, jamais à l'écran.
         (prefix.with_name(prefix.name + "-report.json")).write_text(
-            json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8"
+            json.dumps(
+                report
+                | {"problems_detail": filler.problems, "required_empty": empties, "url": opened},
+                ensure_ascii=False,
+                indent=1,
+            ),
+            encoding="utf-8",
         )
 
         blocked = bool(mismatches or filler.problems or report["captcha"] or empties)
         if not send:
             status = "approved"
-            client.table("application").update(
-                {
-                    "captures": captures,
-                    "apply_error": None
-                    if not blocked
-                    else "dry-run : " + "; ".join(mismatches + filler.problems + empties)[:500],
-                }
-            ).eq("id", app_row["id"]).execute()
+            save_report(client, app_row, report, captures=captures, apply_error=None)
             log(
                 "  DRY-RUN : rien n'est envoyé."
                 + (f" Fenêtre ouverte {keep_open} s." if keep_open else "")
@@ -532,18 +631,18 @@ def run_one(
             ctx.close()
             return status
         if blocked:
-            client.table("application").update(
-                {
-                    "apply_status": "needs_human",
-                    "captures": captures,
-                    "apply_error": "; ".join(
-                        mismatches
-                        + filler.problems
-                        + empties
-                        + (["CAPTCHA"] if report["captcha"] else [])
-                    )[:500],
-                }
-            ).eq("id", app_row["id"]).execute()
+            save_report(
+                client,
+                app_row,
+                report,
+                apply_status="needs_human",
+                captures=captures,
+                apply_error=(
+                    "Protection anti-robot sur la page : à toi de finir l'envoi."
+                    if report["captcha"]
+                    else None
+                ),
+            )
             notify(
                 "Kairo — candidature",
                 f"{job.get('company')} : intervention nécessaire, fenêtre laissée ouverte",
@@ -577,7 +676,7 @@ def run_one(
                     "apply_status": "needs_human",
                     "captures": captures,
                     "apply_error": (
-                        "pas de confirmation visible après l'envoi — vérifier la fenêtre"
+                        "Pas de confirmation visible après l'envoi : vérifie la fenêtre."
                     ),
                 }
             ).eq("id", app_row["id"]).execute()

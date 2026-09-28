@@ -43,6 +43,8 @@ import type {
   Opportunity,
   OpportunityWithApplication,
   Profile,
+  RunnerFieldReport,
+  RunnerReport,
   ScrapeRun,
   ScrapeTrigger,
   Space,
@@ -269,8 +271,44 @@ function toOpportunity(row: OpportunityRow): Opportunity {
   };
 }
 
+const DOSSIER_KEYS = new Set([
+  "version", "job", "eligibility", "fields", "empty", "profile_missing", "generated_at", "hash",
+]);
+const FIELD_KEYS = new Set([
+  "key", "label", "field_name", "type", "required", "kind", "value", "source", "confidence",
+  "flag", "options", "sources", "filename", "edited", "answered", "profile_key",
+]);
+
+/** Clés inconnues d'un objet JSON : l'app les rend telles quelles (role, wanted, runner…). */
+function extrasOf(o: Record<string, unknown>, known: Set<string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(o).filter(([k]) => !known.has(k)));
+}
+
+function toRunner(raw: unknown): RunnerReport | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const fields = (r.fields && typeof r.fields === "object" ? r.fields : {}) as Record<string, Record<string, unknown>>;
+  return {
+    at: String(r.at ?? ""),
+    ok: Boolean(r.ok),
+    captcha: Boolean(r.captcha),
+    mode: String(r.mode ?? "dry-run"),
+    fields: Object.fromEntries(
+      Object.entries(fields).map(([k, v]) => [
+        k,
+        {
+          status: String(v?.status ?? "filled") as RunnerFieldReport["status"],
+          ...(v && "value" in v ? { value: v.value as DossierField["value"] } : {}),
+          ...(Array.isArray(v?.options) ? { options: (v.options as unknown[]).map(String) } : {}),
+          ...(typeof v?.chosen === "string" ? { chosen: v.chosen } : {}),
+        },
+      ]),
+    ),
+  };
+}
+
 /** Dossier JSON écrit par scraper/apply_plan.py (clés snake_case) → objet typé. */
-function toDossier(raw: unknown): Dossier | null {
+export function toDossier(raw: unknown): Dossier | null {
   if (!raw || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
   const job = (d.job ?? {}) as Record<string, unknown>;
@@ -310,17 +348,25 @@ function toDossier(raw: unknown): Dossier | null {
       options: Array.isArray(f.options) ? f.options.map(String) : undefined,
       sources: Array.isArray(f.sources) ? f.sources.map(String) : undefined,
       filename: str(f.filename) ?? undefined,
+      edited: f.edited === true ? true : undefined,
+      answered: typeof f.answered === "boolean" ? f.answered : undefined,
+      profileKey: str(f.profile_key),
+      extras: extrasOf(f, FIELD_KEYS),
     })),
     empty: list(d.empty),
     profileMissing: list(d.profile_missing),
     generatedAt: String(d.generated_at ?? ""),
     hash: String(d.hash ?? ""),
+    runner: toRunner(d.runner),
+    extras: extrasOf(d, DOSSIER_KEYS),
   };
 }
 
 /** Objet typé → JSON tel que le lit apply_runner.py (mêmes clés que le planificateur). */
 export function fromDossier(d: Dossier): Record<string, unknown> {
   return {
+    // Clés inconnues d'abord (runner, profile_fingerprint…) : jamais perdues à l'écriture.
+    ...(d.extras ?? {}),
     version: d.version,
     job: {
       provider: d.job.provider,
@@ -336,6 +382,7 @@ export function fromDossier(d: Dossier): Record<string, unknown> {
     },
     eligibility: d.eligibility,
     fields: d.fields.map((f) => ({
+      ...(f.extras ?? {}),
       key: f.key,
       label: f.label,
       field_name: f.fieldName,
@@ -349,6 +396,9 @@ export function fromDossier(d: Dossier): Record<string, unknown> {
       ...(f.options ? { options: f.options } : {}),
       ...(f.sources ? { sources: f.sources } : {}),
       ...(f.filename ? { filename: f.filename } : {}),
+      ...(f.edited ? { edited: true } : {}),
+      ...(f.answered !== undefined ? { answered: f.answered } : {}),
+      ...(f.profileKey ? { profile_key: f.profileKey } : {}),
     })),
     empty: d.empty,
     profile_missing: d.profileMissing,

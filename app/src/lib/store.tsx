@@ -44,7 +44,7 @@ import {
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS } from "./constants";
-import { dossierHash } from "./dossier";
+import { dossierHash, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import type {
   Activity,
@@ -398,17 +398,29 @@ export class AppStore {
     });
   }
 
-  /** Édition d'un champ du dossier (texte libre, case d'attestation cochée par Ben). */
+  /**
+   * Édition d'un champ du dossier par Ben (double-clic, crayon, case d'attestation) : la
+   * valeur est marquée comme la sienne (jamais écrasée par une replanification) et le
+   * dossier repasse « à valider » — l'ancien hash validé ne correspond plus, l'exécuteur
+   * refuserait de l'envoyer, ce qui est le comportement voulu. Jamais un champ sensible.
+   */
   editDossierField(opportunityId: string, key: string, value: DossierField["value"]): void {
     const app = this.state.applications[opportunityId];
     if (!app?.dossier) return;
+    const target = app.dossier.fields.find((f) => f.key === key);
+    if (!target || target.kind === "sensitive" || target.kind === "hidden") return;
+    if (JSON.stringify(target.value) === JSON.stringify(value)) return;
     const dossier: Dossier = {
       ...app.dossier,
-      fields: app.dossier.fields.map((f) => (f.key === key ? { ...f, value } : f)),
+      fields: app.dossier.fields.map((f) => (f.key === key ? withBenValue(f, value) : f)),
     };
-    // Le hash sera recalculé à la validation ; en attendant l'ancien devient faux :
-    // l'exécuteur refuserait le dossier, ce qui est le comportement voulu.
-    this.upsertApplication({ ...app, dossier, applyStatus: app.applyStatus === "approved" ? "ready" : app.applyStatus, approvedAt: null });
+    const frozen = app.applyStatus === "submitting" || app.applyStatus === "submitted" || app.applyStatus === "queued";
+    this.upsertApplication({
+      ...app,
+      dossier,
+      applyStatus: frozen ? app.applyStatus : statusFor(dossier),
+      approvedAt: frozen ? app.approvedAt : null,
+    });
   }
 
   /** Validation explicite de CETTE candidature : hash figé, statut approved. */
@@ -425,15 +437,22 @@ export class AppStore {
       approvedAt: new Date().toISOString(),
       applyError: null,
     });
-    this.pushActivity(app.id, "status_change", `Dossier de candidature validé (hash ${hash.slice(0, 10)}) — prêt pour l'exécuteur local.`);
+    this.pushActivity(app.id, "status_change", "Dossier de candidature validé.");
   }
 
-  /** Rejet : le dossier est abandonné (la candidature reste au kanban). */
-  rejectDossier(opportunityId: string): void {
+  /** Abandon : le dossier est retiré (la candidature reste au kanban). Renvoie l'état d'avant (annulation). */
+  rejectDossier(opportunityId: string): Application | null {
     const app = this.state.applications[opportunityId];
-    if (!app) return;
-    this.upsertApplication({ ...app, ...NO_APPLY });
-    this.pushActivity(app.id, "status_change", "Dossier de candidature rejeté.");
+    if (!app) return null;
+    this.upsertApplication({ ...app, ...NO_APPLY, currentStep: app.currentStep, nextDueAt: app.nextDueAt });
+    this.pushActivity(app.id, "status_change", "Dossier de candidature abandonné.");
+    return app;
+  }
+
+  /** Annulation d'un abandon de dossier : la candidature retrouve son état exact. */
+  restoreApplication(previous: Application): void {
+    if (!this.state.applications[previous.opportunityId]) return;
+    this.upsertApplication(previous);
   }
 
   /** Ignorer — réversible via undo (toast). */

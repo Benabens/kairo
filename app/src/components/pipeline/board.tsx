@@ -21,24 +21,20 @@ import {
   SPACES,
 } from "@/lib/constants";
 import { daysSince, formatDateShort, daysUntil, referenceNowMs } from "@/lib/format";
-import { STEP_LABELS, currentStepOf, nextActionFor } from "@/lib/timeline";
+import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf, nextActionFor } from "@/lib/timeline";
 import { selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib/types";
 
 const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
 
-// Un seul glyphe « horloge » (âge dans l'étape, prochaine action), deux tailles.
-function clock(size: 10 | 12) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7.5v5l3 1.6" />
-    </svg>
-  );
-}
-const CLOCK = clock(10);
-const NOTE_GLYPH = clock(12);
+// Glyphe « horloge » de l'âge dans l'étape.
+const CLOCK = (
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7.5v5l3 1.6" />
+  </svg>
+);
 
 function stageAge(o: OpportunityWithApplication): number {
   const a = o.application!;
@@ -48,7 +44,7 @@ function stageAge(o: OpportunityWithApplication): number {
 // Lieu compact sur les cartes : ville seule (ou « Remote ») pour ne pas
 // rogner le nom de l'entreprise dans la colonne étroite.
 function shortLoc(o: OpportunityWithApplication): string {
-  return o.remote ? "Remote" : o.location.split(",")[0].trim();
+  return o.remote ? "Remote" : o.location.split(/[,;|]/)[0].trim();
 }
 
 export function Board() {
@@ -118,9 +114,6 @@ export function Board() {
           <b>{active.length} candidature{active.length > 1 ? "s" : ""}</b> actives — {SPACE_LABEL[space]}
           {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
         </p>
-        <span className="board-hint">
-          glisse les cartes — ou <span className="kbd">[</span> <span className="kbd">]</span> sur la carte active
-        </span>
       </div>
 
       <DndContext id="pipeline-board" sensors={sensors} onDragOver={onDragOver} onDragEnd={onDragEnd}>
@@ -153,10 +146,6 @@ export function Board() {
         <button className="arch-head" onClick={() => setArchOpen((v) => !v)} aria-expanded={archOpen}>
           <svg className="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="m9 6 6 6-6 6" /></svg>
           Refusés &amp; ghostés <span className="mono">{archived.length}</span>
-          <span className="note">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><line x1="4" y1="9.5" x2="20" y2="9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="15.5" r="2.6" fill="currentColor" opacity="0.55" /></svg>
-            passés sous l&apos;horizon — repliés pour garder la vue nette
-          </span>
         </button>
         <div className="arch-body">
           {archived.map((o) => (
@@ -327,10 +316,18 @@ function Card({
   const events = state.events[app.id] ?? [];
   const step = currentStepOf(app, events);
   const next = nextActionFor(app, events, new Date(referenceNowMs()).toISOString().slice(0, 10));
-  const note = next?.label ?? app.nextAction;
-  const noteDu = next?.dueAt ? daysUntil(next.dueAt) : app.nextActionDate ? daysUntil(app.nextActionDate) : null;
-  const noteTone = noteDu === null ? "" : noteDu <= 0 ? "danger" : noteDu <= 7 ? "warn" : "";
-  const resumable = next !== null && step !== "wishlist";
+  // UNE ligne d'état : la prochaine action, sinon l'étape quand elle dit plus que la colonne.
+  const stepSaysMore = KANBAN_OF_STEP[step] !== app.status || step.startsWith("prep_");
+  const line = next?.label ?? app.nextAction ?? (stepSaysMore ? STEP_LABELS[step] : null);
+  // Même règle d'urgence que « Ce qui t'attend » (Aujourd'hui) : en retard = rouge, aujourd'hui = ambre.
+  const legacyDu = !next && app.nextActionDate ? daysUntil(app.nextActionDate) : null;
+  const tone = next
+    ? next.urgency === "overdue" ? "danger" : next.urgency === "today" ? "warn" : ""
+    : legacyDu === null ? "" : legacyDu < 0 ? "danger" : legacyDu === 0 ? "warn" : "";
+  const place = shortLoc(opp);
+  // La carte entière reprend là où il faut (dossier à compléter, essai à lancer…).
+  const open = () =>
+    next && (next.resume === "dossier" || next.resume === "runner") ? store.resume(opp.id, next.resume) : onOpen();
 
   const style: CSSProperties = {
     "--col": colorVar,
@@ -346,50 +343,43 @@ function Card({
       data-id={opp.id}
       {...attributes}
       {...listeners}
-      onClick={onOpen}
+      onClick={open}
       // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui
       // suit irait au bouton Fermer que la fiche vient de focaliser, et la
       // refermerait aussitôt). Sur le lien du titre, c'est le lien qui joue.
-      onKeyDown={openOnKey(onOpen)}
+      onKeyDown={openOnKey(open)}
       aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${isProvisionalScore(opp) ? " provisoire" : ""}`}`}
     >
       {/* Titre = vrai lien vers l'annonce ; le reste de la carte ouvre la fiche (ou se glisse). */}
       <div className="card-title"><TitleLink url={opp.url}>{opp.title}</TitleLink></div>
-      <div className="card-org">
+      {/* Société d'abord : le lieu se rogne avant elle (infobulle = lieu complet). */}
+      <div className="card-org" title={opp.location}>
         <Tile company={opp.company} size={24} />
         <span className="co">{opp.company}</span>
-        <span className="sep">·</span>
-        <span className="loc">{shortLoc(opp)}</span>
+        {place ? (
+          <>
+            <span className="sep" aria-hidden="true">·</span>
+            <span className="where">{place}</span>
+          </>
+        ) : null}
       </div>
-      <div className="card-step">{STEP_LABELS[step]}</div>
-      {note ? (
-        <div className={`card-note ${noteTone}`}>
-          {NOTE_GLYPH}
-          <span>{note}</span>
-          {resumable ? (
-            <button
-              type="button"
-              className="card-resume"
-              onClick={(ev) => {
-                ev.stopPropagation();
-                store.resume(opp.id, next?.resume === "dossier" || next?.resume === "runner" ? next.resume : null);
-              }}
-              onPointerDown={(ev) => ev.stopPropagation()}
-            >
-              Reprendre
-            </button>
-          ) : null}
+      {line ? (
+        <div className={`card-line ${tone}`} title={line}>
+          <span className="card-dot" aria-hidden="true" />
+          <span className="what">{line}</span>
         </div>
       ) : null}
       <div className="card-foot">
-        {age > 7 ? (
-          // Le badge porte déjà l'âge : pas de « 58 j » en double, qui
-          // poussait le score hors de la carte.
-          <span className="stale" title={`${age} j sans action dans cette étape`}>{age} j<span className="long"> sans action</span></span>
-        ) : (
-          <span className="card-age" title="temps dans cette étape">{CLOCK}{age <= 0 ? "auj." : `${age} j`}</span>
-        )}
-        <ScoreBadge score={opp.score} provisional={isProvisionalScore(opp)} />
+        <span
+          className={`card-age${age > 7 ? " late" : ""}`}
+          title={age > 7 ? `Aucune action depuis ${age} jours dans cette étape` : "Temps passé dans cette étape"}
+        >
+          {CLOCK}
+          {age <= 0 ? "aujourd'hui" : age > 7 ? `${age} j sans action` : `depuis ${age} j`}
+        </span>
+        <span title={opp.score === null ? "Pas encore noté" : `Score de pertinence : ${opp.score} sur 100`}>
+          <ScoreBadge score={opp.score} provisional={isProvisionalScore(opp)} />
+        </span>
       </div>
     </article>
   );

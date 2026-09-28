@@ -21,8 +21,8 @@ import {
 } from "@/lib/format";
 import { useSpace } from "@/lib/space";
 import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
-import { STEP_LABELS, URGENCY_LABEL, URGENCY_ORDER, currentStepOf, fmtDay, nextActionFor, type NextAction } from "@/lib/timeline";
-import type { Application, Opportunity } from "@/lib/types";
+import { URGENCY_LABEL, URGENCY_ORDER, fmtDay, nextActionFor, type NextAction } from "@/lib/timeline";
+import type { Application, Opportunity, Space } from "@/lib/types";
 
 /** Entrée du bloc Échéances — la sémantique n'est jamais confondue. */
 interface Echeance {
@@ -33,11 +33,24 @@ interface Echeance {
   what: "candidature" | "debut" | "en_cours";
 }
 
-const WHAT_LABEL: Record<Echeance["what"], string> = {
-  candidature: "date limite de candidature",
+// La date limite de candidature est le cas courant : la rangée ne le répète pas.
+const WHAT_LABEL: Record<Echeance["what"], string | null> = {
+  candidature: null,
   debut: "début de l'événement",
-  en_cours: "en cours — se termine",
+  en_cours: "en cours, se termine",
 };
+
+/** Type évident dans son espace (« Stage » dans Stages) : pas répété sur chaque rangée. */
+const MAIN_KIND: Record<Space, string | null> = { stages: "Stage", jobs: "Emploi", programmes: null };
+
+/** « auj. », « demain », « 3 j » : plus lisible qu'un « 0 j ». */
+function inDays(du: number): string {
+  return du <= 0 ? "auj." : du === 1 ? "demain" : `${du} j`;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${formatCount(n)} ${n > 1 ? many : one}`;
+}
 
 function whenDate(e: Echeance): string {
   if (e.what === "candidature") return e.o.deadline!;
@@ -156,8 +169,9 @@ export function Today() {
           <p className="today-date">{todayLabel} · {spaceLabel}</p>
           <h1>Aujourd&apos;hui</h1>
           <p className="today-lede">
-            <b>{formatCount(deadlinesAll.length)} échéances</b> à venir, <b>{formatCount(relancesAll.length)} actions</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
-            <b>{formatCount(signauxAll.length)} signaux</b> à trier dans {spaceLabel} — {formatCount(signauxFresh)} nouveaux depuis le scan de {scanTime}.
+            <b>{plural(deadlinesAll.length, "échéance", "échéances")}</b> à venir, <b>{plural(relancesAll.length, "action", "actions")}</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
+            <b>{plural(signauxAll.length, "signal", "signaux")}</b> à trier dans {spaceLabel}
+            {signauxFresh ? ` — ${plural(signauxFresh, "nouveau", "nouveaux")} depuis le scan de ${scanTime}` : ""}.
           </p>
         </div>
 
@@ -168,11 +182,12 @@ export function Today() {
               <div className="block-head">
                 <h2 id="dl-title">Échéances</h2>
                 <span className="block-count">{formatCount(deadlinesAll.length)}</span>
-                <span className="block-note">
-                  {candidatureCount > 0
-                    ? `${formatCount(candidatureCount)} date${candidatureCount > 1 ? "s" : ""} limite${candidatureCount > 1 ? "s" : ""} de candidature · ${formatCount(deadlinesAll.length - candidatureCount)} événement${deadlinesAll.length - candidatureCount > 1 ? "s" : ""}`
-                    : "wishlist ou non — rien ne passe inaperçu"}
-                </span>
+                {/* La répartition ne s'affiche que si les deux sortes sont là. */}
+                {candidatureCount > 0 && candidatureCount < deadlinesAll.length ? (
+                  <span className="block-note">
+                    dont {plural(deadlinesAll.length - candidatureCount, "événement", "événements")}
+                  </span>
+                ) : null}
               </div>
               <div className="agenda">
                 {deadlines.length === 0 && (
@@ -186,7 +201,12 @@ export function Today() {
                 {deadlines.map((e, i) => {
                   const { o, du, what } = e;
                   const app = state.applications[o.id];
-                  const stateLabel = app ? APPLICATION_STATUS_LABELS[app.status] : "À trier";
+                  // Seul ce qui distingue la rangée : l'étape d'une candidature suivie, un
+                  // type hors de l'espace courant, un événement (pas une date limite).
+                  const stateLabel = app ? APPLICATION_STATUS_LABELS[app.status] : null;
+                  const kindLabel = KIND_TAG_LABELS[o.kind];
+                  const showKind = kindLabel !== MAIN_KIND[o.space];
+                  const meta = [stateLabel, WHAT_LABEL[what]].filter(Boolean) as string[];
                   const tone = du <= 3 ? "danger" : du <= 7 ? "warn" : "";
                   const open = () => store.openDrawer(o.id);
                   return (
@@ -202,17 +222,24 @@ export function Today() {
                       <div className="ag-body">
                         <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
                         <div className="ag-meta">
-                          {o.company}<span className="sep">·</span>
-                          <span className="full">{KIND_TAG_LABELS[o.kind]}</span>
-                          <span className="sep full">·</span>
-                          {stateLabel}
-                          <span className="sep">·</span>
-                          {WHAT_LABEL[what]}
+                          {o.company}
+                          {showKind ? (
+                            <>
+                              <span className="sep full">·</span>
+                              <span className="full">{kindLabel}</span>
+                            </>
+                          ) : null}
+                          {meta.map((m) => (
+                            <span key={m}>
+                              <span className="sep">·</span>
+                              {m}
+                            </span>
+                          ))}
                         </div>
                       </div>
                       <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
                       <div className={`ag-when ${tone}`}>
-                        <b>{du} j</b>
+                        <b>{inDays(du)}</b>
                         <span className="sub">{formatDateShort(whenDate(e))}</span>
                       </div>
                     </div>
@@ -228,7 +255,6 @@ export function Today() {
               <div className="block-head">
                 <h2 id="rl-title">Ce qui t&apos;attend</h2>
                 <span className="block-count">{relancesAll.length}</span>
-                <span className="block-note">prochaine action par candidature</span>
               </div>
               <div className="agenda">
                 {relances.length === 0 && (
@@ -253,23 +279,13 @@ export function Today() {
                         <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
                         <div className="ag-meta">
                           {o.company}<span className="sep">·</span>
-                          {STEP_LABELS[currentStepOf(a, state.events[a.id] ?? [])]}<span className="sep">·</span>
-                          {next.label}
+                          <span className={`ag-next ${tone}`}>{next.label}</span>
                         </div>
                       </div>
+                      {/* La rangée entière reprend ; seul un lien externe (OA, entretien) garde son bouton. */}
                       {next.resume === "link" && next.link ? (
                         <a className="ag-act" href={next.link} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}>Ouvrir</a>
-                      ) : (
-                        <button
-                          className="ag-act"
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            open();
-                          }}
-                        >
-                          Reprendre
-                        </button>
-                      )}
+                      ) : null}
                       <div className={`ag-when ${tone}`}>
                         <b>{next.dueAt ? fmtDay(next.dueAt) : "—"}</b>
                         <span className="sub">{URGENCY_LABEL[next.urgency] || "sans date"}</span>
@@ -287,7 +303,6 @@ export function Today() {
               <div className="block-head">
                 <h2 id="sig-title">À trier</h2>
                 <span className="block-count">{formatCount(signauxAll.length)}</span>
-                <span className="block-note">{spaceLabel} · les mêmes que l&apos;Inbox</span>
                 <Link className="block-link" href="/inbox">
                   Ouvrir l&apos;Inbox
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
-import { ApplyDossier } from "./apply-dossier";
+import { ApplyDossier, focusFirstIssue } from "./apply-dossier";
+import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
-import { TrameNetwork } from "./trame-network";
+import { canLinkNetwork, TrameNetwork } from "./trame-network";
+import { ACTION_LABELS, ficheActions, type ActionId } from "@/lib/actions";
 import {
-  APPLICATION_STATUS_LABELS,
   isProvisionalScore,
   KANBAN_COLUMNS,
   KIND_LABELS,
@@ -15,6 +16,7 @@ import {
   scoreReasonText,
   sourceLabel,
 } from "@/lib/constants";
+import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf } from "@/lib/timeline";
 import {
   daysSince,
   deadlineInfo,
@@ -34,6 +36,11 @@ import type {
   Space,
 } from "@/lib/types";
 
+/** Le journal d'activité hérité ne montre plus d'empreinte technique (« hash 319e57… »). */
+function activityText(content: string): string {
+  return content.replace(/\s*\(hash [0-9a-f]+\)/i, "").replace(/ — prêt pour l'exécuteur local\./, ".");
+}
+
 const SPACE_LABEL = Object.fromEntries(
   SPACES.map((s) => [s.id, s.label]),
 ) as Record<Space, string>;
@@ -49,12 +56,6 @@ const HORIZON_GLYPH = (
   <svg className="glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <line x1="4" y1="16.5" x2="20" y2="16.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     <circle cx="12" cy="9" r="3.2" fill="currentColor" />
-  </svg>
-);
-const CALENDAR_GLYPH = (
-  <svg className="glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-    <rect x="3" y="5" width="18" height="16" rx="2" />
-    <path d="M8 3v4m8-4v4M3 11h18" />
   </svg>
 );
 
@@ -76,8 +77,13 @@ export function DetailModal() {
   const opp = live ?? shownRef.current;
 
   const [notes, setNotes] = useState("");
+  // Sélecteur d'étape du Parcours et liaison au Réseau : ouverts à la demande (actions).
+  const [stepPicker, setStepPicker] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   useEffect(() => {
     if (open && opp) setNotes(opp.application?.notes ?? "");
+    setStepPicker(false);
+    setLinkOpen(false);
   }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à
@@ -108,7 +114,8 @@ export function DetailModal() {
     const shell = document.querySelector<HTMLElement>(".app");
     if (shell) shell.inert = true;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") store.closeDrawer();
+      // Un éditeur ou un menu de la fiche a déjà consommé Échap : la fiche reste ouverte.
+      if (e.key === "Escape" && !e.defaultPrevented) store.closeDrawer();
     }
     document.addEventListener("keydown", onKey);
     return () => {
@@ -139,10 +146,11 @@ export function DetailModal() {
   const salary = formatSalary(opp.salaryMin, opp.salaryMax, opp.currency);
   const activities = app ? state.activities[app.id] ?? [] : [];
 
-  const colIdx = app ? KANBAN_COLUMNS.findIndex((c) => c.statuses.includes(app.status)) : -1;
-  const nextCol = colIdx >= 0 ? KANBAN_COLUMNS[colIdx + 1] : undefined;
-  const statusLabel = app ? APPLICATION_STATUS_LABELS[app.status] : "";
-  const statusColor = colIdx >= 0 ? KANBAN_COLUMNS[colIdx].colorVar : "var(--st-archived)";
+  const events = app ? state.events[app.id] ?? [] : [];
+  const step = app ? currentStepOf(app, events) : null;
+  const stepCol = step ? KANBAN_COLUMNS.find((c) => c.statuses.includes(KANBAN_OF_STEP[step])) : undefined;
+  const stepColor = stepCol?.colorVar ?? "var(--st-archived)";
+  const actions = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp) });
 
   function close() {
     store.closeDrawer();
@@ -168,16 +176,6 @@ export function DetailModal() {
       action: { label: "Annuler", onClick: () => store.restoreToInbox(oppId, "ignored") },
     });
   }
-  function advance() {
-    if (!opp || !app) return;
-    if (nextCol) {
-      store.setStatus(opp.id, nextCol.status);
-      toast(`${opp.company} · passé en ${nextCol.label}`);
-    } else {
-      toast("Candidature marquée acceptée — bravo");
-    }
-    close();
-  }
   function archive() {
     if (!opp || !app) return;
     const oppId = opp.id;
@@ -193,18 +191,54 @@ export function DetailModal() {
     if (opp && tracked) store.saveNotes(opp.id, value);
   }
 
+  function run(id: ActionId) {
+    if (!opp) return;
+    const oppId = opp.id;
+    const company = opp.company;
+    switch (id) {
+      case "wishlist":
+        return like();
+      case "ignore":
+        return skip();
+      case "prepare":
+        store.queueApply(oppId);
+        toast(`${company} · dossier en préparation : il apparaîtra dans la fiche`);
+        return;
+      case "applied":
+      case "applied_elsewhere":
+        store.appliedElsewhere(oppId);
+        toast(`${company} · candidature notée comme envoyée aujourd'hui`);
+        return;
+      case "complete":
+        return focusFirstIssue();
+      case "validate":
+        void store.approveDossier(oppId).then(() => toast(`${company} · dossier validé`));
+        return;
+      case "note_step":
+        setStepPicker(true);
+        requestAnimationFrame(() => document.getElementById("parcours")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+        return;
+      case "archive":
+        return archive();
+      case "abandon_dossier": {
+        const before = store.rejectDossier(oppId);
+        toast(`${company} · dossier abandonné`, before ? { action: { label: "Annuler", onClick: () => store.restoreApplication(before) } } : undefined);
+        return;
+      }
+      case "link_network":
+        setLinkOpen(true);
+        return;
+    }
+  }
   return (
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={close} />
       <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
         <div className="modal" role="dialog" aria-modal="true" aria-label="Fiche de l'offre">
           <div className="modal-head">
-            {/* Référence courte (8 hex) : l'UUID complet n'aide personne à l'écran, il reste en title. */}
-            <span className="ref mono" title={opp.id}>{opp.id.slice(0, 8)}</span>
             <span className="crumb">
-              <span className="slash">/</span>
               <span className="co">{opp.company}</span>
-              <span className="slash">/</span>
+              <span className="slash" aria-hidden="true">·</span>
               {SPACE_LABEL[opp.space]}
             </span>
             <div className="grow" />
@@ -212,7 +246,7 @@ export function DetailModal() {
               Annonce
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>
             </a>
-            <button className="iconbtn" ref={closeRef} onClick={close} aria-label="Fermer (Échap)">
+            <button className="iconbtn" ref={closeRef} onClick={close} aria-label="Fermer (Échap)" title="Fermer (Échap)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -221,18 +255,7 @@ export function DetailModal() {
             <div className="m-main">
               <h2 className="m-title">{opp.title}</h2>
 
-              {tracked ? (
-                app?.nextAction ? (
-                  <div className="reason">
-                    {CALENDAR_GLYPH}
-                    <div>
-                      <span className="lab">Prochaine action</span>
-                      {app.nextAction}
-                      {app.nextActionDate ? ` — ${formatDateShort(app.nextActionDate)}` : ""}
-                    </div>
-                  </div>
-                ) : null
-              ) : (
+              {tracked ? null : (
                 <div className="reason">
                   {HORIZON_GLYPH}
                   <div>
@@ -248,7 +271,7 @@ export function DetailModal() {
                 </div>
               )}
 
-              <TrameNetwork opp={opp} />
+              <TrameNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} />
 
               {!tracked && (
@@ -269,50 +292,24 @@ export function DetailModal() {
                 </div>
               )}
 
-              {tracked ? <TimelineSection opp={opp} app={app!} /> : null}
-              <div className="m-sect">
-                <h3>Activité</h3>
-                <div className="timeline">
-                  {tracked ? (
-                    activities.length > 0 ? (
-                      activities.map((a, i) => (
-                        <div key={a.id} className={`tl-event${i === 0 ? " fresh" : ""}`}>
-                          <b>{ACTIVITY_TITLE[a.type]}</b>
-                          <time dateTime={a.createdAt}>{formatRelative(a.createdAt)}</time>
-                          {a.content ? <p>{a.content}</p> : null}
-                        </div>
-                      ))
-                    ) : (
-                      <div className="tl-event fresh">
-                        <b>{app!.status === "saved" ? "Ajouté à la Wishlist" : `Passé en ${statusLabel}`}</b>
-                        <p>Suivi depuis le pipeline. Les prochains events s&apos;afficheront ici.</p>
+              {tracked ? (
+                <TimelineSection opp={opp} app={app!} pickerOpen={stepPicker} onPickerOpen={setStepPicker} />
+              ) : null}
+              {tracked && activities.length > 0 ? (
+                // Journal hérité (avant la timeline #61) : replié, le Parcours fait foi.
+                <details className="m-sect m-journal">
+                  <summary>Journal <span className="dim">{activities.length}</span></summary>
+                  <div className="timeline">
+                    {activities.map((a) => (
+                      <div key={a.id} className="tl-event">
+                        <b>{ACTIVITY_TITLE[a.type]}</b>
+                        <time dateTime={a.createdAt}>{formatRelative(a.createdAt)}</time>
+                        {a.content ? <p>{activityText(a.content)}</p> : null}
                       </div>
-                    )
-                  ) : (
-                    <>
-                      <div className="tl-event fresh"><b>Fiche consultée</b><span className="tl-when">maintenant</span></div>
-                      <div className="tl-event">
-                        <b>
-                          {opp.score === null
-                            ? "En attente de scoring"
-                            : provisional
-                              ? `Score provisoire ${opp.score} — repli heuristique`
-                              : `Score ${opp.score} — raison générée`}
-                        </b>
-                        <p>
-                          {provisional
-                            ? "Titre et société seulement : le LLM n'a pas lu l'annonce. Renoté au prochain rattrapage."
-                            : "Scoring règles + LLM sur l'intitulé de ton profil (Réglages)."}
-                        </p>
-                      </div>
-                      <div className="tl-event">
-                        <b>Signal détecté</b>
-                        <p>Scan quotidien — source {sourceLabel(opp.source)}.</p>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
+                    ))}
+                  </div>
+                </details>
+              ) : null}
 
               <div className="m-sect">
                 <h3>Notes</h3>
@@ -344,13 +341,13 @@ export function DetailModal() {
                 )}
               </div>
               <div className="m-props">
-                {tracked && (
+                {step && (
                   <div className="m-prop">
-                    <label>Statut</label>
+                    <label>Étape</label>
                     <span className="val">
                       <span className="st-label">
-                        <span className="st-dot" style={{ "--st": statusColor } as CSSProperties} />
-                        {statusLabel}
+                        <span className="st-dot" style={{ "--st": stepColor } as CSSProperties} />
+                        {STEP_LABELS[step]}
                       </span>
                     </span>
                   </div>
@@ -375,10 +372,12 @@ export function DetailModal() {
                     <span className="val">{sourceLabel(opp.source)}</span>
                   </div>
                 )}
-                <div className="m-prop">
-                  <label>Rémunération</label>
-                  <span className="val mono">{salary ?? "—"}</span>
-                </div>
+                {salary ? (
+                  <div className="m-prop">
+                    <label>Rémunération</label>
+                    <span className="val mono">{salary}</span>
+                  </div>
+                ) : null}
                 <div className="m-prop">
                   <label>Lieu</label>
                   <span className="val">{opp.remote ? `${opp.location} · Remote` : opp.location}</span>
@@ -388,55 +387,30 @@ export function DetailModal() {
                     <label>Dans l&apos;étape</label>
                     <span className="val mono">{ago(app!.lastContactAt ?? app!.appliedAt ?? opp.scrapedAt)}</span>
                   </div>
-                ) : (
-                  <div className="m-prop">
-                    <label>Espace</label>
-                    <span className="val">{SPACE_LABEL[opp.space]}</span>
-                  </div>
-                )}
+                ) : null}
               </div>
 
               <div className="m-actions">
-                {tracked ? (
-                  <>
-                    <button className="btn btn-primary" onClick={advance}>
-                      {nextCol ? (
-                        <>
-                          Passer en {nextCol.label}
-                          <svg className="glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                        </>
-                      ) : (
-                        <>
-                          Marquer acceptée
-                          <svg className="glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="m5 13 4 4L19 7" /></svg>
-                        </>
-                      )}
+                {actions.primary ? (
+                  <button className="btn btn-primary" onClick={() => run(actions.primary!)}>
+                    {ACTION_LABELS[actions.primary]}
+                  </button>
+                ) : null}
+                <div className="m-actions-row">
+                  {actions.secondary ? (
+                    <button className="btn btn-ghost" onClick={() => run(actions.secondary!)}>
+                      {ACTION_LABELS[actions.secondary]}
                     </button>
-                    <button className="btn btn-ghost" onClick={archive}>Archiver</button>
-                  </>
-                ) : (
-                  <>
-                    <button className="btn btn-primary" onClick={like}>Ajouter à la Wishlist</button>
-                    <button
-                      className="btn btn-ghost"
-                      onClick={() => {
-                        const oppId = opp.id;
-                        store.appliedElsewhere(oppId);
-                        toast(`${opp.company} · candidature enregistrée (envoyée aujourd'hui)`);
-                      }}
-                    >
-                      J&apos;ai postulé ailleurs
-                    </button>
-                    <button className="btn btn-ghost" onClick={skip}>Ignorer ce signal</button>
-                  </>
-                )}
-              </div>
-              <div className="m-hint">
-                {tracked ? (
-                  <><span className="kbd">[</span> <span className="kbd">]</span> déplacer · <span className="kbd">Échap</span> fermer</>
-                ) : (
-                  <><span className="kbd">↵</span> ouvrir · <span className="kbd">Échap</span> fermer</>
-                )}
+                  ) : null}
+                  <MoreMenu
+                    items={actions.more.map((id) => ({
+                      id,
+                      label: ACTION_LABELS[id],
+                      danger: id === "abandon_dossier" || id === "archive",
+                      onSelect: () => run(id),
+                    }))}
+                  />
+                </div>
               </div>
             </aside>
           </div>
