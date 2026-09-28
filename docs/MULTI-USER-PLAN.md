@@ -7,7 +7,7 @@ l'adresse de Ben peut créer un compte) ; migration 014 : RLS = rôle `authentic
 ## Ce qu'il faudra le jour du lancement
 
 1. **Colonnes `user_id`** (uuid → auth.users, not null, default = propriétaire pour le backfill)
-   sur `opportunity`, `application`, `activity`, `profile`, `scrape_run` — plus `trame.*` si le
+   sur `opportunity`, `application`, `activity`, `profile`, `scrape_run` — plus `reseau.*` si le
    pont reste (déjà `owner_id`). Backfill : toutes les lignes existantes → l'id de Ben
    (`18142fb3-2c50-439b-b672-07f75ea2f332`). Index `(user_id, …)` sur les tris de l'Inbox.
 2. **Unicité par utilisateur** : `opportunity.url` / `dedupe_hash` deviennent uniques par

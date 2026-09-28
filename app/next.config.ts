@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
     return {
       // Capture : au téléphone, /capture sert la page légère hors shell (pas de
       // bootstrap des 15 000 offres) ; ailleurs, la page Capture du shell (sidebar).
-      // L'adresse reste /capture (raccourci PWA, partage, redirection de Trame).
+      // L'adresse reste /capture (raccourci PWA, partage de texte).
       beforeFiles: [
         {
           source: "/capture",

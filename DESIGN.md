@@ -3,7 +3,7 @@
 Système visuel du Career CRM (`app/`), tel qu'il est **réellement codé** dans `app/src/app/globals.css`
 (porté de la maquette validée `mockups/claude-v3/tokens.css`). Ce fichier documente l'intention ; le CSS fait foi.
 Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/huntr-kanban-wishlist-applied.png`
-(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (fusion de Trame, 28/09, `docs/RESEAU-FUSION.md`).
+(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (28/09, `docs/RESEAU.md`).
 
 ## Theme
 
@@ -74,7 +74,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   (palier de surface, pas d'ombre). Drag : opacité 0.4, `--z-drag`.
 - **Fiche (modal centré)** : `--modal-w` 880 px (940 ≥ 1440), voile `--scrim` flouté 7 px (le flou n'est pas animé), entrée scale 0.98 → 1.
   En-tête : référence courte (8 hex, UUID en `title`) / société / espace, bouton Annonce, Fermer. Corps : titre, callout accent
-  « Pourquoi ce score », réseau Trame (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
+  « Pourquoi ce score », « Ton réseau ici » (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
   (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
 - **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
 - **Topbar** : sélecteur d'espace, recherche ⌘K, **un seul bouton « Scanner »** (statut + dernier scan) et l'aide « ? » (globale :
@@ -89,7 +89,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   (accent 75 %, 2 px, offset 1 px) — la bordure seule ne tient pas 3:1.
 - **Toast** : sonner bas-centre, classes `.toast*` à tokens (`--bg-raised`, `--line-strong`, `--sh-2`), action « Annuler » pour Ignorer / Wishlist / Archiver.
 - **Squelette** : `.sk` pendant le bootstrap Supabase.
-- **Réseau (fusion de Trame, 28/09)** — même grammaire que l'Inbox et la fiche d'offre, pas de design propre :
+- **Réseau (28/09)** — même grammaire que l'Inbox et la fiche d'offre, pas de design propre :
   - **Une personne est RONDE, une organisation CARRÉE** : avatar d'initiales rond (`.r-avatar`, même teinte dérivée du nom
     que les tuiles ; « ? » neutre quand seul un descripteur est connu) ; organisations = `.tile`.
   - **Rangée contact** (`.feed-row.r-row`) : avatar | nom 13.5/600 (+ badge pointillé ambre « nom à compléter ») · poste ·

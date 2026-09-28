@@ -75,9 +75,7 @@ SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC
 #                            src/lib/supabase-dev.ts, qui renvoie null en prod.
 #                            Inutile sur Vercel → n'y dort pas. Sa place : secrets
 #                            GitHub Actions (scraper) et .env.local (scripts locaux).
-# NEXT_PUBLIC_TRAME_URL      Trame fusionné dans Kairo (28/09/2026) : plus aucun lien
-#                            sortant ; la variable est retirée de prod si elle traîne.
-FORBIDDEN_VARS=(DEV_SKIP_AUTH VERCEL_OIDC_TOKEN SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_TRAME_URL)
+FORBIDDEN_VARS=(DEV_SKIP_AUTH VERCEL_OIDC_TOKEN SUPABASE_SERVICE_ROLE_KEY)
 
 # ---------------------------------------------------------------------------
 is_in() { local needle="$1" x; shift; for x in "$@"; do [[ "$x" == "$needle" ]] && return 0; done; return 1; }

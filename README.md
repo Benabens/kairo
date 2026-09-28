@@ -299,28 +299,18 @@ et les propositions subjectives S1-S14 laissées à la décision de Ben. Capture
 `DESIGN.md` est régénéré depuis `app/src/app/globals.css` et documente les règles de contraste (ink-4 seulement sur
 app / side / panel) et le plancher typographique (11 px).
 
-## Pont Trame (réseau de contacts) — prêt, non basculé
+## Réseau (contacts, Capture)
 
-Trame (le CRM de networking de Ben, dépôt `../trame`) doit rejoindre le
-projet Supabase de Kairo dans un schéma `trame` (option A de
-[docs/PONT-TRAME.md](docs/PONT-TRAME.md)). Une offre affiche alors, dans sa
-fiche, « Ton réseau ici » : les contacts connus chez l'employeur. Le
-rapprochement passe **uniquement** par une table d'alias explicites
-(`trame.organization_alias`, clé normalisée par
-`trame.organization_match_key`) — jamais de fuzzy matching ; sans alias, la
-fiche propose « Lier « X » à une organisation Trame ».
+Espace **Réseau** de Kairo : contacts, groupes, rappels, **Capture** (note en vrac → fiche
+proposée par l'IA, validée par Ben) et liens réseau ↔ offres (« Ton réseau ici » dans la fiche
+d'offre, bloc d'Aujourd'hui, filtre Inbox « Avec un contact »). Données dans le schéma Postgres
+`reseau` ; rapprochement entreprise ↔ organisation par alias explicites seulement. Référence :
+[docs/RESEAU.md](docs/RESEAU.md).
 
 ```bash
 cd scraper
-uv run python import_trame.py export --trame-env ../../trame/app/.env.local   # lecture seule → output/trame-export-<date>.json
-uv run python import_trame.py import --snapshot output/trame-export-….json \
-  --db-url postgresql://… --owner-email abensur.benjamin@gmail.com --skip-seed --dry-run
-KAIRO_TEST_DB_URL=postgresql://… uv run pytest tests/test_trame_bridge_db.py -q  # tests SQL (base locale)
+KAIRO_TEST_DB_URL=postgresql://… uv run pytest tests/test_reseau_db.py tests/test_reseau_bridge_db.py -q  # tests SQL (base locale)
 ```
-
-Migration `013_trame_schema.sql` écrite et répétée hors prod, **pas encore
-appliquée** ; depuis le 28/09, Trame est fusionné dans Kairo (espace Réseau, `docs/RESEAU-FUSION.md`) : plus de lien sortant. Étapes
-de bascule, tests faits et risques : [docs/PONT-TRAME-BASCULE.md](docs/PONT-TRAME-BASCULE.md).
 
 ## Schéma & sécurité
 
@@ -329,7 +319,7 @@ de bascule, tests faits et risques : [docs/PONT-TRAME-BASCULE.md](docs/PONT-TRAM
   anon** + verrou signup, `004` `alerted_at`, `008` version de scoring,
   `009` métriques des fournisseurs, `010` **dates d'événement**, `011` relecture LLM des
   deadlines, `012` exigences / éligibilité / écarts de compétences (module à part),
-  `013` schéma `trame` (pont Trame), `014` **RLS = rôle `authenticated` ET adresse du
+  `013` schéma des contacts (nommé `reseau` par la `024`), `014` **RLS = rôle `authenticated` ET adresse du
   propriétaire** (`public.kairo_is_owner()`, défense en profondeur pour Google).
 - Sémantique des dates (`010`) : `deadline` = date limite de **candidature**
   uniquement (CFP…) ; `starts_at` / `ends_at` = fenêtre de l'**événement**

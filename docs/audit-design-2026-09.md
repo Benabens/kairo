@@ -119,7 +119,7 @@ Mesurable, sans débat de goût. « Avant » = mesuré sur `c4b2cd9`, « après 
 | Lieu sur carte kanban (`ink-4` sur `bg-card`) | 4.27 | ≥ 5.0 | `ink-3` |
 | Placeholder ⌘K (`ink-4` sur `bg-raised`) | **3.88** | 4.66 | `ink-3` |
 | En-têtes de groupe ⌘K, titre du menu « ? », icônes ⌘K (`bg-raised`) | 3.88 | ≥ 4.6 | `ink-3` |
-| Placeholder des Notes, aide du formulaire d'ajout, méta Trame (`bg-card`) | 4.28 | ≥ 5.0 | `ink-3` |
+| Placeholder des Notes, aide du formulaire d'ajout, méta du bloc réseau (`bg-card`) | 4.28 | ≥ 5.0 | `ink-3` |
 | Placeholder du champ email (défaut navigateur) | 4.61 | 5.14 | `ink-3` explicite |
 | **Token `--ink-3`** : 63 % → **64.5 %** pour tenir 4.5:1 jusque sur `bg-raised` (4.37 → 4.64). | | | |
 | Focus des champs : bordure `accent-line` seule | **2.9:1** | ring global 2 px (≥ 4.2) | `outline: none` retiré sur `.field-in` / `.notes` |
