@@ -187,10 +187,39 @@ export interface NetworkLoad {
   snapshot: NetworkSnapshot;
   /** Offres des liens réseau, à verser dans le store des offres (certaines sont hors snapshot). */
   opportunities: Opportunity[];
+  /** false : liens réseau ↔ offres non relus (action sans effet sur eux) — le client garde les siens. */
+  linksIncluded: boolean;
 }
 
-/** Lit tout le Réseau. Lève si les contacts sont illisibles ; le reste est tolérant. */
-export async function readNetwork(sb: SupabaseClient): Promise<NetworkLoad> {
+type NetworkLinkRow = {
+  opportunity_id: string;
+  person_id: string;
+  organization_id: string;
+  organization_name: string;
+  relation_kind: string;
+};
+
+/** Page de PostgREST (`max_rows`, 1 000 par défaut) : la RPC est lue page par page, jamais tronquée. */
+const LINK_PAGE = 1000;
+
+async function readLinks(sb: SupabaseClient): Promise<{ data: NetworkLinkRow[] | null; error: { message: string } | null }> {
+  const all: NetworkLinkRow[] = [];
+  for (let from = 0; ; from += LINK_PAGE) {
+    const r = await sb.rpc("trame_network_opportunities").range(from, from + LINK_PAGE - 1);
+    if (r.error) return { data: null, error: r.error };
+    const page = (r.data ?? []) as NetworkLinkRow[];
+    all.push(...page);
+    if (page.length < LINK_PAGE) return { data: all, error: null };
+  }
+}
+
+/**
+ * Lit tout le Réseau. Lève si les contacts sont illisibles ; le reste est
+ * tolérant. `links: false` saute le rapprochement offres (RPC + offres) quand
+ * l'action ne peut pas le changer (fait, interaction, rappel, groupe…).
+ */
+export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } = {}): Promise<NetworkLoad> {
+  const withLinks = opts.links ?? true;
   const t = trame(sb);
   const [persons, orgs, reminders, groups, members, links] = await Promise.all([
     t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
@@ -198,7 +227,7 @@ export async function readNetwork(sb: SupabaseClient): Promise<NetworkLoad> {
     t.from("reminder").select("id, person_id, kind, due_date, suggested_angle, fact_id, status").eq("status", "pending"),
     t.from("person_group").select("id, name, tone, position").order("position").order("created_at"),
     t.from("person_group_member").select("group_id, person_id"),
-    sb.rpc("trame_network_opportunities"),
+    withLinks ? readLinks(sb) : Promise.resolve({ data: [] as NetworkLinkRow[], error: null }),
   ]);
   if (persons.error) throw new Error(`réseau · contacts : ${persons.error.message}`);
   if (orgs.error) throw new Error(`réseau · organisations : ${orgs.error.message}`);
@@ -223,15 +252,7 @@ export async function readNetwork(sb: SupabaseClient): Promise<NetworkLoad> {
     : [];
 
   const linkList: NetworkLink[] = linksAvailable
-    ? (
-        (links.data ?? []) as {
-          opportunity_id: string;
-          person_id: string;
-          organization_id: string;
-          organization_name: string;
-          relation_kind: string;
-        }[]
-      ).map((l) => ({
+    ? (links.data ?? []).map((l) => ({
         opportunityId: l.opportunity_id,
         personId: l.person_id,
         organizationId: l.organization_id,
@@ -242,7 +263,7 @@ export async function readNetwork(sb: SupabaseClient): Promise<NetworkLoad> {
 
   let opportunities: Opportunity[] = [];
   try {
-    opportunities = await supabaseOpportunitiesByIds(sb, linkList.map((l) => l.opportunityId));
+    if (withLinks) opportunities = await supabaseOpportunitiesByIds(sb, linkList.map((l) => l.opportunityId));
   } catch (err) {
     console.warn("[reseau] offres des liens illisibles :", err instanceof Error ? err.message : err);
   }
@@ -258,6 +279,7 @@ export async function readNetwork(sb: SupabaseClient): Promise<NetworkLoad> {
       groupsAvailable,
     },
     opportunities,
+    linksIncluded: withLinks,
   };
 }
 
@@ -271,7 +293,7 @@ export async function getServerNetwork(): Promise<NetworkLoad | null> {
     if (!sb) {
       const snapshot = mockNetworkSnapshot();
       const ids = new Set(snapshot.links.map((l) => l.opportunityId));
-      return { snapshot, opportunities: MOCK_OPPORTUNITIES.filter((o) => ids.has(o.id)) };
+      return { snapshot, opportunities: MOCK_OPPORTUNITIES.filter((o) => ids.has(o.id)), linksIncluded: true };
     }
     return await withClockSkewRetry(() => readNetwork(sb));
   } catch (err) {

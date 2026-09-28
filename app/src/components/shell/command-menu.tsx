@@ -154,6 +154,9 @@ export function CommandMenu() {
 
   function openOpportunity(opp: Opportunity) {
     const tracked = !!state.applications[opp.id];
+    // Une seule fenêtre à la fois : la fiche d'offre remplace une fiche contact ou la Capture.
+    networkStore.closeContact();
+    networkStore.closeCapture();
     setSpace(opp.space);
     store.openDrawer(opp.id);
     go(tracked ? "/pipeline" : "/inbox");

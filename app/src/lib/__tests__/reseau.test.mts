@@ -10,6 +10,7 @@ const C = await import("../reseau/contacts");
 const N = await import("../reseau/network-offers");
 const K = await import("../reseau/capture");
 const J = await import("../reseau/job-change");
+const P = await import("../reseau/phone");
 type Contact = import("../reseau/types").Contact;
 type Affiliation = import("../reseau/types").Affiliation;
 type Opportunity = import("../types").Opportunity;
@@ -186,6 +187,7 @@ describe("capture — citations et lecture tolérante", () => {
     assert.ok(K.quoteFound(note, "fait son stage … en 2025"));
     assert.ok(!K.quoteFound(note, "a travaillé chez Pictet"));
     assert.ok(!K.quoteFound(note, "Il"));
+    assert.ok(!K.quoteFound(note, "Pictet"), "un nom seul ne justifie pas un type de lien");
     assert.ok(!K.quoteFound(note, null));
   });
   it("garde le type d'un lien seulement si sa citation est dans la note", () => {
@@ -246,6 +248,29 @@ describe("capture — changements de lien proposés (jamais appliqués seuls)", 
     const plan = K.planAffiliationChanges([aff({ relation: "intern", endDate: "2025-08-31" })], [org({ name: "Société Générale", orgId: "o-sg" })], TODAY);
     assert.deepEqual(plan.map((c) => c.type), ["add"]);
   });
+  it("un stage passé chez l'employeur actuel s'AJOUTE, sans toucher au poste actuel (revue #2)", () => {
+    const plan = K.planAffiliationChanges(
+      [aff({ linkId: "p", orgId: "o-p", orgName: "Pictet" })],
+      [
+        org({ name: "Pictet", orgId: "o-p", relation: "current", start: "2024-01-01" }),
+        org({ name: "Pictet", orgId: "o-p", relation: "intern", start: "2023-01-01", end: "2023-01-01" }),
+      ],
+      TODAY,
+    );
+    assert.deepEqual(plan.map((c) => [c.type, c.type === "add" ? c.relation : ""]), [["add", "intern"]]);
+  });
+  it("« a quitté » ne requalifie pas si la note le dit aussi actuel dans la même organisation", () => {
+    const plan = K.planAffiliationChanges(
+      [aff({ linkId: "p", orgId: "o-p", orgName: "Pictet" })],
+      [org({ name: "Pictet", orgId: "o-p", relation: "current" }), org({ name: "Pictet", orgId: "o-p", relation: "past", end: "2021-01-01" })],
+      TODAY,
+    );
+    assert.deepEqual(plan.map((c) => [c.type, c.type === "add" ? c.relation : ""]), [["add", "past"]]);
+  });
+  it("le nouveau poste est porté par l'ajout lui-même (revue #4)", () => {
+    const plan = K.planAffiliationChanges([], [org({ newPosition: true })], TODAY);
+    assert.equal(plan[0].type === "add" && plan[0].newPosition, true);
+  });
   it("type à préciser sur une organisation déjà liée : rien à proposer", () => {
     assert.deepEqual(K.planAffiliationChanges([aff()], [org({ name: "Société Générale", orgId: "o-sg", relation: null })], TODAY), []);
   });
@@ -288,6 +313,7 @@ describe("capture — brouillon", () => {
     assert.equal(long.descriptor, "Croisé hier au forum EPFL une recruteuse de Pictet, Julie…");
     assert.equal(long.phone, "079 123 45 67");
     assert.equal(long.email, "julie@pictet.ch");
+    assert.deepEqual(K.fallbackExtraction("Déjeuner avec Marc chez Pictet.").organizations.map((o) => [o.name, o.relation]), [["Pictet", null]]);
   });
 });
 
@@ -307,5 +333,17 @@ describe("changements de poste — notifications LinkedIn", () => {
   it("la citation d'une notification reconnue passe la vérification", () => {
     const t = "Paul Martin a commencé un nouveau poste de Trader chez Goldman Sachs";
     assert.ok(K.quoteFound(t, J.parseJobChangeNotice(t)!.quote));
+  });
+});
+
+describe("téléphone", () => {
+  it("garde tel quel un indicatif inconnu au lieu de le préfixer +41 (revue #3)", () => {
+    assert.equal(P.normalizePhone("+972 50 123 4567").e164, "+972501234567");
+    assert.equal(P.normalizePhone("+34 612 34 56 78").e164, "+34612345678");
+    assert.equal(P.displayPhone("+972501234567"), "+972501234567");
+    assert.equal(P.normalizePhone(P.displayPhone("+972501234567")).e164, "+972501234567");
+    assert.equal(P.normalizePhone("079 123 45 67").e164, "+41791234567");
+    assert.equal(P.displayPhone("+41791234567"), "+41 79 123 45 67");
+    assert.equal(P.normalizePhone("+33 6 12 34 56 78").display, "+33 6 12 34 56 78");
   });
 });

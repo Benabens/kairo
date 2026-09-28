@@ -35,6 +35,7 @@ import {
   useNetworkStore,
 } from "@/lib/reseau/store";
 import type { Contact, Group } from "@/lib/reseau/types";
+import { useAppStore } from "@/lib/store";
 import { Avatar, DropMenu, Icon, useClickOutside } from "./ui";
 
 const SORTS: ContactSort[] = ["recent", "cold", "name"];
@@ -43,6 +44,7 @@ const ALL = "__all";
 export function ContactsPage() {
   const net = useNetworkState();
   const store = useNetworkStore();
+  const app = useAppStore();
   const router = useRouter();
   const params = useSearchParams();
   const entering = useEntrance();
@@ -122,7 +124,7 @@ export function ContactsPage() {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea, select, [contenteditable]")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (store.getState().openId || store.getState().captureOpen) return;
+      if (store.getState().openId || store.getState().captureOpen || app.getState().drawerId) return;
       if (e.key === "/") {
         e.preventDefault();
         searchRef.current?.focus();
@@ -143,7 +145,7 @@ export function ContactsPage() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [filtered, selId, store]);
+  }, [filtered, selId, store, app]);
 
   function resetFilters() {
     setQuery("");
@@ -228,7 +230,7 @@ export function ContactsPage() {
           </span>
         </div>
 
-        {group ? <GroupHeader group={group} contacts={net.contacts} onDeleted={() => setGroupId(null)} /> : null}
+        {group ? <GroupHeader key={group.id} group={group} contacts={net.contacts} onDeleted={() => setGroupId(null)} /> : null}
 
         <div className="panel feed">
           {filtered.length === 0 ? (

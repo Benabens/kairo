@@ -89,9 +89,17 @@ export class NetworkStore {
   private state: NetworkState;
   private listeners = new Set<() => void>();
 
+  /** L'élément qui avait le focus avant la première fenêtre du Réseau : il le retrouve à la fermeture. */
+  private opener: HTMLElement | null = null;
+
   constructor(
     initial: NetworkLoad | null,
-    private absorb: (load: NetworkLoad) => void,
+    private hooks: {
+      /** Offres des liens → store des offres (+ cache « Ton réseau ici » vidé). */
+      absorb: (load: NetworkLoad) => void;
+      /** Une seule fenêtre à la fois : ouvrir une fiche contact ou la Capture ferme la fiche d'offre. */
+      closeOffer: () => void;
+    },
   ) {
     this.state = {
       ...(initial?.snapshot ?? EMPTY),
@@ -116,8 +124,30 @@ export class NetworkStore {
   }
 
   private applyLoad(load: NetworkLoad): void {
-    this.set({ ...load.snapshot, available: true });
-    this.absorb(load);
+    if (load.linksIncluded) {
+      this.set({ ...load.snapshot, available: true });
+      this.hooks.absorb(load);
+    } else {
+      // Liens non relus (l'action ne pouvait pas les changer) : on garde les nôtres.
+      const { links: _links, linksAvailable: _avail, ...rest } = load.snapshot;
+      void _links;
+      void _avail;
+      this.set({ ...rest, available: true });
+    }
+  }
+
+  private rememberOpener(): void {
+    if (this.state.openId || this.state.captureOpen || typeof document === "undefined") return;
+    const el = document.activeElement;
+    // Un élément d'une autre fenêtre (fiche d'offre, ⌘K) n'est pas un point de retour : il disparaît.
+    this.opener = el instanceof HTMLElement && el !== document.body && !el.closest(".modal-wrap, .cmdk") ? el : null;
+  }
+
+  private restoreFocus(): void {
+    if (this.state.openId || this.state.captureOpen) return;
+    const el = this.opener;
+    this.opener = null;
+    if (el?.isConnected) setTimeout(() => el.focus({ preventScroll: true }), 0);
   }
 
   /** Applique le résultat d'une action ; toast d'erreur sinon. Renvoie le résultat. */
@@ -134,18 +164,31 @@ export class NetworkStore {
     }
     if (r.network) this.applyLoad(r.network);
     if (r.detail) this.set({ details: { ...this.state.details, [r.detail.personId]: r.detail } });
+    else if (r.network) {
+      // L'action a pu toucher une fiche sans en renvoyer le détail (capture, rappel fait depuis
+      // Aujourd'hui) : les détails en cache sont périmés ; la fiche ouverte est relue.
+      this.set({ details: {} });
+      if (this.state.openId) void this.loadDetail(this.state.openId, true);
+    } else if (r.ok) {
+      // Enregistré mais relecture échouée côté serveur : on relit tout.
+      void this.refresh();
+    }
     return r;
   }
 
   /* ---------------- Fiche ---------------- */
 
   openContact(id: string): void {
+    this.rememberOpener();
+    this.hooks.closeOffer();
     this.set({ openId: id, captureOpen: false });
     void this.loadDetail(id);
   }
 
   closeContact(): void {
+    if (!this.state.openId) return;
     this.set({ openId: null });
+    this.restoreFocus();
   }
 
   async loadDetail(id: string, force = false): Promise<void> {
@@ -164,11 +207,15 @@ export class NetworkStore {
   /* ---------------- Capture ---------------- */
 
   openCapture(seed = ""): void {
+    this.rememberOpener();
+    this.hooks.closeOffer();
     this.set({ captureOpen: true, captureSeed: seed, openId: null });
   }
 
   closeCapture(): void {
+    if (!this.state.captureOpen) return;
     this.set({ captureOpen: false, captureSeed: "" });
+    this.restoreFocus();
   }
 
   saveCapture(draft: CaptureDraft) {
@@ -254,9 +301,14 @@ const Ctx = createContext<NetworkStore | null>(null);
 export function NetworkStoreProvider({ initial, children }: { initial: NetworkLoad | null; children: ReactNode }) {
   const app = useAppStore();
   const ref = useRef<NetworkStore | null>(null);
-  ref.current ??= new NetworkStore(initial, (load) => {
-    app.absorb(load.opportunities);
-    app.resetTrameCache();
+  ref.current ??= new NetworkStore(initial, {
+    absorb: (load) => {
+      app.absorb(load.opportunities);
+      app.resetTrameCache();
+    },
+    closeOffer: () => {
+      if (app.getState().drawerId) app.closeDrawer();
+    },
   });
   // Offres des liens réseau (certaines hors snapshot : non scorées) → store des
   // offres, pour que « Offres ouvertes » puisse ouvrir leur fiche.

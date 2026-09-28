@@ -113,7 +113,8 @@ export function DetailModal() {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (shell) shell.inert = false;
+      // Une fiche contact ou la Capture (Réseau) peut avoir pris le relais : le shell reste inerte.
+      if (shell && !document.querySelector(".modal-wrap.open")) shell.inert = false;
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [open, store]);

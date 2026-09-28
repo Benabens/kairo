@@ -42,7 +42,9 @@ export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
     const res = await store.unlinkTrameCompany(opp.id);
     if (res.ok) {
       toast.success(`« ${opp.company} » délié de ${org}.`);
-      void network.refresh();
+      // Le Réseau relu vide le cache par entreprise : on relit tout de suite celle de la fiche ouverte.
+      await network.refresh();
+      await store.loadTrameContacts(opp.id, true);
     } else toast.error(res.error);
   }
 
@@ -139,8 +141,10 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
       const name = orgs?.find((o) => o.id === choice)?.name ?? "l'organisation";
       toast.success(`« ${opp.company} » lié à ${name}.`);
       setOpen(false);
-      // Le rapprochement change : les offres ouvertes du Réseau aussi.
-      void network.refresh();
+      // Le rapprochement change : les offres ouvertes du Réseau aussi (le cache par entreprise
+      // est vidé par la relecture : on relit celle de la fiche ouverte).
+      await network.refresh();
+      await store.loadTrameContacts(opp.id, true);
     } else {
       toast.error(res.error);
     }

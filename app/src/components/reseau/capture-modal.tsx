@@ -16,9 +16,10 @@ export function CaptureModal() {
   const open = net.captureOpen;
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // Le focus d'origine est mémorisé et rendu par le store (openCapture / closeCapture) : ici, les
+  // effets des enfants (focus du champ) passeraient avant et fausseraient l'élément d'origine.
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const shell = document.querySelector<HTMLElement>(".app");
     if (shell) shell.inert = true;
     function onKey(e: KeyboardEvent) {
@@ -27,15 +28,14 @@ export function CaptureModal() {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (shell) shell.inert = false;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      if (shell && !document.querySelector(".modal-wrap.open")) shell.inert = false;
     };
   }, [open, store]);
 
   return (
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={() => store.closeCapture()} />
-      <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => e.target === e.currentTarget && store.closeCapture()}>
+      <div className={`modal-wrap${open ? " open" : ""}`} inert={!open} onClick={(e) => e.target === e.currentTarget && store.closeCapture()}>
         {open ? (
           <div className="modal cap-modal" role="dialog" aria-modal="true" aria-labelledby="cap-title">
             <div className="modal-head">

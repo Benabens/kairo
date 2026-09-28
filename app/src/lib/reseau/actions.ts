@@ -15,6 +15,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { allowedEmail } from "../auth-guard";
+import { withClockSkewRetry } from "../auth-retry";
 import { devAuthEnabled } from "../dev-auth";
 import { headers } from "next/headers";
 import {
@@ -104,17 +105,33 @@ const cleanText = (v: unknown, max = 4000): string | null => {
 const isoDay = (v: unknown): string | null =>
   typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) ? v : null;
 
-function must<T>(r: { data: T | null; error: { message: string } | null }, label: string): T {
-  if (r.error) throw new Error(`${label} : ${r.error.message}`);
-  return r.data as T;
+/**
+ * Une requête PostgREST : erreur → exception lisible ; « JWT issued at future »
+ * (décalage d'horloge Auth ↔ PostgREST, PGRST303, rejeté AVANT exécution) →
+ * réessai borné, sans risque de double écriture.
+ */
+async function exec<T = unknown>(
+  label: string,
+  fn: () => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<T> {
+  return withClockSkewRetry(async () => {
+    const r = await fn();
+    if (r.error) throw new Error(`${label} : ${r.error.message}`);
+    return r.data as T;
+  });
 }
 
-async function withNetwork(c: Ctx, extra: Omit<Extract<ReseauResult, { ok: true }>, "ok" | "network"> = {}): Promise<ReseauResult> {
-  return { ok: true, network: await readNetwork(c.sb), ...extra };
+/** Photo fraîche du Réseau ; les liens offres ne sont relus que si l'action peut les changer. */
+async function withNetwork(
+  c: Ctx,
+  extra: Omit<Extract<ReseauResult, { ok: true }>, "ok" | "network"> = {},
+  links = false,
+): Promise<ReseauResult> {
+  return { ok: true, network: await readNetwork(c.sb, { links }), ...extra };
 }
 
 async function withDetail(c: Ctx, personId: string, network = false): Promise<ReseauResult> {
-  const [detail, net] = await Promise.all([readContactDetail(c.sb, personId), network ? readNetwork(c.sb) : null]);
+  const [detail, net] = await Promise.all([readContactDetail(c.sb, personId), network ? readNetwork(c.sb, { links: false }) : null]);
   return { ok: true, detail, ...(net ? { network: net } : {}) };
 }
 
@@ -123,7 +140,7 @@ async function withDetail(c: Ctx, personId: string, network = false): Promise<Re
 /* ------------------------------------------------------------------ */
 
 export async function refreshNetwork(): Promise<ReseauResult> {
-  return run((c) => withNetwork(c));
+  return run((c) => withNetwork(c, {}, true));
 }
 
 export async function fetchContactDetail(personId: string): Promise<ReseauResult> {
@@ -183,8 +200,9 @@ export async function updateContact(personId: string, patch: ContactPatch): Prom
       row.tags = [...new Set((patch.tags ?? []).map((t) => t.trim().toLocaleLowerCase("fr")).filter(Boolean))].slice(0, 20);
     }
     if (Object.keys(row).length === 0) return { ok: true };
-    const r = await trame(c.sb).from("person").update(row).eq("id", personId).select("id").maybeSingle();
-    if (!must(r, "contact")) throw new Error("Contact introuvable.");
+    if (!await exec("contact", () => trame(c.sb).from("person").update(row).eq("id", personId).select("id").maybeSingle())) {
+      throw new Error("Contact introuvable.");
+    }
     return withNetwork(c);
   });
 }
@@ -197,19 +215,16 @@ export async function addFact(personId: string, kind: FactKind, content: string)
   return run(async (c) => {
     const text = cleanText(content, 1000);
     if (!text) return { ok: false, error: "Fait vide." };
-    must(
-      await trame(c.sb)
+    await exec("fait", () => trame(c.sb)
         .from("fact")
-        .insert({ owner_id: c.ownerId, person_id: personId, kind: FACT_KINDS.includes(kind) ? kind : "info", content: text }),
-      "fait",
-    );
+        .insert({ owner_id: c.ownerId, person_id: personId, kind: FACT_KINDS.includes(kind) ? kind : "info", content: text }));
     return withDetail(c, personId);
   });
 }
 
 export async function deleteFact(personId: string, factId: string): Promise<ReseauResult> {
   return run(async (c) => {
-    must(await trame(c.sb).from("fact").delete().eq("id", factId).eq("person_id", personId), "fait");
+    await exec("fait", () => trame(c.sb).from("fact").delete().eq("id", factId).eq("person_id", personId));
     return withDetail(c, personId);
   });
 }
@@ -224,19 +239,16 @@ export async function addInteraction(
     const title = clean(input.title, 160);
     const content = cleanText(input.content, 4000);
     if (!title && !content) return { ok: false, error: "Interaction vide." };
-    must(
-      await trame(c.sb)
+    await exec("interaction", () => trame(c.sb)
         .from("interaction")
-        .insert({ owner_id: c.ownerId, person_id: personId, kind, title, content, happened_at: happened }),
-      "interaction",
-    );
+        .insert({ owner_id: c.ownerId, person_id: personId, kind, title, content, happened_at: happened }));
     // Dernier contact : jamais en arrière (bug Trame #16) ; une simple note n'en est pas un.
     if (kind !== "note") {
-      const p = must(await trame(c.sb).from("person").select("last_contact_at").eq("id", personId).maybeSingle(), "contact") as {
+      const p = await exec("contact", () => trame(c.sb).from("person").select("last_contact_at").eq("id", personId).maybeSingle()) as {
         last_contact_at: string | null;
       } | null;
       if (p && (!p.last_contact_at || p.last_contact_at < happened)) {
-        must(await trame(c.sb).from("person").update({ last_contact_at: happened }).eq("id", personId), "contact");
+        await exec("contact", () => trame(c.sb).from("person").update({ last_contact_at: happened }).eq("id", personId));
       }
     }
     return withDetail(c, personId, true);
@@ -245,7 +257,7 @@ export async function addInteraction(
 
 export async function deleteInteraction(personId: string, id: string): Promise<ReseauResult> {
   return run(async (c) => {
-    must(await trame(c.sb).from("interaction").delete().eq("id", id).eq("person_id", personId), "interaction");
+    await exec("interaction", () => trame(c.sb).from("interaction").delete().eq("id", id).eq("person_id", personId));
     return withDetail(c, personId);
   });
 }
@@ -258,8 +270,7 @@ export async function createReminder(
     const due = isoDay(input.dueDate);
     if (!due) return { ok: false, error: "Date du rappel invalide." };
     const kind: ReminderKind = ["birthday", "follow_up", "event"].includes(input.kind) ? input.kind : "event";
-    must(
-      await trame(c.sb).from("reminder").insert({
+    await exec("rappel", () => trame(c.sb).from("reminder").insert({
         owner_id: c.ownerId,
         person_id: personId,
         kind,
@@ -267,9 +278,7 @@ export async function createReminder(
         suggested_angle: clean(input.angle, 300),
         fact_id: input.factId ?? null,
         status: "pending",
-      }),
-      "rappel",
-    );
+      }));
     return withDetail(c, personId, true);
   });
 }
@@ -278,7 +287,7 @@ export async function createReminder(
 export async function setReminderStatus(id: string, status: ReminderStatus, personId?: string): Promise<ReseauResult> {
   return run(async (c) => {
     if (!["done", "dismissed", "pending"].includes(status)) return { ok: false, error: "Statut invalide." };
-    must(await trame(c.sb).from("reminder").update({ status }).eq("id", id), "rappel");
+    await exec("rappel", () => trame(c.sb).from("reminder").update({ status }).eq("id", id));
     return personId ? withDetail(c, personId, true) : withNetwork(c);
   });
 }
@@ -286,7 +295,7 @@ export async function setReminderStatus(id: string, status: ReminderStatus, pers
 /** « Demain » : l'échéance passe à demain et le rappel reste en attente (bug Trame #9). */
 export async function snoozeReminder(id: string, personId?: string): Promise<ReseauResult> {
   return run(async (c) => {
-    must(await trame(c.sb).from("reminder").update({ status: "pending", due_date: snoozeDate(today()) }).eq("id", id), "rappel");
+    await exec("rappel", () => trame(c.sb).from("reminder").update({ status: "pending", due_date: snoozeDate(today()) }).eq("id", id));
     return personId ? withDetail(c, personId, true) : withNetwork(c);
   });
 }
@@ -301,21 +310,15 @@ export async function createGroup(name: string, memberIds: string[] = []): Promi
     if (!label) return { ok: false, error: "Nom de groupe vide." };
     const { count } = await trame(c.sb).from("person_group").select("id", { count: "exact", head: true });
     const n = count ?? 0;
-    const g = must(
-      await trame(c.sb)
+    const g = await exec("groupe", () => trame(c.sb)
         .from("person_group")
         .insert({ owner_id: c.ownerId, name: label, tone: GROUP_TONES[n % GROUP_TONES.length], position: n })
         .select("id")
-        .single(),
-      "groupe",
-    ) as { id: string };
+        .single()) as { id: string };
     if (memberIds.length) {
-      must(
-        await trame(c.sb)
+      await exec("groupe", () => trame(c.sb)
           .from("person_group_member")
-          .insert(memberIds.map((person_id) => ({ owner_id: c.ownerId, group_id: g.id, person_id }))),
-        "groupe",
-      );
+          .insert(memberIds.map((person_id) => ({ owner_id: c.ownerId, group_id: g.id, person_id }))));
     }
     return withNetwork(c, { id: g.id });
   });
@@ -325,7 +328,7 @@ export async function renameGroup(groupId: string, name: string): Promise<Reseau
   return run(async (c) => {
     const label = clean(name, 48);
     if (!label) return { ok: false, error: "Nom de groupe vide." };
-    must(await trame(c.sb).from("person_group").update({ name: label }).eq("id", groupId), "groupe");
+    await exec("groupe", () => trame(c.sb).from("person_group").update({ name: label }).eq("id", groupId));
     return withNetwork(c);
   });
 }
@@ -333,7 +336,7 @@ export async function renameGroup(groupId: string, name: string): Promise<Reseau
 /** Supprime le GROUPE (et ses appartenances) — jamais les contacts. */
 export async function deleteGroup(groupId: string): Promise<ReseauResult> {
   return run(async (c) => {
-    must(await trame(c.sb).from("person_group").delete().eq("id", groupId), "groupe");
+    await exec("groupe", () => trame(c.sb).from("person_group").delete().eq("id", groupId));
     return withNetwork(c);
   });
 }
@@ -341,20 +344,14 @@ export async function deleteGroup(groupId: string): Promise<ReseauResult> {
 export async function setGroupMembership(groupId: string, personId: string, member: boolean): Promise<ReseauResult> {
   return run(async (c) => {
     if (member) {
-      must(
-        await trame(c.sb)
+      await exec("groupe", () => trame(c.sb)
           .from("person_group_member")
           .upsert(
             { owner_id: c.ownerId, group_id: groupId, person_id: personId },
             { onConflict: "group_id,person_id", ignoreDuplicates: true },
-          ),
-        "groupe",
-      );
+          ));
     } else {
-      must(
-        await trame(c.sb).from("person_group_member").delete().eq("group_id", groupId).eq("person_id", personId),
-        "groupe",
-      );
+      await exec("groupe", () => trame(c.sb).from("person_group_member").delete().eq("group_id", groupId).eq("person_id", personId));
     }
     return withNetwork(c);
   });
@@ -364,25 +361,28 @@ export async function setGroupMembership(groupId: string, personId: string, memb
 /* Organisations et liens (023)                                       */
 /* ------------------------------------------------------------------ */
 
+/** Journal d'annulation : chaque écriture de la Capture pose son inverse ; un échec le déroule. */
+type Undo = () => PromiseLike<unknown>;
+
 /** Organisations existantes réutilisées par nom (normalisé, exact) ; les manquantes sont créées. */
-async function ensureOrg(c: Ctx, name: string, kind: OrgKind, cache?: Map<string, string>): Promise<string> {
+async function ensureOrg(c: Ctx, name: string, kind: OrgKind, cache?: Map<string, string>, undo?: Undo[]): Promise<string> {
   const key = orgNameKey(name);
   if (!key) throw new Error("Nom d'organisation vide.");
   let map = cache;
   if (!map) {
-    const rows = must(await trame(c.sb).from("organization").select("id, name"), "organisations") as { id: string; name: string }[];
+    const rows = (await exec("organisations", () => trame(c.sb).from("organization").select("id, name"))) as { id: string; name: string }[];
     map = new Map(rows.map((o) => [orgNameKey(o.name), o.id]));
   }
   const found = map.get(key);
   if (found) return found;
-  const created = must(
-    await trame(c.sb)
+  const created = (await exec("organisation", () =>
+    trame(c.sb)
       .from("organization")
       .insert({ owner_id: c.ownerId, name: clean(name, 120), kind: ORG_KINDS.includes(kind) ? kind : "entreprise" })
       .select("id")
       .single(),
-    "organisation",
-  ) as { id: string };
+  )) as { id: string };
+  undo?.push(() => trame(c.sb).from("organization").delete().eq("id", created.id));
   map.set(key, created.id);
   return created.id;
 }
@@ -400,42 +400,63 @@ export interface AffiliationInput {
   evidence?: string | null;
 }
 
-async function insertLink(c: Ctx, personId: string, a: AffiliationInput, cache?: Map<string, string>): Promise<void> {
+async function insertLink(
+  c: Ctx,
+  personId: string,
+  a: AffiliationInput,
+  cache?: Map<string, string>,
+  undo?: Undo[],
+): Promise<string> {
   if (!relationOk(a.relation)) throw new Error("Type de lien invalide.");
-  const orgId = a.orgId ?? (a.orgName ? await ensureOrg(c, a.orgName, a.orgKind ?? "entreprise", cache) : null);
+  const orgId = a.orgId ?? (a.orgName ? await ensureOrg(c, a.orgName, a.orgKind ?? "entreprise", cache, undo) : null);
   if (!orgId) throw new Error("Organisation manquante.");
   let isPrimary = false;
   if (a.relation === "current") {
-    const cur = must(
-      await trame(c.sb)
-        .from("person_organization")
-        .select("id")
-        .eq("person_id", personId)
-        .eq("is_primary", true),
-      "liens",
-    ) as { id: string }[];
+    const cur = (await exec("liens", () =>
+      trame(c.sb).from("person_organization").select("id").eq("person_id", personId).eq("is_primary", true),
+    )) as { id: string }[];
     isPrimary = cur.length === 0;
   }
-  must(
-    await trame(c.sb).from("person_organization").insert({
-      owner_id: c.ownerId,
-      person_id: personId,
-      org_id: orgId,
-      relation_kind: a.relation,
-      role: clean(a.role, 120),
-      start_date: isoDay(a.startDate),
-      end_date: isoDay(a.endDate),
-      evidence: clean(a.evidence, 400),
-      is_primary: isPrimary,
-    }),
-    "lien",
-  );
+  const row = (await exec("lien", () =>
+    trame(c.sb)
+      .from("person_organization")
+      .insert({
+        owner_id: c.ownerId,
+        person_id: personId,
+        org_id: orgId,
+        relation_kind: a.relation,
+        role: clean(a.role, 120),
+        start_date: isoDay(a.startDate),
+        end_date: a.relation === "current" ? null : isoDay(a.endDate),
+        evidence: clean(a.evidence, 400),
+        is_primary: isPrimary,
+      })
+      .select("id")
+      .single(),
+  )) as { id: string };
+  undo?.push(() => trame(c.sb).from("person_organization").delete().eq("id", row.id));
+  return row.id;
+}
+
+/** Un poste principal tant qu'il reste un poste actuel : le plus ancien lien actuel reprend le rôle. */
+async function ensurePrimary(c: Ctx, personId: string): Promise<void> {
+  const links = (await exec("liens", () =>
+    trame(c.sb)
+      .from("person_organization")
+      .select("id, relation_kind, is_primary")
+      .eq("person_id", personId)
+      .order("created_at"),
+  )) as { id: string; relation_kind?: string; is_primary: boolean }[];
+  const current = links.filter((l) => (l.relation_kind ?? "current") === "current");
+  if (current.length > 0 && !current.some((l) => l.is_primary)) {
+    await exec("lien", () => trame(c.sb).from("person_organization").update({ is_primary: true }).eq("id", current[0].id));
+  }
 }
 
 export async function addAffiliation(personId: string, input: AffiliationInput): Promise<ReseauResult> {
   return run(async (c) => {
     await insertLink(c, personId, input);
-    return withNetwork(c);
+    return withNetwork(c, {}, true);
   });
 }
 
@@ -444,50 +465,75 @@ export async function updateAffiliation(
   patch: { relation?: RelationKind; role?: string | null; startDate?: string | null; endDate?: string | null; isPrimary?: boolean },
 ): Promise<ReseauResult> {
   return run(async (c) => {
+    const link = (await exec("lien", () =>
+      trame(c.sb).from("person_organization").select("person_id").eq("id", linkId).maybeSingle(),
+    )) as { person_id: string } | null;
+    if (!link) return { ok: false, error: "Lien introuvable." };
     const row: Record<string, unknown> = {};
     if (patch.relation !== undefined) {
       if (!relationOk(patch.relation)) return { ok: false, error: "Type de lien invalide." };
       row.relation_kind = patch.relation;
-      if (patch.relation !== "current") row.is_primary = false;
+      // Redevenu actuel : plus de date de fin (sinon exclu des postes actuels) ; sinon plus principal.
+      if (patch.relation === "current") row.end_date = null;
+      else row.is_primary = false;
     }
     if ("role" in patch) row.role = clean(patch.role, 120);
     if ("startDate" in patch) row.start_date = isoDay(patch.startDate);
-    if ("endDate" in patch) row.end_date = isoDay(patch.endDate);
+    if ("endDate" in patch && patch.relation !== "current") row.end_date = isoDay(patch.endDate);
     if (patch.isPrimary !== undefined) row.is_primary = patch.isPrimary;
-    must(await trame(c.sb).from("person_organization").update(row).eq("id", linkId), "lien");
-    return withNetwork(c);
+    await exec("lien", () => trame(c.sb).from("person_organization").update(row).eq("id", linkId));
+    await ensurePrimary(c, link.person_id);
+    return withNetwork(c, {}, true);
   });
 }
 
 /** Retire le LIEN (pas l'organisation, pas le contact). */
 export async function removeAffiliation(linkId: string): Promise<ReseauResult> {
   return run(async (c) => {
-    must(await trame(c.sb).from("person_organization").delete().eq("id", linkId), "lien");
-    return withNetwork(c);
+    const link = (await exec("lien", () =>
+      trame(c.sb).from("person_organization").select("person_id").eq("id", linkId).maybeSingle(),
+    )) as { person_id: string } | null;
+    await exec("lien", () => trame(c.sb).from("person_organization").delete().eq("id", linkId));
+    if (link) await ensurePrimary(c, link.person_id);
+    return withNetwork(c, {}, true);
   });
 }
 
-/** Applique des changements de lien VALIDÉS par Ben (changement de poste). */
-async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange[]): Promise<boolean> {
-  const rows = must(await trame(c.sb).from("organization").select("id, name"), "organisations") as { id: string; name: string }[];
+interface LinkState {
+  relation_kind?: string | null;
+  end_date: string | null;
+  is_primary: boolean;
+  evidence?: string | null;
+}
+
+/** Applique des changements de lien VALIDÉS par Ben (changement de poste), chacun annulable. */
+async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange[], undo: Undo[]): Promise<void> {
+  const rows = (await exec("organisations", () => trame(c.sb).from("organization").select("id, name"))) as { id: string; name: string }[];
   const cache = new Map(rows.map((o) => [orgNameKey(o.name), o.id]));
-  let newCurrent = false;
+  const restore = async (linkId: string) => {
+    const prev = (await exec("lien", () =>
+      trame(c.sb).from("person_organization").select("relation_kind, end_date, is_primary, evidence").eq("id", linkId).eq("person_id", personId).maybeSingle(),
+    )) as LinkState | null;
+    if (!prev) throw new Error("Lien introuvable : la fiche a changé, relis la capture.");
+    undo.push(() => trame(c.sb).from("person_organization").update(prev).eq("id", linkId));
+  };
   // Fins et requalifications d'abord : le nouveau poste devient principal s'il n'en reste pas.
   for (const ch of changes) {
     if (!ch.include) continue;
     if (ch.type === "end") {
-      must(
-        await trame(c.sb)
+      await restore(ch.linkId);
+      await exec("lien", () =>
+        trame(c.sb)
           .from("person_organization")
           .update({ relation_kind: "past", end_date: isoDay(ch.endDate) ?? today(), is_primary: false })
           .eq("id", ch.linkId)
           .eq("person_id", personId),
-        "lien",
       );
     } else if (ch.type === "retype") {
       if (!relationOk(ch.to)) throw new Error("Type de lien invalide.");
-      must(
-        await trame(c.sb)
+      await restore(ch.linkId);
+      await exec("lien", () =>
+        trame(c.sb)
           .from("person_organization")
           .update({
             relation_kind: ch.to,
@@ -497,7 +543,6 @@ async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange
           })
           .eq("id", ch.linkId)
           .eq("person_id", personId),
-        "lien",
       );
     }
   }
@@ -518,15 +563,30 @@ async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange
         evidence: ch.evidence,
       },
       cache,
+      undo,
     );
-    if (ch.relation === "current") newCurrent = true;
   }
-  return newCurrent;
+  await ensurePrimary(c, personId);
 }
 
 /* ------------------------------------------------------------------ */
 /* Capture                                                            */
 /* ------------------------------------------------------------------ */
+
+type PersonState = {
+  id: string;
+  slug: string;
+  tags: string[] | null;
+  phone: string | null;
+  email: string | null;
+  title: string | null;
+  location: string | null;
+  birthday: string | null;
+  birthday_has_year: boolean;
+  met_context: string | null;
+  summary: string | null;
+  last_contact_at: string | null;
+};
 
 /**
  * Enregistre un brouillon de capture VALIDÉ par Ben. Nouveau contact : fiche,
@@ -534,6 +594,10 @@ async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange
  * première rencontre. Contact existant : enrichissement (tags fusionnés,
  * champs vides complétés, jamais écrasés — sauf le poste d'un nouveau poste),
  * faits, changements de liens cochés, note datée.
+ *
+ * Tout ou rien : chaque écriture pose son inverse ; au premier échec, tout
+ * ce qui a été écrit est défait (un nouvel essai ne duplique rien). Une fois
+ * tout écrit, une relecture qui échoue ne transforme plus le succès en erreur.
  */
 export async function saveCapture(draft: CaptureDraft): Promise<ReseauResult> {
   return run(async (c) => {
@@ -541,149 +605,164 @@ export async function saveCapture(draft: CaptureDraft): Promise<ReseauResult> {
     if (blocker) return { ok: false, error: blocker };
     const day = today();
     const t = trame(c.sb);
+    const undo: Undo[] = [];
     const tags = [...new Set((draft.tags ?? []).map((x) => x.trim().toLocaleLowerCase("fr")).filter(Boolean))].slice(0, 12);
     const phone = clean(draft.phone, 40);
     const e164 = phone ? normalizePhone(phone).e164 : null;
     const title = clean(draft.title, 120);
     const summary = cleanText(draft.summary, 2000);
     const bday = draft.birthday && isoDay(draft.birthday.iso) ? draft.birthday : null;
-    const jobChange = draft.changes.some((ch) => ch.include && ch.type === "add" && ch.relation === "current") &&
-      draft.changes.some((ch) => ch.include && ch.type === "end");
+    const jobChange = draft.changes.some((ch) => ch.include && ch.type === "add" && ch.relation === "current" && ch.newPosition);
 
-    let personId: string;
-    let slug: string;
-    if (draft.mode === "existing" && draft.personId) {
-      const p = must(
-        await t
-          .from("person")
-          .select("id, slug, tags, phone, email, title, location, birthday, met_context, summary, last_contact_at")
-          .eq("id", draft.personId)
-          .maybeSingle(),
-        "contact",
-      ) as {
-        id: string;
-        slug: string;
-        tags: string[] | null;
-        phone: string | null;
-        email: string | null;
-        title: string | null;
-        location: string | null;
-        birthday: string | null;
-        met_context: string | null;
-        summary: string | null;
-        last_contact_at: string | null;
-      } | null;
-      if (!p) return { ok: false, error: "Contact introuvable." };
-      personId = p.id;
-      slug = p.slug;
-      const update: Record<string, unknown> = { tags: [...new Set([...(p.tags ?? []), ...tags])] };
-      if (!p.phone && e164) update.phone = e164;
-      if (!p.email && clean(draft.email)) update.email = clean(draft.email, 160);
-      if (title && (!p.title || jobChange)) update.title = title;
-      if (!p.location && clean(draft.city)) update.location = clean(draft.city, 120);
-      if (!p.birthday && bday) {
-        update.birthday = bday.iso;
-        update.birthday_has_year = bday.hasYear;
+    let personId = "";
+    let slug = "";
+    try {
+      if (draft.mode === "existing" && draft.personId) {
+        const p = (await exec("contact", () =>
+          t
+            .from("person")
+            .select("id, slug, tags, phone, email, title, location, birthday, birthday_has_year, met_context, summary, last_contact_at")
+            .eq("id", draft.personId!)
+            .maybeSingle(),
+        )) as PersonState | null;
+        if (!p) return { ok: false, error: "Contact introuvable." };
+        personId = p.id;
+        slug = p.slug;
+        const update: Record<string, unknown> = { tags: [...new Set([...(p.tags ?? []), ...tags])] };
+        if (!p.phone && e164) update.phone = e164;
+        if (!p.email && clean(draft.email)) update.email = clean(draft.email, 160);
+        if (title && (!p.title || jobChange)) update.title = title;
+        if (!p.location && clean(draft.city)) update.location = clean(draft.city, 120);
+        if (!p.birthday && bday) {
+          update.birthday = bday.iso;
+          update.birthday_has_year = bday.hasYear;
+        }
+        if (!p.met_context && clean(draft.metContext)) update.met_context = clean(draft.metContext, 300);
+        if (!p.summary && summary) update.summary = summary;
+        if (draft.isInteraction && (!p.last_contact_at || p.last_contact_at < day)) update.last_contact_at = day;
+        const previous = Object.fromEntries(Object.keys(update).map((k) => [k, p[k as keyof PersonState]]));
+        await exec("contact", () => t.from("person").update(update).eq("id", personId));
+        undo.push(() => t.from("person").update(previous).eq("id", personId));
+      } else {
+        const first = clean(draft.firstName, 80);
+        const last = clean(draft.lastName, 80);
+        const taken = new Set(((await exec("contacts", () => t.from("person").select("slug"))) as { slug: string }[]).map((r) => r.slug));
+        const name = [first, last].filter(Boolean).join(" ") || clean(draft.descriptor, 120) || "contact";
+        const inserted = (await exec("contact", () =>
+          t
+            .from("person")
+            .insert({
+              owner_id: c.ownerId,
+              slug: slugFor(name, taken),
+              first_name: first,
+              last_name: last,
+              descriptor: first ? null : clean(draft.descriptor, 120),
+              title,
+              location: clean(draft.city, 120),
+              phone: e164,
+              email: clean(draft.email, 160),
+              met_context: clean(draft.metContext, 300),
+              met_on: draft.isInteraction ? day : null,
+              summary,
+              tags,
+              birthday: bday?.iso ?? null,
+              birthday_has_year: bday?.hasYear ?? false,
+              last_contact_at: draft.isInteraction ? day : null,
+              avatar_cluster: "slate",
+            })
+            .select("id, slug")
+            .single(),
+        )) as { id: string; slug: string };
+        personId = inserted.id;
+        slug = inserted.slug;
+        // Défaire la fiche défait tout ce qui y pend (faits, liens, rappels, interactions : cascade).
+        undo.push(() => t.from("person").delete().eq("id", personId));
       }
-      if (!p.met_context && clean(draft.metContext)) update.met_context = clean(draft.metContext, 300);
-      if (!p.summary && summary) update.summary = summary;
-      if (draft.isInteraction && (!p.last_contact_at || p.last_contact_at < day)) update.last_contact_at = day;
-      must(await t.from("person").update(update).eq("id", personId), "contact");
-    } else {
-      const first = clean(draft.firstName, 80);
-      const taken = new Set(
-        (must(await t.from("person").select("slug"), "contacts") as { slug: string }[]).map((r) => r.slug),
-      );
-      const name = [first, clean(draft.lastName, 80)].filter(Boolean).join(" ") || clean(draft.descriptor, 120) || "contact";
-      slug = slugFor(name, taken);
-      const inserted = must(
-        await t
-          .from("person")
+
+      // Faits, puis événements datés → faits + rappel J-3 (bug Trame #3).
+      const facts = draft.facts
+        .filter((f) => f.include && cleanText(f.content, 1000))
+        .map((f) => ({
+          owner_id: c.ownerId,
+          person_id: personId,
+          kind: FACT_KINDS.includes(f.kind) ? f.kind : "info",
+          content: cleanText(f.content, 1000),
+        }));
+      if (facts.length) {
+        const ids = ((await exec("faits", () => t.from("fact").insert(facts).select("id"))) as { id: string }[]).map((r) => r.id);
+        undo.push(() => t.from("fact").delete().in("id", ids));
+      }
+      for (const e of draft.events.filter((x) => x.include && cleanText(x.content, 1000))) {
+        const date = isoDay(e.date);
+        const fact = (await exec("événement", () =>
+          t
+            .from("fact")
+            .insert({ owner_id: c.ownerId, person_id: personId, kind: "event_mentioned", content: cleanText(e.content, 1000), resurface_on: date })
+            .select("id")
+            .single(),
+        )) as { id: string };
+        undo.push(() => t.from("fact").delete().eq("id", fact.id));
+        const due = date ? reminderDueFor(date, day) : null;
+        if (due && clean(e.reminder)) {
+          const rem = (await exec("rappel", () =>
+            t
+              .from("reminder")
+              .insert({
+                owner_id: c.ownerId,
+                person_id: personId,
+                kind: "event",
+                due_date: due,
+                suggested_angle: clean(e.reminder, 300),
+                fact_id: fact.id,
+                status: "pending",
+              })
+              .select("id")
+              .single(),
+          )) as { id: string };
+          undo.push(() => t.from("reminder").delete().eq("id", rem.id));
+        }
+      }
+
+      await applyChanges(c, personId, draft.changes, undo);
+
+      // La trace datée : une rencontre (nouveau), un échange (existant) ou une note (info lue).
+      const interaction =
+        draft.mode === "new"
+          ? { kind: draft.isInteraction ? "rencontre" : "note", title: draft.isInteraction ? "Première rencontre" : "Ajouté depuis une note" }
+          : draft.isInteraction
+            ? { kind: "note", title: "Capture" }
+            : { kind: "note", title: jobChange ? "Changement de poste" : "Note" };
+      const inter = (await exec("interaction", () =>
+        t
+          .from("interaction")
           .insert({
             owner_id: c.ownerId,
-            slug,
-            first_name: first,
-            last_name: first ? clean(draft.lastName, 80) : null,
-            descriptor: first ? null : clean(draft.descriptor, 120),
-            title,
-            location: clean(draft.city, 120),
-            phone: e164,
-            email: clean(draft.email, 160),
-            met_context: clean(draft.metContext, 300),
-            met_on: draft.isInteraction ? day : null,
-            summary,
-            tags,
-            birthday: bday?.iso ?? null,
-            birthday_has_year: bday?.hasYear ?? false,
-            last_contact_at: draft.isInteraction ? day : null,
-            avatar_cluster: "slate",
+            person_id: personId,
+            kind: interaction.kind,
+            title: interaction.title,
+            content: summary ?? cleanText(draft.note, 4000),
+            happened_at: day,
           })
-          .select("id, slug")
-          .single(),
-        "contact",
-      ) as { id: string; slug: string };
-      personId = inserted.id;
-      slug = inserted.slug;
-    }
-
-    // Faits, puis événements datés → faits + rappel J-3 (bug Trame #3).
-    const facts = draft.facts
-      .filter((f) => f.include && cleanText(f.content, 1000))
-      .map((f) => ({
-        owner_id: c.ownerId,
-        person_id: personId,
-        kind: FACT_KINDS.includes(f.kind) ? f.kind : "info",
-        content: cleanText(f.content, 1000),
-      }));
-    if (facts.length) must(await t.from("fact").insert(facts), "faits");
-    for (const e of draft.events.filter((x) => x.include && cleanText(x.content, 1000))) {
-      const date = isoDay(e.date);
-      const fact = must(
-        await t
-          .from("fact")
-          .insert({ owner_id: c.ownerId, person_id: personId, kind: "event_mentioned", content: cleanText(e.content, 1000), resurface_on: date })
           .select("id")
           .single(),
-        "événement",
-      ) as { id: string };
-      const due = date ? reminderDueFor(date, day) : null;
-      if (due && clean(e.reminder)) {
-        must(
-          await t.from("reminder").insert({
-            owner_id: c.ownerId,
-            person_id: personId,
-            kind: "event",
-            due_date: due,
-            suggested_angle: clean(e.reminder, 300),
-            fact_id: fact.id,
-            status: "pending",
-          }),
-          "rappel",
-        );
+      )) as { id: string };
+      undo.push(() => t.from("interaction").delete().eq("id", inter.id));
+    } catch (err) {
+      for (const u of undo.reverse()) {
+        try {
+          await u();
+        } catch (e) {
+          console.error("[capture] annulation incomplète :", e instanceof Error ? e.message : e);
+        }
       }
+      throw err;
     }
 
-    await applyChanges(c, personId, draft.changes);
-
-    // La trace datée : une rencontre (nouveau), un échange (existant) ou une note (info lue).
-    const interaction =
-      draft.mode === "new"
-        ? { kind: draft.isInteraction ? "rencontre" : "note", title: draft.isInteraction ? "Première rencontre" : "Ajouté depuis une note" }
-        : draft.isInteraction
-          ? { kind: "note", title: "Capture" }
-          : { kind: "note", title: jobChange ? "Changement de poste" : "Note" };
-    must(
-      await t.from("interaction").insert({
-        owner_id: c.ownerId,
-        person_id: personId,
-        kind: interaction.kind,
-        title: interaction.title,
-        content: summary ?? cleanText(draft.note, 4000),
-        happened_at: day,
-      }),
-      "interaction",
-    );
-
-    return withNetwork(c, { id: personId, slug });
+    try {
+      return { ok: true, network: await readNetwork(c.sb), id: personId, slug };
+    } catch (err) {
+      console.warn("[capture] enregistrée, relecture du Réseau échouée :", err instanceof Error ? err.message : err);
+      return { ok: true, id: personId, slug };
+    }
   });
 }

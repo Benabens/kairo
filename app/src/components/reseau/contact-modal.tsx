@@ -48,9 +48,9 @@ export function ContactModal() {
 
   useEffect(() => setEditing(false), [id]);
 
+  // Le focus d'origine est rendu par le store (closeContact) ; ici : focus initial, shell inerte, Échap.
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const shell = document.querySelector<HTMLElement>(".app");
     if (shell) shell.inert = true;
@@ -60,8 +60,8 @@ export function ContactModal() {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (shell) shell.inert = false;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // Une autre fenêtre (fiche d'offre, Capture) peut avoir pris le relais : le shell reste inerte.
+      if (shell && !document.querySelector(".modal-wrap.open")) shell.inert = false;
     };
   }, [open, store]);
 
@@ -81,7 +81,7 @@ export function ContactModal() {
   return (
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={() => store.closeContact()} />
-      <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => e.target === e.currentTarget && store.closeContact()}>
+      <div className={`modal-wrap${open ? " open" : ""}`} inert={!open} onClick={(e) => e.target === e.currentTarget && store.closeContact()}>
         <div className="modal r-modal" role="dialog" aria-modal="true" aria-label={`Fiche de ${c.name}`}>
           <div className="modal-head">
             <Avatar contact={c} size="sm" />
@@ -197,6 +197,21 @@ function ContactMenu({ c }: { c: Contact }) {
 
 function IdentityForm({ c, onDone }: { c: Contact; onDone: () => void }) {
   const store = useNetworkStore();
+  const [initial] = useState(() => ({
+    firstName: c.firstName ?? "",
+    lastName: c.lastName ?? "",
+    descriptor: c.descriptor ?? "",
+    title: c.title ?? "",
+    location: c.location ?? "",
+    phone: c.phone ? displayPhone(c.phone) : "",
+    email: c.email ?? "",
+    linkedinUrl: c.linkedinUrl ?? "",
+    birthday: c.birthday ?? "",
+    birthdayHasYear: c.birthdayHasYear,
+    metAt: c.metAt ?? "",
+    metContext: c.metContext ?? "",
+    summary: c.summary ?? "",
+  }));
   const [f, setF] = useState({
     firstName: c.firstName ?? "",
     lastName: c.lastName ?? "",
@@ -220,8 +235,13 @@ function IdentityForm({ c, onDone }: { c: Contact; onDone: () => void }) {
       toast.error("Un prénom ou un descripteur est nécessaire.");
       return;
     }
+    // Seuls les champs modifiés partent : un numéro jamais touché n'est jamais renormalisé.
+    const changed = Object.fromEntries(
+      (Object.keys(f) as (keyof typeof f)[]).filter((k) => f[k] !== initial[k]).map((k) => [k, k === "birthday" ? f.birthday || null : f[k]]),
+    );
+    if (Object.keys(changed).length === 0) return onDone();
     setBusy(true);
-    const r = await store.updateContact(c.id, { ...f, birthday: f.birthday || null });
+    const r = await store.updateContact(c.id, changed);
     setBusy(false);
     if (r.ok) {
       toast.success("Fiche enregistrée.");
@@ -710,6 +730,7 @@ function Reminders({ c, detail, today }: { c: Contact; detail: ContactDetail; to
 
 function Related({ detail }: { detail: ContactDetail }) {
   const store = useNetworkStore();
+  const net = useNetworkState();
   if (detail.related.length === 0) return null;
   return (
     <Section title="Personnes liées" id="r-related">
@@ -717,7 +738,7 @@ function Related({ detail }: { detail: ContactDetail }) {
         {detail.related.map((r) => (
           <li key={r.personId}>
             <button type="button" className="r-linkbtn" onClick={() => store.openContact(r.personId)}>
-              {r.name}
+              {selectContact(net, r.personId)?.name ?? r.name}
             </button>
             {r.how ? <span className="r-hint"> · {r.how}</span> : null}
           </li>

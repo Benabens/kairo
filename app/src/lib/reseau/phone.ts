@@ -1,5 +1,5 @@
 /**
- * Porté de Trame (src/lib/capture/phone.ts, 28/09/2026), inchangé.
+ * Porté de Trame (src/lib/capture/phone.ts, 28/09/2026) ; corrigé : un indicatif inconnu est gardé tel quel.
  * Normalisation de numéros de téléphone (sans lib lourde).
  * Stockage E.164 (+41769953033), affichage formaté (+41 76 995 30 33).
  * Couvre CH / FR / GB / DE / IT / US ; défaut CH.
@@ -56,8 +56,10 @@ function splitE164(e164: string): { country: Country; cc: string; nat: string } 
   return { country, cc, nat: digits.slice(cc.length) };
 }
 
-/** E.164 → affichage groupé (« +41 76 995 30 33 »). */
+/** E.164 → affichage groupé (« +41 76 995 30 33 ») ; indicatif inconnu : tel quel, jamais réinterprété. */
 export function displayPhone(e164: string): string {
+  const digits = e164.replace(/[^\d]/g, "");
+  if (!DIAL_ENTRIES.some(([, d]) => digits.startsWith(d))) return `+${digits}`;
   const { country, cc, nat } = splitE164(e164);
   return `+${cc} ${group(country, nat)}`;
 }
@@ -75,8 +77,9 @@ export function normalizePhone(raw: string, hint?: string | null): { e164: strin
       cc = match[1];
       nat = digits.slice(cc.length);
     } else {
-      cc = DIAL[toCountry(hint)];
-      nat = digits;
+      // Indicatif hors CH/FR/GB/DE/IT/US (+972, +34…) : le numéro est déjà complet,
+      // on le garde tel quel (avant : préfixé +41, donc corrompu).
+      return { e164: `+${digits}`, display: `+${digits}` };
     }
   } else {
     cc = DIAL[toCountry(hint)];

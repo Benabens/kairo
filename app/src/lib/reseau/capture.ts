@@ -216,7 +216,9 @@ export function quoteFound(note: string, quote: string | null | undefined): bool
     .split(/\s*(?:\.\.\.|…)\s*/)
     .map((p) => p.replace(/^[\s.,;:!?'-]+|[\s.,;:!?'-]+$/g, ""))
     .filter(Boolean);
-  if (parts.length === 0 || parts.join("").length < 3) return false;
+  // Un nom seul (« Pictet », « UBS ») ne justifie aucun type de lien : au moins deux mots, 8 caractères.
+  const joined = parts.join(" ");
+  if (parts.length === 0 || joined.replace(/\s/g, "").length < 8 || joined.split(/\s+/).length < 2) return false;
   let from = 0;
   for (const p of parts) {
     const at = hay.indexOf(p, from);
@@ -369,6 +371,8 @@ export interface AddChange {
   start: string | null;
   end: string | null;
   evidence: string | null;
+  /** La note annonce un NOUVEAU poste ici (le poste de la fiche sera remplacé). */
+  newPosition: boolean;
   include: boolean;
 }
 
@@ -404,10 +408,10 @@ type ResolvedOrg = ExtractedOrg & { orgId: string | null };
  * note. Rien n'est appliqué ici : Ben coche, puis valide.
  *   - organisation inconnue du contact → ajout ;
  *   - même organisation, même type → rien (capture rejouée = idempotente) ;
- *   - « past » ou stage terminé sur une organisation où il est « actuel » →
- *     requalification (actuel → ancien, date de fin) ;
+ *   - « past » sur une organisation où il est « actuel » (et que la note ne
+ *     dit pas actuel aussi) → requalification (actuel → ancien, date de fin) ;
  *   - autre type sur une organisation déjà liée → un lien de plus (stage puis
- *     embauche = deux périodes) ;
+ *     embauche = deux périodes : un stage ne remplace JAMAIS un poste actuel) ;
  *   - NOUVEAU poste annoncé → ses postes actuels en ENTREPRISE ailleurs sont
  *     proposés « terminés » (fin = début du nouveau poste, sinon aujourd'hui).
  */
@@ -431,6 +435,7 @@ export function planAffiliationChanges(
       start: o.start,
       end: o.end,
       evidence: o.quote,
+      newPosition: o.newPosition,
       include: true,
     });
     if (linked.length === 0) {
@@ -439,8 +444,9 @@ export function planAffiliationChanges(
     }
     if (o.relation === null || linked.some((a) => a.relation === o.relation)) return;
     const current = linked.find((a) => a.relation === "current" && !retyped.has(a.linkId));
-    const endsCurrent = o.relation === "past" || (o.relation === "intern" && o.end !== null);
-    if (current && endsCurrent) {
+    const sameOrg = (x: ResolvedOrg) => (o.orgId !== null && x.orgId === o.orgId) || orgNameKey(x.name) === orgNameKey(o.name);
+    const alsoCurrent = orgs.some((x) => x !== o && x.relation === "current" && sameOrg(x));
+    if (current && o.relation === "past" && !alsoCurrent) {
       retyped.add(current.linkId);
       changes.push({
         key: `retype-${i}`,
@@ -597,7 +603,8 @@ function firstClause(text: string): string {
 /**
  * Heuristique minimale et honnête (IA absente ou saturée) : première phrase
  * comme descripteur, téléphone et e-mail lus tels quels, « chez X » comme
- * organisation (stage si « stage chez »). AUCUN nom deviné.
+ * organisation (typée « stage » seulement sur « stage chez X », sinon à
+ * préciser). AUCUN nom deviné.
  */
 export function fallbackExtraction(note: string): Extraction {
   const text = note.trim();
@@ -623,12 +630,13 @@ export function fallbackExtraction(note: string): Extraction {
           {
             name: org,
             kind: "entreprise",
-            relation: m?.[1] ? "intern" : "current",
+            // « stage chez X » dit le lien ; un simple « chez X » (déjeuner chez X ?) non : à préciser.
+            relation: m?.[1] ? "intern" : null,
             role: null,
             start: null,
             end: null,
             newPosition: false,
-            quote: m![0].trim(),
+            quote: m?.[1] ? m[0].trim() : null,
           },
         ]
       : [],
