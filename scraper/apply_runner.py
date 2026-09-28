@@ -136,6 +136,11 @@ class FormFiller:
         self.targets: dict[str, str] = {}
 
     def note(self, field: dict, status: str, value=None, **extra) -> None:
+        # Champ sensible : le rapport (écrit en base, lu par l'app) ne garde QUE le statut —
+        # ni valeur, ni option retenue, ni options : rien qui trahisse la réponse.
+        if field.get("kind") == "sensitive":
+            self.report[field["key"]] = {"status": status}
+            return
         # La valeur essayée n'est gardée que pour un problème : l'app s'en sert pour savoir
         # si Ben l'a corrigée depuis (sinon le dossier la porte déjà).
         entry = {"status": status, **extra}
@@ -310,11 +315,13 @@ class FormFiller:
             # Option retenue par équivalence (alias) : dite telle quelle à Ben.
             extra = {"chosen": chosen} if chosen and chosen != str(value) else {}
             self.note(field, FIELD_FILLED, value, **extra)
-            self.log(f"    ✓ {field['label'][:50]} ← {str(chosen or value)[:50]}")
+            shown = "•••" if field.get("kind") == "sensitive" else str(chosen or value)[:50]
+            self.log(f"    ✓ {field['label'][:50]} ← {shown}")
         except NoOption as e:
-            self.problems.append(f"{field['label']} : {e}")
+            why = "aucune option ne correspond" if field.get("kind") == "sensitive" else str(e)
+            self.problems.append(f"{field['label']} : {why}")
             self.note(field, FIELD_NO_OPTION, value, options=e.options)
-            self.log(f"    ✗ {field['label']} : {e} ({len(e.options)} options relevées)")
+            self.log(f"    ✗ {field['label']} : {why} ({len(e.options)} options relevées)")
         except Exception as e:  # noqa: BLE001
             self.problems.append(f"{field['label']} : {str(e).splitlines()[0]}")
             self.note(field, FIELD_ERROR, value)
@@ -566,10 +573,8 @@ def run_one(
                 continue
             if value in ("", None, []):
                 continue
-            # Le rapport ne garde JAMAIS une valeur sensible : seulement son statut.
+            # Le rapport ne garde JAMAIS une valeur sensible : seulement son statut (note()).
             filler.fill(f, value)
-            if kind == "sensitive" and f["key"] in filler.report:
-                filler.report[f["key"]].pop("value", None)
             # Confirmation d'email des formulaires personnalisés : même valeur, même source.
             if f.get("role") == "email" and page.locator("#email_confirmation").count():
                 confirm = dict(

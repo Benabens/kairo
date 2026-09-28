@@ -86,7 +86,10 @@ export interface FieldView {
 }
 
 export function fieldView(d: Dossier, f: DossierField): FieldView {
-  const r = runnerEntry(d, f);
+  // Champ sensible : du rapport d'essai, seul le statut compte (défense en profondeur :
+  // l'exécuteur n'écrit rien d'autre, mais une option retenue ne s'affiche jamais ici).
+  const raw = runnerEntry(d, f);
+  const r = raw && f.kind === "sensitive" ? { status: raw.status } : raw;
   const empty = isEmptyValue(f.value);
   const options = fieldOptions(d, f);
   const editable = f.kind !== "sensitive" && f.kind !== "file" && f.kind !== "hidden" && f.kind !== "attestation";

@@ -201,6 +201,20 @@ class CustomDropdownTests(unittest.TestCase):
             self.page.locator("input[name='major']").input_value(), "Electrical Engineering"
         )
 
+    def test_sensitive_field_report_keeps_only_the_status(self) -> None:
+        # Réponse sensible rendue en liste « maison », option écrite autrement (casse,
+        # ponctuation) : l'option retenue ne doit JAMAIS finir dans le rapport (en base).
+        field = dict(self.field("q_eeo", "Gender", ""), field_name="major", kind="sensitive")
+        self.filler.fill(field, "electrical engineering")
+        self.assertEqual(self.filler.report["q_eeo"], {"status": "filled"})
+        missing = self.field("q_eeo2", "Gender (again)", "")
+        missing["kind"] = "sensitive"
+        self.page.goto((FIXTURES / "custom_dropdown.html").as_uri())
+        self.filler = type(self.filler)(self.page, profile=PROFILE, log=lambda _m: None)
+        self.filler.fill(dict(missing, field_name="major"), "Prefer not to say")
+        self.assertEqual(self.filler.report["q_eeo2"], {"status": "no_option"})
+        self.assertNotIn("Prefer not to say", " ".join(self.filler.problems))
+
     def test_no_match_reports_the_form_options_and_chooses_nothing(self) -> None:
         self.filler.fill(self.field("m", "Major", "major"), "Communication Systems")
         entry = self.filler.report["m"]

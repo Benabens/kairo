@@ -125,6 +125,14 @@ describe("valeur de Ben et sensibles", () => {
     assert.notEqual(visa.value, "No");
   });
 
+  it("un champ sensible n'affiche jamais une option du rapport d'essai", () => {
+    const leaky = toDossier({ ...RAW, runner: { ...RAW.runner, fields: { q_visa: { status: "filled", chosen: "No", value: "No" } } } })!;
+    const visa = leaky.fields.find((f) => f.kind === "sensitive")!;
+    const v = D.fieldView(leaky, { ...visa, answered: true });
+    assert.equal(v.note, null);
+    assert.equal(v.issue, null);
+  });
+
   it("champ facultatif vide sans problème = replié", () => {
     const v = D.fieldView(dossier, dossier.fields.find((f) => f.key === "q_pron")!);
     assert.equal(v.quiet, true);
