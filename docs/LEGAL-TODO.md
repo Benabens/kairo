@@ -1,21 +1,23 @@
-# Pages légales — points à compléter par Ben
+# Pages légales — état (mis à jour le 2026-09-28 par Cowork, à la demande de Ben)
 
-Les marqueurs `[À COMPLÉTER PAR BEN]` sont surlignés en jaune hors production (composant
-`components/legal/todo.tsx`) ; en production ils apparaissent en gris italique. Sources :
-`app/src/lib/legal.ts` (éditeur, hébergeurs, date) et les trois pages `app/src/app/legal/*`.
+Les 6 marqueurs `[À COMPLÉTER PAR BEN]` ont été remplis avec des choix provisoires, valables tant que
+Kairo reste un projet personnel sans paiement réel :
 
-| Clé | Où | À fournir |
-|---|---|---|
-| `status` | /legal/mentions § Éditeur | statut juridique de l'éditeur (particulier, auto-entrepreneur, société…) |
-| `address` | /legal/mentions § Éditeur | adresse postale de l'éditeur |
-| `siren` | /legal/mentions § Éditeur | numéro d'immatriculation (SIREN / IDE) si applicable — sinon retirer la mention |
-| `law` | /legal/cgv § 8 | droit applicable et juridiction : France ou Suisse |
-| `vat` | /legal/cgv § 2 | régime de TVA (franchise en base « TVA non applicable, art. 293 B du CGI » ou Stripe Tax) |
-| `dpo` | /legal/confidentialite (en-tête) | responsable du traitement : nom / adresse de contact dédiée si différente |
+| Clé | Choix retenu |
+|---|---|
+| `status` | particulier domicilié à Lausanne (Suisse) ; projet personnel, offre payante pas encore ouverte |
+| `address` | ville seulement (Lausanne) + email de contact ; pas d'adresse postale publiée |
+| `siren` | aucune immatriculation (pas d'activité commerciale à ce jour) |
+| `law` | droit suisse, tribunaux de Lausanne (Vaud), sous réserve des règles protectrices du consommateur |
+| `vat` | non assujetti à la TVA suisse (CA < 100 000 CHF) |
+| `dpo` | Benjamin Abensur, Lausanne (Suisse), abensur.benjamin@gmail.com |
 
-Déjà renseigné (à relire) : éditeur Benjamin Abensur, contact abensur.benjamin@gmail.com, directeur de
-publication, hébergeurs Vercel Inc. (Covina, CA) et Supabase Inc. (projet en région AWS eu-west-1,
-Irlande), plans et prix (docs/PRICING-DECISIONS.md), essai 7 jours, résiliation via le portail Stripe,
-renonciation à la rétractation cochée au Checkout, plafond 4 $, notation IA indicative, sous-traitants
-(Supabase, Vercel, Stripe, Anthropic pour Pro), durées de conservation, droits RGPD / nLPD, cookies de
-session seulement. Date « Dernière mise à jour » : `LEGAL_UPDATED` dans `app/src/lib/legal.ts`.
+## À régler AVANT d'encaisser de vrais paiements (pas un avis juridique — faire valider)
+1. Statut : ouvrir une entreprise individuelle (raison individuelle en Suisse, ou micro-entreprise en France
+   si l'activité est rattachée à la France) et remplacer « particulier » + « aucune immatriculation ».
+2. Adresse postale de l'éditeur : obligatoire dès qu'il y a vente en ligne (Impressum, LCD art. 3).
+3. TVA UE : un vendeur hors UE qui vend un service numérique à des particuliers de l'UE doit la TVA du pays
+   du client dès le premier euro (guichet unique OSS « non-Union ») → activer Stripe Tax ou s'enregistrer.
+   La mention « non assujetti » ne couvre que la TVA suisse.
+4. Faire relire CGV + confidentialité (renonciation au droit de rétractation, transferts hors UE vers
+   Vercel / Anthropic aux États-Unis).

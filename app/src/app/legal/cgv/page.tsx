@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Todo } from "@/components/legal/todo";
 import { CONTACT_EMAIL, PUBLISHER } from "@/lib/legal";
 import { LIMITS, PRICES } from "@/lib/plans";
 
@@ -33,7 +32,7 @@ export default function CgvPage() {
           </li>
         </ul>
         <p>
-          Les prix sont affichés toutes taxes comprises. <Todo k="vat" />. Le paiement est confié à Stripe ; l&apos;éditeur ne
+          Les prix sont affichés toutes taxes comprises. L&apos;éditeur n&apos;est pas assujetti à la TVA suisse (chiffre d&apos;affaires inférieur au seuil légal de 100 000 CHF). Le paiement est confié à Stripe ; l&apos;éditeur ne
           conserve aucune donnée de carte.
         </p>
       </section>
@@ -84,8 +83,8 @@ export default function CgvPage() {
       <section>
         <h2>8. Droit applicable</h2>
         <p>
-          Les présentes conditions sont soumises au droit <Todo k="law" />. À défaut d&apos;accord amiable, les tribunaux
-          compétents sont ceux du lieu du siège de l&apos;éditeur, sous réserve des règles protectrices du consommateur.
+          Les présentes conditions sont soumises au droit suisse. À défaut d&apos;accord amiable, les tribunaux
+          compétents sont ceux de Lausanne (canton de Vaud), sous réserve des règles protectrices du consommateur.
           Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>

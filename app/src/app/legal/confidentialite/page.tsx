@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Todo } from "@/components/legal/todo";
 import { CONTACT_EMAIL, PUBLISHER } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Politique de confidentialité" };
@@ -11,7 +10,7 @@ export default function ConfidentialitePage() {
       <p className="legal-lede">
         Cette politique décrit les données que Kairo traite, pourquoi, avec qui, et vos droits. Elle respecte le
         Règlement général sur la protection des données (RGPD) et la loi fédérale suisse sur la protection des
-        données (nLPD). Responsable du traitement : {PUBLISHER}, <Todo k="dpo" /> — contact :{" "}
+        données (nLPD). Responsable du traitement : {PUBLISHER}, Lausanne (Suisse) — contact :{" "}
         <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
       </p>
       <section>

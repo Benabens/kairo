@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Todo } from "@/components/legal/todo";
 import { CONTACT_EMAIL, HOSTS, PUBLISHER, SITE_URL } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Mentions légales" };
@@ -11,9 +10,9 @@ export default function MentionsPage() {
       <section>
         <h2>Éditeur</h2>
         <p>
-          Kairo ({SITE_URL}) est édité par <b>{PUBLISHER}</b>, <Todo k="status" />, <Todo k="address" />.
+          Kairo ({SITE_URL}) est édité par <b>{PUBLISHER}</b>, particulier domicilié à Lausanne (Suisse). Kairo est un projet personnel ; l&apos;offre payante n&apos;est pas encore ouverte au public.
           <br />
-          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Immatriculation : <Todo k="siren" />.
+          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Immatriculation : aucune (pas d&apos;activité commerciale à ce jour).
         </p>
         <p>Directeur de la publication : {PUBLISHER}.</p>
       </section>
