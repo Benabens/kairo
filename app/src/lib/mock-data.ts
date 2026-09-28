@@ -1331,11 +1331,15 @@ export const MOCK_TRAME_ORGANIZATIONS: TrameOrganization[] = [
 export const MOCK_TRAME_CONTACTS: Record<string, TrameContact[]> = {
   anthropic: [
     {
-      personId: "p-1",
+      personId: "lea-perrin",
       slug: "lea-perrin",
       name: "Léa Perrin",
       organizationId: "org-anthropic",
       organizationName: "Anthropic",
+      relationKind: "current",
+      startDate: "2025-09-01",
+      endDate: null,
+      evidence: null,
       role: "Research Engineer",
       isPrimary: true,
       metAt: "Forum EPFL",
@@ -1346,11 +1350,15 @@ export const MOCK_TRAME_CONTACTS: Record<string, TrameContact[]> = {
       lastInteractionTitle: "Relance LinkedIn",
     },
     {
-      personId: "p-2",
+      personId: "recruteur-anthropic",
       slug: "recruteur-anthropic",
       name: "Recruteur Anthropic du forum",
       organizationId: "org-anthropic",
       organizationName: "Anthropic",
+      relationKind: "current",
+      startDate: null,
+      endDate: null,
+      evidence: null,
       role: null,
       isPrimary: false,
       metAt: null,

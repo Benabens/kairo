@@ -708,6 +708,11 @@ export class AppStore {
     this.set({ drawerId: null, resumeFocus: null });
   }
 
+  /** Le Réseau a changé (capture, lien, alias) : les contacts par entreprise seront relus à la prochaine fiche. */
+  resetTrameCache(): void {
+    this.set({ trame: { available: this.state.trame.available, contacts: {}, organizations: null } });
+  }
+
   /**
    * Offres écartées (0) et non scorées (NULL) d'un espace : hors du snapshot
    * initial (~73 % du poids), chargées une fois quand l'Inbox passe sur

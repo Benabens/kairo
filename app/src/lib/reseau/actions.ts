@@ -1,0 +1,687 @@
+"use server";
+
+/**
+ * Écritures du Réseau (schéma `trame`), exécutées côté serveur comme celles de
+ * `data-actions.ts`. La RLS `owner_id = (select auth.uid())` fait l'autorisation ;
+ * `owner_id` est posé explicitement (le bypass dev local lit en service-role,
+ * sans auth.uid()).
+ *
+ * Chaque action RENVOIE son échec (jamais levé : Next masque le message en
+ * prod) et, en cas de succès, la photo fraîche du Réseau et/ou le détail de la
+ * fiche : le store client remplace son état par la vérité de la base.
+ *
+ * Rien n'est jamais supprimé d'autre que ce que Ben retire lui-même (un fait,
+ * une interaction, un lien, un groupe) ; aucun contact n'est effacé.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { allowedEmail } from "../auth-guard";
+import { devAuthEnabled } from "../dev-auth";
+import { headers } from "next/headers";
+import {
+  draftBlocker,
+  orgNameKey,
+  reminderDueFor,
+  type AffiliationChange,
+  type CaptureDraft,
+} from "./capture";
+import { slugFor } from "./contacts";
+import { normalizePhone } from "./phone";
+import { snoozeDate } from "./reminders";
+import { readContactDetail, readNetwork, reseauClient, trame, type NetworkLoad } from "./server";
+import type {
+  ContactDetail,
+  FactKind,
+  InteractionKind,
+  OrgKind,
+  RelationKind,
+  ReminderKind,
+  ReminderStatus,
+} from "./types";
+import { FACT_KINDS, GROUP_TONES, INTERACTION_KINDS, ORG_KINDS, RELATION_KINDS } from "./types";
+
+export type ReseauResult =
+  | { ok: true; network?: NetworkLoad; detail?: ContactDetail; id?: string; slug?: string }
+  | { ok: false; error: string };
+
+const DEMO: ReseauResult = { ok: false, error: "Mode démo (sans Supabase) : rien n'est enregistré." };
+
+const PARIS_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
+const today = () => PARIS_DAY.format(new Date());
+
+let devOwner: string | null = null;
+
+interface Ctx {
+  sb: SupabaseClient;
+  ownerId: string;
+}
+
+async function ctx(): Promise<Ctx | null> {
+  const sb = await reseauClient();
+  if (!sb) return null;
+  const { data } = await sb.auth.getClaims().catch(() => ({ data: null }));
+  const sub = (data?.claims as { sub?: unknown } | undefined)?.sub;
+  if (typeof sub === "string" && sub) return { sb, ownerId: sub };
+  // Bypass dev local (service-role, pas de session) : le propriétaire est ALLOWED_EMAIL.
+  if (devAuthEnabled((await headers()).get("host"))) {
+    if (!devOwner) {
+      const { data: users } = await sb.auth.admin.listUsers({ perPage: 200 });
+      devOwner = users?.users.find((u) => u.email?.toLowerCase() === allowedEmail())?.id ?? null;
+    }
+    if (devOwner) return { sb, ownerId: devOwner };
+  }
+  throw new Error("Session introuvable : reconnecte-toi.");
+}
+
+async function run(op: (c: Ctx) => Promise<ReseauResult>): Promise<ReseauResult> {
+  try {
+    const c = await ctx();
+    if (!c) return DEMO;
+    return await op(c);
+  } catch (err) {
+    return { ok: false, error: friendly(err) };
+  }
+}
+
+function friendly(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/person_group_owner_name_idx|23505.*person_group/i.test(msg)) return "Un groupe porte déjà ce nom.";
+  if (/organization_owner_name_idx/i.test(msg)) return "Une organisation porte déjà ce nom.";
+  if (/relation_kind/i.test(msg) && /column|colonne/i.test(msg)) return "La migration 023 n'est pas encore appliquée.";
+  return msg;
+}
+
+const clean = (v: unknown, max = 400): string | null => {
+  if (typeof v !== "string") return null;
+  const s = v.trim().replace(/\s+/g, " ");
+  return s ? s.slice(0, max) : null;
+};
+const cleanText = (v: unknown, max = 4000): string | null => {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return s ? s.slice(0, max) : null;
+};
+const isoDay = (v: unknown): string | null =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) ? v : null;
+
+function must<T>(r: { data: T | null; error: { message: string } | null }, label: string): T {
+  if (r.error) throw new Error(`${label} : ${r.error.message}`);
+  return r.data as T;
+}
+
+async function withNetwork(c: Ctx, extra: Omit<Extract<ReseauResult, { ok: true }>, "ok" | "network"> = {}): Promise<ReseauResult> {
+  return { ok: true, network: await readNetwork(c.sb), ...extra };
+}
+
+async function withDetail(c: Ctx, personId: string, network = false): Promise<ReseauResult> {
+  const [detail, net] = await Promise.all([readContactDetail(c.sb, personId), network ? readNetwork(c.sb) : null]);
+  return { ok: true, detail, ...(net ? { network: net } : {}) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Lectures à la demande                                              */
+/* ------------------------------------------------------------------ */
+
+export async function refreshNetwork(): Promise<ReseauResult> {
+  return run((c) => withNetwork(c));
+}
+
+export async function fetchContactDetail(personId: string): Promise<ReseauResult> {
+  return run(async (c) => ({ ok: true, detail: await readContactDetail(c.sb, personId) }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Contact                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface ContactPatch {
+  firstName?: string | null;
+  lastName?: string | null;
+  descriptor?: string | null;
+  title?: string | null;
+  location?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  linkedinUrl?: string | null;
+  birthday?: string | null;
+  birthdayHasYear?: boolean;
+  metAt?: string | null;
+  metContext?: string | null;
+  summary?: string | null;
+  followUpEveryMonths?: number | null;
+  tags?: string[];
+}
+
+export async function updateContact(personId: string, patch: ContactPatch): Promise<ReseauResult> {
+  return run(async (c) => {
+    const row: Record<string, unknown> = {};
+    if ("firstName" in patch) row.first_name = clean(patch.firstName, 80);
+    if ("lastName" in patch) row.last_name = clean(patch.lastName, 80);
+    if ("descriptor" in patch) row.descriptor = clean(patch.descriptor, 120);
+    if ("title" in patch) row.title = clean(patch.title, 120);
+    if ("location" in patch) row.location = clean(patch.location, 120);
+    if ("phone" in patch) {
+      const p = clean(patch.phone, 40);
+      row.phone = p ? normalizePhone(p).e164 : null;
+    }
+    if ("email" in patch) row.email = clean(patch.email, 160);
+    if ("linkedinUrl" in patch) {
+      const u = clean(patch.linkedinUrl, 300);
+      row.linkedin_url = u && /^https?:\/\//i.test(u) ? u : u ? `https://${u}` : null;
+    }
+    if ("birthday" in patch) row.birthday = isoDay(patch.birthday);
+    if ("birthdayHasYear" in patch) row.birthday_has_year = Boolean(patch.birthdayHasYear);
+    if ("metAt" in patch) row.met_at = clean(patch.metAt, 160);
+    if ("metContext" in patch) row.met_context = clean(patch.metContext, 300);
+    if ("summary" in patch) row.summary = cleanText(patch.summary, 2000);
+    if ("followUpEveryMonths" in patch) {
+      const m = Number(patch.followUpEveryMonths);
+      row.follow_up_every_months = Number.isInteger(m) && m > 0 && m <= 24 ? m : null;
+    }
+    if ("tags" in patch) {
+      row.tags = [...new Set((patch.tags ?? []).map((t) => t.trim().toLocaleLowerCase("fr")).filter(Boolean))].slice(0, 20);
+    }
+    if (Object.keys(row).length === 0) return { ok: true };
+    const r = await trame(c.sb).from("person").update(row).eq("id", personId).select("id").maybeSingle();
+    if (!must(r, "contact")) throw new Error("Contact introuvable.");
+    return withNetwork(c);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Faits, interactions, rappels                                       */
+/* ------------------------------------------------------------------ */
+
+export async function addFact(personId: string, kind: FactKind, content: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    const text = cleanText(content, 1000);
+    if (!text) return { ok: false, error: "Fait vide." };
+    must(
+      await trame(c.sb)
+        .from("fact")
+        .insert({ owner_id: c.ownerId, person_id: personId, kind: FACT_KINDS.includes(kind) ? kind : "info", content: text }),
+      "fait",
+    );
+    return withDetail(c, personId);
+  });
+}
+
+export async function deleteFact(personId: string, factId: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    must(await trame(c.sb).from("fact").delete().eq("id", factId).eq("person_id", personId), "fait");
+    return withDetail(c, personId);
+  });
+}
+
+export async function addInteraction(
+  personId: string,
+  input: { kind: InteractionKind; title: string | null; content: string | null; happenedAt: string | null },
+): Promise<ReseauResult> {
+  return run(async (c) => {
+    const kind = INTERACTION_KINDS.includes(input.kind) ? input.kind : "note";
+    const happened = isoDay(input.happenedAt) ?? today();
+    const title = clean(input.title, 160);
+    const content = cleanText(input.content, 4000);
+    if (!title && !content) return { ok: false, error: "Interaction vide." };
+    must(
+      await trame(c.sb)
+        .from("interaction")
+        .insert({ owner_id: c.ownerId, person_id: personId, kind, title, content, happened_at: happened }),
+      "interaction",
+    );
+    // Dernier contact : jamais en arrière (bug Trame #16) ; une simple note n'en est pas un.
+    if (kind !== "note") {
+      const p = must(await trame(c.sb).from("person").select("last_contact_at").eq("id", personId).maybeSingle(), "contact") as {
+        last_contact_at: string | null;
+      } | null;
+      if (p && (!p.last_contact_at || p.last_contact_at < happened)) {
+        must(await trame(c.sb).from("person").update({ last_contact_at: happened }).eq("id", personId), "contact");
+      }
+    }
+    return withDetail(c, personId, true);
+  });
+}
+
+export async function deleteInteraction(personId: string, id: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    must(await trame(c.sb).from("interaction").delete().eq("id", id).eq("person_id", personId), "interaction");
+    return withDetail(c, personId);
+  });
+}
+
+export async function createReminder(
+  personId: string,
+  input: { kind: ReminderKind; dueDate: string; angle: string | null; factId?: string | null },
+): Promise<ReseauResult> {
+  return run(async (c) => {
+    const due = isoDay(input.dueDate);
+    if (!due) return { ok: false, error: "Date du rappel invalide." };
+    const kind: ReminderKind = ["birthday", "follow_up", "event"].includes(input.kind) ? input.kind : "event";
+    must(
+      await trame(c.sb).from("reminder").insert({
+        owner_id: c.ownerId,
+        person_id: personId,
+        kind,
+        due_date: due,
+        suggested_angle: clean(input.angle, 300),
+        fact_id: input.factId ?? null,
+        status: "pending",
+      }),
+      "rappel",
+    );
+    return withDetail(c, personId, true);
+  });
+}
+
+/** Fait / ignoré. Les rappels DÉRIVÉS n'ont pas de ligne : rien à écrire. */
+export async function setReminderStatus(id: string, status: ReminderStatus, personId?: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    if (!["done", "dismissed", "pending"].includes(status)) return { ok: false, error: "Statut invalide." };
+    must(await trame(c.sb).from("reminder").update({ status }).eq("id", id), "rappel");
+    return personId ? withDetail(c, personId, true) : withNetwork(c);
+  });
+}
+
+/** « Demain » : l'échéance passe à demain et le rappel reste en attente (bug Trame #9). */
+export async function snoozeReminder(id: string, personId?: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    must(await trame(c.sb).from("reminder").update({ status: "pending", due_date: snoozeDate(today()) }).eq("id", id), "rappel");
+    return personId ? withDetail(c, personId, true) : withNetwork(c);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Groupes (021)                                                      */
+/* ------------------------------------------------------------------ */
+
+export async function createGroup(name: string, memberIds: string[] = []): Promise<ReseauResult> {
+  return run(async (c) => {
+    const label = clean(name, 48);
+    if (!label) return { ok: false, error: "Nom de groupe vide." };
+    const { count } = await trame(c.sb).from("person_group").select("id", { count: "exact", head: true });
+    const n = count ?? 0;
+    const g = must(
+      await trame(c.sb)
+        .from("person_group")
+        .insert({ owner_id: c.ownerId, name: label, tone: GROUP_TONES[n % GROUP_TONES.length], position: n })
+        .select("id")
+        .single(),
+      "groupe",
+    ) as { id: string };
+    if (memberIds.length) {
+      must(
+        await trame(c.sb)
+          .from("person_group_member")
+          .insert(memberIds.map((person_id) => ({ owner_id: c.ownerId, group_id: g.id, person_id }))),
+        "groupe",
+      );
+    }
+    return withNetwork(c, { id: g.id });
+  });
+}
+
+export async function renameGroup(groupId: string, name: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    const label = clean(name, 48);
+    if (!label) return { ok: false, error: "Nom de groupe vide." };
+    must(await trame(c.sb).from("person_group").update({ name: label }).eq("id", groupId), "groupe");
+    return withNetwork(c);
+  });
+}
+
+/** Supprime le GROUPE (et ses appartenances) — jamais les contacts. */
+export async function deleteGroup(groupId: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    must(await trame(c.sb).from("person_group").delete().eq("id", groupId), "groupe");
+    return withNetwork(c);
+  });
+}
+
+export async function setGroupMembership(groupId: string, personId: string, member: boolean): Promise<ReseauResult> {
+  return run(async (c) => {
+    if (member) {
+      must(
+        await trame(c.sb)
+          .from("person_group_member")
+          .upsert(
+            { owner_id: c.ownerId, group_id: groupId, person_id: personId },
+            { onConflict: "group_id,person_id", ignoreDuplicates: true },
+          ),
+        "groupe",
+      );
+    } else {
+      must(
+        await trame(c.sb).from("person_group_member").delete().eq("group_id", groupId).eq("person_id", personId),
+        "groupe",
+      );
+    }
+    return withNetwork(c);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Organisations et liens (023)                                       */
+/* ------------------------------------------------------------------ */
+
+/** Organisations existantes réutilisées par nom (normalisé, exact) ; les manquantes sont créées. */
+async function ensureOrg(c: Ctx, name: string, kind: OrgKind, cache?: Map<string, string>): Promise<string> {
+  const key = orgNameKey(name);
+  if (!key) throw new Error("Nom d'organisation vide.");
+  let map = cache;
+  if (!map) {
+    const rows = must(await trame(c.sb).from("organization").select("id, name"), "organisations") as { id: string; name: string }[];
+    map = new Map(rows.map((o) => [orgNameKey(o.name), o.id]));
+  }
+  const found = map.get(key);
+  if (found) return found;
+  const created = must(
+    await trame(c.sb)
+      .from("organization")
+      .insert({ owner_id: c.ownerId, name: clean(name, 120), kind: ORG_KINDS.includes(kind) ? kind : "entreprise" })
+      .select("id")
+      .single(),
+    "organisation",
+  ) as { id: string };
+  map.set(key, created.id);
+  return created.id;
+}
+
+const relationOk = (r: unknown): r is RelationKind => RELATION_KINDS.includes(r as RelationKind);
+
+export interface AffiliationInput {
+  orgId?: string | null;
+  orgName?: string | null;
+  orgKind?: OrgKind;
+  relation: RelationKind;
+  role?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  evidence?: string | null;
+}
+
+async function insertLink(c: Ctx, personId: string, a: AffiliationInput, cache?: Map<string, string>): Promise<void> {
+  if (!relationOk(a.relation)) throw new Error("Type de lien invalide.");
+  const orgId = a.orgId ?? (a.orgName ? await ensureOrg(c, a.orgName, a.orgKind ?? "entreprise", cache) : null);
+  if (!orgId) throw new Error("Organisation manquante.");
+  let isPrimary = false;
+  if (a.relation === "current") {
+    const cur = must(
+      await trame(c.sb)
+        .from("person_organization")
+        .select("id")
+        .eq("person_id", personId)
+        .eq("is_primary", true),
+      "liens",
+    ) as { id: string }[];
+    isPrimary = cur.length === 0;
+  }
+  must(
+    await trame(c.sb).from("person_organization").insert({
+      owner_id: c.ownerId,
+      person_id: personId,
+      org_id: orgId,
+      relation_kind: a.relation,
+      role: clean(a.role, 120),
+      start_date: isoDay(a.startDate),
+      end_date: isoDay(a.endDate),
+      evidence: clean(a.evidence, 400),
+      is_primary: isPrimary,
+    }),
+    "lien",
+  );
+}
+
+export async function addAffiliation(personId: string, input: AffiliationInput): Promise<ReseauResult> {
+  return run(async (c) => {
+    await insertLink(c, personId, input);
+    return withNetwork(c);
+  });
+}
+
+export async function updateAffiliation(
+  linkId: string,
+  patch: { relation?: RelationKind; role?: string | null; startDate?: string | null; endDate?: string | null; isPrimary?: boolean },
+): Promise<ReseauResult> {
+  return run(async (c) => {
+    const row: Record<string, unknown> = {};
+    if (patch.relation !== undefined) {
+      if (!relationOk(patch.relation)) return { ok: false, error: "Type de lien invalide." };
+      row.relation_kind = patch.relation;
+      if (patch.relation !== "current") row.is_primary = false;
+    }
+    if ("role" in patch) row.role = clean(patch.role, 120);
+    if ("startDate" in patch) row.start_date = isoDay(patch.startDate);
+    if ("endDate" in patch) row.end_date = isoDay(patch.endDate);
+    if (patch.isPrimary !== undefined) row.is_primary = patch.isPrimary;
+    must(await trame(c.sb).from("person_organization").update(row).eq("id", linkId), "lien");
+    return withNetwork(c);
+  });
+}
+
+/** Retire le LIEN (pas l'organisation, pas le contact). */
+export async function removeAffiliation(linkId: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    must(await trame(c.sb).from("person_organization").delete().eq("id", linkId), "lien");
+    return withNetwork(c);
+  });
+}
+
+/** Applique des changements de lien VALIDÉS par Ben (changement de poste). */
+async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange[]): Promise<boolean> {
+  const rows = must(await trame(c.sb).from("organization").select("id, name"), "organisations") as { id: string; name: string }[];
+  const cache = new Map(rows.map((o) => [orgNameKey(o.name), o.id]));
+  let newCurrent = false;
+  // Fins et requalifications d'abord : le nouveau poste devient principal s'il n'en reste pas.
+  for (const ch of changes) {
+    if (!ch.include) continue;
+    if (ch.type === "end") {
+      must(
+        await trame(c.sb)
+          .from("person_organization")
+          .update({ relation_kind: "past", end_date: isoDay(ch.endDate) ?? today(), is_primary: false })
+          .eq("id", ch.linkId)
+          .eq("person_id", personId),
+        "lien",
+      );
+    } else if (ch.type === "retype") {
+      if (!relationOk(ch.to)) throw new Error("Type de lien invalide.");
+      must(
+        await trame(c.sb)
+          .from("person_organization")
+          .update({
+            relation_kind: ch.to,
+            end_date: isoDay(ch.endDate),
+            is_primary: false,
+            ...(ch.evidence ? { evidence: clean(ch.evidence, 400) } : {}),
+          })
+          .eq("id", ch.linkId)
+          .eq("person_id", personId),
+        "lien",
+      );
+    }
+  }
+  for (const ch of changes) {
+    if (!ch.include || ch.type !== "add") continue;
+    if (!ch.relation) throw new Error(`Précise le lien avec ${ch.name}.`);
+    await insertLink(
+      c,
+      personId,
+      {
+        orgId: ch.orgId,
+        orgName: ch.name,
+        orgKind: ch.kind,
+        relation: ch.relation,
+        role: ch.role,
+        startDate: ch.start,
+        endDate: ch.end,
+        evidence: ch.evidence,
+      },
+      cache,
+    );
+    if (ch.relation === "current") newCurrent = true;
+  }
+  return newCurrent;
+}
+
+/* ------------------------------------------------------------------ */
+/* Capture                                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Enregistre un brouillon de capture VALIDÉ par Ben. Nouveau contact : fiche,
+ * faits, événements (faits + rappel J-3), organisations et liens typés,
+ * première rencontre. Contact existant : enrichissement (tags fusionnés,
+ * champs vides complétés, jamais écrasés — sauf le poste d'un nouveau poste),
+ * faits, changements de liens cochés, note datée.
+ */
+export async function saveCapture(draft: CaptureDraft): Promise<ReseauResult> {
+  return run(async (c) => {
+    const blocker = draftBlocker(draft);
+    if (blocker) return { ok: false, error: blocker };
+    const day = today();
+    const t = trame(c.sb);
+    const tags = [...new Set((draft.tags ?? []).map((x) => x.trim().toLocaleLowerCase("fr")).filter(Boolean))].slice(0, 12);
+    const phone = clean(draft.phone, 40);
+    const e164 = phone ? normalizePhone(phone).e164 : null;
+    const title = clean(draft.title, 120);
+    const summary = cleanText(draft.summary, 2000);
+    const bday = draft.birthday && isoDay(draft.birthday.iso) ? draft.birthday : null;
+    const jobChange = draft.changes.some((ch) => ch.include && ch.type === "add" && ch.relation === "current") &&
+      draft.changes.some((ch) => ch.include && ch.type === "end");
+
+    let personId: string;
+    let slug: string;
+    if (draft.mode === "existing" && draft.personId) {
+      const p = must(
+        await t
+          .from("person")
+          .select("id, slug, tags, phone, email, title, location, birthday, met_context, summary, last_contact_at")
+          .eq("id", draft.personId)
+          .maybeSingle(),
+        "contact",
+      ) as {
+        id: string;
+        slug: string;
+        tags: string[] | null;
+        phone: string | null;
+        email: string | null;
+        title: string | null;
+        location: string | null;
+        birthday: string | null;
+        met_context: string | null;
+        summary: string | null;
+        last_contact_at: string | null;
+      } | null;
+      if (!p) return { ok: false, error: "Contact introuvable." };
+      personId = p.id;
+      slug = p.slug;
+      const update: Record<string, unknown> = { tags: [...new Set([...(p.tags ?? []), ...tags])] };
+      if (!p.phone && e164) update.phone = e164;
+      if (!p.email && clean(draft.email)) update.email = clean(draft.email, 160);
+      if (title && (!p.title || jobChange)) update.title = title;
+      if (!p.location && clean(draft.city)) update.location = clean(draft.city, 120);
+      if (!p.birthday && bday) {
+        update.birthday = bday.iso;
+        update.birthday_has_year = bday.hasYear;
+      }
+      if (!p.met_context && clean(draft.metContext)) update.met_context = clean(draft.metContext, 300);
+      if (!p.summary && summary) update.summary = summary;
+      if (draft.isInteraction && (!p.last_contact_at || p.last_contact_at < day)) update.last_contact_at = day;
+      must(await t.from("person").update(update).eq("id", personId), "contact");
+    } else {
+      const first = clean(draft.firstName, 80);
+      const taken = new Set(
+        (must(await t.from("person").select("slug"), "contacts") as { slug: string }[]).map((r) => r.slug),
+      );
+      const name = [first, clean(draft.lastName, 80)].filter(Boolean).join(" ") || clean(draft.descriptor, 120) || "contact";
+      slug = slugFor(name, taken);
+      const inserted = must(
+        await t
+          .from("person")
+          .insert({
+            owner_id: c.ownerId,
+            slug,
+            first_name: first,
+            last_name: first ? clean(draft.lastName, 80) : null,
+            descriptor: first ? null : clean(draft.descriptor, 120),
+            title,
+            location: clean(draft.city, 120),
+            phone: e164,
+            email: clean(draft.email, 160),
+            met_context: clean(draft.metContext, 300),
+            met_on: draft.isInteraction ? day : null,
+            summary,
+            tags,
+            birthday: bday?.iso ?? null,
+            birthday_has_year: bday?.hasYear ?? false,
+            last_contact_at: draft.isInteraction ? day : null,
+            avatar_cluster: "slate",
+          })
+          .select("id, slug")
+          .single(),
+        "contact",
+      ) as { id: string; slug: string };
+      personId = inserted.id;
+      slug = inserted.slug;
+    }
+
+    // Faits, puis événements datés → faits + rappel J-3 (bug Trame #3).
+    const facts = draft.facts
+      .filter((f) => f.include && cleanText(f.content, 1000))
+      .map((f) => ({
+        owner_id: c.ownerId,
+        person_id: personId,
+        kind: FACT_KINDS.includes(f.kind) ? f.kind : "info",
+        content: cleanText(f.content, 1000),
+      }));
+    if (facts.length) must(await t.from("fact").insert(facts), "faits");
+    for (const e of draft.events.filter((x) => x.include && cleanText(x.content, 1000))) {
+      const date = isoDay(e.date);
+      const fact = must(
+        await t
+          .from("fact")
+          .insert({ owner_id: c.ownerId, person_id: personId, kind: "event_mentioned", content: cleanText(e.content, 1000), resurface_on: date })
+          .select("id")
+          .single(),
+        "événement",
+      ) as { id: string };
+      const due = date ? reminderDueFor(date, day) : null;
+      if (due && clean(e.reminder)) {
+        must(
+          await t.from("reminder").insert({
+            owner_id: c.ownerId,
+            person_id: personId,
+            kind: "event",
+            due_date: due,
+            suggested_angle: clean(e.reminder, 300),
+            fact_id: fact.id,
+            status: "pending",
+          }),
+          "rappel",
+        );
+      }
+    }
+
+    await applyChanges(c, personId, draft.changes);
+
+    // La trace datée : une rencontre (nouveau), un échange (existant) ou une note (info lue).
+    const interaction =
+      draft.mode === "new"
+        ? { kind: draft.isInteraction ? "rencontre" : "note", title: draft.isInteraction ? "Première rencontre" : "Ajouté depuis une note" }
+        : draft.isInteraction
+          ? { kind: "note", title: "Capture" }
+          : { kind: "note", title: jobChange ? "Changement de poste" : "Note" };
+    must(
+      await t.from("interaction").insert({
+        owner_id: c.ownerId,
+        person_id: personId,
+        kind: interaction.kind,
+        title: interaction.title,
+        content: summary ?? cleanText(draft.note, 4000),
+        happened_at: day,
+      }),
+      "interaction",
+    );
+
+    return withNetwork(c, { id: personId, slug });
+  });
+}

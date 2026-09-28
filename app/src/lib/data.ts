@@ -580,6 +580,12 @@ async function fetchOpportunitiesByIds(
   return rows;
 }
 
+/** Offres relues par id (Réseau : offres ouvertes chez les organisations des contacts). */
+export async function supabaseOpportunitiesByIds(sb: SupabaseClient, ids: string[]): Promise<Opportunity[]> {
+  if (ids.length === 0) return [];
+  return (await fetchOpportunitiesByIds(sb, ids)).map(toOpportunity);
+}
+
 /**
  * Effectifs écartées / non scorées par espace — six comptages `head` en
  * parallèle (une requête groupée exigerait une RPC). Les cartes suivies à

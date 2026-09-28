@@ -215,6 +215,10 @@ interface TrameContactRow {
   person_name: string;
   organization_id: string;
   organization_name: string;
+  relation_kind?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  evidence?: string | null;
   role: string | null;
   is_primary: boolean;
   met_at: string | null;
@@ -232,6 +236,10 @@ function mapTrameContact(r: TrameContactRow): TrameContact {
     name: r.person_name,
     organizationId: r.organization_id,
     organizationName: r.organization_name,
+    relationKind: (["current", "past", "intern", "knows_someone"] as const).find((k) => k === r.relation_kind) ?? "current",
+    startDate: r.start_date ?? null,
+    endDate: r.end_date ?? null,
+    evidence: r.evidence ?? null,
     role: r.role,
     isPrimary: r.is_primary,
     metAt: r.met_at,
@@ -245,8 +253,9 @@ function mapTrameContact(r: TrameContactRow): TrameContact {
 
 /**
  * Contacts que Ben connaît dans l'entreprise de l'offre (alias explicites
- * seulement). JAMAIS bloquant : si le schéma trame n'est pas en place (RPC
- * absent, droits) on répond `available: false` et la fiche s'affiche sans bloc.
+ * seulement), TOUS types de lien (y travaille, stage, ancien, connaît
+ * quelqu'un) via la v2 du RPC (migration 023) ; tant qu'elle manque, la v1
+ * (postes actuels). JAMAIS bloquant : pont absent → `available: false`.
  */
 export async function fetchTrameContacts(opportunityId: string): Promise<TrameLookup> {
   try {
@@ -256,9 +265,12 @@ export async function fetchTrameContacts(opportunityId: string): Promise<TrameLo
       const contacts = opp ? (MOCK_TRAME_CONTACTS[trameCompanyKey(opp.company)] ?? []) : [];
       return { available: true, contacts };
     }
-    const { data, error } = await sb.rpc("trame_contacts_for_opportunity", {
+    let { data, error } = await sb.rpc("trame_contacts_for_opportunity_v2", {
       p_opportunity_id: opportunityId,
     });
+    if (error && /PGRST202|could not find the function/i.test(`${error.code ?? ""} ${error.message}`)) {
+      ({ data, error } = await sb.rpc("trame_contacts_for_opportunity", { p_opportunity_id: opportunityId }));
+    }
     if (error) {
       console.warn("[trame] contacts indisponibles :", error.message);
       return { available: false, contacts: [] };

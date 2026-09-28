@@ -1,0 +1,350 @@
+/**
+ * Lectures serveur du Réseau (schéma `trame`, exposé au Data API depuis #41).
+ *
+ * Tolérant par construction : le Réseau ne doit JAMAIS faire tomber le shell.
+ * Les groupes (021) et le rapprochement offres (023) sont lus à part ; s'ils
+ * manquent, leur drapeau passe à false et l'UI se tait. Les colonnes de la 023
+ * (`relation_kind`, `evidence`) sont lues via `*` : absentes, le type du lien
+ * se déduit de `end_date` (terminé = ancien, sinon actuel).
+ */
+import "server-only";
+import { headers } from "next/headers";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { isClockSkewError } from "../auth-guard";
+import { withClockSkewRetry } from "../auth-retry";
+import { supabaseOpportunitiesByIds } from "../data";
+import { devAuthEnabled } from "../dev-auth";
+import { MOCK_OPPORTUNITIES } from "../mock-data";
+import { supabaseConfigured } from "../supabase";
+import { createDevServiceSupabase } from "../supabase-dev";
+import { createServerSupabase } from "../supabase-server";
+import type { Opportunity } from "../types";
+import { displayName } from "./contacts";
+import { mockNetworkSnapshot } from "./mock";
+import type {
+  Affiliation,
+  Contact,
+  ContactDetail,
+  FactKind,
+  Group,
+  GroupTone,
+  InteractionKind,
+  NetworkLink,
+  NetworkSnapshot,
+  Organization,
+  OrgKind,
+  RelationKind,
+  ReminderKind,
+  ReminderStatus,
+  StoredReminder,
+} from "./types";
+import { GROUP_TONES, ORG_KINDS, RELATION_KINDS } from "./types";
+
+/** Client du contexte : bypass dev → service-role ; sinon session ; sans config → null (démo). */
+export async function reseauClient(): Promise<SupabaseClient | null> {
+  if (!supabaseConfigured) return null;
+  if (devAuthEnabled((await headers()).get("host"))) {
+    const dev = createDevServiceSupabase();
+    if (dev) return dev;
+  }
+  return createServerSupabase();
+}
+
+export const trame = (sb: SupabaseClient) => sb.schema("trame");
+
+/* ------------------------------------------------------------------ */
+/* Correspondance lignes → domaine                                    */
+/* ------------------------------------------------------------------ */
+
+interface OrgRow {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+interface LinkRow {
+  id: string;
+  person_id: string;
+  org_id: string;
+  role: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  is_primary: boolean;
+  relation_kind?: string | null;
+  evidence?: string | null;
+  organization: OrgRow | null;
+}
+
+interface PersonRow {
+  id: string;
+  slug: string;
+  first_name: string | null;
+  last_name: string | null;
+  descriptor: string | null;
+  title: string | null;
+  location: string | null;
+  tags: string[] | null;
+  phone: string | null;
+  email: string | null;
+  linkedin_url: string | null;
+  birthday: string | null;
+  birthday_has_year: boolean | null;
+  met_at: string | null;
+  met_on: string | null;
+  met_context: string | null;
+  summary: string | null;
+  last_contact_at: string | null;
+  follow_up_every_months: number | null;
+  created_at: string;
+  person_organization: LinkRow[] | null;
+}
+
+const PERSON_SELECT =
+  "id, slug, first_name, last_name, descriptor, title, location, tags, phone, email, linkedin_url, birthday, birthday_has_year, met_at, met_on, met_context, summary, last_contact_at, follow_up_every_months, created_at, person_organization(*, organization(id, name, kind))";
+
+export const orgKindOf = (k: string): OrgKind => (ORG_KINDS.includes(k as OrgKind) ? (k as OrgKind) : "entreprise");
+
+function relationOf(r: LinkRow): RelationKind {
+  if (r.relation_kind && RELATION_KINDS.includes(r.relation_kind as RelationKind)) return r.relation_kind as RelationKind;
+  return r.end_date ? "past" : "current";
+}
+
+export function toAffiliation(r: LinkRow): Affiliation | null {
+  if (!r.organization) return null;
+  return {
+    linkId: r.id,
+    orgId: r.organization.id,
+    orgName: r.organization.name,
+    orgKind: orgKindOf(r.organization.kind),
+    relation: relationOf(r),
+    role: r.role,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    isPrimary: r.is_primary,
+    evidence: r.evidence ?? null,
+  };
+}
+
+export function toContact(r: PersonRow, groupIds: string[] = []): Contact {
+  const { name, nameKnown } = displayName({ firstName: r.first_name, lastName: r.last_name, descriptor: r.descriptor });
+  return {
+    id: r.id,
+    slug: r.slug,
+    firstName: r.first_name,
+    lastName: r.last_name,
+    descriptor: r.descriptor,
+    name,
+    nameKnown,
+    title: r.title,
+    location: r.location,
+    tags: r.tags ?? [],
+    phone: r.phone,
+    email: r.email,
+    linkedinUrl: r.linkedin_url,
+    birthday: r.birthday,
+    birthdayHasYear: Boolean(r.birthday_has_year),
+    metAt: r.met_at,
+    metOn: r.met_on,
+    metContext: r.met_context,
+    summary: r.summary,
+    lastContactAt: r.last_contact_at,
+    followUpEveryMonths: r.follow_up_every_months,
+    createdAt: r.created_at,
+    affiliations: (r.person_organization ?? []).map(toAffiliation).filter((a): a is Affiliation => a !== null),
+    groupIds,
+  };
+}
+
+interface ReminderRow {
+  id: string;
+  person_id: string;
+  kind: string;
+  due_date: string | null;
+  suggested_angle: string | null;
+  fact_id: string | null;
+  status: string;
+}
+
+export function toReminder(r: ReminderRow): StoredReminder {
+  return {
+    id: r.id,
+    personId: r.person_id,
+    kind: r.kind as ReminderKind,
+    dueDate: r.due_date,
+    angle: r.suggested_angle,
+    factId: r.fact_id,
+    status: r.status as ReminderStatus,
+  };
+}
+
+const toneOf = (t: string): GroupTone => (GROUP_TONES.includes(t as GroupTone) ? (t as GroupTone) : "cyan");
+
+/* ------------------------------------------------------------------ */
+/* Photo du Réseau                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface NetworkLoad {
+  snapshot: NetworkSnapshot;
+  /** Offres des liens réseau, à verser dans le store des offres (certaines sont hors snapshot). */
+  opportunities: Opportunity[];
+}
+
+/** Lit tout le Réseau. Lève si les contacts sont illisibles ; le reste est tolérant. */
+export async function readNetwork(sb: SupabaseClient): Promise<NetworkLoad> {
+  const t = trame(sb);
+  const [persons, orgs, reminders, groups, members, links] = await Promise.all([
+    t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
+    t.from("organization").select("id, name, kind").order("name"),
+    t.from("reminder").select("id, person_id, kind, due_date, suggested_angle, fact_id, status").eq("status", "pending"),
+    t.from("person_group").select("id, name, tone, position").order("position").order("created_at"),
+    t.from("person_group_member").select("group_id, person_id"),
+    sb.rpc("trame_network_opportunities"),
+  ]);
+  if (persons.error) throw new Error(`réseau · contacts : ${persons.error.message}`);
+  if (orgs.error) throw new Error(`réseau · organisations : ${orgs.error.message}`);
+  if (reminders.error) console.warn("[reseau] rappels illisibles :", reminders.error.message);
+  const groupsAvailable = !groups.error && !members.error;
+  if (!groupsAvailable) console.warn("[reseau] groupes indisponibles (021) :", groups.error?.message ?? members.error?.message);
+  const linksAvailable = !links.error;
+  if (!linksAvailable) console.warn("[reseau] rapprochement offres indisponible (023) :", links.error?.message);
+
+  const memberRows = (groupsAvailable ? members.data ?? [] : []) as { group_id: string; person_id: string }[];
+  const groupIdsOf = new Map<string, string[]>();
+  for (const m of memberRows) groupIdsOf.set(m.person_id, [...(groupIdsOf.get(m.person_id) ?? []), m.group_id]);
+
+  const groupList: Group[] = groupsAvailable
+    ? ((groups.data ?? []) as { id: string; name: string; tone: string; position: number }[]).map((g) => ({
+        id: g.id,
+        name: g.name,
+        tone: toneOf(g.tone),
+        position: g.position,
+        memberIds: memberRows.filter((m) => m.group_id === g.id).map((m) => m.person_id),
+      }))
+    : [];
+
+  const linkList: NetworkLink[] = linksAvailable
+    ? (
+        (links.data ?? []) as {
+          opportunity_id: string;
+          person_id: string;
+          organization_id: string;
+          organization_name: string;
+          relation_kind: string;
+        }[]
+      ).map((l) => ({
+        opportunityId: l.opportunity_id,
+        personId: l.person_id,
+        organizationId: l.organization_id,
+        organizationName: l.organization_name,
+        relation: RELATION_KINDS.includes(l.relation_kind as RelationKind) ? (l.relation_kind as RelationKind) : "current",
+      }))
+    : [];
+
+  let opportunities: Opportunity[] = [];
+  try {
+    opportunities = await supabaseOpportunitiesByIds(sb, linkList.map((l) => l.opportunityId));
+  } catch (err) {
+    console.warn("[reseau] offres des liens illisibles :", err instanceof Error ? err.message : err);
+  }
+
+  return {
+    snapshot: {
+      contacts: ((persons.data ?? []) as unknown as PersonRow[]).map((p) => toContact(p, groupIdsOf.get(p.id) ?? [])),
+      groups: groupList,
+      organizations: ((orgs.data ?? []) as OrgRow[]).map((o) => ({ id: o.id, name: o.name, kind: orgKindOf(o.kind) })),
+      reminders: reminders.error ? [] : ((reminders.data ?? []) as ReminderRow[]).map(toReminder),
+      links: linkList,
+      linksAvailable,
+      groupsAvailable,
+    },
+    opportunities,
+  };
+}
+
+/**
+ * Photo du Réseau pour le layout du shell — JAMAIS bloquante : null si le
+ * schéma `trame` est illisible (le shell s'affiche sans Réseau).
+ */
+export async function getServerNetwork(): Promise<NetworkLoad | null> {
+  try {
+    const sb = await reseauClient();
+    if (!sb) {
+      const snapshot = mockNetworkSnapshot();
+      const ids = new Set(snapshot.links.map((l) => l.opportunityId));
+      return { snapshot, opportunities: MOCK_OPPORTUNITIES.filter((o) => ids.has(o.id)) };
+    }
+    return await withClockSkewRetry(() => readNetwork(sb));
+  } catch (err) {
+    if (!isClockSkewError(err)) console.warn("[reseau] photo indisponible :", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Détail d'une fiche                                                 */
+/* ------------------------------------------------------------------ */
+
+interface LinkPersonRow {
+  id: string;
+  how: string | null;
+  person_a: string;
+  person_b: string;
+}
+
+export async function readContactDetail(sb: SupabaseClient, personId: string, contacts?: Contact[]): Promise<ContactDetail> {
+  const t = trame(sb);
+  const [facts, interactions, reminders, related] = await Promise.all([
+    t.from("fact").select("id, kind, content, resurface_on, created_at").eq("person_id", personId).order("created_at"),
+    t
+      .from("interaction")
+      .select("id, kind, title, content, happened_at, created_at")
+      .eq("person_id", personId)
+      .order("happened_at", { ascending: false })
+      .order("created_at", { ascending: false }),
+    t
+      .from("reminder")
+      .select("id, person_id, kind, due_date, suggested_angle, fact_id, status")
+      .eq("person_id", personId)
+      .order("due_date", { ascending: true, nullsFirst: false }),
+    t.from("person_link").select("id, how, person_a, person_b").or(`person_a.eq.${personId},person_b.eq.${personId}`),
+  ]);
+  if (facts.error) throw new Error(facts.error.message);
+  if (interactions.error) throw new Error(interactions.error.message);
+  if (reminders.error) throw new Error(reminders.error.message);
+  // Personnes liées : un lien cassé ne fait jamais tomber la fiche (bug Trame #17).
+  const relatedRows = related.error ? [] : ((related.data ?? []) as LinkPersonRow[]);
+  const names = new Map((contacts ?? []).map((c) => [c.id, c.name]));
+  return {
+    personId,
+    facts: ((facts.data ?? []) as { id: string; kind: string; content: string; resurface_on: string | null; created_at: string }[]).map(
+      (f) => ({ id: f.id, kind: f.kind as FactKind, content: f.content, resurfaceOn: f.resurface_on, createdAt: f.created_at }),
+    ),
+    interactions: (
+      (interactions.data ?? []) as {
+        id: string;
+        kind: string;
+        title: string | null;
+        content: string | null;
+        happened_at: string;
+        created_at: string;
+      }[]
+    ).map((i) => ({
+      id: i.id,
+      kind: i.kind as InteractionKind,
+      title: i.title,
+      content: i.content,
+      happenedAt: i.happened_at,
+      createdAt: i.created_at,
+    })),
+    reminders: ((reminders.data ?? []) as ReminderRow[]).map(toReminder),
+    related: relatedRows
+      .map((l) => {
+        const other = l.person_a === personId ? l.person_b : l.person_a;
+        return { personId: other, name: names.get(other) ?? "Contact", how: l.how };
+      })
+      .filter((r) => names.size === 0 || names.has(r.personId)),
+  };
+}
+
+export { PERSON_SELECT };
+export type { PersonRow, LinkRow, OrgRow, Organization };

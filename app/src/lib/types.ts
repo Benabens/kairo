@@ -269,6 +269,12 @@ export interface TrameContact {
   name: string;
   organizationId: string;
   organizationName: string;
+  /** Type du lien (migration 023, RPC v2) ; « current » quand seule la v1 répond. */
+  relationKind: "current" | "past" | "intern" | "knows_someone";
+  startDate: string | null; // ISO date
+  endDate: string | null; // ISO date
+  /** Citation de la note qui justifie le type de lien. */
+  evidence: string | null;
   role: string | null;
   isPrimary: boolean;
   metAt: string | null;
