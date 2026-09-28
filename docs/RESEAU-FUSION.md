@@ -106,7 +106,17 @@ réels (« Maire de Bougy-Villars », « Trader croisé au ski ») s'affichent t
   doublon puce + sélecteur, nom écrasé à 390 px, fiche contact qui commençait par la méta au
   téléphone, deux contrastes à 4,41 / 4,33, champs vides en capture sur contact existant.
 
-## 4. Ce que Ben doit tester (connecté, après déploiement)
+## 4. Livraison
+
+Rebasée sur `main` (CGV du 28/09), fusionnée en avance rapide (`main` = `c6dc30c`), déployée par
+`./deploy.sh` depuis un worktree propre : https://app-liart-one-13.vercel.app. Vérifié : `/`,
+`/inbox`, `/pipeline`, `/reglages`, `/reseau`, `/reseau?c=…`, `/capture`, `/inbox?reseau=1`,
+`POST /api/scan` et `POST /api/reseau/extract` → 307 /login sans session ; `/login` 200 ; manifeste
+servi avec le raccourci « Noter une rencontre » et `share_target` ; `LLM_BASE_URL` / `LLM_MODEL` /
+`LLM_API_KEY` présentes en production, service-role et bypass dev absents. `LLM_MODEL_FALLBACK`
+n'est pas posée : le défaut `gemini-flash-lite-latest` s'applique.
+
+## 5. Ce que Ben doit tester (connecté)
 
 1. **Réseau** → les 2 contacts ; ouvrir « Trader croisé au ski » : Société Générale « Y travaille ».
 2. **Noter une rencontre** avec une vraie note (nom, entreprise, stage passé, date d'examen) :
@@ -120,7 +130,7 @@ réels (« Maire de Bougy-Villars », « Trader croisé au ski ») s'affichent t
 6. **Aujourd'hui** : bloc Réseau ; si un signal 70+ chez SocGen existe, le bandeau et l'Inbox filtrée.
 7. **Téléphone** : ajouter Kairo à l'écran d'accueil, appui long → « Noter une rencontre ».
 
-## 5. Fin de Trame — PAS faite (feu vert de Ben requis)
+## 6. Fin de Trame — PAS faite (feu vert de Ben requis)
 
 Prêt à exécuter après validation : redirection permanente de `trame-nine.vercel.app` vers
 `<prod Kairo>/reseau` (`vercel.json` du projet Trame : `redirects: [{ source: "/:path*",
@@ -128,7 +138,7 @@ destination: "https://app-liart-one-13.vercel.app/reseau", permanent: true }]`),
 Trame « fusionné dans Kairo » + archivage, puis retrait dans Kairo de `NEXT_PUBLIC_TRAME_URL`
 (Vercel + `.env.local`), de `trameContactUrl()` (plus utilisé) et de la ligne de `deploy.sh`.
 
-## 6. Limites connues
+## 7. Limites connues
 
 - En **bypass dev local** (service-role, pas de session), les RPC filtrent sur `auth.uid()` :
   le bloc réseau des offres et les « offres ouvertes » sont vides en local (normal) ; ils
