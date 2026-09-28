@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { ApplyDossier } from "./apply-dossier";
 import { TimelineSection } from "./timeline-section";
-import { TrameNetwork } from "./trame-network";
+import { OfferNetwork } from "./reseau-network";
 import {
   APPLICATION_STATUS_LABELS,
   isProvisionalScore,
@@ -248,7 +248,7 @@ export function DetailModal() {
                 </div>
               )}
 
-              <TrameNetwork opp={opp} />
+              <OfferNetwork opp={opp} />
               <ApplyDossier opp={opp} app={app} />
 
               {!tracked && (

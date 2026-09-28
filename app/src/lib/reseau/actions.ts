@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Écritures du Réseau (schéma `trame`), exécutées côté serveur comme celles de
+ * Écritures du Réseau (schéma `reseau`), exécutées côté serveur comme celles de
  * `data-actions.ts`. La RLS `owner_id = (select auth.uid())` fait l'autorisation ;
  * `owner_id` est posé explicitement (le bypass dev local lit en service-role,
  * sans auth.uid()).
@@ -31,7 +31,7 @@ import { slugFor } from "./contacts";
 import { mockCaptureHistory, mockContactDetail } from "./mock";
 import { normalizePhone } from "./phone";
 import { snoozeDate } from "./reminders";
-import { readContactDetail, readNetwork, reseauClient, trame, type NetworkLoad } from "./server";
+import { readContactDetail, readNetwork, reseauClient, reseauDb, type NetworkLoad } from "./server";
 import type {
   ContactDetail,
   FactKind,
@@ -156,7 +156,7 @@ export async function fetchCaptureHistory(limit = 20): Promise<{ ok: true; items
     const sb = await reseauClient();
     if (!sb) return { ok: true, items: mockCaptureHistory() };
     const rows = (await exec("historique", () =>
-      trame(sb)
+      reseauDb(sb)
         .from("interaction")
         .select("id, person_id, title, content, happened_at, created_at")
         .in("title", Object.keys(CAPTURE_TITLES))
@@ -231,7 +231,7 @@ export async function updateContact(personId: string, patch: ContactPatch): Prom
       row.tags = [...new Set((patch.tags ?? []).map((t) => t.trim().toLocaleLowerCase("fr")).filter(Boolean))].slice(0, 20);
     }
     if (Object.keys(row).length === 0) return { ok: true };
-    if (!await exec("contact", () => trame(c.sb).from("person").update(row).eq("id", personId).select("id").maybeSingle())) {
+    if (!await exec("contact", () => reseauDb(c.sb).from("person").update(row).eq("id", personId).select("id").maybeSingle())) {
       throw new Error("Contact introuvable.");
     }
     return withNetwork(c);
@@ -246,7 +246,7 @@ export async function addFact(personId: string, kind: FactKind, content: string)
   return run(async (c) => {
     const text = cleanText(content, 1000);
     if (!text) return { ok: false, error: "Fait vide." };
-    await exec("fait", () => trame(c.sb)
+    await exec("fait", () => reseauDb(c.sb)
         .from("fact")
         .insert({ owner_id: c.ownerId, person_id: personId, kind: FACT_KINDS.includes(kind) ? kind : "info", content: text }));
     return withDetail(c, personId);
@@ -255,7 +255,7 @@ export async function addFact(personId: string, kind: FactKind, content: string)
 
 export async function deleteFact(personId: string, factId: string): Promise<ReseauResult> {
   return run(async (c) => {
-    await exec("fait", () => trame(c.sb).from("fact").delete().eq("id", factId).eq("person_id", personId));
+    await exec("fait", () => reseauDb(c.sb).from("fact").delete().eq("id", factId).eq("person_id", personId));
     return withDetail(c, personId);
   });
 }
@@ -270,16 +270,16 @@ export async function addInteraction(
     const title = clean(input.title, 160);
     const content = cleanText(input.content, 4000);
     if (!title && !content) return { ok: false, error: "Interaction vide." };
-    await exec("interaction", () => trame(c.sb)
+    await exec("interaction", () => reseauDb(c.sb)
         .from("interaction")
         .insert({ owner_id: c.ownerId, person_id: personId, kind, title, content, happened_at: happened }));
-    // Dernier contact : jamais en arrière (bug Trame #16) ; une simple note n'en est pas un.
+    // Dernier contact : jamais en arrière ; une simple note n'en est pas un.
     if (kind !== "note") {
-      const p = await exec("contact", () => trame(c.sb).from("person").select("last_contact_at").eq("id", personId).maybeSingle()) as {
+      const p = await exec("contact", () => reseauDb(c.sb).from("person").select("last_contact_at").eq("id", personId).maybeSingle()) as {
         last_contact_at: string | null;
       } | null;
       if (p && (!p.last_contact_at || p.last_contact_at < happened)) {
-        await exec("contact", () => trame(c.sb).from("person").update({ last_contact_at: happened }).eq("id", personId));
+        await exec("contact", () => reseauDb(c.sb).from("person").update({ last_contact_at: happened }).eq("id", personId));
       }
     }
     return withDetail(c, personId, true);
@@ -288,7 +288,7 @@ export async function addInteraction(
 
 export async function deleteInteraction(personId: string, id: string): Promise<ReseauResult> {
   return run(async (c) => {
-    await exec("interaction", () => trame(c.sb).from("interaction").delete().eq("id", id).eq("person_id", personId));
+    await exec("interaction", () => reseauDb(c.sb).from("interaction").delete().eq("id", id).eq("person_id", personId));
     return withDetail(c, personId);
   });
 }
@@ -301,7 +301,7 @@ export async function createReminder(
     const due = isoDay(input.dueDate);
     if (!due) return { ok: false, error: "Date du rappel invalide." };
     const kind: ReminderKind = ["birthday", "follow_up", "event"].includes(input.kind) ? input.kind : "event";
-    await exec("rappel", () => trame(c.sb).from("reminder").insert({
+    await exec("rappel", () => reseauDb(c.sb).from("reminder").insert({
         owner_id: c.ownerId,
         person_id: personId,
         kind,
@@ -318,15 +318,15 @@ export async function createReminder(
 export async function setReminderStatus(id: string, status: ReminderStatus, personId?: string): Promise<ReseauResult> {
   return run(async (c) => {
     if (!["done", "dismissed", "pending"].includes(status)) return { ok: false, error: "Statut invalide." };
-    await exec("rappel", () => trame(c.sb).from("reminder").update({ status }).eq("id", id));
+    await exec("rappel", () => reseauDb(c.sb).from("reminder").update({ status }).eq("id", id));
     return personId ? withDetail(c, personId, true) : withNetwork(c);
   });
 }
 
-/** « Demain » : l'échéance passe à demain et le rappel reste en attente (bug Trame #9). */
+/** « Demain » : l'échéance passe à demain et le rappel reste en attente (un « snoozed » sans date disparaissait). */
 export async function snoozeReminder(id: string, personId?: string): Promise<ReseauResult> {
   return run(async (c) => {
-    await exec("rappel", () => trame(c.sb).from("reminder").update({ status: "pending", due_date: snoozeDate(today()) }).eq("id", id));
+    await exec("rappel", () => reseauDb(c.sb).from("reminder").update({ status: "pending", due_date: snoozeDate(today()) }).eq("id", id));
     return personId ? withDetail(c, personId, true) : withNetwork(c);
   });
 }
@@ -339,15 +339,15 @@ export async function createGroup(name: string, memberIds: string[] = []): Promi
   return run(async (c) => {
     const label = clean(name, 48);
     if (!label) return { ok: false, error: "Nom de groupe vide." };
-    const { count } = await trame(c.sb).from("person_group").select("id", { count: "exact", head: true });
+    const { count } = await reseauDb(c.sb).from("person_group").select("id", { count: "exact", head: true });
     const n = count ?? 0;
-    const g = await exec("groupe", () => trame(c.sb)
+    const g = await exec("groupe", () => reseauDb(c.sb)
         .from("person_group")
         .insert({ owner_id: c.ownerId, name: label, tone: GROUP_TONES[n % GROUP_TONES.length], position: n })
         .select("id")
         .single()) as { id: string };
     if (memberIds.length) {
-      await exec("groupe", () => trame(c.sb)
+      await exec("groupe", () => reseauDb(c.sb)
           .from("person_group_member")
           .insert(memberIds.map((person_id) => ({ owner_id: c.ownerId, group_id: g.id, person_id }))));
     }
@@ -359,7 +359,7 @@ export async function renameGroup(groupId: string, name: string): Promise<Reseau
   return run(async (c) => {
     const label = clean(name, 48);
     if (!label) return { ok: false, error: "Nom de groupe vide." };
-    await exec("groupe", () => trame(c.sb).from("person_group").update({ name: label }).eq("id", groupId));
+    await exec("groupe", () => reseauDb(c.sb).from("person_group").update({ name: label }).eq("id", groupId));
     return withNetwork(c);
   });
 }
@@ -367,7 +367,7 @@ export async function renameGroup(groupId: string, name: string): Promise<Reseau
 /** Supprime le GROUPE (et ses appartenances) — jamais les contacts. */
 export async function deleteGroup(groupId: string): Promise<ReseauResult> {
   return run(async (c) => {
-    await exec("groupe", () => trame(c.sb).from("person_group").delete().eq("id", groupId));
+    await exec("groupe", () => reseauDb(c.sb).from("person_group").delete().eq("id", groupId));
     return withNetwork(c);
   });
 }
@@ -375,14 +375,14 @@ export async function deleteGroup(groupId: string): Promise<ReseauResult> {
 export async function setGroupMembership(groupId: string, personId: string, member: boolean): Promise<ReseauResult> {
   return run(async (c) => {
     if (member) {
-      await exec("groupe", () => trame(c.sb)
+      await exec("groupe", () => reseauDb(c.sb)
           .from("person_group_member")
           .upsert(
             { owner_id: c.ownerId, group_id: groupId, person_id: personId },
             { onConflict: "group_id,person_id", ignoreDuplicates: true },
           ));
     } else {
-      await exec("groupe", () => trame(c.sb).from("person_group_member").delete().eq("group_id", groupId).eq("person_id", personId));
+      await exec("groupe", () => reseauDb(c.sb).from("person_group_member").delete().eq("group_id", groupId).eq("person_id", personId));
     }
     return withNetwork(c);
   });
@@ -401,19 +401,19 @@ async function ensureOrg(c: Ctx, name: string, kind: OrgKind, cache?: Map<string
   if (!key) throw new Error("Nom d'organisation vide.");
   let map = cache;
   if (!map) {
-    const rows = (await exec("organisations", () => trame(c.sb).from("organization").select("id, name"))) as { id: string; name: string }[];
+    const rows = (await exec("organisations", () => reseauDb(c.sb).from("organization").select("id, name"))) as { id: string; name: string }[];
     map = new Map(rows.map((o) => [orgNameKey(o.name), o.id]));
   }
   const found = map.get(key);
   if (found) return found;
   const created = (await exec("organisation", () =>
-    trame(c.sb)
+    reseauDb(c.sb)
       .from("organization")
       .insert({ owner_id: c.ownerId, name: clean(name, 120), kind: ORG_KINDS.includes(kind) ? kind : "entreprise" })
       .select("id")
       .single(),
   )) as { id: string };
-  undo?.push(() => trame(c.sb).from("organization").delete().eq("id", created.id));
+  undo?.push(() => reseauDb(c.sb).from("organization").delete().eq("id", created.id));
   map.set(key, created.id);
   return created.id;
 }
@@ -444,12 +444,12 @@ async function insertLink(
   let isPrimary = false;
   if (a.relation === "current") {
     const cur = (await exec("liens", () =>
-      trame(c.sb).from("person_organization").select("id").eq("person_id", personId).eq("is_primary", true),
+      reseauDb(c.sb).from("person_organization").select("id").eq("person_id", personId).eq("is_primary", true),
     )) as { id: string }[];
     isPrimary = cur.length === 0;
   }
   const row = (await exec("lien", () =>
-    trame(c.sb)
+    reseauDb(c.sb)
       .from("person_organization")
       .insert({
         owner_id: c.ownerId,
@@ -465,14 +465,14 @@ async function insertLink(
       .select("id")
       .single(),
   )) as { id: string };
-  undo?.push(() => trame(c.sb).from("person_organization").delete().eq("id", row.id));
+  undo?.push(() => reseauDb(c.sb).from("person_organization").delete().eq("id", row.id));
   return row.id;
 }
 
 /** Un poste principal tant qu'il reste un poste actuel : le plus ancien lien actuel reprend le rôle. */
 async function ensurePrimary(c: Ctx, personId: string): Promise<void> {
   const links = (await exec("liens", () =>
-    trame(c.sb)
+    reseauDb(c.sb)
       .from("person_organization")
       .select("id, relation_kind, is_primary")
       .eq("person_id", personId)
@@ -480,7 +480,7 @@ async function ensurePrimary(c: Ctx, personId: string): Promise<void> {
   )) as { id: string; relation_kind?: string; is_primary: boolean }[];
   const current = links.filter((l) => (l.relation_kind ?? "current") === "current");
   if (current.length > 0 && !current.some((l) => l.is_primary)) {
-    await exec("lien", () => trame(c.sb).from("person_organization").update({ is_primary: true }).eq("id", current[0].id));
+    await exec("lien", () => reseauDb(c.sb).from("person_organization").update({ is_primary: true }).eq("id", current[0].id));
   }
 }
 
@@ -497,7 +497,7 @@ export async function updateAffiliation(
 ): Promise<ReseauResult> {
   return run(async (c) => {
     const link = (await exec("lien", () =>
-      trame(c.sb).from("person_organization").select("person_id").eq("id", linkId).maybeSingle(),
+      reseauDb(c.sb).from("person_organization").select("person_id").eq("id", linkId).maybeSingle(),
     )) as { person_id: string } | null;
     if (!link) return { ok: false, error: "Lien introuvable." };
     const row: Record<string, unknown> = {};
@@ -512,7 +512,7 @@ export async function updateAffiliation(
     if ("startDate" in patch) row.start_date = isoDay(patch.startDate);
     if ("endDate" in patch && patch.relation !== "current") row.end_date = isoDay(patch.endDate);
     if (patch.isPrimary !== undefined) row.is_primary = patch.isPrimary;
-    await exec("lien", () => trame(c.sb).from("person_organization").update(row).eq("id", linkId));
+    await exec("lien", () => reseauDb(c.sb).from("person_organization").update(row).eq("id", linkId));
     await ensurePrimary(c, link.person_id);
     return withNetwork(c, {}, true);
   });
@@ -522,9 +522,9 @@ export async function updateAffiliation(
 export async function removeAffiliation(linkId: string): Promise<ReseauResult> {
   return run(async (c) => {
     const link = (await exec("lien", () =>
-      trame(c.sb).from("person_organization").select("person_id").eq("id", linkId).maybeSingle(),
+      reseauDb(c.sb).from("person_organization").select("person_id").eq("id", linkId).maybeSingle(),
     )) as { person_id: string } | null;
-    await exec("lien", () => trame(c.sb).from("person_organization").delete().eq("id", linkId));
+    await exec("lien", () => reseauDb(c.sb).from("person_organization").delete().eq("id", linkId));
     if (link) await ensurePrimary(c, link.person_id);
     return withNetwork(c, {}, true);
   });
@@ -539,14 +539,14 @@ interface LinkState {
 
 /** Applique des changements de lien VALIDÉS par Ben (changement de poste), chacun annulable. */
 async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange[], undo: Undo[]): Promise<void> {
-  const rows = (await exec("organisations", () => trame(c.sb).from("organization").select("id, name"))) as { id: string; name: string }[];
+  const rows = (await exec("organisations", () => reseauDb(c.sb).from("organization").select("id, name"))) as { id: string; name: string }[];
   const cache = new Map(rows.map((o) => [orgNameKey(o.name), o.id]));
   const restore = async (linkId: string) => {
     const prev = (await exec("lien", () =>
-      trame(c.sb).from("person_organization").select("relation_kind, end_date, is_primary, evidence").eq("id", linkId).eq("person_id", personId).maybeSingle(),
+      reseauDb(c.sb).from("person_organization").select("relation_kind, end_date, is_primary, evidence").eq("id", linkId).eq("person_id", personId).maybeSingle(),
     )) as LinkState | null;
     if (!prev) throw new Error("Lien introuvable : la fiche a changé, relis la capture.");
-    undo.push(() => trame(c.sb).from("person_organization").update(prev).eq("id", linkId));
+    undo.push(() => reseauDb(c.sb).from("person_organization").update(prev).eq("id", linkId));
   };
   // Fins et requalifications d'abord : le nouveau poste devient principal s'il n'en reste pas.
   for (const ch of changes) {
@@ -554,7 +554,7 @@ async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange
     if (ch.type === "end") {
       await restore(ch.linkId);
       await exec("lien", () =>
-        trame(c.sb)
+        reseauDb(c.sb)
           .from("person_organization")
           .update({ relation_kind: "past", end_date: isoDay(ch.endDate) ?? today(), is_primary: false })
           .eq("id", ch.linkId)
@@ -564,7 +564,7 @@ async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange
       if (!relationOk(ch.to)) throw new Error("Type de lien invalide.");
       await restore(ch.linkId);
       await exec("lien", () =>
-        trame(c.sb)
+        reseauDb(c.sb)
           .from("person_organization")
           .update({
             relation_kind: ch.to,
@@ -635,7 +635,7 @@ export async function saveCapture(draft: CaptureDraft): Promise<ReseauResult> {
     const blocker = draftBlocker(draft);
     if (blocker) return { ok: false, error: blocker };
     const day = today();
-    const t = trame(c.sb);
+    const t = reseauDb(c.sb);
     const undo: Undo[] = [];
     const tags = [...new Set((draft.tags ?? []).map((x) => x.trim().toLocaleLowerCase("fr")).filter(Boolean))].slice(0, 12);
     const phone = clean(draft.phone, 40);
@@ -710,7 +710,7 @@ export async function saveCapture(draft: CaptureDraft): Promise<ReseauResult> {
         undo.push(() => t.from("person").delete().eq("id", personId));
       }
 
-      // Faits, puis événements datés → faits + rappel J-3 (bug Trame #3).
+      // Faits, puis événements datés → faits + rappel J-3.
       const facts = draft.facts
         .filter((f) => f.include && cleanText(f.content, 1000))
         .map((f) => ({

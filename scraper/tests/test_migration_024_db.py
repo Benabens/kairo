@@ -1,4 +1,4 @@
-"""Répétition de la migration 024 (schéma trame → reseau) sur une base NEUVE du Postgres
+"""Répétition de la migration 024 (ancien schéma → reseau) sur une base NEUVE du Postgres
 embarqué : migrations 001→023 (état de prod au 28/09), données du même ordre que la prod
 (2 contacts, 4 faits, 2 organisations, 23 offres liées), comptes AVANT, 024 (deux fois :
 idempotente), comptes APRÈS, puis comportement sous les nouveaux noms.
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import uuid
@@ -28,6 +29,9 @@ ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
 STUB = Path(__file__).parent / "pg" / "auth_stub.sql"
 REHEARSAL_DB = "kairo_rehearsal_024"
+# L'ancien nom du schéma n'est écrit qu'une fois, dans la migration qui le renomme : on l'y lit.
+M024 = next(m for m in MIGRATIONS if m.name.startswith("024_"))
+OLD = re.search(r"alter schema (\w+) rename to reseau", M024.read_text()).group(1)
 OWNER = "18142fb3-2c50-439b-b672-07f75ea2f332"
 EMAIL = "abensur.benjamin@gmail.com"
 
@@ -63,7 +67,7 @@ def rehearsal():
     url = DB_URL.rsplit("/", 1)[0] + f"/{REHEARSAL_DB}"
     psql(url, STUB)
     before_024 = [m for m in MIGRATIONS if m.name < "024"]
-    m024 = next(m for m in MIGRATIONS if m.name.startswith("024_"))
+    m024 = M024
     for m in before_024:
         psql(url, m)
     conn = psycopg.connect(url, autocommit=True)
@@ -80,26 +84,26 @@ def seed(cur) -> dict[str, str]:
     cur.execute("insert into auth.users (id, email) values (%s, %s)", (OWNER, EMAIL))
     as_owner(cur)
     cur.execute(
-        "insert into trame.organization (name) values ('Commune de Bougy-Villars') returning id"
+        f"insert into {OLD}.organization (name) values ('Commune de Bougy-Villars') returning id"
     )
     commune = cur.fetchone()[0]
-    cur.execute("insert into trame.organization (name) values ('Société Générale') returning id")
+    cur.execute(f"insert into {OLD}.organization (name) values ('Société Générale') returning id")
     sg = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person (slug, descriptor, title, tags) "
+        f"insert into {OLD}.person (slug, descriptor, title, tags) "
         "values ('maire-de-bougy-villars', 'Maire de Bougy-Villars', 'Maire', '{ubs,maire,epfl}') "
         "returning id"
     )
     maire = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person (slug, descriptor, title, met_context, last_contact_at) "
+        f"insert into {OLD}.person (slug, descriptor, title, met_context, last_contact_at) "
         "values ('trader-croise-au-ski', 'Trader croisé au ski', 'Trader', 'Au ski', '2026-07-18') "
         "returning id"
     )
     trader = cur.fetchone()[0]
     for person, org, role in [(maire, commune, "Maire"), (trader, sg, "Trader")]:
         cur.execute(
-            "insert into trame.person_organization (person_id, org_id, role, is_primary) "
+            f"insert into {OLD}.person_organization (person_id, org_id, role, is_primary) "
             "values (%s, %s, %s, true)",
             (person, org, role),
         )
@@ -110,7 +114,7 @@ def seed(cur) -> dict[str, str]:
         (trader, "Trader actions"),
     ]:
         cur.execute(
-            "insert into trame.fact (person_id, kind, content) values (%s, 'info', %s)",
+            f"insert into {OLD}.fact (person_id, kind, content) values (%s, 'info', %s)",
             (person, content),
         )
     as_admin(cur)
@@ -158,7 +162,7 @@ def counts(cur, schema: str, rpc: str) -> dict[str, int]:
 def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal):
     cur = rehearsal["conn"].cursor()
     ids = seed(cur)
-    before = counts(cur, "trame", "trame_network_opportunities")
+    before = counts(cur, OLD, f"{OLD}_network_opportunities")
     assert before == {
         "person": 2,
         "fact": 4,
@@ -180,12 +184,13 @@ def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal):
     assert after == before
 
     # Plus aucun objet au nom de l'ancien projet.
-    cur.execute("select count(*) from pg_namespace where nspname = 'trame'")
+    cur.execute("select count(*) from pg_namespace where nspname = %s", (OLD,))
     assert cur.fetchone()[0] == 0
     cur.execute(
         "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
-        "where n.nspname in ('public', 'reseau') and (p.proname ilike '%%trame%%' "
-        "or p.prosrc ilike '%%trame%%' or array_to_string(p.proconfig, ',') ilike '%%trame%%')"
+        "where n.nspname in ('public', 'reseau') and (p.proname ilike %(n)s "
+        "or p.prosrc ilike %(n)s or array_to_string(p.proconfig, ',') ilike %(n)s)",
+        {"n": f"%{OLD}%"},
     )
     assert cur.fetchone()[0] == 0
 
@@ -224,4 +229,4 @@ def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal):
         cur.execute("select * from public.reseau_network_opportunities()")
     as_admin(cur)
     with pytest.raises(Exception, match="does not exist"):
-        cur.execute("select * from public.trame_network_opportunities()")
+        cur.execute(f"select * from public.{OLD}_network_opportunities()")

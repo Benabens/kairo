@@ -1,7 +1,7 @@
 /**
- * Espace Réseau (fusion de Trame, 28/09/2026) — modèle de domaine.
+ * Espace Réseau (28/09/2026) — modèle de domaine.
  *
- * Les données vivent dans le schéma Postgres `trame` (migrations 013, 020, 021,
+ * Les données vivent dans le schéma Postgres `reseau` (migrations 013, 020, 021,
  * 023) ; les noms ici sont ceux de l'UI. Vocabulaire (DESIGN.md) : un
  * **contact** est une personne du Réseau ; une **organisation** est son
  * employeur, son école ou son club (côté offre, on dit « entreprise ») ; un
@@ -12,15 +12,15 @@
 export type RelationKind = "current" | "past" | "intern" | "knows_someone";
 export const RELATION_KINDS: RelationKind[] = ["current", "intern", "past", "knows_someone"];
 
-/** trame.org_kind */
+/** reseau.org_kind */
 export type OrgKind = "entreprise" | "école" | "club" | "event";
 export const ORG_KINDS: OrgKind[] = ["entreprise", "école", "club", "event"];
 
-/** trame.fact_kind */
+/** reseau.fact_kind */
 export type FactKind = "joke" | "topic" | "event_mentioned" | "preference" | "family" | "info";
 export const FACT_KINDS: FactKind[] = ["topic", "info", "preference", "family", "joke", "event_mentioned"];
 
-/** trame.interaction_kind */
+/** reseau.interaction_kind */
 export type InteractionKind = "rencontre" | "message" | "call" | "note";
 export const INTERACTION_KINDS: InteractionKind[] = ["rencontre", "message", "call", "note"];
 
@@ -31,7 +31,7 @@ export type ReminderStatus = "pending" | "done" | "snoozed" | "dismissed";
 export type GroupTone = "cyan" | "green" | "amber" | "coral" | "violet";
 export const GROUP_TONES: GroupTone[] = ["cyan", "green", "amber", "violet", "coral"];
 
-/** Un lien contact ↔ organisation (trame.person_organization). */
+/** Un lien contact ↔ organisation (reseau.person_organization). */
 export interface Affiliation {
   linkId: string;
   orgId: string;
@@ -46,7 +46,7 @@ export interface Affiliation {
   evidence: string | null;
 }
 
-/** Un contact tel que listé (trame.person + liens + groupes). */
+/** Un contact tel que listé (reseau.person + liens + groupes). */
 export interface Contact {
   id: string;
   slug: string;
@@ -91,7 +91,7 @@ export interface Organization {
   kind: OrgKind;
 }
 
-/** Un rappel stocké (trame.reminder). */
+/** Un rappel stocké (reseau.reminder). */
 export interface StoredReminder {
   id: string;
   personId: string;
@@ -102,7 +102,7 @@ export interface StoredReminder {
   status: ReminderStatus;
 }
 
-/** (offre, contact, organisation, type de lien) — RPC trame_network_opportunities (023). */
+/** (offre, contact, organisation, type de lien) — RPC reseau_network_opportunities (023-024). */
 export interface NetworkLink {
   opportunityId: string;
   personId: string;

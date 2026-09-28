@@ -40,11 +40,11 @@ import type { Plan, QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { htmlToText } from "./html-text";
-import { MOCK_OPPORTUNITIES, MOCK_TRAME_CONTACTS, MOCK_TRAME_ORGANIZATIONS } from "./mock-data";
+import { MOCK_OPPORTUNITIES, MOCK_NETWORK_CONTACTS, MOCK_NETWORK_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
 import { createDevServiceSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
-import { trameCompanyKey } from "./trame";
+import { companyKey } from "./reseau/offer-network";
 import type {
   Activity,
   ApplicationEvent,
@@ -53,9 +53,9 @@ import type {
   Opportunity,
   Profile,
   Space,
-  TrameContact,
-  TrameLookup,
-  TrameOrganization,
+  NetworkContact,
+  NetworkLookup,
+  NetworkOrganization,
 } from "./types";
 import { toLlmJob } from "./data";
 
@@ -206,19 +206,19 @@ export async function addManualOpportunity(
 
 
 /* ------------------------------------------------------------------------- */
-/* Pont Kairo ↔ Trame (migration 013) — lecture par RPC de `public` seulement */
+/* « Ton réseau ici » (migrations 013 → 024) — RPC `public.reseau_*` seulement */
 /* ------------------------------------------------------------------------- */
 
-interface TrameContactRow {
+interface NetworkContactRow {
   person_id: string;
   slug: string;
   person_name: string;
   organization_id: string;
   organization_name: string;
-  relation_kind?: string | null;
-  start_date?: string | null;
-  end_date?: string | null;
-  evidence?: string | null;
+  relation_kind: string;
+  start_date: string | null;
+  end_date: string | null;
+  evidence: string | null;
   role: string | null;
   is_primary: boolean;
   met_at: string | null;
@@ -229,7 +229,7 @@ interface TrameContactRow {
   last_interaction_title: string | null;
 }
 
-function mapTrameContact(r: TrameContactRow): TrameContact {
+function mapNetworkContact(r: NetworkContactRow): NetworkContact {
   return {
     personId: r.person_id,
     slug: r.slug,
@@ -237,9 +237,9 @@ function mapTrameContact(r: TrameContactRow): TrameContact {
     organizationId: r.organization_id,
     organizationName: r.organization_name,
     relationKind: (["current", "past", "intern", "knows_someone"] as const).find((k) => k === r.relation_kind) ?? "current",
-    startDate: r.start_date ?? null,
-    endDate: r.end_date ?? null,
-    evidence: r.evidence ?? null,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    evidence: r.evidence,
     role: r.role,
     isPrimary: r.is_primary,
     metAt: r.met_at,
@@ -254,57 +254,53 @@ function mapTrameContact(r: TrameContactRow): TrameContact {
 /**
  * Contacts que Ben connaît dans l'entreprise de l'offre (alias explicites
  * seulement), TOUS types de lien (y travaille, stage, ancien, connaît
- * quelqu'un) via la v2 du RPC (migration 023) ; tant qu'elle manque, la v1
- * (postes actuels). JAMAIS bloquant : pont absent → `available: false`.
+ * quelqu'un). JAMAIS bloquant : RPC indisponible → `available: false`.
  */
-export async function fetchTrameContacts(opportunityId: string): Promise<TrameLookup> {
+export async function fetchNetworkContacts(opportunityId: string): Promise<NetworkLookup> {
   try {
     const sb = await serverSupabase();
     if (!sb) {
       const opp = MOCK_OPPORTUNITIES.find((o) => o.id === opportunityId);
-      const contacts = opp ? (MOCK_TRAME_CONTACTS[trameCompanyKey(opp.company)] ?? []) : [];
+      const contacts = opp ? (MOCK_NETWORK_CONTACTS[companyKey(opp.company)] ?? []) : [];
       return { available: true, contacts };
     }
-    let { data, error } = await sb.rpc("trame_contacts_for_opportunity_v2", {
+    const { data, error } = await sb.rpc("reseau_contacts_for_opportunity_v2", {
       p_opportunity_id: opportunityId,
     });
-    if (error && /PGRST202|could not find the function/i.test(`${error.code ?? ""} ${error.message}`)) {
-      ({ data, error } = await sb.rpc("trame_contacts_for_opportunity", { p_opportunity_id: opportunityId }));
-    }
     if (error) {
-      console.warn("[trame] contacts indisponibles :", error.message);
+      console.warn("[reseau] contacts de l'offre indisponibles :", error.message);
       return { available: false, contacts: [] };
     }
-    return { available: true, contacts: ((data ?? []) as TrameContactRow[]).map(mapTrameContact) };
+    return { available: true, contacts: ((data ?? []) as NetworkContactRow[]).map(mapNetworkContact) };
   } catch (err) {
-    console.warn("[trame] contacts indisponibles :", err);
+    console.warn("[reseau] contacts de l'offre indisponibles :", err);
     return { available: false, contacts: [] };
   }
 }
 
-/** Organisations Trame de Ben, pour « lier une entreprise ». Vide si le pont est absent. */
-export async function fetchTrameOrganizations(): Promise<TrameOrganization[]> {
+/** Organisations du Réseau de Ben, pour « Lier à une organisation ». Vide si le rapprochement est indisponible. */
+export async function fetchNetworkOrganizations(): Promise<NetworkOrganization[]> {
   try {
     const sb = await serverSupabase();
-    if (!sb) return MOCK_TRAME_ORGANIZATIONS;
-    const { data, error } = await sb.rpc("trame_organizations");
+    if (!sb) return MOCK_NETWORK_ORGANIZATIONS;
+    const { data, error } = await sb.rpc("reseau_organizations");
     if (error) {
-      console.warn("[trame] organisations indisponibles :", error.message);
+      console.warn("[reseau] organisations indisponibles :", error.message);
       return [];
     }
     return ((data ?? []) as { id: string; name: string; kind: string; contact_count: number }[]).map(
       (o) => ({ id: o.id, name: o.name, kind: o.kind, contactCount: Number(o.contact_count) }),
     );
   } catch (err) {
-    console.warn("[trame] organisations indisponibles :", err);
+    console.warn("[reseau] organisations indisponibles :", err);
     return [];
   }
 }
 
 /** Crée l'alias employeur (texte libre de l'offre) → organisation du Réseau. Refusé si déjà lié ailleurs. */
-export async function linkTrameCompany(company: string, organizationId: string): Promise<ActionResult> {
+export async function linkCompany(company: string, organizationId: string): Promise<ActionResult> {
   return attempt(async (sb) => {
-    const { error } = await sb.rpc("trame_link_company", {
+    const { error } = await sb.rpc("reseau_link_company", {
       p_company: company,
       p_organization_id: organizationId,
     });
@@ -313,9 +309,9 @@ export async function linkTrameCompany(company: string, organizationId: string):
 }
 
 /** Retire l'alias posé depuis Kairo (l'alias canonique = le nom de l'organisation, non retirable). */
-export async function unlinkTrameCompany(company: string): Promise<ActionResult> {
+export async function unlinkCompany(company: string): Promise<ActionResult> {
   return attempt(async (sb) => {
-    const { error } = await sb.rpc("trame_unlink_company", { p_company: company });
+    const { error } = await sb.rpc("reseau_unlink_company", { p_company: company });
     if (error) throw new Error(error.message);
   });
 }

@@ -258,12 +258,12 @@ export interface OpportunityWithApplication extends Opportunity {
 }
 
 /**
- * Pont Kairo ↔ Trame (migration 013) : un contact que Ben connaît dans
+ * « Ton réseau ici » (migrations 013 → 024) : un contact que Ben connaît dans
  * l'entreprise d'une offre, tel que renvoyé par le RPC
- * `trame_contacts_for_opportunity` (rapprochement par alias explicites
+ * `reseau_contacts_for_opportunity_v2` (rapprochement par alias explicites
  * seulement, jamais de fuzzy matching).
  */
-export interface TrameContact {
+export interface NetworkContact {
   personId: string;
   slug: string;
   name: string;
@@ -285,16 +285,16 @@ export interface TrameContact {
   lastInteractionTitle: string | null;
 }
 
-/** Organisation Trame de Ben (pour « lier une entreprise »). */
-export interface TrameOrganization {
+/** Organisation du Réseau de Ben (pour « Lier à une organisation »). */
+export interface NetworkOrganization {
   id: string;
   name: string;
   kind: string;
   contactCount: number;
 }
 
-/** Réponse du pont : `available` = false quand le schéma trame n'est pas (encore) en place. */
-export interface TrameLookup {
+/** Réponse du rapprochement : `available` = false quand il est indisponible (rien à afficher). */
+export interface NetworkLookup {
   available: boolean;
-  contacts: TrameContact[];
+  contacts: NetworkContact[];
 }

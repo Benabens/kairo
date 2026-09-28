@@ -440,7 +440,6 @@ scraper/
 ├── rescore_all.sh         # boucle nohup : rescore.py --confirm-mass-rescore jusqu'à épuisement, journal /tmp/kairo-rescore-all.log
 ├── sync_profile_headline.py # headline de profile.yaml → table profile (qui fait foi) ; --apply pour écrire
 ├── score_diff.py          # photo des scores avant un re-scoring, puis bilan des mouvements par famille de titre
-├── import_trame.py        # pont Trame : export du projet Trame (lecture seule) / import transactionnel dans le schéma trame
 ├── me.yaml                # profil RÉEL de Ben (niveau, disponibilité, compétences, projets, documents) — vérité de fit.py
 ├── requirements.py        # exigences des annonces par LLM (claude-cli, gratuit), citations vérifiées, reprise — module à part
 ├── fit.py                 # éligibilité (bloquant | ok) et écarts de compétences, déterministe, jamais `score`

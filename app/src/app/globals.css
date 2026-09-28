@@ -1126,7 +1126,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 }
 .col-k.dragover .col-rest-empty { display: none; }
 
-/* Pont Trame (18/09) : « Ton réseau ici » dans la fiche — tokens existants seulement */
+/* « Ton réseau ici » dans la fiche d'offre — tokens existants seulement */
 .net-list { display: flex; flex-direction: column; gap: 8px; }
 .net-list { gap: 0; }
 .net-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 11px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line-soft); }   /* rangées plates : pas de carte dans le panneau */
@@ -1207,7 +1207,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .tl-event .dim { color: var(--ink-3); font-weight: 400; }
 
 /* ============================================================
-   RÉSEAU — fusion de Trame (28/09/2026). Même grammaire que l'Inbox
+   RÉSEAU (28/09/2026). Même grammaire que l'Inbox
    et la fiche d'offre ; une personne est RONDE (avatar), une
    organisation CARRÉE (tuile). Aucune couleur hors tokens.
    ============================================================ */

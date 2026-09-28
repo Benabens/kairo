@@ -32,7 +32,7 @@ export function lastContactLabel(c: Pick<Contact, "lastContactAt">, todayIso: st
   return sinceLabel(daysSinceContact(c, todayIso));
 }
 
-/** Nom affiché d'une ligne `trame.person`. */
+/** Nom affiché d'une ligne `reseau.person`. */
 export function displayName(p: { firstName: string | null; lastName: string | null; descriptor: string | null }): {
   name: string;
   nameKnown: boolean;

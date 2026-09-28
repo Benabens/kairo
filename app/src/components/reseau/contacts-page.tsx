@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Espace Réseau — la liste des contacts (fusion de Trame, 28/09/2026).
+ * Espace Réseau — la liste des contacts (28/09/2026).
  *
  * Même grammaire que l'Inbox : en-tête + résumé, rangée de facettes (groupes),
  * barre d'outils (recherche, organisation, tag, tri), rangées denses dans un
@@ -161,7 +161,7 @@ export function ContactsPage() {
           </div>
           <div className="panel empty">
             <b>Le Réseau n&apos;a pas pu être lu.</b>
-            <p>Les contacts vivent dans le schéma « trame » de la base : recharge la page dans un instant.</p>
+            <p>Les contacts n&apos;ont pas pu être lus : recharge la page dans un instant.</p>
           </div>
         </main>
       </div>

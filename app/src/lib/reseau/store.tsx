@@ -287,7 +287,7 @@ export function NetworkStoreProvider({ initial, children }: { initial: NetworkLo
   ref.current ??= new NetworkStore(initial, {
     absorb: (load) => {
       app.absorb(load.opportunities);
-      app.resetTrameCache();
+      app.resetOfferNetworkCache();
     },
     closeOffer: () => {
       if (app.getState().drawerId) app.closeDrawer();
