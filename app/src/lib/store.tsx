@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { companyKey } from "./reseau/offer-network";
+import { offerNetworkCacheKey } from "./reseau/offer-network";
 import type { BootstrapData, HiddenCounts, ManualOpportunityInput } from "./data";
 import {
   addManualOpportunity as addManualOpportunityAction,
@@ -36,10 +36,10 @@ import {
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
   type ActionResult,
-  fetchNetworkContacts as fetchNetworkContactsAction,
-  fetchNetworkOrganizations as fetchNetworkOrganizationsAction,
-  linkCompany as linkCompanyAction,
-  unlinkCompany as unlinkCompanyAction,
+  fetchOfferContacts as fetchOfferContactsAction,
+  fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
+  linkCompanyToOrganization as linkCompanyToOrganizationAction,
+  removeCompanyAlias as removeCompanyAliasAction,
 } from "./data-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
@@ -59,8 +59,8 @@ import type {
   Profile,
   ScrapeRun,
   Space,
-  NetworkContact,
-  NetworkOrganization,
+  OfferContact,
+  LinkableOrganization,
 } from "./types";
 import { NO_APPLY } from "./types";
 import type { SessionUser } from "./user";
@@ -104,10 +104,10 @@ export interface AppState {
 export interface OfferNetworkState {
   /** null = jamais interrogé ; false = rapprochement indisponible : rien à afficher. */
   available: boolean | null;
-  /** companyKey(company) → contacts connus (liste vide = aucun alias ne correspond). */
-  contacts: Record<string, NetworkContact[]>;
+  /** offerNetworkCacheKey(company) → contacts connus (liste vide = aucun alias ne correspond). */
+  contacts: Record<string, OfferContact[]>;
   /** Organisations du Réseau de Ben (chargées à la demande pour « Lier à une organisation »). */
-  organizations: NetworkOrganization[] | null;
+  organizations: LinkableOrganization[] | null;
 }
 
 function nowIso(): string {
@@ -661,15 +661,15 @@ export class AppStore {
   /**
    * Contacts du Réseau liés à l'entreprise de l'offre, chargés à l'ouverture de la
    * fiche et mis en cache par entreprise (jamais un appel par ligne d'Inbox).
-   * Silencieux si le pont est absent : la fiche s'affiche sans bloc.
+   * Silencieux si le rapprochement est indisponible : la fiche s'affiche sans bloc.
    */
-  async loadNetworkContacts(opportunityId: string, force = false): Promise<void> {
+  async loadOfferContacts(opportunityId: string, force = false): Promise<void> {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return;
-    const key = companyKey(opp.company);
+    const key = offerNetworkCacheKey(opp.company);
     const cache = this.state.offerNetwork;
     if (key === "" || (!force && (cache.available === false || key in cache.contacts))) return;
-    const res = await fetchNetworkContactsAction(opportunityId);
+    const res = await fetchOfferContactsAction(opportunityId);
     this.set({
       offerNetwork: {
         ...this.state.offerNetwork,
@@ -679,28 +679,29 @@ export class AppStore {
     });
   }
 
-  async loadNetworkOrganizations(force = false): Promise<NetworkOrganization[]> {
+  /** null = organisations illisibles (le composant le dit ; rien n'est mis en cache). */
+  async loadLinkableOrganizations(force = false): Promise<LinkableOrganization[] | null> {
     const cached = this.state.offerNetwork.organizations;
     if (cached && !force) return cached;
-    const organizations = await fetchNetworkOrganizationsAction();
-    this.set({ offerNetwork: { ...this.state.offerNetwork, organizations } });
+    const organizations = await fetchLinkableOrganizationsAction();
+    if (organizations) this.set({ offerNetwork: { ...this.state.offerNetwork, organizations } });
     return organizations;
   }
 
   /** Lie l'employeur de l'offre à une organisation du Réseau, puis recharge les contacts. */
-  async linkCompany(opportunityId: string, organizationId: string): Promise<ActionResult> {
+  async linkOfferCompany(opportunityId: string, organizationId: string): Promise<ActionResult> {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
-    const res = await linkCompanyAction(opp.company, organizationId);
-    if (res.ok) await this.loadNetworkContacts(opportunityId, true);
+    const res = await linkCompanyToOrganizationAction(opp.company, organizationId);
+    if (res.ok) await this.loadOfferContacts(opportunityId, true);
     return res;
   }
 
-  async unlinkCompany(opportunityId: string): Promise<ActionResult> {
+  async unlinkOfferCompany(opportunityId: string): Promise<ActionResult> {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
-    const res = await unlinkCompanyAction(opp.company);
-    if (res.ok) await this.loadNetworkContacts(opportunityId, true);
+    const res = await removeCompanyAliasAction(opp.company);
+    if (res.ok) await this.loadOfferContacts(opportunityId, true);
     return res;
   }
 

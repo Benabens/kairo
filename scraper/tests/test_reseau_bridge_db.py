@@ -1,5 +1,5 @@
 """Tests SQL du pont offres ↔ Réseau (migrations 013 → 024), contre une base où les migrations
-001→013 sont appliquées. Ignorés sans KAIRO_TEST_DB_URL (jamais la prod).
+001→024 sont appliquées. Ignorés sans KAIRO_TEST_DB_URL (jamais la prod).
 
     KAIRO_TEST_DB_URL=postgresql://postgres:postgres@127.0.0.1:54329/postgres \
         uv run pytest tests/test_reseau_bridge_db.py -q

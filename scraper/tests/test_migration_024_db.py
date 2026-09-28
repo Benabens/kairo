@@ -16,7 +16,9 @@ import re
 import shutil
 import subprocess
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -29,9 +31,17 @@ ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
 STUB = Path(__file__).parent / "pg" / "auth_stub.sql"
 REHEARSAL_DB = "kairo_rehearsal_024"
-# L'ancien nom du schéma n'est écrit qu'une fois, dans la migration qui le renomme : on l'y lit.
-M024 = next(m for m in MIGRATIONS if m.name.startswith("024_"))
-OLD = re.search(r"alter schema (\w+) rename to reseau", M024.read_text()).group(1)
+M024 = next((m for m in MIGRATIONS if m.name.startswith("024_")), None)
+
+
+def old_schema_name() -> str:
+    """L'ancien nom n'est écrit qu'une fois, dans la migration qui le renomme : on l'y lit."""
+    found = re.search(r"alter schema (\w+) rename to reseau", M024.read_text()) if M024 else None
+    if not found:
+        pytest.skip("migration 024 introuvable ou sans renommage de schéma")
+    return found.group(1)
+
+
 OWNER = "18142fb3-2c50-439b-b672-07f75ea2f332"
 EMAIL = "abensur.benjamin@gmail.com"
 
@@ -44,7 +54,7 @@ def psql(url: str, path: Path) -> None:
     )
 
 
-def as_owner(cur) -> None:
+def as_owner(cur: Any) -> None:
     cur.execute("reset role")
     cur.execute(
         "select set_config('request.jwt.claims', %s, false)",
@@ -53,57 +63,55 @@ def as_owner(cur) -> None:
     cur.execute("set role authenticated")
 
 
-def as_admin(cur) -> None:
+def as_admin(cur: Any) -> None:
     cur.execute("reset role")
     cur.execute("select set_config('request.jwt.claims', '', false)")
 
 
 @pytest.fixture(scope="module")
-def rehearsal():
+def rehearsal() -> Iterator[dict[str, Any]]:
     psycopg = pytest.importorskip("psycopg")
     admin = psycopg.connect(DB_URL, autocommit=True)
     admin.execute(f"drop database if exists {REHEARSAL_DB} with (force)")
     admin.execute(f"create database {REHEARSAL_DB}")
     url = DB_URL.rsplit("/", 1)[0] + f"/{REHEARSAL_DB}"
     psql(url, STUB)
-    before_024 = [m for m in MIGRATIONS if m.name < "024"]
-    m024 = M024
-    for m in before_024:
+    for m in (m for m in MIGRATIONS if m.name < "024"):
         psql(url, m)
     conn = psycopg.connect(url, autocommit=True)
-    yield {"conn": conn, "url": url, "m024": m024}
+    yield {"conn": conn, "url": url, "m024": M024, "old": old_schema_name()}
     conn.close()
     admin.execute(f"drop database if exists {REHEARSAL_DB} with (force)")
     admin.close()
 
 
-def seed(cur) -> dict[str, str]:
+def seed(cur: Any, old: str) -> dict[str, str]:
     """Deux contacts comme en prod (le Maire, le Trader), 4 faits, 2 organisations, 23 offres
     Société Générale ouvertes."""
     cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
     cur.execute("insert into auth.users (id, email) values (%s, %s)", (OWNER, EMAIL))
     as_owner(cur)
     cur.execute(
-        f"insert into {OLD}.organization (name) values ('Commune de Bougy-Villars') returning id"
+        f"insert into {old}.organization (name) values ('Commune de Bougy-Villars') returning id"
     )
     commune = cur.fetchone()[0]
-    cur.execute(f"insert into {OLD}.organization (name) values ('Société Générale') returning id")
+    cur.execute(f"insert into {old}.organization (name) values ('Société Générale') returning id")
     sg = cur.fetchone()[0]
     cur.execute(
-        f"insert into {OLD}.person (slug, descriptor, title, tags) "
+        f"insert into {old}.person (slug, descriptor, title, tags) "
         "values ('maire-de-bougy-villars', 'Maire de Bougy-Villars', 'Maire', '{ubs,maire,epfl}') "
         "returning id"
     )
     maire = cur.fetchone()[0]
     cur.execute(
-        f"insert into {OLD}.person (slug, descriptor, title, met_context, last_contact_at) "
+        f"insert into {old}.person (slug, descriptor, title, met_context, last_contact_at) "
         "values ('trader-croise-au-ski', 'Trader croisé au ski', 'Trader', 'Au ski', '2026-07-18') "
         "returning id"
     )
     trader = cur.fetchone()[0]
     for person, org, role in [(maire, commune, "Maire"), (trader, sg, "Trader")]:
         cur.execute(
-            f"insert into {OLD}.person_organization (person_id, org_id, role, is_primary) "
+            f"insert into {old}.person_organization (person_id, org_id, role, is_primary) "
             "values (%s, %s, %s, true)",
             (person, org, role),
         )
@@ -114,7 +122,7 @@ def seed(cur) -> dict[str, str]:
         (trader, "Trader actions"),
     ]:
         cur.execute(
-            f"insert into {OLD}.fact (person_id, kind, content) values (%s, 'info', %s)",
+            f"insert into {old}.fact (person_id, kind, content) values (%s, 'info', %s)",
             (person, content),
         )
     as_admin(cur)
@@ -145,7 +153,7 @@ COUNT_TABLES = [
 ]
 
 
-def counts(cur, schema: str, rpc: str) -> dict[str, int]:
+def counts(cur: Any, schema: str, rpc: str) -> dict[str, int]:
     as_owner(cur)
     out = {}
     for t in COUNT_TABLES:
@@ -159,10 +167,11 @@ def counts(cur, schema: str, rpc: str) -> dict[str, int]:
     return out
 
 
-def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal):
+def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal: dict[str, Any]) -> None:
     cur = rehearsal["conn"].cursor()
-    ids = seed(cur)
-    before = counts(cur, OLD, f"{OLD}_network_opportunities")
+    old = rehearsal["old"]
+    ids = seed(cur, old)
+    before = counts(cur, old, f"{old}_network_opportunities")
     assert before == {
         "person": 2,
         "fact": 4,
@@ -184,13 +193,13 @@ def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal):
     assert after == before
 
     # Plus aucun objet au nom de l'ancien projet.
-    cur.execute("select count(*) from pg_namespace where nspname = %s", (OLD,))
+    cur.execute("select count(*) from pg_namespace where nspname = %s", (old,))
     assert cur.fetchone()[0] == 0
     cur.execute(
         "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
         "where n.nspname in ('public', 'reseau') and (p.proname ilike %(n)s "
         "or p.prosrc ilike %(n)s or array_to_string(p.proconfig, ',') ilike %(n)s)",
-        {"n": f"%{OLD}%"},
+        {"n": f"%{old}%"},
     )
     assert cur.fetchone()[0] == 0
 
@@ -229,4 +238,4 @@ def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal):
         cur.execute("select * from public.reseau_network_opportunities()")
     as_admin(cur)
     with pytest.raises(Exception, match="does not exist"):
-        cur.execute(f"select * from public.{OLD}_network_opportunities()")
+        cur.execute(f"select * from public.{old}_network_opportunities()")

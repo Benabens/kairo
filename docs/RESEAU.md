@@ -25,7 +25,8 @@ Référence active de l'espace **Réseau** de Kairo (l'historique de sa construc
 `person`, `organization`, `person_organization` (+ `relation_kind`, `evidence`),
 `organization_alias`, `fact`, `interaction`, `reminder`, `person_link`, `person_group`,
 `person_group_member`. RLS propriétaire `owner_id = (select auth.uid())`. Migrations
-013 → 024 (024 = nom définitif du schéma et des RPC). Exposé au Data API.
+013 → 024 (024 = nom définitif du schéma et des RPC) ; le schéma doit être exposé au Data API
+(`db_schema`) pour que l'app le lise.
 
 RPC (`public`, security invoker, refusées à `anon`) :
 - `reseau_contacts_for_opportunity_v2(uuid)` — contacts liés à l'entreprise d'une offre, tous

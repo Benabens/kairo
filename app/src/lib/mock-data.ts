@@ -16,8 +16,8 @@ import type {
   Opportunity,
   Profile,
   ScrapeRun,
-  NetworkContact,
-  NetworkOrganization,
+  OfferContact,
+  LinkableOrganization,
 } from "./types";
 import { NO_APPLY } from "./types";
 import { KIND_TO_SPACE } from "./constants";
@@ -1323,12 +1323,12 @@ export const MOCK_PROFILE: Profile = {
  * « Ton réseau ici » en mode fixtures (sans Supabase) : un réseau chez Anthropic pour
  * exercer le bloc « Ton réseau ici » ; les autres entreprises n'ont rien.
  */
-export const MOCK_NETWORK_ORGANIZATIONS: NetworkOrganization[] = [
+export const MOCK_LINKABLE_ORGANIZATIONS: LinkableOrganization[] = [
   { id: "org-anthropic", name: "Anthropic", kind: "entreprise", contactCount: 2 },
   { id: "org-epfl", name: "EPFL", kind: "école", contactCount: 0 },
 ];
 
-export const MOCK_NETWORK_CONTACTS: Record<string, NetworkContact[]> = {
+export const MOCK_OFFER_CONTACTS: Record<string, OfferContact[]> = {
   anthropic: [
     {
       personId: "lea-perrin",

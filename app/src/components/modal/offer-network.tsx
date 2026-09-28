@@ -8,7 +8,7 @@
  *
  * Règles (18/09, fusion 28/09) : aucun bloc vide ; rapprochement par alias
  * explicites uniquement ; sans correspondance, « Lier à une organisation »
- * remplit la table d'alias à l'usage ; pont absent → rien. Un clic sur un
+ * remplit la table d'alias à l'usage ; rapprochement indisponible → rien. Un clic sur un
  * contact ouvre sa fiche dans l'espace Réseau.
  */
 import { useEffect, useState } from "react";
@@ -16,35 +16,36 @@ import { toast } from "sonner";
 import { useAppState, useAppStore } from "@/lib/store";
 import { todayIso } from "@/lib/reseau/labels";
 import { metPhrase, relationPhrase } from "@/lib/reseau/relations";
-import { useNetworkStore } from "@/lib/reseau/store";
-import { companyKey, lastContactLine, nameInitials } from "@/lib/reseau/offer-network";
-import type { OpportunityWithApplication, NetworkContact, NetworkOrganization } from "@/lib/types";
+import { lastContactLine, offerNetworkCacheKey } from "@/lib/reseau/offer-network";
+import { selectContact, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
+import { Avatar } from "@/components/reseau/ui";
+import type { OpportunityWithApplication, OfferContact, LinkableOrganization } from "@/lib/types";
 
 export function OfferNetwork({ opp }: { opp: OpportunityWithApplication }) {
   const state = useAppState();
   const store = useAppStore();
   const network = useNetworkStore();
-  const key = companyKey(opp.company);
+  const key = offerNetworkCacheKey(opp.company);
   const contacts = state.offerNetwork.contacts[key];
 
   useEffect(() => {
-    void store.loadNetworkContacts(opp.id);
+    void store.loadOfferContacts(opp.id);
   }, [opp.id, store]);
 
   if (state.offerNetwork.available === false || key === "" || contacts === undefined) return null;
   if (contacts.length === 0) return <LinkCompany opp={opp} />;
 
   const org = contacts[0].organizationName;
-  const viaAlias = companyKey(org) !== key;
+  const viaAlias = offerNetworkCacheKey(org) !== key;
   const people = new Set(contacts.map((c) => c.personId)).size;
 
   async function unlink() {
-    const res = await store.unlinkCompany(opp.id);
+    const res = await store.unlinkOfferCompany(opp.id);
     if (res.ok) {
       toast.success(`« ${opp.company} » délié de ${org}.`);
       // Le Réseau relu vide le cache par entreprise : on relit tout de suite celle de la fiche ouverte.
       await network.refresh();
-      await store.loadNetworkContacts(opp.id, true);
+      await store.loadOfferContacts(opp.id, true);
     } else toast.error(res.error);
   }
 
@@ -70,9 +71,10 @@ export function OfferNetwork({ opp }: { opp: OpportunityWithApplication }) {
   );
 }
 
-function ContactRow({ c }: { c: NetworkContact }) {
+function ContactRow({ c }: { c: OfferContact }) {
   const app = useAppStore();
   const network = useNetworkStore();
+  const known = selectContact(useNetworkState(), c.personId);
   const today = todayIso();
   const phrase = relationPhrase(
     { relation: c.relationKind, role: c.relationKind === "current" ? c.role : null, startDate: c.startDate, endDate: c.endDate },
@@ -86,7 +88,8 @@ function ContactRow({ c }: { c: NetworkContact }) {
   }
   return (
     <li className="net-row">
-      <span className="net-avatar" aria-hidden="true">{nameInitials(c.name)}</span>
+      {/* L'avatar du Réseau : « ? » pour un contact connu seulement par un descripteur. */}
+      <Avatar contact={known ?? { name: c.name, nameKnown: false }} size="sm" />
       <div className="net-body">
         <div className="net-name">
           <span className="net-line">
@@ -117,7 +120,8 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
   const store = useAppStore();
   const network = useNetworkStore();
   const [open, setOpen] = useState(false);
-  const [orgs, setOrgs] = useState<NetworkOrganization[] | null>(null);
+  // undefined = pas encore chargé ; null = illisible (≠ aucune organisation).
+  const [orgs, setOrgs] = useState<LinkableOrganization[] | null | undefined>(undefined);
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -127,15 +131,15 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
       return;
     }
     setOpen(true);
-    const list = await store.loadNetworkOrganizations();
+    const list = await store.loadLinkableOrganizations();
     setOrgs(list);
-    if (list.length && !choice) setChoice(list[0].id);
+    if (list?.length && !choice) setChoice(list[0].id);
   }
 
   async function link() {
     if (!choice) return;
     setBusy(true);
-    const res = await store.linkCompany(opp.id, choice);
+    const res = await store.linkOfferCompany(opp.id, choice);
     setBusy(false);
     if (res.ok) {
       const name = orgs?.find((o) => o.id === choice)?.name ?? "l'organisation";
@@ -144,7 +148,7 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
       // Le rapprochement change : les offres ouvertes du Réseau aussi (le cache par entreprise
       // est vidé par la relecture : on relit celle de la fiche ouverte).
       await network.refresh();
-      await store.loadNetworkContacts(opp.id, true);
+      await store.loadOfferContacts(opp.id, true);
     } else {
       toast.error(res.error);
     }
@@ -162,8 +166,10 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
         Lier « {opp.company} » à une organisation
       </button>
       {open ? (
-        orgs === null ? (
+        orgs === undefined ? (
           <span className="net-hint">Chargement…</span>
+        ) : orgs === null ? (
+          <span className="net-hint">Organisations illisibles pour l&apos;instant : réessaie dans un moment.</span>
         ) : orgs.length === 0 ? (
           <span className="net-hint">Aucune organisation dans ton Réseau : ajoute-la sur la fiche d&apos;un contact.</span>
         ) : (

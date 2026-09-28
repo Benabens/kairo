@@ -22,7 +22,7 @@ import {
 import { extractionFromNotice, parseJobChangeNotice } from "@/lib/reseau/job-change";
 import { captureCompletion, captureLlmConfigured } from "@/lib/reseau/llm";
 import { mockNetworkSnapshot } from "@/lib/reseau/mock";
-import { orgKindOf, PERSON_SELECT, reseauClient, reseauDb, toContact, type PersonRow } from "@/lib/reseau/server";
+import { orgKindOf, PERSON_SELECT, reseauClient, reseauSchema, toContact, type PersonRow } from "@/lib/reseau/server";
 import type { Contact, Organization } from "@/lib/reseau/types";
 
 export const runtime = "nodejs";
@@ -63,8 +63,8 @@ export async function POST(request: NextRequest) {
       }
     }
     const [persons, orgs] = await Promise.all([
-      reseauDb(sb).from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
-      reseauDb(sb).from("organization").select("id, name, kind"),
+      reseauSchema(sb).from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
+      reseauSchema(sb).from("organization").select("id, name, kind"),
     ]);
     if (persons.error || orgs.error) {
       console.warn("[capture] contacts indisponibles :", persons.error?.message ?? orgs.error?.message);

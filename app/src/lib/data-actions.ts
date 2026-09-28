@@ -40,11 +40,12 @@ import type { Plan, QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { htmlToText } from "./html-text";
-import { MOCK_OPPORTUNITIES, MOCK_NETWORK_CONTACTS, MOCK_NETWORK_ORGANIZATIONS } from "./mock-data";
+import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
 import { createDevServiceSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
-import { companyKey } from "./reseau/offer-network";
+import { offerNetworkCacheKey } from "./reseau/offer-network";
+import { ORG_KINDS, RELATION_KINDS } from "./reseau/types";
 import type {
   Activity,
   ApplicationEvent,
@@ -53,9 +54,9 @@ import type {
   Opportunity,
   Profile,
   Space,
-  NetworkContact,
-  NetworkLookup,
-  NetworkOrganization,
+  OfferContact,
+  OfferContactsLookup,
+  LinkableOrganization,
 } from "./types";
 import { toLlmJob } from "./data";
 
@@ -209,7 +210,7 @@ export async function addManualOpportunity(
 /* « Ton réseau ici » (migrations 013 → 024) — RPC `public.reseau_*` seulement */
 /* ------------------------------------------------------------------------- */
 
-interface NetworkContactRow {
+interface OfferContactRow {
   person_id: string;
   slug: string;
   person_name: string;
@@ -229,14 +230,14 @@ interface NetworkContactRow {
   last_interaction_title: string | null;
 }
 
-function mapNetworkContact(r: NetworkContactRow): NetworkContact {
+function mapOfferContact(r: OfferContactRow): OfferContact {
   return {
     personId: r.person_id,
     slug: r.slug,
     name: r.person_name,
     organizationId: r.organization_id,
     organizationName: r.organization_name,
-    relationKind: (["current", "past", "intern", "knows_someone"] as const).find((k) => k === r.relation_kind) ?? "current",
+    relationKind: RELATION_KINDS.find((k) => k === r.relation_kind) ?? "current",
     startDate: r.start_date,
     endDate: r.end_date,
     evidence: r.evidence,
@@ -256,12 +257,12 @@ function mapNetworkContact(r: NetworkContactRow): NetworkContact {
  * seulement), TOUS types de lien (y travaille, stage, ancien, connaît
  * quelqu'un). JAMAIS bloquant : RPC indisponible → `available: false`.
  */
-export async function fetchNetworkContacts(opportunityId: string): Promise<NetworkLookup> {
+export async function fetchOfferContacts(opportunityId: string): Promise<OfferContactsLookup> {
   try {
     const sb = await serverSupabase();
     if (!sb) {
       const opp = MOCK_OPPORTUNITIES.find((o) => o.id === opportunityId);
-      const contacts = opp ? (MOCK_NETWORK_CONTACTS[companyKey(opp.company)] ?? []) : [];
+      const contacts = opp ? (MOCK_OFFER_CONTACTS[offerNetworkCacheKey(opp.company)] ?? []) : [];
       return { available: true, contacts };
     }
     const { data, error } = await sb.rpc("reseau_contacts_for_opportunity_v2", {
@@ -271,34 +272,37 @@ export async function fetchNetworkContacts(opportunityId: string): Promise<Netwo
       console.warn("[reseau] contacts de l'offre indisponibles :", error.message);
       return { available: false, contacts: [] };
     }
-    return { available: true, contacts: ((data ?? []) as NetworkContactRow[]).map(mapNetworkContact) };
+    return { available: true, contacts: ((data ?? []) as OfferContactRow[]).map(mapOfferContact) };
   } catch (err) {
     console.warn("[reseau] contacts de l'offre indisponibles :", err);
     return { available: false, contacts: [] };
   }
 }
 
-/** Organisations du Réseau de Ben, pour « Lier à une organisation ». Vide si le rapprochement est indisponible. */
-export async function fetchNetworkOrganizations(): Promise<NetworkOrganization[]> {
+/** Organisations du Réseau de Ben, pour « Lier à une organisation ». null = illisibles (≠ aucune). */
+export async function fetchLinkableOrganizations(): Promise<LinkableOrganization[] | null> {
   try {
     const sb = await serverSupabase();
-    if (!sb) return MOCK_NETWORK_ORGANIZATIONS;
+    if (!sb) return MOCK_LINKABLE_ORGANIZATIONS;
     const { data, error } = await sb.rpc("reseau_organizations");
     if (error) {
       console.warn("[reseau] organisations indisponibles :", error.message);
-      return [];
+      return null;
     }
-    return ((data ?? []) as { id: string; name: string; kind: string; contact_count: number }[]).map(
-      (o) => ({ id: o.id, name: o.name, kind: o.kind, contactCount: Number(o.contact_count) }),
-    );
+    return ((data ?? []) as { id: string; name: string; kind: string; contact_count: number }[]).map((o) => ({
+      id: o.id,
+      name: o.name,
+      kind: ORG_KINDS.find((k) => k === o.kind) ?? "entreprise",
+      contactCount: Number(o.contact_count),
+    }));
   } catch (err) {
     console.warn("[reseau] organisations indisponibles :", err);
-    return [];
+    return null;
   }
 }
 
 /** Crée l'alias employeur (texte libre de l'offre) → organisation du Réseau. Refusé si déjà lié ailleurs. */
-export async function linkCompany(company: string, organizationId: string): Promise<ActionResult> {
+export async function linkCompanyToOrganization(company: string, organizationId: string): Promise<ActionResult> {
   return attempt(async (sb) => {
     const { error } = await sb.rpc("reseau_link_company", {
       p_company: company,
@@ -309,7 +313,7 @@ export async function linkCompany(company: string, organizationId: string): Prom
 }
 
 /** Retire l'alias posé depuis Kairo (l'alias canonique = le nom de l'organisation, non retirable). */
-export async function unlinkCompany(company: string): Promise<ActionResult> {
+export async function removeCompanyAlias(company: string): Promise<ActionResult> {
   return attempt(async (sb) => {
     const { error } = await sb.rpc("reseau_unlink_company", { p_company: company });
     if (error) throw new Error(error.message);

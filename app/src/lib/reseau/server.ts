@@ -50,7 +50,7 @@ export async function reseauClient(): Promise<SupabaseClient | null> {
   return createServerSupabase();
 }
 
-export const reseauDb = (sb: SupabaseClient) => sb.schema("reseau");
+export const reseauSchema = (sb: SupabaseClient) => sb.schema("reseau");
 
 /* ------------------------------------------------------------------ */
 /* Correspondance lignes → domaine                                    */
@@ -220,7 +220,7 @@ async function readLinks(sb: SupabaseClient): Promise<{ data: NetworkLinkRow[] |
  */
 export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } = {}): Promise<NetworkLoad> {
   const withLinks = opts.links ?? true;
-  const t = reseauDb(sb);
+  const t = reseauSchema(sb);
   const [persons, orgs, reminders, groups, members, links] = await Promise.all([
     t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
     t.from("organization").select("id, name, kind").order("name"),
@@ -314,7 +314,7 @@ interface LinkPersonRow {
 }
 
 export async function readContactDetail(sb: SupabaseClient, personId: string, contacts?: Contact[]): Promise<ContactDetail> {
-  const t = reseauDb(sb);
+  const t = reseauSchema(sb);
   const [facts, interactions, reminders, related] = await Promise.all([
     t.from("fact").select("id, kind, content, resurface_on, created_at").eq("person_id", personId).order("created_at"),
     t

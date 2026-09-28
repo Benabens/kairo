@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { ApplyDossier } from "./apply-dossier";
 import { TimelineSection } from "./timeline-section";
-import { OfferNetwork } from "./reseau-network";
+import { OfferNetwork } from "./offer-network";
 import {
   APPLICATION_STATUS_LABELS,
   isProvisionalScore,

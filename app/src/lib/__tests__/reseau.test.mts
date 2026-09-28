@@ -11,6 +11,7 @@ const N = await import("../reseau/network-offers");
 const K = await import("../reseau/capture");
 const J = await import("../reseau/job-change");
 const P = await import("../reseau/phone");
+const O = await import("../reseau/offer-network");
 type Contact = import("../reseau/types").Contact;
 type Affiliation = import("../reseau/types").Affiliation;
 type Opportunity = import("../types").Opportunity;
@@ -345,5 +346,18 @@ describe("téléphone", () => {
     assert.equal(P.normalizePhone("079 123 45 67").e164, "+41791234567");
     assert.equal(P.displayPhone("+41791234567"), "+41 79 123 45 67");
     assert.equal(P.normalizePhone("+33 6 12 34 56 78").display, "+33 6 12 34 56 78");
+  });
+});
+
+describe("bloc « Ton réseau ici » de la fiche d'offre", () => {
+  it("met en cache par entreprise à la casse et aux espaces près", () => {
+    assert.equal(O.offerNetworkCacheKey("  Société Générale "), O.offerNetworkCacheKey("société générale"));
+    assert.notEqual(O.offerNetworkCacheKey("SG"), O.offerNetworkCacheKey("Société Générale"));
+  });
+  it("dit le dernier échange (glossaire), la dernière interaction d'abord", () => {
+    assert.equal(O.lastContactLine({ lastInteractionAt: null, lastContactAt: null, lastInteractionTitle: null }), null);
+    const line = O.lastContactLine({ lastInteractionAt: "2026-09-02", lastContactAt: "2026-07-18", lastInteractionTitle: "Relance LinkedIn" });
+    assert.match(line!, /^Dernier échange 2 sept\.? · Relance LinkedIn$/);
+    assert.match(O.lastContactLine({ lastInteractionAt: null, lastContactAt: "2026-07-18", lastInteractionTitle: null })!, /^Dernier échange 18 juil\.?$/);
   });
 });
