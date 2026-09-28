@@ -21,10 +21,10 @@ Détecteur déterministe d'impeccable : **0 finding** sur `app/src` et sur la la
 | Polices | Inter + JetBrains Mono (`next/font`), `cv05`/`ss01` | Inter + JetBrains Mono auto-hébergées | identique |
 | Échelle typo | 18 valeurs, 215 déclarations : 11 (×54) · 11.5 · 12 (×44) · 12.5 · 13 · 13.5 · 14 · 14.5 · 17 · 21 · 22 · 26 + 4 hors échelle (8, 9.5, 10.5, 15, 16, 20) | 17 valeurs : 12 (×9) · 13 · 14 · 15 · 16 · 17 + 8 `clamp` (lead 16→18 … h1 44→72) | contradictoire (la landing n'a pas le 11 de l'app, repose sur 15/16) — **assumé** : deux racines (10 px vs 16 px) |
 | Poids | 500 courant · 600 titres · 650 h1 | 400 corps · 500 titres, jamais > 500 | assumé (brand, « jamais bold ») |
-| Fonds | oklch 15 → 17 → 20.2 → 23 → 26.5 %, hue 264 | #07080c · #0b0d12 · #0c0e14 (3 niveaux, plus sombres) | compatible ; **scène** (poster étalonné) → labo 9 |
+| Fonds | oklch 15 → 17 → 20.2 → 23 → 26.5 %, hue 264 | #07080c · #0b0d12 · #0c0e14 (3 niveaux, plus sombres) | compatible ; **scène** (poster étalonné) → labo 8 |
 | Lignes | 28 / 24 / 35 % (3 tokens) | 3 tokens + **5 hex en dur** (#232733, #343947, #3a3e4a ×3, #14171f) = 9 gris | contradictoire → **unifié** |
 | Textes | ink 95 % froid · 78.5 · 64.5 · 60 | ink **#edebe6 chaud** · 5 gris | contradictoire → **unifié** |
-| Accent | périwinkle oklch(66 % .155 274) | sable #d6c19a sur 7 emplois | contradictoire → labo 4 |
+| Accent | périwinkle oklch(66 % .155 274) | sable #d6c19a sur 7 emplois | contradictoire → labo 3 |
 | Rayons | 4 / 6 / 8 / 10 / 14 + 7 valeurs hors tokens (2, 3, 5, 20 ×2) | 999 ×4 (nav CTA, badge, champ, bouton) · 6 · 4 · 14, aucun token | contradictoire → **unifié** (une seule pilule reste : le champ waitlist) |
 | Ombres | 3 tokens courts | aucune | compatible |
 | Mouvement | `--ease` quint, 6 durées tokens + 5 en dur (160 ms ×2, 1 s, 1.3 s ×2) | `--ease` (.16,1,.3,1), 1 token, GSAP `expo.out` | compatible → `--ease` partagé, `--t-sort` ajouté |
@@ -32,7 +32,7 @@ Détecteur déterministe d'impeccable : **0 finding** sur `app/src` et sur la la
 | Icônes | SVG monoligne, **7 épaisseurs de trait** (1.5 → 2.6) | glyphes **en texte** (→ › ✓ ▸) | contradictoire → landing en SVG ; épaisseurs app : non traité |
 | Boutons | 32 px, `--r-2`, 12.5/550 | 44 px pill sable | contradictoire → rayons unifiés, hauteur assumée (brand) |
 | Champs | 34 px, `--r-2`, bord `--line` | 54 px pill, bord #2a2e3a (**1.42:1**, WCAG 1.4.11 exige 3:1) | contradictoire → bord `--field-line` 3.3:1 ; pilule gardée (décision v3) |
-| Focus | anneau accent 2 px, offset 1 | anneau sable 2 px, offset 3 | forme identique, couleur → labo 4 |
+| Focus | anneau accent 2 px, offset 1 | anneau sable 2 px, offset 3 | forme identique, couleur → labo 3 |
 | Topbar / nav | opaque, rien ne défile dessous | `rgba(7,8,12,.92)` sans flou : formulaire fantôme visible au scroll | contradictoire → nav opaque |
 | Voix | tutoiement, glossaire signal / offre / annonce / candidature | tutoiement ✓, mais **5 mots pour « source »** (job boards, boards, firmes, sites, sources), « nouveautés » vs « nouvelles » | contradictoire → **unifié** (*source*) |
 
@@ -117,7 +117,7 @@ Vérifié : 0 erreur console, 0 débordement à 390, dock visible et actif, `.pr
 | **App — StyleSeed** /100 | 95 | **96** (états 11 → 12) | cohérence 18 : 7 épaisseurs d'icônes |
 | **App — slop** /10 | 9.5 | 9.5 | 0 tell du détecteur ; la barre 3 px des cartes (S4) est assumée par Ben |
 | **Landing — Nielsen** (brand) | 30/40 | **34/40** (monde réel 3 → 4, cohérence 2 → 3, flexibilité 3 → 4, aide 2 → 3) | |
-| **Landing — StyleSeed** | 70 (C) | **79 (C+)** (cohérence 13 → 16, couleur 10 → 13, états 9 → 11, copy 8 → 11) | passe à ~88 si labo 5, 8, 10 |
+| **Landing — StyleSeed** | 70 (C) | **79 (C+)** (cohérence 13 → 16, couleur 10 → 13, états 9 → 11, copy 8 → 11) | passe à ~88 si labo 4, 7, 9 |
 | **Landing — slop** /10 | 6 | **7** | ce qui reste = décisions de goût du labo (eyebrows ×3, bande de chiffres, pilule, titres deux tons, costume « // ») |
 
 ## 5. Ce qui n'est pas fait, et pourquoi
@@ -138,23 +138,22 @@ Vérifié : 0 erreur console, 0 débordement à 390, dock visible et actif, `.pr
 
 `mockups/labo-ux-v2/index.html`, servi par `python3 -m http.server` depuis `mockups/labo-ux-v2/` (les iframes doivent être même
 origine ; port libre au lancement, 8812-8816 sont pris par d'autres labos). Copies des vraies pages dans `snap/` (app après
-`622bd42`, landing retouchée). 11 décisions, « Actuel » en premier, choix cumulatifs, ordinateur / mobile, export Markdown.
+`622bd42`, copies prises avant l'épure de la session kairoux ; landing retouchée). 10 décisions, « Actuel » en premier, choix cumulatifs, ordinateur / mobile, export Markdown.
 
 | # | Décision | Options | Pourquoi |
 |---|---|---|---|
 | 1 | App · placement du menu verre dépoli | topbar (actuel) · dock bas-centré · dock vertical droit (référence de Ben) | le verre ne dépolit que s'il y a quelque chose dessous ; le dock droit coûte 120 px |
 | 2 | App · paliers de score au téléphone | chips empilées (actuel) · barre défilante · paliers repliés | 400 px de filtres avant la première ligne à 390 |
-| 3 | App · référence « 72c2b1e6 » en tête de fiche | garder · retirer · « Offre » | tell « interface d'admin » |
-| 4 | Landing · couleur des CTA | sable (actuel) · périwinkle · blanc cassé | deux marques au moment du clic vers /login |
-| 5 | Landing · titres deux tons | 4/5 (actuel) · H1 seul · inversé | le motif Linear 2024-25 |
-| 6 | Landing · « 62 pour toi » | actuel · « 62 pour Ben » · « Tu en liras 62 » · « 62 valent ta nuit » | 62 = le profil de Ben |
-| 7 | Landing · costume technique « // » | actuel · HUD seul · tout en clair | costume porté à moitié |
-| 8 | Landing · sous le hero, trois fois le même gabarit | actuel · sans bande de chiffres · décisions pleine largeur · les deux | c'est la répétition qui fait template |
-| 9 | Landing · fond : #07080c ou gris-bleuté de l'app | actuel · sous le hero seulement · partout (poster à re-rendre) | « mêmes couleurs de base » vs scène étalonnée |
-| 10 | Landing · pilule « Dernier run » | actuel · sans · ligne mono | le badge « ✦ New » ; 254 déjà 3 fois dans l'écran |
-| 11 | Landing · « Rejoindre la waitlist » ×3 | actuel · nav = Connexion seul · le bouton de la nav focalise le champ du hero | le CTA de nav fait défiler au-delà du champ |
+| 3 | Landing · couleur des CTA | sable (actuel) · périwinkle · blanc cassé | deux marques au moment du clic vers /login |
+| 4 | Landing · titres deux tons | 4/5 (actuel) · H1 seul · inversé | le motif Linear 2024-25 |
+| 5 | Landing · « 62 pour toi » | actuel · « 62 pour Ben » · « Tu en liras 62 » · « 62 valent ta nuit » | 62 = le profil de Ben |
+| 6 | Landing · costume technique « // » | actuel · HUD seul · tout en clair | costume porté à moitié |
+| 7 | Landing · sous le hero, trois fois le même gabarit | actuel · sans bande de chiffres · décisions pleine largeur · les deux | c'est la répétition qui fait template |
+| 8 | Landing · fond : #07080c ou gris-bleuté de l'app | actuel · sous le hero seulement · partout (poster à re-rendre) | « mêmes couleurs de base » vs scène étalonnée |
+| 9 | Landing · pilule « Dernier run » | actuel · sans · ligne mono | le badge « ✦ New » ; 254 déjà 3 fois dans l'écran |
+| 10 | Landing · « Rejoindre la waitlist » ×3 | actuel · nav = Connexion seul · le bouton de la nav focalise le champ du hero | le CTA de nav fait défiler au-delà du champ |
 
-Non soumis, décision déjà prise : la barre colorée 3 px des cartes kanban (S4, Ben, 25/09).
+Non soumis : la barre colorée 3 px des cartes kanban (S4, Ben, 25/09) ; la référence hexadécimale en tête de fiche, retirée par l'épure de la session kairoux (`_labo/kairo-app/lab/epure.html`, décision 5) — les deux labos ne se recoupent pas ailleurs.
 
 ## 7. Skills utilisées
 

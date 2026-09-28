@@ -20,10 +20,10 @@ Le fichier ne contient que des tokens **indépendants de la taille de racine** :
 
 | Famille | Tokens | App | Landing |
 |---|---|---|---|
-| Fonds | `--bg-app` 15 % · `--bg-side` 17 % · `--bg-panel` 20.2 % · `--bg-card` 23 % · `--bg-raised` 26.5 % (oklch, hue 264) | tels quels | **scène** `--bg` #07080c, `--bg-2` #0b0d12, `--bg-3` #0c0e14 (le poster et les halos sont étalonnés dessus) — voir labo, décision 9 |
+| Fonds | `--bg-app` 15 % · `--bg-side` 17 % · `--bg-panel` 20.2 % · `--bg-card` 23 % · `--bg-raised` 26.5 % (oklch, hue 264) | tels quels | **scène** `--bg` #07080c, `--bg-2` #0b0d12, `--bg-3` #0c0e14 (le poster et les halos sont étalonnés dessus) — voir labo, décision 8 |
 | Lignes | `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % | tels quels | tels quels (`--line-2` = `--line-strong`) ; `--field-line` oklch(46 %) pour le bord du champ e-mail (≥ 3:1, WCAG 1.4.11) |
 | Textes | `--ink` 95 % · `--ink-2` 78.5 % · `--ink-3` 64.5 % · `--ink-4` 60 % | règle de contraste dans le fichier | `--muted` = `--ink-3`, `--muted-2` = `--ink-4` ; l'encre chaude #edebe6 a disparu |
-| Accent | `--accent` périwinkle oklch(66 % .155 274) + bright / solid / soft / line / ink | actions, sélection, focus | **pas encore** : la landing garde le sable `--sand` #d6c19a sur la scène et les CTA — c'est la décision 4 du labo |
+| Accent | `--accent` périwinkle oklch(66 % .155 274) + bright / solid / soft / line / ink | actions, sélection, focus | **pas encore** : la landing garde le sable `--sand` #d6c19a sur la scène et les CTA — c'est la décision 3 du labo |
 | Sémantique | `--danger` · `--warn` · `--ok` ; paliers `--score-*` ; statuts `--st-*` ; groupes `--grp-*` | tels quels | `--keep` = `--ok` (coches du log), `--danger` sur un champ invalide |
 | Rayons | `--r-0` 4 · `--r-1` 6 · `--r-2` 8 · `--r-3` 10 · `--r-4` 14 · **`--r-pill` 999** | boutons/champs `--r-2`, cartes `--r-3`, panneaux/modal `--r-4`, compteurs `--r-pill` | nav-link `--r-1`, CTA de nav et badge `--r-2`, log `--r-4` ; **la pilule du formulaire waitlist (`--r-pill`) est la seule pilule** (décision v3 de Ben) |
 | Ombres | `--sh-1` 1/2 · `--sh-2` 4/12 · `--sh-3` 12/32 | surfaces flottantes seulement | aucune (la scène porte la sienne) |
@@ -41,7 +41,7 @@ Les composants non textuels (bords de champ, anneaux de focus) tiennent 3:1. Con
 
 Accent : périwinkle ≤ 10 % de la surface (actions primaires, sélection, focus, lien de titre au survol). Le sable de la
 landing est une **matière** (stèle, HUD, chiffre 62), pas une couleur d'interface — sauf décision contraire de Ben sur
-les CTA (labo, décision 4).
+les CTA (labo, décision 3).
 
 ## 3. Typographie
 
@@ -53,7 +53,7 @@ Inter (UI, `cv05` + `ss01` dans l'app) + JetBrains Mono (scores, dates, compteur
 | Poids | 500 courant · 600 titres · 650 h1 | 400 corps · 500 titres et boutons (**jamais bold**, décision de Ben) |
 | Lettrage | ≥ −0.02 em | h1 −0.04 em = le plancher ; h2 −0.03 |
 | Plancher | 11 px pour tout texte porteur d'information (initiales décoratives exemptées) | 12 px |
-| Titres de section | casse normale 13/600/`ink-2` ; les capitales espacées sont réservées aux badges | casse normale ; les légendes `.caption` en capitales mono sont le seul emploi (3 sur 5 sections — labo, décision 8) |
+| Titres de section | casse normale 13/600/`ink-2` ; les capitales espacées sont réservées aux badges | casse normale ; les légendes `.caption` en capitales mono sont le seul emploi (3 sur 5 sections — labo, décision 7) |
 
 ## 4. GlassMenu — le menu « verre dépoli », unique exception
 
@@ -85,8 +85,8 @@ Icônes : SVG monoligne 1.7 (jamais de flèche / coche / chevron en texte). Poin
 
 | | App | Landing | Pourquoi |
 |---|---|---|---|
-| Fond | `bg-app` oklch 15 % | scène #07080c | le poster et les halos sont étalonnés dessus (labo, décision 9) |
-| Accent des CTA | périwinkle | sable | matière de l'emblème (labo, décision 4) |
+| Fond | `bg-app` oklch 15 % | scène #07080c | le poster et les halos sont étalonnés dessus (labo, décision 7) |
+| Accent des CTA | périwinkle | sable | matière de l'emblème (labo, décision 3) |
 | Hauteur des contrôles | 32 px | 44 px (nav, CTA, champ 54) | registre brand : cibles généreuses, une seule action par écran |
 | Mouvement | CSS 120-220 ms | GSAP entrée + révélations (une fois), parallaxe de la stèle | brand : une chorégraphie de premier chargement qui gagne sa place |
 | Contenu max | 1120 → 1500 px | 1280 px | gouttières fluides `clamp` côté landing |
