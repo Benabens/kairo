@@ -47,7 +47,7 @@ backoffs=(60 120 300 600 900 1800)
 for ((i = 1; i <= MAX_RUNS; i++)); do
   log "=== passe $i/$MAX_RUNS — stale avant la passe : $remaining"
   before=$(wc -l < "$LOG")
-  uv run python rescore.py --backend claude-cli --limit 0 --max-stale "$MAX_STALE" \
+  uv run python rescore.py --limit 0 --max-stale "$MAX_STALE" \
     --confirm-mass-rescore --workers "$WORKERS" --show 5 ${=RESCORE_ARGS} >> "$LOG" 2>&1
   rc=$?
   chunk=$(tail -n +"$((before + 1))" "$LOG")
