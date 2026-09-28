@@ -71,7 +71,7 @@ Détail : `docs/LLM-ROUTING.md` § « Exception documentée ». Le reste de l'IA
 | Migration | État | Contenu |
 |---|---|---|
 | 021 `trame_groups` | **déjà appliquée** en prod (trouvée dans l'historique) ; fichier versionné tel quel dans la branche | `person_group`, `person_group_member`, RLS owner |
-| 023 `reseau_relations` | écrite, testée, **envoyée à Cowork** | `relation_kind` / `evidence` / `updated_at` ; v1 + `trame_organizations` restreints aux postes actuels ; `..._v2` ; `trame_network_opportunities()` |
+| 023 `reseau_relations` | **appliquée par Cowork le 28/09** (vérifiée avec le JWT de Ben : 23 offres Société Générale ouvertes liées au « Trader croisé au ski », dont 8 notées 70+ ; v1 = v2 sur le lien actuel) | `relation_kind` / `evidence` / `updated_at` ; v1 + `trame_organizations` restreints aux postes actuels ; `..._v2` ; `trame_network_opportunities()` |
 
 Choix pour la 021 : **gardée telle quelle en 021** (elle est appliquée ; la reprendre dans la 023
 n'aurait rien apporté). Additive, idempotente (ré-application vérifiée), testée sur le Postgres
@@ -84,9 +84,18 @@ réels (« Maire de Bougy-Villars », « Trader croisé au ski ») s'affichent t
 
 ## 3. Vérifications
 
-- **Tests** : 26 tests unitaires Réseau (`app/src/lib/__tests__/reseau.test.mts` : dates, liens,
+- **Tests** : 30 tests unitaires Réseau (`app/src/lib/__tests__/reseau.test.mts` : dates, liens,
   rappels dérivés, liste, réseau ↔ offres, citations, lecture tolérante du LLM, plan de changements,
-  brouillon, notifications LinkedIn) ; `npm test` 59/59 ; 9 tests SQL ; tsc / eslint / build verts.
+  brouillon, notifications LinkedIn, téléphone) ; `npm test` 63/63 ; 9 tests SQL ; tsc / eslint / build verts.
+- **Revue de code indépendante** (agent de relecture, diff complet) : 12 défauts réels, tous corrigés
+  (commit « les 12 défauts de la revue corrigés ») — les plus graves : Capture non atomique (un
+  réessai dupliquait le contact → désormais tout-ou-rien par journal d'annulation + réessai du
+  décalage d'horloge), un stage passé chez l'employeur actuel écrasait le poste actuel, numéros à
+  indicatif hors CH/FR/GB/DE/IT/US corrompus en +41, deux fenêtres pouvaient s'empiler (inert /
+  focus), RPC des liens tronquable à 1 000 lignes (lue page par page).
+- **Gemini réel** : saturé par vagues le 28/09 (503 « high demand » sur `gemini-flash-latest` et
+  parfois `-lite`) → rotation des modèles avec recul dans 50 s ; extraction réussie en 38 s au
+  pire moment, juste (liens typés et cités, fait, événement daté + rappel).
 - **Rendu (Playwright, Chrome, 1440 et 390)**, mode démo + vraies données en lecture : liste,
   fiche, fiche basse, groupe, Capture (saisie, validation, changement de poste), Aujourd'hui,
   Inbox filtrée, bloc réseau de la fiche d'offre, `/capture` → **0 texte < 11 px, 0 débordement
