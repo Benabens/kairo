@@ -239,3 +239,24 @@ def test_rehearsal_rename_keeps_every_row_and_behaviour(rehearsal: dict[str, Any
     as_admin(cur)
     with pytest.raises(Exception, match="does not exist"):
         cur.execute(f"select * from public.{old}_network_opportunities()")
+
+
+ROLLBACK = ROOT / "supabase" / "rollback" / "024_reseau_schema_down.sql"
+
+
+def test_rollback_restores_old_names_then_024_reapplies(rehearsal: dict[str, Any]) -> None:
+    """Retour arrière répété : mêmes comptes sous l'ancien nom, puis la 024 se réapplique."""
+    cur = rehearsal["conn"].cursor()
+    old = rehearsal["old"]
+    as_admin(cur)
+    forward = counts(cur, "reseau", "reseau_network_opportunities")
+
+    psql(rehearsal["url"], ROLLBACK)
+    assert counts(cur, old, f"{old}_network_opportunities") == forward
+    cur.execute("select count(*) from pg_namespace where nspname = 'reseau'")
+    assert cur.fetchone()[0] == 0
+    cur.execute("select count(*) from pg_proc where proname like 'reseau\\_%%'")
+    assert cur.fetchone()[0] == 0
+
+    psql(rehearsal["url"], rehearsal["m024"])
+    assert counts(cur, "reseau", "reseau_network_opportunities") == forward
