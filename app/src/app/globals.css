@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../styles/tokens.css";
 
 /* ============================================================
    KAIRO — design system porté depuis mockups/claude-v3/tokens.css
@@ -15,103 +16,7 @@
    scrollbars standard, chips neutres, un seul « Scanner » par écran.
    ============================================================ */
 
-:root {
-  color-scheme: dark;
-
-  /* --- Fonds : gris-bleuté profond, jamais #000 (hue froide 264) --- */
-  --bg-app:     oklch(15% 0.007 264);
-  --bg-side:    oklch(17% 0.008 264);
-  --bg-panel:   oklch(20.2% 0.009 264);
-  --bg-card:    oklch(23% 0.011 264);
-  --bg-raised:  oklch(26.5% 0.013 264);
-
-  /* --- Séparations --- */
-  --line:        oklch(28% 0.011 264);
-  --line-soft:   oklch(24% 0.010 264);
-  --line-strong: oklch(35% 0.013 264);
-  --hover:       color-mix(in oklab, var(--bg-card) 55%, transparent); /* survol de rangée, partout */
-  --scrim:       oklch(10% 0.01 264 / 0.55);
-
-  /* --- Texte. ink-3 à 64.5 % : 4.5:1 jusque sur --bg-raised (menus, ⌘K) ;
-     ink-4 à 60 % : 4.5:1 sur app/side/panel SEULEMENT (était 54.5 %). --- */
-  --ink:   oklch(95% 0.005 264);
-  --ink-2: oklch(78.5% 0.009 264);
-  --ink-3: oklch(64.5% 0.011 264);
-  --ink-4: oklch(60% 0.011 264);
-
-  /* --- Accent : périwinkle indigo (famille des références, ≈ #5e6ad2) --- */
-  --accent:        oklch(66% 0.155 274);
-  --accent-bright: oklch(74% 0.14 274);
-  --accent-solid:  oklch(51% 0.18 274);
-  --accent-solid-h:oklch(56% 0.18 274);
-  --accent-ink:    oklch(99% 0.01 274);
-  --accent-soft:   color-mix(in oklab, var(--accent) 15%, transparent);
-  --accent-line:   color-mix(in oklab, var(--accent) 42%, var(--line));
-
-  /* --- Sémantique --- */
-  --danger: oklch(66% 0.17 22);
-  --warn:   oklch(79% 0.125 72);
-  --ok:     oklch(72% 0.13 165);
-
-  /* --- Score 0-100 : palier coloré, le chiffre est toujours donné --- */
-  --score-hi:  oklch(74% 0.13 168);
-  --score-mid: oklch(72% 0.115 250);
-  --score-low: oklch(79% 0.125 74);
-  --score-min: oklch(69% 0.15 22);
-
-  /* --- Statuts pipeline : 5 teintes distinctes, tempérées --- */
-  --st-wishlist:  oklch(69% 0.13 292);
-  --st-applied:   oklch(69% 0.12 250);
-  --st-response:  oklch(78% 0.12 72);
-  --st-interview: oklch(73% 0.10 210);
-  --st-offer:     oklch(73% 0.13 162);
-  --st-archived:  var(--ink-4);
-
-  /* --- Typo (next/font) --- */
-  --font-ui:   var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-jbmono), ui-monospace, "SF Mono", monospace;
-
-  /* --- Rayons --- */
-  --r-0: 4px; --r-1: 6px; --r-2: 8px; --r-3: 10px; --r-4: 14px;
-
-  /* --- Ombres : courtes, réservées aux surfaces flottantes (la bordure
-     line-strong porte le bord ; Linear/Raycast n'en ont presque pas sur dark) --- */
-  --sh-1: 0 1px 2px oklch(0% 0 0 / 0.28);
-  --sh-2: 0 4px 12px oklch(0% 0 0 / 0.32);
-  --sh-3: 0 12px 32px oklch(0% 0 0 / 0.40);
-
-  /* --- Layout & échelle ---
-     Défauts = look validé (<1440px, inchangé). Ces tokens montent d'un cran
-     sur grand viewport (media queries « échelle » en bas du fichier).
-     1rem = 10px par défaut → tous les font-size (en rem) suivent --fs-root. */
-  --fs-root: 62.5%;
-  --side-w: 234px;
-  --head-h: 54px;
-  --content-max: 1120px;   /* largeur max du contenu */
-  --gutter: 26px;          /* gouttières latérales    */
-  --tile: 30px;            /* logo/tuile standard     */
-  --tile-sm: 24px;         /* logo/tuile compacte     */
-  --tile-card: 18px;       /* logo inline carte kanban */
-  --avatar: 27px;
-  --h1: 2.2rem;            /* titre de page           */
-  --row-py: 14px;          /* padding vertical des rangées de liste */
-  --sec-gap: 34px;         /* écart entre sections empilées (colonne droite) */
-  --grid-gap-y: 32px;      /* écart vertical de la grille Aujourd'hui */
-  --modal-w: 880px;
-
-  /* --- Z-index --- */
-  --z-sticky: 2; --z-nav: 10; --z-dropdown: 30; --z-drag: 40;
-  --z-overlay: 50; --z-modal: 60; --z-cmdk: 70; --z-toast: 80;
-
-  /* --- Mouvement : une seule courbe, une échelle de durées --- */
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --t-fast: 120ms;   /* hover, micro-interactions            */
-  --t-med:  190ms;   /* transitions moyennes                 */
-  --t-page: 200ms;   /* entrée de page (crossfade + décalage) */
-  --t-enter: 220ms;  /* entrée d'items de liste              */
-  --t-modal: 180ms;  /* ouverture modal                      */
-  --t-stagger: 26ms; /* décalage entre items                 */
-}
+/* Tokens : app/src/styles/tokens.css (source unique, partagée avec la landing). */
 
 /* Tokens exposés en utilitaires Tailwind (bg-panel, text-ink-2, border-line…) */
 @theme inline {
@@ -211,12 +116,12 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .side-link.active svg { color: var(--accent); }
 .side-link.active::before {
   content: ""; position: absolute; left: -12px; top: 50%; transform: translateY(-50%);
-  width: 3px; height: 17px; border-radius: 0 3px 3px 0; background: var(--accent);
+  width: 3px; height: 17px; border-radius: 0 var(--r-0) var(--r-0) 0; background: var(--accent);
 }
 .side-count {
   margin-left: auto; font-family: var(--font-mono); font-size: 1.1rem;
   color: var(--ink-3); background: var(--bg-app);
-  border: 1px solid var(--line); border-radius: 20px; padding: 1px 7px;
+  border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px 7px;
 }
 .side-link.active .side-count { color: var(--ink-2); border-color: var(--line-strong); }
 
@@ -256,21 +161,30 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 /* Zone défilante des pages qui scrollent (Aujourd'hui, Inbox) */
 .scroll { flex: 1; min-height: 0; overflow-y: auto; }
 
-/* Switch d'espaces — segmented control */
-.seg {
-  display: flex; gap: 2px; padding: 2px;
-  background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-2);
+/* Sélecteur d'espace = GlassMenu, le menu « verre dépoli » (design-refs/app-ui/
+   menu-verre-depoli.md) — SEULE exception au « pas de glass » (décision de Ben,
+   28/09). Items « 1 · Stages » : le chiffre est un raccourci réel (topbar.tsx).
+   Repli opaque quand backdrop-filter manque ; texte à 78 % (≥ 9:1 sur bg-app). */
+.glass-menu {
+  display: inline-flex; gap: 4px; padding: 4px;
+  border-radius: var(--r-4);
+  background: var(--glass-bg-fallback);
+  border: 1px solid var(--glass-line);
 }
-.seg button {
-  display: flex; align-items: center; gap: 6px;
-  height: 26px; padding: 0 11px; border-radius: var(--r-1);
-  font-size: 1.25rem; font-weight: 500; color: var(--ink-3);
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass-menu { background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
+}
+.glass-menu button {
+  display: inline-flex; align-items: center;
+  height: 26px; padding: 0 10px; border-radius: var(--r-2);
+  font-size: 1.15rem; font-weight: 500; letter-spacing: 0.01em; color: var(--glass-ink);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
   transition: color var(--t-fast), background var(--t-fast);
 }
-.seg button svg { color: var(--ink-4); }
-.seg button:hover { color: var(--ink-2); }
-.seg button.active { background: var(--bg-raised); color: var(--ink); box-shadow: var(--sh-1); }
-.seg button.active svg { color: var(--accent); }
+.glass-menu button:hover { color: var(--glass-ink-strong); background: var(--glass-hover); }
+.glass-menu button.active { color: var(--glass-ink-strong); background: var(--glass-active); }
+.glass-menu .k .dot { margin: 0 5px; opacity: 0.6; }
+.glass-menu .ico { display: none; }
 .seg-static {
   display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: var(--r-2);
@@ -302,7 +216,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .scanbtn:hover { background: color-mix(in oklab, var(--accent) 16%, var(--bg-panel)); }
 .scanbtn:disabled { cursor: default; }
 .scanbtn time { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); }
-.seg button .label, .seg-static .label { white-space: nowrap; }
+.seg-static .label { white-space: nowrap; }
 .scan-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .scanning .scan-dot { animation: scanpulse 1s ease-in-out infinite; }
 @keyframes scanpulse { 50% { opacity: 0.3; } }
@@ -373,7 +287,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
    le reste de la ligne ouvre la fiche. Souligné au survol, jamais avant. */
 .tlink { color: inherit; cursor: pointer; }
 .tlink:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
-.tlink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: 2px; }
+.tlink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
+/* Bouton-lien inline (« Réessayer », « Recharger la page ») : même voix que .tlink, cible ≥ 24 px. */
+.tlink-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 0 2px; color: var(--accent-bright); font-weight: 550; text-decoration: underline; text-underline-offset: 2px; }
+.tlink-btn:hover { color: var(--ink); }
 
 /* Tuile logo (initiales, couleur de marque dérivée --th) */
 .tile {
@@ -529,7 +446,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .m-actions .btn { width: 100%; }
 
 /* ============ Palette ⌘K ============ */
-.cmdk-back { position: fixed; inset: 0; z-index: var(--z-cmdk); background: oklch(10% 0.01 264 / 0.5); backdrop-filter: blur(4px); }
+.cmdk-back { position: fixed; inset: 0; z-index: var(--z-cmdk); background: var(--scrim); backdrop-filter: blur(4px); }
 .cmdk {
   position: fixed; left: 50%; top: 13vh; z-index: calc(var(--z-cmdk) + 1);
   transform: translateX(-50%); width: min(600px, 92vw);
@@ -623,8 +540,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .ag-row:hover + .ag-row { border-top-color: transparent; }
 .ag-body { min-width: 0; }
 .ag-title { font-size: 1.35rem; font-weight: 600; letter-spacing: -0.006em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-meta { display: flex; align-items: center; gap: 7px; margin-top: 3px; font-size: 1.2rem; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-meta .sep { color: var(--line-strong); }
+.ag-meta { display: block; margin-top: 3px; font-size: 1.2rem; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-meta .sep { color: var(--line-strong); margin: 0 6px; }
+.ag-meta > * { vertical-align: baseline; }
 .ag-when { text-align: right; white-space: nowrap; }
 .ag-when b { display: block; font-size: 1.3rem; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .ag-when .sub { display: block; margin-top: 1px; font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); }
@@ -712,7 +630,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   gap: 14px; align-items: center;
   padding: var(--row-py) 18px; border-top: 1px solid var(--line);
   cursor: pointer;
-  transition: background var(--t-fast), transform 160ms var(--ease), opacity 160ms var(--ease);
+  transition: background var(--t-fast), transform var(--t-sort) var(--ease), opacity var(--t-sort) var(--ease);
 }
 .feed-row:hover { background: var(--hover); }
 .feed-row.sel { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
@@ -793,7 +711,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px 12px; flex: none; }
 .col-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--col); flex: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--col) 16%, transparent); }
 .col-title { font-size: 1.25rem; font-weight: 600; color: var(--ink); letter-spacing: -0.005em; }
-.col-count { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); background: var(--bg-app); border: 1px solid var(--line); border-radius: 20px; padding: 1px 7px; }
+.col-count { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); background: var(--bg-app); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px 7px; }
 .col-add {
   flex: none; display: flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px; margin: 0 1px 9px;
@@ -825,13 +743,13 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   padding: 12px 13px 11px 16px; cursor: grab; flex: none;
   transition: border-color var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast);
 }
-.card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--col); }
+.card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 var(--r-0) var(--r-0) 0; background: var(--col); }
 .card:hover { border-color: var(--line-strong); background: var(--bg-raised); }   /* élévation = palier de surface, pas d'ombre décorative */
 .card:focus-visible { border-color: var(--accent-line); }
 .card.dragging { opacity: 0.4; cursor: grabbing; z-index: var(--z-drag); }
 .card-title { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.008em; line-height: 1.34; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-org { display: flex; align-items: center; gap: 7px; margin-top: 9px; font-size: 1.15rem; color: var(--ink-3); min-width: 0; }
-.card-org .tile { width: var(--tile-card); height: var(--tile-card); border-radius: 5px; font-size: 0.8rem; }
+.card-org .tile { width: var(--tile-card); height: var(--tile-card); border-radius: var(--r-0); font-size: 0.8rem; }
 .card-org .co { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .card-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .card-age { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; min-width: 0; white-space: nowrap; font-size: 1.15rem; color: var(--ink-3); }
@@ -876,7 +794,6 @@ textarea.field-in { height: auto; min-height: 70px; padding: 9px 11px; resize: v
   font-size: 1.1rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5;
   border: 1px solid var(--line); background: var(--bg-card); color: var(--ink-3);
 }
-.set-intro .set-effect { margin: 0 1px; vertical-align: 1px; }
 .set-effect.excludes { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 26%, var(--line)); background: color-mix(in oklab, var(--danger) 10%, transparent); }
 .set-effect.score { color: var(--accent-bright); border-color: var(--accent-line); background: var(--accent-soft); }
 .set-field .lab .set-effect + span { margin-top: 6px; }
@@ -894,7 +811,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .tag { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 9px; border-radius: var(--r-1); font-size: 1.15rem; font-weight: 500; border: 1px solid var(--line); background: var(--bg-card); color: var(--ink-2); }
 /* Chips neutres : le badge d'effet du champ porte seul la sémantique (exclut / note) ;
    le rouge ne revient qu'au survol du « × » d'un mot-clé exclu. */
-.tag button { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 3px; color: inherit; opacity: 0.7; transition: color var(--t-fast), background var(--t-fast), opacity var(--t-fast); }
+.tag button { position: relative; display: grid; place-items: center; width: 15px; height: 15px; border-radius: var(--r-0); color: inherit; opacity: 0.7; transition: color var(--t-fast), background var(--t-fast), opacity var(--t-fast); }
+.tag button::before { content: ""; position: absolute; inset: -5px; }   /* zone de clic 25 px, rendu inchangé */
 .tag button:hover { opacity: 1; background: color-mix(in oklab, currentColor 16%, transparent); }
 .tag.neg button:hover { color: var(--danger); background: color-mix(in oklab, var(--danger) 16%, transparent); }
 .thr { display: flex; align-items: center; gap: 14px; }
@@ -1005,15 +923,18 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .m-meta { order: -1; }
   .set-field { grid-template-columns: 1fr; gap: 10px; }
   .board-head { flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-  .board-head .board-hint { display: none; }
 }
 @media (max-width: 640px) {
   .today { padding-top: 26px; }
   .ag-when .sub { display: none; }
   .ag-meta .full { display: none; }
-  /* Topbar : sélecteur d'espace en icônes (aria-label sur les boutons), le reste tient en 328 px. */
-  .seg button, .seg-static { padding: 0 9px; }
-  .seg button .label, .seg-static .label { display: none; }
+  /* Topbar : le sélecteur d'espace quitte la barre et devient le dock verre dépoli,
+     horizontal, bas-centré (référence de Ben) — posé sur le contenu qui défile dessous. */
+  .seg-static { padding: 0 9px; }
+  .seg-static .label { display: none; }
+  .glass-menu.space-menu { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: var(--z-nav); }
+  .page, .today { padding-bottom: 92px; }
+  .board-page .arch { margin-bottom: 84px; }
   .topbar { padding: 0 14px; }
   .scanbtn { padding: 0 11px; }
   .topbar .help { display: none; }   /* raccourcis clavier : sans objet sur un écran de téléphone, et la barre tient en 328 px */
@@ -1023,13 +944,12 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .btn, .filter, .tier, .iconbtn, .side-link, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
   .tiers-reset, .tag-more, .col-add, .block-link, .field-in, .net-select { min-height: 44px; }
   .iconbtn, .searchbtn { min-width: 44px; }
-  .seg button { min-height: 40px; }
   .btn-sm { min-height: 40px; }
   .tag { height: 32px; padding-left: 11px; }
   .tag button { width: 28px; height: 28px; }
+  .glass-menu button { min-height: 40px; }
   .menu button { min-height: 40px; }
   .cmdk-item { min-height: 44px; }
-  .board-head .board-hint { display: none; }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1125,16 +1045,16 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .legal { width: min(720px, 100%); padding: 32px 36px 28px; }
 .legal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
 .legal-updated { font-size: 1.15rem; color: var(--ink-3); }
-.legal h1 { font-size: 2rem; font-weight: 650; letter-spacing: -0.02em; margin-bottom: 14px; }
+.legal h1 { font-size: 2.1rem; font-weight: 650; letter-spacing: -0.02em; margin-bottom: 14px; }
 .legal h2 { font-size: 1.3rem; font-weight: 600; color: var(--ink-2); margin: 22px 0 8px; }
 .legal p, .legal li { font-size: 1.3rem; line-height: 1.6; color: var(--ink-2); }
 .legal ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .legal a { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 2px; }
 .legal-lede { color: var(--ink-3); }
 .legal-todo { background: transparent; color: var(--ink-3); font-style: italic; }
-.legal-todo.dev { background: #ffe66d; color: #1a1a1a; font-style: normal; padding: 0 3px; border-radius: 3px; }
+.legal-todo.dev { background: var(--warn); color: var(--bg-app); font-style: normal; padding: 0 3px; border-radius: var(--r-0); }
 .legal-footer { display: flex; gap: 8px; flex-wrap: wrap; font-size: 1.15rem; color: var(--ink-4); }
-.legal-footer a { color: var(--ink-3); }
+.legal-footer a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink-3); }
 .legal-footer a:hover { color: var(--ink); }
 .legal-footer .sep { margin-right: 8px; color: var(--line-strong); }
 .legal-foot { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -1286,7 +1206,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .r-summary { margin-top: 14px; }
 .r-sect-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .r-sect-head h3 { margin-bottom: 0; }
-.r-linkbtn { font-size: 1.2rem; font-weight: 550; color: var(--accent-bright); border-radius: var(--r-1); padding: 1px 3px; }
+.r-linkbtn { min-height: 24px; font-size: 1.2rem; font-weight: 550; color: var(--accent-bright); border-radius: var(--r-1); padding: 1px 3px; }
 .r-linkbtn:hover { text-decoration: underline; text-underline-offset: 3px; }
 .r-loading { margin-top: 22px; }
 .r-orgs, .r-facts, .r-rems, .r-related { list-style: none; margin: 0; padding: 0; }
@@ -1386,7 +1306,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .cap-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cap-mode { font-size: 1.1rem; font-weight: 600; padding: 2px 8px; border-radius: var(--r-1); border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-bright); }
 .cap-mode.existing { --rc: var(--ok); color: var(--ok); border-color: color-mix(in oklab, var(--ok) 30%, transparent); background: color-mix(in oklab, var(--ok) 10%, transparent); }
-.cap-who { font-size: 1.6rem; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.cap-who { font-size: 1.7rem; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
 .cap-src { margin-left: auto; font-size: 1.1rem; color: var(--ink-3); }
 .cap-warn { font-size: 1.2rem; color: var(--warn); padding: 8px 10px; border: 1px dashed color-mix(in oklab, var(--warn) 40%, transparent); border-radius: var(--r-2); }
 .cap-sect { padding-top: 12px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 8px; }
@@ -1412,7 +1332,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .cap-bar-sticky { position: sticky; bottom: -20px; padding: 12px 0 4px; background: var(--bg-panel); border-top: 1px solid var(--line-soft); }
 .cap-blocker { font-size: 1.2rem; color: var(--warn); }
 .cap-done { align-items: center; text-align: center; padding: 26px 8px; gap: 8px; }
-.cap-done b { font-size: 1.6rem; font-weight: 650; color: var(--ink); }
+.cap-done b { font-size: 1.7rem; font-weight: 650; color: var(--ink); }
 .cap-done p { font-size: 1.25rem; color: var(--ink-3); }
 .cap-done .cap-bar { justify-content: center; margin-top: 8px; }
 .cap-check { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, transparent); border: 1px solid color-mix(in oklab, var(--ok) 30%, transparent); }
@@ -1431,7 +1351,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   position: sticky; top: 0; z-index: var(--z-nav); display: flex; align-items: center; gap: 12px;
   height: var(--head-h); padding: 0 16px; background: var(--bg-app); border-bottom: 1px solid var(--line);
 }
-.cap-top h1 { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; margin-right: auto; }
+.cap-top h1 { font-size: 1.45rem; font-weight: 650; letter-spacing: -0.01em; margin-right: auto; }
 .cap-brand { display: grid; place-items: center; }
 .cap-main { max-width: 720px; margin: 0 auto; padding: 18px 16px 48px; }
 .cap-main .cap-bar-sticky { bottom: 0; background: var(--bg-app); }

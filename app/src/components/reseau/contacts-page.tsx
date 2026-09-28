@@ -161,7 +161,9 @@ export function ContactsPage() {
           </div>
           <div className="panel empty">
             <b>Le Réseau n&apos;a pas pu être lu.</b>
-            <p>Les contacts vivent dans le schéma « trame » de la base : recharge la page dans un instant.</p>
+            <p>Le Réseau est temporairement illisible.{" "}
+              <button type="button" className="tlink-btn" onClick={() => window.location.reload()}>Recharger la page</button>
+            </p>
           </div>
         </main>
       </div>

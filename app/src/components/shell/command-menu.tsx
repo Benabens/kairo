@@ -83,6 +83,7 @@ export function CommandMenu() {
 
   const [remote, setRemote] = useState<RemoteResult | null>(null);
   const [searching, setSearching] = useState(false);
+  const [remoteError, setRemoteError] = useState(false);
   const cache = useRef(new Map<string, string[]>());
   const seq = useRef(0);
 
@@ -109,6 +110,7 @@ export function CommandMenu() {
     }
     const id = ++seq.current;
     setSearching(true);
+    setRemoteError(false);
     const timer = setTimeout(async () => {
       try {
         const rows = await searchOpportunities(key);
@@ -119,7 +121,8 @@ export function CommandMenu() {
         if (id === seq.current) setRemote({ key, ids });
       } catch (err) {
         console.error("[cmdk] recherche serveur échouée", err);
-        // Les résultats locaux restent affichés.
+        // Les résultats locaux restent affichés, et on le dit.
+        if (id === seq.current) setRemoteError(true);
       } finally {
         if (id === seq.current) setSearching(false);
       }
@@ -208,8 +211,12 @@ export function CommandMenu() {
           onValueChange={setQuery}
         />
         <Command.List className="cmdk-list">
-          <Command.Empty className="cmdk-empty">
-            {pendingRemote ? "Recherche dans tout le catalogue…" : "Aucun résultat."}
+          <Command.Empty className="cmdk-empty" role="status">
+            {pendingRemote
+              ? "Recherche dans tout le catalogue…"
+              : remoteError
+                ? "Catalogue injoignable : résultats locaux seulement. Réessaie dans un instant."
+                : "Aucun résultat. Élargis ta requête, ou lance un scan."}
           </Command.Empty>
 
           {navShown.length > 0 ? (

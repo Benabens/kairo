@@ -37,10 +37,10 @@ export const STEP_LABELS: Record<Step, string> = {
   sent: "Envoyée",
   followed_up: "Relancée",
   replied: "Réponse reçue",
-  oa: "Online assessment",
-  phone_screen: "Phone screen",
+  oa: "Test en ligne",
+  phone_screen: "Appel de présélection",
   tech_interview: "Entretien technique",
-  final_round: "Superday / final round",
+  final_round: "Dernier tour",
   offer: "Offre",
   rejected: "Refus",
   ghosted: "Sans nouvelles",
@@ -205,7 +205,7 @@ export function nextActionFor(app: Application, events: ApplicationEvent[], toda
       return mk(toSettle > 0 ? settle : "Finir l'envoi toi-même", today, "dossier");
     case "oa": {
       const due = last?.dueAt ?? null;
-      return mk(due ? `OA à passer avant le ${fmtDay(due)}` : "OA à passer", due, "link", last?.link ?? null);
+      return mk(due ? `Test en ligne à passer avant le ${fmtDay(due)}` : "Test en ligne à passer", due, "link", last?.link ?? null);
     }
     case "phone_screen":
     case "tech_interview":

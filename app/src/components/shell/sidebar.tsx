@@ -87,7 +87,7 @@ export function Sidebar() {
         <Link className={`side-link${isActive("/inbox") ? " active" : ""}`} href="/inbox" aria-current={isActive("/inbox") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.inbox}</svg>
           <span>Inbox</span>
-          <span className="side-count" title={`${formatCount(inboxCount)} signaux à trier dans ${spaceLabel} — la page Aujourd'hui compte les 3 espaces`}>{formatCount(inboxCount)}</span>
+          <span className="side-count" title={`${formatCount(inboxCount)} signaux à trier dans ${spaceLabel}`}>{formatCount(inboxCount)}</span>
         </Link>
         <Link className={`side-link${isActive("/pipeline") ? " active" : ""}`} href="/pipeline" aria-current={isActive("/pipeline") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.pipeline}</svg>

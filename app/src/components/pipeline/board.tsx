@@ -36,6 +36,22 @@ const CLOCK = (
   </svg>
 );
 
+/** dnd-kit parle anglais par défaut et promet une barre d'espace qui n'existe pas
+ *  (seul le pointeur glisse ici ; au clavier : [ et ]). Tout en français, et vrai. */
+const DND_A11Y = {
+  screenReaderInstructions: {
+    draggable: "Au clavier, les touches crochet ouvrant et crochet fermant déplacent la candidature active d'une colonne.",
+  },
+  announcements: {
+    onDragStart: ({ active }: { active: { id: string | number } }) => `Candidature ${active.id} saisie.`,
+    onDragOver: ({ active, over }: { active: { id: string | number }; over: { id: string | number } | null }) =>
+      over ? `Candidature ${active.id} au-dessus de la colonne ${over.id}.` : `Candidature ${active.id} hors de toute colonne.`,
+    onDragEnd: ({ active, over }: { active: { id: string | number }; over: { id: string | number } | null }) =>
+      over ? `Candidature ${active.id} déposée dans la colonne ${over.id}.` : `Candidature ${active.id} relâchée sans déplacement.`,
+    onDragCancel: ({ active }: { active: { id: string | number } }) => `Déplacement de ${active.id} annulé.`,
+  },
+};
+
 function stageAge(o: OpportunityWithApplication): number {
   const a = o.application!;
   return daysSince(a.lastContactAt ?? a.appliedAt ?? o.scrapedAt);
@@ -116,7 +132,7 @@ export function Board() {
         </p>
       </div>
 
-      <DndContext id="pipeline-board" sensors={sensors} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+      <DndContext id="pipeline-board" sensors={sensors} onDragOver={onDragOver} onDragEnd={onDragEnd} accessibility={DND_A11Y}>
         <div className="boardwrap">
           <div className="board">
             {KANBAN_COLUMNS.map((col) => {
@@ -145,7 +161,7 @@ export function Board() {
       <section className={`arch panel${archOpen ? " open" : ""}`}>
         <button className="arch-head" onClick={() => setArchOpen((v) => !v)} aria-expanded={archOpen}>
           <svg className="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="m9 6 6 6-6 6" /></svg>
-          Refusés &amp; ghostés <span className="mono">{archived.length}</span>
+          Refusés et sans nouvelles <span className="mono">{archived.length}</span>
         </button>
         <div className="arch-body">
           {archived.map((o) => (
@@ -281,15 +297,15 @@ function AddCardForm({
       aria-label={`Ajouter une candidature dans ${label}`}
     >
       {/* Le placeholder n'est pas un libellé : chaque champ porte son aria-label. */}
-      <input ref={firstRef} className="field-in" aria-label="Intitulé du poste (obligatoire)" placeholder="Intitulé du poste *" value={title} onChange={(e) => setTitle(e.target.value)} required />
-      <input className="field-in" aria-label="Entreprise (obligatoire)" placeholder="Entreprise *" value={company} onChange={(e) => setCompany(e.target.value)} required />
+      <input ref={firstRef} className="field-in" aria-label="Intitulé du poste (obligatoire)" placeholder="Intitulé du poste *" value={title} onChange={(e) => setTitle(e.target.value)} required aria-invalid={error ? true : undefined} aria-describedby={error ? "col-add-err" : undefined} />
+      <input className="field-in" aria-label="Entreprise (obligatoire)" placeholder="Entreprise *" value={company} onChange={(e) => setCompany(e.target.value)} required aria-invalid={error ? true : undefined} aria-describedby={error ? "col-add-err" : undefined} />
       <input className="field-in" aria-label="Lien de l'annonce" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
       <input className="field-in" aria-label="Lieu (ou Remote)" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
-      {error ? <p className="err" role="alert">{error}</p> : null}
-      <p className="hint">Offre pas encore scorée : notée au prochain rattrapage.</p>
+      {error ? <p className="err" role="alert" id="col-add-err">{error}</p> : null}
+      <p className="hint">Offre pas encore notée : elle le sera au prochain rattrapage.</p>
       <div className="row">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={pending}>Annuler</button>
-        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Ajout…" : "Ajouter"}</button>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Ajout…" : "Ajouter la candidature"}</button>
       </div>
     </form>
   );

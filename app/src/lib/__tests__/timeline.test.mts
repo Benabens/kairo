@@ -76,7 +76,7 @@ describe("étape courante et prochaine action", () => {
 
   it("OA avec échéance : lien à ouvrir ; entretien futur : daté ; entretien passé : attendre", () => {
     const oa = T.nextActionFor(app({ status: "interview" }), [ev("sent", "2026-09-20T10:00:00.000Z"), ev("oa", "2026-09-27T10:00:00.000Z", { dueAt: "2026-10-04T00:00:00.000Z", link: "https://hackerrank.example" })], TODAY);
-    assert.equal(oa?.label, "OA à passer avant le 4 oct.");
+    assert.equal(oa?.label, "Test en ligne à passer avant le 4 oct.");
     assert.equal(oa?.resume, "link");
     assert.equal(oa?.link, "https://hackerrank.example");
     assert.equal(oa?.urgency, "week");

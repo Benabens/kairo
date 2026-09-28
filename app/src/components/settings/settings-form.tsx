@@ -61,15 +61,15 @@ export function SettingsForm() {
         </div>
 
         <section className="set-sect">
-          <h2>Profil de scoring</h2>
+          <h2>Profil de notation</h2>
 
           <Field
             label="Intitulé"
             effect="score"
-            help="Ce que le LLM lit pour noter chaque offre : le champ qui pèse le plus."
+            help="Ce que l'IA lit pour noter chaque offre : le champ qui pèse le plus."
           >
             <AutoTextarea
-              ariaLabel="Intitulé du profil de scoring"
+              ariaLabel="Intitulé du profil de notation"
               value={profile.headline}
               onChange={(v) => patch({ headline: v })}
             />
@@ -94,7 +94,7 @@ export function SettingsForm() {
             label="Mots-clés exclus"
             effect="excludes"
             count={profile.excludeKeywords.length}
-            help="Une offre dont le titre ou la société contient l'un de ces mots passe à 0 (visible sous « Écartées »)."
+            help="Une offre dont le titre ou l'entreprise contient l'un de ces mots passe à 0 (visible sous « Écartées »)."
           >
             <TagField
               variant="neg"
@@ -167,7 +167,7 @@ export function SettingsForm() {
               <div className="run-row" key={run.id}>
                 <span className="when">{formatDateShort(run.startedAt)}</span>
                 <span className="what">
-                  {run.newCount} nouvelle{run.newCount > 1 ? "s" : ""} · {run.scoredCount} scorées
+                  {run.newCount} nouvelle{run.newCount > 1 ? "s" : ""} · {run.scoredCount} notée{run.scoredCount > 1 ? "s" : ""}
                   {run.alertsSent > 0 ? ` · ${run.alertsSent} alerte${run.alertsSent > 1 ? "s" : ""}` : ""}
                 </span>
                 <span className="trig">

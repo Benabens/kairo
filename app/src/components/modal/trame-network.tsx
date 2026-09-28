@@ -171,7 +171,7 @@ function LinkCompany({ opp, onClose }: { opp: OpportunityWithApplication; onClos
     <div className="m-sect net-link" role="group" aria-label={`Lier « ${opp.company} » à une organisation du Réseau`}>
       <h3>Lier « {opp.company} » au Réseau</h3>
       {orgs === null ? (
-        <span className="net-hint">Chargement…</span>
+        <span className="net-hint" role="status">Chargement…</span>
       ) : orgs.length === 0 ? (
         <span className="net-hint">Aucune organisation dans ton Réseau : ajoute-la sur la fiche d&apos;un contact.</span>
       ) : (

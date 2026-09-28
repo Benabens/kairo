@@ -26,13 +26,38 @@ async function go(path: string, body?: unknown) {
 
 export function SubscriptionSection() {
   const [s, setS] = useState<BillingSummary | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    void fetchBillingSummary().then(setS).catch(() => setS(null));
-  }, []);
+  const load = () => {
+    setFailed(false);
+    void fetchBillingSummary().then(setS).catch(() => setFailed(true));
+  };
+  useEffect(load, []);
 
-  if (!s || !s.configured) return null;
+  // Illisible : le dire, avec un chemin de récupération (la section ne disparaît plus en silence).
+  if (failed) {
+    return (
+      <section className="set-sect" aria-labelledby="sub-title">
+        <h2 id="sub-title">Abonnement</h2>
+        <p className="login-msg error" role="alert">
+          Abonnement illisible pour l&apos;instant.{" "}
+          <button type="button" className="tlink-btn" onClick={load}>Réessayer</button>
+        </p>
+      </section>
+    );
+  }
+  // Chargement : un squelette à la place du vide.
+  if (!s) {
+    return (
+      <section className="set-sect" aria-labelledby="sub-title" aria-busy="true">
+        <h2 id="sub-title">Abonnement</h2>
+        <p className="sr-only" role="status">Chargement de l&apos;abonnement…</p>
+        <div className="sk sk-line" aria-hidden="true" style={{ width: "40%", height: 14 }} />
+      </section>
+    );
+  }
+  if (!s.configured) return null;
 
   const act = (path: string, body?: unknown) => async () => {
     setBusy(true);
@@ -50,7 +75,7 @@ export function SubscriptionSection() {
       {s.owner ? (
         <div className="set-field">
           <div className="lab"><b>Plan</b><span>Ton usage passe par ton abonnement Claude (backend local), jamais par l&apos;API payante.</span></div>
-          <p className="set-static">Owner — abonnement Claude <span className="dim">· aucun quota, aucune facturation</span></p>
+          <p className="set-static">Propriétaire — abonnement Claude <span className="dim">· aucun quota, aucune facturation</span></p>
         </div>
       ) : (
         <>
@@ -65,7 +90,7 @@ export function SubscriptionSection() {
           </div>
           {s.quota ? (
             <div className="set-field">
-              <div className="lab"><b>Quotas</b><span>Consommé aujourd&apos;hui / ce mois-ci. Le scoring IA s&apos;arrête au plafond ; le reste de Kairo continue.</span></div>
+              <div className="lab"><b>Quotas</b><span>Consommé aujourd&apos;hui / ce mois-ci. La notation par l&apos;IA s&apos;arrête au plafond ; le reste de Kairo continue.</span></div>
               <p className="set-static sub-quotas">
                 <span>{s.quota.usage.scoresToday} / {s.quota.limits.llm_scores_per_day} offres notées <span className="dim">aujourd&apos;hui</span></span>
                 <span>{s.quota.usage.deadlinesToday} / {s.quota.limits.deadline_extractions_per_day} échéances <span className="dim">aujourd&apos;hui</span></span>
@@ -76,7 +101,7 @@ export function SubscriptionSection() {
           ) : null}
           {s.quota?.capReached || s.quota?.exhausted.length ? (
             <p className="login-msg error" role="status">
-              Quota atteint — scoring par règles seul jusqu&apos;à demain (quotas du jour) ou jusqu&apos;au mois prochain (plafond API).
+              Quota atteint — notation par les règles seules jusqu&apos;à demain (quotas du jour) ou jusqu&apos;au mois prochain (plafond API).
               {s.plan === "free" ? " Passe en Pro pour 10× plus." : ""}
             </p>
           ) : null}

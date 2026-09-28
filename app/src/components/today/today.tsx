@@ -81,6 +81,7 @@ function delay(i: number, entering: boolean): CSSProperties | undefined {
   return entering ? { animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` } : undefined;
 }
 
+
 export function Today() {
   const state = useAppState();
   const store = useAppStore();
@@ -192,7 +193,11 @@ export function Today() {
               <div className="agenda">
                 {deadlines.length === 0 && (
                   <p className="block-empty">
-                    Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.
+                    Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.{" "}
+                    <Link className="block-link" href="/inbox">
+                      Trier l&apos;Inbox
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                    </Link>
                   </p>
                 )}
                 {/* Clic sur le TITRE : l'annonce d'origine (vrai lien) ; clic
@@ -259,7 +264,11 @@ export function Today() {
               <div className="agenda">
                 {relances.length === 0 && (
                   <p className="block-empty">
-                    Rien à faire — tes candidatures sont à jour.
+                    Rien à faire — tes candidatures sont à jour.{" "}
+                    <Link className="block-link" href="/pipeline">
+                      Voir le Pipeline
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                    </Link>
                   </p>
                 )}
                 {relances.map(({ o, a, next }, i) => {

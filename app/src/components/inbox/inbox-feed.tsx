@@ -472,7 +472,7 @@ export function InboxFeed() {
 
         <section className="panel feed" ref={feedRef} aria-label="Signaux à trier">
           {ordered.length === 0 && groups.length === 0 ? (
-            <div className="empty">
+            <div className="empty" role="status">
               <svg className="glyph" viewBox="0 0 44 24" fill="none" aria-hidden="true">
                 <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                 <circle className="dot" cx="22" cy="8" r="3.4" />
@@ -480,10 +480,10 @@ export function InboxFeed() {
               <b>{hiddenLoading ? "Chargement…" : filtersActive ? "Rien avec ces filtres." : "Inbox zéro — l'horizon est dégagé."}</b>
               <p>
                 {hiddenLoading
-                  ? "Les signaux écartés et non scorés arrivent."
+                  ? "Les signaux écartés et non notés arrivent."
                   : filtersActive
                     ? "Élargis les filtres pour revoir les signaux mis de côté."
-                    : "Prochain scan automatique demain à 06:00."}
+                    : "Prochain scan automatique demain matin."}
               </p>
             </div>
           ) : (
@@ -542,11 +542,11 @@ export function InboxFeed() {
           ) : null}
           {hiddenLoading ? (
             <div className="feed-loading" role="status">
-              Chargement des signaux écartés et non scorés…
+              Chargement des signaux écartés et non notés…
             </div>
           ) : wantsHidden && hiddenStatus === "error" ? (
             <div className="feed-loading">
-              Signaux écartés et non scorés non chargés.
+              Signaux écartés et non notés non chargés.
               <button className="btn btn-ghost btn-sm" onClick={() => void store.loadHidden(space)}>Réessayer</button>
             </div>
           ) : null}
@@ -570,7 +570,7 @@ function asideParts(a: { belowTiers: number; dropped: number; unscored: number; 
   const parts: string[] = [];
   if (a.belowTiers) parts.push(`${formatCount(a.belowTiers)} hors des paliers cochés`);
   if (a.dropped) parts.push(`${formatCount(a.dropped)} écartées par les règles`);
-  if (a.unscored) parts.push(`${formatCount(a.unscored)} pas encore scorées`);
+  if (a.unscored) parts.push(`${formatCount(a.unscored)} pas encore notées`);
   if (a.others) parts.push(`${formatCount(a.others)} par type, source, échéance ou nouveauté`);
   return parts;
 }
@@ -684,10 +684,10 @@ function FeedRow({
       ) : null /* sans date connue : rien — « Rolling » n'est pas une information, il reste dans la fiche */}
       <div className="acts">
         <button className="btn btn-ghost btn-sm like" onClick={(e) => { e.stopPropagation(); onLike(); }}>
-          Wishlist <span className="kbd">s</span>
+          Wishlist <span className="kbd" aria-hidden="true">s</span>
         </button>
         <button className="btn btn-ghost btn-sm skip" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
-          Ignorer <span className="kbd">e</span>
+          Ignorer <span className="kbd" aria-hidden="true">e</span>
         </button>
         <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onAnnonce(); }} aria-label="Ouvrir l'annonce">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>

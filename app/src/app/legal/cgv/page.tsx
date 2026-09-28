@@ -32,7 +32,7 @@ export default function CgvPage() {
           </li>
         </ul>
         <p>
-          Les prix sont affichés toutes taxes comprises. TVA non applicable, art. 293 B du CGI (franchise en base de l&apos;éditeur, micro-entrepreneur) Le paiement est confié à Stripe ; l&apos;éditeur ne
+          Les prix sont affichés toutes taxes comprises. TVA non applicable, art. 293 B du CGI (franchise en base de l&apos;éditeur, micro-entrepreneur). Le paiement est confié à Stripe ; l&apos;éditeur ne
           conserve aucune donnée de carte.
         </p>
       </section>

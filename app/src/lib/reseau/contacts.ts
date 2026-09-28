@@ -22,7 +22,7 @@ export function freshnessOf(days: number | null): Freshness {
 }
 
 export const FRESHNESS_LABELS: Record<Freshness, string> = {
-  active: "Relation active",
+  active: "Contact actif",
   cooling: "À relancer bientôt",
   cold: "À réchauffer",
   unknown: "Jamais contacté",
