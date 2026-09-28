@@ -130,13 +130,31 @@ n'est pas posée : le défaut `gemini-flash-lite-latest` s'applique.
 6. **Aujourd'hui** : bloc Réseau ; si un signal 70+ chez SocGen existe, le bandeau et l'Inbox filtrée.
 7. **Téléphone** : ajouter Kairo à l'écran d'accueil, appui long → « Noter une rencontre ».
 
-## 6. Fin de Trame — PAS faite (feu vert de Ben requis)
+## 6. Fin de Trame — FAITE le 28/09 (feu vert de Ben)
 
-Prêt à exécuter après validation : redirection permanente de `trame-nine.vercel.app` vers
-`<prod Kairo>/reseau` (`vercel.json` du projet Trame : `redirects: [{ source: "/:path*",
-destination: "https://app-liart-one-13.vercel.app/reseau", permanent: true }]`), README du repo
-Trame « fusionné dans Kairo » + archivage, puis retrait dans Kairo de `NEXT_PUBLIC_TRAME_URL`
-(Vercel + `.env.local`), de `trameContactUrl()` (plus utilisé) et de la ligne de `deploy.sh`.
+- `trame-nine.vercel.app` : redirection **permanente (308)** dans `app/vercel.json` du projet
+  Vercel de Trame — `/capture` → `https://app-liart-one-13.vercel.app/capture` (requête conservée,
+  `?text=` compris), toutes les autres routes → `/reseau`. Vérifié au `curl -I` sur `/`,
+  `/contacts`, `/contacts/<slug>`, `/login`, `/capture`, `/capture?text=…`, `/api/capture`.
+- Dépôt `Benabens/trame` : README « fusionné dans Kairo » (racine + `app/`), poussé, puis
+  **archivé** (`gh repo archive`, lecture seule).
+- Kairo : `NEXT_PUBLIC_TRAME_URL` retirée (local, Vercel — `deploy.sh` la met dans les variables
+  interdites et l'a retirée de production ; absente de preview / development), `trameContactUrl()`
+  supprimé, plus aucun lien sortant vers Trame.
+- Ancien projet Supabase de Trame `ncuuwktwslvbleplulhd` : **conservé, remis en pause** (il était
+  actif depuis le réveil du 26/09 ; plus rien ne l'utilise). Se restaure par l'API si besoin.
+
+## 6 bis. Capture = entrée de sidebar (décision de Ben, 28/09)
+
+- `/capture` est une page du shell (sidebar « Capture », icône Lucide `square-pen`) : la note en
+  vrac à gauche, **« Dernières captures »** à droite (interactions posées par la Capture : nouveau
+  contact, fiche complétée, info ajoutée, changement de poste), chaque ligne ouvrant la fiche.
+- Raccourcis : **`n` partout** (hors saisie / fenêtre / palette), ⌘K « Noter une rencontre » et
+  « Aller à la Capture » ; « Capture sur ce contact » ouvre la page préremplie (`?text=`). La
+  fenêtre modale de capture a disparu (une seule surface).
+- **Au téléphone, `/capture` sert la page légère hors shell** (réécriture selon l'appareil,
+  `next.config.ts` → `/capture/rapide`) : même adresse pour le raccourci PWA, le partage et la
+  redirection de Trame, sans le bootstrap des 15 000 offres.
 
 ## 7. Limites connues
 

@@ -106,7 +106,9 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     Interactions (timeline `.tl-event`), Rappels, Personnes liées ; méta : jours depuis le dernier échange (mono 26 px teinté
     à la fraîcheur), rencontre, cadence, coordonnées, groupes, tags. **≤ 720 px : le nom d'abord** (exception assumée à
     « méta d'abord » : la méta d'un contact est longue, celle d'une offre tient en un score).
-  - **Capture** : fenêtre `.modal` 720 px (ou page `/capture` hors shell au téléphone) ; saisie → lecture → validation
+  - **Capture** : entrée de sidebar (`square-pen`), page du shell `/capture` — note dans un `.panel` à gauche,
+    « Dernières captures » en rangées agenda à droite (≥ 1100 px, empilées en dessous) ; au téléphone, `/capture` sert
+    la page légère hors shell (réécriture selon l'appareil) ; `n` y mène depuis tout écran ; saisie → lecture → validation
     champ par champ (cases à cocher, lien à préciser en pointillé ambre, « déduit : … » pour une fin de poste proposée) →
     « Créer la fiche » / « Ajouter à la fiche » ; barre d'action collante opaque.
   - **Aujourd'hui** : bloc « Réseau » dans la colonne droite (rangées agenda avec avatar rond) + bandeau accent
