@@ -22,6 +22,8 @@ import {
   mockManualAdd,
   mockSearchOpportunities,
   persistActivity,
+  persistEvent,
+  removeEvent,
   persistApplication,
   persistManualOpportunity,
   persistProfile,
@@ -45,6 +47,7 @@ import { createServerSupabase } from "./supabase-server";
 import { trameCompanyKey } from "./trame";
 import type {
   Activity,
+  ApplicationEvent,
   Application,
   LlmJob,
   Opportunity,
@@ -90,6 +93,14 @@ export async function deleteApplication(applicationId: string): Promise<ActionRe
 
 export async function saveActivity(activity: Activity): Promise<ActionResult> {
   return attempt((sb) => persistActivity(sb, activity));
+}
+
+export async function saveEvent(event: ApplicationEvent): Promise<ActionResult> {
+  return attempt((sb) => persistEvent(sb, event));
+}
+
+export async function deleteEvent(eventId: string): Promise<ActionResult> {
+  return attempt((sb) => removeEvent(sb, eventId));
 }
 
 /**

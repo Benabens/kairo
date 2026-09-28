@@ -32,6 +32,7 @@ import {
   loadHiddenOpportunities as loadHiddenOpportunitiesAction,
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
+  saveEvent as saveEventAction,
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
   type ActionResult,
@@ -44,9 +45,11 @@ import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS } from "./constants";
 import { dossierHash } from "./dossier";
+import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import type {
   Activity,
   Application,
+  ApplicationEvent,
   Dossier,
   DossierField,
   ApplicationStatus,
@@ -80,6 +83,10 @@ export interface AppState {
   applications: Record<string, Application>;
   /** applicationId -> events, du plus récent au plus ancien. */
   activities: Record<string, Activity[]>;
+  /** Étapes de la timeline par candidature (id de candidature → étapes, plus récente d'abord). */
+  events: Record<string, ApplicationEvent[]>;
+  /** Fiche ouverte par « Reprendre » : la section à mettre en avant. */
+  resumeFocus: "dossier" | "runner" | null;
   runs: ScrapeRun[];
   /** Jobs LLM récents (file `llm_job`) : état de la re-notation dans Réglages. */
   llmJobs: LlmJob[];
@@ -151,6 +158,11 @@ export class AppStore {
       applications: Object.fromEntries(
         initial.applications.map((a) => [a.opportunityId, a]),
       ),
+      events: (initial.events ?? []).reduce<Record<string, ApplicationEvent[]>>((acc, e) => {
+        (acc[e.applicationId] ??= []).push(e);
+        return acc;
+      }, {}),
+      resumeFocus: null,
       activities: initial.activities.reduce<Record<string, Activity[]>>(
         (acc, act) => {
           (acc[act.applicationId] ??= []).push(act);
@@ -521,6 +533,78 @@ export class AppStore {
     this.pushActivity(app.id, "email_sent", "Relance envoyée.");
   }
 
+  /* ---------------- Timeline (suivi natif) ---------------- */
+
+  /**
+   * Ajoute une étape datée à la candidature ; le kanban se déduit de l'étape
+   * (mapping KANBAN_OF_STEP), les colonnes dérivées (current_step, next_action,
+   * next_due_at) sont recalculées et persistées. Optimiste, avec annulation.
+   */
+  addEvent(
+    opportunityId: string,
+    step: Step,
+    opts: { occurredAt?: string; dueAt?: string | null; note?: string | null; link?: string | null; source?: ApplicationEvent["source"] } = {},
+  ): ApplicationEvent | null {
+    const app = this.state.applications[opportunityId];
+    if (!app) return null;
+    const event: ApplicationEvent = {
+      id: newId(),
+      applicationId: app.id,
+      step,
+      occurredAt: opts.occurredAt ?? nowIso(),
+      dueAt: opts.dueAt ?? null,
+      note: opts.note?.trim() ? opts.note.trim() : null,
+      link: opts.link?.trim() ? opts.link.trim() : null,
+      source: opts.source ?? "manual",
+      createdAt: nowIso(),
+    };
+    const list = [event, ...(this.state.events[app.id] ?? [])];
+    this.set({ events: { ...this.state.events, [app.id]: list } });
+    this.persist(() => run(saveEventAction(event)), {
+      label: "Étape",
+      undo: () => this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } }),
+      retry: () => run(saveEventAction(event)),
+    });
+    this.syncDerived(opportunityId, list, step);
+    return event;
+  }
+
+  /** Recalcule statut kanban + colonnes dérivées d'une candidature depuis sa timeline. */
+  syncDerived(opportunityId: string, events?: ApplicationEvent[], forcedStep?: Step): void {
+    const app = this.state.applications[opportunityId];
+    if (!app) return;
+    const list = events ?? this.state.events[app.id] ?? [];
+    const step = forcedStep ?? currentStepOf(app, list);
+    const next = nextActionFor({ ...app, currentStep: step }, list, nowIso().slice(0, 10));
+    const status = KANBAN_OF_STEP[step];
+    const today = nowIso().slice(0, 10);
+    const updated: Application = {
+      ...app,
+      status,
+      currentStep: step,
+      nextAction: next?.label ?? null,
+      nextActionDate: next?.dueAt ?? null,
+      nextDueAt: next?.dueAt ? `${next.dueAt}T00:00:00.000Z` : null,
+      appliedAt: status === "applied" && app.appliedAt === null ? today : app.appliedAt,
+      lastContactAt: step === "sent" || step === "followed_up" || step === "replied" ? today : app.lastContactAt,
+    };
+    this.upsertApplication(updated);
+  }
+
+  /** « J'ai postulé ailleurs » : candidature (créée si besoin) à l'étape Envoyée, datée. */
+  appliedElsewhere(opportunityId: string, date?: string, link?: string | null): void {
+    if (!this.state.applications[opportunityId]) this.follow(opportunityId);
+    const app = this.state.applications[opportunityId];
+    if (!app) return;
+    const occurredAt = date ? `${date}T12:00:00.000Z` : nowIso();
+    this.addEvent(opportunityId, "sent", { occurredAt, link: link ?? null, note: "Candidature faite hors Kairo" });
+  }
+
+  /** « Reprendre » : ouvre la fiche exactement sur l'étape bloquée. */
+  resume(opportunityId: string, focus: "dossier" | "runner" | null): void {
+    this.set({ resumeFocus: focus, drawerId: opportunityId });
+  }
+
   saveNotes(opportunityId: string, notes: string): void {
     const app = this.state.applications[opportunityId];
     if (!app) return;
@@ -621,7 +705,7 @@ export class AppStore {
   }
 
   closeDrawer(): void {
-    this.set({ drawerId: null });
+    this.set({ drawerId: null, resumeFocus: null });
   }
 
   /**

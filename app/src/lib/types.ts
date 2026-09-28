@@ -144,6 +144,8 @@ export const NO_APPLY = {
   submittedAt: null,
   applyError: null,
   captures: [] as string[],
+  currentStep: null,
+  nextDueAt: null,
 } as const;
 
 export interface Application {
@@ -163,6 +165,22 @@ export interface Application {
   submittedAt: string | null;
   applyError: string | null;
   captures: string[];
+  /** Timeline : étape courante et échéance de la prochaine action (dérivées, migration 022). */
+  currentStep: string | null;
+  nextDueAt: string | null;
+}
+
+/** Une étape datée de la timeline d'une candidature (table `application_event`). */
+export interface ApplicationEvent {
+  id: string;
+  applicationId: string;
+  step: string;
+  occurredAt: string; // ISO datetime
+  dueAt: string | null;
+  note: string | null;
+  link: string | null;
+  source: "manual" | "runner" | "email";
+  createdAt: string;
 }
 
 export type ActivityType = "email_sent" | "reply" | "status_change" | "note";

@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { APPLY_STATUS_LABELS, FLAG_LABELS, isGreenhouse, reviewFields } from "@/lib/dossier";
-import { useAppStore } from "@/lib/store";
+import { useAppState, useAppStore } from "@/lib/store";
 import type { Application, DossierField, Opportunity } from "@/lib/types";
 
 function valueText(f: DossierField): string {
@@ -22,6 +22,7 @@ function valueText(f: DossierField): string {
 
 export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application | null }) {
   const store = useAppStore();
+  const focus = useAppState().resumeFocus;
   const [busy, setBusy] = useState(false);
   const dossier = app?.dossier ?? null;
   const status = app?.applyStatus ?? null;
@@ -50,7 +51,14 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
     );
   }
 
-  const fields = dossier ? reviewFields(dossier) : [];
+  // « Reprendre » sur un dossier : les champs requis encore vides passent en tête.
+  const fields = dossier
+    ? [...reviewFields(dossier)].sort((a, b) =>
+        focus === "dossier"
+          ? Number(!(b.required && b.kind === "unknown" && !b.value)) - Number(!(a.required && a.kind === "unknown" && !a.value))
+          : 0,
+      )
+    : [];
   const required = fields.filter((f) => f.required && f.kind === "unknown" && !f.value);
   const canApprove = dossier !== null && status !== "submitted" && status !== "submitting";
 

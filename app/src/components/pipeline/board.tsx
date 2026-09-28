@@ -20,7 +20,8 @@ import {
   KANBAN_COLUMNS,
   SPACES,
 } from "@/lib/constants";
-import { daysSince, formatDateShort, daysUntil } from "@/lib/format";
+import { daysSince, formatDateShort, daysUntil, referenceNowMs } from "@/lib/format";
+import { STEP_LABELS, currentStepOf, nextActionFor } from "@/lib/timeline";
 import { selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib/types";
@@ -320,10 +321,16 @@ function Card({
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: opp.id });
   const app = opp.application!;
+  const state = useAppState();
+  const store = useAppStore();
   const age = stageAge(opp);
-  const note = app.nextAction;
-  const noteDu = app.nextActionDate ? daysUntil(app.nextActionDate) : null;
-  const noteTone = noteDu === null ? "" : noteDu <= 3 ? "danger" : noteDu <= 7 ? "warn" : "";
+  const events = state.events[app.id] ?? [];
+  const step = currentStepOf(app, events);
+  const next = nextActionFor(app, events, new Date(referenceNowMs()).toISOString().slice(0, 10));
+  const note = next?.label ?? app.nextAction;
+  const noteDu = next?.dueAt ? daysUntil(next.dueAt) : app.nextActionDate ? daysUntil(app.nextActionDate) : null;
+  const noteTone = noteDu === null ? "" : noteDu <= 0 ? "danger" : noteDu <= 7 ? "warn" : "";
+  const resumable = next !== null && step !== "wishlist";
 
   const style: CSSProperties = {
     "--col": colorVar,
@@ -354,10 +361,24 @@ function Card({
         <span className="sep">·</span>
         <span className="loc">{shortLoc(opp)}</span>
       </div>
+      <div className="card-step">{STEP_LABELS[step]}</div>
       {note ? (
         <div className={`card-note ${noteTone}`}>
           {NOTE_GLYPH}
           <span>{note}</span>
+          {resumable ? (
+            <button
+              type="button"
+              className="card-resume"
+              onClick={(ev) => {
+                ev.stopPropagation();
+                store.resume(opp.id, next?.resume === "dossier" || next?.resume === "runner" ? next.resume : null);
+              }}
+              onPointerDown={(ev) => ev.stopPropagation()}
+            >
+              Reprendre
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className="card-foot">

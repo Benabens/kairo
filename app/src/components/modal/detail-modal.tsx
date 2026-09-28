@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { ApplyDossier } from "./apply-dossier";
+import { TimelineSection } from "./timeline-section";
 import { TrameNetwork } from "./trame-network";
 import {
   APPLICATION_STATUS_LABELS,
@@ -146,6 +147,7 @@ export function DetailModal() {
     store.closeDrawer();
   }
 
+
   function like() {
     if (!opp) return;
     const oppId = opp.id;
@@ -266,6 +268,7 @@ export function DetailModal() {
                 </div>
               )}
 
+              {tracked ? <TimelineSection opp={opp} app={app!} /> : null}
               <div className="m-sect">
                 <h3>Activité</h3>
                 <div className="timeline">
@@ -413,6 +416,16 @@ export function DetailModal() {
                 ) : (
                   <>
                     <button className="btn btn-primary" onClick={like}>Ajouter à la Wishlist</button>
+                    <button
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        const oppId = opp.id;
+                        store.appliedElsewhere(oppId);
+                        toast(`${opp.company} · candidature enregistrée (envoyée aujourd'hui)`);
+                      }}
+                    >
+                      J&apos;ai postulé ailleurs
+                    </button>
                     <button className="btn btn-ghost" onClick={skip}>Ignorer ce signal</button>
                   </>
                 )}

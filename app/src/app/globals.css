@@ -1191,3 +1191,17 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .login-card .legal-footer { justify-content: center; margin-top: 4px; }
 .set-legal { margin-top: 12px; }
 @media (max-width: 640px) { .legal { padding: 22px 18px; } }
+
+/* ============ Timeline des candidatures ============ */
+.card-step { font-size: 1.1rem; color: var(--ink-3); margin-top: 4px; }
+.card-note .card-resume { margin-left: auto; font-size: 1.1rem; font-weight: 550; color: var(--accent-bright); background: none; border: 0; padding: 0 2px; cursor: pointer; }
+.card-note .card-resume:hover { text-decoration: underline; }
+.tl-sect h3 .tl-step { margin-left: 8px; font-size: 1.1rem; font-weight: 500; color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-2); padding: 1px 7px; }
+.tl-next { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 1.2rem; color: var(--ink-2); margin: 4px 0 10px; }
+.tl-next .dim { color: var(--ink-3); }
+.tl-add { margin-top: 10px; }
+.tl-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.tl-form { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card); }
+.tl-form label { display: grid; gap: 4px; font-size: 1.15rem; color: var(--ink-3); }
+.tl-form .row { display: flex; gap: 8px; justify-content: flex-end; }
+.tl-event .dim { color: var(--ink-3); font-weight: 400; }

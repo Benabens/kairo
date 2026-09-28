@@ -22,7 +22,7 @@ import re
 import subprocess
 import time
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -321,6 +321,27 @@ def captcha_present(page) -> bool:
     )
 
 
+def record_step(
+    client, application_id: str, step: str, *, source: str = "runner", note: str | None = None
+) -> None:
+    """Étape de timeline (migration 022) + colonnes dérivées ; jamais bloquant si la table
+    manque."""
+    try:
+        client.table("application_event").insert(
+            {"application_id": application_id, "step": step, "source": source, "note": note}
+        ).execute()
+        derived = {"current_step": step}
+        if step == "sent":
+            derived["next_action"] = "Relancer dans 10 jours"
+            derived["next_due_at"] = (datetime.now(UTC) + timedelta(days=10)).isoformat()
+        elif step == "prep_needs_human":
+            derived["next_action"] = "À toi de finir l'envoi"
+            derived["next_due_at"] = datetime.now(UTC).isoformat()
+        client.table("application").update(derived).eq("id", application_id).execute()
+    except Exception as exc:  # noqa: BLE001 — table absente ou base injoignable : pas bloquant
+        log(f"  · timeline non mise à jour : {exc}")
+
+
 def run_one(
     client, app_row: dict, *, profile: dict, send: bool, keep_open: int, headless: bool
 ) -> str:
@@ -590,6 +611,13 @@ def run_one(
                 ),
             }
         ).execute()
+        record_step(
+            client,
+            app_row["id"],
+            "sent",
+            source="runner",
+            note=f"Envoyée par l'exécuteur ({job.get('company')})",
+        )
         notify("Kairo — candidature", f"{job.get('company')} : candidature envoyée")
         log("  ✓ envoyée — Pipeline : Candidaté")
         ctx.close()

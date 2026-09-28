@@ -33,6 +33,7 @@ import type {
   Activity,
   ActivityType,
   Application,
+  ApplicationEvent,
   ApplicationStatus,
   ApplyStatus,
   Dossier,
@@ -128,6 +129,8 @@ interface ApplicationRow {
   next_action: string | null;
   next_action_date: string | null;
   notes: string | null;
+  current_step?: string | null;
+  next_due_at?: string | null;
   apply_status?: string | null;
   dossier?: unknown;
   dossier_hash?: string | null;
@@ -135,6 +138,18 @@ interface ApplicationRow {
   submitted_at?: string | null;
   apply_error?: string | null;
   captures?: unknown;
+}
+
+interface ApplicationEventRow {
+  id: string;
+  application_id: string;
+  step: string;
+  occurred_at: string;
+  due_at: string | null;
+  note: string | null;
+  link: string | null;
+  source: string;
+  created_at: string;
 }
 
 interface ActivityRow {
@@ -359,6 +374,22 @@ function toApplication(row: ApplicationRow): Application {
     submittedAt: row.submitted_at ?? null,
     applyError: row.apply_error ?? null,
     captures: Array.isArray(row.captures) ? row.captures.map(String) : [],
+    currentStep: row.current_step ?? null,
+    nextDueAt: row.next_due_at ?? null,
+  };
+}
+
+function toEvent(row: ApplicationEventRow): ApplicationEvent {
+  return {
+    id: row.id,
+    applicationId: row.application_id,
+    step: row.step,
+    occurredAt: row.occurred_at,
+    dueAt: row.due_at,
+    note: row.note,
+    link: row.link,
+    source: (row.source as ApplicationEvent["source"]) ?? "manual",
+    createdAt: row.created_at,
   };
 }
 
@@ -429,6 +460,8 @@ export interface BootstrapData {
   opportunities: Opportunity[];
   applications: Application[];
   activities: Activity[];
+  /** Étapes des candidatures (table `application_event`). */
+  events: ApplicationEvent[];
   runs: ScrapeRun[];
   /** Jobs LLM récents (file `llm_job`) : état de la re-notation dans Réglages. */
   llmJobs: LlmJob[];
@@ -471,6 +504,7 @@ export function mockBootstrapData(): BootstrapData {
     opportunities: MOCK_OPPORTUNITIES,
     applications: MOCK_APPLICATIONS,
     activities: MOCK_ACTIVITIES,
+    events: [],
     runs: [...MOCK_SCRAPE_RUNS].sort((a, b) =>
       a.startedAt < b.startedAt ? 1 : -1,
     ),
@@ -579,7 +613,7 @@ export async function supabaseBootstrapData(
   sb: SupabaseClient,
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
-  const [oppRows, appRows, actRows, runs, profiles, total, hiddenCounts, llmJobs] = await Promise.all([
+  const [oppRows, appRows, actRows, runs, profiles, total, hiddenCounts, llmJobs, evRows] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
         .from("opportunity")
@@ -613,7 +647,10 @@ export async function supabaseBootstrapData(
     supabaseHiddenCounts(sb),
     // File llm_job (016 + 018) : jamais bloquant — table ou colonnes absentes → liste vide.
     sb.from("llm_job").select(LLM_JOB_COLUMNS).order("created_at", { ascending: false }).limit(6),
+    // Timeline des candidatures (022) : table absente → liste vide, jamais bloquant.
+    sb.from("application_event").select("*").order("occurred_at", { ascending: false }).limit(2000),
   ]);
+  if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
   if (llmJobs.error) console.warn("[kairo/llm] file llm_job illisible :", llmJobs.error.message);
   if (profiles.error) throw new Error(profiles.error.message);
@@ -629,6 +666,7 @@ export async function supabaseBootstrapData(
     opportunities: [...oppRows, ...trackedRows].map(toOpportunity),
     applications: appRows.map(toApplication),
     activities: actRows.map(toActivity),
+    events: ((evRows.data ?? []) as ApplicationEventRow[]).map(toEvent),
     runs: ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun),
     llmJobs: llmJobs.error ? [] : ((llmJobs.data ?? []) as LlmJobRow[]).map(toLlmJob),
     profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
@@ -846,6 +884,8 @@ export async function persistApplication(sb: SupabaseClient, app: Application): 
     submitted_at: app.submittedAt,
     apply_error: app.applyError,
     captures: app.captures,
+    current_step: app.currentStep,
+    next_due_at: app.nextDueAt,
   };
   let { error } = await sb.from("application").upsert(row);
   if (error?.code === "23505") {
@@ -858,6 +898,26 @@ export async function persistApplication(sb: SupabaseClient, app: Application): 
       .neq("id", app.id);
     ({ error } = await sb.from("application").upsert(row));
   }
+  if (error) throw new Error(error.message);
+}
+
+/** Insère une étape de timeline (id généré côté client). */
+export async function persistEvent(sb: SupabaseClient, ev: ApplicationEvent): Promise<void> {
+  const { error } = await sb.from("application_event").upsert({
+    id: ev.id,
+    application_id: ev.applicationId,
+    step: ev.step,
+    occurred_at: ev.occurredAt,
+    due_at: ev.dueAt,
+    note: ev.note,
+    link: ev.link,
+    source: ev.source,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function removeEvent(sb: SupabaseClient, eventId: string): Promise<void> {
+  const { error } = await sb.from("application_event").delete().eq("id", eventId);
   if (error) throw new Error(error.message);
 }
 

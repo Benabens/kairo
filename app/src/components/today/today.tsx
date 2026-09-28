@@ -2,7 +2,6 @@
 
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import {
   APPLICATION_STATUS_LABELS,
@@ -14,7 +13,6 @@ import {
   SPACES,
 } from "@/lib/constants";
 import {
-  daysSince,
   daysUntil,
   formatCount,
   formatDateShort,
@@ -22,7 +20,8 @@ import {
 } from "@/lib/format";
 import { useSpace } from "@/lib/space";
 import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
-import type { Opportunity } from "@/lib/types";
+import { STEP_LABELS, URGENCY_LABEL, URGENCY_ORDER, currentStepOf, fmtDay, nextActionFor, type NextAction } from "@/lib/timeline";
+import type { Application, Opportunity } from "@/lib/types";
 
 /** Entrée du bloc Échéances — la sémantique n'est jamais confondue. */
 interface Echeance {
@@ -122,17 +121,21 @@ export function Today() {
   const deadlines = deadlinesAll.slice(0, 8);
   const candidatureCount = deadlinesAll.filter((e) => e.what === "candidature").length;
 
+  // « Ce qui t'attend » : la prochaine action de CHAQUE candidature (préparation,
+  // relance J+10, OA, entretien, offre…), triée par urgence — en retard, aujourd'hui,
+  // cette semaine. Les relances en font partie (même logique J+10, lib/timeline.ts).
+  const todayIso = new Date(referenceNowMs()).toISOString().slice(0, 10);
   const relancesAll = Object.values(state.applications)
-    .filter((a) => a.status === "applied" || a.status === "followed_up")
     .map((a) => {
       const o = state.opportunities[a.opportunityId];
-      const stale = daysSince(a.lastContactAt ?? a.appliedAt ?? o.scrapedAt);
-      const overdue = a.nextActionDate ? -daysUntil(a.nextActionDate) : null;
-      return { o, a, stale, overdue: overdue !== null && overdue > 0 ? overdue : null };
+      if (!o) return null;
+      const next = nextActionFor(a, state.events[a.id] ?? [], todayIso);
+      return next ? { o, a, next } : null;
     })
-    .filter((x) => x.stale > 7 || x.overdue !== null)
-    .sort((a, b) => b.stale - a.stale);
-  const relances = relancesAll.slice(0, 4);
+    .filter((x): x is { o: Opportunity; a: Application; next: NextAction } => x !== null)
+    .sort((x, y) => URGENCY_ORDER[x.next.urgency] - URGENCY_ORDER[y.next.urgency] || (x.next.dueAt ?? "9").localeCompare(y.next.dueAt ?? "9"));
+  const relances = relancesAll.slice(0, 6);
+  const overdueCount = relancesAll.filter((x) => x.next.urgency === "overdue").length;
 
   // À trier = les signaux pertinents sans candidature de l'espace courant
   // (même règle et même effectif que l'Inbox et la sidebar) ; on affiche les
@@ -152,7 +155,7 @@ export function Today() {
           <p className="today-date">{todayLabel} · {spaceLabel}</p>
           <h1>Aujourd&apos;hui</h1>
           <p className="today-lede">
-            <b>{formatCount(deadlinesAll.length)} échéances</b> à venir, <b>{formatCount(relancesAll.length)} relances</b> à faire,{" "}
+            <b>{formatCount(deadlinesAll.length)} échéances</b> à venir, <b>{formatCount(relancesAll.length)} actions</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
             <b>{formatCount(signauxAll.length)} signaux</b> à trier dans {spaceLabel} — {formatCount(signauxFresh)} nouveaux depuis le scan de {scanTime}.
           </p>
         </div>
@@ -222,49 +225,57 @@ export function Today() {
           <div className="today-side">
             <section className="block" aria-labelledby="rl-title">
               <div className="block-head">
-                <h2 id="rl-title">Relances</h2>
+                <h2 id="rl-title">Ce qui t&apos;attend</h2>
                 <span className="block-count">{relancesAll.length}</span>
-                <span className="block-note">candidatures sans réponse</span>
+                <span className="block-note">prochaine action par candidature</span>
               </div>
               <div className="agenda">
                 {relances.length === 0 && (
                   <p className="block-empty">
-                    Aucune relance à faire — tes candidatures sont à jour.
+                    Rien à faire — tes candidatures sont à jour.
                   </p>
                 )}
-                {relances.map(({ o, stale, overdue }, i) => (
-                  <div
-                    className={`ag-row ag-row-act${rowClass}`}
-                    style={delay(i, entering)}
-                    key={o.id}
-                    tabIndex={0}
-                    onClick={() => store.openDrawer(o.id)}
-                    onKeyDown={openOnKey(() => store.openDrawer(o.id))}
-                  >
-                    <Tile company={o.company} />
-                    <div className="ag-body">
-                      <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
-                      <div className="ag-meta">
-                        {o.company}<span className="sep">·</span>
-                        {overdue !== null ? `relance dépassée de ${overdue} j` : "aucune relance planifiée"}
+                {relances.map(({ o, a, next }, i) => {
+                  const tone = next.urgency === "overdue" ? "danger" : next.urgency === "today" ? "warn" : "";
+                  const open = () => store.resume(o.id, next.resume === "dossier" || next.resume === "runner" ? next.resume : null);
+                  return (
+                    <div
+                      className={`ag-row ag-row-act${rowClass}`}
+                      style={delay(i, entering)}
+                      key={a.id}
+                      tabIndex={0}
+                      onClick={open}
+                      onKeyDown={openOnKey(open)}
+                    >
+                      <Tile company={o.company} />
+                      <div className="ag-body">
+                        <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
+                        <div className="ag-meta">
+                          {o.company}<span className="sep">·</span>
+                          {STEP_LABELS[currentStepOf(a, state.events[a.id] ?? [])]}<span className="sep">·</span>
+                          {next.label}
+                        </div>
+                      </div>
+                      {next.resume === "link" && next.link ? (
+                        <a className="ag-act" href={next.link} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}>Ouvrir</a>
+                      ) : (
+                        <button
+                          className="ag-act"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            open();
+                          }}
+                        >
+                          Reprendre
+                        </button>
+                      )}
+                      <div className={`ag-when ${tone}`}>
+                        <b>{next.dueAt ? fmtDay(next.dueAt) : "—"}</b>
+                        <span className="sub">{URGENCY_LABEL[next.urgency] || "sans date"}</span>
                       </div>
                     </div>
-                    <button
-                      className="ag-act"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        store.followUp(o.id);
-                        toast(`Relance notée pour ${o.company} · passé en Relancé`);
-                      }}
-                    >
-                      Relancer
-                    </button>
-                    <div className="ag-when warn">
-                      <b>{stale} j</b>
-                      <span className="sub">sans action</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
 
