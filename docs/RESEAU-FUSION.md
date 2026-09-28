@@ -62,7 +62,7 @@ de Kairo, et Kairo relie le réseau aux offres.
 
 ### IA de la Capture — exception documentée
 Gemini appelé **en direct** par `POST /api/reseau/extract` (`LLM_BASE_URL` / `LLM_MODEL` /
-`LLM_API_KEY`, mêmes valeurs que Trame), `maxDuration = 60`, fetch 45 s, route réservée au
+`LLM_API_KEY`, mêmes valeurs que Trame), `maxDuration = 60`, budget 50 s avec modèle de repli sur surcharge (`LLM_MODEL_FALLBACK`), route réservée au
 propriétaire. `LLM_API_KEY` en liste blanche **sensible** de `deploy.sh`, jamais committée.
 Détail : `docs/LLM-ROUTING.md` § « Exception documentée ». Le reste de l'IA Kairo est inchangé.
 

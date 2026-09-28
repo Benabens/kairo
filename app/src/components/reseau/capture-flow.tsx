@@ -42,6 +42,13 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
   const [saved, setSaved] = useState<{ id: string; slug: string; name: string; mode: CaptureDraft["mode"] } | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const today = todayIso();
+  // Lecture longue (IA saturée : le modèle de repli prend le relais) — on le dit au bout de 8 s.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (phase !== "reading") return setSlow(false);
+    const t = setTimeout(() => setSlow(true), 8_000);
+    return () => clearTimeout(t);
+  }, [phase]);
 
   useEffect(() => {
     setNote(seed);
@@ -170,6 +177,11 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
             </button>
           ) : null}
         </div>
+        {phase === "reading" && slow ? (
+          <p className="cap-tip" role="status">
+            L&apos;IA est très demandée en ce moment : j&apos;essaie un autre modèle, jusqu&apos;à 50 s.
+          </p>
+        ) : null}
         {phase === "reading" ? (
           <div className="cap-skel" aria-hidden="true">
             <span className="sk sk-line" />

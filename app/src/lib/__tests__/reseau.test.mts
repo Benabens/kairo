@@ -283,6 +283,11 @@ describe("capture — brouillon", () => {
     assert.equal(ex.firstName, null);
     assert.deepEqual(ex.organizations.map((o) => [o.name, o.relation]), [["Pictet", "intern"]]);
     assert.ok(K.quoteFound("Recruteuse croisée au forum, stage chez Pictet en 2025.", ex.organizations[0].quote));
+    const long = K.fallbackExtraction("Croisé hier au forum EPFL une recruteuse de Pictet, Julie Bernard. Tél 079 123 45 67, julie@pictet.ch");
+    assert.equal(long.firstName, null);
+    assert.equal(long.descriptor, "Croisé hier au forum EPFL une recruteuse de Pictet, Julie…");
+    assert.equal(long.phone, "079 123 45 67");
+    assert.equal(long.email, "julie@pictet.ch");
   });
 });
 

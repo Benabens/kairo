@@ -18,8 +18,10 @@ téléphone) ; une file traitée par le Mac toutes les 30 min ne convient pas.
 - Fournisseur : **Gemini** via son endpoint compatible OpenAI — `LLM_BASE_URL`, `LLM_MODEL`
   (défaut `gemini-flash-latest`), `LLM_API_KEY` (serveur seul, jamais `NEXT_PUBLIC_`, jamais
   committée ; poussée par `deploy.sh` en variable **sensible**). Mêmes valeurs que Trame.
+- Surcharge (503 « high demand », 429) : le modèle de repli `LLM_MODEL_FALLBACK` (défaut
+  `gemini-flash-lite-latest`) est essayé dans le même budget de 50 s ; sinon extraction minimale.
 - Coût borné : route réservée au propriétaire (email du JWT = `ALLOWED_EMAIL`, en plus du
-  middleware), note ≤ 6 000 caractères, un appel par clic, `maxDuration = 60`, fetch 45 s.
+  middleware), note ≤ 6 000 caractères, un appel par clic, `maxDuration = 60`, budget 50 s.
 - Une notification LinkedIn courte (« X a commencé un nouveau poste chez Y ») est lue SANS
   LLM (`lib/reseau/job-change.ts`). LLM absent ou en panne : extraction minimale, dite à Ben.
 - Rien n'est écrit par la route : elle renvoie un brouillon ; l'écriture attend la validation.

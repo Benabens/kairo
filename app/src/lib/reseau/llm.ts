@@ -11,37 +11,66 @@
  */
 import "server-only";
 
-export const CAPTURE_TIMEOUT_MS = 45_000;
+/** Budget total de l'extraction (la route a maxDuration = 60 s). */
+export const CAPTURE_BUDGET_MS = 50_000;
 
 export function captureLlmConfigured(): boolean {
   return Boolean(process.env.LLM_BASE_URL?.trim() && process.env.LLM_API_KEY?.trim());
 }
 
-/** Un appel chat/completions → texte brut de la réponse (JSON attendu). */
-export async function captureCompletion(system: string, note: string): Promise<string> {
+/**
+ * Modèles essayés dans l'ordre : `LLM_MODEL`, puis `LLM_MODEL_FALLBACK`
+ * (défaut `gemini-flash-lite-latest`). Mesuré le 28/09 : `gemini-flash-latest`
+ * renvoyait 503 « high demand » par vagues ; les 2.5 sont fermés aux nouveaux comptes.
+ */
+export function captureModels(): string[] {
+  const primary = process.env.LLM_MODEL?.trim() || "gemini-flash-latest";
+  const fallback = process.env.LLM_MODEL_FALLBACK?.trim() || "gemini-flash-lite-latest";
+  return [...new Set([primary, fallback])];
+}
+
+/** Surcharge ou quota : le modèle suivant a sa chance. Toute autre erreur remonte. */
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+
+/** Un appel chat/completions → texte brut de la réponse (JSON attendu) et modèle qui a répondu. */
+export async function captureCompletion(system: string, note: string): Promise<{ text: string; model: string }> {
   const base = process.env.LLM_BASE_URL!.trim().replace(/\/$/, "");
-  const model = process.env.LLM_MODEL?.trim() || "gemini-flash-latest";
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.LLM_API_KEY!.trim()}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.1,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: note },
-      ],
-      response_format: { type: "json_object" },
-    }),
-    signal: AbortSignal.timeout(CAPTURE_TIMEOUT_MS),
-  });
-  if (!res.ok) {
-    const detail = (await res.text().catch(() => "")).slice(0, 200);
-    throw new Error(`LLM HTTP ${res.status}${detail ? ` — ${detail}` : ""}`);
+  const deadline = Date.now() + CAPTURE_BUDGET_MS;
+  let last = "aucun modèle essayé";
+  // Pics de demande « généralement temporaires » : on fait tourner les modèles, avec un
+  // court recul entre deux tours, tant que le budget le permet (3 tours au plus).
+  const models = captureModels();
+  const attempts = [...models, ...models, ...models];
+  for (let i = 0; i < attempts.length; i++) {
+    const model = attempts[i];
+    if (i > 0 && i % models.length === 0) await new Promise((r) => setTimeout(r, 1_500 * (i / models.length)));
+    const left = deadline - Date.now();
+    if (left < 4_000) break;
+    const res = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.LLM_API_KEY!.trim()}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: note },
+        ],
+        response_format: { type: "json_object" },
+      }),
+      signal: AbortSignal.timeout(left),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      return { text: data.choices?.[0]?.message?.content ?? "", model };
+    }
+    const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
+    last = `${model} : HTTP ${res.status}${detail ? ` — ${detail}` : ""}`;
+    if (!RETRYABLE.has(res.status)) break;
+    console.warn(`[capture] ${last} — modèle suivant`);
   }
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  return data.choices?.[0]?.message?.content ?? "";
+  throw new Error(`LLM indisponible (${last})`);
 }

@@ -583,13 +583,24 @@ const ORG_RE = new RegExp(
   "u",
 );
 
+const PHONE_RE = /(?:\+\d{2,3}|00\d{2,3}|0)\s?\d{1,3}(?:[\s.-]?\d{2,3}){3,4}/;
+const EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/;
+
+/** Première proposition, coupée à un mot entier (≤ 60 caractères), jamais au milieu d'un mot. */
+function firstClause(text: string): string {
+  const first = (text.split(/[.\n]/)[0] ?? text).trim();
+  if (first.length <= 60) return first;
+  const cut = first.slice(0, 60);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 20)).replace(/[,;:\s]+$/, "")}…`;
+}
+
 /**
- * Heuristique minimale et honnête : première phrase comme descripteur, « chez
- * X » comme organisation (stage si « stage chez »), aucun nom deviné.
+ * Heuristique minimale et honnête (IA absente ou saturée) : première phrase
+ * comme descripteur, téléphone et e-mail lus tels quels, « chez X » comme
+ * organisation (stage si « stage chez »). AUCUN nom deviné.
  */
 export function fallbackExtraction(note: string): Extraction {
   const text = note.trim();
-  const first = text.split(/[.\n]/)[0]?.trim() ?? text;
   const m = text.match(ORG_RE);
   const org = m?.[2]?.trim().replace(/[.,]$/, "") ?? null;
   return {
@@ -599,11 +610,11 @@ export function fallbackExtraction(note: string): Extraction {
     summary: text,
     firstName: null,
     lastName: null,
-    descriptor: first.slice(0, 60) || "Contact sans nom",
+    descriptor: firstClause(text) || "Contact sans nom",
     title: null,
-    phone: null,
+    phone: text.match(PHONE_RE)?.[0]?.trim() ?? null,
     phoneCountry: null,
-    email: text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0] ?? null,
+    email: text.match(EMAIL_RE)?.[0] ?? null,
     metContext: null,
     birthday: null,
     city: null,

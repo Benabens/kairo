@@ -59,6 +59,7 @@ OPTIONAL_VARS=(
   ANTHROPIC_API_KEY             # worker sdk (utilisateurs externes seulement, docs/LLM-ROUTING.md) — Ben la colle, jamais pour lui
   LLM_BASE_URL                  # Capture du Réseau : endpoint compatible OpenAI (Gemini) — EXCEPTION documentée (docs/LLM-ROUTING.md)
   LLM_MODEL                     # Capture du Réseau : modèle (ex. gemini-flash-latest)
+  LLM_MODEL_FALLBACK            # Capture du Réseau : modèle de repli si surcharge (défaut gemini-flash-lite-latest)
   LLM_API_KEY                   # Capture du Réseau : clé Gemini — serveur seul, jamais committée
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).

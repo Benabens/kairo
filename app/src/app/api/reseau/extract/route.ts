@@ -27,7 +27,7 @@ import type { Contact, Organization } from "@/lib/reseau/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Gemini répond en 4-8 s d'habitude ; plafond du fetch 45 s (bug Trame #19 : jamais > limite Vercel).
+// Gemini répond en 4-20 s ; budget total 50 s, modèle de repli compris (bug Trame #19 : jamais > limite Vercel).
 export const maxDuration = 60;
 
 const MAX_NOTE = 6000;
@@ -89,12 +89,12 @@ export async function POST(request: NextRequest) {
   } else if (captureLlmConfigured()) {
     try {
       const started = Date.now();
-      const text = await captureCompletion(buildSystemPrompt(contacts, PARIS_LONG.format(new Date()), todayIso), note);
+      const { text, model } = await captureCompletion(buildSystemPrompt(contacts, PARIS_LONG.format(new Date()), todayIso), note);
       const json = jsonFromText(text);
       if (json === null) throw new Error("réponse sans JSON");
       extraction = parseExtraction(json, note);
       source = "llm";
-      console.info(`[capture] extraction LLM en ${Date.now() - started} ms`);
+      console.info(`[capture] extraction ${model} en ${Date.now() - started} ms`);
     } catch (err) {
       console.error("[capture] extraction LLM échouée :", err instanceof Error ? err.message : err);
       extraction = fallbackExtraction(note);
