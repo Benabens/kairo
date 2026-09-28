@@ -9,8 +9,7 @@ export default function ConfidentialitePage() {
       <h1>Politique de confidentialité</h1>
       <p className="legal-lede">
         Cette politique décrit les données que Kairo traite, pourquoi, avec qui, et vos droits. Elle respecte le
-        Règlement général sur la protection des données (RGPD) et la loi fédérale suisse sur la protection des
-        données (nLPD). Responsable du traitement : {PUBLISHER}, Lausanne (Suisse) — contact :{" "}
+        Règlement général sur la protection des données (RGPD) et la loi Informatique et Libertés. Responsable du traitement : Benabens — {PUBLISHER} EI, 8 rue du Général Ducrot, 67000 Strasbourg, France — contact :{" "}
         <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
       </p>
       <section>
@@ -58,7 +57,7 @@ export default function ConfidentialitePage() {
         <p>
           Accès, rectification, effacement, limitation, opposition et portabilité de vos données : écrivez à{" "}
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Réponse sous un mois. Vous pouvez aussi saisir
-          l&apos;autorité de contrôle compétente (CNIL en France, PFPDT en Suisse).
+          l&apos;autorité de contrôle compétente (la CNIL en France).
         </p>
       </section>
       <section>

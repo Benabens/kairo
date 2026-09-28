@@ -10,9 +10,9 @@ export default function MentionsPage() {
       <section>
         <h2>Éditeur</h2>
         <p>
-          Kairo ({SITE_URL}) est édité par <b>{PUBLISHER}</b>, particulier domicilié à Lausanne (Suisse). Kairo est un projet personnel ; l&apos;offre payante n&apos;est pas encore ouverte au public.
+          Kairo ({SITE_URL}) est édité par <b>Benabens — {PUBLISHER} EI</b>, entrepreneur individuel (micro-entreprise), 8 rue du Général Ducrot, 67000 Strasbourg, France.
           <br />
-          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Immatriculation : aucune (pas d&apos;activité commerciale à ce jour).
+          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. SIREN : 130 707 144 (RNE) · code APE 5829C. TVA non applicable, art. 293 B du CGI.
         </p>
         <p>Directeur de la publication : {PUBLISHER}.</p>
       </section>

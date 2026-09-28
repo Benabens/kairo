@@ -32,7 +32,7 @@ export default function CgvPage() {
           </li>
         </ul>
         <p>
-          Les prix sont affichés toutes taxes comprises. L&apos;éditeur n&apos;est pas assujetti à la TVA suisse (chiffre d&apos;affaires inférieur au seuil légal de 100 000 CHF). Le paiement est confié à Stripe ; l&apos;éditeur ne
+          Les prix sont affichés toutes taxes comprises. TVA non applicable, art. 293 B du CGI (franchise en base de l&apos;éditeur, micro-entrepreneur) Le paiement est confié à Stripe ; l&apos;éditeur ne
           conserve aucune donnée de carte.
         </p>
       </section>
@@ -83,8 +83,11 @@ export default function CgvPage() {
       <section>
         <h2>8. Droit applicable</h2>
         <p>
-          Les présentes conditions sont soumises au droit suisse. À défaut d&apos;accord amiable, les tribunaux
-          compétents sont ceux de Lausanne (canton de Vaud), sous réserve des règles protectrices du consommateur.
+          Les présentes conditions sont soumises au droit français. À défaut d&apos;accord amiable, les tribunaux
+          compétents sont ceux de Strasbourg, sous réserve des règles protectrices du consommateur.
+          Conformément aux articles L.612-1 et suivants du Code de la consommation, le consommateur peut recourir
+          gratuitement à un médiateur de la consommation (médiateur en cours de désignation, ses coordonnées seront
+          indiquées ici avant l&apos;ouverture des paiements) ou à la plateforme européenne de règlement en ligne des litiges.
           Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
