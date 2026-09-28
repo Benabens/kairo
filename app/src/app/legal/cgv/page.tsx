@@ -87,7 +87,7 @@ export default function CgvPage() {
           compétents sont ceux de Strasbourg, sous réserve des règles protectrices du consommateur.
           Conformément aux articles L.612-1 et suivants du Code de la consommation, le consommateur peut recourir
           gratuitement à un médiateur de la consommation (médiateur en cours de désignation, ses coordonnées seront
-          indiquées ici avant l&apos;ouverture des paiements) ou à la plateforme européenne de règlement en ligne des litiges.
+          indiquées ici avant l&apos;ouverture des paiements), après une réclamation écrite préalable auprès de l&apos;éditeur restée sans solution.
           Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
