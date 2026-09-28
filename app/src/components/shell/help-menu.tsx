@@ -18,6 +18,7 @@ interface Shortcut {
 
 const EVERYWHERE: Shortcut[] = [
   { keys: ["⌘K"], label: "Rechercher une offre ou un contact, naviguer, noter une rencontre" },
+  { keys: ["n"], label: "Noter une rencontre (page Capture)" },
   { keys: ["↵"], label: "Ouvrir la fiche de la ligne active" },
   { keys: ["Échap"], label: "Fermer la fiche ou un menu" },
   { keys: ["?"], label: "Cette aide" },
@@ -57,7 +58,14 @@ const BY_SCREEN: { match: (path: string) => boolean; title: string; items: Short
       { keys: ["j", "k"], label: "Contact suivant / précédent" },
       { keys: ["↵"], label: "Ouvrir la fiche du contact" },
       { keys: ["/"], label: "Rechercher un contact" },
-      { keys: ["n"], label: "Noter une rencontre" },
+    ],
+  },
+  {
+    match: (p) => p.startsWith("/capture"),
+    title: "Capture",
+    items: [
+      { keys: ["⌘", "↵"], label: "Lire la note" },
+      { keys: ["n"], label: "Revenir au champ de la note" },
     ],
   },
   {
@@ -73,8 +81,8 @@ const BY_SCREEN: { match: (path: string) => boolean; title: string; items: Short
 export function HelpMenu() {
   const pathname = usePathname();
   const { drawerId } = useAppState();
-  const { openId, captureOpen } = useNetworkState();
-  const modalOpen = drawerId !== null || openId !== null || captureOpen;
+  const { openId } = useNetworkState();
+  const modalOpen = drawerId !== null || openId !== null;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);

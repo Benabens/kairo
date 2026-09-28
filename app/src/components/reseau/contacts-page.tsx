@@ -9,6 +9,7 @@
  * `lib/reseau/contacts.ts` (pure, testée).
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { openOnKey, useEntrance } from "@/components/ui/atoms";
@@ -124,13 +125,10 @@ export function ContactsPage() {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea, select, [contenteditable]")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (store.getState().openId || store.getState().captureOpen || app.getState().drawerId) return;
+      if (store.getState().openId || app.getState().drawerId) return;
       if (e.key === "/") {
         e.preventDefault();
         searchRef.current?.focus();
-      } else if (e.key === "n") {
-        e.preventDefault();
-        store.openCapture();
       } else if (e.key === "j" || e.key === "k") {
         e.preventDefault();
         const i = filtered.findIndex((c) => c.id === selId);
@@ -184,10 +182,10 @@ export function ContactsPage() {
               {soon} rappel{soon > 1 ? "s" : ""} cette semaine
             </p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => store.openCapture()}>
+          <Link className="btn btn-primary" href="/capture">
             <Icon name="plus" size={13} strokeWidth={2.2} />
             Noter une rencontre
-          </button>
+          </Link>
         </div>
 
         <GroupBar groups={net.groups} available={net.groupsAvailable} total={net.contacts.length} active={groupId} onPick={setGroupId} />
@@ -244,9 +242,9 @@ export function ContactsPage() {
                     : "Élargis la recherche ou efface les filtres."}
               </p>
               {net.contacts.length === 0 ? (
-                <button type="button" className="btn btn-primary r-empty-cta" onClick={() => store.openCapture()}>
+                <Link className="btn btn-primary r-empty-cta" href="/capture">
                   Noter une rencontre
-                </button>
+                </Link>
               ) : null}
             </div>
           ) : (

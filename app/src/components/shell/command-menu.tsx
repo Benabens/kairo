@@ -43,7 +43,16 @@ export function CommandMenu() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((v) => !v);
+        return;
       }
+      // « n » partout : noter une rencontre (page Capture) — hors saisie, fenêtre ou palette ouverte.
+      const el = e.target as HTMLElement;
+      if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (el.matches("input, textarea, select, [contenteditable]")) return;
+      if (document.querySelector(".modal-wrap.open, .cmdk")) return;
+      e.preventDefault();
+      if (window.location.pathname === "/capture") document.getElementById("cap-note")?.focus();
+      else router.push("/capture");
     }
     function onOpen() {
       setOpen(true);
@@ -54,7 +63,7 @@ export function CommandMenu() {
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("kairo:open-cmdk", onOpen);
     };
-  }, []);
+  }, [router]);
 
   // Les 15 000 offres ne tiennent pas dans cmdk : on filtre nous-mêmes
   // (`shouldFilter={false}`), sur au moins 2 caractères, plafonné, meilleurs
@@ -156,7 +165,6 @@ export function CommandMenu() {
     const tracked = !!state.applications[opp.id];
     // Une seule fenêtre à la fois : la fiche d'offre remplace une fiche contact ou la Capture.
     networkStore.closeContact();
-    networkStore.closeCapture();
     setSpace(opp.space);
     store.openDrawer(opp.id);
     go(tracked ? "/pipeline" : "/inbox");
@@ -169,6 +177,7 @@ export function CommandMenu() {
     { label: "Aller à l'Inbox", href: "/inbox" },
     { label: "Aller au Pipeline", href: "/pipeline" },
     { label: "Aller au Réseau", href: "/reseau" },
+    { label: "Aller à la Capture", href: "/capture" },
     { label: "Aller aux Réglages", href: "/reglages" },
   ];
   const navShown = nav.filter((n) => showsStatic(n.label));
@@ -214,7 +223,7 @@ export function CommandMenu() {
           {scanShown || captureShown || spacesShown.length > 0 ? (
             <Command.Group heading="Actions">
               {captureShown ? (
-                <CmdItem label="Noter une rencontre" value="capture noter une rencontre contact" onSelect={() => run(() => networkStore.openCapture())} />
+                <CmdItem label="Noter une rencontre" value="capture noter une rencontre contact" go onSelect={() => run(() => go("/capture"))} />
               ) : null}
               {scanShown ? (
                 <CmdItem label="Scanner maintenant" onSelect={() => run(() => runScan(store))} />

@@ -19,14 +19,16 @@ import { withClockSkewRetry } from "../auth-retry";
 import { devAuthEnabled } from "../dev-auth";
 import { headers } from "next/headers";
 import {
+  CAPTURE_TITLES,
   draftBlocker,
   orgNameKey,
   reminderDueFor,
   type AffiliationChange,
   type CaptureDraft,
+  type CaptureHistoryItem,
 } from "./capture";
 import { slugFor } from "./contacts";
-import { mockContactDetail } from "./mock";
+import { mockCaptureHistory, mockContactDetail } from "./mock";
 import { normalizePhone } from "./phone";
 import { snoozeDate } from "./reminders";
 import { readContactDetail, readNetwork, reseauClient, trame, type NetworkLoad } from "./server";
@@ -146,6 +148,35 @@ export async function refreshNetwork(): Promise<ReseauResult> {
 export async function fetchContactDetail(personId: string): Promise<ReseauResult> {
   if (!(await reseauClient())) return { ok: true, detail: mockContactDetail(personId) };
   return run(async (c) => ({ ok: true, detail: await readContactDetail(c.sb, personId) }));
+}
+
+/** Dernières captures (page Capture) : les interactions que la Capture a posées, plus récentes d'abord. */
+export async function fetchCaptureHistory(limit = 20): Promise<{ ok: true; items: CaptureHistoryItem[] } | { ok: false; error: string }> {
+  try {
+    const sb = await reseauClient();
+    if (!sb) return { ok: true, items: mockCaptureHistory() };
+    const rows = (await exec("historique", () =>
+      trame(sb)
+        .from("interaction")
+        .select("id, person_id, title, content, happened_at, created_at")
+        .in("title", Object.keys(CAPTURE_TITLES))
+        .order("created_at", { ascending: false })
+        .limit(Math.min(Math.max(limit, 1), 50)),
+    )) as { id: string; person_id: string; title: string; content: string | null; happened_at: string; created_at: string }[];
+    return {
+      ok: true,
+      items: rows.map((r) => ({
+        id: r.id,
+        personId: r.person_id,
+        label: CAPTURE_TITLES[r.title] ?? r.title,
+        summary: r.content ?? "",
+        happenedAt: r.happened_at,
+        createdAt: r.created_at,
+      })),
+    };
+  } catch (err) {
+    return { ok: false, error: friendly(err) };
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -731,7 +762,7 @@ export async function saveCapture(draft: CaptureDraft): Promise<ReseauResult> {
           ? { kind: draft.isInteraction ? "rencontre" : "note", title: draft.isInteraction ? "Première rencontre" : "Ajouté depuis une note" }
           : draft.isInteraction
             ? { kind: "note", title: "Capture" }
-            : { kind: "note", title: jobChange ? "Changement de poste" : "Note" };
+            : { kind: "note", title: jobChange ? "Changement de poste" : "Capture · info" };
       const inter = (await exec("interaction", () =>
         t
           .from("interaction")

@@ -6,6 +6,7 @@
 import { MOCK_NOW_MS, MOCK_OPPORTUNITIES } from "../mock-data";
 import { orgNameKey } from "./capture";
 import { addDays } from "./dates";
+import type { CaptureHistoryItem } from "./capture";
 import type { Affiliation, Contact, ContactDetail, Group, NetworkLink, NetworkSnapshot, Organization } from "./types";
 
 const TODAY = new Date(MOCK_NOW_MS).toISOString().slice(0, 10);
@@ -199,4 +200,13 @@ export function mockContactDetail(personId: string): ContactDetail {
     reminders: mockNetworkSnapshot().reminders.filter((r) => r.personId === personId),
     related: personId === "lea-perrin" ? [{ personId: "recruteur-anthropic", name: "Recruteur Anthropic du forum", how: "Collègue chez Anthropic" }] : [],
   };
+}
+
+/** Historique de démonstration de la page Capture — fixtures seulement. */
+export function mockCaptureHistory(): CaptureHistoryItem[] {
+  return [
+    { id: "cap-3", personId: "chiara-rossi", label: "Fiche complétée", summary: "Révisé les probas ensemble ; sa sœur est chez Stripe.", happenedAt: ago(8), createdAt: `${ago(8)}T18:10:00Z` },
+    { id: "cap-2", personId: "paul-martin", label: "Changement de poste", summary: "Paul Martin a commencé un nouveau poste (ML Engineer) chez Mistral AI.", happenedAt: ago(75), createdAt: `${ago(75)}T09:00:00Z` },
+    { id: "cap-1", personId: "lea-perrin", label: "Nouveau contact", summary: "Research Engineer chez Anthropic, rencontrée au forum EPFL.", happenedAt: ago(200), createdAt: `${ago(200)}T16:30:00Z` },
+  ];
 }

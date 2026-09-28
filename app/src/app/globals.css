@@ -1471,7 +1471,15 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .cap-done .cap-bar { justify-content: center; margin-top: 8px; }
 .cap-check { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ok); background: color-mix(in oklab, var(--ok) 14%, transparent); border: 1px solid color-mix(in oklab, var(--ok) 30%, transparent); }
 
-/* /capture (hors shell, téléphone d'abord) */
+/* Page Capture (shell) : la note à gauche, l'historique à droite (≥ 1100 px), empilés en dessous. */
+.capw-grid { display: grid; grid-template-columns: 1fr; gap: 26px; align-items: start; }
+@media (min-width: 1100px) { .capw-grid { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 40px; } }
+.capw-main { padding: 18px 20px 20px; overflow: visible; }
+.capw-main .cap-bar-sticky { bottom: 0; }
+.capw-row { grid-template-columns: var(--tile) minmax(0, 1fr) 0 auto; }
+.capw-kind { flex: none; color: var(--ink-3); font-weight: 550; }
+
+/* /capture au téléphone (hors shell, servie par réécriture) */
 .cap-page { min-height: 100vh; background: var(--bg-app); }
 .cap-top {
   position: sticky; top: 0; z-index: var(--z-nav); display: flex; align-items: center; gap: 12px;

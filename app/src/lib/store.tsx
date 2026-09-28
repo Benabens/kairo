@@ -106,7 +106,7 @@ export interface TrameState {
   available: boolean | null;
   /** trameCompanyKey(company) → contacts connus (liste vide = aucun alias ne correspond). */
   contacts: Record<string, TrameContact[]>;
-  /** Organisations de Ben dans Trame (chargées à la demande pour « lier une entreprise »). */
+  /** Organisations du Réseau de Ben (chargées à la demande pour « Lier à une organisation »). */
   organizations: TrameOrganization[] | null;
 }
 
@@ -687,7 +687,7 @@ export class AppStore {
     return organizations;
   }
 
-  /** Lie l'employeur de l'offre à une organisation Trame, puis recharge les contacts. */
+  /** Lie l'employeur de l'offre à une organisation du Réseau, puis recharge les contacts. */
   async linkTrameCompany(opportunityId: string, organizationId: string): Promise<ActionResult> {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };

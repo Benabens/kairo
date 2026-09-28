@@ -9,6 +9,7 @@
  * cadence, coordonnées, groupes, tags.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
 import { isProvisionalScore } from "@/lib/constants";
@@ -755,6 +756,7 @@ function Related({ detail }: { detail: ContactDetail }) {
 function Meta({ c, today }: { c: Contact; today: string }) {
   const net = useNetworkState();
   const store = useNetworkStore();
+  const router = useRouter();
   const days = daysSinceContact(c, today);
   const fresh = freshnessOf(days);
   const [tag, setTag] = useState("");
@@ -859,7 +861,14 @@ function Meta({ c, today }: { c: Contact; today: string }) {
         >
           Noter une interaction
         </button>
-        <button type="button" className="btn btn-ghost" onClick={() => store.openCapture(`${c.name} : `)}>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            store.closeContact();
+            router.push(`/capture?text=${encodeURIComponent(`${c.name} : `)}`);
+          }}
+        >
           Capture sur ce contact
         </button>
       </div>

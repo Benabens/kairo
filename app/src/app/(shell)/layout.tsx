@@ -7,7 +7,6 @@ import { Topbar } from "@/components/shell/topbar";
 import { CommandMenu } from "@/components/shell/command-menu";
 import { PageTransition } from "@/components/shell/page-transition";
 import { DetailModal } from "@/components/modal/detail-modal";
-import { CaptureModal } from "@/components/reseau/capture-modal";
 import { ContactModal } from "@/components/reseau/contact-modal";
 import { NetworkStoreProvider } from "@/lib/reseau/store";
 import { getServerNetwork } from "@/lib/reseau/server";
@@ -42,7 +41,6 @@ export default async function ShellLayout({
         </div>
         <DetailModal />
         <ContactModal />
-        <CaptureModal />
         <CommandMenu />
       </SpaceProvider>
       </NetworkStoreProvider>

@@ -1,9 +1,10 @@
 /**
- * Pont Kairo ↔ Trame — helpers purs, partagés client/serveur.
+ * Pont offres ↔ Réseau (schéma `trame`) — helpers purs, partagés client/serveur.
  *
  * Le rapprochement réel se fait en SQL (`trame.organization_match_key`, alias
- * explicites). Ici seulement : une clé de cache grossière côté client, le lien
- * profond vers la fiche Trame et deux formats d'affichage.
+ * explicites). Ici seulement : une clé de cache grossière côté client et des
+ * formats d'affichage. Trame n'existe plus comme app (fusion du 28/09) : plus
+ * aucun lien sortant, la fiche du contact s'ouvre dans l'espace Réseau.
  */
 import { formatDateShort } from "./format";
 import type { TrameContact } from "./types";
@@ -11,13 +12,6 @@ import type { TrameContact } from "./types";
 /** Clé de cache : une même entreprise (à la casse et aux espaces près) → un seul appel. */
 export function trameCompanyKey(company: string): string {
   return company.trim().toLowerCase();
-}
-
-const TRAME_URL = (process.env.NEXT_PUBLIC_TRAME_URL ?? "").replace(/\/+$/, "");
-
-/** Fiche du contact dans Trame (`/contacts/<slug>`), ou null sans NEXT_PUBLIC_TRAME_URL. */
-export function trameContactUrl(slug: string): string | null {
-  return TRAME_URL ? `${TRAME_URL}/contacts/${encodeURIComponent(slug)}` : null;
 }
 
 export function trameInitials(name: string): string {

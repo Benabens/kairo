@@ -301,7 +301,7 @@ export async function fetchTrameOrganizations(): Promise<TrameOrganization[]> {
   }
 }
 
-/** Crée l'alias employeur (texte libre de l'offre) → organisation Trame. Refusé si déjà lié ailleurs. */
+/** Crée l'alias employeur (texte libre de l'offre) → organisation du Réseau. Refusé si déjà lié ailleurs. */
 export async function linkTrameCompany(company: string, organizationId: string): Promise<ActionResult> {
   return attempt(async (sb) => {
     const { error } = await sb.rpc("trame_link_company", {
@@ -312,7 +312,7 @@ export async function linkTrameCompany(company: string, organizationId: string):
   });
 }
 
-/** Retire l'alias posé depuis Kairo (l'alias canonique, lui, se gère dans Trame). */
+/** Retire l'alias posé depuis Kairo (l'alias canonique = le nom de l'organisation, non retirable). */
 export async function unlinkTrameCompany(company: string): Promise<ActionResult> {
   return attempt(async (sb) => {
     const { error } = await sb.rpc("trame_unlink_company", { p_company: company });

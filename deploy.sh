@@ -51,7 +51,6 @@ OPTIONAL_VARS=(
   GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
   NEXT_PUBLIC_SITE_URL          # domaine custom : base des URLs OG et du lien magique (src/lib/site-url.ts)
-  NEXT_PUBLIC_TRAME_URL         # pont Trame : base des liens « Ouvrir dans Trame » (src/lib/trame.ts), public
   STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — clé de TEST tant que le live n'est pas activé ; Ben la colle
   STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — Ben la colle
   BILLING_RPC_SECRET            # jeton interne webhook → RPC billing_apply (table billing_secret) — pas une clé Stripe
@@ -76,7 +75,9 @@ SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC
 #                            src/lib/supabase-dev.ts, qui renvoie null en prod.
 #                            Inutile sur Vercel → n'y dort pas. Sa place : secrets
 #                            GitHub Actions (scraper) et .env.local (scripts locaux).
-FORBIDDEN_VARS=(DEV_SKIP_AUTH VERCEL_OIDC_TOKEN SUPABASE_SERVICE_ROLE_KEY)
+# NEXT_PUBLIC_TRAME_URL      Trame fusionné dans Kairo (28/09/2026) : plus aucun lien
+#                            sortant ; la variable est retirée de prod si elle traîne.
+FORBIDDEN_VARS=(DEV_SKIP_AUTH VERCEL_OIDC_TOKEN SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_TRAME_URL)
 
 # ---------------------------------------------------------------------------
 is_in() { local needle="$1" x; shift; for x in "$@"; do [[ "$x" == "$needle" ]] && return 0; done; return 1; }

@@ -581,6 +581,33 @@ export function reminderDueFor(eventIso: string, todayIso: string): string | nul
 }
 
 /* ------------------------------------------------------------------ */
+/* Historique : l'interaction datée que chaque capture laisse           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Titre de l'interaction posée par une capture → ce que la capture a fait.
+ * « Première rencontre » et « Capture » viennent aussi de Trame (mêmes titres) ;
+ * une interaction ajoutée à la main porte le nom de son type (« Note »…), jamais ceux-ci.
+ */
+export const CAPTURE_TITLES: Record<string, string> = {
+  "Première rencontre": "Nouveau contact",
+  "Ajouté depuis une note": "Nouveau contact",
+  Capture: "Fiche complétée",
+  "Capture · info": "Info ajoutée",
+  "Changement de poste": "Changement de poste",
+};
+
+export interface CaptureHistoryItem {
+  id: string;
+  personId: string;
+  /** « Nouveau contact », « Fiche complétée », « Changement de poste »… */
+  label: string;
+  summary: string;
+  happenedAt: string;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* Extraction de secours, sans LLM (dev local, panne)                 */
 /* ------------------------------------------------------------------ */
 

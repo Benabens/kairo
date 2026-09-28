@@ -68,9 +68,6 @@ export interface NetworkState extends NetworkSnapshot {
   details: Record<string, ContactDetail | "loading" | "error">;
   /** Fiche contact ouverte (id), comme `drawerId` pour les offres. */
   openId: string | null;
-  captureOpen: boolean;
-  /** Texte prérempli de la Capture (partage, ⌘K, ?text=). */
-  captureSeed: string;
 }
 
 const EMPTY: NetworkSnapshot = {
@@ -97,7 +94,7 @@ export class NetworkStore {
     private hooks: {
       /** Offres des liens → store des offres (+ cache « Ton réseau ici » vidé). */
       absorb: (load: NetworkLoad) => void;
-      /** Une seule fenêtre à la fois : ouvrir une fiche contact ou la Capture ferme la fiche d'offre. */
+      /** Une seule fenêtre à la fois : ouvrir une fiche contact ferme la fiche d'offre. */
       closeOffer: () => void;
     },
   ) {
@@ -106,8 +103,6 @@ export class NetworkStore {
       available: initial !== null,
       details: {},
       openId: null,
-      captureOpen: false,
-      captureSeed: "",
     };
   }
 
@@ -137,14 +132,14 @@ export class NetworkStore {
   }
 
   private rememberOpener(): void {
-    if (this.state.openId || this.state.captureOpen || typeof document === "undefined") return;
+    if (this.state.openId || typeof document === "undefined") return;
     const el = document.activeElement;
     // Un élément d'une autre fenêtre (fiche d'offre, ⌘K) n'est pas un point de retour : il disparaît.
     this.opener = el instanceof HTMLElement && el !== document.body && !el.closest(".modal-wrap, .cmdk") ? el : null;
   }
 
   private restoreFocus(): void {
-    if (this.state.openId || this.state.captureOpen) return;
+    if (this.state.openId) return;
     const el = this.opener;
     this.opener = null;
     if (el?.isConnected) setTimeout(() => el.focus({ preventScroll: true }), 0);
@@ -181,7 +176,7 @@ export class NetworkStore {
   openContact(id: string): void {
     this.rememberOpener();
     this.hooks.closeOffer();
-    this.set({ openId: id, captureOpen: false });
+    this.set({ openId: id });
     void this.loadDetail(id);
   }
 
@@ -205,18 +200,6 @@ export class NetworkStore {
   }
 
   /* ---------------- Capture ---------------- */
-
-  openCapture(seed = ""): void {
-    this.rememberOpener();
-    this.hooks.closeOffer();
-    this.set({ captureOpen: true, captureSeed: seed, openId: null });
-  }
-
-  closeCapture(): void {
-    if (!this.state.captureOpen) return;
-    this.set({ captureOpen: false, captureSeed: "" });
-    this.restoreFocus();
-  }
 
   saveCapture(draft: CaptureDraft) {
     return this.apply(A.saveCapture(draft), "Capture non enregistrée");

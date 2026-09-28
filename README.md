@@ -319,7 +319,7 @@ KAIRO_TEST_DB_URL=postgresql://… uv run pytest tests/test_trame_bridge_db.py -
 ```
 
 Migration `013_trame_schema.sql` écrite et répétée hors prod, **pas encore
-appliquée** ; liens « Ouvrir dans Trame » via `NEXT_PUBLIC_TRAME_URL`. Étapes
+appliquée** ; depuis le 28/09, Trame est fusionné dans Kairo (espace Réseau, `docs/RESEAU-FUSION.md`) : plus de lien sortant. Étapes
 de bascule, tests faits et risques : [docs/PONT-TRAME-BASCULE.md](docs/PONT-TRAME-BASCULE.md).
 
 ## Schéma & sécurité
