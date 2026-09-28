@@ -1,8 +1,8 @@
-"""Tests SQL du pont Kairo ↔ Trame (migration 013), contre une base où les migrations
+"""Tests SQL du pont offres ↔ Réseau (migrations 013 → 024), contre une base où les migrations
 001→013 sont appliquées. Ignorés sans KAIRO_TEST_DB_URL (jamais la prod).
 
     KAIRO_TEST_DB_URL=postgresql://postgres:postgres@127.0.0.1:54329/postgres \
-        uv run pytest tests/test_trame_bridge_db.py -q
+        uv run pytest tests/test_reseau_bridge_db.py -q
 
 Tout se joue dans UNE transaction annulée à la fin : la base ressort intacte.
 La RLS et auth.uid() sont exercés en `set local role` + `request.jwt.claims`.
@@ -31,7 +31,7 @@ def db():
 
 
 # Depuis la 014, lire `opportunity` exige l'email du propriétaire dans le JWT (la
-# RLS Trame, elle, reste par owner_id = auth.uid()).
+# RLS du Réseau, elle, reste par owner_id = auth.uid()).
 OWNER_EMAIL = "abensur.benjamin@gmail.com"
 
 
@@ -52,7 +52,7 @@ def as_admin(cur) -> None:
 
 
 def key(cur, name):
-    cur.execute("select trame.organization_match_key(%s)", (name,))
+    cur.execute("select reseau.organization_match_key(%s)", (name,))
     return cur.fetchone()[0]
 
 
@@ -88,45 +88,45 @@ def world(db):
         (a, f"{a}@test", b, f"{b}@test"),
     )
     as_user(cur, a)
-    cur.execute("insert into trame.organization (name) values ('UBS') returning id")
+    cur.execute("insert into reseau.organization (name) values ('UBS') returning id")
     ubs = cur.fetchone()[0]
-    cur.execute("insert into trame.organization (name) values ('Pictet') returning id")
+    cur.execute("insert into reseau.organization (name) values ('Pictet') returning id")
     pictet = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person (slug, first_name, last_name, title, last_contact_at) "
+        "insert into reseau.person (slug, first_name, last_name, title, last_contact_at) "
         "values ('marc-x', 'Marc', 'X', 'Analyst', '2026-09-01') returning id"
     )
     marc = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person (slug, first_name, last_name) "
+        "insert into reseau.person (slug, first_name, last_name) "
         "values ('old-y', 'Old', 'Y') returning id"
     )
     old = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person (slug, descriptor) "
+        "insert into reseau.person (slug, descriptor) "
         "values ('nora', 'Recruteuse Pictet du forum') returning id"
     )
     nora = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person_organization (person_id, org_id, role, is_primary) "
+        "insert into reseau.person_organization (person_id, org_id, role, is_primary) "
         "values (%s, %s, 'Quant Analyst', true)",
         (marc, ubs),
     )
     cur.execute(
-        "insert into trame.person_organization (person_id, org_id, role, end_date) "
+        "insert into reseau.person_organization (person_id, org_id, role, end_date) "
         "values (%s, %s, 'Intern', '2024-08-31')",
         (old, ubs),
     )
     cur.execute(
-        "insert into trame.person_organization (person_id, org_id) values (%s, %s)", (nora, pictet)
+        "insert into reseau.person_organization (person_id, org_id) values (%s, %s)", (nora, pictet)
     )
     cur.execute(
-        "insert into trame.interaction (person_id, kind, title, happened_at) "
+        "insert into reseau.interaction (person_id, kind, title, happened_at) "
         "values (%s, 'message', 'Relance LinkedIn', '2026-09-10')",
         (marc,),
     )
     cur.execute(
-        "insert into trame.organization_alias (organization_id, alias) "
+        "insert into reseau.organization_alias (organization_id, alias) "
         "values (%s, 'UBS Investment Bank')",
         (ubs,),
     )
@@ -146,7 +146,7 @@ def world(db):
 def contacts(cur, opp_id):
     cur.execute(
         "select person_name, organization_name, role, last_interaction_title "
-        "from public.trame_contacts_for_opportunity(%s::uuid)",
+        "from public.reseau_contacts_for_opportunity(%s::uuid)",
         (opp_id,),
     )
     return cur.fetchall()
@@ -172,10 +172,10 @@ def test_rpc_is_isolated_by_owner_and_refused_to_anon(world):
     cur, o = world["cur"], world["opps"]
     as_user(cur, world["b"])
     assert contacts(cur, o["ubs"]) == []
-    cur.execute("select count(*) from trame.person")
+    cur.execute("select count(*) from reseau.person")
     assert cur.fetchone()[0] == 0  # RLS
     as_user(cur, world["a"])
-    cur.execute("select count(*) from trame.person")
+    cur.execute("select count(*) from reseau.person")
     assert cur.fetchone()[0] == 3
     as_user(cur, None, role="authenticated")  # session sans sub → auth.uid() null
     assert contacts(cur, o["ubs"]) == []
@@ -187,31 +187,31 @@ def test_rpc_is_isolated_by_owner_and_refused_to_anon(world):
 def test_organizations_and_link_unlink(world):
     cur, o = world["cur"], world["opps"]
     as_user(cur, world["a"])
-    cur.execute("select name, contact_count from public.trame_organizations()")
+    cur.execute("select name, contact_count from public.reseau_organizations()")
     assert cur.fetchall() == [("Pictet", 1), ("UBS", 1)]
-    cur.execute("select public.trame_link_company('UBS Group', %s)", (world["ubs"],))
+    cur.execute("select public.reseau_link_company('UBS Group', %s)", (world["ubs"],))
     assert contacts(cur, o["UBS Group"]) == [("Marc X", "UBS", "Quant Analyst", "Relance LinkedIn")]
     cur.execute(
-        "select public.trame_link_company('UBS Group', %s)", (world["ubs"],)
+        "select public.reseau_link_company('UBS Group', %s)", (world["ubs"],)
     )  # même org : idempotent
     cur.execute("savepoint s1")
     with pytest.raises(Exception, match="déjà lié"):
-        cur.execute("select public.trame_link_company('ubs group', %s)", (world["pictet"],))
+        cur.execute("select public.reseau_link_company('ubs group', %s)", (world["pictet"],))
     cur.execute("rollback to savepoint s1")
     cur.execute("savepoint s2")
     with pytest.raises(Exception, match="canonique"):
-        cur.execute("select public.trame_unlink_company('UBS')")
+        cur.execute("select public.reseau_unlink_company('UBS')")
     cur.execute("rollback to savepoint s2")
-    cur.execute("select public.trame_unlink_company('UBS Group')")
+    cur.execute("select public.reseau_unlink_company('UBS Group')")
     assert contacts(cur, o["UBS Group"]) == []
-    cur.execute("select public.trame_unlink_company('jamais lié')")  # no-op
+    cur.execute("select public.reseau_unlink_company('jamais lié')")  # no-op
     as_user(cur, world["b"])
-    cur.execute("select count(*) from public.trame_organizations()")
+    cur.execute("select count(*) from public.reseau_organizations()")
     assert cur.fetchone()[0] == 0
     cur.execute("savepoint s3")
     with pytest.raises(Exception, match="inconnue"):
         cur.execute(
-            "select public.trame_link_company('UBS Group', %s)", (world["ubs"],)
+            "select public.reseau_link_company('UBS Group', %s)", (world["ubs"],)
         )  # org de A
     cur.execute("rollback to savepoint s3")
 
@@ -219,19 +219,21 @@ def test_organizations_and_link_unlink(world):
 def test_canonical_alias_trigger_and_collision(world):
     cur = world["cur"]
     as_user(cur, world["a"])
-    cur.execute("insert into trame.organization (name) values ('Lombard  Odier') returning id")
+    cur.execute("insert into reseau.organization (name) values ('Lombard  Odier') returning id")
     lo = cur.fetchone()[0]
     cur.execute(
-        "select alias, match_key from trame.organization_alias where organization_id = %s", (lo,)
+        "select alias, match_key from reseau.organization_alias where organization_id = %s", (lo,)
     )
     assert cur.fetchall() == [("Lombard  Odier", "lombard odier")]
     # collision : une organisation dont le nom est déjà un alias d'une autre → créée SANS alias
-    cur.execute("insert into trame.organization (name) values ('UBS Investment Bank') returning id")
+    cur.execute(
+        "insert into reseau.organization (name) values ('UBS Investment Bank') returning id"
+    )
     uib = cur.fetchone()[0]
-    cur.execute("select count(*) from trame.organization_alias where organization_id = %s", (uib,))
+    cur.execute("select count(*) from reseau.organization_alias where organization_id = %s", (uib,))
     assert cur.fetchone()[0] == 0
     cur.execute(
-        "select organization_id from trame.organization_alias "
+        "select organization_id from reseau.organization_alias "
         "where match_key = 'ubs investment bank'"
     )
     assert cur.fetchone()[0] == world["ubs"]
@@ -240,7 +242,7 @@ def test_canonical_alias_trigger_and_collision(world):
 def test_search_people_qualified(world):
     cur = world["cur"]
     as_user(cur, world["a"])
-    cur.execute("select person_id from trame.search_people('marc')")
+    cur.execute("select person_id from reseau.search_people('marc')")
     assert [r[0] for r in cur.fetchall()] == [world["marc"]]
-    cur.execute("select person_id from trame.search_people('recruteuse')")
+    cur.execute("select person_id from reseau.search_people('recruteuse')")
     assert len(cur.fetchall()) == 1
