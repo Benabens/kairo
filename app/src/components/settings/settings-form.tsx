@@ -57,25 +57,25 @@ export function SettingsForm() {
       <main className="settings">
         <div className="settings-head">
           <h1>Réglages</h1>
-          <p>Profil de scoring et journal du scraper. Enregistré automatiquement.</p>
+          <p>Profil de notation et journal des scans. Enregistré automatiquement.</p>
         </div>
 
         <section className="set-sect">
-          <h2>Profil de scoring</h2>
+          <h2>Profil de notation</h2>
           <p className="set-intro">
             Chaque champ affiche son effet. <b className="set-effect excludes">Exclut des offres</b>{" "}
             : écartée avant la note (score 0), jamais supprimée — elle reste sous « Écartées » et dans ⌘K.{" "}
             <b className="set-effect score">Note seulement</b> : rien n&apos;est perdu, seul le score bouge.
-            Modifier l&apos;intitulé ou les mots-clés invalide les notes : re-scoring progressif, plafonné par run.
+            Modifier l&apos;intitulé ou les mots-clés invalide les notes : re-notation progressive, plafonnée par scan.
           </p>
 
           <Field
             label="Intitulé"
             effect="score"
-            help="N'exclut rien. Le profil que le LLM lit pour noter chaque offre : le champ qui pèse le plus."
+            help="N'exclut rien. Le profil que l'IA lit pour noter chaque offre : le champ qui pèse le plus."
           >
             <AutoTextarea
-              ariaLabel="Intitulé du profil de scoring"
+              ariaLabel="Intitulé du profil de notation"
               value={profile.headline}
               onChange={(v) => patch({ headline: v })}
             />
@@ -85,7 +85,7 @@ export function SettingsForm() {
             label="Mots-clés recherchés"
             effect="score"
             count={profile.keywords.length}
-            help="N'excluent rien : remontent la note. Dans un titre, un mot-clé recherché protège aussi l'offre d'un mot-clé exclu (le LLM tranche). Entrée pour ajouter."
+            help="N'excluent rien : remontent la note. Dans un titre, un mot-clé recherché protège aussi l'offre d'un mot-clé exclu (l'IA tranche). Entrée pour ajouter."
           >
             <TagField
               variant="pos"
@@ -100,7 +100,7 @@ export function SettingsForm() {
             label="Mots-clés exclus"
             effect="excludes"
             count={profile.excludeKeywords.length}
-            help="Écarte (score 0) une offre dont le titre ou la société contient un de ces mots entiers, sans mot-clé recherché à côté. Aussi « à éviter » pour le LLM. Entrée pour ajouter."
+            help="Écarte (score 0) une offre dont le titre ou l'entreprise contient un de ces mots entiers, sans mot-clé recherché à côté. Aussi « à éviter » pour l'IA. Entrée pour ajouter."
           >
             <TagField
               variant="neg"
@@ -115,7 +115,7 @@ export function SettingsForm() {
             label="Localisations"
             effect="score"
             count={profile.locations.length}
-            help="N'excluent rien, la recherche reste mondiale. Zone cible : léger bonus sur la note de repli seulement (le LLM lit la géographie dans l'Intitulé). Entrée pour ajouter."
+            help="N'excluent rien, la recherche reste mondiale. Zone cible : léger bonus sur la note de repli seulement (l'IA lit la géographie dans l'Intitulé). Entrée pour ajouter."
           >
             <TagField
               variant=""
@@ -174,7 +174,7 @@ export function SettingsForm() {
               <div className="run-row" key={run.id}>
                 <span className="when">{formatDateShort(run.startedAt)}</span>
                 <span className="what">
-                  {run.newCount} nouvelle{run.newCount > 1 ? "s" : ""} · {run.scoredCount} scorées
+                  {run.newCount} nouvelle{run.newCount > 1 ? "s" : ""} · {run.scoredCount} notée{run.scoredCount > 1 ? "s" : ""}
                   {run.alertsSent > 0 ? ` · ${run.alertsSent} alerte${run.alertsSent > 1 ? "s" : ""}` : ""}
                 </span>
                 <span className="trig">

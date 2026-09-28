@@ -131,7 +131,7 @@ export function ContactModal() {
               <OpenOffers c={c} today={today} />
 
               {detail === undefined || detail === "loading" ? (
-                <p className="block-empty r-loading">Chargement de la fiche…</p>
+                <p className="block-empty r-loading" role="status">Chargement de la fiche…</p>
               ) : detail === "error" ? (
                 <p className="block-empty">
                   Fiche incomplète : faits et interactions illisibles.{" "}

@@ -26,10 +26,10 @@ export async function dossierHash(d: Dossier): Promise<string> {
 }
 
 export const APPLY_STATUS_LABELS: Record<NonNullable<Application["applyStatus"]>, string> = {
-  queued: "En file — à préparer (apply_plan.py)",
+  queued: "En file — préparation à venir",
   drafted: "Brouillon — des champs requis manquent",
   ready: "Prêt à relire",
-  approved: "Validé — prêt pour l'exécuteur local",
+  approved: "Validé — prêt à remplir",
   submitting: "Envoi en cours",
   submitted: "Envoyée",
   failed: "Échec",
@@ -37,7 +37,7 @@ export const APPLY_STATUS_LABELS: Record<NonNullable<Application["applyStatus"]>
 };
 
 export const FLAG_LABELS: Record<NonNullable<DossierField["flag"]>, string> = {
-  a_remplir: "à remplir par Ben",
+  a_remplir: "à remplir par toi",
   a_valider: "brouillon à valider",
   attestation: "attestation — à cocher toi-même",
   sensitive: "sensible — depuis le profil local à l'envoi",

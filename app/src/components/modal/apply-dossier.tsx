@@ -42,7 +42,7 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
           className="btn btn-ghost"
           onClick={() => {
             store.queueApply(opp.id);
-            toast(`${opp.company} · candidature mise en file — lance apply_plan.py --queued`);
+            toast(`${opp.company} · dossier mis en file, préparé au prochain passage du planificateur`);
           }}
         >
           Préparer la candidature
@@ -71,16 +71,16 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
       {app?.applyError ? <p className="login-msg error" role="alert">{app.applyError}</p> : null}
       {!dossier ? (
         <p className="apply-lede">
-          En attente du planificateur local : <code>cd scraper && uv run python apply_plan.py --queued</code>
+          En attente du planificateur local (sur ton Mac) : il prépare le dossier à son prochain passage.
         </p>
       ) : (
         <>
           <p className="apply-lede">
             {dossier.job.title} · {dossier.job.location}
             {dossier.job.employmentType ? ` · ${dossier.job.employmentType}` : ""}
-            {dossier.eligibility.verdict === "bloquant" ? " · ⚠ éligibilité bloquante (forcée)" : ""}
+            {dossier.eligibility.verdict === "bloquant" ? " · hors cible (forcé)" : ""}
             {" · "}
-            {fields.length} champs, {dossier.empty.length} vide(s)
+            {fields.length} champ{fields.length > 1 ? "s" : ""}, {dossier.empty.length} vide{dossier.empty.length > 1 ? "s" : ""}
             {required.length ? ` dont ${required.length} requis à remplir par toi` : ""}.
           </p>
           {dossier.profileMissing.length ? (
@@ -93,7 +93,7 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
               <li key={f.key} className={`apply-field apply-kind-${f.kind}${f.flag ? ` apply-flag-${f.flag}` : ""}`}>
                 <div className="apply-label">
                   <b>{f.label}</b>
-                  {f.required ? <span className="apply-req" title="requis">*</span> : null}
+                  {f.required ? <span className="apply-req" aria-label="requis">*</span> : null}
                   {f.flag ? <span className="apply-flag">{FLAG_LABELS[f.flag]}</span> : null}
                 </div>
                 {f.kind === "free_text" ? (
@@ -135,9 +135,12 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
               disabled={!canApprove || busy}
               onClick={async () => {
                 setBusy(true);
-                await store.approveDossier(opp.id);
-                setBusy(false);
-                toast(`${opp.company} · dossier validé — apply_runner.py peut le remplir (dry-run)`);
+                try {
+                  await store.approveDossier(opp.id);
+                  toast(`${opp.company} · dossier validé, prêt à remplir (simulation d'abord)`);
+                } finally {
+                  setBusy(false);
+                }
               }}
             >
               {status === "approved" ? "Revalider" : "Valider ce dossier"}
@@ -150,7 +153,7 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
                 toast("Dossier rejeté");
               }}
             >
-              Rejeter
+              Rejeter le dossier
             </button>
           </div>
           {app?.captures?.length ? (

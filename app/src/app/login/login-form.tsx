@@ -22,8 +22,10 @@ export function LoginForm() {
         autoComplete="email"
         placeholder="prenom@exemple.com"
         className="field-in"
+        aria-invalid={state.error ? true : undefined}
+        aria-describedby={state.error ? "login-err" : undefined}
       />
-      {state.error ? <p className="login-msg error" role="alert">{state.error}</p> : null}
+      {state.error ? <p className="login-msg error" role="alert" id="login-err">{state.error}</p> : null}
       {state.ok ? <p className="login-msg ok" role="status">{state.ok}</p> : null}
       <button className="btn btn-primary btn-block" disabled={pending}>
         {pending ? "Envoi…" : "Recevoir le lien de connexion"}

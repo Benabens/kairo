@@ -86,7 +86,7 @@ export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
   interview: "Entretien",
   offer: "Offre",
   rejected: "Refusé",
-  ghosted: "Ghosté",
+  ghosted: "Sans nouvelles",
   ignored: "Ignoré",
 };
 
@@ -251,7 +251,7 @@ export const SCORE_TIERS: ScoreTier[] = [
  */
 export const HIDDEN_TIERS: { id: TierId; label: string; range: string }[] = [
   { id: "dropped", label: "Écartées par les règles", range: "0" },
-  { id: "unscored", label: "Non scorées", range: "—" },
+  { id: "unscored", label: "Non notées", range: "—" },
 ];
 
 export const TIER_LABELS: Record<TierId, string> = Object.fromEntries(

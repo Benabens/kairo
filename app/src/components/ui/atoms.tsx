@@ -44,12 +44,12 @@ export function ScoreBadge({
       style={{ "--sc": scoreColorVar(score) } as CSSProperties}
       title={
         prov
-          ? "Score provisoire : repli heuristique (titre et société), pas encore évalué par le LLM"
+          ? "Score provisoire : repli heuristique (titre et entreprise), pas encore évalué par l'IA"
           : undefined
       }
     >
-      {score ?? "—"}
-      {prov ? <i aria-hidden="true">~</i> : null}
+      {score ?? <><span aria-hidden="true">—</span><span className="sr-only">pas encore noté</span></>}
+      {prov ? <><i aria-hidden="true">~</i><span className="sr-only"> provisoire</span></> : null}
     </span>
   );
 }
@@ -72,6 +72,7 @@ export function TitleLink({ url, children }: { url: string; children: ReactNode 
       onClick={(e) => e.stopPropagation()}
     >
       {children}
+      <span className="sr-only"> (annonce, nouvel onglet)</span>
     </a>
   );
 }

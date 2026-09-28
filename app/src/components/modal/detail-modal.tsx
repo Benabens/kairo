@@ -209,8 +209,8 @@ export function DetailModal() {
             </span>
             <div className="grow" />
             <a className="btn btn-ghost btn-sm" href={opp.url} target="_blank" rel="noreferrer">
-              Annonce
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>
+              Annonce<span className="sr-only"> (nouvel onglet)</span>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
             </a>
             <button className="iconbtn" ref={closeRef} onClick={close} aria-label="Fermer (Échap)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18M6 6l12 12" /></svg>
@@ -240,7 +240,7 @@ export function DetailModal() {
                     {reason}
                     {provisional ? (
                       <p className="prov-note">
-                        Score de repli calculé sur le titre et la société (LLM indisponible au
+                        Score de repli calculé sur le titre et l&apos;entreprise (IA indisponible au
                         scan) — pas une évaluation de l&apos;annonce. Renoté au prochain rattrapage.
                       </p>
                     ) : null}
@@ -255,8 +255,15 @@ export function DetailModal() {
                 <div className="m-sect">
                   <h3>Description</h3>
                   {opp.description === null ? (
-                    <p className="block-empty">
-                      {descriptionFailed ? "Description indisponible." : "Chargement de la description…"}
+                    <p className="block-empty" role="status">
+                      {descriptionFailed ? (
+                        <>
+                          Description indisponible.{" "}
+                          <button type="button" className="tlink-btn" onClick={() => void store.loadDescription(opp.id)}>Réessayer</button>
+                        </>
+                      ) : (
+                        "Chargement de la description…"
+                      )}
                     </p>
                   ) : opp.description.trim() === "" ? (
                     <p className="block-empty">Pas de description dans l&apos;annonce.</p>
@@ -285,7 +292,7 @@ export function DetailModal() {
                     ) : (
                       <div className="tl-event fresh">
                         <b>{app!.status === "saved" ? "Ajouté à la Wishlist" : `Passé en ${statusLabel}`}</b>
-                        <p>Suivi depuis le pipeline. Les prochains events s&apos;afficheront ici.</p>
+                        <p>Suivi depuis le Pipeline. Les prochaines étapes s&apos;afficheront ici.</p>
                       </div>
                     )
                   ) : (
@@ -294,15 +301,15 @@ export function DetailModal() {
                       <div className="tl-event">
                         <b>
                           {opp.score === null
-                            ? "En attente de scoring"
+                            ? "En attente de notation"
                             : provisional
                               ? `Score provisoire ${opp.score} — repli heuristique`
                               : `Score ${opp.score} — raison générée`}
                         </b>
                         <p>
                           {provisional
-                            ? "Titre et société seulement : le LLM n'a pas lu l'annonce. Renoté au prochain rattrapage."
-                            : "Scoring règles + LLM sur l'intitulé de ton profil (Réglages)."}
+                            ? "Titre et entreprise seulement : l'IA n'a pas lu l'annonce. Renoté au prochain rattrapage."
+                            : "Note calculée par les règles puis l'IA, sur l'intitulé de ton profil (Réglages)."}
                         </p>
                       </div>
                       <div className="tl-event">
@@ -316,13 +323,18 @@ export function DetailModal() {
 
               <div className="m-sect">
                 <h3>Notes</h3>
-                <textarea
-                  className="notes"
-                  aria-label="Notes sur l'offre"
-                  placeholder="Une note, un contact, un angle d'attaque…"
-                  value={notes}
-                  onChange={(e) => updateNotes(e.target.value)}
-                />
+                {tracked ? (
+                  <textarea
+                    className="notes"
+                    aria-label="Notes sur l'offre"
+                    placeholder="Une note, un contact, un angle d'attaque…"
+                    value={notes}
+                    onChange={(e) => updateNotes(e.target.value)}
+                  />
+                ) : (
+                  // Une note ne vit que sur une candidature : sur un signal, la saisie serait perdue.
+                  <p className="block-empty">Les notes se gardent sur une candidature : ajoute l&apos;offre à la Wishlist pour en écrire une.</p>
+                )}
               </div>
             </div>
 
@@ -335,7 +347,7 @@ export function DetailModal() {
                 {provisional ? (
                   <span
                     className="prov-tag"
-                    title="Repli heuristique (titre et société), pas encore évalué par le LLM"
+                    title="Repli heuristique (titre et entreprise), pas encore évalué par l'IA"
                   >
                     provisoire
                   </span>
@@ -433,9 +445,9 @@ export function DetailModal() {
               </div>
               <div className="m-hint">
                 {tracked ? (
-                  <><span className="kbd">[</span> <span className="kbd">]</span> déplacer · <span className="kbd">Échap</span> fermer</>
+                  <><span className="kbd" aria-hidden="true">[</span> <span className="kbd" aria-hidden="true">]</span><span className="sr-only">crochets</span> déplacer · <span className="kbd">Échap</span> fermer</>
                 ) : (
-                  <><span className="kbd">↵</span> ouvrir · <span className="kbd">Échap</span> fermer</>
+                  <><span className="kbd" aria-hidden="true">↵</span><span className="sr-only">Entrée</span> ouvrir · <span className="kbd">Échap</span> fermer</>
                 )}
               </div>
             </aside>

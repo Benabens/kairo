@@ -36,10 +36,10 @@ export const STEP_LABELS: Record<Step, string> = {
   sent: "Envoyée",
   followed_up: "Relancée",
   replied: "Réponse reçue",
-  oa: "Online assessment",
-  phone_screen: "Phone screen",
+  oa: "Test en ligne",
+  phone_screen: "Appel de présélection",
   tech_interview: "Entretien technique",
-  final_round: "Superday / final round",
+  final_round: "Dernier tour",
   offer: "Offre",
   rejected: "Refus",
   ghosted: "Sans nouvelles",
@@ -177,7 +177,7 @@ export function nextActionFor(app: Application, events: ApplicationEvent[], toda
   });
   switch (step) {
     case "prep_queued":
-      return mk("Dossier en file — lancer apply_plan.py", today, "dossier");
+      return mk("Dossier en attente de préparation", today, "dossier");
     case "prep_drafted": {
       const empty = (app.dossier?.fields ?? []).filter((f) => f.required && f.kind === "unknown" && !f.value).length;
       return mk(empty > 0 ? `${empty} champ${empty > 1 ? "s" : ""} à remplir` : "Dossier à compléter", today, "dossier");
@@ -185,14 +185,14 @@ export function nextActionFor(app: Application, events: ApplicationEvent[], toda
     case "prep_ready":
       return mk("Relire et valider le dossier", today, "dossier");
     case "prep_approved":
-      return mk("Lancer l'exécuteur (dry-run puis envoi)", today, "runner");
+      return mk("Remplir le formulaire (simulation, puis envoi)", today, "runner");
     case "prep_submitting":
       return mk("Envoi en cours…", today, "runner");
     case "prep_needs_human":
       return mk(app.applyError ? `À toi de finir : ${app.applyError.slice(0, 80)}` : "À toi de finir l'envoi", today, "runner");
     case "oa": {
       const due = last?.dueAt ?? null;
-      return mk(due ? `OA à passer avant le ${fmtDay(due)}` : "OA à passer", due, "link", last?.link ?? null);
+      return mk(due ? `Test en ligne à passer avant le ${fmtDay(due)}` : "Test en ligne à passer", due, "link", last?.link ?? null);
     }
     case "phone_screen":
     case "tech_interview":

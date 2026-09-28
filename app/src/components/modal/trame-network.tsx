@@ -163,7 +163,7 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
       </button>
       {open ? (
         orgs === null ? (
-          <span className="net-hint">Chargement…</span>
+          <span className="net-hint" role="status">Chargement…</span>
         ) : orgs.length === 0 ? (
           <span className="net-hint">Aucune organisation dans ton Réseau : ajoute-la sur la fiche d&apos;un contact.</span>
         ) : (

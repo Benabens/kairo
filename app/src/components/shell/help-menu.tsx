@@ -18,6 +18,7 @@ interface Shortcut {
 
 const EVERYWHERE: Shortcut[] = [
   { keys: ["⌘K"], label: "Rechercher une offre ou un contact, naviguer, noter une rencontre" },
+  { keys: ["1", "2", "3"], label: "Changer d'espace : Stages, Jobs, Programmes (Aujourd'hui, Inbox, Pipeline)" },
   { keys: ["n"], label: "Noter une rencontre (page Capture)" },
   { keys: ["↵"], label: "Ouvrir la fiche de la ligne active" },
   { keys: ["Échap"], label: "Fermer la fiche ou un menu" },
@@ -29,7 +30,7 @@ const BY_SCREEN: { match: (path: string) => boolean; title: string; items: Short
     match: (p) => p === "/",
     title: "Aujourd'hui",
     items: [
-      { keys: ["Tab"], label: "Parcourir échéances, relances et signaux" },
+      { keys: ["Tab"], label: "Parcourir échéances, prochaines actions et signaux" },
       { keys: ["↵"], label: "Ouvrir la fiche · sur le titre : l'annonce" },
     ],
   },

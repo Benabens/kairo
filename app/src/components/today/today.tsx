@@ -68,6 +68,11 @@ function delay(i: number, entering: boolean): CSSProperties | undefined {
   return entering ? { animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` } : undefined;
 }
 
+/** Accord français simple : « 1 action », « 2 actions », « 1 signal », « 8 552 signaux ». */
+function plural(n: number, one: string, many = `${one}s`): string {
+  return n > 1 ? many : one;
+}
+
 export function Today() {
   const state = useAppState();
   const store = useAppStore();
@@ -156,8 +161,8 @@ export function Today() {
           <p className="today-date">{todayLabel} · {spaceLabel}</p>
           <h1>Aujourd&apos;hui</h1>
           <p className="today-lede">
-            <b>{formatCount(deadlinesAll.length)} échéances</b> à venir, <b>{formatCount(relancesAll.length)} actions</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
-            <b>{formatCount(signauxAll.length)} signaux</b> à trier dans {spaceLabel} — {formatCount(signauxFresh)} nouveaux depuis le scan de {scanTime}.
+            <b>{formatCount(deadlinesAll.length)} {plural(deadlinesAll.length, "échéance")}</b> à venir, <b>{formatCount(relancesAll.length)} {plural(relancesAll.length, "action")}</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
+            <b>{formatCount(signauxAll.length)} {plural(signauxAll.length, "signal", "signaux")}</b> à trier dans {spaceLabel} — {formatCount(signauxFresh)} {plural(signauxFresh, "nouveau", "nouveaux")} depuis le scan de {scanTime}.
           </p>
         </div>
 
@@ -177,7 +182,11 @@ export function Today() {
               <div className="agenda">
                 {deadlines.length === 0 && (
                   <p className="block-empty">
-                    Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.
+                    Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.{" "}
+                    <Link className="block-link" href="/inbox">
+                      Trier l&apos;Inbox
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                    </Link>
                   </p>
                 )}
                 {/* Clic sur le TITRE : l'annonce d'origine (vrai lien) ; clic
@@ -233,7 +242,11 @@ export function Today() {
               <div className="agenda">
                 {relances.length === 0 && (
                   <p className="block-empty">
-                    Rien à faire — tes candidatures sont à jour.
+                    Rien à faire — tes candidatures sont à jour.{" "}
+                    <Link className="block-link" href="/pipeline">
+                      Voir le Pipeline
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                    </Link>
                   </p>
                 )}
                 {relances.map(({ o, a, next }, i) => {

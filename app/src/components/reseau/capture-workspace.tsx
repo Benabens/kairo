@@ -72,8 +72,13 @@ export function CaptureWorkspace() {
               {history ? <span className="block-count">{history.length}</span> : null}
             </div>
             <div className="agenda">
-              {historyError ? <p className="block-empty">Historique illisible — {historyError}</p> : null}
-              {history === null && !historyError ? <p className="block-empty">Chargement…</p> : null}
+              {historyError ? (
+                <p className="block-empty" role="alert">
+                  Historique illisible — {historyError}{" "}
+                  <button type="button" className="tlink-btn" onClick={() => void loadHistory()}>Réessayer</button>
+                </p>
+              ) : null}
+              {history === null && !historyError ? <p className="block-empty" role="status">Chargement…</p> : null}
               {history && history.length === 0 ? (
                 <p className="block-empty">Aucune capture encore : ta première note apparaîtra ici, avec le lien vers sa fiche.</p>
               ) : null}
