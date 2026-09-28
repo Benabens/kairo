@@ -8,8 +8,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { companyHue } from "@/lib/logo";
 import { initialsOf } from "@/lib/reseau/contacts";
-import { RELATION_LABELS } from "@/lib/reseau/relations";
-import type { Contact, RelationKind } from "@/lib/reseau/types";
+import { relationLabel } from "@/lib/reseau/relations";
+import type { Contact, OrgKind, RelationKind } from "@/lib/reseau/types";
+import { RELATION_KINDS } from "@/lib/reseau/types";
 
 export function useClickOutside(ref: RefObject<HTMLElement | null>, onOut: () => void, active = true) {
   useEffect(() => {
@@ -36,9 +37,44 @@ export function Avatar({ contact, size = "md" }: { contact: Pick<Contact, "name"
 }
 
 /** Puce du type de lien (Y travaille / Stage / Y a travaillé / Connaît quelqu'un). */
-export function RelationChip({ relation }: { relation: RelationKind | null }) {
+export function RelationChip({ relation, orgKind }: { relation: RelationKind | null; orgKind?: OrgKind }) {
   return (
-    <span className={`r-rel r-rel-${relation ?? "unknown"}`}>{relation ? RELATION_LABELS[relation] : "À préciser"}</span>
+    <span className={`r-rel r-rel-${relation ?? "unknown"}`}>{relation ? relationLabel(relation, orgKind) : "À préciser"}</span>
+  );
+}
+
+/** La puce du lien, éditable : un vrai <select> habillé en puce (une seule chose à lire, une seule à changer). */
+export function RelationSelect({
+  value,
+  orgKind,
+  onChange,
+  label,
+  disabled,
+  allowUnknown = false,
+  id,
+}: {
+  value: RelationKind | null;
+  orgKind?: OrgKind;
+  onChange: (v: RelationKind | null) => void;
+  label: string;
+  disabled?: boolean;
+  allowUnknown?: boolean;
+  id?: string;
+}) {
+  return (
+    <span className={`r-rel r-rel-select r-rel-${value ?? "unknown"}`}>
+      <select id={id} aria-label={label} value={value ?? ""} disabled={disabled} onChange={(e) => onChange((e.target.value || null) as RelationKind | null)}>
+        {allowUnknown || value === null ? <option value="">À préciser</option> : null}
+        {RELATION_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {relationLabel(k, orgKind)}
+          </option>
+        ))}
+      </select>
+      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </span>
   );
 }
 

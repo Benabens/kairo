@@ -9,6 +9,26 @@ crédits API (backend `sdk`, `ANTHROPIC_API_KEY`). Deux règles dures, codées e
    Zéro euro dépensé pour Ben.
 2. **Jamais un job d'utilisateur externe sur `claude-cli`.** L'abonnement est personnel.
 
+## Exception documentée : la Capture du Réseau (28/09/2026, fusion de Trame)
+
+**Seule** exception à « Vercel n'appelle jamais d'IA » : `POST /api/reseau/extract`
+(« Noter une rencontre »). Ben attend la fiche proposée dans la seconde (souvent au
+téléphone) ; une file traitée par le Mac toutes les 30 min ne convient pas.
+
+- Fournisseur : **Gemini** via son endpoint compatible OpenAI — `LLM_BASE_URL`, `LLM_MODEL`
+  (défaut `gemini-flash-latest`), `LLM_API_KEY` (serveur seul, jamais `NEXT_PUBLIC_`, jamais
+  committée ; poussée par `deploy.sh` en variable **sensible**). Mêmes valeurs que Trame.
+- Coût borné : route réservée au propriétaire (email du JWT = `ALLOWED_EMAIL`, en plus du
+  middleware), note ≤ 6 000 caractères, un appel par clic, `maxDuration = 60`, fetch 45 s.
+- Une notification LinkedIn courte (« X a commencé un nouveau poste chez Y ») est lue SANS
+  LLM (`lib/reseau/job-change.ts`). LLM absent ou en panne : extraction minimale, dite à Ben.
+- Rien n'est écrit par la route : elle renvoie un brouillon ; l'écriture attend la validation.
+- Code : `app/src/lib/reseau/llm.ts` (appel), `lib/reseau/capture.ts` (prompt, lecture
+  tolérante, citations vérifiées), `app/api/reseau/extract/route.ts`.
+
+Tout le reste de l'IA Kairo (notation, échéances, exigences, candidatures) reste dans la
+file `llm_job` exécutée par le Mac, comme décrit ci-dessous.
+
 ## Schéma
 
 ```

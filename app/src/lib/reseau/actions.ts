@@ -25,6 +25,7 @@ import {
   type CaptureDraft,
 } from "./capture";
 import { slugFor } from "./contacts";
+import { mockContactDetail } from "./mock";
 import { normalizePhone } from "./phone";
 import { snoozeDate } from "./reminders";
 import { readContactDetail, readNetwork, reseauClient, trame, type NetworkLoad } from "./server";
@@ -126,6 +127,7 @@ export async function refreshNetwork(): Promise<ReseauResult> {
 }
 
 export async function fetchContactDetail(personId: string): Promise<ReseauResult> {
+  if (!(await reseauClient())) return { ok: true, detail: mockContactDetail(personId) };
   return run(async (c) => ({ ok: true, detail: await readContactDetail(c.sb, personId) }));
 }
 

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReseauResult } from "@/lib/reseau/actions";
 import { draftBlocker, type AffiliationChange, type CaptureDraft } from "@/lib/reseau/capture";
 import { dayMonth, shortDate } from "@/lib/reseau/dates";
-import { periodLabel, RELATION_LABELS } from "@/lib/reseau/relations";
+import { periodLabel, RELATION_LABELS, relationLabel } from "@/lib/reseau/relations";
 import type { FactKind, OrgKind, RelationKind } from "@/lib/reseau/types";
 import { FACT_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
 import { FACT_LABELS, ORG_KIND_LABELS, todayIso } from "@/lib/reseau/labels";
@@ -227,6 +227,8 @@ function Review({
   onBack: () => void;
 }) {
   const [tag, setTag] = useState("");
+  // Fiche existante : seulement les champs que la note apporte ; le reste sur demande.
+  const [allFields, setAllFields] = useState(draft.mode === "new");
   const blocker = draftBlocker(draft);
   const set = <K extends keyof CaptureDraft>(k: K, v: CaptureDraft[K]) => setDraft({ ...draft, [k]: v });
   const setChange = (key: string, patch: Partial<AffiliationChange>) =>
@@ -234,7 +236,8 @@ function Review({
       "changes",
       draft.changes.map((c) => (c.key === key ? ({ ...c, ...patch } as AffiliationChange) : c)),
     );
-  const input = (k: "firstName" | "lastName" | "descriptor" | "title" | "phone" | "email" | "metContext" | "city", label: string, placeholder?: string) => (
+  const input = (k: "firstName" | "lastName" | "descriptor" | "title" | "phone" | "email" | "metContext" | "city", label: string, placeholder?: string) =>
+    !allFields && !draft[k].trim() ? null : (
     <label className="r-field">
       <span>{label}</span>
       <input className="field-in" value={draft[k]} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} />
@@ -265,7 +268,7 @@ function Review({
         <div className="r-grid">
           {draft.mode === "new" ? (
             <>
-              {input("firstName", "Prénom", "Jamais deviné")}
+              {input("firstName", "Prénom", "Seulement s'il a été dit")}
               {input("lastName", "Nom")}
               {nameMissing ? input("descriptor", "Descripteur (sans nom)", "Recruteuse Pictet du forum") : null}
             </>
@@ -282,7 +285,16 @@ function Review({
             </div>
           ) : null}
         </div>
-        {draft.mode === "existing" ? <p className="r-hint">Les champs déjà remplis sur la fiche ne sont jamais écrasés (sauf le poste d&apos;un nouveau poste).</p> : null}
+        {draft.mode === "existing" ? (
+          <p className="r-hint">
+            Les champs déjà remplis sur la fiche ne sont jamais écrasés (sauf le poste d&apos;un nouveau poste).{" "}
+            {!allFields ? (
+              <button type="button" className="r-linkbtn" onClick={() => setAllFields(true)}>
+                Compléter d&apos;autres champs
+              </button>
+            ) : null}
+          </p>
+        ) : null}
       </section>
 
       {draft.changes.length > 0 ? (
@@ -457,7 +469,7 @@ function ChangeRow({ ch, today, onChange }: { ch: AffiliationChange; today: stri
             <option value="">À préciser</option>
             {RELATION_KINDS.map((k) => (
               <option key={k} value={k}>
-                {RELATION_LABELS[k]}
+                {relationLabel(k, ch.kind)}
               </option>
             ))}
           </select>

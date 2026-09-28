@@ -121,7 +121,7 @@ export function buildReminders(
           kind: "follow_up",
           derived: true,
           title: TITLE.follow_up(c.name),
-          detail: `Tous les ${c.followUpEveryMonths} mois`,
+          detail: c.followUpEveryMonths === 1 ? "Tous les mois" : `Tous les ${c.followUpEveryMonths} mois`,
           dueDate: due,
           days,
           when: dueLabel(due, todayIso),

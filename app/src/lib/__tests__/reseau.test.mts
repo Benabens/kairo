@@ -76,6 +76,10 @@ describe("liens typés", () => {
     assert.equal(R.relationPhrase(aff({ role: "Trader" }), TODAY), "y travaille (Trader)");
     assert.equal(R.relationPhrase(aff({ relation: "intern", endDate: "2026-12-31" }), TODAY), "y fait son stage (jusqu'en déc. 2026)");
     assert.equal(R.relationPhrase(aff({ relation: "past" }), TODAY), "y a travaillé");
+    assert.equal(R.relationPhrase(aff({ orgKind: "école", role: "Master SC" }), TODAY), "y étudie (Master SC)");
+    assert.equal(R.relationPhrase(aff({ orgKind: "école", relation: "past", endDate: "2025-01-01" }), TODAY), "y a étudié (jusqu'en 2025)");
+    assert.equal(R.relationLabel("current", "club"), "Membre");
+    assert.equal(R.relationLabel("intern", "école"), "Stage");
   });
   it("résume le contact par son poste actuel, pas par un ancien", () => {
     const list = [aff({ linkId: "a", relation: "past", orgName: "UBS" }), aff({ linkId: "b", orgName: "SocGen" })];

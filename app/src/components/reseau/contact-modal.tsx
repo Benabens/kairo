@@ -12,11 +12,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { toast } from "sonner";
 import { ScoreBadge, Tile, TitleLink } from "@/components/ui/atoms";
 import { isProvisionalScore } from "@/lib/constants";
-import { daysSinceContact, freshnessOf, FRESHNESS_LABELS, lastContactLabel, orderedAffiliations } from "@/lib/reseau/contacts";
+import { daysSinceContact, freshnessOf, FRESHNESS_LABELS, orderedAffiliations } from "@/lib/reseau/contacts";
 import { dayMonth, periodToISO, shortDate } from "@/lib/reseau/dates";
 import { offersForContact } from "@/lib/reseau/network-offers";
 import { displayPhone } from "@/lib/reseau/phone";
-import { periodLabel, RELATION_LABELS, relationPhrase } from "@/lib/reseau/relations";
+import { periodLabel, relationLabel, relationPhrase } from "@/lib/reseau/relations";
 import { FACT_LABELS, INTERACTION_LABELS, ORG_KIND_LABELS, todayIso } from "@/lib/reseau/labels";
 import { selectContact, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import { useAppState, useAppStore } from "@/lib/store";
@@ -30,7 +30,7 @@ import type {
   RelationKind,
 } from "@/lib/reseau/types";
 import { FACT_KINDS, INTERACTION_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
-import { Avatar, Icon, RelationChip, Section, useClickOutside } from "./ui";
+import { Avatar, Icon, RelationSelect, Section, useClickOutside } from "./ui";
 
 const CADENCES = [0, 1, 2, 3, 6, 12];
 
@@ -312,6 +312,8 @@ function OrgRow({ a, today }: { a: Affiliation; today: string }) {
   const store = useNetworkStore();
   const [busy, setBusy] = useState(false);
   const period = periodLabel(a);
+  // La puce dit déjà le type de lien : la ligne ne donne que poste, période, nature.
+  const meta = [a.role, period, a.orgKind !== "entreprise" ? ORG_KIND_LABELS[a.orgKind] : null].filter(Boolean).join(" · ");
   async function act(p: Promise<{ ok: boolean }>, msg: string) {
     setBusy(true);
     const r = await p;
@@ -324,40 +326,26 @@ function OrgRow({ a, today }: { a: Affiliation; today: string }) {
       <div className="r-org-body">
         <div className="r-org-name">
           {a.orgName}
-          <RelationChip relation={a.relation} />
+          <RelationSelect
+            id={`rel-${a.linkId}`}
+            label={`Lien avec ${a.orgName}`}
+            value={a.relation}
+            orgKind={a.orgKind}
+            disabled={busy}
+            onChange={(v) =>
+              v &&
+              void act(
+                store.updateAffiliation(a.linkId, { relation: v, ...(v === "past" && !a.endDate ? { endDate: today } : {}) }),
+                "Lien mis à jour.",
+              )
+            }
+          />
           {a.isPrimary && a.relation === "current" ? <span className="net-tag">poste principal</span> : null}
         </div>
-        <div className="r-org-meta">
-          {[a.role, period, a.orgKind !== "entreprise" ? ORG_KIND_LABELS[a.orgKind] : null].filter(Boolean).join(" · ") ||
-            relationPhrase(a, today)}
-        </div>
+        {meta ? <div className="r-org-meta">{meta}</div> : null}
         {a.evidence ? <blockquote className="r-quote">« {a.evidence} »</blockquote> : null}
       </div>
       <div className="r-org-acts">
-        <label className="sr-only" htmlFor={`rel-${a.linkId}`}>
-          Type de lien avec {a.orgName}
-        </label>
-        <select
-          id={`rel-${a.linkId}`}
-          className="field-in net-select"
-          value={a.relation}
-          disabled={busy}
-          onChange={(e) =>
-            void act(
-              store.updateAffiliation(a.linkId, {
-                relation: e.target.value as RelationKind,
-                ...(e.target.value === "past" && !a.endDate ? { endDate: today } : {}),
-              }),
-              "Lien mis à jour.",
-            )
-          }
-        >
-          {RELATION_KINDS.map((k) => (
-            <option key={k} value={k}>
-              {RELATION_LABELS[k]}
-            </option>
-          ))}
-        </select>
         <button
           type="button"
           className="iconbtn r-x"
@@ -425,7 +413,7 @@ function AddOrg({ c, onDone }: { c: Contact; onDone: () => void }) {
           <select className="field-in" value={relation} onChange={(e) => setRelation(e.target.value as RelationKind)}>
             {RELATION_KINDS.map((k) => (
               <option key={k} value={k}>
-                {RELATION_LABELS[k]}
+                {relationLabel(k, known?.kind ?? kind)}
               </option>
             ))}
           </select>
@@ -765,10 +753,6 @@ function Meta({ c, today }: { c: Contact; today: string }) {
         </span>
       </div>
       <div className="m-props">
-        <div className="m-prop">
-          <label>Dernier échange</label>
-          <span className="val">{c.lastContactAt ? `${lastContactLabel(c, today)}` : "—"}</span>
-        </div>
         <div className="m-prop">
           <label>Rencontré·e</label>
           <span className="val r-wrap">{met ? `${met}${c.metOn ? ` · ${shortDate(c.metOn, today)}` : ""}` : "—"}</span>

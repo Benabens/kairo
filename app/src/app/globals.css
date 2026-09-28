@@ -1243,9 +1243,17 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 }
 .r-rel-current { --rc: var(--ok); }
 .r-rel-intern { --rc: var(--st-applied); }
-.r-rel-past { --rc: var(--ink-3); }
+.r-rel-past { --rc: var(--ink-3); color: var(--ink-2); }
 .r-rel-knows_someone { --rc: var(--st-wishlist); }
 .r-rel-unknown { --rc: var(--warn); border-style: dashed; }
+.r-rel-select { position: relative; gap: 5px; padding-right: 6px; cursor: pointer; }
+.r-rel-select select {
+  appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: inherit;
+  font: inherit; padding: 0; margin: 0; cursor: pointer; outline: none;
+}
+.r-rel-select select option { color: var(--ink); background: var(--bg-raised); }
+.r-rel-select:focus-within { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.r-rel-select:hover { background: color-mix(in oklab, var(--rc, var(--ink-4)) 20%, transparent); }
 
 /* ---- Page Réseau ---- */
 .r-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -1360,6 +1368,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .r-formbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .r-hint { font-size: 1.15rem; color: var(--ink-3); }
 .r-agenda .ag-row { padding-left: 0; padding-right: 0; }
+.r-agenda .ag-meta { color: var(--ink-3); }   /* dans la fiche (bg-panel + survol), ink-4 tombe sous 4.5:1 */
 .r-more { padding: 8px 0 0; }
 .r-fact { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-soft); }
 .r-fact:first-child { border-top: 0; }
@@ -1381,6 +1390,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .r-rem-date { font-size: 1.15rem; color: var(--ink-2); }
 .r-related li { padding: 4px 0; font-size: 1.25rem; }
 .r-meta .m-props { margin-top: 6px; }
+.r-meta .m-prop { grid-template-columns: 92px minmax(0, 1fr); }
+.r-meta .m-prop .val.mono { white-space: nowrap; font-size: 1.15rem; }
 .r-fresh { align-items: center; gap: 10px; }
 .r-fresh .big { color: var(--fc, var(--ink)); }
 .r-fresh-lab { display: flex; flex-direction: column; font-size: 1.1rem; color: var(--ink-4); line-height: 1.35; }
@@ -1477,19 +1488,24 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .r-when { min-width: 0; }
 }
 @media (max-width: 720px) {
+  /* Fiche contact en une colonne : le NOM d'abord (la méta d'un contact — groupes,
+     tags, actions — est longue ; celle d'une offre, un score, reste en tête). */
+  .r-modal .m-meta { order: 0; }
+  .r-modal .m-main { border-bottom: 1px solid var(--line); }
   .r-grid { grid-template-columns: 1fr; }
   .r-span2 { grid-column: auto; }
-  .r-org { grid-template-columns: auto minmax(0, 1fr); }
-  .r-org-acts { grid-column: 2; }
   .r-rem { grid-template-columns: 7.4rem minmax(0, 1fr); }
   .r-rem .btn { justify-self: start; }
   .cap-modal { max-height: 94vh; }
   .cap-src { margin-left: 0; width: 100%; }
 }
 @media (max-width: 640px) {
+  /* Rangée sur deux lignes : l'état (rappel, offres, dernier échange) passe sous le nom. */
+  .r-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; }
+  .r-side { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+  .r-when { order: -1; }
   .r-head .btn { width: 100%; }
   .r-search { max-width: none; flex-basis: 100%; }
-  .r-side .r-offers { display: none; }
   .r-toolbar .right { width: 100%; margin-left: 0; justify-content: flex-start; }
   .cap-body { padding: 14px 14px 18px; }
   .cap-hint { display: none; }

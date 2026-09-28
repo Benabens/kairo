@@ -6,7 +6,7 @@
 import { MOCK_NOW_MS, MOCK_OPPORTUNITIES } from "../mock-data";
 import { orgNameKey } from "./capture";
 import { addDays } from "./dates";
-import type { Affiliation, Contact, Group, NetworkLink, NetworkSnapshot, Organization } from "./types";
+import type { Affiliation, Contact, ContactDetail, Group, NetworkLink, NetworkSnapshot, Organization } from "./types";
 
 const TODAY = new Date(MOCK_NOW_MS).toISOString().slice(0, 10);
 const ago = (days: number) => addDays(TODAY, -days);
@@ -176,5 +176,27 @@ export function mockNetworkSnapshot(): NetworkSnapshot {
     links: mockLinks(),
     linksAvailable: true,
     groupsAvailable: true,
+  };
+}
+
+/** Détail de démonstration d'une fiche (faits, interactions) — fixtures seulement. */
+export function mockContactDetail(personId: string): ContactDetail {
+  const c = CONTACTS.find((x) => x.id === personId);
+  if (!c) return { personId, facts: [], interactions: [], reminders: [], related: [] };
+  const first = c.firstName ?? "le contact";
+  return {
+    personId,
+    facts: [
+      { id: `${personId}-f1`, kind: "topic", content: `Parle volontiers de ${c.tags[0] ?? "son métier"}`, resurfaceOn: null, createdAt: `${ago(60)}T10:00:00Z` },
+      { id: `${personId}-f2`, kind: "preference", content: "Préfère un message court à un appel", resurfaceOn: null, createdAt: `${ago(30)}T10:00:00Z` },
+    ],
+    interactions: c.lastContactAt
+      ? [
+          { id: `${personId}-i1`, kind: "message", title: "Relance LinkedIn", content: `Message à ${first} après la rencontre.`, happenedAt: c.lastContactAt, createdAt: `${c.lastContactAt}T10:00:00Z` },
+          ...(c.metOn ? [{ id: `${personId}-i0`, kind: "rencontre" as const, title: "Première rencontre", content: c.metContext, happenedAt: c.metOn, createdAt: `${c.metOn}T10:00:00Z` }] : []),
+        ]
+      : [],
+    reminders: mockNetworkSnapshot().reminders.filter((r) => r.personId === personId),
+    related: personId === "lea-perrin" ? [{ personId: "recruteur-anthropic", name: "Recruteur Anthropic du forum", how: "Collègue chez Anthropic" }] : [],
   };
 }

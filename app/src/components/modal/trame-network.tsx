@@ -19,7 +19,6 @@ import { metPhrase, relationPhrase } from "@/lib/reseau/relations";
 import { useNetworkStore } from "@/lib/reseau/store";
 import { trameCompanyKey, trameInitials, trameLastContactLine } from "@/lib/trame";
 import type { OpportunityWithApplication, TrameContact, TrameOrganization } from "@/lib/types";
-import { RelationChip } from "@/components/reseau/ui";
 
 export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
   const state = useAppState();
@@ -99,10 +98,11 @@ function ContactRow({ c }: { c: TrameContact }) {
             </span>
           </span>
         </div>
-        <div className="net-tags">
-          <RelationChip relation={c.relationKind} />
-          {c.isPrimary && c.relationKind === "current" ? <span className="net-tag">poste principal</span> : null}
-        </div>
+        {c.isPrimary && c.relationKind === "current" ? (
+          <div className="net-tags">
+            <span className="net-tag">poste principal</span>
+          </div>
+        ) : null}
         {c.evidence ? <blockquote className="r-quote">« {c.evidence} »</blockquote> : null}
         {last ? <div className="net-meta dim">{last}</div> : null}
       </div>
