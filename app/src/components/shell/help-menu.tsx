@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAppState } from "@/lib/store";
+import { useNetworkState } from "@/lib/reseau/store";
 
 /**
  * Aide contextuelle globale : un seul « ? » dans la topbar, ouvert au clic ou
@@ -16,7 +17,7 @@ interface Shortcut {
 }
 
 const EVERYWHERE: Shortcut[] = [
-  { keys: ["⌘K"], label: "Rechercher, naviguer, lancer un scan" },
+  { keys: ["⌘K"], label: "Rechercher une offre ou un contact, naviguer, noter une rencontre" },
   { keys: ["↵"], label: "Ouvrir la fiche de la ligne active" },
   { keys: ["Échap"], label: "Fermer la fiche ou un menu" },
   { keys: ["?"], label: "Cette aide" },
@@ -50,6 +51,16 @@ const BY_SCREEN: { match: (path: string) => boolean; title: string; items: Short
     ],
   },
   {
+    match: (p) => p.startsWith("/reseau"),
+    title: "Réseau",
+    items: [
+      { keys: ["j", "k"], label: "Contact suivant / précédent" },
+      { keys: ["↵"], label: "Ouvrir la fiche du contact" },
+      { keys: ["/"], label: "Rechercher un contact" },
+      { keys: ["n"], label: "Noter une rencontre" },
+    ],
+  },
+  {
     match: (p) => p.startsWith("/reglages"),
     title: "Réglages",
     items: [
@@ -62,6 +73,8 @@ const BY_SCREEN: { match: (path: string) => boolean; title: string; items: Short
 export function HelpMenu() {
   const pathname = usePathname();
   const { drawerId } = useAppState();
+  const { openId, captureOpen } = useNetworkState();
+  const modalOpen = drawerId !== null || openId !== null || captureOpen;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -74,7 +87,7 @@ export function HelpMenu() {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea, select, [contenteditable]")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "?" && drawerId === null) {
+      if (e.key === "?" && !modalOpen) {
         e.preventDefault();
         setOpen((v) => !v);
       } else if (e.key === "Escape" && open) {
@@ -84,7 +97,7 @@ export function HelpMenu() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, drawerId]);
+  }, [open, modalOpen]);
 
   // Clic en dehors : fermeture.
   useEffect(() => {

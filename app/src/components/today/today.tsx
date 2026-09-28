@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { TodayNetwork } from "@/components/reseau/today-network";
 import {
   APPLICATION_STATUS_LABELS,
   compareByScore,
@@ -278,6 +279,9 @@ export function Today() {
                 })}
               </div>
             </section>
+
+            {/* Réseau : rappels des contacts + signaux bien notés où Ben a un contact (fusion Trame). */}
+            <TodayNetwork rowClass={rowClass} delay={(i) => delay(i, entering)} />
 
             <section className="block" aria-labelledby="sig-title">
               <div className="block-head">

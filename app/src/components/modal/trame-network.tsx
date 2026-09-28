@@ -1,30 +1,30 @@
 "use client";
 
 /**
- * « Ton réseau ici » — les contacts que Ben connaît dans l'entreprise de
- * l'offre (pont Kairo ↔ Trame, migration 013). Chargé à l'ouverture de la
- * fiche seulement, mis en cache par entreprise dans le store.
+ * « Ton réseau ici » — les contacts de Ben liés à l'entreprise de l'offre :
+ * y travaille, y a fait un stage, y a travaillé, y connaît quelqu'un (RPC v2,
+ * migration 023). Chargé à l'ouverture de la fiche, mis en cache par
+ * entreprise dans le store.
  *
- * Règles du brief (18/09) : aucun bloc vide ; rapprochement par alias
- * explicites uniquement ; sans correspondance, une action discrète « lier une
- * entreprise » pour remplir la table d'alias à l'usage ; si le pont est absent
- * (schéma trame pas en place), rien du tout — la fiche ne dépend jamais de Trame.
+ * Règles (18/09, fusion 28/09) : aucun bloc vide ; rapprochement par alias
+ * explicites uniquement ; sans correspondance, « Lier à une organisation »
+ * remplit la table d'alias à l'usage ; pont absent → rien. Un clic sur un
+ * contact ouvre sa fiche dans l'espace Réseau (plus de lien sortant vers Trame).
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAppState, useAppStore } from "@/lib/store";
-import {
-  trameCompanyKey,
-  trameContactUrl,
-  trameInitials,
-  trameLastContactLine,
-  trameMetLine,
-} from "@/lib/trame";
+import { todayIso } from "@/lib/reseau/labels";
+import { metPhrase, relationPhrase } from "@/lib/reseau/relations";
+import { useNetworkStore } from "@/lib/reseau/store";
+import { trameCompanyKey, trameInitials, trameLastContactLine } from "@/lib/trame";
 import type { OpportunityWithApplication, TrameContact, TrameOrganization } from "@/lib/types";
+import { RelationChip } from "@/components/reseau/ui";
 
 export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
   const state = useAppState();
   const store = useAppStore();
+  const network = useNetworkStore();
   const key = trameCompanyKey(opp.company);
   const contacts = state.trame.contacts[key];
 
@@ -37,11 +37,14 @@ export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
 
   const org = contacts[0].organizationName;
   const viaAlias = trameCompanyKey(org) !== key;
+  const people = new Set(contacts.map((c) => c.personId)).size;
 
   async function unlink() {
     const res = await store.unlinkTrameCompany(opp.id);
-    if (res.ok) toast.success(`« ${opp.company} » délié de ${org}.`);
-    else toast.error(res.error);
+    if (res.ok) {
+      toast.success(`« ${opp.company} » délié de ${org}.`);
+      void network.refresh();
+    } else toast.error(res.error);
   }
 
   return (
@@ -49,12 +52,12 @@ export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
       <h3>Ton réseau ici</h3>
       <ul className="net-list">
         {contacts.map((c) => (
-          <ContactRow key={c.personId} c={c} />
+          <ContactRow key={`${c.personId}-${c.relationKind}-${c.startDate ?? ""}`} c={c} />
         ))}
       </ul>
       <p className="net-foot">
         <span>
-          {contacts.length} contact{contacts.length > 1 ? "s" : ""} chez {org} · Trame
+          {people} contact{people > 1 ? "s" : ""} lié{people > 1 ? "s" : ""} à {org}
         </span>
         {viaAlias ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={unlink}>
@@ -67,35 +70,50 @@ export function TrameNetwork({ opp }: { opp: OpportunityWithApplication }) {
 }
 
 function ContactRow({ c }: { c: TrameContact }) {
-  const url = trameContactUrl(c.slug);
-  const met = trameMetLine(c);
+  const app = useAppStore();
+  const network = useNetworkStore();
+  const today = todayIso();
+  const phrase = relationPhrase(
+    { relation: c.relationKind, role: c.relationKind === "current" ? c.role : null, startDate: c.startDate, endDate: c.endDate },
+    today,
+  );
+  const met = metPhrase(c);
   const last = trameLastContactLine(c);
-  const role = [c.role, c.organizationName].filter(Boolean).join(" · ");
+  function open() {
+    app.closeDrawer();
+    network.openContact(c.personId);
+  }
   return (
     <li className="net-row">
       <span className="net-avatar" aria-hidden="true">{trameInitials(c.name)}</span>
       <div className="net-body">
         <div className="net-name">
-          {url ? (
-            <a href={url} target="_blank" rel="noreferrer" title="Ouvrir dans Trame">
+          <span className="net-line">
+            <button type="button" className="net-open" onClick={open} title="Ouvrir la fiche du contact">
               {c.name}
-            </a>
-          ) : (
-            c.name
-          )}
-          {c.isPrimary ? <span className="net-tag">poste principal</span> : null}
+            </button>
+            <span className="net-phrase">
+              {" "}
+              — {phrase}
+              {met ? `, ${met}` : ""}
+            </span>
+          </span>
         </div>
-        {role ? <div className="net-meta">{role}</div> : null}
-        {met ? <div className="net-meta dim">{met}</div> : null}
+        <div className="net-tags">
+          <RelationChip relation={c.relationKind} />
+          {c.isPrimary && c.relationKind === "current" ? <span className="net-tag">poste principal</span> : null}
+        </div>
+        {c.evidence ? <blockquote className="r-quote">« {c.evidence} »</blockquote> : null}
         {last ? <div className="net-meta dim">{last}</div> : null}
       </div>
     </li>
   );
 }
 
-/** Aucun alias ne correspond : proposer de lier l'employeur à une organisation Trame. */
+/** Aucun alias ne correspond : proposer de lier l'employeur à une organisation du Réseau. */
 function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
   const store = useAppStore();
+  const network = useNetworkStore();
   const [open, setOpen] = useState(false);
   const [orgs, setOrgs] = useState<TrameOrganization[] | null>(null);
   const [choice, setChoice] = useState("");
@@ -121,6 +139,8 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
       const name = orgs?.find((o) => o.id === choice)?.name ?? "l'organisation";
       toast.success(`« ${opp.company} » lié à ${name}.`);
       setOpen(false);
+      // Le rapprochement change : les offres ouvertes du Réseau aussi.
+      void network.refresh();
     } else {
       toast.error(res.error);
     }
@@ -133,20 +153,20 @@ function LinkCompany({ opp }: { opp: OpportunityWithApplication }) {
         className="btn btn-ghost btn-sm"
         onClick={toggle}
         aria-expanded={open}
-        title="Aucun contact connu : lier cette entreprise à une organisation de Trame"
+        title="Aucun contact connu : lier cette entreprise à une organisation de ton Réseau"
       >
-        Lier « {opp.company} » à une organisation Trame
+        Lier « {opp.company} » à une organisation
       </button>
       {open ? (
         orgs === null ? (
           <span className="net-hint">Chargement…</span>
         ) : orgs.length === 0 ? (
-          <span className="net-hint">Aucune organisation dans Trame : crée-la d&apos;abord là-bas.</span>
+          <span className="net-hint">Aucune organisation dans ton Réseau : ajoute-la sur la fiche d&apos;un contact.</span>
         ) : (
           <>
             <select
               className="field-in net-select"
-              aria-label="Organisation Trame"
+              aria-label="Organisation du Réseau"
               value={choice}
               onChange={(e) => setChoice(e.target.value)}
             >

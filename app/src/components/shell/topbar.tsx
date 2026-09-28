@@ -33,9 +33,9 @@ export function Topbar() {
 
   const lastRun = selectLastRun(state);
   const scanning = state.scanning;
-  // Seuls les Réglages sont transversaux aux 3 espaces : Aujourd'hui suit
+  // Réglages et Réseau sont transversaux aux 3 espaces : Aujourd'hui suit
   // l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
-  const global = pathname.startsWith("/reglages");
+  const global = pathname.startsWith("/reglages") || pathname.startsWith("/reseau");
 
   return (
     <header className="topbar">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import {
@@ -32,6 +33,7 @@ import {
   type InboxSort,
 } from "@/lib/inbox";
 import { selectInbox, selectIsNew, useAppState, useAppStore } from "@/lib/store";
+import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
 import type { OpportunityWithApplication } from "@/lib/types";
 
@@ -129,6 +131,14 @@ export function InboxFeed() {
   const [sourceFilter, setSourceFilter] = useState("Toutes");
   const [dueFilter, setDueFilter] = useState<DueFilter>("all");
   const [onlyNew, setOnlyNew] = useState(false);
+  // Réseau : signaux chez une organisation où Ben a un contact (lien depuis Aujourd'hui : ?reseau=1).
+  const network = useNetworkState();
+  const params = useSearchParams();
+  const [onlyNetwork, setOnlyNetwork] = useState(false);
+  useEffect(() => {
+    if (params.get("reseau") === "1") setOnlyNetwork(true);
+  }, [params]);
+  const networkIds = useMemo(() => new Set(network.links.map((l) => l.opportunityId)), [network.links]);
   const [limit, setLimit] = useState(PAGE);
   const [selId, setSelId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
@@ -188,8 +198,9 @@ export function InboxFeed() {
     return (o: OpportunityWithApplication) =>
       (kindFilter === "Tous" || KIND_TAG_LABELS[o.kind] === kindFilter) &&
       (sourceFilter === "Toutes" || sourceLabel(o.source) === sourceFilter) &&
+      (!onlyNetwork || networkIds.has(o.id)) &&
       matchesDue(o, dueFilter, nowMs);
-  }, [kindFilter, sourceFilter, dueFilter, nowMs]);
+  }, [kindFilter, sourceFilter, dueFilter, nowMs, onlyNetwork, networkIds]);
 
   const { visible, newCount } = useMemo(() => {
     const base = all.filter((o) => activeTiers.has(tierOf(o.score)) && passesOthers(o));
@@ -228,7 +239,7 @@ export function InboxFeed() {
     [all, state],
   );
   const filtersActive =
-    tiers.size > 0 || kindFilter !== "Tous" || sourceFilter !== "Toutes" || dueFilter !== "all" || onlyNew;
+    tiers.size > 0 || kindFilter !== "Tous" || sourceFilter !== "Toutes" || dueFilter !== "all" || onlyNew || onlyNetwork;
 
   function resetFilters() {
     setTiers(new Set());
@@ -236,6 +247,7 @@ export function InboxFeed() {
     setSourceFilter("Toutes");
     setDueFilter("all");
     setOnlyNew(false);
+    setOnlyNetwork(false);
   }
 
   function toggleGroup(key: string) {
@@ -250,7 +262,7 @@ export function InboxFeed() {
   // Nouveau filtre, tri ou espace : on repart d'une fenêtre courte.
   useEffect(() => {
     setLimit(PAGE);
-  }, [tiers, kindFilter, sourceFilter, dueFilter, onlyNew, sort, group, space]);
+  }, [tiers, kindFilter, sourceFilter, dueFilter, onlyNew, onlyNetwork, sort, group, space]);
 
   // Sélection : garder valide quand la liste change.
   useEffect(() => {
@@ -434,6 +446,16 @@ export function InboxFeed() {
           >
             Nouveaux <i>{formatCount(newCount)}</i>
           </button>
+          {network.linksAvailable && network.links.length > 0 ? (
+            <button
+              className={`filter toggle${onlyNetwork ? " on" : ""}`}
+              aria-pressed={onlyNetwork}
+              onClick={() => setOnlyNetwork((v) => !v)}
+              title="Seulement les signaux chez une organisation où tu as un contact"
+            >
+              Avec un contact <i>{formatCount(all.filter((o) => networkIds.has(o.id) && isRelevant(o.score)).length)}</i>
+            </button>
+          ) : null}
           <div className="right">
             <span>
               <b>{formatCount(visible.length)}</b> affiché{visible.length > 1 ? "s" : ""}

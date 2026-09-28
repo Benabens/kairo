@@ -9,6 +9,8 @@ import { runScan } from "@/lib/scan";
 import { foldText, matchesWords, SEARCH_LIMIT, SEARCH_MIN_CHARS, searchWords } from "@/lib/search";
 import { useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
+import { matchesQuery } from "@/lib/reseau/contacts";
+import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import type { Opportunity } from "@/lib/types";
 
 const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<
@@ -33,6 +35,8 @@ export function CommandMenu() {
   const store = useAppStore();
   const state = useAppState();
   const { space, setSpace } = useSpace();
+  const network = useNetworkState();
+  const networkStore = useNetworkStore();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -161,10 +165,15 @@ export function CommandMenu() {
     { label: "Aller à Aujourd'hui", href: "/" },
     { label: "Aller à l'Inbox", href: "/inbox" },
     { label: "Aller au Pipeline", href: "/pipeline" },
+    { label: "Aller au Réseau", href: "/reseau" },
     { label: "Aller aux Réglages", href: "/reglages" },
   ];
   const navShown = nav.filter((n) => showsStatic(n.label));
   const scanShown = showsStatic("Scanner maintenant");
+  // Capture : aussi trouvée par « capture », « contact », « rencontre ».
+  const captureShown =
+    network.available && ["Noter une rencontre", "capture contact réseau"].some((l) => showsStatic(l));
+  const contacts = network.available && active ? network.contacts.filter((c) => matchesQuery(c, query)).slice(0, 8) : [];
   const spacesShown = SPACES.filter((s) => showsStatic(`Espace : ${s.label}`));
   const pendingRemote = searching && remote?.key !== key;
 
@@ -181,7 +190,7 @@ export function CommandMenu() {
         }}
       >
         <Command.Input
-          placeholder="Rechercher une offre ou lancer une action…"
+          placeholder="Rechercher une offre, un contact ou lancer une action…"
           autoFocus
           value={query}
           onValueChange={setQuery}
@@ -199,8 +208,11 @@ export function CommandMenu() {
             </Command.Group>
           ) : null}
 
-          {scanShown || spacesShown.length > 0 ? (
+          {scanShown || captureShown || spacesShown.length > 0 ? (
             <Command.Group heading="Actions">
+              {captureShown ? (
+                <CmdItem label="Noter une rencontre" value="capture noter une rencontre contact" onSelect={() => run(() => networkStore.openCapture())} />
+              ) : null}
               {scanShown ? (
                 <CmdItem label="Scanner maintenant" onSelect={() => run(() => runScan(store))} />
               ) : null}
@@ -210,6 +222,21 @@ export function CommandMenu() {
                   label={`Espace : ${s.label}`}
                   value={`espace ${s.label}`}
                   onSelect={() => run(() => setSpace(s.id))}
+                />
+              ))}
+            </Command.Group>
+          ) : null}
+
+          {contacts.length > 0 ? (
+            <Command.Group heading="Contacts">
+              {contacts.map((c) => (
+                <CmdItem
+                  key={c.id}
+                  label={c.name}
+                  value={`contact ${c.id}`}
+                  hint={c.affiliations.find((a) => a.relation === "current")?.orgName}
+                  go
+                  onSelect={() => run(() => networkStore.openContact(c.id))}
                 />
               ))}
             </Command.Group>
