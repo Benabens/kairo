@@ -3,7 +3,10 @@
 Système visuel du Career CRM (`app/`), tel qu'il est **réellement codé** dans `app/src/app/globals.css`
 (porté de la maquette validée `mockups/claude-v3/tokens.css`). Ce fichier documente l'intention ; le CSS fait foi.
 Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/huntr-kanban-wishlist-applied.png`
-(modèle fonctionnel du kanban, transposé dark). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (fusion de Trame, 28/09, `docs/RESEAU-FUSION.md`).
+(modèle fonctionnel du kanban, transposé dark).
+**Tokens : `app/src/styles/tokens.css` (source unique, partagée avec la landing — `docs/DESIGN-SYSTEM.md`).** Passe UX n°2 du 28/09
+(`docs/audit-ux-2026-09-v2.md`) : sélecteur d'espace = **GlassMenu**, le menu « verre dépoli » (`shell/glass-menu.tsx`, seule exception au
+« pas de glass », touches 1/2/3, dock bas-centré ≤ 640 px) ; glossaire étendu (*source*, *noter / notation*, *l'IA*, *entreprise*). Dernière mise à jour : audit design 09/2026 (`docs/audit-design-2026-09.md`), décisions de Ben sur ses propositions (#38) et espace Réseau (fusion de Trame, 28/09, `docs/RESEAU-FUSION.md`).
 
 ## Theme
 
@@ -55,7 +58,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - Z-index sémantique : `--z-sticky` 2 · `--z-nav` 10 · `--z-dropdown` 30 · `--z-drag` 40 · `--z-overlay` 50 · `--z-modal` 60 · `--z-cmdk` 70 · `--z-toast` 80.
 - Responsive structurel : ≤ 1080 recherche en icône ; ≤ 920 sidebar en rail d'icônes (libellés `.sr-only`, jamais `display:none`) ;
   ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche en une colonne (méta d'abord), Réglages en une colonne,
-  en-tête Pipeline qui s'enroule ; ≤ 640 sélecteur d'espace en icônes (aria-label). Le kanban tient sur 5 colonnes à 1440 px
+  en-tête Pipeline qui s'enroule ; ≤ 640 le sélecteur d'espace (GlassMenu) quitte la topbar et devient un dock fixe bas-centré
+  (les pages réservent 92 px en bas). Le kanban tient sur 5 colonnes à 1440 px
   (colonnes ≥ 210 px, `min-width` 1090 px) et défile horizontalement en dessous.
 - Écrans tactiles (`pointer: coarse`) : cibles ≥ 44 px (boutons, filtres, chips, liens de navigation), sans changer le rendu souris.
 

@@ -1,0 +1,7303 @@
+{
+  "aujourdhui-1440": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 12.96,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      },
+      {
+        "text": "·",
+        "fs": 12.96,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep full"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "2027 Technology Cyber & Securi",
+        "w": 516,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Technology Developer Summ",
+        "w": 470,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Machine Learnin",
+        "w": 225,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI & Business Strategy Summer ",
+        "w": 264,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Systems Engineer Summer Intern",
+        "w": 232,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "beveiligingscoördinator",
+        "w": 164,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Off-Cycle Internship - In",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 128,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Ouvrir le Réseau",
+        "w": 120,
+        "h": 19,
+        "cls": "block-link"
+      },
+      {
+        "tag": "A",
+        "text": "Ouvrir l'Inbox",
+        "w": 101,
+        "h": 19,
+        "cls": "block-link"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 128,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 341,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 546,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 427,
+        "h": 18,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Aujourd'hui · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/"
+  },
+  "inbox-1440": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 14.04,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 128,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 340,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 544,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 425,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship",
+        "w": 205,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Intern (Summer 20",
+        "w": 241,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 450,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Generative AI Engineer (Intern",
+        "w": 248,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Engineer Internship | Under",
+        "w": 467,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Internship - Machine Learning ",
+        "w": 355,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, A",
+        "w": 257,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Ber",
+        "w": 276,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Engineer, Cybersecuri",
+        "w": 438,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher Intern",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Blackstone Technology & I",
+        "w": 559,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Engineer,",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern 2027",
+        "w": 211,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Analyst ",
+        "w": 299,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 459,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher - Futu",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trader Intern - S",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 396,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 394,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Data Engineer (Intern)",
+        "w": 214,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, B",
+        "w": 326,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Year at Palantir - Forward Dep",
+        "w": 498,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Infra Development Intern - ",
+        "w": 240,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "STAGE 2027 - Scientific Machin",
+        "w": 630,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Offensive Security Intern (Sum",
+        "w": 285,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage - Bac+4/+5 - Analyse de ",
+        "w": 606,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Fullstack - ",
+        "w": 518,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Graduate Engineer ",
+        "w": 341,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 | EMEA | London | The Cor",
+        "w": 489,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quant Developer / Quant Resear",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 381,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Summ",
+        "w": 343,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Analytics Intern (H1 2027",
+        "w": 215,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Student ,",
+        "w": 611,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist",
+        "w": 96,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Intern/Co-op ",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Scientist  (Internship",
+        "w": 202,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Software Engineeri",
+        "w": 361,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Intern 2",
+        "w": 237,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern, Summ",
+        "w": 385,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 505,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Science Internship",
+        "w": 165,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Sum",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, M",
+        "w": 330,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Student, Vir",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Summer 2027 Quantitative Inter",
+        "w": 259,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 223,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Japan Summer Analyst Prog",
+        "w": 319,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "ML Systems Software Developmen",
+        "w": 528,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "INTERNSHIP 2027 – Software Eng",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Dev Engineer Internsh",
+        "w": 468,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Simulation ",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineering I",
+        "w": 451,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Internshi",
+        "w": 437,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Production Engineer Un",
+        "w": 445,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Backend Engineer Intern, Data ",
+        "w": 534,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship O",
+        "w": 300,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Cybersecurity Engineer - Secur",
+        "w": 413,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Developer Intern, Fie",
+        "w": 587,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "量化研究实习生",
+        "w": 103,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Python量化开发实习",
+        "w": 138,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Student Researcher, BS/MS, Win",
+        "w": 349,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Strategy Develope",
+        "w": 460,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Internship (Winter 20",
+        "w": 239,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Machine Learning",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer, Mul",
+        "w": 418,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Deutsche Bank Internship Progr",
+        "w": 473,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Software Engineer (Inte",
+        "w": 244,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus UI Software Engineer (I",
+        "w": 262,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern (Sum",
+        "w": 316,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer (FPGA/ASIC)",
+        "w": 225,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Developer Technology Engineeri",
+        "w": 423,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus C++ Software Engineer (",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Researcher",
+        "w": 504,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trading Internshi",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer Internship -",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Software Develope",
+        "w": 270,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 432,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Systems Engineering In",
+        "w": 449,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "GPU Internship - Platform Arch",
+        "w": 267,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage Data Scientist IA – LLM ",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Computer Vision Engineer",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 275,
+        "h": 18,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox"
+  },
+  "fiche-1440": {
+    "lowContrast": [
+      {
+        "text": "/",
+        "fs": 12.96,
+        "ratio": 1.6,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(20,23,27)",
+        "cls": "slash"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox"
+  },
+  "pipeline-1440": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 12.42,
+        "ratio": 1.5,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(26,29,34)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 123,
+        "h": 17,
+        "cls": "tlink"
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Reprendre",
+        "w": 63,
+        "h": 17,
+        "cls": "card-resume"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Pipeline · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/pipeline"
+  },
+  "reseau-1440": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 14.04,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Réseau · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/reseau"
+  },
+  "contact-1440": {
+    "lowContrast": [
+      {
+        "text": "/",
+        "fs": 12.96,
+        "ratio": 1.6,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(20,23,27)",
+        "cls": "slash"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "BUTTON",
+        "text": "Ajouter",
+        "w": 51,
+        "h": 21,
+        "cls": "r-linkbtn"
+      },
+      {
+        "tag": "SELECT",
+        "text": "Lien avec Commune de Bougy-Vil",
+        "w": 105,
+        "h": 17,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Gérer",
+        "w": 41,
+        "h": 21,
+        "cls": "r-linkbtn"
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer le tag ubs",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer le tag maire",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer le tag epfl",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [
+      {
+        "text": "poste principal",
+        "cls": "net-tag"
+      }
+    ],
+    "title": "Réseau · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/reseau"
+  },
+  "capture-1440": {
+    "lowContrast": [
+      {
+        "text": "Lire la note",
+        "fs": 13.5,
+        "ratio": 3.61,
+        "need": 4.5,
+        "color": "lab(98.7767 0.302702 -3.77669)",
+        "bg": "rgb(44,51,106)",
+        "cls": "btn btn-primary"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Capture · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/capture"
+  },
+  "reglages-1440": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "BUTTON",
+        "text": "Retirer machine learning",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer deep learning",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer artificial intelligenc",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer ai",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer ml",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer nlp",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer computer vision",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer data science",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer data scientist",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer research",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer research engineer",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer software engineer",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer software developer",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer swe",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer backend",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer full stack",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer full-stack",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer python",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer intern",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer internship",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer stage",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer graduate",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer new grad",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer new-grad",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer mécanicien",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer mechanic",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer hydrologist",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer hydrologue",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer territory manager",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer account manager",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer sales representative",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer vendeur",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer commercial terrain",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer caissier",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer cashier",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer nurse",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer infirmier",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer chauffeur",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer driver",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer livreur",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer plombier",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer plumber",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer electrician",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer électricien",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer welder",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer soudeur",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer serveur",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer waiter",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer remote",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer télétravail",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer hybrid",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer france",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer paris",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer lyon",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer toulouse",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer grenoble",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer nantes",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer lille",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer bordeaux",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer île-de-france",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer ile-de-france",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer switzerland",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer suisse",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer schweiz",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer genève",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer geneva",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer zürich",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer zurich",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer lausanne",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer basel",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer bâle",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Retirer united kingdom",
+        "w": 15,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "INPUT",
+        "text": "Seuil d'alerte email",
+        "w": 548,
+        "h": 16,
+        "cls": ""
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [
+      {
+        "text": "Exclut des offres",
+        "cls": "set-effect excludes"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Exclut des offres",
+        "cls": "set-effect excludes"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Exclut des offres",
+        "cls": "set-effect excludes"
+      },
+      {
+        "text": "Alertes seulement",
+        "cls": "set-effect alerts"
+      }
+    ],
+    "title": "Réglages · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/reglages"
+  },
+  "cmdk-1440": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 14.04,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 128,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 340,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 544,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 425,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship",
+        "w": 205,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Intern (Summer 20",
+        "w": 241,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 450,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Generative AI Engineer (Intern",
+        "w": 248,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Engineer Internship | Under",
+        "w": 467,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Internship - Machine Learning ",
+        "w": 355,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, A",
+        "w": 257,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Ber",
+        "w": 276,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Engineer, Cybersecuri",
+        "w": 438,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher Intern",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Blackstone Technology & I",
+        "w": 559,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Engineer,",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern 2027",
+        "w": 211,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Analyst ",
+        "w": 299,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 459,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher - Futu",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trader Intern - S",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 396,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 394,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Data Engineer (Intern)",
+        "w": 214,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, B",
+        "w": 326,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Year at Palantir - Forward Dep",
+        "w": 498,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Infra Development Intern - ",
+        "w": 240,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "STAGE 2027 - Scientific Machin",
+        "w": 630,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Offensive Security Intern (Sum",
+        "w": 285,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage - Bac+4/+5 - Analyse de ",
+        "w": 606,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Fullstack - ",
+        "w": 518,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Graduate Engineer ",
+        "w": 341,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 | EMEA | London | The Cor",
+        "w": 489,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quant Developer / Quant Resear",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 381,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Summ",
+        "w": 343,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Analytics Intern (H1 2027",
+        "w": 215,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Student ,",
+        "w": 611,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist",
+        "w": 96,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Intern/Co-op ",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Scientist  (Internship",
+        "w": 202,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Software Engineeri",
+        "w": 361,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Intern 2",
+        "w": 237,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern, Summ",
+        "w": 385,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 505,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Science Internship",
+        "w": 165,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Sum",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, M",
+        "w": 330,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Student, Vir",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Summer 2027 Quantitative Inter",
+        "w": 259,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 223,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Japan Summer Analyst Prog",
+        "w": 319,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "ML Systems Software Developmen",
+        "w": 528,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "INTERNSHIP 2027 – Software Eng",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Dev Engineer Internsh",
+        "w": 468,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Simulation ",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineering I",
+        "w": 451,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Internshi",
+        "w": 437,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Production Engineer Un",
+        "w": 445,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Backend Engineer Intern, Data ",
+        "w": 534,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship O",
+        "w": 300,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Cybersecurity Engineer - Secur",
+        "w": 413,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Developer Intern, Fie",
+        "w": 587,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "量化研究实习生",
+        "w": 103,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Python量化开发实习",
+        "w": 138,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Student Researcher, BS/MS, Win",
+        "w": 349,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Strategy Develope",
+        "w": 460,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Internship (Winter 20",
+        "w": 239,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Machine Learning",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer, Mul",
+        "w": 418,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Deutsche Bank Internship Progr",
+        "w": 473,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Software Engineer (Inte",
+        "w": 244,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus UI Software Engineer (I",
+        "w": 262,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern (Sum",
+        "w": 316,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer (FPGA/ASIC)",
+        "w": 225,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Developer Technology Engineeri",
+        "w": 423,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus C++ Software Engineer (",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Researcher",
+        "w": 504,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trading Internshi",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer Internship -",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Software Develope",
+        "w": 270,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 432,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Systems Engineering In",
+        "w": 449,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "GPU Internship - Platform Arch",
+        "w": 267,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage Data Scientist IA – LLM ",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Computer Vision Engineer",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 275,
+        "h": 18,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox"
+  },
+  "aide-1440": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 14.04,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 128,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 340,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 544,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 425,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship",
+        "w": 205,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Intern (Summer 20",
+        "w": 241,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 450,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Generative AI Engineer (Intern",
+        "w": 248,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Engineer Internship | Under",
+        "w": 467,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Internship - Machine Learning ",
+        "w": 355,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, A",
+        "w": 257,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Ber",
+        "w": 276,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Engineer, Cybersecuri",
+        "w": 438,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher Intern",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Blackstone Technology & I",
+        "w": 559,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Engineer,",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern 2027",
+        "w": 211,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Analyst ",
+        "w": 299,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 459,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher - Futu",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trader Intern - S",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 396,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 394,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Data Engineer (Intern)",
+        "w": 214,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, B",
+        "w": 326,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Year at Palantir - Forward Dep",
+        "w": 498,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Infra Development Intern - ",
+        "w": 240,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "STAGE 2027 - Scientific Machin",
+        "w": 630,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Offensive Security Intern (Sum",
+        "w": 285,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage - Bac+4/+5 - Analyse de ",
+        "w": 606,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Fullstack - ",
+        "w": 518,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Graduate Engineer ",
+        "w": 341,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 | EMEA | London | The Cor",
+        "w": 489,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quant Developer / Quant Resear",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 381,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Summ",
+        "w": 343,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Analytics Intern (H1 2027",
+        "w": 215,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Student ,",
+        "w": 611,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist",
+        "w": 96,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Intern/Co-op ",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Scientist  (Internship",
+        "w": 202,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Software Engineeri",
+        "w": 361,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Intern 2",
+        "w": 237,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern, Summ",
+        "w": 385,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 505,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Science Internship",
+        "w": 165,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Sum",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, M",
+        "w": 330,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Student, Vir",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Summer 2027 Quantitative Inter",
+        "w": 259,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 223,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Japan Summer Analyst Prog",
+        "w": 319,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "ML Systems Software Developmen",
+        "w": 528,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "INTERNSHIP 2027 – Software Eng",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Dev Engineer Internsh",
+        "w": 468,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Simulation ",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineering I",
+        "w": 451,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Internshi",
+        "w": 437,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Production Engineer Un",
+        "w": 445,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Backend Engineer Intern, Data ",
+        "w": 534,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship O",
+        "w": 300,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Cybersecurity Engineer - Secur",
+        "w": 413,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Developer Intern, Fie",
+        "w": 587,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "量化研究实习生",
+        "w": 103,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Python量化开发实习",
+        "w": 138,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Student Researcher, BS/MS, Win",
+        "w": 349,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Strategy Develope",
+        "w": 460,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Internship (Winter 20",
+        "w": 239,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Machine Learning",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer, Mul",
+        "w": 418,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Deutsche Bank Internship Progr",
+        "w": 473,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Software Engineer (Inte",
+        "w": 244,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus UI Software Engineer (I",
+        "w": 262,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern (Sum",
+        "w": 316,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer (FPGA/ASIC)",
+        "w": 225,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Developer Technology Engineeri",
+        "w": 423,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus C++ Software Engineer (",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Researcher",
+        "w": 504,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trading Internshi",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer Internship -",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Software Develope",
+        "w": 270,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 432,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Systems Engineering In",
+        "w": 449,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "GPU Internship - Platform Arch",
+        "w": 267,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage Data Scientist IA – LLM ",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Computer Vision Engineer",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 275,
+        "h": 18,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox"
+  },
+  "login-1440": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Mentions légales",
+        "w": 99,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "A",
+        "text": "CGV / CGU",
+        "w": 66,
+        "h": 15,
+        "cls": ""
+      },
+      {
+        "tag": "A",
+        "text": "Confidentialité",
+        "w": 85,
+        "h": 15,
+        "cls": ""
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Connexion · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/login"
+  },
+  "legal-cgv-1440": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Conditions générales",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/legal/cgv"
+  },
+  "404-1440": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Page introuvable · Kairo",
+    "focusMissing": [],
+    "console": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "url": "http://localhost:3005/cette-page-n-existe-pas"
+  },
+  "inbox-vide-1440": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 14.04,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 128,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 340,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 544,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 425,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship",
+        "w": 205,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Intern (Summer 20",
+        "w": 241,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 450,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Generative AI Engineer (Intern",
+        "w": 248,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Engineer Internship | Under",
+        "w": 467,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Internship - Machine Learning ",
+        "w": 355,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, A",
+        "w": 257,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 192,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Ber",
+        "w": 276,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Engineer, Cybersecuri",
+        "w": 438,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 402,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher Intern",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Blackstone Technology & I",
+        "w": 559,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Engineer,",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern 2027",
+        "w": 211,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Analyst ",
+        "w": 299,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 459,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher - Futu",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trader Intern - S",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 396,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 394,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Data Engineer (Intern)",
+        "w": 214,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, B",
+        "w": 326,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Year at Palantir - Forward Dep",
+        "w": 498,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Infra Development Intern - ",
+        "w": 240,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "STAGE 2027 - Scientific Machin",
+        "w": 630,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 367,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Offensive Security Intern (Sum",
+        "w": 285,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage - Bac+4/+5 - Analyse de ",
+        "w": 606,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Fullstack - ",
+        "w": 518,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Graduate Engineer ",
+        "w": 341,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 | EMEA | London | The Cor",
+        "w": 489,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quant Developer / Quant Resear",
+        "w": 376,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 381,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 320,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Summ",
+        "w": 343,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Analytics Intern (H1 2027",
+        "w": 215,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Student ,",
+        "w": 611,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist",
+        "w": 96,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Intern/Co-op ",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Scientist  (Internship",
+        "w": 202,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Software Engineeri",
+        "w": 361,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Intern 2",
+        "w": 237,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern, Summ",
+        "w": 385,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 505,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Science Internship",
+        "w": 165,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Sum",
+        "w": 284,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, M",
+        "w": 330,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Student, Vir",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Summer 2027 Quantitative Inter",
+        "w": 259,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 223,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Japan Summer Analyst Prog",
+        "w": 319,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "ML Systems Software Developmen",
+        "w": 528,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "INTERNSHIP 2027 – Software Eng",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Dev Engineer Internsh",
+        "w": 468,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Simulation ",
+        "w": 431,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineering I",
+        "w": 451,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Internshi",
+        "w": 437,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Production Engineer Un",
+        "w": 445,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Backend Engineer Intern, Data ",
+        "w": 534,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship O",
+        "w": 300,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Cybersecurity Engineer - Secur",
+        "w": 413,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Developer Intern, Fie",
+        "w": 587,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "量化研究实习生",
+        "w": 103,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Python量化开发实习",
+        "w": 138,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Student Researcher, BS/MS, Win",
+        "w": 349,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Strategy Develope",
+        "w": 460,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Internship (Winter 20",
+        "w": 239,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Machine Learning",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer, Mul",
+        "w": 418,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Deutsche Bank Internship Progr",
+        "w": 473,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer",
+        "w": 190,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 272,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 480,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Software Engineer (Inte",
+        "w": 244,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 250,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 494,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus UI Software Engineer (I",
+        "w": 262,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern (Sum",
+        "w": 316,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer (FPGA/ASIC)",
+        "w": 225,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 314,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 176,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Developer Technology Engineeri",
+        "w": 423,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus C++ Software Engineer (",
+        "w": 278,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Researcher",
+        "w": 504,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 289,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trading Internshi",
+        "w": 302,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer Internship -",
+        "w": 318,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Software Develope",
+        "w": 270,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 432,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Systems Engineering In",
+        "w": 449,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "GPU Internship - Platform Arch",
+        "w": 267,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage Data Scientist IA – LLM ",
+        "w": 306,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Computer Vision Engineer",
+        "w": 181,
+        "h": 18,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 275,
+        "h": 18,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox?q=zzzzqqqq"
+  },
+  "aujourdhui-390": {
+    "error": "TimeoutError: Navigation timeout of 60000 ms exceeded",
+    "console": []
+  },
+  "inbox-390": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 13,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 118,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 315,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 504,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 394,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship",
+        "w": 190,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Intern (Summer 20",
+        "w": 223,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 417,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Generative AI Engineer (Intern",
+        "w": 230,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 177,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Engineer Internship | Under",
+        "w": 432,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Internship - Machine Learning ",
+        "w": 329,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, A",
+        "w": 238,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 177,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Ber",
+        "w": 256,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 372,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Engineer, Cybersecuri",
+        "w": 406,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 372,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher Intern",
+        "w": 348,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Blackstone Technology & I",
+        "w": 517,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Engineer,",
+        "w": 263,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern 2027",
+        "w": 196,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Analyst ",
+        "w": 277,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 425,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher - Futu",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trader Intern - S",
+        "w": 268,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 367,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 365,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Data Engineer (Intern)",
+        "w": 198,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 252,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, B",
+        "w": 302,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Year at Palantir - Forward Dep",
+        "w": 461,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Infra Development Intern - ",
+        "w": 222,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "STAGE 2027 - Scientific Machin",
+        "w": 584,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Offensive Security Intern (Sum",
+        "w": 264,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage - Bac+4/+5 - Analyse de ",
+        "w": 562,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Fullstack - ",
+        "w": 479,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Graduate Engineer ",
+        "w": 315,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 291,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 | EMEA | London | The Cor",
+        "w": 453,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quant Developer / Quant Resear",
+        "w": 348,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 353,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 297,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 297,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Summ",
+        "w": 317,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 457,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Analytics Intern (H1 2027",
+        "w": 199,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Student ,",
+        "w": 565,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist",
+        "w": 89,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Intern/Co-op ",
+        "w": 294,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Scientist  (Internship",
+        "w": 187,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Software Engineeri",
+        "w": 334,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Intern 2",
+        "w": 219,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern, Summ",
+        "w": 356,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 468,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Science Internship",
+        "w": 153,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Sum",
+        "w": 263,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, M",
+        "w": 305,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Student, Vir",
+        "w": 399,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Summer 2027 Quantitative Inter",
+        "w": 240,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 207,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Japan Summer Analyst Prog",
+        "w": 296,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "ML Systems Software Developmen",
+        "w": 489,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "INTERNSHIP 2027 – Software Eng",
+        "w": 279,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Dev Engineer Internsh",
+        "w": 434,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Simulation ",
+        "w": 399,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineering I",
+        "w": 417,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Internshi",
+        "w": 404,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Production Engineer Un",
+        "w": 412,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Backend Engineer Intern, Data ",
+        "w": 494,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 163,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship O",
+        "w": 278,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Cybersecurity Engineer - Secur",
+        "w": 382,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Developer Intern, Fie",
+        "w": 544,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "量化研究实习生",
+        "w": 96,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Python量化开发实习",
+        "w": 128,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Student Researcher, BS/MS, Win",
+        "w": 323,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Strategy Develope",
+        "w": 426,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Internship (Winter 20",
+        "w": 221,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Machine Learning",
+        "w": 168,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer, Mul",
+        "w": 387,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Deutsche Bank Internship Progr",
+        "w": 438,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 252,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Software Engineer (Inte",
+        "w": 226,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 457,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus UI Software Engineer (I",
+        "w": 243,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern (Sum",
+        "w": 293,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer (FPGA/ASIC)",
+        "w": 209,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 291,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 163,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Developer Technology Engineeri",
+        "w": 391,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus C++ Software Engineer (",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Researcher",
+        "w": 467,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 267,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trading Internshi",
+        "w": 280,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer Internship -",
+        "w": 294,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Software Develope",
+        "w": 250,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 400,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Systems Engineering In",
+        "w": 416,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "GPU Internship - Platform Arch",
+        "w": 247,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage Data Scientist IA – LLM ",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Computer Vision Engineer",
+        "w": 168,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 254,
+        "h": 16,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox"
+  },
+  "fiche-390": {
+    "lowContrast": [
+      {
+        "text": "/",
+        "fs": 12,
+        "ratio": 1.6,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(20,23,27)",
+        "cls": "slash"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox"
+  },
+  "pipeline-390": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 11.5,
+        "ratio": 1.5,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(26,29,34)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 114,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Reprendre",
+        "w": 59,
+        "h": 15,
+        "cls": "card-resume"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Pipeline · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/pipeline"
+  },
+  "reseau-390": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 13,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Réseau · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/reseau"
+  },
+  "contact-390": {
+    "lowContrast": [
+      {
+        "text": "/",
+        "fs": 12,
+        "ratio": 1.6,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(20,23,27)",
+        "cls": "slash"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "SELECT",
+        "text": "Lien avec Commune de Bougy-Vil",
+        "w": 98,
+        "h": 16,
+        "cls": ""
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [
+      {
+        "text": "poste principal",
+        "cls": "net-tag"
+      }
+    ],
+    "title": "Réseau · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/reseau"
+  },
+  "capture-390": {
+    "lowContrast": [
+      {
+        "text": "Lire la note",
+        "fs": 12.5,
+        "ratio": 3.61,
+        "need": 4.5,
+        "color": "lab(98.7767 0.302702 -3.77669)",
+        "bg": "rgb(44,51,106)",
+        "cls": "btn btn-primary"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Capture · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/capture"
+  },
+  "reglages-390": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "INPUT",
+        "text": "Seuil d'alerte email",
+        "w": 232,
+        "h": 16,
+        "cls": ""
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [
+      {
+        "text": "Exclut des offres",
+        "cls": "set-effect excludes"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Exclut des offres",
+        "cls": "set-effect excludes"
+      },
+      {
+        "text": "Note seulement",
+        "cls": "set-effect score"
+      },
+      {
+        "text": "Exclut des offres",
+        "cls": "set-effect excludes"
+      },
+      {
+        "text": "Alertes seulement",
+        "cls": "set-effect alerts"
+      }
+    ],
+    "title": "Réglages · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/reglages"
+  },
+  "cmdk-390": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 13,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 118,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 315,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 504,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 394,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship",
+        "w": 190,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Intern (Summer 20",
+        "w": 223,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 417,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Generative AI Engineer (Intern",
+        "w": 230,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 177,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Engineer Internship | Under",
+        "w": 432,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Internship - Machine Learning ",
+        "w": 329,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, A",
+        "w": 238,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 177,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Ber",
+        "w": 256,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 372,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Engineer, Cybersecuri",
+        "w": 406,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 372,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher Intern",
+        "w": 348,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Blackstone Technology & I",
+        "w": 517,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Engineer,",
+        "w": 263,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern 2027",
+        "w": 196,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Analyst ",
+        "w": 277,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 425,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher - Futu",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trader Intern - S",
+        "w": 268,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 367,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 365,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Data Engineer (Intern)",
+        "w": 198,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 252,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, B",
+        "w": 302,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Year at Palantir - Forward Dep",
+        "w": 461,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Infra Development Intern - ",
+        "w": 222,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "STAGE 2027 - Scientific Machin",
+        "w": 584,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Offensive Security Intern (Sum",
+        "w": 264,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage - Bac+4/+5 - Analyse de ",
+        "w": 562,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Fullstack - ",
+        "w": 479,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Graduate Engineer ",
+        "w": 315,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 291,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 | EMEA | London | The Cor",
+        "w": 453,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quant Developer / Quant Resear",
+        "w": 348,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 353,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 297,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 297,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Summ",
+        "w": 317,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 457,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Analytics Intern (H1 2027",
+        "w": 199,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Student ,",
+        "w": 565,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist",
+        "w": 89,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Intern/Co-op ",
+        "w": 294,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Scientist  (Internship",
+        "w": 187,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Software Engineeri",
+        "w": 334,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Intern 2",
+        "w": 219,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern, Summ",
+        "w": 356,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 468,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Science Internship",
+        "w": 153,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Sum",
+        "w": 263,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, M",
+        "w": 305,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Student, Vir",
+        "w": 399,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Summer 2027 Quantitative Inter",
+        "w": 240,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 207,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Japan Summer Analyst Prog",
+        "w": 296,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "ML Systems Software Developmen",
+        "w": 489,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "INTERNSHIP 2027 – Software Eng",
+        "w": 279,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Dev Engineer Internsh",
+        "w": 434,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Simulation ",
+        "w": 399,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineering I",
+        "w": 417,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Internshi",
+        "w": 404,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Production Engineer Un",
+        "w": 412,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Backend Engineer Intern, Data ",
+        "w": 494,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 163,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship O",
+        "w": 278,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Cybersecurity Engineer - Secur",
+        "w": 382,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Developer Intern, Fie",
+        "w": 544,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "量化研究实习生",
+        "w": 96,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Python量化开发实习",
+        "w": 128,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Student Researcher, BS/MS, Win",
+        "w": 323,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Strategy Develope",
+        "w": 426,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Internship (Winter 20",
+        "w": 221,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Machine Learning",
+        "w": 168,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer, Mul",
+        "w": 387,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Deutsche Bank Internship Progr",
+        "w": 438,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 252,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Software Engineer (Inte",
+        "w": 226,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 457,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus UI Software Engineer (I",
+        "w": 243,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern (Sum",
+        "w": 293,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer (FPGA/ASIC)",
+        "w": 209,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 291,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 163,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Developer Technology Engineeri",
+        "w": 391,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus C++ Software Engineer (",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Researcher",
+        "w": 467,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 267,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trading Internshi",
+        "w": 280,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer Internship -",
+        "w": 294,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Software Develope",
+        "w": 250,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 400,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Systems Engineering In",
+        "w": 416,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "GPU Internship - Platform Arch",
+        "w": 247,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage Data Scientist IA – LLM ",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Computer Vision Engineer",
+        "w": 168,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 254,
+        "h": 16,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox"
+  },
+  "login-390": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Mentions légales",
+        "w": 92,
+        "h": 14,
+        "cls": ""
+      },
+      {
+        "tag": "A",
+        "text": "CGV / CGU",
+        "w": 61,
+        "h": 14,
+        "cls": ""
+      },
+      {
+        "tag": "A",
+        "text": "Confidentialité",
+        "w": 79,
+        "h": 14,
+        "cls": ""
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Connexion · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/login"
+  },
+  "legal-cgv-390": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Conditions générales",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/legal/cgv"
+  },
+  "404-390": {
+    "lowContrast": [],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Page introuvable · Kairo",
+    "focusMissing": [],
+    "console": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "url": "http://localhost:3005/cette-page-n-existe-pas"
+  },
+  "inbox-vide-390": {
+    "lowContrast": [
+      {
+        "text": "·",
+        "fs": 13,
+        "ratio": 1.75,
+        "need": 4.5,
+        "color": "lab(24.5403 -0.26454 -4.84631)",
+        "bg": "rgb(10,11,14)",
+        "cls": "sep"
+      }
+    ],
+    "tiny": [],
+    "overflow": {
+      "html": 0,
+      "main": 0
+    },
+    "targets": [
+      {
+        "tag": "A",
+        "text": "Software Engineer",
+        "w": 118,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Fall 2026 Software Engineering",
+        "w": 315,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Algorithm Development (Quant R",
+        "w": 504,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 394,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship",
+        "w": 190,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Intern (Summer 20",
+        "w": 223,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 417,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Generative AI Engineer (Intern",
+        "w": 230,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 177,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Engineer Internship | Under",
+        "w": 432,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Internship - Machine Learning ",
+        "w": 329,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, A",
+        "w": 238,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Engineer Intern (2027)",
+        "w": 177,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Ber",
+        "w": 256,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 372,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Engineer, Cybersecuri",
+        "w": 406,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Systematic Tradin",
+        "w": 372,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher Intern",
+        "w": 348,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Blackstone Technology & I",
+        "w": 517,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Engineer,",
+        "w": 263,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern 2027",
+        "w": 196,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Analyst ",
+        "w": 277,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 425,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Researcher - Futu",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trader Intern - S",
+        "w": 268,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Forward Deployed Software Engi",
+        "w": 367,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 365,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Data Engineer (Intern)",
+        "w": 198,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 252,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, B",
+        "w": 302,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Year at Palantir - Forward Dep",
+        "w": 461,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "AI Infra Development Intern - ",
+        "w": 222,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "STAGE 2027 - Scientific Machin",
+        "w": 584,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Software Dev Engineer Int",
+        "w": 340,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Offensive Security Intern (Sum",
+        "w": 264,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage - Bac+4/+5 - Analyse de ",
+        "w": 562,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Fullstack - ",
+        "w": 479,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Graduate Engineer ",
+        "w": 315,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 291,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 | EMEA | London | The Cor",
+        "w": 453,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quant Developer / Quant Resear",
+        "w": 348,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 353,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 297,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 297,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Summ",
+        "w": 317,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 457,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Analytics Intern (H1 2027",
+        "w": 199,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Student ,",
+        "w": 565,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist",
+        "w": 89,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Intern/Co-op ",
+        "w": 294,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Scientist  (Internship",
+        "w": 187,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Spring 2027 Software Engineeri",
+        "w": 334,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Intern 2",
+        "w": 219,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern, Summ",
+        "w": 356,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Research Internsh",
+        "w": 468,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Science Internship",
+        "w": 153,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern - Sum",
+        "w": 263,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern, M",
+        "w": 305,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Student, Vir",
+        "w": 399,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Summer 2027 Quantitative Inter",
+        "w": 240,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Data Scientist Intern - 2027",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Internshi",
+        "w": 207,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2027 Japan Summer Analyst Prog",
+        "w": 296,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "ML Systems Software Developmen",
+        "w": 489,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "INTERNSHIP 2027 – Software Eng",
+        "w": 279,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Dev Engineer Internsh",
+        "w": 434,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Simulation ",
+        "w": 399,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineering I",
+        "w": 417,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Information Security Internshi",
+        "w": 404,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Production Engineer Un",
+        "w": 412,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Backend Engineer Intern, Data ",
+        "w": 494,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 163,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship O",
+        "w": 278,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Cybersecurity Engineer - Secur",
+        "w": 382,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Developer Intern, Fie",
+        "w": 544,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "量化研究实习生",
+        "w": 96,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Python量化开发实习",
+        "w": 128,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering Intern (S",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Student Researcher, BS/MS, Win",
+        "w": 323,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Strategy Develope",
+        "w": 426,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Research Internship (Winter 20",
+        "w": 221,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied Machine Learning",
+        "w": 168,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer, Mul",
+        "w": 387,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Deutsche Bank Internship Progr",
+        "w": 438,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Machine Learning Engineer",
+        "w": 176,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "2026 Software Dev Engineer Int",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Intern (Wint",
+        "w": 252,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineering, Site Rel",
+        "w": 444,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Software Engineer (Inte",
+        "w": 226,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Trader (In",
+        "w": 231,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Applied AI, Forward Deployed M",
+        "w": 457,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus UI Software Engineer (I",
+        "w": 243,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern (Sum",
+        "w": 293,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer (FPGA/ASIC)",
+        "w": 209,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Internship ",
+        "w": 291,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer, Intern",
+        "w": 163,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Developer Technology Engineeri",
+        "w": 391,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus C++ Software Engineer (",
+        "w": 257,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Campus Quantitative Researcher",
+        "w": 467,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 267,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Trading Internshi",
+        "w": 280,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Hardware Engineer Internship -",
+        "w": 294,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Quantitative Software Develope",
+        "w": 250,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Engineer Internship (",
+        "w": 400,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Trading Systems Engineering In",
+        "w": 416,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "GPU Internship - Platform Arch",
+        "w": 247,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Stage Data Scientist IA – LLM ",
+        "w": 283,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Computer Vision Engineer",
+        "w": 168,
+        "h": 16,
+        "cls": "tlink"
+      },
+      {
+        "tag": "A",
+        "text": "Software Development Engineer ",
+        "w": 254,
+        "h": 16,
+        "cls": "tlink"
+      }
+    ],
+    "h1": 1,
+    "eyebrows": [],
+    "title": "Inbox · Kairo",
+    "focusMissing": [],
+    "console": [],
+    "url": "http://localhost:3005/inbox?q=zzzzqqqq"
+  }
+}
