@@ -414,3 +414,26 @@ class VisaNeverOutOfScopeTests(unittest.TestCase):
             self.assertFalse(g.bloquant)
             self.assertIn("sponsoring", g.exigence.lower() + g.note.lower())
             self.assertEqual(fit.blocking_reasons(f.fit_gaps), [])
+
+
+class WorkRightsTests(unittest.TestCase):
+    """Ben est citoyen français (28/09) : UE / EEE et Suisse acquis, US et UK non."""
+
+    def _req(self, country: str) -> dict:
+        return _req(
+            work_authorization={
+                "value": "required_no_sponsorship",
+                "country": country,
+                "quote": "must have the right to work without sponsorship",
+            }
+        )
+
+    def test_eu_and_switzerland_are_fine_us_and_uk_are_a_risk_never_out_of_scope(self) -> None:
+        me = dict(ME, work_rights=["EU", "CH"])
+        for c in ("FR", "DE", "NL", "IE", "CH"):
+            self.assertEqual(fit.assess(self._req(c), me, TODAY).verdict, fit.OK, c)
+        for c in ("US", "GB"):
+            f = fit.assess(self._req(c), me, TODAY)
+            self.assertEqual(f.verdict, fit.A_RISQUE, c)
+            self.assertEqual(fit.blocking_reasons(f.fit_gaps), [])
+        self.assertEqual(fit.load_me().get("work_rights"), ["EU", "CH"])

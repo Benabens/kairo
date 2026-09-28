@@ -94,6 +94,39 @@ COUNTRY_LABEL = {
     "AU": "Australie",
     "IL": "Israël",
 }
+# Union européenne + EEE : droit au travail d'un citoyen français sans sponsoring.
+EU_EEA = {
+    "AT",
+    "BE",
+    "BG",
+    "HR",
+    "CY",
+    "CZ",
+    "DK",
+    "EE",
+    "FI",
+    "FR",
+    "DE",
+    "GR",
+    "HU",
+    "IE",
+    "IT",
+    "LV",
+    "LT",
+    "LU",
+    "MT",
+    "NL",
+    "PL",
+    "PT",
+    "RO",
+    "SK",
+    "SI",
+    "ES",
+    "SE",
+    "IS",
+    "LI",
+    "NO",
+}
 COUNTRY_LABEL_IN = {
     "US": "aux États-Unis",
     "CA": "au Canada",
@@ -564,7 +597,9 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
         )
     elif wa_value == "required_no_sponsorship" and no_sponsorship_cited(str(wa.get("quote") or "")):
         wa_country = str(wa.get("country") or "").strip().upper()
-        has_right = bool(wa_country) and wa_country in prof.work_rights
+        has_right = bool(wa_country) and (
+            wa_country in prof.work_rights or ("EU" in prof.work_rights and wa_country in EU_EEA)
+        )
         where = f" ({COUNTRY_LABEL.get(wa_country, wa_country)})" if wa_country else ""
         fit_gaps.append(
             Gap(
