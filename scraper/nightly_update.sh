@@ -42,6 +42,18 @@ command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 started=$(date +%s)
 log "=== DÉMARRAGE rattrapage quotidien (pid $$)"
 
+# Réseau : au réveil de veille (08:30), le Wi-Fi n'est souvent pas encore là
+# (29/09 : httpx.ConnectError « nodename nor servname » → tout le run en échec).
+# On attend jusqu'à NIGHTLY_NET_WAIT secondes (défaut 600) que Supabase réponde.
+SB_HOST=$(grep -E '^SUPABASE_URL=' .env 2>/dev/null | head -1 | sed -E 's#^SUPABASE_URL=["'"'"']?https?://([^/"'"'"']+).*#\1#')
+NET_WAIT=${NIGHTLY_NET_WAIT:-600}; waited=0
+until curl -sS -o /dev/null -m 5 "https://${SB_HOST:-supabase.com}" 2>/dev/null; do
+  if (( waited >= NET_WAIT )); then log "--- réseau toujours absent après ${NET_WAIT}s : on tente quand même"; break; fi
+  (( waited == 0 )) && log "--- réseau absent (${SB_HOST:-supabase.com}) : attente jusqu'à ${NET_WAIT}s"
+  sleep 15; waited=$((waited + 15))
+done
+(( waited > 0 && waited < NET_WAIT )) && log "--- réseau revenu après ${waited}s"
+
 # 0/4 : la file llm_job (jobs enfilés par l'app — Réglages modifiés — ou par la CI
 # après l'ingestion). Chaque job tourne par passes bornées ; un échec le remet en
 # attente avec un répit (jamais de bascule vers l'API payante). Journal : llm-worker.log.
