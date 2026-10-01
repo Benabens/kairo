@@ -196,6 +196,28 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
         self.assertEqual(by_label(row["dossier"])["First Name"]["value"], "Autre")
         self.assertNotIn("dossier_previous", row)
 
+    def test_a_validated_dossier_sent_back_to_validation_says_so_in_the_timeline(self) -> None:
+        # Sinon la fiche passe de « validé » à « à valider » sans dire pourquoi (01/10).
+        app = self.validated_by_ben(JOB_POSTE)
+        self.planner = Planner(PROFILE | {"identity": {"first_name": "Autre"}}, {})
+        opp = opportunity(JOB_POSTE)
+        db = FakeDb({"application": [app], "opportunity": [opp]})
+        apply_plan.plan_one(db, opp, planner=self.planner, force=False, log=self.logs.append)
+        events = db.store["application_event"]
+        self.assertEqual(
+            [(e["application_id"], e["step"], e["source"]) for e in events],
+            [(APP_ID, "prep_drafted", "runner")],  # le profil de test laisse des requis vides
+        )
+        self.assertIn("re-préparé", events[0]["note"])
+        self.assertEqual(db.store["application"][0]["apply_status"], "drafted")
+        self.assertEqual(db.store["application"][0]["current_step"], "prep_drafted")
+
+    def test_a_replan_that_keeps_the_validation_adds_nothing_to_the_timeline(self) -> None:
+        opp = opportunity(JOB_POSTE)
+        db = FakeDb({"application": [self.validated_by_ben(JOB_POSTE)], "opportunity": [opp]})
+        apply_plan.plan_one(db, opp, planner=self.planner, force=False, log=self.logs.append)
+        self.assertNotIn("application_event", db.store)
+
     def test_an_unreachable_form_leaves_the_dossier_untouched(self) -> None:
         app = self.validated_by_ben(JOB_POSTE)
         before = json.loads(json.dumps(app))

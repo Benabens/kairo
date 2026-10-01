@@ -1409,6 +1409,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .dossier-state.st-to_validate { color: var(--accent-bright); border-color: var(--accent-line); }
 .dossier-state.st-validated, .dossier-state.st-ready_to_send, .dossier-state.st-sent { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 35%, var(--line)); }
 .m-sect p.dossier-line { font-size: 1.25rem; color: var(--ink-2); margin: -2px 0 10px; }
+/* L'annonce Greenhouse que le dossier vise (type de contrat, durée), sous le résumé. */
+.m-sect p.dossier-job { font-size: 1.15rem; color: var(--ink-3); margin: -6px 0 10px; }
 .df-list { list-style: none; margin: 0; padding: 0; }
 .df-list + .df-list, .df-list + .df-quiet { margin-top: 14px; }
 .df-list-issues { border: 1px solid color-mix(in oklab, var(--warn) 30%, var(--line)); border-radius: var(--r-3); padding: 2px 12px; background: color-mix(in oklab, var(--warn) 5%, transparent); }
@@ -1484,7 +1486,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .df-attest { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 1.2rem; color: var(--ink); cursor: pointer; }
 /* Réponses rangées par section (choix de Ben, labo épure) : un intertitre, un filet, les lignes. */
 .df-group { margin-top: 18px; }
-.m-sect p.dossier-line + .df-group { margin-top: 6px; }
+.m-sect p.dossier-line + .df-group, .m-sect p.dossier-job + .df-group { margin-top: 6px; }
 .df-group h4 { margin: 0 0 4px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
 .df-group > .df-list > .df:first-child { border-top: 1px solid var(--line-soft); }
 .df-quiet { margin-top: 12px; }
@@ -1492,7 +1494,6 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .df-quiet > summary:hover { color: var(--ink-2); }
 .df-quiet[open] > summary { margin-bottom: 4px; }
 .m-sect p.dossier-foot { margin-top: 12px; font-size: 1.15rem; color: var(--ink-3); }
-.m-sect p.dossier-foot + p.dossier-foot { margin-top: 2px; }
 
 /* Journal hérité, replié sous le Parcours */
 .m-journal > summary { cursor: pointer; font-size: 1.3rem; font-weight: 600; color: var(--ink-2); list-style-position: inside; }

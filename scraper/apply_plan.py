@@ -157,7 +157,10 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
     payload = replan_payload(dossier, previous)
     status = payload["apply_status"]
     if existing:
+        was_approved = previous.get("apply_status") == "approved"
         save_replan(client, existing[0]["id"], payload, log)
+        if was_approved and status != "approved":
+            note_revalidation(client, existing[0]["id"], status, log)
     else:
         client.table("application").insert(
             {"id": str(uuid.uuid4()), "opportunity_id": opp["id"], "status": "saved", **payload}
@@ -254,6 +257,27 @@ def save_replan(client, application_id: str, payload: dict, log=print) -> None:
         log(f"  · colonne dossier_previous absente (migration 027) : copie d'avant dans {path}")
         rest = {k: v for k, v in payload.items() if k != "dossier_previous"}
         client.table("application").update(rest).eq("id", application_id).execute()
+
+
+def note_revalidation(client, application_id: str, status: str, log=print) -> None:
+    """Un dossier VALIDÉ que la re-préparation renvoie à la validation : l'étape est inscrite
+    au parcours de la candidature (migration 022), sinon la fiche passe de « validé » à
+    « à valider » sans dire pourquoi. Jamais bloquant, aucune valeur dans la note."""
+    step = f"prep_{status}"
+    try:
+        client.table("application_event").insert(
+            {
+                "application_id": application_id,
+                "step": step,
+                "source": "runner",
+                "note": "Dossier re-préparé : des réponses ont changé, à relire et revalider.",
+            }
+        ).execute()
+        client.table("application").update({"current_step": step}).eq(
+            "id", application_id
+        ).execute()
+    except Exception as exc:  # noqa: BLE001 — table absente, base injoignable : pas bloquant
+        log(f"  · parcours non mis à jour ({type(exc).__name__})")
 
 
 def restore_previous(client, application_id: str, log=print) -> bool:

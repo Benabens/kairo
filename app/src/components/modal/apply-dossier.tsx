@@ -81,6 +81,8 @@ export function ApplyDossier({
         <span className={`dossier-state st-${summary.state}`}>{summary.label}</span>
       </h3>
       <p className="dossier-line">{summary.line}</p>
+      {/* Deux annonces de même titre peuvent coexister (stage et poste) : dire d'emblée laquelle ce dossier vise. */}
+      {d && targetJob(d.job) ? <p className="dossier-job">Annonce visée : {targetJob(d.job)}</p> : null}
       {d ? (
         <>
           {issues.length ? (
@@ -113,8 +115,6 @@ export function ApplyDossier({
               </ul>
             </details>
           ) : null}
-          {/* Deux annonces de même titre peuvent coexister (stage et poste) : dire laquelle ce dossier vise. */}
-          {targetJob(d.job) ? <p className="dossier-foot">Annonce visée : {targetJob(d.job)}</p> : null}
           {run ? (
             <p className="dossier-foot">
               Dernier essai à blanc le {fmtDay(run.at)}
