@@ -86,7 +86,7 @@ const KNOWN_KINDS = new Set<string>([
   "conference",
 ]);
 
-interface OpportunityRow {
+export interface OpportunityRow {
   id: string;
   space: string;
   kind: string;
@@ -119,7 +119,7 @@ interface OpportunityRow {
  * chargent à la demande par espace (`supabaseHiddenOpportunities`, filtre
  * « Tous » de l'Inbox).
  */
-const OPPORTUNITY_COLUMNS =
+export const OPPORTUNITY_COLUMNS =
   "id,space,kind,title,company,location,remote,url,salary_min,salary_max,currency,source,posted_at,deadline,starts_at,ends_at,score,score_reason,scraped_at";
 
 interface ApplicationRow {
@@ -238,7 +238,7 @@ interface ProfileRow {
   alert_threshold: number;
 }
 
-function toOpportunity(row: OpportunityRow): Opportunity {
+export function toOpportunity(row: OpportunityRow): Opportunity {
   const space = SPACE_FROM_DB[row.space] ?? "stages";
   return {
     id: row.id,

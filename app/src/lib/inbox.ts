@@ -226,23 +226,15 @@ export function effectiveGroup(group: InboxGroup, sort: InboxSort): GroupMode {
   return sort === "score" ? "tier" : sort === "due" ? "due" : "age";
 }
 
-/**
- * Découpe une liste DÉJÀ TRIÉE en groupes. Paliers, horizons et âges ont un
- * ordre fixe ; entreprises et lieux suivent l'ordre d'apparition — donc leur
- * meilleure ligne au sens du tri courant.
- */
-export function groupRows<T extends Opportunity>(
-  rows: T[],
-  group: InboxGroup,
-  sort: InboxSort,
+const ALL_GROUP: GroupSpec = { key: "all", label: "Tous les signaux", note: "" };
+
+/** Groupe d'une ligne dans un mode donné : clé stable, libellé, précision, teinte. */
+export function groupSpecOf(
+  o: Row & Pick<Opportunity, "company" | "location" | "remote">,
+  mode: GroupMode,
   nowMs: number,
-): FeedGroup<T>[] {
-  const mode = effectiveGroup(group, sort);
-  const ALL: GroupSpec = { key: "all", label: "Tous les signaux", note: "" };
-  if (mode === "none") {
-    return rows.length ? [{ ...ALL, colorVar: null, rows }] : [];
-  }
-  const specOf = (o: T): GroupSpec => {
+): { key: string; label: string; note: string; colorVar: string | null } {
+  const spec = ((): GroupSpec => {
     switch (mode) {
       case "tier":
         return tierSpec(o.score);
@@ -257,15 +249,58 @@ export function groupRows<T extends Opportunity>(
         return { key: `loc:${city.toLowerCase()}`, label: city, note: "" };
       }
       default:
-        return ALL;
+        return ALL_GROUP;
     }
-  };
+  })();
+  return { key: spec.key, label: spec.label, note: spec.note, colorVar: spec.colorVar ?? null };
+}
+
+const FIXED_GROUPS: GroupSpec[] = [
+  ...SCORE_TIERS.map((t) => tierSpec(t.min)),
+  tierSpec(0), // écartées
+  tierSpec(null), // non notées
+  ...Object.values(DUE_GROUPS),
+  ...Object.values(AGE_GROUPS),
+  ALL_GROUP,
+];
+
+/**
+ * Libellé, précision et teinte d'un groupe à partir de sa seule clé — pour une
+ * vue calculée côté serveur, qui ne renvoie que la clé et l'effectif. Entreprises
+ * et lieux n'ont pas de libellé fixe : celui de leur première ligne (`fallback`).
+ */
+export function groupMeta(key: string, fallback: string): { label: string; note: string; colorVar: string | null } {
+  const spec = FIXED_GROUPS.find((g) => g.key === key);
+  return spec
+    ? { label: spec.label, note: spec.note, colorVar: spec.colorVar ?? null }
+    : { label: fallback, note: "", colorVar: null };
+}
+
+/**
+ * Découpe une liste DÉJÀ TRIÉE en groupes. Paliers, horizons et âges ont un
+ * ordre fixe ; entreprises et lieux suivent l'ordre d'apparition — donc leur
+ * meilleure ligne au sens du tri courant.
+ */
+export function groupRows<T extends Opportunity>(
+  rows: T[],
+  group: InboxGroup,
+  sort: InboxSort,
+  nowMs: number,
+): FeedGroup<T>[] {
+  return groupRowsByMode(rows, effectiveGroup(group, sort), nowMs);
+}
+
+/** `groupRows` quand le mode effectif est déjà connu (vue de l'Inbox calculée côté serveur). */
+export function groupRowsByMode<T extends Opportunity>(rows: T[], mode: GroupMode, nowMs: number): FeedGroup<T>[] {
+  if (mode === "none") {
+    return rows.length ? [{ ...ALL_GROUP, colorVar: null, rows }] : [];
+  }
   const groups = new Map<string, FeedGroup<T>>();
   for (const o of rows) {
-    const spec = specOf(o);
+    const spec = groupSpecOf(o, mode, nowMs);
     let g = groups.get(spec.key);
     if (!g) {
-      g = { key: spec.key, label: spec.label, note: spec.note, colorVar: spec.colorVar ?? null, rows: [] };
+      g = { key: spec.key, label: spec.label, note: spec.note, colorVar: spec.colorVar, rows: [] };
       groups.set(spec.key, g);
     }
     g.rows.push(o);
