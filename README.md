@@ -53,7 +53,7 @@ réessayé au lieu de déconnecter (`app/src/lib/auth-retry.ts`, `npm test`).
 | `SUPABASE_SERVICE_ROLE_KEY` | jamais utilisée par le front (sauf bypass dev local) — présente pour les scripts. **Jamais poussée sur Vercel** (`deploy.sh` l'exclut) |
 | `ALLOWED_EMAIL` | seule adresse autorisée à se connecter |
 | `GITHUB_TOKEN` / `GITHUB_REPO` | optionnel — bouton « Scanner maintenant » (dispatch du workflow) ; sans token le bouton l'explique au lieu d'échouer |
-| `NEXT_PUBLIC_SITE_URL` | optionnel — domaine custom : base des URLs absolues (Open Graph, lien magique). Sur Vercel sans domaine custom, `VERCEL_PROJECT_PRODUCTION_URL` prend le relais |
+| `NEXT_PUBLIC_SITE_URL` | optionnel en local — adresse principale : base des URLs absolues (Open Graph, lien magique). En production `deploy.sh` la pose (`https://kairo-career.vercel.app`) |
 | `DEV_SKIP_AUTH=true` | optionnel, dev local uniquement : saute le magic link. Inopérant en production (`NODE_ENV`) **et** dès que l'hôte de la requête n'est pas local (tunnel, IP LAN). **Jamais poussée sur Vercel** |
 
 ## Lancer le pipeline à la main
@@ -248,7 +248,8 @@ l'adresse du compte Resend.
 
 ## Déploiement (Vercel)
 
-Production : **https://app-liart-one-13.vercel.app**. Déploiement par la CLI
+Production : **https://kairo-career.vercel.app** (l'ancienne adresse
+https://app-liart-one-13.vercel.app répond toujours). Déploiement par la CLI
 uniquement (pas d'intégration Git) :
 
 ```bash

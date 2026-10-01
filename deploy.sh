@@ -4,8 +4,10 @@
 #   1. pousse une LISTE BLANCHE de variables lues dans app/.env.local vers l'env
 #      production du projet Vercel lié (app/.vercel/project.json) ;
 #   2. retire de production les variables interdites si elles y traînent ;
-#   3. `vercel deploy --prod`, puis vérifie que le domaine de prod refuse tout
-#      sans session (redirection vers /login) et que /login répond 200.
+#   3. `vercel deploy --prod`, puis vérifie sur l'ADRESSE PRINCIPALE
+#      (PROD_SITE_URL ci-dessous) que tout est refusé sans session (redirection
+#      vers /login), que /login répond 200, que l'ancienne adresse répond
+#      toujours et que les fonctions tournent dans la région de la base.
 #
 # POURQUOI UNE LISTE BLANCHE (et plus « tout .env.local ») : le fichier local
 # porte des variables DEV-ONLY — DEV_SKIP_AUTH (contournement de l'auth),
@@ -36,6 +38,15 @@ cd "$(dirname "$0")/app"
 ENV_FILE=".env.local"
 TARGET="production"
 
+# Adresse principale de production (domaine du projet Vercel `app`, 01/10/2026).
+# Versionnée ici : NEXT_PUBLIC_SITE_URL part en production avec cette valeur
+# même si app/.env.local ne la porte pas (une valeur locale non vide l'emporte).
+PROD_SITE_URL="https://kairo-career.vercel.app"
+# Ancienne adresse, toujours servie par le même déploiement (liens et favoris).
+LEGACY_SITE_URL="https://app-liart-one-13.vercel.app"
+# Région des fonctions (app/vercel.json) : celle de Supabase (eu-west-1, Irlande).
+FUNCTION_REGION="dub1"
+
 # ---------------------------------------------------------------------------
 # LISTE BLANCHE — chaque nom correspond à un usage réel dans app/src (DEPLOY.md).
 # ---------------------------------------------------------------------------
@@ -50,7 +61,7 @@ REQUIRED_VARS=(
 OPTIONAL_VARS=(
   GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
-  NEXT_PUBLIC_SITE_URL          # domaine custom : base des URLs OG et du lien magique (src/lib/site-url.ts)
+  NEXT_PUBLIC_SITE_URL          # adresse principale : base des URLs OG et du lien magique (src/lib/site-url.ts) — défaut PROD_SITE_URL
   STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — clé de TEST tant que le live n'est pas activé ; Ben la colle
   STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — Ben la colle
   BILLING_RPC_SECRET            # jeton interne webhook → RPC billing_apply (table billing_secret) — pas une clé Stripe
@@ -142,6 +153,7 @@ else
   for key in "${REQUIRED_VARS[@]}"; do push_var "$key" "$(env_value "$key")"; done
   for key in "${OPTIONAL_VARS[@]}"; do
     val=$(env_value "$key")
+    [[ "$key" == NEXT_PUBLIC_SITE_URL && -z "$val" ]] && val="$PROD_SITE_URL"
     if [[ -n "$val" ]]; then push_var "$key" "$val"; else echo "   · $key absente de $ENV_FILE — ignorée"; fi
   done
 
@@ -183,14 +195,19 @@ else
 fi
 [[ "$DEPLOY_URL" == https://* ]] || { echo "✗ Déploiement échoué (aucune URL renvoyée) : $RAW" >&2; exit 1; }
 
-# Domaine de production = premier alias du déploiement. L'URL unique
-# (app-xxxx-….vercel.app) peut être derrière le SSO Vercel (Deployment
-# Protection) ; le domaine de prod, lui, est public.
-PROD_URL=$(vercel inspect "$DEPLOY_URL" 2>&1 \
-  | awk '/Aliases/{f=1;next} f && /https?:\/\//{print $NF; exit}' || true)
-PROD_URL="${PROD_URL:-$DEPLOY_URL}"
+# Adresse vérifiée = l'adresse principale (celle de NEXT_PUBLIC_SITE_URL). L'URL
+# unique (app-xxxx-….vercel.app) peut être derrière le SSO Vercel (Deployment
+# Protection) ; l'adresse principale, elle, est publique. Garde-fou : le
+# déploiement doit bien la porter parmi ses alias.
+PROD_URL=$(env_value NEXT_PUBLIC_SITE_URL)
+PROD_URL="${PROD_URL:-$PROD_SITE_URL}"
+PROD_URL="${PROD_URL%/}"
+ALIASES=$(vercel inspect "$DEPLOY_URL" 2>&1 || true)
 echo "✅ Déployé : $DEPLOY_URL"
 echo "   Prod    : $PROD_URL"
+if ! printf '%s\n' "$ALIASES" | grep -qF "$PROD_URL"; then
+  echo "   ✗ $PROD_URL n'est pas un alias de ce déploiement (Vercel → Project → Domains)" >&2; exit 1
+fi
 printf '%s\n' "$PROD_URL" > ../.vercel-url.txt
 
 # --- Vérification : rien d'accessible sans session -----------------------------
@@ -213,6 +230,19 @@ read -r code loc <<<"$(probe GET /login)"
 if [[ "$code" == 200 ]]; then echo "   ✓ GET /login → 200"
 elif [[ "$loc" == *vercel.com/sso-api* ]]; then echo "   ~ GET /login → SSO Vercel"
 else echo "   ✗ GET /login → $code ${loc:-—}"; VERIFY_OK=0; fi
+
+# Ancienne adresse : même déploiement, doit continuer de répondre.
+if [[ "$PROD_URL" != "$LEGACY_SITE_URL" ]]; then
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$LEGACY_SITE_URL/login")
+  if [[ "$code" == 200 ]]; then echo "   ✓ ancienne adresse $LEGACY_SITE_URL/login → 200"
+  else echo "   ✗ ancienne adresse $LEGACY_SITE_URL/login → $code"; VERIFY_OK=0; fi
+fi
+# Région des fonctions : x-vercel-id = « <edge>::<fonction>::<id> » sur une route
+# dynamique. Hors de la région de la base, chaque requête Supabase traverse
+# l'Atlantique (mesuré le 01/10 : iad1). Signalé, jamais bloquant.
+region=$(curl -sI "$PROD_URL/login" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-vercel-id"{print $2}' | awk -F'::' '{print $2}')
+if [[ "$region" == "$FUNCTION_REGION" ]]; then echo "   ✓ fonctions en $region (région de Supabase)"
+else echo "   ~ fonctions en ${region:-inconnue}, attendu $FUNCTION_REGION (app/vercel.json « regions »)"; fi
 
 (( VERIFY_OK )) || { echo "✗ Vérification post-déploiement en échec — à examiner avant d'utiliser la prod." >&2; exit 1; }
 echo "✅ Production vérifiée : $PROD_URL"

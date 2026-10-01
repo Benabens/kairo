@@ -1,7 +1,11 @@
 # Déploiement Kairo — Vercel (front) + GitHub Actions (scraper)
 
-Production : **https://app-liart-one-13.vercel.app** (projet Vercel `app`,
-équipe `abensurbenjamin-6315s-projects`). Déployé le 16/09/2026 avec `./deploy.sh`.
+Production : **https://kairo-career.vercel.app** (adresse principale depuis le
+01/10/2026 ; projet Vercel `app`, équipe `abensurbenjamin-6315s-projects`).
+L'ancienne adresse **https://app-liart-one-13.vercel.app** reste servie par le
+même déploiement (liens, favoris, webhook Stripe). Déployé avec `./deploy.sh`.
+Fonctions en **dub1** (Dublin, `app/vercel.json`) : la région de Supabase
+(eu-west-1) — en iad1, chaque lecture traversait l'Atlantique.
 
 | Brique | Où | Comment ça se déploie |
 |---|---|---|
@@ -45,7 +49,7 @@ dans `app/src`.
 | `ALLOWED_EMAIL` | oui | seule adresse autorisée (doit rester alignée avec le trigger de la migration 003) |
 | `GITHUB_TOKEN` | optionnelle | bouton « Scanner maintenant » : dispatch du workflow. Serveur seulement, stockée *sensitive* sur Vercel (illisible après dépôt) |
 | `GITHUB_REPO` | optionnelle | dépôt visé par le dispatch (défaut dans le code : `Benabens/kairo`) |
-| `NEXT_PUBLIC_SITE_URL` | optionnelle | domaine custom : base des URLs absolues (Open Graph, lien magique sans en-tête Origin). Poussée seulement si renseignée dans `.env.local` |
+| `NEXT_PUBLIC_SITE_URL` | posée par `deploy.sh` | adresse principale : base des URLs absolues (Open Graph, lien magique sans en-tête Origin). Valeur de `.env.local` si renseignée, sinon `PROD_SITE_URL` de `deploy.sh` (`https://kairo-career.vercel.app`) |
 | `LLM_BASE_URL` · `LLM_MODEL` · `LLM_MODEL_FALLBACK` · `LLM_API_KEY` | optionnelles | Capture du Réseau (Gemini, exception documentée dans `docs/LLM-ROUTING.md`) ; `LLM_API_KEY` sensible |
 
 **Exclues explicitement** (jamais poussées, et *retirées* de production si
@@ -61,23 +65,30 @@ elles y traînent) :
 `VERCEL_PROJECT_PRODUCTION_URL` (domaine de prod, stable) puis `VERCEL_URL`
 (URL unique du déploiement). Elles sont injectées automatiquement tant que
 « Automatically expose System Environment Variables » reste activé dans les
-réglages du projet (c'est le défaut). Résultat en prod : `og:url` et
-`og:image` pointent sur `https://app-liart-one-13.vercel.app`.
+réglages du projet (c'est le défaut). Elles ne servent plus que de repli :
+`NEXT_PUBLIC_SITE_URL` est posée, `og:url` et `og:image` pointent sur
+`https://kairo-career.vercel.app`.
 
-## Domaine custom (quand il y en aura un)
+## Changer d'adresse (domaine custom, nouveau sous-domaine)
+
+Fait le 01/10/2026 pour `kairo-career.vercel.app` ; même marche pour un domaine custom.
 
 1. Ajouter le domaine dans Vercel (Project → Settings → Domains).
-2. `NEXT_PUBLIC_SITE_URL=https://<domaine>` dans `app/.env.local`, puis
-   `./deploy.sh` (la variable est dans la liste blanche optionnelle).
+2. `PROD_SITE_URL` dans `deploy.sh` (l'ancienne adresse passe dans
+   `LEGACY_SITE_URL`) et `SITE_URL` dans `app/src/lib/legal.ts`, puis
+   `./deploy.sh` : la variable part en production et les vérifications se font
+   sur la nouvelle adresse.
 3. Supabase → Authentication → URL Configuration : *Site URL* =
    `https://<domaine>`, et ajouter `https://<domaine>/auth/confirm` aux
    *Redirect URLs* (sinon le lien magique retombe sur le Site URL).
 4. `gh variable set KAIRO_APP_URL --body https://<domaine>` : lien vers l'app
    dans les alertes email du scraper (`scraper/alerts.py`).
 
-Même check-list, aujourd'hui, pour `https://app-liart-one-13.vercel.app` : les
-callbacks `…/auth/confirm` (lien magique) et `…/auth/callback` (Google) doivent
-figurer dans les *Redirect URLs* Supabase (et `http://localhost:3005/auth/confirm`
+État au 01/10/2026 (réglé par Cowork, non relu d'ici : l'API publique ne montre pas
+la liste) : *Site URL* = `https://kairo-career.vercel.app` ; les
+callbacks `…/auth/confirm` (lien magique) et `…/auth/callback` (Google) des DEUX
+adresses (`kairo-career` et `app-liart-one-13`) figurent dans les *Redirect URLs*
+Supabase (et `http://localhost:3005/auth/confirm`
 + `http://localhost:3005/auth/callback` pour le dev). Le callback du lien magique
 accepte les deux formes (`token_hash` recommandé, ou `code` PKCE). Activation de
 Google (identifiants à saisir par Ben) : `docs/AUTH-GOOGLE.md`.
@@ -91,7 +102,7 @@ gh secret set ANTHROPIC_API_KEY          # scoring LLM en CI (--backend sdk). AB
 gh secret set RESEND_API_KEY             # envoi réel des alertes (sinon simulées dans les logs)
 gh secret set KAIRO_ALERT_TO             # destinataire des alertes
 gh secret set JSEARCH_API_KEY            # source JSearch (optionnel)
-gh variable set KAIRO_APP_URL --body https://app-liart-one-13.vercel.app   # lien dans les alertes
+gh variable set KAIRO_APP_URL --body https://kairo-career.vercel.app        # lien dans les alertes
 gh variable set KAIRO_MAX_NEW_SCORES / KAIRO_MAX_RESCORE_STALE            # plafonds de scoring (optionnel)
 ```
 
@@ -142,7 +153,8 @@ Retour arrière : `cd app && vercel rollback` (déploiement précédent) ou
 
 ## Après un déploiement — vérifications manuelles
 
-- `https://app-liart-one-13.vercel.app/` sans session → page « Connexion ».
+- `https://kairo-career.vercel.app/` sans session → page « Connexion ».
+- `curl -sI https://kairo-career.vercel.app/login | grep -i x-vercel-id` → `…::dub1::…` (région des fonctions ; `deploy.sh` le vérifie).
 - Demander le lien avec `ALLOWED_EMAIL` → mail reçu → retour sur `/`
   avec les vraies données ; une autre adresse → « Cette adresse n'est pas
   autorisée sur ce Kairo. ».

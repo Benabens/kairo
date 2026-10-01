@@ -5,7 +5,7 @@
 export const LEGAL_UPDATED = "2026-09-27";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
-export const SITE_URL = "https://app-liart-one-13.vercel.app";
+export const SITE_URL = "https://kairo-career.vercel.app";
 
 export const HOSTS = [
   { name: "Vercel Inc.", role: "hébergement de l'application", address: "440 N Barranca Ave #4133, Covina, CA 91723, États-Unis", url: "https://vercel.com" },

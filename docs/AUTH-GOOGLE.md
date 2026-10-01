@@ -35,7 +35,7 @@ nouveau projet « Kairo »).
    - Type d'application : **Application Web**.
    - Nom : `Kairo (Supabase)`.
    - **Origines JavaScript autorisées** : rien d'obligatoire (le flux est
-     serveur → Supabase). Tu peux ajouter `https://app-liart-one-13.vercel.app`.
+     serveur → Supabase). Tu peux ajouter `https://kairo-career.vercel.app`.
    - **URI de redirection autorisés** — EXACTEMENT cette valeur, une seule :
 
      ```
@@ -60,19 +60,21 @@ Dashboard : <https://supabase.com/dashboard/project/ealoldcwufvzytyhonpi/auth/pr
    lien magique) :
 
    ```
+   https://kairo-career.vercel.app/auth/callback
    https://app-liart-one-13.vercel.app/auth/callback
    http://localhost:3005/auth/callback
    ```
 
    Sans cette liste, Supabase ignore le `redirectTo` de l'app et renvoie sur le
-   *Site URL*. Le *Site URL* doit rester `https://app-liart-one-13.vercel.app`.
+   *Site URL*. Le *Site URL* est `https://kairo-career.vercel.app` (adresse principale
+   depuis le 01/10/2026 ; l'ancienne `app-liart-one-13` reste dans la liste).
 4. Rien d'autre : **ne pas** activer « Allow new users to sign up » pour
    d'autres adresses — le trigger refuse de toute façon, et le
    `ALLOWED_EMAIL` du serveur reste la référence.
 
 ## 3. Vérifier (2 minutes)
 
-1. `https://app-liart-one-13.vercel.app/login` → le bouton « Continuer avec
+1. `https://kairo-career.vercel.app/login` → le bouton « Continuer avec
    Google » est actif (la page relit les réglages Supabase, cache 60 s).
 2. Clic → écran Google → choisir `abensur.benjamin@gmail.com` → retour sur `/`
    avec tes données. Dans la sidebar, l'email de session est le tien.

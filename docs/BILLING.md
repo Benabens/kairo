@@ -38,7 +38,9 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
    disque ni dans un chat) pose STRIPE_SECRET_KEY, NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
    STRIPE_WEBHOOK_SECRET et ANTHROPIC_API_KEY dans Vercel (production + preview), puis redéployer.
 3. Webhook prod : Stripe → Developers → Webhooks → Add endpoint
-   `https://app-liart-one-13.vercel.app/api/billing/webhook`, événements : `checkout.session.completed`,
+   `https://app-liart-one-13.vercel.app/api/billing/webhook` (le webhook créé le 28/09 vise l'ancienne adresse,
+   toujours servie ; un nouveau webhook viserait `https://kairo-career.vercel.app/api/billing/webhook`),
+   événements : `checkout.session.completed`,
    `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
    `invoice.paid`, `invoice.payment_failed` → copier le **signing secret** (`whsec_…`) puis relancer
    `bash scripts/setup-vercel-billing.sh` en ne remplissant que STRIPE_WEBHOOK_SECRET, et redéployer.
