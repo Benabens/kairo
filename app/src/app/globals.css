@@ -1456,7 +1456,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .df-chip { transition: transform 120ms var(--ease), border-color var(--t-fast), color var(--t-fast); }
 .df-chip:hover { color: var(--ink); border-color: var(--accent-line); }
 .df-chip:active { transform: scale(0.97); }
-.df-chip.on { color: var(--ink); background: var(--accent-soft); border-color: var(--accent-line); }
+/* Contour de l'option cochée en --accent plein : 3:1 au moins sur le fond de la fiche (WCAG 1.4.11). */
+.df-chip.on { color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }
 .df-picker { position: relative; }
 .df-options {
   list-style: none; margin: 4px 0 0; padding: 4px; max-height: 232px; overflow-y: auto;
