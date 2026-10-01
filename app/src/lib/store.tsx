@@ -44,7 +44,7 @@ import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./constants";
 import { relevantCount, type InboxCounts } from "./inbox-view";
-import { dossierHash, statusFor, withBenValue } from "./dossier";
+import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import type {
   Activity,
@@ -419,13 +419,19 @@ export class AppStore {
    * Édition d'un champ du dossier par Ben (clic sur la réponse, crayon, case d'attestation) : la
    * valeur est marquée comme la sienne (jamais écrasée par une replanification) et le
    * dossier repasse « à valider » — l'ancien hash validé ne correspond plus, l'exécuteur
-   * refuserait de l'envoyer, ce qui est le comportement voulu. Jamais un champ sensible.
+   * refuserait de l'envoyer, ce qui est le comportement voulu. Une question sensible FERMÉE
+   * se corrige ici aussi (décision de Ben, 01/10) : sa réponse est une option du formulaire ou
+   * rien, et ne part ni dans le journal d'activité ni dans un message. Jamais une ouverte.
    */
   editDossierField(opportunityId: string, key: string, value: DossierField["value"]): void {
     const app = this.state.applications[opportunityId];
     if (!app?.dossier) return;
     const target = app.dossier.fields.find((f) => f.key === key);
-    if (!target || target.kind === "sensitive" || target.kind === "hidden") return;
+    if (!target || target.kind === "hidden") return;
+    if (target.kind === "sensitive") {
+      const option = typeof value === "string" && (value === "" || (target.options ?? []).includes(value));
+      if (!isClosedSensitive(target) || !option) return;
+    }
     if (JSON.stringify(target.value) === JSON.stringify(value)) return;
     const dossier: Dossier = {
       ...app.dossier,

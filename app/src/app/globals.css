@@ -1447,9 +1447,12 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .m-sect p.df-hint { font-size: 1.1rem; color: var(--ink-3); margin-top: 4px; }
 .df-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .df-chip {
+  display: inline-flex; align-items: center; gap: 6px;
   height: 28px; padding: 0 12px; border-radius: var(--r-2); border: 1px solid var(--line-strong);
   background: var(--bg-card); color: var(--ink-2); font-size: 1.2rem; font-weight: 500;
 }
+/* L'option cochée porte une coche : l'état ne tient jamais à la couleur seule. */
+.df-chip svg { flex: none; color: var(--accent-bright); }
 .df-chip { transition: transform 120ms var(--ease), border-color var(--t-fast), color var(--t-fast); }
 .df-chip:hover { color: var(--ink); border-color: var(--accent-line); }
 .df-chip:active { transform: scale(0.97); }

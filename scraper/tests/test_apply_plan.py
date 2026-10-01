@@ -1,5 +1,5 @@
 """« Candidater » phase 1 : dossier Greenhouse — rien d'inventé, chaque valeur sourcée,
-sensible jamais en clair, attestation jamais cochée, hash stable. Fixture : Jane Street
+sensible jamais deviné, attestation jamais cochée, hash stable. Fixture : Jane Street
 « Software Engineer » Londres (8589868002), schéma réel de l'API publique."""
 
 from __future__ import annotations
@@ -112,9 +112,9 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(interviewed["kind"], "unknown")
         self.assertEqual(status_for(self.dossier), "drafted")
 
-    def test_sensitive_and_attestation_never_hold_a_value(self) -> None:
-        visa = self.by_key["question_38034075002"]  # Visitor Visa
-        self.assertEqual(visa["kind"], "sensitive")
+    def test_sensitive_without_an_answer_and_attestation_stay_empty(self) -> None:
+        visa = self.by_key["question_38034075002"]  # Visitor Visa : « À REMPLIR » dans le profil
+        self.assertEqual((visa["kind"], visa["value"], visa["answered"]), ("sensitive", "", False))
         self.assertNotIn("À REMPLIR", json.dumps(self.dossier))
         self.assertTrue(
             all(f["value"] != "Decline to self-identify" for f in self.dossier["fields"])

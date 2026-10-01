@@ -2,8 +2,13 @@
  * « Candidater » côté client : empreinte du dossier (même algorithme que
  * scraper/apply/planner.py `dossier_hash`, revérifiée par apply_runner.py avant
  * tout envoi), état RÉEL du dossier et statut humain de chaque champ.
- * Aucune donnée sensible ne transite ici : un champ sensible ne dit que s'il a
- * une réponse dans le profil local, jamais laquelle.
+ *
+ * Questions sensibles (décision de Ben, 01/10/2026 — remplace « sensibles jamais en
+ * base ») : à une question FERMÉE (Oui / Non, liste : visa, autorisation de travail,
+ * sponsoring, EEO), Ben répond dans la fiche comme aux autres champs ; la réponse vit dans
+ * le dossier de SA candidature (RLS propriétaire) et n'est affichée nulle part ailleurs.
+ * Le profil local n'en est que le défaut pré-rempli. Une question OUVERTE reste hors de
+ * l'app : on sait seulement si le profil local y répond.
  */
 import type { Application, Dossier, DossierField, Opportunity, RunnerFieldReport } from "./types";
 
@@ -38,6 +43,19 @@ export function isEmptyValue(v: DossierField["value"] | undefined | null): boole
   return v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
 }
 
+/** Question sensible FERMÉE (Oui / Non, liste) : Ben y répond dans la fiche (miroir de planner.is_closed_sensitive). */
+export function isClosedSensitive(f: DossierField): boolean {
+  return f.kind === "sensitive" && SELECT_TYPES.has(f.type) && (f.options?.length ?? 0) > 0;
+}
+
+/**
+ * Réponse d'une question sensible fermée, si c'en est une du formulaire ; sinon vide (un dossier
+ * d'avant la décision portait une note à la place : jamais affichée comme une réponse).
+ */
+export function sensitiveAnswer(f: DossierField): string {
+  return typeof f.value === "string" && (f.options ?? []).includes(f.value) ? f.value : "";
+}
+
 /** Rapport de l'exécuteur pour ce champ, s'il vaut encore : la valeur essayée n'a pas changé. */
 export function runnerEntry(d: Dossier, f: DossierField): RunnerFieldReport | null {
   const e = d.runner?.fields?.[f.key];
@@ -46,10 +64,10 @@ export function runnerEntry(d: Dossier, f: DossierField): RunnerFieldReport | nu
   return e;
 }
 
-/** Le dernier essai à blanc est-il antérieur à la (re)préparation du dossier ? */
-function runnerOlderThanPlan(d: Dossier): boolean {
-  const ran = Date.parse(d.runner?.at ?? ""), planned = Date.parse(d.generatedAt);
-  return Number.isFinite(ran) && Number.isFinite(planned) && ran < planned;
+/** Le dernier essai à blanc est-il antérieur à cet instant (préparation du dossier, saisie de Ben) ? */
+function runnerOlderThan(d: Dossier, iso: string): boolean {
+  const ran = Date.parse(d.runner?.at ?? ""), then = Date.parse(iso);
+  return Number.isFinite(ran) && Number.isFinite(then) && ran < then;
 }
 
 /** Options proposées à Ben : celles relevées sur la page (liste « maison »), sinon celles de l'API. */
@@ -69,6 +87,13 @@ export type FieldIssue =
   | "mismatch"
   | "sensitive_missing";
 
+/** Statut d'un champ à régler, en clair. Une question sensible fermée se règle ici, par Ben. */
+export function issueLabel(v: FieldView): string {
+  if (!v.issue) return "";
+  if (v.issue === "sensitive_missing" && v.editable) return "À répondre toi-même";
+  return ISSUE_LABELS[v.issue];
+}
+
 export const ISSUE_LABELS: Record<FieldIssue, string> = {
   required_empty: "À compléter",
   attestation: "À cocher toi-même",
@@ -85,7 +110,7 @@ export interface FieldView {
   /** Information non bloquante, en clair (« À vérifier », « modifié par toi »…). */
   note: string | null;
   options: string[];
-  /** Éditable en place : ni sensible, ni fichier, ni caché. */
+  /** Éditable en place : ni fichier, ni caché, ni question sensible ouverte. */
   editable: boolean;
   /** Facultatif, vide, sans problème : replié en bas. */
   quiet: boolean;
@@ -96,16 +121,24 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
   // l'exécuteur n'écrit rien d'autre, mais une option retenue ne s'affiche jamais ici).
   const raw = runnerEntry(d, f);
   const r = raw && f.kind === "sensitive" ? { status: raw.status } : raw;
-  const empty = isEmptyValue(f.value);
+  const closed = isClosedSensitive(f);
+  const empty = closed ? sensitiveAnswer(f) === "" : isEmptyValue(f.value);
   const options = fieldOptions(d, f);
-  const editable = f.kind !== "sensitive" && f.kind !== "file" && f.kind !== "hidden" && f.kind !== "attestation";
+  const editable = closed || (f.kind !== "sensitive" && f.kind !== "file" && f.kind !== "hidden" && f.kind !== "attestation");
   let issue: FieldIssue | null = null;
   if (f.kind === "attestation") {
     if (f.required && f.value !== true) issue = "attestation";
+  } else if (closed) {
+    // La réponse est dans le dossier. Le rapport d'essai n'en garde pas la valeur : son constat
+    // ne vaut que s'il est postérieur à la réponse (saisie de Ben, sinon préparation).
+    const fresh = r && !runnerOlderThan(d, f.editedAt ?? d.generatedAt) ? r : null;
+    if (empty) issue = "sensitive_missing";
+    else if (fresh?.status === "no_option") issue = "no_option";
+    else if (fresh?.status === "error") issue = "error";
   } else if (f.kind === "sensitive") {
     // Le dernier essai est reporté tel quel dans un dossier re-préparé. S'il date d'AVANT la
     // préparation et que la réponse est désormais dans le profil local, son constat est périmé.
-    const stale = f.answered === true && runnerOlderThanPlan(d);
+    const stale = f.answered === true && runnerOlderThan(d, d.generatedAt);
     if (f.answered === false || (r?.status === "sensitive_missing" && !stale)) issue = "sensitive_missing";
   } else if (f.required && empty) {
     issue = "required_empty";
@@ -121,6 +154,7 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
   let note: string | null = null;
   if (!issue) {
     if (f.edited) note = "modifié par toi";
+    else if (closed) note = "Pré-rempli depuis ton profil local";
     else if (r?.status === "filled" && r.chosen) note = `Sur le formulaire : «\u00a0${r.chosen}\u00a0»`;
     else if (r?.status === "not_found" && !empty) note = "Absent du formulaire en ligne";
     else if (f.kind === "free_text" && !empty && f.flag === "a_valider") note = "Brouillon à relire";
@@ -132,7 +166,7 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
 
 /**
  * Un champ à régler que Ben ne peut PAS corriger dans l'app : sa réponse vit sur son Mac
- * (réponse sensible du profil local, document). L'app ne peut que le lui montrer.
+ * (question sensible ouverte, document). L'app ne peut que le lui montrer.
  */
 export function isLocalIssue(v: FieldView): boolean {
   return v.issue !== null && !v.editable && v.f.kind !== "attestation";
@@ -245,7 +279,10 @@ export function dossierSummary(app: Pick<Application, "applyStatus" | "dossier" 
   const d = app.dossier;
   const views = d ? reviewFields(d).map((f) => fieldView(d, f)) : [];
   const issues = views.filter((v) => v.issue);
-  const missingRequired = issues.some((v) => v.issue === "required_empty" || v.issue === "attestation");
+  // Valider = dire « c'est ce que j'envoie » : pas tant qu'une question à laquelle Ben répond ici est vide.
+  const missingRequired = issues.some(
+    (v) => v.issue === "required_empty" || v.issue === "attestation" || (v.issue === "sensitive_missing" && v.editable),
+  );
   const n = issues.length;
   const toSettle = n ? `${plural(n, "champ", "champs")} à régler avant l'envoi` : "";
   const mk = (state: DossierState, line: string): DossierSummary => ({
@@ -267,17 +304,21 @@ export function dossierSummary(app: Pick<Application, "applyStatus" | "dossier" 
 
 /** Statut de préparation après une modification (miroir de planner.status_for). */
 export function statusFor(d: Dossier): "drafted" | "ready" {
-  const missing = d.fields.some(
-    (f) => f.required && ["unknown", "free_text", "known", "choice"].includes(f.kind) && isEmptyValue(f.value),
+  const missing = d.fields.some((f) =>
+    isClosedSensitive(f)
+      ? f.required && sensitiveAnswer(f) === ""
+      : f.required && ["unknown", "free_text", "known", "choice"].includes(f.kind) && isEmptyValue(f.value),
   );
   return missing ? "drafted" : "ready";
 }
 
-/** Nouvelle version d'un champ modifié par Ben (valeur marquée comme la sienne). */
-export function withBenValue(f: DossierField, value: DossierField["value"]): DossierField {
-  if (f.kind === "attestation") return { ...f, value, edited: true };
+/** Nouvelle version d'un champ modifié par Ben (valeur marquée comme la sienne, et datée). */
+export function withBenValue(f: DossierField, value: DossierField["value"], at: string = new Date().toISOString()): DossierField {
+  if (f.kind === "attestation") return { ...f, value, edited: true, editedAt: at };
+  // Une réponse sensible reste sensible : hors de l'empreinte, hors des rapports d'essai.
+  if (f.kind === "sensitive") return { ...f, value, edited: true, editedAt: at, answered: !isEmptyValue(value) };
   const kind: DossierField["kind"] = SELECT_TYPES.has(f.type) ? "choice" : f.kind === "unknown" ? "known" : f.kind;
-  return { ...f, value, kind: isEmptyValue(value) && f.kind === "unknown" ? "unknown" : kind, flag: null, edited: true };
+  return { ...f, value, kind: isEmptyValue(value) && f.kind === "unknown" ? "unknown" : kind, flag: null, edited: true, editedAt: at };
 }
 
 /** Texte d'une valeur (listes jointes, fichier par son nom). */

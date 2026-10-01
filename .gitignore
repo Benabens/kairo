@@ -40,6 +40,7 @@ SECRETS.local.md
 # Candidater (phase 1) : profil candidat LOCAL (données personnelles) et captures d'écran
 apply/profile.yaml
 apply/captures
+apply/backups
 
 # Polices Fontshare (Satoshi, Switzer — ITF Free Font License : usage libre, redistribution des fichiers interdite)
 design-refs/fonts/

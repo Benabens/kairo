@@ -7,17 +7,20 @@
  * un statut par champ, en clair : aucune clé de profil, aucune confiance chiffrée,
  * aucun message d'exception (ils restent dans les journaux de l'exécuteur).
  * Chaque réponse se corrige en place (inline-field.tsx) ; une modification repasse le
- * dossier « à valider ». Les réponses sensibles ne s'affichent ni ne s'éditent jamais
- * ici : elles vivent dans apply/profile.yaml et ne sont lues qu'à l'envoi.
+ * dossier « à valider ». Questions sensibles (décision de Ben, 01/10/2026) : une question
+ * FERMÉE (Oui / Non, liste) s'affiche pré-remplie depuis le profil local et se corrige ici
+ * comme les autres ; une question OUVERTE reste dans apply/profile.yaml, lue à l'envoi.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  ISSUE_LABELS,
   SECTION_LABELS,
   dossierSummary,
   dossierTarget,
   groupBySection,
+  isClosedSensitive,
+  issueLabel,
   localHelp,
+  sensitiveAnswer,
   valueText,
   type DossierTarget,
   type FieldView,
@@ -46,7 +49,7 @@ export function ApplyDossier({
   const seen = useRef(0);
 
   // Le champ à régler est calculé (lib/dossier.ts), pas cherché dans la page : un champ que Ben
-  // ne peut pas corriger ici (réponse sensible) est montré avec son explication, jamais ignoré.
+  // ne peut pas corriger ici (question sensible ouverte, document) est montré avec son explication.
   function goToIssue() {
     const t = summary ? dossierTarget(summary) : null;
     seen.current += 1;
@@ -128,7 +131,7 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
   const helpId = useId();
   const rowRef = useRef<HTMLLIElement>(null);
   const { f } = v;
-  const local = target?.mode === "local";
+  const shown = target?.mode === "local";
 
   // Action principale : la ligne vient au centre ; un champ « local » prend le focus lui-même
   // (rien à ouvrir), une attestation le donne à sa case, un champ modifiable à son éditeur.
@@ -141,9 +144,13 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
     else if (f.kind === "attestation") row.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus({ preventScroll: true });
   }, [target?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sensitive = f.kind === "sensitive";
-  const display =
-    sensitive
+  const statusId = useId();
+  const closed = isClosedSensitive(f);
+  // Seule une question sensible OUVERTE garde sa réponse hors de l'app.
+  const local = f.kind === "sensitive" && !closed;
+  const display = closed
+    ? sensitiveAnswer(f)
+    : local
       ? f.answered === false
         ? "—"
         : "Rempli à l'envoi depuis ton profil local"
@@ -151,24 +158,24 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
         ? valueText(f).replace(/([^\n])\n(?!\n)/g, "$1 ")
         : valueText(f);
   const status =
-    v.issue === "no_option" && !Array.isArray(f.value) && f.value
+    v.issue === "no_option" && f.kind !== "sensitive" && !Array.isArray(f.value) && f.value
       ? `«\u00a0${String(f.value)}\u00a0» n'est pas dans la liste du formulaire : choisis`
       : v.issue
-        ? ISSUE_LABELS[v.issue]
+        ? issueLabel(v)
         : v.note;
   const statusTitle =
-    v.issue === "sensitive_missing" && f.profileKey
+    v.issue === "sensitive_missing" && local && f.profileKey
       ? `À ajouter dans apply/profile.yaml (${f.profileKey}), puis re-préparer le dossier.`
       : undefined;
 
   return (
     <li
       ref={rowRef}
-      className={`df${sensitive ? " df-sensitive" : ""}`}
+      className={`df${local ? " df-sensitive" : ""}`}
       data-issue={v.issue ?? undefined}
-      data-target={local ? "local" : undefined}
-      tabIndex={local ? -1 : undefined}
-      aria-describedby={local ? helpId : undefined}
+      data-target={shown ? "local" : undefined}
+      tabIndex={shown ? -1 : undefined}
+      aria-describedby={shown ? helpId : undefined}
     >
       <span className="df-label" id={labelId}>
         {f.label}
@@ -189,23 +196,25 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
           <InlineField
             labelId={labelId}
             label={f.label}
-            field={f}
+            field={closed ? { ...f, value: sensitiveAnswer(f) } : f}
             display={display}
             options={v.options}
             editable={v.editable}
-            autoEdit={v.editable && (v.issue === "required_empty" || v.issue === "no_option")}
+            required={f.required}
+            describedBy={status ? statusId : undefined}
+            autoEdit={v.editable && (v.issue === "required_empty" || v.issue === "no_option" || v.issue === "sensitive_missing")}
             openSignal={target?.mode === "edit" ? target.n : 0}
             onSave={(value) => store.editDossierField(opp.id, f.key, value)}
           />
         )}
         {status ? (
-          <p className={`df-status${v.issue ? " is-issue" : ""}`} title={statusTitle}>
+          <p id={statusId} className={`df-status${v.issue ? " is-issue" : ""}`} title={statusTitle}>
             {v.issue ? <span className="df-dot" aria-hidden="true" /> : null}
             {status}
           </p>
         ) : null}
         {/* Affichée à la demande (action principale) et annoncée : où cette réponse se règle. */}
-        {local ? (
+        {shown ? (
           <p className="df-help" id={helpId} role="status">
             {localHelp(f)}
           </p>

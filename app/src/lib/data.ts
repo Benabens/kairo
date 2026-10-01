@@ -150,6 +150,14 @@ interface ApplicationRow {
   captures?: unknown;
 }
 
+/**
+ * Colonnes d'une candidature lues par l'app, NOMMÉES : `dossier_previous` (copie du dossier
+ * d'avant une re-préparation, migration 027) reste en base — jamais envoyée au navigateur.
+ */
+const APPLICATION_COLUMNS =
+  "id,opportunity_id,status,applied_at,last_contact_at,next_action,next_action_date,notes," +
+  "current_step,next_due_at,apply_status,dossier,dossier_hash,approved_at,submitted_at,apply_error,captures";
+
 interface ApplicationEventRow {
   id: string;
   application_id: string;
@@ -284,7 +292,7 @@ const DOSSIER_KEYS = new Set([
 ]);
 const FIELD_KEYS = new Set([
   "key", "label", "field_name", "type", "required", "kind", "value", "source", "confidence",
-  "flag", "options", "sources", "filename", "edited", "answered", "profile_key",
+  "flag", "options", "sources", "filename", "edited", "edited_at", "answered", "profile_key",
 ]);
 
 /** Clés inconnues d'un objet JSON : l'app les rend telles quelles (role, wanted, runner…). */
@@ -357,6 +365,7 @@ export function toDossier(raw: unknown): Dossier | null {
       sources: Array.isArray(f.sources) ? f.sources.map(String) : undefined,
       filename: str(f.filename) ?? undefined,
       edited: f.edited === true ? true : undefined,
+      editedAt: str(f.edited_at) ?? undefined,
       answered: typeof f.answered === "boolean" ? f.answered : undefined,
       profileKey: str(f.profile_key),
       extras: extrasOf(f, FIELD_KEYS),
@@ -405,6 +414,7 @@ export function fromDossier(d: Dossier): Record<string, unknown> {
       ...(f.sources ? { sources: f.sources } : {}),
       ...(f.filename ? { filename: f.filename } : {}),
       ...(f.edited ? { edited: true } : {}),
+      ...(f.editedAt ? { edited_at: f.editedAt } : {}),
       ...(f.answered !== undefined ? { answered: f.answered } : {}),
       ...(f.profileKey ? { profile_key: f.profileKey } : {}),
     })),
@@ -706,7 +716,7 @@ export async function supabaseBootstrapData(
     fetchAllRows<ApplicationRow & { opportunity: OpportunityRow | null }>((from, to) =>
       sb
         .from("application")
-        .select(`*, opportunity:opportunity_id(${OPPORTUNITY_COLUMNS})`, { count: "exact" })
+        .select(`${APPLICATION_COLUMNS}, opportunity:opportunity_id(${OPPORTUNITY_COLUMNS})`, { count: "exact" })
         .order("id", { ascending: true })
         .range(from, to),
     ),

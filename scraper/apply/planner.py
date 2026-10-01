@@ -2,14 +2,20 @@
 
 Pour chaque question : champ connu (profil, avec sa source), choix mappé sur une
 option, texte libre (banque de réponses, adaptée par claude-cli si disponible —
-sources obligatoires), SENSIBLE (EEO, démographique, droit au travail / visa :
-« rempli depuis le profil local » — jamais la valeur), ATTESTATION (jamais cochée
-automatiquement) ou INCONNU (vide + signalé « À REMPLIR par Ben »).
+sources obligatoires), SENSIBLE (EEO, démographique, droit au travail / visa),
+ATTESTATION (jamais cochée automatiquement) ou INCONNU (vide + signalé « À REMPLIR
+par Ben »).
 
-Le dossier ne contient AUCUNE donnée sensible : ces valeurs sont lues dans
-apply/profile.yaml au moment de l'envoi seulement. `dossier_hash` couvre les
-valeurs remplies (hors sensibles) : l'exécuteur refuse d'envoyer si ce qu'il a
-saisi ne correspond pas à ce que Ben a validé.
+Questions sensibles (décision de Ben, 01/10/2026 — remplace « sensibles jamais en
+base ») : une question FERMÉE (Oui / Non, liste) porte sa réponse dans le dossier, pour
+que Ben la lise et la corrige dans la fiche comme les autres champs. Priorité : réponse
+donnée dans l'app > apply/profile.yaml (défaut pré-rempli ici) > vide. Une question
+OUVERTE (texte libre) reste hors de la base : seule la présence d'une réponse est
+notée, la valeur est lue dans le profil local à l'envoi. Aucune réponse sensible ne
+va dans un journal ni dans un rapport d'essai.
+
+`dossier_hash` couvre les valeurs remplies (hors sensibles) : l'exécuteur refuse
+d'envoyer si ce qu'il a saisi ne correspond pas à ce que Ben a validé.
 """
 
 from __future__ import annotations
@@ -295,6 +301,23 @@ class Planner:
     def field_for(self, q: Question, job: dict) -> dict:
         key, label, name = q.name, q.label, q.name.lower()
         if q.block in ("compliance", "demographic") or _RX_SENSITIVE.search(label):
+            answer = prof.sensitive_answer(label, self.profile)
+            common = {"profile_key": prof.sensitive_key(label)}
+            if q.type in _SELECT_TYPES and q.options:
+                # FERMÉE : le défaut du profil local, s'il est une option du formulaire
+                # (jamais forcé, jamais deviné) ; Ben le lit et le corrige dans la fiche.
+                chosen = prof.best_option(q.options, [answer]) if answer else None
+                return _f(
+                    key,
+                    q,
+                    "sensitive",
+                    chosen or "",
+                    "profile:(local)",
+                    "high",
+                    "sensitive",
+                    answered=chosen is not None,
+                    **common,
+                )
             note = (
                 SENSITIVE_WORK_NOTE
                 if re.search(
@@ -302,11 +325,7 @@ class Planner:
                 )
                 else SENSITIVE_NOTE
             )
-            # Seulement SI une réponse existe dans le profil local (et où), jamais laquelle.
-            answer = prof.sensitive_answer(label, self.profile)
-            usable = answer is not None and (
-                q.type not in _SELECT_TYPES or not q.options or answer in q.options
-            )
+            # OUVERTE : seulement SI une réponse existe dans le profil local, jamais laquelle.
             return _f(
                 key,
                 q,
@@ -315,8 +334,8 @@ class Planner:
                 "profile:(local)",
                 "high",
                 "sensitive",
-                answered=usable,
-                profile_key=prof.sensitive_key(label),
+                answered=answer is not None,
+                **common,
             )
         if q.type == "input_hidden":
             return _f(key, q, "hidden", "", "greenhouse", "high", None)
@@ -463,8 +482,9 @@ class Planner:
             "apply_urls": apply_urls(token, str(job_id)),
         }
         fields = [self.field_for(q, job) for q in questions(schema)]
+        unplaced: list[dict] = []
         if previous:
-            fields = keep_ben_values(fields, previous)
+            fields, unplaced = keep_ben_values(fields, previous)
         empty = [
             f["key"]
             for f in fields
@@ -482,39 +502,106 @@ class Planner:
             "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "profile_fingerprint": prof.fingerprint(self.profile),
         }
-        if previous and previous.get("runner"):
+        if unplaced:
+            dossier["unplaced"] = unplaced
+        same_form = previous and (previous.get("job") or {}).get("gh_id") == job["gh_id"]
+        if same_form and previous.get("runner"):
             # Le dernier essai à blanc reste lisible (options relevées sur la page) : l'app
-            # n'en tient compte que tant que la valeur essayée n'a pas changé.
+            # n'en tient compte que tant que la valeur essayée n'a pas changé. Un essai fait
+            # sur un AUTRE formulaire ne dit rien de celui-ci.
             dossier["runner"] = previous["runner"]
         dossier["hash"] = dossier_hash(dossier)
         return dossier
 
 
-def keep_ben_values(fields: list[dict], previous: dict) -> list[dict]:
-    """Replanification : une valeur saisie ou corrigée par Ben (``edited``) et ses cases
-    d'attestation ne sont JAMAIS écrasées par le profil ou la banque de réponses."""
-    before = {f.get("key"): f for f in previous.get("fields") or []}
+def is_closed_sensitive(f: dict) -> bool:
+    """Question sensible FERMÉE (Oui / Non, liste) : sa réponse vit dans le dossier et Ben
+    la corrige dans la fiche. Ouverte (texte libre) : jamais en base."""
+    return (
+        f.get("kind") == "sensitive" and f.get("type") in _SELECT_TYPES and bool(f.get("options"))
+    )
+
+
+def ben_owned(f: dict) -> bool:
+    """Ce champ porte-t-il quelque chose qui vient de Ben : une valeur saisie ou corrigée
+    (``edited``, même vidée exprès) ou une case d'attestation cochée ?"""
+    if f.get("kind") == "hidden":
+        return False
+    return bool(f.get("edited")) or (f.get("kind") == "attestation" and f.get("value") is True)
+
+
+def _carry(f: dict, old: dict) -> tuple[dict, bool]:
+    """Le champ replanifié `f` avec ce que Ben avait mis dans `old` ; (champ, repris ?)."""
+    kind = f["kind"]
+    if kind in ("hidden", "file"):
+        return f, False
+    stamp = {"edited_at": old["edited_at"]} if old.get("edited_at") else {}
+    if kind == "sensitive":
+        # La réponse donnée dans l'app passe avant le profil local (même vidée exprès).
+        if is_closed_sensitive(f) and old.get("kind") == "sensitive" and old.get("edited"):
+            value = old.get("value") if isinstance(old.get("value"), str) else ""
+            return {**f, "value": value, "answered": bool(value), "edited": True, **stamp}, True
+        return f, False
+    if old.get("kind") == "sensitive":
+        return f, False
+    if kind == "attestation":
+        if old.get("kind") == "attestation" and old.get("value") is True:
+            return {**f, "value": True, **({"edited": True} if old.get("edited") else {})}, True
+        return f, False
+    if old.get("kind") == "attestation":
+        return f, False
+    many = f["type"] == "multi_value_multi_select"
+    if old.get("edited") and isinstance(old.get("value"), list) == many:
+        kept = "choice" if f["type"] in _SELECT_TYPES else ("known" if kind == "unknown" else kind)
+        mine = {"value": old.get("value"), "kind": kept, "flag": None, "edited": True}
+        return {**f, **mine, **stamp}, True
+    if kind == "free_text" and old.get("kind") == "free_text" and old.get("value"):
+        # Le brouillon déjà relu (adapté ou non) ne dépend pas du profil : on le garde.
+        return {**f, "value": old.get("value")}, False
+    return f, False
+
+
+def keep_ben_values(fields: list[dict], previous: dict) -> tuple[list[dict], list[dict]]:
+    """Replanification SANS PERTE : (champs, réponses de Ben sans question).
+
+    Une valeur saisie ou corrigée par Ben (``edited``) et ses cases d'attestation ne sont
+    JAMAIS écrasées par le profil, la banque de réponses ou du vide. Chaque réponse retrouve
+    sa question par sa clé ; si le formulaire a changé (questions recréées, autre annonce),
+    par son libellé — seulement s'il désigne une seule question de part et d'autre, jamais
+    deviné. Une réponse dont la question n'existe plus reste dans le dossier (``unplaced``)
+    et reprend sa place si la question revient."""
+    pool = [*(previous.get("fields") or []), *(previous.get("unplaced") or [])]
+    by_key: dict[str, dict] = {}
+    by_label: dict[str, list[dict]] = {}
+    for old in pool:
+        by_key.setdefault(str(old.get("key")), old)
+        by_label.setdefault(prof.normalize(old.get("label") or ""), []).append(old)
+    new_keys = {f["key"] for f in fields}
+    labels = [prof.normalize(f["label"]) for f in fields]
+    claimed: set[int] = set()
     out: list[dict] = []
-    for f in fields:
-        old = before.get(f["key"])
-        if old and f["kind"] not in ("sensitive", "hidden"):
-            if old.get("edited"):
-                kind = f["kind"] if f["kind"] not in ("unknown",) else "known"
-                if f["type"] in _SELECT_TYPES:
-                    kind = "choice"
-                f = {**f, "value": old.get("value"), "kind": kind, "flag": None, "edited": True}
-            elif f["kind"] == "attestation" and old.get("value") is True:
-                f = {**f, "value": True}
-            elif f["kind"] == "free_text" and old.get("value"):
-                # Le brouillon déjà relu (adapté ou non) ne dépend pas du profil : on le garde.
-                f = {**f, "value": old.get("value")}
+    for f, label in zip(fields, labels, strict=True):
+        old = by_key.get(f["key"])
+        if old is None and label and labels.count(label) == 1:
+            same = [o for o in by_label.get(label, []) if str(o.get("key")) not in new_keys]
+            old = same[0] if len(same) == 1 else None
+        if old is not None:
+            f, taken = _carry(f, old)
+            if taken:
+                claimed.add(id(old))
         out.append(f)
-    return out
+    unplaced = [
+        {k: v for k, v in old.items() if k != "options"}
+        for old in pool
+        if ben_owned(old) and id(old) not in claimed
+    ]
+    return out, unplaced
 
 
 def dossier_hash(dossier: dict) -> str:
-    """Empreinte des valeurs validées (hors sensibles) : l'exécuteur la revérifie avant
-    d'envoyer."""
+    """Empreinte des valeurs validées, HORS sensibles (elle finit dans les journaux) :
+    l'exécuteur la revérifie avant d'envoyer. Une réponse sensible qui change renvoie le
+    dossier à la validation par un autre chemin (apply_plan.replan_payload, l'app)."""
     payload = sorted(
         (f["key"], f["value"] if not isinstance(f["value"], list) else list(f["value"]))
         for f in dossier.get("fields", [])
@@ -528,7 +615,9 @@ def status_for(dossier: dict) -> str:
     """drafted = il manque un champ REQUIS ; ready = tout le requis est rempli (validation
     de Ben à venir)."""
     for f in dossier.get("fields", []):
-        fillable = f.get("kind") in ("unknown", "free_text", "known", "choice")
+        fillable = f.get("kind") in ("unknown", "free_text", "known", "choice") or (
+            is_closed_sensitive(f)
+        )
         if f.get("required") and fillable and f.get("value") in ("", None, []):
             return "drafted"
     return "ready"

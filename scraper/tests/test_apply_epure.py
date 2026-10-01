@@ -1,6 +1,7 @@
 """« Candidater », passe d'épure (28/09) : correspondance des listes sans deviner, empreinte
 du profil (dossier périmé), replanification qui garde les valeurs de Ben, réponses
-sensibles jamais écrites, et l'exécuteur sur une réplique des listes « maison »."""
+sensibles (défaut du profil local, voir test_apply_sensitive.py pour la décision du 01/10),
+et l'exécuteur sur une réplique des listes « maison »."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from apply import profile as prof
-from apply.planner import Planner, dossier_hash, keep_ben_values
+from apply.planner import Planner, dossier_hash
 from apply_plan import replan_payload
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -66,17 +67,17 @@ class OptionMatchingTests(unittest.TestCase):
 
 
 class FingerprintTests(unittest.TestCase):
-    def test_changes_with_public_values_and_sensitive_presence_only(self) -> None:
+    def test_changes_with_any_answer_of_the_profile_sensitive_ones_included(self) -> None:
+        # Décision du 01/10 : une réponse sensible fermée est pré-remplie dans le dossier,
+        # il doit donc être re-préparé quand elle change (plus seulement quand elle apparaît).
         base = prof.fingerprint(PROFILE)
         public = json.loads(json.dumps(PROFILE))
         public["education"]["field"] = "Computer Science"
         self.assertNotEqual(prof.fingerprint(public), base)
         answered = json.loads(json.dumps(PROFILE))
-        answered["work_authorization"]["GB"]["authorized"] = "yes"  # autre valeur, même présence
-        self.assertEqual(prof.fingerprint(answered), base)
-        unanswered = json.loads(json.dumps(PROFILE))
-        unanswered["work_authorization"]["GB"]["authorized"] = "À CONFIRMER PAR BEN"
-        self.assertNotEqual(prof.fingerprint(unanswered), base)
+        answered["work_authorization"]["GB"]["authorized"] = "yes"
+        self.assertNotEqual(prof.fingerprint(answered), base)
+        self.assertEqual(prof.fingerprint(json.loads(json.dumps(PROFILE))), base)
 
     def test_dossier_carries_the_fingerprint(self) -> None:
         d = Planner(PROFILE, {}).build(SCHEMA, token="janestreet", job_id="8589868002")
@@ -84,15 +85,21 @@ class FingerprintTests(unittest.TestCase):
 
 
 class SensitiveTests(unittest.TestCase):
-    def test_presence_is_recorded_never_the_value(self) -> None:
+    def test_without_a_local_answer_nothing_is_guessed(self) -> None:
         d = Planner(PROFILE, {}).build(SCHEMA, token="janestreet", job_id="8589868002")
         visa = next(f for f in d["fields"] if f["label"] == "Visitor Visa")
         self.assertEqual(visa["kind"], "sensitive")
         self.assertFalse(visa["answered"])
+        self.assertEqual(visa["value"], "")
         self.assertEqual(visa["profile_key"], "work_authorization.visitor_visa_required")
-        for f in d["fields"]:
-            if f["kind"] == "sensitive":
-                self.assertNotIn(f["value"], ("Yes", "No"))
+
+    def test_the_local_answer_is_the_prefilled_default(self) -> None:
+        # Jane Street, 01/10 : « Visitor Visa = No » est dans le profil local de Ben.
+        profile = json.loads(json.dumps(PROFILE))
+        profile["work_authorization"]["visitor_visa_required"] = "no"
+        d = Planner(profile, {}).build(SCHEMA, token="janestreet", job_id="8589868002")
+        visa = next(f for f in d["fields"] if f["label"] == "Visitor Visa")
+        self.assertEqual((visa["value"], visa["answered"]), ("No", True))
 
     def test_answer_comes_from_the_local_profile(self) -> None:
         self.assertEqual(
@@ -128,6 +135,7 @@ class ReplanTests(unittest.TestCase):
             "apply_status": "approved",
             "dossier_hash": dossier_hash(self.first),
             "approved_at": "2026-09-27T10:00:00+00:00",
+            "dossier": self.first,
         }
         same = replan_payload(self.first, prev_row)
         self.assertEqual(same["apply_status"], "approved")
@@ -138,16 +146,6 @@ class ReplanTests(unittest.TestCase):
         moved = replan_payload(changed, prev_row)
         self.assertIn(moved["apply_status"], ("drafted", "ready"))
         self.assertIsNone(moved["approved_at"])
-
-    def test_keep_ben_values_ignores_sensitive_fields(self) -> None:
-        prev = json.loads(json.dumps(self.first))
-        for f in prev["fields"]:
-            if f["kind"] == "sensitive":
-                f.update(value="Yes", edited=True)
-        out = keep_ben_values(self.first["fields"], prev)
-        for f in out:
-            if f["kind"] == "sensitive":
-                self.assertNotEqual(f["value"], "Yes")
 
 
 class CustomDropdownTests(unittest.TestCase):

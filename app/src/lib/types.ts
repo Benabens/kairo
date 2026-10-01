@@ -98,7 +98,11 @@ export type DossierFieldKind =
   | "sensitive"
   | "hidden";
 
-/** Un champ du formulaire : valeur + source + drapeau. Jamais de donnée sensible en clair. */
+/**
+ * Un champ du formulaire : valeur + source + drapeau. Une question sensible FERMÉE (Oui / Non,
+ * liste) porte sa réponse, que Ben lit et corrige dans la fiche (décision du 01/10/2026) ;
+ * une question sensible ouverte ne porte jamais la sienne (profil local, lu à l'envoi).
+ */
 export interface DossierField {
   key: string;
   label: string;
@@ -115,7 +119,9 @@ export interface DossierField {
   filename?: string;
   /** Valeur saisie ou corrigée par Ben : jamais écrasée par une replanification. */
   edited?: boolean;
-  /** Champ sensible : une réponse existe-t-elle dans le profil local ? (jamais laquelle) */
+  /** Quand Ben l'a saisie (ISO) : un essai à blanc plus ancien ne dit plus rien de ce champ. */
+  editedAt?: string;
+  /** Champ sensible : a-t-il une réponse ? (fermé : dans le dossier ; ouvert : dans le profil local) */
   answered?: boolean;
   /** Champ sensible : où la réponse vit dans apply/profile.yaml. */
   profileKey?: string | null;

@@ -1,0 +1,257 @@
+"""« Candidater » — questions sensibles FERMÉES (décision de Ben, 01/10/2026).
+
+Remplace la règle « sensibles jamais en base » : Ben répond lui-même, dans la fiche, aux
+questions sensibles fermées (Oui / Non et listes : visa, autorisation de travail,
+sponsoring, EEO). La réponse vit dans le dossier de SA candidature. Priorité à l'envoi :
+réponse donnée dans l'app > apply/profile.yaml (défaut pré-rempli) > vide. Une question
+sensible OUVERTE (texte libre) reste hors de la base. Jamais dans un journal ni dans un
+rapport d'essai ; les cases d'attestation ne sont toujours jamais cochées automatiquement.
+"""
+
+from __future__ import annotations
+
+import json
+import unittest
+from unittest import mock
+
+import apply_plan
+import apply_runner
+from apply import profile as prof
+from apply.planner import Planner, dossier_hash, is_closed_sensitive
+from tests.fakes import FakeDb
+
+SELECT = "multi_value_single_select"
+DECLINE = "Decline to self-identify"
+RACE_ANSWER = "Réponse-de-test-origine"
+
+
+def q(name: str, label: str, type_: str, required: bool = False, options: tuple = ()) -> dict:
+    values = [{"label": o, "value": i} for i, o in enumerate(options)]
+    return {
+        "label": label,
+        "required": required,
+        "fields": [{"name": name, "type": type_, "values": values}],
+    }
+
+
+SCHEMA = {
+    "title": "Software Engineer Intern",
+    "company_name": "Acme",
+    "location": {"name": "London"},
+    "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1",
+    "metadata": [],
+    "questions": [
+        q("first_name", "First Name", "input_text", True),
+        q("q_visa", "Visitor Visa", SELECT, False, ("Yes", "No")),
+        q(
+            "q_sponsor",
+            "Will you require sponsorship to work in the UK?",
+            SELECT,
+            True,
+            ("Yes", "No"),
+        ),
+        q("q_gender", "Gender", SELECT, False, ("Male", "Female", DECLINE)),
+        q("q_veteran", "Veteran status", SELECT, False, ("I am a veteran", "I am not a veteran")),
+        q("q_race", "Race / ethnicity (free text)", "input_text"),
+        q("q_certify", "I certify that my answers are accurate", SELECT, True, ("Yes",)),
+    ],
+}
+PROFILE = {
+    "identity": {"first_name": "Test"},
+    "work_authorization": {
+        "visitor_visa_required": "no",
+        "GB": {"authorized": "no", "sponsorship_required": "yes"},
+    },
+    "eeo": {"gender": DECLINE, "veteran": "I don't wish to answer", "race": RACE_ANSWER},
+}
+
+
+def build(profile: dict = PROFILE, previous: dict | None = None) -> dict:
+    return Planner(profile, {}).build(SCHEMA, token="acme", job_id="1", previous=previous)
+
+
+def by_key(dossier: dict) -> dict[str, dict]:
+    return {f["key"]: f for f in dossier["fields"]}
+
+
+def answered_in_the_app(dossier: dict, key: str, value: str) -> dict:
+    """Ce que fait l'app quand Ben répond à une question sensible fermée (`withBenValue`)."""
+    d = json.loads(json.dumps(dossier))
+    by_key(d)[key].update(
+        value=value, edited=True, answered=bool(value), edited_at="2026-10-01T12:00:00.000Z"
+    )
+    return d
+
+
+class ClosedQuestionsArePrefilledFromTheLocalProfile(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fields = by_key(build())
+
+    def test_yes_no_and_list_answers_are_in_the_dossier(self) -> None:
+        self.assertEqual(self.fields["q_visa"]["value"], "No")
+        self.assertEqual(self.fields["q_sponsor"]["value"], "Yes")
+        self.assertEqual(self.fields["q_gender"]["value"], DECLINE)
+        for key in ("q_visa", "q_sponsor", "q_gender"):
+            with self.subTest(key=key):
+                f = self.fields[key]
+                self.assertEqual(
+                    (f["kind"], f["flag"], f["answered"]), ("sensitive", "sensitive", True)
+                )
+                self.assertTrue(is_closed_sensitive(f))
+                self.assertNotIn("edited", f)  # un défaut, pas une réponse de Ben
+
+    def test_a_local_answer_that_is_not_an_option_is_never_forced(self) -> None:
+        veteran = self.fields["q_veteran"]
+        self.assertEqual((veteran["value"], veteran["answered"]), ("", False))
+
+    def test_without_a_local_answer_the_question_stays_empty(self) -> None:
+        fields = by_key(build({"identity": {"first_name": "Test"}}))
+        for key in ("q_visa", "q_sponsor", "q_gender", "q_veteran"):
+            self.assertEqual((fields[key]["value"], fields[key]["answered"]), ("", False), key)
+
+    def test_an_open_sensitive_question_still_never_stores_its_answer(self) -> None:
+        dossier = build()
+        race = by_key(dossier)["q_race"]
+        self.assertFalse(is_closed_sensitive(race))
+        self.assertTrue(race["answered"])
+        self.assertNotIn(RACE_ANSWER, json.dumps(dossier, ensure_ascii=False))
+
+    def test_attestation_boxes_are_still_never_ticked(self) -> None:
+        self.assertEqual(self.fields["q_certify"]["kind"], "attestation")
+        self.assertEqual(self.fields["q_certify"]["value"], "")
+
+
+class BenAnswersInTheAppComeFirst(unittest.TestCase):
+    def test_his_answer_survives_a_replan_against_the_local_profile(self) -> None:
+        mine = answered_in_the_app(build(), "q_visa", "Yes")  # le profil local dit « no »
+        visa = by_key(build(previous=mine))["q_visa"]
+        self.assertEqual(visa["value"], "Yes")
+        self.assertEqual((visa["edited"], visa["answered"]), (True, True))
+        self.assertEqual(visa["edited_at"], "2026-10-01T12:00:00.000Z")
+        self.assertEqual(visa["kind"], "sensitive")
+
+    def test_an_answer_he_cleared_is_not_refilled_from_the_profile(self) -> None:
+        mine = answered_in_the_app(build(), "q_gender", "")
+        gender = by_key(build(previous=mine))["q_gender"]
+        self.assertEqual((gender["value"], gender["answered"], gender["edited"]), ("", False, True))
+
+    def test_a_changed_sensitive_answer_sends_the_dossier_back_to_validation(self) -> None:
+        first = build({"identity": {"first_name": "Test"}})
+        approved = {
+            "apply_status": "approved",
+            "dossier_hash": dossier_hash(first),
+            "approved_at": "2026-09-30T20:00:00+00:00",
+            "dossier": first,
+        }
+        refreshed = build(previous=first)  # le profil local répond désormais au visa
+        self.assertEqual(dossier_hash(refreshed), dossier_hash(first))  # le hash l'ignore
+        payload = apply_plan.replan_payload(refreshed, approved)
+        self.assertNotEqual(payload["apply_status"], "approved")
+        self.assertIsNone(payload["approved_at"])
+        same = apply_plan.replan_payload(
+            build({"identity": {"first_name": "Test"}}, first), approved
+        )
+        self.assertEqual(same["apply_status"], "approved")
+
+    def test_the_local_profile_makes_a_dossier_stale_when_an_answer_changes(self) -> None:
+        other = json.loads(json.dumps(PROFILE))
+        other["work_authorization"]["visitor_visa_required"] = "yes"
+        self.assertNotEqual(prof.fingerprint(other), prof.fingerprint(PROFILE))
+
+
+class AtSendTime(unittest.TestCase):
+    """Priorité : réponse donnée dans l'app > apply/profile.yaml > vide."""
+
+    def value(self, dossier: dict, key: str, profile: dict = PROFILE) -> str | None:
+        return apply_runner.sensitive_value(by_key(dossier)[key], profile)
+
+    def test_the_answer_given_in_the_app_is_sent_whatever_the_profile_says(self) -> None:
+        self.assertEqual(self.value(answered_in_the_app(build(), "q_visa", "Yes"), "q_visa"), "Yes")
+
+    def test_otherwise_the_prefilled_local_answer_is_sent(self) -> None:
+        self.assertEqual(self.value(build(), "q_visa"), "No")
+        self.assertEqual(self.value(build(), "q_gender"), DECLINE)
+
+    def test_no_answer_anywhere_sends_nothing(self) -> None:
+        self.assertIsNone(self.value(build(), "q_veteran"))
+        self.assertIsNone(self.value(answered_in_the_app(build(), "q_visa", ""), "q_visa"))
+
+    def test_a_value_that_is_not_an_option_is_never_sent(self) -> None:
+        # Dossier d'avant la décision : la valeur d'un champ sensible était une note.
+        legacy = build()
+        by_key(legacy)["q_visa"]["value"] = "rempli depuis le profil local (droit au travail)"
+        self.assertIsNone(self.value(legacy, "q_visa"))
+
+    def test_an_open_question_is_still_read_in_the_local_profile_only(self) -> None:
+        self.assertEqual(self.value(build(), "q_race"), RACE_ANSWER)
+        self.assertIsNone(self.value(build(), "q_race", {"identity": {}}))
+
+
+class NeverInLogsNorReports(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dossier = answered_in_the_app(build(), "q_gender", "Female")
+
+    def test_the_planner_log_never_shows_an_answer(self) -> None:
+        opp = {
+            "id": "o",
+            "title": "T",
+            "company": "Acme",
+            "source": "ats:greenhouse:acme",
+            "url": "https://job-boards.greenhouse.io/acme/jobs/1",
+            "fit_verdict": None,
+            "fit_gaps": [],
+        }
+        app = {
+            "id": "a",
+            "opportunity_id": "o",
+            "apply_status": "ready",
+            "dossier": self.dossier,
+            "dossier_hash": self.dossier["hash"],
+            "approved_at": None,
+        }
+        db, logs = FakeDb({"application": [app], "opportunity": [opp]}), []
+        with mock.patch.object(apply_plan, "fetch_schema", lambda *_a: SCHEMA):
+            apply_plan.plan_one(db, opp, planner=Planner(PROFILE, {}), force=False, log=logs.append)
+        self.assertEqual(
+            by_key(db.store["application"][0]["dossier"])["q_gender"]["value"], "Female"
+        )
+        self.assertNotRegex("\n".join(logs), rf"Female|{DECLINE}")
+
+    def test_a_dump_on_the_terminal_masks_every_sensitive_answer(self) -> None:
+        shown = by_key(apply_plan.masked(self.dossier))
+        self.assertEqual(
+            {k: f["value"] for k, f in shown.items() if f["kind"] == "sensitive"},
+            {
+                "q_visa": "•••",
+                "q_sponsor": "•••",
+                "q_gender": "•••",
+                "q_veteran": "",
+                "q_race": "•••",
+            },
+        )
+        self.assertEqual(shown["first_name"]["value"], "Test")
+        self.assertEqual(by_key(self.dossier)["q_gender"]["value"], "Female")  # l'original intact
+
+    def test_the_dry_run_report_keeps_only_a_status(self) -> None:
+        filler = apply_runner.FormFiller(page=None, profile=PROFILE, log=lambda _m: None)
+        field = by_key(self.dossier)["q_gender"]
+        filler.note(field, apply_runner.FIELD_FILLED, "Female", chosen="Female")
+        filler.note(
+            dict(field, key="q2"), apply_runner.FIELD_NO_OPTION, "Female", options=["Female"]
+        )
+        self.assertEqual(
+            filler.report, {"q_gender": {"status": "filled"}, "q2": {"status": "no_option"}}
+        )
+
+    def test_a_failure_on_a_sensitive_field_is_reported_without_its_value(self) -> None:
+        field = by_key(self.dossier)["q_gender"]
+        why = apply_runner.problem_text(field, RuntimeError("did not find option 'Female'\nstack"))
+        self.assertNotIn("Female", why)
+        plain = apply_runner.problem_text(
+            by_key(self.dossier)["first_name"], RuntimeError("boom\nstack")
+        )
+        self.assertEqual(plain, "boom")
+
+
+if __name__ == "__main__":
+    unittest.main()

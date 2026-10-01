@@ -1,7 +1,8 @@
 /** Action principale de la fiche — jamais de clic mort (bug du 01/10 : « Compléter le dossier »
- * ne faisait rien quand le seul champ à régler était une réponse sensible, non modifiable dans
- * l'app). Quatre cas : champ à corriger ici, réponse qui vit sur le Mac, plus rien à régler,
- * dossier validé. `npm test`. */
+ * ne faisait rien quand le seul champ à régler n'était pas modifiable dans l'app). Quatre cas :
+ * champ à corriger ici, réponse qui vit sur le Mac, plus rien à régler, dossier validé.
+ * Depuis la décision de Ben du 01/10, une question sensible FERMÉE (Oui / Non, liste) se
+ * corrige ici comme les autres ; seule une question sensible OUVERTE reste sur le Mac. `npm test`. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -15,7 +16,10 @@ const GH = { source: "ats:greenhouse:janestreet", url: "https://job-boards.green
 
 const F = {
   name: { key: "first_name", label: "First Name", field_name: "first_name", type: "input_text", required: true, kind: "known", value: "Benjamin", source: "profile:identity.first_name", confidence: "high", flag: null },
-  visa: (answered: boolean) => ({ key: "q_visa", label: "Visitor Visa", field_name: "q_visa", type: "multi_value_single_select", required: false, kind: "sensitive", value: "rempli depuis le profil local", source: "profile:(local)", confidence: "high", flag: "sensitive", answered, profile_key: "work_authorization.visitor_visa_required" }),
+  // Question sensible OUVERTE (texte libre) : sa réponse ne quitte pas le profil local.
+  open: (answered: boolean) => ({ key: "q_open", label: "Citizenship (free text)", field_name: "q_open", type: "input_text", required: false, kind: "sensitive", value: "rempli depuis le profil local", source: "profile:(local)", confidence: "high", flag: "sensitive", answered, profile_key: "eeo.citizenship" }),
+  // Question sensible FERMÉE : la réponse est dans le dossier, Ben la corrige dans la fiche.
+  visa: (value: string, extra: Record<string, unknown> = {}) => ({ key: "q_visa", label: "Visitor Visa", field_name: "q_visa", type: "multi_value_single_select", required: false, kind: "sensitive", value, source: "profile:(local)", confidence: "high", flag: "sensitive", options: ["Yes", "No"], answered: value !== "", profile_key: "work_authorization.visitor_visa_required", ...extra }),
   hear: (value: string) => ({ key: "q_hear", label: "How did you hear about us?", field_name: "q_hear", type: "multi_value_single_select", required: true, kind: value ? "choice" : "unknown", value, source: "(aucune source)", confidence: "low", flag: value ? null : "a_remplir", options: ["LinkedIn", "Other"] }),
 };
 const dossier = (fields: unknown[]) =>
@@ -28,29 +32,40 @@ const primaryOf = (a: App) => A.ficheActions(GH, a, [], { canLinkNetwork: false 
 
 describe("action principale de la fiche : jamais de clic mort", () => {
   it("1. il reste un champ à corriger ici : « Compléter le dossier » mène au premier champ MODIFIABLE, même après un champ sensible", () => {
-    const a = app({ applyStatus: "drafted", dossier: dossier([F.name, F.visa(false), F.hear("")]) });
+    const a = app({ applyStatus: "drafted", dossier: dossier([F.name, F.open(false), F.hear("")]) });
     assert.equal(primaryOf(a), "complete");
     assert.deepEqual(D.dossierTarget(D.dossierSummary(a)!), { key: "q_hear", mode: "edit" });
   });
 
-  it("2. il ne reste qu'une réponse qui vit sur le Mac (état Jane Street du 01/10) : le bouton dit ce qu'il fait et vise ce champ", () => {
-    const a = app({ applyStatus: "approved", approvedAt: "2026-09-30T10:00:00+00:00", dossier: dossier([F.name, F.visa(false), F.hear("LinkedIn")]) });
+  it("2. il ne reste qu'une réponse qui vit sur le Mac (question sensible ouverte) : le bouton dit ce qu'il fait et vise ce champ", () => {
+    const a = app({ applyStatus: "approved", approvedAt: "2026-09-30T10:00:00+00:00", dossier: dossier([F.name, F.open(false), F.hear("LinkedIn")]) });
     const s = D.dossierSummary(a)!;
     assert.equal(s.state, "to_fix");
     assert.equal(s.line, "1 champ à régler avant l'envoi");
     assert.equal(primaryOf(a), "show_local");
     assert.equal(A.ACTION_LABELS.show_local, "Voir ce qui manque");
-    assert.deepEqual(D.dossierTarget(s), { key: "q_visa", mode: "local" });
-    const visa = s.issues[0];
-    assert.equal(D.isLocalIssue(visa), true);
+    assert.deepEqual(D.dossierTarget(s), { key: "q_open", mode: "local" });
+    const open = s.issues[0];
+    assert.equal(D.isLocalIssue(open), true);
     // L'explication dit où vit la réponse ; le fichier est nommé par le statut juste au-dessus.
-    assert.match(D.localHelp(visa.f), /reste sur ton Mac/);
-    assert.match(D.ISSUE_LABELS.sensitive_missing, /apply\/profile\.yaml/);
-    assert.match(D.localHelp({ ...visa.f, kind: "file" }), /apply\/profile\.yaml/);
+    assert.match(D.localHelp(open.f), /reste sur ton Mac/);
+    assert.match(D.issueLabel(open), /apply\/profile\.yaml/);
+    assert.match(D.localHelp({ ...open.f, kind: "file" }), /apply\/profile\.yaml/);
+  });
+
+  it("2 bis. il ne reste qu'une question sensible FERMÉE sans réponse (Jane Street, Visitor Visa) : « Compléter le dossier » ouvre son éditeur", () => {
+    const a = app({ applyStatus: "ready", dossier: dossier([F.name, F.visa(""), F.hear("LinkedIn")]) });
+    const s = D.dossierSummary(a)!;
+    assert.equal(s.line, "1 champ à régler avant l'envoi");
+    assert.equal(s.canValidate, false);
+    assert.equal(primaryOf(a), "complete");
+    assert.deepEqual(D.dossierTarget(s), { key: "q_visa", mode: "edit" });
+    assert.equal(D.isLocalIssue(s.issues[0]), false);
+    assert.equal(D.issueLabel(s.issues[0]), "À répondre toi-même");
   });
 
   it("3. plus rien à régler : « Valider le dossier »", () => {
-    const a = app({ applyStatus: "ready", dossier: dossier([F.name, F.visa(true), F.hear("LinkedIn")]) });
+    const a = app({ applyStatus: "ready", dossier: dossier([F.name, F.open(true), F.visa("No"), F.hear("LinkedIn")]) });
     assert.equal(D.dossierSummary(a)!.issues.length, 0);
     assert.equal(D.dossierTarget(D.dossierSummary(a)!), null);
     assert.equal(primaryOf(a), "validate");
@@ -58,7 +73,7 @@ describe("action principale de la fiche : jamais de clic mort", () => {
   });
 
   it("4. dossier validé : l'action dit l'étape suivante (l'essai à blanc tourne sur le Mac) et donne la commande", () => {
-    const a = app({ applyStatus: "approved", approvedAt: "2026-09-30T10:00:00+00:00", dossier: dossier([F.name, F.visa(true), F.hear("LinkedIn")]) });
+    const a = app({ applyStatus: "approved", approvedAt: "2026-09-30T10:00:00+00:00", dossier: dossier([F.name, F.open(true), F.visa("No"), F.hear("LinkedIn")]) });
     const s = D.dossierSummary(a)!;
     assert.equal(s.state, "validated");
     assert.match(s.line, /essai à blanc tourne sur ton Mac/);
@@ -73,14 +88,14 @@ describe("action principale de la fiche : jamais de clic mort", () => {
   });
 });
 
-describe("réponse sensible ajoutée au profil local, puis dossier re-préparé", () => {
+describe("réponse sensible OUVERTE ajoutée au profil local, puis dossier re-préparé", () => {
   // Le planificateur reporte le dernier essai (`runner`) dans le dossier re-préparé. Pour un champ
   // sensible, cet essai disait « pas de réponse » : il ne doit plus faire foi une fois la réponse ajoutée.
   const raw = (answered: boolean, generatedAt: string) => ({
     version: 1, job: { provider: "greenhouse", board: "janestreet", gh_id: "1", title: "Software Engineer", company: "Jane Street", location: "London", url: null, employment_type: null, duration: null, apply_urls: [] },
     eligibility: { verdict: "ok", reasons: [], forced: false },
-    fields: [F.name, F.visa(answered), F.hear("LinkedIn")], empty: [], profile_missing: [], generated_at: generatedAt, hash: "h",
-    runner: { at: "2026-09-28T19:53:34+00:00", ok: false, captcha: true, mode: "dry-run", problems: 1, fields: { q_visa: { status: "sensitive_missing" } } },
+    fields: [F.name, F.open(answered), F.hear("LinkedIn")], empty: [], profile_missing: [], generated_at: generatedAt, hash: "h",
+    runner: { at: "2026-09-28T19:53:34+00:00", ok: false, captcha: true, mode: "dry-run", problems: 1, fields: { q_open: { status: "sensitive_missing" } } },
   });
   const approved = (d: unknown) => app({ applyStatus: "approved", approvedAt: "2026-09-26T22:47:52+00:00", dossier: toDossier(d)! });
 

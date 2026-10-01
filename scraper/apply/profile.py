@@ -1,9 +1,11 @@
-"""Profil candidat LOCAL (apply/profile.yaml, gitignoré) — jamais en base.
+"""Profil candidat LOCAL (apply/profile.yaml, gitignoré).
 
 Chaque valeur lue porte sa source (`profile:<chemin>`). « À REMPLIR », vide ou
-None = inconnu : le champ reste vide et est signalé. Les clés SENSIBLES (EEO,
-droit au travail) ne sortent jamais du planificateur : elles sont injectées à
-l'envoi seulement, depuis ce fichier.
+None = inconnu : le champ reste vide et est signalé. Les sections SENSIBLES (EEO,
+droit au travail) sont le DÉFAUT des questions sensibles fermées (Oui / Non, liste),
+pré-rempli dans le dossier et corrigeable par Ben dans la fiche (décision du
+01/10/2026) ; la réponse à une question sensible ouverte ne sort de ce fichier qu'à
+l'envoi.
 """
 
 from __future__ import annotations
@@ -20,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 PROFILE_PATH = ROOT / "apply" / "profile.yaml"
 ANSWERS_PATH = ROOT / "apply" / "answers.md"
 UNKNOWN = "À REMPLIR"
-SENSITIVE_SECTIONS = ("eeo", "work_authorization")
 
 
 def load_profile(path: Path = PROFILE_PATH) -> dict:
@@ -52,11 +53,6 @@ def get(profile: dict, dotted: str) -> tuple[object | None, str]:
     return (cur if known(cur) else None), f"profile:{dotted}"
 
 
-def public_view(profile: dict) -> dict:
-    """Le profil SANS ses sections sensibles (ce que le planificateur peut citer)."""
-    return {k: v for k, v in profile.items() if k not in SENSITIVE_SECTIONS}
-
-
 def missing_fields(profile: dict) -> list[str]:
     """Chemins « À REMPLIR » / vides à signaler à Ben (sections sensibles comprises)."""
     out: list[str] = []
@@ -77,29 +73,17 @@ def missing_fields(profile: dict) -> list[str]:
 def fingerprint(profile: dict) -> str:
     """Empreinte du profil pour savoir si un dossier est périmé (24 hex).
 
-    Couvre les valeurs PUBLIQUES et seulement la PRÉSENCE des réponses sensibles
-    (renseignée ou non), jamais leur valeur : le dossier (en base) ne doit rien
-    permettre de déduire d'une réponse sensible.
-    """
-    presence: dict[str, bool] = {}
-
-    def walk(node: object, prefix: str) -> None:
-        if isinstance(node, dict):
-            for k, v in node.items():
-                walk(v, f"{prefix}.{k}")
-        else:
-            presence[prefix] = known(node)
-
-    for section in SENSITIVE_SECTIONS:
-        walk(profile.get(section) or {}, section)
-    payload = {"public": public_view(profile), "sensitive_present": presence}
-    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+    Couvre TOUT le profil, réponses sensibles comprises (décision de Ben, 01/10/2026) :
+    une réponse sensible fermée est pré-remplie dans le dossier, qui doit donc être
+    re-préparé quand elle change. Un condensé de tout le profil ne laisse deviner aucune
+    réponse."""
+    raw = json.dumps(profile, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
 # --------------------------------------------------------------------------- #
-# Réponses sensibles : lues ICI, au moment de l'envoi (ou pour savoir si elles
-# existent) — jamais écrites dans le dossier.
+# Réponses sensibles : lues ICI. Question fermée → défaut pré-rempli dans le dossier ;
+# question ouverte → lue au moment de l'envoi seulement, jamais écrite dans le dossier.
 # --------------------------------------------------------------------------- #
 _COUNTRY_RX = (
     ("US", re.compile(r"\b(u\.?s\.?a?|united states|america)\b", re.I)),

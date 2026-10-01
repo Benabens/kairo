@@ -13,6 +13,11 @@ entre ce qui est saisi et le dossier validé (hash) → `needs_human` + notifica
 fenêtre laissée ouverte, rien n'est envoyé. Après un envoi réel : capture de la
 confirmation, `submitted`, carte Pipeline → « Candidaté » avec la date.
 
+Réponses sensibles (décision de Ben, 01/10/2026) : une question fermée est saisie avec
+la réponse du dossier (donnée dans l'app, sinon pré-remplie depuis apply/profile.yaml) ;
+une question ouverte, avec le profil local lu à l'instant. Aucune ne va dans le journal
+ni dans le rapport d'essai, qui n'en garde que le statut.
+
 Chaque essai écrit un RAPPORT PAR CHAMP dans le dossier (`dossier.runner`, lu par l'app :
 « Pas dans la liste du formulaire », « Introuvable sur la page »…, avec les options
 relevées sur la page quand aucune ne correspond). Les messages techniques (exceptions
@@ -36,7 +41,7 @@ from dotenv import load_dotenv
 
 import db
 from apply import profile as prof
-from apply.planner import dossier_hash
+from apply.planner import dossier_hash, is_closed_sensitive
 
 ROOT = Path(__file__).resolve().parent
 CAPTURES = ROOT.parent / "apply" / "captures"
@@ -61,10 +66,27 @@ def log(msg: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Valeurs sensibles : lues dans le profil local au moment de l'envoi seulement
+# Valeurs sensibles (décision de Ben, 01/10/2026)
 # --------------------------------------------------------------------------- #
 def sensitive_value(field: dict, profile: dict) -> str | None:
+    """Réponse à saisir pour un champ sensible ; None = rien à saisir, champ signalé.
+
+    Question FERMÉE (Oui / Non, liste) : celle du dossier, c'est-à-dire ce que Ben lit
+    et valide dans la fiche — sa réponse donnée dans l'app, sinon le défaut pré-rempli
+    depuis apply/profile.yaml à la préparation — et seulement si c'est une option du
+    formulaire. Question OUVERTE : le profil local, lu maintenant (jamais en base)."""
+    if is_closed_sensitive(field):
+        value = field.get("value")
+        return value if isinstance(value, str) and value in field["options"] else None
     return prof.sensitive_answer(field["label"], profile)
+
+
+def problem_text(field: dict, exc: Exception) -> str:
+    """Première ligne d'une erreur, pour le journal et le rapport local — jamais celle
+    d'un champ sensible : le message d'un navigateur peut citer la valeur saisie."""
+    if field.get("kind") == "sensitive":
+        return "le remplissage a échoué"
+    return (str(exc).splitlines() or [type(exc).__name__])[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -323,9 +345,10 @@ class FormFiller:
             self.note(field, FIELD_NO_OPTION, value, options=e.options)
             self.log(f"    ✗ {field['label']} : {why} ({len(e.options)} options relevées)")
         except Exception as e:  # noqa: BLE001
-            self.problems.append(f"{field['label']} : {str(e).splitlines()[0]}")
+            why = problem_text(field, e)
+            self.problems.append(f"{field['label']} : {why}")
             self.note(field, FIELD_ERROR, value)
-            self.log(f"    ✗ {field['label']} : {str(e).splitlines()[0]}")
+            self.log(f"    ✗ {field['label']} : {why}")
         finally:
             self._close_dropdowns()
 
@@ -443,8 +466,15 @@ def build_report(
 
 
 def save_report(client, app_row: dict, report: dict, **columns) -> None:
-    """Rapport dans le dossier (le hash ne couvre que les valeurs : il ne bouge pas)."""
-    dossier = dict(app_row.get("dossier") or {})
+    """Rapport dans le dossier (le hash ne couvre que les valeurs : il ne bouge pas).
+
+    Le dossier est RELU juste avant l'écriture : une réponse que Ben corrige dans l'app
+    pendant l'essai n'est pas écrasée par la copie lue au départ."""
+    fresh = (
+        client.table("application").select("dossier").eq("id", app_row["id"]).limit(1).execute()
+    ).data
+    current = (fresh[0].get("dossier") if fresh else None) or app_row.get("dossier") or {}
+    dossier = dict(current)
     dossier["runner"] = report
     client.table("application").update({"dossier": dossier, **columns}).eq(
         "id", app_row["id"]
@@ -545,9 +575,7 @@ def run_one(
             if kind == "sensitive":
                 value = sensitive_value(f, profile)
                 if not value:
-                    filler.missing.append(
-                        f"{f['label']} (sensible, non renseigné dans le profil local)"
-                    )
+                    filler.missing.append(f"{f['label']} (sensible, sans réponse)")
                     filler.note(f, FIELD_SENSITIVE_MISSING)
                     continue
                 if (

@@ -12,8 +12,9 @@ OWNER = "owner@example.com"
 
 
 class _FakeTable:
-    def __init__(self, store: dict, name: str) -> None:
+    def __init__(self, store: dict, name: str, missing: set[str] | None = None) -> None:
         self.store, self.name, self._filters, self._update = store, name, [], None
+        self._missing = missing or set()
 
     def select(self, *_a, **_k):
         return self
@@ -24,6 +25,14 @@ class _FakeTable:
 
     def in_(self, col, vals):
         self._filters.append((col, tuple(vals)))
+        return self
+
+    def neq(self, col, val):
+        self._filters.append((col + "!=", val))
+        return self
+
+    def ilike(self, col, val):
+        self._filters.append((col + "~", str(val).lower()))
         return self
 
     def gte(self, col, val):
@@ -53,6 +62,12 @@ class _FakeTable:
             if c.endswith(">="):
                 if not str(r.get(c[:-2], "")) >= str(v):
                     return False
+            elif c.endswith("!="):
+                if r.get(c[:-2]) == v:
+                    return False
+            elif c.endswith("~"):
+                if str(r.get(c[:-1], "")).lower() != v:
+                    return False
             elif isinstance(v, tuple):
                 if r.get(c) not in v:
                     return False
@@ -63,6 +78,11 @@ class _FakeTable:
     def execute(self):
         rows = self.store.get(self.name, [])
         if self._update is not None:
+            for col in self._missing & set(self._update):
+                raise RuntimeError(
+                    f"PGRST204: Could not find the '{col}' column of '{self.name}' "
+                    "in the schema cache"
+                )
             touched = [r for r in rows if self._matches(r)]
             for r in touched:
                 r.update(self._update)
@@ -71,8 +91,10 @@ class _FakeTable:
 
 
 class FakeDb:
-    def __init__(self, store: dict | None = None) -> None:
+    def __init__(self, store: dict | None = None, *, missing_columns: set[str] | None = None):
         self.store = store or {}
+        # Colonnes absentes du schéma (migration non appliquée) : PostgREST refuse l'écriture.
+        self.missing_columns = missing_columns or set()
 
     def table(self, name):
-        return _FakeTable(self.store, name)
+        return _FakeTable(self.store, name, self.missing_columns)

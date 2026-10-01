@@ -5,16 +5,23 @@
     uv run python apply_plan.py --opportunity <uuid> --force    # ignore un fit_verdict hors_cible
     uv run python apply_plan.py --opportunity <uuid> --no-llm   # banque brute, sans claude-cli
     uv run python apply_plan.py --refresh              # re-prépare si le profil local a changé
+    uv run python apply_plan.py --restore <application> # remet le dossier d'avant la re-préparation
 
 Refuse une offre HORS CIBLE (fit_verdict : doctorat, pays du diplôme, dates impossibles) sauf
 --force — « à risque » (visa, master « or equivalent »…) passe, raisons notées ; refuse un
 doublon (autre candidature sur la même entreprise + intitulé). Écrit apply_status
-drafted (champ requis manquant) ou ready, le dossier (sans donnée sensible) et son hash.
+drafted (champ requis manquant) ou ready, le dossier et son hash.
 
-Replanifier un dossier existant garde les valeurs saisies ou corrigées par Ben et ses
-cases d'attestation ; s'il avait été validé et que le contenu ne change pas, il le reste,
-sinon il repasse « à valider ». `--refresh` le fait pour chaque dossier non envoyé dont
-l'empreinte du profil local (`profile_fingerprint`) n'est plus la bonne.
+Replanifier un dossier existant ne détruit RIEN (incident du 01/10/2026) :
+- il reste sur SON formulaire (`dossier.job`), même si l'URL de l'offre pointe ailleurs ;
+- les valeurs saisies ou corrigées par Ben, ses réponses sensibles et ses cases
+  d'attestation sont gardées ; si le formulaire a changé, elles suivent le libellé de leur
+  question, et celles qui n'ont plus de question restent dans `dossier.unplaced` ;
+- dès que quelque chose change, le dossier d'avant est copié dans `dossier_previous`
+  (migration 027 ; à défaut, un fichier dans apply/backups/) — `--restore` le remet ;
+- s'il avait été validé et que rien ne change, il le reste ; sinon il repasse « à valider ».
+`--refresh` le fait pour chaque dossier non envoyé dont l'empreinte du profil local
+(`profile_fingerprint`) n'est plus la bonne. Aucune réponse sensible dans la sortie.
 """
 
 from __future__ import annotations
@@ -36,6 +43,8 @@ from apply.planner import Planner, dossier_hash, status_for
 from scoring import llm, routing
 
 _OPP = "id,title,company,location,url,source,kind,space,fit_verdict,fit_gaps"
+# Copies locales d'un dossier remplacé, quand la colonne `dossier_previous` manque (gitignoré).
+BACKUPS = prof.PROFILE_PATH.parent / "backups"
 
 
 def _norm(s: str | None) -> str:
@@ -73,6 +82,26 @@ def eligibility(opp: dict) -> dict:
     return {"verdict": opp.get("fit_verdict"), "reasons": reasons, "forced": False}
 
 
+def pinned_job(
+    previous: dict | None, token: str, job_id: str, opp: dict, log=print
+) -> tuple[str, str]:
+    """Formulaire d'un dossier EXISTANT : le sien (`dossier.job`), pas celui de l'URL du jour.
+
+    Le catalogue peut fusionner deux annonces de même titre et même lieu (stage et poste
+    « Software Engineer » de Londres chez Jane Street) : l'URL de l'offre alterne alors d'un
+    scan à l'autre. Suivre cette URL changeait le formulaire sous les réponses de Ben
+    (incident du 01/10). Pour changer de formulaire : abandonner le dossier dans l'app."""
+    job = ((previous or {}).get("dossier") or {}).get("job") or {}
+    own_token, own_id = job.get("board"), str(job.get("gh_id") or "")
+    if not own_token or not own_id or (own_token, own_id) == (token, job_id):
+        return token, job_id
+    log(
+        f"  ⚠ {opp['company']} — {opp['title']} : l'annonce du catalogue pointe maintenant "
+        f"vers le formulaire {job_id} ; le dossier reste sur le sien ({own_id})"
+    )
+    return own_token, own_id
+
+
 def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> str:
     token, job_id = board_and_id(opp.get("source"), opp.get("url"))
     if not token or not job_id:
@@ -90,6 +119,7 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
         .data
     )
     previous = existing[0] if existing else None
+    token, job_id = pinned_job(previous, token, job_id, opp, log)
     # Un dossier déjà forcé par Ben le reste à la re-préparation.
     was_forced = ((previous or {}).get("dossier") or {}).get("eligibility", {}).get("forced")
     force = force or bool(was_forced)
@@ -109,7 +139,14 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
             f"sur la même entreprise + intitulé (application {dup['id']})"
         )
         return "duplicate"
-    schema = fetch_schema(token, job_id)
+    try:
+        schema = fetch_schema(token, job_id)
+    except Exception as exc:  # noqa: BLE001 — annonce retirée, réseau coupé : on n'écrit rien
+        log(
+            f"  ✗ {opp['company']} — {opp['title']} : formulaire {job_id} injoignable "
+            f"({type(exc).__name__}) — dossier laissé tel quel"
+        )
+        return "unreachable"
     dossier = planner.build(
         schema,
         token=token,
@@ -120,7 +157,7 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
     payload = replan_payload(dossier, previous)
     status = payload["apply_status"]
     if existing:
-        client.table("application").update(payload).eq("id", existing[0]["id"]).execute()
+        save_replan(client, existing[0]["id"], payload, log)
     else:
         client.table("application").insert(
             {"id": str(uuid.uuid4()), "opportunity_id": opp["id"], "status": "saved", **payload}
@@ -136,29 +173,122 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
     return status
 
 
+def _content(dossier: dict | None) -> list:
+    """Ce que Ben lit et valide dans un dossier : son formulaire, chaque valeur, ce qui
+    vient de lui, ses réponses restées sans question."""
+    d = dossier or {}
+    return [
+        (d.get("job") or {}).get("gh_id"),
+        [(f.get("key"), f.get("value"), bool(f.get("edited"))) for f in d.get("fields") or []],
+        [(u.get("key"), u.get("value")) for u in d.get("unplaced") or []],
+    ]
+
+
+def _sensitive_answers(dossier: dict | None) -> list:
+    fields = (dossier or {}).get("fields") or []
+    return [(f.get("key"), f.get("value")) for f in fields if f.get("kind") == "sensitive"]
+
+
+MASK = "•••"
+
+
+def masked(dossier: dict) -> dict:
+    """Le dossier tel qu'on peut l'AFFICHER (terminal, journal) : sans réponse sensible."""
+
+    def hide(f: dict) -> dict:
+        return {**f, "value": MASK} if f.get("kind") == "sensitive" and f.get("value") else f
+
+    out = {**dossier, "fields": [hide(f) for f in dossier.get("fields") or []]}
+    if dossier.get("unplaced"):
+        out["unplaced"] = [hide(u) for u in dossier["unplaced"]]
+    return out
+
+
 def replan_payload(dossier: dict, previous: dict | None) -> dict:
     """Colonnes à écrire pour un dossier (re)préparé. Un dossier VALIDÉ dont le contenu
-    n'a pas bougé reste validé ; sinon il repasse drafted / ready (validation à refaire)."""
+    n'a pas bougé reste validé ; sinon il repasse drafted / ready (validation à refaire).
+
+    Dès que la re-préparation change quoi que ce soit, le dossier d'avant part dans
+    `dossier_previous` (avec son statut) AVANT d'être remplacé : une replanification ne
+    détruit plus rien. Rien n'a changé : la copie précédente n'est pas touchée."""
+    before = (previous or {}).get("dossier")
+    # Le hash ignore les réponses sensibles (il finit dans les journaux) : elles sont
+    # comparées à part. Ce que Ben a validé dans la fiche, c'est aussi elles.
     still_approved = bool(
         previous
         and previous.get("apply_status") == "approved"
         and previous.get("dossier_hash") == dossier_hash(dossier)
+        and _sensitive_answers(before) == _sensitive_answers(dossier)
     )
-    if still_approved:
-        return {
-            "apply_status": "approved",
-            "dossier": dossier,
-            "dossier_hash": dossier["hash"],
-            "apply_error": None,
-            "approved_at": previous.get("approved_at"),
-        }
-    return {
-        "apply_status": status_for(dossier),
+    payload = {
+        "apply_status": "approved" if still_approved else status_for(dossier),
         "dossier": dossier,
         "dossier_hash": dossier["hash"],
         "apply_error": None,
-        "approved_at": None,
+        "approved_at": previous.get("approved_at") if still_approved else None,
     }
+    if before and _content(before) != _content(dossier):
+        payload["dossier_previous"] = {
+            "replaced_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "apply_status": previous.get("apply_status"),
+            "dossier_hash": previous.get("dossier_hash"),
+            "approved_at": previous.get("approved_at"),
+            "dossier": before,
+        }
+    return payload
+
+
+def save_replan(client, application_id: str, payload: dict, log=print) -> None:
+    """Écrit le dossier re-préparé. Sans la colonne `dossier_previous` (migration 027 pas
+    encore appliquée), la copie du dossier d'avant va dans un fichier local : jamais perdue."""
+    try:
+        client.table("application").update(payload).eq("id", application_id).execute()
+    except Exception as exc:  # noqa: BLE001 — seul le cas « colonne absente » est rattrapé
+        copy = payload.get("dossier_previous")
+        if copy is None or "dossier_previous" not in str(exc):
+            raise
+        BACKUPS.mkdir(parents=True, exist_ok=True)
+        path = BACKUPS / f"{application_id[:8]}-{datetime.now():%Y%m%d-%H%M%S}.json"
+        path.write_text(json.dumps(copy, ensure_ascii=False, indent=1), encoding="utf-8")
+        log(f"  · colonne dossier_previous absente (migration 027) : copie d'avant dans {path}")
+        rest = {k: v for k, v in payload.items() if k != "dossier_previous"}
+        client.table("application").update(rest).eq("id", application_id).execute()
+
+
+def restore_previous(client, application_id: str, log=print) -> bool:
+    """Remet le dossier d'avant la dernière re-préparation (`dossier_previous`) avec son
+    statut ; le dossier remplacé prend sa place dans la copie : l'échange se défait."""
+    rows = (
+        client.table("application")
+        .select("id,apply_status,dossier,dossier_hash,approved_at,dossier_previous")
+        .eq("id", application_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    current = rows[0] if rows else {}
+    copy = current.get("dossier_previous") or {}
+    if not copy.get("dossier"):
+        log(f"  ✗ {application_id} : aucune copie d'un dossier précédent à remettre")
+        return False
+    client.table("application").update(
+        {
+            "dossier": copy["dossier"],
+            "dossier_hash": copy.get("dossier_hash"),
+            "apply_status": copy.get("apply_status") or status_for(copy["dossier"]),
+            "approved_at": copy.get("approved_at"),
+            "apply_error": None,
+            "dossier_previous": {
+                "replaced_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                "apply_status": current.get("apply_status"),
+                "dossier_hash": current.get("dossier_hash"),
+                "approved_at": current.get("approved_at"),
+                "dossier": current.get("dossier"),
+            },
+        }
+    ).eq("id", application_id).execute()
+    log(f"  ✓ {application_id} : dossier du {copy.get('replaced_at', '?')} remis en place")
+    return True
 
 
 def stale_applications(client, fingerprint: str) -> list[dict]:
@@ -198,9 +328,17 @@ def main() -> None:
         action="store_true",
         help="re-prépare les dossiers non envoyés dont le profil local a changé",
     )
+    ap.add_argument(
+        "--restore",
+        metavar="APPLICATION",
+        help="remet le dossier d'avant la dernière re-préparation de cette candidature",
+    )
     args = ap.parse_args()
+    if args.restore:
+        restore_previous(db.get_client(), args.restore)
+        return
     if not args.opportunity and not args.queued and not args.refresh:
-        ap.error("--opportunity <uuid>, --queued ou --refresh")
+        ap.error("--opportunity <uuid>, --queued, --refresh ou --restore <application>")
 
     profile = prof.load_profile()
     bank = prof.load_answer_bank()
@@ -245,7 +383,7 @@ def main() -> None:
         dossier = planner.build(
             fetch_schema(token, job_id), token=token, job_id=job_id, eligibility=eligibility(opp)
         )
-        json.dump(dossier, sys.stdout, ensure_ascii=False, indent=1)
+        json.dump(masked(dossier), sys.stdout, ensure_ascii=False, indent=1)
         print()
         return
     missing = [p for p in prof.missing_fields(profile) if not p.startswith("eeo")]

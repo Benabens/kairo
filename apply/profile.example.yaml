@@ -1,5 +1,7 @@
 # apply/profile.example.yaml — MODÈLE (versionné, sans valeurs). Copier en
-# apply/profile.yaml (gitignoré, JAMAIS commité ni envoyé en base) et remplir.
+# apply/profile.yaml (gitignoré, JAMAIS commité) et remplir. Le fichier ne part pas en
+# base ; ses réponses aux questions sensibles FERMÉES servent de défaut pré-rempli dans le
+# dossier de la candidature (décision de Ben, 01/10/2026).
 # Règle : rien d'inventé. Une valeur inconnue reste « À REMPLIR » : le champ du
 # formulaire est alors laissé vide et signalé dans la relecture.
 identity:
@@ -31,7 +33,7 @@ documents:
   cv_general: ""       # chemin absolu du PDF
   cv_tech: ""          # variante tech si elle existe
   transcript: ""       # relevé de notes si disponible
-work_authorization:    # par pays (ISO-2) : authorized | needs_sponsorship | À REMPLIR
+work_authorization:    # par pays (ISO-2) : authorized | needs_sponsorship | À REMPLIR — défaut pré-rempli, modifiable dans la fiche
   visitor_visa_required: "À REMPLIR"   # visa ou autorisation d'entrée pour les entretiens : yes | no
   CH: "À REMPLIR"
   US: "À REMPLIR"
@@ -42,7 +44,7 @@ availability:
   windows:
     - { from: "", to: "", note: "" }
   relocation: "À REMPLIR"   # yes | no | depends
-eeo:                   # jamais stocké en base : injecté à l'envoi depuis ce fichier
+eeo:                   # défaut des questions EEO fermées : pré-rempli dans le dossier, modifiable dans la fiche
   gender: "Decline to self-identify"
   race: "Decline to self-identify"
   veteran: "I don't wish to answer"

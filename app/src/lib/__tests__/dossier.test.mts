@@ -1,6 +1,7 @@
 /** « Candidater » — état RÉEL du dossier et statut humain par champ (épure du 28/09) :
- * validé + essai en échec = « À corriger », aucune clé technique, sensible sans valeur,
- * valeur de Ben marquée et prioritaire, aller-retour JSON sans perte. `npm test`. */
+ * validé + essai en échec = « À corriger », aucune clé technique, valeur de Ben marquée et
+ * prioritaire, aller-retour JSON sans perte ; questions sensibles fermées auxquelles Ben répond
+ * dans la fiche (décision du 01/10), ouvertes toujours hors de l'app. `npm test`. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -116,13 +117,13 @@ describe("valeur de Ben et sensibles", () => {
     assert.equal(D.withBenValue(field({ kind: "unknown" }), "x").kind, "known");
   });
 
-  it("un champ sensible n'est jamais éditable et ne montre aucune réponse", () => {
-    const visa = dossier.fields.find((f) => f.kind === "sensitive")!;
+  it("une question sensible OUVERTE reste hors de l'app : ni éditable, ni affichée", () => {
+    const visa = dossier.fields.find((f) => f.kind === "sensitive")!; // sans options : texte libre
     const v = D.fieldView(dossier, visa);
+    assert.equal(D.isClosedSensitive(visa), false);
     assert.equal(v.editable, false);
     assert.equal(v.issue, "sensitive_missing");
-    assert.notEqual(visa.value, "Yes");
-    assert.notEqual(visa.value, "No");
+    assert.match(D.issueLabel(v), /apply\/profile\.yaml/);
   });
 
   it("un champ sensible n'affiche jamais une option du rapport d'essai", () => {
@@ -136,6 +137,70 @@ describe("valeur de Ben et sensibles", () => {
   it("champ facultatif vide sans problème = replié", () => {
     const v = D.fieldView(dossier, dossier.fields.find((f) => f.key === "q_pron")!);
     assert.equal(v.quiet, true);
+  });
+});
+
+describe("questions sensibles fermées : Ben répond dans la fiche (décision du 01/10)", () => {
+  // Visitor Visa de Jane Street : liste Yes / No, « No » pré-rempli depuis le profil local.
+  const visa = (over: Partial<Field> = {}): Field =>
+    field({ key: "q_visa", label: "Visitor Visa", type: "multi_value_single_select", kind: "sensitive", flag: "sensitive", source: "profile:(local)", options: ["Yes", "No"], value: "No", answered: true, ...over });
+  const withVisa = (f: Field) => ({ ...dossier, runner: null, fields: [f] });
+  const view = (f: Field) => D.fieldView(withVisa(f), f);
+
+  it("pré-remplie depuis le profil local : affichée, modifiable, sans rien à régler", () => {
+    const v = view(visa());
+    assert.equal(D.isClosedSensitive(v.f), true);
+    assert.equal(v.editable, true);
+    assert.equal(v.issue, null);
+    assert.equal(v.note, "Pré-rempli depuis ton profil local");
+    assert.deepEqual(v.options, ["Yes", "No"]);
+    assert.equal(D.valueText(v.f), "No");
+  });
+
+  it("sans réponse : « À répondre toi-même », à régler ICI (plus « Voir ce qui manque »)", () => {
+    const v = view(visa({ value: "", answered: false }));
+    assert.equal(v.issue, "sensitive_missing");
+    assert.equal(D.issueLabel(v), "À répondre toi-même");
+    assert.equal(D.isLocalIssue(v), false);
+    assert.equal(v.quiet, false);
+  });
+
+  it("la réponse de Ben reste sensible, marquée comme la sienne et datée", () => {
+    const f = D.withBenValue(visa(), "Yes", "2026-10-01T12:30:00.000Z");
+    assert.equal(f.kind, "sensitive");
+    assert.equal(f.flag, "sensitive");
+    assert.deepEqual([f.value, f.edited, f.answered, f.editedAt], ["Yes", true, true, "2026-10-01T12:30:00.000Z"]);
+    assert.equal(view(f).note, "modifié par toi");
+    assert.equal(D.withBenValue(visa(), "", "2026-10-01T12:30:00.000Z").answered, false);
+  });
+
+  it("un dossier d'avant la décision (note à la place de la réponse) : à répondre, jamais affichée comme une réponse", () => {
+    const v = view(visa({ value: "rempli depuis le profil local (droit au travail)" }));
+    assert.equal(v.issue, "sensitive_missing");
+    assert.equal(D.sensitiveAnswer(v.f), "");
+  });
+
+  it("requise et vide : le dossier reste « à compléter » ; elle ne compte pas dans l'empreinte validée", async () => {
+    assert.equal(D.statusFor(withVisa(visa({ required: true, value: "", answered: false }))), "drafted");
+    assert.equal(D.statusFor(withVisa(visa({ required: true }))), "ready");
+    assert.equal(await D.dossierHash(withVisa(visa())), await D.dossierHash(withVisa(visa({ value: "Yes" }))));
+  });
+
+  it("le constat d'un essai plus ancien que la réponse ne fait plus foi", () => {
+    const ran = (at: string, f: Field) =>
+      D.fieldView({ ...withVisa(f), runner: { at, ok: false, captcha: false, mode: "dry-run", fields: { q_visa: { status: "no_option" } } } }, f);
+    const mine = D.withBenValue(visa(), "Yes", "2026-10-01T12:30:00.000Z");
+    assert.equal(ran("2026-10-01T12:00:00+00:00", mine).issue, null);
+    assert.equal(ran("2026-10-01T13:00:00+00:00", mine).issue, "no_option");
+  });
+
+  it("la réponse et sa date survivent à une écriture depuis l'app", () => {
+    const mine = D.withBenValue(visa(), "Yes", "2026-10-01T12:30:00.000Z");
+    const back = (fromDossier(withVisa(mine)) as { fields: Record<string, unknown>[] }).fields[0];
+    assert.deepEqual([back.value, back.edited, back.edited_at, back.answered, back.kind], ["Yes", true, "2026-10-01T12:30:00.000Z", true, "sensitive"]);
+    const again = toDossier(fromDossier(withVisa(mine)))!.fields[0];
+    assert.deepEqual([again.value, again.edited, again.editedAt, again.answered, again.kind], ["Yes", true, "2026-10-01T12:30:00.000Z", true, "sensitive"]);
+    assert.deepEqual(again.options, ["Yes", "No"]);
   });
 });
 

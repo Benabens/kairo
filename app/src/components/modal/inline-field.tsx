@@ -6,7 +6,10 @@
  * comme tel : un clic l'ouvre, comme Entrée, Espace ou F2 quand elle a le focus ; le
  * crayon reste au survol (toujours visible au tactile). Entrée ou clic dehors
  * enregistre, Échap annule (sans fermer la fiche). Texte long : ⌘/Ctrl+Entrée.
- * Listes : les options du formulaire, avec recherche ; ≤ 4 options = boutons.
+ * Listes : les options du formulaire, avec recherche ; ≤ 4 options = boutons (Oui / Non
+ * des questions sensibles fermées compris) : un groupe de boutons radio au clavier — un seul
+ * arrêt de tabulation, les flèches parcourent sans choisir, Entrée ou Espace enregistre.
+ * Le statut du champ (« À compléter »…) est rattaché à l'éditeur (`aria-describedby`).
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { isEmptyValue } from "@/lib/dossier";
@@ -46,6 +49,8 @@ export function InlineField({
   display,
   options,
   editable,
+  required = false,
+  describedBy,
   autoEdit,
   openSignal = 0,
   onSave,
@@ -56,6 +61,9 @@ export function InlineField({
   display: ReactNode;
   options: string[];
   editable: boolean;
+  required?: boolean;
+  /** Id du statut affiché sous le champ : lu avec lui par un lecteur d'écran. */
+  describedBy?: string;
   /** Requis et vide : l'éditeur est ouvert d'emblée (sans voler le focus). */
   autoEdit: boolean;
   /** Change quand l'action principale de la fiche vise ce champ : l'éditeur s'ouvre et prend le focus. */
@@ -84,7 +92,7 @@ export function InlineField({
   }
 
   if (open) {
-    const common = { labelId, value: field.value, onSave: save, onCancel: () => done(true), autoFocus: editing };
+    const common = { labelId, describedBy, required, value: field.value, onSave: save, onCancel: () => done(true), autoFocus: editing };
     if (kind === "chips") return <ChoiceChips {...common} options={options} />;
     if (kind === "pick" || kind === "multi") return <OptionPicker {...common} options={options} multi={kind === "multi"} />;
     return <TextEditor {...common} multiline={kind === "area"} />;
@@ -100,6 +108,7 @@ export function InlineField({
               tabIndex: 0,
               role: "button",
               "aria-label": `${label} : ${typeof display === "string" && display ? display : "vide"}. Entrée pour modifier.`,
+              "aria-describedby": describedBy,
               onClick: () => {
                 // Un glisser pour copier la réponse n'ouvre pas l'éditeur.
                 if (!window.getSelection()?.toString()) start();
@@ -125,15 +134,23 @@ export function InlineField({
   );
 }
 
+/** Ce que chaque éditeur reçoit pour se nommer et se décrire. */
+interface EditorA11y {
+  labelId: string;
+  describedBy?: string;
+  required: boolean;
+}
+
 function TextEditor({
   labelId,
+  describedBy,
+  required,
   value,
   multiline,
   autoFocus,
   onSave,
   onCancel,
-}: {
-  labelId: string;
+}: EditorA11y & {
   value: Value;
   multiline: boolean;
   autoFocus: boolean;
@@ -170,6 +187,8 @@ function TextEditor({
         ref={ref}
         className="field-in df-area"
         aria-labelledby={labelId}
+        aria-describedby={describedBy}
+        aria-required={required || undefined}
         value={draft}
         rows={4}
         autoFocus={autoFocus}
@@ -185,6 +204,8 @@ function TextEditor({
       ref={inputRef}
       className="field-in df-input"
       aria-labelledby={labelId}
+      aria-describedby={describedBy}
+      aria-required={required || undefined}
       value={draft}
       autoFocus={autoFocus}
       autoComplete="off"
@@ -196,38 +217,81 @@ function TextEditor({
   );
 }
 
-/** Deux à quatre options (Oui / Non…) : des boutons, un clic enregistre. */
+const CHECK = (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m5 13 4 4L19 7" />
+  </svg>
+);
+
+/**
+ * Deux à quatre options (Oui / Non…) : un groupe de boutons radio. Un seul arrêt de
+ * tabulation (l'option cochée, sinon la première) ; les flèches, Début et Fin déplacent le
+ * focus SANS choisir — une réponse ne change pas par mégarde ; Entrée, Espace ou un clic
+ * enregistre. L'option cochée porte une coche (jamais la couleur seule).
+ */
 function ChoiceChips({
   labelId,
+  describedBy,
+  required,
   value,
   options,
   autoFocus,
   onSave,
   onCancel,
-}: {
-  labelId: string;
+}: EditorA11y & {
   value: Value;
   options: string[];
   autoFocus: boolean;
   onSave: (v: Value) => void;
   onCancel: () => void;
 }) {
-  const first = useRef<HTMLButtonElement>(null);
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const checked = options.findIndex((o) => o === value);
+  const [stop, setStop] = useState(checked >= 0 ? checked : 0);
   useEffect(() => {
-    if (autoFocus) first.current?.focus();
-  }, [autoFocus]);
+    if (autoFocus) refs.current[checked >= 0 ? checked : 0]?.focus();
+  }, [autoFocus]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (stopEscape(e, onCancel)) return;
+    const last = options.length - 1;
+    let next = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = stop === last ? 0 : stop + 1;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = stop === 0 ? last : stop - 1;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = last;
+    if (next < 0) return;
+    // Les flèches restent dans le groupe : ni défilement, ni raccourci de la fiche.
+    e.preventDefault();
+    e.stopPropagation();
+    setStop(next);
+    refs.current[next]?.focus();
+  }
+
   return (
-    <div className="df-chips" role="radiogroup" aria-labelledby={labelId} onKeyDown={(e) => stopEscape(e, onCancel)}>
+    <div
+      className="df-chips"
+      role="radiogroup"
+      aria-labelledby={labelId}
+      aria-describedby={describedBy}
+      aria-required={required || undefined}
+      onKeyDown={onKeyDown}
+    >
       {options.map((o, i) => (
         <button
           key={o}
-          ref={i === 0 ? first : undefined}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
           type="button"
           role="radio"
           aria-checked={value === o}
+          tabIndex={i === stop ? 0 : -1}
           className={`df-chip${value === o ? " on" : ""}`}
+          onFocus={() => setStop(i)}
           onClick={() => onSave(o)}
         >
+          {value === o ? CHECK : null}
           {o}
         </button>
       ))}
@@ -241,14 +305,15 @@ function ChoiceChips({
  */
 function OptionPicker({
   labelId,
+  describedBy,
+  required,
   value,
   options,
   multi,
   autoFocus,
   onSave,
   onCancel,
-}: {
-  labelId: string;
+}: EditorA11y & {
   value: Value;
   options: string[];
   multi: boolean;
@@ -313,6 +378,8 @@ function OptionPicker({
         className="field-in df-input"
         role="combobox"
         aria-labelledby={labelId}
+        aria-describedby={describedBy}
+        aria-required={required || undefined}
         aria-expanded={expanded}
         aria-controls={listId}
         aria-autocomplete="list"
