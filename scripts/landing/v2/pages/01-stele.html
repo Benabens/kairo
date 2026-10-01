@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+{{include:head.html}}
+<style>
+{{include:shared.css}}
+/* 01 · Stèle — fond procédural : noir bleuté + nappe de lumière au sol + horizon ; stèle three.js temps réel. */
+.hero{background:radial-gradient(120% 90% at 78% 40%,rgba(4,18,63,.28),rgba(4,18,63,0) 60%),var(--bg)}
+.hero-object::after{content:"";position:absolute;left:18%;right:18%;bottom:-6%;height:14%;border-radius:50%;background:radial-gradient(50% 50% at 50% 50%,rgba(4,18,63,.55),rgba(4,18,63,0) 70%);filter:blur(6px);z-index:0}
+.stele{z-index:1}
+</style>
+</head>
+<body>
+{{include:nav.html}}
+<main id="main">
+  <section class="hero" aria-labelledby="h1">
+    <div class="floor" aria-hidden="true"></div>
+    <div class="horizon" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="hero-copy">
+        <a class="pill" href="#log" style="--i:0"><span class="pill-dot" aria-hidden="true"></span><span data-copy="pill">dernier run · ce matin 06:04</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        <h1 class="h1" id="h1" data-copy="h1" style="--i:1">4 439 offres. 44 pour toi.</h1>
+        <p class="lead" data-copy="sub" style="--i:2">Kairo relit chaque nuit les job boards de 22 firmes quant, tech et finance, score chaque offre contre ton profil, et jette le reste avant ton réveil.</p>
+        <div class="cta" style="--i:3">
+          <a class="btn btn-primary" href="#waitlist" data-copy="cta1">Rejoindre la waitlist</a>
+          <a class="btn btn-ghost" href="#score" data-copy="cta2">Comment le score marche</a>
+        </div>
+      </div>
+      <div class="hero-object">
+        <div class="stele" id="stele" role="img" aria-label="Stèle-comète Kairo en marbre : un disque au-dessus de deux barres. Objet en trois dimensions, glisser pour le faire tourner.">
+          <picture class="stele-poster">
+            <source type="image/avif" srcset="assets/stele-poster-1x.avif 1x, assets/stele-poster-2x.avif 2x">
+            <source type="image/webp" srcset="assets/stele-poster-1x.webp 1x, assets/stele-poster-2x.webp 2x">
+            <img src="assets/stele-poster-1x.webp" width="560" height="720" alt="" fetchpriority="high" decoding="async">
+          </picture>
+        </div>
+      </div>
+    </div>
+  </section>
+
+{{include:sources.html}}
+{{include:log.html}}
+{{include:decisions.html}}
+{{include:waitlist.html}}
+</main>
+{{include:footer.html}}
+<script src="assets/stele3d.js" defer></script>
+<script>
+{{include:shared.js}}
+(() => {
+  const host = document.getElementById("stele");
+  const boot = () => {
+    if (!window.KairoStele) return;
+    const scene = window.KairoStele.mount(host, {
+      colors: { warm: "#E7D8BC", ink: "#EDEBE6", inkSecondary: "#A6ABBA", accent: "#4A6BC7" },
+      maxPixelRatio: 1.75,
+      onReady: () => requestAnimationFrame(() => host.classList.add("is-live")),
+    });
+    if (!scene) host.classList.add("is-fallback");
+    window.__kairoStele = scene;
+  };
+  if (document.readyState === "complete" || window.KairoStele) boot();
+  else addEventListener("load", boot, { once: true });
+})();
+</script>
+</body>
+</html>

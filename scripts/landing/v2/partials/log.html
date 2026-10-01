@@ -1,0 +1,12 @@
+<section class="section" id="log" aria-labelledby="log-h">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 class="h2" id="log-h" data-copy="h2-log">Relu chaque nuit.</h2>
+      <p class="sub">Un scraper relit chaque nuit les job boards de firmes quant, tech et finance, plus bourses, hackathons, programmes. Voici le journal du run du {{run.date_fr}}, tel quel.</p>
+    </div>
+    <div class="card log" role="group" aria-label="Journal du run du {{run.date_fr}}">
+      <div class="log-head"><span class="dot" aria-hidden="true"></span><strong>scrape.log</strong><span>· {{run.date_fr}} · {{run.duration_fr}} · {{run.raw}} offres brutes → {{run.dedup}}</span></div>
+      <div class="log-body">{{block:log}}</div>
+    </div>
+  </div>
+</section>

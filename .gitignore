@@ -40,3 +40,19 @@ SECRETS.local.md
 # Candidater (phase 1) : profil candidat LOCAL (données personnelles) et captures d'écran
 apply/profile.yaml
 apply/captures
+
+# Polices Fontshare (Satoshi, Switzer — ITF Free Font License : usage libre, redistribution des fichiers interdite)
+design-refs/fonts/
+satoshi-*.woff2
+switzer-*.woff2
+
+# Labo UX passe 2 : copies figées de la vraie app (e-mail de Ben, contacts réels du Réseau) — jamais commité
+mockups/labo-ux-v2/
+
+# Moodboard : sorties régénérables (captures de sites tiers, archives, journaux)
+scripts/moodboard/shots/
+scripts/moodboard/full/
+scripts/moodboard/thumbs/
+scripts/moodboard/*.zip
+scripts/moodboard/*.log
+scripts/moodboard/node_modules

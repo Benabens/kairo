@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="fr">
+<head>
+{{include:head.html}}
+<style>
+{{include:shared.css}}
+/* 03 · Kairos — la nuit de travail jusqu'au matin : socle en pierre, stèle en lévitation, la lumière passe de la nuit à l'aube au scroll. */
+.hero-03{background:var(--bg)}
+.hero-03 .hero-copy>*{animation:none}
+.scene{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.scene-bg,.scene-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:68% 62%}
+.scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,7,15,0) 70%,var(--bg) 100%),linear-gradient(90deg,rgba(5,7,15,.55),rgba(5,7,15,0) 45%)}
+.dawn{position:absolute;inset:0;opacity:0}
+.dawn-screen{background:radial-gradient(70% 80% at 62% 0%,rgba(231,216,188,.7),rgba(231,216,188,.22) 45%,rgba(231,216,188,0) 80%);mix-blend-mode:screen}
+.dawn-warm{background:linear-gradient(180deg,rgba(231,216,188,.9),rgba(217,199,166,.45));mix-blend-mode:soft-light}
+.scene-anchor{position:absolute;left:var(--sx,70%);top:var(--sy,60%);width:0;height:0;z-index:1}
+.scene-stele{position:absolute;left:0;bottom:0;height:var(--sh,400px);aspect-ratio:{{cal.stele.sizes.1x.0}}/{{cal.stele.sizes.1x.1}};margin-left:calc(var(--sh,400px) * -0.2268)}
+.scene-stele img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.scene-stele .lev{position:absolute;inset:0;animation:lev 7s ease-in-out infinite alternate}
+@keyframes lev{from{transform:translateY(-1.5%)}to{transform:translateY(1.5%)}}
+.contact{position:absolute;left:8%;right:8%;bottom:-4.5%;height:7%;border-radius:50%;background:radial-gradient(50% 50% at 50% 50%,rgba(2,4,12,.8),rgba(2,4,12,0) 72%);filter:blur(5px)}
+.hero-03 .wrap-copy{align-items:start;padding-top:clamp(56px,9vh,110px)}
+.hero-03 .wrap-night{position:absolute;left:0;right:0;top:clamp(40px,6vh,72px);z-index:2;pointer-events:none}
+.hero-03 .wrap-night .night{pointer-events:auto}
+.hero-03 .hero-copy{grid-column:1;max-width:560px}
+.hero-03 .hero-spacer{grid-column:2;height:clamp(440px,74vh,700px)}
+.night{position:relative;max-width:620px;margin-top:0}
+.rail{position:relative;border-left:1px solid var(--line-2);padding-left:22px;display:grid;gap:10px}
+.rail li{position:relative;display:grid;grid-template-columns:78px 1fr;gap:16px;align-items:baseline;font-size:14px;color:var(--ink-2);line-height:1.45;transition:color var(--t) var(--ease)}
+.rail li::before{content:"";position:absolute;left:-26px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--line-3);transition:background-color var(--t) var(--ease),box-shadow var(--t) var(--ease)}
+.rail li.is-on::before{background:var(--sand);box-shadow:0 0 0 3px rgba(231,216,188,.18)}
+.rail li.is-on{color:var(--ink)}
+.rail time,.rail .t{font-family:var(--mono);font-size:12.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rail li.is-on time,.rail li.is-on .t{color:var(--sand)}
+.rail .n{color:var(--ink);font-variant-numeric:tabular-nums}
+.report{margin-top:22px;background:rgba(8,12,24,.88)}
+.report-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.report-head strong{font-weight:600;font-size:15px}
+.report-head span{font-family:var(--mono);font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.report .dec{grid-template-columns:142px minmax(0,1fr);gap:12px;padding:7px 18px;align-items:start}
+.report .chip{font-size:11.5px;padding:0 8px}
+.report .dec:last-child{border-bottom:0}
+.report .dec-title{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.report .dec-co{color:var(--ink-3);font-weight:400}
+.report .dec-why{margin-top:2px;font-size:12.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.next-run{margin-top:16px;font-size:13.5px;color:var(--ink-2)}
+.next-run .n{font-family:var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+/* épinglé : la copy laisse la place à la nuit */
+.hero-03.is-pinned .night{opacity:0;visibility:hidden}
+.hero-03:not(.is-pinned) .wrap-night{position:relative;top:auto;padding-bottom:48px}
+.hero-03:not(.is-pinned) .scene{bottom:auto;height:calc(100svh - var(--nav-h));max-height:920px}
+.hero-03:not(.is-pinned) .night{margin-top:8px}
+@media (max-width:960px){.scene-anchor{--sx:64%}.hero-03{display:flex;flex-direction:column}.hero-03 .wrap-copy{order:1;padding-bottom:0}.hero-03 .scene{order:2;position:relative;height:min(84vw,460px);margin-top:24px}.hero-03 .wrap-night{order:3;position:relative;top:auto;padding:32px 0 48px}.hero-03 .hero-spacer{display:none}.hero-03 .grain{display:none}.hero-03 .hero-copy{max-width:none}.rail li{grid-template-columns:64px 1fr;gap:12px}}
+</style>
+</head>
+<body data-scroll-shots="900,2000,2950">
+{{include:nav.html}}
+<main id="main">
+  <section class="hero hero-03" id="hero" aria-labelledby="h1">
+    <div class="scene" aria-hidden="true">
+      <picture class="scene-bg">
+        <source type="image/avif" srcset="assets/bg-v1-1x.avif 1600w, assets/bg-v1-2x.avif 2560w" sizes="100vw">
+        <source type="image/webp" srcset="assets/bg-v1-1x.webp 1600w, assets/bg-v1-2x.webp 2560w" sizes="100vw">
+        <img src="assets/bg-v1-1x.webp" width="1600" height="900" alt="" fetchpriority="high" decoding="async">
+      </picture>
+      <div class="dawn dawn-warm"></div>
+      <div class="dawn dawn-screen"></div>
+      <div class="scene-anchor" id="scene-anchor"><div class="scene-stele">
+        <div class="lev">
+          <picture>
+            <source type="image/avif" srcset="assets/stele-cut-1x.avif 1x, assets/stele-cut-2x.avif 2x">
+            <source type="image/webp" srcset="assets/stele-cut-1x.webp 1x, assets/stele-cut-2x.webp 2x">
+            <img src="assets/stele-cut-1x.webp" width="{{cal.stele.sizes.1x.0}}" height="{{cal.stele.sizes.1x.1}}" alt="" decoding="async">
+          </picture>
+          <div class="contact"></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap wrap-copy">
+      <div class="hero-copy">
+        <a class="pill" href="#log" style="--i:0"><span class="pill-dot" aria-hidden="true"></span><span data-copy="pill">dernier run · ce matin 06:04</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        <h1 class="h1" id="h1" data-copy="h1" style="--i:1">4 439 offres. 44 pour toi.</h1>
+        <p class="lead" data-copy="sub" style="--i:2">Kairo relit chaque nuit les job boards de 22 firmes quant, tech et finance, score chaque offre contre ton profil, et jette le reste avant ton réveil.</p>
+        <div class="cta" style="--i:3">
+          <a class="btn btn-primary" href="#waitlist" data-copy="cta1">Rejoindre la waitlist</a>
+          <a class="btn btn-ghost" href="#score" data-copy="cta2">Comment le score marche</a>
+        </div>
+      </div>
+      <div class="hero-spacer" aria-hidden="true"></div>
+    </div>
+    <div class="wrap wrap-night">
+      <div class="night" id="night">
+        <ol class="rail" aria-label="La nuit de Kairo, heure par heure">
+          <li><time datetime="00:00">00:00</time><span data-copy="rail-0">Tu dors. Kairo attend le run.</span></li>
+          <li><time datetime="03:00">03:00</time><span data-copy="rail-1">Les job boards publient ; personne ne les lit.</span></li>
+          <li><time datetime="06:00">06:00</time><span>Le run démarre : <span class="n">{{run.boards}}</span> boards ATS et <span class="n">{{run.queries}}</span> requêtes JobSpy.</span></li>
+          <li><span class="t">+13:44</span><span><span class="n">{{run.raw}}</span> offres brutes, <span class="n">{{run.dedup}}</span> après dédoublonnage, <span class="n">{{run.deadlines}}</span> échéances extraites.</span></li>
+          <li><span class="t">+15:44</span><span><span class="n">{{run.upsert}}</span> offres relues en base, <span class="n">{{run.new}}</span> nouvelles. Chaque nouvelle reçoit son score et sa raison.</span></li>
+          <li><span class="t">réveil</span><span data-copy="rail-5">Le rapport du matin t’attend. L’horizon est dégagé.</span></li>
+        </ol>
+        <div class="card report" id="score" role="group" aria-labelledby="report-h">
+          <div class="report-head"><strong id="report-h">Rapport du matin</strong><span>{{run.date_fr}} · {{run.new}} nouvelles · {{db.tier_a_internships}} stages en palier A</span></div>
+          <ol>{{block:decisionsShort}}</ol>
+        </div>
+        <p class="next-run">Prochain run dans <span class="n" id="next-run">—</span> · planifié à 06:00 UTC, <span class="n" id="next-run-local">08:00</span> à Lausanne.</p>
+      </div>
+    </div>
+  </section>
+
+{{include:log.html}}
+{{include:sources.html}}
+{{include:waitlist.html}}
+</main>
+{{include:footer.html}}
+<script src="assets/gsap.min.js" defer></script>
+<script src="assets/ScrollTrigger.min.js" defer></script>
+<script>
+{{include:shared.js}}
+(() => {
+  // La stèle est posée en coordonnées de l'image (1672×941 : socle centré x≈1100, face supérieure y≈560),
+  // puis projetée dans la boîte object-fit: cover / object-position 68% 62% — exacte à toutes les tailles.
+  const scene = document.querySelector(".scene");
+  const stele = document.getElementById("scene-anchor");
+  const IW = 1672, IH = 941, PX = 0.68, PY = 0.62, SX = 1100, SY = 548, SH = 470;
+  const place = () => {
+    const w = scene.clientWidth, h = scene.clientHeight;
+    const s = Math.max(w / IW, h / IH);
+    const ox = (w - IW * s) * PX, oy = (h - IH * s) * PY;
+    stele.style.setProperty("--sx", `${ox + SX * s}px`);
+    stele.style.setProperty("--sy", `${oy + SY * s}px`);
+    stele.style.setProperty("--sh", `${SH * s}px`);
+  };
+  new ResizeObserver(place).observe(scene);
+  place();
+  // Prochain run : cron 06:00 UTC (scrape.yml), affiché en heure de Lausanne.
+  const el = document.getElementById("next-run"), loc = document.getElementById("next-run-local");
+  const tick = () => {
+    const now = new Date();
+    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 6, 0, 0));
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+    const m = Math.round((next - now) / 60000);
+    el.textContent = `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+    loc.textContent = new Intl.DateTimeFormat("fr-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" }).format(next);
+  };
+  tick();
+  setInterval(tick, 30000);
+})();
+addEventListener("load", () => {
+  if (!window.gsap || !window.ScrollTrigger) return;
+  gsap.registerPlugin(ScrollTrigger);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce) gsap.from([".pill", ".h1", ".lead", ".cta"], { autoAlpha: 0, y: 14, duration: 0.72, stagger: 0.09, ease: "expo.out", clearProps: "all" });
+  const mm = gsap.matchMedia();
+  mm.add({ pinned: "(min-width: 961px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)" }, (ctx) => {
+    if (!ctx.conditions.pinned) return;
+    const hero = document.querySelector(".hero-03");
+    hero.classList.add("is-pinned");
+    const steps = gsap.utils.toArray(".rail li");
+    const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: hero, start: () => `top ${document.getElementById("nav").offsetHeight}px`, end: "+=3000", pin: true, scrub: 0.6, anticipatePin: 1, invalidateOnRefresh: true } });
+    tl.fromTo([".pill", ".h1", ".lead", ".cta"], { autoAlpha: 1, y: 0 }, { autoAlpha: 0, y: -10, duration: 0.8, stagger: 0.05, ease: "power2.out", immediateRender: false }, 0)
+      .fromTo(".night", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6 }, 0.6)
+      .fromTo(".rail li", { autoAlpha: 0, x: -6 }, { autoAlpha: 1, x: 0, duration: 0.4, stagger: 0.9 }, 0.9);
+    steps.forEach((li, i) => tl.add(() => { steps.forEach((s, j) => s.classList.toggle("is-on", j === i)); }, 1.1 + i * 0.9));
+    tl.fromTo(".dawn-warm", { opacity: 0 }, { opacity: 0.55, duration: 5.5 }, 1.5)
+      .fromTo(".dawn-screen", { opacity: 0 }, { opacity: 0.7, duration: 5.5 }, 1.5)
+      .fromTo(".scene-stele", { y: 0 }, { y: -22, duration: 6 }, 0.5)
+      .fromTo(".report", { autoAlpha: 0, y: 12 }, { autoAlpha: 1, y: 0, duration: 0.7 }, ">-1.4")
+      .fromTo(".next-run", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4 }, ">-0.2")
+      .to({}, { duration: 0.6 });
+    const goReport = (event) => { event.preventDefault(); const st = tl.scrollTrigger; window.scrollTo({ top: st.start + (st.end - st.start) * 0.92, behavior: "smooth" }); };
+    document.querySelectorAll('a[href="#score"]').forEach((a) => a.addEventListener("click", goReport));
+    return () => { hero.classList.remove("is-pinned"); document.querySelectorAll('a[href="#score"]').forEach((a) => a.removeEventListener("click", goReport)); };
+  });
+});
+</script>
+</body>
+</html>

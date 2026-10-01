@@ -1,0 +1,10 @@
+import puppeteer from "puppeteer-core";
+const out="/Users/abensurbenjamin/Projects/kairo/mockups/labo-wordmark/_verif/";
+const b=await puppeteer.launch({executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",headless:"new"});
+const errs=[];const p=await b.newPage();await p.setViewport({width:1440,height:900});p.on("pageerror",e=>errs.push(e.message));
+await p.goto("http://127.0.0.1:8817/lab/wordmark-tech.html",{waitUntil:"networkidle0"});
+await p.evaluate(()=>document.querySelector('#cols button[data-c="3"]').click());await new Promise(r=>setTimeout(r,5000));
+const info=await p.evaluate(()=>({n:document.querySelectorAll(".opt").length,fam:[...document.querySelectorAll(".opt iframe")].map(f=>{try{const d=f.contentDocument;return d.fonts.check("500 20px "+getComputedStyle(d.querySelector(".t")).fontFamily.split(",")[0])}catch(e){return "x"}})}));
+console.log(JSON.stringify(info));
+await p.screenshot({path:out+"tech-grid.png",fullPage:true});
+console.log("errors:",errs.join("|")||"none");await b.close();

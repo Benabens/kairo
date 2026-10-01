@@ -1,0 +1,13 @@
+import puppeteer from "puppeteer-core";
+const out="/Users/abensurbenjamin/Projects/kairo/mockups/labo-wordmark/_verif/";
+const b=await puppeteer.launch({executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",headless:"new"});
+const errs=[];
+const p=await b.newPage();await p.setViewport({width:1440,height:820});p.on("pageerror",e=>errs.push(e.message));
+await p.goto("http://127.0.0.1:8817/snap/index.html",{waitUntil:"networkidle0"});
+await p.evaluate(()=>document.documentElement.classList.add("kanio"));await new Promise(r=>setTimeout(r,500));
+await p.screenshot({path:out+"snap-kanio.png"});
+const q=await b.newPage();await q.setViewport({width:1440,height:900});q.on("pageerror",e=>errs.push(e.message));
+await q.goto("http://127.0.0.1:8817/lab/wordmark.html",{waitUntil:"networkidle0"});await new Promise(r=>setTimeout(r,3500));
+console.log(await q.evaluate(()=>document.querySelectorAll(".opt").length));
+await q.screenshot({path:out+"lab-d2.png"});
+console.log("errors:",errs.join("|")||"none");await b.close();

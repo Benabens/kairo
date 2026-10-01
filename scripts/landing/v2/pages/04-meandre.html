@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+{{include:head.html}}
+<style>
+{{include:shared.css}}
+/* 04 · Méandre — la grecque comme système graphique : H1 en Bodoni Moda (exception validée par Ben), une ligne de méandre se trace au scroll et relie les sections, le mur de sources devient une frise. */
+.hero-04{background:var(--bg)}
+.hero-04 .h1{font-family:"Bodoni Moda",Didot,"Bodoni 72",serif;font-weight:500;font-optical-sizing:auto;font-size:clamp(3.1rem,1.4rem + 6.4vw,6rem);line-height:.98;letter-spacing:-.008em;font-variant-numeric:lining-nums tabular-nums;max-width:11ch}
+.meander-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.meander-bg.has-bg picture,.meander-bg.has-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 50%}
+.meander-bg::before{content:"";position:absolute;left:0;right:0;top:7%;height:96px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96' fill='none' stroke='%23E7D8BC' stroke-width='2'%3E%3Cpath d='M0 20h64v56H16V36h32v24'/%3E%3Cpath d='M64 20v-8M96 20H80'/%3E%3C/svg%3E") repeat-x;background-size:96px 96px;opacity:.06;-webkit-mask-image:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent)}
+.meander-bg.has-bg::before{display:none}
+.meander-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,7,15,0) 60%,var(--bg) 100%)}
+.hero-object{animation:none;height:clamp(420px,70vh,660px);aspect-ratio:{{cal.stele.sizes.1x.0}}/{{cal.stele.sizes.1x.1}};z-index:2}
+.stele-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.contact{position:absolute;left:14%;right:14%;bottom:-3%;height:9%;border-radius:50%;background:radial-gradient(50% 50% at 50% 50%,rgba(2,4,12,.9),rgba(2,4,12,0) 72%);filter:blur(5px)}
+/* la ligne de méandre : SVG posé sur toute la page, tracée au scroll */
+.meander-line{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
+.meander-line path{fill:none;stroke:var(--sand);stroke-width:1.5;stroke-linecap:square;stroke-linejoin:miter;opacity:.7}
+@media (max-width:720px){.meander-line{display:none}}
+main{position:relative}
+/* frise des sources */
+.frieze{position:relative;margin-top:32px;padding:34px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.frieze::before,.frieze::after{content:"";position:absolute;left:0;right:0;height:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14' fill='none' stroke='%23E7D8BC' stroke-width='1.3'%3E%3Cpath d='M0 3h18v9H8V7h7'/%3E%3Cpath d='M18 3V0M28 3h-6'/%3E%3C/svg%3E") repeat-x;background-size:28px 14px;opacity:.42}
+.frieze::before{top:8px}
+.frieze::after{bottom:8px;transform:scaleY(-1)}
+.frieze-list{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 0;padding:0 8px}
+.frieze-item{display:inline-flex;align-items:center;min-height:32px;padding:0 16px;font-size:17px;font-weight:500;color:var(--ink-2);position:relative;white-space:nowrap}
+.frieze-item + .frieze-item::before{content:"";position:absolute;left:-4px;top:50%;width:7px;height:7px;border:1.3px solid rgba(231,216,188,.55);transform:translate(0,-50%) rotate(45deg)}
+@media (max-width:960px){.hero-object{height:auto;width:min(100%,300px)}.frieze-item{font-size:15px;padding:0 12px}.meander-bg::before{display:none}}
+</style>
+</head>
+<body data-scroll-shots="0.16,0.42,0.72">
+{{include:nav.html}}
+<main id="main">
+  <svg class="meander-line" id="meander" aria-hidden="true" focusable="false"><path id="meander-path" d=""/></svg>
+  <section class="hero hero-04" id="hero" aria-labelledby="h1">
+    <div class="meander-bg{{bgv3_class}}" aria-hidden="true">{{block:bgv3}}</div>
+    <div class="floor" aria-hidden="true"></div>
+    <div class="horizon" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="hero-copy">
+        <a class="pill" href="#log" style="--i:0"><span class="pill-dot" aria-hidden="true"></span><span data-copy="pill">dernier run · ce matin 06:04</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        <h1 class="h1" id="h1" data-copy="h1" style="--i:1">4 439 offres. 44 pour toi.</h1>
+        <p class="lead" data-copy="sub" style="--i:2">Kairo relit chaque nuit les job boards de 22 firmes quant, tech et finance, score chaque offre contre ton profil, et jette le reste avant ton réveil.</p>
+        <div class="cta" style="--i:3">
+          <a class="btn btn-primary" href="#waitlist" data-copy="cta1">Rejoindre la waitlist</a>
+          <a class="btn btn-ghost" href="#score" data-copy="cta2">Comment le score marche</a>
+        </div>
+      </div>
+      <div class="hero-object">
+        <picture>
+          <source type="image/avif" srcset="assets/stele-cut-1x.avif 1x, assets/stele-cut-2x.avif 2x">
+          <source type="image/webp" srcset="assets/stele-cut-1x.webp 1x, assets/stele-cut-2x.webp 2x">
+          <img class="stele-img" src="assets/stele-cut-1x.webp" width="{{cal.stele.sizes.1x.0}}" height="{{cal.stele.sizes.1x.1}}" alt="Stèle-comète Kairo en marbre : un disque au-dessus de deux barres." fetchpriority="high" decoding="async">
+        </picture>
+        <div class="contact" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-sources" id="sources" aria-labelledby="sources-h">
+    <div class="wrap">
+      <p class="band-title" id="sources-h" data-copy="sources-title">Pas de clients. Des sources : {{run.boards}} boards relus chaque nuit (Greenhouse, Lever, Ashby, SmartRecruiters), plus LinkedIn et Indeed par JobSpy, MLH, Devpost, confs.tech.</p>
+      <div class="frieze" role="list" aria-label="Sources relues chaque nuit"><div class="frieze-list">{{block:sourcesInline}}</div></div>
+      <p class="sources-note">Config du scraper au {{db.read_at_fr}} — les comptes par board sont dans le journal ci-dessous.</p>
+    </div>
+  </section>
+{{include:log.html}}
+{{include:decisions.html}}
+{{include:waitlist.html}}
+</main>
+{{include:footer.html}}
+<script src="assets/gsap.min.js" defer></script>
+<script src="assets/ScrollTrigger.min.js" defer></script>
+<script>
+{{include:shared.js}}
+addEventListener("load", () => {
+  const svg = document.getElementById("meander"), path = document.getElementById("meander-path"), main = document.getElementById("main");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const targets = () => ["#sources", "#log", "#score", "#waitlist"].map((s) => document.querySelector(s)).filter(Boolean);
+  // Trace le chemin : descend la gouttière gauche et dessine une grecque (spirale carrée) au sommet de chaque section.
+  const build = () => {
+    const mainRect = main.getBoundingClientRect();
+    const top0 = mainRect.top + scrollY;
+    const W = main.clientWidth, H = main.scrollHeight;
+    svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const wrapLeft = document.querySelector(".hero .wrap").getBoundingClientRect().left;
+    const u = Math.max(6, Math.min(14, (wrapLeft - 14) / 3.2)); // module de la grecque, tient dans la gouttière
+    const x = Math.max(8, wrapLeft - u * 3.2 - 20);
+    const hero = document.getElementById("hero");
+    const startY = hero.getBoundingClientRect().bottom + scrollY - top0 - 40;
+    let d = `M${x} ${startY}`;
+    for (const sec of targets()) {
+      const y = sec.getBoundingClientRect().top + scrollY - top0 + 8;
+      d += ` V${y} h${u * 3} v${u * 3} h${-u * 2} v${-u * 2} h${u} v${u} h${u * 2 + 2} h${-u * 2 - 2} v${-u} h${-u} v${u * 2} h${u * 2} v${-u * 3} h${-u * 3}`;
+    }
+    d += ` V${H - 120} h${u * 2} v${u} h${-u}`;
+    path.setAttribute("d", d);
+    const L = path.getTotalLength();
+    path.style.strokeDasharray = `${L}`;
+    path.style.strokeDashoffset = reduce.matches ? "0" : `${L}`;
+    return L;
+  };
+  let L = build();
+  if (!window.gsap || !window.ScrollTrigger || reduce.matches) return;
+  gsap.registerPlugin(ScrollTrigger);
+  const tween = gsap.to(path, { strokeDashoffset: 0, ease: "none", scrollTrigger: { trigger: main, start: "top top", end: "bottom bottom", scrub: 0.8, invalidateOnRefresh: true } });
+  let raf;
+  addEventListener("resize", () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { L = build(); gsap.set(path, { strokeDashoffset: L }); ScrollTrigger.refresh(); }); });
+  ScrollTrigger.addEventListener("refreshInit", () => { L = build(); tween.vars.strokeDashoffset = 0; });
+});
+</script>
+</body>
+</html>

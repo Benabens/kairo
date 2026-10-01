@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+{{include:head.html}}
+<style>
+{{include:shared.css}}
+.idx{padding:clamp(40px,6vw,72px) 0 0}
+.idx-head{max-width:760px}
+.idx-head .h2{font-size:clamp(2rem,1.3rem + 2.6vw,3.1rem)}
+.idx-meta{margin-top:14px;font-size:14px;color:var(--ink-3);line-height:1.6;max-width:80ch}
+.tiles{margin-top:40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:28px}
+.tile{display:grid;grid-template-rows:auto 1fr;border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;background:var(--bg-2);color:inherit;transition:border-color var(--t) var(--ease),background-color var(--t) var(--ease)}
+.tile:hover{border-color:var(--line-3);background:var(--bg-3)}
+.tile img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;object-position:top;border-bottom:1px solid var(--line);background:var(--bg)}
+.tile-body{padding:18px 20px 22px}
+.tile-name{display:flex;align-items:baseline;gap:12px;font-size:20px;font-weight:600}
+.tile-name small{font-family:var(--mono);font-size:12px;color:var(--ink-3);font-weight:500}
+.tile-concept{margin-top:8px;font-size:14.5px;line-height:1.5;color:var(--ink-2);text-wrap:pretty}
+.axes{margin-top:14px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:12.5px;line-height:1.45;color:var(--ink-3)}
+.axes b{font-family:var(--mono);font-weight:500;color:var(--ink-2)}
+.tile-open{margin-top:16px;font-size:14px;font-weight:600;color:var(--ink)}
+.notes{margin-top:56px;max-width:80ch;font-size:14px;line-height:1.6;color:var(--ink-2)}
+.notes h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--ink)}
+.notes ul{padding-left:18px;list-style:disc}
+.notes li{margin:4px 0}
+@media (max-width:520px){.tiles{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<header class="nav" id="nav"><div class="wrap"><a class="brand" href="#" aria-label="Kairo">{{lockup:nav}}</a><nav class="nav-links" aria-label="Principale"><span class="nav-link">Maquettes de landing v2 · 26 sept. 2026</span></nav></div></header>
+<main id="main" class="idx">
+  <div class="wrap">
+    <div class="idx-head">
+      <h1 class="h2">Quatre landings « façon Resend », avec la stèle.</h1>
+      <p class="idx-meta">Même structure (pill, H1, sous-titre, deux CTA, l’objet à droite ; sections sous le hero avec log de scrape, décisions de la nuit, mur de sources, waitlist), même palette (noir bleuté + sable), même typo (Inter + JetBrains Mono ; Bodoni Moda sur le H1 de 04 seulement). Ce qui varie : A le traitement de la scène, B le rendu de la stèle, C la signature d’interaction, D la typo du H1. Copy provisoire du 17 sept. marqué <code>data-copy</code> ; chiffres des artefacts = run du 25 sept. 2026.</p>
+    </div>
+    <div class="tiles">
+      <a class="tile" href="01-stele.html">
+        <img src="assets/thumb-01.webp" width="1440" height="900" alt="Aperçu de la maquette 01 · Stèle" loading="lazy" decoding="async">
+        <div class="tile-body">
+          <div class="tile-name">01 · Stèle <small>le Resend le plus pur</small></div>
+          <p class="tile-concept">La stèle est un objet vivant : marbre three.js temps réel, on la fait tourner au doigt avec de l’inertie, elle tourne seule au repos (disque à contre-rotation), et repose sur une nappe de lumière et une ligne d’horizon.</p>
+          <dl class="axes"><b>A</b><span>noir bleuté procédural, nappe de sable au sol, horizon en trait de lumière — pas d’image</span><b>B</b><span>stèle 3D temps réel (WebGL, poster AVIF de repli)</span><b>C</b><span>drag + inertie + parallaxe pointeur, rotation idle</span><b>D</b><span>Inter</span></dl>
+          <div class="tile-open">Ouvrir 01 →</div>
+        </div>
+      </a>
+      <a class="tile" href="02-cannelures.html">
+        <img src="assets/thumb-02.webp" width="1440" height="900" alt="Aperçu de la maquette 02 · Cannelures" loading="lazy" decoding="async">
+        <div class="tile-body">
+          <div class="tile-name">02 · Cannelures <small>le tri se raconte au scroll</small></div>
+          <p class="tile-concept">Hero épinglé : la lumière glisse le long des cannelures pendant que le récit 4 439 → 44 se joue sur de vraies offres écartées une à une, avec leur raison, jusqu’aux offres gardées.</p>
+          <dl class="axes"><b>A</b><span>colonne cannelée{{bgv2_note}}, balayage de lumière rasante scrubbé</span><b>B</b><span>stèle en image détourée (noir étalonné, contact au sol)</span><b>C</b><span>pin + scrub GSAP : H1 qui se rétracte, compteur, rayures, offres gardées</span><b>D</b><span>Inter</span></dl>
+          <div class="tile-open">Ouvrir 02 →</div>
+        </div>
+      </a>
+      <a class="tile" href="03-kairos.html">
+        <img src="assets/thumb-03.webp" width="1440" height="900" alt="Aperçu de la maquette 03 · Kairos" loading="lazy" decoding="async">
+        <div class="tile-body">
+          <div class="tile-name">03 · Kairos <small>la nuit de travail jusqu’au matin</small></div>
+          <p class="tile-concept">La stèle lévite au-dessus du socle ; le scroll fait passer la lumière de la nuit à l’aube en suivant la timeline du run (00:00 → réveil) et finit sur le rapport du matin. Détail vivant : l’heure du prochain run.</p>
+          <dl class="axes"><b>A</b><span>fond socle étalonné (image), aube en calques screen / soft-light</span><b>B</b><span>image détourée, lévitation lente, posée sur le socle par projection exacte</span><b>C</b><span>pin + timeline nocturne, rapport du matin, compte à rebours réel (cron 06:00 UTC)</span><b>D</b><span>Inter</span></dl>
+          <div class="tile-open">Ouvrir 03 →</div>
+        </div>
+      </a>
+      <a class="tile" href="04-meandre.html">
+        <img src="assets/thumb-04.webp" width="1440" height="900" alt="Aperçu de la maquette 04 · Méandre" loading="lazy" decoding="async">
+        <div class="tile-body">
+          <div class="tile-name">04 · Méandre <small>la grecque comme système</small></div>
+          <p class="tile-concept">Une ligne de méandre se trace au scroll et relie les sections ; le mur de sources devient une frise. H1 en Bodoni Moda : le Didone est le contemporain du retour de la grecque dans le décor néoclassique.</p>
+          <dl class="axes"><b>A</b><span>bande de grecque{{bgv3_note}}, nappe et horizon</span><b>B</b><span>image détourée</span><b>C</b><span>tracé SVG scrubbé (stroke-dashoffset) recalculé sur les sections</span><b>D</b><span>Bodoni Moda (H1 seulement)</span></dl>
+          <div class="tile-open">Ouvrir 04 →</div>
+        </div>
+      </a>
+    </div>
+    <div class="notes">
+      <h3>Ce qui est vrai, ce qui ne l’est pas</h3>
+      <ul>
+        <li>Journal, comptes par board, décisions (titres, scores, raisons) : run GitHub Actions du 25 sept. 2026 et base Supabase lue le 26 sept. Rien d’inventé.</li>
+        <li>Copy du hero (« 4 439 offres. 44 pour toi. », « 22 firmes », « ce matin 06:04 ») : provisoire du 17 sept., à réécrire par Ben — 35 boards sont configurés aujourd’hui.</li>
+        <li>Formulaire de waitlist non branché (succès simulé). Aucun logo, témoignage ni « trusted by ».</li>
+      </ul>
+    </div>
+  </div>
+</main>
+<footer class="footer"><div class="wrap"><p class="footer-note">Captures dans <code>shots/</code> (1440×900, 1920×1080, 390×844, scroll, reduced-motion). Pipeline reproductible : <code>scripts/landing/v2/build.sh</code>.</p></div></footer>
+<script>
+{{include:shared.js}}
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="fr">
+<head>
+{{include:head.html}}
+<style>
+{{include:shared.css}}
+/* 02 · Cannelures — la lumière rase la colonne, le tri se raconte au scroll (hero épinglé, GSAP ScrollTrigger). */
+.hero-02{--flute:56px;background:var(--bg)}
+.hero-02 .hero-copy>*{animation:none}
+.column{position:absolute;top:0;bottom:0;right:0;width:min(58vw,880px);pointer-events:none;z-index:0;
+  background:{{bgv2_layer}}repeating-linear-gradient(90deg,rgba(231,216,188,.07) 0,rgba(231,216,188,.016) calc(var(--flute)*.14),rgba(0,0,0,.26) calc(var(--flute)*.5),rgba(231,216,188,.012) calc(var(--flute)*.84),rgba(231,216,188,.07) var(--flute));
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 86%,transparent),linear-gradient(180deg,transparent,#000 12%,#000 84%,transparent);mask-image:linear-gradient(90deg,transparent,#000 22%,#000 86%,transparent),linear-gradient(180deg,transparent,#000 12%,#000 84%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
+.column.has-bg{background:none}
+.column.has-bg picture,.column.has-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:60% 50%}
+.sweep{position:absolute;left:0;right:0;top:0;height:40%;pointer-events:none;z-index:0;transform:translateY(-110%);
+  background:repeating-linear-gradient(90deg,rgba(231,216,188,.62) 0,rgba(231,216,188,.06) calc(var(--flute)*.1),rgba(231,216,188,0) calc(var(--flute)*.5),rgba(231,216,188,.06) calc(var(--flute)*.9),rgba(231,216,188,.62) var(--flute));
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(180deg,transparent,#000 40%,#000 60%,transparent);opacity:.9}
+.column.has-bg .sweep{background:linear-gradient(180deg,rgba(231,216,188,0),rgba(231,216,188,.22) 50%,rgba(231,216,188,0));mix-blend-mode:screen;-webkit-mask-image:none;mask-image:none}
+.hero-object{animation:none;height:clamp(420px,70vh,660px);aspect-ratio:{{cal.stele.sizes.1x.0}}/{{cal.stele.sizes.1x.1}};z-index:2}
+.stele-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.contact{position:absolute;left:14%;right:14%;bottom:-3%;height:9%;border-radius:50%;background:radial-gradient(50% 50% at 50% 50%,rgba(2,4,12,.9),rgba(2,4,12,0) 72%);filter:blur(5px)}
+.hero-copy{position:relative}
+.story{margin-top:40px;max-width:600px}
+.story-count{display:flex;align-items:baseline;gap:14px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.story-count .count{font-size:clamp(1.9rem,1.2rem + 2vw,2.7rem);font-weight:500;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+.story-count .count-label{font-family:var(--sans);font-size:14px;color:var(--ink-3)}
+.strikes{margin-top:16px;border-top:1px solid var(--line)}
+.strike:nth-child(n+11){display:none}
+.strike{position:relative;display:grid;grid-template-columns:30px minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.35;color:var(--ink-2)}
+.strike-score{font-family:var(--mono);font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.strike-title{color:var(--ink);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strike-title small{font-size:12.5px;font-weight:400;color:var(--ink-3)}
+.strike-title small::before{content:" · "}
+.strike-reason{font-size:12.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strike-line{position:absolute;left:44px;right:0;top:50%;height:1px;background:var(--drop);opacity:.8;transform:scaleX(0);transform-origin:left center}
+.strike.is-struck .strike-title{color:var(--ink-3)}
+.kept{margin-top:14px}
+.kept .dec{grid-template-columns:120px minmax(0,1fr);padding:7px 0;gap:14px}
+.kept .dec-title{font-size:14px}
+.kept .dec-reason{display:none}
+.story-end{margin-top:14px;font-size:17px;color:var(--ink);font-weight:500;text-wrap:balance}
+/* état statique (sans épinglage : mobile, prefers-reduced-motion, sans JS) : tout est résolu */
+.hero-02:not(.is-pinned) .strike-line{transform:scaleX(1)}
+.hero-02:not(.is-pinned) .strike .strike-title{color:var(--ink-3)}
+.hero-02:not(.is-pinned) .count::after{content:" → 44"}
+.hero-02.is-pinned .wrap{align-items:start;padding-top:clamp(28px,5vh,56px)}
+.hero-02.is-pinned .hero-copy{max-width:640px}
+.hero-02.is-pinned .story{position:absolute;left:0;right:0;top:0;opacity:0;visibility:hidden;margin:0}
+.hero-02.is-pinned .h1{transform-origin:left top}
+@media (max-width:960px){.column{width:100%}.hero-object{height:auto;width:min(100%,300px)}.strike{grid-template-columns:28px 1fr;gap:4px 12px}.strike-title{white-space:normal}.strike-reason{grid-column:2}.strike-line{left:40px}}
+</style>
+</head>
+<body data-scroll-shots="700,1700,2560">
+{{include:nav.html}}
+<main id="main">
+  <section class="hero hero-02" id="hero" aria-labelledby="h1">
+    <div class="column{{bgv2_class}}" aria-hidden="true">{{block:bgv2}}<div class="sweep"></div></div>
+    <div class="floor" aria-hidden="true"></div>
+    <div class="horizon" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="hero-copy">
+        <a class="pill" href="#log" style="--i:0"><span class="pill-dot" aria-hidden="true"></span><span data-copy="pill">dernier run · ce matin 06:04</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        <h1 class="h1" id="h1" data-copy="h1" style="--i:1">4 439 offres. 44 pour toi.</h1>
+        <p class="lead" data-copy="sub" style="--i:2">Kairo relit chaque nuit les job boards de 22 firmes quant, tech et finance, score chaque offre contre ton profil, et jette le reste avant ton réveil.</p>
+        <div class="cta" style="--i:3">
+          <a class="btn btn-primary" href="#waitlist" data-copy="cta1">Rejoindre la waitlist</a>
+          <a class="btn btn-ghost" href="#score" data-copy="cta2">Comment le score marche</a>
+        </div>
+        <div class="story" id="score" aria-label="Le tri de la nuit, offre par offre">
+          <h2 class="sr-only" data-copy="h2">Le produit, c’est ce qu’il jette.</h2>
+          <p class="story-count"><span class="count" data-from="4439" data-to="44">4 439</span><span class="count-label" data-copy="story-count-label">offres à regarder — ou pas</span></p>
+          <ol class="strikes" aria-label="Offres écartées, avec la raison">{{block:struck}}</ol>
+          <ol class="kept" aria-label="Offres gardées">
+            <li class="dec is-keep"><span class="chip chip-keep">Gardé <b>92</b></span><div><div class="dec-title">Data Engineer Intern (2027)</div><div class="dec-meta">Figma · New York</div></div></li>
+            <li class="dec is-keep"><span class="chip chip-keep">Gardé <b>89</b></span><div><div class="dec-title">Summer 2027 Quantitative Internship</div><div class="dec-meta">Tradeweb · New York</div></div></li>
+            <li class="dec is-keep"><span class="chip chip-keep">Gardé <b>88</b></span><div><div class="dec-title">Forward Deployed Infrastructure Engineer, Internship</div><div class="dec-meta">Palantir · Palo Alto</div></div></li>
+          </ol>
+          <p class="story-end" data-copy="positionnement">Arrête d’en regarder 4 439, en voilà 44.</p>
+        </div>
+      </div>
+      <div class="hero-object">
+        <picture>
+          <source type="image/avif" srcset="assets/stele-cut-1x.avif 1x, assets/stele-cut-2x.avif 2x">
+          <source type="image/webp" srcset="assets/stele-cut-1x.webp 1x, assets/stele-cut-2x.webp 2x">
+          <img class="stele-img" src="assets/stele-cut-1x.webp" width="{{cal.stele.sizes.1x.0}}" height="{{cal.stele.sizes.1x.1}}" alt="Stèle-comète Kairo en marbre : un disque au-dessus de deux barres, devant une colonne cannelée." fetchpriority="high" decoding="async">
+        </picture>
+        <div class="contact" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+{{include:log.html}}
+{{include:sources.html}}
+{{include:waitlist.html}}
+</main>
+{{include:footer.html}}
+<script src="assets/gsap.min.js" defer></script>
+<script src="assets/ScrollTrigger.min.js" defer></script>
+<script>
+{{include:shared.js}}
+addEventListener("load", () => {
+  if (!window.gsap || !window.ScrollTrigger) return;
+  gsap.registerPlugin(ScrollTrigger);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce) gsap.from([".pill", ".h1", ".lead", ".cta"], { autoAlpha: 0, y: 14, duration: 0.72, stagger: 0.09, ease: "expo.out", clearProps: "all" });
+  const mm = gsap.matchMedia();
+  mm.add({ pinned: "(min-width: 961px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)" }, (ctx) => {
+    if (!ctx.conditions.pinned) return;
+    const hero = document.querySelector(".hero-02");
+    hero.classList.add("is-pinned");
+    const h1 = hero.querySelector(".h1");
+    const count = hero.querySelector(".count");
+    const from = Number(count.dataset.from), to = Number(count.dataset.to);
+    const fmt = new Intl.NumberFormat("fr-CH");
+    const state = { v: from };
+    const n = [...document.querySelectorAll(".strike")].filter((el) => getComputedStyle(el).display !== "none").length;
+    gsap.set(".story", { autoAlpha: 0, top: () => h1.offsetHeight * 0.52 + 64 });
+    const tl = gsap.timeline({
+      defaults: { ease: "none" },
+      scrollTrigger: { trigger: hero, start: () => `top ${document.getElementById("nav").offsetHeight}px`, end: "+=2600", pin: true, scrub: 0.5, anticipatePin: 1, invalidateOnRefresh: true },
+    });
+    tl.fromTo(".sweep", { yPercent: -110 }, { yPercent: 330, duration: 10 }, 0)
+      .fromTo(".hero-object", { y: 0 }, { y: -20, duration: 10 }, 0)
+      .fromTo([".lead", ".cta", ".pill"], { autoAlpha: 1, y: 0 }, { autoAlpha: 0, y: -8, duration: 0.8, ease: "power2.out", immediateRender: false }, 0)
+      .fromTo(".h1", { scale: 1 }, { scale: 0.52, duration: 1, ease: "power2.inOut", immediateRender: false }, 0)
+      .fromTo(".story", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6 }, 0.8)
+      .fromTo(".strike", { autoAlpha: 0, y: 6 }, { autoAlpha: 1, y: 0, duration: 0.35, stagger: 0.45 }, 1.2)
+      .fromTo(".strike-line", { scaleX: 0 }, { scaleX: 1, duration: 0.35, stagger: 0.45, ease: "power2.out" }, 1.55)
+      .to(".strike-title", { color: "#7E8496", duration: 0.3, stagger: 0.45 }, 1.6)
+      .to(state, { v: to, duration: n * 0.45, ease: "power2.in", snap: { v: 1 }, onUpdate: () => { count.textContent = fmt.format(Math.round(state.v)); } }, 1.55)
+      .fromTo(".kept .dec", { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.3 }, ">-0.4")
+      .fromTo(".story-end", { autoAlpha: 0, y: 6 }, { autoAlpha: 1, y: 0, duration: 0.6 }, ">-0.1")
+      .to({}, { duration: 0.6 });
+    // « Comment le score marche » : amener le lecteur au cœur du récit épinglé plutôt qu'à son ancre (au sommet du hero).
+    const goStory = (event) => { event.preventDefault(); const st = tl.scrollTrigger; window.scrollTo({ top: st.start + (st.end - st.start) * 0.8, behavior: "smooth" }); };
+    document.querySelectorAll('a[href="#score"]').forEach((a) => a.addEventListener("click", goStory));
+    return () => { hero.classList.remove("is-pinned"); document.querySelectorAll('a[href="#score"]').forEach((a) => a.removeEventListener("click", goStory)); };
+  });
+});
+</script>
+</body>
+</html>

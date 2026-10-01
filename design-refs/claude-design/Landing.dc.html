@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Kairo — landing complète</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#07080c;font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#edebe6;-webkit-font-smoothing:antialiased}
+a{color:#edebe6;text-decoration:none}a:hover{color:#d6c19a}
+input::placeholder{color:#6b6e7a}
+</style>
+</helmet>
+<div style="width: 1440px; height: 4500px; overflow: hidden; background: #07080c; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #edebe6; display: flex; flex-direction: column;">
+
+  <dc-import name="Main" hint-size="1440px,900px"></dc-import>
+
+  <section style="box-sizing: border-box; padding: 140px 80px 0px; display: flex; flex-direction: column; gap: 56px;" aria-labelledby="h-nuit">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 80px; align-items: end;">
+      <h2 id="h-nuit" style="margin: 0px; font-size: 48px; line-height: 1.06; font-weight: 400; letter-spacing: -0.03em;">Le tri se fait la nuit.<br><span style="color: #7d808c;">Pendant que tu dors.</span></h2>
+      <div style="display: flex; flex-direction: column; gap: 16px; padding-bottom: 6px;">
+        <p style="margin: 0px; font-size: 17px; line-height: 1.6; color: #9a9da8; max-width: 480px;">Chaque nuit, Kairo relit les boards Greenhouse, Ashby et Lever des firmes que tu vises, dédoublonne, puis note chaque offre contre ton profil.</p>
+        <a href="#" style="font-size: 14px;">Voir un run complet →</a>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.06em; color: #6b6e7a;">LOG · RUN NOCTURNE</div>
+      <div style="border: 1px solid #1b1f2a; border-radius: 14px; background: #0b0d12; overflow: hidden;">
+        <div style="height: 40px; box-sizing: border-box; padding: 0px 18px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #161923; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;"><span>kairo · scraper/run.py</span><span>durées écoulées depuis le départ</span></div>
+        <div style="box-sizing: border-box; padding: 22px 24px; display: flex; flex-direction: column; gap: 9px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13.5px; line-height: 1.4; color: #b4b6bf;">
+          <div><span style="color: #555865;">+00:00:00</span>  run nocturne démarré · 35 boards</div>
+          <div><span style="color: #555865;">+00:00:04</span>  greenhouse/janestreet        <span style="color: #8fb39a;">✓ lu</span></div>
+          <div><span style="color: #555865;">+00:00:09</span>  greenhouse/optiverus         <span style="color: #8fb39a;">✓ lu</span></div>
+          <div><span style="color: #555865;">+00:00:13</span>  greenhouse/imc               <span style="color: #8fb39a;">✓ lu</span></div>
+          <div><span style="color: #555865;">+00:00:18</span>  ashby/mistral.ai             <span style="color: #8fb39a;">✓ lu</span></div>
+          <div><span style="color: #555865;">+00:00:22</span>  greenhouse/anthropic         <span style="color: #8fb39a;">✓ lu</span></div>
+          <div><span style="color: #555865;">+00:00:27</span>  lever/palantir               <span style="color: #8fb39a;">✓ lu</span></div>
+          <div style="color: #555865;">           … 29 autres boards</div>
+          <div style="height: 1px; background: #161923; margin: 6px 0px;"></div>
+          <div><span style="color: #555865;">+00:13:44</span>  <span style="color: #edebe6;">8 170 offres lues · 6 118 après dédoublonnage · 298 nouvelles</span></div>
+          <div><span style="color: #555865;">+00:13:44</span>  scoring terminé · <span style="color: #d6c19a;">le reste attend ton réveil</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section style="box-sizing: border-box; padding: 160px 80px 0px; display: flex; flex-direction: column; gap: 56px;" aria-labelledby="h-dec">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 80px; align-items: end;">
+      <h2 id="h-dec" style="margin: 0px; font-size: 48px; line-height: 1.06; font-weight: 400; letter-spacing: -0.03em;">Gardé. Écarté.<br><span style="color: #7d808c;">Toujours avec la raison.</span></h2>
+      <p style="margin: 0px 0px 6px; font-size: 17px; line-height: 1.6; color: #9a9da8; max-width: 480px;">Chaque décision est écrite. Rien n'est supprimé : une offre écartée reste consultable avec ce qui l'a fait tomber.</p>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.06em; color: #6b6e7a;">DÉCISIONS · EXTRAIT D'UNE NUIT</div>
+      <div style="border-top: 1px solid #1b1f2a;">
+        <div style="display: grid; grid-template-columns: 132px 220px minmax(0, 1fr) 260px; gap: 24px; align-items: baseline; padding: 22px 4px; border-bottom: 1px solid #1b1f2a;">
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #edebe6;">GARDÉ · 100</span>
+          <span style="font-size: 15px; font-weight: 500;">Mistral AI</span>
+          <span style="font-size: 15px; color: #b4b6bf;">Applied Scientist / Research Engineer (Internship) · Paris</span>
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #7d808c;">cœur ML/SWE · firme prioritaire · stage confirmé · zone cible</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 132px 220px minmax(0, 1fr) 260px; gap: 24px; align-items: baseline; padding: 22px 4px; border-bottom: 1px solid #1b1f2a;">
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #edebe6;">GARDÉ · 100</span>
+          <span style="font-size: 15px; font-weight: 500;">Neuralink</span>
+          <span style="font-size: 15px; color: #b4b6bf;">Software Engineer Intern, Robotics · Austin / South San Francisco</span>
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #7d808c;">cœur ML/SWE · firme prioritaire · stage confirmé · zone cible</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 132px 220px minmax(0, 1fr) 260px; gap: 24px; align-items: baseline; padding: 22px 4px; border-bottom: 1px solid #1b1f2a;">
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #edebe6;">GARDÉ · 100</span>
+          <span style="font-size: 15px; font-weight: 500;">Optiver</span>
+          <span style="font-size: 15px; color: #b4b6bf;">Quantitative Research Intern (Summer 2027) · Chicago</span>
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #7d808c;">cœur ML/SWE · firme prioritaire · stage confirmé · zone cible</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 132px 220px minmax(0, 1fr) 260px; gap: 24px; align-items: baseline; padding: 22px 4px; border-bottom: 1px solid #1b1f2a;">
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #555865;">ÉCARTÉ · 0</span>
+          <span style="font-size: 15px; font-weight: 500; color: #7d808c;">Caxton Associates</span>
+          <span style="font-size: 15px; color: #6b6e7a;">Associate Portfolio Manager Program · Dubaï</span>
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;">séniorité explicite (manager)</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 132px 220px minmax(0, 1fr) 260px; gap: 24px; align-items: baseline; padding: 22px 4px; border-bottom: 1px solid #1b1f2a;">
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #555865;">ÉCARTÉ · 0</span>
+          <span style="font-size: 15px; font-weight: 500; color: #7d808c;">EMCD</span>
+          <span style="font-size: 15px; color: #6b6e7a;">Quant Desk Lead and Portfolio Manager · Dubaï</span>
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;">séniorité explicite (lead, manager)</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 132px 220px minmax(0, 1fr) 260px; gap: 24px; align-items: baseline; padding: 22px 4px; border-bottom: 1px solid #1b1f2a;">
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #555865;">ÉCARTÉ · 0</span>
+          <span style="font-size: 15px; font-weight: 500; color: #7d808c;">Commonwealth Bank</span>
+          <span style="font-size: 15px; color: #6b6e7a;">Senior Manager Data Science &amp; AI, Global Markets · Sydney</span>
+          <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;">séniorité explicite (senior, manager)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section style="box-sizing: border-box; padding: 160px 80px 0px; display: flex; flex-direction: column; gap: 32px;" aria-labelledby="h-src">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 40px;">
+      <h2 id="h-src" style="margin: 0px; font-size: 32px; line-height: 1.1; font-weight: 400; letter-spacing: -0.02em;">35 sources relues chaque nuit.</h2>
+      <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; letter-spacing: 0.06em; color: #6b6e7a;">GREENHOUSE · ASHBY · LEVER · SMARTRECRUITERS</span>
+    </div>
+    <p style="margin: 0px; font-size: 22px; line-height: 1.9; font-weight: 400; color: #7d808c; letter-spacing: -0.005em;">Jane Street · Optiver · IMC Trading · Hudson River Trading · Jump Trading · Jump Crypto · Anthropic · OpenAI · Mistral AI · Cohere · Modal · Perplexity · Cursor · Linear · Figma · Stripe · Ramp · Brex · Affirm · Coinbase · Robinhood · Databricks · Scale AI · Cloudflare · Datadog · Wiz · Okta · Semgrep · 1Password · Palantir · Spotify · SpaceX · Neuralink · Samsara · Ubisoft</p>
+  </section>
+
+  <section style="box-sizing: border-box; padding: 140px 80px 0px;" aria-label="Chiffres">
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0px; border-top: 1px solid #1b1f2a; border-bottom: 1px solid #1b1f2a;">
+      <div style="padding: 36px 0px; display: flex; flex-direction: column; gap: 10px;"><span style="font-size: 44px; font-weight: 300; letter-spacing: -0.03em;">18 965</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;">offres en base</span></div>
+      <div style="padding: 36px 0px 36px 32px; display: flex; flex-direction: column; gap: 10px; border-left: 1px solid #1b1f2a;"><span style="font-size: 44px; font-weight: 300; letter-spacing: -0.03em;">8 952</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;">stages</span></div>
+      <div style="padding: 36px 0px 36px 32px; display: flex; flex-direction: column; gap: 10px; border-left: 1px solid #1b1f2a;"><span style="font-size: 44px; font-weight: 300; letter-spacing: -0.03em; color: #d6c19a;">62</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;">stages notés 90 ou plus</span></div>
+      <div style="padding: 36px 0px 36px 32px; display: flex; flex-direction: column; gap: 10px; border-left: 1px solid #1b1f2a;"><span style="font-size: 44px; font-weight: 300; letter-spacing: -0.03em;">35</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #6b6e7a;">boards suivis</span></div>
+    </div>
+    <div style="margin-top: 12px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: #555865;">// base au 26 sept. 2026</div>
+  </section>
+
+  <section style="box-sizing: border-box; padding: 180px 80px 0px; display: flex; flex-direction: column; gap: 28px;" aria-labelledby="h-cta">
+    <h2 id="h-cta" style="margin: 0px; font-size: 64px; line-height: 1.02; font-weight: 500; letter-spacing: -0.04em;"><span style="color: #7d808c;">Arrête de tout lire.</span><br>Commence à choisir.</h2>
+    <div style="width: 460px; height: 54px; box-sizing: border-box; padding: 5px 5px 5px 22px; display: flex; align-items: center; gap: 8px; border: 1px solid #2a2e3a; border-radius: 999px; background: #0c0e14;">
+      <label for="email2" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);">Ton adresse e-mail</label>
+      <input id="email2" type="email" placeholder="ton@email.com" style="flex-grow: 1; min-width: 0px; height: 44px; border: 0px; background: transparent; color: #edebe6; font-family: Inter, ui-sans-serif, sans-serif; font-size: 15px; outline: none;">
+      <button type="button" style="height: 44px; padding: 0px 20px; border: 0px; border-radius: 999px; background: #d6c19a; color: #17130b; font-family: Inter, ui-sans-serif, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer;">Rejoindre la waitlist</button>
+    </div>
+  </section>
+
+  <footer style="margin-top: auto; box-sizing: border-box; height: 120px; padding: 0px 80px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #14171f; font-size: 13px; color: #6b6e7a;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <svg width="18" height="18" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#6b6e7a"></rect><circle cx="48" cy="25" r="8" fill="#07080c"></circle><rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#07080c"></rect><rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#07080c"></rect></svg>
+      <span>© 2026 Kairo</span>
+    </div>
+    <div style="display: flex; gap: 28px;"><a href="#" style="color: #6b6e7a;">Comment ça marche</a><a href="#" style="color: #6b6e7a;">Sources</a><a href="#" style="color: #6b6e7a;">Confidentialité</a></div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":4500}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

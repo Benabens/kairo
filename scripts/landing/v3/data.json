@@ -1,0 +1,29 @@
+{
+  "_provenance": "Chiffres recomptés au build du 27/09/2026 : base Supabase ealoldcwufvzytyhonpi lue en SQL (lecture seule) le 27/09/2026 à 00:45 (heure de Lausanne) ; dernier run = GitHub Actions « Scrape quotidien » 36237016645 du 26/09/2026 (log lu par gh run view, horodatages GitHub) ; table scrape_run (new_count) ; boards = scraper/config.yaml. Décisions = lignes réelles de la table opportunity (score + score_reason tels qu'écrits) : les scored_*.csv locaux datent de juillet / du 8 sept. et ne portent que des scores heuristiques ou règles seules. Rien d'inventé.",
+  "db": {
+    "read_at": "2026-09-26T22:45:49Z", "read_at_fr": "27 sept. 2026, 00:45",
+    "total": 19216, "internships": 9124, "internships_90": 62, "all_90": 63, "jobs": 9268, "boards_config": 35, "ats_sources_in_db": 36
+  },
+  "run": {
+    "id": 36237016645, "date_iso": "2026-09-26", "date_fr": "26 sept. 2026",
+    "t0_utc": "10:51:08.2 (= 11:04:29.2 − 801 s)", "raw": 8150, "dedup": 6132, "dupes": 2018, "deadlines": 26, "incidents": 0,
+    "duration_s": 801, "duration_fr": "13 min 21 s", "scoring_reused": 4752, "unscored_new": 217, "upsert": 6132, "new": 254,
+    "ats_total": 2948, "jobspy_queries": 300, "config": "10 requêtes × 30 localisations × 2 sites (indeed, linkedin)",
+    "by_source": {"linkedin": 3750, "indeed": 1106, "confs.tech": 149, "devpost": 107, "mlh": 81, "watcher": 9},
+    "boards": {"greenhouse/janestreet": 90, "greenhouse/optiverus": 104, "greenhouse/imc": 105, "greenhouse/wehrtyou": 37, "ashby/mistral.ai": 63, "greenhouse/anthropic": 183, "lever/palantir": 197, "greenhouse/spacex": 501, "ashby/openai": 266, "greenhouse/databricks": 191, "greenhouse/stripe": 129},
+    "elapsed": {"jobspy_1": "+00:19", "jobspy_5": "+00:30", "jobspy_30": "+01:37", "jobspy_60": "+02:55", "jobspy_300": "+12:55", "totals": "+13:21", "scoring": "+13:37", "upsert": "+15:15"}
+  },
+  "decisions": {
+    "keep": [
+      {"score": 94, "company": "Jane Street", "title": "Software Engineer", "location": "New York", "source": "ats:greenhouse:janestreet", "reason": "Jane Street software engineer intern, trading/quant firme d'exception, stage réputé, exactement profil recherché."},
+      {"score": 94, "company": "Hudson River Trading", "title": "Algorithm Development (Quant Research & Trading) Internship – Summer 2027", "location": "London · New York · Singapore", "source": "ats:greenhouse:wehrtyou", "reason": "Stage algorithm development (quant) chez Hudson River Trading, firme élite, programme summer spécifique pour étudiants, très pertinent."},
+      {"score": 92, "company": "Figma", "title": "Data Engineer Intern (2027)", "location": "San Francisco · New York", "source": "ats:greenhouse:figma", "reason": "Stage data engineer chez Figma (firme prioritaire) ; rôle clairement dans les domaines data/ML/engineering."}
+    ],
+    "drop": [
+      {"score": 0, "company": "Anthropic", "title": "Staff Software Engineer: Compute", "location": "San Francisco · New York", "source": "ats:greenhouse:anthropic", "reason": "firme prioritaire (Anthropic) · séniorité explicite (staff)"},
+      {"score": 0, "company": "Stripe", "title": "Senior Software Engineer, Backend", "location": "Seattle", "source": "ats:greenhouse:stripe", "reason": "firme prioritaire (Stripe) · séniorité explicite (senior)"},
+      {"score": 0, "company": "SpaceX", "title": "Principal Software Engineer, Power Optimization (Starlink)", "location": "Redmond", "source": "ats:greenhouse:spacex", "reason": "firme prioritaire (SpaceX) · séniorité explicite (principal)"}
+    ]
+  },
+  "sources": ["Jane Street", "Hudson River Trading", "IMC Trading", "Optiver", "Jump Trading", "Jump Crypto", "Anthropic", "OpenAI", "Mistral AI", "Cohere", "Modal", "Perplexity", "Cursor", "Linear", "Figma", "Stripe", "Ramp", "Brex", "Affirm", "Coinbase", "Robinhood", "Databricks", "Scale AI", "Cloudflare", "Datadog", "Wiz", "Okta", "Semgrep", "1Password", "Palantir", "Spotify", "SpaceX", "Neuralink", "Samsara", "Ubisoft"]
+}
