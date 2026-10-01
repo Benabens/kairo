@@ -126,3 +126,43 @@ Critique (première impression → hiérarchie → cohérence → accessibilité
 | Texte libre affiché avec les retours à la ligne du brouillon | mineure | corrigé (paragraphes seulement) |
 | Guillemets français orphelins en fin de ligne | mineure | corrigé (espaces insécables) |
 | Contraste : libellés `ink-3` sur panneau, statut ambre sur le bloc teinté ≥ 4.5:1 ; cibles tactiles 44 px (crayon, puces, options) | — | conforme |
+
+## 10. Arbitrages du labo (export de Ben, 01/10/2026)
+
+Labo : `~/Projects/_labo/kairo-app/lab/epure.html` (8 décisions). Trois options retenues, cinq « garder l'actuel ».
+Captures avant / après (fiche Jane Street, headless, e-mails et téléphone masqués) : `docs/captures-epure/labo/`.
+
+| # | Décision | Choix de Ben | Suite |
+|---|---|---|---|
+| 1 | Repère de l'édition en place | **B · Allure de champ** | appliqué |
+| 2 | Disposition du dossier | **C · Groupé par section** | appliqué |
+| 3 | Les petites notes sous les réponses | garder l'actuel | inchangé |
+| 4 | Densité de la carte Pipeline | garder l'actuel | inchangé |
+| 5 | En-tête de la fiche | **C · Rien à gauche** | appliqué |
+| 6 | Où vit l'action principale | garder l'actuel | inchangé |
+| 7 | Réglages : « Localisations exclues » | garder l'actuel | inchangé |
+| 8 | Réglages : badges d'effet en capitales | garder l'actuel | inchangé |
+
+Ce qui a été codé (pas le CSS d'injection du labo : tokens et composants existants) :
+
+- **1 · Allure de champ** (`modal/inline-field.tsx`, `.df-value.editable`) : une réponse modifiable a le cadre d'un champ (`--line`, `--bg-card`, `--r-2`,
+  le vocabulaire de `.field-in`) ; une réponse non modifiable (fichier, sensible) reste du texte nu. Même boîte que l'éditeur : l'ouvrir ne déplace
+  ni le cadre ni le texte (mesuré : 0 px). Le crayon vit dans le cadre, à droite (survol et focus ; toujours visible au doigt, 44 × 44).
+  Conséquence d'accessibilité : ce qui ressemble à un champ s'ouvre **au clic** (plus seulement au double-clic) et à **Espace** en plus d'Entrée / F2
+  (`role="button"`) ; le double-clic demandé par Ben le 28/09 marche toujours (vérifié) ; un glisser pour copier la réponse n'ouvre pas l'éditeur ; un clic dehors sans changement n'écrit rien (vérifié : 0 requête).
+- **2 · Groupé par section** (`lib/dossier.ts` `fieldSection` / `groupBySection`, `modal/apply-dossier.tsx`) : Identité, Études, Documents, Questions
+  (l'ordre affiché dans le labo). La section vient d'abord de **la source de la réponse dans le profil** (`profile:identity.*`, `links.*`,
+  `education.*`, `spoken_languages`, `documents.*`), sinon du libellé du formulaire ; le reste est une question de l'employeur. Le bloc « à régler »
+  reste en tête, les facultatifs vides restent repliés ; une seule section = pas d'intertitre. Chaque section est un `<section>` titré (`h4`), sa liste
+  nommée par l'intertitre. Jane Street : 6 + 10 + 1 + 2 réponses.
+- **5 · Rien à gauche** (`modal/detail-modal.tsx`) : l'en-tête ne garde qu'« Annonce » et Fermer ; « Jane Street · London » (entreprise · ville,
+  `cityOf`) passe sous le titre (`.m-org`). L'espace (« Stages ») ne s'affiche plus dans la fiche : il est dans la barre du haut.
+
+Accessibilité (skill accessibility-review, mesures sur le rendu) : texte du champ 14,6:1 ; libellés et ligne entreprise 5,5:1 ; intertitres 9,1:1 ;
+anneau de focus 2 px au clavier ; Entrée / Espace / F2 ouvrent, Échap annule et rend le focus sans fermer la fiche ; cibles 44 px au doigt ; aucun
+débordement à 390 px. **Un écart assumé** : le cadre du champ est à **1,2:1** sur le fond de la fiche (WCAG 1.4.11 demande 3:1 pour un contour seul
+porteur de sens). C'est le « cadre discret » choisi par Ben et celui de tous les champs de l'app (`.field-in`) ; le champ reste identifiable sans lui
+(nom et rôle exposés, anneau de focus, crayon, curseur). La décision de Ben gagne.
+
+Critique finale (skill design-critique, captures après) : aucun défaut bloquant. Deux remarques laissées à Ben, non appliquées : les filets entre
+les lignes font double emploi avec les cadres (le labo les gardait) ; l'en-tête de la fiche est désormais une bande presque vide à 1440 px.

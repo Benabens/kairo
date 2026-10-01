@@ -399,7 +399,7 @@ export class AppStore {
   }
 
   /**
-   * Édition d'un champ du dossier par Ben (double-clic, crayon, case d'attestation) : la
+   * Édition d'un champ du dossier par Ben (clic sur la réponse, crayon, case d'attestation) : la
    * valeur est marquée comme la sienne (jamais écrasée par une replanification) et le
    * dossier repasse « à valider » — l'ancien hash validé ne correspond plus, l'exécuteur
    * refuserait de l'envoyer, ce qui est le comportement voulu. Jamais un champ sensible.

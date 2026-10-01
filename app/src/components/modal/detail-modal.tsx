@@ -11,11 +11,11 @@ import {
   isProvisionalScore,
   KANBAN_COLUMNS,
   KIND_LABELS,
-  SPACES,
   scoreColorVar,
   scoreReasonText,
   sourceLabel,
 } from "@/lib/constants";
+import { cityOf } from "@/lib/inbox";
 import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf } from "@/lib/timeline";
 import {
   daysSince,
@@ -33,17 +33,12 @@ import type {
   ActivityType,
   ApplicationStatus,
   OpportunityWithApplication,
-  Space,
 } from "@/lib/types";
 
 /** Le journal d'activité hérité ne montre plus d'empreinte technique (« hash 319e57… »). */
 function activityText(content: string): string {
   return content.replace(/\s*\(hash [0-9a-f]+\)/i, "").replace(/ — prêt pour l'exécuteur local\./, ".");
 }
-
-const SPACE_LABEL = Object.fromEntries(
-  SPACES.map((s) => [s.id, s.label]),
-) as Record<Space, string>;
 
 const ACTIVITY_TITLE: Record<ActivityType, string> = {
   email_sent: "Email envoyé",
@@ -151,6 +146,7 @@ export function DetailModal() {
   const stepCol = step ? KANBAN_COLUMNS.find((c) => c.statuses.includes(KANBAN_OF_STEP[step])) : undefined;
   const stepColor = stepCol?.colorVar ?? "var(--st-archived)";
   const actions = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp) });
+  const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
 
   function close() {
     store.closeDrawer();
@@ -236,11 +232,6 @@ export function DetailModal() {
       <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
         <div className="modal" role="dialog" aria-modal="true" aria-label="Fiche de l'offre">
           <div className="modal-head">
-            <span className="crumb">
-              <span className="co">{opp.company}</span>
-              <span className="slash" aria-hidden="true">·</span>
-              {SPACE_LABEL[opp.space]}
-            </span>
             <div className="grow" />
             <a className="btn btn-ghost btn-sm" href={opp.url} target="_blank" rel="noreferrer">
               Annonce<span className="sr-only"> (nouvel onglet)</span>
@@ -254,6 +245,11 @@ export function DetailModal() {
           <div className="modal-body">
             <div className="m-main">
               <h2 className="m-title">{opp.title}</h2>
+              {/* L'entreprise vit sous le titre (choix de Ben, labo épure) : l'en-tête ne garde qu'« Annonce » et Fermer. */}
+              <p className="m-org">
+                {opp.company}
+                {place ? <> <span aria-hidden="true">·</span> {place}</> : null}
+              </p>
 
               {tracked ? null : (
                 <div className="reason">

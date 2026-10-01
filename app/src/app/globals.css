@@ -388,6 +388,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .m-meta { padding: 20px 20px 22px; background: color-mix(in oklab, var(--bg-app) 40%, var(--bg-panel)); display: flex; flex-direction: column; gap: 4px; }
 
 .m-title { font-size: 2.1rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.22; text-wrap: balance; }
+.m-org { margin-top: 4px; font-size: 1.3rem; line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }
 
 .reason {
   display: flex; gap: 10px; align-items: flex-start;
@@ -1416,27 +1417,33 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   padding: 9px 0; border-top: 1px solid var(--line-soft);
 }
 .df-list > .df:first-child { border-top: 0; }
-.df-label { font-size: 1.2rem; color: var(--ink-3); line-height: 1.45; padding-top: 5px; overflow-wrap: anywhere; }
+.df-label { font-size: 1.2rem; color: var(--ink-3); line-height: 1.45; padding-top: 6px; overflow-wrap: anywhere; }
 .df-req { color: var(--ink-3); margin-left: 3px; }
 .df[data-issue] .df-req { color: var(--warn); }
 .df-main { min-width: 0; }
-.df-view { display: flex; align-items: flex-start; gap: 4px; }
+.df-view { position: relative; display: flex; align-items: flex-start; }
 .df-value {
-  flex: 1; min-width: 0; min-height: 28px; padding: 4px 6px; margin-left: -6px; border-radius: var(--r-1);
-  font-size: 1.25rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line;
+  flex: 1; min-width: 0; min-height: 30px; padding: 5px 6px; margin-left: -6px; border-radius: var(--r-1);
+  font-size: 1.25rem; line-height: 2rem; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line;
 }
-.df-value.editable { cursor: text; }
-.df-value.editable:hover { background: var(--hover); }
+/* Réponse modifiable : l'allure d'un champ (choix de Ben, labo épure). Même boîte que l'éditeur
+   (.df-input) : l'ouvrir ne déplace ni le cadre ni le texte. Une réponse non modifiable reste du texte nu. */
+.df-value.editable {
+  margin-left: 0; padding: 4px 30px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-2);
+  background: var(--bg-card); cursor: text; transition: border-color var(--t-fast);
+}
+.df-value.editable:hover { border-color: var(--line-strong); }
 .df-sensitive .df-value { color: var(--ink-3); }
+/* Le crayon vit dans le cadre, à droite (repère au survol et au focus ; toujours visible au doigt). */
 .df-edit {
-  flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-top: 1px;
+  position: absolute; top: 3px; right: 3px; display: inline-grid; place-items: center; width: 26px; height: 26px;
   border-radius: var(--r-1); color: var(--ink-3); opacity: 0; transition: opacity var(--t-fast), background var(--t-fast);
 }
 .df-view:focus-within .df-edit { opacity: 1; }
 @media (hover: hover) and (pointer: fine) { .df:hover .df-edit { opacity: 1; } }
 .df-edit:hover { background: var(--hover); color: var(--ink); }
-.df-input { width: 100%; }
-.df-area { width: 100%; min-height: 96px; height: auto; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+.df-input { width: 100%; height: calc(2rem + 10px); padding: 0 8px; }
+.df-area { width: 100%; min-height: 96px; height: auto; padding: 4px 8px; resize: vertical; line-height: 2rem; }
 .m-sect p.df-hint { font-size: 1.1rem; color: var(--ink-3); margin-top: 4px; }
 .df-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .df-chip {
@@ -1463,6 +1470,11 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .m-sect p.df-status.is-issue { color: var(--warn); }
 .df-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .df-attest { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 1.2rem; color: var(--ink); cursor: pointer; }
+/* Réponses rangées par section (choix de Ben, labo épure) : un intertitre, un filet, les lignes. */
+.df-group { margin-top: 18px; }
+.m-sect p.dossier-line + .df-group { margin-top: 6px; }
+.df-group h4 { margin: 0 0 4px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.df-group > .df-list > .df:first-child { border-top: 1px solid var(--line-soft); }
 .df-quiet { margin-top: 12px; }
 .df-quiet > summary { cursor: pointer; font-size: 1.2rem; color: var(--ink-3); padding: 4px 0; list-style-position: inside; }
 .df-quiet > summary:hover { color: var(--ink-2); }
@@ -1497,7 +1509,9 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .ag-next.warn { color: var(--warn); }
 
 @media (pointer: coarse) {
-  .df-edit { opacity: 1; width: 44px; height: 44px; margin-top: -8px; }
+  .df-value.editable { min-height: 44px; padding-block: 11px; padding-right: 44px; }
+  .df-input { height: 44px; }
+  .df-edit { opacity: 1; top: 0; right: 0; width: 44px; height: 44px; }
   .df-chip { height: 44px; }
   .df-options li { min-height: 44px; }
 }

@@ -19,7 +19,7 @@ interface Shortcut {
 /** Dans une fiche d'offre (valables sur tous les écrans). */
 const FICHE: Shortcut[] = [
   { keys: ["[", "]"], label: "Fiche d'une candidature : la déplacer d'une colonne" },
-  { keys: ["Double-clic"], label: "Dossier : corriger une réponse (ou Entrée / F2 sur la réponse)" },
+  { keys: ["Clic"], label: "Dossier : corriger une réponse (ou Entrée / F2 sur la réponse)" },
   { keys: ["Échap"], label: "Annuler une correction, puis fermer la fiche" },
 ];
 

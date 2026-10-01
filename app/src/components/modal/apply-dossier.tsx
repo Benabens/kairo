@@ -2,7 +2,8 @@
 
 /**
  * Dossier de candidature (« Candidater », Greenhouse) : ce que Ben doit régler d'abord,
- * puis ses réponses, les facultatifs vides repliés. Un statut RÉEL (lib/dossier.ts) et
+ * puis ses réponses rangées par section (Identité, Études, Documents, Questions — choix de
+ * Ben, labo épure), les facultatifs vides repliés. Un statut RÉEL (lib/dossier.ts) et
  * un statut par champ, en clair : aucune clé de profil, aucune confiance chiffrée,
  * aucun message d'exception (ils restent dans les journaux de l'exécuteur).
  * Chaque réponse se corrige en place (inline-field.tsx) ; une modification repasse le
@@ -10,7 +11,7 @@
  * ici : elles vivent dans apply/profile.yaml et ne sont lues qu'à l'envoi.
  */
 import { useEffect, useId } from "react";
-import { ISSUE_LABELS, dossierSummary, valueText, type FieldView } from "@/lib/dossier";
+import { ISSUE_LABELS, SECTION_LABELS, dossierSummary, groupBySection, valueText, type FieldView } from "@/lib/dossier";
 import { fmtDay } from "@/lib/timeline";
 import { useAppState, useAppStore } from "@/lib/store";
 import type { Application, Opportunity } from "@/lib/types";
@@ -37,7 +38,7 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
   if (!app || !summary) return null;
   const d = app.dossier;
   const issues = summary.views.filter((v) => v.issue);
-  const rest = summary.views.filter((v) => !v.issue && !v.quiet);
+  const groups = groupBySection(summary.views.filter((v) => !v.issue && !v.quiet));
   const quiet = summary.views.filter((v) => v.quiet);
   const run = d?.runner ?? null;
 
@@ -55,11 +56,21 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
               {issues.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
             </ul>
           ) : null}
-          {rest.length ? (
+          {groups.length === 1 ? (
+            // Une seule section : l'intertitre n'apprendrait rien.
             <ul className="df-list" aria-label="Réponses">
-              {rest.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
+              {groups[0].views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
             </ul>
-          ) : null}
+          ) : (
+            groups.map((g) => (
+              <section key={g.section} className="df-group" aria-labelledby={`dossier-${g.section}`}>
+                <h4 id={`dossier-${g.section}`}>{SECTION_LABELS[g.section]}</h4>
+                <ul className="df-list" aria-labelledby={`dossier-${g.section}`}>
+                  {g.views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
+                </ul>
+              </section>
+            ))
+          )}
           {quiet.length ? (
             <details className="df-quiet">
               <summary>

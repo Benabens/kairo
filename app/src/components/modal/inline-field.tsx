@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Édition en place d'une réponse du dossier (épure du 28/09, demande de Ben) :
- * double-clic sur la valeur, ou Entrée / F2 quand elle a le focus, ou le crayon
- * (au survol et au focus, toujours visible au tactile). Entrée ou clic dehors
+ * Édition en place d'une réponse du dossier (épure du 28/09, demande de Ben). Une
+ * réponse modifiable a l'allure d'un champ (choix de Ben, labo épure) et se comporte
+ * comme tel : un clic l'ouvre, comme Entrée, Espace ou F2 quand elle a le focus ; le
+ * crayon reste au survol (toujours visible au tactile). Entrée ou clic dehors
  * enregistre, Échap annule (sans fermer la fiche). Texte long : ⌘/Ctrl+Entrée.
  * Listes : les options du formulaire, avec recherche ; ≤ 4 options = boutons.
  */
@@ -93,9 +94,12 @@ export function InlineField({
               tabIndex: 0,
               role: "button",
               "aria-label": `${label} : ${typeof display === "string" && display ? display : "vide"}. Entrée pour modifier.`,
-              onDoubleClick: start,
+              onClick: () => {
+                // Un glisser pour copier la réponse n'ouvre pas l'éditeur.
+                if (!window.getSelection()?.toString()) start();
+              },
               onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
-                if (e.key === "Enter" || e.key === "F2") {
+                if (e.key === "Enter" || e.key === " " || e.key === "F2") {
                   e.preventDefault();
                   start();
                 }
@@ -106,7 +110,7 @@ export function InlineField({
         {display}
       </div>
       {editable ? (
-        // Doublon souris / tactile du double-clic : le clavier passe par la valeur elle-même.
+        // Doublon souris / tactile du clic sur la réponse : le clavier passe par la réponse elle-même.
         <button type="button" className="df-edit" tabIndex={-1} aria-hidden="true" title="Modifier" onClick={start}>
           {PENCIL}
         </button>

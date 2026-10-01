@@ -151,3 +151,39 @@ describe("aller-retour JSON sans perte", () => {
     assert.deepEqual(toDossier(back), dossier);
   });
 });
+
+describe("réponses rangées par section (choix de Ben, labo épure)", () => {
+  const sec = (over: Partial<Field>) => D.fieldSection(field(over));
+
+  it("la source du profil décide : identité et liens, études et langues, documents", () => {
+    assert.equal(sec({ label: "University Email Address", source: "profile:identity.university_email" }), "identity");
+    assert.equal(sec({ label: "Website UID", source: "profile:links.website" }), "identity");
+    assert.equal(sec({ label: "Year you expect to begin full time employment", source: "profile:education.graduation_year" }), "studies");
+    assert.equal(sec({ label: "Languages Spoken", source: "profile:spoken_languages", type: "multi_value_multi_select" }), "studies");
+    assert.equal(sec({ label: "Resume/CV", kind: "file", type: "input_file", source: "profile:documents.cv_general" }), "documents");
+    assert.equal(sec({ label: "Cover Letter", kind: "unknown", type: "input_file", source: "profile:documents.cover_letter" }), "documents");
+    assert.equal(sec({ label: "Who is your current employer/position?", source: "profile:employment.current" }), "questions");
+  });
+
+  it("sans source : le libellé du formulaire, sinon une question de l'employeur", () => {
+    const none = "(aucune source)";
+    assert.equal(sec({ label: "Pronouns", kind: "unknown", source: none }), "identity");
+    assert.equal(sec({ label: "Additional Information For Languages", kind: "unknown", source: none }), "studies");
+    assert.equal(sec({ label: "Name of your school", kind: "unknown", source: none }), "studies");
+    assert.equal(sec({ label: "How did you hear about us?", kind: "unknown", source: none }), "questions");
+    assert.equal(sec({ label: "Extra", kind: "free_text", source: "answers:anything_else" }), "questions");
+    assert.equal(sec({ label: "Visitor Visa", kind: "sensitive", source: "profile:(local)" }), "questions");
+  });
+
+  it("groupes dans l'ordre Identité, Études, Documents, Questions ; sections vides omises, ordre du formulaire gardé", () => {
+    const views = dossier.fields.map((f) => D.fieldView(dossier, f));
+    const groups = D.groupBySection(views);
+    assert.deepEqual(groups.map((g) => [g.section, g.views.map((v) => v.f.key)]), [
+      ["identity", ["first_name", "q_pron"]],
+      ["studies", ["q_school", "q_major"]],
+      ["questions", ["q_int", "q_hear", "q_visa"]],
+    ]);
+    assert.deepEqual(groups.map((g) => D.SECTION_LABELS[g.section]), ["Identité", "Études", "Questions"]);
+    assert.deepEqual(D.groupBySection([]), []);
+  });
+});

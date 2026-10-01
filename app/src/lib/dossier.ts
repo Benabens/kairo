@@ -121,6 +121,43 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
   return { f, issue, note, options, editable, quiet };
 }
 
+/** Sections de la relecture (choix de Ben, labo épure : réponses groupées sous 4 intertitres). */
+export type DossierSection = "identity" | "studies" | "documents" | "questions";
+
+export const SECTION_ORDER: DossierSection[] = ["identity", "studies", "documents", "questions"];
+
+export const SECTION_LABELS: Record<DossierSection, string> = {
+  identity: "Identité",
+  studies: "Études",
+  documents: "Documents",
+  questions: "Questions",
+};
+
+// Sans source de profil, seul le libellé du formulaire (anglais, Greenhouse) renseigne.
+const RX_STUDIES = /college|university|school|major|(field|area) of study|degree|education|graduat|student|gpa|languages?/i;
+const RX_IDENTITY = /\bname\b|e-?mail|phone|linkedin|github|website|portfolio|pronoun/i;
+
+/**
+ * Section d'un champ : d'abord d'où vient sa réponse dans le profil (stable d'un
+ * formulaire à l'autre), sinon son libellé ; tout le reste est une question de l'employeur.
+ */
+export function fieldSection(f: DossierField): DossierSection {
+  if (f.kind === "file" || f.type === "input_file" || f.source.startsWith("profile:documents.")) return "documents";
+  if (/^profile:(identity|links)\./.test(f.source)) return "identity";
+  if (/^profile:(education\.|spoken_languages)/.test(f.source)) return "studies";
+  if (f.source.startsWith("profile:") && f.kind !== "sensitive") return "questions";
+  if (RX_STUDIES.test(f.label)) return "studies";
+  if (RX_IDENTITY.test(f.label)) return "identity";
+  return "questions";
+}
+
+/** Réponses rangées par section, dans l'ordre d'affichage ; les sections vides sont omises. */
+export function groupBySection(views: FieldView[]): { section: DossierSection; views: FieldView[] }[] {
+  return SECTION_ORDER.map((section) => ({ section, views: views.filter((v) => fieldSection(v.f) === section) })).filter(
+    (g) => g.views.length > 0,
+  );
+}
+
 export type DossierState =
   | "preparing"
   | "to_complete"
