@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Today } from "@/components/today/today";
+import { getServerTodaySlice, serverSpace } from "@/lib/data-server";
 
 export const metadata: Metadata = { title: "Aujourd'hui" };
 
-export default function HomePage() {
-  return <Today />;
+export default async function HomePage() {
+  // Échéances et meilleurs signaux de l'espace du cookie ; le reste (candidatures,
+  // compteurs) est déjà dans le shell.
+  return <Today seed={await getServerTodaySlice(await serverSpace())} />;
 }

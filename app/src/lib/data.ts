@@ -2,11 +2,12 @@
  * Couche d'accès aux données — Supabase quand il est configuré, fixtures sinon.
  *
  * Toute l'UI passe par ces fonctions, jamais par `mock-data.ts` ni par le
- * client Supabase en direct. Les signatures n'ont pas bougé depuis l'étape
- * mocks : les composants ne savent pas d'où viennent les données.
+ * client Supabase en direct : les composants ne savent pas d'où viennent les données.
  *
- * - Lectures : `getBootstrapData()` (appelé une fois par le layout serveur)
- *   photographie la base ; le store client gère ensuite la session.
+ * - Lectures : `supabaseBootstrapData()` (une fois par rendu du shell, via
+ *   `data-server.ts`) ne lit que le petit — cartes du kanban, candidatures,
+ *   profil, effectifs. Le catalogue ne voyage jamais en entier : chaque écran
+ *   demande ses lignes (`supabaseInboxView`, `supabaseTodaySlice`, recherche ⌘K).
  * - Écritures : les fonctions `persist*` / `removeApplication` reçoivent le
  *   client à utiliser ; elles sont appelées par les actions serveur de
  *   `data-actions.ts` APRÈS la mutation optimiste du store.
@@ -23,9 +24,19 @@ import {
   MOCK_SCRAPE_RUNS,
 } from "./mock-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { APPLICATION_STATUS_LABELS, compareByScore, SPACE_IDS } from "./constants";
+import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS, tierOf } from "./constants";
 import { referenceNowMs } from "./format";
-import { getSupabase, supabaseConfigured } from "./supabase";
+import {
+  buildInboxView,
+  emptyInboxCounts,
+  inboxCountsOf,
+  RELEVANT_TIER_IDS,
+  type InboxCounts,
+  type InboxQuery,
+  type InboxView,
+  type InboxWindow,
+} from "./inbox-view";
+import { supabaseConfigured } from "./supabase";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type { SessionUser } from "./user";
 import { NO_APPLY } from "./types";
@@ -41,7 +52,6 @@ import type {
   Kind,
   LlmJob,
   Opportunity,
-  OpportunityWithApplication,
   Profile,
   RunnerFieldReport,
   RunnerReport,
@@ -109,15 +119,13 @@ export interface OpportunityRow {
 }
 
 /**
- * Colonnes embarquées dans le snapshot initial — tout ce que les listes, le
- * kanban et la fiche affichent, SAUF `description` (36 Mo sur 14 000 offres,
- * lue à l'ouverture de la fiche par `data-actions.ts`) et `dedupe_hash` (clé
- * interne du scraper, inutile à l'UI).
+ * Colonnes d'une offre dans les listes, le kanban et la fiche — tout SAUF
+ * `description` (36 Mo sur 14 000 offres, lue à l'ouverture de la fiche par
+ * `data-actions.ts`) et `dedupe_hash` (clé interne du scraper, inutile à l'UI).
  *
- * Le snapshot ne contient que les offres PERTINENTES (score > 0) et les cartes
- * du kanban ; les écartées (0) et non scorées (NULL) — ~73 % des lignes — se
- * chargent à la demande par espace (`supabaseHiddenOpportunities`, filtre
- * « Tous » de l'Inbox).
+ * Le snapshot initial ne porte que les CARTES DU KANBAN (offres suivies) ; le
+ * reste du catalogue ne voyage jamais en entier : chaque écran demande ses
+ * lignes (`supabaseInboxView`, `supabaseTodaySlice`, recherche ⌘K).
  */
 export const OPPORTUNITY_COLUMNS =
   "id,space,kind,title,company,location,remote,url,salary_min,salary_max,currency,source,posted_at,deadline,starts_at,ends_at,score,score_reason,scraped_at";
@@ -491,22 +499,20 @@ function lastVisitIso(): string {
     : LAST_VISIT_AT;
 }
 
-/** Vrai si l'opportunité a été scrapée après le dernier passage de l'utilisateur. */
-export function isNew(opp: { scrapedAt: string }): boolean {
-  return opp.scrapedAt > lastVisitIso();
-}
-
 /* ------------------------------------------------------------------ */
 /* Bootstrap (seed du store client de session)                        */
 /* ------------------------------------------------------------------ */
 
 /**
- * Photo complète des données au chargement. Le layout la passe une fois au
- * store client (`store.tsx`) qui gère ensuite les mutations optimistes de la
- * session ; chaque mutation est répercutée en base via `persist*`.
+ * Photo des données au chargement. Le layout la passe une fois au store client
+ * (`store.tsx`) qui gère ensuite les mutations optimistes de la session ; chaque
+ * mutation est répercutée en base via `persist*`.
  */
 export interface BootstrapData {
-  /** Offres pertinentes (score > 0) + cartes du kanban — pas tout le catalogue. */
+  /**
+   * Cartes du kanban (offres qui ont une candidature) — PAS le catalogue. En mode
+   * fixtures seulement, toutes les offres : l'écran calcule alors ses vues sur place.
+   */
   opportunities: Opportunity[];
   applications: Application[];
   activities: Activity[];
@@ -519,31 +525,22 @@ export interface BootstrapData {
   /** Session : email et nom éventuel, pour le pied de la sidebar (jamais en dur). */
   user: SessionUser;
   lastVisitAt: string;
-  /** Total réel de la table `opportunity` (écartées et non scorées comprises). */
-  totalOpportunities: number;
   /**
-   * Effectifs hors snapshot par espace : l'Inbox les affiche dans ses paliers
-   * (« Écartées · 580 », « Non scorées · 245 ») avant même de les charger —
-   * c'est ce qui permet de savoir ce qu'on met de côté.
+   * Effectifs de la boîte par espace (signaux sans candidature, par palier, et
+   * nouveaux pertinents) : badge de la sidebar, chapeau d'Aujourd'hui, paliers de
+   * l'Inbox — comptés en base, sans charger une seule ligne.
    */
-  hiddenCounts: Record<Space, HiddenCounts>;
+  inboxCounts: Record<Space, InboxCounts>;
 }
 
-/** Offres écartées par les règles (score 0) et pas encore scorées (NULL). */
-export interface HiddenCounts {
-  dropped: number;
-  unscored: number;
-}
-
-function mockHiddenCounts(): Record<Space, HiddenCounts> {
-  const counts = Object.fromEntries(
-    SPACE_IDS.map((s) => [s, { dropped: 0, unscored: 0 }]),
-  ) as Record<Space, HiddenCounts>;
-  for (const o of MOCK_OPPORTUNITIES) {
-    if (o.score === null) counts[o.space].unscored++;
-    else if (o.score === 0) counts[o.space].dropped++;
-  }
-  return counts;
+function mockInboxCounts(): Record<Space, InboxCounts> {
+  const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
+  return Object.fromEntries(
+    SPACE_IDS.map((s) => [
+      s,
+      inboxCountsOf(MOCK_OPPORTUNITIES.filter((o) => o.space === s && !tracked.has(o.id)), LAST_VISIT_AT),
+    ]),
+  ) as Record<Space, InboxCounts>;
 }
 
 /** Session des fixtures (mode sans Supabase). */
@@ -562,8 +559,7 @@ export function mockBootstrapData(): BootstrapData {
     profile: MOCK_PROFILE,
     user: MOCK_USER,
     lastVisitAt: LAST_VISIT_AT,
-    totalOpportunities: MOCK_OPPORTUNITIES.length,
-    hiddenCounts: mockHiddenCounts(),
+    inboxCounts: mockInboxCounts(),
   };
 }
 
@@ -636,56 +632,81 @@ export async function supabaseOpportunitiesByIds(sb: SupabaseClient, ids: string
   return (await fetchOpportunitiesByIds(sb, ids)).map(toOpportunity);
 }
 
+/** Erreur PostgREST « fonction absente du cache de schéma » : la migration 025 n'est pas (encore) là. */
+function isMissingRpc(error: { code?: string; message: string } | null): boolean {
+  return !!error && (error.code === "PGRST202" || error.code === "42883");
+}
+
 /**
- * Effectifs écartées / non scorées par espace — six comptages `head` en
- * parallèle (une requête groupée exigerait une RPC). Les cartes suivies à
- * score 0 ou NULL y sont comptées : cas rare, sans effet sur la lecture.
+ * Effectifs de la boîte par espace — RPC `inbox_counts` (migration 025) : une
+ * lecture groupée. Repli sans la RPC : 24 comptages `head` en parallèle, dont on
+ * retire les offres suivies (`tracked`, déjà lues) — même résultat, plus bavard.
  */
-async function supabaseHiddenCounts(sb: SupabaseClient): Promise<Record<Space, HiddenCounts>> {
-  const head = (space: Space, filter: "score.is.null" | "score.eq.0") =>
-    sb
-      .from("opportunity")
-      .select("id", { count: "exact", head: true })
-      .eq("space", DB_SPACE[space])
-      .or(filter);
-  const results = await Promise.all(
-    SPACE_IDS.flatMap((space) => [head(space, "score.eq.0"), head(space, "score.is.null")]),
-  );
-  const counts = {} as Record<Space, HiddenCounts>;
+async function supabaseInboxCounts(
+  sb: SupabaseClient,
+  lastVisitAt: string,
+  rpc: { data: unknown; error: { code?: string; message: string } | null },
+  tracked: OpportunityRow[],
+): Promise<Record<Space, InboxCounts>> {
+  const { data, error } = rpc;
+  if (!error) {
+    const bySpace = (data ?? {}) as Record<string, Partial<InboxCounts>>;
+    return Object.fromEntries(
+      SPACE_IDS.map((s) => [s, { ...emptyInboxCounts(), ...(bySpace[DB_SPACE[s]] ?? {}) }]),
+    ) as Record<Space, InboxCounts>;
+  }
+  if (!isMissingRpc(error)) throw new Error(error.message);
+
+  type Head = PromiseLike<{ count: number | null; error: { message: string } | null }>;
+  const head = (space: Space) =>
+    sb.from("opportunity").select("id", { count: "exact", head: true }).eq("space", DB_SPACE[space]);
+  const filters: [keyof InboxCounts, (space: Space) => Head][] = [
+    ["top", (s) => head(s).gte("score", 90)],
+    ["great", (s) => head(s).gte("score", 80).lte("score", 89)],
+    ["good", (s) => head(s).gte("score", 70).lte("score", 79)],
+    ["fair", (s) => head(s).gte("score", 60).lte("score", 69)],
+    ["weak", (s) => head(s).gte("score", 1).lte("score", 59)],
+    ["dropped", (s) => head(s).lte("score", 0)],
+    ["unscored", (s) => head(s).is("score", null)],
+    ["fresh", (s) => head(s).gt("score", 0).gt("scraped_at", lastVisitAt)],
+  ];
+  const results = await Promise.all(SPACE_IDS.flatMap((space) => filters.map(([, count]) => count(space))));
+  const counts = {} as Record<Space, InboxCounts>;
   SPACE_IDS.forEach((space, i) => {
-    const dropped = results[i * 2];
-    const unscored = results[i * 2 + 1];
-    if (dropped.error) throw new Error(dropped.error.message);
-    if (unscored.error) throw new Error(unscored.error.message);
-    counts[space] = { dropped: dropped.count ?? 0, unscored: unscored.count ?? 0 };
+    const c = emptyInboxCounts();
+    filters.forEach(([key], k) => {
+      const r = results[i * filters.length + k];
+      if (r.error) throw new Error(r.error.message);
+      c[key] = r.count ?? 0;
+    });
+    // Les comptages `head` voient aussi les offres suivies : on les retire.
+    for (const row of tracked) {
+      if (row.space !== DB_SPACE[space]) continue;
+      c[tierOf(row.score)]--;
+      if (isRelevant(row.score) && row.scraped_at > lastVisitAt) c.fresh--;
+    }
+    counts[space] = c;
   });
   return counts;
 }
 
-/** Photo depuis Supabase : offres pertinentes (score > 0) + cartes du kanban.
- *  Le client est injecté : navigateur (legacy) ou client serveur lié aux
- *  cookies (`data-server.ts` — cas nominal). */
+/**
+ * Photo depuis Supabase : cartes du kanban, candidatures, timeline, profil et
+ * effectifs de la boîte — sept petites requêtes, en UNE vague. Le catalogue
+ * (17 000 offres, 31 requêtes, 10 Mo avant le 01/10/2026) n'en fait plus partie.
+ * Le client est injecté : client serveur lié aux cookies (`data-server.ts`).
+ */
 export async function supabaseBootstrapData(
   sb: SupabaseClient,
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
-  const [oppRows, appRows, actRows, runs, profiles, total, hiddenCounts, llmJobs, evRows] = await Promise.all([
-    fetchAllRows<OpportunityRow>((from, to) =>
-      sb
-        .from("opportunity")
-        .select(OPPORTUNITY_COLUMNS, { count: "exact" })
-        // Pertinentes seulement : les écartées (0) et non scorées (NULL)
-        // pesaient ~73 % du snapshot pour ne servir que le filtre « Tous ».
-        .gt("score", 0)
-        .order("score", { ascending: false })
-        .order("scraped_at", { ascending: false }) // à score égal, le plus récent d'abord
-        .order("id", { ascending: true }) // tri secondaire stable entre pages
-        .range(from, to),
-    ),
-    fetchAllRows<ApplicationRow>((from, to) =>
+  const lastVisitAt = lastVisitIso();
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc] = await Promise.all([
+    // Chaque candidature arrive avec son offre (la carte du kanban) : une seule lecture.
+    fetchAllRows<ApplicationRow & { opportunity: OpportunityRow | null }>((from, to) =>
       sb
         .from("application")
-        .select("*", { count: "exact" })
+        .select(`*, opportunity:opportunity_id(${OPPORTUNITY_COLUMNS})`, { count: "exact" })
         .order("id", { ascending: true })
         .range(from, to),
     ),
@@ -699,27 +720,25 @@ export async function supabaseBootstrapData(
     ),
     sb.from("scrape_run").select("*").order("started_at", { ascending: false }).limit(30),
     sb.from("profile").select("*").limit(1),
-    sb.from("opportunity").select("id", { count: "exact", head: true }),
-    supabaseHiddenCounts(sb),
     // File llm_job (016 + 018) : jamais bloquant — table ou colonnes absentes → liste vide.
     sb.from("llm_job").select(LLM_JOB_COLUMNS).order("created_at", { ascending: false }).limit(6),
     // Timeline des candidatures (022) : table absente → liste vide, jamais bloquant.
     sb.from("application_event").select("*").order("occurred_at", { ascending: false }).limit(2000),
+    // Effectifs de la boîte (025) : RPC absente → comptages de repli, plus bas.
+    sb.rpc("inbox_counts", { p_last_visit: lastVisitAt }),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
   if (llmJobs.error) console.warn("[kairo/llm] file llm_job illisible :", llmJobs.error.message);
   if (profiles.error) throw new Error(profiles.error.message);
-  if (total.error) throw new Error(total.error.message);
 
-  // Cartes du kanban à score 0 ou NULL : hors du snapshot pertinent, relues par id.
-  const loaded = new Set(oppRows.map((r) => r.id));
-  const missing = appRows.map((a) => a.opportunity_id).filter((id) => !loaded.has(id));
-  const trackedRows = await fetchOpportunitiesByIds(sb, missing);
+  // Cartes du kanban : les offres des candidatures.
+  const trackedRows = appRows.map((a) => a.opportunity).filter((o): o is OpportunityRow => o !== null);
+  const inboxCounts = await supabaseInboxCounts(sb, lastVisitAt, countsRpc, trackedRows);
 
   const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
   return {
-    opportunities: [...oppRows, ...trackedRows].map(toOpportunity),
+    opportunities: trackedRows.map(toOpportunity),
     applications: appRows.map(toApplication),
     activities: actRows.map(toActivity),
     events: ((evRows.data ?? []) as ApplicationEventRow[]).map(toEvent),
@@ -727,33 +746,143 @@ export async function supabaseBootstrapData(
     llmJobs: llmJobs.error ? [] : ((llmJobs.data ?? []) as LlmJobRow[]).map(toLlmJob),
     profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
     user,
-    lastVisitAt: lastVisitIso(),
-    totalOpportunities: total.count ?? oppRows.length + trackedRows.length,
-    hiddenCounts,
+    lastVisitAt,
+    inboxCounts,
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Vue de l'Inbox et tranche d'Aujourd'hui (lues à la demande)        */
+/* ------------------------------------------------------------------ */
+
+/** Jour de référence du rendu et seuil de « nouveau » — les mêmes côté serveur et client. */
+export function viewClock(): { today: string; lastVisitAt: string } {
+  return { today: new Date(referenceNowMs()).toISOString().slice(0, 10), lastVisitAt: lastVisitIso() };
+}
+
+/** Vue par défaut de l'Inbox d'un espace : tri par score, paliers pertinents. */
+export function defaultInboxQuery(space: Space, collapsed: string[], clock = viewClock()): InboxQuery {
+  return {
+    space,
+    sort: "score",
+    group: "tier",
+    tiers: RELEVANT_TIER_IDS,
+    kinds: null,
+    sources: null,
+    due: "all",
+    onlyNew: false,
+    onlyIds: null,
+    collapsed,
+    ...clock,
+  };
+}
+
+/** Toutes les lignes d'un espace sans candidature — repli sans la RPC, lourd par construction. */
+async function supabaseInboxRows(sb: SupabaseClient, space: Space): Promise<Opportunity[]> {
+  const [rows, apps] = await Promise.all([
+    fetchAllRows<OpportunityRow>((from, to) =>
+      sb
+        .from("opportunity")
+        .select(OPPORTUNITY_COLUMNS, { count: "exact" })
+        .eq("space", DB_SPACE[space])
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllRows<{ opportunity_id: string }>((from, to) =>
+      sb
+        .from("application")
+        .select("opportunity_id", { count: "exact" })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+  ]);
+  const tracked = new Set(apps.map((a) => a.opportunity_id));
+  return rows.filter((r) => !tracked.has(r.id)).map(toOpportunity);
+}
+
 /**
- * Offres d'un espace hors du snapshot : écartées par les règles (0) et pas
- * encore scorées (NULL). Chargées à la demande quand l'Inbox passe sur
- * « Tous » — sans candidature (les cartes suivies sont déjà dans le snapshot).
+ * Vue de l'Inbox pour un jeu de réglages : compteurs, en-têtes de groupes et
+ * lignes de la fenêtre — calculée EN BASE par la RPC `inbox_view` (migration
+ * 025, ~40 ms). Sans la RPC (migration absente), même vue calculée ici par
+ * `buildInboxView` sur toutes les lignes de l'espace : même écran, plus lent.
  */
-export async function supabaseHiddenOpportunities(
-  sb: SupabaseClient,
-  space: Space,
-): Promise<Opportunity[]> {
-  const rows = await fetchAllRows<OpportunityRow>((from, to) =>
-    sb
-      .from("opportunity")
-      .select(OPPORTUNITY_COLUMNS, { count: "exact" })
-      .eq("space", DB_SPACE[space])
-      .or("score.is.null,score.eq.0")
-      .order("score", { ascending: false, nullsFirst: false })
-      .order("scraped_at", { ascending: false })
-      .order("id", { ascending: true })
-      .range(from, to),
-  );
-  return rows.map(toOpportunity);
+export async function supabaseInboxView(sb: SupabaseClient, query: InboxQuery, win: InboxWindow): Promise<InboxView> {
+  const { data, error } = await sb.rpc("inbox_view", {
+    p_space: DB_SPACE[query.space],
+    p_today: query.today,
+    p_last_visit: query.lastVisitAt,
+    p_sort: query.sort,
+    p_group: query.group,
+    p_tiers: query.tiers,
+    p_kinds: query.kinds,
+    p_sources: query.sources,
+    p_due: query.due,
+    p_only_new: query.onlyNew,
+    p_only_ids: query.onlyIds,
+    p_collapsed: query.collapsed,
+    p_offset: win.offset,
+    p_limit: win.limit,
+  });
+  if (!error) {
+    const view = data as Omit<InboxView, "rows"> & { rows: OpportunityRow[] };
+    return { ...view, rows: view.rows.map(toOpportunity) };
+  }
+  if (!isMissingRpc(error)) throw new Error(error.message);
+  console.warn("[kairo/inbox] RPC inbox_view absente (migration 025) : vue calculée côté serveur");
+  return buildInboxView(await supabaseInboxRows(sb, query.space), query, win);
+}
+
+/** Fixtures : la même vue, en mémoire (les candidatures des fixtures sorties de la boîte). */
+export function mockInboxView(query: InboxQuery, win: InboxWindow): InboxView {
+  const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
+  return buildInboxView(MOCK_OPPORTUNITIES.filter((o) => o.space === query.space && !tracked.has(o.id)), query, win);
+}
+
+/** Ce qu'Aujourd'hui affiche d'un espace, au-delà des cartes du kanban (déjà dans le store). */
+export interface TodaySlice {
+  space: Space;
+  /**
+   * Signaux pertinents à échéance : date limite dans les 12 jours, événement qui
+   * débute dans les 12 jours ou en cours. L'écran applique sa règle dessus.
+   */
+  deadlines: Opportunity[];
+  /** Meilleurs signaux à trier (tri de référence) — l'écran en montre 4. */
+  signals: Opportunity[];
+}
+
+/** Horizon du bloc Échéances (jours) et nombre de signaux lus pour « À trier ». */
+export const TODAY_HORIZON_DAYS = 12;
+export const TODAY_SIGNALS = 12;
+
+export async function supabaseTodaySlice(sb: SupabaseClient, space: Space): Promise<TodaySlice> {
+  const clock = viewClock();
+  const { today } = clock;
+  const until = new Date(Date.parse(`${today}T00:00:00Z`) + TODAY_HORIZON_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const [deadlines, top] = await Promise.all([
+    fetchAllRows<OpportunityRow>((from, to) =>
+      sb
+        .from("opportunity")
+        .select(OPPORTUNITY_COLUMNS, { count: "exact" })
+        .eq("space", DB_SPACE[space])
+        .gt("score", 0)
+        .or(
+          `and(deadline.gte.${today},deadline.lte.${until}),` +
+            `and(starts_at.gte.${today},starts_at.lte.${until}),` +
+            `and(starts_at.lt.${today},ends_at.gte.${today})`,
+        )
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    supabaseInboxView(sb, { ...defaultInboxQuery(space, [], clock), group: "none" }, { offset: 0, limit: TODAY_SIGNALS }),
+  ]);
+  return { space, deadlines: deadlines.map(toOpportunity), signals: top.rows };
+}
+
+/** Fixtures : mêmes tranches, en mémoire. */
+export function mockTodaySlice(space: Space): TodaySlice {
+  const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
+  const rows = MOCK_OPPORTUNITIES.filter((o) => o.space === space && !tracked.has(o.id) && isRelevant(o.score));
+  return { space, deadlines: rows, signals: [...rows].sort(compareByScore).slice(0, TODAY_SIGNALS) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -804,113 +933,6 @@ export function mockSearchOpportunities(query: string, limit = SEARCH_LIMIT): Op
   return MOCK_OPPORTUNITIES.filter((o) => matchesWords(o, words))
     .sort(compareByScore)
     .slice(0, limit);
-}
-
-export async function getBootstrapData(): Promise<BootstrapData> {
-  // Fixtures UNIQUEMENT quand Supabase n'est pas configuré. Configuré mais en
-  // panne → on laisse l'erreur remonter : servir des mocks en silence pendant
-  // que le client, lui, écrirait en base réelle serait bien pire qu'une 500.
-  // Côté serveur, préférer `data-server.ts` (session cookies + RLS).
-  if (!supabaseConfigured) return mockBootstrapData();
-  return supabaseBootstrapData(getSupabase());
-}
-
-/* ------------------------------------------------------------------ */
-/* Lectures                                                           */
-/* ------------------------------------------------------------------ */
-
-function join(data: BootstrapData, space?: Space): OpportunityWithApplication[] {
-  const byOpportunity = new Map(data.applications.map((a) => [a.opportunityId, a]));
-  return data.opportunities
-    .filter((o) => !space || o.space === space)
-    .map((o) => ({ ...o, application: byOpportunity.get(o.id) ?? null }));
-}
-
-/** Toutes les opportunités (optionnellement filtrées par espace), + candidature jointe. */
-export async function getOpportunities(
-  space?: Space,
-): Promise<OpportunityWithApplication[]> {
-  return join(await getBootstrapData(), space);
-}
-
-/** Une opportunité par id, avec sa candidature éventuelle. */
-export async function getOpportunity(
-  id: string,
-): Promise<OpportunityWithApplication | null> {
-  return join(await getBootstrapData()).find((o) => o.id === id) ?? null;
-}
-
-/**
- * Feed / Inbox : opportunités d'un espace pas encore triées (aucune candidature),
- * triées par score décroissant (non scorées en dernier). Les items "ignorés" ou
- * déjà suivis n'y sont plus.
- */
-export async function getInboxOpportunities(
-  space: Space,
-): Promise<OpportunityWithApplication[]> {
-  return join(await getBootstrapData(), space)
-    .filter((o) => o.application === null)
-    .sort(compareByScore);
-}
-
-/** Kanban : opportunités d'un espace ayant une candidature (tous statuts). */
-export async function getTrackedOpportunities(
-  space: Space,
-): Promise<OpportunityWithApplication[]> {
-  return join(await getBootstrapData(), space).filter((o) => o.application !== null);
-}
-
-/** Timeline d'activité d'une candidature (plus récent d'abord). */
-export async function getActivities(
-  applicationId: string,
-): Promise<Activity[]> {
-  const data = await getBootstrapData();
-  return data.activities
-    .filter((a) => a.applicationId === applicationId)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-}
-
-/** Historique des runs du scraper (plus récent d'abord). */
-export async function getScrapeRuns(): Promise<ScrapeRun[]> {
-  return (await getBootstrapData()).runs;
-}
-
-export async function getLatestScrapeRun(): Promise<ScrapeRun | null> {
-  return (await getScrapeRuns())[0] ?? null;
-}
-
-/** Profil de scoring (une seule ligne). */
-export async function getProfile(): Promise<Profile> {
-  return (await getBootstrapData()).profile;
-}
-
-/* ------------------------------------------------------------------ */
-/* Agrégats utiles à la nav / topbar                                  */
-/* ------------------------------------------------------------------ */
-
-export interface SpaceCounts {
-  /** Opportunités dans l'inbox (non triées). */
-  inbox: number;
-  /** Dont nouvelles depuis le dernier passage. */
-  inboxNew: number;
-  /** Cartes dans le kanban (candidatures actives + archivées). */
-  tracked: number;
-}
-
-/** Compteurs par espace, pour badges de nav et switch d'espace. */
-export async function getSpaceCounts(): Promise<Record<Space, SpaceCounts>> {
-  const data = await getBootstrapData();
-  const counts = {} as Record<Space, SpaceCounts>;
-  for (const space of SPACE_IDS) {
-    const all = join(data, space);
-    const inbox = all.filter((o) => o.application === null);
-    counts[space] = {
-      inbox: inbox.length,
-      inboxNew: inbox.filter((o) => isNew(o)).length,
-      tracked: all.filter((o) => o.application !== null).length,
-    };
-  }
-  return counts;
 }
 
 /* ------------------------------------------------------------------ */

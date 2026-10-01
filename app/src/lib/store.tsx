@@ -24,12 +24,11 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
-import type { BootstrapData, HiddenCounts, ManualOpportunityInput } from "./data";
+import type { BootstrapData, ManualOpportunityInput } from "./data";
 import {
   addManualOpportunity as addManualOpportunityAction,
   deleteApplication as deleteApplicationAction,
   fetchDescription as fetchDescriptionAction,
-  loadHiddenOpportunities as loadHiddenOpportunitiesAction,
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
   saveEvent as saveEventAction,
@@ -43,7 +42,8 @@ import {
 } from "./data-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
-import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS } from "./constants";
+import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./constants";
+import { relevantCount, type InboxCounts } from "./inbox-view";
 import { dossierHash, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import type {
@@ -65,20 +65,26 @@ import type {
 import { NO_APPLY } from "./types";
 import type { SessionUser } from "./user";
 
-/** Chargement des offres écartées / non scorées d'un espace (filtre « Tous »). */
-export type HiddenStatus = "idle" | "loading" | "done" | "error";
+/**
+ * Boîte d'un espace telle que la base l'a comptée : effectifs par palier, et les
+ * offres qui avaient une candidature à cet instant. Ce qui a été trié depuis s'en
+ * déduit (`selectInboxDelta`) — les compteurs bougent sans relire la base.
+ */
+export interface InboxBase {
+  counts: InboxCounts;
+  tracked: Record<string, true>;
+}
 
 export interface AppState {
   /**
-   * Offres pertinentes (score > 0) + cartes du kanban au chargement ; les
-   * écartées et non scorées d'un espace s'y ajoutent via `loadHidden`.
+   * Offres CONNUES de la session — pas le catalogue : les cartes du kanban au
+   * chargement, puis les lignes que les écrans ont affichées (`absorb` : fenêtre
+   * de l'Inbox, échéances d'Aujourd'hui, résultats ⌘K, offres du Réseau). C'est
+   * ce qui permet d'ouvrir une fiche ou de trier une ligne.
    */
   opportunities: Record<string, Opportunity>;
-  hidden: Record<Space, HiddenStatus>;
-  /** Effectifs écartées / non scorées par espace, comptés en base au chargement. */
-  hiddenCounts: Record<Space, HiddenCounts>;
-  /** Total réel de la table `opportunity`, écartées et non scorées comprises. */
-  totalOpportunities: number;
+  /** Effectifs de la boîte par espace (badge de la sidebar, chapeau d'Aujourd'hui, paliers). */
+  inbox: Record<Space, InboxBase>;
   /** opportunityId -> candidature. Absent = encore dans l'inbox. */
   applications: Record<string, Application>;
   /** applicationId -> events, du plus récent au plus ancien. */
@@ -170,9 +176,12 @@ export class AppStore {
         },
         {},
       ),
-      hidden: Object.fromEntries(SPACE_IDS.map((s) => [s, "idle"])) as Record<Space, HiddenStatus>,
-      hiddenCounts: initial.hiddenCounts,
-      totalOpportunities: initial.totalOpportunities,
+      inbox: Object.fromEntries(
+        SPACE_IDS.map((s) => [
+          s,
+          { counts: initial.inboxCounts[s], tracked: Object.fromEntries(initial.applications.map((a) => [a.opportunityId, true])) },
+        ]),
+      ) as Record<Space, InboxBase>,
       runs: initial.runs,
       llmJobs: initial.llmJobs,
       profile: initial.profile,
@@ -234,6 +243,14 @@ export class AppStore {
       }
     };
     this.persistQueue = this.persistQueue.then(attempt);
+  }
+
+  /**
+   * Résout quand les écritures en file sont parties (réussies, ou annulées après
+   * échec) : une vue demandée au serveur APRÈS reflète tout ce qui a été trié ici.
+   */
+  whenPersisted(): Promise<void> {
+    return this.persistQueue;
   }
 
   private debounces = new Map<string, ReturnType<typeof setTimeout>>();
@@ -734,52 +751,32 @@ export class AppStore {
   }
 
   /**
-   * Offres écartées (0) et non scorées (NULL) d'un espace : hors du snapshot
-   * initial (~73 % du poids), chargées une fois quand l'Inbox passe sur
-   * « Tous ». Une ligne déjà présente (carte suivie, ou notée entre-temps)
-   * n'est jamais écrasée.
-   */
-  async loadHidden(space: Space): Promise<void> {
-    const status = this.state.hidden[space];
-    if (status === "loading" || status === "done") return;
-    this.set({ hidden: { ...this.state.hidden, [space]: "loading" } });
-    try {
-      const rows = await loadHiddenOpportunitiesAction(space);
-      this.set({
-        ...(this.withAbsorbed(rows) ?? {}),
-        hidden: { ...this.state.hidden, [space]: "done" },
-      });
-    } catch (err) {
-      console.error("[store] chargement des offres masquées échoué", err);
-      this.set({ hidden: { ...this.state.hidden, [space]: "error" } });
-      const reason = err instanceof Error ? err.message : String(err);
-      toast.error(`Signaux écartés et non scorés non chargés — ${reason}`, {
-        action: { label: "Réessayer", onClick: () => void this.loadHidden(space) },
-      });
-    }
-  }
-
-  /**
-   * Catalogue augmenté des lignes lues à la demande, ou `null` si aucune
-   * n'est nouvelle. Une ligne déjà présente (carte suivie, offre notée ou
-   * décrite entre-temps) n'est jamais écrasée.
-   */
-  private withAbsorbed(rows: Opportunity[]): Pick<AppState, "opportunities"> | null {
-    const fresh = rows.filter((o) => !this.state.opportunities[o.id]);
-    if (fresh.length === 0) return null;
-    const opportunities = { ...this.state.opportunities };
-    for (const o of fresh) opportunities[o.id] = o;
-    return { opportunities };
-  }
-
-  /**
-   * Résultats ⌘K hors snapshot (écartées, non scorées) : entrent dans le
-   * store pour que la fiche puisse s'ouvrir dessus. Sans effet sur l'Inbox
-   * par défaut (« Pertinents » les masque) ni sur les compteurs.
+   * Lignes lues à la demande (fenêtre de l'Inbox, échéances d'Aujourd'hui,
+   * résultats ⌘K, offres du Réseau) : elles entrent dans le store pour que la
+   * fiche puisse s'ouvrir dessus et qu'on puisse les trier. Une ligne déjà connue
+   * est rafraîchie (note, échéance…) en gardant le texte de l'annonce déjà chargé ;
+   * inchangée, elle garde son identité (aucun rendu pour rien).
    */
   absorb(rows: Opportunity[]): void {
-    const absorbed = this.withAbsorbed(rows);
-    if (absorbed) this.set(absorbed);
+    let opportunities: Record<string, Opportunity> | null = null;
+    for (const o of rows) {
+      const known = this.state.opportunities[o.id];
+      const next = known ? { ...o, description: o.description ?? known.description } : o;
+      if (known && sameOpportunity(known, next)) continue;
+      opportunities ??= { ...this.state.opportunities };
+      opportunities[o.id] = next;
+    }
+    if (opportunities) this.set({ opportunities });
+  }
+
+  /**
+   * La base vient de recompter la boîte d'un espace (vue de l'Inbox) : nouveaux
+   * effectifs, et les offres suivies au moment de la demande (`tracked`).
+   */
+  setInboxBase(space: Space, counts: InboxCounts, tracked: string[]): void {
+    this.set({
+      inbox: { ...this.state.inbox, [space]: { counts, tracked: Object.fromEntries(tracked.map((id) => [id, true])) } },
+    });
   }
 
   /**
@@ -790,8 +787,15 @@ export class AppStore {
   async addManual(input: ManualOpportunityInput): Promise<Opportunity> {
     const r = await addManualOpportunityAction(input);
     if (!r.ok) throw new Error(r.error);
-    const { opportunity, application, activity } = r.result;
+    const { opportunity, application, activity, existed } = r.result;
+    // Une offre née ici n'a jamais compté dans la boîte : elle rejoint les
+    // « déjà suivies » pour ne pas en être retirée une seconde fois. Une annonce
+    // déjà en base, elle, quitte bien la boîte (le delta s'en charge).
+    const base = this.state.inbox[opportunity.space];
     this.set({
+      inbox: existed
+        ? this.state.inbox
+        : { ...this.state.inbox, [opportunity.space]: { ...base, tracked: { ...base.tracked, [opportunity.id]: true } } },
       opportunities: { ...this.state.opportunities, [opportunity.id]: opportunity },
       applications: { ...this.state.applications, [opportunity.id]: application },
       activities: {
@@ -936,15 +940,20 @@ export function selectOpportunity(
   return opp ? withApplication(state, opp) : null;
 }
 
-/** Inbox : sans candidature, tri score décroissant (non scorées en dernier). */
-export function selectInbox(
-  state: AppState,
-  space: Space,
-): OpportunityWithApplication[] {
-  return Object.values(state.opportunities)
-    .filter((o) => o.space === space && !state.applications[o.id])
-    .sort(compareByScore)
-    .map((o) => withApplication(state, o));
+/**
+ * Ordre des cartes dans une colonne du kanban : meilleur score d'abord (non
+ * notées en dernier), puis la plus récemment scrapée, id en départage. C'est
+ * l'ordre dans lequel le catalogue entrait autrefois dans le store ; il est
+ * maintenant explicite, donc indépendant de l'ordre d'arrivée des lignes.
+ */
+function compareCards(a: Opportunity, b: Opportunity): number {
+  if (a.score !== b.score) {
+    if (a.score === null) return 1;
+    if (b.score === null) return -1;
+    return b.score - a.score;
+  }
+  if (a.scrapedAt !== b.scrapedAt) return a.scrapedAt < b.scrapedAt ? 1 : -1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /** Kanban : avec candidature (tous statuts, l'UI répartit). */
@@ -954,6 +963,7 @@ export function selectTracked(
 ): OpportunityWithApplication[] {
   return Object.values(state.opportunities)
     .filter((o) => o.space === space && state.applications[o.id])
+    .sort(compareCards)
     .map((o) => withApplication(state, o));
 }
 
@@ -966,9 +976,54 @@ export function selectLastRun(state: AppState): ScrapeRun | null {
   return state.runs[0] ?? null;
 }
 
+/** Mêmes champs, texte de l'annonce compris : la ligne lue n'apporte rien de neuf. */
+function sameOpportunity(a: Opportunity, b: Opportunity): boolean {
+  for (const k of Object.keys(b) as (keyof Opportunity)[]) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+/**
+ * Ce qui a bougé dans la boîte d'un espace depuis qu'elle a été comptée :
+ * `removed` l'a quittée (Wishlist, Ignorer, ajout à la main d'une annonce connue),
+ * `added` y est revenu (annulation, retour dans l'Inbox). `tracked` = les offres
+ * suivies au moment du comptage (par défaut celui du store ; l'Inbox passe celui
+ * de sa propre vue).
+ */
+export function selectInboxDelta(
+  state: AppState,
+  space: Space,
+  tracked: Record<string, true> = state.inbox[space].tracked,
+): { removed: Opportunity[]; added: Opportunity[] } {
+  const removed: Opportunity[] = [];
+  const added: Opportunity[] = [];
+  for (const id of Object.keys(state.applications)) {
+    if (tracked[id]) continue;
+    const o = state.opportunities[id];
+    if (o && o.space === space) removed.push(o);
+  }
+  for (const id of Object.keys(tracked)) {
+    if (state.applications[id]) continue;
+    const o = state.opportunities[id];
+    if (o && o.space === space) added.push(o);
+  }
+  return { removed, added };
+}
+
+/** Effectifs de la boîte d'un espace, à jour de ce qui a été trié depuis le comptage. */
+export function selectInboxCounts(state: AppState, space: Space): InboxCounts {
+  const { removed, added } = selectInboxDelta(state, space);
+  if (removed.length === 0 && added.length === 0) return state.inbox[space].counts;
+  const counts = { ...state.inbox[space].counts };
+  const apply = (o: Opportunity, d: 1 | -1) => {
+    counts[tierOf(o.score)] += d;
+    if (isRelevant(o.score) && selectIsNew(state, o)) counts.fresh += d;
+  };
+  for (const o of removed) apply(o, -1);
+  for (const o of added) apply(o, 1);
+  return counts;
+}
+
 /** Badge Inbox de la sidebar : les signaux pertinents à trier (= vue par défaut de l'Inbox). */
 export function selectInboxCount(state: AppState, space: Space): number {
-  return Object.values(state.opportunities).filter(
-    (o) => o.space === space && !state.applications[o.id] && isRelevant(o.score),
-  ).length;
+  return relevantCount(selectInboxCounts(state, space));
 }

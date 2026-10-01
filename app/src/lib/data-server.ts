@@ -14,12 +14,26 @@
  *      /auth/signout, qui purge et renvoie sur /login.
  */
 import "server-only";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { allowedEmail, isAuthLikeError, isClockSkewError } from "./auth-guard";
 import { withClockSkewRetry } from "./auth-retry";
-import { mockBootstrapData, supabaseBootstrapData, type BootstrapData } from "./data";
+import { DEFAULT_SPACE, isSpace, SPACE_STORAGE_KEY } from "./constants";
+import {
+  defaultInboxQuery,
+  mockBootstrapData,
+  mockInboxView,
+  mockTodaySlice,
+  supabaseBootstrapData,
+  supabaseInboxView,
+  supabaseTodaySlice,
+  type BootstrapData,
+  type TodaySlice,
+} from "./data";
+import { DEFAULT_COLLAPSED } from "./inbox";
+import { INBOX_BUFFER, INBOX_PAGE, type InboxQuery, type InboxView } from "./inbox-view";
+import type { Space } from "./types";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { supabaseConfigured } from "./supabase";
 import { createDevServiceSupabase } from "./supabase-dev";
@@ -119,4 +133,53 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   }
   // Session réellement invalide → déconnexion propre (purge + login).
   redirect("/auth/signout?error=session");
+}
+
+/* ------------------------------------------------------------------ */
+/* Lectures des pages (Inbox, Aujourd'hui)                             */
+/* ------------------------------------------------------------------ */
+
+/** Espace choisi, lu dans le cookie posé par `SpaceProvider` — défaut : Stages. */
+export async function serverSpace(): Promise<Space> {
+  const saved = (await cookies()).get(SPACE_STORAGE_KEY)?.value;
+  return saved && isSpace(saved) ? saved : DEFAULT_SPACE;
+}
+
+/** Client de lecture du rendu : service-role en bypass dev local, session sinon ; null = fixtures. */
+async function serverReadClient(): Promise<SupabaseClient | null> {
+  if (devAuthEnabled((await headers()).get("host"))) return createDevServiceSupabase();
+  if (!supabaseConfigured) return null;
+  return createServerSupabase();
+}
+
+/**
+ * Lecture d'une page, JAMAIS bloquante : le shell (layout) porte déjà la garde
+ * de session, ses réessais et son écran d'attente. Une lecture de page qui
+ * échoue rend `null` — l'écran la redemande alors lui-même (action serveur).
+ */
+async function pageRead<T>(label: string, read: (sb: SupabaseClient | null) => Promise<T> | T): Promise<T | null> {
+  try {
+    return await read(await serverReadClient());
+  } catch (err) {
+    console.warn(`[kairo/${label}] lecture de page échouée :`, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** Vue servie avec la page : les réglages par défaut de l'Inbox pour l'espace du cookie. */
+export interface InboxSeed {
+  query: InboxQuery;
+  view: InboxView;
+}
+
+export function getServerInboxSeed(space: Space): Promise<InboxSeed | null> {
+  return pageRead("inbox", async (sb) => {
+    const query = defaultInboxQuery(space, [...DEFAULT_COLLAPSED].sort());
+    const win = { offset: 0, limit: INBOX_PAGE + INBOX_BUFFER };
+    return { query, view: sb ? await supabaseInboxView(sb, query, win) : mockInboxView(query, win) };
+  });
+}
+
+export function getServerTodaySlice(space: Space): Promise<TodaySlice | null> {
+  return pageRead("today", (sb) => (sb ? supabaseTodaySlice(sb, space) : mockTodaySlice(space)));
 }

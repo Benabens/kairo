@@ -28,11 +28,18 @@ import {
   persistManualOpportunity,
   persistProfile,
   removeApplication,
-  supabaseHiddenOpportunities,
+  mockInboxView,
+  mockTodaySlice,
+  supabaseInboxView,
   supabaseSearchOpportunities,
+  supabaseTodaySlice,
   type ManualAddResult,
   type ManualOpportunityInput,
+  type TodaySlice,
 } from "./data";
+import { isSpace, SCORE_TIERS, HIDDEN_TIERS } from "./constants";
+import { DUE_OPTIONS, isInboxSort } from "./inbox";
+import type { InboxQuery, InboxView, InboxWindow } from "./inbox-view";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
@@ -161,15 +168,62 @@ export async function fetchDescription(opportunityId: string): Promise<string> {
   return htmlToText((data as { description: string | null } | null)?.description ?? "");
 }
 
+const TIER_IDS = new Set<string>([...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => t.id));
+const GROUP_MODES = new Set(["tier", "due", "age", "company", "location", "none"]);
+const DUE_IDS = new Set<string>(DUE_OPTIONS.map((o) => o.id));
+/** Fenêtre maximale servie en un appel (« Afficher plus » avance par pages de 120). */
+const MAX_WINDOW = 1000;
+/** Bornes des listes passées par le navigateur (une action serveur est un point d'entrée public). */
+const MAX_LIST = 2000;
+
+/** Une action serveur reçoit ce que le navigateur envoie : on ne garde que des valeurs connues. */
+function checkedInboxRequest(query: InboxQuery, win: InboxWindow): { query: InboxQuery; win: InboxWindow } {
+  const strings = (v: unknown, max = MAX_LIST): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : [];
+  if (!isSpace(query.space)) throw new Error("espace inconnu");
+  if (!isInboxSort(query.sort) || !GROUP_MODES.has(query.group) || !DUE_IDS.has(query.due)) throw new Error("réglages de vue inconnus");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(query.today) || Number.isNaN(Date.parse(query.lastVisitAt))) throw new Error("horloge de vue invalide");
+  const tiers = strings(query.tiers).filter((t) => TIER_IDS.has(t)) as InboxQuery["tiers"];
+  return {
+    query: {
+      space: query.space,
+      sort: query.sort,
+      group: query.group,
+      tiers,
+      kinds: query.kinds === null ? null : (strings(query.kinds, 20) as InboxQuery["kinds"]),
+      sources: query.sources === null ? null : strings(query.sources, 200),
+      due: query.due,
+      onlyNew: query.onlyNew === true,
+      onlyIds: query.onlyIds === null ? null : strings(query.onlyIds).filter((id) => /^[0-9a-f-]{36}$/i.test(id)),
+      collapsed: strings(query.collapsed),
+      today: query.today,
+      lastVisitAt: query.lastVisitAt,
+    },
+    win: {
+      offset: Math.max(0, Math.floor(Number(win.offset) || 0)),
+      limit: Math.min(MAX_WINDOW, Math.max(1, Math.floor(Number(win.limit) || 1))),
+    },
+  };
+}
+
 /**
- * Offres écartées (score 0) ou non scorées (NULL) d'un espace — hors du
- * snapshot initial, chargées quand l'Inbox passe sur « Tous ». En mode
- * fixtures tout est déjà dans le snapshot : rien à ajouter.
+ * Vue de l'Inbox pour les réglages de l'écran : compteurs, groupes et lignes de
+ * la fenêtre seulement (RPC `inbox_view`). Appelée à chaque changement de tri, de
+ * filtre, de groupe replié et par « Afficher plus ».
  */
-export async function loadHiddenOpportunities(space: Space): Promise<Opportunity[]> {
+export async function fetchInboxView(query: InboxQuery, win: InboxWindow): Promise<InboxView> {
+  const checked = checkedInboxRequest(query, win);
   const sb = await serverSupabase();
-  if (!sb) return [];
-  return supabaseHiddenOpportunities(sb, space);
+  if (!sb) return mockInboxView(checked.query, checked.win);
+  return supabaseInboxView(sb, checked.query, checked.win);
+}
+
+/** Aujourd'hui : signaux à échéance et meilleurs signaux à trier d'un espace. */
+export async function fetchTodaySlice(space: Space): Promise<TodaySlice> {
+  if (!isSpace(space)) throw new Error("espace inconnu");
+  const sb = await serverSupabase();
+  if (!sb) return mockTodaySlice(space);
+  return supabaseTodaySlice(sb, space);
 }
 
 /**

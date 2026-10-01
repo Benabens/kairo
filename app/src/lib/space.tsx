@@ -2,23 +2,28 @@
 
 /**
  * Espace global (Stages / Jobs / Programmes) — état de navigation partagé,
- * persistant via localStorage. Séparé du store de données : c'est un filtre
- * transversal aux pages Inbox / Pipeline (Aujourd'hui couvre les 3).
+ * persistant. Séparé du store de données : c'est un filtre transversal aux
+ * pages Aujourd'hui / Inbox / Pipeline.
  *
- * Hydratation : on part du défaut côté serveur, puis on relit localStorage
- * après montage → aucun mismatch SSR.
+ * Deux mémoires, la même clé : localStorage (historique) et un cookie, que le
+ * serveur lit pour rendre tout de suite les lignes du bon espace (`initial`).
+ * Hydratation : on part de ce que le serveur a lu ; un navigateur qui n'a
+ * encore que localStorage (avant le 01/10/2026) rattrape après montage et pose
+ * le cookie pour la fois suivante.
  */
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
-import { DEFAULT_SPACE, isSpace } from "./constants";
+import { DEFAULT_SPACE, isSpace, SPACE_STORAGE_KEY } from "./constants";
 import type { Space } from "./types";
 
-const STORAGE_KEY = "kairo-space";
+const COOKIE_MAX_AGE_S = 60 * 60 * 24 * 365;
 
 interface SpaceContextValue {
   space: Space;
@@ -27,28 +32,38 @@ interface SpaceContextValue {
 
 const SpaceContext = createContext<SpaceContextValue | null>(null);
 
-export function SpaceProvider({ children }: { children: ReactNode }) {
-  const [space, setSpaceState] = useState<Space>(DEFAULT_SPACE);
+function remember(space: Space): void {
+  try {
+    localStorage.setItem(SPACE_STORAGE_KEY, space);
+  } catch {
+    /* localStorage indisponible (mode privé) — le cookie et l'état de session suffisent */
+  }
+  document.cookie = `${SPACE_STORAGE_KEY}=${space}; path=/; max-age=${COOKIE_MAX_AGE_S}; samesite=lax`;
+}
+
+export function SpaceProvider({ initial = DEFAULT_SPACE, children }: { initial?: Space; children: ReactNode }) {
+  const [space, setSpaceState] = useState<Space>(initial);
 
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved && isSpace(saved)) setSpaceState(saved);
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(SPACE_STORAGE_KEY);
+    } catch {
+      /* mode privé */
+    }
+    if (saved && isSpace(saved)) {
+      if (saved !== initial) setSpaceState(saved);
+      remember(saved); // pose le cookie si le navigateur n'avait que localStorage
+    }
+  }, [initial]);
+
+  const setSpace = useCallback((next: Space) => {
+    setSpaceState(next);
+    remember(next);
   }, []);
 
-  function setSpace(next: Space) {
-    setSpaceState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      /* localStorage indisponible (mode privé) — l'état de session suffit */
-    }
-  }
-
-  return (
-    <SpaceContext.Provider value={{ space, setSpace }}>
-      {children}
-    </SpaceContext.Provider>
-  );
+  const value = useMemo(() => ({ space, setSpace }), [space, setSpace]);
+  return <SpaceContext.Provider value={value}>{children}</SpaceContext.Provider>;
 }
 
 export function useSpace(): SpaceContextValue {

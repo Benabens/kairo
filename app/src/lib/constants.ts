@@ -35,6 +35,12 @@ export const SPACES: SpaceMeta[] = [
 export const SPACE_IDS: Space[] = SPACES.map((s) => s.id);
 export const DEFAULT_SPACE: Space = "stages";
 
+/**
+ * Espace choisi : gardé dans localStorage ET dans un cookie du même nom, pour
+ * que le serveur rende tout de suite les lignes du bon espace (pas de saut).
+ */
+export const SPACE_STORAGE_KEY = "kairo-space";
+
 export function isSpace(value: string): value is Space {
   return (SPACE_IDS as string[]).includes(value);
 }

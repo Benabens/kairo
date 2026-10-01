@@ -1,4 +1,4 @@
-import { getServerBootstrap } from "@/lib/data-server";
+import { getServerBootstrap, serverSpace } from "@/lib/data-server";
 import { ClockSkewWait } from "@/components/shell/clock-skew-wait";
 import { AppStoreProvider } from "@/lib/store";
 import { SpaceProvider } from "@/lib/space";
@@ -22,7 +22,7 @@ export default async function ShellLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   // Le Réseau (schéma reseau) se lit en parallèle et ne bloque jamais le shell :
   // illisible → null, l'espace Réseau le dit, le reste de l'app s'affiche.
-  const [boot, network] = await Promise.all([getServerBootstrap(), getServerNetwork()]);
+  const [boot, network, space] = await Promise.all([getServerBootstrap(), getServerNetwork(), serverSpace()]);
   // Jeton frais encore refusé par PostgREST (décalage d'horloge) : on attend
   // et on recharge seul — la session est intacte, rien à faire pour Ben.
   if ("pending" in boot) return <ClockSkewWait />;
@@ -31,7 +31,7 @@ export default async function ShellLayout({
   return (
     <AppStoreProvider initial={initial}>
       <NetworkStoreProvider initial={network}>
-      <SpaceProvider>
+      <SpaceProvider initial={space}>
         <div className="app">
           <Sidebar />
           <div className="main">

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import { TodayNetwork } from "@/components/reseau/today-network";
@@ -19,8 +19,11 @@ import {
   formatDateShort,
   referenceNowMs,
 } from "@/lib/format";
+import type { TodaySlice } from "@/lib/data";
+import { fetchTodaySlice } from "@/lib/data-actions";
+import { relevantCount } from "@/lib/inbox-view";
 import { useSpace } from "@/lib/space";
-import { selectIsNew, selectLastRun, useAppState, useAppStore } from "@/lib/store";
+import { selectInboxCounts, selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import { URGENCY_LABEL, URGENCY_ORDER, fmtDay, nextActionFor, type NextAction } from "@/lib/timeline";
 import type { Application, Opportunity, Space } from "@/lib/types";
 
@@ -82,17 +85,74 @@ function delay(i: number, entering: boolean): CSSProperties | undefined {
 }
 
 
-export function Today() {
+/** Signaux montrés dans « À trier ». */
+const SIGNALS_SHOWN = 4;
+
+export function Today({ seed = null }: { seed?: TodaySlice | null }) {
   const state = useAppState();
   const store = useAppStore();
   const { space } = useSpace();
   const entering = useEntrance();
   const rowClass = entering ? " list-in" : "";
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
+
+  // Tranche de l'espace : ses signaux à échéance et ses meilleurs signaux à
+  // trier, lus au serveur (servis avec la page pour l'espace du cookie, demandés
+  // au changement d'espace). Le store ne porte que les cartes du kanban et les
+  // lignes déjà affichées — plus le catalogue.
+  const [slices, setSlices] = useState<Partial<Record<Space, TodaySlice>>>(() => (seed ? { [seed.space]: seed } : {}));
+  const [failedSpace, setFailedSpace] = useState<Space | null>(null);
+  // Nombre de candidatures au moment de la dernière lecture de chaque espace :
+  // on ne relit une tranche épuisée que si quelque chose a été trié depuis.
+  const readAt = useRef<Partial<Record<Space, number>>>(seed ? { [seed.space]: Object.keys(state.applications).length } : {});
+  const applicationCount = Object.keys(state.applications).length;
+  const slice = slices[space] ?? null;
+  useEffect(() => {
+    if (seed) store.absorb([...seed.deadlines, ...seed.signals]);
+  }, [seed, store]);
+  // Signaux de la tranche encore à trier : en dessous de ce qu'on montre, on relit
+  // (ceux d'avant sont partis en Wishlist ou ignorés).
+  const counts = selectInboxCounts(state, space);
+  const signalsTotal = relevantCount(counts);
+  const sliceSignalsLeft = slice ? slice.signals.filter((o) => !state.applications[o.id]).length : 0;
+  const stale =
+    slice !== null &&
+    sliceSignalsLeft < Math.min(SIGNALS_SHOWN, signalsTotal) &&
+    readAt.current[space] !== applicationCount;
+  useEffect(() => {
+    if ((slice && !stale) || failedSpace === space) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await store.whenPersisted();
+        const readWith = Object.keys(store.getState().applications).length;
+        const next = await fetchTodaySlice(space);
+        if (cancelled) return;
+        readAt.current[space] = readWith;
+        store.absorb([...next.deadlines, ...next.signals]);
+        setSlices((prev) => ({ ...prev, [space]: next }));
+      } catch (err) {
+        console.error("[today] lecture de la tranche échouée", err);
+        if (!cancelled) setFailedSpace(space);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [space, slice, stale, failedSpace, store]);
+
   // Aujourd'hui suit l'espace du sélecteur (Stages par défaut, choix mémorisé) :
   // échéances, signaux à trier et compteurs du chapeau portent sur cet espace.
   // Les relances, elles, concernent toutes les candidatures.
-  const opportunities = Object.values(state.opportunities).filter((o) => o.space === space);
+  // Offres de l'espace à considérer : la tranche lue au serveur (complète pour
+  // les signaux à échéance) et ce que le store connaît (cartes du kanban, lignes
+  // triées à l'instant) — une même offre n'y figure qu'une fois.
+  const opportunities = useMemo(() => {
+    const pool = new Map<string, Opportunity>();
+    for (const o of Object.values(state.opportunities)) if (o.space === space) pool.set(o.id, o);
+    for (const o of slice ? [...slice.deadlines, ...slice.signals] : []) if (!pool.has(o.id)) pool.set(o.id, o);
+    return Array.from(pool.values());
+  }, [state.opportunities, slice, space]);
   const lastRun = selectLastRun(state);
   const scanTime = lastRun ? TIME_FMT.format(new Date(lastRun.startedAt)) : "—";
 
@@ -104,7 +164,7 @@ export function Today() {
   // et pas terminé (« en cours »). Sans aucune date : rien — jamais inventé.
   // Les compteurs portent sur la liste complète ; on n'affiche que les plus
   // proches.
-  const deadlinesAll: Echeance[] = opportunities
+  const deadlinesAll: Echeance[] = (slice ? opportunities : [])
     .filter((o) => {
       const app = state.applications[o.id];
       // Une candidature morte (refusée/ghostée/ignorée) ne remonte plus. Hors
@@ -153,13 +213,16 @@ export function Today() {
   const overdueCount = relancesAll.filter((x) => x.next.urgency === "overdue").length;
 
   // À trier = les signaux pertinents sans candidature de l'espace courant
-  // (même règle et même effectif que l'Inbox et la sidebar) ; on affiche les
-  // 4 meilleurs.
-  const signauxAll = opportunities
-    .filter((o) => !state.applications[o.id] && isRelevant(o.score))
-    .sort(compareByScore);
-  const signaux = signauxAll.slice(0, 4);
-  const signauxFresh = signauxAll.filter((o) => selectIsNew(state, o)).length;
+  // (même règle et même effectif que l'Inbox et la sidebar : comptés en base) ;
+  // on affiche les 4 meilleurs — ceux de la tranche, qui est le haut du classement.
+  const signaux = slice
+    ? opportunities
+        .filter((o) => !state.applications[o.id] && isRelevant(o.score))
+        .sort(compareByScore)
+        .slice(0, SIGNALS_SHOWN)
+    : [];
+  const signauxFresh = counts.fresh;
+  const loadingSlice = slice === null && failedSpace !== space;
 
   const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
 
@@ -170,8 +233,8 @@ export function Today() {
           <p className="today-date">{todayLabel} · {spaceLabel}</p>
           <h1>Aujourd&apos;hui</h1>
           <p className="today-lede">
-            <b>{plural(deadlinesAll.length, "échéance", "échéances")}</b> à venir, <b>{plural(relancesAll.length, "action", "actions")}</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
-            <b>{plural(signauxAll.length, "signal", "signaux")}</b> à trier dans {spaceLabel}
+            <b>{slice ? plural(deadlinesAll.length, "échéance", "échéances") : "… échéances"}</b> à venir, <b>{plural(relancesAll.length, "action", "actions")}</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
+            <b>{plural(signalsTotal, "signal", "signaux")}</b> à trier dans {spaceLabel}
             {signauxFresh ? ` — ${plural(signauxFresh, "nouveau", "nouveaux")} depuis le scan de ${scanTime}` : ""}.
           </p>
         </div>
@@ -182,7 +245,7 @@ export function Today() {
             <section className="block" aria-labelledby="dl-title">
               <div className="block-head">
                 <h2 id="dl-title">Échéances</h2>
-                <span className="block-count">{formatCount(deadlinesAll.length)}</span>
+                {slice ? <span className="block-count">{formatCount(deadlinesAll.length)}</span> : null}
                 {/* La répartition ne s'affiche que si les deux sortes sont là. */}
                 {candidatureCount > 0 && candidatureCount < deadlinesAll.length ? (
                   <span className="block-note">
@@ -191,7 +254,12 @@ export function Today() {
                 ) : null}
               </div>
               <div className="agenda">
-                {deadlines.length === 0 && (
+                {slice === null && (
+                  <p className="block-empty" role="status">
+                    {loadingSlice ? "Chargement des échéances…" : "Échéances non chargées — recharge la page."}
+                  </p>
+                )}
+                {slice !== null && deadlines.length === 0 && (
                   <p className="block-empty">
                     Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.{" "}
                     <Link className="block-link" href="/inbox">
@@ -311,7 +379,7 @@ export function Today() {
             <section className="block" aria-labelledby="sig-title">
               <div className="block-head">
                 <h2 id="sig-title">À trier</h2>
-                <span className="block-count">{formatCount(signauxAll.length)}</span>
+                <span className="block-count">{formatCount(signalsTotal)}</span>
                 <Link className="block-link" href="/inbox">
                   Ouvrir l&apos;Inbox
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
@@ -319,8 +387,12 @@ export function Today() {
               </div>
               <div className="agenda">
                 {signaux.length === 0 && (
-                  <p className="block-empty">
-                    Rien de neuf à trier — l&apos;horizon est dégagé.
+                  <p className="block-empty" role={slice ? undefined : "status"}>
+                    {slice || signalsTotal === 0
+                      ? "Rien de neuf à trier — l'horizon est dégagé."
+                      : loadingSlice
+                        ? "Chargement des signaux…"
+                        : "Signaux non chargés — recharge la page."}
                   </p>
                 )}
                 {signaux.map((o, i) => (

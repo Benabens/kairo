@@ -13,29 +13,29 @@ import {
   scoreColorVar,
   scoreReasonText,
   sourceLabel,
-  tierOf,
   type TierId,
 } from "@/lib/constants";
+import type { InboxSeed } from "@/lib/data-server";
 import { daysUntil, formatCount, formatDateShort, referenceNowMs } from "@/lib/format";
 import {
-  compareBy,
   DEFAULT_COLLAPSED,
   DUE_OPTIONS,
+  effectiveGroup,
   GROUP_OPTIONS,
-  groupRows,
   isInboxGroup,
   isInboxSort,
   isPersistedGroupKey,
-  matchesDue,
   SORT_OPTIONS,
   type DueFilter,
   type InboxGroup,
   type InboxSort,
 } from "@/lib/inbox";
-import { selectInbox, selectIsNew, useAppState, useAppStore } from "@/lib/store";
+import { INBOX_PAGE, layoutInboxView, RELEVANT_TIER_IDS, type InboxQuery } from "@/lib/inbox-view";
+import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
-import type { OpportunityWithApplication } from "@/lib/types";
+import type { Kind, Opportunity } from "@/lib/types";
+import { useInboxView } from "./use-inbox-view";
 
 const HORIZON_GLYPH = (
   <svg className="glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -49,12 +49,9 @@ const CHEVRON = (
   </svg>
 );
 
-// Rendu fenêtré : ~7 000 signaux montés d'un coup, c'est 45 000 nœuds DOM et
-// un onglet qui fige. On monte PAGE lignes (tous groupes dépliés confondus),
-// puis « Afficher plus » — sans bouger le défilement — ou j/k en butée.
-const PAGE = 120;
-// En-têtes de groupes entièrement au-delà de la fenêtre encore affichés.
-const BEYOND_HEADERS = 6;
+// Rendu fenêtré : `INBOX_PAGE` lignes montées (tous groupes dépliés confondus),
+// puis « Afficher plus » — sans bouger le défilement — ou j/k en butée. Les
+// lignes viennent du serveur par fenêtres (`useInboxView`, lib/inbox-view.ts).
 
 // Préférences de lecture (tri, regroupement, groupes repliés) : propres à ce
 // navigateur, relues après montage (aucun mismatch SSR).
@@ -91,20 +88,18 @@ interface Leaving {
   mode: "like" | "skip";
 }
 
-const RELEVANT_TIER_IDS = SCORE_TIERS.map((t) => t.id);
+const RELEVANT_TIERS = new Set<TierId>(RELEVANT_TIER_IDS);
 const HIDDEN_TIER_IDS = HIDDEN_TIERS.map((t) => t.id);
+const ALL_KINDS = Object.keys(KIND_TAG_LABELS) as Kind[];
+const ZERO_TIERS = Object.fromEntries([...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => [t.id, 0])) as Record<TierId, number>;
 
-export function InboxFeed() {
+export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   const state = useAppState();
   const store = useAppStore();
   const { space } = useSpace();
   const nowMs = referenceNowMs();
   // Stagger d'entrée au premier montage de la page seulement.
   const entering = useEntrance();
-
-  // Mémoïsé : selectInbox trie ~7 500 lignes, inutile de le refaire à chaque
-  // frappe ou survol tant que le store et l'espace n'ont pas bougé.
-  const all = useMemo(() => selectInbox(state, space), [state, space]);
 
   /* ---------------- Préférences persistées ---------------- */
   const [sort, setSort] = useState<InboxSort>("score");
@@ -138,8 +133,8 @@ export function InboxFeed() {
   useEffect(() => {
     if (params.get("reseau") === "1") setOnlyNetwork(true);
   }, [params]);
-  const networkIds = useMemo(() => new Set(network.links.map((l) => l.opportunityId)), [network.links]);
-  const [limit, setLimit] = useState(PAGE);
+  const networkIds = useMemo(() => Array.from(new Set(network.links.map((l) => l.opportunityId))).sort(), [network.links]);
+  const [limit, setLimit] = useState(INBOX_PAGE);
   const [selId, setSelId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -148,41 +143,8 @@ export function InboxFeed() {
   // renvoyait « Afficher plus » en haut de page.)
   const scrollToSel = useRef(false);
 
-  const kindOptions = useMemo(
-    () => ["Tous", ...Array.from(new Set(all.map((o) => KIND_TAG_LABELS[o.kind])))],
-    [all],
-  );
-  const sourceOptions = useMemo(
-    () => ["Toutes", ...Array.from(new Set(all.map((o) => sourceLabel(o.source))))],
-    [all],
-  );
-
-  /* ---------------- Paliers : effectifs et chargement ---------------- */
-  const hiddenStatus = state.hidden[space];
-  const hiddenLoaded = hiddenStatus === "done";
-  const tierCounts = useMemo(() => {
-    const counts = Object.fromEntries(
-      [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => [t.id, 0]),
-    ) as Record<TierId, number>;
-    for (const o of all) counts[tierOf(o.score)]++;
-    // Tant qu'elles ne sont pas chargées, les écartées / non scorées sont
-    // comptées en base au démarrage (les rares lignes absorbées par ⌘K mises à part).
-    if (!hiddenLoaded) {
-      counts.dropped = state.hiddenCounts[space].dropped;
-      counts.unscored = state.hiddenCounts[space].unscored;
-    }
-    return counts;
-  }, [all, hiddenLoaded, state.hiddenCounts, space]);
-
-  const activeTiers = useMemo(
-    () => (tiers.size ? tiers : new Set<TierId>(RELEVANT_TIER_IDS)),
-    [tiers],
-  );
+  const activeTiers = useMemo(() => (tiers.size ? tiers : RELEVANT_TIERS), [tiers]);
   const wantsHidden = HIDDEN_TIER_IDS.some((id) => tiers.has(id));
-  useEffect(() => {
-    if (wantsHidden && hiddenStatus === "idle") void store.loadHidden(space);
-  }, [wantsHidden, hiddenStatus, space, store]);
-  const hiddenLoading = wantsHidden && hiddenStatus === "loading";
 
   function toggleTier(id: TierId) {
     setTiers((prev) => {
@@ -193,51 +155,88 @@ export function InboxFeed() {
     });
   }
 
-  /* ---------------- Liste visible, triée, groupée ---------------- */
-  const passesOthers = useMemo(() => {
-    return (o: OpportunityWithApplication) =>
-      (kindFilter === "Tous" || KIND_TAG_LABELS[o.kind] === kindFilter) &&
-      (sourceFilter === "Toutes" || sourceLabel(o.source) === sourceFilter) &&
-      (!onlyNetwork || networkIds.has(o.id)) &&
-      matchesDue(o, dueFilter, nowMs);
-  }, [kindFilter, sourceFilter, dueFilter, nowMs, onlyNetwork, networkIds]);
-
-  const { visible, newCount } = useMemo(() => {
-    const base = all.filter((o) => activeTiers.has(tierOf(o.score)) && passesOthers(o));
-    const fresh = base.filter((o) => selectIsNew(state, o));
-    return { visible: onlyNew ? fresh : base, newCount: fresh.length };
-  }, [all, activeTiers, passesOthers, onlyNew, state]);
-
-  const sorted = useMemo(() => [...visible].sort(compareBy(sort, nowMs)), [visible, sort, nowMs]);
-  const groups = useMemo(() => groupRows(sorted, group, sort, nowMs), [sorted, group, sort, nowMs]);
-
-  // Ordre de navigation clavier et de la fenêtre de rendu : les groupes
-  // dépliés, dans l'ordre d'affichage.
-  const ordered = useMemo(
-    () => groups.flatMap((g) => (collapsed.has(g.key) ? [] : g.rows)),
-    [groups, collapsed],
+  /* ---------------- La vue : demandée au serveur, jamais le catalogue ---------------- */
+  // Familles de sources déjà vues (toutes vues confondues) : le filtre « Source »
+  // est un libellé, la requête porte les familles qui ont ce libellé.
+  const [seenSources, setSeenSources] = useState<string[]>(() => seed?.view.sources ?? []);
+  const sourceKeys = useMemo(
+    () => (sourceFilter === "Toutes" ? null : seenSources.filter((k) => sourceLabel(k) === sourceFilter).sort()),
+    [sourceFilter, seenSources],
   );
+  const query: InboxQuery = useMemo(
+    () => ({
+      space,
+      sort,
+      group: effectiveGroup(group, sort),
+      tiers: [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => t.id).filter((id) => activeTiers.has(id)),
+      kinds: kindFilter === "Tous" ? null : ALL_KINDS.filter((k) => KIND_TAG_LABELS[k] === kindFilter),
+      sources: sourceKeys,
+      due: dueFilter,
+      onlyNew,
+      onlyIds: onlyNetwork ? networkIds : null,
+      collapsed: Array.from(collapsed).sort(),
+      today: new Date(nowMs).toISOString().slice(0, 10),
+      lastVisitAt: state.lastVisitAt,
+    }),
+    [space, sort, group, activeTiers, kindFilter, sourceKeys, dueFilter, onlyNew, onlyNetwork, networkIds, collapsed, nowMs, state.lastVisitAt],
+  );
+  const { view, query: shownQuery, loading, failed, retry } = useInboxView(query, limit, seed);
+  useEffect(() => {
+    if (!view) return;
+    setSeenSources((seen) => {
+      const fresh = view.sources.filter((k) => !seen.includes(k));
+      return fresh.length ? [...seen, ...fresh] : seen;
+    });
+  }, [view]);
+
+  // Un groupe se montre déplié quand ses lignes sont là : replier est immédiat,
+  // déplier attend la lecture (la vue affichée le sait encore replié).
+  const shownCollapsed = useMemo(
+    () => new Set([...collapsed, ...shownQuery.collapsed]),
+    [collapsed, shownQuery.collapsed],
+  );
+  const layout = useMemo(
+    () => (view ? layoutInboxView(view, shownQuery, shownCollapsed, limit) : null),
+    [view, shownQuery, shownCollapsed, limit],
+  );
+  const ordered = useMemo(() => layout?.ordered ?? [], [layout]);
+
+  const kindOptions = useMemo(
+    () => unique(["Tous", ...(view?.kinds ?? []).map((k) => KIND_TAG_LABELS[k]), ...(kindFilter === "Tous" ? [] : [kindFilter])]),
+    [view?.kinds, kindFilter],
+  );
+  const sourceOptions = useMemo(
+    () => unique(["Toutes", ...(view?.sources ?? []).map(sourceLabel), ...(sourceFilter === "Toutes" ? [] : [sourceFilter])]),
+    [view?.sources, sourceFilter],
+  );
+
+  /* ---------------- Compteurs ---------------- */
+  const tierCounts = view?.tierCounts ?? ZERO_TIERS;
+  const relevantTotal = view?.relevantTotal ?? 0;
+  const newTotal = view?.newTotal ?? 0;
+  const visibleCount = view?.visibleCount ?? 0;
+  const newCount = view?.newCount ?? 0;
+  // Signaux pertinents de l'espace chez une organisation où Ben a un contact : leurs
+  // lignes sont dans le store (le Réseau y verse les offres de ses liens).
+  const networkCount = useMemo(
+    () =>
+      networkIds.filter((id) => {
+        const o = state.opportunities[id];
+        return o && o.space === space && !state.applications[id] && isRelevant(o.score);
+      }).length,
+    [networkIds, state.opportunities, state.applications, space],
+  );
+  const hiddenLoading = wantsHidden && loading;
 
   // Ce que les filtres mettent de côté — dit en clair sous la liste.
   const aside = useMemo(() => {
-    let belowTiers = 0;
-    let others = 0;
-    for (const o of all) {
-      const t = tierOf(o.score);
-      if (t === "dropped" || t === "unscored") continue; // comptées via tierCounts
-      if (!activeTiers.has(t)) belowTiers++;
-      else if (!passesOthers(o) || (onlyNew && !selectIsNew(state, o))) others++;
-    }
+    const belowTiers = view?.belowTiers ?? 0;
+    const others = view?.others ?? 0;
     const dropped = activeTiers.has("dropped") ? 0 : tierCounts.dropped;
     const unscored = activeTiers.has("unscored") ? 0 : tierCounts.unscored;
     return { belowTiers, dropped, unscored, others, total: belowTiers + dropped + unscored + others };
-  }, [all, activeTiers, passesOthers, onlyNew, state, tierCounts]);
+  }, [view?.belowTiers, view?.others, activeTiers, tierCounts]);
 
-  const relevantTotal = useMemo(() => all.filter((o) => isRelevant(o.score)).length, [all]);
-  const newTotal = useMemo(
-    () => all.filter((o) => isRelevant(o.score) && selectIsNew(state, o)).length,
-    [all, state],
-  );
   const filtersActive =
     tiers.size > 0 || kindFilter !== "Tous" || sourceFilter !== "Toutes" || dueFilter !== "all" || onlyNew || onlyNetwork;
 
@@ -261,7 +260,7 @@ export function InboxFeed() {
 
   // Nouveau filtre, tri ou espace : on repart d'une fenêtre courte.
   useEffect(() => {
-    setLimit(PAGE);
+    setLimit(INBOX_PAGE);
   }, [tiers, kindFilter, sourceFilter, dueFilter, onlyNew, onlyNetwork, sort, group, space]);
 
   // Sélection : garder valide quand la liste change.
@@ -314,7 +313,7 @@ export function InboxFeed() {
     }
   }
 
-  function openAnnonce(o: OpportunityWithApplication) {
+  function openAnnonce(o: Opportunity) {
     window.open(o.url, "_blank", "noreferrer");
   }
 
@@ -335,8 +334,9 @@ export function InboxFeed() {
         const ni = i === -1 ? 0 : Math.min(Math.max(i + dir, 0), list.length - 1);
         scrollToSel.current = true;
         setSelId(list[ni].id);
-        // En butée de la fenêtre de rendu : on l'étend d'une page.
-        if (ni >= limit) setLimit((l) => Math.max(l, ni + PAGE));
+        // En butée de la fenêtre de rendu : on l'étend d'une page (les lignes
+        // d'avance sont déjà là, la suite se lit derrière).
+        if (ni >= limit) setLimit((l) => Math.max(l, ni + INBOX_PAGE));
         if (modalOpen) store.openDrawer(list[ni].id);
       };
       switch (e.key) {
@@ -358,29 +358,11 @@ export function InboxFeed() {
   // Chaque groupe déplié consomme la fenêtre dans l'ordre. Au-delà, on
   // n'affiche plus que quelques en-têtes (avec leur compteur) sous « Afficher
   // plus » : par entreprise ou par lieu il y a des milliers de groupes, et des
-  // milliers d'en-têtes collants figent le navigateur.
-  let remaining = limit;
-  let lastShownKey: string | null = null;
-  let beyondShown = 0;
-  let beyondHidden = 0;
-  const rendered: { g: (typeof groups)[number]; shown: OpportunityWithApplication[]; isCollapsed: boolean }[] = [];
-  for (const g of groups) {
-    const isCollapsed = collapsed.has(g.key);
-    const shown = isCollapsed ? [] : g.rows.slice(0, Math.max(0, remaining));
-    if (!isCollapsed) {
-      if (shown.length > 0) lastShownKey = g.key;
-      remaining -= g.rows.length;
-    }
-    const beyond = !isCollapsed && shown.length === 0;
-    if (beyond && beyondShown >= BEYOND_HEADERS) {
-      beyondHidden++;
-      continue;
-    }
-    if (beyond) beyondShown++;
-    rendered.push({ g, shown, isCollapsed });
-  }
-  const shownCount = ordered.length > limit ? limit : ordered.length;
-  const moreCount = ordered.length - shownCount;
+  // milliers d'en-têtes collants figent le navigateur (`layoutInboxView`).
+  const rendered = layout?.groups ?? [];
+  const lastShownKey = layout?.lastShownKey ?? null;
+  const beyondHidden = layout?.beyondHidden ?? 0;
+  const moreCount = layout?.moreCount ?? 0;
 
   let rowIndex = 0;
 
@@ -451,17 +433,17 @@ export function InboxFeed() {
               onClick={() => setOnlyNetwork((v) => !v)}
               title="Seulement les signaux chez une organisation où tu as un contact"
             >
-              Avec un contact <i>{formatCount(all.filter((o) => networkIds.has(o.id) && isRelevant(o.score)).length)}</i>
+              Avec un contact <i>{formatCount(networkCount)}</i>
             </button>
           ) : null}
           <div className="right">
             {/* Le total est dans le chapeau : le compteur ne parle que quand un filtre le change. */}
-            {visible.length !== relevantTotal ? (
+            {view && visibleCount !== relevantTotal ? (
               <span>
-                <b>{formatCount(visible.length)}</b> affiché{visible.length > 1 ? "s" : ""}
+                <b>{formatCount(visibleCount)}</b> affiché{visibleCount > 1 ? "s" : ""}
               </span>
             ) : null}
-            {aside.total > 0 && visible.length !== relevantTotal ? <span className="sep">·</span> : null}
+            {aside.total > 0 && view && visibleCount !== relevantTotal ? <span className="sep">·</span> : null}
             {aside.total > 0 ? (
               <>
                 <span title="Détail sous la liste">{formatCount(aside.total)} mis de côté</span>
@@ -470,43 +452,47 @@ export function InboxFeed() {
           </div>
         </div>
 
-        <section className="panel feed" ref={feedRef} aria-label="Signaux à trier">
-          {ordered.length === 0 && groups.length === 0 ? (
+        <section className="panel feed" ref={feedRef} aria-label="Signaux à trier" aria-busy={loading}>
+          {ordered.length === 0 && rendered.length === 0 ? (
             <div className="empty" role="status">
               <svg className="glyph" viewBox="0 0 44 24" fill="none" aria-hidden="true">
                 <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                 <circle className="dot" cx="22" cy="8" r="3.4" />
               </svg>
-              <b>{hiddenLoading ? "Chargement…" : filtersActive ? "Rien avec ces filtres." : "Inbox zéro — l'horizon est dégagé."}</b>
+              <b>{loading ? "Chargement…" : failed ? "Signaux non chargés." : filtersActive ? "Rien avec ces filtres." : "Inbox zéro — l'horizon est dégagé."}</b>
               <p>
-                {hiddenLoading
-                  ? "Les signaux écartés et non notés arrivent."
-                  : filtersActive
-                    ? "Élargis les filtres pour revoir les signaux mis de côté."
-                    : "Prochain scan automatique demain matin."}
+                {loading
+                  ? hiddenLoading ? "Les signaux écartés et non notés arrivent." : "Les signaux arrivent."
+                  : failed
+                    ? "La base ne répond pas pour l'instant."
+                    : filtersActive
+                      ? "Élargis les filtres pour revoir les signaux mis de côté."
+                      : "Prochain scan automatique demain matin."}
               </p>
+              {failed && !loading ? (
+                <button className="btn btn-ghost btn-sm" onClick={retry}>Réessayer</button>
+              ) : null}
             </div>
           ) : (
-            rendered.map(({ g, shown, isCollapsed }) => {
-              const beyond = !isCollapsed && shown.length === 0;
+            rendered.map((g) => {
               const startIndex = rowIndex;
-              rowIndex += shown.length;
+              rowIndex += g.shown.length;
               return (
                 <div key={g.key} className="feed-group">
                   <button
-                    className={`group-head${isCollapsed ? " collapsed" : ""}${beyond ? " beyond" : ""}`}
+                    className={`group-head${g.collapsed ? " collapsed" : ""}${g.beyond ? " beyond" : ""}`}
                     style={g.colorVar ? ({ "--tc": g.colorVar } as CSSProperties) : undefined}
                     onClick={() => toggleGroup(g.key)}
-                    aria-expanded={!isCollapsed}
+                    aria-expanded={!g.collapsed}
                   >
                     {CHEVRON}
                     {g.colorVar ? <span className="swatch" aria-hidden="true" /> : null}
                     {g.label}
                     {g.note ? <span className="note">{g.note}</span> : null}
-                    <span className="n">{formatCount(g.rows.length)}</span>
-                    {beyond ? <span className="later">plus bas — « Afficher plus »</span> : null}
+                    <span className="n">{formatCount(g.count)}</span>
+                    {g.beyond ? <span className="later">plus bas — « Afficher plus »</span> : null}
                   </button>
-                  {shown.map((o, i) => (
+                  {g.shown.map((o, i) => (
                     <FeedRow
                       key={o.id}
                       index={startIndex + i}
@@ -525,9 +511,9 @@ export function InboxFeed() {
                   {g.key === lastShownKey && moreCount > 0 ? (
                     <button
                       className="btn btn-ghost btn-sm feed-more"
-                      onClick={() => setLimit((l) => l + PAGE)}
+                      onClick={() => setLimit((l) => l + INBOX_PAGE)}
                     >
-                      Afficher {formatCount(Math.min(PAGE, moreCount))} de plus
+                      Afficher {formatCount(Math.min(INBOX_PAGE, moreCount))} de plus
                       <span className="mono">· {formatCount(moreCount)} restants</span>
                     </button>
                   ) : null}
@@ -540,14 +526,14 @@ export function InboxFeed() {
               … et {formatCount(beyondHidden)} autre{beyondHidden > 1 ? "s" : ""} groupe{beyondHidden > 1 ? "s" : ""} plus bas — « Afficher plus » pour continuer
             </div>
           ) : null}
-          {hiddenLoading ? (
+          {hiddenLoading && rendered.length > 0 ? (
             <div className="feed-loading" role="status">
               Chargement des signaux écartés et non notés…
             </div>
-          ) : wantsHidden && hiddenStatus === "error" ? (
+          ) : failed && rendered.length > 0 ? (
             <div className="feed-loading">
-              Signaux écartés et non notés non chargés.
-              <button className="btn btn-ghost btn-sm" onClick={() => void store.loadHidden(space)}>Réessayer</button>
+              Signaux non chargés.
+              <button className="btn btn-ghost btn-sm" onClick={retry}>Réessayer</button>
             </div>
           ) : null}
           {aside.total > 0 ? (
@@ -564,6 +550,10 @@ export function InboxFeed() {
       </main>
     </div>
   );
+}
+
+function unique(values: string[]): string[] {
+  return Array.from(new Set(values));
 }
 
 function asideParts(a: { belowTiers: number; dropped: number; unscored: number; others: number }): string[] {
@@ -622,7 +612,7 @@ function FeedRow({
   onSkip,
   onAnnonce,
 }: {
-  opp: OpportunityWithApplication;
+  opp: Opportunity;
   index: number;
   entering: boolean;
   fresh: boolean;

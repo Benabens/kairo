@@ -32,6 +32,35 @@ import type { Kind, Opportunity, Space } from "./types";
 /** En-têtes de groupes entièrement au-delà de la fenêtre encore affichés. */
 export const BEYOND_HEADERS = 6;
 
+/**
+ * Rendu fenêtré : ~7 000 signaux montés d'un coup, c'est 45 000 nœuds DOM et un
+ * onglet qui fige. On monte `INBOX_PAGE` lignes (tous groupes dépliés confondus),
+ * puis « Afficher plus ». `INBOX_BUFFER` lignes d'avance sont chargées sans être
+ * montées : un signal trié est remplacé tout de suite, « j » en butée avance sans attendre.
+ */
+export const INBOX_PAGE = 120;
+export const INBOX_BUFFER = 40;
+
+/** Effectif de chaque palier d'une boîte, plus les pertinents arrivés depuis le dernier passage. */
+export type InboxCounts = Record<TierId, number> & { fresh: number };
+
+export function emptyInboxCounts(): InboxCounts {
+  return { ...countByTier([]), fresh: 0 };
+}
+
+/** Effectifs d'une liste de signaux — même règle que la RPC `inbox_counts`. */
+export function inboxCountsOf(rows: Pick<Opportunity, "score" | "scrapedAt">[], lastVisitAt: string): InboxCounts {
+  return {
+    ...countByTier(rows),
+    fresh: rows.filter((o) => isRelevant(o.score) && o.scrapedAt > lastVisitAt).length,
+  };
+}
+
+/** Signaux pertinents (score > 0) d'une boîte : le badge de la sidebar, le chapeau d'Aujourd'hui. */
+export function relevantCount(counts: InboxCounts): number {
+  return RELEVANT_TIER_IDS.reduce((n, id) => n + counts[id], 0);
+}
+
 /** Paliers pertinents (1-100) : la vue par défaut quand aucun palier n'est coché. */
 export const RELEVANT_TIER_IDS: TierId[] = SCORE_TIERS.map((t) => t.id);
 const HIDDEN_TIER_IDS: TierId[] = HIDDEN_TIERS.map((t) => t.id);
