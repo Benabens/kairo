@@ -1,0 +1,126 @@
+/* COPIE GÉNÉRÉE par scripts/design/sync-tokens.sh — source : app/src/styles/tokens.css. NE PAS ÉDITER ICI. */
+/* ============================================================
+   KAIRO — tokens partagés (SOURCE UNIQUE).
+   Consommés par l'app (globals.css l'importe) ET par la landing
+   (copie synchronisée dans mockups/landing/v3/assets/kairo-tokens.css
+   par scripts/design/sync-tokens.sh — ne pas éditer la copie).
+   Ce fichier ne contient que des tokens indépendants de la taille de
+   racine (couleurs, rayons, ombres, mouvement, z-index, polices, verre) :
+   l'échelle typographique, elle, est propre à chaque surface (DESIGN-SYSTEM.md).
+   Règle de contraste (4.5:1 mesuré sur le rendu) : ink-4 ne se pose que sur
+   bg-app / bg-side / bg-panel ; sur bg-card et bg-raised, le texte descend
+   au plus à ink-3 ; sur une rangée sélectionnée (accent-soft), à ink-2.
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+
+  /* --- Fonds : gris-bleuté profond, jamais #000 (hue froide 264) --- */
+  --bg-app:     oklch(15% 0.007 264);
+  --bg-side:    oklch(17% 0.008 264);
+  --bg-panel:   oklch(20.2% 0.009 264);
+  --bg-card:    oklch(23% 0.011 264);
+  --bg-raised:  oklch(26.5% 0.013 264);
+
+  /* --- Séparations --- */
+  --line:        oklch(28% 0.011 264);
+  --line-soft:   oklch(24% 0.010 264);
+  --line-strong: oklch(35% 0.013 264);
+  --hover:       color-mix(in oklab, var(--bg-card) 55%, transparent); /* survol de rangée, partout */
+  --scrim:       oklch(10% 0.01 264 / 0.55);
+
+  /* --- Texte. ink-3 à 64.5 % : 4.5:1 jusque sur --bg-raised (menus, ⌘K) ;
+     ink-4 à 60 % : 4.5:1 sur app/side/panel SEULEMENT (était 54.5 %). --- */
+  --ink:   oklch(95% 0.005 264);
+  --ink-2: oklch(78.5% 0.009 264);
+  --ink-3: oklch(64.5% 0.011 264);
+  --ink-4: oklch(60% 0.011 264);
+
+  /* --- Accent : périwinkle indigo (famille des références, ≈ #5e6ad2) --- */
+  --accent:        oklch(66% 0.155 274);
+  --accent-bright: oklch(74% 0.14 274);
+  --accent-solid:  oklch(51% 0.18 274);
+  --accent-solid-h:oklch(56% 0.18 274);
+  --accent-ink:    oklch(99% 0.01 274);
+  --accent-soft:   color-mix(in oklab, var(--accent) 15%, transparent);
+  --accent-line:   color-mix(in oklab, var(--accent) 42%, var(--line));
+
+  /* --- Sémantique --- */
+  --danger: oklch(66% 0.17 22);
+  --warn:   oklch(79% 0.125 72);
+  --ok:     oklch(72% 0.13 165);
+
+  /* --- Score 0-100 : palier coloré, le chiffre est toujours donné --- */
+  --score-hi:  oklch(74% 0.13 168);
+  --score-mid: oklch(72% 0.115 250);
+  --score-low: oklch(79% 0.125 74);
+  --score-min: oklch(69% 0.15 22);
+
+  /* --- Statuts pipeline : 5 teintes distinctes, tempérées --- */
+  --st-wishlist:  oklch(69% 0.13 292);
+  --st-applied:   oklch(69% 0.12 250);
+  --st-response:  oklch(78% 0.12 72);
+  --st-interview: oklch(73% 0.10 210);
+  --st-offer:     oklch(73% 0.13 162);
+  --st-archived:  var(--ink-4);
+
+  /* --- Typo (next/font) --- */
+  --font-ui:   var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jbmono), ui-monospace, "SF Mono", monospace;
+
+  /* --- Rayons --- */
+  --r-0: 4px; --r-1: 6px; --r-2: 8px; --r-3: 10px; --r-4: 14px;
+  --r-pill: 999px;         /* compteurs, chips de sidebar ; le champ waitlist de la landing */
+
+  /* --- Ombres : courtes, réservées aux surfaces flottantes (la bordure
+     line-strong porte le bord ; Linear/Raycast n'en ont presque pas sur dark) --- */
+  --sh-1: 0 1px 2px oklch(0% 0 0 / 0.28);
+  --sh-2: 0 4px 12px oklch(0% 0 0 / 0.32);
+  --sh-3: 0 12px 32px oklch(0% 0 0 / 0.40);
+
+  /* --- Layout & échelle ---
+     Défauts = look validé (<1440px, inchangé). Ces tokens montent d'un cran
+     sur grand viewport (media queries « échelle » en bas du fichier).
+     1rem = 10px par défaut → tous les font-size (en rem) suivent --fs-root. */
+  --fs-root: 62.5%;
+  --side-w: 234px;
+  --head-h: 54px;
+  --content-max: 1120px;   /* largeur max du contenu */
+  --gutter: 26px;          /* gouttières latérales    */
+  --tile: 30px;            /* logo/tuile standard     */
+  --tile-sm: 24px;         /* logo/tuile compacte     */
+  --tile-card: 18px;       /* logo inline carte kanban */
+  --avatar: 27px;
+  --h1: 2.2rem;            /* titre de page           */
+  --row-py: 14px;          /* padding vertical des rangées de liste */
+  --sec-gap: 34px;         /* écart entre sections empilées (colonne droite) */
+  --grid-gap-y: 32px;      /* écart vertical de la grille Aujourd'hui */
+  --modal-w: 880px;
+
+  /* --- Z-index --- */
+  --z-sticky: 2; --z-nav: 10; --z-dropdown: 30; --z-drag: 40;
+  --z-overlay: 50; --z-modal: 60; --z-cmdk: 70; --z-toast: 80;
+
+  /* --- Mouvement : une seule courbe, une échelle de durées --- */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 120ms;   /* hover, micro-interactions            */
+  --t-med:  190ms;   /* transitions moyennes                 */
+  --t-page: 200ms;   /* entrée de page (crossfade + décalage) */
+  --t-enter: 220ms;  /* entrée d'items de liste              */
+  --t-modal: 180ms;  /* ouverture modal                      */
+  --t-stagger: 26ms; /* décalage entre items                 */
+  --t-sort: 160ms;   /* glissement latéral d'une rangée triée */
+
+  /* --- Verre dépoli : SEULE exception au « pas de glass » (décision de Ben, 28/09).
+     Un seul composant, GlassMenu (sélecteur de vue), rare. Texte à 78 % :
+     ≥ 4.5:1 sur tout fond composé mesuré (bg-app → 9:1 ; scène de la landing
+     vérifiée sur le rendu). Repli sans backdrop-filter : fond opaque à 92 %. --- */
+  --glass-bg:          oklch(0% 0 0 / 0.35);
+  --glass-bg-fallback: oklch(12% 0.008 264 / 0.92);
+  --glass-line:        oklch(100% 0 0 / 0.10);
+  --glass-blur:        10px;
+  --glass-ink:         oklch(100% 0 0 / 0.78);
+  --glass-ink-strong:  oklch(100% 0 0 / 1);
+  --glass-hover:       oklch(100% 0 0 / 0.08);
+  --glass-active:      oklch(100% 0 0 / 0.14);
+}

@@ -1,0 +1,162 @@
+{
+  "390": {
+    "fps": 60,
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "failedRequests": [],
+    "overflow": false,
+    "scrollWidth": 390,
+    "textsMeasured": 155,
+    "contrastFails": [],
+    "smallText": [],
+    "targetsTooSmall": [],
+    "focusMissing": [],
+    "badImages": [],
+    "h1": 1,
+    "headings": [
+      "H1:9 124 stages.62 pour toi.",
+      "H2:Le tri se fait la nuit.Pendant",
+      "H2:Gardé. Écarté.Toujours avec la",
+      "H2:35 sources relues chaque nuit.",
+      "H2:Arrête de tout lire.Commence à"
+    ],
+    "reduced": {
+      "animations": 0,
+      "posterOnly": true
+    },
+    "poster": [
+      {
+        "name": "stele-poster-1x.avif",
+        "bytes": 13208
+      },
+      {
+        "name": "stele-poster-2x.avif",
+        "bytes": 33261
+      },
+      {
+        "name": "stele-poster-1x.webp",
+        "bytes": 20594
+      },
+      {
+        "name": "stele-poster-2x.webp",
+        "bytes": 43242
+      }
+    ],
+    "posterOk": true,
+    "resources": [
+      {
+        "name": "stele3d.js",
+        "bytes": 806581
+      },
+      {
+        "name": "fonts.css",
+        "bytes": 106746
+      },
+      {
+        "name": "gsap.min.js",
+        "bytes": 72435
+      },
+      {
+        "name": "ScrollTrigger.min.js",
+        "bytes": 44157
+      },
+      {
+        "name": "stele-poster-2x.webp",
+        "bytes": 43242
+      },
+      {
+        "name": "stele-poster-2x.avif",
+        "bytes": 33261
+      },
+      {
+        "name": "stele-poster-1x.webp",
+        "bytes": 20594
+      },
+      {
+        "name": "stele-poster-1x.avif",
+        "bytes": 13208
+      }
+    ],
+    "totalBytes": 1140224
+  },
+  "1440": {
+    "fps": 60,
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "failedRequests": [],
+    "overflow": false,
+    "scrollWidth": 1440,
+    "textsMeasured": 161,
+    "contrastFails": [],
+    "smallText": [],
+    "targetsTooSmall": [],
+    "focusMissing": [],
+    "badImages": [],
+    "h1": 1,
+    "headings": [
+      "H1:9 124 stages.62 pour toi.",
+      "H2:Le tri se fait la nuit.Pendant",
+      "H2:Gardé. Écarté.Toujours avec la",
+      "H2:35 sources relues chaque nuit.",
+      "H2:Arrête de tout lire.Commence à"
+    ],
+    "reduced": {
+      "animations": 0,
+      "posterOnly": true
+    },
+    "poster": [
+      {
+        "name": "stele-poster-1x.avif",
+        "bytes": 13208
+      },
+      {
+        "name": "stele-poster-2x.avif",
+        "bytes": 33261
+      },
+      {
+        "name": "stele-poster-1x.webp",
+        "bytes": 20594
+      },
+      {
+        "name": "stele-poster-2x.webp",
+        "bytes": 43242
+      }
+    ],
+    "posterOk": true,
+    "resources": [
+      {
+        "name": "stele3d.js",
+        "bytes": 806581
+      },
+      {
+        "name": "fonts.css",
+        "bytes": 106746
+      },
+      {
+        "name": "gsap.min.js",
+        "bytes": 72435
+      },
+      {
+        "name": "ScrollTrigger.min.js",
+        "bytes": 44157
+      },
+      {
+        "name": "stele-poster-2x.webp",
+        "bytes": 43242
+      },
+      {
+        "name": "stele-poster-2x.avif",
+        "bytes": 33261
+      },
+      {
+        "name": "stele-poster-1x.webp",
+        "bytes": 20594
+      },
+      {
+        "name": "stele-poster-1x.avif",
+        "bytes": 13208
+      }
+    ],
+    "totalBytes": 1140224
+  }
+}

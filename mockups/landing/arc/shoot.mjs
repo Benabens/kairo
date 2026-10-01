@@ -1,0 +1,23 @@
+import { chromium } from "playwright-core";
+import { readFileSync } from "fs";
+const [, , out = "shots/desk.png", w = "1440", h = "900", t = "2.2", mx, my] = process.argv;
+const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const p = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 1 });
+const logs = [];
+const FS = "node_modules/@fontsource/";
+const faces = [["Inter", 300, "inter/files/inter-latin-300-normal.woff2"], ["Inter", 400, "inter/files/inter-latin-400-normal.woff2"], ["Inter", 500, "inter/files/inter-latin-500-normal.woff2"], ["JetBrains Mono", 400, "jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2"]];
+const css = faces.map(([f, wt, file]) => `@font-face{font-family:"${f}";font-weight:${wt};font-style:normal;font-display:block;src:url(https://fonts.gstatic.com/l/${file}) format("woff2")}`).join("\n");
+await p.route(/fonts\.(googleapis|gstatic)\.com/, async (route) => {
+  const url = route.request().url();
+  if (url.includes("googleapis")) return route.fulfill({ body: css, headers: { "content-type": "text/css" } });
+  const file = url.split("/l/")[1];
+  return route.fulfill({ body: readFileSync(FS + file), headers: { "content-type": "font/woff2", "access-control-allow-origin": "*" } });
+});
+p.on("console", (m) => logs.push(m.type() + ": " + m.text()));
+p.on("pageerror", (e) => logs.push("pageerror: " + e.message));
+await p.goto("file://" + process.cwd() + "/dist/index.html?t=" + t, { waitUntil: "load" });
+if (mx) await p.mouse.move(+mx, +my);
+await p.waitForTimeout(9000);
+await p.screenshot({ path: out, fullPage: true });
+if (logs.length) console.log(logs.slice(0, 12).join("\n"));
+await b.close();

@@ -1,0 +1,466 @@
+{
+  "01-stele.html": {
+    "390": {
+      "lcpCandidateBytes": 9191,
+      "firstViewBytes": 178057,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 200,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "stele3d.js",
+          "bytes": 802031
+        },
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-poster-2x.webp",
+          "bytes": 20278
+        },
+        {
+          "name": "stele-poster-2x.avif",
+          "bytes": 17774
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        },
+        {
+          "name": "stele-poster-1x.webp",
+          "bytes": 13812
+        },
+        {
+          "name": "stele-poster-1x.avif",
+          "bytes": 9191
+        }
+      ],
+      "totalBytes": 1047097
+    },
+    "1440": {
+      "lcpCandidateBytes": 9191,
+      "firstViewBytes": 178057,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 201,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "stele3d.js",
+          "bytes": 802031
+        },
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-poster-2x.webp",
+          "bytes": 20278
+        },
+        {
+          "name": "stele-poster-2x.avif",
+          "bytes": 17774
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        },
+        {
+          "name": "stele-poster-1x.webp",
+          "bytes": 13812
+        },
+        {
+          "name": "stele-poster-1x.avif",
+          "bytes": 9191
+        }
+      ],
+      "totalBytes": 1047097
+    }
+  },
+  "02-cannelures.html": {
+    "390": {
+      "lcpCandidateBytes": 25617,
+      "firstViewBytes": 194483,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 201,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-cut-2x.webp",
+          "bytes": 99918
+        },
+        {
+          "name": "gsap.min.js",
+          "bytes": 72435
+        },
+        {
+          "name": "stele-cut-2x.avif",
+          "bytes": 59548
+        },
+        {
+          "name": "ScrollTrigger.min.js",
+          "bytes": 44157
+        },
+        {
+          "name": "stele-cut-1x.webp",
+          "bytes": 39302
+        },
+        {
+          "name": "stele-cut-1x.avif",
+          "bytes": 25617
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        }
+      ],
+      "totalBytes": 524988
+    },
+    "1440": {
+      "lcpCandidateBytes": 25617,
+      "firstViewBytes": 194483,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 150,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-cut-2x.webp",
+          "bytes": 99918
+        },
+        {
+          "name": "gsap.min.js",
+          "bytes": 72435
+        },
+        {
+          "name": "stele-cut-2x.avif",
+          "bytes": 59548
+        },
+        {
+          "name": "ScrollTrigger.min.js",
+          "bytes": 44157
+        },
+        {
+          "name": "stele-cut-1x.webp",
+          "bytes": 39302
+        },
+        {
+          "name": "stele-cut-1x.avif",
+          "bytes": 25617
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        }
+      ],
+      "totalBytes": 524988
+    }
+  },
+  "03-kairos.html": {
+    "390": {
+      "lcpCandidateBytes": 25617,
+      "firstViewBytes": 208036,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 202,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-cut-2x.webp",
+          "bytes": 99918
+        },
+        {
+          "name": "gsap.min.js",
+          "bytes": 72435
+        },
+        {
+          "name": "stele-cut-2x.avif",
+          "bytes": 59548
+        },
+        {
+          "name": "ScrollTrigger.min.js",
+          "bytes": 44157
+        },
+        {
+          "name": "bg-v1-2x.webp",
+          "bytes": 43456
+        },
+        {
+          "name": "stele-cut-1x.webp",
+          "bytes": 39302
+        },
+        {
+          "name": "bg-v1-2x.avif",
+          "bytes": 30822
+        },
+        {
+          "name": "stele-cut-1x.avif",
+          "bytes": 25617
+        },
+        {
+          "name": "bg-v1-1x.webp",
+          "bytes": 16294
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        },
+        {
+          "name": "bg-v1-1x.avif",
+          "bytes": 13553
+        }
+      ],
+      "totalBytes": 629113
+    },
+    "1440": {
+      "lcpCandidateBytes": 25617,
+      "firstViewBytes": 208036,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 150,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-cut-2x.webp",
+          "bytes": 99918
+        },
+        {
+          "name": "gsap.min.js",
+          "bytes": 72435
+        },
+        {
+          "name": "stele-cut-2x.avif",
+          "bytes": 59548
+        },
+        {
+          "name": "ScrollTrigger.min.js",
+          "bytes": 44157
+        },
+        {
+          "name": "bg-v1-2x.webp",
+          "bytes": 43456
+        },
+        {
+          "name": "stele-cut-1x.webp",
+          "bytes": 39302
+        },
+        {
+          "name": "bg-v1-2x.avif",
+          "bytes": 30822
+        },
+        {
+          "name": "stele-cut-1x.avif",
+          "bytes": 25617
+        },
+        {
+          "name": "bg-v1-1x.webp",
+          "bytes": 16294
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        },
+        {
+          "name": "bg-v1-1x.avif",
+          "bytes": 13553
+        }
+      ],
+      "totalBytes": 629113
+    }
+  },
+  "04-meandre.html": {
+    "390": {
+      "lcpCandidateBytes": 25617,
+      "firstViewBytes": 194483,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 170,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-cut-2x.webp",
+          "bytes": 99918
+        },
+        {
+          "name": "gsap.min.js",
+          "bytes": 72435
+        },
+        {
+          "name": "stele-cut-2x.avif",
+          "bytes": 59548
+        },
+        {
+          "name": "ScrollTrigger.min.js",
+          "bytes": 44157
+        },
+        {
+          "name": "stele-cut-1x.webp",
+          "bytes": 39302
+        },
+        {
+          "name": "stele-cut-1x.avif",
+          "bytes": 25617
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        }
+      ],
+      "totalBytes": 524988
+    },
+    "1440": {
+      "lcpCandidateBytes": 25617,
+      "firstViewBytes": 194483,
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "failedRequests": [],
+      "overflow": false,
+      "textsMeasured": 171,
+      "contrastFails": [],
+      "smallText": [],
+      "targetsTooSmall": [],
+      "focusMissing": [],
+      "badImages": [],
+      "reduced": {
+        "animations": 0,
+        "steleStatic": true,
+        "pinned": false
+      },
+      "resources": [
+        {
+          "name": "fonts.css",
+          "bytes": 168866
+        },
+        {
+          "name": "stele-cut-2x.webp",
+          "bytes": 99918
+        },
+        {
+          "name": "gsap.min.js",
+          "bytes": 72435
+        },
+        {
+          "name": "stele-cut-2x.avif",
+          "bytes": 59548
+        },
+        {
+          "name": "ScrollTrigger.min.js",
+          "bytes": 44157
+        },
+        {
+          "name": "stele-cut-1x.webp",
+          "bytes": 39302
+        },
+        {
+          "name": "stele-cut-1x.avif",
+          "bytes": 25617
+        },
+        {
+          "name": "grain.png",
+          "bytes": 15145
+        }
+      ],
+      "totalBytes": 524988
+    }
+  }
+}

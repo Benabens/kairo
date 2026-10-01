@@ -1,0 +1,114 @@
+<title>Kairo Hero V1</title>
+<style>
+/*__FONTS__*/
+:root{
+  color-scheme: dark;
+  --bg:#050505;
+  --ink:#f2f2f0;
+  --ink-2:#d4d4d2;
+  --ink-3:#8a8a88;
+  --line:rgba(255,255,255,.16);
+  --sand:#d6c19a;
+  --mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --gx:5.45vw;
+  --sans:"Satoshi", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --h-wt:500; --h-tr:-.045em; --b-wt:400; --b-tr:-.01em; --s-tr:-.012em;
+}
+html,body{background:var(--bg);color:var(--ink);height:100%}
+body{font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+:focus-visible{outline:1px solid #fff;outline-offset:4px}
+
+/* ---------------- hero ---------------- */
+.hero{position:relative;height:100%;min-height:620px;overflow:hidden;isolation:isolate}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:-2;opacity:0;transition:opacity 1.8s cubic-bezier(.2,.6,.2,1)}
+.gl-on #gl{opacity:1}
+.hero::before{content:"";position:absolute;inset:0;z-index:-3;background:radial-gradient(55% 70% at 85% 12%,#d9d9d6 0%,#5a5a58 30%,#121212 62%,#050505 100%)}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(140% 110% at 70% 40%,transparent 50%,rgba(0,0,0,.5) 100%)}
+
+.bar{position:absolute;left:var(--gx);right:var(--gx);top:0;height:15.4vh;display:flex;align-items:center;justify-content:space-between}
+.bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.2),rgba(255,255,255,.14) 60%,rgba(255,255,255,.04))}
+.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:clamp(16px,1.25vw,20px);letter-spacing:-.02em}
+.brand svg{display:block}
+.nav{mix-blend-mode:difference;display:flex;gap:clamp(18px,2.4vw,40px);font-size:clamp(13px,.95vw,15px);font-weight:var(--b-wt);letter-spacing:var(--b-tr);color:var(--ink-2)}
+.nav a{padding:12px 0;color:#e6e6e4}
+.nav a:hover{color:#fff}
+
+.copy{position:absolute;left:var(--gx);top:29%;display:flex;flex-direction:column;align-items:flex-start}
+h1{margin:0;font-weight:var(--h-wt);font-size:clamp(40px,5.75vw,120px);line-height:1;letter-spacing:var(--h-tr);white-space:nowrap}
+h1 span{display:block;background:linear-gradient(90deg,#bdbdbb 0%,#e9e9e7 45%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1 .dim{background:linear-gradient(90deg,#6f6f6d 0%,#8c8c8a 60%,#a8a8a6 100%);-webkit-background-clip:text;background-clip:text}
+h1{text-transform:uppercase}
+.sub{margin:1.25em 0 0;font-size:clamp(14px,1.33vw,24px);line-height:1.2;font-weight:var(--b-wt);letter-spacing:var(--s-tr);color:var(--ink-2)}
+.cta{position:relative;margin-top:clamp(28px,5.2vh,56px);display:inline-grid;place-items:center;width:clamp(210px,17.3vw,320px);height:clamp(48px,7.4vh,68px);font-size:clamp(10px,.78vw,13px);font-weight:500;letter-spacing:.01em;text-transform:uppercase;color:var(--ink)}
+.cta::before,.cta::after{content:"";position:absolute;pointer-events:none;transition:all .6s cubic-bezier(.2,.8,.2,1)}
+.cta::before{right:0;top:0;width:72%;height:44%;border-top:1px solid rgba(255,255,255,.62);border-right:1px solid rgba(255,255,255,.62)}
+.cta::after{left:0;bottom:0;width:65%;height:22%;border-bottom:1px solid rgba(255,255,255,.62);border-left:1px solid rgba(255,255,255,.62)}
+.cta:hover::before,.cta:focus-visible::before,.cta:hover::after,.cta:focus-visible::after{width:100%;height:100%}
+.cta span{transition:letter-spacing .6s cubic-bezier(.2,.8,.2,1)}
+.cta:hover span{letter-spacing:.08em}
+
+.void{position:absolute;left:var(--gx);bottom:6.9vh;font-size:clamp(9px,.72vw,12px);text-transform:uppercase;color:var(--ink-3);display:flex;gap:.4em;align-items:center}
+.void i{font-style:normal;display:inline-block;animation:drop 2.4s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes drop{0%,100%{transform:translateY(0);opacity:.9}50%{transform:translateY(3px);opacity:.5}}
+.orb{position:absolute;right:calc(var(--gx) + .4vw);bottom:calc(6.9vh - 8px);width:26px;height:26px}
+.orb svg{display:block;animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+
+.credit{position:absolute;left:50%;bottom:calc(6.9vh + 1px);transform:translateX(-50%);font-size:10px;color:rgba(255,255,255,.26);white-space:nowrap}
+@media (max-aspect-ratio: 1/1){.credit{bottom:2.2vh}}
+.credit:hover{color:rgba(255,255,255,.6)}
+
+/* reveal */
+.copy > *, .void, .orb{opacity:0;animation:rise 1.2s cubic-bezier(.2,.7,.2,1) forwards}
+.copy > *{transform:translateY(14px)}
+h1{animation-delay:.25s}.sub{animation-delay:.4s}.cta{animation-delay:.55s}.void,.orb{animation-delay:.8s}
+@keyframes rise{to{opacity:1;transform:translateY(0)}}
+
+@media (max-width: 900px){ .grid{grid-template-columns:1fr} .nav a:not(:last-child){display:none} }
+@media (max-aspect-ratio: 1/1){
+  .copy{top:21%;right:var(--gx)}
+  h1{font-size:clamp(34px,11vw,72px);white-space:normal}
+  .sub{font-size:15px}
+  .sub br{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  .copy > *, .void, .orb{animation:none;opacity:1;transform:none}
+  .void i,.orb svg{animation:none}
+}
+</style>
+
+<section class="hero" aria-labelledby="t">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <header class="bar">
+    <a class="brand" href="#" aria-label="Kairo, accueil">
+      <svg width="20" height="20" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#f2f2f0"/><circle cx="48" cy="25" r="8" fill="#050505"/><rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#050505"/><rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#050505"/></svg>
+      <span>kairo</span>
+    </a>
+    <nav class="nav" aria-label="Principale">
+      <a href="#">Comment ça marche</a>
+      <a href="#">Sources</a>
+      <a href="#">Connexion</a>
+    </nav>
+  </header>
+
+  <div class="copy">
+    <h1 id="t"><span class="dim">9 124 stages.</span><span>62 pour toi.</span></h1>
+    <p class="sub">Kairo cherche, trie et postule à ta place.<br>Toi, tu prépares les entretiens.</p>
+    <a class="cta" href="#"><span>Rejoindre la waitlist</span></a>
+  </div>
+
+
+
+  <a class="void" href="#">Le run de cette nuit <i>↓</i></a>
+  <div class="orb" aria-hidden="true">
+    <svg viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="12" fill="none" stroke="rgba(255,255,255,.28)"/><path d="M13 1a12 12 0 0 1 12 12" fill="none" stroke="rgba(255,255,255,.8)" stroke-linecap="round"/><circle cx="13" cy="13" r="1.4" fill="rgba(255,255,255,.55)"/></svg>
+  </div>
+</section>
+
+
+
+
+<script type="module">/*__BUNDLE__*/</script>

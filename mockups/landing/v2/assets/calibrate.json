@@ -1,0 +1,64 @@
+{
+  "stele": {
+    "source": "mockups/landing/assets/stele-source.png",
+    "bbox": [
+      894,
+      25,
+      1294,
+      907
+    ],
+    "cut_size": [
+      400,
+      882
+    ],
+    "display_h_css": 700,
+    "sizes": {
+      "1x": [
+        317,
+        700
+      ],
+      "2x": [
+        635,
+        1400
+      ]
+    },
+    "bytes": {
+      "stele-cut-1x.webp": 39302,
+      "stele-cut-1x.avif": 25617,
+      "stele-cut-2x.webp": 99918,
+      "stele-cut-2x.avif": 59548
+    },
+    "edge_alpha_max": 0,
+    "silhouette_px": 136562
+  },
+  "poster": {
+    "source": "mockups/landing/v2/assets/stele-poster.png",
+    "source_size": [
+      1120,
+      1440
+    ],
+    "sizes": {
+      "1x": [
+        560,
+        720
+      ],
+      "2x": [
+        1120,
+        1440
+      ]
+    },
+    "bytes": {
+      "stele-poster-1x.webp": 13812,
+      "stele-poster-1x.avif": 9191,
+      "stele-poster-2x.webp": 20278,
+      "stele-poster-2x.avif": 17774
+    }
+  },
+  "grain": {
+    "size": [
+      128,
+      128
+    ],
+    "bytes": 15145
+  }
+}

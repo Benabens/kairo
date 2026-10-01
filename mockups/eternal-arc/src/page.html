@@ -1,0 +1,100 @@
+<title>Arc Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500&display=swap">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#050505;
+  --ink:#f2f2f0;
+  --ink-2:#d4d4d2;
+  --ink-3:#8a8a88;
+  --line:rgba(255,255,255,.16);
+  --sans:Manrope, Inter, "SF Pro Display", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --gx:5.45vw;
+}
+html,body{background:var(--bg);color:var(--ink);height:100%}
+body{font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:1px solid #fff;outline-offset:4px}
+
+.hero{position:relative;height:100%;min-height:600px;overflow:hidden;isolation:isolate;cursor:default}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:-2;opacity:0;transition:opacity 1.8s cubic-bezier(.2,.6,.2,1)}
+.gl-on #gl{opacity:1}
+.hero::before{content:"";position:absolute;inset:0;z-index:-3;background:radial-gradient(55% 70% at 85% 12%,#d9d9d6 0%,#5a5a58 30%,#121212 62%,#050505 100%)}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(140% 110% at 70% 40%,transparent 50%,rgba(0,0,0,.5) 100%)}
+
+/* top bar */
+.bar{position:absolute;left:5.2vw;right:var(--gx);top:0;height:15.4vh;display:flex;align-items:center;justify-content:center}
+.bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.2),rgba(255,255,255,.14) 60%,rgba(255,255,255,.04))}
+.bar .search{position:absolute;left:0;top:50%;transform:translateY(-50%);width:44px;height:44px;margin-left:-14px;display:grid;place-items:center;color:var(--ink)}
+.bar .mark{display:grid;place-items:center;width:44px;height:44px}
+
+/* copy */
+.copy{position:absolute;left:var(--gx);top:32.3%;display:flex;flex-direction:column;align-items:flex-start}
+h1{margin:0;font-weight:400;font-size:clamp(40px,5.75vw,120px);line-height:1;letter-spacing:-.035em;background:linear-gradient(90deg,#bdbdbb 0%,#e9e9e7 45%,#fff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-transform:uppercase;white-space:nowrap}
+.sub{margin:1.25em 0 0;font-size:clamp(14px,1.33vw,24px);line-height:1.17;font-weight:400;letter-spacing:-.018em;color:var(--ink-2)}
+.cta{position:relative;margin-top:clamp(28px,5.2vh,56px);display:inline-grid;place-items:center;width:clamp(200px,17.3vw,320px);height:clamp(48px,7.4vh,68px);font-size:clamp(10px,.78vw,13px);font-weight:500;letter-spacing:.005em;text-transform:uppercase;color:var(--ink)}
+.cta::before,.cta::after{content:"";position:absolute;pointer-events:none;transition:all .6s cubic-bezier(.2,.8,.2,1)}
+/* top-right bracket */
+.cta::before{right:0;top:0;width:72%;height:44%;border-top:1px solid rgba(255,255,255,.62);border-right:1px solid rgba(255,255,255,.62)}
+/* bottom-left bracket */
+.cta::after{left:0;bottom:0;width:65%;height:22%;border-bottom:1px solid rgba(255,255,255,.62);border-left:1px solid rgba(255,255,255,.62)}
+.cta:hover::before,.cta:focus-visible::before{width:100%;height:100%}
+.cta:hover::after,.cta:focus-visible::after{width:100%;height:100%}
+.cta span{position:relative;transition:letter-spacing .6s cubic-bezier(.2,.8,.2,1)}
+.cta:hover span{letter-spacing:.08em}
+
+/* bottom */
+.void{position:absolute;left:var(--gx);bottom:6.9vh;font-size:clamp(9px,.72vw,12px);letter-spacing:-.01em;text-transform:uppercase;color:var(--ink-3);display:flex;gap:.35em;align-items:center}
+.void i{font-style:normal;display:inline-block;animation:drop 2.4s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes drop{0%,100%{transform:translateY(0);opacity:.9}50%{transform:translateY(3px);opacity:.5}}
+.orb{position:absolute;right:calc(var(--gx) + .4vw);bottom:calc(6.9vh - 8px);width:26px;height:26px}
+.orb svg{display:block;animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.credit{position:absolute;left:50%;bottom:calc(6.9vh + 1px);transform:translateX(-50%);font-size:10px;letter-spacing:.01em;color:rgba(255,255,255,.28);white-space:nowrap}
+.credit:hover{color:rgba(255,255,255,.6)}
+@media (max-aspect-ratio: 1/1){.credit{bottom:2.2vh}}
+/* reveal */
+.copy > *, .bar, .void, .orb{opacity:0;transform:translateY(14px);animation:rise 1.2s cubic-bezier(.2,.7,.2,1) forwards}
+.bar{transform:none;animation-delay:.1s}
+h1{animation-delay:.25s}.sub{animation-delay:.4s}.cta{animation-delay:.55s}.void,.orb{animation-delay:.8s}
+@keyframes rise{to{opacity:1;transform:none}}
+
+@media (max-aspect-ratio: 1/1){
+  .copy{top:22%;right:var(--gx)}
+  h1{font-size:clamp(34px,10.5vw,72px);white-space:normal}
+  .sub{font-size:15px}
+}
+@media (prefers-reduced-motion: reduce){
+  .copy > *, .bar, .void, .orb{animation:none;opacity:1;transform:none}
+  .void i,.orb svg{animation:none}
+}
+</style>
+
+<section class="hero" aria-labelledby="t">
+  <canvas id="gl" aria-hidden="true"></canvas>
+
+  <header class="bar">
+    <a class="search" href="#" aria-label="Rechercher">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5.2" stroke="currentColor" stroke-width="1.3"/><path d="M11 11l3.6 3.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+    </a>
+    <a class="mark" href="#" aria-label="Accueil">
+      <svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true" fill="#f2f2f0"><path d="M6 0h3.2L4.6 7H1.4zM10 2.2h3.2L8.6 9.2H5.4zM13.8 4.4H17l-4.6 7H9.2z" transform="translate(0 2.2)"/></svg>
+    </a>
+  </header>
+
+  <div class="copy">
+    <h1 id="t">The Arc.</h1>
+    <p class="sub">Engineered beyond symmetry.<br>A revolution in form and function.</p>
+    <a class="cta" href="#"><span>Discover the origin</span></a>
+  </div>
+
+  <a class="void" href="#">Explore the void <i>↓</i></a>
+  <div class="orb" aria-hidden="true">
+    <svg viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="12" fill="none" stroke="rgba(255,255,255,.28)"/><path d="M13 1a12 12 0 0 1 12 12" fill="none" stroke="rgba(255,255,255,.8)" stroke-linecap="round"/><circle cx="13" cy="13" r="1.4" fill="rgba(255,255,255,.55)"/></svg>
+  </div>
+</section>
+<script type="module">/*__BUNDLE__*/</script>

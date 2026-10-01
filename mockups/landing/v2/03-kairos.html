@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070F">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Kairo — CRM personnel de recherche d’opportunités. Maquette de landing 03 · Kairos.">
+<title>Kairo — 03 · Kairos</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Cmask id='m'%3E%3Crect width='96' height='96' fill='%23fff'/%3E%3Ccircle cx='48' cy='25' r='8'/%3E%3Crect x='43.5' y='39' width='9' height='12' rx='4.5'/%3E%3Crect x='43.5' y='57' width='9' height='22' rx='4.5'/%3E%3C/mask%3E%3Crect width='96' height='96' rx='22' fill='%23EDEBE6' mask='url(%23m)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/fonts.css">
+
+<style>
+:root{color-scheme:dark;
+--bg:#05070F;--bg-2:#080C18;--bg-3:#0C1224;--navy:#04123F;
+--line:rgba(196,208,240,.12);--line-2:rgba(196,208,240,.22);--line-3:rgba(196,208,240,.34);
+--ink:#EDEBE6;--ink-2:#A6ABBA;--ink-3:#7E8496;
+--sand:#E7D8BC;--sand-2:#D9C7A6;
+--keep:#9FBFA8;--keep-bg:rgba(159,191,168,.10);--keep-line:rgba(159,191,168,.26);
+--drop:#C29A93;--drop-bg:rgba(194,154,147,.10);--drop-line:rgba(194,154,147,.26);
+--sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+--ease:cubic-bezier(.16,1,.3,1);--t:160ms;
+--r-1:6px;--r-2:12px;--r-3:16px;
+--gutter:clamp(20px,4vw,48px);--content:1200px;--nav-h:64px;
+--section:clamp(100px,9vw,140px);
+--z-nav:10;--z-skip:20}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:calc(var(--nav-h) + 16px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;font-feature-settings:"cv05","ss01";-webkit-font-smoothing:antialiased;overflow-x:clip;text-rendering:optimizeLegibility}
+img,svg,canvas{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+p{margin:0}
+ol,ul{margin:0;padding:0;list-style:none}
+code{font-family:var(--mono);font-size:.92em}
+:focus-visible{outline:2px solid var(--sand);outline-offset:3px;border-radius:4px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip{position:absolute;left:var(--gutter);top:-56px;z-index:var(--z-skip);background:var(--sand);color:var(--navy);padding:12px 16px;border-radius:var(--r-1);font-weight:600}
+.skip:focus{top:12px}
+.wrap{width:min(100% - 2*var(--gutter),var(--content));margin-inline:auto}
+/* nav */
+.nav{position:sticky;top:0;z-index:var(--z-nav);height:var(--nav-h);background:var(--bg);border-bottom:1px solid transparent;transition:border-color var(--t) var(--ease)}
+.nav.is-scrolled{border-bottom-color:var(--line)}
+.nav .wrap{height:100%;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:inline-flex;align-items:center;min-height:44px;color:var(--ink)}
+.brand svg{height:26px;width:auto}
+.nav-links{display:flex;align-items:center;gap:6px}
+.nav-link{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--ink-2);font-size:14px;font-weight:500;border-radius:var(--r-1);transition:color var(--t) var(--ease)}
+.nav-link:hover{color:var(--ink)}
+/* boutons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border-radius:var(--r-2);font-size:15px;font-weight:600;border:1px solid transparent;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:background-color var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),transform var(--t) var(--ease)}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--sand);color:var(--navy)}
+.btn-primary:hover{background:var(--sand-2)}
+.btn-ghost{background:transparent;border-color:var(--line-2);color:var(--ink)}
+.btn-ghost:hover{background:var(--bg-3);border-color:var(--line-3)}
+.btn-sm{height:44px;padding:0 16px;font-size:14px}
+/* hero */
+.hero{position:relative;overflow:clip}
+.hero .wrap{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center;gap:clamp(32px,5vw,72px);min-height:calc(100svh - var(--nav-h));max-height:920px;padding-block:clamp(40px,6vw,72px) clamp(56px,8vw,96px)}
+.hero-copy{max-width:600px}
+.pill{display:inline-flex;align-items:center;gap:10px;min-height:34px;padding:0 13px 0 12px;border:1px solid var(--line-2);border-radius:999px;font-size:13px;font-weight:500;color:var(--ink-2);font-variant-numeric:tabular-nums;transition:border-color var(--t) var(--ease),color var(--t) var(--ease)}
+.pill:hover{color:var(--ink);border-color:var(--line-3)}
+.pill-dot{width:6px;height:6px;border-radius:50%;background:var(--ink-2);flex:none}
+.pill svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.8;flex:none}
+.h1{margin:26px 0 0;font-size:clamp(2.9rem,1.35rem + 5.6vw,5.5rem);font-weight:540;line-height:1.02;letter-spacing:-.03em;text-wrap:balance;max-width:12ch;font-variant-numeric:tabular-nums}
+.lead{margin:24px 0 0;font-size:clamp(1.0625rem,1rem + .35vw,1.1875rem);line-height:1.55;color:var(--ink-2);max-width:46ch;text-wrap:pretty}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:36px}
+.hero-object{position:relative;justify-self:end;height:clamp(440px,74vh,700px);aspect-ratio:7/9;max-width:100%}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.hero-copy>*{animation:rise 720ms var(--ease) both;animation-delay:calc(var(--i,0)*90ms)}
+.hero-object{animation:rise 900ms var(--ease) both;animation-delay:240ms}
+.stele{position:absolute;inset:0;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y;-webkit-user-drag:none}
+.stele.is-dragging{cursor:grabbing}
+.stele.is-static{cursor:default}
+.stele-poster,.stele .stele-canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
+.stele-poster img{width:100%;height:100%;object-fit:contain}
+.stele .stele-canvas{opacity:0;transition:opacity 480ms var(--ease)}
+.stele.is-live .stele-canvas{opacity:1}
+.stele.is-live .stele-poster{opacity:0;transition:opacity 480ms var(--ease) 160ms}
+.floor{position:absolute;left:0;right:0;bottom:0;height:min(52vh,460px);pointer-events:none;z-index:1;background:radial-gradient(58% 56% at 70% 104%,rgba(231,216,188,.17),rgba(231,216,188,0) 64%),radial-gradient(100% 70% at 55% 120%,rgba(4,18,63,.6),rgba(4,18,63,0) 72%)}
+.horizon{position:absolute;left:50%;bottom:clamp(36px,7vh,68px);width:min(76vw,960px);height:1px;transform:translateX(-50%);pointer-events:none;z-index:1;background:linear-gradient(90deg,rgba(231,216,188,0),rgba(231,216,188,.34) 38%,rgba(231,216,188,.5) 52%,rgba(231,216,188,.34) 66%,rgba(231,216,188,0))}
+.grain{position:absolute;inset:0;pointer-events:none;z-index:1;background:url(assets/grain.png) repeat;background-size:128px;opacity:.06;mix-blend-mode:overlay}
+/* sections */
+.section{margin-top:var(--section)}
+.section-head{max-width:720px}
+.h2{margin:0;font-size:clamp(2.1rem,1.3rem + 3vw,3.5rem);font-weight:420;line-height:1.06;letter-spacing:-.028em;text-wrap:balance}
+.sub{margin:18px 0 0;font-size:clamp(1rem,.95rem + .3vw,1.125rem);line-height:1.55;color:var(--ink-2);max-width:56ch;text-wrap:pretty}
+.sub-center{margin-inline:auto}
+.card{background:var(--bg-2);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden}
+.band-title{max-width:62ch;margin-inline:auto;text-align:center;color:var(--ink-3);font-size:14px;line-height:1.55;text-wrap:balance}
+/* log */
+.log{margin-top:40px;font-family:var(--mono);font-size:13px;line-height:1.7;color:var(--ink-2)}
+.log-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:12px;color:var(--ink-3)}
+.log-head .dot{width:7px;height:7px;border-radius:50%;background:var(--keep);flex:none}
+.log-head strong{color:var(--ink-2);font-weight:500}
+.log-body{padding:14px 0 18px;overflow-x:auto;scrollbar-width:thin}
+.log-line{display:grid;grid-template-columns:64px 1fr;gap:18px;padding:0 18px;white-space:pre;font-variant-numeric:tabular-nums}
+.log-t{color:var(--ink-3);text-align:right}
+.log-line.is-head .log-x{color:var(--ink)}
+.log-line .n{color:var(--ink)}
+.log-line.is-dim .log-x{color:var(--ink-3)}
+/* décisions */
+.decisions{margin-top:40px;border-top:1px solid var(--line)}
+.dec{display:grid;grid-template-columns:168px minmax(0,1.05fr) minmax(0,1.35fr);gap:24px;align-items:baseline;padding:16px 0;border-bottom:1px solid var(--line)}
+.dec-title{font-weight:560;color:var(--ink);font-size:15px;line-height:1.35}
+.dec-meta{margin-top:3px;font-size:13px;color:var(--ink-3)}
+.dec-reason{font-size:14px;line-height:1.5;color:var(--ink-2);text-wrap:pretty}
+.dec.is-drop .dec-title,.dec.is-low .dec-title{color:var(--ink-2);font-weight:500}
+.chip{display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 9px;border-radius:var(--r-1);font-family:var(--mono);font-size:12px;font-weight:500;border:1px solid var(--line-2);color:var(--ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip-keep{color:var(--keep);background:var(--keep-bg);border-color:var(--keep-line)}
+.chip-drop{color:var(--drop);background:var(--drop-bg);border-color:var(--drop-line)}
+.chip b{font-weight:600}
+/* sources */
+.sources{margin-top:32px;display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));column-gap:32px;border-top:1px solid var(--line)}
+.src{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:16px;font-weight:500;color:var(--ink-2)}
+.src small{font-family:var(--mono);font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.sources-note{margin-top:16px;font-size:13px;color:var(--ink-3);max-width:80ch}
+/* waitlist */
+.waitlist{margin-top:var(--section);text-align:center}
+.waitlist .h2{margin-inline:auto}
+.form{display:flex;gap:10px;justify-content:center;margin-top:32px;flex-wrap:wrap}
+.field{height:48px;width:min(100%,340px);padding:0 16px;background:var(--bg-2);border:1px solid var(--line-2);border-radius:var(--r-2);color:var(--ink);transition:border-color var(--t) var(--ease)}
+.field::placeholder{color:var(--ink-3)}
+.field:hover{border-color:var(--line-3)}
+.field[aria-invalid="true"]{border-color:var(--drop)}
+.form-msg{margin-top:14px;font-size:14px;color:var(--ink-2);min-height:21px}
+/* footer */
+.footer{margin-top:var(--section);border-top:1px solid var(--line);padding:40px 0 48px;color:var(--ink-3);font-size:13px}
+.footer .wrap{display:flex;flex-wrap:wrap;gap:24px 40px;justify-content:space-between;align-items:flex-start}
+.footer-tag{margin-top:6px;color:var(--ink-3)}
+.footer-links{display:flex;flex-wrap:wrap;gap:4px 20px}
+.footer-links a{color:var(--ink-2);display:inline-flex;align-items:center;min-height:44px}
+.footer-links a:hover{color:var(--ink)}
+.footer-note{width:100%;margin-top:4px;font-size:12px;color:var(--ink-3);max-width:96ch}
+/* responsive */
+@media (max-width:960px){.hero .wrap{grid-template-columns:1fr;min-height:0;padding-top:32px;gap:24px}.hero-object{justify-self:center;height:auto;width:min(100%,360px)}.hero-copy{max-width:none}}
+@media (max-width:720px){.dec{grid-template-columns:1fr;gap:8px;padding:14px 0}.log-line{grid-template-columns:56px 1fr;gap:12px}.cta .btn{flex:1 1 100%}.nav-links .nav-link.is-secondary{display:none}.floor{height:38vh}}
+@media (pointer:coarse){.nav-link,.pill,.src{min-height:44px}.pill{padding-inline:16px 15px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation:none!important}}
+
+/* 03 · Kairos — la nuit de travail jusqu'au matin : socle en pierre, stèle en lévitation, la lumière passe de la nuit à l'aube au scroll. */
+.hero-03{background:var(--bg)}
+.hero-03 .hero-copy>*{animation:none}
+.scene{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.scene-bg,.scene-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:68% 62%}
+.scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,7,15,0) 70%,var(--bg) 100%),linear-gradient(90deg,rgba(5,7,15,.55),rgba(5,7,15,0) 45%)}
+.dawn{position:absolute;inset:0;opacity:0}
+.dawn-screen{background:radial-gradient(70% 80% at 62% 0%,rgba(231,216,188,.7),rgba(231,216,188,.22) 45%,rgba(231,216,188,0) 80%);mix-blend-mode:screen}
+.dawn-warm{background:linear-gradient(180deg,rgba(231,216,188,.9),rgba(217,199,166,.45));mix-blend-mode:soft-light}
+.scene-anchor{position:absolute;left:var(--sx,70%);top:var(--sy,60%);width:0;height:0;z-index:1}
+.scene-stele{position:absolute;left:0;bottom:0;height:var(--sh,400px);aspect-ratio:317/700;margin-left:calc(var(--sh,400px) * -0.2268)}
+.scene-stele img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.scene-stele .lev{position:absolute;inset:0;animation:lev 7s ease-in-out infinite alternate}
+@keyframes lev{from{transform:translateY(-1.5%)}to{transform:translateY(1.5%)}}
+.contact{position:absolute;left:8%;right:8%;bottom:-4.5%;height:7%;border-radius:50%;background:radial-gradient(50% 50% at 50% 50%,rgba(2,4,12,.8),rgba(2,4,12,0) 72%);filter:blur(5px)}
+.hero-03 .wrap-copy{align-items:start;padding-top:clamp(56px,9vh,110px)}
+.hero-03 .wrap-night{position:absolute;left:0;right:0;top:clamp(40px,6vh,72px);z-index:2;pointer-events:none}
+.hero-03 .wrap-night .night{pointer-events:auto}
+.hero-03 .hero-copy{grid-column:1;max-width:560px}
+.hero-03 .hero-spacer{grid-column:2;height:clamp(440px,74vh,700px)}
+.night{position:relative;max-width:620px;margin-top:0}
+.rail{position:relative;border-left:1px solid var(--line-2);padding-left:22px;display:grid;gap:10px}
+.rail li{position:relative;display:grid;grid-template-columns:78px 1fr;gap:16px;align-items:baseline;font-size:14px;color:var(--ink-2);line-height:1.45;transition:color var(--t) var(--ease)}
+.rail li::before{content:"";position:absolute;left:-26px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--line-3);transition:background-color var(--t) var(--ease),box-shadow var(--t) var(--ease)}
+.rail li.is-on::before{background:var(--sand);box-shadow:0 0 0 3px rgba(231,216,188,.18)}
+.rail li.is-on{color:var(--ink)}
+.rail time,.rail .t{font-family:var(--mono);font-size:12.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rail li.is-on time,.rail li.is-on .t{color:var(--sand)}
+.rail .n{color:var(--ink);font-variant-numeric:tabular-nums}
+.report{margin-top:22px;background:rgba(8,12,24,.88)}
+.report-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.report-head strong{font-weight:600;font-size:15px}
+.report-head span{font-family:var(--mono);font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.report .dec{grid-template-columns:142px minmax(0,1fr);gap:12px;padding:7px 18px;align-items:start}
+.report .chip{font-size:11.5px;padding:0 8px}
+.report .dec:last-child{border-bottom:0}
+.report .dec-title{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.report .dec-co{color:var(--ink-3);font-weight:400}
+.report .dec-why{margin-top:2px;font-size:12.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.next-run{margin-top:16px;font-size:13.5px;color:var(--ink-2)}
+.next-run .n{font-family:var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+/* épinglé : la copy laisse la place à la nuit */
+.hero-03.is-pinned .night{opacity:0;visibility:hidden}
+.hero-03:not(.is-pinned) .wrap-night{position:relative;top:auto;padding-bottom:48px}
+.hero-03:not(.is-pinned) .scene{bottom:auto;height:calc(100svh - var(--nav-h));max-height:920px}
+.hero-03:not(.is-pinned) .night{margin-top:8px}
+@media (max-width:960px){.scene-anchor{--sx:64%}.hero-03{display:flex;flex-direction:column}.hero-03 .wrap-copy{order:1;padding-bottom:0}.hero-03 .scene{order:2;position:relative;height:min(84vw,460px);margin-top:24px}.hero-03 .wrap-night{order:3;position:relative;top:auto;padding:32px 0 48px}.hero-03 .hero-spacer{display:none}.hero-03 .grain{display:none}.hero-03 .hero-copy{max-width:none}.rail li{grid-template-columns:64px 1fr;gap:12px}}
+</style>
+</head>
+<body data-scroll-shots="900,2000,2950">
+<a class="skip" href="#main">Aller au contenu</a>
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#" aria-label="Kairo — accueil"><svg viewBox="0 0 215 94" width="50" height="22" fill="currentColor" aria-hidden="true" focusable="false"><defs><mask id="kairo-cut-nav"><rect width="96" height="96" fill="#fff"/><circle cx="48" cy="25" r="8" fill="#000"/><rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#000"/><rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#000"/></mask></defs><g transform="translate(24,24)"><g transform="scale(0.4792)"><rect width="96" height="96" rx="22" mask="url(#kairo-cut-nav)"/></g><g><path transform="translate(68,36)" d="M7.48 0L2.60 0L2.60-28.92L7.48-28.92L7.48-12.08L15.04-21.04L20.76-21.04L13.72-12.88L21.16 0L15.56 0L10.60-9.32L7.48-6.32L7.48 0ZM28.72 0.48L28.72 0.48Q27.84 0.48 26.70 0.26Q25.56 0.04 24.50-0.56Q23.44-1.16 22.76-2.34Q22.08-3.52 22.08-5.44L22.08-5.44Q22.08-8.32 23.76-9.90Q25.44-11.48 28.40-12.12Q31.36-12.76 35.20-12.76L35.20-12.76L35.20-14.48Q35.20-15.84 34.54-16.76Q33.88-17.68 31.68-17.68L31.68-17.68Q29.44-17.68 28.66-16.92Q27.88-16.16 27.88-15.36L27.88-15.36L27.88-14.80L23.16-14.80Q23.12-15 23.12-15.20Q23.12-15.40 23.12-15.68L23.12-15.68Q23.12-18.40 25.48-19.96Q27.84-21.52 31.64-21.52L31.64-21.52Q35.92-21.52 38-19.76Q40.08-18 40.08-14.84L40.08-14.84L40.08-4.92Q40.08-4.16 40.52-3.84Q40.96-3.52 41.48-3.52L41.48-3.52L42.76-3.52L42.76-0.16Q42.36 0 41.60 0.22Q40.84 0.44 39.72 0.44L39.72 0.44Q38.16 0.44 37.10-0.32Q36.04-1.08 35.68-2.40L35.68-2.40L35.44-2.40Q34.40-1.12 32.80-0.32Q31.20 0.48 28.72 0.48ZM30.20-3.52L30.20-3.52Q32.60-3.52 33.90-4.88Q35.20-6.24 35.20-8.44L35.20-8.44L35.20-9.40Q33-9.40 31.14-9.12Q29.28-8.84 28.18-8.08Q27.08-7.32 27.08-5.92L27.08-5.92Q27.08-4.80 27.86-4.16Q28.64-3.52 30.20-3.52Z"/><circle cx="119.98" cy="9" r="4"/><rect x="117.46" y="16" width="5" height="6" rx="2.5"/><rect x="117.46" y="25" width="5" height="11" rx="2.5"/><path transform="translate(128.97,36)" d="M7.48 0L2.60 0L2.60-21.04L6.68-21.04L7.08-17.72L7.36-17.72Q7.92-19.24 9.02-20.38Q10.12-21.52 12.08-21.52L12.08-21.52Q12.72-21.52 13.26-21.40Q13.80-21.28 14.08-21.16L14.08-21.16L14.08-16.56L12.60-16.56Q7.48-16.56 7.48-10.84L7.48-10.84L7.48 0ZM26.04 0.48L26.04 0.48Q20.88 0.48 18.26-2.18Q15.64-4.84 15.64-10.52L15.64-10.52Q15.64-16.20 18.26-18.86Q20.88-21.52 26.04-21.52L26.04-21.52Q31.24-21.52 33.84-18.86Q36.44-16.20 36.44-10.52L36.44-10.52Q36.44-4.84 33.84-2.18Q31.24 0.48 26.04 0.48ZM26.04-3.52L26.04-3.52Q28.92-3.52 30.16-5.18Q31.40-6.84 31.40-10.24L31.40-10.24L31.40-10.80Q31.40-14.16 30.16-15.84Q28.92-17.52 26.04-17.52L26.04-17.52Q23.16-17.52 21.92-15.84Q20.68-14.16 20.68-10.80L20.68-10.80L20.68-10.24Q20.68-6.84 21.92-5.18Q23.16-3.52 26.04-3.52Z"/></g></g></svg></a>
+    <nav class="nav-links" aria-label="Principale">
+      <a class="nav-link is-secondary" href="#score" data-copy="cta2">Comment le score marche</a>
+      <a class="btn btn-ghost btn-sm" href="#waitlist" data-copy="cta1">Rejoindre la waitlist</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero hero-03" id="hero" aria-labelledby="h1">
+    <div class="scene" aria-hidden="true">
+      <picture class="scene-bg">
+        <source type="image/avif" srcset="assets/bg-v1-1x.avif 1600w, assets/bg-v1-2x.avif 2560w" sizes="100vw">
+        <source type="image/webp" srcset="assets/bg-v1-1x.webp 1600w, assets/bg-v1-2x.webp 2560w" sizes="100vw">
+        <img src="assets/bg-v1-1x.webp" width="1600" height="900" alt="" fetchpriority="high" decoding="async">
+      </picture>
+      <div class="dawn dawn-warm"></div>
+      <div class="dawn dawn-screen"></div>
+      <div class="scene-anchor" id="scene-anchor"><div class="scene-stele">
+        <div class="lev">
+          <picture>
+            <source type="image/avif" srcset="assets/stele-cut-1x.avif 1x, assets/stele-cut-2x.avif 2x">
+            <source type="image/webp" srcset="assets/stele-cut-1x.webp 1x, assets/stele-cut-2x.webp 2x">
+            <img src="assets/stele-cut-1x.webp" width="317" height="700" alt="" decoding="async">
+          </picture>
+          <div class="contact"></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="wrap wrap-copy">
+      <div class="hero-copy">
+        <a class="pill" href="#log" style="--i:0"><span class="pill-dot" aria-hidden="true"></span><span data-copy="pill">dernier run · ce matin 06:04</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        <h1 class="h1" id="h1" data-copy="h1" style="--i:1">4 439 offres. 44 pour toi.</h1>
+        <p class="lead" data-copy="sub" style="--i:2">Kairo relit chaque nuit les job boards de 22 firmes quant, tech et finance, score chaque offre contre ton profil, et jette le reste avant ton réveil.</p>
+        <div class="cta" style="--i:3">
+          <a class="btn btn-primary" href="#waitlist" data-copy="cta1">Rejoindre la waitlist</a>
+          <a class="btn btn-ghost" href="#score" data-copy="cta2">Comment le score marche</a>
+        </div>
+      </div>
+      <div class="hero-spacer" aria-hidden="true"></div>
+    </div>
+    <div class="wrap wrap-night">
+      <div class="night" id="night">
+        <ol class="rail" aria-label="La nuit de Kairo, heure par heure">
+          <li><time datetime="00:00">00:00</time><span data-copy="rail-0">Tu dors. Kairo attend le run.</span></li>
+          <li><time datetime="03:00">03:00</time><span data-copy="rail-1">Les job boards publient ; personne ne les lit.</span></li>
+          <li><time datetime="06:00">06:00</time><span>Le run démarre : <span class="n">35</span> boards ATS et <span class="n">300</span> requêtes JobSpy.</span></li>
+          <li><span class="t">+13:44</span><span><span class="n">8 170</span> offres brutes, <span class="n">6 118</span> après dédoublonnage, <span class="n">27</span> échéances extraites.</span></li>
+          <li><span class="t">+15:44</span><span><span class="n">6 118</span> offres relues en base, <span class="n">298</span> nouvelles. Chaque nouvelle reçoit son score et sa raison.</span></li>
+          <li><span class="t">réveil</span><span data-copy="rail-5">Le rapport du matin t’attend. L’horizon est dégagé.</span></li>
+        </ol>
+        <div class="card report" id="score" role="group" aria-labelledby="report-h">
+          <div class="report-head"><strong id="report-h">Rapport du matin</strong><span>25 sept. 2026 · 298 nouvelles · 62 stages en palier A</span></div>
+          <ol><li class="dec is-keep"><span class="chip chip-keep">Gardé <b>92</b></span><div><div class="dec-title">Data Engineer Intern (2027) <span class="dec-co">· Figma</span></div><div class="dec-why">Data engineer intern chez Figma (firme prioritaire), New York, domaine data/infrastructure excellent, top match.</div></div></li>
+<li class="dec is-keep"><span class="chip chip-keep">Gardé <b>92</b></span><div><div class="dec-title">AI Engineer Internship — Summer 2027 <span class="dec-co">· Endeavor</span></div><div class="dec-why">Domaine AI/ML, timing stage-compatible, firme tech-forward avec Claude deployment → excellent match.</div></div></li>
+<li class="dec is-keep"><span class="chip chip-keep">Gardé <b>89</b></span><div><div class="dec-title">Summer 2027 Quantitative Internship <span class="dec-co">· Tradeweb</span></div><div class="dec-why">Stage quantitatif d’été 2027 chez Tradeweb (firme de trading/fintech majeure), adéquation excellente avec quant finance et timeline.</div></div></li>
+<li class="dec is-drop"><span class="chip chip-drop">Écarté</span><div><div class="dec-title">Senior Software Engineer — VAULT <span class="dec-co">· Bloomberg</span></div><div class="dec-why">[écarté par règles] séniorité explicite (senior)</div></div></li>
+<li class="dec is-low"><span class="chip">Sous l’horizon <b>18</b></span><div><div class="dec-title">Industrial Placement — Structural Engineer <span class="dec-co">· Arup</span></div><div class="dec-why">Génie civil hors domaines d’intérêt (software, data, AI, etc.).</div></div></li>
+<li class="dec is-low"><span class="chip">Sous l’horizon <b>22</b></span><div><div class="dec-title">Field Coordinator/Engineer Intern — Summer 2027 <span class="dec-co">· Kiewit</span></div><div class="dec-why">Domaine non technique (operations, travaux), sans rapport CS/data/AI.</div></div></li></ol>
+        </div>
+        <p class="next-run">Prochain run dans <span class="n" id="next-run">—</span> · planifié à 06:00 UTC, <span class="n" id="next-run-local">08:00</span> à Lausanne.</p>
+      </div>
+    </div>
+  </section>
+
+<section class="section" id="log" aria-labelledby="log-h">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 class="h2" id="log-h" data-copy="h2-log">Relu chaque nuit.</h2>
+      <p class="sub">Un scraper relit chaque nuit les job boards de firmes quant, tech et finance, plus bourses, hackathons, programmes. Voici le journal du run du 25 sept. 2026, tel quel.</p>
+    </div>
+    <div class="card log" role="group" aria-label="Journal du run du 25 sept. 2026">
+      <div class="log-head"><span class="dot" aria-hidden="true"></span><strong>scrape.log</strong><span>· 25 sept. 2026 · 13 min 44 s · 8 170 offres brutes → 6 118</span></div>
+      <div class="log-body"><div class="log-line is-head"><span class="log-t">00:00.0</span><span class="log-x">Kairo scraper — run 2026-09-25</span></div>
+<div class="log-line is-head"><span class="log-t">00:00.0</span><span class="log-x">▸ Source « ats » — 35 boards</span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  greenhouse/janestreet        <span class="n">90</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  greenhouse/imc              <span class="n">105</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  greenhouse/optiverus        <span class="n">103</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  greenhouse/jumptrading       <span class="n">81</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  ashby/openai                <span class="n">267</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  greenhouse/anthropic        <span class="n">185</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  greenhouse/databricks       <span class="n">191</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  lever/palantir              <span class="n">197</span></span></div>
+<div class="log-line"><span class="log-t"></span><span class="log-x">  greenhouse/stripe           <span class="n">125</span></span></div>
+<div class="log-line is-dim"><span class="log-t"></span><span class="log-x">  … 26 autres boards        <span class="n">2 931</span> au total</span></div>
+<div class="log-line is-head"><span class="log-t">00:00.0</span><span class="log-x">▸ Source « jobspy » — 300 requêtes</span></div>
+<div class="log-line"><span class="log-t">00:00.0</span><span class="log-x">  [  1/300] machine learning intern @ Remote, Switzerland → <span class="n">0</span></span></div>
+<div class="log-line"><span class="log-t">00:11.2</span><span class="log-x">  [  5/300] machine learning intern @ Paris, France → <span class="n">30</span></span></div>
+<div class="log-line"><span class="log-t">01:10.8</span><span class="log-x">  [ 30/300] machine learning intern @ Sydney, Australia → <span class="n">10</span></span></div>
+<div class="log-line"><span class="log-t">02:29.6</span><span class="log-x">  [ 60/300] software engineer intern @ Melbourne, Australia → <span class="n">8</span></span></div>
+<div class="log-line"><span class="log-t">12:58.2</span><span class="log-x">  [300/300] quantitative developer new grad @ Melbourne, Australia → <span class="n">16</span></span></div>
+<div class="log-line"><span class="log-t">13:22.4</span><span class="log-x">Par source : ats <span class="n">2 931</span> · linkedin <span class="n">3 782</span> · indeed <span class="n">1 106</span> · confs.tech <span class="n">152</span> · devpost <span class="n">109</span> · mlh <span class="n">81</span> · watcher <span class="n">9</span></span></div>
+<div class="log-line is-head"><span class="log-t">13:22.4</span><span class="log-x">TOTAL brut : <span class="n">8 170</span></span></div>
+<div class="log-line"><span class="log-t">13:22.4</span><span class="log-x">Après dédoublonnage : <span class="n">6 118</span>  (2 052 doublons retirés)</span></div>
+<div class="log-line"><span class="log-t">13:22.4</span><span class="log-x">Deadlines de candidature extraites des descriptions : <span class="n">27</span></span></div>
+<div class="log-line"><span class="log-t">13:22.4</span><span class="log-x">Incidents : aucun</span></div>
+<div class="log-line is-head"><span class="log-t">13:44.0</span><span class="log-x">Terminé en 824 s</span></div>
+<div class="log-line is-head"><span class="log-t">15:44.1</span><span class="log-x">▸ opportunity : upsert de <span class="n">6 118</span> offres</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-sources" id="sources" aria-labelledby="sources-h">
+  <div class="wrap">
+    <p class="band-title" id="sources-h" data-copy="sources-title">Pas de clients. Des sources : 35 boards relus chaque nuit (Greenhouse, Lever, Ashby, SmartRecruiters), plus LinkedIn et Indeed par JobSpy, MLH, Devpost, confs.tech.</p>
+    <ul class="sources"><li class="src"><span>Jane Street</span><small>90</small></li><li class="src"><span>Hudson River Trading</span><small>37</small></li><li class="src"><span>IMC Trading</span><small>105</small></li><li class="src"><span>Optiver</span><small>103</small></li><li class="src"><span>Jump Trading</span><small>81</small></li><li class="src"><span>Jump Crypto</span><small>2</small></li><li class="src"><span>Robinhood</span><small>82</small></li><li class="src"><span>Coinbase</span><small>100</small></li><li class="src"><span>Affirm</span><small>107</small></li><li class="src"><span>Brex</span><small>46</small></li><li class="src"><span>Ramp</span><small>37</small></li><li class="src"><span>Stripe</span><small>125</small></li><li class="src"><span>OpenAI</span><small>267</small></li><li class="src"><span>Anthropic</span><small>185</small></li><li class="src"><span>Mistral AI</span><small>60</small></li><li class="src"><span>Cohere</span><small>29</small></li><li class="src"><span>Perplexity</span><small>37</small></li><li class="src"><span>Cursor</span><small>29</small></li><li class="src"><span>Modal</span><small>3</small></li><li class="src"><span>Databricks</span><small>191</small></li><li class="src"><span>Scale AI</span><small>83</small></li><li class="src"><span>Cloudflare</span><small>86</small></li><li class="src"><span>Datadog</span><small>47</small></li><li class="src"><span>Figma</span><small>28</small></li><li class="src"><span>Linear</span><small>5</small></li><li class="src"><span>Spotify</span><small>28</small></li><li class="src"><span>Palantir</span><small>197</small></li><li class="src"><span>SpaceX</span><small>493</small></li><li class="src"><span>Neuralink</span><small>32</small></li><li class="src"><span>Samsara</span><small>57</small></li><li class="src"><span>Wiz</span><small>20</small></li><li class="src"><span>Okta</span><small>109</small></li><li class="src"><span>Semgrep</span><small>5</small></li><li class="src"><span>1Password</span><small>7</small></li><li class="src"><span>Ubisoft</span><small>18</small></li></ul>
+    <p class="sources-note">Offres relues par board au run du 25 sept. 2026, avant dédoublonnage — config du scraper au 26 sept. 2026.</p>
+  </div>
+</section>
+
+<section class="waitlist" id="waitlist" aria-labelledby="waitlist-h">
+  <div class="wrap">
+    <h2 class="h2" id="waitlist-h" data-copy="cta1">Rejoindre la waitlist</h2>
+    <p class="sub sub-center" data-copy="waitlist-sub">Kairo n’est pas encore ouvert. Laisse ton email, tu seras prévenu.</p>
+    <form class="form" novalidate>
+      <label class="sr-only" for="email-03">Adresse email</label>
+      <input class="field" id="email-03" name="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="prenom@epfl.ch…" required>
+      <button class="btn btn-primary" type="submit" data-copy="cta1">Rejoindre la waitlist</button>
+    </form>
+    <p class="form-msg" aria-live="polite"></p>
+  </div>
+</section>
+
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-brand">
+      <a class="brand" href="#" aria-label="Kairo — haut de page"><svg viewBox="0 0 215 94" width="50" height="22" fill="currentColor" aria-hidden="true" focusable="false"><defs><mask id="kairo-cut-foot"><rect width="96" height="96" fill="#fff"/><circle cx="48" cy="25" r="8" fill="#000"/><rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#000"/><rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#000"/></mask></defs><g transform="translate(24,24)"><g transform="scale(0.4792)"><rect width="96" height="96" rx="22" mask="url(#kairo-cut-foot)"/></g><g><path transform="translate(68,36)" d="M7.48 0L2.60 0L2.60-28.92L7.48-28.92L7.48-12.08L15.04-21.04L20.76-21.04L13.72-12.88L21.16 0L15.56 0L10.60-9.32L7.48-6.32L7.48 0ZM28.72 0.48L28.72 0.48Q27.84 0.48 26.70 0.26Q25.56 0.04 24.50-0.56Q23.44-1.16 22.76-2.34Q22.08-3.52 22.08-5.44L22.08-5.44Q22.08-8.32 23.76-9.90Q25.44-11.48 28.40-12.12Q31.36-12.76 35.20-12.76L35.20-12.76L35.20-14.48Q35.20-15.84 34.54-16.76Q33.88-17.68 31.68-17.68L31.68-17.68Q29.44-17.68 28.66-16.92Q27.88-16.16 27.88-15.36L27.88-15.36L27.88-14.80L23.16-14.80Q23.12-15 23.12-15.20Q23.12-15.40 23.12-15.68L23.12-15.68Q23.12-18.40 25.48-19.96Q27.84-21.52 31.64-21.52L31.64-21.52Q35.92-21.52 38-19.76Q40.08-18 40.08-14.84L40.08-14.84L40.08-4.92Q40.08-4.16 40.52-3.84Q40.96-3.52 41.48-3.52L41.48-3.52L42.76-3.52L42.76-0.16Q42.36 0 41.60 0.22Q40.84 0.44 39.72 0.44L39.72 0.44Q38.16 0.44 37.10-0.32Q36.04-1.08 35.68-2.40L35.68-2.40L35.44-2.40Q34.40-1.12 32.80-0.32Q31.20 0.48 28.72 0.48ZM30.20-3.52L30.20-3.52Q32.60-3.52 33.90-4.88Q35.20-6.24 35.20-8.44L35.20-8.44L35.20-9.40Q33-9.40 31.14-9.12Q29.28-8.84 28.18-8.08Q27.08-7.32 27.08-5.92L27.08-5.92Q27.08-4.80 27.86-4.16Q28.64-3.52 30.20-3.52Z"/><circle cx="119.98" cy="9" r="4"/><rect x="117.46" y="16" width="5" height="6" rx="2.5"/><rect x="117.46" y="25" width="5" height="11" rx="2.5"/><path transform="translate(128.97,36)" d="M7.48 0L2.60 0L2.60-21.04L6.68-21.04L7.08-17.72L7.36-17.72Q7.92-19.24 9.02-20.38Q10.12-21.52 12.08-21.52L12.08-21.52Q12.72-21.52 13.26-21.40Q13.80-21.28 14.08-21.16L14.08-21.16L14.08-16.56L12.60-16.56Q7.48-16.56 7.48-10.84L7.48-10.84L7.48 0ZM26.04 0.48L26.04 0.48Q20.88 0.48 18.26-2.18Q15.64-4.84 15.64-10.52L15.64-10.52Q15.64-16.20 18.26-18.86Q20.88-21.52 26.04-21.52L26.04-21.52Q31.24-21.52 33.84-18.86Q36.44-16.20 36.44-10.52L36.44-10.52Q36.44-4.84 33.84-2.18Q31.24 0.48 26.04 0.48ZM26.04-3.52L26.04-3.52Q28.92-3.52 30.16-5.18Q31.40-6.84 31.40-10.24L31.40-10.24L31.40-10.80Q31.40-14.16 30.16-15.84Q28.92-17.52 26.04-17.52L26.04-17.52Q23.16-17.52 21.92-15.84Q20.68-14.16 20.68-10.80L20.68-10.80L20.68-10.24Q20.68-6.84 21.92-5.18Q23.16-3.52 26.04-3.52Z"/></g></g></svg></a>
+      <p class="footer-tag">CRM personnel de recherche d’opportunités.</p>
+    </div>
+    <nav class="footer-links" aria-label="Pied de page">
+      <a href="#score" data-copy="cta2">Comment le score marche</a>
+      <a href="#log">Le run de la nuit</a>
+      <a href="#waitlist" data-copy="cta1">Rejoindre la waitlist</a>
+    </nav>
+    <p class="footer-note">Maquette 03 · Kairos — chiffres du run du 25 sept. 2026 (log, sources, décisions), copy provisoire du 17 sept. 2026 marqué <code>data-copy</code>. Rien n’est branché.</p>
+  </div>
+</footer>
+
+<script src="assets/gsap.min.js" defer></script>
+<script src="assets/ScrollTrigger.min.js" defer></script>
+<script>
+(() => {
+  const nav = document.getElementById("nav");
+  const onScroll = () => nav && nav.classList.toggle("is-scrolled", window.scrollY > 8);
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+  const form = document.querySelector(".form");
+  if (form) {
+    const msg = form.parentElement.querySelector(".form-msg");
+    const input = form.elements.email;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const email = input.value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        input.setAttribute("aria-invalid", "true");
+        msg.textContent = "Entre une adresse email valide, par exemple prenom@epfl.ch.";
+        input.focus();
+        return;
+      }
+      input.removeAttribute("aria-invalid");
+      msg.textContent = "C’est noté. (Maquette : rien n’est envoyé.)";
+      msg.dataset.copy = "waitlist-success";
+      form.reset();
+    });
+  }
+})();
+
+(() => {
+  // La stèle est posée en coordonnées de l'image (1672×941 : socle centré x≈1100, face supérieure y≈560),
+  // puis projetée dans la boîte object-fit: cover / object-position 68% 62% — exacte à toutes les tailles.
+  const scene = document.querySelector(".scene");
+  const stele = document.getElementById("scene-anchor");
+  const IW = 1672, IH = 941, PX = 0.68, PY = 0.62, SX = 1100, SY = 548, SH = 470;
+  const place = () => {
+    const w = scene.clientWidth, h = scene.clientHeight;
+    const s = Math.max(w / IW, h / IH);
+    const ox = (w - IW * s) * PX, oy = (h - IH * s) * PY;
+    stele.style.setProperty("--sx", `${ox + SX * s}px`);
+    stele.style.setProperty("--sy", `${oy + SY * s}px`);
+    stele.style.setProperty("--sh", `${SH * s}px`);
+  };
+  new ResizeObserver(place).observe(scene);
+  place();
+  // Prochain run : cron 06:00 UTC (scrape.yml), affiché en heure de Lausanne.
+  const el = document.getElementById("next-run"), loc = document.getElementById("next-run-local");
+  const tick = () => {
+    const now = new Date();
+    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 6, 0, 0));
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+    const m = Math.round((next - now) / 60000);
+    el.textContent = `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+    loc.textContent = new Intl.DateTimeFormat("fr-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" }).format(next);
+  };
+  tick();
+  setInterval(tick, 30000);
+})();
+addEventListener("load", () => {
+  if (!window.gsap || !window.ScrollTrigger) return;
+  gsap.registerPlugin(ScrollTrigger);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce) gsap.from([".pill", ".h1", ".lead", ".cta"], { autoAlpha: 0, y: 14, duration: 0.72, stagger: 0.09, ease: "expo.out", clearProps: "all" });
+  const mm = gsap.matchMedia();
+  mm.add({ pinned: "(min-width: 961px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)" }, (ctx) => {
+    if (!ctx.conditions.pinned) return;
+    const hero = document.querySelector(".hero-03");
+    hero.classList.add("is-pinned");
+    const steps = gsap.utils.toArray(".rail li");
+    const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: hero, start: () => `top ${document.getElementById("nav").offsetHeight}px`, end: "+=3000", pin: true, scrub: 0.6, anticipatePin: 1, invalidateOnRefresh: true } });
+    tl.fromTo([".pill", ".h1", ".lead", ".cta"], { autoAlpha: 1, y: 0 }, { autoAlpha: 0, y: -10, duration: 0.8, stagger: 0.05, ease: "power2.out", immediateRender: false }, 0)
+      .fromTo(".night", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6 }, 0.6)
+      .fromTo(".rail li", { autoAlpha: 0, x: -6 }, { autoAlpha: 1, x: 0, duration: 0.4, stagger: 0.9 }, 0.9);
+    steps.forEach((li, i) => tl.add(() => { steps.forEach((s, j) => s.classList.toggle("is-on", j === i)); }, 1.1 + i * 0.9));
+    tl.fromTo(".dawn-warm", { opacity: 0 }, { opacity: 0.55, duration: 5.5 }, 1.5)
+      .fromTo(".dawn-screen", { opacity: 0 }, { opacity: 0.7, duration: 5.5 }, 1.5)
+      .fromTo(".scene-stele", { y: 0 }, { y: -22, duration: 6 }, 0.5)
+      .fromTo(".report", { autoAlpha: 0, y: 12 }, { autoAlpha: 1, y: 0, duration: 0.7 }, ">-1.4")
+      .fromTo(".next-run", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4 }, ">-0.2")
+      .to({}, { duration: 0.6 });
+    const goReport = (event) => { event.preventDefault(); const st = tl.scrollTrigger; window.scrollTo({ top: st.start + (st.end - st.start) * 0.92, behavior: "smooth" }); };
+    document.querySelectorAll('a[href="#score"]').forEach((a) => a.addEventListener("click", goReport));
+    return () => { hero.classList.remove("is-pinned"); document.querySelectorAll('a[href="#score"]').forEach((a) => a.removeEventListener("click", goReport)); };
+  });
+});
+</script>
+</body>
+</html>
