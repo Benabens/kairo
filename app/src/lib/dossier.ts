@@ -121,6 +121,41 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
   return { f, issue, note, options, editable, quiet };
 }
 
+/**
+ * Un champ à régler que Ben ne peut PAS corriger dans l'app : sa réponse vit sur son Mac
+ * (réponse sensible du profil local, document). L'app ne peut que le lui montrer.
+ */
+export function isLocalIssue(v: FieldView): boolean {
+  return v.issue !== null && !v.editable && v.f.kind !== "attestation";
+}
+
+/**
+ * Où et comment régler un champ « local », en une phrase. Pour une réponse sensible, le statut
+ * juste au-dessus nomme déjà le fichier (ISSUE_LABELS.sensitive_missing) : on ne le répète pas.
+ */
+export function localHelp(f: DossierField): string {
+  return f.kind === "file"
+    ? "Ce document reste sur ton Mac : donne-le à Claude, ou indique-le dans apply/profile.yaml."
+    : "Cette réponse reste sur ton Mac : donne-la à Claude, ou écris-la toi-même dans ce fichier.";
+}
+
+export interface DossierTarget {
+  key: string;
+  /** edit = l'éditeur du champ s'ouvre ; local = le champ est montré avec son explication. */
+  mode: "edit" | "local";
+}
+
+/**
+ * Où mène l'action principale de la fiche : le premier champ que Ben peut corriger ici,
+ * sinon le premier qui se règle sur son Mac, sinon rien (plus rien à régler).
+ */
+export function dossierTarget(summary: Pick<DossierSummary, "issues">): DossierTarget | null {
+  const here = summary.issues.find((v) => !isLocalIssue(v));
+  if (here) return { key: here.f.key, mode: "edit" };
+  const local = summary.issues[0];
+  return local ? { key: local.f.key, mode: "local" } : null;
+}
+
 /** Sections de la relecture (choix de Ben, labo épure : réponses groupées sous 4 intertitres). */
 export type DossierSection = "identity" | "studies" | "documents" | "questions";
 
@@ -218,7 +253,7 @@ export function dossierSummary(app: Pick<Application, "applyStatus" | "dossier" 
   // approved, sans problème connu
   const ran = d.runner && (!app.approvedAt || d.runner.at >= app.approvedAt);
   if (ran && d.runner?.ok) return mk("ready_to_send", "Essai à blanc réussi : rien n'est parti.");
-  return mk("validated", "Validé. L'essai à blanc se lance depuis ton Mac.");
+  return mk("validated", "Validé. L'essai à blanc tourne sur ton Mac : demande-le à Claude, ou colle la commande dans le Terminal. Rien n'est envoyé.");
 }
 
 /** Statut de préparation après une modification (miroir de planner.status_for). */

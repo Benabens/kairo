@@ -1469,6 +1469,14 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .m-sect p.df-status { display: flex; align-items: center; gap: 6px; font-size: 1.15rem; line-height: 1.4; color: var(--ink-3); margin-top: 3px; }
 .m-sect p.df-status.is-issue { color: var(--warn); }
 .df-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* Champ visé par l'action principale alors qu'il ne se corrige pas ici (réponse qui vit sur le Mac) :
+   la ligne est teintée, prend le focus, et l'explication s'affiche en clair (jamais la couleur seule). */
+.df[data-target] {
+  margin-inline: -7px; padding-inline: 7px; border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--warn) 11%, transparent); outline: 0;
+}
+.df[data-target]:focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 75%, transparent); outline-offset: 2px; }
+.m-sect p.df-help { margin-top: 6px; font-size: 1.2rem; line-height: 1.45; color: var(--ink); }
 .df-attest { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 1.2rem; color: var(--ink); cursor: pointer; }
 /* Réponses rangées par section (choix de Ben, labo épure) : un intertitre, un filet, les lignes. */
 .df-group { margin-top: 18px; }

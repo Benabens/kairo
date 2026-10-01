@@ -47,6 +47,7 @@ export function InlineField({
   options,
   editable,
   autoEdit,
+  openSignal = 0,
   onSave,
 }: {
   labelId: string;
@@ -57,6 +58,8 @@ export function InlineField({
   editable: boolean;
   /** Requis et vide : l'éditeur est ouvert d'emblée (sans voler le focus). */
   autoEdit: boolean;
+  /** Change quand l'action principale de la fiche vise ce champ : l'éditeur s'ouvre et prend le focus. */
+  openSignal?: number;
   onSave: (value: Value) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -67,6 +70,9 @@ export function InlineField({
   function start() {
     if (editable) setEditing(true);
   }
+  useEffect(() => {
+    if (openSignal > 0 && editable) setEditing(true);
+  }, [openSignal, editable]);
   function done(refocus: boolean) {
     setEditing(false);
     if (refocus) requestAnimationFrame(() => valueRef.current?.focus());
@@ -137,6 +143,11 @@ function TextEditor({
   const [draft, setDraft] = useState(Array.isArray(value) ? value.join(", ") : String(value ?? ""));
   const cancelled = useRef(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Un éditeur déjà ouvert (requis et vide) reçoit le focus quand l'action principale le vise.
+  useEffect(() => {
+    if (autoFocus) (ref.current ?? inputRef.current)?.focus();
+  }, [autoFocus]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -171,6 +182,7 @@ function TextEditor({
     </div>
   ) : (
     <input
+      ref={inputRef}
       className="field-in df-input"
       aria-labelledby={labelId}
       value={draft}

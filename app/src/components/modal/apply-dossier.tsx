@@ -10,30 +10,59 @@
  * dossier « à valider ». Les réponses sensibles ne s'affichent ni ne s'éditent jamais
  * ici : elles vivent dans apply/profile.yaml et ne sont lues qu'à l'envoi.
  */
-import { useEffect, useId } from "react";
-import { ISSUE_LABELS, SECTION_LABELS, dossierSummary, groupBySection, valueText, type FieldView } from "@/lib/dossier";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  ISSUE_LABELS,
+  SECTION_LABELS,
+  dossierSummary,
+  dossierTarget,
+  groupBySection,
+  localHelp,
+  valueText,
+  type DossierTarget,
+  type FieldView,
+} from "@/lib/dossier";
 import { fmtDay } from "@/lib/timeline";
 import { useAppState, useAppStore } from "@/lib/store";
 import type { Application, Opportunity } from "@/lib/types";
 import { InlineField } from "./inline-field";
 
-/** Premier champ à régler : défilé jusqu'à lui et éditeur ouvert (action « Compléter le dossier »). */
-export function focusFirstIssue(): void {
-  const row = document.querySelector<HTMLElement>(".modal-wrap.open .df[data-issue]");
-  if (!row) return;
-  row.scrollIntoView({ block: "center", behavior: "smooth" });
-  const target = row.querySelector<HTMLElement>("input, textarea, [role=radio], .df-value.editable, [role=button]");
-  target?.focus({ preventScroll: true });
-}
+/** Le champ visé par l'action principale ; `n` change à chaque demande (un 2e clic rejoue). */
+type RowTarget = DossierTarget & { n: number };
 
-export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application | null }) {
+export function ApplyDossier({
+  opp,
+  app,
+  focusRequest = 0,
+}: {
+  opp: Opportunity;
+  app: Application | null;
+  /** Compteur incrémenté par l'action principale de la fiche (« Compléter le dossier », « Voir ce qui manque »). */
+  focusRequest?: number;
+}) {
   const focus = useAppState().resumeFocus;
   const summary = app ? dossierSummary(app) : null;
+  const [target, setTarget] = useState<RowTarget | null>(null);
+  const seen = useRef(0);
 
+  // Le champ à régler est calculé (lib/dossier.ts), pas cherché dans la page : un champ que Ben
+  // ne peut pas corriger ici (réponse sensible) est montré avec son explication, jamais ignoré.
+  function goToIssue() {
+    const t = summary ? dossierTarget(summary) : null;
+    seen.current += 1;
+    setTarget(t ? { ...t, n: seen.current } : null);
+  }
+
+  useEffect(() => {
+    setTarget(null);
+  }, [opp.id]);
   // « Reprendre » depuis le Pipeline ou Aujourd'hui : droit au premier champ à régler.
   useEffect(() => {
-    if (focus === "dossier" && summary?.issues.length) requestAnimationFrame(focusFirstIssue);
+    if (focus === "dossier" && summary?.issues.length) goToIssue();
   }, [focus, opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (focusRequest > 0) goToIssue();
+  }, [focusRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!app || !summary) return null;
   const d = app.dossier;
@@ -53,20 +82,20 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
         <>
           {issues.length ? (
             <ul className="df-list df-list-issues" aria-label="À régler">
-              {issues.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
+              {issues.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
             </ul>
           ) : null}
           {groups.length === 1 ? (
             // Une seule section : l'intertitre n'apprendrait rien.
             <ul className="df-list" aria-label="Réponses">
-              {groups[0].views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
+              {groups[0].views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
             </ul>
           ) : (
             groups.map((g) => (
               <section key={g.section} className="df-group" aria-labelledby={`dossier-${g.section}`}>
                 <h4 id={`dossier-${g.section}`}>{SECTION_LABELS[g.section]}</h4>
                 <ul className="df-list" aria-labelledby={`dossier-${g.section}`}>
-                  {g.views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
+                  {g.views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
                 </ul>
               </section>
             ))
@@ -77,7 +106,7 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
                 {quiet.length} champ{quiet.length > 1 ? "s" : ""} facultatif{quiet.length > 1 ? "s" : ""} laissé{quiet.length > 1 ? "s" : ""} vide{quiet.length > 1 ? "s" : ""}
               </summary>
               <ul className="df-list">
-                {quiet.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} />)}
+                {quiet.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
               </ul>
             </details>
           ) : null}
@@ -93,10 +122,25 @@ export function ApplyDossier({ opp, app }: { opp: Opportunity; app: Application 
   );
 }
 
-function DossierRow({ opp, v }: { opp: Opportunity; v: FieldView }) {
+function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target: RowTarget | null }) {
   const store = useAppStore();
   const labelId = useId();
+  const helpId = useId();
+  const rowRef = useRef<HTMLLIElement>(null);
   const { f } = v;
+  const local = target?.mode === "local";
+
+  // Action principale : la ligne vient au centre ; un champ « local » prend le focus lui-même
+  // (rien à ouvrir), une attestation le donne à sa case, un champ modifiable à son éditeur.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!target || !row) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+    if (target.mode === "local") row.focus({ preventScroll: true });
+    else if (f.kind === "attestation") row.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus({ preventScroll: true });
+  }, [target?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const sensitive = f.kind === "sensitive";
   const display =
     sensitive
@@ -118,7 +162,14 @@ function DossierRow({ opp, v }: { opp: Opportunity; v: FieldView }) {
       : undefined;
 
   return (
-    <li className={`df${sensitive ? " df-sensitive" : ""}`} data-issue={v.issue ?? undefined}>
+    <li
+      ref={rowRef}
+      className={`df${sensitive ? " df-sensitive" : ""}`}
+      data-issue={v.issue ?? undefined}
+      data-target={local ? "local" : undefined}
+      tabIndex={local ? -1 : undefined}
+      aria-describedby={local ? helpId : undefined}
+    >
       <span className="df-label" id={labelId}>
         {f.label}
         {f.required ? <span className="df-req" aria-label="requis">*</span> : null}
@@ -143,6 +194,7 @@ function DossierRow({ opp, v }: { opp: Opportunity; v: FieldView }) {
             options={v.options}
             editable={v.editable}
             autoEdit={v.editable && (v.issue === "required_empty" || v.issue === "no_option")}
+            openSignal={target?.mode === "edit" ? target.n : 0}
             onSave={(value) => store.editDossierField(opp.id, f.key, value)}
           />
         )}
@@ -150,6 +202,12 @@ function DossierRow({ opp, v }: { opp: Opportunity; v: FieldView }) {
           <p className={`df-status${v.issue ? " is-issue" : ""}`} title={statusTitle}>
             {v.issue ? <span className="df-dot" aria-hidden="true" /> : null}
             {status}
+          </p>
+        ) : null}
+        {/* Affichée à la demande (action principale) et annoncée : où cette réponse se règle. */}
+        {local ? (
+          <p className="df-help" id={helpId} role="status">
+            {localHelp(f)}
           </p>
         ) : null}
       </div>

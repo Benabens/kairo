@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
-import { ApplyDossier, focusFirstIssue } from "./apply-dossier";
+import { ApplyDossier } from "./apply-dossier";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
-import { ACTION_LABELS, ficheActions, type ActionId } from "@/lib/actions";
+import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
@@ -75,10 +75,13 @@ export function DetailModal() {
   // Sélecteur d'étape du Parcours et liaison au Réseau : ouverts à la demande (actions).
   const [stepPicker, setStepPicker] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
+  const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
     if (open && opp) setNotes(opp.application?.notes ?? "");
     setStepPicker(false);
     setLinkOpen(false);
+    setFocusRequest(0);
   }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à
@@ -206,7 +209,19 @@ export function DetailModal() {
         toast(`${company} · candidature notée comme envoyée aujourd'hui`);
         return;
       case "complete":
-        return focusFirstIssue();
+      case "show_local":
+        // Le dossier calcule le champ visé : éditeur ouvert, ou champ « local » montré et expliqué.
+        setFocusRequest((n) => n + 1);
+        return;
+      case "copy_dry_run": {
+        if (!app) return;
+        const cmd = dryRunCommand(app.id);
+        void navigator.clipboard.writeText(cmd).then(
+          () => toast.success("Commande copiée : colle-la dans le Terminal de ton Mac. Rien n'est envoyé."),
+          () => toast(`À lancer dans le Terminal de ton Mac : ${cmd}`),
+        );
+        return;
+      }
       case "validate":
         void store.approveDossier(oppId).then(() => toast(`${company} · dossier validé`));
         return;
@@ -268,7 +283,7 @@ export function DetailModal() {
               )}
 
               <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
-              <ApplyDossier opp={opp} app={app} />
+              <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
 
               {!tracked && (
                 <div className="m-sect">

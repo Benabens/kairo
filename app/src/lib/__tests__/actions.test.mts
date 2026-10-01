@@ -1,0 +1,74 @@
+/** Action principale de la fiche — jamais de clic mort (bug du 01/10 : « Compléter le dossier »
+ * ne faisait rien quand le seul champ à régler était une réponse sensible, non modifiable dans
+ * l'app). Quatre cas : champ à corriger ici, réponse qui vit sur le Mac, plus rien à régler,
+ * dossier validé. `npm test`. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+const A = await import("../actions");
+const D = await import("../dossier");
+const { toDossier } = await import("../data");
+const { NO_APPLY } = await import("../types");
+
+type App = import("../types").Application;
+const GH = { source: "ats:greenhouse:janestreet", url: "https://job-boards.greenhouse.io/janestreet/jobs/1" };
+
+const F = {
+  name: { key: "first_name", label: "First Name", field_name: "first_name", type: "input_text", required: true, kind: "known", value: "Benjamin", source: "profile:identity.first_name", confidence: "high", flag: null },
+  visa: (answered: boolean) => ({ key: "q_visa", label: "Visitor Visa", field_name: "q_visa", type: "multi_value_single_select", required: false, kind: "sensitive", value: "rempli depuis le profil local", source: "profile:(local)", confidence: "high", flag: "sensitive", answered, profile_key: "work_authorization.visitor_visa_required" }),
+  hear: (value: string) => ({ key: "q_hear", label: "How did you hear about us?", field_name: "q_hear", type: "multi_value_single_select", required: true, kind: value ? "choice" : "unknown", value, source: "(aucune source)", confidence: "low", flag: value ? null : "a_remplir", options: ["LinkedIn", "Other"] }),
+};
+const dossier = (fields: unknown[]) =>
+  toDossier({ version: 1, job: { provider: "greenhouse", board: "janestreet", gh_id: "1", title: "Software Engineer", company: "Jane Street", location: "London", url: null, employment_type: null, duration: null, apply_urls: [] }, eligibility: { verdict: "ok", reasons: [], forced: false }, fields, empty: [], profile_missing: [], generated_at: "2026-09-28T19:51:00+00:00", hash: "h" })!;
+const app = (over: Partial<App>): App => ({
+  id: "app-1", opportunityId: "opp-1", status: "saved", appliedAt: null, lastContactAt: null,
+  nextAction: null, nextActionDate: null, notes: null, ...NO_APPLY, ...over,
+});
+const primaryOf = (a: App) => A.ficheActions(GH, a, [], { canLinkNetwork: false }).primary;
+
+describe("action principale de la fiche : jamais de clic mort", () => {
+  it("1. il reste un champ à corriger ici : « Compléter le dossier » mène au premier champ MODIFIABLE, même après un champ sensible", () => {
+    const a = app({ applyStatus: "drafted", dossier: dossier([F.name, F.visa(false), F.hear("")]) });
+    assert.equal(primaryOf(a), "complete");
+    assert.deepEqual(D.dossierTarget(D.dossierSummary(a)!), { key: "q_hear", mode: "edit" });
+  });
+
+  it("2. il ne reste qu'une réponse qui vit sur le Mac (état Jane Street du 01/10) : le bouton dit ce qu'il fait et vise ce champ", () => {
+    const a = app({ applyStatus: "approved", approvedAt: "2026-09-30T10:00:00+00:00", dossier: dossier([F.name, F.visa(false), F.hear("LinkedIn")]) });
+    const s = D.dossierSummary(a)!;
+    assert.equal(s.state, "to_fix");
+    assert.equal(s.line, "1 champ à régler avant l'envoi");
+    assert.equal(primaryOf(a), "show_local");
+    assert.equal(A.ACTION_LABELS.show_local, "Voir ce qui manque");
+    assert.deepEqual(D.dossierTarget(s), { key: "q_visa", mode: "local" });
+    const visa = s.issues[0];
+    assert.equal(D.isLocalIssue(visa), true);
+    // L'explication dit où vit la réponse ; le fichier est nommé par le statut juste au-dessus.
+    assert.match(D.localHelp(visa.f), /reste sur ton Mac/);
+    assert.match(D.ISSUE_LABELS.sensitive_missing, /apply\/profile\.yaml/);
+    assert.match(D.localHelp({ ...visa.f, kind: "file" }), /apply\/profile\.yaml/);
+  });
+
+  it("3. plus rien à régler : « Valider le dossier »", () => {
+    const a = app({ applyStatus: "ready", dossier: dossier([F.name, F.visa(true), F.hear("LinkedIn")]) });
+    assert.equal(D.dossierSummary(a)!.issues.length, 0);
+    assert.equal(D.dossierTarget(D.dossierSummary(a)!), null);
+    assert.equal(primaryOf(a), "validate");
+    assert.equal(A.ACTION_LABELS.validate, "Valider le dossier");
+  });
+
+  it("4. dossier validé : l'action dit l'étape suivante (l'essai à blanc tourne sur le Mac) et donne la commande", () => {
+    const a = app({ applyStatus: "approved", approvedAt: "2026-09-30T10:00:00+00:00", dossier: dossier([F.name, F.visa(true), F.hear("LinkedIn")]) });
+    const s = D.dossierSummary(a)!;
+    assert.equal(s.state, "validated");
+    assert.match(s.line, /essai à blanc tourne sur ton Mac/);
+    assert.equal(primaryOf(a), "copy_dry_run");
+    assert.equal(A.ACTION_LABELS.copy_dry_run, "Copier la commande de l'essai");
+    assert.match(A.dryRunCommand("app-1"), /apply_runner\.py --application app-1$/);
+    assert.doesNotMatch(A.dryRunCommand("app-1"), /--send/);
+  });
+
+  it("chaque action principale possible a un libellé (aucun bouton vide)", () => {
+    for (const id of ["complete", "show_local", "validate", "copy_dry_run"] as const) assert.ok(A.ACTION_LABELS[id].length > 0);
+  });
+});

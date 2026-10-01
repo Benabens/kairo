@@ -2,7 +2,7 @@
  * Actions de la fiche (épure du 28/09) : UNE action principale déduite de l'étape de la
  * timeline (#61), au plus une secondaire visible, le reste dans « Plus ». Logique pure.
  */
-import { dossierSummary, isGreenhouse } from "./dossier";
+import { dossierSummary, dossierTarget, isGreenhouse } from "./dossier";
 import { currentStepOf, type Step } from "./timeline";
 import type { Application, ApplicationEvent, Opportunity } from "./types";
 
@@ -13,7 +13,9 @@ export type ActionId =
   | "applied"
   | "applied_elsewhere"
   | "complete"
+  | "show_local"
   | "validate"
+  | "copy_dry_run"
   | "note_step"
   | "archive"
   | "abandon_dossier"
@@ -26,12 +28,19 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   applied: "J'ai postulé",
   applied_elsewhere: "J'ai déjà postulé",
   complete: "Compléter le dossier",
+  show_local: "Voir ce qui manque",
   validate: "Valider le dossier",
+  copy_dry_run: "Copier la commande de l'essai",
   note_step: "Noter la suite",
   archive: "Archiver",
   abandon_dossier: "Abandonner le dossier",
   link_network: "Lier à une organisation du Réseau",
 };
+
+/** L'essai à blanc d'UN dossier, à lancer sur le Mac de Ben (jamais d'envoi : `--send` n'y est pas). */
+export function dryRunCommand(applicationId: string): string {
+  return `cd ~/Projects/kairo/scraper && uv run python apply_runner.py --application ${applicationId}`;
+}
 
 export interface FicheActions {
   primary: ActionId | null;
@@ -61,9 +70,14 @@ export function ficheActions(
   const summary = dossierSummary(app);
   let primary: ActionId | null = null;
   if (step === "wishlist") primary = greenhouse && !app.applyStatus ? "prepare" : "applied";
-  else if (step === "prep_drafted" || step === "prep_needs_human")
-    primary = summary && summary.issues.length ? "complete" : "applied";
-  else if (step === "prep_ready") primary = summary?.canValidate ? "validate" : "complete";
+  else if (step === "prep_drafted" || step === "prep_ready" || step === "prep_needs_human") {
+    // Jamais de clic mort : l'action vise un champ précis, et dit si Ben peut le corriger ici.
+    const target = summary ? dossierTarget(summary) : null;
+    const settle: ActionId | null = target ? (target.mode === "edit" ? "complete" : "show_local") : null;
+    if (step === "prep_ready") primary = summary?.canValidate ? "validate" : (settle ?? "applied");
+    else if (step === "prep_drafted") primary = settle ?? (summary?.canValidate ? "validate" : "applied");
+    else primary = settle ?? "applied";
+  } else if (step === "prep_approved" && summary?.state === "validated") primary = "copy_dry_run";
   else if (AFTER_SEND.includes(step)) primary = "note_step";
   const more: ActionId[] = [];
   const beforeSend = step === "wishlist" || step.startsWith("prep_");
