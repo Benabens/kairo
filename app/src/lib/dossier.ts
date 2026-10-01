@@ -46,6 +46,12 @@ export function runnerEntry(d: Dossier, f: DossierField): RunnerFieldReport | nu
   return e;
 }
 
+/** Le dernier essai à blanc est-il antérieur à la (re)préparation du dossier ? */
+function runnerOlderThanPlan(d: Dossier): boolean {
+  const ran = Date.parse(d.runner?.at ?? ""), planned = Date.parse(d.generatedAt);
+  return Number.isFinite(ran) && Number.isFinite(planned) && ran < planned;
+}
+
 /** Options proposées à Ben : celles relevées sur la page (liste « maison »), sinon celles de l'API. */
 export function fieldOptions(d: Dossier, f: DossierField): string[] {
   const fromPage = d.runner?.fields?.[f.key]?.options;
@@ -97,7 +103,10 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
   if (f.kind === "attestation") {
     if (f.required && f.value !== true) issue = "attestation";
   } else if (f.kind === "sensitive") {
-    if (f.answered === false || r?.status === "sensitive_missing") issue = "sensitive_missing";
+    // Le dernier essai est reporté tel quel dans un dossier re-préparé. S'il date d'AVANT la
+    // préparation et que la réponse est désormais dans le profil local, son constat est périmé.
+    const stale = f.answered === true && runnerOlderThanPlan(d);
+    if (f.answered === false || (r?.status === "sensitive_missing" && !stale)) issue = "sensitive_missing";
   } else if (f.required && empty) {
     issue = "required_empty";
   } else if (r?.status === "no_option") {

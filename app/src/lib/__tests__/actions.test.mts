@@ -72,3 +72,34 @@ describe("action principale de la fiche : jamais de clic mort", () => {
     for (const id of ["complete", "show_local", "validate", "copy_dry_run"] as const) assert.ok(A.ACTION_LABELS[id].length > 0);
   });
 });
+
+describe("réponse sensible ajoutée au profil local, puis dossier re-préparé", () => {
+  // Le planificateur reporte le dernier essai (`runner`) dans le dossier re-préparé. Pour un champ
+  // sensible, cet essai disait « pas de réponse » : il ne doit plus faire foi une fois la réponse ajoutée.
+  const raw = (answered: boolean, generatedAt: string) => ({
+    version: 1, job: { provider: "greenhouse", board: "janestreet", gh_id: "1", title: "Software Engineer", company: "Jane Street", location: "London", url: null, employment_type: null, duration: null, apply_urls: [] },
+    eligibility: { verdict: "ok", reasons: [], forced: false },
+    fields: [F.name, F.visa(answered), F.hear("LinkedIn")], empty: [], profile_missing: [], generated_at: generatedAt, hash: "h",
+    runner: { at: "2026-09-28T19:53:34+00:00", ok: false, captcha: true, mode: "dry-run", problems: 1, fields: { q_visa: { status: "sensitive_missing" } } },
+  });
+  const approved = (d: unknown) => app({ applyStatus: "approved", approvedAt: "2026-09-26T22:47:52+00:00", dossier: toDossier(d)! });
+
+  it("essai plus ancien que la préparation + réponse désormais présente : plus rien à régler, le dossier redevient « Validé »", () => {
+    const a = approved(raw(true, "2026-10-01T03:30:00+00:00"));
+    const s = D.dossierSummary(a)!;
+    assert.deepEqual(s.issues, []);
+    assert.equal(s.state, "validated");
+    assert.equal(primaryOf(a), "copy_dry_run");
+  });
+
+  it("essai plus RÉCENT que la préparation : son constat fait foi (le profil lu à l'essai n'avait pas la réponse)", () => {
+    const s = D.dossierSummary(approved(raw(true, "2026-09-28T19:51:00+00:00")))!;
+    assert.deepEqual(s.issues.map((v) => v.issue), ["sensitive_missing"]);
+  });
+
+  it("réponse toujours absente après re-préparation : toujours à régler", () => {
+    const a = approved(raw(false, "2026-10-01T03:30:00+00:00"));
+    assert.deepEqual(D.dossierSummary(a)!.issues.map((v) => v.issue), ["sensitive_missing"]);
+    assert.equal(primaryOf(a), "show_local");
+  });
+});
