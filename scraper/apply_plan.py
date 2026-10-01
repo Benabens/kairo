@@ -175,10 +175,11 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
 
 def _content(dossier: dict | None) -> list:
     """Ce que Ben lit et valide dans un dossier : son formulaire, chaque valeur, ce qui
-    vient de lui, ses réponses restées sans question."""
+    vient de lui, ses réponses restées sans question, le dernier essai à blanc."""
     d = dossier or {}
     return [
         (d.get("job") or {}).get("gh_id"),
+        (d.get("runner") or {}).get("at"),
         [(f.get("key"), f.get("value"), bool(f.get("edited"))) for f in d.get("fields") or []],
         [(u.get("key"), u.get("value")) for u in d.get("unplaced") or []],
     ]

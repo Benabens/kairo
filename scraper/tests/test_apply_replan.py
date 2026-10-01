@@ -132,6 +132,16 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
         self.assertTrue(all(got[label].get("edited") for label in (HEAR, INTERVIEWED, MAJOR)))
         self.assertTrue(got[HEAR]["key"].startswith("question_369"))  # clé du NOUVEAU formulaire
 
+    def test_a_dry_run_made_on_another_form_says_nothing_about_this_one(self) -> None:
+        # État de la prod au 01/10 : dossier du stage, rapport d'essai hérité du formulaire
+        # du poste (clés question_122…). Reporté, il daterait un essai qui n'a jamais eu lieu.
+        mine = self.planner.build(SCHEMAS[JOB_STAGE], token="janestreet", job_id=JOB_STAGE)
+        own = {"at": "2026-09-30T10:00:00+00:00", "ok": True, "fields": {"first_name": {}}}
+        self.assertEqual(self.rebuilt_on(JOB_STAGE, mine | {"runner": own})["runner"], own)
+        foreign = {"at": "2026-09-28T19:53:34+00:00", "ok": False, "fields": {}}
+        foreign["fields"] = {"first_name": {}, "question_12293077002": {"status": "no_option"}}
+        self.assertNotIn("runner", self.rebuilt_on(JOB_STAGE, mine | {"runner": foreign}))
+
     def test_an_answer_whose_question_is_gone_is_kept_and_comes_back(self) -> None:
         only_there = "What is your off-cycle availability?"  # absente du formulaire du stage
         before = self.validated_by_ben(JOB_POSTE)["dossier"]

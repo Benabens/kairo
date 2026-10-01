@@ -504,12 +504,14 @@ class Planner:
         }
         if unplaced:
             dossier["unplaced"] = unplaced
+        runner = (previous or {}).get("runner")
         same_form = previous and (previous.get("job") or {}).get("gh_id") == job["gh_id"]
-        if same_form and previous.get("runner"):
+        if runner and same_form and set(runner.get("fields") or {}) <= {f["key"] for f in fields}:
             # Le dernier essai à blanc reste lisible (options relevées sur la page) : l'app
             # n'en tient compte que tant que la valeur essayée n'a pas changé. Un essai fait
-            # sur un AUTRE formulaire ne dit rien de celui-ci.
-            dossier["runner"] = previous["runner"]
+            # sur un AUTRE formulaire (autre annonce, questions inconnues ici) ne dit rien
+            # de celui-ci : il reste dans la copie du dossier d'avant, pas dans ce dossier.
+            dossier["runner"] = runner
         dossier["hash"] = dossier_hash(dossier)
         return dossier
 
