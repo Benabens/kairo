@@ -101,7 +101,7 @@ Vérification : essai à blanc Jane Street en **headless** (`apply_runner.py --h
 
 ## 8. Décisions verrouillées respectées
 
-Réponses sensibles jamais en base ni affichées (seulement « Rempli à l'envoi depuis ton profil local », ou l'absence de réponse) · attestations jamais cochées automatiquement ·
+Réponses sensibles jamais en base ni affichées (seulement « Rempli à l'envoi depuis ton profil local », ou l'absence de réponse) — **règle remplacée le 01/10 par une décision de Ben pour les questions fermées, voir § 11** · attestations jamais cochées automatiquement ·
 rien n'est envoyé sans validation explicite de CETTE candidature · dry-run par défaut · CAPTCHA = stop · score jamais baissé pour une compétence manquante ·
 visa jamais hors cible · barre colorée des cartes kanban conservée (S4, choix de Ben, en conflit avec l'interdit « side-stripe » d'impeccable : la décision de Ben gagne).
 
@@ -166,3 +166,31 @@ porteur de sens). C'est le « cadre discret » choisi par Ben et celui de tous l
 
 Critique finale (skill design-critique, captures après) : aucun défaut bloquant. Deux remarques laissées à Ben, non appliquées : les filets entre
 les lignes font double emploi avec les cadres (le labo les gardait) ; l'en-tête de la fiche est désormais une bande presque vide à 1440 px.
+
+## 11. Questions sensibles fermées dans la fiche (décision de Ben, 01/10)
+
+Ben répond lui-même, dans la fiche, aux questions sensibles **fermées** (Oui / Non et listes : visa, autorisation de travail, sponsoring, EEO).
+La ligne a l'allure d'un champ comme les autres : pré-remplie depuis le profil local (« Pré-rempli depuis ton profil local »), un clic ouvre les
+options, la réponse choisie devient « modifié par toi » et le dossier repasse « à valider ». Sans réponse : « À répondre toi-même », dans le bloc
+« à régler », et l'action principale redevient « Compléter le dossier » (plus « Voir ce qui manque », réservé aux questions ouvertes et aux documents).
+Sous le résumé, « Annonce visée : Summer Internship · June-September » dit quelle annonce Greenhouse le dossier vise (deux annonces Jane Street
+de même titre coexistent). Détail technique et règles : `CLAUDE.md`, bloc « Dossier sans perte ».
+
+Accessibilité (skill accessibility-review, mesures sur le rendu, 1440 et 390 px) :
+
+| Élément | Avant | Après |
+|---|---|---|
+| Oui / Non (`role="radio"`) | chaque bouton dans l'ordre de tabulation, flèches sans effet (le rôle promettait le contraire) | groupe radio : un arrêt de tabulation (l'option cochée, sinon la première), flèches / Début / Fin déplacent le focus **sans choisir**, Entrée ou Espace enregistre, Échap annule et rend le focus sans fermer la fiche |
+| Option retenue | couleur seule (contour 2,3:1) | coche (6,2:1) + contour en accent plein (5,6:1) + texte 12,7:1 |
+| Statut du champ (« À compléter », « À répondre toi-même »…) | paragraphe non relié | relié au champ et à son éditeur (`aria-describedby`) ; `aria-required` sur les requis |
+| Cibles au doigt | 44 px | 44 px (inchangé) |
+| Nom accessible d'une réponse | « Visitor Visa : No. Entrée pour modifier. » | inchangé (même gabarit que les autres champs) |
+
+Écart assumé, inchangé : le contour d'une option **non** cochée est à 1,6:1 (« cadre discret » choisi par Ben, comme les champs) ; son libellé
+(8,6:1) et son rôle l'identifient.
+
+Critique finale (skill design-critique, captures après) : deux points appliqués — « Annonce visée » remontée sous le résumé (elle était sous les
+champs repliés) ; un dossier validé que la re-préparation renvoie à la validation l'inscrit au parcours (la fiche passait de « validé » à « à valider »
+sans le dire). Laissés à Ben, non touchés : à l'ouverture de la fiche, la liste de 133 options se déplie seule quand le premier champ à régler est une
+liste (préexistant) ; libellés du formulaire en anglais, statuts en français (convention existante). Aucune capture commitée : la ligne « Visitor Visa »
+y montrerait une réponse.
