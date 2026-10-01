@@ -113,6 +113,8 @@ export function ApplyDossier({
               </ul>
             </details>
           ) : null}
+          {/* Deux annonces de même titre peuvent coexister (stage et poste) : dire laquelle ce dossier vise. */}
+          {targetJob(d.job) ? <p className="dossier-foot">Annonce visée : {targetJob(d.job)}</p> : null}
           {run ? (
             <p className="dossier-foot">
               Dernier essai à blanc le {fmtDay(run.at)}
@@ -123,6 +125,11 @@ export function ApplyDossier({
       ) : null}
     </section>
   );
+}
+
+/** « Summer Internship · June-September » : le type de contrat et la durée lus sur l'annonce. */
+function targetJob(job: { employmentType: string | null; duration: string | null }): string {
+  return [job.employmentType, job.duration].filter(Boolean).join(" · ");
 }
 
 function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target: RowTarget | null }) {

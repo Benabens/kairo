@@ -25,6 +25,7 @@ import {
 } from "./mock-data";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS, tierOf } from "./constants";
+import { sanitizeDossier } from "./dossier";
 import { referenceNowMs } from "./format";
 import {
   buildInboxView,
@@ -380,7 +381,8 @@ export function toDossier(raw: unknown): Dossier | null {
 }
 
 /** Objet typé → JSON tel que le lit apply_runner.py (mêmes clés que le planificateur). */
-export function fromDossier(d: Dossier): Record<string, unknown> {
+export function fromDossier(dossier: Dossier): Record<string, unknown> {
+  const d = sanitizeDossier(dossier);
   return {
     // Clés inconnues d'abord (runner, profile_fingerprint…) : jamais perdues à l'écriture.
     ...(d.extras ?? {}),
@@ -967,6 +969,9 @@ export async function persistApplication(sb: SupabaseClient, app: Application): 
     notes: app.notes,
     apply_status: app.applyStatus,
     dossier: app.dossier ? fromDossier(app.dossier) : null,
+    // Dossier abandonné : sa copie d'avant re-préparation (migration 027) part avec lui —
+    // elle porte les mêmes réponses, rien ne doit en rester.
+    ...(app.dossier ? {} : { dossier_previous: null }),
     dossier_hash: app.dossierHash,
     approved_at: app.approvedAt,
     submitted_at: app.submittedAt,

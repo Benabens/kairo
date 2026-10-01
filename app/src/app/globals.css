@@ -1492,6 +1492,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .df-quiet > summary:hover { color: var(--ink-2); }
 .df-quiet[open] > summary { margin-bottom: 4px; }
 .m-sect p.dossier-foot { margin-top: 12px; font-size: 1.15rem; color: var(--ink-3); }
+.m-sect p.dossier-foot + p.dossier-foot { margin-top: 2px; }
 
 /* Journal hérité, replié sous le Parcours */
 .m-journal > summary { cursor: pointer; font-size: 1.3rem; font-weight: 600; color: var(--ink-2); list-style-position: inside; }

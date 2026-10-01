@@ -56,6 +56,21 @@ export function sensitiveAnswer(f: DossierField): string {
   return typeof f.value === "string" && (f.options ?? []).includes(f.value) ? f.value : "";
 }
 
+/**
+ * Garde-fou à l'écriture, rejoué côté serveur (`fromDossier`) : la réponse que BEN donne à une
+ * question sensible fermée est une option du formulaire, ou rien — jamais un texte arbitraire.
+ */
+export function sanitizeDossier(d: Dossier): Dossier {
+  return {
+    ...d,
+    fields: d.fields.map((f) =>
+      isClosedSensitive(f) && f.edited && !isEmptyValue(f.value) && sensitiveAnswer(f) === ""
+        ? { ...f, value: "", answered: false }
+        : f,
+    ),
+  };
+}
+
 /** Rapport de l'exécuteur pour ce champ, s'il vaut encore : la valeur essayée n'a pas changé. */
 export function runnerEntry(d: Dossier, f: DossierField): RunnerFieldReport | null {
   const e = d.runner?.fields?.[f.key];

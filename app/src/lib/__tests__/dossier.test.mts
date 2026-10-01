@@ -194,6 +194,19 @@ describe("questions sensibles fermées : Ben répond dans la fiche (décision du
     assert.equal(ran("2026-10-01T13:00:00+00:00", mine).issue, "no_option");
   });
 
+  it("à l'écriture (serveur) : une réponse sensible qui n'est pas une option du formulaire est vidée, jamais enregistrée telle quelle", () => {
+    const forged = { ...visa({ value: "Maybe", edited: true, answered: true }) };
+    const clean = D.sanitizeDossier(withVisa(forged)).fields[0];
+    assert.deepEqual([clean.value, clean.answered, clean.edited], ["", false, true]);
+    const fine = D.sanitizeDossier(withVisa(visa({ value: "Yes", edited: true }))).fields[0];
+    assert.equal(fine.value, "Yes");
+    // Un dossier d'avant la décision (note du planificateur, jamais touchée par Ben) passe tel quel.
+    const legacy = visa({ value: "rempli depuis le profil local (droit au travail)" });
+    assert.equal(D.sanitizeDossier(withVisa(legacy)).fields[0].value, legacy.value);
+    const row = fromDossier(withVisa(forged)) as { fields: Record<string, unknown>[] };
+    assert.equal(row.fields[0].value, "");
+  });
+
   it("la réponse et sa date survivent à une écriture depuis l'app", () => {
     const mine = D.withBenValue(visa(), "Yes", "2026-10-01T12:30:00.000Z");
     const back = (fromDossier(withVisa(mine)) as { fields: Record<string, unknown>[] }).fields[0];
