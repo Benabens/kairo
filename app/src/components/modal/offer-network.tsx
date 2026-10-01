@@ -8,8 +8,8 @@
  *
  * Règles (18/09, fusion 28/09) : aucun bloc vide ; rapprochement par alias
  * explicites uniquement ; sans correspondance, « Lier à une organisation »
- * remplit la table d'alias à l'usage ; pont absent → rien. Un clic sur un
- * contact ouvre sa fiche dans l'espace Réseau (plus de lien sortant vers Trame).
+ * remplit la table d'alias à l'usage ; rapprochement indisponible → rien. Un clic sur un
+ * contact ouvre sa fiche dans l'espace Réseau.
  * Épure (28/09) : sans contact, rien ne s'affiche ; « Lier » vit dans le menu
  * « Plus » de la fiche et n'ouvre son sélecteur que sur demande (`linkOpen`).
  */
@@ -18,18 +18,19 @@ import { toast } from "sonner";
 import { useAppState, useAppStore } from "@/lib/store";
 import { todayIso } from "@/lib/reseau/labels";
 import { metPhrase, relationPhrase } from "@/lib/reseau/relations";
-import { useNetworkStore } from "@/lib/reseau/store";
-import { trameCompanyKey, trameInitials, trameLastContactLine } from "@/lib/trame";
+import { lastContactLine, offerNetworkCacheKey } from "@/lib/reseau/offer-network";
+import { selectContact, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
+import { Avatar } from "@/components/reseau/ui";
 import type { AppState } from "@/lib/store";
-import type { OpportunityWithApplication, TrameContact, TrameOrganization } from "@/lib/types";
+import type { OpportunityWithApplication, OfferContact, LinkableOrganization } from "@/lib/types";
 
-/** Lier l'entreprise au Réseau a un sens : pont disponible, contacts chargés, aucun trouvé. */
+/** Lier l'entreprise au Réseau a un sens : rapprochement disponible, contacts chargés, aucun trouvé. */
 export function canLinkNetwork(state: AppState, opp: Pick<OpportunityWithApplication, "company">): boolean {
-  const key = trameCompanyKey(opp.company);
-  return state.trame.available !== false && key !== "" && state.trame.contacts[key]?.length === 0;
+  const key = offerNetworkCacheKey(opp.company);
+  return state.offerNetwork.available !== false && key !== "" && state.offerNetwork.contacts[key]?.length === 0;
 }
 
-export function TrameNetwork({
+export function OfferNetwork({
   opp,
   linkOpen = false,
   onLinkClose,
@@ -41,27 +42,27 @@ export function TrameNetwork({
   const state = useAppState();
   const store = useAppStore();
   const network = useNetworkStore();
-  const key = trameCompanyKey(opp.company);
-  const contacts = state.trame.contacts[key];
+  const key = offerNetworkCacheKey(opp.company);
+  const contacts = state.offerNetwork.contacts[key];
 
   useEffect(() => {
-    void store.loadTrameContacts(opp.id);
+    void store.loadOfferContacts(opp.id);
   }, [opp.id, store]);
 
-  if (state.trame.available === false || key === "" || contacts === undefined) return null;
+  if (state.offerNetwork.available === false || key === "" || contacts === undefined) return null;
   if (contacts.length === 0) return linkOpen ? <LinkCompany opp={opp} onClose={onLinkClose} /> : null;
 
   const org = contacts[0].organizationName;
-  const viaAlias = trameCompanyKey(org) !== key;
+  const viaAlias = offerNetworkCacheKey(org) !== key;
   const people = new Set(contacts.map((c) => c.personId)).size;
 
   async function unlink() {
-    const res = await store.unlinkTrameCompany(opp.id);
+    const res = await store.unlinkOfferCompany(opp.id);
     if (res.ok) {
       toast.success(`« ${opp.company} » délié de ${org}.`);
       // Le Réseau relu vide le cache par entreprise : on relit tout de suite celle de la fiche ouverte.
       await network.refresh();
-      await store.loadTrameContacts(opp.id, true);
+      await store.loadOfferContacts(opp.id, true);
     } else toast.error(res.error);
   }
 
@@ -87,23 +88,25 @@ export function TrameNetwork({
   );
 }
 
-function ContactRow({ c }: { c: TrameContact }) {
+function ContactRow({ c }: { c: OfferContact }) {
   const app = useAppStore();
   const network = useNetworkStore();
+  const known = selectContact(useNetworkState(), c.personId);
   const today = todayIso();
   const phrase = relationPhrase(
     { relation: c.relationKind, role: c.relationKind === "current" ? c.role : null, startDate: c.startDate, endDate: c.endDate },
     today,
   );
   const met = metPhrase(c);
-  const last = trameLastContactLine(c);
+  const last = lastContactLine(c);
   function open() {
     app.closeDrawer();
     network.openContact(c.personId);
   }
   return (
     <li className="net-row">
-      <span className="net-avatar" aria-hidden="true">{trameInitials(c.name)}</span>
+      {/* L'avatar du Réseau : « ? » pour un contact connu seulement par un descripteur. */}
+      <Avatar contact={known ?? { name: c.name, nameKnown: false }} size="sm" />
       <div className="net-body">
         <div className="net-name">
           <span className="net-line">
@@ -133,16 +136,17 @@ function ContactRow({ c }: { c: TrameContact }) {
 function LinkCompany({ opp, onClose }: { opp: OpportunityWithApplication; onClose?: () => void }) {
   const store = useAppStore();
   const network = useNetworkStore();
-  const [orgs, setOrgs] = useState<TrameOrganization[] | null>(null);
+  // undefined = pas encore chargé ; null = illisible (≠ aucune organisation).
+  const [orgs, setOrgs] = useState<LinkableOrganization[] | null | undefined>(undefined);
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void store.loadTrameOrganizations().then((list) => {
+    void store.loadLinkableOrganizations().then((list) => {
       if (cancelled) return;
       setOrgs(list);
-      if (list.length) setChoice((c) => c || list[0].id);
+      if (list?.length) setChoice((c) => c || list[0].id);
     });
     return () => {
       cancelled = true;
@@ -152,7 +156,7 @@ function LinkCompany({ opp, onClose }: { opp: OpportunityWithApplication; onClos
   async function link() {
     if (!choice) return;
     setBusy(true);
-    const res = await store.linkTrameCompany(opp.id, choice);
+    const res = await store.linkOfferCompany(opp.id, choice);
     setBusy(false);
     if (res.ok) {
       const name = orgs?.find((o) => o.id === choice)?.name ?? "l'organisation";
@@ -161,7 +165,7 @@ function LinkCompany({ opp, onClose }: { opp: OpportunityWithApplication; onClos
       // Le rapprochement change : les offres ouvertes du Réseau aussi (le cache par entreprise
       // est vidé par la relecture : on relit celle de la fiche ouverte).
       await network.refresh();
-      await store.loadTrameContacts(opp.id, true);
+      await store.loadOfferContacts(opp.id, true);
     } else {
       toast.error(res.error);
     }
@@ -170,8 +174,10 @@ function LinkCompany({ opp, onClose }: { opp: OpportunityWithApplication; onClos
   return (
     <div className="m-sect net-link" role="group" aria-label={`Lier « ${opp.company} » à une organisation du Réseau`}>
       <h3>Lier « {opp.company} » au Réseau</h3>
-      {orgs === null ? (
+      {orgs === undefined ? (
         <span className="net-hint" role="status">Chargement…</span>
+      ) : orgs === null ? (
+        <span className="net-hint">Organisations illisibles pour l&apos;instant : réessaie dans un moment.</span>
       ) : orgs.length === 0 ? (
         <span className="net-hint">Aucune organisation dans ton Réseau : ajoute-la sur la fiche d&apos;un contact.</span>
       ) : (

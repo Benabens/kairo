@@ -12,7 +12,7 @@ peut pas être créé), par le callback (`ALLOWED_EMAIL`, déconnexion immédiat
 et par la RLS (migration 014, les tables ne répondent qu'au JWT portant ton
 adresse). Ton compte Kairo existant (`abensur.benjamin@gmail.com`, même
 identifiant utilisateur) sera simplement **relié** à Google : rien ne change
-côté données, ni pour le pont Trame (`owner_id`).
+côté données, ni pour le Réseau (`owner_id`).
 
 ## 1. Google Cloud — créer l'identifiant OAuth
 

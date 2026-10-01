@@ -1,6 +1,6 @@
 /**
  * Réseau ↔ offres — à partir des liens (offre, contact, organisation, type)
- * renvoyés par `trame_network_opportunities` (migration 023 ; rapprochement par
+ * renvoyés par `reseau_network_opportunities` (migrations 023-024 ; rapprochement par
  * alias explicites en SQL, jamais ici). Fonctions pures.
  */
 import { compareByScore, isRelevant } from "../constants";

@@ -1015,12 +1015,11 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 }
 .col-k.dragover .col-rest-empty { display: none; }
 
-/* Pont Trame (18/09) : « Ton réseau ici » dans la fiche — tokens existants seulement */
+/* « Ton réseau ici » dans la fiche d'offre — tokens existants seulement */
 .net-list { display: flex; flex-direction: column; gap: 8px; }
 .net-list { gap: 0; }
 .net-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 11px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line-soft); }   /* rangées plates : pas de carte dans le panneau */
 .net-row:first-child { border-top: 0; padding-top: 2px; }
-.net-avatar { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem; font-weight: 600; letter-spacing: 0.02em; color: var(--accent-bright); background: var(--accent-soft); border: 1px solid var(--accent-line); }
 .net-body { min-width: 0; }
 .net-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 1.25rem; font-weight: 600; color: var(--ink); }
 .net-name a { color: inherit; text-decoration: none; border-bottom: 1px solid transparent; }
@@ -1073,7 +1072,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .tl-event .dim { color: var(--ink-3); font-weight: 400; }
 
 /* ============================================================
-   RÉSEAU — fusion de Trame (28/09/2026). Même grammaire que l'Inbox
+   RÉSEAU (28/09/2026). Même grammaire que l'Inbox
    et la fiche d'offre ; une personne est RONDE (avatar), une
    organisation CARRÉE (tuile). Aucune couleur hors tokens.
    ============================================================ */

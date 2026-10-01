@@ -61,9 +61,9 @@ def world(db):
         (a, f"{a}@test", b, f"{b}@test"),
     )
     as_user(cur, a)
-    cur.execute("insert into trame.organization (name) values ('Société Générale') returning id")
+    cur.execute("insert into reseau.organization (name) values ('Société Générale') returning id")
     sg = cur.fetchone()[0]
-    cur.execute("insert into trame.organization (name) values ('Pictet') returning id")
+    cur.execute("insert into reseau.organization (name) values ('Pictet') returning id")
     pictet = cur.fetchone()[0]
     people = {}
     for slug, first in [
@@ -74,7 +74,7 @@ def world(db):
         ("nora", "Nora"),
     ]:
         cur.execute(
-            "insert into trame.person (slug, first_name, title) "
+            "insert into reseau.person (slug, first_name, title) "
             "values (%s, %s, 'Titre fiche') returning id",
             (slug, first),
         )
@@ -96,7 +96,7 @@ def world(db):
     ]
     for slug, org, kind, role, start, end, ev in links:
         cur.execute(
-            "insert into trame.person_organization "
+            "insert into reseau.person_organization "
             "(person_id, org_id, relation_kind, role, start_date, end_date, evidence) "
             "values (%s, %s, %s, %s, %s, %s, %s)",
             (people[slug], org, kind, role, start, end, ev),
@@ -124,10 +124,10 @@ def world(db):
 def test_relation_kind_default_and_check(world):
     cur = world["cur"]
     as_user(cur, world["a"])
-    cur.execute("insert into trame.organization (name) values ('UBS') returning id")
+    cur.execute("insert into reseau.organization (name) values ('UBS') returning id")
     ubs = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person_organization (person_id, org_id) values (%s, %s) "
+        "insert into reseau.person_organization (person_id, org_id) values (%s, %s) "
         "returning relation_kind, evidence",
         (world["people"]["paul"], ubs),
     )
@@ -135,7 +135,7 @@ def test_relation_kind_default_and_check(world):
     cur.execute("savepoint s")
     with pytest.raises(Exception, match="relation_kind_check"):
         cur.execute(
-            "insert into trame.person_organization (person_id, org_id, relation_kind) "
+            "insert into reseau.person_organization (person_id, org_id, relation_kind) "
             "values (%s, %s, 'ami')",
             (world["people"]["paul"], ubs),
         )
@@ -146,14 +146,14 @@ def test_updated_at_moves_on_update(world):
     cur = world["cur"]
     as_user(cur, world["a"])
     cur.execute(
-        "select id, updated_at from trame.person_organization where person_id = %s",
+        "select id, updated_at from reseau.person_organization where person_id = %s",
         (world["people"]["paul"],),
     )
     link, before = cur.fetchone()
     cur.execute("select pg_sleep(0.01)")
     # now() est figé dans la transaction : on vérifie seulement que le trigger réécrit la valeur.
     cur.execute(
-        "update trame.person_organization set updated_at = '2000-01-01', relation_kind = 'past', "
+        "update reseau.person_organization set updated_at = '2000-01-01', relation_kind = 'past', "
         "end_date = '2026-09-01' where id = %s returning updated_at",
         (link,),
     )
@@ -162,14 +162,14 @@ def test_updated_at_moves_on_update(world):
 
 
 def v1(cur, opp):
-    cur.execute("select person_name from public.trame_contacts_for_opportunity(%s::uuid)", (opp,))
+    cur.execute("select person_name from public.reseau_contacts_for_opportunity(%s::uuid)", (opp,))
     return [r[0] for r in cur.fetchall()]
 
 
 def v2(cur, opp):
     cur.execute(
         "select person_name, relation_kind, role, start_date::text, end_date::text, evidence "
-        "from public.trame_contacts_for_opportunity_v2(%s::uuid)",
+        "from public.reseau_contacts_for_opportunity_v2(%s::uuid)",
         (opp,),
     )
     return cur.fetchall()
@@ -221,7 +221,7 @@ def test_v2_refused_to_anon_and_empty_without_session(world):
 def network(cur):
     cur.execute(
         "select opportunity_id, person_id, organization_name, relation_kind "
-        "from public.trame_network_opportunities()"
+        "from public.reseau_network_opportunities()"
     )
     return cur.fetchall()
 
@@ -258,25 +258,25 @@ def test_network_opportunities_isolated_and_refused_to_anon(world):
 def test_network_follows_explicit_alias(world):
     cur, o = world["cur"], world["opps"]
     as_user(cur, world["a"])
-    cur.execute("select public.trame_link_company('SG', %s)", (world["sg"],))
+    cur.execute("select public.reseau_link_company('SG', %s)", (world["sg"],))
     assert {str(r[0]) for r in network(cur)} >= {o["sg_other"]}
 
 
 def test_groups_owner_isolation(world):
     cur, p = world["cur"], world["people"]
     as_user(cur, world["a"])
-    cur.execute("insert into trame.person_group (name) values ('Finance') returning id")
+    cur.execute("insert into reseau.person_group (name) values ('Finance') returning id")
     g = cur.fetchone()[0]
     cur.execute(
-        "insert into trame.person_group_member (group_id, person_id) values (%s, %s)",
+        "insert into reseau.person_group_member (group_id, person_id) values (%s, %s)",
         (g, p["paul"]),
     )
     cur.execute("savepoint s")
     with pytest.raises(Exception, match="person_group_owner_name_idx"):
-        cur.execute("insert into trame.person_group (name) values (' finance ')")
+        cur.execute("insert into reseau.person_group (name) values (' finance ')")
     cur.execute("rollback to savepoint s")
     as_user(cur, world["b"])
-    cur.execute("select count(*) from trame.person_group")
+    cur.execute("select count(*) from reseau.person_group")
     assert cur.fetchone()[0] == 0
-    cur.execute("select count(*) from trame.person_group_member")
+    cur.execute("select count(*) from reseau.person_group_member")
     assert cur.fetchone()[0] == 0

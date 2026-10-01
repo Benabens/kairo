@@ -46,7 +46,6 @@ dans `app/src`.
 | `GITHUB_TOKEN` | optionnelle | bouton « Scanner maintenant » : dispatch du workflow. Serveur seulement, stockée *sensitive* sur Vercel (illisible après dépôt) |
 | `GITHUB_REPO` | optionnelle | dépôt visé par le dispatch (défaut dans le code : `Benabens/kairo`) |
 | `NEXT_PUBLIC_SITE_URL` | optionnelle | domaine custom : base des URLs absolues (Open Graph, lien magique sans en-tête Origin). Poussée seulement si renseignée dans `.env.local` |
-| `NEXT_PUBLIC_TRAME_URL` | **retirée** (28/09) | Trame fusionné dans Kairo : plus de lien sortant ; `deploy.sh` la retire de prod si elle traîne |
 | `LLM_BASE_URL` · `LLM_MODEL` · `LLM_MODEL_FALLBACK` · `LLM_API_KEY` | optionnelles | Capture du Réseau (Gemini, exception documentée dans `docs/LLM-ROUTING.md`) ; `LLM_API_KEY` sensible |
 
 **Exclues explicitement** (jamais poussées, et *retirées* de production si

@@ -1,5 +1,5 @@
 /**
- * Porté de Trame (src/lib/capture/phone.ts, 28/09/2026) ; corrigé : un indicatif inconnu est gardé tel quel.
+ * Un indicatif inconnu est gardé tel quel (jamais réinterprété en +41).
  * Normalisation de numéros de téléphone (sans lib lourde).
  * Stockage E.164 (+41769953033), affichage formaté (+41 76 995 30 33).
  * Couvre CH / FR / GB / DE / IT / US ; défaut CH.

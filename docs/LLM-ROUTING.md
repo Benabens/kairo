@@ -9,7 +9,7 @@ crédits API (backend `sdk`, `ANTHROPIC_API_KEY`). Deux règles dures, codées e
    Zéro euro dépensé pour Ben.
 2. **Jamais un job d'utilisateur externe sur `claude-cli`.** L'abonnement est personnel.
 
-## Exception documentée : la Capture du Réseau (28/09/2026, fusion de Trame)
+## Exception documentée : la Capture du Réseau (28/09/2026)
 
 **Seule** exception à « Vercel n'appelle jamais d'IA » : `POST /api/reseau/extract`
 (« Noter une rencontre »). Ben attend la fiche proposée dans la seconde (souvent au
@@ -17,7 +17,7 @@ téléphone) ; une file traitée par le Mac toutes les 30 min ne convient pas.
 
 - Fournisseur : **Gemini** via son endpoint compatible OpenAI — `LLM_BASE_URL`, `LLM_MODEL`
   (défaut `gemini-flash-latest`), `LLM_API_KEY` (serveur seul, jamais `NEXT_PUBLIC_`, jamais
-  committée ; poussée par `deploy.sh` en variable **sensible**). Mêmes valeurs que Trame.
+  committée ; poussée par `deploy.sh` en variable **sensible**).
 - Surcharge (503 « high demand », 429) : le modèle de repli `LLM_MODEL_FALLBACK` (défaut
   `gemini-flash-lite-latest`) est essayé dans le même budget de 50 s ; sinon extraction minimale.
 - Coût borné : route réservée au propriétaire (email du JWT = `ALLOWED_EMAIL`, en plus du

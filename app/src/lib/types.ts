@@ -6,6 +6,8 @@
  * avec les colonnes Postgres (snake_case) le jour où l'on branchera Supabase.
  */
 
+import type { OrgKind, RelationKind } from "./reseau/types";
+
 /** Espace global (switch en tête d'app). Filtre inbox / kanban / stats. */
 export type Space = "stages" | "jobs" | "programmes";
 
@@ -299,19 +301,19 @@ export interface OpportunityWithApplication extends Opportunity {
 }
 
 /**
- * Pont Kairo ↔ Trame (migration 013) : un contact que Ben connaît dans
+ * « Ton réseau ici » (migrations 013 → 024) : un contact que Ben connaît dans
  * l'entreprise d'une offre, tel que renvoyé par le RPC
- * `trame_contacts_for_opportunity` (rapprochement par alias explicites
+ * `reseau_contacts_for_opportunity_v2` (rapprochement par alias explicites
  * seulement, jamais de fuzzy matching).
  */
-export interface TrameContact {
+export interface OfferContact {
   personId: string;
   slug: string;
   name: string;
   organizationId: string;
   organizationName: string;
-  /** Type du lien (migration 023, RPC v2) ; « current » quand seule la v1 répond. */
-  relationKind: "current" | "past" | "intern" | "knows_someone";
+  /** Type du lien (migration 023). */
+  relationKind: RelationKind;
   startDate: string | null; // ISO date
   endDate: string | null; // ISO date
   /** Citation de la note qui justifie le type de lien. */
@@ -326,16 +328,16 @@ export interface TrameContact {
   lastInteractionTitle: string | null;
 }
 
-/** Organisation Trame de Ben (pour « lier une entreprise »). */
-export interface TrameOrganization {
+/** Organisation du Réseau de Ben (pour « Lier à une organisation »). */
+export interface LinkableOrganization {
   id: string;
   name: string;
-  kind: string;
+  kind: OrgKind;
   contactCount: number;
 }
 
-/** Réponse du pont : `available` = false quand le schéma trame n'est pas (encore) en place. */
-export interface TrameLookup {
+/** Réponse du rapprochement : `available` = false quand il est indisponible (rien à afficher). */
+export interface OfferContactsLookup {
   available: boolean;
-  contacts: TrameContact[];
+  contacts: OfferContact[];
 }

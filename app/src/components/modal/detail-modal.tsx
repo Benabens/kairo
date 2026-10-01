@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ApplyDossier, focusFirstIssue } from "./apply-dossier";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
-import { canLinkNetwork, TrameNetwork } from "./trame-network";
+import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, ficheActions, type ActionId } from "@/lib/actions";
 import {
   isProvisionalScore,
@@ -271,7 +271,7 @@ export function DetailModal() {
                 </div>
               )}
 
-              <TrameNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
+              <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} />
 
               {!tracked && (

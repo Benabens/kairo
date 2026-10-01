@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function ShellLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  // Le Réseau (schéma trame) se lit en parallèle et ne bloque jamais le shell :
+  // Le Réseau (schéma reseau) se lit en parallèle et ne bloque jamais le shell :
   // illisible → null, l'espace Réseau le dit, le reste de l'app s'affiche.
   const [boot, network] = await Promise.all([getServerBootstrap(), getServerNetwork()]);
   // Jeton frais encore refusé par PostgREST (décalage d'horloge) : on attend

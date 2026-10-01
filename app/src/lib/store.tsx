@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { trameCompanyKey } from "./trame";
+import { offerNetworkCacheKey } from "./reseau/offer-network";
 import type { BootstrapData, HiddenCounts, ManualOpportunityInput } from "./data";
 import {
   addManualOpportunity as addManualOpportunityAction,
@@ -36,10 +36,10 @@ import {
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
   type ActionResult,
-  fetchTrameContacts as fetchTrameContactsAction,
-  fetchTrameOrganizations as fetchTrameOrganizationsAction,
-  linkTrameCompany as linkTrameCompanyAction,
-  unlinkTrameCompany as unlinkTrameCompanyAction,
+  fetchOfferContacts as fetchOfferContactsAction,
+  fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
+  linkCompanyToOrganization as linkCompanyToOrganizationAction,
+  removeCompanyAlias as removeCompanyAliasAction,
 } from "./data-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
@@ -59,8 +59,8 @@ import type {
   Profile,
   ScrapeRun,
   Space,
-  TrameContact,
-  TrameOrganization,
+  OfferContact,
+  LinkableOrganization,
 } from "./types";
 import { NO_APPLY } from "./types";
 import type { SessionUser } from "./user";
@@ -97,17 +97,17 @@ export interface AppState {
   scanning: boolean;
   /** Opportunité ouverte dans le drawer détail (null = fermé). */
   drawerId: string | null;
-  /** Pont Trame : cache par entreprise, chargé à l'ouverture d'une fiche. */
-  trame: TrameState;
+  /** « Ton réseau ici » : cache par entreprise, chargé à l'ouverture d'une fiche. */
+  offerNetwork: OfferNetworkState;
 }
 
-export interface TrameState {
-  /** null = jamais interrogé ; false = pont absent (schéma trame pas en place) : rien à afficher. */
+export interface OfferNetworkState {
+  /** null = jamais interrogé ; false = rapprochement indisponible : rien à afficher. */
   available: boolean | null;
-  /** trameCompanyKey(company) → contacts connus (liste vide = aucun alias ne correspond). */
-  contacts: Record<string, TrameContact[]>;
+  /** offerNetworkCacheKey(company) → contacts connus (liste vide = aucun alias ne correspond). */
+  contacts: Record<string, OfferContact[]>;
   /** Organisations du Réseau de Ben (chargées à la demande pour « Lier à une organisation »). */
-  organizations: TrameOrganization[] | null;
+  organizations: LinkableOrganization[] | null;
 }
 
 function nowIso(): string {
@@ -180,7 +180,7 @@ export class AppStore {
       lastVisitAt: initial.lastVisitAt,
       scanning: false,
       drawerId: null,
-      trame: { available: null, contacts: {}, organizations: null },
+      offerNetwork: { available: null, contacts: {}, organizations: null },
     };
     // Timeline : plus récent d'abord.
     for (const list of Object.values(this.state.activities)) {
@@ -678,48 +678,49 @@ export class AppStore {
   }
 
   /**
-   * Contacts Trame de l'entreprise de l'offre, chargés à l'ouverture de la
+   * Contacts du Réseau liés à l'entreprise de l'offre, chargés à l'ouverture de la
    * fiche et mis en cache par entreprise (jamais un appel par ligne d'Inbox).
-   * Silencieux si le pont est absent : la fiche s'affiche sans bloc.
+   * Silencieux si le rapprochement est indisponible : la fiche s'affiche sans bloc.
    */
-  async loadTrameContacts(opportunityId: string, force = false): Promise<void> {
+  async loadOfferContacts(opportunityId: string, force = false): Promise<void> {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return;
-    const key = trameCompanyKey(opp.company);
-    const cache = this.state.trame;
+    const key = offerNetworkCacheKey(opp.company);
+    const cache = this.state.offerNetwork;
     if (key === "" || (!force && (cache.available === false || key in cache.contacts))) return;
-    const res = await fetchTrameContactsAction(opportunityId);
+    const res = await fetchOfferContactsAction(opportunityId);
     this.set({
-      trame: {
-        ...this.state.trame,
+      offerNetwork: {
+        ...this.state.offerNetwork,
         available: res.available,
-        contacts: { ...this.state.trame.contacts, [key]: res.contacts },
+        contacts: { ...this.state.offerNetwork.contacts, [key]: res.contacts },
       },
     });
   }
 
-  async loadTrameOrganizations(force = false): Promise<TrameOrganization[]> {
-    const cached = this.state.trame.organizations;
+  /** null = organisations illisibles (le composant le dit ; rien n'est mis en cache). */
+  async loadLinkableOrganizations(force = false): Promise<LinkableOrganization[] | null> {
+    const cached = this.state.offerNetwork.organizations;
     if (cached && !force) return cached;
-    const organizations = await fetchTrameOrganizationsAction();
-    this.set({ trame: { ...this.state.trame, organizations } });
+    const organizations = await fetchLinkableOrganizationsAction();
+    if (organizations) this.set({ offerNetwork: { ...this.state.offerNetwork, organizations } });
     return organizations;
   }
 
   /** Lie l'employeur de l'offre à une organisation du Réseau, puis recharge les contacts. */
-  async linkTrameCompany(opportunityId: string, organizationId: string): Promise<ActionResult> {
+  async linkOfferCompany(opportunityId: string, organizationId: string): Promise<ActionResult> {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
-    const res = await linkTrameCompanyAction(opp.company, organizationId);
-    if (res.ok) await this.loadTrameContacts(opportunityId, true);
+    const res = await linkCompanyToOrganizationAction(opp.company, organizationId);
+    if (res.ok) await this.loadOfferContacts(opportunityId, true);
     return res;
   }
 
-  async unlinkTrameCompany(opportunityId: string): Promise<ActionResult> {
+  async unlinkOfferCompany(opportunityId: string): Promise<ActionResult> {
     const opp = this.state.opportunities[opportunityId];
     if (!opp) return { ok: false, error: "Offre inconnue." };
-    const res = await unlinkTrameCompanyAction(opp.company);
-    if (res.ok) await this.loadTrameContacts(opportunityId, true);
+    const res = await removeCompanyAliasAction(opp.company);
+    if (res.ok) await this.loadOfferContacts(opportunityId, true);
     return res;
   }
 
@@ -728,8 +729,8 @@ export class AppStore {
   }
 
   /** Le Réseau a changé (capture, lien, alias) : les contacts par entreprise seront relus à la prochaine fiche. */
-  resetTrameCache(): void {
-    this.set({ trame: { available: this.state.trame.available, contacts: {}, organizations: null } });
+  resetOfferNetworkCache(): void {
+    this.set({ offerNetwork: { available: this.state.offerNetwork.available, contacts: {}, organizations: null } });
   }
 
   /**

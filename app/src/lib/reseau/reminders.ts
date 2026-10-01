@@ -1,6 +1,6 @@
 /**
- * Rappels du Réseau — stockés (trame.reminder) et DÉRIVÉS à la lecture, sans
- * cron ni ligne en base (logique portée de Trame, bugs #9 et #10 compris) :
+ * Rappels du Réseau — stockés (reseau.reminder) et DÉRIVÉS à la lecture, sans
+ * cron ni ligne en base (un rappel reporté reste en attente, un retard se dit en jours) :
  *   - anniversaire dans les 14 jours (person.birthday) ;
  *   - relance quand la cadence du contact (`follow_up_every_months`) est
  *     dépassée ou le sera dans la semaine. PAS de cadence par défaut

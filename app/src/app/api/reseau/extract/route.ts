@@ -22,12 +22,12 @@ import {
 import { extractionFromNotice, parseJobChangeNotice } from "@/lib/reseau/job-change";
 import { captureCompletion, captureLlmConfigured } from "@/lib/reseau/llm";
 import { mockNetworkSnapshot } from "@/lib/reseau/mock";
-import { orgKindOf, PERSON_SELECT, reseauClient, toContact, trame, type PersonRow } from "@/lib/reseau/server";
+import { orgKindOf, PERSON_SELECT, reseauClient, reseauSchema, toContact, type PersonRow } from "@/lib/reseau/server";
 import type { Contact, Organization } from "@/lib/reseau/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Gemini répond en 4-20 s ; budget total 50 s, modèle de repli compris (bug Trame #19 : jamais > limite Vercel).
+// Gemini répond en 4-20 s ; budget total 50 s, modèle de repli compris (jamais au-delà de la limite Vercel).
 export const maxDuration = 60;
 
 const MAX_NOTE = 6000;
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
   if (!note) return NextResponse.json({ error: "Note vide." }, { status: 400 });
   if (note.length > MAX_NOTE) return NextResponse.json({ error: "Note trop longue (6 000 caractères au plus)." }, { status: 400 });
 
-  // Contacts et organisations de Ben : le LLM reconnaît un contact existant (bug Trame #1).
+  // Contacts et organisations de Ben : le LLM reconnaît un contact existant au lieu de le dupliquer.
   let contacts: Contact[] = [];
   let organizations: Organization[] = [];
   const sb = await reseauClient();
@@ -63,8 +63,8 @@ export async function POST(request: NextRequest) {
       }
     }
     const [persons, orgs] = await Promise.all([
-      trame(sb).from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
-      trame(sb).from("organization").select("id, name, kind"),
+      reseauSchema(sb).from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
+      reseauSchema(sb).from("organization").select("id, name, kind"),
     ]);
     if (persons.error || orgs.error) {
       console.warn("[capture] contacts indisponibles :", persons.error?.message ?? orgs.error?.message);

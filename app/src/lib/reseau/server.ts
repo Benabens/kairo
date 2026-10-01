@@ -1,5 +1,5 @@
 /**
- * Lectures serveur du Réseau (schéma `trame`, exposé au Data API depuis #41).
+ * Lectures serveur du Réseau (schéma Postgres `reseau`, exposé au Data API).
  *
  * Tolérant par construction : le Réseau ne doit JAMAIS faire tomber le shell.
  * Les groupes (021) et le rapprochement offres (023) sont lus à part ; s'ils
@@ -50,7 +50,7 @@ export async function reseauClient(): Promise<SupabaseClient | null> {
   return createServerSupabase();
 }
 
-export const trame = (sb: SupabaseClient) => sb.schema("trame");
+export const reseauSchema = (sb: SupabaseClient) => sb.schema("reseau");
 
 /* ------------------------------------------------------------------ */
 /* Correspondance lignes → domaine                                    */
@@ -205,7 +205,7 @@ const LINK_PAGE = 1000;
 async function readLinks(sb: SupabaseClient): Promise<{ data: NetworkLinkRow[] | null; error: { message: string } | null }> {
   const all: NetworkLinkRow[] = [];
   for (let from = 0; ; from += LINK_PAGE) {
-    const r = await sb.rpc("trame_network_opportunities").range(from, from + LINK_PAGE - 1);
+    const r = await sb.rpc("reseau_network_opportunities").range(from, from + LINK_PAGE - 1);
     if (r.error) return { data: null, error: r.error };
     const page = (r.data ?? []) as NetworkLinkRow[];
     all.push(...page);
@@ -220,7 +220,7 @@ async function readLinks(sb: SupabaseClient): Promise<{ data: NetworkLinkRow[] |
  */
 export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } = {}): Promise<NetworkLoad> {
   const withLinks = opts.links ?? true;
-  const t = trame(sb);
+  const t = reseauSchema(sb);
   const [persons, orgs, reminders, groups, members, links] = await Promise.all([
     t.from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
     t.from("organization").select("id, name, kind").order("name"),
@@ -285,7 +285,7 @@ export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } 
 
 /**
  * Photo du Réseau pour le layout du shell — JAMAIS bloquante : null si le
- * schéma `trame` est illisible (le shell s'affiche sans Réseau).
+ * schéma `reseau` est illisible (le shell s'affiche sans Réseau).
  */
 export async function getServerNetwork(): Promise<NetworkLoad | null> {
   try {
@@ -314,7 +314,7 @@ interface LinkPersonRow {
 }
 
 export async function readContactDetail(sb: SupabaseClient, personId: string, contacts?: Contact[]): Promise<ContactDetail> {
-  const t = trame(sb);
+  const t = reseauSchema(sb);
   const [facts, interactions, reminders, related] = await Promise.all([
     t.from("fact").select("id, kind, content, resurface_on, created_at").eq("person_id", personId).order("created_at"),
     t
@@ -333,7 +333,7 @@ export async function readContactDetail(sb: SupabaseClient, personId: string, co
   if (facts.error) throw new Error(facts.error.message);
   if (interactions.error) throw new Error(interactions.error.message);
   if (reminders.error) throw new Error(reminders.error.message);
-  // Personnes liées : un lien cassé ne fait jamais tomber la fiche (bug Trame #17).
+  // Personnes liées : un lien cassé ne fait jamais tomber la fiche.
   const relatedRows = related.error ? [] : ((related.data ?? []) as LinkPersonRow[]);
   const names = new Map((contacts ?? []).map((c) => [c.id, c.name]));
   return {

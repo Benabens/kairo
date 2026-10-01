@@ -7,7 +7,7 @@
  * exact normalisé, changements de liens proposés) → écran de validation →
  * Ben valide → `saveCapture` (actions serveur). Rien n'est écrit sans lui.
  *
- * Règles reprises de Trame (rapport polish 27/09, bugs 1-4, 19) : le LLM reçoit
+ * Règles (éprouvées avant la fusion) : le LLM reçoit
  * les vrais contacts ; un contact existant est enrichi, jamais dupliqué ; les
  * événements datés deviennent des faits + un rappel ; le poste est séparé de
  * l'organisation et de la ville ; jamais de nom inventé.
@@ -351,7 +351,7 @@ export function jsonFromText(text: string): unknown {
 /* Brouillon de validation                                            */
 /* ------------------------------------------------------------------ */
 
-/** Clé de rapprochement d'un NOM d'organisation : même normalisation que trame.organization_match_key. */
+/** Clé de rapprochement d'un NOM d'organisation : même normalisation que reseau.organization_match_key. */
 export function orgNameKey(name: string): string {
   return foldText(name)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -586,7 +586,7 @@ export function reminderDueFor(eventIso: string, todayIso: string): string | nul
 
 /**
  * Titre de l'interaction posée par une capture → ce que la capture a fait.
- * « Première rencontre » et « Capture » viennent aussi de Trame (mêmes titres) ;
+ * « Première rencontre » et « Capture » viennent aussi des captures d'avant la fusion ;
  * une interaction ajoutée à la main porte le nom de son type (« Note »…), jamais ceux-ci.
  */
 export const CAPTURE_TITLES: Record<string, string> = {

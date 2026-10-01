@@ -305,7 +305,7 @@ export function Today() {
               </div>
             </section>
 
-            {/* Réseau : rappels des contacts + signaux bien notés où Ben a un contact (fusion Trame). */}
+            {/* Réseau : rappels des contacts + signaux bien notés où Ben a un contact. */}
             <TodayNetwork rowClass={rowClass} delay={(i) => delay(i, entering)} />
 
             <section className="block" aria-labelledby="sig-title">
