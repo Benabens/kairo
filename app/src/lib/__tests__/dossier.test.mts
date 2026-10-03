@@ -265,3 +265,46 @@ describe("réponses rangées par section (choix de Ben, labo épure)", () => {
     assert.deepEqual(D.groupBySection([]), []);
   });
 });
+
+describe("relevé de la page par l'essai à blanc (03/10)", () => {
+  // Question que seule la page pose (Jane Street : le mois de début à temps plein), ajoutée
+  // au dossier par l'essai : requise, vide, options de la page.
+  const month = {
+    key: "page:ft_employment_start_month",
+    label: "Approximately when do you expect to begin full time employment? — Month",
+    field_name: "ft_employment_start_month", type: "multi_value_single_select", required: true,
+    kind: "unknown", value: "", source: "page", confidence: "low", flag: "a_remplir",
+    options: ["January", "February"], role: "ft_employment_start_month",
+  };
+  const raw = {
+    ...RAW,
+    fields: [...RAW.fields, month],
+    page: { at: "2026-10-03T00:00:00+00:00", gh_id: "8589868002", url: null, fields: {}, extra: [] },
+    runner: {
+      ...RAW.runner,
+      gaps: ["page:ft_employment_start_month"],
+      fields: { ...RAW.runner.fields, "page:ft_employment_start_month": { status: "required_empty", value: "" } },
+    },
+  };
+  const d = toDossier(raw)!;
+
+  it("une question ajoutée par la page est « À compléter », avec les options de la page, rangée avec les études", () => {
+    const v = D.fieldView(d, d.fields.find((f) => f.key === month.key)!);
+    assert.equal(v.issue, "required_empty");
+    assert.equal(D.issueLabel(v), "À compléter");
+    assert.deepEqual(v.options, ["January", "February"]);
+    assert.equal(v.editable, true);
+    assert.equal(D.fieldSection(v.f), "studies");
+  });
+
+  it("un requis vide signalé par l'essai reste à compléter même si le dossier ne le disait pas requis", () => {
+    const loose = toDossier({ ...raw, fields: [...RAW.fields, { ...month, required: false }] })!;
+    const v = D.fieldView(loose, loose.fields.find((f) => f.key === month.key)!);
+    assert.equal(v.issue, "required_empty");
+  });
+
+  it("le relevé de la page survit à l'aller-retour JSON (l'app le garde, ne l'affiche pas)", () => {
+    const back = fromDossier(d) as Record<string, unknown>;
+    assert.deepEqual(back.page, raw.page);
+  });
+});

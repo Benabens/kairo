@@ -193,6 +193,15 @@ def _sensitive_answers(dossier: dict | None) -> list:
     return [(f.get("key"), f.get("value")) for f in fields if f.get("kind") == "sensitive"]
 
 
+def _required_empty(dossier: dict | None) -> set[str]:
+    """Questions requises encore vides (miroir de planner.status_for)."""
+    return {
+        f["key"]
+        for f in (dossier or {}).get("fields") or []
+        if status_for({"fields": [f]}) == "drafted"
+    }
+
+
 MASK = "•••"
 
 
@@ -217,12 +226,15 @@ def replan_payload(dossier: dict, previous: dict | None) -> dict:
     détruit plus rien. Rien n'a changé : la copie précédente n'est pas touchée."""
     before = (previous or {}).get("dossier")
     # Le hash ignore les réponses sensibles (il finit dans les journaux) : elles sont
-    # comparées à part. Ce que Ben a validé dans la fiche, c'est aussi elles.
+    # comparées à part. Ce que Ben a validé dans la fiche, c'est aussi elles. Une question
+    # devenue requise (relevé de la page) et vide défait aussi la validation, même si
+    # aucune valeur n'a bougé.
     still_approved = bool(
         previous
         and previous.get("apply_status") == "approved"
         and previous.get("dossier_hash") == dossier_hash(dossier)
         and _sensitive_answers(before) == _sensitive_answers(dossier)
+        and _required_empty(dossier) <= _required_empty(before)
     )
     payload = {
         "apply_status": "approved" if still_approved else status_for(dossier),
@@ -259,7 +271,13 @@ def save_replan(client, application_id: str, payload: dict, log=print) -> None:
         client.table("application").update(rest).eq("id", application_id).execute()
 
 
-def note_revalidation(client, application_id: str, status: str, log=print) -> None:
+def note_revalidation(
+    client,
+    application_id: str,
+    status: str,
+    log=print,
+    note: str = "Dossier re-préparé : des réponses ont changé, à relire et revalider.",
+) -> None:
     """Un dossier VALIDÉ que la re-préparation renvoie à la validation : l'étape est inscrite
     au parcours de la candidature (migration 022), sinon la fiche passe de « validé » à
     « à valider » sans dire pourquoi. Jamais bloquant, aucune valeur dans la note."""
@@ -270,7 +288,7 @@ def note_revalidation(client, application_id: str, status: str, log=print) -> No
                 "application_id": application_id,
                 "step": step,
                 "source": "runner",
-                "note": "Dossier re-préparé : des réponses ont changé, à relire et revalider.",
+                "note": note,
             }
         ).execute()
         client.table("application").update({"current_step": step}).eq(

@@ -163,12 +163,14 @@ _ROLE_BY_SOURCE = {
 
 def role_of(q: Question, source: str, kind: str) -> str:
     """Rôle sémantique du champ (stable d'un formulaire à l'autre) — clé de l'exécuteur."""
+    label = q.label.lower()
     if source in _ROLE_BY_SOURCE:
         role = _ROLE_BY_SOURCE[source]
-        if role == "school" and q.type in _SELECT_TYPES:
+        if role == "school" and q.type in _SELECT_TYPES and _RX["student"].search(q.label):
             return "student"
+        if role == "major" and re.search(r"secondary|minor", label):
+            return "secondary_major"
         return role
-    label = q.label.lower()
     if kind == "free_text":
         return "comments"
     if "interview" in label:
@@ -180,10 +182,25 @@ def role_of(q: Question, source: str, kind: str) -> str:
     if "visa" in label:
         return "visitor_visa"
     if "timeline" in label:
-        return "recruiting_timelines"
+        return "recruiting_timelines_details" if "detail" in label else "recruiting_timelines"
     if "preferred" in label and "name" in label:
         return "preferred_name"
     return q.name
+
+
+def field_role(f: dict) -> str:
+    """Rôle d'un champ DÉJÀ dans un dossier, recalculé avec les règles du jour (un dossier
+    préparé avant une correction de `role_of` garde l'ancien rôle en base)."""
+    if f.get("source") == "page":
+        return f.get("role") or f.get("field_name") or ""
+    q = Question(
+        label=f.get("label") or "",
+        name=f.get("field_name") or "",
+        type=f.get("type") or "input_text",
+        required=bool(f.get("required")),
+        options=list(f.get("options") or []),
+    )
+    return role_of(q, f.get("source") or "", f.get("kind") or "")
 
 
 def _match_option(
@@ -483,6 +500,12 @@ class Planner:
         }
         fields = [self.field_for(q, job) for q in questions(schema)]
         unplaced: list[dict] = []
+        same_form = previous and (previous.get("job") or {}).get("gh_id") == job["gh_id"]
+        # Le dernier relevé de LA page de ce formulaire (requis, types, questions réels)
+        # vaut mieux que l'API : rejoué avant de reporter les réponses de Ben.
+        page = (previous or {}).get("page") if same_form else None
+        if page:
+            fields, _ = apply_survey(fields, page, self.profile)
         if previous:
             fields, unplaced = keep_ben_values(fields, previous)
         empty = [
@@ -504,8 +527,9 @@ class Planner:
         }
         if unplaced:
             dossier["unplaced"] = unplaced
+        if page:
+            dossier["page"] = page
         runner = (previous or {}).get("runner")
-        same_form = previous and (previous.get("job") or {}).get("gh_id") == job["gh_id"]
         if runner and same_form and set(runner.get("fields") or {}) <= {f["key"] for f in fields}:
             # Le dernier essai à blanc reste lisible (options relevées sur la page) : l'app
             # n'en tient compte que tant que la valeur essayée n'a pas changé. Un essai fait
@@ -597,6 +621,148 @@ def keep_ben_values(fields: list[dict], previous: dict) -> tuple[list[dict], lis
         for old in pool
         if ben_owned(old) and id(old) not in claimed
     ]
+    return out, unplaced
+
+
+# --------------------------------------------------------------------------- #
+# Relevé de la page (essai à blanc) → dossier
+# --------------------------------------------------------------------------- #
+# Type de question du dossier pour chaque nature de champ relevée sur la page.
+PAGE_TYPES = {
+    "list": "multi_value_single_select",
+    "multi": "multi_value_multi_select",
+    "textarea": "textarea",
+    "text": "input_text",
+}
+
+
+def page_survey(survey: dict, *, gh_id: str, url: str | None) -> dict:
+    """Ce que l'on GARDE du relevé de la page dans le dossier (`dossier.page`) : la
+    structure de chaque champ (requis réel, nature, options, libellé), jamais les valeurs
+    relevées — une réponse sensible n'y laisse aucune trace. Une liste plus longue que
+    MAX_OPTIONS (les 2 961 écoles de Jane Street) est marquée tronquée."""
+
+    def shape(d: dict) -> dict:
+        out = {k: d.get(k) for k in ("name", "kind", "required", "visible", "label")}
+        out["options"] = list(d.get("options") or [])[:MAX_OPTIONS]
+        if len(d.get("options") or []) > MAX_OPTIONS:
+            out["truncated"] = True
+        return out
+
+    return {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "gh_id": str(gh_id),
+        "url": url,
+        "fields": {k: (shape(d) if d else None) for k, d in (survey.get("fields") or {}).items()},
+        "extra": [{**shape(c), "key": c["key"]} for c in survey.get("extra") or []],
+    }
+
+
+def _page_field(key: str, d: dict) -> dict:
+    """Question que seule la page pose (« Month » de Jane Street) : à remplir par Ben."""
+    ptype = PAGE_TYPES.get(d.get("kind") or "", "input_text")
+    out = {
+        "key": key,
+        "label": d.get("label") or d.get("name") or key,
+        "field_name": d.get("name") or "",
+        "type": ptype,
+        "required": True,
+        "kind": "unknown",
+        "value": [] if ptype == "multi_value_multi_select" else "",
+        "source": "page",
+        "confidence": "low",
+        "flag": "a_remplir",
+        "role": d.get("name") or "",
+    }
+    if d.get("options"):
+        out["options"] = list(d["options"])
+    return out
+
+
+def _corrected(f: dict, d: dict, profile: dict) -> dict:
+    """Le champ `f` aligné sur la page : requis (jamais rétrogradé : la page peut cacher
+    une question conditionnelle), type et options réels. La valeur de BEN (``edited``)
+    n'est jamais touchée, même si ce n'est pas une option (l'essai le signale) ; une valeur
+    du profil qui n'est pas une option est retirée (``wanted``) et le champ passe à remplir."""
+    f = dict(f)
+    if d.get("required") and d.get("visible"):
+        f["required"] = True
+    ptype = PAGE_TYPES.get(d.get("kind") or "")
+    fixed = f.get("kind") in ("attestation", "file", "hidden") or f.get("type") == "input_file"
+    if ptype and not fixed and not d.get("truncated"):
+        f["type"] = ptype
+        if d.get("options"):
+            f["options"] = list(d["options"])
+        else:
+            f.pop("options", None)
+        value = f.get("value")
+        many = ptype == "multi_value_multi_select"
+        if (
+            ptype in _SELECT_TYPES
+            and d.get("options")
+            and f.get("kind") not in ("sensitive", "free_text")
+            and not f.get("edited")
+            and value not in ("", None, [])
+        ):
+            wanted = value if isinstance(value, list) else [value]
+            aliases = prof.aliases_for(f.get("role") or "", profile)
+            hits = [_match_option(d["options"], str(v), aliases) for v in wanted]
+            if all(hits) and (many or len(hits) == 1):
+                f.update(value=hits if many else hits[0], kind="choice")
+            else:
+                f.update(value=[] if many else "", kind="unknown", wanted=value)
+    if f.get("kind") in ("unknown", "known", "choice", "free_text"):
+        if f.get("value") in ("", None, []):
+            f["flag"] = "a_remplir" if f.get("required") else "optionnel"
+        elif f.get("flag") in ("a_remplir", "optionnel"):
+            f["flag"] = None
+    f["role"] = field_role(f)
+    return f
+
+
+def apply_survey(fields: list[dict], page: dict | None, profile: dict) -> tuple[list, list]:
+    """Corrige les champs d'un dossier avec le relevé de SA page : (champs, réponses de Ben
+    sans question).
+
+    Le planificateur part des métadonnées de l'API Greenhouse ; un formulaire personnalisé
+    (Jane Street) n'en suit pas toujours les requis, les types ni les questions. Chaque
+    champ trouvé sur la page prend son requis, son type et ses options réels ; un champ
+    facultatif ABSENT de la page quitte le dossier (une réponse de Ben y reste, dans
+    ``unplaced``) ; un requis de la page qu'aucune question ne vise est ajouté (clé
+    ``page:<nom>``). Rejoué à chaque re-préparation, avant le report des réponses de Ben."""
+    if not page:
+        return fields, []
+    seen = page.get("fields") or {}
+    out: list[dict] = []
+    removed: list[dict] = []
+    for f in fields:
+        if f["key"] not in seen or f.get("kind") == "hidden":
+            out.append(f)
+        elif seen[f["key"]] is None:
+            (out if f.get("required") else removed).append(f)
+        else:
+            out.append(_corrected(f, seen[f["key"]], profile))
+    keys = {f["key"] for f in out}
+    added = [(c["key"], c) for c in page.get("extra") or []]
+    added += [(k, d) for k, d in seen.items() if k.startswith("page:") and d]
+    for key, d in added:
+        if key in keys:
+            continue
+        keys.add(key)
+        new = _page_field(key, d)
+        # À côté de sa question sœur (« … — Month » avant « … — Year »), sinon à la fin.
+        group = new["label"].split(" — ")[0]
+        sister = next(
+            (
+                i
+                for i, f in enumerate(out)
+                if (seen.get(f["key"]) or {}).get("label", "").split(" — ")[0] == group
+                and " — " in new["label"]
+            ),
+            len(out),
+        )
+        out.insert(sister, new)
+    unplaced = [{k: v for k, v in f.items() if k != "options"} for f in removed if ben_owned(f)]
     return out, unplaced
 
 

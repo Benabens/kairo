@@ -31,12 +31,25 @@ mkdir -p "$LOGDIR"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG"; }
 
-if [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-  log "déjà en cours (pid $(cat "$PIDFILE")) — rien lancé"
-  exit 0
+# Verrou : « déjà en cours » seulement si ce pid est VIVANT et que c'est bien
+# nightly_update. Un run coupé par un redémarrage laisse son pid (le trap EXIT ne tourne
+# pas) ; après le redémarrage, ce numéro peut appartenir à un autre programme et la nuit
+# se croirait déjà lancée (02/10/2026).
+if [[ -f "$PIDFILE" ]]; then
+  old=$(cat "$PIDFILE" 2>/dev/null)
+  if [[ -n "$old" ]] && kill -0 "$old" 2>/dev/null \
+    && ps -p "$old" -o command= 2>/dev/null | grep -q "nightly_update"; then
+    log "déjà en cours (pid $old) — rien lancé"
+    exit 0
+  fi
+  log "pid périmé (${old:-vide}) ignoré : run précédent interrompu"
 fi
 echo $$ > "$PIDFILE"
 trap 'rm -f "$PIDFILE"' EXIT
+if [[ -n "${KAIRO_NIGHTLY_LOCK_TEST:-}" ]]; then
+  log "verrou pris (test) — rien lancé"
+  exit 0
+fi
 command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 
 started=$(date +%s)

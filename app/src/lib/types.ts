@@ -137,7 +137,9 @@ export type RunnerFieldStatus =
   | "error"
   | "mismatch"
   | "sensitive_missing"
-  | "same_target";
+  | "same_target"
+  /** Requis sur la page (relevé de l'essai) et resté vide. */
+  | "required_empty";
 
 export interface RunnerFieldReport {
   status: RunnerFieldStatus;
@@ -155,6 +157,8 @@ export interface RunnerReport {
   ok: boolean;
   captcha: boolean;
   mode: string;
+  /** Écarts relevés sur la page : requis vide, ou valeur affichée autre que celle du dossier. */
+  gaps?: string[];
   fields: Record<string, RunnerFieldReport>;
 }
 

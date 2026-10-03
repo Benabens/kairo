@@ -155,7 +155,8 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
     // préparation et que la réponse est désormais dans le profil local, son constat est périmé.
     const stale = f.answered === true && runnerOlderThan(d, d.generatedAt);
     if (f.answered === false || (r?.status === "sensitive_missing" && !stale)) issue = "sensitive_missing";
-  } else if (f.required && empty) {
+  } else if ((f.required || r?.status === "required_empty") && empty) {
+    // Requis d'après le dossier, ou d'après la PAGE (relevé du dernier essai à blanc).
     issue = "required_empty";
   } else if (r?.status === "no_option") {
     issue = "no_option";
@@ -227,7 +228,7 @@ export const SECTION_LABELS: Record<DossierSection, string> = {
 };
 
 // Sans source de profil, seul le libellé du formulaire (anglais, Greenhouse) renseigne.
-const RX_STUDIES = /college|university|school|major|(field|area) of study|degree|education|graduat|student|gpa|languages?/i;
+const RX_STUDIES = /college|university|school|major|(field|area) of study|degree|education|graduat|student|gpa|languages?|full[- ]?time employment/i;
 const RX_IDENTITY = /\bname\b|e-?mail|phone|linkedin|github|website|portfolio|pronoun/i;
 
 /**
