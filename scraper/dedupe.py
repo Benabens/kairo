@@ -22,6 +22,16 @@ def content_hash(title: str, company: str, location: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
+def posting_hash(source: str, posting_id: str, title: str, company: str, location: str) -> str:
+    """Clé d'une annonce identifiée PAR SON IDENTIFIANT chez un ATS (`add_postings.py`).
+
+    `content_hash` range sous une seule offre deux annonces de même titre et même lieu
+    (stage et poste « Software Engineer — London » de Jane Street) et laisse l'URL
+    alterner. Ici l'identifiant de l'annonce entre dans la clé : une annonce = une ligne."""
+    key = f"{norm(title)}|{norm(company)}|{norm(location)}|{source}#{posting_id}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
 # Libellés « sans lieu » (télétravail / en ligne) → une seule clé, quel que soit le mot.
 _REMOTE_WORDS = frozenset(
     {"remote", "online", "worldwide", "anywhere", "virtual", "teletravail", "télétravail"}
