@@ -1,0 +1,356 @@
+# Historique de Kairo (journal détaillé)
+
+> Ancien contenu de CLAUDE.md, déplacé le 04/10/2026 pour alléger le contexte des agents. Référence : chercher ici (grep) le détail d'un chantier ; CLAUDE.md ne garde que les règles et l'état.
+
+# KAIRO — Career CRM
+
+## ⚡ État : étape 4 TERMINÉE + scoring local gratuit + DÉPLOYÉ sur Vercel (#38) + **sessions corrigées + Google (#40, #43 ; migration 014 APPLIQUÉE)** + **Candidater phase 1 (#44, dry-run Greenhouse, migration 015 APPLIQUÉE)** + **Réseau : contacts + Capture (28/09, migrations 013 → 024)** + **choix du labo épure appliqués, reseau fusionnée, 024 en prod (01/10, `1dc853f`)** + **dossier : re-préparation sans perte + questions sensibles fermées dans la fiche (01/10, `7636fbe`, migration 027 APPLIQUÉE)** + **essai à blanc qui juge la vraie page (03/10)**
+
+Étapes 1-4 validées. L'app est authentifiée (magic link mono-utilisateur, faille anon refermée),
+le scraper tourne seul (cron GitHub Actions 06:00 UTC + bouton « Scanner maintenant »),
+les alertes Resend sont prêtes (simulation sans clé), et l'espace Programmes est alimenté
+(MLH, Devpost, confs.tech, watcher de pages officielles).
+**Scoring** : ~15 500 offres en base, backlog écoulé le 15/09 (0 sans score) ; les runs CI tournent
+sans clé LLM, donc les nouvelles offres restent NULL jusqu'au rattrapage local **gratuit** par lots :
+`cd scraper && uv run python rescore.py --limit 300`
+(backend `claude-cli` via `KAIRO_LLM_BACKEND` dans `scraper/.env`, reprise après Ctrl-C, jamais
+de score inventé). La cible de déploiement reste `ANTHROPIC_API_KEY` + `--backend sdk` (workflow).
+**⌘K** cherche sur tout le catalogue côté serveur (écartées et non scorées comprises, tous espaces).
+**Inbox (17/09)** : paliers de score avec compteurs (Excellent 90+ … Faible, + Écartées / Non scorées chargées au clic),
+tri Score / Échéance / Fraîcheur, regroupement (palier, horizon, âge, entreprise, lieu), filtre Échéance, bascule
+« Nouveaux », groupes repliables à en-tête collant, ligne « mis de côté » sous la liste ; barre de raccourcis flottante
+supprimée (aide dans « ? »). Logique pure dans `app/src/lib/inbox.ts`. « Afficher plus » ne renvoie plus en haut.
+**Deadlines** : règles (`scraper/deadlines.py` dans run.py + `backfill_deadlines.py`, 101 remplies le 17/09) puis **relecture LLM
+gratuite** `cd scraper && uv run python deadlines_llm.py --limit 200` (claude-cli SEULEMENT, jamais en CI ; le LLM doit citer la
+phrase, citation vérifiée, jamais de date inventée ; reprise via `deadline_llm_checked_at`, migration 011) — 1er lot 17/09 :
+1 000 relues, +44 deadlines, 169 en base, 4 247 à relire. LinkedIn sans description = hors périmètre (option A refusée par Ben :
+pas de `linkedin_fetch_description`). **Aujourd'hui (17/09)** : score sur les lignes Échéances ; compteurs explicites
+(« 13 414 signaux… sur les 3 espaces, dont 6 919 dans Stages » : la sidebar compte l'espace courant, ce n'est pas un bug).
+**Clics (17/09, #24)** : partout (Échéances / Relances / À trier d'Aujourd'hui, lignes Inbox, cartes et archivés du Pipeline) le **titre est un
+vrai lien** vers l'annonce (`TitleLink`, ⌘-clic / clic milieu OK, `stopPropagation`) et **le reste de la ligne ouvre la fiche** (`openDrawer`,
+plus aucune navigation vers /inbox) ; Entrée/Espace sur la ligne = fiche, sur le lien = lien (`openOnKey`) ; Échap rend le focus à la ligne.
+**Scores provisoires (17/09, #24)** : un score de REPLI (raison `[heuristique]`, titre + société, LLM indisponible) est affiché comme
+**provisoire** (badge pointillé `72~`, étiquette dans la ligne et la fiche), passe APRÈS une vraie note à score égal (`compareByScore`),
+et le repli est **plafonné à 79** (`MOCK_CEILING`, plus jamais 100). Rattrapage du 17/09 (claude-cli gratuit, 22 min) : 3 705 renotées
+(3 071 heuristiques + 212 sans version + 422 sans score), 0 échec ; moyenne 67 → 67, ↑ 1 657 / ↓ 1 550 ; des 196 anciens 90+, **20 seulement
+confirmés** par le LLM ; plus aucun 100, 0 sans score.
+**Tout traiter (17/09, #25)** : les **12** `rule_action=drop` à score > 0 (6 heuristiques 43→83 + 6 anciens LLM 10→65, toutes Senior/Staff/
+Principal/Manager, toutes affichées sous « Pertinents ») sont **à 0** (`reset_dropped_scores.py`, règles re-appliquées, raison « [écarté par règles] … ·
+ancien score N remis à 0 ») ; `db._merge` ne garde plus un score de REPLI heuristique quand les règles re-DROPpent (un vrai score LLM, si). Les 422
+offres sans score du scan du matin renotées (claude-cli, 3 min 25, 0 échec) → **0 sans score**. **Deadlines : tout le backlog** relu par
+`scraper/deadlines_all.sh` (boucle `nohup`, passes de 300, 3 workers, claude-cli SEULEMENT, reprise, journal `/tmp/kairo-deadlines-all.log`,
+pid `/tmp/kairo-deadlines-all.pid`) : **4 398 relues en 23 min** (15 passes, 0 lot en échec), **+166 deadlines** (95 refus par la
+validation, 0 date inventée), **338 en base**, **0 à relire** (#26) ; après un scan, relancer `cd scraper && nohup ./deadlines_all.sh &`.
+**Exigences / éligibilité (17/09, #27, module À PART)** : `scraper/me.yaml` (profil réel : BA3, BSc 2027, master ~2029, jamais de temps plein
+pendant un semestre, « pas encore » C++/CV/PyTorch/CUDA/embarqué, relevé EPFL manquant — lignes « # à confirmer »), `requirements.py`
+(exigences par LLM claude-cli, une annonce par appel, **citation vérifiée sinon jetée**, durée relue dans la citation, reprise via
+`requirements_checked_at`, périmètre stages à deadline < 60 j), `fit.py` (déterministe : `fit_verdict` bloquant | ok = administratif et
+calendaire SEULEMENT ; `skill_gaps` informatifs, jamais `score`), `requirements_report.py` → **`docs/requirements-report.md`** (l'agrégat :
+exigences par fréquence, acquis / partiel / manquant, citations). Migration 012 (additive). **Aucun écran, tri ni score touché** (décision de
+Ben). 1er run 17/09 : **148 stages** à deadline < 60 j en 10 min, 0 échec, 242 exigences jetées (citation introuvable). **#28** : me.yaml tranché par
+Ben (BA3 en escalier, BSc 2027-28, `earliest_start` 2027-02 : libérer un semestre est possible, seul un début avant février 2027 bloque par
+**préavis** ; `academics` acquis / en cours / au programme avec codes de cours, jamais requalifiés en techno) → **38 bloquantes** (59 avant ;
+master × 15, BSc final × 7, PhD × 4, préavis × 12) / 110 ok ; technos manquantes en tête SQL 31 · C++ 29 · JavaScript 27 · Go 22 · AWS 14 ;
+relevé de notes demandé par 30 annonces ; Sony = bloquant (master, + préavis oct. 2026), score 85 inchangé. Après édition de me.yaml :
+`requirements.py --refit` puis `requirements_report.py`.
+**Headline « M2 » corrigé (17/09, #30, feu vert de Ben)** : `profile.yaml` ET table `profile` (qui fait foi — `sync_profile_headline.py --apply`)
+décrivent ce qu'il CHERCHE et son niveau réel (bachelor EPFL SC, BA3 en escalier, BSc 2027-28, master ~2029 ; stages été ou semestre dès
+février 2027 ; new-grad 2027 et PhD hors de portée ; domaines d'intérêt inchangés ; **aucune techno**) ; `global_context` aligné. Toutes les notes
+« stale » → **re-scoring complet** de 14 315 offres par `rescore_all.sh` (nohup + caffeinate, claude-cli, journal `/tmp/kairo-rescore-all.log`) ;
+bilan par `score_diff.py compare` (photo avant dans `/tmp/kairo-scores-before.json`) — chiffres dans le commit de clôture. Lancé le 17/09 à 18:58 :
+**10 010 / 14 315 renotées** en 80 min, puis panne réseau (DNS) à 20:18 — 3 lots en échec, rien d'inventé ; **4 305 stale restantes**, la boucle réessaie
+seule (répit 30 min, abandon après 8 échecs d'affilée) ; si le pid `/tmp/kairo-rescore-all.pid` est mort : `cd scraper && nohup ./rescore_all.sh &`.
+**Réglages lisibles + icônes (17/09, #31)** : sidebar — Pipeline = glyphe Lucide `workflow` (deux étapes reliées), Réglages = Lucide `settings`
+(engrenage), même grille 24 / trait 1.7 que Aujourd'hui et Inbox ; **Intitulé** en zone multi-lignes auto-extensible (`AutoTextarea`, mini 5 lignes,
+jamais de scroll : 827 caractères lisibles à 1440 et 390 px) ; chaque champ porte un **badge d'effet** (`Field`) : « Exclut des offres » (Mots-clés
+exclus ; Localisations exclues = `exclude_locations` du YAML, vide, en lecture seule), « Note seulement » (Intitulé, Mots-clés recherchés, Localisations —
+vérifié dans `rules.py` / `llm.py` : `locations` = +4 sur la note de repli seulement, absent du prompt LLM et de `score_version`, ne pilote pas la
+recherche JobSpy), « Alertes seulement » (seuil) ; compteurs d'entrées ; listes > 28 tags repliées (« Afficher les N autres », `TAG_FOLD` = 24).
+Sauvegarde inchangée (`patch` → `saveProfile`).
+**Audit design / AI slop (25/09, #36-#37)** : `docs/audit-design-2026-09.md` (impeccable critique + audit, styleseed, ui-ux-pro-max, vs Linear/Raycast).
+Verdict : pas de slop ; Nielsen 31/40, audit 13→16/20, styleseed 80→90. **Objectif corrigé** (contrastes mesurés sur le rendu, `--ink-3` 64.5 %,
+règle ink-4 seulement sur app/side/panel, plancher typo 11 px, focus des champs, topbar/sidebar 390 px, kanban 5 colonnes à 1440, cibles tactiles
+`pointer: coarse`, a11y menus/labels/sr-only, tokens `--scrim`/`--hover`/`--z-drag`, toast `.toast*`, CSS mort) ; captures `docs/audit-2026-09/{before,after}`.
+**Subjectif = propositions S1-S14 non appliquées** (Ben tranche : Scanner ×3, glossaire signal/offre/annonce, eyebrows capitales, kanban sans barre latérale,
+« Rolling » répété, chips colorés des Réglages…) — **tranchées et appliquées le 25/09 (#38, sauf S4)**. `DESIGN.md` régénéré depuis le code (fait foi avec globals.css), `PRODUCT.md` = bachelor EPFL.
+**Décisions d'audit appliquées (25/09, #38)** : Ben a tranché les propositions S1-S14 de `docs/audit-design-2026-09.md` — **tout appliqué sauf S4**
+(la barre colorée 3 px des cartes kanban RESTE, choix de Ben ; ne pas la retirer). S1 un seul « Scanner » par écran (topbar + ⌘K ; sidebar = ligne
+« Dernier scan » sans bouton ; plus de ligne de pied sur Aujourd'hui) · S2 **glossaire obligatoire dans toute l'UI** : *signal* = pas encore trié,
+*offre* = l'objet en général, *annonce* = la page d'origine, *candidature* = carte du Pipeline, « opportunité » seulement dans le code ·
+S3 titres de section en casse normale 13/600/ink-2, capitales réservées aux badges, plus de « Général » dans la sidebar · S5 pas de « Rolling »
+dans les rangées (fiche seulement) · S6 chips neutres dans Réglages · S7 jauge de score retirée · S8 ombres courtes (`--sh-2` 4/12, `--sh-3` 12/32) ·
+S9 pied de sidebar = intitulé court du profil + email de session (`lib/user.ts`, claims JWT dans `data-server.ts`), avatar plat, plus rien en dur ·
+S10 actions à gauche de l'échéance ≥ 1100 px · S11 points de paliers gris sauf coché · S12 scrollbars standard (`scrollbar-width`) · S13 stagger au
+premier montage seulement (`useEntrance`, `atoms.tsx`) · S14 aide « ? » globale dans la topbar (`shell/help-menu.tsx`, raccourcis par écran, masquée
+≤ 640 px). Re-mesures (rendu réel, `docs/audit-2026-09/after-decisions/`) : 0 contraste < 4.5, 0 texte < 11 px, 0 débordement, 0 eyebrow,
+détecteur impeccable 0 ; scores Nielsen 31 → 35/40, audit 16 → 17/20, StyleSeed 90 → 95. Rapport § 8 ; `DESIGN.md` (glossaire, titres, ombres) à jour.
+Déployé depuis un **worktree git propre** (`deploy.sh` envoie l'arbre local : la landing WIP commitée n'est référencée par aucune route et ne part
+pas dans les pages).
+**Défense en profondeur 014 vérifiée en conditions réelles** : JWT de Ben → 18 965 offres + 2 contacts visibles ;
+JWT `authenticated` d'un inconnu → **0 offre, 0 contact, 0 organisation**. Un compte Google inconnu ne verrait rien.
+**JWT issued at future après login Google (26/09 soir, #45)** : le budget de #40 (~3 s) ne suffisait pas juste après une connexion (écran « Quelque chose a lâché »). Mesure : iat du jeton = horloge Auth = en-tête Date de la passerelle (même seconde), rejet PGRST303 par PostgREST à Date + 1 s → l'horloge de PostgREST est EN RETARD de plusieurs secondes sur Auth ; Vercel et le Mac sont à 0 s de Supabase (curl Date). Correctif : `auth-retry.ts` = 2 budgets (skew 1+2+3+4+5 s ≈ 15 s, autre erreur d'auth 3 s) ; `getServerBootstrap()` rend `{pending:"clock_skew"}` si ça persiste → `shell/clock-skew-wait.tsx` (état de chargement qui recharge seul toutes les 4 s, jamais d'erreur, jamais de purge, jamais /login).
+**Sessions + Google (26/09, #40)** : cause RÉELLE des « Session expirée » prouvée par les logs Supabase (25/09 22:25) : rafraîchissement
+RÉUSSI par le middleware, puis 1 requête PostgREST sur 12 du rendu serveur refusée **401 PGRST303 « JWT issued at future »** (décalage
+d'horloge Auth ↔ PostgREST, connu chez Supabase) → `data-server.ts` prenait tout 401 pour une session morte et **purgeait les cookies**
+via /auth/signout. Réglages projet hors de cause (session de 2 mois, rotation OK, `not_after` NULL). Correctif : `auth-retry.ts`
+(réessai borné ~3 s), vérification LOCALE du jeton avant toute purge, middleware qui ne purge que sur erreur DÉFINITIVE
+(`?error=network` sans purge sur panne réseau), /auth/signout neutre sans `?error`. Preuve : `cd app && npm test` (node:test via tsx,
+8 tests : refresh d'un token expiré réécrit les cookies sans /login, panne réseau conserve les cookies, RT révoqué purge, PGRST303
+réessayé). **Google** : bouton « Continuer avec Google » (action serveur PKCE, `redirectTo = origine/auth/callback`, prod et
+localhost:3005), route `/auth/callback` (exchange + `ALLOWED_EMAIL` sinon signOut global + purge + `?error=forbidden`), bouton
+DÉSACTIVÉ avec message tant que le provider n'est pas activé (`auth-providers.ts` lit `/auth/v1/settings`). **Migration 014**
+(`kairo_is_owner()` : RLS = authenticated ET email du JWT = Ben) **APPLIQUÉE en prod** (feu vert de Ben, `supabase db push --linked`) ; vérifiée
+en SQL : JWT Ben lit 18 965 offres / 3 candidatures / 1 profil, JWT inconnu lit 0 partout, service_role écrit toujours.
+**Google ACTIVÉ en prod (26/09, #43)** : client OAuth dédié **« Kairo »** (`…-he7g0…`, note `Brain/projet/Kairo/Kairo - Google OAuth (secrets).md`),
+provider posé sur Kairo par l'API (`external_google_enabled: true` + client_id + secret), `site_url` = prod, `uri_allow_list` = prod +
+`/auth/callback` + `/auth/confirm` + `localhost:3005` + `localhost:3000`. Vérifié : `/auth/v1/settings` annonce `google: true` ; le bouton
+de login passe actif (~1 min de cache `revalidate: 60` dans `auth-providers.ts`, pas un bug) ; `/auth/v1/authorize?provider=google` affiche
+la page de connexion Google, **aucun `redirect_uri_mismatch`**.
+**Secrets** : `SECRETS.local.md` à la racine (**gitignoré**, vérifié par `git check-ignore`) + note Obsidian
+`Cortex/projet/Kairo — secrets Google OAuth.md`. Google n'affiche un secret qu'une fois ; pour en refaire un :
+Google Cloud → Identifiants → client « Kairo » → **+ Add secret**.
+**Jobs / Stages par défaut / rattrapage de nuit / pays du diplôme (26/09, #41-#42)** : (1) **version de scoring PAR ESPACE**
+(`scoring/version.py` : `PROMPT_VERSION_BY_SPACE = {"job": "global-v3"}`) — le barème « type de contrat » (poste salarié full-time /
+new-grad / graduate / entry-level / PhD = au plus 49, même firme d'exception ; techno manquante ne baisse jamais) ne rend stale que
+`space=job` ; rescore des seuls postes salariés (`RESCORE_ARGS="--space job --exclude-intern-titles"`, famille « Stage / intern »
+intacte) + **plafond déterministe `JOB_CEILING = 49`** (`llm.apply_contract_ceiling`, kind corrigé = job, tracé « plafonné à 49 : poste salarié »). Bilan 26/09 : 7 405 postes salariés renotés en 46 min (claude-cli), moyenne 48.9 → 30.2, jobs ≥ 85 : 93 → 0, ≥ 70 : → 7 (les 71 titres « co-op/intern » en space=job exclus, inchangés), stages ≥ 85 : 791 → 791, famille « Stage / intern » identique. (2) **Aujourd'hui suit
+l'espace du sélecteur** (Stages par défaut, mémorisé) : Échéances, À trier, compteurs ; Réglages seuls restent « Tous les espaces ».
+(3) **LaunchAgent `com.ben.kairo-nightly`** (`scraper/nightly_update.sh`, 08:30 heure locale + rejoué au réveil, pid-lock,
+caffeinate, journal `~/Library/Logs/kairo/nightly.log`) = rescore sans score → requirements --days 60 → rapport ; remplace
+`/tmp/kairo-update.sh`. **#43** : le 1er run (26/09 08:30) bouclait sur 71 lignes v2 de l'espace job (exclues du rescore v3 par une regex `\mintern` qui attrapait aussi « Internal / International ») + timeouts CLI 240 s (limite d'usage) → regex corrigée (`\mintern(ship|s)?\M`, rescore.py et score_diff.py), les 71 renotées en v3 (70 vrais stages/co-op basculés dans l'espace internship par le kind corrigé, 8 298 → 8 368 ; le reste ≤ 49 en job) ; le nightly borne le rescore (2 échecs d'affilée, 10 passes max) et enchaîne exigences + rapport même en échec. État : 0 stale, 0 sans score, 0 job ≥ 50. (4) `fit.py` : **pays du diplôme exigé** (`degree_country`, citation vérifiée, `enrollment_country: CH`) et
+**droit au travail** (`work_authorization` : sans sponsoring = bloquant sauf `work_rights`, vide à confirmer par Ben ; sponsoring
+proposé = ok) ; garde-fous de citation (« located in Canada » n'est ni un pays de diplôme ni un droit au travail) ; règle TEXTUELLE déterministe « attending a degree program in the US/Canada » (Google, en « Preferred qualifications » — le LLM ne la relevait qu'une fois sur deux) ; `requirements.py --recheck`. Bilan : 162 stages à deadline < 60 j, **78 bloquants** (23 pays du diplôme, 34 visa sans sponsoring, niveau…) ; Google New York et Toronto = bloquants. ⚠ `work_rights: []` à confirmer par Ben (Google Zürich bloqué « visa » tant que CH n'y est pas).
+**« Candidater » phase 1 (26/09, #44, feu vert de Ben via Cowork)** : Greenhouse seulement, **dry-run par défaut, aucun envoi réel**.
+Profil candidat LOCAL `apply/profile.yaml` (gitignoré ; « À REMPLIR » : ville, pays, droit au travail par pays, relocalisation, email EPFL,
+année de bac — jamais deviné) + `apply/profile.example.yaml` ; banque `apply/answers.md` (brouillons issus de la fiche CV §9, règles §8 ;
+jamais « Infos candidatures.md »). `scraper/apply/` (greenhouse.py = API publique `?questions=true`, planner.py = dossier valeur + source +
+confiance + drapeau + rôle, hash), `apply_plan.py` (éligibilité bloquante refusée sauf --force, doublon refusé, `apply_status` drafted/ready),
+`apply_runner.py` (Playwright, profil `~/.kairo/browser-profile`, dossiers `approved`, capture avant, hash vérifié, needs_human + notif macOS,
+`--send --max 5` seulement explicite). **Migration 015 APPLIQUÉE** (colonnes apply_* + dossier jsonb — « sans donnée sensible » jusqu'au 01/10 : règle remplacée, voir « Dossier sans perte »). App : bouton
+« Préparer la candidature » sur les offres Greenhouse, section « Dossier de candidature » dans la fiche (relecture, textes libres éditables,
+attestations cochées par Ben, Valider = hash figé / Rejeter ; `lib/dossier.ts` reproduit `dossier_hash`). Test dry-run Jane Street SWE Londres :
+12 champs remplis, 0 écart, capture `apply/captures/` ; à la main : « How did you hear », « interviewed before », visa, université/major
+(listes maison), reCAPTCHA présent. Phase 2 (non faite) : comptes / Workday / vérification email, listes « maison », envoi réel supervisé.
+**Timeline par candidature (28/09, #61, Cowork)** : migration **022** (`application_event` : step, occurred_at, due_at, note, link,
+source manual | runner | email ; `application.current_step`, `next_due_at` ; backfill d'une étape par carte existante) ; `lib/timeline.ts`
+(pur, testé) = étapes (wishlist, prep_* = apply_status, sent, followed_up, replied, oa, phone_screen, tech_interview n, final_round,
+offer, rejected, ghosted, ignored), **mapping explicite étape → colonne du kanban**, étape courante, prochaine action + échéance +
+urgence (relance J+10, OA avant le…, entretien le…, « N champs à remplir », « À toi de finir »). Aujourd'hui : « Relances » → **« Ce qui
+t'attend »** (toutes les prochaines actions, en retard / aujourd'hui / cette semaine, bouton Reprendre). Pipeline : étape + prochaine
+action + Reprendre sur la carte. Fiche : section « Parcours » (timeline, ajout d'étape en deux clics avec date / échéance / lien / note,
+Reprendre), « J'ai postulé ailleurs » sur une offre non suivie (étape Envoyée datée). `store.addEvent / syncDerived / appliedElsewhere /
+resume` ; `resumeFocus` met les champs vides du dossier en tête. Runner : étapes `sent` / `prep_needs_human` (source runner). Phase 2 :
+Gmail (source email prévu). ⚠ Migrations 020-021 (autre session) étaient non appliquées : 022 appliquée seule via SQL et
+enregistrée dans schema_migrations.
+**Éligibilité 3 niveaux + profil Candidater (27/09, #49, Cowork)** : `fit_verdict` = `ok` / `a_risque` (négociable, cité : master « or
+equivalent », preferred, début ≤ 3 mois trop tôt, durée discutable, **visa jamais bloquant**) / `hors_cible` (doctorat exigé, pays du
+diplôme ≠ CH, dates impossibles) — `fit.BLOQUANT` alias de hors_cible, `Gap.niveau` fait foi ; rapport et `apply_plan` (refuse hors_cible
+sauf --force) relabellisés ; `requirements.py` (périmètre kairollm) non touché, ses libellés « bloquant » = hors cible. Vault Obsidian
+renommé **Cortex → Brain** (chemins du profil local, docs). `apply/profile.yaml` complété depuis le vault (email EPFL, début bachelor 2024,
+bac 2024, Lausanne / CH, relocalisation oui) ; **droit au travail US / GB / CH / UE = « À CONFIRMER PAR BEN »** (attestation légale, jamais
+remplie automatiquement ; nationalité non sourcée) ; `me.yaml work_rights` laissé vide volontairement. Runner : refuse la bannière
+cookies, sélectionne vraiment les `<select>` « chosen » et les listes « maison » (preview-box) de Jane Street, relit selects et listes.
+**Billing go-live test (28/09, #59)** : clés Stripe (rk_test restreinte, publiable, secret webhook) posées par Ben dans Vercel, redéployé ;
+`/api/billing/diag` (propriétaire, mode test) : 6 capacités OK, 0 permission manquante ; webhook prod = 400 sans signature (plus 503) ;
+Réglages → Abonnement pour Ben = « Owner — abonnement Claude » (jamais de bouton de paiement). Non fait : paiement de bout en bout
+(aucun compte non propriétaire tant que les inscriptions sont fermées ; CLI Stripe locale non connectée → `stripe trigger` à jouer par Ben).
+**Pages légales + branchement Vercel (27/09, #48)** : `/legal/mentions`, `/legal/cgv`, `/legal/confidentialite` (publiques,
+préfixe `/legal` dans `PUBLIC_PREFIXES`, layout hors shell, `LegalFooter` en pied de /login et de Réglages → Abonnement,
+réutilisable par la future landing), contenu depuis `lib/legal.ts` (éditeur, hébergeurs Vercel + Supabase eu-west-1, date),
+`[À COMPLÉTER PAR BEN]` surlignés hors prod (`components/legal/todo.tsx`) et listés dans `docs/LEGAL-TODO.md` (statut, adresse,
+SIREN/IDE, droit applicable France/Suisse, TVA, responsable du traitement). Checkout : `consent_collection.terms_of_service =
+required` + texte avec lien CGV. deploy.sh : + NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY, ANTHROPIC_API_KEY (sensible) ;
+`scripts/setup-vercel-billing.sh` (écrit par Cowork, relu, commité) : Ben colle ses clés lui-même. Sans STRIPE_SECRET_KEY en prod,
+« Pro — bientôt » grisé et /api/billing/checkout → 503 (vérifié).
+**Paiement Stripe + quotas (27/09, #47, mode TEST, décisions dans `docs/PRICING-DECISIONS.md`)** : migration **017 APPLIQUÉE**
+(`subscription`, `billing_event`, `billing_secret`, `llm_usage.items`, RPC `billing_apply` / `billing_user_id` à jeton — jamais la
+service-role sur Vercel) ; quotas par plan AVANT chaque job sdk (`scoring/plans.py` + `routing.check_quota` : plafond 4 $/mois puis
+Free 10/5/3 · Pro 100/50/30, metadata du produit Stripe prioritaires ; propriétaire jamais concerné) ; routes `/api/billing/checkout`
+(lookup_key, essai 7 j, client réutilisé), `/portal`, `/webhook` (signature, 6 événements, idempotent) ; Réglages → « Abonnement »
+(plan, quotas, bandeau ; « Owner — abonnement Claude » pour Ben ; boutons grisés « bientôt » sans clés). `BILLING_RPC_SECRET`
+généré dans `app/.env.local` et posé dans `billing_secret` ; **Ben colle** `STRIPE_SECRET_KEY` (test) et `STRIPE_WEBHOOK_SECRET`
+(liste blanche de deploy.sh, sensibles). Doc : `docs/BILLING.md`. Aucun mode live, inscriptions fermées.
+**Routage LLM par utilisateur (26/09, #46, décision de Ben)** : `scraper/scoring/routing.py` — `backend_for(email)` : propriétaire
+(ALLOWED_EMAIL) → `claude-cli` (abonnement, 0 €), tout autre → `sdk` (crédits API). Garde-fous testés : le propriétaire ne bascule
+JAMAIS vers un backend facturé (CLI indisponible → `BackendUnavailable`, le job ATTEND), un tiers ne passe JAMAIS par la CLI
+(`RoutingError`). Tous les scripts (score, rescore, deadlines_llm, requirements, apply_plan) passent par `resolve_for_user()` ;
+`--backend` n'accepte plus que `mock` (tests) / `none` (règles seules). **Migration 016 APPLIQUÉE** : `llm_job` (file), `llm_usage`
+(jobs sdk seulement), `llm_quota` (plafond mensuel, défaut `KAIRO_DEFAULT_MONTHLY_QUOTA_USD` = 5 $, vérifié AVANT l'appel), vue
+`kairo_users` (service_role). Workers : `llm_worker.py --backend claude-cli --once` (LaunchAgent **`com.ben.kairo-llm-worker`**, toutes
+les 30 min, chargé) et `--backend sdk` (étape CI, inactive sans `ANTHROPIC_API_KEY` — la clé n'est PAS configurée). Le CI ne score plus
+pour Ben (`score.py --backend none`, règles seules) : son LLM tourne sur le Mac. App : `lib/llm-routing.ts` + action `enqueueLlmJob`
+(Vercel n'appelle jamais un LLM, il enfile ; « Préparer la candidature » enfile un job `apply_plan`). Docs : `docs/LLM-ROUTING.md`,
+`docs/MULTI-USER-PLAN.md` (user_id + RLS par utilisateur à la place de la 014 — NON appliqué, inscriptions fermées). **À décider par
+Ben** : prix, quotas par plan, fournisseur de paiement.
+**Chantier backend LLM (27/09, #49→#57, branche llm-backend mergée dans main, option A de Ben : main fait foi pour routage / file / worker)** :
+(1) **CLI isolée** (`scoring/backends.py`) — mesuré 41 939 tokens + 7 hooks par `claude -p` → 1 220 tokens (1 894 avec `--json-schema`,
+`structured_output`), 0 processus, cwd vide `~/.kairo/llm-cwd`, `--bare` exclu (ignore l'OAuth) ; (2) **limiteur global** (`scoring/limiter.py`,
+flock `~/.kairo/locks`, `KAIRO_LLM_MAX_CONCURRENCY`=2, 1 sur batterie, nice 10, `--workers` plafonnés) ; (3) `requirements.py` lots de 5 (ids stricts,
+relance seule) ; (5) Message Batches avec reprise (`scoring/batches.py`, registre = `llm_job.batch`) ; (6) sorties structurées + cache seulement
+au-dessus du minimum du modèle (Haiku 4.5 = 4 096) ; (7) **migrations 018 + 019 APPLIQUÉES** (additives : `llm_job.progress/usage/batch/worker/updated_at`,
+index unique partiel un seul job ouvert par (user_id, kind), `llm_usage.calls/cache_*`, RPC `llm_job_enqueue` idempotent — backend
+par `kairo_is_owner()` depuis la 019 —, `llm_backend_for`), réclamation atomique dans `llm_worker.py` (LaunchAgent et nightly ne
+lancent jamais deux fois le même job), reprise Message Batches par clé de CONTENU (`llm.content_key`),
+`llm_worker.py` étendu (passes bornées, `--usage-json` → progress/usage, `KAIRO_LLM_BATCH_MODE` pour sdk), `llm_enqueue.py` (CI : `rescore
+--if-unscored` après ingestion), `nightly_update.sh` consomme la file (0/3), app : `saveProfile` enfile un `rescore` quand intitulé / mots-clés
+changent (`lib/llm-jobs.ts`), Réglages → « Notation par l'IA ». Tests : `tests/pg/embedded.sh` (Postgres local + stub auth) pour les tests SQL.
+`llm.py` reste l'interface des scripts (`_complete` = seam des clients simulés). Doc : `docs/LLM-ROUTING.md` (§ Chantier backend LLM).
+**Passe UX n°2 (28/09, #62, commit `622bd42`)** : `docs/audit-ux-2026-09-v2.md` (inventaire app ⇄ landing, corrections objectives, scores) +
+`docs/DESIGN-SYSTEM.md` (socle commun) + **`app/src/styles/tokens.css` = source unique des tokens** (globals.css l'importe ; copie landing par
+`scripts/design/sync-tokens.sh`) + **GlassMenu** (`shell/glass-menu.tsx`, sélecteur d'espace « 1 · Stages 2 · Jobs 3 · Programmes », raccourcis 1/2/3,
+dock bas-centré ≤ 640 px — SEULE exception au « pas de glass », décision de Ben) + corrections (pluriels, ellipses `.ag-meta`, note des cartes kanban,
+états Abonnement / ⌘K / description, a11y, glossaire *notation / entreprise / l'IA / source*, plus de jargon CLI à l'écran). Landing v3 retouchée
+(tokens partagés, rayons, flash GSAP, glossaire, dock de sections) — maquette, jamais commitée. **Labo de goût `mockups/labo-ux-v2/index.html`
+(10 décisions) : Ben choisit, on applique ensuite.** Déployé le 29/09 avec l'épure (ci-dessous).
+**Épure UX + édition en place du dossier (28-29/09, brief Cowork, session « kairoux », branche `epure` fusionnée, DÉPLOYÉ `a02433c`)** :
+audit `docs/audit-ux-app.md`, captures masquées `docs/captures-epure/{avant,apres}`, prelaunch `PRELAUNCH-AUDIT-2026-09-28-epure.md` (0 🔴 ; O2 corrigé ;
+next 15.5.26, en-têtes de sécurité et restauration Supabase proposés à Ben). Fiche : plus d'id ni de pied de raccourcis ; **UNE action principale par étape**
+(`lib/actions.ts`) + menu « Plus » ; ligne « Étape » unique ; journal hérité replié ; « Lier au Réseau » sur demande. Dossier : **statut RÉEL**
+(`lib/dossier.ts` `dossierSummary` : validé + essai en échec = « À corriger » ; la timeline dérive `prep_needs_human` pareil), une ligne « N champs à régler »,
+statut par champ en clair (`ISSUE_LABELS`), facultatifs vides repliés ; **édition en place** (`modal/inline-field.tsx` : double-clic, Entrée/F2, crayon 44 px au
+doigt, listes = options du formulaire avec recherche, ≤ 4 options = boutons) ; valeur de Ben `edited: true`, jamais écrasée ; toute modif → « à valider » ;
+**sensibles jamais affichés ni éditables** (le dossier ne porte que `answered` + `profile_key`) — **règle remplacée par la décision de Ben du 01/10** pour les questions sensibles FERMÉES (bloc « Dossier sans perte » plus bas) ; elle ne vaut plus que pour les questions ouvertes. `lib/data.ts` garde les clés inconnues du dossier (role, wanted,
+runner, profile_fingerprint). Exécuteur : **rapport par champ** dans `dossier.runner` (statut seul pour un sensible), options de la page remontées quand rien ne
+correspond ; listes « maison » : `profile.best_option` (normalisation + `education.school_aliases`, jamais de sous-chaîne), option EXACTE cliquée par le DOM,
+fermeture par `document.body.click()` (Échap/Tab NE referment PAS les listes Jane Street), cible déjà remplie non ressaisie, cookies « Reject All ».
+Planificateur : `profile_fingerprint` (présence des sensibles seulement jusqu'au 01/10 ; depuis, tout le profil, valeurs sensibles comprises) ; **`apply_plan.py --refresh`** (étape 4/4 du nightly) re-prépare les dossiers dont le
+profil local a changé en gardant les valeurs de Ben ; l'exécuteur refuse un dossier périmé. **Labo des arbitrages** : `~/Projects/_labo/kairo-app/lab/epure.html`
+(8 décisions, servi par `python3 -m http.server 8821` depuis `_labo/kairo-app`) — **export de Ben appliqué le 01/10** (bloc « Livraison du 01/10 »). À Ben : `work_authorization.visitor_visa_required`
+dans `apply/profile.yaml`, choisir la majeure (« Communication Systems » absente de la liste Jane Street).
+**Livraison du 01/10 (brief Cowork, session « kairoship », DÉPLOYÉ `1dc853f`)** : (1) **choix du labo épure appliqués** (`d8440fa`, `docs/audit-ux-app.md` § 10,
+captures `docs/captures-epure/labo/`) — 1 B **allure de champ** (`.df-value.editable` = boîte de `.field-in`, même boîte que l'éditeur, crayon dans le cadre ;
+une réponse modifiable s'ouvre **au clic** et à Espace en plus d'Entrée / F2, le double-clic marche toujours ; cadre à 1,2:1 = écart d'accessibilité assumé,
+choix « cadre discret » de Ben), 2 C **dossier groupé par section** (Identité, Études, Documents, Questions : `lib/dossier.ts` `fieldSection` / `groupBySection`,
+la source de la réponse dans le profil d'abord, le libellé sinon ; bloc « à régler » en tête et facultatifs repliés inchangés), 5 C **rien à gauche de l'en-tête
+de fiche** (« entreprise · ville » sous le titre, `.m-org`) ; 3, 4, 6, 7, 8 = garder l'actuel. (2) **branche `reseau` fusionnée dans main** (`c5d14b8` : épure
+gardée pour la structure — rien sans contact, « Lier au Réseau » dans le menu Plus — avec les noms et le tri-état de reseau). (3) **Panne Réseau de 16 min**
+(02:29 → 02:45) : Cowork a appliqué la 024 en croyant le code renommé déjà dans main, alors qu'il était sur la branche non fusionnée et que la prod tournait
+`a02433c` (`trame_*`). **Règle : avant une migration non additive, vérifier quel COMMIT tourne en prod, pas ce que contient main.** (4) Historique des migrations
+aligné (`supabase migration list --linked` : local = remote 001 → 024 ; la 023 était enregistrée sous un horodatage, la 020 avait un doublon). (5) Prelaunch
+`PRELAUNCH-AUDIT-2026-10-01.md` : 0 bloquant nouveau ; son seul 🔴 (Next 15.5.20) a été fermé dans la foulée par la session « kairoperf » (Next 15.5.26, `4f5418e`, redéployé à part). (6) Poussé : main = origin/main ;
+maquettes et briefs terminés commités (`7227a6b`, `5595e9b`) ; `.gitignore` : polices Fontshare, `mockups/labo-ux-v2/` (copies de la vraie app : e-mail et
+contacts réels), sorties du moodboard. **Jamais commité** : `mockups/landing/hero-v2` et ses briefs (session herotypo). Labo UX passe 2 (10 décisions) :
+toujours en attente de l'export de Ben. Pas de session de Ben disponible en headless : la fiche Jane Street a été vérifiée en local sur la base de prod
+(0 erreur console, 0 écriture), la prod par ses routes, son bundle et les RPC jouées en SQL avec les claims de Ben.
+**Action principale de la fiche, jamais un clic mort (01/10, bug remonté par Ben)** : « Compléter le dossier » ne faisait rien quand le seul champ à régler
+était une réponse sensible (Visitor Visa) : l'ancien code cherchait un élément focalisable DANS LA PAGE. Le champ visé est maintenant **calculé**
+(`lib/dossier.ts` `dossierTarget` / `isLocalIssue` / `localHelp`, `lib/actions.ts`) : champ corrigeable ici → « Compléter le dossier » (éditeur ouvert + focus,
+premier champ MODIFIABLE même après un sensible) ; seulement des réponses qui vivent sur le Mac → **« Voir ce qui manque »** (ligne teintée, focus, explication
+`role="status"`) ; plus rien → « Valider le dossier » ; validé → **« Copier la commande de l'essai »** (`dryRunCommand`, jamais `--send`). Un essai à blanc
+plus ancien que la (re)préparation ne fait plus foi pour un champ sensible dont la réponse est désormais présente (sinon « 1 champ à régler » resterait
+après `apply_plan.py --refresh`). Tests : `lib/__tests__/actions.test.mts` (8). Après ajout de la réponse dans `apply/profile.yaml` :
+`cd scraper && uv run python apply_plan.py --refresh --no-llm`.
+**Dossier sans perte + questions sensibles fermées (01/10, brief Cowork, session « kairodossier », DÉPLOYÉ `7636fbe`)** :
+(1) **Incident** — `apply_plan.py --refresh` a vidé 3 réponses de Ben sur le dossier Jane Street et l'a dé-validé. **Cause** : le catalogue fusionne
+deux annonces Greenhouse « Software Engineer — London » (stage `8589868002` et poste `4274814002` « Full-Time: Experienced » : même titre + même lieu =
+même `dedupe_hash`, `ingest.py`), l'URL de l'offre alterne d'un scan à l'autre, le planificateur re-déduisait le formulaire de l'URL du jour et ne
+rapprochait les réponses que par clé (les identifiants de questions diffèrent d'une annonce à l'autre). Le formulaire n'a pas changé ; la « liste des
+52 majeures » venait du rapport d'essai fait sur l'autre annonce. Seul dossier touché (la nuit n'en a réécrit aucun : 29/09 et 01/10 `exit 1` DNS,
+30/09 « à jour »). **Le catalogue n'est PAS corrigé** (changer la clé de dédoublonnage des sources `ats:*` = décision de Ben, `PRELAUNCH-AUDIT-2026-10-01-dossier.md` § 1).
+(2) **Re-préparer ne détruit plus rien** (`scraper/apply_plan.py`, `apply/planner.py`, tests `tests/test_apply_replan.py` sur les deux schémas réels) :
+un dossier existant reste sur SON formulaire (`dossier.job`, `pinned_job` ; l'écart avec le catalogue est journalisé ; pour changer d'annonce : abandonner
+le dossier dans l'app) ; les réponses de Ben (`edited`, attestations cochées) retrouvent leur question par clé, sinon par **libellé** (unique des deux
+côtés, jamais deviné) ; sans question, elles restent dans **`dossier.unplaced`** et reprennent leur place si elle revient ; dès qu'une re-préparation
+change quoi que ce soit, le dossier d'avant est copié avec son statut dans **`application.dossier_previous`** (migration **027**, additive ; sans la
+colonne : `apply/backups/`, gitignoré) — **`apply_plan.py --restore <application>`** le remet ; formulaire injoignable = rien n'est écrit ; un rapport
+d'essai fait sur un autre formulaire n'est pas reporté ; l'essai à blanc relit le dossier avant d'y écrire ; un dossier validé renvoyé à la validation
+l'inscrit au parcours (étape `prep_*`, source runner). **Règle : une valeur de Ben n'est jamais remplacée par du vide.**
+(3) **Décision de Ben du 01/10 — remplace « sensibles jamais en base »** : une question sensible **FERMÉE** (Oui / Non, liste : visa / entry permit,
+autorisation de travail, sponsoring, EEO — `is_closed_sensitive` / `isClosedSensitive` = `kind: sensitive` + type liste + options) porte sa réponse dans
+le dossier ; Ben la lit et la corrige **dans la fiche**, comme les autres champs. **Priorité : réponse donnée dans l'app > `apply/profile.yaml` (défaut
+pré-rempli à la préparation) > vide** ; l'exécuteur saisit ce que la fiche montre (`apply_runner.sensitive_value`), seulement si c'est une option du
+formulaire. Une question sensible **OUVERTE** (texte libre) reste hors de la base (profil local lu à l'envoi, « Voir ce qui manque »). **Jamais** dans un
+journal (`--dump` masqué, erreur d'un champ sensible neutralisée), un rapport d'essai (statut seul), l'empreinte `dossier_hash`, un prompt, ni ailleurs
+que la fiche (l'app lit des colonnes NOMMÉES, jamais `dossier_previous` ; copie effacée à l'abandon du dossier ; `sanitizeDossier` côté serveur). Une
+réponse sensible qui change renvoie le dossier à la validation ; l'empreinte du profil couvre ses valeurs. **Attestations légales : toujours jamais
+cochées automatiquement.** RLS propriétaire prouvée (prod en SQL : propriétaire 4 candidatures, autre compte 0, anonyme 0 ; `tests/test_dossier_rls_db.py`).
+Fiche : Oui / Non = groupe radio (un arrêt de tabulation, flèches sans choisir, Entrée / Espace enregistre), coche sur l'option retenue, statut rattaché
+(`aria-describedby`), « À répondre toi-même », « Pré-rempli depuis ton profil local », « Annonce visée : Summer Internship · June-September » sous le
+résumé. Tests : `tests/test_apply_sensitive.py`, `lib/__tests__/dossier.test.mts`, `actions.test.mts`. **À Ben** : ressaisir « How did you hear about
+us? », « Have you interviewed with Jane Street before? », puis la majeure après le prochain essai à blanc (liste relevée sur la page).
+**L'essai à blanc juge la VRAIE page (03/10, brief Cowork, session « kairodossier », audit `PRELAUNCH-AUDIT-2026-10-03-releve.md`)** :
+l'essai Jane Street du 01/10 disait « écarts : 0 » sur une page fausse (indicatif « +1 » avec « +33 7… » tapé à côté ; « recruiting timelines »,
+majeure et mois de début requis et vides ; le dossier, bâti sur l'API Greenhouse, les disait facultatifs / texte ou ne les avait pas).
+(1) **Téléphone** : formulaire à indicatif séparé → pays de l'indicatif choisi dans la liste, numéro NATIONAL tapé (`FormFiller._fill_phone`) ;
+un indicatif partagé (+1, +44…) n'est jamais deviné. (2) **Relevé après remplissage** (`FormFiller.survey`, `check_form`) : requis réel
+(attribut, liste marquée, astérisque du libellé ou de son GROUPE — Month / Year), visible, nature, options, valeur affichée ; **écart = requis
+vide sur la page OU valeur affichée ≠ dossier** (téléphone chiffre à chiffre, indicatif compris), y compris un requis qu'aucune question ne vise
+(`runner.gaps`, statut `required_empty`). (3) **Le relevé corrige le dossier** (`planner.apply_survey`, `page_survey` → `dossier.page`, structure
+seulement, jamais une valeur) : requis jamais rétrogradé, type et options réels, valeur du profil hors options retirée (`wanted`), valeur de Ben
+JAMAIS touchée, question de la page ajoutée en `page:<nom>`, question FACULTATIVE absente de la page retirée (réponse de Ben → `unplaced`) ;
+écriture par la règle des re-préparations (`dossier_previous`, validation à refaire, étape au parcours) ; rejoué à chaque `apply_plan` (même
+formulaire). `replan_payload` : un requis vide NOUVEAU défait la validation. Rôles corrigés (`secondary_major`, `recruiting_timelines_details` ;
+« student » seulement par le libellé), recalculés à l'essai (`field_role`). (4) `apply_runner.py --application <id> --unvalidated --headless` =
+essai à blanc d'un dossier non validé (statut jamais modifié, jamais `--send`). (5) **Nuit** : verrou par nom de processus (pid du 02/10 laissé
+par un redémarrage, recyclable) — `tests/test_nightly_lock.py`. Tests : `tests/test_apply_page_check.py` (fixture = formulaire réel relevé le
+03/10, `tests/fixtures/janestreet_apply_8589868002.html`). Prod : dossier Jane Street corrigé (copie validée du 01/10 dans `dossier_previous`,
+sauvegarde `apply/backups/e6515539-avant-releve-*.json`), réponses de Ben du 03/10 (via Cowork) saisies comme dans la fiche, essai du 03/10 02:45 :
+21 remplis, 0 écart (`apply/captures/e6515539-20261003-024532-before.png`). **À Ben : relire et valider le dossier** (« prêt », pas validé).
+**Vitesse (01/10, session « kairoperf », référence `docs/perf-2026-10.md`)** : le shell ne charge PLUS le catalogue (17 174 offres, 31 requêtes,
+10 Mo par rendu avant) — seulement les candidatures avec leur offre, la timeline, le profil et les effectifs de la boîte (7 requêtes, 30 Ko).
+Chaque écran demande ses lignes : l'**Inbox** lit la VUE de ses réglages (tri, regroupement, paliers, filtres, groupes repliés, fenêtre de 120 + 40
+d'avance) calculée en base par la RPC **`inbox_view`** (migration **025**, avec `inbox_counts` pour les compteurs) ; **Aujourd'hui** lit les signaux à
+échéance de l'espace et les 12 meilleurs ; `store.opportunities` = les offres CONNUES de la session (cartes du kanban + lignes affichées,
+`absorb`), jamais le catalogue. **Référence pure : `lib/inbox-view.ts`** (`buildInboxView` = la logique d'origine, `adjustInboxView` = tris locaux,
+`layoutInboxView` = fenêtre) ; la RPC SQL doit rendre EXACTEMENT la même chose — toute règle touchée dans `inbox.ts` / `constants.ts` (paliers, score
+provisoire, échéance, âge, ville, famille de source) se reporte dans une nouvelle migration et se prouve par
+`lib/__tests__/inbox-view-sql.test.mts` (`KAIRO_TEST_DB_URL`, Postgres local). Sans la RPC (`PGRST202`) le serveur calcule la même vue à partir de
+requêtes ordinaires. Espace mémorisé dans un **cookie** `kairo-space` (en plus de localStorage) : le serveur rend le bon espace d'emblée. Fonctions
+Vercel en **dub1** (`app/vercel.json`). Mesuré en prod avec la session de Ben : poids ~2,1 Mo → 23-54 Ko
+transférés ; TTFB **~0,26-0,35 s** (`/` 354 ms, `/inbox` 316, `/pipeline` 263, `/reseau` 259). Le déploiement seul laissait ~1,7 s : les politiques
+RLS `using (kairo_is_owner())` étaient rappelées pour chaque ligne lue (`inbox_counts` 2 s, `reseau_network_opportunities` 2,8 s) — **migration 026**
+(appliquée par Cowork le 01/10) : `using ((select kairo_is_owner()))`, une évaluation par requête. **Règle : toute nouvelle politique RLS s'écrit avec
+`(select …)`, et une mesure de vitesse se fait sous le rôle `authenticated` avec un vrai jeton (~1 Ko) — le banc local en service-role ne voit pas la
+RLS.** Outils : `scripts/perf/` (mesures, bout en bout Inbox / Aujourd'hui). Reste (second ordre) : `inbox_view` 100-210 ms en base (délai d'un
+changement de tri), démarrage à froid de la fonction. Next **15.5.26** depuis le 01/10 (`4f5418e`).
+**Réseau (28/09, référence `docs/RESEAU.md`)** : espace **Réseau** de Kairo (ex-projet séparé, abandonné le 28/09 ; historique dans
+`docs/archive/`). `/reseau` = contacts (recherche, groupes éditables, filtres organisation / tag, tri récence / à réchauffer, j/k/↵, `/`) ; fiche
+contact en modal (organisations actuelles ET passées avec **type de lien** current / intern / past / knows_someone + citation, offres ouvertes
+chez elles, faits, interactions, rappels, cadence SANS défaut, groupes, tags). **Capture** = entrée de sidebar, page `/capture` + historique ;
+`n` partout et ⌘K y mènent ; au téléphone `/capture` sert `/capture/rapide` hors shell (réécriture selon l'user-agent, `next.config.ts`) ;
+Gemini EN DIRECT (`/api/reseau/extract`, **exception documentée** dans `docs/LLM-ROUTING.md`, `LLM_*` dont `LLM_API_KEY` sensible,
+repli `gemini-flash-lite-latest` sur 503) ; type de lien gardé seulement si sa citation est dans la note ; notification LinkedIn courte lue
+sans IA (`lib/reseau/job-change.ts`, entrée de la phase 2 Gmail, non branchée) → changement de poste **proposé**, jamais appliqué sans Ben ;
+écriture tout-ou-rien (journal d'annulation). Aujourd'hui : bloc Réseau + « N signaux 70+ où tu as un contact » → `/inbox?reseau=1`.
+Base : schéma **`reseau`** (migrations 013 → 024 ; la **024** a fixé le nom du schéma et des RPC `public.reseau_*`), RLS propriétaire.
+Tests : `lib/__tests__/reseau.test.mts` (30), `scraper/tests/test_reseau_db.py`, `test_reseau_bridge_db.py`, `test_migration_024_db.py`.
+Limite : en bypass dev (service-role), les RPC filtrent sur `auth.uid()` → vides ; vérifier en SQL avec les claims du propriétaire.
+**Prod** : https://kairo-career.vercel.app (adresse principale depuis le 01/10, premier alias du projet) et https://app-liart-one-13.vercel.app (toujours valide) — projet Vercel `app`, CLI uniquement, pas d'intégration Git ;
+`./deploy.sh` pousse une **liste blanche** d'env vars (`DEV_SKIP_AUTH`, `VERCEL_OIDC_TOKEN`, service-role exclues
+et retirées de prod) puis déploie et vérifie que tout redirige vers /login. Doc : `DEPLOY.md`.
+Briefs : `docs/prompts/` (terminés : `docs/archive/prompts/`).
+Voir README.md pour l'installation, les secrets et la section « Scoring : local gratuit vs CI/prod ».
+
+**Infra en place (ne pas recréer)** : Supabase `ealoldcwufvzytyhonpi` (migrations **001→027 appliquées** — 024, 025 et 026 par Cowork le 01/10, `027` = `application.dossier_previous` par la session kairodossier le 01/10 ; `025` = RPC de lecture `inbox_view` / `inbox_counts` ; `026` = politiques « propriétaire » en `(select kairo_is_owner())` ; `013`→`024` = Réseau, schéma `reseau` + RPC `public.reseau_*` ; `010` = dates d'événement starts_at/ends_at ; `011` = deadline_llm_checked_at ; `012` = requirements / fit_verdict / fit_gaps / skill_gaps ;
+`003` = RLS authenticated only + verrou signup sur ALLOWED_EMAIL) · repo GitHub `Benabens/kairo`
+privé · secrets Actions `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` posés (pas encore `ANTHROPIC_API_KEY`) · workflow `.github/workflows/scrape.yml`
+· Vercel : projet `app` (équipe abensurbenjamin-6315s-projects), lié par `app/.vercel/project.json` (non versionné).
+**LLM** : proxy local `claude-max-proxy` port 8787 ou CLI Claude Code (gratuits, LOCAL UNIQUEMENT) ;
+en CI, `ANTHROPIC_API_KEY` en secret, sinon run « règles seules » (score NULL, jamais inventé,
+jamais dégradé un score existant).
+**Auth** : `ALLOWED_EMAIL` (app/.env.local) doit rester aligné avec le trigger de la migration 003.
+
+
+## Décisions actées (ne pas remettre en question sans demander)
+
+- Monorepo : `app/` (Next.js 15, App Router, TypeScript, Tailwind) + `scraper/` (Python 3.12, JobSpy)
+- DB/Auth : Supabase (free tier). Schéma dans SPEC.md §4.
+- Scheduling : GitHub Actions (cron quotidien + workflow_dispatch pour déclenchement manuel)
+- Scoring : filtres règles d'abord, puis LLM (Claude Haiku, batch de 20) → score 0-100 + reason
+- Emails : Resend. Déploiement front : Vercel.
+- Deux espaces séparés dans l'UI : "Stages & Programmes" et "Jobs" (champ `space`)
+
+## Conventions
+
+- Python : uv pour les deps, ruff pour le lint, type hints partout
+- Chaque source de scraping = un module dans `scraper/sources/` avec l'interface `fetch() -> list[RawOpportunity]`
+- Secrets uniquement en variables d'env / GitHub Secrets, jamais en dur
+- UI : dense, dark mode par défaut, style Linear
+
+## Ordre de build V1 — UX first (SPEC.md §8, réordonné)
+
+1. Front Next.js complet avec données mock (`lib/mock-data.ts`) : feed/inbox, kanban 2 espaces, vue détail, réglages. Pas de backend.
+2. Itérer sur l'UX jusqu'à validation (style Linear : dense, dark, raccourcis clavier j/k/e)
+3. Scraper JobSpy → Supabase avec dédoublonnage, puis brancher le front sur Supabase (remplacer les mocks derrière une couche `lib/data.ts` — prévoir cette abstraction dès l'étape 1)
+4. Scoring règles + LLM, table profile
+5. Alertes Resend + bouton "Scanner maintenant" + workflow GH Actions
