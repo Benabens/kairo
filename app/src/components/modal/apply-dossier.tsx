@@ -16,6 +16,7 @@ import {
   SECTION_LABELS,
   dossierSummary,
   dossierTarget,
+  eligibilityNotice,
   groupBySection,
   isClosedSensitive,
   issueLabel,
@@ -73,6 +74,7 @@ export function ApplyDossier({
   const groups = groupBySection(summary.views.filter((v) => !v.issue && !v.quiet));
   const quiet = summary.views.filter((v) => v.quiet);
   const run = d?.runner ?? null;
+  const notice = d ? eligibilityNotice(d) : null;
 
   return (
     <section className="m-sect dossier" aria-labelledby="dossier-title">
@@ -83,6 +85,14 @@ export function ApplyDossier({
       <p className="dossier-line">{summary.line}</p>
       {/* Deux annonces de même titre peuvent coexister (stage et poste) : dire d'emblée laquelle ce dossier vise. */}
       {d && targetJob(d.job) ? <p className="dossier-job">Annonce visée : {targetJob(d.job)}</p> : null}
+      {notice ? (
+        <div className="dossier-notice" data-level={notice.level} role="note">
+          <strong>{notice.title}</strong>
+          <ul>
+            {notice.reasons.map((r) => <li key={r}>{r}</li>)}
+          </ul>
+        </div>
+      ) : null}
       {d ? (
         <>
           {issues.length ? (
@@ -203,7 +213,8 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
           <InlineField
             labelId={labelId}
             label={f.label}
-            field={closed ? { ...f, value: sensitiveAnswer(f) } : f}
+            // Sensible fermée : UNE réponse, même si le formulaire accepte plusieurs choix (Race/Ethnicity).
+            field={closed ? { ...f, type: "multi_value_single_select", value: sensitiveAnswer(f) } : f}
             display={display}
             options={v.options}
             editable={v.editable}

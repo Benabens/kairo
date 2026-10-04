@@ -308,3 +308,39 @@ describe("relevé de la page par l'essai à blanc (03/10)", () => {
     assert.deepEqual(back.page, raw.page);
   });
 });
+
+describe("avertissement d'éligibilité et questions sans objet (Pinterest, 05/10)", () => {
+  const withElig = (eligibility: unknown) => toDossier({ ...RAW, eligibility })!;
+
+  it("une offre réservée master / doctorat le dit dans la fiche, raison du formulaire à l'appui", () => {
+    const n = D.eligibilityNotice(withElig({ verdict: null, forced: false, reasons: ["offre réservée master / doctorat — le formulaire demande : « Are you currently pursuing a PhD Degree? »"] }))!;
+    assert.equal(n.level, "info");
+    assert.equal(n.title, "À savoir");
+    assert.match(n.reasons[0], /^Offre réservée master \/ doctorat/);
+  });
+
+  it("hors cible forcé et à risque : le verdict en tête ; rien à dire quand tout va bien", () => {
+    const hors = D.eligibilityNotice(withElig({ verdict: "hors_cible", forced: true, reasons: ["doctorat exigé"] }))!;
+    assert.deepEqual([hors.level, hors.title], ["hors_cible", "Hors cible — dossier préparé quand même"]);
+    const risque = D.eligibilityNotice(withElig({ verdict: "a_risque", forced: false, reasons: ["à risque : visa"] }))!;
+    assert.deepEqual([risque.level, risque.title], ["a_risque", "À risque"]);
+    assert.equal(D.eligibilityNotice(withElig({ verdict: "ok", forced: false, reasons: [] })), null);
+    assert.equal(D.eligibilityNotice(dossier), null);
+  });
+
+  it("une question sensible OUVERTE marquée sans objet n'est pas un champ à régler", () => {
+    // « If you do require sponsorship, list the type of support » pour un poste en Suisse : le
+    // planificateur sait qu'aucun sponsoring n'est demandé (drapeau « optionnel »).
+    const support = { key: "q_support", label: "If you do require employee sponsorship, please list the type of support you may require.", field_name: "q_support", type: "textarea", required: false, kind: "sensitive", value: "rempli depuis le profil local (droit au travail)", source: "profile:(local)", confidence: "high", flag: "optionnel", answered: false, profile_key: "work_authorization.sponsorship_support" };
+    const d = toDossier({ ...RAW, runner: null, fields: [RAW.fields[0], support] })!;
+    const v = D.fieldView(d, d.fields[1]);
+    assert.equal(v.issue, null);
+    assert.equal(v.quiet, true);
+    // Une réponse ATTENDUE et absente du profil local reste à régler (drapeau « sensitive »), même facultative.
+    const missing = toDossier({ ...RAW, runner: null, fields: [RAW.fields[0], { ...support, flag: "sensitive" }] })!;
+    assert.equal(D.fieldView(missing, missing.fields[1]).issue, "sensitive_missing");
+    // Requise par la page : à régler aussi, quoi qu'en dise le drapeau.
+    const needed = toDossier({ ...RAW, runner: null, fields: [RAW.fields[0], { ...support, required: true }] })!;
+    assert.equal(D.fieldView(needed, needed.fields[1]).issue, "sensitive_missing");
+  });
+});

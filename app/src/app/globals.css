@@ -1411,6 +1411,15 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .m-sect p.dossier-line { font-size: 1.25rem; color: var(--ink-2); margin: -2px 0 10px; }
 /* L'annonce Greenhouse que le dossier vise (type de contrat, durée), sous le résumé. */
 .m-sect p.dossier-job { font-size: 1.15rem; color: var(--ink-3); margin: -6px 0 10px; }
+/* Avertissement d'éligibilité (hors cible, à risque, offre réservée master / doctorat). */
+.dossier-notice {
+  margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-3); font-size: 1.2rem; color: var(--ink-2);
+  border: 1px solid color-mix(in oklab, var(--warn) 30%, var(--line)); background: color-mix(in oklab, var(--warn) 5%, transparent);
+}
+.dossier-notice strong { display: block; font-weight: 600; color: var(--ink); }
+.dossier-notice ul { list-style: none; margin: 2px 0 0; padding: 0; }
+.dossier-notice li + li { margin-top: 2px; }
+.dossier-notice[data-level="info"] { border-color: var(--line); background: transparent; }
 .df-list { list-style: none; margin: 0; padding: 0; }
 .df-list + .df-list, .df-list + .df-quiet { margin-top: 14px; }
 .df-list-issues { border: 1px solid color-mix(in oklab, var(--warn) 30%, var(--line)); border-radius: var(--r-3); padding: 2px 12px; background: color-mix(in oklab, var(--warn) 5%, transparent); }

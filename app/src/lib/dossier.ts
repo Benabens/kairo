@@ -154,7 +154,10 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
     // Le dernier essai est reporté tel quel dans un dossier re-préparé. S'il date d'AVANT la
     // préparation et que la réponse est désormais dans le profil local, son constat est périmé.
     const stale = f.answered === true && runnerOlderThan(d, d.generatedAt);
-    if (f.answered === false || (r?.status === "sensitive_missing" && !stale)) issue = "sensitive_missing";
+    // « Sans objet » (drapeau optionnel du planificateur : « type de sponsoring » pour un pays
+    // où aucun n'est demandé) : rien à régler, rien ne sera saisi.
+    const moot = f.flag === "optionnel" && !f.required;
+    if (!moot && (f.answered === false || (r?.status === "sensitive_missing" && !stale))) issue = "sensitive_missing";
   } else if ((f.required || r?.status === "required_empty") && empty) {
     // Requis d'après le dossier, ou d'après la PAGE (relevé du dernier essai à blanc).
     issue = "required_empty";
@@ -176,8 +179,29 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
     else if (f.kind === "free_text" && !empty && f.flag === "a_valider") note = "Brouillon à relire";
     else if (!empty && f.confidence === "low") note = "À vérifier";
   }
-  const quiet = !issue && empty && !f.required && f.kind !== "sensitive" && f.kind !== "attestation";
+  const unanswered = f.kind === "sensitive" ? !closed && f.answered === false && f.flag === "optionnel" : empty;
+  const quiet = !issue && unanswered && !f.required && f.kind !== "attestation";
   return { f, issue, note, options, editable, quiet };
+}
+
+export interface EligibilityNotice {
+  level: "hors_cible" | "a_risque" | "info";
+  title: string;
+  reasons: string[];
+}
+
+/**
+ * Avertissement d'éligibilité à montrer en tête du dossier : verdict (hors cible, à risque) et
+ * raisons — celles du rapport d'exigences, et celles que le FORMULAIRE dit lui-même (« offre
+ * réservée master / doctorat »). Rien à dire : null.
+ */
+export function eligibilityNotice(d: Dossier): EligibilityNotice | null {
+  const { verdict, reasons, forced } = d.eligibility;
+  const level = verdict === "hors_cible" ? "hors_cible" : verdict === "a_risque" ? "a_risque" : "info";
+  if (level === "info" && reasons.length === 0) return null;
+  const title =
+    level === "hors_cible" ? (forced ? "Hors cible — dossier préparé quand même" : "Hors cible") : level === "a_risque" ? "À risque" : "À savoir";
+  return { level, title, reasons: reasons.map((r) => r.charAt(0).toUpperCase() + r.slice(1)) };
 }
 
 /**
