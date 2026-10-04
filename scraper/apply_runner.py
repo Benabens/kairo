@@ -55,7 +55,14 @@ from dotenv import load_dotenv
 
 import db
 from apply import profile as prof
-from apply.planner import apply_survey, dossier_hash, field_role, is_closed_sensitive, page_survey
+from apply.planner import (
+    apply_survey,
+    dossier_hash,
+    field_role,
+    is_closed_sensitive,
+    job_country,
+    page_survey,
+)
 
 ROOT = Path(__file__).resolve().parent
 CAPTURES = ROOT.parent / "apply" / "captures"
@@ -82,7 +89,7 @@ def log(msg: str) -> None:
 # --------------------------------------------------------------------------- #
 # Valeurs sensibles (décision de Ben, 01/10/2026)
 # --------------------------------------------------------------------------- #
-def sensitive_value(field: dict, profile: dict) -> str | None:
+def sensitive_value(field: dict, profile: dict, country: str | None = None) -> str | None:
     """Réponse à saisir pour un champ sensible ; None = rien à saisir, champ signalé.
 
     Question FERMÉE (Oui / Non, liste) : celle du dossier, c'est-à-dire ce que Ben lit
@@ -92,7 +99,7 @@ def sensitive_value(field: dict, profile: dict) -> str | None:
     if is_closed_sensitive(field):
         value = field.get("value")
         return value if isinstance(value, str) and value in field["options"] else None
-    return prof.sensitive_answer(field["label"], profile)
+    return prof.sensitive_answer(field["label"], profile, country)
 
 
 def problem_text(field: dict, exc: Exception) -> str:
@@ -137,10 +144,11 @@ ROLE_ALIASES: dict[str, tuple[str, ...]] = {
     "degree_start": ("degree_start_year", "undergrad_start_year", "start_year"),
     "high_school_year": ("high_school_grad_year",),
     "pronouns": ("pronouns",),
+    "city": ("candidate-location",),
 }
 
 
-_DIAL_RX = re.compile(r"\(\+(\d+)\)\s*$")
+_DIAL_RX = re.compile(r"\(?\+(\d+)\)?\s*$")
 
 
 def national_number(number: str, dial: str) -> str:
@@ -194,6 +202,10 @@ function describe(el) {
   const dropdown = type === 'hidden' && el.classList.contains('dropdown-selection')
     ? el.closest('.standard-dropdown') : null;
   const chosen = tag === 'select' && el.id ? document.getElementById(el.id + '_chosen') : null;
+  const combo = el.getAttribute('role') === 'combobox' ? el.closest('.select__control') : null;
+  // Dépôt de fichier de Greenhouse : une fois le fichier déposé, le champ disparaît et le
+  // groupe (role=group, aria-required) affiche le nom du fichier.
+  const upload = el.closest('.file-upload');
   const group = type === 'radio' && el.name
     ? [...form.querySelectorAll('input[type=radio]')].filter(r => r.name === el.name) : [el];
   const optionLabel = (l) => {
@@ -210,13 +222,25 @@ function describe(el) {
     .filter(n => n.parentElement.closest(BLOCKS) === b2) : [];
   const inherit = marked(l2) && !marked(l1) && parts.every(p => !marked(own(p)));
   const required = !el.disabled && (group.some(r => r.required)
+    || !!(upload && upload.getAttribute('aria-required') === 'true')
     || el.getAttribute('aria-required') === 'true'
     || !!(dropdown && dropdown.classList.contains('required'))
     || (tag === 'select' && el.classList.contains('required')) || marked(l1) || inherit);
-  const visible = !el.disabled && (shown(dropdown || chosen || el)
+  const visible = !el.disabled && (shown(dropdown || chosen || combo || upload || el)
     || group.some(r => shown(r) || shown(labelFor(r))));
   let kind = 'text', options = [], value = '';
-  if (dropdown) {
+  if (upload) {
+    kind = 'file';
+    value = text(upload.querySelector('.file-upload__filename'))
+      || (el.files && el.files.length ? el.files[0].name : '');
+  } else if (combo) {
+    // react-select : la valeur est AFFICHÉE (pastilles ou valeur unique), jamais dans
+    // input.value ; les options n'existent qu'à l'ouverture de la liste (non relevées).
+    const many = !!combo.querySelector('.select__value-container--is-multi');
+    const chips = [...combo.querySelectorAll('.select__multi-value__label')].map(text);
+    kind = many ? 'multi' : 'list';
+    value = many ? chips : text(combo.querySelector('.select__single-value'));
+  } else if (dropdown) {
     kind = 'list';
     options = [...new Set([...dropdown.querySelectorAll('li[data-dropdown-selection]')]
       .map(l => l.getAttribute('data-dropdown-selection')).filter(Boolean))];
@@ -239,7 +263,9 @@ function describe(el) {
     kind = tag === 'textarea' ? 'textarea' : 'text'; value = el.value || '';
   }
   const label = inherit ? [text(l2), text(l1)].filter(Boolean).join(' — ') : (text(l1) || text(l2));
-  return { name: el.name || el.id || '', kind, required, visible, options, value, label };
+  const named = el.name || el.id
+    || (upload ? (upload.getAttribute('aria-labelledby') || '').replace(/^upload-label-/, '') : '');
+  return { name: named || '', kind, required, visible, options, value, label };
 }
 """
 _DESCRIBE_JS = "(el) => { " + _DESCRIBE_FN + " return describe(el); }"
@@ -251,12 +277,14 @@ _CONTROLS_JS = (
     + _DESCRIBE_FN
     + """
   const seen = new Set(), out = [];
-  for (const el of form.querySelectorAll('input[name], select[name], textarea[name]')) {
-    const type = (el.type || '').toLowerCase();
-    if (seen.has(el.name) || ['submit', 'button', 'image', 'reset'].includes(type)) continue;
+  for (const el of form.querySelectorAll('input, select, textarea')) {
+    // Le formulaire React de Greenhouse ne nomme pas ses champs : l'id fait foi.
+    const key = el.name || el.id, type = (el.type || '').toLowerCase();
+    if (!key || seen.has(key)) continue;
+    if (['submit', 'button', 'image', 'reset', 'search'].includes(type)) continue;
     if (type === 'hidden' && !el.classList.contains('dropdown-selection')) continue;
-    if (el.title === 'hidden' || /recaptcha/i.test(el.name)) continue;
-    seen.add(el.name); out.push(describe(el));
+    if (el.title === 'hidden' || /recaptcha/i.test(key)) continue;
+    seen.add(key); out.push(describe(el));
   }
   return out;
 }
@@ -274,10 +302,14 @@ _PAGE_TYPES = {
 
 
 class FormFiller:
-    def __init__(self, page, *, profile: dict | None = None, log=log) -> None:
+    def __init__(
+        self, page, *, profile: dict | None = None, country: str | None = None, log=log
+    ) -> None:
         self.page = page
         self.log = log
         self.profile = profile or {}
+        # Pays du poste (ISO-2) : les réponses « droit au travail » en dépendent.
+        self.country = country
         self.filled: dict[str, object] = {}
         self.missing: list[str] = []
         self.problems: list[str] = []
@@ -311,6 +343,9 @@ class FormFiller:
             f"[name='{base}']",
             f"[id^='{base}']",
         ]
+        if base.startswith("demographic_"):
+            # Formulaire React de Greenhouse : l'id du champ est le numéro de la question.
+            sels.insert(0, f"[id='{base.split('_', 1)[1]}']")
         # Formulaires PERSONNALISÉS (ex. Jane Street) : ids propres au site, par rôle.
         for alias in ROLE_ALIASES.get(role, ()):
             sels += [f"#{alias}", f"[name='{alias}']"]
@@ -329,6 +364,13 @@ class FormFiller:
             for i in range(min(n, 4)):
                 el = loc.nth(i)
                 try:
+                    # Un conteneur qui porte l'id attendu (case de consentement de
+                    # Greenhouse : <div id=…><input type=checkbox>) → le champ qu'il contient.
+                    if el.evaluate("e => !/^(INPUT|SELECT|TEXTAREA|LABEL)$/.test(e.tagName)"):
+                        inner = el.locator("input, select, textarea")
+                        if inner.count() != 1:
+                            continue
+                        el = inner.first
                     itype = (el.get_attribute("type") or "").lower()
                     if itype != "hidden":
                         return el
@@ -416,11 +458,95 @@ class FormFiller:
             raise RuntimeError(f"liste « maison » : l'option {target!r} n'a pas été retenue")
         return target
 
+    # -- listes react-select (formulaire React standard de Greenhouse) ---------------
+    def _combobox_options(self, loc) -> list[str]:
+        """Options de la liste OUVERTE (elles n'existent dans la page qu'à ce moment-là)."""
+        box = self.page.locator(f"[id='react-select-{loc.get_attribute('id')}-listbox']")
+        return [o.strip() for o in box.locator("[role='option']").all_inner_texts()]
+
+    def _combobox_shown(self, loc) -> list[str]:
+        """Ce que la liste affiche comme choisi : la valeur, ou les pastilles d'une liste
+        multiple — jamais `input.value`, qui ne sert qu'à filtrer."""
+        return loc.evaluate(
+            """el => { const c = el.closest('.select__control');
+                       const many = [...c.querySelectorAll('.select__multi-value__label')];
+                       const one = c.querySelector('.select__single-value');
+                       return many.length ? many.map(x => x.innerText.trim())
+                                          : (one ? [one.innerText.trim()] : []); }"""
+        )
+
+    def _combobox_open(self, loc) -> list[str]:
+        loc.click()
+        options: list[str] = []
+        for _ in range(4):
+            self.page.wait_for_timeout(200)
+            options = self._combobox_options(loc)
+            if options:
+                break
+        return options
+
+    def _combobox_close(self, loc) -> None:
+        with contextlib.suppress(Exception):
+            self.page.keyboard.press("Escape")
+            loc.evaluate("el => el.blur()")
+
+    def _combobox_click(self, loc, target: str) -> None:
+        """Clique L'option dont le texte est exactement `target` (liste déjà ouverte)."""
+        box = self.page.locator(f"[id='react-select-{loc.get_attribute('id')}-listbox']")
+        box.locator("[role='option']").nth(self._combobox_options(loc).index(target)).click()
+        self.page.wait_for_timeout(200)
+
+    def _suggestion(self, options: list[str], value: str) -> str | None:
+        """Suggestion d'une recherche de ville : celle dont le premier segment est la ville
+        (« Lausanne, Vaud, Switzerland », pas « Le Mont-sur-Lausanne… »), dans le pays du
+        profil s'il y en a plusieurs. Plusieurs candidates : aucune, jamais devinée."""
+        city = prof.normalize(value)
+        hits = [o for o in options if prof.normalize(o.split(",")[0]) == city]
+        if len(hits) > 1:
+            country, _ = prof.get(self.profile, "identity.country")
+            names = prof.COUNTRY_NAMES.get(prof.country_code(str(country or "")) or "", ())
+            wanted = {prof.normalize(n) for n in names}
+            hits = [o for o in hits if prof.normalize(o.split(",")[-1]) in wanted]
+        return hits[0] if len(hits) == 1 else None
+
+    def _combobox_pick(self, loc, value, role: str = "") -> str:
+        """Choisit dans une liste react-select l'option qui CORRESPOND à la valeur (égalité
+        normalisée, alias du profil) et la clique : taper puis Entrée prendrait la première
+        option qui contient le texte (« Kansas » → « Arkansas »). Liste à recherche distante
+        (ville) : la valeur est tapée, puis la suggestion est choisie. Aucune → NoOption."""
+        text = str(value).strip()
+        wanted = prof.variants(text, prof.aliases_for(role, self.profile))
+        options = self._combobox_open(loc)
+        if options:
+            target = prof.best_option(options, wanted)
+        else:
+            loc.press_sequentially(text, delay=30)
+            for _ in range(32):  # suggestions du réseau : jusqu'à 8 s
+                self.page.wait_for_timeout(250)
+                options = self._combobox_options(loc)
+                if options:
+                    break
+            target = prof.best_option(options, wanted) or self._suggestion(options, text)
+        if target is None:
+            self._combobox_close(loc)
+            raise NoOption(text, options[:MAX_FORM_OPTIONS])
+        self._combobox_click(loc, target)
+        if target not in self._combobox_shown(loc):
+            raise RuntimeError(f"liste : l'option {target!r} n'a pas été retenue")
+        return target
+
     def _phone_country(self):
-        """Sélecteur d'indicatif séparé du numéro (liste « maison » de Jane Street, options
-        « France (+33) »…) ; None sur un formulaire à un seul champ téléphone."""
-        loc = self.page.locator("input.dropdown-selection[name*='country_code']")
-        return loc.first if loc.count() else None
+        """Sélecteur d'indicatif séparé du numéro : liste « maison » de Jane Street
+        (« France (+33) ») ou liste « Country » du formulaire React de Greenhouse
+        (« France +33 ») ; None sur un formulaire à un seul champ téléphone."""
+        for sel in (
+            "input.dropdown-selection[name*='country_code']",
+            ".phone-input__country input[role='combobox']",
+        ):
+            loc = self.page.locator(sel)
+            if loc.count():
+                return loc.first
+        return None
 
     def _fill_phone(self, loc, number: str, country) -> None:
         """Numéro international du profil (« +33 7 69 95 30 33 ») sur un formulaire à
@@ -430,19 +556,31 @@ class FormFiller:
         if not number.startswith("+"):
             loc.fill(number)
             return
-        widget = country.locator("xpath=../..")
-        options = widget.locator("li[data-dropdown-selection]").evaluate_all(
-            "ls => ls.map(l => l.getAttribute('data-dropdown-selection') || '')"
-        )
+        combobox = (country.get_attribute("role") or "") == "combobox"
+        if combobox:
+            options = self._combobox_open(country)
+        else:
+            options = (
+                country.locator("xpath=../..")
+                .locator("li[data-dropdown-selection]")
+                .evaluate_all("ls => ls.map(l => l.getAttribute('data-dropdown-selection') || '')")
+            )
         dial_of = {o: m.group(1) for o in options if (m := _DIAL_RX.search(o))}
         digits = re.sub(r"\D", "", number)
         dial = max((d for d in set(dial_of.values()) if digits.startswith(d)), key=len, default="")
         countries = [o for o, d in dial_of.items() if d == dial]
-        if not countries:
-            raise RuntimeError(f"indicatif de {number!r} absent de la liste du formulaire")
-        if len(countries) > 1:
-            raise RuntimeError(f"indicatif +{dial} partagé par plusieurs pays : à choisir")
-        self._dropdown_custom(country, countries[0])
+        if len(countries) != 1:
+            if combobox:
+                self._combobox_close(country)
+            raise RuntimeError(
+                f"indicatif +{dial} partagé par plusieurs pays : à choisir"
+                if countries
+                else f"indicatif de {number!r} absent de la liste du formulaire"
+            )
+        if combobox:
+            self._combobox_click(country, countries[0])
+        else:
+            self._dropdown_custom(country, countries[0])
         loc.fill(national_number(number, dial))
 
     def phone_on_page(self) -> str | None:
@@ -451,7 +589,11 @@ class FormFiller:
         country = self._phone_country()
         if country is None:
             return None
-        m = _DIAL_RX.search(country.input_value() or "")
+        if (country.get_attribute("role") or "") == "combobox":
+            shown = " ".join(self._combobox_shown(country))
+        else:
+            shown = country.input_value() or ""
+        m = _DIAL_RX.search(shown)
         number = self.page.locator("input[type='tel']").first.input_value().strip()
         return " ".join(p for p in (f"+{m.group(1)}" if m else "", number) if p)
 
@@ -480,6 +622,9 @@ class FormFiller:
                 loc.set_input_files(str(value))
             elif field.get("role") == "phone" and (country := self._phone_country()) is not None:
                 self._fill_phone(loc, str(value).strip(), country)
+            elif (loc.get_attribute("role") or "") == "combobox":
+                picked = [self._combobox_pick(loc, v, field.get("role") or "") for v in values]
+                chosen = picked[0] if len(picked) == 1 else None
             elif tag == "select":
                 self._select_native(loc, values)
             elif itype == "hidden":
@@ -532,6 +677,7 @@ class FormFiller:
         écrites telles quelles (``page_survey`` n'en garde que la structure)."""
         out: dict[str, dict | None] = {}
         covered: set[str] = set()
+        auto: set[str] = set()  # remplis par l'exécuteur à partir d'une autre réponse
         for f in fields:
             if f.get("kind") == "hidden":
                 continue
@@ -542,9 +688,10 @@ class FormFiller:
                 desc = None
             if desc and f.get("role") == "phone" and (shown := self.phone_on_page()) is not None:
                 desc["value"] = shown
-                covered.add(self._phone_country().get_attribute("name") or "")
+                country = self._phone_country()
+                auto.add(country.get_attribute("name") or country.get_attribute("id") or "")
             if desc and f.get("role") == "email":
-                covered.add("email_confirmation")  # saisie par l'exécuteur, même valeur
+                auto.add("email_confirmation")  # saisie par l'exécuteur, même valeur
             out[f["key"]] = desc
             if desc and desc["name"]:
                 covered.add(desc["name"])
@@ -555,24 +702,25 @@ class FormFiller:
             controls = []
         extra, derived = [], []
         for c in controls:
-            if not (c["required"] and c["visible"]) or c["kind"] == "checkbox":
+            if not (c["required"] and c["visible"]):
                 continue
-            if c["name"] in covered:
-                # Rempli par l'exécuteur à partir d'une autre réponse (confirmation d'email,
-                # indicatif) : contrôlé, jamais ajouté au dossier.
-                if c["name"] in ("email_confirmation",) or "country_code" in c["name"]:
-                    derived.append(c)
-                continue
-            extra.append({**c, "key": f"page:{c['name']}"})
+            if c["name"] in auto:
+                # Confirmation d'email, indicatif : contrôlé, jamais ajouté au dossier.
+                derived.append(c)
+            elif c["name"] not in covered:
+                # Une case requise (consentement) devient une attestation : à Ben de la cocher.
+                extra.append({**c, "key": f"page:{c['name']}"})
         return {"fields": out, "extra": extra, "derived": derived}
 
 
 def captcha_present(page) -> bool:
-    html = page.content().lower()
+    """reCAPTCHA sur la page, visible ou invisible (Enterprise : cadre + champ de réponse)."""
     return (
-        "recaptcha" in html
-        and page.locator("iframe[src*='recaptcha']").count() > 0
-        and page.locator(".g-recaptcha, #recaptcha").count() > 0
+        page.locator("iframe[src*='recaptcha']").count() > 0
+        and page.locator(
+            ".g-recaptcha, #recaptcha, .grecaptcha-badge, [name='g-recaptcha-response']"
+        ).count()
+        > 0
     )
 
 
@@ -637,12 +785,12 @@ def _same(shown, wanted, *, phone: bool = False) -> bool:
     return norm(shown) == norm(wanted)
 
 
-def expected_on_page(f: dict, profile: dict):
+def expected_on_page(f: dict, profile: dict, country: str | None = None):
     """Ce que la page doit montrer pour ce champ du dossier (None : rien à comparer)."""
     if f.get("kind") in ("hidden", "attestation", "file") or f.get("type") == "input_file":
         return None
     if f.get("kind") == "sensitive":
-        return sensitive_value(f, profile) or ""
+        return sensitive_value(f, profile, country) or ""
     return "" if f.get("value") is None else f.get("value")
 
 
@@ -663,7 +811,7 @@ def build_report(fields: list[dict], filler: FormFiller, survey: dict, *, captch
             if status in (None, FIELD_FILLED):
                 filler.note(f, FIELD_REQUIRED_EMPTY, f.get("value"))
             continue
-        wanted = expected_on_page(f, filler.profile)
+        wanted = expected_on_page(f, filler.profile, filler.country)
         if wanted is None or not desc["visible"] or (_blank(wanted) and _blank(desc["value"])):
             continue
         chosen = (filler.report.get(key) or {}).get("chosen")
@@ -782,15 +930,19 @@ def save_report(
         )
 
 
-def fill_form(page, fields: list[dict], profile: dict, *, log=log) -> FormFiller:
+def fill_form(
+    page, fields: list[dict], profile: dict, *, country: str | None = None, log=log
+) -> FormFiller:
     """Remplit le formulaire ouvert avec les champs du dossier — rien n'est envoyé."""
-    filler = FormFiller(page, profile=profile, log=log)
+    filler = FormFiller(page, profile=profile, country=country, log=log)
     for f in fields:
         kind, value = f.get("kind"), f.get("value")
         if kind in ("hidden",):
             continue
         if kind == "sensitive":
-            value = sensitive_value(f, profile)
+            value = sensitive_value(f, profile, country)
+            if not value and f.get("flag") == "optionnel" and not f.get("required"):
+                continue  # question ouverte sans objet (aucun sponsoring demandé dans ce pays)
             if not value:
                 filler.missing.append(f"{f['label']} (sensible, sans réponse)")
                 filler.note(f, FIELD_SENSITIVE_MISSING)
@@ -809,7 +961,7 @@ def fill_form(page, fields: list[dict], profile: dict, *, log=log) -> FormFiller
             loc = filler._locate(f)
             if loc is not None:
                 try:
-                    loc.check()
+                    loc.check(force=True)  # case stylée : l'<input> peut être masqué
                     filler.filled[f["key"]] = True
                     filler.note(f, FIELD_FILLED, True)
                 except Exception as e:  # noqa: BLE001
@@ -932,7 +1084,7 @@ def run_one(
         if cookies_refused(page):
             log("  cookies : refusés")
 
-        filler = fill_form(page, fields, profile)
+        filler = fill_form(page, fields, profile, country=job_country(job))
 
         page.wait_for_timeout(1000)
         before = str(prefix.with_name(prefix.name + "-before.png"))
