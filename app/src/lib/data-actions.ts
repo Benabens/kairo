@@ -68,6 +68,7 @@ import type {
 import { toLlmJob } from "./data";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
+export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
 /** Résultat d'une action qui peut enfiler un job LLM (`saveProfile`, `enqueueLlmJob`). */
 export type JobActionResult = { ok: true; job: LlmJob | null } | { ok: false; error: string };
 
@@ -91,8 +92,13 @@ async function attempt(op: (sb: SupabaseClient) => Promise<void>): Promise<Actio
   }
 }
 
-export async function saveApplication(app: Application): Promise<ActionResult> {
-  return attempt((sb) => persistApplication(sb, app));
+export async function saveApplication(app: Application): Promise<ApplicationActionResult> {
+  try {
+    const sb = await serverSupabase();
+    return { ok: true, application: sb ? await persistApplication(sb, app) : app };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export async function deleteApplication(applicationId: string): Promise<ActionResult> {

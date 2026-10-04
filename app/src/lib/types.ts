@@ -221,6 +221,8 @@ export interface Application {
   /** Timeline : étape courante et échéance de la prochaine action (dérivées, migration 022). */
   currentStep: string | null;
   nextDueAt: string | null;
+  /** Jeton de concurrence renvoyé par Postgres. Null pour une création locale. */
+  updatedAt?: string | null;
 }
 
 /** Une étape datée de la timeline d'une candidature (table `application_event`). */

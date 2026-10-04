@@ -115,6 +115,9 @@ def test_no_view_or_function_exposes_the_dossier(db):
         "select n.nspname || '.' || p.proname from pg_proc p "
         "join pg_namespace n on n.oid = p.pronamespace "
         "where n.nspname not in ('pg_catalog', 'information_schema') and p.prokind = 'f' "
-        "and p.prosrc ~* '\\mdossier(_previous)?\\M'"
+        "and p.prosrc ~* '\\mdossier(_previous)?\\M' "
+        # Seule exception : l'enregistrement d'une candidature (028), SECURITY INVOKER —
+        # il passe par la même politique RLS que la lecture directe.
+        "and not (n.nspname = 'public' and p.proname = 'application_save' and not p.prosecdef)"
     )
     assert cur.fetchall() == []

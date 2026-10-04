@@ -149,6 +149,7 @@ interface ApplicationRow {
   submitted_at?: string | null;
   apply_error?: string | null;
   captures?: unknown;
+  updated_at: string;
 }
 
 /**
@@ -157,7 +158,7 @@ interface ApplicationRow {
  */
 const APPLICATION_COLUMNS =
   "id,opportunity_id,status,applied_at,last_contact_at,next_action,next_action_date,notes," +
-  "current_step,next_due_at,apply_status,dossier,dossier_hash,approved_at,submitted_at,apply_error,captures";
+  "current_step,next_due_at,apply_status,dossier,dossier_hash,approved_at,submitted_at,apply_error,captures,updated_at";
 
 interface ApplicationEventRow {
   id: string;
@@ -446,6 +447,7 @@ function toApplication(row: ApplicationRow): Application {
     captures: Array.isArray(row.captures) ? row.captures.map(String) : [],
     currentStep: row.current_step ?? null,
     nextDueAt: row.next_due_at ?? null,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -957,7 +959,7 @@ export function mockSearchOpportunities(query: string, limit = SEARCH_LIMIT): Op
  * Insère ou met à jour une candidature (l'id UUID est généré côté client,
  * l'upsert couvre donc création ET édition).
  */
-export async function persistApplication(sb: SupabaseClient, app: Application): Promise<void> {
+export async function persistApplication(sb: SupabaseClient, app: Application): Promise<Application> {
   const row = {
     id: app.id,
     opportunity_id: app.opportunityId,
@@ -980,18 +982,18 @@ export async function persistApplication(sb: SupabaseClient, app: Application): 
     current_step: app.currentStep,
     next_due_at: app.nextDueAt,
   };
-  let { error } = await sb.from("application").upsert(row);
-  if (error?.code === "23505") {
-    // unique(opportunity_id) : une ligne rivale existe (autre onglet/session).
-    // Dernier écrivain gagnant — on remplace la rivale (sa timeline suit en cascade).
-    await sb
-      .from("application")
-      .delete()
-      .eq("opportunity_id", app.opportunityId)
-      .neq("id", app.id);
-    ({ error } = await sb.from("application").upsert(row));
-  }
+  // La RPC verrouille l'opportunité avant de choisir l'id canonique. Contrairement
+  // à l'ancien rattrapage de 23505, elle ne supprime jamais la ligne concurrente
+  // (et donc jamais son dossier, ses activités ou ses événements en cascade).
+  // Colonnes NOMMÉES : la fonction rend la ligne entière, `dossier_previous` ne doit
+  // pas voyager jusqu'à l'app.
+  const { data, error } = await sb
+    .rpc("application_save", { p_row: row, p_expected_updated_at: app.updatedAt ?? null })
+    .select(APPLICATION_COLUMNS);
   if (error) throw new Error(error.message);
+  const saved = (Array.isArray(data) ? data[0] : data) as unknown as ApplicationRow | null;
+  if (!saved) throw new Error("La candidature enregistrée n'a pas pu être relue.");
+  return toApplication(saved);
 }
 
 /** Insère une étape de timeline (id généré côté client). */
@@ -1253,10 +1255,9 @@ export async function persistManualOpportunity(
     opportunity = toOpportunity(row);
   }
 
-  const application = manualApplication(opportunity.id, input.status);
-  await persistApplication(sb, application);
+  const requestedApplication = manualApplication(opportunity.id, input.status);
+  const application = await persistApplication(sb, requestedApplication);
   const activity = manualActivity(application.id, input.status, existing !== null);
   await persistActivity(sb, activity);
   return { opportunity, application, activity, existed: existing !== null };
 }
-

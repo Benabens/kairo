@@ -212,6 +212,48 @@ export class AppStore {
   /* ---------------- Persistance (Supabase) ---------------- */
 
   private persistQueue: Promise<void> = Promise.resolve();
+  /** Id optimiste → id canonique choisi par la première session. */
+  private applicationAliases = new Map<string, string>();
+
+  private canonicalApplicationId(id: string): string {
+    return this.applicationAliases.get(id) ?? id;
+  }
+
+  /**
+   * Dernier `updated_at` rendu par le serveur, par candidature. Tenu À PART de
+   * l'état : une réponse ne touche jamais l'objet optimiste en place (une
+   * modification plus récente y est peut-être déjà), et l'écriture suivante de
+   * la file part avec le jeton à jour — pas celui capturé avant la précédente.
+   */
+  private applicationVersions = new Map<string, string>();
+
+  /** La candidature telle qu'elle part au serveur : jeton de version le plus récent connu. */
+  private versioned(app: Application): Application {
+    const known = this.applicationVersions.get(app.id);
+    const own = app.updatedAt ?? null;
+    const updatedAt = known && own ? (Date.parse(own) > Date.parse(known) ? own : known) : (known ?? own);
+    return { ...app, updatedAt };
+  }
+
+  private acceptSavedApplication(sent: Application, saved: Application): void {
+    if (saved.updatedAt) this.applicationVersions.set(saved.id, saved.updatedAt);
+    if (saved.id === sent.id) return;
+    // Une autre session suivait déjà cette offre : sa candidature reste la seule
+    // (rien n'est supprimé en base). L'état local l'adopte, avec sa timeline.
+    this.applicationAliases.set(sent.id, saved.id);
+    const activities = { ...this.state.activities };
+    const events = { ...this.state.events };
+    if (activities[sent.id]) {
+      activities[saved.id] = [...(activities[saved.id] ?? []), ...activities[sent.id]];
+      delete activities[sent.id];
+    }
+    if (events[sent.id]) {
+      events[saved.id] = [...(events[saved.id] ?? []), ...events[sent.id]];
+      delete events[sent.id];
+    }
+    this.set({ activities, events, applications: { ...this.state.applications, [saved.opportunityId]: saved } });
+    toast("Cette offre était déjà suivie depuis une autre session : la candidature existante est conservée.");
+  }
 
   /**
    * Sérialise les écritures : FIFO strict (les FK application → activity
@@ -298,7 +340,7 @@ export class AppStore {
       this.set({ activities: { ...this.state.activities, [applicationId]: without() } });
     apply();
     const write = (): void =>
-      this.persist(() => run(saveActivityAction(entry)), {
+      this.persist(() => run(saveActivityAction({ ...entry, applicationId: this.canonicalApplicationId(entry.applicationId) })), {
         label: "Timeline",
         undo,
         retry: () => {
@@ -339,13 +381,21 @@ export class AppStore {
         },
       };
       if (persist === "now") {
-        this.persist(() => run(saveApplicationAction(app)), recovery);
+        this.persist(async () => {
+          const result = await saveApplicationAction(this.versioned(app));
+          if (!result.ok) throw new Error(result.error);
+          this.acceptSavedApplication(app, result.application);
+        }, recovery);
       } else {
         this.persistDebounced(
           `app:${app.opportunityId}`,
           () => {
             const latest = this.state.applications[app.opportunityId];
-            return latest ? run(saveApplicationAction(latest)) : Promise.resolve();
+            if (!latest) return Promise.resolve();
+            return saveApplicationAction(this.versioned(latest)).then((result) => {
+              if (!result.ok) throw new Error(result.error);
+              this.acceptSavedApplication(latest, result.application);
+            });
           },
           recovery,
         );
@@ -602,10 +652,11 @@ export class AppStore {
     };
     const list = [event, ...(this.state.events[app.id] ?? [])];
     this.set({ events: { ...this.state.events, [app.id]: list } });
-    this.persist(() => run(saveEventAction(event)), {
+    const persistedEvent = () => ({ ...event, applicationId: this.canonicalApplicationId(event.applicationId) });
+    this.persist(() => run(saveEventAction(persistedEvent())), {
       label: "Étape",
       undo: () => this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } }),
-      retry: () => run(saveEventAction(event)),
+      retry: () => run(saveEventAction(persistedEvent())),
     });
     this.syncDerived(opportunityId, list, step);
     return event;
