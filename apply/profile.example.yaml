@@ -33,17 +33,24 @@ documents:
   cv_general: ""       # chemin absolu du PDF
   cv_tech: ""          # variante tech si elle existe
   transcript: ""       # relevé de notes si disponible
-work_authorization:    # par pays (ISO-2) : authorized | needs_sponsorship | À REMPLIR — défaut pré-rempli, modifiable dans la fiche
+work_authorization:    # défaut pré-rempli des questions sensibles fermées, modifiable dans la fiche
   visitor_visa_required: "À REMPLIR"   # visa ou autorisation d'entrée pour les entretiens : yes | no
-  CH: "À REMPLIR"
-  US: "À REMPLIR"
-  GB: "À REMPLIR"
-  EU: "À REMPLIR"
+  # Par pays (ISO-2). Le pays est celui que nomme la question, sinon celui du POSTE (lieu de
+  # l'annonce). Un État membre de l'UE sans entrée propre (IE, DE, FR…) prend celle de « EU ».
+  CH: { authorized: "À REMPLIR", sponsorship_required: "À REMPLIR" }   # yes | no
+  EU: { authorized: "À REMPLIR", sponsorship_required: "À REMPLIR" }
+  GB: { authorized: "À REMPLIR", sponsorship_required: "À REMPLIR" }
+  US: { authorized: "À REMPLIR", sponsorship_required: "À REMPLIR" }
+  CA: { authorized: "À REMPLIR", sponsorship_required: "À REMPLIR" }
+  # Question OUVERTE « quel type de soutien ? » : saisie à l'envoi, seulement pour un pays où
+  # sponsorship_required = yes ; jamais écrite en base.
+  sponsorship_support: "À REMPLIR"
 availability:
   earliest_start: ""   # AAAA-MM
   windows:
     - { from: "", to: "", note: "" }
   relocation: "À REMPLIR"   # yes | no | depends
+  onsite: "À REMPLIR"       # présence au bureau / trajets (« able to commute? ») : yes | no
 eeo:                   # défaut des questions EEO fermées : pré-rempli dans le dossier, modifiable dans la fiche
   gender: "Decline to self-identify"
   race: "Decline to self-identify"

@@ -33,6 +33,7 @@ DOSSIER_VERSION = 1
 # Options d'une liste gardées dans le dossier : assez pour que Ben choisisse dans l'app
 # (« How did you hear about us? » en a plus de 100), borné pour le jsonb.
 MAX_OPTIONS = 400
+RESERVED_NOTICE = "offre réservée master / doctorat"
 SENSITIVE_NOTE = "rempli depuis le profil local (EEO)"
 SENSITIVE_WORK_NOTE = "rempli depuis le profil local (droit au travail)"
 
@@ -79,6 +80,52 @@ _RX = {
     "relocation": re.compile(r"reloc", re.I),
     "gender_pronouns": re.compile(r"pronoun", re.I),
 }
+_RX["onsite"] = re.compile(
+    r"commute|in-office|in office|on-?site attendance|hybrid role|in-person work", re.I
+)
+_RX["us_state"] = re.compile(
+    r"\bU\.?S\.? state\b|which state do you (currently )?(live|reside)", re.I
+)
+_RX["residence"] = re.compile(
+    r"country of residence|country (do|where) you (currently )?(live|reside)", re.I
+)
+_RX_NOT_RESIDENT = re.compile(
+    r"\bn/?a\b|do not reside|don.?t reside|outside (of )?the (u\.?s|united)", re.I
+)
+_RX_PURSUING = re.compile(r"currently pursuing|are you pursuing", re.I)
+_RX_BY_DATE = re.compile(
+    r"\bby (?:(?:january|february|march|april|may|june|july|august|"
+    r"september|october|november|december) )?(20\d\d)\b",
+    re.I,
+)
+# Niveaux de diplôme, du plus bas au plus haut, et comment un formulaire les écrit.
+_LEVEL_ORDER = ["bachelor", "master", "phd"]
+_LEVEL_RX = {
+    "bachelor": re.compile(r"bachelor|\bb\.?sc?\b|\bb\.?a\b|undergraduate", re.I),
+    "master": re.compile(r"master|\bm\.?sc?\b|\bms\b", re.I),
+    "phd": re.compile(r"ph\.?\s?d|doctora", re.I),
+}
+
+
+def _degree_levels(text: str) -> set[str]:
+    return {level for level, rx in _LEVEL_RX.items() if rx.search(text or "")}
+
+
+_COUNTRY_TAIL = re.compile(r"[,\s]+")
+
+
+def job_country(job: dict) -> str | None:
+    """Pays du poste (ISO-2) d'après le lieu de l'annonce : « Zurich, CH », « Toronto, ON,
+    CA », « London, England, United Kingdom », « San Francisco, CA, US; Remote, US ».
+    Plusieurs lieux : seulement s'ils sont tous dans le même pays. Jamais deviné."""
+    found: set[str | None] = set()
+    for place in str(job.get("location") or "").split(";"):
+        last = place.split(",")[-1].strip()
+        if last:
+            found.add(prof.country_code(last))
+    return found.pop() if len(found) == 1 else None
+
+
 _RX_SENSITIVE = re.compile(
     r"authori[sz]ed to work|work authori|sponsor|visa|work permit|legally (able|eligible|entitled)|"
     r"right to work|citizen|immigration|eeo|ethnic|race|gender|veteran|disabilit|hispanic|latino|"
@@ -97,6 +144,10 @@ _RX_FREE_TEXT = re.compile(
     re.I,
 )
 _FREE_TEXT_BANK = (
+    (
+        re.compile(r"describe your (ms|m\.s\.|masters?|ph\.?d)\b.*program", re.I),
+        "degree_program",
+    ),
     (re.compile(r"why .*(company|us|firm|join)|interested in", re.I), "why_company"),
     (re.compile(r"why .*(role|position|team)|this role", re.I), "why_role"),
     (re.compile(r"project|proud|built|accomplish", re.I), "project"),
@@ -255,6 +306,60 @@ class Planner:
             return _f(key, q, "choice", chosen, source, confidence, None)
         return _f(key, q, kind, str(value), source, confidence, None)
 
+    def _choice(self, key: str, q: Question, chosen: str | None, source: str) -> dict:
+        """Question à liste dont la réponse se DÉDUIT du profil : l'option, ou vide à remplir."""
+        if chosen is None:
+            return _f(
+                key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
+            )
+        return _f(key, q, "choice", chosen, source, "high", None)
+
+    def _degree(self, key: str, q: Question) -> dict:
+        """« Are you currently pursuing… ? », « By June 2029, will you have… ? » : déduit du
+        diplôme préparé et de son année de fin. Un diplôme AU-DESSUS de celui du profil n'est
+        jamais supposé : « No » quand il est impossible à cette date (master moins d'un an
+        après le bachelor, doctorat moins de trois), sinon la question reste à Ben."""
+        source = "profile:education.degree_timeline"
+        mine = _degree_levels(str(prof.get(self.profile, "education.degree")[0] or ""))
+        mine = max(mine, key=_LEVEL_ORDER.index) if mine else None
+        end, _ = prof.get(self.profile, "education.graduation_year")
+        asked = _degree_levels(q.label)
+        by = _RX_BY_DATE.search(q.label)
+        answer: bool | None = None
+        if mine is None:
+            answer = None
+        elif by is None:  # diplôme en cours
+            named = [o for o in q.options if _degree_levels(o) == {mine}]
+            if len(named) == 1 and all(_degree_levels(o) for o in q.options):
+                return self._choice(key, q, named[0], source)  # « Bachelor's » / « Master's »
+            answer = mine in asked
+        elif end is not None and str(end).isdigit():
+            year, end = int(by.group(1)), int(end)
+            verdicts = []
+            for level in asked:
+                gap = _LEVEL_ORDER.index(level) - _LEVEL_ORDER.index(mine)
+                if gap == 0:
+                    verdicts.append(True if end < year else (False if end > year else None))
+                elif gap < 0:
+                    verdicts.append(True)  # déjà acquis pour préparer le diplôme actuel
+                else:
+                    earliest = end + (1 if gap == 1 else 3)
+                    verdicts.append(False if year <= earliest else None)
+            if any(v is True for v in verdicts):
+                answer = True
+            elif verdicts and all(v is False for v in verdicts):
+                answer = False
+        chosen = _yes_no(q.options, answer) if answer is not None else None
+        extra = (
+            {"degree_gate": True}
+            if asked
+            and mine
+            and all(_LEVEL_ORDER.index(level) > _LEVEL_ORDER.index(mine) for level in asked)
+            else {}
+        )
+        field = self._choice(key, q, chosen, source)
+        return {**field, **extra, "confidence": "medium" if chosen else field["confidence"]}
+
     def _file(self, key: str, q: Question, dotted: str) -> dict:
         value, source = prof.get(self.profile, dotted)
         if value is None or not Path(str(value)).exists():
@@ -266,6 +371,7 @@ class Planner:
     def _free_text(self, key: str, q: Question, job: dict) -> dict:
         ident = _bank_for(q.label)
         entry = self.bank.get(ident or "")
+        gate = {"degree_gate": True} if ident == "degree_program" and q.required else {}
         if not entry:
             return _f(
                 key,
@@ -275,11 +381,13 @@ class Planner:
                 "answers:(aucun bloc)",
                 "low",
                 "a_remplir" if q.required else "optionnel",
+                **gate,
             )
         text, sources = entry["text"], [f"answers:{ident}", *entry["sources"]]
         text = text.replace("{{company}}", str(job.get("company") or "the company"))
         confidence = "medium"
-        if self.llm is not None:
+        if self.llm is not None and ident != "degree_program":
+            # (La description du cursus est un fait : jamais reformulée par le modèle.)
             adapted = self._adapt(q, text, job)
             if adapted:
                 text, confidence = adapted, "medium"
@@ -292,6 +400,7 @@ class Planner:
             confidence,
             "a_valider",
             sources=sources,
+            **gate,
         )
 
     def _adapt(self, q: Question, draft: str, job: dict) -> str | None:
@@ -318,12 +427,15 @@ class Planner:
     def field_for(self, q: Question, job: dict) -> dict:
         key, label, name = q.name, q.label, q.name.lower()
         if q.block in ("compliance", "demographic") or _RX_SENSITIVE.search(label):
-            answer = prof.sensitive_answer(label, self.profile)
-            common = {"profile_key": prof.sensitive_key(label)}
+            # Droit au travail / sponsoring : le pays que nomme la question, sinon celui du
+            # poste (« in the country in which you are applying »).
+            country = job_country(job)
+            answer = prof.sensitive_answer(label, self.profile, country)
+            common = {"profile_key": prof.sensitive_key(label, self.profile, country)}
             if q.type in _SELECT_TYPES and q.options:
                 # FERMÉE : le défaut du profil local, s'il est une option du formulaire
                 # (jamais forcé, jamais deviné) ; Ben le lit et le corrige dans la fiche.
-                chosen = prof.best_option(q.options, [answer]) if answer else None
+                chosen = prof.sensitive_option(q.options, answer)
                 return _f(
                     key,
                     q,
@@ -343,6 +455,9 @@ class Planner:
                 else SENSITIVE_NOTE
             )
             # OUVERTE : seulement SI une réponse existe dans le profil local, jamais laquelle.
+            # « Sans objet » (type de soutien quand le profil dit qu'aucun sponsoring n'est
+            # requis dans ce pays) : drapeau optionnel — rien à régler, rien ne sera saisi.
+            moot = answer is None and prof.sensitive_moot(label, self.profile, country)
             return _f(
                 key,
                 q,
@@ -350,7 +465,7 @@ class Planner:
                 note,
                 "profile:(local)",
                 "high",
-                "sensitive",
+                "optionnel" if moot and not q.required else "sensitive",
                 answered=answer is not None,
                 **common,
             )
@@ -358,6 +473,10 @@ class Planner:
             return _f(key, q, "hidden", "", "greenhouse", "high", None)
         if _RX_ATTESTATION.search(label) and q.type in _SELECT_TYPES:
             return _f(key, q, "attestation", "", "ben", "high", "attestation")
+        if q.type == "textarea" and _bank_for(label):
+            # Un texte libre qui a son bloc de réponse passe AVANT les faits courts du profil
+            # (« describe your PhD program… area of study » n'est pas la majeure).
+            return self._free_text(key, q, job)
         if name in ("first_name",) or _RX["first_name"].search(label):
             return self._known(key, q, "identity.first_name")
         if name in ("last_name",) or _RX["last_name"].search(label):
@@ -400,6 +519,12 @@ class Planner:
                 "high",
                 None if chosen else "a_remplir",
             )
+        if (
+            q.type in _SELECT_TYPES
+            and _degree_levels(label)
+            and (_RX_PURSUING.search(label) or _RX_BY_DATE.search(label))
+        ):
+            return self._degree(key, q)
         if _RX["education_level"].search(label) and q.type in _SELECT_TYPES:
             degree = str(prof.get(self.profile, "education.degree")[0] or "")
             wanted = (
@@ -451,6 +576,21 @@ class Planner:
                 "high" if chosen else "low",
                 None if chosen else ("a_remplir" if q.required else "optionnel"),
             )
+        if _RX["onsite"].search(label) and q.type in _SELECT_TYPES:
+            onsite, source = prof.get(self.profile, "availability.onsite")
+            chosen = _yes_no(q.options, prof.yes(onsite)) if onsite is not None else None
+            return self._choice(key, q, chosen, source)
+        if _RX["us_state"].search(label) and q.type in _SELECT_TYPES:
+            # Qui n'habite pas aux États-Unis choisit l'option prévue pour ça, si elle est unique.
+            country, source = prof.get(self.profile, "identity.country")
+            away = [o for o in q.options if _RX_NOT_RESIDENT.search(o)]
+            abroad = country is not None and prof.country_code(str(country)) not in (None, "US")
+            return self._choice(key, q, away[0] if abroad and len(away) == 1 else None, source)
+        if _RX["residence"].search(label) and q.type in _SELECT_TYPES:
+            country, source = prof.get(self.profile, "identity.country")
+            code = prof.country_code(str(country)) if country is not None else None
+            names = prof.COUNTRY_NAMES.get(code or "", ())
+            return self._choice(key, q, prof.best_option(q.options, list(names)), source)
         if _RX["start_date"].search(label):
             return self._known(key, q, "availability.earliest_start", confidence="medium")
         if _RX["relocation"].search(label):
@@ -513,10 +653,18 @@ class Planner:
             for f in fields
             if f["kind"] == "unknown" or (f["kind"] == "free_text" and not f["value"])
         ]
+        eligibility = dict(eligibility or {"verdict": None, "reasons": [], "forced": False})
+        gates = [f["label"] for f in fields if f.get("degree_gate")]
+        if gates:
+            # Dit par le FORMULAIRE lui-même, sans modèle : il exige un diplôme au-dessus de
+            # celui que prépare le profil. Le dossier reste à valider par Ben, averti.
+            short = gates[0] if len(gates[0]) <= 110 else gates[0][:107].rstrip() + "…"
+            notice = f"{RESERVED_NOTICE} — le formulaire demande : « {short} »"
+            eligibility["reasons"] = [notice, *(eligibility.get("reasons") or [])]
         dossier = {
             "version": DOSSIER_VERSION,
             "job": job,
-            "eligibility": eligibility or {"verdict": None, "reasons": [], "forced": False},
+            "eligibility": eligibility,
             "fields": fields,
             "empty": empty,
             "profile_missing": [
@@ -660,6 +808,21 @@ def page_survey(survey: dict, *, gh_id: str, url: str | None) -> dict:
 
 def _page_field(key: str, d: dict) -> dict:
     """Question que seule la page pose (« Month » de Jane Street) : à remplir par Ben."""
+    if d.get("kind") == "checkbox":
+        # Case requise de la page (consentement) : une attestation, jamais cochée pour Ben.
+        return {
+            "key": key,
+            "label": d.get("label") or d.get("name") or key,
+            "field_name": d.get("name") or "",
+            "type": "checkbox",
+            "required": True,
+            "kind": "attestation",
+            "value": "",
+            "source": "page",
+            "confidence": "high",
+            "flag": "attestation",
+            "role": d.get("name") or "",
+        }
     ptype = PAGE_TYPES.get(d.get("kind") or "", "input_text")
     out = {
         "key": key,
@@ -693,8 +856,10 @@ def _corrected(f: dict, d: dict, profile: dict) -> dict:
         f["type"] = ptype
         if d.get("options"):
             f["options"] = list(d["options"])
-        else:
-            f.pop("options", None)
+        elif ptype not in _SELECT_TYPES:
+            f.pop(
+                "options", None
+            )  # une liste dont la page ne montre pas les options garde les siennes
         value = f.get("value")
         many = ptype == "multi_value_multi_select"
         if (

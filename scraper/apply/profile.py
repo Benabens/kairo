@@ -85,12 +85,76 @@ def fingerprint(profile: dict) -> str:
 # Réponses sensibles : lues ICI. Question fermée → défaut pré-rempli dans le dossier ;
 # question ouverte → lue au moment de l'envoi seulement, jamais écrite dans le dossier.
 # --------------------------------------------------------------------------- #
+# Pays nommé DANS le libellé (« authorized to work in the UK »). L'abréviation « US » doit
+# être écrite en capitales : « contact us » n'est pas un pays.
 _COUNTRY_RX = (
-    ("US", re.compile(r"\b(u\.?s\.?a?|united states|america)\b", re.I)),
-    ("GB", re.compile(r"\b(uk|united kingdom|britain)\b", re.I)),
+    ("US", re.compile(r"\b(?:U\.?S\.?A?\.?|(?i:united states|america))(?![\w.])")),
+    ("GB", re.compile(r"\b(?:UK|U\.K\.|(?i:united kingdom|britain))(?![\w.])")),
     ("CH", re.compile(r"\b(switzerland|swiss|suisse)\b", re.I)),
-    ("EU", re.compile(r"\b(eu|european union|europe)\b", re.I)),
+    ("EU", re.compile(r"\b(?:EU|E\.U\.|(?i:european union|europe))(?![\w.])")),
 )
+# États membres de l'UE : à défaut d'une entrée propre au pays, celle de « EU » vaut.
+EU_MEMBERS = frozenset(
+    {
+        "AT",
+        "BE",
+        "BG",
+        "HR",
+        "CY",
+        "CZ",
+        "DK",
+        "EE",
+        "FI",
+        "FR",
+        "DE",
+        "GR",
+        "HU",
+        "IE",
+        "IT",
+        "LV",
+        "LT",
+        "LU",
+        "MT",
+        "NL",
+        "PL",
+        "PT",
+        "RO",
+        "SK",
+        "SI",
+        "ES",
+        "SE",
+    }  # fmt: skip
+)
+# Noms anglais d'un pays (ISO-2), tels qu'on les lit dans un lieu d'annonce ou une liste.
+COUNTRY_NAMES: dict[str, tuple[str, ...]] = {
+    "AU": ("Australia",),
+    "AT": ("Austria",),
+    "BE": ("Belgium",),
+    "BR": ("Brazil",),
+    "CA": ("Canada",),
+    "CH": ("Switzerland",),
+    "CN": ("China",),
+    "DE": ("Germany",),
+    "DK": ("Denmark",),
+    "ES": ("Spain",),
+    "FI": ("Finland",),
+    "FR": ("France",),
+    "GB": ("United Kingdom", "UK", "Great Britain", "England", "Scotland", "Wales"),
+    "IE": ("Ireland",),
+    "IL": ("Israel",),
+    "IN": ("India",),
+    "IT": ("Italy",),
+    "JP": ("Japan",),
+    "LU": ("Luxembourg",),
+    "MX": ("Mexico",),
+    "NL": ("Netherlands", "The Netherlands"),
+    "NO": ("Norway",),
+    "PL": ("Poland",),
+    "PT": ("Portugal",),
+    "SE": ("Sweden",),
+    "SG": ("Singapore",),
+    "US": ("USA", "United States", "United States of America", "U.S.", "US"),
+}
 _EEO_RX = (
     ("gender", re.compile(r"gender|sexe", re.I)),
     ("hispanic", re.compile(r"hispanic|latino", re.I)),
@@ -99,46 +163,131 @@ _EEO_RX = (
     ("disability", re.compile(r"disabilit", re.I)),
 )
 _VISITOR_VISA_RX = re.compile(r"visitor visa|visa or entry permit|entry permit", re.I)
+_SUPPORT_RX = re.compile(r"type of (support|sponsorship|assistance)|support you may require", re.I)
+SUPPORT_KEY = "work_authorization.sponsorship_support"
+# Façons de NE PAS répondre à une question EEO : équivalentes d'un formulaire à l'autre.
+_DECLINE_RX = re.compile(
+    r"decline|prefer not|(do not|don.?t) wish|(do not|don.?t) want|not to (say|answer|disclose)|"
+    r"choose not",
+    re.I,
+)
 
 
-def sensitive_key(label: str) -> str | None:
-    """Chemin du profil où vit la réponse à cette question sensible (None = aucun)."""
+def country_code(text: str | None) -> str | None:
+    """ISO-2 d'un pays écrit en code (« CH », « IE ») ou en toutes lettres ; None sinon."""
+    raw = str(text or "").strip()
+    if len(raw) == 2 and raw.isupper() and (raw in COUNTRY_NAMES or raw in EU_MEMBERS):
+        return raw
+    wanted = normalize(raw)
+    for code, names in COUNTRY_NAMES.items():
+        if wanted and any(wanted == normalize(n) for n in names):
+            return code
+    return None
+
+
+def _wa_entry(profile: dict | None, country: str) -> str:
+    """Entrée de `work_authorization` qui vaut pour ce pays : la sienne, sinon celle de
+    l'UE pour un État membre (jamais l'inverse, jamais un pays voisin)."""
+    wa = (profile or {}).get("work_authorization") or {}
+    if isinstance(wa.get(country), dict) or country not in EU_MEMBERS:
+        return country
+    return "EU" if isinstance(wa.get("EU"), dict) else country
+
+
+def sensitive_key(
+    label: str, profile: dict | None = None, country: str | None = None
+) -> str | None:
+    """Chemin du profil où vit la réponse à cette question sensible (None = aucun).
+
+    Droit au travail / sponsoring : le pays est celui que NOMME le libellé, sinon celui du
+    poste (`country`, ISO-2 — « in the country in which you are applying »)."""
     for key, rx in _EEO_RX:
         if rx.search(label):
             return f"eeo.{key}"
     if _VISITOR_VISA_RX.search(label):
         return "work_authorization.visitor_visa_required"
-    country = next((c for c, rx in _COUNTRY_RX if rx.search(label)), None)
-    if country is None:
+    if _SUPPORT_RX.search(label) and re.search(r"sponsor|authori[sz]", label, re.I):
+        return SUPPORT_KEY
+    named = next((c for c, rx in _COUNTRY_RX if rx.search(label)), None)
+    where = named or (_wa_entry(profile, country) if country else None)
+    if where is None:
         return None
     if re.search(r"sponsor", label, re.I):
-        return f"work_authorization.{country}.sponsorship_required"
+        return f"work_authorization.{where}.sponsorship_required"
     if re.search(r"authori[sz]ed|legally|eligible|right to work|permit", label, re.I):
-        return f"work_authorization.{country}.authorized"
+        return f"work_authorization.{where}.authorized"
     return None
 
 
-def sensitive_answer(label: str, profile: dict) -> str | None:
+def yes(value: object) -> bool:
+    return str(value).strip().lower() in ("yes", "oui", "true")
+
+
+def sensitive_answer(label: str, profile: dict, country: str | None = None) -> str | None:
     """Réponse à une question sensible, depuis le profil local SEULEMENT, jamais devinée.
 
-    EEO : la valeur telle quelle. Droit au travail / visa : « Yes » / « No ».
-    None = pas de réponse dans le profil (le champ reste vide et est signalé)."""
-    key = sensitive_key(label)
+    EEO : la valeur telle quelle. Droit au travail / visa : « Yes » / « No ». Type de
+    soutien demandé : le texte du profil, seulement si un sponsoring est requis dans le pays
+    du poste. None = pas de réponse dans le profil (le champ reste vide et est signalé)."""
+    key = sensitive_key(label, profile, country)
     if key is None:
         return None
+    if key == SUPPORT_KEY:
+        where = _wa_entry(profile, country) if country else None
+        needed, _ = get(profile, f"work_authorization.{where}.sponsorship_required")
+        text, _ = get(profile, key)
+        return str(text) if text is not None and needed is not None and yes(needed) else None
     value, _ = get(profile, key)
     if value is None:
         return None
     if key.startswith("eeo."):
         return str(value)
-    return "Yes" if str(value).strip().lower() in ("yes", "oui", "true") else "No"
+    return "Yes" if yes(value) else "No"
+
+
+def sensitive_moot(label: str, profile: dict, country: str | None = None) -> bool:
+    """La question est-elle SANS OBJET d'après le profil ? Aujourd'hui : « quel type de
+    soutien ? » quand le profil dit qu'aucun sponsoring n'est requis dans le pays du poste."""
+    if sensitive_key(label, profile, country) != SUPPORT_KEY or not country:
+        return False
+    needed, _ = get(
+        profile, f"work_authorization.{_wa_entry(profile, country)}.sponsorship_required"
+    )
+    return needed is not None and not yes(needed)
+
+
+def sensitive_option(options: list[str], answer: str | None) -> str | None:
+    """Option du formulaire pour une réponse sensible du profil : l'option exacte, ou — si le
+    profil dit de ne pas répondre — LA façon de ne pas répondre que propose le formulaire
+    (« Decline to self-identify » ↔ « I don't wish to answer »), si elle est unique."""
+    if not answer:
+        return None
+    hit = best_option(options, [answer])
+    if hit is not None or not _DECLINE_RX.search(answer):
+        return hit
+    declines = [o for o in options if _DECLINE_RX.search(o)]
+    return declines[0] if len(declines) == 1 else None
 
 
 # --------------------------------------------------------------------------- #
 # Correspondance valeur ↔ options d'une liste (formulaire)
 # --------------------------------------------------------------------------- #
 _STOPWORDS = {
-    "the", "of", "in", "at", "and", "for", "de", "la", "le", "les", "du", "des", "et", "d", "l",
+    "the",
+    "of",
+    "in",
+    "at",
+    "and",
+    "for",
+    "de",
+    "la",
+    "le",
+    "les",
+    "du",
+    "des",
+    "et",
+    "d",
+    "l",
 }
 
 

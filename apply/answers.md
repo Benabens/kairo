@@ -47,3 +47,7 @@ internship in 2027, or a full semester from February 2027.
 Available from February 2027 for a full semester, or for the summer of 2027 (June to
 September). I cannot start before February 2027 because of a teaching-assistant commitment
 that runs until the end of January 2027.
+
+## degree_program — brouillon — à valider par Ben
+<!-- id: degree_program · sources: ben:2026-10-05 (brief Pinterest), cv:§9 EDUCATION -->
+I am currently a BSc student in Communication Systems at EPFL (Lausanne); I plan to start an MSc in Computer Science / Data Science in 2028.
