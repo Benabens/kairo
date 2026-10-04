@@ -806,6 +806,20 @@ def page_survey(survey: dict, *, gh_id: str, url: str | None) -> dict:
     }
 
 
+def merge_surveys(old: dict | None, new: dict) -> dict:
+    """Le nouveau relevé, sans oublier ce que le précédent avait constaté ABSENT de la page.
+
+    Un essai relève les champs du dossier tel qu'il est : une fois une question retirée
+    (absente de la page), le relevé suivant ne la voit plus du tout. Or la re-préparation
+    repart de l'API, qui la propose toujours : sans cette mémoire elle reviendrait dans le
+    dossier. Même formulaire seulement ; une question redevenue visible l'emporte."""
+    if not old or old.get("gh_id") != new.get("gh_id"):
+        return new
+    seen = new.get("fields") or {}
+    gone = {k: None for k, v in (old.get("fields") or {}).items() if v is None and k not in seen}
+    return {**new, "fields": {**gone, **seen}} if gone else new
+
+
 def _page_field(key: str, d: dict) -> dict:
     """Question que seule la page pose (« Month » de Jane Street) : à remplir par Ben."""
     if d.get("kind") == "checkbox":
