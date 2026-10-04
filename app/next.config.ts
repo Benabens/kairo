@@ -1,6 +1,41 @@
 import type { NextConfig } from "next";
 
+// Pas de nonce global tant que l'App Router injecte ses scripts inline. La CSP
+// autorise donc l'inline, mais refuse plugins, iframes et origines de script
+// tierces. Gemini est appelé côté serveur et n'a pas à figurer ici.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  // Connexion Google et magic link : l'action serveur du formulaire redirige vers
+  // Supabase Auth puis Google. Soumis avant l'hydratation, c'est un POST natif dont
+  // Chrome contrôle aussi les redirections — d'où ces deux origines.
+  "form-action 'self' https://*.supabase.co https://accounts.google.com",
+  // 'unsafe-eval' : seulement en développement (rechargement à chaud de Next).
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "media-src 'self'",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  "worker-src 'self' blob:",
+].join("; ");
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "Content-Security-Policy", value: contentSecurityPolicy },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return {
       // Capture : au téléphone, /capture sert la page légère hors shell (pas de

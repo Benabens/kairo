@@ -13,6 +13,8 @@ import "server-only";
 
 /** Budget total de l'extraction (la route a maxDuration = 60 s). */
 export const CAPTURE_BUDGET_MS = 50_000;
+/** Borne la sortie facturée ; le JSON attendu tient largement dans ce budget. */
+export const CAPTURE_MAX_OUTPUT_TOKENS = 2_000;
 
 export function captureLlmConfigured(): boolean {
   return Boolean(process.env.LLM_BASE_URL?.trim() && process.env.LLM_API_KEY?.trim());
@@ -55,6 +57,7 @@ export async function captureCompletion(system: string, note: string): Promise<{
       body: JSON.stringify({
         model,
         temperature: 0.1,
+        max_tokens: CAPTURE_MAX_OUTPUT_TOKENS,
         messages: [
           { role: "system", content: system },
           { role: "user", content: note },

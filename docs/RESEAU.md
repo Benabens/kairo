@@ -17,6 +17,12 @@ Référence active de l'espace **Réseau** de Kairo (l'historique de sa construc
   (réécriture selon l'appareil, `next.config.ts` → `/capture/rapide`) ; raccourci PWA et
   partage (`manifest.ts`). Une notification LinkedIn collée (« X a commencé un nouveau poste
   chez Y ») est lue sans IA et produit une **proposition** de changement de poste.
+  La note, jusqu'à 6 000 caractères, ainsi qu'un sous-ensemble des contacts existants sont
+  transmis à Gemini pour cette extraction lorsque l'IA est configurée. Ce transfert doit être
+  reflété dans l'information de confidentialité ; cette documentation technique ne constitue
+  pas une validation juridique. Sans session propriétaire valide, la route refuse la requête
+  avant les fixtures et avant tout appel facturé. Seul le bypass local explicite
+  `DEV_SKIP_AUTH=true` peut exercer les fixtures sans Supabase.
 - **Offres** : bloc « Ton réseau ici » dans la fiche d'offre ; bloc Réseau d'Aujourd'hui
   (rappels + « N signaux 70+ où tu as un contact ») ; filtre Inbox « Avec un contact »
   (`/inbox?reseau=1`).

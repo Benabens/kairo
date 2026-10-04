@@ -21,7 +21,11 @@ téléphone) ; une file traitée par le Mac toutes les 30 min ne convient pas.
 - Surcharge (503 « high demand », 429) : le modèle de repli `LLM_MODEL_FALLBACK` (défaut
   `gemini-flash-lite-latest`) est essayé dans le même budget de 50 s ; sinon extraction minimale.
 - Coût borné : route réservée au propriétaire (email du JWT = `ALLOWED_EMAIL`, en plus du
-  middleware), note ≤ 6 000 caractères, un appel par clic, `maxDuration = 60`, budget 50 s.
+  middleware), note ≤ 6 000 caractères, sortie ≤ 2 000 tokens, `maxDuration = 60`, budget
+  total 50 s. Un clic peut produire plusieurs tentatives uniquement sur surcharge/erreur serveur.
+  La route refait elle-même le contrôle de session **avant** fixtures et LLM : une preview sans
+  configuration Supabase ne peut donc pas consommer la clé Gemini. Exception : bypass de
+  développement explicitement activé, hors production et sur un hôte local seulement.
 - Une notification LinkedIn courte (« X a commencé un nouveau poste chez Y ») est lue SANS
   LLM (`lib/reseau/job-change.ts`). LLM absent ou en panne : extraction minimale, dite à Ben.
 - Rien n'est écrit par la route : elle renvoie un brouillon ; l'écriture attend la validation.

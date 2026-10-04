@@ -39,6 +39,24 @@ const PARIS_LONG = new Intl.DateTimeFormat("fr-FR", { dateStyle: "full", timeZon
 type Source = "llm" | "notice" | "fallback";
 
 export async function POST(request: NextRequest) {
+  // Cette route peut engager un coût. Le middleware est une première ligne de
+  // défense, pas une autorisation : en preview mal configurée (ou sans
+  // Supabase), il peut laisser passer la requête. Authentifier ici AVANT de
+  // lire la note, de charger les fixtures ou d'envisager un appel Gemini.
+  const devBypass = devAuthEnabled(request.headers.get("host"));
+  const sb = await reseauClient();
+  if (!devBypass) {
+    if (!sb) return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
+    const { data, error } = await sb.auth.getClaims().catch(() => ({ data: null, error: new Error("auth failure") }));
+    const email = (data?.claims as { email?: unknown } | undefined)?.email;
+    if (error || typeof email !== "string") {
+      return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
+    }
+    if (allowedEmail() && email.toLowerCase() !== allowedEmail()) {
+      return NextResponse.json({ error: "Capture réservée au propriétaire." }, { status: 403 });
+    }
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -52,16 +70,7 @@ export async function POST(request: NextRequest) {
   // Contacts et organisations de Ben : le LLM reconnaît un contact existant au lieu de le dupliquer.
   let contacts: Contact[] = [];
   let organizations: Organization[] = [];
-  const sb = await reseauClient();
   if (sb) {
-    if (!devAuthEnabled(request.headers.get("host"))) {
-      const { data } = await sb.auth.getClaims().catch(() => ({ data: null }));
-      const email = (data?.claims as { email?: unknown } | undefined)?.email;
-      if (typeof email !== "string") return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
-      if (allowedEmail() && email.toLowerCase() !== allowedEmail()) {
-        return NextResponse.json({ error: "Capture réservée au propriétaire." }, { status: 403 });
-      }
-    }
     const [persons, orgs] = await Promise.all([
       reseauSchema(sb).from("person").select(PERSON_SELECT).order("last_contact_at", { ascending: false, nullsFirst: false }),
       reseauSchema(sb).from("organization").select("id, name, kind"),
