@@ -32,6 +32,7 @@ import type {
 } from "@/lib/reseau/types";
 import { FACT_KINDS, INTERACTION_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
 import { Avatar, Icon, RelationSelect, Section, useClickOutside } from "./ui";
+import { useModalAccessibility } from "@/components/modal/use-modal-accessibility";
 
 const CADENCES = [0, 1, 2, 3, 6, 12];
 
@@ -45,32 +46,25 @@ export function ContactModal() {
   if (live) shownRef.current = live;
   const c = live ?? shownRef.current;
   const closeRef = useRef<HTMLButtonElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
 
   useEffect(() => setEditing(false), [id]);
 
-  // Le focus d'origine est rendu par le store (closeContact) ; ici : focus initial, shell inerte, Échap.
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    const shell = document.querySelector<HTMLElement>(".app");
-    if (shell) shell.inert = true;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !(e.target as HTMLElement).closest(".menu")) store.closeContact();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      // Une autre fenêtre (fiche d'offre, Capture) peut avoir pris le relais : le shell reste inerte.
-      if (shell && !document.querySelector(".modal-wrap.open")) shell.inert = false;
-    };
-  }, [open, store]);
+  // Le store rend le focus d'origine ; le hook isole le shell et contient le focus.
+  useModalAccessibility({
+    open,
+    containerRef: modalRef,
+    initialFocusRef: closeRef,
+    onClose: () => store.closeContact(),
+    restoreFocus: false,
+  });
 
   if (!c) {
     return (
       <>
         <div className="scrim" />
-        <div className="modal-wrap" />
+        <div className="modal-wrap" inert aria-hidden="true" />
       </>
     );
   }
@@ -82,8 +76,8 @@ export function ContactModal() {
   return (
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={() => store.closeContact()} />
-      <div className={`modal-wrap${open ? " open" : ""}`} inert={!open} onClick={(e) => e.target === e.currentTarget && store.closeContact()}>
-        <div className="modal r-modal" role="dialog" aria-modal="true" aria-label={`Fiche de ${c.name}`}>
+      <div className={`modal-wrap${open ? " open" : ""}`} inert={!open} aria-hidden={!open} onClick={(e) => e.target === e.currentTarget && store.closeContact()}>
+        <div ref={modalRef} className="modal r-modal" role="dialog" aria-modal="true" aria-label={`Fiche de ${c.name}`} tabIndex={-1}>
           <div className="modal-head">
             <Avatar contact={c} size="sm" />
             <span className="crumb">
@@ -180,7 +174,17 @@ function ContactMenu({ c }: { c: Contact }) {
         <Icon name="message" size={12} /> Contacter
       </button>
       {open ? (
-        <div className="menu r-menu-right" role="menu" aria-label={`Contacter ${c.name}`} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+        <div
+          className="menu r-menu-right"
+          role="menu"
+          aria-label={`Contacter ${c.name}`}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+          }}
+        >
           {items.map((it) => (
             <a key={it.label} role="menuitem" className="r-menulink" href={it.href} target={it.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" onClick={() => setOpen(false)}>
               {it.label}

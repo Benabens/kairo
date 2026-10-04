@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ApplyDossier } from "./apply-dossier";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
+import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import {
@@ -103,32 +104,19 @@ export function DetailModal() {
   }, [descriptionId, store]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // La ligne (ou carte) qui a ouvert la fiche : le focus y revient à la
-    // fermeture, si elle existe encore — sinon on ne le rend à personne.
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-    const shell = document.querySelector<HTMLElement>(".app");
-    if (shell) shell.inert = true;
-    function onKey(e: KeyboardEvent) {
-      // Un éditeur ou un menu de la fiche a déjà consommé Échap : la fiche reste ouverte.
-      if (e.key === "Escape" && !e.defaultPrevented) store.closeDrawer();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      // Une fiche contact ou la Capture (Réseau) peut avoir pris le relais : le shell reste inerte.
-      if (shell && !document.querySelector(".modal-wrap.open")) shell.inert = false;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [open, store]);
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalAccessibility({
+    open,
+    containerRef: modalRef,
+    initialFocusRef: closeRef,
+    onClose: () => store.closeDrawer(),
+  });
 
   if (!opp) {
     return (
       <>
         <div className="scrim" />
-        <div className="modal-wrap" />
+        <div className="modal-wrap" inert aria-hidden="true" />
       </>
     );
   }
@@ -244,8 +232,8 @@ export function DetailModal() {
   return (
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={close} />
-      <div className={`modal-wrap${open ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Fiche de l'offre">
+      <div className={`modal-wrap${open ? " open" : ""}`} inert={!open} aria-hidden={!open} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-label="Fiche de l'offre" tabIndex={-1}>
           <div className="modal-head">
             <div className="grow" />
             <a className="btn btn-ghost btn-sm" href={opp.url} target="_blank" rel="noreferrer">
