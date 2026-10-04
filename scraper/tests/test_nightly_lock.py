@@ -19,6 +19,11 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "nightly_update.sh"
 
 
+ZSH = Path("/bin/zsh")
+
+
+# Le script est du zsh lancé par launchd sur le Mac ; un runner Linux n'a pas zsh.
+@unittest.skipUnless(ZSH.exists(), "zsh absent (nightly_update.sh ne tourne que sur le Mac)")
 class NightlyLockTests(unittest.TestCase):
     def setUp(self) -> None:
         self.home = Path(tempfile.mkdtemp())
@@ -32,7 +37,7 @@ class NightlyLockTests(unittest.TestCase):
 
     def run_lock(self) -> str:
         env = {**os.environ, "HOME": str(self.home), "KAIRO_NIGHTLY_LOCK_TEST": "1"}
-        subprocess.run(["/bin/zsh", str(self.script)], env=env, timeout=30, check=True)
+        subprocess.run([str(ZSH), str(self.script)], env=env, timeout=30, check=True)
         return (self.logs / "nightly.log").read_text(encoding="utf-8")
 
     def test_a_dead_pid_does_not_block(self) -> None:

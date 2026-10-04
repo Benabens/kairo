@@ -1,6 +1,6 @@
 # CI — qualité du code à chaque push sur main et à chaque PR.
-# Aucun secret, aucun accès à la base : le scraper est testé en isolation
-# (ruff + pytest) et l'app est typée, lintée et buildée en mode fixtures.
+# Aucun secret et aucun accès Supabase : chaque job SQL utilise son propre
+# PostgreSQL jetable, initialisé avec le stub auth puis toutes les migrations.
 name: CI
 
 on:
@@ -17,24 +17,62 @@ jobs:
     name: Scraper · ruff + pytest
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KAIRO_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
     defaults:
       run:
         shell: bash
         working-directory: scraper
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: astral-sh/setup-uv@v5
       - name: Dépendances (lock figé)
         run: uv sync --frozen
+      - name: Base SQL jetable (stub auth + migrations)
+        working-directory: .
+        run: |
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          for migration in supabase/migrations/*.sql; do
+            psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+          done
       - name: Lint
-        run: uv run ruff check .
+        run: uv run --frozen ruff check .
       - name: Tests
-        run: uv run pytest -q
+        run: uv run --frozen pytest -q
 
   app:
-    name: App · tsc + eslint + next build
+    name: App · tests + tsc + eslint + next build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KAIRO_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
     defaults:
       run:
         shell: bash
@@ -48,6 +86,15 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - name: Dépendances
         run: npm ci
+      - name: Base SQL jetable (stub auth + migrations)
+        working-directory: .
+        run: |
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          for migration in supabase/migrations/*.sql; do
+            psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+          done
+      - name: Tests (y compris inbox-view SQL)
+        run: npm test
       - name: Types
         run: npx tsc --noEmit
       - name: Lint

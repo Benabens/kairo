@@ -30,7 +30,10 @@ const COLUMNS =
   "id,space,kind,title,company,location,remote,url,salary_min,salary_max,currency,source,posted_at,deadline,starts_at,ends_at,score,score_reason,scraped_at";
 
 function psql(sql: string): string {
-  return execFileSync("psql", [URL!, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql], {
+  // Le SQL passe par l'entrée standard : en argument, le jeu d'essai dépasse la
+  // taille maximale d'un argument sous Linux (E2BIG en CI).
+  return execFileSync("psql", [URL!, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"], {
+    input: sql,
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
     // Comme en production (base et PostgREST en UTC) : les horodatages sortent en
