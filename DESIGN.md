@@ -45,7 +45,7 @@ corps 13 px. **Échelle : 11 · 11.5 · 12 · 12.5 · 13 · 13.5 · 14 · 14.5 �
 Plancher **11 px** pour tout texte porteur d'information (compteurs, dates, badges, raccourcis) ; seules les initiales
 décoratives des tuiles (aria-hidden) descendent en dessous. Poids : 500 courant, 600 titres, 650 h1. Letter-spacing ≥ -0.02 em.
 **Titres de section en casse normale** (Linear, Raycast) : 13 px / 600 / `ink-2` dans la fiche (Description / Activité / Notes /
-Ton réseau ici) et les Réglages ; 11.5 px / 500 / `ink-3` pour les groupes de ⌘K et de l'aide « ? » ; l'étiquette du callout
+Ton réseau ici) et les Réglages ; 11.5 px / 500 / `ink-3` pour les groupes de ⌘K ; l'étiquette du callout
 « Pourquoi ce score » en 11.5 px / 600 accent. Les **capitales espacées sont réservées aux badges** (« provisoire », effet d'un
 réglage « Exclut des offres », « poste principal »), jamais à un titre. La sidebar n'a pas de titre de section.
 Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70 % ≥ 1728 px) — c'est le seul point où la typo dépend du viewport.
@@ -81,9 +81,9 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   « Pourquoi ce score », « Ton réseau ici » (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
   (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
 - **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
-- **Topbar** : sélecteur d'espace, recherche ⌘K, **un seul bouton « Scanner »** (statut + dernier scan) et l'aide « ? » (globale :
-  raccourcis de l'écran courant puis ceux valables partout). La sidebar ne montre que « Dernier scan … », sans bouton ; Aujourd'hui
-  n'a plus de ligne de pied. Pied de sidebar : avatar plat + intitulé court du profil (table `profile`) + email de session, rien en dur.
+- **Topbar** : sélecteur d'espace, recherche ⌘K (sans badge de raccourci), **un seul bouton « Scanner »** (statut + dernier scan). Pas d'aide « ? » ni de
+  badge kbd décoratif : les raccourcis fonctionnent, ils ne s'affichent pas. La sidebar ne montre que « Dernier scan … », sans bouton. Pied de sidebar :
+  le bloc profil (avatar plat + intitulé court, table `profile`) est **l'entrée des Réglages** (lien, état actif comme la nav) ; la déconnexion est à côté. Réglages n'est pas dans la nav.
 - **Réglages** : chips neutres (`--bg-card` + `--line`) ; le badge d'effet du champ porte seul la couleur ; le « × » d'un mot-clé
   exclu rougit au survol.
 - **Menus de filtre** : `role="menu"` / `menuitemradio`, ↑/↓, Échap rend le focus au bouton.

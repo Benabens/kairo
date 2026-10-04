@@ -16,10 +16,9 @@ import { supabaseConfigured } from "@/lib/supabase";
 import { userInitials, userPrimaryLine, userSecondaryLine } from "@/lib/user";
 import { KairoMark, KairoWordmark } from "./brand";
 
-// Icônes monolignes 24×24 (trait 1.7 à 16 px). `pipeline` et `settings`
-// reprennent les glyphes Lucide `workflow` et `settings` (licence ISC) :
-// deux étapes reliées pour le suivi de candidatures, un engrenage classique
-// pour les réglages — choisis sur rendu à 16 px (brief 17/09).
+// Icônes monolignes 24×24 (trait 1.7 à 16 px). `pipeline` reprend le glyphe
+// Lucide `workflow` (licence ISC) : deux étapes reliées pour le suivi de
+// candidatures — choisi sur rendu à 16 px (brief 17/09).
 const ICON = {
   today: (
     <path d="M3 18h18M7.5 18a4.5 4.5 0 0 1 9 0M12 3.5v2.5M4.6 8.6l1.6 1.6M19.4 8.6l-1.6 1.6" />
@@ -45,12 +44,6 @@ const ICON = {
     <>
       <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
       <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
-    </>
-  ),
-  settings: (
-    <>
-      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-      <circle cx="12" cy="12" r="3" />
     </>
   ),
 };
@@ -107,14 +100,6 @@ export function Sidebar() {
         </Link>
       </nav>
 
-      {/* Réglages : un seul lien, pas de titre de section au-dessus. */}
-      <nav className="side-sec" aria-label="Réglages">
-        <Link className={`side-link${isActive("/reglages") ? " active" : ""}`} href="/reglages" aria-current={isActive("/reglages") ? "page" : undefined}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.settings}</svg>
-          <span>Réglages</span>
-        </Link>
-      </nav>
-
       <div className="side-foot">
         {/* État du scraper seulement : la commande « Scanner » vit dans la topbar et ⌘K. */}
         <p className={`scan-last${state.scanning ? " scanning" : ""}`} aria-live="polite">
@@ -133,11 +118,20 @@ export function Sidebar() {
           </span>
         </p>
         <div className="side-user">
-          <span className="avatar" aria-hidden="true">{userInitials(state.user)}</span>
-          <span className="who" title={[primary, secondary].filter(Boolean).join(" · ")}>
-            <b>{primary}</b>
-            {secondary ? <span>{secondary}</span> : null}
-          </span>
+          {/* Le bloc profil est l'entrée des Réglages (pas d'entrée dans la nav). */}
+          <Link
+            className={`side-me${isActive("/reglages") ? " active" : ""}`}
+            href="/reglages"
+            aria-current={isActive("/reglages") ? "page" : undefined}
+            title={`Réglages — ${[primary, secondary].filter(Boolean).join(" · ")}`}
+          >
+            <span className="avatar" aria-hidden="true">{userInitials(state.user)}</span>
+            <span className="who">
+              <b>{primary}</b>
+              {secondary ? <span>{secondary}</span> : null}
+            </span>
+            <span className="sr-only">Réglages</span>
+          </Link>
           {supabaseConfigured ? (
             <a
               className="iconbtn side-logout"

@@ -8,7 +8,6 @@ import { runScan } from "@/lib/scan";
 import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
-import { HelpMenu } from "./help-menu";
 import { GlassMenu } from "./glass-menu";
 
 export function Topbar() {
@@ -78,7 +77,6 @@ export function Topbar() {
           <path d="m20 20-4.2-4.2" />
         </svg>
         <span className="label">Rechercher…</span>
-        <span className="kbd">⌘K</span>
       </button>
 
       {state.owner ? (
@@ -101,8 +99,6 @@ export function Topbar() {
           <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time>
         </p>
       ) : null}
-
-      <HelpMenu />
     </header>
   );
 }

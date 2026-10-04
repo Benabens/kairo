@@ -133,7 +133,21 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 }
 .scan-last .txt { overflow: hidden; text-overflow: ellipsis; }
 .scan-last time { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); }
-.side-user { display: flex; align-items: center; gap: 9px; padding: 6px 4px 2px; }
+.side-user { display: flex; align-items: center; gap: 4px; padding: 2px 0 0; }
+/* Bloc profil = entrée des Réglages : cliquable, état actif comme un lien de nav. */
+.side-me {
+  position: relative; flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 9px;
+  padding: 6px 8px; margin-left: -8px;
+  border-radius: var(--r-2); color: inherit; text-decoration: none;
+  transition: background var(--t-fast);
+}
+.side-me:hover { background: var(--bg-card); }
+.side-me.active { background: var(--bg-card); }
+.side-me.active::before {
+  content: ""; position: absolute; left: -12px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 17px; border-radius: 0 var(--r-0) var(--r-0) 0; background: var(--accent);
+}
 .avatar {
   flex: none; display: grid; place-items: center;
   width: var(--avatar); height: var(--avatar); border-radius: 50%;
@@ -202,7 +216,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 }
 .searchbtn:hover { border-color: var(--line-strong); color: var(--ink-2); background: var(--bg-card); }
 .searchbtn svg { flex: none; }
-.searchbtn .kbd { margin-left: auto; }
 
 /* Scanner (header) */
 .scanbtn {
@@ -253,13 +266,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .btn .glyph { flex: none; }
 
 /* ============ Micro-composants ============ */
-.kbd {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px;
-  font-family: var(--font-mono); font-size: 1.1rem; line-height: 1;
-  color: var(--ink-3); background: var(--bg-app);
-  border: 1px solid var(--line-strong); border-radius: var(--r-0);
-  padding: 0 4px;
-}
 /* Score : pill teintée au palier */
 .score {
   display: inline-flex; align-items: center; justify-content: center;
@@ -679,16 +685,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .feed-aside b { font-weight: 600; color: var(--ink-3); }
 .feed-aside .btn { margin-left: auto; }
 
-/* Aide clavier : un « ? » dans la topbar (global), raccourcis de l'écran courant puis
-   ceux valables partout ; menu au clic ou sur la touche ?. */
-.help .iconbtn { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 600; color: var(--ink-3); }
-.help .iconbtn[aria-expanded="true"] { color: var(--ink); background: var(--bg-card); }
-.help .menu { left: auto; right: 0; min-width: 264px; padding: 8px; outline: none; }
-.help-title { padding: 4px 6px 6px; font-size: 1.25rem; font-weight: 600; color: var(--ink); }   /* bg-raised */
-.help-sub { padding: 8px 6px 3px; font-size: 1.1rem; font-weight: 500; color: var(--ink-3); }
-.help-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; height: 28px; padding: 0 6px; font-size: 1.2rem; color: var(--ink-2); }
-.help-row .keys { display: inline-flex; gap: 4px; }
-
 /* ============================================================
    PAGE — Pipeline (kanban)
    ============================================================ */
@@ -896,7 +892,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 /* ============ Responsive ============ */
 @media (max-width: 1080px) {
   .searchbtn { width: 40px; padding: 0; justify-content: center; }
-  .searchbtn .label, .searchbtn .kbd { display: none; }
+  .searchbtn .label { display: none; }
 }
 @media (max-width: 920px) {
   :root { --side-w: 62px; }
@@ -910,6 +906,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .side-count { display: none; }
   .scan-last { justify-content: center; padding: 6px 0; }
   .side-user { flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 2px; }
+  .side-me { flex: none; margin-left: 0; padding: 4px; justify-content: center; }
+  .side-me.active::before { left: -6px; }
   .side-user .side-logout { margin-left: 0; }
   .scanbtn time { display: none; }
   .scanbtn.scan-info time { display: inline; }
@@ -942,11 +940,10 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .board-page .arch { margin-bottom: 84px; }
   .topbar { padding: 0 14px; }
   .scanbtn { padding: 0 11px; }
-  .topbar .help { display: none; }   /* raccourcis clavier : sans objet sur un écran de téléphone, et la barre tient en 328 px */
 }
 /* Écrans tactiles : cibles ≥ 44 px (le rendu souris/desktop est inchangé). */
 @media (pointer: coarse) {
-  .btn, .filter, .tier, .iconbtn, .side-link, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
+  .btn, .filter, .tier, .iconbtn, .side-link, .side-me, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
   .tiers-reset, .tag-more, .col-add, .block-link, .field-in, .net-select { min-height: 44px; }
   .iconbtn, .searchbtn { min-width: 44px; }
   .btn-sm { min-height: 40px; }
@@ -1007,7 +1004,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 }
 
 /* Déconnexion discrète (pied de sidebar) */
-.side-user .side-logout { margin-left: auto; flex-shrink: 0; }
+.side-user .side-logout { flex-shrink: 0; }
 
 /* ------------------------------------------------------------------ */
 /* Pages de statut : 404 / erreur (hors shell)                        */
@@ -1048,6 +1045,12 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   font-size: 1.1rem; color: var(--ink-4);
 }
 .col-k.dragover .col-rest-empty { display: none; }
+/* Espace vide, candidatures ailleurs : une ligne et un bouton par espace concerné. */
+.board-empty {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px;
+  margin: 0 var(--gutter) 12px; padding: 10px 12px;
+  font-size: 1.3rem; color: var(--ink-3);
+}
 
 /* « Ton réseau ici » dans la fiche d'offre — tokens existants seulement */
 .net-list { display: flex; flex-direction: column; gap: 8px; }
