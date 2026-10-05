@@ -1,0 +1,152 @@
+# Tenancy — le contrat « plusieurs comptes » (chantier 1, 06/10/2026)
+
+Les chantiers 2, 3 et 5 codent **contre ce fichier**. Il précise le contrat commun de
+`docs/prompts/LAUNCH-PUBLIC.md` ; un écart avec lui est signalé au § 9. Toute question : Cowork.
+
+## 1. Vocabulaire
+
+- **compte** : une ligne `auth.users`. **propriétaire** : le compte de Ben, reconnu par `kairo_is_owner()` et rien d'autre.
+- **catalogue** : les offres scrapées, partagées par tous les comptes (`opportunity`, `added_by is null`).
+- **offre privée** : une offre ajoutée à la main par un compte, visible de lui seul (`opportunity.added_by`).
+- **fait de l'annonce** : ce qui se lit dans la page d'origine, identique pour tout lecteur (titre, lieu, échéance, **exigences**). Vit dans le catalogue, extrait **une fois**.
+- **lecture personnelle** : ce qui dépend du profil du lecteur (note, raison, verdict des règles, **éligibilité**, écarts, alerte envoyée). Vit dans `opportunity_user`.
+
+## 2. Carte des données
+
+| Table | Nature | Clé de tenancy | `authenticated` peut |
+|---|---|---|---|
+| `opportunity` | catalogue + offres privées | `added_by` (null = catalogue) | lire le catalogue et ses offres privées ; écrire ses offres privées |
+| `opportunity_user` | lecture personnelle | `(user_id, opportunity_id)` | **lire** ses lignes (écriture : workers seulement) |
+| `application`, `activity`, `application_event` | par compte | `user_id` | tout sur ses lignes |
+| `profile` | par compte, une ligne | `user_id` (unique) | tout sur sa ligne |
+| `llm_job` | par compte | `user_id` | **lire** ses lignes ; enfiler par `llm_job_enqueue()` seulement |
+| `llm_usage`, `llm_quota`, `subscription` | par compte | `user_id` | lire ses lignes |
+| `reseau.*` (10 tables) | par compte | `owner_id` (inchangé) | tout sur ses lignes |
+| `scrape_run` | exploitation | — | propriétaire seulement ; les autres : `catalog_last_scan()` |
+| `billing_event`, `billing_secret`, `kairo_users` | service | — | rien |
+
+Règles valables partout :
+- colonne `user_id uuid not null default auth.uid() references auth.users(id) on delete cascade` ;
+- politique `using (user_id = (select auth.uid()))` (+ `with check` identique), toujours avec `(select …)` ;
+- `anon` n'a aucune politique et aucun `execute` (le retirer **nommément** : Supabase l'accorde par défaut) ;
+- supprimer un compte = supprimer la ligne `auth.users` : tout part en cascade (effacement RGPD).
+
+## 3. `opportunity` — ce qui reste, ce qui part
+
+**Reste (faits de l'annonce)** : `id, space, kind, title, company, location, remote, url, description,
+salary_*, currency, source, posted_at, deadline, starts_at, ends_at, scraped_at, dedupe_hash,
+deadline_llm_checked_at, requirements, requirements_checked_at`.
+
+**Part vers `opportunity_user`** : `score, score_reason, score_version, rule_action, rule_flags,
+fit_verdict, fit_gaps, skill_gaps, alerted_at`. Ces colonnes existent encore sur `opportunity`
+jusqu'à la migration de nettoyage (§ 8) : **ne plus les lire ni les écrire**.
+
+**Nouveau** :
+- `added_by uuid null → auth.users on delete cascade` : null = catalogue. Une insertion faite par
+  un compte est **toujours** privée (un trigger force `added_by = auth.uid()`) : un compte n'écrit
+  jamais dans le catalogue. Son `dedupe_hash` est salé par le compte (`manual:<uid>:<hash>`).
+- `owner_only boolean not null default false` : offre du catalogue réservée au propriétaire
+  (source dont les conditions interdisent la rediffusion). **Le chantier 5 pose le drapeau**
+  (rattrapage par source + règle d'ingestion) ; la politique de lecture l'applique déjà.
+- L'unicité d'URL ne vaut que **dans le catalogue** (index unique partiel `where added_by is null`) :
+  deux comptes peuvent ajouter la même annonce à la main. Le scraper rapproche par URL puis met à
+  jour par `id` — plus aucun upsert `on_conflict=url`.
+
+Lecture : `added_by = (select auth.uid()) or (added_by is null and (not owner_only or (select kairo_is_owner())))`.
+C'est **l'unique endroit** où se décide la visibilité d'une offre : vue et RPC sont
+`security invoker`, elles en héritent.
+
+## 4. `opportunity_user` — la lecture personnelle
+
+```sql
+user_id uuid, opportunity_id uuid,            -- clé primaire (user_id, opportunity_id), cascade des deux côtés
+score int (0-100), score_reason text, score_version text,
+rule_action text, rule_flags text[],          -- verdict des règles du profil ('drop' = écartée)
+fit_verdict text, fit_gaps jsonb, skill_gaps jsonb, fit_checked_at timestamptz,
+alerted_at timestamptz, updated_at timestamptz
+```
+
+- **Pas de ligne = pas encore lue pour ce compte** : l'offre apparaît « non notée ». Un nouveau
+  compte a zéro ligne ; rien n'est recopié d'un autre compte.
+- Mêmes conventions qu'aujourd'hui : `score <= 0` = écartée, `score_reason` préfixé
+  `[heuristique]` = provisoire, `[écarté par règles]` = verdict des règles.
+- **Écrite par les workers en `service_role` seulement**, par upsert sur `(user_id, opportunity_id)`
+  avec un `user_id` explicite. Python : `scraper/personal.py` (`upsert_personal(client, user_id, rows)`),
+  seul point d'écriture — le chantier 2 passe par lui.
+- « Écartée par la personne » n'est pas ici : c'est `application.status = 'ignored'` (inchangé).
+  « Vue » reste l'horloge de dernière visite du navigateur.
+- Une notation personnelle **ne modifie jamais le catalogue** (ni `kind`, ni `space`, ni `deadline`).
+
+## 5. Lire
+
+- **Vue `public.my_opportunity`** (`security_invoker`) : le catalogue visible + la lecture
+  personnelle du compte connecté, sous les **mêmes noms de colonnes qu'avant** (`score`,
+  `score_reason`, `fit_verdict`…). L'app lit elle, plus `opportunity`.
+- **RPC** (mêmes signatures, même JSON) : `inbox_view`, `inbox_counts`, `reseau_network_opportunities`
+  lisent la note du compte ; `application_save` est bornée au compte ; `llm_job_enqueue`
+  devient `security definer` (pose `user_id` et le backend lui-même).
+- **Sans session (`service_role`)** `auth.uid()` est null : `my_opportunity` ne rend aucune note.
+  Un worker lit `opportunity` et `opportunity_user` avec un `user_id` explicite, et respecte
+  `owner_only` pour un compte non propriétaire.
+- `catalog_last_scan()` → date du dernier scan terminé (pour « dernier scan » hors propriétaire).
+
+## 6. Propriétaire
+
+- `public.kairo_is_owner()` compare désormais **l'identifiant** du compte (`auth.uid()` =
+  `kairo_owner_id()`), plus l'adresse du jeton. `kairo_owner_id()` rend l'uuid de Ben.
+- Garde en base : un `llm_job` au backend `claude-cli` est refusé pour tout autre `user_id`.
+  Aucun compte n'écrit `llm_job` directement.
+- Côté app : `isOwner()` (serveur) interroge la base ; `ALLOWED_EMAIL` ne garde plus l'entrée.
+  Une fonction réservée à Ben n'est **ni rendue ni appelable** pour un autre compte.
+- La Capture (`/api/reseau/extract`, Gemini) reste **propriétaire seulement** tant que quota et
+  limite de débit n'existent pas (chantiers 2 et 5 l'ouvrent).
+
+## 7. Inscription et nouveau compte
+
+- Verrou réel = le trigger `kairo_signup_allowlist` sur `auth.users` : il laisse passer le
+  propriétaire, et les autres seulement si `public.kairo_config.signup_open` est vrai (faux par défaut).
+- `KAIRO_SIGNUP_OPEN` (env Vercel, faux par défaut) : l'app propose l'inscription et laisse entrer
+  une session non propriétaire. **Ouvrir = les deux**, la base d'abord (runbook du chantier 5).
+- `profile` gagne `study_level` (`highschool|bsc|bsc_final|msc|phd`, l'échelle de `fit.py`),
+  `earliest_start` (`AAAA-MM`), `max_full_time_months`, `onboarded_at`. Pas de ligne ou
+  `onboarded_at` null → l'app envoie sur l'accueil du nouveau compte.
+
+## 8. Séquence de migration (plage 030-039)
+
+| Étape | Contenu | Compatible avec le code en prod |
+|---|---|---|
+| **A — additive** (030-034) | colonnes + rattrapage vers Ben, `opportunity_user` + recopie, politiques par compte, RPC recalées, verrou d'inscription à drapeau | oui : un trigger recopie vers `opportunity_user` toute note encore écrite dans `opportunity`, et attribue à Ben une ligne écrite sans `user_id` |
+| **B — code** | fusion de `tenancy` dans main, déploiement, scraper | lit `my_opportunity`, écrit `opportunity_user` |
+| **C — nettoyage** (035, puis 036) | 035 : fin des triggers de transition, `application` unique par `(user_id, opportunity_id)` seulement, URL unique dans le catalogue seulement ; 036 : suppression des 9 colonnes parties | **non additive** : après vérification du commit en prod et sauvegarde |
+
+**Tant que 035 n'est pas appliquée, deux comptes ne peuvent pas suivre la même offre** :
+elle précède l'ouverture des inscriptions. Les chantiers 2, 3, 5 partent de l'état après A.
+
+## 9. Écart avec le plan commun, et ce que j'attends de chacun
+
+- **Écart assumé — les exigences restent dans le catalogue.** Le plan les range dans la table par
+  compte. `requirements.py` les extrait de l'annonce sans lire le profil (citations mot pour mot) :
+  c'est un fait de l'annonce. Partagées, elles sont extraites une fois au lieu d'une fois par
+  compte ; seule l'éligibilité (`fit_*`, calculée sans LLM) est par compte. À contester avant la fusion.
+- **Chantier 2** : écrire par `personal.py` ; ne jamais créer de job `claude-cli` ; un compte
+  sans profil complet (`onboarded_at` null) ne se note pas ; l'éligibilité d'un autre compte se
+  calcule depuis `profile` (pas `me.yaml`).
+- **Chantier 3** : `apply_job` et le profil candidat suivent le § 2 ; toute écriture du service
+  porte le `user_id` de la candidature.
+- **Chantier 5** : poser `owner_only` ; l'ouverture suit le § 7 ; l'effacement d'un compte suit le § 2.
+
+## 10. Gabarit d'une nouvelle table par compte
+
+```sql
+create table public.x (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  …
+);
+create index x_user_idx on public.x (user_id);
+alter table public.x enable row level security;
+create policy x_own on public.x for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+```
+Preuve attendue : un test SQL sous le rôle `authenticated` avec les claims d'un **second** compte
+(`scraper/tests/test_tenancy_db.py` sert de modèle) — il ne lit et n'écrit rien du premier.
