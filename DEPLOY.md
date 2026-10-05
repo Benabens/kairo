@@ -56,6 +56,8 @@ dans `app/src`.
 | `GITHUB_REPO` | optionnelle | dépôt visé par le dispatch (défaut dans le code : `Benabens/kairo`) |
 | `NEXT_PUBLIC_SITE_URL` | posée par `deploy.sh` | adresse principale : base des URLs absolues (Open Graph, lien magique sans en-tête Origin). Valeur de `.env.local` si renseignée, sinon `PROD_SITE_URL` de `deploy.sh` (`https://kairo-career.vercel.app`) |
 | `LLM_BASE_URL` · `LLM_MODEL` · `LLM_MODEL_FALLBACK` · `LLM_API_KEY` | optionnelles | Capture du Réseau (Gemini, exception documentée dans `docs/LLM-ROUTING.md`) ; `LLM_API_KEY` sensible |
+| `SENTRY_DSN` | optionnelle | suivi des erreurs côté serveur (`docs/OBSERVABILITY.md`) ; inerte si absente |
+| `KAIRO_LEGACY_HOSTS` | posée par `deploy.sh` si `LEGACY_REDIRECT_HOSTS` n'est pas vide | anciennes adresses qui redirigent (308) vers l'adresse principale (`docs/DOMAIN.md` § 5) |
 
 **Exclues explicitement** (jamais poussées, et *retirées* de production si
 elles y traînent) :
@@ -76,11 +78,14 @@ réglages du projet (c'est le défaut). Elles ne servent plus que de repli :
 
 ## Changer d'adresse (domaine custom, nouveau sous-domaine)
 
+Passage à `kairocareer.app` : marche complète (DNS Spaceship, Resend, Supabase, Google, Stripe) dans `docs/DOMAIN.md`.
+
 Fait le 01/10/2026 pour `kairo-career.vercel.app` ; même marche pour un domaine custom.
 
 1. Ajouter le domaine dans Vercel (Project → Settings → Domains).
 2. `PROD_SITE_URL` dans `deploy.sh` (l'ancienne adresse passe dans
-   `LEGACY_SITE_URL`) et `SITE_URL` dans `app/src/lib/legal.ts`, puis
+   `LEGACY_SITE_URLS`, et dans `LEGACY_REDIRECT_HOSTS` si elle doit rediriger
+   vers la nouvelle) et `SITE_URL` dans `app/src/lib/legal.ts`, puis
    `./deploy.sh` : la variable part en production et les vérifications se font
    sur la nouvelle adresse.
 3. Supabase → Authentication → URL Configuration : *Site URL* =

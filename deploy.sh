@@ -6,8 +6,9 @@
 #   2. retire de production les variables interdites si elles y traînent ;
 #   3. `vercel deploy --prod`, puis vérifie sur l'ADRESSE PRINCIPALE
 #      (PROD_SITE_URL ci-dessous) que tout est refusé sans session (redirection
-#      vers /login), que /login répond 200, que l'ancienne adresse répond
-#      toujours et que les fonctions tournent dans la région de la base.
+#      vers /login), que /login répond 200, que les anciennes adresses répondent
+#      (ou redirigent vers la principale) et que les fonctions tournent dans la
+#      région de la base.
 #
 # POURQUOI UNE LISTE BLANCHE (et plus « tout .env.local ») : le fichier local
 # porte des variables DEV-ONLY — DEV_SKIP_AUTH (contournement de l'auth),
@@ -42,8 +43,14 @@ TARGET="production"
 # Versionnée ici : NEXT_PUBLIC_SITE_URL part en production avec cette valeur
 # même si app/.env.local ne la porte pas (une valeur locale non vide l'emporte).
 PROD_SITE_URL="https://kairo-career.vercel.app"
-# Ancienne adresse, toujours servie par le même déploiement (liens et favoris).
-LEGACY_SITE_URL="https://app-liart-one-13.vercel.app"
+# Anciennes adresses, toujours portées par le même déploiement (liens et favoris).
+LEGACY_SITE_URLS=("https://app-liart-one-13.vercel.app")
+# Hôtes qui REDIRIGENT (308) vers l'adresse principale au lieu de servir une copie
+# (src/lib/canonical-host.ts). Vide aujourd'hui. Bascule vers kairocareer.app
+# (docs/DOMAIN.md, étape 5) : PROD_SITE_URL="https://kairocareer.app",
+# LEGACY_SITE_URLS=("https://kairo-career.vercel.app" "https://app-liart-one-13.vercel.app"),
+# LEGACY_REDIRECT_HOSTS="kairo-career.vercel.app,app-liart-one-13.vercel.app".
+LEGACY_REDIRECT_HOSTS=""
 # Région des fonctions (app/vercel.json) : celle de Supabase (eu-west-1, Irlande).
 FUNCTION_REGION="dub1"
 
@@ -72,6 +79,8 @@ OPTIONAL_VARS=(
   LLM_MODEL                     # Capture du Réseau : modèle (ex. gemini-flash-latest)
   LLM_MODEL_FALLBACK            # Capture du Réseau : modèle de repli si surcharge (défaut gemini-flash-lite-latest)
   LLM_API_KEY                   # Capture du Réseau : clé Gemini — serveur seul, jamais committée
+  SENTRY_DSN                    # suivi des erreurs côté serveur (src/lib/error-tracking.ts, docs/OBSERVABILITY.md) — inerte si absente
+  KAIRO_LEGACY_HOSTS            # anciennes adresses à rediriger vers la principale — défaut LEGACY_REDIRECT_HOSTS
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
 SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY)
@@ -155,6 +164,7 @@ else
   for key in "${OPTIONAL_VARS[@]}"; do
     val=$(env_value "$key")
     [[ "$key" == NEXT_PUBLIC_SITE_URL && -z "$val" ]] && val="$PROD_SITE_URL"
+    [[ "$key" == KAIRO_LEGACY_HOSTS && -z "$val" ]] && val="$LEGACY_REDIRECT_HOSTS"
     if [[ -n "$val" ]]; then push_var "$key" "$val"; else echo "   · $key absente de $ENV_FILE — ignorée"; fi
   done
 
@@ -232,12 +242,18 @@ if [[ "$code" == 200 ]]; then echo "   ✓ GET /login → 200"
 elif [[ "$loc" == *vercel.com/sso-api* ]]; then echo "   ~ GET /login → SSO Vercel"
 else echo "   ✗ GET /login → $code ${loc:-—}"; VERIFY_OK=0; fi
 
-# Ancienne adresse : même déploiement, doit continuer de répondre.
-if [[ "$PROD_URL" != "$LEGACY_SITE_URL" ]]; then
-  code=$(curl -s -o /dev/null -w '%{http_code}' "$LEGACY_SITE_URL/login")
-  if [[ "$code" == 200 ]]; then echo "   ✓ ancienne adresse $LEGACY_SITE_URL/login → 200"
-  else echo "   ✗ ancienne adresse $LEGACY_SITE_URL/login → $code"; VERIFY_OK=0; fi
-fi
+# Anciennes adresses : même déploiement. Elles servent encore le site (200) ou, si
+# elles sont listées dans KAIRO_LEGACY_HOSTS, redirigent vers l'adresse principale.
+REDIRECTED=$(env_value KAIRO_LEGACY_HOSTS); REDIRECTED="${REDIRECTED:-$LEGACY_REDIRECT_HOSTS}"
+for legacy in "${LEGACY_SITE_URLS[@]}"; do
+  [[ "$PROD_URL" == "$legacy" ]] && continue
+  read -r code loc <<<"$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$legacy/login")"
+  if [[ ",$REDIRECTED," == *",${legacy#https://},"* ]]; then
+    if [[ "$code" == 308 && "$loc" == "$PROD_URL/login" ]]; then echo "   ✓ ancienne adresse $legacy → 308 $PROD_URL"
+    else echo "   ✗ ancienne adresse $legacy/login → $code ${loc:-—} (attendu : 308 $PROD_URL/login)"; VERIFY_OK=0; fi
+  elif [[ "$code" == 200 ]]; then echo "   ✓ ancienne adresse $legacy/login → 200"
+  else echo "   ✗ ancienne adresse $legacy/login → $code"; VERIFY_OK=0; fi
+done
 # Région des fonctions : x-vercel-id = « <edge>::<fonction>::<id> » sur une route
 # dynamique. Hors de la région de la base, chaque requête Supabase traverse
 # l'Atlantique (mesuré le 01/10 : iad1). Signalé, jamais bloquant.
