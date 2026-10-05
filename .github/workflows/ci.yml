@@ -54,6 +54,22 @@ jobs:
         run: uv run --frozen ruff check .
       - name: Tests
         run: uv run --frozen pytest -q
+      # La base ci-dessus est à l'état FINAL (036). La transition « plusieurs comptes »
+      # (030-034 appliquées, 035-036 pas encore) se répète sur une seconde base : code
+      # d'avant toujours servi, puis 035, 036 et tous les retours arrière, avec données.
+      - name: Répétition de la transition « plusieurs comptes »
+        working-directory: .
+        run: |
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -c "create database kairo_transition"
+          TRANSITION_URL="${KAIRO_TEST_DB_URL%/*}/kairo_transition"
+          psql "$TRANSITION_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          for migration in supabase/migrations/*.sql; do
+            name="$(basename "$migration")"
+            [[ "${name%%_*}" > "034" ]] && continue
+            psql "$TRANSITION_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+          done
+          cd scraper
+          KAIRO_TEST_DB_URL="$TRANSITION_URL" uv run --frozen pytest -q tests/test_tenancy_transition_db.py tests/test_tenancy_db.py
 
   app:
     name: App · tests + tsc + eslint + next build

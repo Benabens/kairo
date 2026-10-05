@@ -45,3 +45,6 @@ testpaths = ["tests"]
 [tool.ruff.lint.per-file-ignores]
 # Rapport Markdown : longues chaînes de gabarit, lisibles telles quelles.
 "requirements_report.py" = ["E501"]
+# Tests SQL « plusieurs comptes » : une requête par ligne, lisible et cherchable telle quelle.
+"tests/test_tenancy_db.py" = ["E501"]
+"tests/test_tenancy_transition_db.py" = ["E501"]

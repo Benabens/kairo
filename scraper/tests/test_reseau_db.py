@@ -16,6 +16,8 @@ import uuid
 
 import pytest
 
+from tests.pgtenancy import note
+
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
@@ -113,10 +115,12 @@ def world(db):
     ]:
         oid = str(uuid.uuid4())
         cur.execute(
-            "insert into public.opportunity (id, title, company, dedupe_hash, score, deadline) "
-            "values (%s, 'Offre', %s, %s, %s, %s)",
-            (oid, company, "h-" + oid, score, deadline),
+            "insert into public.opportunity (id, title, company, dedupe_hash, deadline) "
+            "values (%s, 'Offre', %s, %s, %s)",
+            (oid, company, "h-" + oid, deadline),
         )
+        if score is not None:
+            note(cur, a, oid, score)  # la note est celle du compte A (opportunity_user)
         opps[label] = oid
     return {"a": a, "b": b, "sg": sg, "pictet": pictet, "people": people, "opps": opps, "cur": cur}
 

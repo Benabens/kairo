@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import json
 import os
-import uuid
 
 import pytest
+
+from tests.pgtenancy import OWNER_ID, make_user
 
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
@@ -31,15 +32,9 @@ def db():
 
 @pytest.fixture
 def users(db):
-    """Deux comptes auth : le propriétaire et un inconnu (trigger d'allowlist contourné)."""
+    """Deux comptes : le propriétaire (semé par le stub, comme en prod) et un compte tiers."""
     cur = db.cursor()
-    owner, other = str(uuid.uuid4()), str(uuid.uuid4())
-    cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
-    cur.execute(
-        "insert into auth.users (id, email) values (%s, %s), (%s, %s)",
-        (owner, OWNER, other, OTHER),
-    )
-    return {"owner": owner, "other": other}
+    return {"owner": OWNER_ID, "other": make_user(cur, OTHER)}
 
 
 def as_user(cur, user_id: str | None, email: str | None, role: str = "authenticated") -> None:
@@ -90,27 +85,23 @@ def test_enqueue_is_idempotent_and_routed_for_the_owner(db, users):
     assert cur.fetchone()[0] == 2
 
 
-def test_enqueue_refuses_anon_unknown_kind_and_non_owner(db, users):
+def test_enqueue_refuses_anon_and_unknown_kind_routes_another_account_to_the_api(db, users):
     psycopg = pytest.importorskip("psycopg")
     cur = db.cursor()
     as_user(cur, None, None, role="anon")
+    cur.execute("savepoint anon")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         cur.execute("select public.llm_job_enqueue('rescore', '{}'::jsonb)")
-    db.rollback()
-    cur = db.cursor()
-    cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
-    cur.execute("insert into auth.users (id, email) values (%s, %s)", (users["owner"], OWNER))
+    cur.execute("rollback to savepoint anon")
     as_user(cur, users["owner"], OWNER)
+    cur.execute("savepoint kind")
     with pytest.raises(psycopg.errors.RaiseException):
         cur.execute("select public.llm_job_enqueue('invent', '{}'::jsonb)")
-    db.rollback()
-    cur = db.cursor()
-    cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
-    cur.execute("insert into auth.users (id, email) values (%s, %s)", (users["other"], OTHER))
+    cur.execute("rollback to savepoint kind")
+    # Depuis la 032 un autre compte enfile SA notation : backend facturé, jamais la CLI de Ben.
     as_user(cur, users["other"], OTHER)
-    # RLS 014 (propriétaire seul) : un inconnu authentifié ne peut rien enfiler.
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        cur.execute("select public.llm_job_enqueue('rescore', '{}'::jsonb)")
+    cur.execute("select user_id::text, backend from public.llm_job_enqueue('rescore', '{}'::jsonb)")
+    assert cur.fetchone() == (users["other"], "sdk")
 
 
 def test_rls_owner_reads_own_rows_others_nothing_service_role_all(db, users):

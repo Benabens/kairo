@@ -18,6 +18,8 @@ import uuid
 
 import pytest
 
+from tests.pgtenancy import OWNER_ID, has_transition, make_user
+
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
@@ -37,6 +39,14 @@ def db():
     conn.close()
 
 
+BEN = json.dumps({"role": "authenticated", "sub": OWNER_ID, "email": OWNER})
+
+
+def as_ben(cur) -> None:
+    """La session de Ben : depuis la 032, une candidature s'enregistre POUR un compte."""
+    cur.execute("select set_config('request.jwt.claims', %s, true)", (BEN,))
+
+
 def new_opportunity(cur) -> str:
     opp = str(uuid.uuid4())
     cur.execute(
@@ -44,6 +54,7 @@ def new_opportunity(cur) -> str:
         "values (%s, %s, 'internship', 'internship', 'Software Engineer', 'Acme', 'test')",
         (opp, f"save-{opp}"),
     )
+    as_ben(cur)
     return opp
 
 
@@ -73,7 +84,8 @@ def row(app: str, opp: str, **over: object) -> str:
 
 def as_role(cur, role: str, email: str | None = None) -> None:
     cur.execute("reset role")
-    claims = {"role": role, "sub": str(uuid.uuid4()), **({"email": email} if email else {})}
+    sub = OWNER_ID if email == OWNER else str(uuid.uuid4())
+    claims = {"role": role, "sub": sub, **({"email": email} if email else {})}
     cur.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps(claims),))
     cur.execute(f"set local role {role}")
 
@@ -157,21 +169,51 @@ def test_dossier_previous_survives_a_save_and_leaves_with_an_abandoned_dossier(d
     assert cur.fetchone()[0] is True
 
 
-def test_only_the_owner_can_save(db):
+def test_each_account_saves_its_own_card_and_a_visitor_none(db):
     psycopg = pytest.importorskip("psycopg")
     cur = db.cursor()
     opp, app = new_opportunity(cur), str(uuid.uuid4())
+    alice = make_user(cur, OTHER)
     as_role(cur, "authenticated", OWNER)
     cur.execute(SAVE, (row(app, opp, notes="propriétaire"), None))
     assert cur.fetchone()[0] == app
-    for role, email in (("authenticated", OTHER), ("anon", None)):
-        as_role(cur, role, email)
-        cur.execute("savepoint intruder")
-        with pytest.raises((psycopg.errors.InsufficientPrivilege, psycopg.errors.UniqueViolation)):
-            cur.execute(SAVE, (row(str(uuid.uuid4()), opp, notes="intrus"), None))
-        cur.execute("rollback to savepoint intruder")
+    # Un autre compte : sa propre carte pour la même offre, jamais celle de Ben.
     cur.execute("reset role")
-    cur.execute("select notes from public.application where opportunity_id = %s", (opp,))
+    cur.execute(
+        "select set_config('request.jwt.claims', %s, true)",
+        (json.dumps({"role": "authenticated", "sub": alice, "email": OTHER}),),
+    )
+    cur.execute("set local role authenticated")
+    hers = str(uuid.uuid4())
+    cur.execute("savepoint other")
+    if has_transition(cur):
+        # Avant la 035, une offre ne porte qu'une candidature, tous comptes confondus.
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            cur.execute(SAVE, (row(hers, opp, notes="alice"), None))
+        cur.execute("rollback to savepoint other")
+    else:
+        cur.execute(SAVE, (row(hers, opp, notes="alice"), None))
+        assert cur.fetchone()[:2] == (hers, "alice")
+    # Avec l'identifiant de la carte de Ben : refusé, ou ramenée à SA carte — jamais celle de Ben
+    # (vérifié en fin de test : ses notes n'ont pas bougé).
+    cur.execute("savepoint steal")
+    if has_transition(cur):
+        with pytest.raises((psycopg.errors.InsufficientPrivilege, psycopg.errors.RaiseException)):
+            cur.execute(SAVE, (row(app, opp, notes="volé"), None))
+        cur.execute("rollback to savepoint steal")
+    else:
+        cur.execute(SAVE, (row(app, opp, notes="volé"), None))
+        assert cur.fetchone()[:2] == (hers, "alice")
+    as_role(cur, "anon")
+    cur.execute("savepoint visitor")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        cur.execute(SAVE, (row(str(uuid.uuid4()), opp, notes="intrus"), None))
+    cur.execute("rollback to savepoint visitor")
+    cur.execute("reset role")
+    cur.execute(
+        "select notes from public.application where opportunity_id = %s and user_id = %s",
+        (opp, OWNER_ID),
+    )
     assert cur.fetchall() == [("propriétaire",)]
 
 
@@ -185,10 +227,12 @@ def test_two_sessions_creating_at_once_end_with_one_application():
     result: dict[str, str] = {}
     try:
         ca = a.cursor()
+        as_ben(ca)
         ca.execute(SAVE, (row(first, opp, notes="A"), None))  # A tient le verrou, non commité
 
         def late() -> None:
             cb = b.cursor()
+            as_ben(cb)
             cb.execute(SAVE, (row(second, opp, notes="B"), None))
             result["id"], result["notes"] = cb.fetchone()[:2]
             b.commit()
