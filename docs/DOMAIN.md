@@ -3,18 +3,18 @@
 Domaine acheté chez **Spaceship** ; le DNS reste chez Spaceship (pas de changement de serveurs de noms).
 Adresse principale : `https://kairocareer.app` (sans `www`). État à tout moment : `scripts/domain/check.sh` (lecture seule).
 
+**Où on en est (06/10/2026)** : site fait (étapes 1 et 2, partie site ; Redirect URLs Supabase). Restent : Resend (étapes 1 e-mail et 3), Google, Stripe (étape 4), bascule de l'app (étape 5).
+
 ## 1. Enregistrements à créer dans Spaceship (Advanced DNS)
 
-Supprimer d'abord les enregistrements de parking que Spaceship pose par défaut sur `@` et `www` (A, CNAME ou redirection d'URL), sinon ils entrent en conflit.
-
-### Site (Vercel)
+### Site (Vercel) — fait le 06/10/2026
 
 | Type | Hôte | Valeur | TTL |
 |---|---|---|---|
-| A | `@` | `76.76.21.21` | 30 min |
-| CNAME | `www` | `cname.vercel-dns.com` | 30 min |
+| A | `@` | `216.198.79.1` | 30 min |
+| CNAME | `www` | `cfd2528c51f4282e.vercel-dns-017.com` | 30 min |
 
-Si l'écran *Domains* du projet Vercel affiche une autre valeur pour ce projet (Vercel attribue parfois une adresse dédiée), **c'est la valeur affichée par Vercel qui fait foi**.
+Ce sont les valeurs que Vercel recommande pour CE domaine (écran *Domains* du projet), pas les valeurs génériques `76.76.21.21` / `cname.vercel-dns.com`. Aucun enregistrement de parking n'était posé par Spaceship.
 
 ### E-mail (Resend, région Irlande `eu-west-1`)
 
@@ -31,7 +31,9 @@ Si l'écran *Domains* du projet Vercel affiche une autre valeur pour ce projet (
 - DMARC démarre en `p=none` (observation). À durcir en `p=quarantine` après deux semaines de rapports propres.
 - Spaceship ajoute le nom de domaine tout seul : saisir `send`, pas `send.kairocareer.app`.
 
-## 2. Vercel (dès que le A répond)
+## 2. Vercel — fait le 06/10/2026
+
+`kairocareer.app` et `www.kairocareer.app` (redirection 308 vers l'apex) sont sur le projet `app`, certificat émis. Pour mémoire :
 
 1. Projet `app` → Settings → Domains → ajouter `kairocareer.app` **et** `www.kairocareer.app` ; régler `www` en *Redirect to* `kairocareer.app` (308).
 2. Attendre « Valid Configuration » et le certificat (quelques minutes). `.app` impose HTTPS (HSTS préchargé) : rien ne s'affiche tant que le certificat n'est pas émis.
@@ -45,8 +47,8 @@ Si l'écran *Domains* du projet Vercel affiche une autre valeur pour ce projet (
 
 ## 4. Supabase Auth, Google, Stripe, GitHub
 
-**Supabase → Authentication → URL Configuration**
-- Site URL : `https://kairocareer.app`
+**Supabase → Authentication → URL Configuration** — Redirect URLs faites le 06/10/2026 ; le Site URL reste sur `kairo-career.vercel.app` jusqu'à l'étape 5
+- Site URL : `https://kairocareer.app` (à basculer avec l'étape 5)
 - Redirect URLs, à AJOUTER : `https://kairocareer.app/auth/confirm`, `https://kairocareer.app/auth/callback`.
 - Garder pendant la transition celles de `kairo-career.vercel.app`, `app-liart-one-13.vercel.app` et `http://localhost:3005` (un lien déjà envoyé doit aboutir là où il a été demandé).
 
@@ -61,7 +63,7 @@ Si l'écran *Domains* du projet Vercel affiche une autre valeur pour ce projet (
 - Les URLs de retour du paiement et du portail suivent l'adresse d'où part la demande : rien à changer dans le code.
 
 **GitHub (dépôt Benabens/kairo)**
-- `gh variable set KAIRO_APP_URL --body https://kairocareer.app` (liens des e-mails d'alerte).
+- `gh variable set KAIRO_APP_URL --body https://kairocareer.app` (liens des e-mails d'alerte) — fait le 06/10/2026.
 - `gh variable set KAIRO_ALERT_FROM --body "Kairo <alertes@kairocareer.app>"` une fois le domaine Resend vérifié.
 
 ## 5. Bascule de l'app (un commit, un déploiement)

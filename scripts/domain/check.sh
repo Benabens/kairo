@@ -24,11 +24,20 @@ www=$(q "www.$DOMAIN" CNAME)
 [[ "$www" == *vercel-dns* ]] && ok "www.$DOMAIN CNAME → $www" || ko "www.$DOMAIN : CNAME vers Vercel absent (${www:-rien})"
 
 echo "▶ Site"
-read -r code loc <<<"$(curl -s -m 15 -o /dev/null -w '%{http_code} %{redirect_url}' "https://$DOMAIN/login" 2>/dev/null)"
+# Le résolveur du système peut garder en cache une ancienne réponse (« domaine inconnu »)
+# bien après la création des enregistrements : curl est épinglé sur ce que répond $RESOLVER.
+PIN=()
+ip=${a%% *}
+if [[ -n "$ip" ]]; then
+  PIN+=(--resolve "$DOMAIN:443:$ip")
+  wip=$(dig +short "@$RESOLVER" "www.$DOMAIN" A 2>/dev/null | grep -E '^[0-9.]+$' | head -n 1)
+  [[ -n "$wip" ]] && PIN+=(--resolve "www.$DOMAIN:443:$wip")
+fi
+read -r code loc <<<"$(curl -s -m 15 ${PIN[@]+"${PIN[@]}"} -o /dev/null -w '%{http_code} %{redirect_url}' "https://$DOMAIN/login" 2>/dev/null)"
 [[ "$code" == 200 ]] && ok "https://$DOMAIN/login → 200 (certificat valide)" || ko "https://$DOMAIN/login → ${code:-pas de réponse} ${loc:-}"
-read -r code loc <<<"$(curl -s -m 15 -o /dev/null -w '%{http_code} %{redirect_url}' "https://$DOMAIN/inbox" 2>/dev/null)"
+read -r code loc <<<"$(curl -s -m 15 ${PIN[@]+"${PIN[@]}"} -o /dev/null -w '%{http_code} %{redirect_url}' "https://$DOMAIN/inbox" 2>/dev/null)"
 [[ "$code" =~ ^30[78]$ && "$loc" == "https://$DOMAIN/login"* ]] && ok "page protégée sans session → /login du même domaine" || ko "https://$DOMAIN/inbox → ${code:-—} ${loc:-—}"
-read -r code loc <<<"$(curl -s -m 15 -o /dev/null -w '%{http_code} %{redirect_url}' "https://www.$DOMAIN/login" 2>/dev/null)"
+read -r code loc <<<"$(curl -s -m 15 ${PIN[@]+"${PIN[@]}"} -o /dev/null -w '%{http_code} %{redirect_url}' "https://www.$DOMAIN/login" 2>/dev/null)"
 [[ "$code" =~ ^30[178]$ && "$loc" == "https://$DOMAIN/"* ]] && ok "www → $DOMAIN ($code)" || ko "https://www.$DOMAIN/login → ${code:-pas de réponse} ${loc:-} (attendu : redirection vers $DOMAIN)"
 for old in "${LEGACY[@]}"; do
   read -r code loc <<<"$(curl -s -m 15 -o /dev/null -w '%{http_code} %{redirect_url}' "https://$old/login" 2>/dev/null)"
@@ -36,7 +45,7 @@ for old in "${LEGACY[@]}"; do
   elif [[ "$code" == 200 ]]; then note "ancienne adresse $old sert encore le site (bascule de deploy.sh pas faite)"
   else ko "ancienne adresse $old/login → ${code:-—} ${loc:-—}"; fi
 done
-read -r code _ <<<"$(curl -s -m 15 -o /dev/null -w '%{http_code} x' -X POST "https://$DOMAIN/api/billing/webhook" 2>/dev/null)"
+read -r code _ <<<"$(curl -s -m 15 ${PIN[@]+"${PIN[@]}"} -o /dev/null -w '%{http_code} x' -X POST "https://$DOMAIN/api/billing/webhook" 2>/dev/null)"
 [[ "$code" == 400 || "$code" == 503 ]] && ok "webhook Stripe joignable sans session ($code sans signature)" || ko "POST /api/billing/webhook → ${code:-—} (attendu 400 ou 503)"
 
 echo "▶ E-mail (Resend)"
