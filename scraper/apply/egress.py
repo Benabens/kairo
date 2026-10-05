@@ -32,11 +32,21 @@ def resolve(host: str) -> list[str]:
     return list(dict.fromkeys(info[4][0] for info in infos))
 
 
+# Préfixes IPv6 qui TRADUISENT vers une adresse IPv4 (NAT64) : l'IPv4 visée peut être interne.
+_TRANSLATED = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+
+
 def public_address(address: str) -> bool:
     try:
-        return ipaddress.ip_address(address).is_global
+        ip = ipaddress.ip_address(address)
     except ValueError:
         return False
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped.is_global
+        if any(ip in net for net in _TRANSLATED):
+            return False
+    return ip.is_global
 
 
 class _Handler(socketserver.BaseRequestHandler):

@@ -33,8 +33,11 @@ Le propriétaire garde son exécuteur local (apply_runner.py) : rien ne change p
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -247,6 +250,16 @@ def _run_form(client, job, app, profile, workdir, by_role, proxy_url, run) -> di
         path = by_role.get(field_role(field))
         return str(path) if path else None
 
+    # Le rapport et les captures de CET essai, tenus en mémoire : `dossier.runner` et
+    # `application.captures` sont des colonnes que l'utilisateur peut écrire lui-même.
+    reports: list[dict] = []
+    published: list[str] = []
+
+    def publish(path: Path) -> str:
+        ref = storage.put_capture(job["application_id"], path)
+        published.append(ref)
+        return ref
+
     env = apply_runner.RunEnv(
         captures_dir=workdir / "captures",
         browser_profile=None,
@@ -254,13 +267,13 @@ def _run_form(client, job, app, profile, workdir, by_role, proxy_url, run) -> di
         urls=cloud.safe_apply_urls,
         guard=cloud.guard_context,
         file_for=file_for,
-        publish=lambda path: storage.put_capture(job["application_id"], path),
+        publish=publish,
         show_values=False,
         browser_env={k: os.environ[k] for k in BROWSER_ENV if k in os.environ},
         proxy=proxy_url,
+        on_report=reports.append,
         stale_profile=MSG_STALE,
     )
-    before = list(app.get("captures") or [])
     result = run(
         client,
         app,
@@ -272,8 +285,8 @@ def _run_form(client, job, app, profile, workdir, by_role, proxy_url, run) -> di
         env=env,
     )
     after = load_application(client, job) or app
-    report = (after.get("dossier") or {}).get("runner") or {}
-    captures = [c for c in after.get("captures") or [] if c not in before]
+    report = reports[-1] if reports else {}
+    captures = list(published)
     summary = {
         "ok": bool(report.get("ok")) and result != "needs_human",
         "problems": int(report.get("problems") or 0),
@@ -320,8 +333,9 @@ def finish(client, job: dict, result: dict) -> None:
     ).eq("id", job["id"]).eq("status", "running").execute()
 
 
-def run_job(client, job_id: str) -> int:
-    """Processus enfant : traite le travail `job_id` (déjà `running`) et écrit son issue."""
+def run_job(client, job_id: str, workdir: str | None = None) -> int:
+    """Processus enfant : traite le travail `job_id` (déjà `running`) et écrit son issue.
+    `workdir` : dossier de travail fourni (et effacé) par le service ; sinon un temporaire."""
     rows = client.table("apply_job").select("*").eq("id", job_id).eq("status", "running")
     rows = rows.execute().data
     if not rows:
@@ -331,8 +345,11 @@ def run_job(client, job_id: str) -> int:
         key = sealed.load_key()
     except sealed.SealError:
         key = None  # un profil sans réponse sensible reste utilisable
-    with tempfile.TemporaryDirectory(prefix="kairo-apply-") as tmp:
-        result = process(client, job, key=key, workdir=Path(tmp))
+    if workdir:
+        result = process(client, job, key=key, workdir=Path(workdir))
+    else:
+        with tempfile.TemporaryDirectory(prefix="kairo-apply-") as tmp:
+            result = process(client, job, key=key, workdir=Path(tmp))
     finish(client, job, result)
     log(f"  {job['kind']} {job_id[:8]} → {result['status']}")
     return 0
@@ -350,16 +367,32 @@ def crashed(job: dict) -> dict:
 def supervise(client, job: dict, worker: str, *, timeout: int = JOB_TIMEOUT_SECONDS) -> None:
     """Lance l'enfant, bat pendant qu'il vit, le tue au délai ; s'il meurt sans avoir écrit
     d'issue, l'écrit à sa place (un envoi n'est jamais relancé)."""
+    # Le dossier de travail (CV, captures, rapport) appartient au service : effacé quoi qu'il
+    # arrive à l'enfant. L'enfant mène son propre groupe de processus : au délai, Chromium
+    # part avec lui.
+    workdir = tempfile.mkdtemp(prefix="kairo-apply-")
+    command = [sys.executable, str(ROOT / "apply_worker.py"), "--job", str(job["id"])]
     child = subprocess.Popen(  # noqa: S603 — commande fixe, identifiant issu de la base
-        [sys.executable, str(ROOT / "apply_worker.py"), "--job", str(job["id"])], cwd=ROOT
+        [*command, "--workdir", workdir], cwd=ROOT, start_new_session=True
     )
+    try:
+        _watch(client, job, worker, child, timeout)
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(child.pid, signal.SIGKILL)
+        shutil.rmtree(workdir, ignore_errors=True)
+    finish(client, job, crashed(job))  # sans effet si l'enfant a déjà écrit son issue
+
+
+def _watch(client, job: dict, worker: str, child: subprocess.Popen, timeout: int) -> None:
     deadline = time.monotonic() + timeout
     while child.poll() is None:
         if time.monotonic() > deadline:
             log(f"  ✗ {job['kind']} {str(job['id'])[:8]} : délai dépassé, arrêt")
-            child.kill()
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(child.pid, signal.SIGKILL)
             child.wait()
-            break
+            return
         try:
             client.rpc("apply_job_heartbeat", {"p_job": job["id"], "p_worker": worker}).execute()
         except Exception as exc:  # noqa: BLE001 — un battement manqué n'arrête pas le travail
@@ -368,7 +401,6 @@ def supervise(client, job: dict, worker: str, *, timeout: int = JOB_TIMEOUT_SECO
             child.wait(timeout=HEARTBEAT_SECONDS)
         except subprocess.TimeoutExpired:
             continue
-    finish(client, job, crashed(job))  # sans effet si l'enfant a déjà écrit son issue
 
 
 class _Health(BaseHTTPRequestHandler):
@@ -397,10 +429,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Exécuteur du cloud de la file apply_job.")
     ap.add_argument("--once", action="store_true", help="un travail au plus, puis s'arrête")
     ap.add_argument("--job", help="(interne) traite ce travail déjà pris")
+    ap.add_argument("--workdir", help="(interne) dossier de travail de ce travail")
     args = ap.parse_args()
     client = db.get_client()
     if args.job:
-        sys.exit(run_job(client, args.job))
+        sys.exit(run_job(client, args.job, args.workdir))
 
     worker = f"{socket.gethostname()}:{os.getpid()}"
     if os.environ.get("PORT"):

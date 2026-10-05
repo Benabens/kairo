@@ -202,6 +202,11 @@ def test_documents_and_captures_stay_in_their_users_folder(db):
     assert "row-level security" in refused(
         db, lambda: cur.execute(put, ("apply-documents", f"{bob}/cv.pdf"))
     )
+    # Deux documents à leur nom, pas un espace de stockage libre.
+    for name in (f"{alice}/autre.pdf", f"{alice}/sous/cv.pdf", f"{alice}/cv.pdf.exe"):
+        assert "row-level security" in refused(
+            db, lambda n=name: cur.execute(put, ("apply-documents", n))
+        )
     # Une capture est une preuve : son utilisateur la lit, il ne l'écrit pas.
     assert "row-level security" in refused(
         db, lambda: cur.execute(put, ("apply-captures", f"{alice}/x/before.png"))

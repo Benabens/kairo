@@ -29,6 +29,9 @@ dossier validé dont l'essai est passé). Ben, en mode propriétaire, garde son 
 |---|---|---|
 | Un compte agit sur la candidature d'un autre | RLS + déclencheur : un travail ne se crée que sur une candidature que l'on voit ; `user_id` posé par la base | migration 051 |
 | Fabriquer un « essai réussi » pour débloquer l'envoi | aucun droit UPDATE / DELETE côté utilisateur ; statut et résultat écrits par l'exécuteur seul | migration 051 |
+| Glisser un faux rapport ou une capture dans son dossier pendant l'essai | le résultat du travail vient du rapport tenu en mémoire par l'exécuteur, jamais relu dans le dossier | `apply_worker._run_form` |
+| Stockage utilisé comme espace libre | deux fichiers par compte, à nom fixe (`cv.pdf`, `cover-letter.pdf`), PDF, 5 Mo | migration 050 |
+| Travail qui ne finit pas | délai 8 min ; l'enfant et son Chromium sont tués en groupe ; dossier de travail effacé par le service | `apply_worker.supervise` |
 | Envoi sans relecture | `send` exige `approved` + essai à blanc réussi sur la **même empreinte** ; interrupteur global ; 5 envois / jour / compte | 051 + `apply_worker.py` |
 | Envoi en double après une panne | un envoi interrompu passe « à toi de finir », jamais rejoué | `apply_job_claim` |
 | Le dossier (modifiable par l'utilisateur) pilote le navigateur | adresse du formulaire **recalculée** (board + identifiant), jamais lue dans le dossier | `apply/cloud.py` |

@@ -289,7 +289,7 @@ def test_a_dry_run_only_trusts_its_own_environment(tmp_path, monkeypatch):
         ref = env.publish(shot)
         row = client.store["application"][0]
         row["captures"] = [*row["captures"], ref]
-        row["dossier"] = {**row["dossier"], "runner": {"ok": True, "problems": 0, "gaps": []}}
+        env.on_report({"ok": True, "problems": 0, "gaps": []})
         return "ready"
 
     out = process(db, job("dry_run"), tmp_path, run=run)
@@ -317,14 +317,31 @@ def test_a_dry_run_only_trusts_its_own_environment(tmp_path, monkeypatch):
 def test_a_blocked_form_is_handed_over_with_a_plain_message(tmp_path):
     db = FakeCloudDb(store_with(application()))
 
-    def run(client, app_row, **_k):
-        row = client.store["application"][0]
-        row["dossier"] = {**row["dossier"], "runner": {"ok": False, "captcha": True, "gaps": []}}
+    def run(client, app_row, *, env, **_k):
+        env.on_report({"ok": False, "captcha": True, "gaps": []})
         return "needs_human"
 
     out = process(db, job("dry_run"), tmp_path, run=run)
     assert (out["status"], out["message"]) == ("needs_human", apply_worker.MSG_CAPTCHA)
     assert out["result"]["ok"] is False
+
+
+def test_a_report_or_capture_forged_in_the_dossier_does_not_count(tmp_path):
+    """L'utilisateur écrit son dossier : un « essai réussi » ou une capture qu'il y aurait
+    glissés pendant l'essai ne deviennent pas le résultat du travail."""
+    forged = dossier()
+    forged["runner"] = {"ok": True, "problems": 0, "gaps": []}
+    db = FakeCloudDb(store_with(application(dossier=forged, captures=[f"{BOB}/x/secret.png"])))
+
+    def run(client, app_row, *, env, **_k):
+        client.store["application"][0]["captures"].append(f"{BOB}/y/autre.png")
+        env.on_report({"ok": False, "problems": 2, "gaps": ["a", "b"]})
+        return "ready"
+
+    out = process(db, job("dry_run"), tmp_path, run=run)
+    assert out["result"]["ok"] is False
+    assert out["result"]["gaps"] == 2
+    assert out["captures"] == []
 
 
 def test_a_dead_send_is_handed_over_never_retried():

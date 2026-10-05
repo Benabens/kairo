@@ -97,7 +97,9 @@ class RunEnv:
     - `publish` : range une capture et rend la référence à garder en base ;
     - `show_values` False : aucune valeur saisie dans le journal (journaux hébergés) ;
     - `browser_env` : environnement du processus du navigateur ;
-    - `proxy` : relais de sortie du navigateur (apply/egress.py)."""
+    - `proxy` : relais de sortie du navigateur (apply/egress.py) ;
+    - `on_report` : reçoit le rapport d'essai en mémoire (le dossier en base est modifiable
+      par son utilisateur : on ne l'y relit pas pour décider)."""
 
     captures_dir: Path = CAPTURES
     browser_profile: Path | None = BROWSER_PROFILE
@@ -112,6 +114,8 @@ class RunEnv:
     browser_env: dict[str, str] | None = None
     # Relais par lequel passe TOUT le trafic du navigateur (None : accès direct).
     proxy: str | None = None
+    # Reçoit le rapport d'essai tel que l'exécuteur vient de l'établir (None : personne).
+    on_report: Callable[[dict], None] | None = None
     stale_profile: str = (
         "Ton profil local a changé depuis la préparation du dossier : "
         "il doit être re-préparé (apply_plan.py --refresh)."
@@ -1191,6 +1195,8 @@ def run_one(
         report, survey = check_form(page, fields, filler, captcha=captcha_present(page))
         report["capture"] = Path(before).name
         report["mode"] = "send" if send else "dry-run"
+        if env.on_report is not None:
+            env.on_report(report)
         page_data = page_survey(survey, gh_id=str(job.get("gh_id") or ""), url=page.url)
         gaps = report["gaps"]
         empties = [k for k in gaps if report["fields"].get(k, {}).get("status") != FIELD_MISMATCH]

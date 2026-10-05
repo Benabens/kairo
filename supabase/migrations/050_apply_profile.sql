@@ -89,14 +89,17 @@ drop policy if exists apply_captures_self_select  on storage.objects;
 create policy apply_documents_self_select on storage.objects for select to authenticated
   using (bucket_id = 'apply-documents'
          and (storage.foldername(name))[1] = (select auth.uid())::text);
+-- Écriture : deux documents par compte, à leur nom fixe — pas un espace de stockage libre.
 create policy apply_documents_self_insert on storage.objects for insert to authenticated
   with check (bucket_id = 'apply-documents'
-              and (storage.foldername(name))[1] = (select auth.uid())::text);
+              and name in ((select auth.uid())::text || '/cv.pdf',
+                           (select auth.uid())::text || '/cover-letter.pdf'));
 create policy apply_documents_self_update on storage.objects for update to authenticated
   using (bucket_id = 'apply-documents'
          and (storage.foldername(name))[1] = (select auth.uid())::text)
   with check (bucket_id = 'apply-documents'
-              and (storage.foldername(name))[1] = (select auth.uid())::text);
+              and name in ((select auth.uid())::text || '/cv.pdf',
+                           (select auth.uid())::text || '/cover-letter.pdf'));
 create policy apply_documents_self_delete on storage.objects for delete to authenticated
   using (bucket_id = 'apply-documents'
          and (storage.foldername(name))[1] = (select auth.uid())::text);
