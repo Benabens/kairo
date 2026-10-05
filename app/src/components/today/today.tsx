@@ -1,5 +1,6 @@
 "use client";
 
+import { venueOf } from "@/lib/user";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
@@ -207,7 +208,7 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
     .map((a) => {
       const o = state.opportunities[a.opportunityId];
       if (!o) return null;
-      const next = nextActionFor(a, state.events[a.id] ?? [], todayIso);
+      const next = nextActionFor(a, state.events[a.id] ?? [], todayIso, venueOf(state.user));
       return next ? { o, a, next } : null;
     })
     .filter((x): x is { o: Opportunity; a: Application; next: NextAction } => x !== null)

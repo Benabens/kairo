@@ -3,6 +3,7 @@
  * mapping étape → colonne du kanban, étape courante, prochaine action et urgence.
  * Aucune donnée n'est perdue : le kanban existant se déduit de l'étape courante.
  */
+import type { Venue } from "./user";
 import { dossierSummary } from "./dossier";
 import type { Application, ApplicationEvent, ApplicationStatus, ApplyStatus } from "./types";
 
@@ -180,14 +181,14 @@ export function fmtDay(iso: string): string {
  * Prochaine action lisible + échéance, à partir de l'étape courante, du dossier et des
  * événements. `null` = rien à faire (refus, sans nouvelles, ignorée, wishlist sans dossier).
  */
-export function nextActionFor(app: Application, events: ApplicationEvent[], today: string): NextAction | null {
+export function nextActionFor(app: Application, events: ApplicationEvent[], today: string, venue: Venue = "local"): NextAction | null {
   const step = currentStepOf(app, events);
   const last = latestEvent(events);
   const mk = (label: string, dueAt: string | null, resume: NextAction["resume"], link: string | null = null): NextAction => ({
     label, dueAt, urgency: urgencyOf(dueAt, today), resume, link,
   });
   // Préparation : un libellé court, le détail vit sur les champs du dossier.
-  const summary = step.startsWith("prep_") ? dossierSummary(app) : null;
+  const summary = step.startsWith("prep_") ? dossierSummary(app, venue) : null;
   const toSettle = summary?.issues.length ?? 0;
   const settle = `${toSettle} champ${toSettle > 1 ? "s" : ""} à régler`;
   switch (step) {
@@ -198,6 +199,7 @@ export function nextActionFor(app: Application, events: ApplicationEvent[], toda
     case "prep_ready":
       return mk("Valider le dossier", today, "dossier");
     case "prep_approved":
+      if (venue === "cloud") return mk(summary?.state === "ready_to_send" ? "Envoyer la candidature" : "Lancer un essai à blanc", today, "runner");
       return mk(summary?.state === "ready_to_send" ? "Envoyer depuis ton Mac" : "Lancer l'essai à blanc sur ton Mac", today, "runner");
     case "prep_submitting":
       return mk("Envoi en cours", today, "runner");

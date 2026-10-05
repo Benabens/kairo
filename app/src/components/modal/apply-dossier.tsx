@@ -11,6 +11,7 @@
  * FERMÉE (Oui / Non, liste) s'affiche pré-remplie depuis le profil local et se corrige ici
  * comme les autres ; une question OUVERTE reste dans apply/profile.yaml, lue à l'envoi.
  */
+import { venueOf, type Venue } from "@/lib/user";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   SECTION_LABELS,
@@ -44,8 +45,10 @@ export function ApplyDossier({
   /** Compteur incrémenté par l'action principale de la fiche (« Compléter le dossier », « Voir ce qui manque »). */
   focusRequest?: number;
 }) {
-  const focus = useAppState().resumeFocus;
-  const summary = app ? dossierSummary(app) : null;
+  const state = useAppState();
+  const focus = state.resumeFocus;
+  const venue = venueOf(state.user);
+  const summary = app ? dossierSummary(app, venue) : null;
   const [target, setTarget] = useState<RowTarget | null>(null);
   const seen = useRef(0);
 
@@ -97,20 +100,20 @@ export function ApplyDossier({
         <>
           {issues.length ? (
             <ul className="df-list df-list-issues" aria-label="À régler">
-              {issues.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
+              {issues.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} venue={venue} target={target?.key === v.f.key ? target : null} />)}
             </ul>
           ) : null}
           {groups.length === 1 ? (
             // Une seule section : l'intertitre n'apprendrait rien.
             <ul className="df-list" aria-label="Réponses">
-              {groups[0].views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
+              {groups[0].views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} venue={venue} target={target?.key === v.f.key ? target : null} />)}
             </ul>
           ) : (
             groups.map((g) => (
               <section key={g.section} className="df-group" aria-labelledby={`dossier-${g.section}`}>
                 <h4 id={`dossier-${g.section}`}>{SECTION_LABELS[g.section]}</h4>
                 <ul className="df-list" aria-labelledby={`dossier-${g.section}`}>
-                  {g.views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
+                  {g.views.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} venue={venue} target={target?.key === v.f.key ? target : null} />)}
                 </ul>
               </section>
             ))
@@ -121,7 +124,7 @@ export function ApplyDossier({
                 {quiet.length} champ{quiet.length > 1 ? "s" : ""} facultatif{quiet.length > 1 ? "s" : ""} laissé{quiet.length > 1 ? "s" : ""} vide{quiet.length > 1 ? "s" : ""}
               </summary>
               <ul className="df-list">
-                {quiet.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} target={target?.key === v.f.key ? target : null} />)}
+                {quiet.map((v) => <DossierRow key={v.f.key} opp={opp} v={v} venue={venue} target={target?.key === v.f.key ? target : null} />)}
               </ul>
             </details>
           ) : null}
@@ -142,7 +145,7 @@ function targetJob(job: { employmentType: string | null; duration: string | null
   return [job.employmentType, job.duration].filter(Boolean).join(" · ");
 }
 
-function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target: RowTarget | null }) {
+function DossierRow({ opp, v, venue, target }: { opp: Opportunity; v: FieldView; venue: Venue; target: RowTarget | null }) {
   const store = useAppStore();
   const labelId = useId();
   const helpId = useId();
@@ -170,7 +173,7 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
     : local
       ? f.answered === false
         ? "—"
-        : "Rempli à l'envoi depuis ton profil local"
+        : `Rempli à l'envoi depuis ton profil ${venue === "cloud" ? "candidat" : "local"}`
       : f.kind === "free_text"
         ? valueText(f).replace(/([^\n])\n(?!\n)/g, "$1 ")
         : valueText(f);
@@ -178,10 +181,10 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
     v.issue === "no_option" && f.kind !== "sensitive" && !Array.isArray(f.value) && f.value
       ? `«\u00a0${String(f.value)}\u00a0» n'est pas dans la liste du formulaire : choisis`
       : v.issue
-        ? issueLabel(v)
+        ? issueLabel(v, venue)
         : v.note;
   const statusTitle =
-    v.issue === "sensitive_missing" && local && f.profileKey
+    v.issue === "sensitive_missing" && local && f.profileKey && venue === "local"
       ? `À ajouter dans apply/profile.yaml (${f.profileKey}), puis re-préparer le dossier.`
       : undefined;
 
@@ -234,7 +237,7 @@ function DossierRow({ opp, v, target }: { opp: Opportunity; v: FieldView; target
         {/* Affichée à la demande (action principale) et annoncée : où cette réponse se règle. */}
         {shown ? (
           <p className="df-help" id={helpId} role="status">
-            {localHelp(f)}
+            {localHelp(f, venue)}
           </p>
         ) : null}
       </div>

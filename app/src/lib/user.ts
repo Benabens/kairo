@@ -9,7 +9,16 @@ export interface SessionUser {
   email: string | null;
   /** `user_metadata.full_name` / `name` si le fournisseur d'auth en donne un (magic link : rarement). */
   name: string | null;
+  /**
+   * « Candidater » passe par le cloud pour ce compte (tout compte sauf le propriétaire, dont le
+   * profil candidat et l'exécuteur vivent sur son Mac). Absent = propriétaire.
+   */
+  cloud?: boolean;
 }
+
+/** Où se prépare et s'essaie une candidature : sur le Mac du propriétaire, ou dans le cloud. */
+export type Venue = "local" | "cloud";
+export const venueOf = (user: SessionUser): Venue => (user.cloud ? "cloud" : "local");
 
 /** Ce qui précède le premier séparateur (« , » « : » « — » « ( »), borné à `max` caractères. */
 export function profileTagline(headline: string, max = 44): string {

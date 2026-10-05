@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
+import { ApplyCloud } from "./apply-cloud";
+import { venueOf } from "@/lib/user";
 import { ApplyDossier } from "./apply-dossier";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
@@ -78,6 +80,7 @@ export function DetailModal() {
   const [linkOpen, setLinkOpen] = useState(false);
   // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
   const [focusRequest, setFocusRequest] = useState(0);
+  const [dryRunRequest, setDryRunRequest] = useState(0);
   useEffect(() => {
     if (open && opp) setNotes(opp.application?.notes ?? "");
     setStepPicker(false);
@@ -136,7 +139,8 @@ export function DetailModal() {
   const step = app ? currentStepOf(app, events) : null;
   const stepCol = step ? KANBAN_COLUMNS.find((c) => c.statuses.includes(KANBAN_OF_STEP[step])) : undefined;
   const stepColor = stepCol?.colorVar ?? "var(--st-archived)";
-  const actions = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp) });
+  const cloud = venueOf(state.user) === "cloud";
+  const actions = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp), cloud });
   const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
 
   function close() {
@@ -210,6 +214,10 @@ export function DetailModal() {
         );
         return;
       }
+      case "cloud_dry_run":
+        // Le bloc « Essai et envoi » lance l'essai et vient à l'écran : c'est là que le résultat s'affiche.
+        setDryRunRequest((n) => n + 1);
+        return;
       case "validate":
         void store.approveDossier(oppId).then(() => toast(`${company} · dossier validé`));
         return;
@@ -272,6 +280,7 @@ export function DetailModal() {
 
               <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
+              {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} /> : null}
 
               {!tracked && (
                 <div className="m-sect">
