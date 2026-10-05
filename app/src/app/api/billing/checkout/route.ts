@@ -6,9 +6,10 @@
 import { NextResponse } from "next/server";
 import { billingEnabled, createCheckoutSession } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createServerSupabase } from "@/lib/supabase-server";
 
-export async function POST(request: Request): Promise<NextResponse> {
+export async function POST(request: Request): Promise<Response> {
   if (!billingEnabled()) {
     return NextResponse.json({ error: "Paiement bientôt disponible (Stripe non configuré)." }, { status: 503 });
   }
@@ -16,6 +17,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   const me = await billingIdentity(sb);
   if (!me) return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
   if (me.owner) return NextResponse.json({ error: "Le propriétaire n'a pas d'abonnement Kairo." }, { status: 400 });
+  const limit = await rateLimit(sb, "billing_checkout");
+  if (!limit.allowed) return tooManyRequests(limit.retryAfter);
   const body = (await request.json().catch(() => ({}))) as { interval?: string };
   const interval = body.interval === "yearly" ? "yearly" : "monthly";
   const sub = await subscriptionOf(sb, me.userId);

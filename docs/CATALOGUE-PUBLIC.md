@@ -1,0 +1,44 @@
+# Catalogue public — quelles offres les autres comptes voient
+
+## Règle
+
+Un compte non propriétaire ne lit que les offres dont la source est sur la **liste blanche** de la migration 070 :
+
+| Source | Origine | Visible des autres comptes |
+|---|---|---|
+| `ats:*` | pages carrières des employeurs (API publiques Greenhouse, Lever, Ashby…) | oui |
+| `custom:*` | Devpost, MLH, confs.tech, programmes surveillés | oui |
+| `linkedin`, `indeed` | JobSpy | **non** (Ben seul) |
+| `glassdoor`, `google`, `jsearch:*`, source vide ou inconnue | — | **non** |
+
+Les conditions d'utilisation de LinkedIn et d'Indeed interdisent la collecte automatisée et la redistribution de leurs annonces. Ben les garde pour son usage personnel ; les montrer à des clients payants serait les revendre.
+
+## Ce que ça change en chiffres (base lue le 06/10/2026)
+
+| | Offres |
+|---|---|
+| Catalogue de Ben | 21 378 |
+| dont LinkedIn | 12 067 |
+| dont Indeed | 5 220 |
+| **Catalogue des autres comptes** | **4 091** (3 723 pages carrières + 368 sources maison) |
+
+Les autres comptes voient donc **19 % du catalogue**. C'est le vrai produit public tant que d'autres sources ouvertes ne sont pas branchées (le backlog en liste plusieurs).
+
+## Comment c'est tenu
+
+- **Le drapeau** `opportunity.owner_only` (colonne du chantier 1, `docs/TENANCY.md` § 3) est posé **en base** par le déclencheur `opportunity_source_visibility` de la migration 070 : à l'insertion, une offre du catalogue dont la source n'est pas sur la liste est réservée au propriétaire ; si sa source change, le drapeau suit. L'ingestion ne peut ni l'oublier ni ouvrir une source fermée en écrivant le drapeau elle-même.
+- **Lectures par un compte** : la politique de lecture de `opportunity` (migration 033) applique le drapeau. Inbox, fiche, recherche, accès direct par identifiant : tout passe par elle.
+- **Workers en `service_role`** (notation `sdk`, Candidater cloud) : la RLS ne s'applique pas à eux. Ils lisent `owner_only` et n'y touchent pas pour un compte non propriétaire. Sinon une offre LinkedIn notée pour un client apparaîtrait dans ses tables personnelles (titre, raison de la note).
+- **Offres privées** (ajoutées à la main par un compte) : jamais concernées, elles ne sont visibles que de leur auteur.
+- **Fusion des doublons** : dans un même scan, les pages carrières passent en premier (`scraper/run.py`) : une offre présente sur une page carrière et sur LinkedIn garde la source `ats:*`, donc reste ouverte. Une offre connue par LinkedIn seul reste fermée. Si une offre quitte la page carrière mais reste sur LinkedIn, sa source peut être réécrite au scan suivant : elle se referme alors d'elle-même.
+
+## Ajouter une source à la liste blanche
+
+1. Lire ses conditions d'utilisation : collecte automatisée et réutilisation commerciale permises, ou API publique prévue pour cela.
+2. Lui donner un préfixe `ats:` ou `custom:` si elle en relève ; sinon étendre `public.kairo_source_is_public` dans une nouvelle migration, qui rejoue aussi le rattrapage du drapeau.
+3. Dans les tests, une offre de catalogue visible des autres comptes porte une source ouverte (`custom:test`), pas `test`.
+
+## Reste à vérifier avant l'ouverture
+
+- `custom:watcher` (9 offres) : pages surveillées une à une ; confirmer que chacune est une page publique d'employeur ou de programme.
+- La fiche d'une offre renvoie vers l'annonce d'origine et nomme sa source : à garder pour les comptes publics.
