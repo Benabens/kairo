@@ -1,0 +1,163 @@
+# APPLY-CLOUD.md — Candidater pour tous, dans le cloud (Railway), clic par clic
+
+> Durée : ~20 min. Coût : Railway Hobby (~5 $/mois, déjà payé pour Cortex) + l'usage du
+> conteneur (au repos : presque rien ; un essai = ~30 s de Chromium, ~600 Mo de mémoire).
+> **Rien n'est envoyé tant que `KAIRO_APPLY_SEND_ENABLED` ne vaut pas `1`** : le service
+> démarre en « essai à blanc seulement ».
+
+## Ce qu'on déploie
+
+UN conteneur (`scraper/Dockerfile.apply`, lu par `railway.json` à la racine) = le service
+`apply_worker.py`. Il prend les travaux de la table `apply_job`, un par un, et lance pour
+chacun un processus enfant avec **un Chromium neuf** (jeté ensuite, délai maximal 8 min).
+Pas de volume, pas de base Railway, pas de domaine public : il parle à Supabase, c'est tout.
+
+```
+fiche (Vercel) ──insert──▶ apply_job ◀──claim── exécuteur (Railway) ──▶ formulaire Greenhouse
+     ▲                        │                       │
+     └── suivi (RLS) ─────────┘      captures ──▶ Storage privé apply-captures/<user_id>/…
+```
+
+Trois travaux : `plan` (préparer le dossier depuis le profil candidat en base), `dry_run`
+(essai à blanc : remplit, capture, relève la page, n'envoie rien), `send` (envoi réel d'un
+dossier validé dont l'essai est passé). Ben, en mode propriétaire, garde son exécuteur local
+(`apply_runner.py`, profil `apply/profile.yaml`) : ce service ne change rien pour lui.
+
+## Ce qui protège quoi
+
+| Risque | Garde-fou | Où |
+|---|---|---|
+| Un compte agit sur la candidature d'un autre | RLS + déclencheur : un travail ne se crée que sur une candidature que l'on voit ; `user_id` posé par la base | migration 051 |
+| Fabriquer un « essai réussi » pour débloquer l'envoi | aucun droit UPDATE / DELETE côté utilisateur ; statut et résultat écrits par l'exécuteur seul | migration 051 |
+| Envoi sans relecture | `send` exige `approved` + essai à blanc réussi sur la **même empreinte** ; interrupteur global ; 5 envois / jour / compte | 051 + `apply_worker.py` |
+| Envoi en double après une panne | un envoi interrompu passe « à toi de finir », jamais rejoué | `apply_job_claim` |
+| Le dossier (modifiable par l'utilisateur) pilote le navigateur | adresse du formulaire **recalculée** (board + identifiant), jamais lue dans le dossier | `apply/cloud.py` |
+| Le navigateur sert de rebond vers le réseau interne (SSRF) | relais de sortie : HTTPS vers une adresse **publique** seulement, résolution faite par le relais (redirections et noms à deux visages compris) | `apply/egress.py` |
+| Un champ « fichier » aspire un fichier du serveur | le chemin du dossier n'est jamais lu : seul le PDF du compartiment de l'utilisateur est déposé | `apply_worker.run_form` |
+| Une page hostile lit les secrets | le processus du navigateur ne reçoit ni la clé service, ni la clé de profil ; service non-root | `BROWSER_ENV`, Dockerfile |
+| Réponses sensibles (droit au travail, EEO) dans une sauvegarde | chiffrées AES-256-GCM hors base (`KAIRO_APPLY_PROFILE_KEY`), liées au `user_id` | 050 + `apply/sealed.py` |
+| Données personnelles dans les journaux Railway | aucune valeur saisie, aucun intitulé, aucune réponse : identifiants courts et statuts | `RunEnv.show_values` |
+| Abus de la file | 40 demandes / 24 h / compte (base) ; un travail actif par candidature ; quota du plan (dossiers / mois) | 051 + `plans.py` |
+| Anti-robot (reCAPTCHA) | jamais contourné : « à toi de finir », avec le lien et la capture | `apply_runner.py` |
+
+**Limite à connaître** : presque tous les formulaires Greenhouse portent un reCAPTCHA. Dans
+le cloud il n'y a pas de fenêtre à rendre à l'utilisateur : un envoi bloqué finit en « à toi
+de finir » (il ouvre la page de l'annonce et recopie son dossier). L'essai à blanc, lui,
+marche partout. C'est la raison de l'interrupteur d'envoi fermé par défaut.
+
+**Risque résiduel** : Chromium tourne sans bac à sable noyau (Railway refuse les espaces de
+noms utilisateur — même constat que pour Cortex). Une faille du navigateur exploitée par une
+page de formulaire donnerait la main sur le conteneur, donc sur la clé `service_role`.
+Atténué par : navigation qui part toujours de Greenhouse, relais de sortie, service non-root,
+un processus par travail. À durcir si l'usage grandit : rôle Postgres dédié à la place de
+`service_role`, ou navigateur dans un service séparé.
+
+---
+
+## 0. Avant de commencer
+
+- Les migrations **050** et **051** sont appliquées (par Cowork, après celles du chantier 1).
+- Le code de la branche `apply-cloud` est dans `main`.
+
+## 1. La clé du profil (une fois)
+
+Dans un terminal :
+
+```bash
+openssl rand -base64 32
+```
+
+Garde la valeur dans `Comptes & accès (sensible)` sous le nom `KAIRO_APPLY_PROFILE_KEY`.
+Elle va à **deux** endroits, à l'identique : Vercel (étape 5) et Railway (étape 3).
+⚠ La perdre = les réponses sensibles déjà saisies deviennent illisibles (les utilisateurs
+devront les ressaisir ; rien d'autre n'est perdu). Ne la change pas sans raison.
+
+## 2. Railway — le service
+
+1. railway.com → ton espace (celui de Cortex) → **New Project** → **Deploy from GitHub
+   repo** → `Benabens/kairo` → branche `main`.
+2. Railway lit `railway.json` à la racine : builder **DOCKERFILE**
+   (`scraper/Dockerfile.apply`), sonde `/health`, 1 replica.
+3. Renomme le service **kairo-apply** (Settings → Service Name).
+4. Settings → **Region** : **EU West (Amsterdam)** — au plus près de la base (eu-west-1).
+5. Settings → **Networking** : ne génère **pas** de domaine public (le service n'en a pas
+   besoin ; la sonde `/health` est interne).
+6. Le premier build part seul (~4-6 min : dépendances Python + Chromium). Il tournera en
+   boucle « file injoignable » tant que l'étape 3 n'est pas faite : c'est normal.
+
+## 3. Railway — variables
+
+Service **kairo-apply** → **Variables** → **Raw Editor** → colle, puis remplace les `⟨…⟩` :
+
+```env
+SUPABASE_URL=https://ealoldcwufvzytyhonpi.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=⟨clé service_role — Supabase → Project Settings → API⟩
+KAIRO_APPLY_PROFILE_KEY=⟨valeur de l'étape 1⟩
+# Envoi réel : 0 = essai à blanc seulement (défaut). 1 = les envois validés partent.
+KAIRO_APPLY_SEND_ENABLED=0
+```
+
+C'est le **seul** endroit hors de ton Mac et de GitHub Actions où vit la clé `service_role`.
+Elle n'est jamais sur Vercel.
+
+## 4. Vérifier
+
+1. **Deployments** → le dernier est vert ; **Deploy Logs** :
+   ```
+   exécuteur <hôte>:<pid> — envoi réel fermé
+   ```
+   et plus de ligne « file injoignable ».
+2. Dans l'app, avec un **deuxième compte** (pas le tien) : Réglages → Profil candidat →
+   remplis, dépose un CV → ouvre une offre Greenhouse → **Préparer la candidature** → la
+   fiche passe de « Préparation… » à un dossier → **Essai à blanc** → ~1 min → résultat et
+   capture dans la fiche.
+3. Journal Railway pendant l'essai : des lignes `✓ First Name ← •••` — **aucune valeur**.
+   Si tu vois une valeur en clair, coupe le service et préviens.
+4. Supabase → Storage → `apply-captures` : un dossier au nom de l'identifiant du compte de
+   test, avec sa capture. `apply-documents` : son CV. Les deux compartiments sont **privés**.
+
+## 5. Vercel — la clé du profil
+
+`KAIRO_APPLY_PROFILE_KEY` (même valeur) dans les variables **serveur** du projet Vercel
+`app` (Production) : `deploy.sh` la prend dans sa liste blanche. Sans elle, Réglages
+enregistre le profil mais refuse la partie « Droit au travail et questions facultatives »
+avec un message clair.
+
+## 6. Ouvrir l'envoi réel (plus tard, décision de Ben)
+
+Quand les essais à blanc de vrais comptes sont propres :
+Variables → `KAIRO_APPLY_SEND_ENABLED=1` → le service redémarre seul.
+Journal : `envoi réel OUVERT`. Pour refermer : `0`. **C'est le coupe-circuit.**
+
+## 7. Surveiller / réagir
+
+- **Tout couper** : Railway → service → **Settings → Remove deployment** (ou
+  `KAIRO_APPLY_SEND_ENABLED=0` pour ne couper que l'envoi). Les demandes restent en file
+  (« en attente ») et repartent au redémarrage ; l'utilisateur peut les annuler.
+- **File** (Supabase → SQL) :
+  ```sql
+  select kind, status, count(*) from apply_job
+   where created_at > now() - interval '24 hours' group by 1, 2 order by 1, 2;
+  -- travaux bloqués ?
+  select id, kind, status, attempts, started_at, heartbeat_at from apply_job
+   where status in ('queued','running') order by created_at;
+  ```
+- Un travail `running` dont l'exécuteur est mort est repris au bout de 10 min (3 tentatives)
+  — sauf un envoi, qui passe « à toi de finir ».
+- **Mémoire** : un essai monte à ~600 Mo. Si Railway tue le conteneur (OOM), le travail est
+  repris comme ci-dessus ; monte la limite mémoire du service à 1 Go.
+- **Plusieurs replicas** : possible (la prise d'un travail est verrouillée en base), inutile
+  avant plusieurs dizaines d'essais par heure.
+
+## Dev local
+
+```bash
+cd scraper
+./tests/pg/embedded.sh up                      # Postgres local + migrations
+KAIRO_TEST_DB_URL=… uv run pytest tests/test_apply_cloud_db.py -q   # règles de la base
+uv run pytest tests/test_apply_cloud.py tests/test_apply_egress.py tests/test_apply_sealed.py -q
+uv run python apply_worker.py --once           # un travail de la vraie file (clé service dans .env)
+```
+
+L'image n'a pas été construite en local (pas de Docker sur le Mac) : le premier build est
+celui de Railway. En cas d'échec de build, le journal Railway dit quelle étape.
