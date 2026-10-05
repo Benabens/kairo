@@ -20,13 +20,14 @@ put() { # nom, description
 }
 
 echo "== Kairo : secrets de paiement dans Vercel =="
-echo "Stripe (mode TEST) : dashboard.stripe.com/test/apikeys"
-put STRIPE_SECRET_KEY        "Clé secrète Stripe (sk_test_…)"
-put NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY "Clé publiable Stripe (pk_test_…)"
+echo "Stripe en mode TEST (sandbox) seulement : dashboard.stripe.com/test/apikeys"
+echo "Pour le LIVE : bash scripts/setup-stripe-live.sh --site https://… (crée produit, prix, portail, webhook et pose les clés)."
+put STRIPE_SECRET_KEY        "Clé Stripe de test (rk_test_… restreinte de préférence, ou sk_test_…)"
 put STRIPE_WEBHOOK_SECRET    "Secret du webhook Kairo (whsec_…) — laisse vide s'il n'existe pas encore"
 put ANTHROPIC_API_KEY        "Clé API Anthropic (sk-ant-…) — laisse vide tant que pas de lancement public"
+put RESEND_API_KEY           "Clé API Resend (re_…) — e-mail de confirmation de commande ; laisse vide si pas encore de domaine vérifié"
 
 echo
-vercel env ls production | grep -E "STRIPE|ANTHROPIC" || true
+vercel env ls production | grep -E "STRIPE|ANTHROPIC|RESEND" || true
 echo
 echo "Fini. Dis « go » à Claude pour redéployer (via ./deploy.sh depuis un worktree propre)."

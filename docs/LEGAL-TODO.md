@@ -1,12 +1,57 @@
-# Pages légales — état (mis à jour le 2026-09-28 par Cowork)
+# Pages légales — état et reste à faire (06/10/2026, chantier 4 du lancement public)
 
 Éditeur : **Benabens — Benjamin Abensur EI** (micro-entreprise), 8 rue du Général Ducrot, 67000 Strasbourg,
-SIREN 130 707 144, APE 5829C, franchise en base (TVA non applicable, art. 293 B du CGI). Droit français,
-tribunaux de Strasbourg. Source : vault Brain, `projet/Benabens/Création micro-entreprise.md`.
+SIREN 130 707 144, APE 5829C, franchise en base (TVA non applicable, art. 293 B du CGI). Droit français.
+Source : vault Brain, `projet/Benabens/Création micro-entreprise.md`. Tout part de `app/src/lib/legal.ts`.
 
-## Reste avant d'encaisser de vrais paiements
-1. SIRET (en cours d'attribution) → l'ajouter à /legal/mentions à côté du SIREN.
-2. Médiateur de la consommation (CM2C ou SMP) → remplacer « en cours de désignation » dans /legal/cgv § 8.
-3. Stripe live au nom de l'EI (SIRET, pièce d'identité, IBAN du compte dédié).
-4. Faire relire CGV + confidentialité (renonciation au droit de rétractation, transferts vers les États-Unis :
-   Vercel, Anthropic).
+## En place
+| Page | Contenu |
+|---|---|
+| `/legal/mentions` | éditeur, SIREN, SIRET « en cours d'attribution », APE, TVA, hébergeurs, médiation, signalement |
+| `/legal/cgv` | Free / Pro 15 €/mois, essai 7 j (un seul), commande, résiliation, rétractation, garanties légales, médiation |
+| `/legal/cgu` | compte (16 ans), notes de l'IA indicatives, **Candidater** (validation de chaque envoi, responsabilité des réponses, attestations), Réseau, usages interdits |
+| `/legal/confidentialite` | RGPD + nLPD : données, bases légales, **contacts de tiers du Réseau**, IA, 7 sous-traitants, transferts, durées, droits (CNIL, PFPDT) |
+| `/legal/cookies` | cookies essentiels seulement (session Supabase, `kairo-space`), stockage local, tiers (Google, Stripe) |
+
+Au paiement : case obligatoire dans Stripe Checkout (CGV + CGU, exécution immédiate, renonciation à la
+rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de commande (si Resend est branché).
+
+## À faire par Ben avant d'encaisser
+1. **Médiateur de la consommation** (CM2C ou SMP, ~30-50 € pour 3 ans) : adhérer, puis remplacer
+   `[À COMPLÉTER PAR BEN]` — un seul endroit, le composant `<Todo k="mediator" />` affiché dans `/legal/cgv`
+   § 10 et `/legal/mentions` (mettre nom, adresse postale et site dans `lib/legal.ts`).
+2. **SIRET** : à réception, remplacer `siret: "en cours d'attribution"` dans `lib/legal.ts`.
+3. **Stripe live** au nom de l'EI (SIRET, pièce d'identité, IBAN) puis `scripts/setup-stripe-live.sh`
+   (`docs/BILLING.md`). Dans le dashboard : URL des conditions = `/legal/cgv` (obligatoire pour la case du
+   Checkout), e-mail de rappel de fin d'essai activé.
+4. **Gemini (Capture)** : passer la clé sur l'offre payante. La politique affirme que les prestataires d'IA
+   n'entraînent pas leurs modèles sur les données ; c'est faux pour l'offre gratuite de Gemini, et la Capture
+   contient des données de tiers.
+5. **Signer / accepter les contrats de sous-traitance (DPA)** de Vercel, Supabase, Railway, Resend, Anthropic,
+   Google, Stripe (un clic dans chaque console) et vérifier leurs adresses dans `lib/legal.ts`.
+6. **Relecture par un juriste, recommandée avant l'ouverture.** Points à lui montrer en priorité :
+   - renonciation au droit de rétractation : Kairo est-il un « contenu numérique » (renonciation possible,
+     L. 221-28 13°) ou un « service numérique » (rétractation possible 14 jours, paiement au prorata) ? Le texte
+     retient la première lecture ; l'essai gratuit de 7 jours limite l'enjeu ;
+   - Candidater : partage de responsabilité, respect des conditions des sites employeurs ;
+   - Réseau : qualification (sous-traitant de l'utilisateur) et information des personnes enregistrées ;
+   - réponses sensibles des dossiers (handicap, origine, genre) : données de l'article 9 RGPD, consentement explicite ;
+   - âge minimal (16 ans) et souscription par un mineur.
+
+## Engagements écrits dans les pages, à tenir par le code ou par Ben
+| Engagement | Où | Aujourd'hui |
+|---|---|---|
+| Suppression du compte sur demande, données effacées sous 30 jours | CGU § 2, confidentialité § 7 | à la main (e-mail) — pas de bouton |
+| Compte inactif 2 ans → avertissement puis effacement | confidentialité § 7 | rien d'automatique |
+| Captures d'écran des formulaires gardées 90 jours | confidentialité § 7 | à faire respecter par le chantier 3 (Storage) |
+| Journaux techniques ≤ 90 jours | confidentialité § 7 | à vérifier avec l'outil de suivi d'erreurs du chantier 5 |
+| Réponses sensibles jamais envoyées à une IA ni journalisées | confidentialité § 2 | règle déjà tenue (CLAUDE.md), à garder dans le cloud (chantier 3) |
+| Résiliation en ligne, effet en fin de période | CGV § 5 | portail Stripe (configuration Kairo créée par le script) |
+| Changement de prix annoncé 30 jours avant | CGV § 8 | à la main |
+| Réponse aux demandes RGPD sous un mois, aux signalements sous 7 jours | confidentialité § 8, mentions | à la main |
+| E-mail de confirmation de commande | CGV § 3 | envoyé seulement si `RESEND_API_KEY` + `KAIRO_MAIL_FROM` sont posées |
+| Aucun traceur, aucune mesure d'audience tierce | cookies | vrai aujourd'hui ; un outil d'analyse ou de suivi d'erreurs avec cookie obligerait à revoir la page |
+
+## Non fait, hors périmètre
+- Registre des traitements (obligatoire, document interne) : à rédiger à partir de la politique de confidentialité.
+- Version anglaise des pages.

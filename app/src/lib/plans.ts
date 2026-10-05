@@ -1,5 +1,5 @@
 /**
- * Offre et quotas — docs/PRICING-DECISIONS.md (27/09/2026). Miroir de
+ * Offre et quotas — docs/PRICING-DECISIONS.md (Pro 15 €/mois depuis le 06/10/2026). Miroir de
  * scraper/scoring/plans.py ; les metadata du produit Stripe `kairo_pro`
  * (subscription.limits) priment sur ces constantes quand elles existent.
  * Le propriétaire n'est jamais soumis aux quotas (abonnement Claude, claude-cli).
@@ -17,8 +17,10 @@ export const LIMITS: Record<Plan, PlanLimits> = {
   pro: { llm_scores_per_day: 100, deadline_extractions_per_day: 50, apply_dossiers_per_month: 30 },
 };
 export const API_SPEND_CAP_USD_PER_MONTH = 4;
-export const PRICES = { monthlyEur: 12, yearlyEur: 96, trialDays: 7 } as const;
-export const LOOKUP_KEYS = { monthly: "kairo_pro_monthly", yearly: "kairo_pro_yearly" } as const;
+/** Offre publique : mensuel seul (pas d'annuel au lancement, décision du 06/10/2026). */
+export const PRICES = { monthlyEur: 15, trialDays: 7 } as const;
+export const LOOKUP_KEYS = { monthly: "kairo_pro_monthly" } as const;
+export const STRIPE_PRODUCT_ID = "kairo_pro";
 
 export function limitsFor(plan: Plan, overrides?: Record<string, unknown> | null): PlanLimits {
   const base = { ...LIMITS[plan] };
