@@ -284,8 +284,19 @@ def _bank_for(label: str) -> str | None:
 
 
 class Planner:
-    def __init__(self, profile: dict, bank: dict[str, dict], *, llm=None, today=None) -> None:
+    def __init__(
+        self,
+        profile: dict,
+        bank: dict[str, dict],
+        *,
+        llm=None,
+        today=None,
+        documents: dict[str, str] | None = None,
+    ) -> None:
         self.profile = profile
+        # Documents du profil quand ils ne sont pas des fichiers de cette machine (cloud) :
+        # chemin du profil → nom du fichier déposé. None : chemins locaux (profil de Ben).
+        self.documents = documents
         self.bank = bank
         self.llm = llm  # client avec .complete(system, user) ou None
         self.today = today or datetime.now(UTC).date()
@@ -362,6 +373,15 @@ class Planner:
 
     def _file(self, key: str, q: Question, dotted: str) -> dict:
         value, source = prof.get(self.profile, dotted)
+        if self.documents is not None:
+            # Le dossier ne porte que le nom du fichier : l'exécuteur va chercher le document
+            # dans le compartiment de l'utilisateur, jamais à un chemin lu dans le dossier.
+            name = self.documents.get(dotted)
+            if not name:
+                return _f(
+                    key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
+                )
+            return _f(key, q, "file", name, source, "high", None, filename=name)
         if value is None or not Path(str(value)).exists():
             return _f(
                 key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"

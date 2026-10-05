@@ -52,9 +52,10 @@ def _norm(s: str | None) -> str:
     return re.sub(r"\s+", " ", (s or "").strip().lower())
 
 
-def duplicate_of(client, opp: dict) -> dict | None:
+def duplicate_of(client, opp: dict, *, user_id: str | None = None) -> dict | None:
     """Autre candidature sur la même entreprise + même intitulé (offre rescrapée sous une
-    autre URL)."""
+    autre URL). `user_id` : parmi les candidatures de CE compte seulement (cloud) — celle
+    d'un autre utilisateur n'est pas un doublon."""
     rows = (
         client.table(personal.VIEW)
         .select("id,title,company")
@@ -70,7 +71,7 @@ def duplicate_of(client, opp: dict) -> dict | None:
     apps = (
         client.table("application")
         .select("id,opportunity_id,apply_status,status")
-        .eq("user_id", personal.user_of(client))
+        .eq("user_id", user_id or personal.user_of(client))
         .in_("opportunity_id", same)
         .execute()
         .data
@@ -104,7 +105,19 @@ def pinned_job(
     return own_token, own_id
 
 
-def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> str:
+def plan_one(
+    client,
+    opp: dict,
+    *,
+    planner: Planner,
+    force: bool,
+    log=print,
+    application: dict | None = None,
+    user_id: str | None = None,
+) -> str:
+    """Prépare le dossier d'une offre. `application` : la candidature à préparer, quand
+    l'appelant la connaît (cloud : celle du travail demandé, jamais « celle de l'offre »,
+    qui serait celle de n'importe quel compte) ; `user_id` : son utilisateur."""
     token, job_id = board_and_id(opp.get("source"), opp.get("url"))
     if not token or not job_id:
         log(
@@ -113,13 +126,17 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
         )
         return "skipped"
     existing = (
-        client.table("application")
-        .select("id,status,apply_status,dossier,dossier_hash,approved_at")
-        .eq("user_id", personal.user_of(client))
-        .eq("opportunity_id", opp["id"])
-        .limit(1)
-        .execute()
-        .data
+        [application]
+        if application is not None
+        else (
+            client.table("application")
+            .select("id,status,apply_status,dossier,dossier_hash,approved_at")
+            .eq("user_id", user_id or personal.user_of(client))
+            .eq("opportunity_id", opp["id"])
+            .limit(1)
+            .execute()
+            .data
+        )
     )
     previous = existing[0] if existing else None
     token, job_id = pinned_job(previous, token, job_id, opp, log)
@@ -135,7 +152,7 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
         )
         return "blocked"
     elig["forced"] = bool(force and elig["verdict"] == fit.HORS_CIBLE)
-    dup = duplicate_of(client, opp)
+    dup = duplicate_of(client, opp, user_id=user_id)
     if dup:
         log(
             f"  ✗ {opp['company']} — {opp['title']} : doublon — une candidature existe déjà "
@@ -168,7 +185,7 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
         client.table("application").insert(
             {
                 "id": str(uuid.uuid4()),
-                "user_id": personal.user_of(client),
+                "user_id": user_id or personal.user_of(client),
                 "opportunity_id": opp["id"],
                 "status": "saved",
                 **payload,

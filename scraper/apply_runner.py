@@ -48,6 +48,8 @@ import re
 import subprocess
 import time
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -71,6 +73,49 @@ CAPTURES = ROOT.parent / "apply" / "captures"
 BROWSER_PROFILE = Path.home() / ".kairo" / "browser-profile"
 DEFAULT_MAX_PER_DAY = 5
 _SELECT = "id,opportunity_id,status,apply_status,dossier,dossier_hash,captures,submitted_at"
+
+
+def _dossier_urls(job: dict) -> list[str]:
+    return list(job.get("apply_urls") or [])
+
+
+def _dossier_file(field: dict) -> str | None:
+    value = field.get("value")
+    return str(value) if value else None
+
+
+@dataclass(slots=True)
+class RunEnv:
+    """OÙ tourne un essai. Les valeurs par défaut sont celles du Mac de Ben (exécuteur
+    local) ; l'exécuteur du cloud (apply_worker.py) fournit les siennes.
+
+    - `browser_profile` None : navigateur neuf pour ce dossier, jeté ensuite ;
+    - `interactive` False : aucune fenêtre n'est rendue à l'utilisateur, on n'attend jamais ;
+    - `urls` : adresses du formulaire (le cloud les recalcule, il ne croit pas le dossier) ;
+    - `guard` : pose ses règles de navigation sur le contexte du navigateur ;
+    - `file_for` : fichier local à déposer pour un champ « fichier » (None : aucun) ;
+    - `publish` : range une capture et rend la référence à garder en base ;
+    - `show_values` False : aucune valeur saisie dans le journal (journaux hébergés) ;
+    - `browser_env` : environnement du processus du navigateur ;
+    - `proxy` : relais de sortie du navigateur (apply/egress.py)."""
+
+    captures_dir: Path = CAPTURES
+    browser_profile: Path | None = BROWSER_PROFILE
+    interactive: bool = True
+    urls: Callable[[dict], list[str]] = _dossier_urls
+    guard: Callable[[object], None] | None = None
+    file_for: Callable[[dict], str | None] = _dossier_file
+    publish: Callable[[Path], str] = str
+    show_values: bool = True
+    # Environnement du processus du navigateur (None : celui de l'exécuteur). Le cloud
+    # n'y laisse aucun secret : une page hostile ne doit rien trouver à lire.
+    browser_env: dict[str, str] | None = None
+    # Relais par lequel passe TOUT le trafic du navigateur (None : accès direct).
+    proxy: str | None = None
+    stale_profile: str = (
+        "Ton profil local a changé depuis la préparation du dossier : "
+        "il doit être re-préparé (apply_plan.py --refresh)."
+    )
 
 
 def notify(title: str, text: str) -> None:
@@ -305,10 +350,17 @@ _PAGE_TYPES = {
 
 class FormFiller:
     def __init__(
-        self, page, *, profile: dict | None = None, country: str | None = None, log=log
+        self,
+        page,
+        *,
+        profile: dict | None = None,
+        country: str | None = None,
+        log=log,
+        env: RunEnv | None = None,
     ) -> None:
         self.page = page
         self.log = log
+        self.env = env or RunEnv()
         self.profile = profile or {}
         # Pays du poste (ISO-2) : les réponses « droit au travail » en dépendent.
         self.country = country
@@ -621,7 +673,15 @@ class FormFiller:
             values = value if isinstance(value, list) else [value]
             chosen = None
             if t == "input_file" or itype == "file":
-                loc.set_input_files(str(value))
+                # Le fichier vient de l'environnement, pas d'un chemin lu dans le dossier
+                # (dans le cloud, le dossier est une donnée de l'utilisateur).
+                path = self.env.file_for(field)
+                if not path:
+                    self.missing.append(f"{field['label']} (document absent)")
+                    self.note(field, FIELD_NOT_FOUND)
+                    self.log(f"    ? document absent : {field['label']}")
+                    return
+                loc.set_input_files(path)
             elif field.get("role") == "phone" and (country := self._phone_country()) is not None:
                 self._fill_phone(loc, str(value).strip(), country)
             elif (loc.get_attribute("role") or "") == "combobox":
@@ -657,15 +717,18 @@ class FormFiller:
             # Option retenue par équivalence (alias) : dite telle quelle à Ben.
             extra = {"chosen": chosen} if chosen and chosen != str(value) else {}
             self.note(field, FIELD_FILLED, value, **extra)
-            shown = "•••" if field.get("kind") == "sensitive" else str(chosen or value)[:50]
+            hide = field.get("kind") == "sensitive" or not self.env.show_values
+            shown = "•••" if hide else str(chosen or value)[:50]
             self.log(f"    ✓ {field['label'][:50]} ← {shown}")
         except NoOption as e:
-            why = "aucune option ne correspond" if field.get("kind") == "sensitive" else str(e)
+            hide = field.get("kind") == "sensitive" or not self.env.show_values
+            why = "aucune option ne correspond" if hide else str(e)
             self.problems.append(f"{field['label']} : {why}")
             self.note(field, FIELD_NO_OPTION, value, options=e.options)
             self.log(f"    ✗ {field['label']} : {why} ({len(e.options)} options relevées)")
         except Exception as e:  # noqa: BLE001
-            why = problem_text(field, e)
+            # Le message d'un navigateur peut citer la valeur saisie : pas dans un journal hébergé.
+            why = problem_text(field, e) if self.env.show_values else "le remplissage a échoué"
             self.problems.append(f"{field['label']} : {why}")
             self.note(field, FIELD_ERROR, value)
             self.log(f"    ✗ {field['label']} : {why}")
@@ -934,10 +997,16 @@ def save_report(
 
 
 def fill_form(
-    page, fields: list[dict], profile: dict, *, country: str | None = None, log=log
+    page,
+    fields: list[dict],
+    profile: dict,
+    *,
+    country: str | None = None,
+    log=log,
+    env: RunEnv | None = None,
 ) -> FormFiller:
     """Remplit le formulaire ouvert avec les champs du dossier — rien n'est envoyé."""
-    filler = FormFiller(page, profile=profile, country=country, log=log)
+    filler = FormFiller(page, profile=profile, country=country, log=log, env=env)
     for f in fields:
         kind, value = f.get("kind"), f.get("value")
         if kind in ("hidden",):
@@ -989,6 +1058,20 @@ def fill_form(
     return filler
 
 
+def _hand_over(env: RunEnv, what: str) -> None:
+    """« À toi de finir ». Sur le Mac, la fenêtre reste ouverte jusqu'à Ctrl-C ; ailleurs il
+    n'y a pas de fenêtre à rendre : on s'arrête, la capture et le message font le relais."""
+    if not env.interactive:
+        log(what)
+        return
+    log(f"{what} — fenêtre laissée ouverte (Ctrl-C pour fermer)")
+    try:
+        while True:
+            time.sleep(60)
+    except KeyboardInterrupt:
+        pass
+
+
 def run_one(
     client,
     app_row: dict,
@@ -998,11 +1081,15 @@ def run_one(
     keep_open: int,
     headless: bool,
     validated: bool = True,
+    env: RunEnv | None = None,
 ) -> str:
     """Un dossier : remplit la page, la relève, écrit le rapport et le dossier corrigé.
     `validated=False` (essai à blanc d'un dossier pas encore validé, --unvalidated) : pas
-    de contrôle d'empreinte (rien n'a été validé), statut jamais modifié par l'essai."""
+    de contrôle d'empreinte (rien n'a été validé), statut jamais modifié par l'essai.
+    `env` : où tourne l'essai (défaut : le Mac de Ben)."""
     from playwright.sync_api import sync_playwright
+
+    env = env or RunEnv()
 
     dossier = app_row["dossier"] or {}
     job = dossier.get("job") or {}
@@ -1018,20 +1105,14 @@ def run_one(
         log("  ✗ hash différent de celui validé : rien n'est fait")
         return "needs_human"
     if dossier.get("profile_fingerprint") != prof.fingerprint(profile):
-        client.table("application").update(
-            {
-                "apply_error": (
-                    "Ton profil local a changé depuis la préparation du dossier : "
-                    "il doit être re-préparé (apply_plan.py --refresh)."
-                )
-            }
-        ).eq("id", app_row["id"]).execute()
-        log("  ✗ dossier préparé avec un ancien profil local : apply_plan.py --refresh d'abord")
+        client.table("application").update({"apply_error": env.stale_profile}).eq(
+            "id", app_row["id"]
+        ).execute()
+        log("  ✗ dossier préparé avec un ancien profil : à re-préparer d'abord")
         return "stale"
-    CAPTURES.mkdir(parents=True, exist_ok=True)
-    BROWSER_PROFILE.mkdir(parents=True, exist_ok=True)
+    env.captures_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    prefix = CAPTURES / f"{app_row['id'][:8]}-{stamp}"
+    prefix = env.captures_dir / f"{app_row['id'][:8]}-{stamp}"
     captures: list[str] = list(app_row.get("captures") or [])
     status = app_row.get("apply_status") or "approved"
     if send:
@@ -1040,12 +1121,23 @@ def run_one(
         ).execute()
 
     with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(
-            str(BROWSER_PROFILE), headless=headless, viewport={"width": 1280, "height": 1600}
-        )
+        viewport = {"width": 1280, "height": 1600}
+        if env.browser_profile is not None:
+            env.browser_profile.mkdir(parents=True, exist_ok=True)
+            ctx = p.chromium.launch_persistent_context(
+                str(env.browser_profile), headless=headless, viewport=viewport
+            )
+        else:
+            # Navigateur neuf pour ce dossier : rien ne passe d'un utilisateur à l'autre.
+            via = {"server": env.proxy, "bypass": "<-loopback>"} if env.proxy else None
+            ctx = p.chromium.launch(headless=headless, env=env.browser_env, proxy=via).new_context(
+                viewport=viewport, accept_downloads=False
+            )
+        if env.guard is not None:
+            env.guard(ctx)
         page = ctx.new_page()
         opened = None
-        for url in job.get("apply_urls") or []:
+        for url in env.urls(job):
             try:
                 page.goto(url, wait_until="domcontentloaded", timeout=45000)
                 page.wait_for_timeout(2500)
@@ -1063,7 +1155,7 @@ def run_one(
             ).eq("id", app_row["id"]).execute()
             notify("Kairo — candidature", f"{job.get('company')} : formulaire introuvable")
             page.screenshot(path=str(prefix.with_name(prefix.name + "-error.png")), full_page=True)
-            if keep_open:
+            if keep_open and env.interactive:
                 time.sleep(keep_open)
             ctx.close()
             return "needs_human"
@@ -1087,12 +1179,12 @@ def run_one(
         if cookies_refused(page):
             log("  cookies : refusés")
 
-        filler = fill_form(page, fields, profile, country=job_country(job))
+        filler = fill_form(page, fields, profile, country=job_country(job), env=env)
 
         page.wait_for_timeout(1000)
         before = str(prefix.with_name(prefix.name + "-before.png"))
         page.screenshot(path=before, full_page=True)
-        captures.append(before)
+        captures.append(env.publish(Path(before)))
         log(f"  capture avant envoi : {before}")
 
         # Contrôle : la PAGE telle qu'elle est = ce que Ben a validé (requis réels compris).
@@ -1118,7 +1210,8 @@ def run_one(
             f"captcha : {report['captcha']}"
         )
         # Journal technique complet (exceptions comprises) : local, jamais à l'écran.
-        (prefix.with_name(prefix.name + "-report.json")).write_text(
+        report_path = prefix.with_name(prefix.name + "-report.json")
+        report_path.write_text(
             json.dumps(
                 report
                 | {"problems_detail": filler.problems, "missing": filler.missing, "url": opened},
@@ -1144,7 +1237,7 @@ def run_one(
                 "  DRY-RUN : rien n'est envoyé."
                 + (f" Fenêtre ouverte {keep_open} s." if keep_open else "")
             )
-            if keep_open:
+            if keep_open and env.interactive:
                 time.sleep(keep_open)
             ctx.close()
             return status
@@ -1167,12 +1260,7 @@ def run_one(
                 "Kairo — candidature",
                 f"{job.get('company')} : intervention nécessaire, fenêtre laissée ouverte",
             )
-            log("  ✗ needs_human — fenêtre laissée ouverte (Ctrl-C pour fermer)")
-            try:
-                while True:
-                    time.sleep(60)
-            except KeyboardInterrupt:
-                pass
+            _hand_over(env, "  ✗ needs_human")
             ctx.close()
             return "needs_human"
         # Envoi réel.
@@ -1181,7 +1269,7 @@ def run_one(
         page.wait_for_timeout(4000)
         after = str(prefix.with_name(prefix.name + "-after.png"))
         page.screenshot(path=after, full_page=True)
-        captures.append(after)
+        captures.append(env.publish(Path(after)))
         ok = (
             re.search(
                 r"thank you|application (has been )?(submitted|received)|merci",
@@ -1201,11 +1289,7 @@ def run_one(
                 }
             ).eq("id", app_row["id"]).execute()
             notify("Kairo — candidature", f"{job.get('company')} : confirmation absente, vérifier")
-            try:
-                while True:
-                    time.sleep(60)
-            except KeyboardInterrupt:
-                pass
+            _hand_over(env, "  ✗ confirmation absente")
             ctx.close()
             return "needs_human"
         now = datetime.now(UTC)
