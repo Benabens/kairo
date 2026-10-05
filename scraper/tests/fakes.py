@@ -48,6 +48,10 @@ class _FakeTable:
     def limit(self, *_a):
         return self
 
+    def range(self, start, end):
+        self._range = (start, end)
+        return self
+
     def insert(self, row):
         self.store.setdefault(self.name, []).append(row)
         self._inserted = True
@@ -87,7 +91,9 @@ class _FakeTable:
             for r in touched:
                 r.update(self._update)
             return mock.Mock(data=touched)
-        return mock.Mock(data=[r for r in rows if self._matches(r)])
+        found = [r for r in rows if self._matches(r)]
+        start, end = getattr(self, "_range", (0, len(found)))
+        return mock.Mock(data=found[start : end + 1])
 
 
 class FakeDb:

@@ -6,7 +6,8 @@
 Prend les jobs `queued` / `waiting` de SON backend dont `run_after` est passé, un par un :
 - vérifie que `backend_for(email du job)` correspond bien au worker (sinon `failed`, jamais
   exécuté : un job de tiers ne tourne jamais sur l'abonnement, un job de Ben jamais sur l'API) ;
-- `sdk` : plafond mensuel vérifié AVANT (`QuotaExceeded` → `waiting`, reprise le mois suivant) ;
+- `sdk` : plafond global, plafond du compte et quota du plan vérifiés AVANT (`QuotaExceeded`
+  → `waiting`, reprise le lendemain ou le mois suivant selon le quota) ;
 - backend indisponible (`BackendUnavailable`) → `waiting`, `run_after` = +30 min, aucune erreur ;
 - exécute le script du `kind` (score / rescore / deadlines / requirements / apply_plan) en
   sous-processus avec `KAIRO_USER_EMAIL` et `KAIRO_LLM_JOB_ID` posés : le script route lui-même
@@ -40,6 +41,8 @@ ROOT = Path(__file__).resolve().parent
 USAGE_DIR = ROOT / "output" / "usage"
 RETRY_DELAY_MIN = 30
 MAX_ATTEMPTS = 6
+# Plafond global atteint : délai avant de revérifier (le plafond peut avoir été relevé).
+GLOBAL_CAP_RETRY_H = 6
 # Passes d'un job rescore avant de le remettre en attente (backlog immense, limite d'usage…).
 MAX_PASSES = 40
 # Scripts qui écrivent un JSON d'usage (--usage-json) ; score.py / apply_plan.py non.
@@ -178,7 +181,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 client,
                 job["user_id"],
                 estimated_usd=float(
-                    payload.get("estimated_usd") or max(1, items) * plans.EST_USD_PER_OFFER
+                    payload.get("estimated_usd")
+                    or plans.estimate_usd(job["kind"], items, batch=job["kind"] in USAGE_KINDS)
                 ),
                 kind=job["kind"],
                 items=items,
@@ -193,10 +197,14 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         )
         log(f"  · {job_id[:8]} attend ({e})")
         return "waiting"
+    except routing.GlobalCapReached as e:
+        # Ben peut relever KAIRO_SPEND_CAP_USD en cours de mois : on revérifie régulièrement.
+        nxt = min(e.retry_at or now(), now() + timedelta(hours=GLOBAL_CAP_RETRY_H))
+        _update(client, job_id, status="waiting", run_after=nxt.isoformat(), last_error=str(e))
+        log(f"  ‼ {job_id[:8]} {e} — aucun appel payant, nouvel essai {nxt:%Y-%m-%d %H:%M}")
+        return "waiting"
     except routing.QuotaExceeded as e:
-        nxt = (now().replace(day=1) + timedelta(days=32)).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
+        nxt = e.retry_at or routing.next_period_start("month")
         _update(client, job_id, status="waiting", run_after=nxt.isoformat(), last_error=str(e))
         log(f"  · {job_id[:8]} plafond atteint ({e}) — reprise {nxt:%Y-%m-%d}")
         return "waiting"

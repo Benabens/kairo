@@ -12,22 +12,21 @@ Tous les scripts (score, rescore, deadlines_llm, requirements, apply_plan…) ob
 leur client par `resolve_for_user()` : plus aucun choix de backend en dur. `--backend
 mock` reste possible pour les tests (aucun appel).
 
-Comptage d'usage (`llm_usage`) et plafond mensuel par utilisateur (`llm_quota`,
-défaut `KAIRO_DEFAULT_MONTHLY_QUOTA_USD`) : vérifiés AVANT tout appel `sdk`.
+Comptage d'usage (`llm_usage`), plafond global (`KAIRO_SPEND_CAP_USD`), plafond mensuel
+et quotas du plan de l'utilisateur : vérifiés AVANT tout appel `sdk` (`check_quota`).
 """
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from scoring import llm, plans
 
 CLI, SDK = "claude-cli", "sdk"
 BACKENDS = (CLI, SDK)
-DEFAULT_QUOTA_USD = 5.0
 
 
 class RoutingError(RuntimeError):
@@ -39,7 +38,17 @@ class BackendUnavailable(RuntimeError):
 
 
 class QuotaExceeded(RuntimeError):
-    """Plafond mensuel de l'utilisateur atteint : aucun appel payant."""
+    """Plafond ou quota de l'utilisateur atteint : aucun appel payant. `retry_at` = début
+    de la période suivante (demain pour un quota du jour, le 1er pour un quota du mois)."""
+
+    def __init__(self, message: str, retry_at: datetime | None = None) -> None:
+        super().__init__(message)
+        self.retry_at = retry_at
+
+
+class GlobalCapReached(QuotaExceeded):
+    """Plafond GLOBAL (`KAIRO_SPEND_CAP_USD`) atteint : plus aucun appel payant, pour
+    personne, jusqu'au mois suivant ou jusqu'à ce que Ben relève le plafond."""
 
 
 _APP_ENV = Path(__file__).resolve().parents[2] / "app" / ".env.local"
@@ -149,23 +158,36 @@ def user_id_for(client, user_email: str) -> str | None:
     return rows[0]["id"] if rows else None
 
 
+_PAGE = 1000
+
+
+def spend_usd(client, since: str, user_id: str | None = None) -> float:
+    """Dépense facturée depuis `since` — d'un compte, ou de TOUS (`user_id=None`). Somme
+    faite en base (RPC `llm_spend_usd`, migration 040) ; sans la 040, repli paginé (PostgREST
+    ne rend jamais plus de 1 000 lignes : une somme sur une seule page serait fausse)."""
+    try:
+        data = client.rpc("llm_spend_usd", {"p_since": since, "p_user": user_id}).execute().data
+        return float(data or 0)
+    except Exception:  # noqa: BLE001 — RPC absente (040 non appliquée) : repli ci-dessous
+        pass
+    total, start = 0.0, 0
+    while True:
+        q = client.table("llm_usage").select("cost_usd").gte("created_at", since)
+        if user_id is not None:
+            q = q.eq("user_id", user_id)
+        rows = q.order("created_at").range(start, start + _PAGE - 1).execute().data
+        total += sum(float(r.get("cost_usd") or 0) for r in rows)
+        if len(rows) < _PAGE:
+            return total
+        start += _PAGE
+
+
 def monthly_spend_usd(client, user_id: str, now: datetime | None = None) -> float:
-    rows = (
-        client.table("llm_usage")
-        .select("cost_usd")
-        .eq("user_id", user_id)
-        .gte("created_at", month_start(now))
-        .execute()
-        .data
-    )
-    return float(sum(float(r.get("cost_usd") or 0) for r in rows))
+    return spend_usd(client, month_start(now), user_id)
 
 
-def quota_usd(client, user_id: str) -> float:
-    rows = client.table("llm_quota").select("monthly_usd").eq("user_id", user_id).execute().data
-    if rows and rows[0].get("monthly_usd") is not None:
-        return float(rows[0]["monthly_usd"])
-    return float(os.environ.get("KAIRO_DEFAULT_MONTHLY_QUOTA_USD") or DEFAULT_QUOTA_USD)
+def global_monthly_spend_usd(client, now: datetime | None = None) -> float:
+    return spend_usd(client, month_start(now), None)
 
 
 def subscription_for(client, user_id: str) -> dict:
@@ -198,6 +220,14 @@ def period_start(period: str, now: datetime | None = None) -> str:
     return month_start(now)
 
 
+def next_period_start(period: str, now: datetime | None = None) -> datetime:
+    now = now or datetime.now(UTC)
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == "day":
+        return midnight + timedelta(days=1)
+    return (midnight.replace(day=1) + timedelta(days=32)).replace(day=1)
+
+
 def items_used(client, user_id: str, kinds: tuple[str, ...], period: str, now=None) -> int:
     rows = (
         client.table("llm_usage")
@@ -210,6 +240,19 @@ def items_used(client, user_id: str, kinds: tuple[str, ...], period: str, now=No
     return int(sum(int(r.get("items") or 0) for r in rows if r.get("kind") in kinds))
 
 
+def check_global_cap(client, estimated_usd: float = 0.0, now: datetime | None = None) -> None:
+    """Avant TOUT appel `sdk` : dépense du mois de tous les comptes + estimation du job
+    contre `KAIRO_SPEND_CAP_USD`. Dépassé → GlobalCapReached, le job attend."""
+    cap = plans.global_spend_cap_usd()
+    spent = global_monthly_spend_usd(client, now)
+    if spent + max(0.0, estimated_usd) > cap:
+        raise GlobalCapReached(
+            f"plafond global atteint : {spent:.2f} $ dépensés ce mois-ci + {estimated_usd:.2f} $ "
+            f"estimés > {cap:.2f} $ ({plans.GLOBAL_SPEND_CAP_ENV})",
+            next_period_start("month", now),
+        )
+
+
 def check_quota(
     client,
     user_id: str,
@@ -219,11 +262,13 @@ def check_quota(
     kind: str | None = None,
     items: int = 0,
 ) -> None:
-    """Avant un appel `sdk` : (1) plafond de dépense du mois (4 $ par défaut, tous plans) ;
-    (2) quota du plan pour ce `kind` (offres / jour, dossiers / mois…). Sinon QuotaExceeded.
-    Le propriétaire n'arrive jamais ici (backend claude-cli)."""
+    """Avant un appel `sdk` : (1) plafond GLOBAL (`KAIRO_SPEND_CAP_USD`) ; (2) plafond de
+    dépense du mois de CE compte (0,50 $ gratuit, 4 $ Pro) ; (3) quota du plan pour ce `kind`
+    (offres / jour, dossiers / mois…). Sinon QuotaExceeded. Le propriétaire n'arrive jamais
+    ici (backend claude-cli)."""
+    check_global_cap(client, estimated_usd, now)
     sub = subscription_for(client, user_id)
-    cap = plans.spend_cap_usd(sub["limits"])
+    cap = plans.spend_cap_usd(sub["plan"], sub["limits"])
     # llm_quota (plafond explicite par utilisateur) prime s'il existe.
     rows = client.table("llm_quota").select("monthly_usd").eq("user_id", user_id).execute().data
     if rows and rows[0].get("monthly_usd") is not None:
@@ -232,7 +277,8 @@ def check_quota(
     if spent + max(0.0, estimated_usd) > cap:
         raise QuotaExceeded(
             f"plafond mensuel atteint : {spent:.2f} $ dépensés + {estimated_usd:.2f} $ estimés "
-            f"> {cap:.2f} $ — règles seules jusqu'au mois prochain"
+            f"> {cap:.2f} $ — règles seules jusqu'au mois prochain",
+            next_period_start("month", now),
         )
     if kind and kind in plans.QUOTA_BY_KIND:
         quota_key, period = plans.QUOTA_BY_KIND[kind]
@@ -242,7 +288,8 @@ def check_quota(
         if used + max(0, items) > limit:
             raise QuotaExceeded(
                 f"quota {sub['plan']} atteint : {quota_key} {used}+{items} > {limit} "
-                f"({'aujourd’hui' if period == 'day' else 'ce mois-ci'})"
+                f"({'aujourd’hui' if period == 'day' else 'ce mois-ci'})",
+                next_period_start(period, now),
             )
 
 

@@ -70,10 +70,18 @@ file `llm_job` exécutée par le Mac, comme décrit ci-dessous.
 
 ## Usage et plafonds
 
-`llm_usage` ne reçoit que les jobs **facturés** (`sdk`). Plafond mensuel par utilisateur :
-`llm_quota.monthly_usd`, sinon `KAIRO_DEFAULT_MONTHLY_QUOTA_USD` (5 $ par défaut). Vérifié
-AVANT l'appel (`check_quota`) : dépense du mois + estimation > plafond → `QuotaExceeded`, job
-`waiting` jusqu'au 1er du mois suivant.
+`llm_usage` ne reçoit que les jobs **facturés** (`sdk`). Avant chaque job `sdk`, `check_quota`
+vérifie dans cet ordre, et refuse sans aucun appel (`QuotaExceeded`, job `waiting`) :
+
+1. **plafond global** — dépense du mois de TOUS les comptes + estimation du job contre
+   `KAIRO_SPEND_CAP_USD` (50 $ si absent, 0 = tout bloquer). Refus = `GlobalCapReached`, revérifié
+   toutes les 6 h (Ben peut relever le plafond), sans user les tentatives du job ;
+2. **plafond du compte** — 0,50 $ (gratuit) ou 4 $ (Pro) par mois, ou `llm_quota.monthly_usd` s'il
+   existe ; reprise le 1er du mois suivant ;
+3. **quota du plan** pour le `kind` (offres / jour, dossiers / mois) ; reprise le lendemain ou le 1er.
+
+Les sommes sont faites en base (RPC `llm_spend_usd`, migration 040, `service_role` seulement) ; sans
+la 040, repli paginé. Chiffres et coûts : `docs/PRICING-DECISIONS.md`.
 
 ## Activer `sdk` le jour du lancement
 
