@@ -46,9 +46,9 @@ file `llm_job` exécutée par le Mac, comme décrit ci-dessous.
               ┌───────────────────────────┴───────────────────────────┐
               ▼                                                       ▼
    llm_job.backend = claude-cli                              llm_job.backend = sdk
-   worker Mac de Ben (LaunchAgent                            worker serveur (GitHub Actions
-   com.ben.kairo-llm-worker, /30 min)                        « llm-worker-sdk », inactif sans clé)
-   llm_worker.py --backend claude-cli --once                 llm_worker.py --backend sdk --once
+   worker Mac de Ben (LaunchAgent                            worker serveur (Railway,
+   com.ben.kairo-llm-worker, /30 min)                        en continu, inactif sans clé)       
+   llm_worker.py --backend claude-cli --once                 llm_worker.py --backend sdk --loop
               │                                                       │ check_quota AVANT
               ▼                                                       ▼
    script du kind (score / rescore / deadlines / requirements / apply_plan) en sous-processus,
@@ -83,13 +83,13 @@ vérifie dans cet ordre, et refuse sans aucun appel (`QuotaExceeded`, job `waiti
 Les sommes sont faites en base (RPC `llm_spend_usd`, migration 040, `service_role` seulement) ; sans
 la 040, repli paginé. Chiffres et coûts : `docs/PRICING-DECISIONS.md`.
 
-## Activer `sdk` le jour du lancement
+## Comptes non propriétaires (lancement public)
 
-1. `gh secret set ANTHROPIC_API_KEY` (le worker sdk reste inactif tant qu'elle manque).
-2. Créer les lignes `llm_quota` des utilisateurs payants (prix et quotas : à décider par Ben).
-3. Ouvrir le multi-utilisateur : `docs/MULTI-USER-PLAN.md` (user_id + RLS par utilisateur à la
-   place de la 014). Tant que ce n'est pas fait, seul le propriétaire existe et rien n'est facturé.
-4. Rien à changer côté Ben : ses jobs restent sur le Mac (`com.ben.kairo-llm-worker`).
+Worker `sdk` sur Railway, en continu : `docs/LLM-WORKER.md`. Il ne connaît que la notation d'un
+compte (`rescore` → `account_score.py`) : règles du profil du compte, puis l'IA sur la tête
+du classement, écriture dans `opportunity_user`. Prompt et version de note viennent de la table
+`profile` du compte (`scoring/account.py`) — jamais de `profile.yaml` / `me.yaml`, ni du plafond
+« poste salarié » de Ben. La CI GitHub ne détient plus la clé Anthropic.
 
 ## Chantier backend LLM (27/09) — ce qui s'ajoute au routage
 
@@ -168,14 +168,7 @@ base sont inchangés.
 - `llm_enqueue.py` (CI après ingestion : `rescore --if-unscored`, ou à la main) ;
   `nightly_update.sh` consomme la file (étape 0/3) avant son rescore habituel.
 
-### Activer `sdk` le jour du lancement (complément)
-
-`ANTHROPIC_API_KEY` en secret Actions suffit au worker sdk ; les jobs de masse passent alors
-automatiquement par Message Batches. Le propriétaire reste sur `claude-cli` (LaunchAgent
-`com.ben.kairo-llm-worker`, toutes les 30 min, + `nightly_update.sh` à 08:30).
-
 ## Reste à décider (Ben)
 
-Prix et plan payant, quotas par plan, fournisseur de paiement (Stripe ?), modèle par défaut
-des externes (Haiku 4.5 aujourd'hui), et le jour où le worker sdk tourne ailleurs que dans
-GitHub Actions.
+Pro annuel, valeur de `KAIRO_SPEND_CAP_USD`, et qui extrait échéances et exigences du catalogue
+public (voir `docs/LLM-WORKER.md`, limites connues).

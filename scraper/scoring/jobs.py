@@ -309,6 +309,9 @@ class JobLedger:
 # --------------------------------------------------------------------------- #
 # Mode lot des scripts (worker sdk : KAIRO_LLM_BATCH_MODE=1, KAIRO_LLM_JOB_ID)
 # --------------------------------------------------------------------------- #
+BATCH_MAX_WAIT_ENV = "KAIRO_BATCH_MAX_WAIT_S"
+
+
 def batch_mode_requested() -> bool:
     return (os.environ.get(BATCH_MODE_ENV) or "").strip() in ("1", "true", "yes")
 
@@ -327,6 +330,10 @@ def enable_batch_mode(llm_client: Any, db_client: Any, log: Callable[[str], None
         ledger: Any = JobLedger(JobQueue(SupabaseJobStore(db_client)), job_id)
     else:
         ledger = MemoryLedger()
-    llm_client.batch_runner = MessageBatchRunner(backend, ledger, log=log)
+    # Worker en boucle : attente courte (KAIRO_BATCH_MAX_WAIT_S), puis BatchPending — le
+    # job rend la main et reprend son lot au passage suivant.
+    wait = (os.environ.get(BATCH_MAX_WAIT_ENV) or "").strip()
+    extra = {"max_wait_s": float(wait)} if wait else {}
+    llm_client.batch_runner = MessageBatchRunner(backend, ledger, log=log, **extra)
     log("  · mode lot : API Message Batches (moitié prix, reprise via le registre du job)")
     return True

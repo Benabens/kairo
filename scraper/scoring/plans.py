@@ -27,6 +27,11 @@ LIMITS: dict[str, dict[str, int]] = {
         "apply_dossiers_per_month": 30,
     },
 }
+# Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
+# des règles de son profil, en appel direct pour répondre dans la minute.
+ONBOARDING_SCORES: dict[str, int] = {FREE: 40, PRO: 300}
+ONBOARDING_KIND = "onboarding"
+
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais
 # coûter plus de 0,50 $ ; un Pro au maximum de tous ses quotas reste sous 4 $.

@@ -240,6 +240,50 @@ def items_used(client, user_id: str, kinds: tuple[str, ...], period: str, now=No
     return int(sum(int(r.get("items") or 0) for r in rows if r.get("kind") in kinds))
 
 
+@dataclass(slots=True)
+class ScoreBudget:
+    """Ce qu'un compte peut faire noter MAINTENANT : `usage_kind` = `onboarding` (première
+    notation, une fois, appels directs) ou `score` (quota du jour, en lots)."""
+
+    plan: str
+    usage_kind: str
+    limit: int
+
+    @property
+    def onboarding(self) -> bool:
+        return self.usage_kind == plans.ONBOARDING_KIND
+
+
+def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudget:
+    """Budget de notation du compte, décidé ICI (jamais par le payload du job, que le compte
+    écrit lui-même). Quota du jour épuisé → QuotaExceeded, reprise demain."""
+    sub = subscription_for(client, user_id)
+    plan = sub["plan"] or plans.FREE
+    first = (
+        client.table("llm_usage")
+        .select("id")
+        .eq("user_id", user_id)
+        .in_("kind", [plans.ONBOARDING_KIND, "score", "rescore"])
+        .limit(1)
+        .execute()
+        .data
+    )
+    if not first:
+        return ScoreBudget(
+            plan,
+            plans.ONBOARDING_KIND,
+            plans.ONBOARDING_SCORES.get(plan, plans.ONBOARDING_SCORES[plans.FREE]),
+        )
+    limit = plans.limits_for(plan, sub["limits"])["llm_scores_per_day"]
+    used = items_used(client, user_id, ("score", "rescore"), "day", now)
+    if used >= limit:
+        raise QuotaExceeded(
+            f"quota {plan} atteint : {used} offre(s) notée(s) aujourd'hui sur {limit}",
+            next_period_start("day", now),
+        )
+    return ScoreBudget(plan, "score", limit - used)
+
+
 def check_global_cap(client, estimated_usd: float = 0.0, now: datetime | None = None) -> None:
     """Avant TOUT appel `sdk` : dépense du mois de tous les comptes + estimation du job
     contre `KAIRO_SPEND_CAP_USD`. Dépassé → GlobalCapReached, le job attend."""

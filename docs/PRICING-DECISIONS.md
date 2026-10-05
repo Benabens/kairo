@@ -59,12 +59,17 @@ encore eu lieu : à recaler sur `llm_usage` après la première semaine réelle.
 
 ## Nouveaux comptes : jamais tout le catalogue
 Le catalogue compte 18 775 offres gardées et en reçoit ≈ 1 800 par semaine. Tout noter pour un compte
-coûterait ≈ 11 $ en direct : exclu. Règle (implémentation après `docs/TENANCY.md`, table
-`opportunity_user`) :
-1. les **règles du profil** du compte classent tout le catalogue, gratuitement ;
-2. à l'inscription, l'IA note en appel direct (résultat en une minute) les **40 meilleures** (Gratuit)
-   ou **300 meilleures** (Pro et essai) — 0,02 $ et 0,18 $ ;
-3. chaque jour, le quota du plan va aux nouvelles offres les mieux classées par les règles, en lots.
+coûterait ≈ 11 $ en direct : exclu. Règle (`scraper/account_score.py`, `docs/LLM-WORKER.md`) :
+1. les **règles du profil** du compte écartent et classent les offres visibles, gratuitement ;
+2. à la fin de l'accueil, l'IA note en appel direct (résultat en une à deux minutes) les **40
+   meilleures** (Gratuit) ou **300 meilleures** (Pro et essai) — 0,02 $ et 0,18 $, une seule fois ;
+3. chaque jour, le quota du plan va aux offres les mieux classées pas encore notées, en lots ;
+   un compte gratuit endormi depuis 30 jours n'est plus noté.
+
+Échéances et exigences sont des faits de l'annonce, partagés (`docs/TENANCY.md`) : extraites une
+fois pour tous, elles ne sont pas un coût par compte. Les lignes « échéances + exigences » du
+tableau ci-dessus sont donc un **majorant** ; qui paie leur extraction pour le catalogue public
+reste à décider.
 
 ## Positionnement
 Huntr ≈ 30-40 $/mois, Teal ≈ 29 $/mois, Simplify Pro ≈ 40 $/mois : Kairo reste nettement moins cher, cible

@@ -1,0 +1,284 @@
+"""Notation des offres pour UN compte non propriétaire (lancement public, chantier 2).
+
+    uv run python account_score.py --limit 40                  # worker sdk (KAIRO_USER_EMAIL posé)
+    uv run python account_score.py --user a@b.c --limit 5 --backend mock --dry-run
+
+Jamais tout le catalogue : les règles du profil du compte (gratuites) écartent et classent
+les offres visibles de lui, l'IA ne lit que les `--limit` premières (budget décidé par le
+worker : `routing.score_budget`). Lecture par la vue `my_opportunity` (ce que CE compte peut
+voir, avec sa lecture), écriture par `personal.write` (docs/TENANCY.md § 4-5) ; le catalogue
+n'est jamais modifié.
+
+Sorties : 0 = terminé ; 75 = lot Message Batches soumis, pas encore fini (le worker
+repassera, la sélection est gardée dans le registre du job).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+import db
+import personal
+from scoring import account, jobs, llm, plans, routing
+from scoring.batches import BatchPending
+
+ROOT = Path(__file__).resolve().parent
+EX_PENDING = 75  # EX_TEMPFAIL
+WINDOW_DAYS = 60
+_PAGE = 1000
+_BATCH = 20
+_LIGHT = "id,title,company,location,kind,space,scraped_at,deadline,score_version"
+_FULL = "id,title,company,location,kind,space,description"
+
+Writer = Callable[[str, list[dict]], None]
+
+
+@dataclass(slots=True)
+class Report:
+    candidates: int = 0
+    dropped_by_rules: int = 0
+    selected: int = 0
+    scored: int = 0
+    failed_batches: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Lectures — le client agit pour le compte (`db.get_client(acting_for=…)`) : la vue
+# `my_opportunity` ne rend que ce qu'il peut voir, avec SA lecture.
+# --------------------------------------------------------------------------- #
+def _pages(build: Callable[[], object]) -> list[dict]:
+    rows: list[dict] = []
+    while True:
+        page = build().range(len(rows), len(rows) + _PAGE - 1).execute().data
+        rows += page
+        if len(page) < _PAGE:
+            return rows
+
+
+def load_profile(client, user_id: str) -> dict:
+    rows = (
+        client.table("profile")
+        .select(
+            "headline,keywords,exclude_keywords,locations,study_level,earliest_start,"
+            "max_full_time_months,onboarded_at"
+        )
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return account.profile_from_row(rows[0] if rows else None)
+
+
+def fetch_unread(client, version: str, today: date, window_days: int = WINDOW_DAYS) -> list[dict]:
+    """Offres visibles du compte qui valent d'être lues : vues depuis `window_days`,
+    échéance non passée, pas encore notées par l'IA avec son profil ACTUEL."""
+    since = datetime.combine(today, datetime.min.time(), UTC) - timedelta(days=window_days)
+    rows = _pages(
+        lambda: (
+            client.table(personal.VIEW)
+            .select(_LIGHT)
+            .gte("scraped_at", since.isoformat())
+            .order("id")
+        )
+    )
+    return [
+        r
+        for r in rows
+        if r.get("score_version") != version
+        and (not r.get("deadline") or str(r["deadline"])[:10] >= str(today))
+    ]
+
+
+def fetch_full(client, ids: list[str]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for i in range(0, len(ids), 100):
+        chunk = ids[i : i + 100]
+        for row in client.table(personal.VIEW).select(_FULL).in_("id", chunk).execute().data:
+            out[row["id"]] = row
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Sélection gardée dans le registre du job (reprise d'un lot Message Batches)
+# --------------------------------------------------------------------------- #
+class SelectionLedger:
+    """Registre du lot + la sélection d'offres qui l'a produit. Sans elle, une reprise
+    re-sélectionnerait d'autres offres : le lot payé serait jeté et un second soumis."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.selection: list[dict] | None = None
+
+    def get(self) -> dict | None:
+        return self.inner.get()
+
+    def set(self, state: dict | None) -> None:
+        if state is not None and self.selection is not None:
+            state = {**state, "selection": self.selection}
+        self.inner.set(state)
+
+    def pending_selection(self) -> list[dict] | None:
+        state = self.inner.get() or {}
+        if state.get("batch_id") and state.get("selection"):
+            return list(state["selection"])
+        return None
+
+
+# --------------------------------------------------------------------------- #
+# Run
+# --------------------------------------------------------------------------- #
+def select(client, profile: dict, version: str, limit: int, today: date, report):
+    """[{id, rule_action, rule_flags}] : la tête du classement des règles, hors déjà notées."""
+    kept, dropped = account.rank(fetch_unread(client, version, today), profile)
+    report.candidates = len(kept)
+    report.dropped_by_rules = len(dropped)
+    return [
+        {"id": r.offer["id"], "rule_action": r.rule.action, "rule_flags": list(r.rule.flags)}
+        for r in kept[: max(0, limit)]
+    ]
+
+
+def run(
+    client,
+    llm_client: llm.LLMClient,
+    user_id: str,
+    limit: int,
+    write: Writer,
+    *,
+    ledger: SelectionLedger | None = None,
+    today: date | None = None,
+    workers: int = 2,
+    log: Callable[[str], None] = print,
+) -> Report:
+    today = today or date.today()
+    report = Report()
+    profile = load_profile(client, user_id)
+    version = account.score_version(profile, llm_client.model)
+    llm_client.prompt_builder = account.build_prompt
+    llm_client.postprocess = lambda sc: sc  # le plafond « poste salarié » est celui de Ben
+
+    selection = ledger.pending_selection() if ledger else None
+    if selection:
+        log(f"  · reprise du lot en cours ({len(selection)} offres déjà sélectionnées)")
+    else:
+        selection = select(client, profile, version, limit, today, report)
+        log(
+            f"  {report.candidates} offre(s) à lire après les règles du profil "
+            f"({report.dropped_by_rules} écartée(s) sans appel) — l'IA en lit {len(selection)}"
+        )
+    report.selected = len(selection)
+    if not selection:
+        return report
+    if ledger:
+        ledger.selection = selection
+
+    full = fetch_full(client, [s["id"] for s in selection])
+    picked = [(s, full[s["id"]]) for s in selection if s["id"] in full]
+    batches = [picked[i : i + _BATCH] for i in range(0, len(picked), _BATCH)]
+    offers = [[o for _, o in b] for b in batches]
+    flags = [[[] for _ in b] for b in batches]
+    if llm_client.batch_mode:
+        results = llm_client.score_batches(profile, offers, flags)  # BatchPending remonte
+    else:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            results = list(
+                pool.map(
+                    lambda b: llm_client.score_batch(profile, b[0], b[1]),
+                    zip(offers, flags, strict=True),
+                )
+            )
+    for batch, scored in zip(batches, results, strict=True):
+        rows = [
+            {
+                "opportunity_id": sel["id"],
+                "score": sc.score,
+                "score_reason": sc.reason,
+                "score_version": version,
+                "rule_action": sel["rule_action"],
+                "rule_flags": sel["rule_flags"],
+            }
+            for (sel, _), sc in zip(batch, scored, strict=True)
+            # None : lot en échec. « [heuristique] » : repli mock — jamais écrit.
+            if sc is not None and not sc.reason.startswith("[heuristique]")
+        ]
+        if not rows:
+            report.failed_batches += 1
+            continue
+        write(user_id, rows)
+        report.scored += len(rows)
+    return report
+
+
+def main() -> None:
+    load_dotenv(ROOT / ".env")
+    ap = argparse.ArgumentParser(description="Note les meilleures offres d'UN compte (sdk).")
+    ap.add_argument("--user", default=None, help="email du compte (défaut : KAIRO_USER_EMAIL)")
+    ap.add_argument("--limit", type=int, required=True, help="offres lues par l'IA, au plus")
+    ap.add_argument("--usage-kind", default="score", choices=["score", plans.ONBOARDING_KIND])
+    ap.add_argument("--backend", default=None, choices=["mock"], help="tests : aucun appel")
+    ap.add_argument("--dry-run", action="store_true", help="sélectionne et note, n'écrit rien")
+    ap.add_argument("--usage-json", default=None, help="compteurs du run (worker de la file)")
+    args = ap.parse_args()
+
+    email = (args.user or os.environ.get("KAIRO_USER_EMAIL") or "").strip().lower()
+    if not email or routing.is_owner(email):
+        raise SystemExit("account_score.py note un compte NON propriétaire (--user).")
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none", override=args.backend)
+    except (routing.BackendUnavailable, routing.RoutingError) as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
+    user_id = routing.user_id_for(db.get_client(), email)
+    if not user_id:
+        raise SystemExit(f"compte inconnu : {email}")
+    # Client qui agit POUR ce compte : sans cela la vue rendrait la lecture du propriétaire.
+    client = db.get_client(acting_for=user_id)
+
+    ledger = None
+    if jobs.enable_batch_mode(route.client, client):
+        ledger = SelectionLedger(route.client.batch_runner.ledger)
+        route.client.batch_runner.ledger = ledger
+    write: Writer = (
+        (lambda _u, _r: None)
+        if args.dry_run
+        else (lambda uid, rows: personal.write(client, rows, user_id=uid))
+    )
+    try:
+        report = run(client, route.client, user_id, args.limit, write, ledger=ledger)
+    except account.ProfileIncomplete as exc:
+        print(f"Rien à noter : {exc}.")
+        llm.write_usage_json(args.usage_json, route.client, scored=0, nothing_to_do=True)
+        return
+    except BatchPending as exc:
+        print(f"Lot en cours : {exc}")
+        raise SystemExit(EX_PENDING) from exc
+    routing.record_usage_env(route, kind=args.usage_kind, items=report.scored)
+    llm.write_usage_json(
+        args.usage_json,
+        route.client,
+        planned=report.selected,
+        scored=report.scored,
+        remaining=max(0, report.candidates - report.scored),
+        nothing_to_do=True,
+    )
+    print(
+        f"Terminé : {report.scored}/{report.selected} offre(s) notée(s) pour {email} "
+        f"({route.client.stats.cost_usd:.4f} $)."
+    )
+    if report.selected and not report.scored:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

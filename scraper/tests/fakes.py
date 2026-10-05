@@ -39,8 +39,12 @@ class _FakeTable:
         self._filters.append((col + ">=", val))
         return self
 
-    def lte(self, *_a):
+    def lte(self, col, val):
+        self._filters.append((col + "<=", val))
         return self
+
+    def or_(self, *_a):
+        return self  # visibilité (catalogue / offres privées) : prouvée en SQL, pas ici
 
     def order(self, *_a, **_k):
         return self
@@ -65,6 +69,9 @@ class _FakeTable:
         for c, v in self._filters:
             if c.endswith(">="):
                 if not str(r.get(c[:-2], "")) >= str(v):
+                    return False
+            elif c.endswith("<="):
+                if not str(r.get(c[:-2], "")) <= str(v):
                     return False
             elif c.endswith("!="):
                 if r.get(c[:-2]) == v:

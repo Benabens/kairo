@@ -1,6 +1,6 @@
-"""Tests SQL de la migration 040 (`llm_spend_usd`) contre le Postgres local de répétition.
-Ignorés sans KAIRO_TEST_DB_URL (jamais la prod) — voir tests/pg/embedded.sh. Une transaction,
-annulée à la fin."""
+"""Tests SQL des migrations 040 (`llm_spend_usd`) et 041 (`kairo_user_activity`) contre le
+Postgres local de répétition. Ignorés sans KAIRO_TEST_DB_URL (jamais la prod) — voir
+tests/pg/embedded.sh. Une transaction, annulée à la fin."""
 
 from __future__ import annotations
 
@@ -76,3 +76,22 @@ def test_no_signed_in_account_can_read_the_spend(db, users, role):
     as_role(cur, role, users["alice"])
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         cur.execute("select public.llm_spend_usd(%s)", (SINCE,))
+
+
+def test_users_view_gives_the_last_sign_in_to_the_worker_only(db, users):
+    psycopg = pytest.importorskip("psycopg")
+    cur = db.cursor()
+    cur.execute(
+        "update auth.users set last_sign_in_at = '2026-10-04T09:00:00+00:00' where id = %s",
+        (users["alice"],),
+    )
+    as_role(cur, "service_role")
+    cur.execute(
+        "select email, last_sign_in_at is not null from public.kairo_user_activity "
+        "where id = any(%s) order by email",
+        ([users["alice"], users["bob"]],),
+    )
+    assert cur.fetchall() == [("alice@example.com", True), ("bob@example.com", False)]
+    as_role(cur, "authenticated", users["alice"])
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        cur.execute("select count(*) from public.kairo_user_activity")

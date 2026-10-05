@@ -1,0 +1,14 @@
+# Jamais dans une image : secrets, profil personnel de Ben, sorties locales.
+.env
+.env.*
+me.yaml
+apply/profile.yaml
+output/
+.venv/
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.log
+*.plist
