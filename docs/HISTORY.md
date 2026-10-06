@@ -304,6 +304,11 @@ la re-préparation les remettait (vu sur Jane Street) → `planner.merge_surveys
 risque, « à savoir »). Prod : 12 offres + 12 candidatures (« saved ») + dossiers ; essais à blanc headless du 05/10 (`~/Library/Logs/kairo/essai-pinterest-1.log`,
 captures `apply/captures/*-20261005-*`) : 0 introuvable, écarts = seulement ce que Ben choisit + le consentement ; reCAPTCHA sur les 12 ; éligibilité 4 ok / 5 à
 risque / 3 hors cible (forcés). Profil local : `CA`, `sponsorship_support`, `availability.onsite` ajoutés (copie `apply/backups/profile-avant-pinterest-20261005.yaml`).
+**Suite du 06/10** : (6) le 05/10 à 22:39 UTC, hors de la session et hors de la fiche, des réponses ont été écrites dans 9 dossiers (terme, disponibilité, type
+« Backend », bureau, « Master's d'ici juin 2030 : Yes ») et ces 9 dossiers validés, sans la marque `edited` → `planner.hand_written` : une valeur posée sur un
+champ que le planificateur classait « unknown » est toujours reportée (et marquée), gardée dans `unplaced` si sa question disparaît, jamais retirée par le relevé.
+(7) Déployé `fc6c95e` le 06/10 ; 12 essais refaits (`essai-pinterest-2.log`) : 1 seul écart par dossier, le consentement non coché. Jane Street : marqué
+« envoyé » le 05/10 à 23:02 UTC par ailleurs (pas par l'exécuteur : aucune capture d'envoi).
 **Vitesse (01/10, session « kairoperf », référence `docs/perf-2026-10.md`)** : le shell ne charge PLUS le catalogue (17 174 offres, 31 requêtes,
 10 Mo par rendu avant) — seulement les candidatures avec leur offre, la timeline, le profil et les effectifs de la boîte (7 requêtes, 30 Ko).
 Chaque écran demande ses lignes : l'**Inbox** lit la VUE de ses réglages (tri, regroupement, paliers, filtres, groupes repliés, fenêtre de 120 + 40
