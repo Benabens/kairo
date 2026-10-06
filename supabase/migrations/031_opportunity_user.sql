@@ -165,7 +165,13 @@ end $$;
 -- -----------------------------------------------------------------------------
 -- La vue que lit l'app. security_invoker : la RLS d'`opportunity` (qui voit quelle
 -- offre) et d'`opportunity_user` (ses lignes seulement) s'applique à l'appelant.
--- Sans compte (service_role sans en-tête, après la 035) : aucune note.
+--
+-- Elle répète la règle de visibilité de la politique `opportunity_read` (033) pour
+-- le compte de la requête : un worker en service_role, que la RLS ne filtre pas, y
+-- lit EXACTEMENT ce que voit le compte pour lequel il agit (en-tête x-kairo-user) —
+-- jamais l'offre privée d'un autre, jamais une offre réservée au propriétaire. Les
+-- deux écritures de la règle sont tenues égales par test_tenancy_db.py.
+-- Sans compte (service_role sans en-tête, après la 035) : le catalogue ouvert, sans note.
 -- -----------------------------------------------------------------------------
 create or replace view public.my_opportunity
 with (security_invoker = true) as
@@ -179,7 +185,10 @@ select
 from public.opportunity o
 left join public.opportunity_user ou
   on ou.opportunity_id = o.id
- and ou.user_id = (select public.kairo_uid());
+ and ou.user_id = (select public.kairo_uid())
+where o.added_by = (select public.kairo_uid())
+   or (o.added_by is null
+       and (not o.owner_only or (select public.kairo_uid()) = (select public.kairo_owner_id())));
 
 revoke all on public.my_opportunity from anon, authenticated;
 grant select on public.my_opportunity to authenticated, service_role;

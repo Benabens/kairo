@@ -524,6 +524,31 @@ def test_a_worker_acts_for_the_account_it_names_and_an_account_cannot_name_anoth
     assert cur.fetchone()[0] == 41
 
 
+def test_a_worker_sees_exactly_the_offers_its_account_sees(db, world):
+    """La vue (lue par un worker en service_role) et la politique RLS (compte connecté)
+    écrivent deux fois la même règle de visibilité : elles ne doivent jamais diverger."""
+    cur = db.cursor()
+    as_admin(cur)
+    bob = make_user(cur, BOB)
+    add_offer(cur, "Privée d'Alice", "Tata", added_by=world["alice"])
+    add_offer(cur, "Privée de Bob", "Titi", added_by=bob)
+    add_offer(cur, "Privée et réservée", "Toto", added_by=bob, owner_only=True)
+    seen = {}
+    for name, user_id in (("ben", OWNER_ID), ("alice", world["alice"]), ("bob", bob)):
+        as_user(cur, user_id)
+        cur.execute("select id::text from public.opportunity order by 1")
+        connected = [r[0] for r in cur.fetchall()]
+        as_service(cur, acting_for=user_id)
+        cur.execute("select id::text from public.my_opportunity order by 1")
+        assert [r[0] for r in cur.fetchall()] == connected, name
+        seen[name] = len(connected)
+    assert seen == {"ben": 3, "alice": 2, "bob": 3}  # catalogue (2, dont 1 réservée) + les siennes
+    if not has_transition(cur):  # sans compte : le catalogue ouvert seulement
+        as_service(cur)
+        cur.execute("select id::text from public.my_opportunity")
+        assert [r[0] for r in cur.fetchall()] == [world["shared"]]
+
+
 def test_last_scan_date_is_public_the_scan_journal_is_not(db, world):
     cur = db.cursor()
     as_user(cur, world["alice"], ALICE)
