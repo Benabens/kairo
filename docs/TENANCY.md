@@ -42,9 +42,10 @@ fit_verdict, fit_gaps, skill_gaps, alerted_at`. Ces colonnes existent encore sur
 jusqu'à la migration de nettoyage (§ 8) : **ne plus les lire ni les écrire**.
 
 **Nouveau** :
-- `added_by uuid null → auth.users on delete cascade` : null = catalogue. Une insertion faite par
-  un compte est **toujours** privée (un trigger force `added_by = auth.uid()`) : un compte n'écrit
-  jamais dans le catalogue. Son `dedupe_hash` est salé par le compte (`manual:<uid>:<hash>`).
+- `added_by uuid null → auth.users on delete cascade` : null = catalogue. Une offre écrite par
+  un compte est **toujours** privée : un trigger force `added_by = auth.uid()`, fige ce compte, et
+  préfixe son `dedupe_hash` par `manual:<uid>:`. Un compte n'écrit jamais dans le catalogue et ne
+  peut pas réserver l'empreinte (devinable) d'une offre à venir.
 - `owner_only boolean not null default false` : offre du catalogue réservée au propriétaire
   (source dont les conditions interdisent la rediffusion). **Le chantier 5 pose le drapeau**
   (rattrapage par source + règle d'ingestion) ; la politique de lecture l'applique déjà.
@@ -142,7 +143,10 @@ elle précède l'ouverture des inscriptions. Les chantiers 2, 3, 5 partent de l'
   compte ; seule l'éligibilité (`fit_*`, calculée sans LLM) est par compte. À contester avant la fusion.
 - **Chantier 2** : écrire par `personal.py` ; ne jamais créer de job `claude-cli` ; un compte
   sans profil complet (`onboarded_at` null) ne se note pas ; l'éligibilité d'un autre compte se
-  calcule depuis `profile` (pas `me.yaml`).
+  calcule depuis `profile` (pas `me.yaml`). Le `payload` d'un `llm_job` est écrit par le compte :
+  le worker n'en lit que des options d'une liste blanche (comme `llm_worker.command_for`). Le
+  texte d'une offre privée (titre, description) est saisi par le compte : il ne quitte jamais
+  sa lecture (ni cache partagé, ni catalogue).
 - **Chantier 3** : `apply_job` et le profil candidat suivent le § 2 ; toute écriture du service
   porte le `user_id` de la candidature.
 - **Chantier 5** : poser `owner_only` ; l'ouverture suit le § 7 ; l'effacement d'un compte suit le § 2.

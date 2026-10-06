@@ -372,6 +372,50 @@ def test_an_offer_added_by_hand_is_private_to_its_account(db, world):
     assert cur.fetchone()[0] == 0
 
 
+def test_an_account_cannot_reserve_the_fingerprint_of_a_catalogue_offer(db, world):
+    """L'empreinte d'une offre du catalogue se devine (titre + entreprise + lieu). Un compte
+    qui la poserait d'avance sur une offre à lui détournerait l'ingestion vers SON offre
+    privée : l'annonce n'apparaîtrait jamais aux autres comptes."""
+    cur = db.cursor()
+    guessed = "9f86d081884c7d659a2feae0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    as_user(cur, world["alice"], ALICE)
+    mine = str(uuid.uuid4())
+    cur.execute(
+        "insert into public.opportunity (id, dedupe_hash, title, company, source) "
+        "values (%s, %s, 'Réservée d''avance', 'Jane Street', 'custom:manual')",
+        (mine, guessed),
+    )
+    prefix = f"manual:{world['alice']}:"
+    cur.execute("select dedupe_hash from public.opportunity where id = %s", (mine,))
+    assert cur.fetchone()[0] == prefix + guessed
+    # Ni par une modification après coup : l'empreinte et le compte d'une offre privée sont figés.
+    cur.execute(
+        "update public.opportunity set dedupe_hash = %s, added_by = null, owner_only = true, title = 'Retitrée' where id = %s",
+        (guessed, mine),
+    )
+    cur.execute("select dedupe_hash, added_by::text, owner_only, title from public.opportunity where id = %s", (mine,))
+    assert cur.fetchone() == (prefix + guessed, world["alice"], False, "Retitrée")
+    # L'empreinte déjà préfixée par l'app est gardée telle quelle (elle retrouve ainsi ses ajouts).
+    cur.execute(
+        "insert into public.opportunity (dedupe_hash, title, company, source) "
+        "values (%s, 'Autre', 'Acme', 'custom:manual') returning dedupe_hash",
+        (prefix + "abc",),
+    )
+    assert cur.fetchone()[0] == prefix + "abc"
+    # L'ingestion (service_role) crée bien l'offre du catalogue sous l'empreinte devinée.
+    as_service(cur)
+    cur.execute(
+        "insert into public.opportunity (dedupe_hash, title, company, source) values (%s, 'Quant Intern', 'Jane Street', 'ats') "
+        "on conflict (dedupe_hash) do update set title = excluded.title returning id::text, added_by",
+        (guessed,),
+    )
+    catalogue_id, added_by = cur.fetchone()
+    assert catalogue_id != mine and added_by is None
+    as_owner(cur)
+    cur.execute("select count(*) from public.opportunity where id = %s", (catalogue_id,))
+    assert cur.fetchone()[0] == 1  # visible de tous
+
+
 def test_a_new_account_owns_what_it_creates(db, world):
     cur = db.cursor()
     as_user(cur, world["alice"], ALICE)

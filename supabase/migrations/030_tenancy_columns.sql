@@ -161,23 +161,40 @@ update public.opportunity set added_by = public.kairo_owner_id()
 
 create index if not exists opportunity_added_by_idx on public.opportunity (added_by) where added_by is not null;
 
--- PERMANENT : une insertion faite par un compte est TOUJOURS privée — un compte
--- n'écrit jamais dans le catalogue. service_role (ingestion) n'est pas concerné.
+-- PERMANENT : une offre écrite par un compte est TOUJOURS privée — un compte n'écrit
+-- jamais dans le catalogue. service_role (ingestion) n'est pas concerné.
+--   added_by     forcé au compte ; ne change plus ensuite ;
+--   owner_only   toujours faux sur une offre privée ;
+--   dedupe_hash  toujours préfixé « manual:<compte>: ». L'empreinte d'une offre du
+--                catalogue se devine (titre + entreprise + lieu) : sans ce préfixe, un
+--                compte pourrait la réserver d'avance — l'ingestion mettrait alors à jour
+--                SON offre privée, et l'annonce n'apparaîtrait jamais aux autres.
 create or replace function public.kairo_private_opportunity()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  v_uid uuid := auth.uid();
 begin
-  if auth.uid() is not null then
-    new.added_by := auth.uid();
-    new.owner_only := false;
+  if v_uid is null then
+    return new;
   end if;
+  if tg_op = 'UPDATE' then
+    new.added_by := old.added_by;
+    new.dedupe_hash := old.dedupe_hash;
+  else
+    new.added_by := v_uid;
+    if new.dedupe_hash is null or not starts_with(new.dedupe_hash, 'manual:' || v_uid::text || ':') then
+      new.dedupe_hash := 'manual:' || v_uid::text || ':' || coalesce(new.dedupe_hash, gen_random_uuid()::text);
+    end if;
+  end if;
+  new.owner_only := false;
   return new;
 end $$;
 
 drop trigger if exists opportunity_private on public.opportunity;
-create trigger opportunity_private before insert on public.opportunity
+create trigger opportunity_private before insert or update on public.opportunity
   for each row execute function public.kairo_private_opportunity();
 
 -- -----------------------------------------------------------------------------
