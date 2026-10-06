@@ -14,7 +14,7 @@ import json
 import unittest
 from pathlib import Path
 
-from apply.planner import Planner, is_closed_sensitive, job_country, status_for
+from apply.planner import Planner, dossier_hash, is_closed_sensitive, job_country, status_for
 
 FIXTURES = Path(__file__).parent / "fixtures" / "pinterest"
 SCHEMAS = {
@@ -224,6 +224,51 @@ class OtherAnswersTests(unittest.TestCase):
         d = build("7838577", profile)
         self.assertEqual(field(d, "Gender")["value"], "Male")
         self.assertEqual(field(d, "Race/Ethnicity")["value"], "")
+
+
+class HandWrittenAnswersTests(unittest.TestCase):
+    """Le 05/10, des réponses ont été écrites dans 9 dossiers sans passer par la fiche : pas de
+    marque « saisi par Ben ». Une re-préparation les aurait remplacées par du vide. Une réponse
+    posée sur un champ que le planificateur laissait VIDE vient forcément de quelqu'un : elle
+    est gardée, quelle que soit la façon dont elle a été écrite."""
+
+    TYPE = "What type of engineering are you primarily interested in?"
+
+    def written_outside_the_app(self) -> dict:
+        d = build("8214745")
+        f = field(d, self.TYPE)
+        self.assertEqual((f["kind"], f["value"]), ("unknown", ""))
+        f.update(value="Backend", flag=None)  # ni `edited`, ni changement de `kind`
+        return d
+
+    def test_a_replan_keeps_it(self) -> None:
+        previous = self.written_outside_the_app()
+        again = Planner(PROFILE, BANK).build(
+            SCHEMAS["8214745"], token="pinterest", job_id="8214745", previous=previous
+        )
+        f = field(again, self.TYPE)
+        self.assertEqual(f["value"], "Backend")
+        self.assertTrue(f["edited"])  # désormais protégée comme toute réponse de Ben
+        # Aucune valeur n'a bougé : l'empreinte validée reste la bonne.
+        self.assertEqual(again["hash"], dossier_hash(previous))
+
+    def test_it_is_never_dropped_when_its_question_disappears(self) -> None:
+        previous = self.written_outside_the_app()
+        other = Planner(PROFILE, BANK).build(
+            SCHEMAS["8138034"], token="pinterest", job_id="8214745", previous=previous
+        )
+        kept = {f["label"]: f["value"] for f in other["fields"] if f.get("edited")}
+        kept |= {u["label"]: u["value"] for u in other.get("unplaced", [])}
+        self.assertEqual(kept.get(self.TYPE), "Backend")
+
+    def test_a_value_the_planner_wrote_itself_still_follows_the_profile(self) -> None:
+        # Une valeur tirée du profil n'est pas « collante » : le profil change, elle suit.
+        previous = build("8214745")
+        moved = {**PROFILE, "identity": {**PROFILE["identity"], "city": "Zurich"}}
+        again = Planner(moved, BANK).build(
+            SCHEMAS["8214745"], token="pinterest", job_id="8214745", previous=previous
+        )
+        self.assertEqual(field(again, "Location")["value"], "Zurich")
 
 
 if __name__ == "__main__":
