@@ -7,7 +7,7 @@
 
 ## Ce qu'on déploie
 
-UN conteneur (`scraper/Dockerfile.apply`, lu par `railway.json` à la racine) = le service
+UN conteneur (`scraper/Dockerfile.apply`) = le service
 `apply_worker.py`. Il prend les travaux de la table `apply_job`, un par un, et lance pour
 chacun un processus enfant avec **un Chromium neuf** (jeté ensuite, délai maximal 8 min).
 Pas de volume, pas de base Railway, pas de domaine public : il parle à Supabase, c'est tout.
@@ -90,8 +90,15 @@ devront les ressaisir ; rien d'autre n'est perdu). Ne la change pas sans raison.
 
 1. railway.com → ton espace (celui de Cortex) → **New Project** → **Deploy from GitHub
    repo** → `Benabens/kairo` → branche `main`.
-2. Railway lit `railway.json` à la racine : builder **DOCKERFILE**
-   (`scraper/Dockerfile.apply`), sonde `/health`, 1 replica.
+2. Les réglages se font dans le service (Railway n'accepte plus de fichier `railway.json`
+   pour un nouveau service — « Config as Code » est déprécié, fin le 01/12/2026). Onglet
+   **Settings** :
+   - **Build → Builder** : `Dockerfile` ; **Dockerfile Path** : `scraper/Dockerfile.apply`
+     (ou, à défaut du champ, la variable `RAILWAY_DOCKERFILE_PATH=scraper/Dockerfile.apply`) ;
+   - **Source → Root Directory** : laisser vide (le build part de la racine du dépôt) ;
+   - **Build → Watch Paths** : `scraper/**` (un changement de l'app ne redéploie pas l'exécuteur) ;
+   - **Deploy → Healthcheck Path** : `/health`, délai 120 s ;
+   - **Deploy → Restart Policy** : `On Failure`, 10 essais ; **Replicas** : 1.
 3. Renomme le service **kairo-apply** (Settings → Service Name).
 4. Settings → **Region** : **EU West (Amsterdam)** — au plus près de la base (eu-west-1).
 5. Settings → **Networking** : ne génère **pas** de domaine public (le service n'en a pas

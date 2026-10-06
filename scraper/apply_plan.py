@@ -180,7 +180,7 @@ def plan_one(
         was_approved = previous.get("apply_status") == "approved"
         save_replan(client, existing[0]["id"], payload, log)
         if was_approved and status != "approved":
-            note_revalidation(client, existing[0]["id"], status, log)
+            note_revalidation(client, existing[0]["id"], status, log, user_id=user_id)
     else:
         client.table("application").insert(
             {
@@ -303,6 +303,7 @@ def note_revalidation(
     status: str,
     log=print,
     note: str = "Dossier re-préparé : des réponses ont changé, à relire et revalider.",
+    user_id: str | None = None,
 ) -> None:
     """Un dossier VALIDÉ que la re-préparation renvoie à la validation : l'étape est inscrite
     au parcours de la candidature (migration 022), sinon la fiche passe de « validé » à
@@ -315,6 +316,7 @@ def note_revalidation(
                 "step": step,
                 "source": "runner",
                 "note": note,
+                **({"user_id": user_id} if user_id else {}),
             }
         ).execute()
         client.table("application").update({"current_step": step}).eq(

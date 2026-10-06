@@ -438,6 +438,32 @@ def test_preparing_fills_this_users_dossier_from_her_profile(tmp_path):
     assert out["result"] == {"apply_status": mine["apply_status"]}
 
 
+@pytest.mark.parametrize("hidden", [{"owner_only": True}, {"added_by": BOB}])
+def test_an_offer_this_account_may_not_see_is_not_prepared(tmp_path, hidden):
+    """Offre réservée au propriétaire, ou ajoutée à la main par un autre compte."""
+    mine = application(apply_status="queued", dossier=None, dossier_hash=None)
+    db = FakeCloudDb(store_with(mine, opportunity=[opportunity() | hidden]))
+    with mock.patch.object(apply_plan, "fetch_schema", side_effect=AssertionError("pas d'appel")):
+        out = process(db, job("plan", dossier_hash=None), tmp_path)
+    assert (out["status"], out["message"]) == ("failed", apply_worker.MSG_GONE)
+
+
+def test_service_writes_carry_the_account_of_the_application():
+    """Sans session, la base ne devine pas le compte : chaque ligne écrite pour une
+    candidature porte son user_id (docs/TENANCY.md)."""
+    import apply_runner
+
+    db = FakeCloudDb({"application": [application()], "application_event": []})
+    apply_runner.record_step(db, "app-alice", "sent", user_id=ALICE)
+    apply_plan.note_revalidation(db, "app-alice", "ready", user_id=ALICE)
+    assert [e["user_id"] for e in db.store["application_event"]] == [ALICE, ALICE]
+    assert apply_runner.owned(application()) == {"user_id": ALICE}
+    # Exécuteur local du propriétaire, avant la colonne : rien n'est ajouté.
+    assert apply_runner.owned({"id": "x"}) == {}
+    apply_runner.record_step(db, "app-alice", "sent")
+    assert "user_id" not in db.store["application_event"][-1]
+
+
 def test_the_monthly_quota_of_the_plan_is_checked_before_preparing(tmp_path):
     done = [
         {"user_id": ALICE, "kind": "plan", "status": "done", "created_at": "9999-01-01"}

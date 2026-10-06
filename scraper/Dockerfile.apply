@@ -6,7 +6,8 @@
 # volume : les documents et les captures vivent dans le stockage Supabase, le
 # dossier de travail est temporaire et effacé après chaque travail.
 #
-# Contexte de build = RACINE du dépôt (railway.json), seul `scraper/` est copié.
+# Contexte de build = RACINE du dépôt (réglage du service Railway, docs/APPLY-CLOUD.md) ;
+# seul `scraper/` est copié.
 # Le navigateur installé est celui de la version de Playwright du verrou
 # (uv.lock) : les deux ne peuvent pas diverger.
 # ═══════════════════════════════════════════════════════════════════════════

@@ -64,6 +64,8 @@ JOB_TIMEOUT_SECONDS = 8 * 60
 MAX_SENDS_PER_DAY = apply_runner.DEFAULT_MAX_PER_DAY
 # Un formulaire Greenhouse a quelques dizaines de champs : au-delà, ce n'est pas un dossier.
 MAX_FIELDS = 150
+# Faits de l'annonce lus dans le catalogue ; note et éligibilité sont par compte (personal_fit).
+_OPP_FACTS = ("id", "title", "company", "location", "url", "source", "kind", "space")
 SEND_SWITCH = "KAIRO_APPLY_SEND_ENABLED"
 # Variables que le processus du navigateur reçoit : rien d'autre (aucune clé).
 BROWSER_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH")
@@ -184,16 +186,18 @@ def personal_fit(client, user_id: str, opportunity_id: str) -> dict:
 def run_plan(client, job: dict, app: dict, profile: dict, bank: dict, documents: dict) -> dict:
     if not plan_quota_left(client, job["user_id"]):
         return outcome("failed", MSG_QUOTA)
-    opps = (
-        client.table("opportunity")
-        .select("id,title,company,location,url,source,kind,space")
-        .eq("id", app["opportunity_id"])
-        .execute()
-        .data
-    )
-    if not opps:
+    opps = client.table("opportunity").select("*").eq("id", app["opportunity_id"]).execute().data
+    # Sans session, la politique de lecture du catalogue ne joue pas : elle est refaite ici
+    # (docs/TENANCY.md § 3) — offre réservée au propriétaire, ou offre privée d'un autre compte.
+    if (
+        not opps
+        or opps[0].get("owner_only")
+        or opps[0].get("added_by") not in (None, job["user_id"])
+    ):
         return outcome("failed", MSG_GONE)
-    opp = opps[0] | personal_fit(client, job["user_id"], app["opportunity_id"])
+    opp = {k: opps[0].get(k) for k in _OPP_FACTS} | personal_fit(
+        client, job["user_id"], app["opportunity_id"]
+    )
     planner = Planner(profile, bank, llm=None, documents=documents)
     lines: list[str] = []
     status = apply_plan.plan_one(

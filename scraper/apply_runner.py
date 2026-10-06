@@ -793,14 +793,34 @@ def captcha_present(page) -> bool:
     )
 
 
+def owned(app_row: dict | None) -> dict:
+    """Colonne `user_id` d'une ligne écrite POUR une candidature (docs/TENANCY.md : toute
+    écriture du service porte le compte de la candidature — sans session, la base ne peut
+    pas le deviner). Vide tant que la candidature lue n'en porte pas."""
+    user_id = (app_row or {}).get("user_id")
+    return {"user_id": user_id} if user_id else {}
+
+
 def record_step(
-    client, application_id: str, step: str, *, source: str = "runner", note: str | None = None
+    client,
+    application_id: str,
+    step: str,
+    *,
+    source: str = "runner",
+    note: str | None = None,
+    user_id: str | None = None,
 ) -> None:
     """Étape de timeline (migration 022) + colonnes dérivées ; jamais bloquant si la table
     manque."""
     try:
         client.table("application_event").insert(
-            {"application_id": application_id, "step": step, "source": source, "note": note}
+            {
+                "application_id": application_id,
+                "step": step,
+                "source": source,
+                "note": note,
+                **owned({"user_id": user_id}),
+            }
         ).execute()
         derived = {"current_step": step}
         if step == "sent":
@@ -953,7 +973,9 @@ def save_report(
 
     fresh = (
         client.table("application")
-        .select("id,apply_status,dossier,dossier_hash,approved_at")
+        .select(
+            "*" if app_row.get("user_id") else "id,apply_status,dossier,dossier_hash,approved_at"
+        )
         .eq("id", app_row["id"])
         .limit(1)
         .execute()
@@ -997,6 +1019,7 @@ def save_report(
             payload["apply_status"],
             log,
             note="Essai à blanc : la page pose d'autres questions que le dossier, à relire.",
+            user_id=row.get("user_id") or app_row.get("user_id"),
         )
 
 
@@ -1324,6 +1347,7 @@ def run_one(
                     f"Candidature envoyée par Kairo (Greenhouse, {job.get('company')}) — "
                     f"capture {Path(after).name}"
                 ),
+                **owned(app_row),
             }
         ).execute()
         record_step(
@@ -1332,6 +1356,7 @@ def run_one(
             "sent",
             source="runner",
             note=f"Envoyée par l'exécuteur ({job.get('company')})",
+            user_id=app_row.get("user_id"),
         )
         notify("Kairo — candidature", f"{job.get('company')} : candidature envoyée")
         log("  ✓ envoyée — Pipeline : Candidaté")
