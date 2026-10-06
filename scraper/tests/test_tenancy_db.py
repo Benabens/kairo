@@ -174,17 +174,17 @@ BEN_ONLY = [
 def everything_readable(cur) -> str:
     """Tout ce qu'un rôle peut lire dans public et reseau, en un seul texte."""
     cur.execute(
-        "select n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace "
-        "where n.nspname in ('public', 'reseau') and c.relkind in ('r', 'v', 'm') order by 1, 2"
+        "select c.oid, n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "where n.nspname in ('public', 'reseau') and c.relkind in ('r', 'v', 'm') order by 2, 3"
     )
     seen = []
-    for schema, name in cur.fetchall():
+    for oid, schema, name in cur.fetchall():
         # Les colonnes que CE rôle a le droit de lire (le catalogue se lit colonne par colonne).
         cur.execute(
             "select coalesce(string_agg(quote_ident(attname), ', '), '') from pg_attribute "
-            "where attrelid = %s::regclass and attnum > 0 and not attisdropped "
+            "where attrelid = %s and attnum > 0 and not attisdropped "
             "and has_column_privilege(current_user, attrelid, attnum, 'select')",
-            (f'"{schema}"."{name}"',),
+            (oid,),
         )
         columns = cur.fetchone()[0]
         if not columns:
@@ -195,7 +195,7 @@ def everything_readable(cur) -> str:
                 f'select coalesce(json_agg(t)::text, \'\') from (select {columns} from "{schema}"."{name}") t'
             )
             seen.append(cur.fetchone()[0])
-        except Exception:  # noqa: BLE001 — refus à l'exécution (vue sur une table refusée)
+        except Exception:  # noqa: BLE001 — refus à l'exécution (schéma ou table refusés au rôle)
             cur.execute("rollback to savepoint probe")
     return "\n".join(seen)
 
