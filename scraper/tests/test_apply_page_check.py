@@ -331,6 +331,30 @@ class SaveTests(PageTests):
         steps = [e["step"] for e in db.store.get("application_event", [])]
         self.assertEqual(steps, ["prep_drafted"])
 
+    def test_a_second_essai_does_not_forget_what_the_page_lacks(self) -> None:
+        # Le 2e essai relève un dossier déjà corrigé (sans « Languages Spoken ») : s'il
+        # oubliait que la page n'a pas cette question, la re-préparation suivante, qui repart
+        # de l'API, la remettrait dans le dossier (vu sur Jane Street le 05/10).
+        from apply_runner import check_form, fill_form, save_report
+
+        db, _ = self.run_essai()
+        row = db.store["application"][0]
+        self.page.goto(PAGE)
+        fields = row["dossier"]["fields"]
+        filler = fill_form(self.page, fields, PROFILE, log=quiet)
+        report, survey = check_form(self.page, fields, filler, captcha=False)
+        page = page_survey(survey, gh_id="8589868002", url=PAGE)
+        self.assertNotIn(LANGUAGES, page["fields"])  # le 2e relevé ne la voit plus
+        save_report(db, dict(row), report, page=page, profile=PROFILE, apply_error=None)
+        kept = db.store["application"][0]["dossier"]
+        self.assertIn(LANGUAGES, kept["page"]["fields"])
+        self.assertIsNone(kept["page"]["fields"][LANGUAGES])
+        again = Planner(PROFILE, {}).build(
+            SCHEMA, token="janestreet", job_id="8589868002", previous=kept
+        )
+        self.assertNotIn(LANGUAGES, {f["key"] for f in again["fields"]})
+        self.assertIn(MONTH, {f["key"] for f in again["fields"]})
+
     def test_no_sensitive_answer_in_what_is_written(self) -> None:
         db, _ = self.run_essai()
         row = db.store["application"][0]

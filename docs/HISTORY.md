@@ -286,6 +286,29 @@ par un redémarrage, recyclable) — `tests/test_nightly_lock.py`. Tests : `test
 03/10, `tests/fixtures/janestreet_apply_8589868002.html`). Prod : dossier Jane Street corrigé (copie validée du 01/10 dans `dossier_previous`,
 sauvegarde `apply/backups/e6515539-avant-releve-*.json`), réponses de Ben du 03/10 (via Cowork) saisies comme dans la fiche, essai du 03/10 02:45 :
 21 remplis, 0 écart (`apply/captures/e6515539-20261003-024532-before.png`). **À Ben : relire et valider le dossier** (« prêt », pas validé).
+**Pinterest : 12 candidatures stage 2027 préparées (05/10, brief Cowork, session « kairodossier », PR #5 et #6, audit `PRELAUNCH-AUDIT-2026-10-05-pinterest.md`)** :
+(1) **Catalogue** — `add_postings.py --board pinterest <ids>` : une ligne `ats:greenhouse:pinterest` PAR identifiant d'annonce (`dedupe.posting_hash`, la clé
+contient l'identifiant : ni fusion par titre + lieu, ni remplacement par la même offre vue sur LinkedIn — 9 doublons LinkedIn restent au catalogue). Le scraper
+quotidien n'est pas touché (Pinterest n'est pas dans `config.yaml`, la clé `ats:*` reste à décider). (2) **Planificateur** (`tests/test_apply_pinterest.py`, 12 schémas
+réels) : droit au travail / sponsoring par PAYS DU POSTE (`planner.job_country`, lieu de l'annonce ; État membre sans entrée propre → entrée `EU` ; « US » en
+capitales seulement), « type de soutien » = question sensible OUVERTE (profil local `work_authorization.sponsorship_support`, saisie à l'envoi si un sponsoring est
+requis dans ce pays, sinon drapeau `optionnel` = sans objet), diplôme « currently pursuing / by June 20XX » déduit de `education.degree` + `graduation_year`
+(`Planner._degree` : un diplôme au-dessus n'est jamais supposé — « No » s'il est impossible à cette date, sinon à Ben), pays de résidence, État US pour qui vit
+ailleurs, présence au bureau (`availability.onsite`), description du cursus (bloc `degree_program` de `apply/answers.md`, jamais reformulé), EEO « ne pas répondre » →
+l'option de refus du formulaire ; `eligibility.reasons` dit « offre réservée master / doctorat » quand le formulaire l'exige. (3) **Exécuteur** : formulaire React
+standard de Greenhouse (`tests/test_apply_greenhouse_react.py`, fixture = vraie page Pinterest 7838577) — react-select par option EXACTE cliquée (taper + Entrée
+prenait « Arkansas » pour « Kansas »), liste multiple, pays du téléphone (« France +33 ») + numéro national, ville tapée puis suggestion (jamais devinée), valeur
+AFFICHÉE relue (jamais `input.value`), fichier déposé lu par son nom, champs sans `name` identifiés par leur id, case requise de la page (consentement démographique) →
+attestation `page:<nom>` jamais cochée pour Ben, reCAPTCHA invisible détecté. (4) **Correctif du 03/10** : un 2e relevé oubliait les questions absentes de la page,
+la re-préparation les remettait (vu sur Jane Street) → `planner.merge_surveys`. (5) **Fiche** : avertissement d'éligibilité (`eligibilityNotice` : hors cible, à
+risque, « à savoir »). Prod : 12 offres + 12 candidatures (« saved ») + dossiers ; essais à blanc headless du 05/10 (`~/Library/Logs/kairo/essai-pinterest-1.log`,
+captures `apply/captures/*-20261005-*`) : 0 introuvable, écarts = seulement ce que Ben choisit + le consentement ; reCAPTCHA sur les 12 ; éligibilité 4 ok / 5 à
+risque / 3 hors cible (forcés). Profil local : `CA`, `sponsorship_support`, `availability.onsite` ajoutés (copie `apply/backups/profile-avant-pinterest-20261005.yaml`).
+**Suite du 06/10** : (6) le 05/10 à 22:39 UTC, hors de la session et hors de la fiche, des réponses ont été écrites dans 9 dossiers (terme, disponibilité, type
+« Backend », bureau, « Master's d'ici juin 2030 : Yes ») et ces 9 dossiers validés, sans la marque `edited` → `planner.hand_written` : une valeur posée sur un
+champ que le planificateur classait « unknown » est toujours reportée (et marquée), gardée dans `unplaced` si sa question disparaît, jamais retirée par le relevé.
+(7) Déployé `fc6c95e` le 06/10 ; 12 essais refaits (`essai-pinterest-2.log`) : 1 seul écart par dossier, le consentement non coché. Jane Street : marqué
+« envoyé » le 05/10 à 23:02 UTC par ailleurs (pas par l'exécuteur : aucune capture d'envoi).
 **Vitesse (01/10, session « kairoperf », référence `docs/perf-2026-10.md`)** : le shell ne charge PLUS le catalogue (17 174 offres, 31 requêtes,
 10 Mo par rendu avant) — seulement les candidatures avec leur offre, la timeline, le profil et les effectifs de la boîte (7 requêtes, 30 Ko).
 Chaque écran demande ses lignes : l'**Inbox** lit la VUE de ses réglages (tri, regroupement, paliers, filtres, groupes repliés, fenêtre de 120 + 40

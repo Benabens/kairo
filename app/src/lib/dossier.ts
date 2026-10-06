@@ -201,7 +201,9 @@ export function eligibilityNotice(d: Dossier): EligibilityNotice | null {
   if (level === "info" && reasons.length === 0) return null;
   const title =
     level === "hors_cible" ? (forced ? "Hors cible — dossier préparé quand même" : "Hors cible") : level === "a_risque" ? "À risque" : "À savoir";
-  return { level, title, reasons: reasons.map((r) => r.charAt(0).toUpperCase() + r.slice(1)) };
+  // Le rapport d'exigences préfixe ses raisons négociables par « à risque : » : le titre le dit déjà.
+  const clean = (r: string) => (level === "a_risque" ? r.replace(/^à risque\s*:\s*/i, "") : r);
+  return { level, title, reasons: reasons.map((r) => clean(r)).map((r) => r.charAt(0).toUpperCase() + r.slice(1)) };
 }
 
 /**

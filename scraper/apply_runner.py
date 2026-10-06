@@ -62,6 +62,7 @@ from apply.planner import (
     field_role,
     is_closed_sensitive,
     job_country,
+    merge_surveys,
     page_survey,
 )
 
@@ -894,6 +895,7 @@ def save_report(
     current = row.get("dossier") or app_row.get("dossier") or {}
     dossier = dict(current)
     if page is not None:
+        page = merge_surveys(current.get("page"), page)
         fields, lost = apply_survey(current.get("fields") or [], page, profile or {})
         unplaced = list(current.get("unplaced") or [])
         known = {u.get("key") for u in unplaced}

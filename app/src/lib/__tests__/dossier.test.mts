@@ -322,8 +322,9 @@ describe("avertissement d'éligibilité et questions sans objet (Pinterest, 05/1
   it("hors cible forcé et à risque : le verdict en tête ; rien à dire quand tout va bien", () => {
     const hors = D.eligibilityNotice(withElig({ verdict: "hors_cible", forced: true, reasons: ["doctorat exigé"] }))!;
     assert.deepEqual([hors.level, hors.title], ["hors_cible", "Hors cible — dossier préparé quand même"]);
-    const risque = D.eligibilityNotice(withElig({ verdict: "a_risque", forced: false, reasons: ["à risque : visa"] }))!;
+    const risque = D.eligibilityNotice(withElig({ verdict: "a_risque", forced: false, reasons: ["à risque : Niveau d'études : master minimum"] }))!;
     assert.deepEqual([risque.level, risque.title], ["a_risque", "À risque"]);
+    assert.deepEqual(risque.reasons, ["Niveau d'études : master minimum"]); // « à risque » n'est pas répété
     assert.equal(D.eligibilityNotice(withElig({ verdict: "ok", forced: false, reasons: [] })), null);
     assert.equal(D.eligibilityNotice(dossier), null);
   });

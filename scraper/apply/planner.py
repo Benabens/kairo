@@ -696,12 +696,24 @@ def is_closed_sensitive(f: dict) -> bool:
     )
 
 
+def hand_written(f: dict) -> bool:
+    """Une réponse écrite À LA MAIN sans la marque ``edited`` : le planificateur ne remplit
+    jamais un champ qu'il classe « unknown » ; s'il porte une valeur, quelqu'un l'y a mise
+    (écriture directe en base, hors de la fiche — vu le 05/10 sur 9 dossiers Pinterest)."""
+    return f.get("kind") == "unknown" and f.get("value") not in ("", None, [])
+
+
 def ben_owned(f: dict) -> bool:
     """Ce champ porte-t-il quelque chose qui vient de Ben : une valeur saisie ou corrigée
-    (``edited``, même vidée exprès) ou une case d'attestation cochée ?"""
+    (``edited``, même vidée exprès), une réponse écrite à la main, ou une case d'attestation
+    cochée ?"""
     if f.get("kind") == "hidden":
         return False
-    return bool(f.get("edited")) or (f.get("kind") == "attestation" and f.get("value") is True)
+    return (
+        bool(f.get("edited"))
+        or hand_written(f)
+        or (f.get("kind") == "attestation" and f.get("value") is True)
+    )
 
 
 def _carry(f: dict, old: dict) -> tuple[dict, bool]:
@@ -725,7 +737,7 @@ def _carry(f: dict, old: dict) -> tuple[dict, bool]:
     if old.get("kind") == "attestation":
         return f, False
     many = f["type"] == "multi_value_multi_select"
-    if old.get("edited") and isinstance(old.get("value"), list) == many:
+    if (old.get("edited") or hand_written(old)) and isinstance(old.get("value"), list) == many:
         kept = "choice" if f["type"] in _SELECT_TYPES else ("known" if kind == "unknown" else kind)
         mine = {"value": old.get("value"), "kind": kept, "flag": None, "edited": True}
         return {**f, **mine, **stamp}, True
@@ -806,6 +818,20 @@ def page_survey(survey: dict, *, gh_id: str, url: str | None) -> dict:
     }
 
 
+def merge_surveys(old: dict | None, new: dict) -> dict:
+    """Le nouveau relevé, sans oublier ce que le précédent avait constaté ABSENT de la page.
+
+    Un essai relève les champs du dossier tel qu'il est : une fois une question retirée
+    (absente de la page), le relevé suivant ne la voit plus du tout. Or la re-préparation
+    repart de l'API, qui la propose toujours : sans cette mémoire elle reviendrait dans le
+    dossier. Même formulaire seulement ; une question redevenue visible l'emporte."""
+    if not old or old.get("gh_id") != new.get("gh_id"):
+        return new
+    seen = new.get("fields") or {}
+    gone = {k: None for k, v in (old.get("fields") or {}).items() if v is None and k not in seen}
+    return {**new, "fields": {**gone, **seen}} if gone else new
+
+
 def _page_field(key: str, d: dict) -> dict:
     """Question que seule la page pose (« Month » de Jane Street) : à remplir par Ben."""
     if d.get("kind") == "checkbox":
@@ -867,6 +893,7 @@ def _corrected(f: dict, d: dict, profile: dict) -> dict:
             and d.get("options")
             and f.get("kind") not in ("sensitive", "free_text")
             and not f.get("edited")
+            and not hand_written(f)
             and value not in ("", None, [])
         ):
             wanted = value if isinstance(value, list) else [value]
