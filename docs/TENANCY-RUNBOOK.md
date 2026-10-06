@@ -62,9 +62,13 @@ suit main.
   Un script d'avant écrirait sa note dans `opportunity` : elle ne serait plus recopiée. Requête
   `ecarts` ci-dessus à relancer juste avant — elle montre alors les notes écrites par le nouveau
   code (attendu), pas un manque.
+  Elle rend aussi illisibles pour un compte les colonnes de note restées dans `opportunity`
+  (lecture colonne par colonne) : après elle, `select * from opportunity` par l'API d'un compte
+  est refusé — le code de l'étape B ne le fait nulle part.
 - **036** : sauvegarde `pg_dump` avant. Elle vérifie elle-même que chaque lecture de Ben est dans
   `opportunity_user` et s'arrête sinon.
-- La 035 doit être passée **avant** d'ouvrir les inscriptions.
+- La 035 **et** la 036 doivent être passées **avant** d'ouvrir les inscriptions. Annuler la 036 ou
+  la 035 quand d'autres comptes existent : lire d'abord l'en-tête du fichier de retour arrière.
 
 ## Ouvrir les inscriptions (chantier 5, feu vert de Ben)
 

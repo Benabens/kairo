@@ -54,8 +54,14 @@ jusqu'à la migration de nettoyage (§ 8) : **ne plus les lire ni les écrire**.
   jour par `id` — plus aucun upsert `on_conflict=url`.
 
 Lecture : `added_by = (select auth.uid()) or (added_by is null and (not owner_only or (select kairo_is_owner())))`.
-C'est **l'unique endroit** où se décide la visibilité d'une offre : vue et RPC sont
-`security invoker`, elles en héritent.
+C'est la règle de visibilité d'une offre : vue et RPC sont `security invoker`, elles en héritent
+(la vue la répète pour un worker en `service_role`, que la RLS ne filtre pas ; un test tient les
+deux écritures égales).
+
+Depuis la 035, un compte lit `opportunity` **colonne par colonne** : les faits de l'annonce, rien
+d'autre. Une colonne ajoutée au catalogue n'est lisible par l'app qu'avec
+`grant select (ma_colonne) on public.opportunity to authenticated;` — et une colonne qui dépend
+du lecteur n'a rien à faire dans cette table.
 
 ## 4. `opportunity_user` — la lecture personnelle
 
@@ -108,7 +114,12 @@ alerted_at timestamptz, updated_at timestamptz
   `kairo_owner_id()`), plus l'adresse du jeton. `kairo_owner_id()` rend l'uuid de Ben.
 - Garde en base : un `llm_job` au backend `claude-cli` est refusé pour tout autre `user_id`.
   Aucun compte n'écrit `llm_job` directement ; par `llm_job_enqueue()`, un compte non propriétaire
-  n'enfile que `score` et `rescore` (aux chantiers 2 et 3 d'ouvrir d'autres types).
+  n'enfile que `rescore` — la notation de SES offres, lue et écrite pour lui. `score` (le scan du
+  jour, ingéré au nom de Ben), `deadlines`, `requirements` (tout le catalogue) et `apply_plan`
+  restent au propriétaire, dans la RPC et dans `llm_worker.py` (aux chantiers 2 et 3 d'ouvrir
+  d'autres types, avec leur propre garde).
+- `scraper/profile.yaml` est le profil de Ben : `db.merge_profile_from_db` n'en garde que le
+  vocabulaire des règles pour un autre compte, dont le profil vient de SA ligne `profile`.
 - Côté app : `isOwner()` (serveur) interroge la base ; `ALLOWED_EMAIL` ne garde plus l'entrée.
   Une fonction réservée à Ben n'est **ni rendue ni appelable** pour un autre compte.
 - La Capture (`/api/reseau/extract`, Gemini) reste **propriétaire seulement** tant que quota et
@@ -130,10 +141,11 @@ alerted_at timestamptz, updated_at timestamptz
 |---|---|---|
 | **A — additive** (030-034) | colonnes + rattrapage vers Ben, `opportunity_user` + recopie, politiques par compte, RPC recalées, verrou d'inscription à drapeau | oui : un trigger recopie vers `opportunity_user` toute note encore écrite dans `opportunity`, et attribue à Ben une ligne écrite sans `user_id` |
 | **B — code** | fusion de `tenancy` dans main, déploiement, scraper | lit `my_opportunity`, écrit `opportunity_user` |
-| **C — nettoyage** (035, puis 036) | 035 : fin des triggers de transition, `application` unique par `(user_id, opportunity_id)` seulement, URL unique dans le catalogue seulement ; 036 : suppression des 9 colonnes parties | **non additive** : après vérification du commit en prod et sauvegarde |
+| **C — nettoyage** (035, puis 036) | 035 : fin des triggers de transition, `application` unique par `(user_id, opportunity_id)` seulement, URL unique dans le catalogue seulement, lecture du catalogue colonne par colonne ; 036 : suppression des 9 colonnes parties | **non additive** : après vérification du commit en prod et sauvegarde |
 
-**Tant que 035 n'est pas appliquée, deux comptes ne peuvent pas suivre la même offre** :
-elle précède l'ouverture des inscriptions. Les chantiers 2, 3, 5 partent de l'état après A.
+**L'ouverture des inscriptions vient après la 035 ET la 036.** Avant la 035, deux comptes ne
+peuvent pas suivre la même offre et `opportunity` montre à tout compte les notes de Ben ; la 035
+les rend illisibles, la 036 les retire. Les chantiers 2, 3, 5 partent de l'état après A.
 
 ## 9. Écart avec le plan commun, et ce que j'attends de chacun
 
@@ -144,7 +156,9 @@ elle précède l'ouverture des inscriptions. Les chantiers 2, 3, 5 partent de l'
 - **Chantier 2** : écrire par `personal.py` ; ne jamais créer de job `claude-cli` ; un compte
   sans profil complet (`onboarded_at` null) ne se note pas ; l'éligibilité d'un autre compte se
   calcule depuis `profile` (pas `me.yaml`). Le `payload` d'un `llm_job` est écrit par le compte :
-  le worker n'en lit que des options d'une liste blanche (comme `llm_worker.command_for`). Le
+  le worker n'en lit que des options d'une liste blanche (comme `llm_worker.command_for`) — et
+  pas l'estimation de coût du contrôle de quota (`estimated_usd`, `items`, `limit` dans
+  `llm_worker.run_job` : aujourd'hui lus dans le payload, à calculer côté serveur). Le
   texte d'une offre privée (titre, description) est saisi par le compte : il ne quitte jamais
   sa lecture (ni cache partagé, ni catalogue).
 - **Chantier 3** : `apply_job` et le profil candidat suivent le § 2 ; toute écriture du service
