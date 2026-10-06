@@ -99,6 +99,11 @@ export interface AppState {
   profile: Profile;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
   user: SessionUser;
+  /**
+   * Compte du propriétaire (réponse de la base au chargement). Sert à ne pas PROPOSER une
+   * fonction réservée à Ben — lancer un scan, son journal ; la garde réelle est côté serveur.
+   */
+  owner: boolean;
   lastVisitAt: string;
   scanning: boolean;
   /** Opportunité ouverte dans le drawer détail (null = fermé). */
@@ -186,6 +191,7 @@ export class AppStore {
       llmJobs: initial.llmJobs,
       profile: initial.profile,
       user: initial.user,
+      owner: initial.owner,
       lastVisitAt: initial.lastVisitAt,
       scanning: false,
       drawerId: null,

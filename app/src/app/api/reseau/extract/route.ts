@@ -2,14 +2,16 @@
  * Capture — note en vrac → brouillon de validation (rien n'est écrit ici).
  *
  * Exception documentée (docs/LLM-ROUTING.md) : cette route appelle Gemini EN
- * DIRECT, parce que la Capture exige une réponse immédiate. Réservée au
- * propriétaire (ALLOWED_EMAIL) : un appel coûte, jamais ouvert à une session
- * quelconque. Ordre : notification LinkedIn courte → lecture déterministe
- * (instantanée) ; sinon LLM ; LLM absent ou en panne → extraction minimale,
- * dite comme telle à Ben.
+ * DIRECT, parce que la Capture exige une réponse immédiate. Un appel coûte : la
+ * lecture par l'IA est réservée au PROPRIÉTAIRE (reconnu par la base) tant que
+ * quota et limite de débit n'existent pas pour les autres comptes
+ * (docs/TENANCY.md § 6) ; un autre compte reçoit l'extraction minimale, gratuite.
+ * Ordre : notification LinkedIn courte → lecture déterministe (instantanée) ;
+ * sinon LLM ; LLM absent, en panne ou non ouvert → extraction minimale, dite
+ * comme telle.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { allowedEmail } from "@/lib/auth-guard";
+import { isOwner } from "@/lib/owner";
 import { devAuthEnabled } from "@/lib/dev-auth";
 import {
   buildSystemPrompt,
@@ -45,6 +47,8 @@ export async function POST(request: NextRequest) {
   // lire la note, de charger les fixtures ou d'envisager un appel Gemini.
   const devBypass = devAuthEnabled(request.headers.get("host"));
   const sb = await reseauClient();
+  // Sans Supabase (démo) ou en bypass dev : comme avant. Sinon l'IA suit le compte.
+  let llmOpen = true;
   if (!devBypass) {
     if (!sb) return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
     const { data, error } = await sb.auth.getClaims().catch(() => ({ data: null, error: new Error("auth failure") }));
@@ -52,9 +56,7 @@ export async function POST(request: NextRequest) {
     if (error || typeof email !== "string") {
       return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
     }
-    if (allowedEmail() && email.toLowerCase() !== allowedEmail()) {
-      return NextResponse.json({ error: "Capture réservée au propriétaire." }, { status: 403 });
-    }
+    llmOpen = await isOwner(sb);
   }
 
   let body: unknown;
@@ -95,6 +97,10 @@ export async function POST(request: NextRequest) {
   if (notice) {
     extraction = extractionFromNotice(notice, contacts);
     source = "notice";
+  } else if (!llmOpen) {
+    extraction = fallbackExtraction(note);
+    source = "fallback";
+    warning = "La lecture par l'IA n'est pas encore ouverte sur ton compte : fiche minimale, complète-la à la main.";
   } else if (captureLlmConfigured()) {
     try {
       const started = Date.now();

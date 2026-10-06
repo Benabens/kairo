@@ -19,6 +19,7 @@
 import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  EMPTY_PROFILE,
   mockManualAdd,
   mockSearchOpportunities,
   persistActivity,
@@ -49,7 +50,8 @@ import type { LlmJobKind } from "./llm-routing";
 import { htmlToText } from "./html-text";
 import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
-import { createDevServiceSupabase } from "./supabase-dev";
+import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
+import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
 import { ORG_KINDS, RELATION_KINDS } from "./reseau/types";
@@ -76,7 +78,7 @@ export type JobActionResult = { ok: true; job: LlmJob | null } | { ok: false; er
 async function serverSupabase(): Promise<SupabaseClient | null> {
   if (!supabaseConfigured) return null;
   if (devAuthEnabled((await headers()).get("host"))) {
-    const dev = createDevServiceSupabase();
+    const dev = await createDevOwnerSupabase();
     if (dev) return dev;
   }
   return createServerSupabase();
@@ -247,6 +249,35 @@ export async function searchOpportunities(query: string): Promise<Opportunity[]>
 export type ManualAddActionResult =
   | { ok: true; result: ManualAddResult }
   | { ok: false; error: string };
+
+export type OnboardingActionResult =
+  | { ok: true }
+  | { ok: false; errors: OnboardingErrors }
+  | { ok: false; error: string };
+
+/**
+ * Fin de l'accueil d'un nouveau compte : valide (mêmes règles que le formulaire), crée le
+ * profil de recherche DU COMPTE et demande sa première notation — un job enfilé, jamais un
+ * appel LLM d'ici. Un enfilement qui échoue n'annule pas le profil : il est journalisé.
+ */
+export async function finishOnboarding(input: OnboardingInput): Promise<OnboardingActionResult> {
+  const parsed = parseOnboarding(input, EMPTY_PROFILE);
+  if (!parsed.ok) return { ok: false, errors: parsed.errors };
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true }; // démo : rien à enregistrer
+    await persistProfile(sb, parsed.profile, { onboarding: true });
+    try {
+      await enqueueViaRpc(sb, "score", { reason: "onboarding" });
+    } catch (err) {
+      console.warn("[kairo/llm] première notation non enfilée :", err instanceof Error ? err.message : err);
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error("[kairo/bienvenue] profil non enregistré :", err instanceof Error ? err.message : err);
+    return { ok: false, error: "Ton profil n'a pas pu être enregistré. Réessaie dans un instant." };
+  }
+}
 
 /**
  * « Ajouter » du kanban : crée l'offre (ou retrouve celle déjà en base) et sa

@@ -184,7 +184,7 @@ export function CommandMenu() {
     { label: "Aller aux Réglages", href: "/reglages" },
   ];
   const navShown = nav.filter((n) => showsStatic(n.label));
-  const scanShown = showsStatic("Scanner maintenant");
+  const scanShown = state.owner && showsStatic("Scanner maintenant");
   // Capture : aussi trouvée par « capture », « contact », « rencontre ».
   const captureShown =
     network.available && ["Noter une rencontre", "capture contact réseau"].some((l) => showsStatic(l));

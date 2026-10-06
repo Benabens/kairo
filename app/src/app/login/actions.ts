@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { allowedEmail } from "@/lib/auth-guard";
+import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
 import { googleProviderEnabled } from "@/lib/auth-providers";
 import { siteUrl } from "@/lib/site-url";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -29,9 +29,11 @@ async function requestOrigin(): Promise<string> {
 }
 
 /**
- * Envoi du magic link. Le verrou est SERVEUR : toute adresse différente de
- * ALLOWED_EMAIL est refusée avant même d'appeler Supabase (et le trigger DB
- * de la migration 003 bloque de toute façon la création d'un autre compte).
+ * Envoi du magic link. Le verrou est SERVEUR. Inscriptions fermées (défaut) : toute
+ * adresse différente de celle du propriétaire est refusée avant même d'appeler Supabase
+ * (et le trigger DB bloque de toute façon la création d'un autre compte). Ouvertes :
+ * le même lien connecte un compte existant ou en crée un — la réponse est la même dans
+ * les deux cas, elle ne dit pas si l'adresse a déjà un compte.
  */
 export async function sendMagicLink(
   _prev: LoginState,
@@ -44,10 +46,10 @@ export async function sendMagicLink(
     .toLowerCase();
   if (!email) return { error: "Entre ton adresse email." };
 
-  const allowed = allowedEmail();
-  if (!allowed) return { error: NO_ALLOWLIST };
-  if (email !== allowed) {
-    return { error: "Cette adresse n'est pas autorisée sur ce Kairo." };
+  const open = signupOpen();
+  if (!open) {
+    if (!ownerEmail()) return { error: NO_ALLOWLIST };
+    if (!mayEnter(email)) return { error: "Les inscriptions ne sont pas encore ouvertes." };
   }
 
   const origin = await requestOrigin();
@@ -55,13 +57,13 @@ export async function sendMagicLink(
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
-      shouldCreateUser: false,
+      shouldCreateUser: open,
       emailRedirectTo: `${origin}/auth/confirm`,
     },
   });
   if (error) return { error: `Envoi impossible : ${error.message}` };
 
-  return { ok: "Lien envoyé — ouvre ta boîte mail (le lien expire vite)." };
+  return { ok: "Lien envoyé. Ouvre ta boîte mail : il expire vite." };
 }
 
 /**
@@ -76,7 +78,7 @@ export async function sendMagicLink(
  */
 export async function signInWithGoogle(): Promise<LoginState> {
   if (!supabaseConfigured) return { error: NOT_CONFIGURED };
-  if (!allowedEmail()) return { error: NO_ALLOWLIST };
+  if (!signupOpen() && !ownerEmail()) return { error: NO_ALLOWLIST };
 
   if ((await googleProviderEnabled()) === false) {
     return {

@@ -31,6 +31,7 @@ import {
   type InboxSort,
 } from "@/lib/inbox";
 import { INBOX_PAGE, layoutInboxView, RELEVANT_TIER_IDS, type InboxQuery } from "@/lib/inbox-view";
+import { firstRead } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
@@ -213,6 +214,10 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   /* ---------------- Compteurs ---------------- */
   const tierCounts = view?.tierCounts ?? ZERO_TIERS;
   const relevantTotal = view?.relevantTotal ?? 0;
+  // Rien de noté pour ce compte dans cet espace (nouveau compte) : « pas encore lu », pas « Inbox zéro ».
+  const unread = view
+    ? firstRead({ relevant: relevantTotal, dropped: tierCounts.dropped, unscored: tierCounts.unscored }, state.llmJobs)
+    : null;
   const newTotal = view?.newTotal ?? 0;
   const visibleCount = view?.visibleCount ?? 0;
   const newCount = view?.newCount ?? 0;
@@ -459,7 +464,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                 <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                 <circle className="dot" cx="22" cy="8" r="3.4" />
               </svg>
-              <b>{loading ? "Chargement…" : failed ? "Signaux non chargés." : filtersActive ? "Rien avec ces filtres." : "Inbox zéro — l'horizon est dégagé."}</b>
+              <b>{loading ? "Chargement…" : failed ? "Signaux non chargés." : filtersActive ? "Rien avec ces filtres." : unread ? unread.title : "Inbox zéro — l'horizon est dégagé."}</b>
               <p>
                 {loading
                   ? hiddenLoading ? "Les signaux écartés et non notés arrivent." : "Les signaux arrivent."
@@ -467,7 +472,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                     ? "La base ne répond pas pour l'instant."
                     : filtersActive
                       ? "Élargis les filtres pour revoir les signaux mis de côté."
-                      : "Prochain scan automatique demain matin."}
+                      : unread
+                        ? unread.body
+                        : "Prochain scan automatique demain matin."}
               </p>
               {failed && !loading ? (
                 <button className="btn btn-ghost btn-sm" onClick={retry}>Réessayer</button>

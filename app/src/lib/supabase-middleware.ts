@@ -19,8 +19,8 @@
  */
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { mayEnter, ownerEmail, signupOpen } from "./access";
 import {
-  allowedEmail,
   isPublicPath,
   isTransientAuthError,
   purgeSupabaseCookies,
@@ -90,11 +90,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // répéter l'échec.
   const definitiveFailure = authError !== null && hadSessionCookie && !transient;
 
-  // Verrou d'allowlist : une session dont l'adresse n'est pas l'adresse
-  // autorisée est purgée (le trigger DB bloque déjà la création du compte, et
-  // le callback Google déconnecte avant même d'arriver ici).
-  const allowed = allowedEmail();
-  if (isAuthed && allowed && email !== allowed) {
+  // Inscriptions fermées (KAIRO_SIGNUP_OPEN faux, le défaut) : une session dont
+  // l'adresse n'est pas celle du propriétaire est purgée (le trigger DB bloque déjà
+  // la création du compte, et les callbacks déconnectent avant d'arriver ici).
+  // Ouvertes : tout compte entre — ce qu'il voit, c'est la RLS qui le décide.
+  if (isAuthed && !signupOpen() && ownerEmail() && !mayEnter(email)) {
     return redirectTo(request, "/login", { search: "?error=forbidden", purge: true });
   }
 

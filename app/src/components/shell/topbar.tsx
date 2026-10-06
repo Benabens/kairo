@@ -81,16 +81,26 @@ export function Topbar() {
         <span className="kbd">⌘K</span>
       </button>
 
-      <button
-        className={`scanbtn${scanning ? " scanning" : ""}`}
-        onClick={() => runScan(store)}
-        disabled={scanning}
-        title="Scanner maintenant"
-      >
-        <span className="scan-dot" aria-hidden="true" />
-        <span>{scanning ? "Scan en cours…" : "Scanner"}</span>
-        {lastRun && !scanning ? <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time> : null}
-      </button>
+      {state.owner ? (
+        <button
+          className={`scanbtn${scanning ? " scanning" : ""}`}
+          onClick={() => runScan(store)}
+          disabled={scanning}
+          title="Scanner maintenant"
+        >
+          <span className="scan-dot" aria-hidden="true" />
+          <span>{scanning ? "Scan en cours…" : "Scanner"}</span>
+          {lastRun && !scanning ? <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time> : null}
+        </button>
+      ) : lastRun ? (
+        // Le scan tourne chaque matin pour tout le monde : un autre compte en lit la date,
+        // il ne le déclenche pas.
+        <p className="scanbtn scan-info">
+          <span className="scan-dot" aria-hidden="true" />
+          <span>Dernier scan</span>
+          <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time>
+        </p>
+      ) : null}
 
       <HelpMenu />
     </header>

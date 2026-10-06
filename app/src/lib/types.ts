@@ -298,13 +298,27 @@ export interface ScrapeRun {
   errors: string[];
 }
 
-/** Profil de scoring (table `profile`, une seule ligne). */
+/** Niveau d'études — l'échelle de `scraper/fit.py` (éligibilité). */
+export const STUDY_LEVELS = ["highschool", "bsc", "bsc_final", "msc", "phd"] as const;
+export type StudyLevel = (typeof STUDY_LEVELS)[number];
+export const isStudyLevel = (v: unknown): v is StudyLevel =>
+  typeof v === "string" && (STUDY_LEVELS as readonly string[]).includes(v);
+
+/** Profil de recherche (table `profile`, une ligne PAR COMPTE). */
 export interface Profile {
   headline: string;
   keywords: string[];
   excludeKeywords: string[];
   locations: string[];
   alertThreshold: number; // score min pour alerte email
+  /** Niveau d'études ; null = non renseigné (le profil de Ben vient de son me.yaml). */
+  studyLevel: StudyLevel | null;
+  /** Début possible au plus tôt, « AAAA-MM » ; null = non renseigné. */
+  earliestStart: string | null;
+  /** Durée maximale à temps plein, en mois ; null = non renseignée. */
+  maxFullTimeMonths: number | null;
+  /** Faux = accueil du nouveau compte à faire : sans profil, la notation n'a pas de sens. */
+  onboarded: boolean;
 }
 
 /** Vue jointe pratique pour l'UI : opportunité + sa candidature éventuelle. */

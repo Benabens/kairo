@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getServerBootstrap, serverSpace } from "@/lib/data-server";
 import { ClockSkewWait } from "@/components/shell/clock-skew-wait";
 import { AppStoreProvider } from "@/lib/store";
@@ -27,6 +28,8 @@ export default async function ShellLayout({
   // et on recharge seul — la session est intacte, rien à faire pour Ben.
   if ("pending" in boot) return <ClockSkewWait />;
   const initial = boot.data;
+  // Nouveau compte : sans profil de recherche, la notation n'a pas de sens — l'accueil d'abord.
+  if (!initial.profile.onboarded) redirect("/bienvenue");
 
   return (
     <AppStoreProvider initial={initial}>

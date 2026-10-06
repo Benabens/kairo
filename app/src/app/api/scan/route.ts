@@ -2,9 +2,13 @@
  * "Scanner maintenant" : déclenche le workflow GitHub Actions `scrape.yml`
  * (workflow_dispatch) via l'API GitHub. Le token reste STRICTEMENT côté
  * serveur ; sans token, mode dégradé explicite (jamais d'erreur muette).
+ *
+ * Réservé au PROPRIÉTAIRE (`kairo_is_owner()`, demandé à la base) : le scan tourne
+ * sur le dépôt et les quotas de Ben — un autre compte ne le déclenche jamais.
  */
 import { NextResponse } from "next/server";
 import { devAuthEnabled } from "@/lib/dev-auth";
+import { isOwner } from "@/lib/owner";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
 
@@ -31,6 +35,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json(
         { status: "error", message: "Non authentifié." },
         { status: 401 },
+      );
+    }
+    if (!(await isOwner(supabase))) {
+      return NextResponse.json(
+        { status: "error", message: "Le scan est lancé par Kairo chaque matin : rien à déclencher ici." },
+        { status: 403 },
       );
     }
   }

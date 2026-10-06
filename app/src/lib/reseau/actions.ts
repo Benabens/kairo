@@ -14,10 +14,7 @@
  * une interaction, un lien, un groupe) ; aucun contact n'est effacé.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { allowedEmail } from "../auth-guard";
 import { withClockSkewRetry } from "../auth-retry";
-import { devAuthEnabled } from "../dev-auth";
-import { headers } from "next/headers";
 import {
   CAPTURE_TITLES,
   draftBlocker,
@@ -52,8 +49,6 @@ const DEMO: ReseauResult = { ok: false, error: "Mode démo (sans Supabase) : rie
 const PARIS_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
 const today = () => PARIS_DAY.format(new Date());
 
-let devOwner: string | null = null;
-
 interface Ctx {
   sb: SupabaseClient;
   ownerId: string;
@@ -64,15 +59,8 @@ async function ctx(): Promise<Ctx | null> {
   if (!sb) return null;
   const { data } = await sb.auth.getClaims().catch(() => ({ data: null }));
   const sub = (data?.claims as { sub?: unknown } | undefined)?.sub;
+  // (Bypass dev local compris : il porte une vraie session du propriétaire.)
   if (typeof sub === "string" && sub) return { sb, ownerId: sub };
-  // Bypass dev local (service-role, pas de session) : le propriétaire est ALLOWED_EMAIL.
-  if (devAuthEnabled((await headers()).get("host"))) {
-    if (!devOwner) {
-      const { data: users } = await sb.auth.admin.listUsers({ perPage: 200 });
-      devOwner = users?.users.find((u) => u.email?.toLowerCase() === allowedEmail())?.id ?? null;
-    }
-    if (devOwner) return { sb, ownerId: devOwner };
-  }
   throw new Error("Session introuvable : reconnecte-toi.");
 }
 
