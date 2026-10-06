@@ -178,7 +178,8 @@ with (security_invoker = true) as
 select
   o.id, o.space, o.kind, o.title, o.company, o.location, o.remote, o.url, o.description,
   o.salary_min, o.salary_max, o.currency, o.source, o.posted_at, o.deadline, o.starts_at, o.ends_at,
-  o.scraped_at, o.dedupe_hash, o.requirements, o.requirements_checked_at, o.added_by, o.owner_only,
+  o.scraped_at, o.dedupe_hash, o.deadline_llm_checked_at, o.requirements, o.requirements_checked_at,
+  o.added_by, o.owner_only,
   ou.score, ou.score_reason, ou.score_version, ou.rule_action,
   coalesce(ou.rule_flags, '{}'::text[]) as rule_flags,  -- jamais NULL, comme la colonne d'origine
   ou.fit_verdict, ou.fit_gaps, ou.skill_gaps, ou.fit_checked_at, ou.alerted_at

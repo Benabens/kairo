@@ -45,6 +45,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
+import personal
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
 from scoring import jobs, limiter, llm, routing
 from scoring.backends import price_for
@@ -153,7 +154,7 @@ def fetch_candidates(
     """
 
     def base(*order: str):
-        q = client.table("opportunity").select(_SELECT).neq("rule_action", "drop")
+        q = client.table(personal.VIEW).select(_SELECT).or_(personal.NOT_DROPPED)
         if space:
             q = q.eq("space", space)
         if exclude_intern_titles:
@@ -190,9 +191,9 @@ def count_stale(
     le VRAI reste à renoter, non borné par la page lue par `fetch_candidates`."""
     try:
         q = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select("id", count="exact", head=True)
-            .neq("rule_action", "drop")
+            .or_(personal.NOT_DROPPED)
             .not_.is_("score", "null")
             .or_(stale_filter(versions, space))
         )
@@ -209,10 +210,10 @@ def count_unscored(client) -> int | None:
     """Offres encore sans score (hors écartées) — pour dire ce qui reste à faire."""
     try:
         res = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select("id", count="exact", head=True)
             .is_("score", "null")
-            .neq("rule_action", "drop")
+            .or_(personal.NOT_DROPPED)
             .execute()
         )
         return res.count
@@ -358,7 +359,9 @@ def make_writer(client, score_version: str | dict[str, str]) -> Callable[[dict, 
         }
         for attempt in range(_WRITE_RETRIES):
             try:
-                client.table("opportunity").update(payload).eq("id", row["id"]).execute()
+                # Note → lecture du compte ; kind et espace corrigés → catalogue
+                # (propriétaire seulement).
+                db.update_offer(client, row["id"], payload)
                 return
             except Exception as exc:  # noqa: BLE001 — réseau/PostgREST : on retente
                 if attempt == _WRITE_RETRIES - 1:

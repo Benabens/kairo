@@ -54,6 +54,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
+import personal
 from apply import profile as prof
 from apply.planner import (
     apply_survey,
@@ -1272,7 +1273,10 @@ def main() -> None:
 
     profile = prof.load_profile()
     client = db.get_client()
-    q = client.table("application").select(_SELECT)
+    # Les dossiers DU COMPTE du client seulement : ce script remplit des formulaires avec le
+    # profil local de Ben — jamais la candidature d'un autre compte (service_role voit tout).
+    me = personal.user_of(client)
+    q = client.table("application").select(_SELECT).eq("user_id", me)
     if args.unvalidated:
         q = q.in_("apply_status", ["drafted", "ready", "approved", "needs_human", "failed"])
     else:
@@ -1292,6 +1296,7 @@ def main() -> None:
         sent_today = len(
             client.table("application")
             .select("id")
+            .eq("user_id", me)
             .eq("apply_status", "submitted")
             .gte("submitted_at", today)
             .execute()

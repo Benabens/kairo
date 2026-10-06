@@ -27,6 +27,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
+import personal
 from ingest import load_profile
 from scoring import rules
 
@@ -36,7 +37,7 @@ _SELECT = "id,title,company,location,kind,score,score_reason,score_version,rule_
 
 def fetch_scored_drops(client) -> list[dict]:
     return (
-        client.table("opportunity")
+        client.table(personal.VIEW)
         .select(_SELECT)
         .eq("rule_action", "drop")
         .gt("score", 0)
@@ -80,12 +81,10 @@ def main() -> None:
         reason = reset_reason(row, res, today)
         print(f"  {row['score']:>3} → 0  {title:<52}  {'; '.join(res.reasons)}")
         if not args.dry_run:
-            (
-                client.table("opportunity")
-                .update({"score": 0, "score_reason": reason, "score_version": None})
-                .eq("id", row["id"])
-                .eq("rule_action", "drop")
-                .execute()
+            personal.write(
+                client,
+                [{"opportunity_id": row["id"], "score": 0, "score_reason": reason,
+                  "score_version": None}],
             )
             done += 1
     if args.dry_run:
@@ -96,7 +95,7 @@ def main() -> None:
     else:
         print(f"Terminé : {done} remise(s) à 0, {skipped} laissée(s).")
         still = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select("id", count="exact", head=True)
             .eq("rule_action", "drop")
             .gt("score", 0)

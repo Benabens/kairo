@@ -89,6 +89,8 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
         dossier["hash"] = dossier_hash(dossier)
         return {
             "id": APP_ID,
+            # La candidature de Ben : le planificateur n'en lit pas d'autre.
+            "user_id": FakeDb.kairo_user_id,
             "opportunity_id": OPP_ID,
             "status": "saved",
             "apply_status": "approved",
@@ -99,7 +101,7 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
 
     def replan(self, app: dict, *, catalogue_job: str) -> dict:
         opp = opportunity(catalogue_job)
-        db = FakeDb({"application": [app], "opportunity": [opp]})
+        db = FakeDb({"application": [app], "my_opportunity": [opp]})
         apply_plan.plan_one(db, opp, planner=self.planner, force=False, log=self.logs.append)
         return db.store["application"][0]
 
@@ -183,7 +185,7 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
         self.planner = Planner(PROFILE | {"identity": {"first_name": "Autre"}}, {})
         opp = opportunity(JOB_POSTE)
         db = FakeDb(
-            {"application": [app], "opportunity": [opp]}, missing_columns={"dossier_previous"}
+            {"application": [app], "my_opportunity": [opp]}, missing_columns={"dossier_previous"}
         )
         with (
             tempfile.TemporaryDirectory() as tmp,
@@ -201,7 +203,7 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
         app = self.validated_by_ben(JOB_POSTE)
         self.planner = Planner(PROFILE | {"identity": {"first_name": "Autre"}}, {})
         opp = opportunity(JOB_POSTE)
-        db = FakeDb({"application": [app], "opportunity": [opp]})
+        db = FakeDb({"application": [app], "my_opportunity": [opp]})
         apply_plan.plan_one(db, opp, planner=self.planner, force=False, log=self.logs.append)
         events = db.store["application_event"]
         self.assertEqual(
@@ -214,7 +216,7 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
 
     def test_a_replan_that_keeps_the_validation_adds_nothing_to_the_timeline(self) -> None:
         opp = opportunity(JOB_POSTE)
-        db = FakeDb({"application": [self.validated_by_ben(JOB_POSTE)], "opportunity": [opp]})
+        db = FakeDb({"application": [self.validated_by_ben(JOB_POSTE)], "my_opportunity": [opp]})
         apply_plan.plan_one(db, opp, planner=self.planner, force=False, log=self.logs.append)
         self.assertNotIn("application_event", db.store)
 
@@ -222,13 +224,27 @@ class ReplanKeepsBenAnswers(unittest.TestCase):
         app = self.validated_by_ben(JOB_POSTE)
         before = json.loads(json.dumps(app))
         opp = opportunity(JOB_POSTE)
-        db = FakeDb({"application": [app], "opportunity": [opp]})
+        db = FakeDb({"application": [app], "my_opportunity": [opp]})
         with mock.patch.object(apply_plan, "fetch_schema", side_effect=OSError("404")):
             got = apply_plan.plan_one(
                 db, opp, planner=self.planner, force=False, log=self.logs.append
             )
         self.assertEqual(got, "unreachable")
         self.assertEqual(db.store["application"][0], before)
+
+    def test_the_planner_never_touches_the_application_of_another_account(self) -> None:
+        # service_role voit toutes les candidatures : le dossier d'un autre compte, sur la même
+        # offre, ne doit être ni relu ni réécrit avec le profil local de Ben.
+        theirs = self.validated_by_ben(JOB_POSTE) | {"id": "app-other", "user_id": "user-other"}
+        before = json.loads(json.dumps(theirs))
+        opp = opportunity(JOB_POSTE)
+        db = FakeDb({"application": [theirs], "my_opportunity": [opp]})
+        self.planner = Planner(PROFILE | {"identity": {"first_name": "Autre"}}, {})
+        apply_plan.plan_one(db, opp, planner=self.planner, force=True, log=self.logs.append)
+        self.assertEqual(db.store["application"][0], before)
+        mine = [a for a in db.store["application"] if a["id"] != "app-other"]
+        self.assertEqual([a["user_id"] for a in mine], [FakeDb.kairo_user_id])
+        self.assertFalse(apply_plan.restore_previous(db, "app-other", log=self.logs.append))
 
     def test_the_previous_dossier_can_be_put_back_and_the_swap_undone(self) -> None:
         app = self.validated_by_ben(JOB_POSTE)

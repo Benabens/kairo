@@ -53,6 +53,7 @@ def fetch_candidates(client, coarse: bool = True, page_size: int = 1000) -> list
         q = (
             client.table("opportunity")
             .select(_SELECT)
+            .is_("added_by", "null")  # le catalogue, jamais l'offre privée d'un compte
             .is_("deadline", "null")
             .not_.is_("description", "null")
             .not_.in_("kind", list(db.EVENT_KINDS))

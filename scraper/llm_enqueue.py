@@ -23,6 +23,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+import personal
 from scoring import routing
 from scoring.jobs import JOB_KINDS, JobQueue, SupabaseJobStore
 
@@ -31,10 +32,10 @@ ROOT = Path(__file__).resolve().parent
 
 def count_unscored(client: Any) -> int:
     res = (
-        client.table("opportunity")
+        client.table(personal.VIEW)
         .select("id", count="exact", head=True)
         .is_("score", "null")
-        .neq("rule_action", "drop")
+        .or_(personal.NOT_DROPPED)
         .execute()
     )
     return int(res.count or 0)

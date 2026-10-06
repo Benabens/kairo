@@ -21,6 +21,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
+import personal
 
 ROOT = Path(__file__).resolve().parent
 _PAGE = 1000
@@ -53,9 +54,9 @@ def fetch_scores(client) -> dict[str, dict]:
     offset = 0
     while True:
         page = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select(_SELECT)
-            .neq("rule_action", "drop")
+            .or_(personal.NOT_DROPPED)
             .order("id")
             .range(offset, offset + _PAGE - 1)
             .execute()

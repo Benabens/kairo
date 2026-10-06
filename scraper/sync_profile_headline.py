@@ -18,6 +18,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
+import personal
 from ingest import load_profile
 
 ROOT = Path(__file__).resolve().parent
@@ -32,7 +33,14 @@ def main() -> None:
     if not new:
         raise SystemExit("profile.yaml : headline vide, rien à pousser.")
     client = db.get_client()
-    rows = client.table("profile").select("id,headline").limit(1).execute().data
+    rows = (
+        client.table("profile")
+        .select("id,headline")
+        .eq("user_id", personal.user_of(client))
+        .limit(1)
+        .execute()
+        .data
+    )
     if not rows:
         raise SystemExit("table profile vide — lance d'abord ingest.py (seed).")
     old = " ".join(str(rows[0].get("headline") or "").split())

@@ -50,6 +50,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 import db
+import personal
 from backfill_deadlines import coverage
 from deadlines import (
     _DATE_RE,
@@ -511,13 +512,13 @@ def fetch_candidates(client, limit: int) -> list[dict]:
     while limit <= 0 or len(rows) < limit:
         hi = len(rows) + _PAGE - 1 if limit <= 0 else min(len(rows) + _PAGE, limit) - 1
         page = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select(_SELECT)
             .is_("deadline", "null")
             .is_("deadline_llm_checked_at", "null")
             .not_.is_("description", "null")
             .not_.in_("kind", list(db.EVENT_KINDS))
-            .neq("rule_action", "drop")
+            .or_(personal.NOT_DROPPED)
             .order("score", desc=True, nullsfirst=False)
             .order("scraped_at", desc=True)
             .order("id")
@@ -536,13 +537,13 @@ def fetch_candidates(client, limit: int) -> list[dict]:
 def count_candidates(client) -> int | None:
     try:
         return (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select("id", count="exact", head=True)
             .is_("deadline", "null")
             .is_("deadline_llm_checked_at", "null")
             .not_.is_("description", "null")
             .not_.in_("kind", list(db.EVENT_KINDS))
-            .neq("rule_action", "drop")
+            .or_(personal.NOT_DROPPED)
             .execute()
             .count
         )

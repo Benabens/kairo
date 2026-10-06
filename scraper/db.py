@@ -4,6 +4,12 @@ Le scraper écrit avec la clé service_role (bypass RLS) ; l'app lit via la clé
 anon. Toutes les écritures d'opportunités passent par un upsert sur
 `dedupe_hash` : relancer l'ingestion ne duplique jamais rien, et ne met à jour
 une ligne que si un champ a réellement changé (score, raison, kind…).
+
+Plusieurs comptes (docs/TENANCY.md) : `opportunity` est le CATALOGUE partagé —
+les faits de l'annonce. La note, sa raison et le verdict des règles dépendent du
+profil du lecteur : ils vont dans `opportunity_user` (module `personal`), pour le
+compte au nom duquel le client agit. Les offres ajoutées à la main par un compte
+(`added_by`) ne sont jamais touchées par l'ingestion.
 """
 
 from __future__ import annotations
@@ -14,8 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from supabase import Client, create_client
+from supabase import Client, ClientOptions, create_client
 
+import personal
 from dedupe import fuzzy_key, variant_note
 
 ROOT = Path(__file__).resolve().parent
@@ -48,6 +55,10 @@ OPPORTUNITY_COLUMNS = [
     "rule_flags",
 ]
 
+# Les mêmes, par destination : faits de l'annonce (catalogue) / lecture du compte.
+CATALOGUE_COLUMNS = [c for c in OPPORTUNITY_COLUMNS if c not in personal.PERSONAL_COLUMNS]
+READING_COLUMNS = [c for c in OPPORTUNITY_COLUMNS if c in personal.PERSONAL_COLUMNS]
+
 _SELECT_CHUNK = 80  # hashes par requête GET (longueur d'URL bornée)
 _WRITE_CHUNK = 200  # lignes par POST
 
@@ -59,14 +70,56 @@ _PRESERVE_IF_NONE = [
 ]
 
 
-def get_client() -> Client:
-    """Client service_role — lit SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (scraper/.env)."""
+def get_client(acting_for: str | None = None) -> Client:
+    """Client service_role — lit SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (scraper/.env).
+
+    Il agit POUR UN COMPTE : `acting_for` (identifiant), sinon celui de `KAIRO_USER_EMAIL`,
+    sinon le propriétaire (les scripts lancés sur le Mac de Ben sont les siens). Son
+    identifiant part dans l'en-tête `x-kairo-user` : la vue `my_opportunity` rend alors SA
+    lecture des offres, et `personal.write` écrit pour lui. Compte inconnu → le client
+    marche pour le catalogue, et toute écriture personnelle échoue (jamais « à personne »).
+    """
     load_dotenv(ROOT / ".env")
     url = os.environ.get("SUPABASE_URL")
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
         raise SystemExit("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquants (scraper/.env).")
-    return create_client(url, key)
+    from scoring import routing  # import tardif : routing importe db
+
+    client = create_client(url, key)
+    owner_email = routing.owner_email()
+    owner_id = routing.user_id_for(client, owner_email) if owner_email else None
+    email = routing.current_user_email()
+    user_id = acting_for or (
+        owner_id if email == owner_email else routing.user_id_for(client, email) if email else None
+    )
+    if user_id:
+        client = create_client(
+            url, key, options=ClientOptions(headers={"x-kairo-user": user_id})
+        )
+    client.kairo_user_id = user_id
+    # Seules les passes du propriétaire corrigent un fait du catalogue (kind, espace)
+    # d'après un LLM : la notation d'un autre compte n'écrit que SA lecture.
+    client.kairo_is_owner = bool(user_id) and user_id == owner_id
+    return client
+
+
+def update_offer(
+    client: Client, opportunity_id: str, payload: dict, *, shared_fact: bool = False
+) -> None:
+    """Écrit le résultat d'une passe sur UNE offre : les faits de l'annonce au catalogue,
+    le reste (note, éligibilité…) à la lecture du compte du client.
+
+    Par défaut, les faits ne sont écrits que si le client agit pour le propriétaire : un
+    kind ou un espace « corrigé » par la notation d'un autre compte ne modifie jamais le
+    catalogue partagé (docs/TENANCY.md § 4). `shared_fact=True` : ce qui est LU dans
+    l'annonce sans le profil (exigences citées mot pour mot) vaut pour tous les comptes.
+    """
+    facts, reading = personal.split(payload)
+    if facts and (shared_fact or getattr(client, "kairo_is_owner", False)):
+        client.table("opportunity").update(facts).eq("id", opportunity_id).execute()
+    if reading:
+        personal.write(client, [{"opportunity_id": opportunity_id, **reading}])
 
 
 @dataclass
@@ -82,11 +135,18 @@ def _chunks(items: list, size: int) -> list[list]:
 
 
 def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]:
-    """Lignes existantes indexées par `column` (colonnes comparées uniquement)."""
+    """Offres du CATALOGUE indexées par `column`, avec la lecture du compte du client
+    (colonnes comparées + `id`). Les offres privées d'un compte ne se rapprochent jamais."""
     out: dict[str, dict] = {}
-    cols = ",".join(OPPORTUNITY_COLUMNS)
+    cols = ",".join(["id", *OPPORTUNITY_COLUMNS])
     for chunk in _chunks(values, _SELECT_CHUNK):
-        res = client.table("opportunity").select(cols).in_(column, chunk).execute()
+        res = (
+            client.table(personal.VIEW)
+            .select(cols)
+            .in_(column, chunk)
+            .is_("added_by", "null")
+            .execute()
+        )
         for row in res.data:
             out[row[column]] = row
     return out
@@ -103,7 +163,13 @@ def _fetch_score_rows(client: Client, column: str, values: list[str]) -> list[di
     unique_values = list(dict.fromkeys(v for v in values if v))
     cols = "dedupe_hash,url,score,score_reason,score_version,kind,rule_action"
     for chunk in _chunks(unique_values, _SELECT_CHUNK):
-        res = client.table("opportunity").select(cols).in_(column, chunk).execute()
+        res = (
+            client.table(personal.VIEW)
+            .select(cols)
+            .in_(column, chunk)
+            .is_("added_by", "null")
+            .execute()
+        )
         out.extend(res.data or [])
     return out
 
@@ -150,8 +216,18 @@ def fetch_scored_opportunities(
     return by_hash, by_url
 
 
-def _changed(prev: dict, new: dict) -> bool:
-    return any(prev.get(c) != new.get(c) for c in OPPORTUNITY_COLUMNS)
+def _changed(prev: dict, new: dict, columns: list[str] = OPPORTUNITY_COLUMNS) -> bool:
+    return any(prev.get(c) != new.get(c) for c in columns)
+
+
+def _reading(row: dict) -> dict:
+    """La lecture personnelle portée par une ligne mixte (colonnes fournies seulement)."""
+    return {c: row[c] for c in READING_COLUMNS if c in row}
+
+
+def _has_reading(row: dict) -> bool:
+    """Vrai si la ligne porte une lecture personnelle (note, raison, verdict des règles)."""
+    return any(row.get(c) not in (None, "", []) for c in READING_COLUMNS)
 
 
 def _merge(prev: dict, new: dict) -> dict:
@@ -179,31 +255,69 @@ def _merge(prev: dict, new: dict) -> dict:
     return merged
 
 
-def _write(
-    client: Client, rows: list[dict], report: UpsertReport, bucket: str, on_conflict: str
-) -> None:
-    """Upsert par lots ; en cas d'échec d'un lot, retombe ligne à ligne pour isoler."""
+_URL_CONSTRAINTS = ("opportunity_url_key", "opportunity_catalog_url_key")
+
+
+def _save_catalogue(
+    client: Client, rows: list[dict], report: UpsertReport, bucket: str, key: str
+) -> dict[str, str]:
+    """Upsert des faits de l'annonce sur `key`, par lots ; en cas d'échec d'un lot, retombe
+    ligne à ligne pour isoler. Retourne {dedupe_hash: id} des lignes réellement écrites."""
+    columns = [*(["id"] if key == "id" else []), *CATALOGUE_COLUMNS]
+    saved: dict[str, str] = {}
+
+    def keep(data: list[dict] | None) -> None:
+        for r in data or []:
+            saved[r["dedupe_hash"]] = r["id"]
+
     for chunk in _chunks(rows, _WRITE_CHUNK):
+        # Seules les colonnes FOURNIES partent : une colonne absente garde sa valeur en base.
+        payloads = [{c: row[c] for c in columns if c in row} for row in chunk]
         try:
-            client.table("opportunity").upsert(chunk, on_conflict=on_conflict).execute()
+            keep(client.table("opportunity").upsert(payloads, on_conflict=key).execute().data)
         except Exception:
-            for row in chunk:
+            for row in payloads:
                 try:
-                    client.table("opportunity").upsert(row, on_conflict=on_conflict).execute()
+                    keep(client.table("opportunity").upsert(row, on_conflict=key).execute().data)
                 except Exception as exc:  # noqa: BLE001 — on journalise, le run continue
                     # Cas rare : l'url de la ligne appartient déjà à une AUTRE
                     # ligne (contrainte unique). On réécrit sans toucher l'url.
-                    if "opportunity_url_key" in str(exc) and "url" in row:
+                    if any(name in str(exc) for name in _URL_CONSTRAINTS) and "url" in row:
                         try:
                             retry = {k: v for k, v in row.items() if k != "url"}
-                            client.table("opportunity").upsert(
-                                retry, on_conflict=on_conflict
-                            ).execute()
+                            keep(
+                                client.table("opportunity")
+                                .upsert(retry, on_conflict=key)
+                                .execute()
+                                .data
+                            )
                             continue
                         except Exception as exc2:  # noqa: BLE001
                             exc = exc2
                     setattr(report, bucket, getattr(report, bucket) - 1)
                     report.errors.append(f"{row.get('title', '?')[:60]} — {exc}")
+    return saved
+
+
+def _save(
+    client: Client,
+    rows: list[dict],
+    report: UpsertReport,
+    bucket: str,
+    key: str,
+    *,
+    readings: list[dict] | None = None,
+) -> None:
+    """Écrit des lignes mixtes : les faits de l'annonce dans le catalogue (upsert sur `key`),
+    puis la lecture personnelle des lignes de `readings` (défaut : toutes) pour le compte
+    du client. Une offre dont le catalogue n'a pas pu s'écrire ne reçoit pas de lecture."""
+    saved = _save_catalogue(client, rows, report, bucket, key)
+    notes = [
+        {"opportunity_id": saved[row["dedupe_hash"]], **_reading(row)}
+        for row in (rows if readings is None else readings)
+        if row["dedupe_hash"] in saved
+    ]
+    personal.write(client, notes)
 
 
 def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
@@ -211,10 +325,16 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
 
     Une même annonce peut revenir avec un titre ou un lieu reformulés (donc un
     hash différent) mais la même URL : ces lignes sont rapprochées par URL et
-    mises à jour via un upsert sur `url` — sans ça, l'insert violerait la
-    contrainte unique sur url à chaque run.
+    mises à jour par leur `id` — sans ça, l'insert violerait l'unicité de l'url
+    dans le catalogue à chaque run.
+
+    Les faits de l'annonce vont au catalogue ; la note, sa raison et le verdict
+    des règles vont à la lecture du compte du client (`personal`). Chaque moitié
+    n'est écrite que si ELLE a changé.
     """
     report = UpsertReport()
+    if any(_has_reading(r) for r in rows):
+        personal.user_of(client)  # compte inconnu : on refuse AVANT d'écrire quoi que ce soit
     existing = _fetch_by(client, "dedupe_hash", [r["dedupe_hash"] for r in rows])
     unmatched_urls = [
         r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")
@@ -224,30 +344,35 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
     new_rows: list[dict] = []
     changed_rows: list[dict] = []
     url_rows: list[dict] = []
+    # Lectures à écrire sans toucher au catalogue (seule la note a changé).
+    reading_only: list[dict] = []
     for row in rows:
         prev = existing.get(row["dedupe_hash"])
-        if prev is None and row.get("url") in by_url:
-            prev_url = by_url[row["url"]]
-            merged = _merge(prev_url, row)
-            if _changed(prev_url, merged):
-                url_rows.append(merged)
-            else:
-                report.unchanged += 1
-            continue
+        by_hash = prev is not None
+        if prev is None:
+            prev = by_url.get(row.get("url"))
         if prev is None:
             new_rows.append(row)
+            continue
+        merged = {**_merge(prev, row), "id": prev["id"]}
+        facts = _changed(prev, merged, CATALOGUE_COLUMNS)
+        reading = _changed(prev, merged, READING_COLUMNS)
+        if not facts and not reading:
+            report.unchanged += 1
+        elif not facts:
+            reading_only.append(merged)
         else:
-            merged = _merge(prev, row)
-            if _changed(prev, merged):
-                changed_rows.append(merged)
-            else:
-                report.unchanged += 1
+            merged["_reading_changed"] = reading
+            (changed_rows if by_hash else url_rows).append(merged)
 
     report.inserted = len(new_rows)
-    report.updated = len(changed_rows) + len(url_rows)
-    _write(client, new_rows, report, "inserted", on_conflict="dedupe_hash")
-    _write(client, changed_rows, report, "updated", on_conflict="dedupe_hash")
-    _write(client, url_rows, report, "updated", on_conflict="url")
+    report.updated = len(changed_rows) + len(url_rows) + len(reading_only)
+    _save(client, new_rows, report, "inserted", "dedupe_hash",
+          readings=[r for r in new_rows if _has_reading(r)])
+    for bucket_rows, key in ((changed_rows, "dedupe_hash"), (url_rows, "id")):
+        _save(client, bucket_rows, report, "updated", key,
+              readings=[r for r in bucket_rows if r["_reading_changed"]])
+    personal.write(client, [{"opportunity_id": r["id"], **_reading(r)} for r in reading_only])
     return report
 
 
@@ -258,9 +383,13 @@ def merge_profile_from_db(client: Client, profile: dict) -> dict:
     localisations, seuil) sont remplacés ; seniority_terms / exclude_locations
     restent pilotés par le YAML.
     """
+    user_id = getattr(client, "kairo_user_id", None)
+    if not user_id:
+        return profile  # compte inconnu : le YAML seul
     rows = (
         client.table("profile")
         .select("headline,keywords,exclude_keywords,locations,alert_threshold")
+        .eq("user_id", user_id)
         .limit(1)
         .execute()
         .data
@@ -275,14 +404,16 @@ def merge_profile_from_db(client: Client, profile: dict) -> dict:
 
 
 def upsert_profile(client: Client, profile: dict) -> str:
-    """Seed de la ligne unique `profile` depuis profile.yaml — insertion UNIQUEMENT
-    si la ligne est absente. Une fois en base, l'app (réglages) fait foi : un run
+    """Seed du profil du compte du client depuis profile.yaml — insertion UNIQUEMENT
+    si sa ligne est absente. Une fois en base, l'app (réglages) fait foi : un run
     d'ingestion ne doit jamais écraser des réglages modifiés dans l'UI.
     """
-    res = client.table("profile").select("id").limit(1).execute()
+    user_id = personal.user_of(client)
+    res = client.table("profile").select("id").eq("user_id", user_id).limit(1).execute()
     if res.data:
         return "déjà en base — conservé (les réglages de l'app font foi)"
     client.table("profile").insert({
+        "user_id": user_id,
         "headline": str(profile.get("headline", "")).strip(),
         "keywords": list(profile.get("keywords", [])),
         "exclude_keywords": list(profile.get("exclude_keywords", [])),
@@ -312,17 +443,35 @@ def event_end_date(row: dict) -> str | None:
     return row.get("ends_at") or row.get("starts_at")
 
 
+def tracked_opportunity_ids(client: Client) -> set[str]:
+    """Offres suivies au kanban par AU MOINS un compte (service_role : tous les comptes).
+    Paginé : PostgREST plafonne une réponse à 1 000 lignes."""
+    tracked: set[str] = set()
+    page = 0
+    while True:
+        batch = (
+            client.table("application")
+            .select("opportunity_id")
+            .order("id")
+            .range(page * 1000, page * 1000 + 999)
+            .execute()
+            .data
+        )
+        tracked.update(r["opportunity_id"] for r in batch)
+        if len(batch) < 1000:
+            return tracked
+        page += 1
+
+
 def fetch_expired_events(client: Client, cutoff_iso: str) -> list[dict]:
-    """Événements terminés avant `cutoff_iso` (fin connue, sinon début) et NON
-    suivis au kanban — candidats à la purge. Un événement sans aucune date
-    n'expire jamais : rien n'est inventé."""
-    tracked = {
-        r["opportunity_id"]
-        for r in client.table("application").select("opportunity_id").execute().data
-    }
+    """Événements du catalogue terminés avant `cutoff_iso` (fin connue, sinon début) et
+    suivis au kanban par AUCUN compte — candidats à la purge. Un événement sans aucune
+    date n'expire jamais : rien n'est inventé. Une offre privée ne se purge jamais."""
+    tracked = tracked_opportunity_ids(client)
     rows = (
         client.table("opportunity")
         .select("id,kind,title,source,starts_at,ends_at")
+        .is_("added_by", "null")
         .in_("kind", list(EVENT_KINDS))
         .or_(f"ends_at.lt.{cutoff_iso},and(ends_at.is.null,starts_at.lt.{cutoff_iso})")
         .execute()
@@ -362,11 +511,12 @@ def _rank(row: dict, tracked: set[str]) -> tuple:
 
 
 def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeReport:
-    """Fusionne les quasi-doublons en base par (titre + société + VILLE normalisés).
+    """Fusionne les quasi-doublons du CATALOGUE par (titre + société + VILLE normalisés).
 
     Garde la meilleure occurrence, y appose une trace des libellés de lieu
-    fusionnés, et supprime les autres — SAUF celles suivies au kanban (une
-    `application` entraînerait la carte en cascade), jamais supprimées.
+    fusionnés, et supprime les autres — SAUF celles suivies au kanban par un
+    compte, quel qu'il soit (une `application` entraînerait la carte en cascade),
+    jamais supprimées. Les offres privées d'un compte ne sont jamais concernées.
 
     `dry_run=True` (défaut de l'ingestion) : rien n'est écrit ni supprimé, le
     rapport dit ce qui fusionnerait. La suppression n'a lieu que sur demande
@@ -377,8 +527,9 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
     page = 0
     while True:
         batch = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select(cols)
+            .is_("added_by", "null")
             .order("id")
             .range(page * 1000, page * 1000 + 999)
             .execute()
@@ -389,10 +540,7 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
             break
         page += 1
 
-    tracked = {
-        r["opportunity_id"]
-        for r in client.table("application").select("opportunity_id").execute().data
-    }
+    tracked = tracked_opportunity_ids(client)
 
     groups: dict[tuple[str, str], list[dict]] = {}
     for r in rows:

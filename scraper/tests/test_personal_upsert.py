@@ -1,0 +1,271 @@
+"""L'ingestion écrit les faits de l'annonce dans le catalogue et la lecture (note, raison,
+verdict des règles) pour le compte du client — jamais l'un pour l'autre (docs/TENANCY.md).
+
+Le faux client ci-dessous tient les deux tables et la vue `my_opportunity` (le catalogue
++ la lecture du compte du client), comme PostgREST les expose.
+"""
+
+from __future__ import annotations
+
+import itertools
+import unittest
+from types import SimpleNamespace
+
+import db
+import personal
+
+BEN = "ben"
+ALICE = "alice"
+
+
+class _Query:
+    def __init__(self, base: FakeBase, table: str) -> None:
+        self.base, self.table = base, table
+        self.filters: list = []
+        self.payload = None
+        self.key = ""
+
+    def select(self, _cols: str) -> _Query:
+        return self
+
+    def in_(self, col: str, vals: list) -> _Query:
+        self.filters.append(lambda r: r.get(col) in vals)
+        return self
+
+    def is_(self, col: str, _null: str) -> _Query:
+        self.filters.append(lambda r: r.get(col) is None)
+        return self
+
+    def upsert(self, payload, on_conflict: str = "") -> _Query:
+        self.payload = payload if isinstance(payload, list) else [payload]
+        self.key = on_conflict
+        return self
+
+    def execute(self) -> SimpleNamespace:
+        self.base.calls.append((self.table, "write" if self.payload else "read"))
+        if self.payload is None:
+            assert self.table == personal.VIEW, self.table
+            return SimpleNamespace(
+                data=[r for r in self.base.view() if all(f(r) for f in self.filters)]
+            )
+        keys = {tuple(sorted(row)) for row in self.payload}
+        assert len(keys) == 1, f"lot aux colonnes non uniformes : {keys}"
+        return SimpleNamespace(
+            data=[self.base.upsert(self.table, row, self.key) for row in self.payload]
+        )
+
+
+class FakeBase:
+    """`opportunity`, `opportunity_user` et la vue qui les joint pour UN compte."""
+
+    def __init__(self, acting_for: str | None = BEN) -> None:
+        self.kairo_user_id = acting_for
+        self.offers: list[dict] = []
+        self.readings: list[dict] = []
+        self.calls: list[tuple[str, str]] = []
+        self._ids = (f"id-{n}" for n in itertools.count(1))
+
+    def table(self, name: str) -> _Query:
+        return _Query(self, name)
+
+    def view(self) -> list[dict]:
+        mine = {r["opportunity_id"]: r for r in self.readings if r["user_id"] == self.kairo_user_id}
+        blank = {c: None for c in personal.PERSONAL_COLUMNS} | {"rule_flags": []}
+        return [
+            {**blank, **o, **{k: v for k, v in mine.get(o["id"], {}).items() if k in blank}}
+            for o in self.offers
+        ]
+
+    def upsert(self, table: str, row: dict, key: str) -> dict:
+        if table == "opportunity":
+            assert not set(row) & set(personal.PERSONAL_COLUMNS), (
+                f"lecture écrite au catalogue : {row}"
+            )
+            url_owner = next(
+                (
+                    o
+                    for o in self.offers
+                    if row.get("url") and o.get("url") == row["url"] and o.get("added_by") is None
+                ),
+                None,
+            )
+            found = next((o for o in self.offers if o.get(key) == row.get(key)), None)
+            if url_owner is not None and url_owner is not found:
+                raise RuntimeError(
+                    'duplicate key value violates unique constraint "opportunity_catalog_url_key"'
+                )
+            if found is None:
+                found = {"id": next(self._ids), "added_by": None}
+                self.offers.append(found)
+            found.update(row)
+            return found
+        assert table == personal.TABLE, table
+        assert key == "user_id,opportunity_id"
+        found = next(
+            (
+                r
+                for r in self.readings
+                if (r["user_id"], r["opportunity_id"]) == (row["user_id"], row["opportunity_id"])
+            ),
+            None,
+        )
+        if found is None:
+            found = {}
+            self.readings.append(found)
+        found.update(row)
+        return found
+
+    def reading(self, title: str, user: str = BEN) -> dict | None:
+        offer = next(o for o in self.offers if o["title"] == title)
+        return next(
+            (
+                r
+                for r in self.readings
+                if (r["user_id"], r["opportunity_id"]) == (user, offer["id"])
+            ),
+            None,
+        )
+
+    def writes(self) -> list[str]:
+        return [table for table, kind in self.calls if kind == "write"]
+
+
+def offer(title: str, **over) -> dict:
+    """Une ligne telle que la produit `ingest.to_payload` (faits + lecture mêlés)."""
+    return {
+        "dedupe_hash": f"h-{title}",
+        "space": "internship",
+        "kind": "internship",
+        "title": title,
+        "company": "Acme",
+        "location": "Paris",
+        "remote": False,
+        "url": f"https://x/{title}",
+        "description": "desc",
+        "salary_min": None,
+        "salary_max": None,
+        "currency": None,
+        "source": "test",
+        "posted_at": None,
+        "deadline": None,
+        "starts_at": None,
+        "ends_at": None,
+        "score": 80,
+        "score_reason": "bon profil",
+        "score_version": "v1",
+        "rule_action": "keep",
+        "rule_flags": [],
+        **over,
+    }
+
+
+class UpsertSplitsFactsAndReadingTests(unittest.TestCase):
+    def test_a_new_offer_goes_to_the_catalogue_and_its_note_to_the_acting_account(self) -> None:
+        base = FakeBase(BEN)
+        report = db.upsert_opportunities(base, [offer("A")])
+        self.assertEqual(
+            (report.inserted, report.updated, report.unchanged, report.errors), (1, 0, 0, [])
+        )
+        self.assertEqual(base.offers[0]["title"], "A")
+        self.assertNotIn("score", base.offers[0])
+        self.assertEqual(
+            {k: base.reading("A")[k] for k in ("user_id", "score", "score_reason", "rule_action")},
+            {"user_id": BEN, "score": 80, "score_reason": "bon profil", "rule_action": "keep"},
+        )
+
+    def test_running_again_writes_nothing(self) -> None:
+        base = FakeBase(BEN)
+        db.upsert_opportunities(base, [offer("A")])
+        base.calls.clear()
+        report = db.upsert_opportunities(base, [offer("A")])
+        self.assertEqual((report.inserted, report.updated, report.unchanged), (0, 0, 1))
+        self.assertEqual(base.writes(), [])
+
+    def test_a_new_note_alone_leaves_the_catalogue_untouched(self) -> None:
+        base = FakeBase(BEN)
+        db.upsert_opportunities(base, [offer("A")])
+        base.calls.clear()
+        report = db.upsert_opportunities(base, [offer("A", score=91, score_reason="renotée")])
+        self.assertEqual(report.updated, 1)
+        self.assertEqual(base.writes(), [personal.TABLE])
+        self.assertEqual(base.reading("A")["score"], 91)
+
+    def test_a_changed_fact_alone_leaves_the_note_untouched(self) -> None:
+        base = FakeBase(BEN)
+        db.upsert_opportunities(base, [offer("A")])
+        base.calls.clear()
+        db.upsert_opportunities(base, [offer("A", description="nouvelle description")])
+        self.assertEqual(base.writes(), ["opportunity"])
+        self.assertEqual(base.offers[0]["description"], "nouvelle description")
+
+    def test_a_run_without_llm_never_degrades_an_existing_note(self) -> None:
+        base = FakeBase(BEN)
+        db.upsert_opportunities(base, [offer("A")])
+        db.upsert_opportunities(
+            base, [offer("A", score=None, score_reason=None, score_version=None)]
+        )
+        self.assertEqual(
+            (base.reading("A")["score"], base.reading("A")["score_reason"]), (80, "bon profil")
+        )
+
+    def test_the_same_url_under_a_new_title_updates_the_same_offer(self) -> None:
+        base = FakeBase(BEN)
+        db.upsert_opportunities(base, [offer("A")])
+        report = db.upsert_opportunities(base, [offer("A reformulée", url="https://x/A", score=85)])
+        self.assertEqual((report.inserted, report.updated, report.errors), (0, 1, []))
+        self.assertEqual([o["title"] for o in base.offers], ["A reformulée"])
+        self.assertEqual(base.reading("A reformulée")["score"], 85)
+
+    def test_each_account_keeps_its_own_note_on_the_shared_offer(self) -> None:
+        base = FakeBase(BEN)
+        db.upsert_opportunities(base, [offer("A", score=92)])
+        base.kairo_user_id = ALICE  # un worker qui note pour un autre compte
+        db.upsert_opportunities(base, [offer("A", score=41, score_reason="hors profil")])
+        self.assertEqual(len(base.offers), 1)
+        self.assertEqual(
+            (base.reading("A", BEN)["score"], base.reading("A", ALICE)["score"]), (92, 41)
+        )
+
+    def test_the_private_offer_of_an_account_is_never_matched_nor_overwritten(self) -> None:
+        base = FakeBase(BEN)
+        base.offers.append(
+            {
+                "id": "private",
+                "added_by": ALICE,
+                "dedupe_hash": "manual:alice:h",
+                "url": "https://x/A",
+                "title": "Ajout d'Alice",
+                "description": "à elle",
+            }
+        )
+        report = db.upsert_opportunities(base, [offer("A")])
+        self.assertEqual(report.inserted, 1)
+        self.assertEqual(
+            next(o for o in base.offers if o["id"] == "private")["title"], "Ajout d'Alice"
+        )
+        self.assertEqual(len(base.offers), 2)
+
+    def test_notes_are_refused_before_any_write_when_no_account_is_known(self) -> None:
+        base = FakeBase(acting_for=None)
+        with self.assertRaises(personal.NoAccount):
+            db.upsert_opportunities(base, [offer("A")])
+        self.assertEqual((base.offers, base.readings, base.calls), ([], [], []))
+
+    def test_catalogue_only_rows_need_no_account_and_create_no_reading(self) -> None:
+        base = FakeBase(acting_for=None)
+        bare = {k: v for k, v in offer("A").items() if k not in personal.PERSONAL_COLUMNS}
+        report = db.upsert_opportunities(base, [bare])
+        self.assertEqual((report.inserted, base.readings), (1, []))
+
+    def test_a_missing_column_is_not_written_as_null(self) -> None:
+        base = FakeBase(BEN)
+        db.upsert_opportunities(base, [offer("A", deadline="2026-12-01")])
+        partial = {k: v for k, v in offer("A", company="Acme bis").items() if k != "deadline"}
+        db.upsert_opportunities(base, [partial])
+        self.assertEqual(
+            (base.offers[0]["company"], base.offers[0]["deadline"]), ("Acme bis", "2026-12-01")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -54,6 +54,7 @@ def fetch_events(client) -> list[dict]:
         batch = (
             client.table("opportunity")
             .select("id,kind,source,title,description,deadline,starts_at,ends_at")
+            .is_("added_by", "null")  # le catalogue, jamais l'offre privée d'un compte
             .in_("kind", list(db.EVENT_KINDS))
             .order("id")
             .range(page * 1000, page * 1000 + 999)

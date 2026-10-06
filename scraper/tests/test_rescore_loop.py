@@ -86,18 +86,28 @@ class RescoreLoopTests(unittest.TestCase):
 
 class WriterTests(unittest.TestCase):
     class _Client:
-        """Fausse chaîne table().update().eq().execute() qui échoue `fails` fois."""
+        """Fausses chaînes table().update().eq().execute() (catalogue) et
+        table().upsert().execute() (lecture du compte) qui échouent `fails` fois."""
 
-        def __init__(self, fails: int) -> None:
+        kairo_user_id = "ben"
+
+        def __init__(self, fails: int, owner: bool = True) -> None:
             self.fails = fails
             self.calls = 0
-            self.payloads: list[dict] = []
+            self.kairo_is_owner = owner
+            self.written: dict[str, list] = {}
+            self._table = ""
 
-        def table(self, _name):
+        def table(self, name):
+            self._table = name
             return self
 
         def update(self, payload):
-            self.payloads.append(payload)
+            self.written.setdefault(self._table, []).append(payload)
+            return self
+
+        def upsert(self, payload, on_conflict=""):
+            self.written.setdefault(self._table, []).extend(payload)
             return self
 
         def eq(self, _col, _val):
@@ -119,9 +129,23 @@ class WriterTests(unittest.TestCase):
     def test_transient_failure_is_retried(self) -> None:
         client = self._Client(fails=2)
         make_writer(client, "v1")({"id": "x", "kind": "job"}, Scored(70, "ok", "internship"))
-        self.assertEqual(client.calls, 3)
-        self.assertEqual(client.payloads[-1]["kind"], "internship")
-        self.assertEqual(client.payloads[-1]["space"], "internship")
+        self.assertEqual(client.calls, 4)  # 2 échecs, puis le catalogue et la lecture
+        # Le kind corrigé et son espace : des faits de l'annonce, au catalogue.
+        self.assertEqual(
+            client.written["opportunity"][-1], {"kind": "internship", "space": "internship"}
+        )
+        # La note : la lecture du compte pour lequel le client agit.
+        self.assertEqual(
+            client.written["opportunity_user"][-1],
+            {"user_id": "ben", "opportunity_id": "x", "score": 70, "score_reason": "ok",
+             "score_version": "v1"},
+        )
+
+    def test_another_account_scoring_never_corrects_the_shared_catalogue(self) -> None:
+        client = self._Client(fails=0, owner=False)
+        make_writer(client, "v1")({"id": "x", "kind": "job"}, Scored(70, "ok", "internship"))
+        self.assertNotIn("opportunity", client.written)
+        self.assertEqual(client.written["opportunity_user"][-1]["score"], 70)
 
     def test_persistent_failure_raises_write_error(self) -> None:
         client = self._Client(fails=99)
