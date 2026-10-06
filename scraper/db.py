@@ -392,16 +392,33 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
     return report
 
 
+# Ce qui, dans scraper/profile.yaml, décrit BEN (sa recherche, ses entreprises, ses lieux) —
+# le reste du fichier est du vocabulaire de règles, valable pour tout le monde.
+_OWNER_PROFILE_KEYS = (
+    "headline", "global_context", "domains", "priority_companies", "core_keywords",
+    "keywords", "exclude_keywords", "locations", "exclude_locations",
+)
+
+
 def merge_profile_from_db(client: Client, profile: dict) -> dict:
     """Réglages édités dans l'app (table profile) par-dessus profile.yaml.
 
-    Seuls les champs couverts par la table (headline, keywords, exclusions,
-    localisations, seuil) sont remplacés ; seniority_terms / exclude_locations
-    restent pilotés par le YAML.
+    Pour le propriétaire : seuls les champs couverts par la table (headline, keywords,
+    exclusions, localisations, seuil) sont remplacés ; le reste vient de son YAML.
+
+    Pour un AUTRE compte : profile.yaml est le profil de Ben. Rien de ce qui le décrit ne
+    sert de base — ni ses mots-clés, ni ses entreprises prioritaires, ni son contexte : ils
+    fausseraient la note de ce compte et finiraient dans ses prompts. Ce compte part d'un
+    profil vide, rempli par SA ligne `profile` ; seul le vocabulaire des règles est gardé.
     """
     user_id = getattr(client, "kairo_user_id", None)
+    if not getattr(client, "kairo_is_owner", False):
+        profile = {
+            k: ("" if isinstance(v, str) else type(v)()) if k in _OWNER_PROFILE_KEYS else v
+            for k, v in profile.items()
+        }
     if not user_id:
-        return profile  # compte inconnu : le YAML seul
+        return profile  # compte inconnu : aucun réglage à lire
     rows = (
         client.table("profile")
         .select("headline,keywords,exclude_keywords,locations,alert_threshold")

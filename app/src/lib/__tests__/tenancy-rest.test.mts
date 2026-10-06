@@ -201,14 +201,17 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
   });
 
   it("la file LLM d'un autre compte part vers l'API, jamais vers le Mac de Ben", async () => {
-    const { data: job, error } = await alice.rpc("llm_job_enqueue", { p_kind: "score", p_payload: { reason: "onboarding" } });
+    const { data: job, error } = await alice.rpc("llm_job_enqueue", { p_kind: "rescore", p_payload: { reason: "onboarding" } });
     assert.equal(error, null);
     assert.deepEqual([(job as { backend: string }).backend, (job as { user_id: string }).user_id], ["sdk", ALICE]);
-    const refused = await alice.rpc("llm_job_enqueue", { p_kind: "apply_plan", p_payload: {} });
-    assert.match(refused.error?.message ?? "", /réservé au propriétaire/);
+    // `score` note le scan du jour, ingéré au nom de Ben : jamais pour un autre compte.
+    for (const kind of ["score", "apply_plan", "deadlines", "requirements"]) {
+      const refused = await alice.rpc("llm_job_enqueue", { p_kind: kind, p_payload: {} });
+      assert.match(refused.error?.message ?? "", /réservé au propriétaire/, kind);
+    }
     const direct = await alice.from("llm_job").insert({ user_id: ALICE, kind: "rescore", backend: "claude-cli" });
     assert.notEqual(direct.error, null);
-    assert.deepEqual((await data.supabaseBootstrapData(alice)).llmJobs.map((j) => j.kind), ["score"]);
+    assert.deepEqual((await data.supabaseBootstrapData(alice)).llmJobs.map((j) => j.kind), ["rescore"]);
     assert.deepEqual((await data.supabaseBootstrapData(ben)).llmJobs, []);
   });
 

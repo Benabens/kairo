@@ -179,11 +179,23 @@ def everything_readable(cur) -> str:
     )
     seen = []
     for schema, name in cur.fetchall():
+        # Les colonnes que CE rôle a le droit de lire (le catalogue se lit colonne par colonne).
+        cur.execute(
+            "select coalesce(string_agg(quote_ident(attname), ', '), '') from pg_attribute "
+            "where attrelid = %s::regclass and attnum > 0 and not attisdropped "
+            "and has_column_privilege(current_user, attrelid, attnum, 'select')",
+            (f'"{schema}"."{name}"',),
+        )
+        columns = cur.fetchone()[0]
+        if not columns:
+            continue  # table entièrement refusée au rôle : c'est le but
         cur.execute("savepoint probe")
         try:
-            cur.execute(f'select coalesce(json_agg(t)::text, \'\') from "{schema}"."{name}" t')
+            cur.execute(
+                f'select coalesce(json_agg(t)::text, \'\') from (select {columns} from "{schema}"."{name}") t'
+            )
             seen.append(cur.fetchone()[0])
-        except Exception:  # noqa: BLE001 — table refusée au rôle : c'est le but
+        except Exception:  # noqa: BLE001 — refus à l'exécution (vue sur une table refusée)
             cur.execute("rollback to savepoint probe")
     return "\n".join(seen)
 
@@ -512,7 +524,8 @@ def test_enqueue_routes_the_owner_to_his_mac_and_everyone_else_to_the_api(db, wo
     cur.execute("select backend from public.llm_job_enqueue('requirements', '{}'::jsonb)")
     assert cur.fetchone()[0] == "claude-cli"
     as_user(cur, world["alice"], ALICE)
-    for kind in ("requirements", "deadlines", "apply_plan"):  # passes de catalogue : propriétaire
+    # Le scan du jour (`score`) et les passes de catalogue : propriétaire seulement.
+    for kind in ("score", "requirements", "deadlines", "apply_plan"):
         cur.execute("savepoint kind")
         with pytest.raises(psycopg.errors.RaiseException):
             cur.execute("select public.llm_job_enqueue(%s, '{}'::jsonb)", (kind,))

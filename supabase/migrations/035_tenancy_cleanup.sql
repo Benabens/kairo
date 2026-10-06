@@ -13,7 +13,10 @@
 --   ligne sans compte → Ben                  retiré : une écriture sans user_id échoue ;
 --   service_role sans en-tête → Ben          retiré : pas d'en-tête, pas de compte ;
 --   application                              une par (compte, offre), plus une par offre ;
---   opportunity.url                          unique dans le catalogue seulement.
+--   opportunity.url                          unique dans le catalogue seulement ;
+--   opportunity, colonnes de note            illisibles pour un compte : tant que la 036 ne
+--                                            les a pas retirées, elles portent encore les
+--                                            lectures de Ben (note, raison, éligibilité).
 --
 -- Ré-exécutable. Retour arrière : supabase/rollback/035_tenancy_cleanup_down.sql.
 -- =============================================================================
@@ -45,5 +48,18 @@ alter table public.application drop constraint if exists application_opportunity
 -- annonce à la main, et l'ingestion ne bute plus sur l'offre privée d'un compte.
 create unique index if not exists opportunity_catalog_url_key on public.opportunity (url) where added_by is null;
 alter table public.opportunity drop constraint if exists opportunity_url_key;
+
+-- Lecture du catalogue COLONNE PAR COLONNE : les faits de l'annonce, et rien d'autre. Les
+-- neuf colonnes personnelles (jusqu'à la 036), et toute colonne ajoutée plus tard sans droit
+-- explicite, ne se lisent pas par l'API d'un compte. La vue my_opportunity et les RPC ne
+-- lisent que ces colonnes-ci. Nouvelle colonne du catalogue à montrer à l'app :
+--     grant select (ma_colonne) on public.opportunity to authenticated;
+revoke select on public.opportunity from anon, authenticated;
+grant select (
+  id, space, kind, title, company, location, remote, url, description,
+  salary_min, salary_max, currency, source, posted_at, deadline, starts_at, ends_at,
+  scraped_at, dedupe_hash, deadline_llm_checked_at, requirements, requirements_checked_at,
+  added_by, owner_only
+) on public.opportunity to authenticated;
 
 notify pgrst, 'reload schema';

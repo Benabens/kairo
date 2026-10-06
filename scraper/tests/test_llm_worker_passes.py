@@ -101,6 +101,19 @@ class PassesTests(unittest.TestCase):
         self.assertIn("--usage-json", cmd)
         self.assertEqual(env["KAIRO_LLM_BATCH_MODE"], "0")
 
+    def test_a_scan_or_catalogue_job_never_runs_for_another_account(self) -> None:
+        # `score` écrit le fichier que l'ingestion lit au nom de Ben : exécuté pour un autre
+        # compte, il réécrirait SES notes avec le profil de ce compte.
+        for kind in ("score", "deadlines", "requirements", "apply_plan"):
+            job = {"id": f"job-{kind}", "user_id": "u-ext", "kind": kind, "payload": {},
+                   "backend": "sdk", "status": "queued", "attempts": 0}
+            self.db.store["llm_job"].append(job)
+            runner = _Runner([None])
+            with mock.patch.object(llm_worker.subprocess, "run", runner):
+                status = llm_worker.run_job(self.db, job, "sdk", log=lambda *_: None)
+            self.assertEqual((status, runner.calls), ("failed", []), kind)
+            self.assertIn("réservé au propriétaire", job["last_error"])
+
     def test_other_kinds_run_a_single_pass(self) -> None:
         runner = _Runner([_usage(40, 0)])
         status = self._run("job-req", runner)

@@ -374,10 +374,13 @@ begin
   if p_kind not in ('score','rescore','deadlines','requirements','apply_plan') then
     raise exception 'llm_job_enqueue : type de job inconnu %', p_kind;
   end if;
-  -- Un autre compte ne demande que SA notation. Les passes sur tout le catalogue
-  -- (échéances, exigences) et la préparation d'une candidature restent au propriétaire tant
-  -- que les chantiers 2 et 3 n'ont pas posé quotas et file dédiée.
-  if v_uid <> public.kairo_owner_id() and p_kind not in ('score','rescore') then
+  -- Un autre compte ne demande que la notation de SES offres : `rescore`, qui lit et écrit
+  -- pour le compte du job. `score` note le fichier du scan du jour, ingéré ensuite au nom du
+  -- propriétaire : lancé pour un autre compte, il réécrirait les notes de Ben avec le profil
+  -- de ce compte. Les passes sur tout le catalogue (échéances, exigences) et la préparation
+  -- d'une candidature restent aussi au propriétaire tant que les chantiers 2 et 3 n'ont pas
+  -- posé quotas et file dédiée.
+  if v_uid <> public.kairo_owner_id() and p_kind <> 'rescore' then
     raise exception 'llm_job_enqueue : type de job réservé au propriétaire (%)', p_kind;
   end if;
   -- Estimation affichée dans Réglages : un changement de profil rend obsolètes

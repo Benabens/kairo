@@ -267,5 +267,78 @@ class UpsertSplitsFactsAndReadingTests(unittest.TestCase):
         )
 
 
+class ProfileBaseTests(unittest.TestCase):
+    """profile.yaml est le profil de BEN : il ne sert de base qu'à lui."""
+
+    YAML = {
+        "headline": "Étudiant EPFL, stage quant", "global_context": "contexte de Ben",
+        "domains": ["quant"], "priority_companies": ["Jane Street"], "core_keywords": ["c++"],
+        "keywords": ["python"], "exclude_keywords": ["senior"], "locations": ["Zurich"],
+        "exclude_locations": [], "seniority_terms": ["staff", "principal"],
+        "drop_explicit_seniority": True, "alert_threshold": 70,
+    }  # fmt: skip
+
+    class _Db:
+        def __init__(self, owner: bool, row: dict | None) -> None:
+            self.kairo_user_id, self.kairo_is_owner, self.row = "u", owner, row
+
+        def table(self, _name):
+            return self
+
+        def select(self, _cols):
+            return self
+
+        def eq(self, *_a):
+            return self
+
+        def limit(self, _n):
+            return self
+
+        def execute(self):
+            return SimpleNamespace(data=[self.row] if self.row else [])
+
+    def test_the_owner_keeps_his_yaml_under_his_settings(self) -> None:
+        merged = db.merge_profile_from_db(
+            self._Db(True, {"headline": "Réglé dans l'app", "keywords": []}), self.YAML
+        )
+        self.assertEqual(merged["headline"], "Réglé dans l'app")
+        self.assertEqual(
+            (merged["keywords"], merged["priority_companies"]), (["python"], ["Jane Street"])
+        )
+
+    def test_another_account_never_starts_from_bens_profile(self) -> None:
+        row = {
+            "headline": "Stage data pour Alice",
+            "keywords": ["sql"],
+            "exclude_keywords": [],
+            "locations": [],
+        }
+        merged = db.merge_profile_from_db(self._Db(False, row), self.YAML)
+        self.assertEqual(
+            (merged["headline"], merged["keywords"]), ("Stage data pour Alice", ["sql"])
+        )
+        for key in (
+            "global_context",
+            "domains",
+            "priority_companies",
+            "core_keywords",
+            "exclude_keywords",
+            "locations",
+        ):
+            self.assertIn(merged[key], ("", []), key)
+        self.assertNotIn("Ben", repr(merged))
+        # Le vocabulaire des règles, lui, vaut pour tout le monde.
+        self.assertEqual(
+            (merged["seniority_terms"], merged["drop_explicit_seniority"]),
+            (["staff", "principal"], True),
+        )
+
+    def test_an_account_without_settings_gets_an_empty_profile_not_bens(self) -> None:
+        merged = db.merge_profile_from_db(self._Db(False, None), self.YAML)
+        self.assertEqual(
+            (merged["headline"], merged["keywords"], merged["priority_companies"]), ("", [], [])
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -107,4 +107,7 @@ begin
   end if;
 end $$;
 drop index if exists public.opportunity_catalog_url_key;
+-- Le code d'avant lit la note dans `opportunity` : la lecture redevient entière. À ne faire
+-- que s'il n'existe AUCUN autre compte que celui de Ben (ils liraient ses notes).
+grant select on public.opportunity to authenticated;
 notify pgrst, 'reload schema';

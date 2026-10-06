@@ -155,8 +155,13 @@ comment on column public.opportunity.added_by is
 comment on column public.opportunity.owner_only is
   'Offre du catalogue réservée au propriétaire (source interdite de rediffusion).';
 
--- Les ajouts manuels de Ben deviennent ses offres privées.
-update public.opportunity set added_by = public.kairo_owner_id()
+-- Les ajouts manuels de Ben deviennent ses offres privées, empreinte préfixée comme
+-- toute offre privée (voir le trigger plus bas) : l'ingestion ne les rapproche plus d'une
+-- annonce scrapée, qui crée désormais sa propre offre dans le catalogue.
+update public.opportunity
+   set added_by = public.kairo_owner_id(),
+       dedupe_hash = case when starts_with(dedupe_hash, 'manual:') then dedupe_hash
+                          else 'manual:' || public.kairo_owner_id()::text || ':' || dedupe_hash end
  where source = 'custom:manual' and added_by is null;
 
 create index if not exists opportunity_added_by_idx on public.opportunity (added_by) where added_by is not null;

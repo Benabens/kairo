@@ -266,8 +266,9 @@ def test_030_attaches_every_existing_row_to_ben(db):
             (table,),
         )
         assert cur.fetchone()[0] == "NO", table
-    cur.execute("select added_by::text from public.opportunity where id = %s", (manual,))
-    assert cur.fetchone()[0] == OWNER_ID  # ses ajouts manuels deviennent ses offres privées
+    cur.execute("select added_by::text, dedupe_hash from public.opportunity where id = %s", (manual,))
+    # Ses ajouts manuels deviennent ses offres privées, empreinte préfixée comme toute offre privée.
+    assert cur.fetchone() == (OWNER_ID, f"manual:{OWNER_ID}:t-{manual}")
     cur.execute("select added_by from public.opportunity where id = %s", (catalogue,))
     assert cur.fetchone()[0] is None
     cur.execute("select onboarded_at is not null from public.profile")
@@ -347,6 +348,36 @@ def test_035_then_036_keep_every_note_of_ben(db, bens_notes):
     as_admin(cur)
     run(cur, migration("035"))  # ré-exécutables
     run(cur, migration("036"))
+
+
+def test_after_035_another_account_cannot_read_bens_notes_left_in_the_catalogue(db, bens_notes):
+    """Entre la 035 et la 036, `opportunity` porte encore les lectures de Ben. Un compte lit
+    les faits de l'annonce, jamais ces colonnes — même si les inscriptions ouvraient trop tôt."""
+    psycopg = pytest.importorskip("psycopg")
+    cur = db.cursor()
+    as_admin(cur)
+    alice = make_user(cur, "alice@example.com")
+    run(cur, migration("035"))
+    as_user(cur, alice)
+    for column in LEGACY.split(", "):
+        cur.execute("savepoint legacy")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            cur.execute(f"select {column} from public.opportunity")
+        cur.execute("rollback to savepoint legacy")
+    cur.execute("savepoint star")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        cur.execute("select * from public.opportunity")
+    cur.execute("rollback to savepoint star")
+    # Les faits de l'annonce, la vue et l'Inbox se lisent toujours — sans une note de Ben.
+    cur.execute("select count(*), count(description) from public.opportunity")
+    assert cur.fetchone()[0] == 4
+    cur.execute("select count(*), count(score) from public.my_opportunity")
+    assert cur.fetchone() == (4, 0)
+    cur.execute(INBOX)
+    assert cur.fetchone()[0]["relevantTotal"] == 0
+    as_owner(cur)
+    cur.execute("select count(score) from public.my_opportunity")
+    assert cur.fetchone()[0] == 3  # Ben, lui, lit SES notes par la vue
 
 
 def test_036_refuses_to_drop_a_note_that_was_never_copied(db, bens_notes):

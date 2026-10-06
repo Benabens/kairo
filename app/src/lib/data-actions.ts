@@ -268,7 +268,8 @@ export async function finishOnboarding(input: OnboardingInput): Promise<Onboardi
     if (!sb) return { ok: true }; // démo : rien à enregistrer
     await persistProfile(sb, parsed.profile, { onboarding: true });
     try {
-      await enqueueViaRpc(sb, "score", { reason: "onboarding" });
+      // `rescore` : la notation des offres POUR CE COMPTE (`score` note le scan du jour, à Ben seul).
+      await enqueueViaRpc(sb, "rescore", { reason: "onboarding" });
     } catch (err) {
       console.warn("[kairo/llm] première notation non enfilée :", err instanceof Error ? err.message : err);
     }

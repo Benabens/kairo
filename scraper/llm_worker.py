@@ -55,6 +55,13 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
 }
 
 
+# Types réservés au propriétaire : ils travaillent sur le scan du jour ou sur tout le
+# catalogue, pas pour le compte du job. `score` écrit le fichier que l'ingestion lit ensuite
+# au nom de Ben : exécuté pour un autre compte, il réécrirait SES notes avec le profil de ce
+# compte. Même règle que la RPC llm_job_enqueue (032) — ici pour un job écrit autrement.
+OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "requirements", "apply_plan")
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 
@@ -150,6 +157,16 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
             finished_at=now().isoformat(),
             last_error=f"kind inconnu {job['kind']}",
         )
+        return "failed"
+    if job["kind"] in OWNER_ONLY_KINDS and not routing.is_owner(email):
+        _update(
+            client,
+            job_id,
+            status="failed",
+            finished_at=now().isoformat(),
+            last_error=f"type de job réservé au propriétaire ({job['kind']})",
+        )
+        log(f"  ✗ {job_id[:8]} refusé ({job['kind']} : réservé au propriétaire)")
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
     try:
