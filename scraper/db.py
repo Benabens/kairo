@@ -74,10 +74,14 @@ def get_client(acting_for: str | None = None) -> Client:
     """Client service_role — lit SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (scraper/.env).
 
     Il agit POUR UN COMPTE : `acting_for` (identifiant), sinon celui de `KAIRO_USER_EMAIL`,
-    sinon le propriétaire (les scripts lancés sur le Mac de Ben sont les siens). Son
-    identifiant part dans l'en-tête `x-kairo-user` : la vue `my_opportunity` rend alors SA
-    lecture des offres, et `personal.write` écrit pour lui. Compte inconnu → le client
-    marche pour le catalogue, et toute écriture personnelle échoue (jamais « à personne »).
+    sinon le propriétaire (les scripts lancés sur le Mac de Ben et le scan quotidien sont
+    les siens). Son identifiant part dans l'en-tête `x-kairo-user` : la vue `my_opportunity`
+    rend alors SA lecture des offres, et `personal.write` écrit pour lui. Compte inconnu
+    (`KAIRO_USER_EMAIL` sans compte Kairo) → le client marche pour le catalogue, et toute
+    écriture personnelle échoue — jamais « à personne », jamais au propriétaire par défaut.
+
+    Le propriétaire est celui que dit LA BASE (`kairo_owner_id()`, migration 030) : aucune
+    variable d'environnement n'est requise pour le reconnaître (la CI n'a pas ALLOWED_EMAIL).
     """
     load_dotenv(ROOT / ".env")
     url = os.environ.get("SUPABASE_URL")
@@ -87,12 +91,9 @@ def get_client(acting_for: str | None = None) -> Client:
     from scoring import routing  # import tardif : routing importe db
 
     client = create_client(url, key)
-    owner_email = routing.owner_email()
-    owner_id = routing.user_id_for(client, owner_email) if owner_email else None
-    email = routing.current_user_email()
-    user_id = acting_for or (
-        owner_id if email == owner_email else routing.user_id_for(client, email) if email else None
-    )
+    owner_id = _owner_id(client)
+    named = (os.environ.get("KAIRO_USER_EMAIL") or "").strip().lower()
+    user_id = acting_for or (routing.user_id_for(client, named) if named else owner_id)
     if user_id:
         client = create_client(
             url, key, options=ClientOptions(headers={"x-kairo-user": user_id})
@@ -102,6 +103,21 @@ def get_client(acting_for: str | None = None) -> Client:
     # d'après un LLM : la notation d'un autre compte n'écrit que SA lecture.
     client.kairo_is_owner = bool(user_id) and user_id == owner_id
     return client
+
+
+def _owner_id(client: Client) -> str | None:
+    """Identifiant du compte du propriétaire, demandé à la base ; avant la migration 030
+    (fonction absente), celui de l'adresse ALLOWED_EMAIL. None si aucun des deux."""
+    from scoring import routing  # import tardif : routing importe db
+
+    try:
+        owner_id = client.rpc("kairo_owner_id").execute().data
+        if isinstance(owner_id, str) and owner_id:
+            return owner_id
+    except Exception:  # noqa: BLE001 — fonction absente (030 non appliquée) : repli ci-dessous
+        pass
+    email = routing.owner_email()
+    return routing.user_id_for(client, email) if email else None
 
 
 def update_offer(

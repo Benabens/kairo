@@ -35,7 +35,6 @@ SECRET = os.environ.get(
     "KAIRO_TEST_JWT_SECRET", "kairo-local-test-secret-not-a-real-key-0123456789"
 )
 OWNER_ID = "18142fb3-2c50-439b-b672-07f75ea2f332"
-OWNER_EMAIL = "abensur.benjamin@gmail.com"
 ALICE_ID = "a11ce000-0000-4000-8000-00000000a11c"
 ALICE_EMAIL = "alice-rest@example.com"
 
@@ -78,10 +77,14 @@ def admin():
 @pytest.fixture(scope="module")
 def clients(admin):
     """Les clients tels que les fabrique `db.get_client` : service_role, agissant pour un compte."""
+    # Comme le scan quotidien de la CI : AUCUNE adresse de propriétaire dans l'environnement.
+    # Le propriétaire est celui que dit la base.
     env = {
         "SUPABASE_URL": REST_URL,
         "SUPABASE_SERVICE_ROLE_KEY": jwt({"role": "service_role"}),
-        "ALLOWED_EMAIL": OWNER_EMAIL,
+        "ALLOWED_EMAIL": "",
+        "OWNER_EMAIL": "",
+        "KAIRO_OWNER_EMAIL": "",
         "KAIRO_USER_EMAIL": "",
     }
     with mock.patch.dict(os.environ, env):
@@ -90,7 +93,9 @@ def clients(admin):
         ben = db.get_client()
         with mock.patch.dict(os.environ, {"KAIRO_USER_EMAIL": ALICE_EMAIL}):
             alice = db.get_client()
-        yield {"ben": ben, "alice": alice}
+        with mock.patch.dict(os.environ, {"KAIRO_USER_EMAIL": "inconnue@example.com"}):
+            nobody = db.get_client()
+        yield {"ben": ben, "alice": alice, "nobody": nobody}
 
 
 def offer(title: str, **over) -> dict:
@@ -127,6 +132,18 @@ def offer_id(admin, title: str) -> str:
 def test_the_clients_act_for_the_right_accounts(clients):
     assert (clients["ben"].kairo_user_id, clients["ben"].kairo_is_owner) == (OWNER_ID, True)
     assert (clients["alice"].kairo_user_id, clients["alice"].kairo_is_owner) == (ALICE_ID, False)
+
+
+def test_a_named_account_that_does_not_exist_never_falls_back_to_the_owner(clients, admin):
+    import db
+    import personal
+
+    nobody = clients["nobody"]
+    assert (nobody.kairo_user_id, nobody.kairo_is_owner) == (None, False)
+    with pytest.raises(personal.NoAccount):
+        db.upsert_opportunities(nobody, [offer("Jamais écrite")])
+    admin.execute("select count(*) from public.opportunity where title = 'Jamais écrite'")
+    assert admin.fetchone()[0] == 0
 
 
 def test_ingestion_writes_the_catalogue_once_and_each_account_its_reading(clients, admin):
