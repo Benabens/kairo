@@ -351,6 +351,17 @@ def test_the_daily_cap_stops_a_flood(db):
     assert "Trop de demandes" in refused(db, lambda: enqueue(cur, app, "dry_run"))
 
 
+def test_deleting_an_application_does_not_reset_the_counters(db):
+    cur = db.cursor()
+    alice = user(cur, "alice@example.com")
+    app = application(cur, alice)
+    as_user(cur, alice)
+    job = enqueue(cur, app, "dry_run")
+    cur.execute("delete from public.application where id = %s", (app,))
+    cur.execute("select application_id, user_id from public.apply_job where id = %s", (job["id"],))
+    assert cur.fetchone() == (None, uuid.UUID(alice))
+
+
 def test_only_the_worker_claims_jobs(db):
     cur = db.cursor()
     alice = user(cur, "alice@example.com")

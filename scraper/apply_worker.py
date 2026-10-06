@@ -54,7 +54,7 @@ import db
 from apply import cloud, sealed
 from apply import profile as prof
 from apply.egress import EgressProxy
-from apply.planner import Planner, field_role
+from apply.planner import Planner, dossier_hash, field_role
 from scoring import plans, routing
 
 ROOT = Path(__file__).resolve().parent
@@ -62,6 +62,8 @@ POLL_SECONDS = 5
 HEARTBEAT_SECONDS = 30
 JOB_TIMEOUT_SECONDS = 8 * 60
 MAX_SENDS_PER_DAY = apply_runner.DEFAULT_MAX_PER_DAY
+# Un formulaire Greenhouse a quelques dizaines de champs : au-delà, ce n'est pas un dossier.
+MAX_FIELDS = 150
 SEND_SWITCH = "KAIRO_APPLY_SEND_ENABLED"
 # Variables que le processus du navigateur reçoit : rien d'autre (aucune clé).
 BROWSER_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH")
@@ -135,7 +137,8 @@ def sends_today(client, user_id: str, now: datetime | None = None) -> int:
         .select("id")
         .eq("user_id", user_id)
         .eq("kind", "send")
-        .eq("status", "done")
+        # « À toi de finir » compte aussi : l'envoi a pu partir avant de s'arrêter.
+        .in_("status", ["done", "needs_human"])
         .gte("created_at", since.isoformat())
         .execute()
         .data
@@ -146,6 +149,8 @@ def sends_today(client, user_id: str, now: datetime | None = None) -> int:
 def load_application(client, job: dict) -> dict | None:
     """La candidature du travail, si elle est bien à l'utilisateur du travail. La base l'a
     déjà exigé à la demande (déclencheur 051) ; revérifié ici dès que la colonne existe."""
+    if not job.get("application_id"):
+        return None  # candidature supprimée depuis la demande
     rows = client.table("application").select("*").eq("id", job["application_id"]).execute().data
     if not rows:
         return None
@@ -224,6 +229,12 @@ def run_form(
     send = job["kind"] == "send"
     if app.get("dossier_hash") != job.get("dossier_hash") or not app.get("dossier"):
         return outcome("failed", MSG_CHANGED)
+    if len(app["dossier"].get("fields") or []) > MAX_FIELDS:
+        return outcome("failed", MSG_CHANGED)
+    # Empreinte RECALCULÉE du dossier essayé : celle de la base est une colonne que
+    # l'utilisateur écrit. C'est elle que le travail garde, et que la base compare avant
+    # d'accepter un envoi (migration 051).
+    tested = dossier_hash(app["dossier"])
     if send:
         if not send_enabled():
             return outcome("needs_human", MSG_SEND_CLOSED)
@@ -231,6 +242,8 @@ def run_form(
             return outcome("failed", MSG_CHANGED)
         if sends_today(client, job["user_id"]) >= MAX_SENDS_PER_DAY:
             return outcome("failed", MSG_SEND_CAP)
+        if tested != job.get("dossier_hash"):
+            return outcome("failed", MSG_CHANGED)
 
     storage = cloud.Storage(client, job["user_id"])
     by_role = {
@@ -239,7 +252,8 @@ def run_form(
     }
 
     with EgressProxy() as proxy:
-        return _run_form(client, job, app, profile, workdir, by_role, proxy.url, run)
+        result = _run_form(client, job, app, profile, workdir, by_role, proxy.url, run)
+    return result | {"dossier_hash": tested}
 
 
 def _run_form(client, job, app, profile, workdir, by_role, proxy_url, run) -> dict:
@@ -329,6 +343,7 @@ def finish(client, job: dict, result: dict) -> None:
             "result": result.get("result"),
             "captures": result.get("captures") or [],
             "finished_at": datetime.now(UTC).isoformat(),
+            **({"dossier_hash": result["dossier_hash"]} if result.get("dossier_hash") else {}),
         }
     ).eq("id", job["id"]).eq("status", "running").execute()
 

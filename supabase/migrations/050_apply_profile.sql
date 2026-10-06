@@ -14,9 +14,10 @@
 --                          EEO, texte libre de sponsoring) — un seul champ `sealed`,
 --                          chiffré AES-256-GCM hors de la base (clé
 --                          KAIRO_APPLY_PROFILE_KEY, serveur de l'app + exécuteur ;
---                          jamais en base, jamais dans le navigateur). Une
---                          sauvegarde ou une fuite de la base ne contient que du
---                          chiffré. Format : v1.<nonce b64url>.<chiffré+tag b64url>,
+--                          jamais en base, jamais dans le navigateur). Dans CETTE
+--                          table, une sauvegarde ne contient que du chiffré ; la
+--                          réponse à une question fermée, une fois le dossier
+--                          préparé, vit en clair dans application.dossier (RLS). Format : v1.<nonce b64url>.<chiffré+tag b64url>,
 --                          donnée associée = user_id (un chiffré copié sur une autre
 --                          ligne ne se déchiffre pas).
 --   Stockage             : deux compartiments PRIVÉS, un dossier par utilisateur

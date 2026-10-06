@@ -1134,9 +1134,15 @@ def run_one(
         else:
             # Navigateur neuf pour ce dossier : rien ne passe d'un utilisateur à l'autre.
             via = {"server": env.proxy, "bypass": "<-loopback>"} if env.proxy else None
-            ctx = p.chromium.launch(headless=headless, env=env.browser_env, proxy=via).new_context(
-                viewport=viewport, accept_downloads=False
-            )
+            # WebRTC ouvrirait de l'UDP direct, hors du relais : interdit quand il y en a un.
+            udp = "disable_non_proxied_udp"
+            flags = [
+                f"--force-webrtc-ip-handling-policy={udp}",
+                f"--webrtc-ip-handling-policy={udp}",
+            ]
+            ctx = p.chromium.launch(
+                headless=headless, env=env.browser_env, proxy=via, args=flags if env.proxy else []
+            ).new_context(viewport=viewport, accept_downloads=False)
         if env.guard is not None:
             env.guard(ctx)
         page = ctx.new_page()

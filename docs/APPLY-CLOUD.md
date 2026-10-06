@@ -38,10 +38,21 @@ dossier validé dont l'essai est passé). Ben, en mode propriétaire, garde son 
 | Le navigateur sert de rebond vers le réseau interne (SSRF) | relais de sortie : HTTPS vers une adresse **publique** seulement, résolution faite par le relais (redirections et noms à deux visages compris) | `apply/egress.py` |
 | Un champ « fichier » aspire un fichier du serveur | le chemin du dossier n'est jamais lu : seul le PDF du compartiment de l'utilisateur est déposé | `apply_worker.run_form` |
 | Une page hostile lit les secrets | le processus du navigateur ne reçoit ni la clé service, ni la clé de profil ; service non-root | `BROWSER_ENV`, Dockerfile |
-| Réponses sensibles (droit au travail, EEO) dans une sauvegarde | chiffrées AES-256-GCM hors base (`KAIRO_APPLY_PROFILE_KEY`), liées au `user_id` | 050 + `apply/sealed.py` |
+| Réponses sensibles du **profil** (droit au travail, EEO) dans une sauvegarde | chiffrées AES-256-GCM hors base (`KAIRO_APPLY_PROFILE_KEY`), liées au `user_id` | 050 + `apply/sealed.py` |
 | Données personnelles dans les journaux Railway | aucune valeur saisie, aucun intitulé, aucune réponse : identifiants courts et statuts | `RunEnv.show_values` |
-| Abus de la file | 40 demandes / 24 h / compte (base) ; un travail actif par candidature ; quota du plan (dossiers / mois) | 051 + `plans.py` |
+| Abus de la file | 40 demandes / 24 h / compte (base, sous verrou) ; un travail actif par candidature ; quota du plan (dossiers / mois) ; les travaux survivent à la suppression de leur candidature (les compteurs ne se remettent pas à zéro) ; dossier borné à 150 champs | 051 + `plans.py` |
+| L'adresse de l'API Greenhouse construite depuis le dossier | board et identifiant validés, aucune redirection suivie | `apply/greenhouse.py` |
+| WebRTC qui contourne le relais (UDP direct) | interdit par les options de lancement de Chromium | `apply_runner.py` |
 | Anti-robot (reCAPTCHA) | jamais contourné : « à toi de finir », avec le lien et la capture | `apply_runner.py` |
+
+**Ce qui n'est PAS chiffré** : une fois un dossier préparé, la réponse à une question sensible
+FERMÉE (Oui / Non, liste) est écrite en clair dans le dossier de la candidature
+(`application.dossier`, et sa copie `dossier_previous`), protégée par la RLS seulement —
+c'est la décision du 01/10 (l'utilisateur la voit et la corrige dans la fiche) — et elle est
+visible sur les captures. Le chiffrement couvre le profil (les réponses par défaut), pas les
+dossiers. Une sauvegarde de la base contient donc ces réponses, candidature par candidature :
+les sauvegardes doivent être chiffrées (chantier 5). Les chiffrer aussi dans le dossier est
+possible, au prix de ne plus pouvoir les corriger dans la fiche : décision de Ben.
 
 **Limite à connaître** : presque tous les formulaires Greenhouse portent un reCAPTCHA. Dans
 le cloud il n'y a pas de fenêtre à rendre à l'utilisateur : un envoi bloqué finit en « à toi

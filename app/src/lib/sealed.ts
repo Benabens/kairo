@@ -36,7 +36,7 @@ function canonical(value: unknown): string {
 }
 
 export function seal(value: Record<string, unknown>, userId: string, key: Buffer, nonce: Buffer = randomBytes(12)): string {
-  const cipher = createCipheriv("aes-256-gcm", key, nonce);
+  const cipher = createCipheriv("aes-256-gcm", key, nonce, { authTagLength: 16 });
   cipher.setAAD(Buffer.from(userId.toLowerCase(), "ascii"));
   const body = Buffer.concat([cipher.update(canonical(value), "utf8"), cipher.final(), cipher.getAuthTag()]);
   return `v1.${nonce.toString("base64url")}.${body.toString("base64url")}`;
@@ -47,7 +47,9 @@ export function unseal(sealed: string, userId: string, key: Buffer): Record<stri
     const [version, nonce, body, ...rest] = sealed.split(".");
     if (version !== "v1" || !nonce || !body || rest.length) throw new Error("format");
     const raw = Buffer.from(body, "base64url");
-    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(nonce, "base64url"));
+    const iv = Buffer.from(nonce, "base64url");
+    if (iv.length !== 12 || raw.length < 17) throw new Error("format");
+    const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
     decipher.setAAD(Buffer.from(userId.toLowerCase(), "ascii"));
     decipher.setAuthTag(raw.subarray(raw.length - 16));
     const plain = Buffer.concat([decipher.update(raw.subarray(0, raw.length - 16)), decipher.final()]);

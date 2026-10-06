@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from apply import profile as prof
 from apply import sealed
-from apply.greenhouse import apply_urls
+from apply.greenhouse import apply_urls, valid_job
 
 BUCKET_DOCUMENTS = "apply-documents"
 BUCKET_CAPTURES = "apply-captures"
@@ -45,7 +45,7 @@ PLAIN_SECTIONS = (
 SEALED_SECTIONS = ("work_authorization", "eeo")
 # Documents du profil : chemin du profil → rôle du champ de formulaire qui le reçoit.
 DOCUMENT_ROLES = {"documents.cv_general": "resume", "documents.cover_letter": "cover_letter"}
-_DOCUMENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\.pdf$")
+_DOCUMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\.pdf")
 
 # Seuls hôtes où l'exécuteur du cloud ouvre un formulaire.
 FORM_HOSTS = frozenset(
@@ -56,7 +56,6 @@ FORM_HOSTS = frozenset(
         "job-boards.eu.greenhouse.io",
     }
 )
-_BOARD = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$", re.I)
 _BLOCKED_SUFFIXES = (".internal", ".local", ".localhost", ".lan", ".home", ".corp")
 
 
@@ -71,7 +70,7 @@ def document_name(value: object) -> str | None:
     """Nom d'un document déposé (un PDF à la racine du dossier de l'utilisateur) ; None si la
     valeur n'en est pas un — jamais un chemin, jamais un autre dossier."""
     name = str(value or "").strip()
-    return name if _DOCUMENT_NAME.match(name) and ".." not in name else None
+    return name if _DOCUMENT_NAME.fullmatch(name) and ".." not in name else None
 
 
 def profile_from_rows(
@@ -130,7 +129,7 @@ def safe_apply_urls(job: dict) -> list[str]:
     """Adresses du formulaire RECALCULÉES depuis le board et l'identifiant de l'annonce.
     `job.apply_urls` n'est jamais lu : le dossier est modifiable par son utilisateur."""
     board, gh_id = str(job.get("board") or ""), str(job.get("gh_id") or "")
-    if job.get("provider") != "greenhouse" or not _BOARD.match(board) or not gh_id.isdigit():
+    if job.get("provider") != "greenhouse" or not valid_job(board, gh_id):
         return []
     return apply_urls(board, gh_id)
 

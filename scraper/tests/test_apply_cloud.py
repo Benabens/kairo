@@ -17,6 +17,7 @@ import pytest
 import apply_plan
 import apply_worker
 from apply import cloud, sealed
+from apply.planner import dossier_hash
 from tests.fakes import FakeDb
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -80,7 +81,7 @@ def store_with(application: dict, **more) -> dict:
 
 
 def application(**over) -> dict:
-    return {
+    row = {
         "id": "app-alice",
         "user_id": ALICE,
         "opportunity_id": "opp-1",
@@ -90,6 +91,7 @@ def application(**over) -> dict:
         "captures": [],
         **over,
     }
+    return row
 
 
 def job(kind: str, **over) -> dict:
@@ -312,6 +314,8 @@ def test_a_dry_run_only_trusts_its_own_environment(tmp_path, monkeypatch):
     }
     assert out["captures"] == [f"{ALICE}/app-alice/abc-before.png"]
     assert "Female" not in json.dumps(out)
+    # L'empreinte gardée par le travail est RECALCULÉE, pas celle (« h1 ») écrite en base.
+    assert out["dossier_hash"] == dossier_hash(dossier())
 
 
 def test_a_blocked_form_is_handed_over_with_a_plain_message(tmp_path):
@@ -342,6 +346,53 @@ def test_a_report_or_capture_forged_in_the_dossier_does_not_count(tmp_path):
     assert out["result"]["ok"] is False
     assert out["result"]["gaps"] == 2
     assert out["captures"] == []
+
+
+def test_a_send_is_refused_when_the_stored_hash_is_not_the_dossiers(tmp_path, monkeypatch):
+    """Empreinte écrite à la main dans la base pour faire passer un autre dossier : refusé."""
+    monkeypatch.setenv(apply_worker.SEND_SWITCH, "1")
+    db = FakeCloudDb(store_with(application(apply_status="approved", dossier_hash="h1")))
+    assert process(db, job("send"), tmp_path)["message"] == apply_worker.MSG_CHANGED
+
+    real = dossier_hash(dossier())
+    db = FakeCloudDb(store_with(application(apply_status="approved", dossier_hash=real)))
+    seen = []
+
+    def run(*_a, **kwargs):
+        seen.append(kwargs)
+        return "submitted"
+
+    out = process(db, job("send", dossier_hash=real), tmp_path, run=run)
+    assert out["status"] == "done"
+    assert (seen[0]["send"], seen[0]["validated"]) == (True, True)
+
+
+def test_an_oversized_dossier_or_a_deleted_application_is_not_tried(tmp_path):
+    huge = dossier()
+    huge["fields"] = huge["fields"] * (apply_worker.MAX_FIELDS + 1)
+    db = FakeCloudDb(store_with(application(dossier=huge)))
+    assert process(db, job("dry_run"), tmp_path)["message"] == apply_worker.MSG_CHANGED
+    db = FakeCloudDb(store_with(application()))
+    out = process(db, job("dry_run", application_id=None), tmp_path)
+    assert out["message"] == apply_worker.MSG_GONE
+
+
+@pytest.mark.parametrize(
+    ("board", "gh_id"),
+    [
+        ("x/../../admin?", "1"),
+        ("janestreet", "1&x=2"),
+        ("janestreet", "１２"),
+        ("", "1"),
+        ("a b", "1"),
+    ],
+)
+def test_the_greenhouse_api_is_never_called_with_a_tampered_job(board, gh_id):
+    from apply import greenhouse
+
+    no_call = mock.patch.object(greenhouse._OPENER, "open", side_effect=AssertionError("réseau"))
+    with no_call, pytest.raises(ValueError):
+        greenhouse.fetch_schema(board, gh_id)
 
 
 def test_a_dead_send_is_handed_over_never_retried():

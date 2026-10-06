@@ -25,7 +25,9 @@
 create table if not exists public.apply_job (
   id             uuid primary key default gen_random_uuid(),
   user_id        uuid not null references auth.users(id) on delete cascade,
-  application_id uuid not null references public.application(id) on delete cascade,
+  -- Supprimer une candidature ne supprime PAS ses travaux : ils comptent dans les plafonds
+  -- et les quotas du compte (sinon supprimer et recréer remettrait les compteurs à zéro).
+  application_id uuid references public.application(id) on delete set null,
   kind           text not null check (kind in ('plan','dry_run','send')),
   status         text not null default 'queued'
                  check (status in ('queued','running','done','failed','needs_human','cancelled')),
@@ -106,6 +108,10 @@ begin
   new.created_at   := clock_timestamp();
   new.started_at   := null;
   new.finished_at  := null;
+
+  -- Un seul contrôle de plafond à la fois par compte (deux demandes simultanées ne passent
+  -- pas toutes les deux sous la limite).
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 51));
 
   select id, apply_status, dossier_hash
     into v_app
