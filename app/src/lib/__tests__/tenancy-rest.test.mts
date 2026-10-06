@@ -6,12 +6,13 @@
  * sous la session d'un compte : jeton signé → rôle `authenticated` + RLS, comme en prod.
  * Ben a une vie dans Kairo ; Alice vient de créer son compte. Elle ne doit rien voir de lui.
  *
- *   cd scraper && ./tests/pg/embedded.sh reset && ./tests/pg/rest.sh up
- *   cd ../app && KAIRO_TEST_DB_URL=postgresql://postgres@127.0.0.1:54329/postgres \
- *     KAIRO_TEST_REST_URL=http://127.0.0.1:54380 npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
+ *   cd scraper && ./tests/pg/embedded.sh up && ./tests/pg/rest.sh up     # affiche les deux variables
+ *   cd ../app && KAIRO_TEST_REST_URL=http://127.0.0.1:54380 \
+ *     KAIRO_TEST_REST_DB_URL=postgresql://postgres@127.0.0.1:54329/kairo_rest npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
  *
- * Sauté sans ces deux variables. Jamais la prod : passerelle locale seulement, base créée
- * par embedded.sh (le test vide `opportunity` en partant).
+ * Sauté sans ces deux variables. Jamais la prod : passerelle locale seulement, et la base
+ * `kairo_rest` que rest.sh crée pour ces tests (vidée en partant) — à part de la base des
+ * tests SQL, qui tournent en parallèle (`npm test`).
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -20,7 +21,7 @@ import { after, before, describe, it } from "node:test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const REST = process.env.KAIRO_TEST_REST_URL;
-const DB = process.env.KAIRO_TEST_DB_URL;
+const DB = process.env.KAIRO_TEST_REST_DB_URL;
 const SECRET = process.env.KAIRO_TEST_JWT_SECRET ?? "kairo-local-test-secret-not-a-real-key-0123456789";
 const BEN = "18142fb3-2c50-439b-b672-07f75ea2f332";
 const ALICE = "a11ce000-0000-4000-8000-0000000a11ce";
@@ -57,7 +58,7 @@ async function signedIn(userId: string, email: string): Promise<SupabaseClient> 
 const CLEAN = `truncate public.opportunity cascade; delete from public.profile; delete from public.scrape_run;
   delete from public.llm_job; delete from auth.users where id = '${ALICE}';`;
 
-describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_REST_URL / KAIRO_TEST_DB_URL absents" }, () => {
+describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_REST_URL / KAIRO_TEST_REST_DB_URL absents" }, () => {
   let ben: SupabaseClient;
   let alice: SupabaseClient;
   const offer = { shared: "", top: "", benPrivate: "", reserved: "" };
@@ -65,7 +66,7 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
 
   before(async () => {
     assert.match(REST!, /127\.0\.0\.1|localhost/, "passerelle locale seulement");
-    assert.equal(psql("select to_regclass('kairo_test.applied') is not null"), "t", "base non créée par embedded.sh");
+    assert.equal(psql("select to_regclass('kairo_test.applied') is not null"), "t", "base non créée par rest.sh");
     psql(`${CLEAN}
       update public.kairo_config set signup_open = true;
       insert into auth.users (id, email) values ('${ALICE}', 'alice-app@example.com');

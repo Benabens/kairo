@@ -1033,7 +1033,7 @@ export function mockSearchOpportunities(query: string, limit = SEARCH_LIMIT): Op
 /* ------------------------------------------------------------------ */
 /* Écritures (mutations optimistes du store → base)                   */
 /* Appelées par les actions serveur de `data-actions.ts`, qui choisissent  */
-/* le client (service-role en bypass dev, session cookies sinon).       */
+/* le client (session du propriétaire en bypass dev, cookies sinon).    */
 /* ------------------------------------------------------------------ */
 
 /**

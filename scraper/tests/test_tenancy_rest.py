@@ -5,12 +5,13 @@ vrais modules (`db`, `personal`, `rescore`, `requirements`, `alerts`, `apply_pla
 le vrai client Supabase, contre la base de répétition servie par PostgREST : filtres,
 vue `my_opportunity`, en-tête `x-kairo-user`, plafond de 1 000 lignes par réponse.
 
-    cd scraper && ./tests/pg/embedded.sh reset && ./tests/pg/rest.sh up
-    KAIRO_TEST_DB_URL=postgresql://postgres@127.0.0.1:54329/postgres \\
-    KAIRO_TEST_REST_URL=http://127.0.0.1:54380 uv run pytest tests/test_tenancy_rest.py -q
+    cd scraper && ./tests/pg/embedded.sh up && ./tests/pg/rest.sh up     # affiche les deux variables
+    KAIRO_TEST_REST_URL=http://127.0.0.1:54380 \\
+    KAIRO_TEST_REST_DB_URL=postgresql://postgres@127.0.0.1:54329/kairo_rest uv run pytest tests/test_tenancy_rest.py -q
 
 Sauté sans ces deux variables. Jamais la prod : le test n'accepte qu'une passerelle locale
-et une base créée par embedded.sh (il vide `opportunity` en partant).
+et la base `kairo_rest` que rest.sh crée pour lui (il la vide en partant) — une base à part,
+pour ne jamais se mêler aux tests SQL de la base principale.
 """
 
 from __future__ import annotations
@@ -26,9 +27,9 @@ from unittest import mock
 import pytest
 
 REST_URL = os.environ.get("KAIRO_TEST_REST_URL")
-DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
+DB_URL = os.environ.get("KAIRO_TEST_REST_DB_URL")
 pytestmark = pytest.mark.skipif(
-    not (REST_URL and DB_URL), reason="KAIRO_TEST_REST_URL / KAIRO_TEST_DB_URL non définis"
+    not (REST_URL and DB_URL), reason="KAIRO_TEST_REST_URL / KAIRO_TEST_REST_DB_URL non définis"
 )
 
 SECRET = os.environ.get(
@@ -57,7 +58,7 @@ def admin():
     conn = psycopg.connect(DB_URL, autocommit=True)
     cur = conn.cursor()
     cur.execute("select to_regclass('kairo_test.applied') is not null")
-    assert cur.fetchone()[0], "base non créée par tests/pg/embedded.sh : refus"
+    assert cur.fetchone()[0], "base non créée par tests/pg/rest.sh : refus"
 
     def clean() -> None:
         cur.execute("truncate public.opportunity cascade")

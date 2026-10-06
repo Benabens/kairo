@@ -3,17 +3,23 @@
 # parlent à la base comme l'app et le scraper lui parlent en vrai — mêmes clients, mêmes
 # filtres, mêmes rôles (jeton signé → `set role` + claims, comme Supabase).
 #
-#   ./tests/pg/embedded.sh reset            # la base (voir embedded.sh)
-#   ./tests/pg/rest.sh up                   # PostgREST + passerelle /rest/v1, /auth/v1/user
+#   ./tests/pg/embedded.sh up               # le serveur Postgres local (voir embedded.sh)
+#   ./tests/pg/rest.sh up                   # base `kairo_rest` + PostgREST + passerelle
 #   ./tests/pg/rest.sh down
 #
-#   KAIRO_TEST_REST_URL=http://127.0.0.1:54380 uv run pytest tests/test_tenancy_rest.py -q
-#   cd ../app && KAIRO_TEST_REST_URL=http://127.0.0.1:54380 npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
+# `up` (re)crée une base À PART, `kairo_rest` (stub auth + migrations, KAIRO_PG_UPTO
+# respecté) : ces tests écrivent pour de vrai (pas de transaction à annuler) et ne doivent
+# jamais se mêler aux tests SQL qui tournent en même temps sur la base principale. Il
+# affiche les deux variables à exporter :
+#
+#   KAIRO_TEST_REST_URL=…  KAIRO_TEST_REST_DB_URL=…  uv run pytest tests/test_tenancy_rest.py -q
+#   cd ../app && KAIRO_TEST_REST_URL=…  KAIRO_TEST_REST_DB_URL=…  npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
 #
 # Binaire : PostgREST n'est pas dans Homebrew par défaut — POSTGREST_BIN=/chemin/postgrest
 # (archive de https://github.com/PostgREST/postgrest/releases), ou `postgrest` dans le PATH.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
 CMD=${1:-up}
 DIR=${KAIRO_PG_DIR:-${TMPDIR:-/tmp}/kairo-pg}
 PG_PORT=${KAIRO_PG_PORT:-54329}
@@ -46,7 +52,22 @@ for port in $KAIRO_REST_PORT $KAIRO_POSTGREST_PORT; do
   fi
 done
 
-PGRST_DB_URI="postgresql://postgres@127.0.0.1:$PG_PORT/postgres" \
+# La base des tests de bout en bout, reconstruite à chaque `up`.
+ADMIN_URL="postgresql://postgres@127.0.0.1:$PG_PORT/postgres"
+REST_DB_URL="postgresql://postgres@127.0.0.1:$PG_PORT/kairo_rest"
+psql -q "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c "drop database if exists kairo_rest with (force)" \
+  -c "create database kairo_rest" >/dev/null
+psql -q "$REST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$HERE/auth_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  name="${f:t}"
+  [[ -n "${KAIRO_PG_UPTO:-}" && "${name%%_*}" > "$KAIRO_PG_UPTO" ]] && continue
+  psql -q "$REST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$f" >/dev/null 2>&1 || { echo "ÉCHEC : $f" >&2; exit 1; }
+done
+# Marque d'une base de répétition : les tests refusent toute base qui ne la porte pas.
+psql -q "$REST_DB_URL" -X -v ON_ERROR_STOP=1 -c "create schema kairo_test" \
+  -c "create table kairo_test.applied (name text primary key, at timestamptz not null default now())" >/dev/null
+
+PGRST_DB_URI="$REST_DB_URL" \
 PGRST_DB_SCHEMAS="public,reseau" \
 PGRST_DB_ANON_ROLE="anon" \
 PGRST_JWT_SECRET="$KAIRO_TEST_JWT_SECRET" \
@@ -68,4 +89,4 @@ curl -sf -o /dev/null "http://127.0.0.1:$KAIRO_REST_PORT/rest/v1/" || {
   exit 1
 }
 echo "KAIRO_TEST_REST_URL=http://127.0.0.1:$KAIRO_REST_PORT"
-echo "KAIRO_TEST_JWT_SECRET=$KAIRO_TEST_JWT_SECRET"
+echo "KAIRO_TEST_REST_DB_URL=$REST_DB_URL"
