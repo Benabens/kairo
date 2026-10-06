@@ -70,9 +70,16 @@ alerted_at timestamptz, updated_at timestamptz
   compte a zéro ligne ; rien n'est recopié d'un autre compte.
 - Mêmes conventions qu'aujourd'hui : `score <= 0` = écartée, `score_reason` préfixé
   `[heuristique]` = provisoire, `[écarté par règles]` = verdict des règles.
-- **Écrite par les workers en `service_role` seulement**, par upsert sur `(user_id, opportunity_id)`
-  avec un `user_id` explicite. Python : `scraper/personal.py` (`upsert_personal(client, user_id, rows)`),
-  seul point d'écriture — le chantier 2 passe par lui.
+- **Écrite par les workers en `service_role` seulement**, par upsert sur `(user_id, opportunity_id)`.
+  Python : `scraper/personal.py`, seul point d'écriture — le chantier 2 passe par lui :
+  - `db.get_client()` rend un client qui **agit pour un compte** (`KAIRO_USER_EMAIL`, sinon le
+    propriétaire ; ou `db.get_client(acting_for=<user_id>)`) ;
+  - lire : `client.table(personal.VIEW)` — les offres que voit ce compte, avec SA lecture ;
+    « pas écartée par ses règles » = `.or_(personal.NOT_DROPPED)` (une offre jamais lue ne l'est pas) ;
+  - écrire : `personal.write(client, [{"opportunity_id": …, "score": …}])` (colonnes fournies
+    seulement), `personal.mark(client, ids, {"alerted_at": …})`, ou `db.update_offer(client, id, payload)`
+    pour un résultat mixte (les faits ne vont au catalogue que pour le propriétaire, sauf
+    `shared_fact=True` : exigences lues dans l'annonce).
 - « Écartée par la personne » n'est pas ici : c'est `application.status = 'ignored'` (inchangé).
   « Vue » reste l'horloge de dernière visite du navigateur.
 - Une notation personnelle **ne modifie jamais le catalogue** (ni `kind`, ni `space`, ni `deadline`).
@@ -85,9 +92,13 @@ alerted_at timestamptz, updated_at timestamptz
 - **RPC** (mêmes signatures, même JSON) : `inbox_view`, `inbox_counts`, `reseau_network_opportunities`
   lisent la note du compte ; `application_save` est bornée au compte ; `llm_job_enqueue`
   devient `security definer` (pose `user_id` et le backend lui-même).
-- **Sans session (`service_role`)** `auth.uid()` est null : `my_opportunity` ne rend aucune note.
-  Un worker lit `opportunity` et `opportunity_user` avec un `user_id` explicite, et respecte
-  `owner_only` pour un compte non propriétaire.
+- **`public.kairo_uid()`** = le compte de la requête : `auth.uid()`, ou — pour `service_role`
+  seulement — l'en-tête HTTP `x-kairo-user`. Un worker qui l'envoie lit `my_opportunity`
+  **exactement comme ce compte** : mêmes offres visibles (jamais l'offre privée d'un autre, ni une
+  offre `owner_only`), sa lecture. Sans en-tête : le catalogue ouvert, aucune note. Un compte
+  connecté qui enverrait l'en-tête reste lui-même.
+- `service_role` ne passe pas par la RLS : tout script qui lit `application` (ou une table par
+  compte) **filtre sur le compte pour lequel il agit** (`personal.user_of(client)`).
 - `catalog_last_scan()` → date du dernier scan terminé (pour « dernier scan » hors propriétaire).
 
 ## 6. Propriétaire
@@ -95,7 +106,8 @@ alerted_at timestamptz, updated_at timestamptz
 - `public.kairo_is_owner()` compare désormais **l'identifiant** du compte (`auth.uid()` =
   `kairo_owner_id()`), plus l'adresse du jeton. `kairo_owner_id()` rend l'uuid de Ben.
 - Garde en base : un `llm_job` au backend `claude-cli` est refusé pour tout autre `user_id`.
-  Aucun compte n'écrit `llm_job` directement.
+  Aucun compte n'écrit `llm_job` directement ; par `llm_job_enqueue()`, un compte non propriétaire
+  n'enfile que `score` et `rescore` (aux chantiers 2 et 3 d'ouvrir d'autres types).
 - Côté app : `isOwner()` (serveur) interroge la base ; `ALLOWED_EMAIL` ne garde plus l'entrée.
   Une fonction réservée à Ben n'est **ni rendue ni appelable** pour un autre compte.
 - La Capture (`/api/reseau/extract`, Gemini) reste **propriétaire seulement** tant que quota et
@@ -149,4 +161,7 @@ create policy x_own on public.x for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 ```
 Preuve attendue : un test SQL sous le rôle `authenticated` avec les claims d'un **second** compte
-(`scraper/tests/test_tenancy_db.py` sert de modèle) — il ne lit et n'écrit rien du premier.
+(`scraper/tests/test_tenancy_db.py` sert de modèle, outils dans `tests/pgtenancy.py`) — il ne lit
+et n'écrit rien du premier. Pour un script ou un écran : le même scénario à travers un vrai
+PostgREST local (`tests/pg/rest.sh`, modèles `tests/test_tenancy_rest.py` et
+`app/src/lib/__tests__/tenancy-rest.test.mts`).
