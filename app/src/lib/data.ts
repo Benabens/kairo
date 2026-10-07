@@ -40,7 +40,7 @@ import {
 import { supabaseConfigured } from "./supabase";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type { SessionUser } from "./user";
-import { NO_APPLY } from "./types";
+import { isStudyLevel, NO_APPLY } from "./types";
 import type {
   Activity,
   ActivityType,
@@ -130,6 +130,17 @@ export interface OpportunityRow {
  */
 export const OPPORTUNITY_COLUMNS =
   "id,space,kind,title,company,location,remote,url,salary_min,salary_max,currency,source,posted_at,deadline,starts_at,ends_at,score,score_reason,scraped_at";
+
+/**
+ * D'où se lisent les offres : la vue `my_opportunity` (migration 031) — le catalogue que
+ * voit le compte connecté + ses offres ajoutées à la main, avec SA lecture (`score`,
+ * `score_reason`) sous les mêmes noms qu'avant. La table `opportunity` ne porte plus de
+ * note : on n'y écrit que pour créer une offre privée (docs/TENANCY.md).
+ */
+export const OPPORTUNITY_VIEW = "my_opportunity";
+
+/** Colonnes d'une offre qui dépendent du lecteur : jamais écrites dans `opportunity`. */
+const PERSONAL_COLUMNS = ["score", "score_reason", "rule_action", "rule_flags"] as const;
 
 interface ApplicationRow {
   id: string;
@@ -254,6 +265,11 @@ interface ProfileRow {
   exclude_keywords: string[];
   locations: string[];
   alert_threshold: number;
+  // Migration 030 — absents tant qu'elle n'est pas appliquée.
+  study_level?: string | null;
+  earliest_start?: string | null;
+  max_full_time_months?: number | null;
+  onboarded_at?: string | null;
 }
 
 export function toOpportunity(row: OpportunityRow): Opportunity {
@@ -495,6 +511,11 @@ function toProfile(row: ProfileRow): Profile {
     excludeKeywords: row.exclude_keywords,
     locations: row.locations,
     alertThreshold: row.alert_threshold,
+    studyLevel: isStudyLevel(row.study_level) ? row.study_level : null,
+    earliestStart: row.earliest_start ?? null,
+    maxFullTimeMonths: row.max_full_time_months ?? null,
+    // Colonne absente (avant la 030) : le seul profil existant est celui de Ben, complet.
+    onboarded: row.onboarded_at === undefined ? true : row.onboarded_at !== null,
   };
 }
 
@@ -538,6 +559,11 @@ export interface BootstrapData {
   profile: Profile;
   /** Session : email et nom éventuel, pour le pied de la sidebar (jamais en dur). */
   user: SessionUser;
+  /**
+   * Le compte connecté est celui du propriétaire (`kairo_is_owner()`, demandé à la base).
+   * Sert à ne PAS proposer une fonction réservée à Ben ; la garde réelle est côté serveur.
+   */
+  owner: boolean;
   lastVisitAt: string;
   /**
    * Effectifs de la boîte par espace (signaux sans candidature, par palier, et
@@ -572,6 +598,7 @@ export function mockBootstrapData(): BootstrapData {
     llmJobs: MOCK_LLM_JOBS,
     profile: MOCK_PROFILE,
     user: MOCK_USER,
+    owner: true, // démo : tout l'écran, comme le voit Ben
     lastVisitAt: LAST_VISIT_AT,
     inboxCounts: mockInboxCounts(),
   };
@@ -630,7 +657,7 @@ async function fetchOpportunitiesByIds(
   const chunks: string[][] = [];
   for (let i = 0; i < unique.length; i += ID_CHUNK) chunks.push(unique.slice(i, i + ID_CHUNK));
   const results = await Promise.all(
-    chunks.map((chunk) => sb.from("opportunity").select(OPPORTUNITY_COLUMNS).in("id", chunk)),
+    chunks.map((chunk) => sb.from(OPPORTUNITY_VIEW).select(OPPORTUNITY_COLUMNS).in("id", chunk)),
   );
   const rows: OpportunityRow[] = [];
   for (const r of results) {
@@ -673,7 +700,7 @@ async function supabaseInboxCounts(
 
   type Head = PromiseLike<{ count: number | null; error: { message: string } | null }>;
   const head = (space: Space) =>
-    sb.from("opportunity").select("id", { count: "exact", head: true }).eq("space", DB_SPACE[space]);
+    sb.from(OPPORTUNITY_VIEW).select("id", { count: "exact", head: true }).eq("space", DB_SPACE[space]);
   const filters: [keyof InboxCounts, (space: Space) => Head][] = [
     ["top", (s) => head(s).gte("score", 90)],
     ["great", (s) => head(s).gte("score", 80).lte("score", 89)],
@@ -704,26 +731,62 @@ async function supabaseInboxCounts(
   return counts;
 }
 
+/** Profil d'un compte qui n'a pas encore fait son accueil : vide, à remplir. */
+export const EMPTY_PROFILE: Profile = {
+  headline: "",
+  keywords: [],
+  excludeKeywords: [],
+  locations: [],
+  alertThreshold: 75,
+  studyLevel: null,
+  earliestStart: null,
+  maxFullTimeMonths: null,
+  onboarded: false,
+};
+
+type TrackedRow = ApplicationRow & { opportunity: OpportunityRow | null };
+
+/** PostgREST ne sait pas relier `application` à la vue (version qui n'infère pas ce lien). */
+function isMissingRelationship(message: string): boolean {
+  return /PGRST20[01]|could not find a relationship|more than one relationship/i.test(message);
+}
+
+/**
+ * Les candidatures du compte, chacune avec son offre lue par `my_opportunity` (la carte du
+ * kanban, avec SA note) : une seule lecture. Si PostgREST ne relie pas la vue, mêmes lignes
+ * en deux lectures — candidatures, puis leurs offres par identifiant.
+ */
+async function fetchTrackedRows(sb: SupabaseClient): Promise<TrackedRow[]> {
+  const applications = (select: string) =>
+    fetchAllRows<TrackedRow>((from, to) =>
+      sb.from("application").select(select, { count: "exact" }).order("id", { ascending: true }).range(from, to),
+    );
+  try {
+    return await applications(
+      `${APPLICATION_COLUMNS}, opportunity:${OPPORTUNITY_VIEW}!opportunity_id(${OPPORTUNITY_COLUMNS})`,
+    );
+  } catch (err) {
+    if (!isMissingRelationship(err instanceof Error ? err.message : String(err))) throw err;
+  }
+  const rows = await applications(APPLICATION_COLUMNS);
+  const offers = new Map((await fetchOpportunitiesByIds(sb, rows.map((r) => r.opportunity_id))).map((o) => [o.id, o]));
+  return rows.map((r) => ({ ...r, opportunity: offers.get(r.opportunity_id) ?? null }));
+}
+
 /**
  * Photo depuis Supabase : cartes du kanban, candidatures, timeline, profil et
- * effectifs de la boîte — sept petites requêtes, en UNE vague. Le catalogue
+ * effectifs de la boîte — de petites requêtes, en UNE vague. Le catalogue
  * (17 000 offres, 31 requêtes, 10 Mo avant le 01/10/2026) n'en fait plus partie.
  * Le client est injecté : client serveur lié aux cookies (`data-server.ts`).
+ * Tout est lu sous la RLS du compte connecté : ses candidatures, son profil, sa file.
  */
 export async function supabaseBootstrapData(
   sb: SupabaseClient,
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc] = await Promise.all([
-    // Chaque candidature arrive avec son offre (la carte du kanban) : une seule lecture.
-    fetchAllRows<ApplicationRow & { opportunity: OpportunityRow | null }>((from, to) =>
-      sb
-        .from("application")
-        .select(`${APPLICATION_COLUMNS}, opportunity:opportunity_id(${OPPORTUNITY_COLUMNS})`, { count: "exact" })
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan] = await Promise.all([
+    fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
         .from("activity")
@@ -732,6 +795,7 @@ export async function supabaseBootstrapData(
         .order("id", { ascending: true })
         .range(from, to),
     ),
+    // Journal des scans : réservé au propriétaire par la RLS (liste vide pour un autre compte).
     sb.from("scrape_run").select("*").order("started_at", { ascending: false }).limit(30),
     sb.from("profile").select("*").limit(1),
     // File llm_job (016 + 018) : jamais bloquant — table ou colonnes absentes → liste vide.
@@ -740,6 +804,10 @@ export async function supabaseBootstrapData(
     sb.from("application_event").select("*").order("occurred_at", { ascending: false }).limit(2000),
     // Effectifs de la boîte (025) : RPC absente → comptages de repli, plus bas.
     sb.rpc("inbox_counts", { p_last_visit: lastVisitAt }),
+    // Propriétaire ? — la base répond (030). Erreur ou RPC absente : non.
+    sb.rpc("kairo_is_owner"),
+    // Date du dernier scan, pour un compte qui ne lit pas le journal (032).
+    sb.rpc("catalog_last_scan"),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -751,18 +819,31 @@ export async function supabaseBootstrapData(
   const inboxCounts = await supabaseInboxCounts(sb, lastVisitAt, countsRpc, trackedRows);
 
   const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
+  const scanRuns = ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun);
   return {
     opportunities: trackedRows.map(toOpportunity),
     applications: appRows.map(toApplication),
     activities: actRows.map(toActivity),
     events: ((evRows.data ?? []) as ApplicationEventRow[]).map(toEvent),
-    runs: ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun),
+    runs: scanRuns.length > 0 ? scanRuns : lastScanRun(lastScan.error ? null : lastScan.data),
     llmJobs: llmJobs.error ? [] : ((llmJobs.data ?? []) as LlmJobRow[]).map(toLlmJob),
-    profile: profileRow ? toProfile(profileRow) : MOCK_PROFILE,
+    profile: profileRow ? toProfile(profileRow) : EMPTY_PROFILE,
     user,
+    owner: !ownerRpc.error && ownerRpc.data === true,
     lastVisitAt,
     inboxCounts,
   };
+}
+
+/**
+ * « Dernier scan » pour un compte qui ne lit pas le journal : une entrée sans détail,
+ * datée par `catalog_last_scan()` — assez pour l'horodatage de la sidebar et de la topbar.
+ */
+function lastScanRun(startedAt: unknown): ScrapeRun[] {
+  if (typeof startedAt !== "string" || startedAt === "") return [];
+  return [
+    { id: "last-scan", startedAt, finishedAt: startedAt, trigger: "cron", newCount: 0, scoredCount: 0, alertsSent: 0, errors: [] },
+  ];
 }
 
 /* ------------------------------------------------------------------ */
@@ -796,7 +877,7 @@ async function supabaseInboxRows(sb: SupabaseClient, space: Space): Promise<Oppo
   const [rows, apps] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
-        .from("opportunity")
+        .from(OPPORTUNITY_VIEW)
         .select(OPPORTUNITY_COLUMNS, { count: "exact" })
         .eq("space", DB_SPACE[space])
         .order("id", { ascending: true })
@@ -875,7 +956,7 @@ export async function supabaseTodaySlice(sb: SupabaseClient, space: Space): Prom
   const [deadlines, top] = await Promise.all([
     fetchAllRows<OpportunityRow>((from, to) =>
       sb
-        .from("opportunity")
+        .from(OPPORTUNITY_VIEW)
         .select(OPPORTUNITY_COLUMNS, { count: "exact" })
         .eq("space", DB_SPACE[space])
         .gt("score", 0)
@@ -927,7 +1008,7 @@ export async function supabaseSearchOpportunities(
 ): Promise<Opportunity[]> {
   const words = searchWords(query);
   if (words.length === 0) return [];
-  let q = sb.from("opportunity").select(OPPORTUNITY_COLUMNS);
+  let q = sb.from(OPPORTUNITY_VIEW).select(OPPORTUNITY_COLUMNS);
   for (const word of words) {
     const pattern = ilikePattern(word);
     q = q.or(`title.ilike.${pattern},company.ilike.${pattern}`);
@@ -952,7 +1033,7 @@ export function mockSearchOpportunities(query: string, limit = SEARCH_LIMIT): Op
 /* ------------------------------------------------------------------ */
 /* Écritures (mutations optimistes du store → base)                   */
 /* Appelées par les actions serveur de `data-actions.ts`, qui choisissent  */
-/* le client (service-role en bypass dev, session cookies sinon).       */
+/* le client (session du propriétaire en bypass dev, cookies sinon).    */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -1033,13 +1114,26 @@ export async function persistActivity(sb: SupabaseClient, activity: Activity): P
   if (error) throw new Error(error.message);
 }
 
-/** Écrit le profil (ligne unique, seedée par le scraper). */
+/** Le compte de la session (claim `sub`) — exigé pour écrire une ligne à son nom. */
+async function sessionUserId(sb: SupabaseClient): Promise<string> {
+  const { data } = await sb.auth.getClaims();
+  const sub = (data?.claims as { sub?: unknown } | undefined)?.sub;
+  if (typeof sub !== "string" || sub === "") throw new Error("Session introuvable : reconnecte-toi.");
+  return sub;
+}
+
 /**
- * Écrit le profil ; renvoie `true` si le changement rend les notes obsolètes
- * (intitulé, mots-clés recherchés ou exclus — l'empreinte de scoring du scraper) :
- * l'action `saveProfile` enfile alors un job `rescore` (jamais d'appel LLM ici).
+ * Écrit le profil DU COMPTE connecté (une ligne par compte, RLS) ; la crée s'il n'en a pas
+ * encore — c'est l'accueil d'un nouveau compte. `onboarding` marque l'accueil terminé.
+ * Renvoie `true` si le changement rend les notes obsolètes (intitulé, mots-clés recherchés
+ * ou exclus — l'empreinte de scoring du scraper) : l'action `saveProfile` enfile alors un
+ * job `rescore` (jamais d'appel LLM ici).
  */
-export async function persistProfile(sb: SupabaseClient, profile: Profile): Promise<boolean> {
+export async function persistProfile(
+  sb: SupabaseClient,
+  profile: Profile,
+  opts: { onboarding?: boolean } = {},
+): Promise<boolean> {
   const { data, error } = await sb
     .from("profile")
     .select("id,headline,keywords,exclude_keywords")
@@ -1048,24 +1142,29 @@ export async function persistProfile(sb: SupabaseClient, profile: Profile): Prom
   const prev = (data as
     | { id: string; headline: string; keywords: string[]; exclude_keywords: string[] }[]
     | null)?.[0];
-  const id = prev?.id;
-  // Pas de policy d'insert anon sur profile : la ligne est seedée par le
-  // scraper. Échouer bruyamment vaut mieux qu'un no-op perdu en silence.
-  if (!id || !prev) throw new Error("profil absent en base — lance `uv run python ingest.py` (seed)");
+  const fields = {
+    headline: profile.headline,
+    keywords: profile.keywords,
+    exclude_keywords: profile.excludeKeywords,
+    locations: profile.locations,
+    alert_threshold: profile.alertThreshold,
+    study_level: profile.studyLevel,
+    earliest_start: profile.earliestStart,
+    max_full_time_months: profile.maxFullTimeMonths,
+    ...(opts.onboarding ? { onboarded_at: new Date().toISOString() } : {}),
+  };
+  if (!prev) {
+    // Premier profil de ce compte. `user_id` : la base le pose aussi (défaut), l'écrire
+    // rend l'intention lisible — la RLS refuse toute autre valeur.
+    const { error: insertError } = await sb.from("profile").insert({ user_id: await sessionUserId(sb), ...fields });
+    if (insertError) throw new Error(insertError.message);
+    return true;
+  }
   const stale = profileMakesScoresStale(
     { headline: prev.headline ?? "", keywords: prev.keywords ?? [], excludeKeywords: prev.exclude_keywords ?? [] },
     profile,
   );
-  const { error: updateError } = await sb
-    .from("profile")
-    .update({
-      headline: profile.headline,
-      keywords: profile.keywords,
-      exclude_keywords: profile.excludeKeywords,
-      locations: profile.locations,
-      alert_threshold: profile.alertThreshold,
-    })
-    .eq("id", id);
+  const { error: updateError } = await sb.from("profile").update(fields).eq("id", prev.id);
   if (updateError) throw new Error(updateError.message);
   return stale;
 }
@@ -1127,10 +1226,16 @@ function normalizeUrl(raw: string): string | null {
   return /^https?:\/\//i.test(u) ? u : `https://${u}`;
 }
 
+/**
+ * Empreinte d'une offre PRIVÉE : salée par le compte. Deux comptes qui ajoutent la même
+ * annonce ont chacun la leur, et elle ne prend jamais la place d'une offre du catalogue.
+ */
+export function privateHash(userId: string, hash: string): string {
+  return `manual:${userId}:${hash}`;
+}
+
 function manualRow(input: ManualOpportunityInput, id: string, hash: string): OpportunityRow & {
   dedupe_hash: string;
-  rule_action: string;
-  rule_flags: string[];
 } {
   const location = input.location.trim();
   const nowIso = new Date().toISOString();
@@ -1152,13 +1257,11 @@ function manualRow(input: ManualOpportunityInput, id: string, hash: string): Opp
     deadline: null,
     starts_at: null,
     ends_at: null,
-    // Pas encore scorée : `rescore.py` la notera au prochain rattrapage —
-    // `keep` la rend éligible (les règles n'y sont jamais passées).
+    // Pas encore lue pour ce compte (aucune ligne `opportunity_user`) : la notation la
+    // prendra au prochain rattrapage. `score` ne sert qu'à l'affichage immédiat.
     score: null,
     score_reason: null,
     scraped_at: nowIso,
-    rule_action: "keep",
-    rule_flags: [],
   };
 }
 
@@ -1202,25 +1305,33 @@ export async function mockManualAdd(input: ManualOpportunityInput): Promise<Manu
   };
 }
 
+/**
+ * Une offre que le compte voit déjà et qui porte une de ces valeurs : l'offre du catalogue
+ * d'abord (`added_by` vide), sinon la sienne. Jamais celle d'un autre compte (RLS).
+ */
 async function findOpportunity(
   sb: SupabaseClient,
   column: "dedupe_hash" | "url",
-  value: string,
+  values: string[],
 ): Promise<OpportunityRow | null> {
   const { data, error } = await sb
-    .from("opportunity")
+    .from(OPPORTUNITY_VIEW)
     .select(OPPORTUNITY_COLUMNS)
-    .eq(column, value)
-    .maybeSingle();
+    .in(column, values)
+    .order("added_by", { ascending: true, nullsFirst: true })
+    .order("id", { ascending: true })
+    .limit(1);
   if (error) throw new Error(error.message);
-  return (data as OpportunityRow | null) ?? null;
+  return ((data ?? []) as OpportunityRow[])[0] ?? null;
 }
 
 /**
- * Crée l'offre (source `custom:manual`, score NULL) et sa candidature dans la
- * colonne choisie. Si l'annonce existe déjà en base (même empreinte titre +
- * société + lieu, sinon même URL), on la réutilise plutôt que de la dupliquer ;
- * si elle est déjà suivie, on refuse — la carte est déjà dans le pipeline.
+ * Crée l'offre et sa candidature dans la colonne choisie. L'offre est PRIVÉE : visible
+ * du seul compte qui l'ajoute (`added_by`, forcé par la base — un compte n'écrit jamais
+ * dans le catalogue partagé). Si le compte voit déjà l'annonce (catalogue ou ajout
+ * précédent : même empreinte titre + société + lieu, sinon même URL), on la réutilise
+ * plutôt que de la dupliquer ; si elle est déjà suivie, on refuse — la carte est déjà
+ * dans le pipeline.
  */
 export async function persistManualOpportunity(
   sb: SupabaseClient,
@@ -1229,11 +1340,13 @@ export async function persistManualOpportunity(
   const title = input.title.trim();
   const company = input.company.trim();
   if (!title || !company) throw new Error("titre et entreprise obligatoires");
+  const userId = await sessionUserId(sb);
   const hash = await contentHash(title, company, input.location.trim());
+  const mine = privateHash(userId, hash);
   const url = normalizeUrl(input.url);
 
-  let existing = await findOpportunity(sb, "dedupe_hash", hash);
-  if (!existing && url) existing = await findOpportunity(sb, "url", url);
+  let existing = await findOpportunity(sb, "dedupe_hash", [hash, mine]);
+  if (!existing && url) existing = await findOpportunity(sb, "url", [url]);
 
   let opportunity: Opportunity;
   if (existing) {
@@ -1249,8 +1362,12 @@ export async function persistManualOpportunity(
     }
     opportunity = toOpportunity(existing);
   } else {
-    const row = manualRow(input, crypto.randomUUID(), hash);
-    const { error } = await sb.from("opportunity").insert(row);
+    const row = manualRow(input, crypto.randomUUID(), mine);
+    // Seuls les faits de l'annonce s'écrivent dans `opportunity` ; la note est personnelle.
+    const facts = Object.fromEntries(
+      Object.entries(row).filter(([k]) => !(PERSONAL_COLUMNS as readonly string[]).includes(k)),
+    );
+    const { error } = await sb.from("opportunity").insert({ ...facts, added_by: userId });
     if (error) throw new Error(error.message);
     opportunity = toOpportunity(row);
   }

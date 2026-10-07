@@ -37,6 +37,7 @@ from dotenv import load_dotenv
 
 import db
 import fit
+import personal
 from apply import profile as prof
 from apply.greenhouse import board_and_id, fetch_schema
 from apply.planner import Planner, dossier_hash, status_for
@@ -55,7 +56,7 @@ def duplicate_of(client, opp: dict) -> dict | None:
     """Autre candidature sur la même entreprise + même intitulé (offre rescrapée sous une
     autre URL)."""
     rows = (
-        client.table("opportunity")
+        client.table(personal.VIEW)
         .select("id,title,company")
         .ilike("company", opp["company"])
         .neq("id", opp["id"])
@@ -69,6 +70,7 @@ def duplicate_of(client, opp: dict) -> dict | None:
     apps = (
         client.table("application")
         .select("id,opportunity_id,apply_status,status")
+        .eq("user_id", personal.user_of(client))
         .in_("opportunity_id", same)
         .execute()
         .data
@@ -113,6 +115,7 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
     existing = (
         client.table("application")
         .select("id,status,apply_status,dossier,dossier_hash,approved_at")
+        .eq("user_id", personal.user_of(client))
         .eq("opportunity_id", opp["id"])
         .limit(1)
         .execute()
@@ -163,7 +166,13 @@ def plan_one(client, opp: dict, *, planner: Planner, force: bool, log=print) -> 
             note_revalidation(client, existing[0]["id"], status, log)
     else:
         client.table("application").insert(
-            {"id": str(uuid.uuid4()), "opportunity_id": opp["id"], "status": "saved", **payload}
+            {
+                "id": str(uuid.uuid4()),
+                "user_id": personal.user_of(client),
+                "opportunity_id": opp["id"],
+                "status": "saved",
+                **payload,
+            }
         ).execute()
     n_empty = len(dossier["empty"])
     log(
@@ -304,6 +313,7 @@ def restore_previous(client, application_id: str, log=print) -> bool:
     rows = (
         client.table("application")
         .select("id,apply_status,dossier,dossier_hash,approved_at,dossier_previous")
+        .eq("user_id", personal.user_of(client))
         .eq("id", application_id)
         .limit(1)
         .execute()
@@ -339,6 +349,7 @@ def stale_applications(client, fingerprint: str) -> list[dict]:
     rows = (
         client.table("application")
         .select("id,opportunity_id,apply_status,dossier")
+        .eq("user_id", personal.user_of(client))
         .in_("apply_status", ["drafted", "ready", "approved", "needs_human", "failed"])
         .execute()
         .data
@@ -400,23 +411,24 @@ def main() -> None:
     if args.refresh:
         stale = stale_applications(client, prof.fingerprint(profile))
         ids = [a["opportunity_id"] for a in stale]
-        rows = client.table("opportunity").select(_OPP).in_("id", ids).execute().data if ids else []
+        rows = client.table(personal.VIEW).select(_OPP).in_("id", ids).execute().data if ids else []
         if not rows:
             print("Dossiers à jour : aucun à re-préparer.")
             return
         print(f"▸ {len(rows)} dossier(s) préparé(s) avec un ancien profil local : re-préparation")
     elif args.opportunity:
-        rows = client.table("opportunity").select(_OPP).eq("id", args.opportunity).execute().data
+        rows = client.table(personal.VIEW).select(_OPP).eq("id", args.opportunity).execute().data
     else:
         apps = (
             client.table("application")
             .select("opportunity_id")
+            .eq("user_id", personal.user_of(client))
             .eq("apply_status", "queued")
             .execute()
             .data
         )
         ids = [a["opportunity_id"] for a in apps]
-        rows = client.table("opportunity").select(_OPP).in_("id", ids).execute().data if ids else []
+        rows = client.table(personal.VIEW).select(_OPP).in_("id", ids).execute().data if ids else []
     if not rows:
         print("Rien à préparer.")
         return

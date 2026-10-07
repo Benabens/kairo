@@ -42,9 +42,10 @@ fit_verdict, fit_gaps, skill_gaps, alerted_at`. Ces colonnes existent encore sur
 jusqu'à la migration de nettoyage (§ 8) : **ne plus les lire ni les écrire**.
 
 **Nouveau** :
-- `added_by uuid null → auth.users on delete cascade` : null = catalogue. Une insertion faite par
-  un compte est **toujours** privée (un trigger force `added_by = auth.uid()`) : un compte n'écrit
-  jamais dans le catalogue. Son `dedupe_hash` est salé par le compte (`manual:<uid>:<hash>`).
+- `added_by uuid null → auth.users on delete cascade` : null = catalogue. Une offre écrite par
+  un compte est **toujours** privée : un trigger force `added_by = auth.uid()`, fige ce compte, et
+  préfixe son `dedupe_hash` par `manual:<uid>:`. Un compte n'écrit jamais dans le catalogue et ne
+  peut pas réserver l'empreinte (devinable) d'une offre à venir.
 - `owner_only boolean not null default false` : offre du catalogue réservée au propriétaire
   (source dont les conditions interdisent la rediffusion). **Le chantier 5 pose le drapeau**
   (rattrapage par source + règle d'ingestion) ; la politique de lecture l'applique déjà.
@@ -53,8 +54,14 @@ jusqu'à la migration de nettoyage (§ 8) : **ne plus les lire ni les écrire**.
   jour par `id` — plus aucun upsert `on_conflict=url`.
 
 Lecture : `added_by = (select auth.uid()) or (added_by is null and (not owner_only or (select kairo_is_owner())))`.
-C'est **l'unique endroit** où se décide la visibilité d'une offre : vue et RPC sont
-`security invoker`, elles en héritent.
+C'est la règle de visibilité d'une offre : vue et RPC sont `security invoker`, elles en héritent
+(la vue la répète pour un worker en `service_role`, que la RLS ne filtre pas ; un test tient les
+deux écritures égales).
+
+Depuis la 035, un compte lit `opportunity` **colonne par colonne** : les faits de l'annonce, rien
+d'autre. Une colonne ajoutée au catalogue n'est lisible par l'app qu'avec
+`grant select (ma_colonne) on public.opportunity to authenticated;` — et une colonne qui dépend
+du lecteur n'a rien à faire dans cette table.
 
 ## 4. `opportunity_user` — la lecture personnelle
 
@@ -70,9 +77,16 @@ alerted_at timestamptz, updated_at timestamptz
   compte a zéro ligne ; rien n'est recopié d'un autre compte.
 - Mêmes conventions qu'aujourd'hui : `score <= 0` = écartée, `score_reason` préfixé
   `[heuristique]` = provisoire, `[écarté par règles]` = verdict des règles.
-- **Écrite par les workers en `service_role` seulement**, par upsert sur `(user_id, opportunity_id)`
-  avec un `user_id` explicite. Python : `scraper/personal.py` (`upsert_personal(client, user_id, rows)`),
-  seul point d'écriture — le chantier 2 passe par lui.
+- **Écrite par les workers en `service_role` seulement**, par upsert sur `(user_id, opportunity_id)`.
+  Python : `scraper/personal.py`, seul point d'écriture — le chantier 2 passe par lui :
+  - `db.get_client()` rend un client qui **agit pour un compte** (`KAIRO_USER_EMAIL`, sinon le
+    propriétaire ; ou `db.get_client(acting_for=<user_id>)`) ;
+  - lire : `client.table(personal.VIEW)` — les offres que voit ce compte, avec SA lecture ;
+    « pas écartée par ses règles » = `.or_(personal.NOT_DROPPED)` (une offre jamais lue ne l'est pas) ;
+  - écrire : `personal.write(client, [{"opportunity_id": …, "score": …}])` (colonnes fournies
+    seulement), `personal.mark(client, ids, {"alerted_at": …})`, ou `db.update_offer(client, id, payload)`
+    pour un résultat mixte (les faits ne vont au catalogue que pour le propriétaire, sauf
+    `shared_fact=True` : exigences lues dans l'annonce).
 - « Écartée par la personne » n'est pas ici : c'est `application.status = 'ignored'` (inchangé).
   « Vue » reste l'horloge de dernière visite du navigateur.
 - Une notation personnelle **ne modifie jamais le catalogue** (ni `kind`, ni `space`, ni `deadline`).
@@ -85,9 +99,13 @@ alerted_at timestamptz, updated_at timestamptz
 - **RPC** (mêmes signatures, même JSON) : `inbox_view`, `inbox_counts`, `reseau_network_opportunities`
   lisent la note du compte ; `application_save` est bornée au compte ; `llm_job_enqueue`
   devient `security definer` (pose `user_id` et le backend lui-même).
-- **Sans session (`service_role`)** `auth.uid()` est null : `my_opportunity` ne rend aucune note.
-  Un worker lit `opportunity` et `opportunity_user` avec un `user_id` explicite, et respecte
-  `owner_only` pour un compte non propriétaire.
+- **`public.kairo_uid()`** = le compte de la requête : `auth.uid()`, ou — pour `service_role`
+  seulement — l'en-tête HTTP `x-kairo-user`. Un worker qui l'envoie lit `my_opportunity`
+  **exactement comme ce compte** : mêmes offres visibles (jamais l'offre privée d'un autre, ni une
+  offre `owner_only`), sa lecture. Sans en-tête : le catalogue ouvert, aucune note. Un compte
+  connecté qui enverrait l'en-tête reste lui-même.
+- `service_role` ne passe pas par la RLS : tout script qui lit `application` (ou une table par
+  compte) **filtre sur le compte pour lequel il agit** (`personal.user_of(client)`).
 - `catalog_last_scan()` → date du dernier scan terminé (pour « dernier scan » hors propriétaire).
 
 ## 6. Propriétaire
@@ -95,7 +113,13 @@ alerted_at timestamptz, updated_at timestamptz
 - `public.kairo_is_owner()` compare désormais **l'identifiant** du compte (`auth.uid()` =
   `kairo_owner_id()`), plus l'adresse du jeton. `kairo_owner_id()` rend l'uuid de Ben.
 - Garde en base : un `llm_job` au backend `claude-cli` est refusé pour tout autre `user_id`.
-  Aucun compte n'écrit `llm_job` directement.
+  Aucun compte n'écrit `llm_job` directement ; par `llm_job_enqueue()`, un compte non propriétaire
+  n'enfile que `rescore` — la notation de SES offres, lue et écrite pour lui. `score` (le scan du
+  jour, ingéré au nom de Ben), `deadlines`, `requirements` (tout le catalogue) et `apply_plan`
+  restent au propriétaire, dans la RPC et dans `llm_worker.py` (aux chantiers 2 et 3 d'ouvrir
+  d'autres types, avec leur propre garde).
+- `scraper/profile.yaml` est le profil de Ben : `db.merge_profile_from_db` n'en garde que le
+  vocabulaire des règles pour un autre compte, dont le profil vient de SA ligne `profile`.
 - Côté app : `isOwner()` (serveur) interroge la base ; `ALLOWED_EMAIL` ne garde plus l'entrée.
   Une fonction réservée à Ben n'est **ni rendue ni appelable** pour un autre compte.
 - La Capture (`/api/reseau/extract`, Gemini) reste **propriétaire seulement** tant que quota et
@@ -117,10 +141,11 @@ alerted_at timestamptz, updated_at timestamptz
 |---|---|---|
 | **A — additive** (030-034) | colonnes + rattrapage vers Ben, `opportunity_user` + recopie, politiques par compte, RPC recalées, verrou d'inscription à drapeau | oui : un trigger recopie vers `opportunity_user` toute note encore écrite dans `opportunity`, et attribue à Ben une ligne écrite sans `user_id` |
 | **B — code** | fusion de `tenancy` dans main, déploiement, scraper | lit `my_opportunity`, écrit `opportunity_user` |
-| **C — nettoyage** (035, puis 036) | 035 : fin des triggers de transition, `application` unique par `(user_id, opportunity_id)` seulement, URL unique dans le catalogue seulement ; 036 : suppression des 9 colonnes parties | **non additive** : après vérification du commit en prod et sauvegarde |
+| **C — nettoyage** (035, puis 036) | 035 : fin des triggers de transition, `application` unique par `(user_id, opportunity_id)` seulement, URL unique dans le catalogue seulement, lecture du catalogue colonne par colonne ; 036 : suppression des 9 colonnes parties | **non additive** : après vérification du commit en prod et sauvegarde |
 
-**Tant que 035 n'est pas appliquée, deux comptes ne peuvent pas suivre la même offre** :
-elle précède l'ouverture des inscriptions. Les chantiers 2, 3, 5 partent de l'état après A.
+**L'ouverture des inscriptions vient après la 035 ET la 036.** Avant la 035, deux comptes ne
+peuvent pas suivre la même offre et `opportunity` montre à tout compte les notes de Ben ; la 035
+les rend illisibles, la 036 les retire. Les chantiers 2, 3, 5 partent de l'état après A.
 
 ## 9. Écart avec le plan commun, et ce que j'attends de chacun
 
@@ -130,7 +155,12 @@ elle précède l'ouverture des inscriptions. Les chantiers 2, 3, 5 partent de l'
   compte ; seule l'éligibilité (`fit_*`, calculée sans LLM) est par compte. À contester avant la fusion.
 - **Chantier 2** : écrire par `personal.py` ; ne jamais créer de job `claude-cli` ; un compte
   sans profil complet (`onboarded_at` null) ne se note pas ; l'éligibilité d'un autre compte se
-  calcule depuis `profile` (pas `me.yaml`).
+  calcule depuis `profile` (pas `me.yaml`). Le `payload` d'un `llm_job` est écrit par le compte :
+  le worker n'en lit que des options d'une liste blanche (comme `llm_worker.command_for`) — et
+  pas l'estimation de coût du contrôle de quota (`estimated_usd`, `items`, `limit` dans
+  `llm_worker.run_job` : aujourd'hui lus dans le payload, à calculer côté serveur). Le
+  texte d'une offre privée (titre, description) est saisi par le compte : il ne quitte jamais
+  sa lecture (ni cache partagé, ni catalogue).
 - **Chantier 3** : `apply_job` et le profil candidat suivent le § 2 ; toute écriture du service
   porte le `user_id` de la candidature.
 - **Chantier 5** : poser `owner_only` ; l'ouverture suit le § 7 ; l'effacement d'un compte suit le § 2.
@@ -149,4 +179,7 @@ create policy x_own on public.x for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 ```
 Preuve attendue : un test SQL sous le rôle `authenticated` avec les claims d'un **second** compte
-(`scraper/tests/test_tenancy_db.py` sert de modèle) — il ne lit et n'écrit rien du premier.
+(`scraper/tests/test_tenancy_db.py` sert de modèle, outils dans `tests/pgtenancy.py`) — il ne lit
+et n'écrit rien du premier. Pour un script ou un écran : le même scénario à travers un vrai
+PostgREST local (`tests/pg/rest.sh`, modèles `tests/test_tenancy_rest.py` et
+`app/src/lib/__tests__/tenancy-rest.test.mts`).

@@ -15,6 +15,7 @@ class _FakeQuery:
         self.calls = calls
         self.column = ""
         self.values: list[str] = []
+        self.catalogue_only = False
 
     def select(self, _columns: str) -> _FakeQuery:
         return self
@@ -25,8 +26,20 @@ class _FakeQuery:
         self.calls.append((column, values))
         return self
 
+    def is_(self, column: str, value: str) -> _FakeQuery:
+        assert (column, value) == ("added_by", "null")  # le catalogue, jamais une offre privée
+        self.catalogue_only = True
+        return self
+
     def execute(self) -> SimpleNamespace:
-        return SimpleNamespace(data=[r for r in self.rows if r.get(self.column) in self.values])
+        assert self.catalogue_only
+        return SimpleNamespace(
+            data=[
+                r
+                for r in self.rows
+                if r.get(self.column) in self.values and r.get("added_by") is None
+            ]
+        )
 
 
 class _FakeClient:
@@ -35,7 +48,7 @@ class _FakeClient:
         self.calls: list[tuple[str, list[str]]] = []
 
     def table(self, name: str) -> _FakeQuery:
-        if name != "opportunity":
+        if name != "my_opportunity":  # le catalogue + la lecture du compte du client
             raise AssertionError(name)
         return _FakeQuery(self.rows, self.calls)
 
@@ -136,6 +149,18 @@ class IncrementalScoringTests(unittest.TestCase):
                 "score_version": "current",
                 "kind": "job",
                 "rule_action": "drop",
+            },
+            {
+                # L'offre privée d'un compte (ajout manuel) portant la même URL qu'une
+                # annonce scrapée : sa note n'est jamais réutilisée pour le catalogue.
+                "dedupe_hash": "manual:someone:hash",
+                "url": "https://jobs.example/3",
+                "added_by": "someone",
+                "score": 95,
+                "score_reason": "Note d'une offre privée.",
+                "score_version": "current",
+                "kind": "job",
+                "rule_action": "keep",
             },
         ])
 

@@ -91,6 +91,10 @@ class _FakeTable:
 
 
 class FakeDb:
+    # Le compte pour lequel le client agit (posé par db.get_client en vrai) : le propriétaire.
+    kairo_user_id = "user-owner"
+    kairo_is_owner = True
+
     def __init__(self, store: dict | None = None, *, missing_columns: set[str] | None = None):
         self.store = store or {}
         # Colonnes absentes du schéma (migration non appliquée) : PostgREST refuse l'écriture.

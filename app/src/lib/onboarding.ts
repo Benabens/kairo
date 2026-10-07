@@ -1,0 +1,91 @@
+/**
+ * Accueil d'un nouveau compte : ce que le formulaire demande, et ce qui le rend valide.
+ *
+ * Le profil de recherche est le minimum sans lequel la notation n'a pas de sens : une
+ * phrase qui dit ce que la personne cherche, et son niveau d'études (pour signaler les
+ * offres réservées à un autre niveau). Le reste affine et se complète dans Réglages.
+ * Fonctions pures : mêmes règles côté formulaire et côté action serveur.
+ */
+import { isStudyLevel, type Profile, type StudyLevel } from "./types";
+
+export const STUDY_LEVEL_LABELS: Record<StudyLevel, string> = {
+  highschool: "Lycée",
+  bsc: "Bachelor ou licence",
+  bsc_final: "Dernière année de bachelor ou de licence",
+  msc: "Master",
+  phd: "Doctorat",
+};
+
+export const HEADLINE_MIN = 20;
+export const HEADLINE_MAX = 600;
+export const TAGS_MAX = 40;
+const TAG_MAX_LENGTH = 60;
+
+export interface OnboardingInput {
+  headline: string;
+  keywords: string[];
+  locations: string[];
+  studyLevel: string;
+  /** « AAAA-MM » (champ mois du navigateur) ou vide. */
+  earliestStart: string;
+  /** Nombre de mois, en texte (champ numérique) ou vide. */
+  maxFullTimeMonths: string;
+}
+
+export type OnboardingField = "headline" | "keywords" | "locations" | "studyLevel" | "earliestStart" | "maxFullTimeMonths";
+export type OnboardingErrors = Partial<Record<OnboardingField, string>>;
+
+/** Étiquettes saisies : espaces compactés, doublons (sans casse) retirés, bornées. */
+export function cleanTags(tags: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.replace(/\s+/g, " ").trim().slice(0, TAG_MAX_LENGTH);
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+    if (out.length === TAGS_MAX) break;
+  }
+  return out;
+}
+
+/** Le profil à enregistrer, ou l'erreur de chaque champ à corriger. */
+export function parseOnboarding(
+  input: OnboardingInput,
+  base: Profile,
+): { ok: true; profile: Profile } | { ok: false; errors: OnboardingErrors } {
+  const errors: OnboardingErrors = {};
+  const headline = input.headline.replace(/\s+/g, " ").trim();
+  if (headline.length < HEADLINE_MIN) {
+    errors.headline = `Décris ce que tu cherches en une phrase (${HEADLINE_MIN} caractères au moins).`;
+  } else if (headline.length > HEADLINE_MAX) {
+    errors.headline = `Trop long : ${HEADLINE_MAX} caractères au plus.`;
+  }
+  if (!isStudyLevel(input.studyLevel)) errors.studyLevel = "Choisis ton niveau d'études.";
+
+  const start = input.earliestStart.trim();
+  if (start !== "" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(start)) {
+    errors.earliestStart = "Indique un mois et une année, ou laisse vide.";
+  }
+  const monthsText = input.maxFullTimeMonths.trim();
+  const months = monthsText === "" ? null : Number(monthsText);
+  if (months !== null && !(Number.isInteger(months) && months >= 1 && months <= 24)) {
+    errors.maxFullTimeMonths = "Entre 1 et 24 mois, ou laisse vide.";
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+  return {
+    ok: true,
+    profile: {
+      ...base,
+      headline,
+      keywords: cleanTags(input.keywords),
+      locations: cleanTags(input.locations),
+      studyLevel: input.studyLevel as StudyLevel,
+      earliestStart: start === "" ? null : start,
+      maxFullTimeMonths: months,
+      onboarded: true,
+    },
+  };
+}

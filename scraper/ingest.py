@@ -25,6 +25,7 @@ from pathlib import Path
 import yaml
 
 import db
+import personal
 from alerts import send_alerts
 from dedupe import content_hash
 
@@ -183,7 +184,14 @@ def main() -> None:
 
         # Chantier 3 : alerte les NOUVELLES offres au-dessus du seuil du profil
         # (le seuil réglé dans l'app fait foi ; repli sur profile.yaml).
-        prof_rows = client.table("profile").select("alert_threshold").limit(1).execute().data
+        prof_rows = (
+            client.table("profile")
+            .select("alert_threshold")
+            .eq("user_id", personal.user_of(client))
+            .limit(1)
+            .execute()
+            .data
+        )
         threshold = (
             int(prof_rows[0]["alert_threshold"])
             if prof_rows

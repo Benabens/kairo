@@ -89,7 +89,11 @@ def seed(cur: Any, old: str) -> dict[str, str]:
     """Deux contacts comme en prod (le Maire, le Trader), 4 faits, 2 organisations, 23 offres
     Société Générale ouvertes."""
     cur.execute("alter table auth.users disable trigger kairo_signup_allowlist")
-    cur.execute("insert into auth.users (id, email) values (%s, %s)", (OWNER, EMAIL))
+    # Le compte du propriétaire est déjà semé par le stub (auth_stub.sql).
+    cur.execute(
+        "insert into auth.users (id, email) values (%s, %s) on conflict (id) do nothing",
+        (OWNER, EMAIL),
+    )
     as_owner(cur)
     cur.execute(
         f"insert into {old}.organization (name) values ('Commune de Bougy-Villars') returning id"

@@ -1,0 +1,228 @@
+/**
+ * Bout en bout — la couche de données de l'app, deux comptes, à travers un VRAI PostgREST.
+ *
+ * Ce sont les fonctions que les écrans appellent (`supabaseBootstrapData`, `supabaseInboxView`,
+ * `persistManualOpportunity`, `persistProfile`…) avec le vrai client supabase-js, chacune
+ * sous la session d'un compte : jeton signé → rôle `authenticated` + RLS, comme en prod.
+ * Ben a une vie dans Kairo ; Alice vient de créer son compte. Elle ne doit rien voir de lui.
+ *
+ *   cd scraper && ./tests/pg/embedded.sh up && ./tests/pg/rest.sh up     # affiche les deux variables
+ *   cd ../app && KAIRO_TEST_REST_URL=http://127.0.0.1:54380 \
+ *     KAIRO_TEST_REST_DB_URL=postgresql://postgres@127.0.0.1:54329/kairo_rest npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
+ *
+ * Sauté sans ces deux variables. Jamais la prod : passerelle locale seulement, et la base
+ * `kairo_rest` que rest.sh crée pour ces tests (vidée en partant) — à part de la base des
+ * tests SQL, qui tournent en parallèle (`npm test`).
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+const REST = process.env.KAIRO_TEST_REST_URL;
+const DB = process.env.KAIRO_TEST_REST_DB_URL;
+const SECRET = process.env.KAIRO_TEST_JWT_SECRET ?? "kairo-local-test-secret-not-a-real-key-0123456789";
+const BEN = "18142fb3-2c50-439b-b672-07f75ea2f332";
+const ALICE = "a11ce000-0000-4000-8000-0000000a11ce";
+
+const b64 = (v: string | Buffer) => Buffer.from(v).toString("base64url");
+function jwt(claims: Record<string, unknown>): string {
+  const body = `${b64(JSON.stringify({ alg: "HS256", typ: "JWT" }))}.${b64(JSON.stringify(claims))}`;
+  return `${body}.${createHmac("sha256", SECRET).update(body).digest("base64url")}`;
+}
+const ANON = jwt({ role: "anon" });
+
+// L'app lit sa config à l'import : la pointer sur la passerelle AVANT de charger `data`.
+if (REST) {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = REST;
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = ANON;
+}
+const data = await import("../data");
+const { defaultInboxQuery } = data;
+
+function psql(sql: string): string {
+  return execFileSync("psql", [DB!, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"], { input: sql, encoding: "utf8" }).trim();
+}
+
+/** Le client d'un compte connecté : une vraie session supabase-js (jeton signé, 1 h). */
+async function signedIn(userId: string, email: string): Promise<SupabaseClient> {
+  const now = Math.floor(Date.now() / 1000);
+  const access = jwt({ role: "authenticated", aud: "authenticated", sub: userId, email, iat: now - 10, exp: now + 3600 });
+  const sb = createClient(REST!, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error } = await sb.auth.setSession({ access_token: access, refresh_token: "local-test" });
+  assert.equal(error, null, `session de ${email}`);
+  return sb;
+}
+
+const CLEAN = `truncate public.opportunity cascade; delete from public.profile; delete from public.scrape_run;
+  delete from public.llm_job; delete from auth.users where id = '${ALICE}';`;
+
+describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_REST_URL / KAIRO_TEST_REST_DB_URL absents" }, () => {
+  let ben: SupabaseClient;
+  let alice: SupabaseClient;
+  const offer = { shared: "", top: "", benPrivate: "", reserved: "" };
+  let benApp = "";
+
+  before(async () => {
+    assert.match(REST!, /127\.0\.0\.1|localhost/, "passerelle locale seulement");
+    assert.equal(psql("select to_regclass('kairo_test.applied') is not null"), "t", "base non créée par rest.sh");
+    psql(`${CLEAN}
+      update public.kairo_config set signup_open = true;
+      insert into auth.users (id, email) values ('${ALICE}', 'alice-app@example.com');
+      update public.kairo_config set signup_open = false;
+      insert into public.profile (user_id, headline, keywords, onboarded_at) values ('${BEN}', 'Stage quant, profil de Ben', '{quant}', now());
+      insert into public.scrape_run (started_at, finished_at, new_count, cost_usd, errors) values (now() - interval '2 hours', now() - interval '1 hour', 12, 3.2, '["erreur interne de Ben"]');`);
+    const ids = psql(`
+      with o as (
+        insert into public.opportunity (dedupe_hash, title, company, location, source, url, space, kind, owner_only, added_by) values
+          ('h-shared', 'Quant Research Intern', 'Jane Street', 'London', 'ats:greenhouse:js', 'https://ex.test/shared', 'internship', 'internship', false, null),
+          ('h-top', 'Machine Learning Intern', 'Mistral', 'Paris', 'ats:greenhouse:mi', 'https://ex.test/top', 'internship', 'internship', false, null),
+          ('h-reserved', 'Software Intern (source réservée)', 'Meta', 'Zurich', 'linkedin', 'https://ex.test/reserved', 'internship', 'internship', true, null),
+          ('manual:${BEN}:x', 'Stage trouvé par Ben', 'Biosynex', 'Strasbourg', 'custom:manual', 'https://ex.test/ben', 'internship', 'internship', false, '${BEN}')
+        returning id, dedupe_hash)
+      select string_agg(id::text, ',' order by dedupe_hash) from o`).split(",");
+    [offer.reserved, offer.shared, offer.top, offer.benPrivate] = ids;
+    benApp = psql(`
+      insert into public.opportunity_user (user_id, opportunity_id, score, score_reason) values
+        ('${BEN}', '${offer.shared}', 92, 'quant, la note de Ben'), ('${BEN}', '${offer.top}', 88, 'ML'),
+        ('${BEN}', '${offer.reserved}', 75, 'réservée'), ('${BEN}', '${offer.benPrivate}', 60, 'privée');
+      insert into public.application (user_id, opportunity_id, status, notes) values ('${BEN}', '${offer.shared}', 'applied', 'notes privées de Ben') returning id`);
+    psql(`insert into public.activity (application_id, type, content) values ('${benApp}', 'note', 'journal de Ben');
+          notify pgrst, 'reload schema';`);
+    await new Promise((r) => setTimeout(r, 400));
+    [ben, alice] = await Promise.all([signedIn(BEN, "abensur.benjamin@gmail.com"), signedIn(ALICE, "alice-app@example.com")]);
+  });
+
+  after(() => {
+    if (REST && DB) psql(CLEAN);
+  });
+
+  it("Ben retrouve tout ce qu'il avait, avec ses notes", async () => {
+    const boot = await data.supabaseBootstrapData(ben);
+    assert.equal(boot.owner, true);
+    assert.equal(boot.profile.headline, "Stage quant, profil de Ben");
+    assert.equal(boot.profile.onboarded, true);
+    assert.deepEqual(boot.applications.map((a) => [a.id, a.status, a.notes]), [[benApp, "applied", "notes privées de Ben"]]);
+    // La carte du kanban arrive avec SA note, lue par la vue du compte.
+    assert.deepEqual(boot.opportunities.map((o) => [o.id, o.score, o.scoreReason]), [[offer.shared, 92, "quant, la note de Ben"]]);
+    assert.equal(boot.activities.length, 1);
+    assert.equal(boot.runs[0].newCount, 12); // le journal des scans, le vrai
+    assert.deepEqual(
+      { top: boot.inboxCounts.stages.top, great: boot.inboxCounts.stages.great, good: boot.inboxCounts.stages.good, fair: boot.inboxCounts.stages.fair, unscored: boot.inboxCounts.stages.unscored },
+      { top: 0, great: 1, good: 1, fair: 1, unscored: 0 },
+    );
+  });
+
+  it("Alice arrive dans un Kairo vide de Ben : ni cartes, ni notes, ni profil, ni journal", async () => {
+    const boot = await data.supabaseBootstrapData(alice);
+    assert.equal(boot.owner, false);
+    assert.deepEqual([boot.applications, boot.opportunities, boot.activities, boot.events, boot.llmJobs], [[], [], [], [], []]);
+    assert.deepEqual(boot.profile, data.EMPTY_PROFILE); // accueil à faire
+    // « Dernier scan » : la date seule, sans les chiffres ni les erreurs du journal.
+    assert.deepEqual(boot.runs.map((r) => [r.id, r.newCount, r.errors]), [["last-scan", 0, []]]);
+    // Le catalogue ouvert (2 offres) lui apparaît non noté ; l'offre réservée et l'offre privée de Ben n'existent pas.
+    assert.deepEqual({ ...boot.inboxCounts.stages }, { top: 0, great: 0, good: 0, fair: 0, weak: 0, dropped: 0, unscored: 2, fresh: 0 });
+    assert.doesNotMatch(JSON.stringify(boot), /Ben|Biosynex|réservée|92/);
+  });
+
+  it("l'Inbox, Aujourd'hui et la recherche rendent à chacun sa lecture du même catalogue", async () => {
+    const all = { ...defaultInboxQuery("stages", []), tiers: ["top", "great", "good", "fair", "weak", "dropped", "unscored"] as const };
+    const win = { offset: 0, limit: 50 };
+    const hers = await data.supabaseInboxView(alice, { ...all, tiers: [...all.tiers] }, win);
+    assert.deepEqual(hers.rows.map((o) => [o.title, o.score]).sort(), [["Machine Learning Intern", null], ["Quant Research Intern", null]]);
+    psql(`insert into public.opportunity_user (user_id, opportunity_id, score, score_reason) values ('${ALICE}', '${offer.top}', 41, 'hors profil')`);
+    const after = await data.supabaseInboxView(alice, { ...all, tiers: [...all.tiers] }, win);
+    assert.deepEqual(after.rows.find((o) => o.id === offer.top)?.score, 41);
+    const his = await data.supabaseInboxView(ben, { ...all, tiers: [...all.tiers] }, win);
+    assert.deepEqual(his.rows.map((o) => [o.title, o.score]), [["Machine Learning Intern", 88], ["Software Intern (source réservée)", 75], ["Stage trouvé par Ben", 60]]);
+
+    const found = await data.supabaseSearchOpportunities(alice, "intern");
+    assert.deepEqual(found.map((o) => [o.title, o.score]), [["Machine Learning Intern", 41], ["Quant Research Intern", null]]);
+    assert.deepEqual(await data.supabaseSearchOpportunities(alice, "Biosynex"), []);
+    assert.deepEqual((await data.supabaseSearchOpportunities(ben, "Biosynex")).map((o) => o.score), [60]);
+    assert.deepEqual(await data.supabaseOpportunitiesByIds(alice, [offer.benPrivate, offer.reserved]), []);
+    const today = await data.supabaseTodaySlice(alice, "stages");
+    assert.deepEqual(today.signals.map((o) => o.score), [41]);
+  });
+
+  it("l'accueil crée le profil du compte, sans toucher celui de Ben", async () => {
+    const profile = { ...data.EMPTY_PROFILE, headline: "Stage data pour Alice", keywords: ["python"], studyLevel: "msc" as const, earliestStart: "2027-02", onboarded: true };
+    assert.equal(await data.persistProfile(alice, profile, { onboarding: true }), true);
+    const boot = await data.supabaseBootstrapData(alice);
+    assert.deepEqual(boot.profile, { ...profile, maxFullTimeMonths: null });
+    // Modifier ensuite dans Réglages : même ligne, et le changement d'intitulé rend ses notes obsolètes.
+    assert.equal(await data.persistProfile(alice, { ...profile, locations: ["Paris"] }), false);
+    assert.equal(await data.persistProfile(alice, { ...profile, headline: "Autre recherche, plus précise" }), true);
+    assert.equal(psql("select count(*) from public.profile"), "2");
+    assert.equal((await data.supabaseBootstrapData(ben)).profile.headline, "Stage quant, profil de Ben");
+  });
+
+  it("une offre ajoutée à la main est privée ; une annonce du catalogue est réutilisée, chacun sa candidature", async () => {
+    const added = await data.persistManualOpportunity(alice, { title: "Stage chez Tata", company: "Tata", location: "Paris", url: "https://ex.test/tata", space: "stages", status: "saved" });
+    assert.equal(added.existed, false);
+    assert.equal(psql(`select added_by::text || '|' || (dedupe_hash like 'manual:${ALICE}:%')::text from public.opportunity where id = '${added.opportunity.id}'`), `${ALICE}|true`);
+    assert.deepEqual(await data.supabaseSearchOpportunities(ben, "Tata"), []); // même le propriétaire ne la voit pas
+    // Ben ajoute « la même » annonce : la sienne, pas celle d'Alice.
+    const his = await data.persistManualOpportunity(ben, { title: "Stage chez Tata", company: "Tata", location: "Paris", url: "https://ex.test/tata", space: "stages", status: "saved" });
+    assert.equal(his.existed, false);
+    assert.notEqual(his.opportunity.id, added.opportunity.id);
+    // Deuxième ajout par Alice : sa propre offre est retrouvée, la carte existe déjà.
+    await assert.rejects(
+      data.persistManualOpportunity(alice, { title: "Stage chez Tata", company: "Tata", location: "Paris", url: "", space: "stages", status: "saved" }),
+      /déjà dans le pipeline/,
+    );
+    // Une annonce du catalogue que Ben suit déjà : Alice la suit aussi, sans doublon d'offre.
+    const shared = await data.persistManualOpportunity(alice, { title: "Peu importe", company: "X", location: "", url: "https://ex.test/shared", space: "stages", status: "applied" });
+    assert.deepEqual([shared.existed, shared.opportunity.id], [true, offer.shared]);
+    assert.equal(psql(`select count(*) from public.application where opportunity_id = '${offer.shared}'`), "2");
+    const boot = await data.supabaseBootstrapData(alice);
+    assert.deepEqual(boot.applications.map((a) => a.opportunityId).sort(), [added.opportunity.id, offer.shared].sort());
+    assert.equal(boot.opportunities.find((o) => o.id === offer.shared)?.score, null); // sa lecture, pas le 92 de Ben
+  });
+
+  it("une candidature ne s'écrit, ne se lit et ne se supprime que par son compte", async () => {
+    const { data: rows } = await alice.from("application").select("id").eq("opportunity_id", offer.shared);
+    const hers = (rows as { id: string }[])[0].id;
+    assert.notEqual(hers, benApp);
+    await data.persistActivity(alice, { id: crypto.randomUUID(), applicationId: hers, type: "note", content: "note d'Alice", createdAt: new Date().toISOString() });
+    await assert.rejects(
+      data.persistActivity(alice, { id: crypto.randomUUID(), applicationId: benApp, type: "note", content: "intrusion", createdAt: new Date().toISOString() }),
+    );
+    await data.removeApplication(alice, benApp); // sans effet : la RLS ne lui montre pas cette ligne
+    assert.equal(psql(`select notes from public.application where id = '${benApp}'`), "notes privées de Ben");
+    assert.equal(
+      psql(`select count(*) filter (where content = 'intrusion') || '|' ||
+                   count(*) filter (where content = 'note d''Alice' and user_id = '${ALICE}') || '|' ||
+                   count(*) filter (where content = 'journal de Ben' and user_id = '${BEN}') from public.activity`),
+      "0|1|1",
+    );
+    assert.equal((await data.supabaseBootstrapData(ben)).applications.length, 2); // la sienne + son ajout manuel
+  });
+
+  it("la file LLM d'un autre compte part vers l'API, jamais vers le Mac de Ben", async () => {
+    const { data: job, error } = await alice.rpc("llm_job_enqueue", { p_kind: "rescore", p_payload: { reason: "onboarding" } });
+    assert.equal(error, null);
+    assert.deepEqual([(job as { backend: string }).backend, (job as { user_id: string }).user_id], ["sdk", ALICE]);
+    // `score` note le scan du jour, ingéré au nom de Ben : jamais pour un autre compte.
+    for (const kind of ["score", "apply_plan", "deadlines", "requirements"]) {
+      const refused = await alice.rpc("llm_job_enqueue", { p_kind: kind, p_payload: {} });
+      assert.match(refused.error?.message ?? "", /réservé au propriétaire/, kind);
+    }
+    const direct = await alice.from("llm_job").insert({ user_id: ALICE, kind: "rescore", backend: "claude-cli" });
+    assert.notEqual(direct.error, null);
+    assert.deepEqual((await data.supabaseBootstrapData(alice)).llmJobs.map((j) => j.kind), ["rescore"]);
+    assert.deepEqual((await data.supabaseBootstrapData(ben)).llmJobs, []);
+  });
+
+  it("un visiteur sans session ne lit rien et n'appelle rien", async () => {
+    const anon = createClient(REST!, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+    for (const table of ["my_opportunity", "opportunity", "opportunity_user", "application", "profile", "llm_job", "scrape_run"]) {
+      const { data: rows, error } = await anon.from(table).select("*").limit(5);
+      assert.ok(error !== null || (rows ?? []).length === 0, table);
+    }
+    for (const fn of ["kairo_is_owner", "catalog_last_scan", "kairo_uid"]) {
+      assert.notEqual((await anon.rpc(fn)).error, null, fn);
+    }
+  });
+});

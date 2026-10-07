@@ -1,0 +1,30 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { finishOnboarding } from "@/lib/data-actions";
+import { type OnboardingErrors, type OnboardingInput } from "@/lib/onboarding";
+
+export interface WelcomeState {
+  errors?: OnboardingErrors;
+  /** Échec côté serveur (base injoignable…) : le formulaire garde la saisie. */
+  failure?: string;
+}
+
+/** Étiquettes du formulaire ; une saisie pas encore validée peut en porter plusieurs (virgules). */
+const list = (formData: FormData, name: string): string[] =>
+  formData.getAll(name).flatMap((v) => String(v).split(","));
+
+/** Enregistre le profil de recherche du nouveau compte, puis ouvre l'app. */
+export async function completeOnboarding(_prev: WelcomeState, formData: FormData): Promise<WelcomeState> {
+  const input: OnboardingInput = {
+    headline: String(formData.get("headline") ?? ""),
+    keywords: list(formData, "keywords"),
+    locations: list(formData, "locations"),
+    studyLevel: String(formData.get("studyLevel") ?? ""),
+    earliestStart: String(formData.get("earliestStart") ?? ""),
+    maxFullTimeMonths: String(formData.get("maxFullTimeMonths") ?? ""),
+  };
+  const result = await finishOnboarding(input);
+  if (!result.ok) return "errors" in result ? { errors: result.errors } : { failure: result.error };
+  redirect("/");
+}

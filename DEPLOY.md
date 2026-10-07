@@ -15,10 +15,14 @@ Fonctions en **dub1** (Dublin, `app/vercel.json`) : la région de Supabase
 
 ## Ce qui tourne en production (et pourquoi c'est sûr)
 
-- **Auth réelle** : magic link Supabase, mono-utilisateur. `ALLOWED_EMAIL` est
-  vérifié côté serveur à l'envoi du lien (`app/src/app/login/actions.ts`), au
-  retour du lien (`auth/confirm`), à chaque requête (middleware), et le trigger
-  de la migration 003 refuse tout autre compte en base.
+- **Auth réelle** : magic link Supabase ou Google. Tant que les inscriptions sont
+  fermées (`KAIRO_SIGNUP_OPEN` absent — le défaut), seule l'adresse `ALLOWED_EMAIL`
+  entre : vérifiée côté serveur à l'envoi du lien (`app/src/app/login/actions.ts`), au
+  retour du lien (`auth/confirm`, `auth/callback`), à chaque requête (middleware), et
+  le trigger `kairo_signup_allowlist` refuse tout autre compte en base. Ouvrir les
+  inscriptions = la base d'abord (`kairo_config.signup_open`), puis `KAIRO_SIGNUP_OPEN=1`
+  (`docs/TENANCY.md` § 7, `docs/TENANCY-RUNBOOK.md`). Chaque compte ne lit que ses
+  lignes (RLS `user_id = auth.uid()`, migrations 030-036).
 - **Lectures et écritures** passent par le client serveur lié aux cookies
   (`supabase-server.ts` : clé anon + session) → la RLS n'autorise que
   `authenticated`. Sans session, PostgREST ne renvoie rien.
@@ -46,7 +50,8 @@ dans `app/src`.
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | oui | client Supabase (navigateur, serveur, middleware) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | oui | clé publique — ne lit rien sans session (RLS `authenticated`) |
-| `ALLOWED_EMAIL` | oui | seule adresse autorisée (doit rester alignée avec le trigger de la migration 003) |
+| `ALLOWED_EMAIL` | oui | adresse du propriétaire : seule à entrer tant que les inscriptions sont fermées (alignée avec le trigger d'inscription) |
+| `KAIRO_SIGNUP_OPEN` | optionnelle | `1` = l'app propose l'inscription à tous et laisse entrer tout compte. Absente ou `0` = fermé. N'ouvre rien seule : la base a son verrou (`kairo_config.signup_open`) |
 | `GITHUB_TOKEN` | optionnelle | bouton « Scanner maintenant » : dispatch du workflow. Serveur seulement, stockée *sensitive* sur Vercel (illisible après dépôt) |
 | `GITHUB_REPO` | optionnelle | dépôt visé par le dispatch (défaut dans le code : `Benabens/kairo`) |
 | `NEXT_PUBLIC_SITE_URL` | posée par `deploy.sh` | adresse principale : base des URLs absolues (Open Graph, lien magique sans en-tête Origin). Valeur de `.env.local` si renseignée, sinon `PROD_SITE_URL` de `deploy.sh` (`https://kairo-career.vercel.app`) |

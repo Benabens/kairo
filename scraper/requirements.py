@@ -54,6 +54,7 @@ from dotenv import load_dotenv
 
 import db
 import fit
+import personal
 from deadlines import _MONTHS
 from deadlines_llm import WriteError, _fold, _plain
 from scoring import jobs, limiter, llm, routing
@@ -686,7 +687,7 @@ def check_rows(
 # Base
 # --------------------------------------------------------------------------- #
 def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date, recheck: bool = False):
-    q = q.neq("rule_action", "drop").not_.is_("description", "null")
+    q = q.or_(personal.NOT_DROPPED).not_.is_("description", "null")
     if not recheck:
         q = q.is_("requirements_checked_at", "null")
     if days is not None:
@@ -712,12 +713,12 @@ def fetch_candidates(
     score. `recheck` : aussi celles déjà analysées (nouveaux champs du schéma)."""
     today = today or date.today()
     if ids:
-        return client.table("opportunity").select(_SELECT).in_("id", ids).execute().data
+        return client.table(personal.VIEW).select(_SELECT).in_("id", ids).execute().data
     rows: list[dict] = []
     while limit <= 0 or len(rows) < limit:
         hi = len(rows) + _PAGE - 1 if limit <= 0 else min(len(rows) + _PAGE, limit) - 1
         q = _scope(
-            client.table("opportunity").select(_SELECT),
+            client.table(personal.VIEW).select(_SELECT),
             days=days,
             kinds=kinds,
             today=today,
@@ -746,7 +747,7 @@ def count_candidates(
     recheck: bool = False,
 ) -> int | None:
     try:
-        q = client.table("opportunity").select("id", count="exact", head=True)
+        q = client.table(personal.VIEW).select("id", count="exact", head=True)
         return (
             _scope(q, days=days, kinds=kinds, today=today or date.today(), recheck=recheck)
             .execute()
@@ -759,7 +760,10 @@ def count_candidates(
 def make_writer(
     client, log_path: Path | None = LOG_PATH
 ) -> Callable[[dict, dict, fit.Fit, list[str]], None]:
-    """Écrit exigences + verdict + écarts, marque l'annonce analysée. Jamais `score`."""
+    """Écrit exigences + verdict + écarts, marque l'annonce analysée. Jamais `score`.
+
+    Les exigences sont un fait de l'annonce (catalogue, pour tous les comptes) ; le verdict
+    et les écarts dépendent du profil : ils vont à la lecture du compte du client."""
 
     def write(row: dict, requirements: dict, verdict: fit.Fit, dropped: list[str]) -> None:
         now = datetime.now(UTC).isoformat()
@@ -767,11 +771,12 @@ def make_writer(
             "requirements": requirements,
             "requirements_checked_at": now,
             **verdict.to_columns(),
+            "fit_checked_at": now,
         }
         assert "score" not in payload and "score_reason" not in payload  # module à part
         for attempt in range(_WRITE_RETRIES):
             try:
-                client.table("opportunity").update(payload).eq("id", row["id"]).execute()
+                db.update_offer(client, row["id"], payload, shared_fact=True)
                 break
             except Exception as exc:  # noqa: BLE001 — réseau/PostgREST : on retente
                 if attempt == _WRITE_RETRIES - 1:
@@ -812,7 +817,7 @@ def refit(
     offset = 0
     while True:
         page = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select(_FIT_SELECT)
             .not_.is_("requirements", "null")
             .order("id")
@@ -824,11 +829,11 @@ def refit(
             stored = row.get("requirements") or {}
             req, notes = normalize(apply_text_rules(stored, row.get("description")))
             verdict = fit.assess(req, me, today)
-            payload = verdict.to_columns()
+            payload = {**verdict.to_columns(), "fit_checked_at": datetime.now(UTC).isoformat()}
             if notes or req != stored:
                 payload["requirements"] = req
                 log(f"  {row.get('company')} — {row.get('title')} : {'; '.join(notes)}")
-            client.table("opportunity").update(payload).eq("id", row["id"]).execute()
+            db.update_offer(client, row["id"], payload, shared_fact=True)
             done += 1
             blocking += verdict.verdict == fit.BLOQUANT
         offset += len(page)

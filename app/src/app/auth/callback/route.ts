@@ -3,17 +3,21 @@
  * consentement Google, avec `?code=…` (flux PKCE : le code verifier est dans
  * un cookie posé par l'action serveur `signInWithGoogle`).
  *
- * SÉCURITÉ — Kairo est mono-utilisateur. Trois verrous, dans l'ordre :
- *   1. trigger DB `kairo_signup_allowlist` (migration 003/005) : un compte
+ * SÉCURITÉ — tant que les inscriptions sont fermées (KAIRO_SIGNUP_OPEN faux, le
+ * défaut ; docs/TENANCY.md § 7), trois verrous, dans l'ordre :
+ *   1. trigger DB `kairo_signup_allowlist` (migrations 003/005/034) : un compte
  *      Google inconnu ne peut pas être créé → Supabase renvoie ici une erreur
  *      (« Database error saving new user ») → /login?error=forbidden ;
- *   2. ici : l'adresse de la session doit être ALLOWED_EMAIL, sinon
+ *   2. ici : l'adresse de la session doit être celle du propriétaire, sinon
  *      déconnexion immédiate (révocation côté Supabase + purge des cookies) ;
  *   3. middleware : même contrôle à chaque requête (updateSession).
  * Sans ALLOWED_EMAIL côté serveur, on refuse par défaut.
+ * Inscriptions ouvertes : tout compte que la base a accepté entre ; un nouveau
+ * compte passe par l'accueil (`/bienvenue`) avant le reste de l'app.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { allowedEmail, purgeSupabaseCookies } from "@/lib/auth-guard";
+import { mayEnter } from "@/lib/access";
+import { purgeSupabaseCookies } from "@/lib/auth-guard";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 type Reason = "forbidden" | "oauth" | "invalid";
@@ -43,9 +47,8 @@ export async function GET(request: NextRequest) {
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) return fail(FORBIDDEN_HINT.test(error.message) ? "forbidden" : "oauth");
 
-  const allowed = allowedEmail();
   const email = (data.user?.email ?? data.session?.user?.email ?? "").trim().toLowerCase();
-  if (!allowed || !email || email !== allowed) {
+  if (!email || !mayEnter(email)) {
     // Session révoquée côté Supabase (refresh token inutilisable), puis cookies
     // purgés par `fail` : rien ne subsiste ni ici ni là-bas.
     await supabase.auth.signOut({ scope: "global" }).catch(() => undefined);

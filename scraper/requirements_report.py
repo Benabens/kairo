@@ -23,6 +23,7 @@ from dotenv import load_dotenv
 
 import db
 import fit
+import personal
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_OUT = ROOT.parent / "docs" / "requirements-report.md"
@@ -51,7 +52,7 @@ def fetch_analysed(client) -> list[dict]:
     rows: list[dict] = []
     while True:
         page = (
-            client.table("opportunity")
+            client.table(personal.VIEW)
             .select(_SELECT)
             .not_.is_("requirements_checked_at", "null")
             .order("deadline", desc=False, nullsfirst=False)

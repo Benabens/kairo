@@ -16,7 +16,7 @@ import { supabaseOpportunitiesByIds } from "../data";
 import { devAuthEnabled } from "../dev-auth";
 import { MOCK_OPPORTUNITIES } from "../mock-data";
 import { supabaseConfigured } from "../supabase";
-import { createDevServiceSupabase } from "../supabase-dev";
+import { createDevOwnerSupabase } from "../supabase-dev";
 import { createServerSupabase } from "../supabase-server";
 import type { Opportunity } from "../types";
 import { displayName } from "./contacts";
@@ -40,11 +40,11 @@ import type {
 } from "./types";
 import { GROUP_TONES, ORG_KINDS, RELATION_KINDS } from "./types";
 
-/** Client du contexte : bypass dev → service-role ; sinon session ; sans config → null (démo). */
+/** Client du contexte : bypass dev → session du propriétaire ; sinon session ; sans config → null (démo). */
 export async function reseauClient(): Promise<SupabaseClient | null> {
   if (!supabaseConfigured) return null;
   if (devAuthEnabled((await headers()).get("host"))) {
-    const dev = createDevServiceSupabase();
+    const dev = await createDevOwnerSupabase();
     if (dev) return dev;
   }
   return createServerSupabase();

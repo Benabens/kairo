@@ -11,7 +11,8 @@ import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState, useAppStore } from "@/lib/store";
 import { LlmJobsSection } from "./llm-jobs-section";
 import { SubscriptionSection } from "./subscription-section";
-import type { Profile } from "@/lib/types";
+import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
+import { isStudyLevel, STUDY_LEVELS, type Profile } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
 /* Effet d'un champ sur le catalogue (brief 17/09, « ne rien louper »)  */
@@ -24,18 +25,20 @@ import type { Profile } from "@/lib/types";
 /* - headline / keywords / locations ne font que peser sur la note ;    */
 /* - le seuil ne touche ni la note ni le catalogue (email seulement).   */
 /* ------------------------------------------------------------------ */
-type Effect = "excludes" | "score" | "alerts";
+type Effect = "excludes" | "score" | "alerts" | "fit";
 
 const EFFECT_LABEL: Record<Effect, string> = {
   excludes: "Exclut des offres",
   score: "Note seulement",
   alerts: "Alertes seulement",
+  fit: "Éligibilité seulement",
 };
 
 const EFFECT_TITLE: Record<Effect, string> = {
   excludes: "Ce réglage écarte des offres avant la note : elles passent à 0 et restent visibles sous « Écartées » et dans ⌘K.",
   score: "Ce réglage n'écarte aucune offre : il ne fait que peser sur la note.",
   alerts: "Ce réglage ne touche ni les offres ni leur note : il ne pilote que l'email d'alerte.",
+  fit: "Ce réglage ne touche ni les offres ni leur note : il sert à signaler celles que tu ne peux pas faire.",
 };
 
 /** Nombre de tags affichés avant le bouton « Afficher les N autres ». */
@@ -120,15 +123,17 @@ export function SettingsForm() {
             />
           </Field>
 
-          <Field
-            label="Localisations exclues"
-            effect="excludes"
-            help="Pilotée par scraper/profile.yaml : aucune offre n'est écartée pour son lieu."
-          >
-            <p className="set-static">
-              <span className="tag">Aucune</span>
-            </p>
-          </Field>
+          {state.owner ? (
+            <Field
+              label="Localisations exclues"
+              effect="excludes"
+              help="Pilotée par scraper/profile.yaml : aucune offre n'est écartée pour son lieu."
+            >
+              <p className="set-static">
+                <span className="tag">Aucune</span>
+              </p>
+            </Field>
+          ) : null}
 
           <Field
             label="Seuil d'alerte email"
@@ -151,10 +156,57 @@ export function SettingsForm() {
           </Field>
         </section>
 
+        {/* La situation de Ben vient de son fichier local (me.yaml) : rien à saisir ici pour lui. */}
+        {state.owner ? null : (
+          <section className="set-sect">
+            <h2>Ta situation</h2>
+            <Field label="Niveau d'études" effect="fit" help="Pour te signaler les offres réservées à un autre niveau.">
+              <select
+                className="field-in"
+                aria-label="Niveau d'études"
+                value={profile.studyLevel ?? ""}
+                onChange={(e) => patch({ studyLevel: isStudyLevel(e.target.value) ? e.target.value : null })}
+              >
+                <option value="">Non renseigné</option>
+                {STUDY_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {STUDY_LEVEL_LABELS[level]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Début au plus tôt" effect="fit" help="Pour repérer les offres qui commencent trop tôt pour toi.">
+              <input
+                type="month"
+                className="field-in"
+                aria-label="Début au plus tôt"
+                value={profile.earliestStart ?? ""}
+                onChange={(e) => patch({ earliestStart: /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) ? e.target.value : null })}
+              />
+            </Field>
+            <Field label="Durée maximale" effect="fit" help="À temps plein, en mois.">
+              <input
+                type="number"
+                className="field-in"
+                aria-label="Durée maximale à temps plein, en mois"
+                inputMode="numeric"
+                min={1}
+                max={24}
+                value={profile.maxFullTimeMonths ?? ""}
+                onChange={(e) => {
+                  const months = Number(e.target.value);
+                  patch({ maxFullTimeMonths: e.target.value !== "" && Number.isInteger(months) && months >= 1 && months <= 24 ? months : null });
+                }}
+              />
+            </Field>
+          </section>
+        )}
+
         <LlmJobsSection />
 
         <SubscriptionSection />
 
+        {state.owner ? (
         <section className="set-sect">
           <h2>Historique des scans</h2>
           <div className="runs">
@@ -177,6 +229,7 @@ export function SettingsForm() {
             ))}
           </div>
         </section>
+        ) : null}
       </main>
     </div>
   );

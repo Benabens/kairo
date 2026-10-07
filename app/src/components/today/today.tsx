@@ -23,6 +23,7 @@ import type { TodaySlice } from "@/lib/data";
 import { fetchTodaySlice } from "@/lib/data-actions";
 import { relevantCount } from "@/lib/inbox-view";
 import { useSpace } from "@/lib/space";
+import { firstRead } from "@/lib/first-read";
 import { selectInboxCounts, selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import { URGENCY_LABEL, URGENCY_ORDER, fmtDay, nextActionFor, type NextAction } from "@/lib/timeline";
 import type { Application, Opportunity, Space } from "@/lib/types";
@@ -114,6 +115,8 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
   // (ceux d'avant sont partis en Wishlist ou ignorés).
   const counts = selectInboxCounts(state, space);
   const signalsTotal = relevantCount(counts);
+  // Rien de noté pour ce compte dans cet espace (nouveau compte) : « pas encore lu », pas « rien à trier ».
+  const unread = firstRead({ relevant: signalsTotal, dropped: counts.dropped, unscored: counts.unscored }, state.llmJobs);
   const sliceSignalsLeft = slice ? slice.signals.filter((o) => !state.applications[o.id]).length : 0;
   const stale =
     slice !== null &&
@@ -388,7 +391,9 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
               <div className="agenda">
                 {signaux.length === 0 && (
                   <p className="block-empty" role={slice ? undefined : "status"}>
-                    {slice || signalsTotal === 0
+                    {unread
+                      ? `${unread.title} ${unread.body}`
+                      : slice || signalsTotal === 0
                       ? "Rien de neuf à trier — l'horizon est dégagé."
                       : loadingSlice
                         ? "Chargement des signaux…"

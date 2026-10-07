@@ -1,7 +1,7 @@
 /**
  * Lectures serveur (layout du shell) : même BootstrapData que `data.ts`, mais
- * via le client serveur lié aux cookies — la RLS exige `authenticated`.
- * Exception : le bypass dev local lit via service-role (`supabase-dev.ts`).
+ * via le client serveur lié aux cookies — la RLS ne rend que les lignes du compte.
+ * Bypass dev local : une vraie session du propriétaire (`supabase-dev.ts`).
  *
  * Défensif : une lecture refusée par PostgREST (401) ne doit JAMAIS produire
  * un 500 — ni, surtout, tuer une session valide. Ordre des opérations :
@@ -17,7 +17,8 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { allowedEmail, isAuthLikeError, isClockSkewError } from "./auth-guard";
+import { ownerEmail } from "./access";
+import { isAuthLikeError, isClockSkewError } from "./auth-guard";
 import { withClockSkewRetry } from "./auth-retry";
 import { DEFAULT_SPACE, isSpace, SPACE_STORAGE_KEY } from "./constants";
 import {
@@ -36,7 +37,7 @@ import { INBOX_BUFFER, INBOX_PAGE, type InboxQuery, type InboxView } from "./inb
 import type { Space } from "./types";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { supabaseConfigured } from "./supabase";
-import { createDevServiceSupabase } from "./supabase-dev";
+import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import type { SessionUser } from "./user";
 
@@ -98,14 +99,14 @@ export async function getServerBootstrap(): Promise<ServerBootstrap> {
 }
 
 export async function getServerBootstrapData(): Promise<BootstrapData> {
-  // Bypass dev local : pas de session → la RLS renverrait 0 ligne. On lit donc
-  // la base avec le client service-role (bypass RLS, jamais disponible en prod
-  // — voir `supabase-dev.ts`) pour voir les VRAIES données. Sans clé ni config
-  // Supabase, fixtures comme avant. Une base configurée mais en panne remonte
-  // en erreur, honnête (même politique que le chemin authentifié).
+  // Bypass dev local : personne ne s'est connecté → on lit avec une vraie session
+  // du propriétaire, ouverte côté serveur (jamais disponible en prod — voir
+  // `supabase-dev.ts`) : les VRAIES données de Ben, sous la RLS comme en prod.
+  // Sans clé ni config Supabase, fixtures comme avant. Une base configurée mais en
+  // panne remonte en erreur, honnête (même politique que le chemin authentifié).
   if (devAuthEnabled((await headers()).get("host"))) {
-    const devSupabase = createDevServiceSupabase();
-    const user: SessionUser = { email: allowedEmail() || DEV_USER.email, name: null };
+    const devSupabase = await createDevOwnerSupabase();
+    const user: SessionUser = { email: ownerEmail() || DEV_USER.email, name: null };
     return devSupabase ? supabaseBootstrapData(devSupabase, user) : mockBootstrapData();
   }
 
@@ -136,6 +137,26 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Accueil d'un nouveau compte                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Le compte connecté a-t-il fini son accueil (profil de recherche rempli) ? Lecture
+ * légère de SA ligne `profile` (RLS). Démo sans Supabase : oui. Colonne absente
+ * (migration 030 pas encore appliquée) : oui — seul Ben existe alors.
+ */
+export async function serverOnboarded(): Promise<boolean> {
+  const sb = await serverReadClient();
+  if (!sb) return true;
+  const { data, error } = await sb.from("profile").select("onboarded_at").limit(1);
+  if (error) {
+    if (/onboarded_at/.test(error.message)) return true;
+    throw new Error(error.message);
+  }
+  return ((data ?? []) as { onboarded_at: string | null }[])[0]?.onboarded_at != null;
+}
+
+/* ------------------------------------------------------------------ */
 /* Lectures des pages (Inbox, Aujourd'hui)                             */
 /* ------------------------------------------------------------------ */
 
@@ -145,9 +166,9 @@ export async function serverSpace(): Promise<Space> {
   return saved && isSpace(saved) ? saved : DEFAULT_SPACE;
 }
 
-/** Client de lecture du rendu : service-role en bypass dev local, session sinon ; null = fixtures. */
+/** Client de lecture du rendu : session du propriétaire en bypass dev local, session du visiteur sinon ; null = fixtures. */
 async function serverReadClient(): Promise<SupabaseClient | null> {
-  if (devAuthEnabled((await headers()).get("host"))) return createDevServiceSupabase();
+  if (devAuthEnabled((await headers()).get("host"))) return createDevOwnerSupabase();
   if (!supabaseConfigured) return null;
   return createServerSupabase();
 }

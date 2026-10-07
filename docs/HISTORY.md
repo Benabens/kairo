@@ -377,3 +377,29 @@ jamais dégradé un score existant).
 3. Scraper JobSpy → Supabase avec dédoublonnage, puis brancher le front sur Supabase (remplacer les mocks derrière une couche `lib/data.ts` — prévoir cette abstraction dès l'étape 1)
 4. Scoring règles + LLM, table profile
 5. Alertes Resend + bouton "Scanner maintenant" + workflow GH Actions
+
+## 06/10/2026 — Plusieurs comptes (chantier 1 du lancement public, session kpub-tenancy)
+
+Contrat : `docs/TENANCY.md` ; application des migrations : `docs/TENANCY-RUNBOOK.md`.
+- **Base** (030 → 036) : `user_id` sur candidatures, journal, étapes, profil ; catalogue `opportunity` partagé,
+  offres ajoutées à la main privées (`added_by`), offres réservées au propriétaire (`owner_only`, posé par le
+  chantier 5) ; lecture personnelle (note, raison, verdict des règles, éligibilité, alerte) dans `opportunity_user` ;
+  vue `my_opportunity` ; RPC de l'Inbox, `application_save`, `llm_job_enqueue`, pont Réseau recalés sur le compte
+  de la requête ; RLS par compte ; propriétaire reconnu par l'identifiant de son compte (plus par l'adresse du
+  jeton) ; inscription à drapeau (`kairo_config.signup_open`). 030-034 additives (le code d'avant continue de
+  marcher : miroir de transition), 035-036 non additives.
+- **Scraper** : `personal.py` seul point d'écriture d'`opportunity_user` ; `db.get_client()` agit pour un compte
+  (en-tête `x-kairo-user`) ; scripts de candidature bornés aux candidatures du compte.
+- **App** : lecture par `my_opportunity` ; ajout manuel = offre privée ; `isOwner()` (base) garde le scan ; la
+  Capture rend l'extraction minimale (sans IA) à un compte non propriétaire ; `/bienvenue` (profil de recherche
+  d'un nouveau compte) ; bypass de dev = vraie session du propriétaire, sous RLS.
+- **Preuves** : SQL à deux comptes sous de vrais claims (`test_tenancy_db.py`), transition et retours arrière
+  rejoués avec données (`test_tenancy_transition_db.py`), `inbox_view` comparée à la référence pour deux comptes,
+  bout en bout à travers un vrai PostgREST local (`tests/pg/rest.sh` : `test_tenancy_rest.py`,
+  `tenancy-rest.test.mts`).
+- **Écart avec le plan commun** : les exigences (`requirements`) restent dans le catalogue — lues dans l'annonce
+  sans le profil, extraites une fois ; seule l'éligibilité est par compte.
+- **Pièges** : `embedded.sh` — `LC_ALL=C` sinon Postgres refuse de démarrer ; un port déjà servi par la base d'une
+  autre session ; le stub rejoué après les migrations rend les droits retirés (d'où le registre
+  `kairo_test.applied`). PostgREST : dans un lot, une colonne absente d'une ligne est écrite à NULL ; une colonne
+  filtrée doit être dans la vue ; `||` lie plus fort que `like`.

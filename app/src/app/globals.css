@@ -216,6 +216,8 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .scanbtn:hover { background: color-mix(in oklab, var(--accent) 16%, var(--bg-panel)); }
 .scanbtn:disabled { cursor: default; }
 .scanbtn time { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-3); }
+/* Compte non propriétaire : la date du dernier scan, sans commande (le scan tourne chaque matin). */
+.scanbtn.scan-info, .scanbtn.scan-info:hover { cursor: default; margin: 0; border-color: var(--line); background: transparent; color: var(--ink-3); font-weight: 400; }
 .seg-static .label { white-space: nowrap; }
 .scan-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .scanning .scan-dot { animation: scanpulse 1s ease-in-out infinite; }
@@ -910,6 +912,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .side-user { flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 2px; }
   .side-user .side-logout { margin-left: 0; }
   .scanbtn time { display: none; }
+  .scanbtn.scan-info time { display: inline; }
+  .scanbtn.scan-info > span:not(.scan-dot) { display: none; }
 }
 @media (max-width: 860px) {
   .feed-row { grid-template-columns: auto auto minmax(0, 1fr); }
@@ -970,8 +974,37 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .btn-google { height: 36px; gap: 9px; font-weight: 550; color: var(--ink); }
 .btn-google[disabled] { opacity: 0.55; }
 .login-hint { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+.login-hint a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.login-hint a:hover { color: var(--ink); }
 .login-or { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; color: var(--ink-3); }
 .login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* ------------------------------------------------------------------ */
+/* Accueil d'un nouveau compte (hors shell) : le profil de recherche   */
+/* Une colonne, pas de carte : le formulaire EST la page.              */
+/* ------------------------------------------------------------------ */
+.welcome-wrap { min-height: 100vh; display: grid; justify-items: center; align-content: start; padding: 56px 24px 64px; }
+.welcome { width: min(560px, 100%); display: flex; flex-direction: column; gap: 26px; }
+.welcome-head h1 { font-size: 2rem; font-weight: 650; letter-spacing: -0.012em; text-wrap: balance; }
+.welcome-head p { font-size: 1.3rem; color: var(--ink-3); line-height: 1.55; margin-top: 6px; max-width: 60ch; text-wrap: pretty; }
+.welcome-form { display: flex; flex-direction: column; gap: 20px; }
+.welcome-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.welcome-field label { font-size: 1.25rem; font-weight: 600; color: var(--ink); }
+.welcome-opt { font-weight: 400; color: var(--ink-3); }
+.welcome-help { font-size: 1.15rem; color: var(--ink-3); line-height: 1.45; }
+.welcome-err { font-size: 1.15rem; color: var(--danger); line-height: 1.45; }
+.welcome-form .field-in::placeholder { color: var(--ink-3); }
+.welcome-form .field-in[aria-invalid="true"] { border-color: color-mix(in oklab, var(--danger) 60%, var(--line)); }
+.welcome-form select.field-in { appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%); background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.welcome-form input[type="month"].field-in { color-scheme: dark; }
+.welcome-tags .taglist { list-style: none; padding: 0; }
+.welcome-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 16px; }
+.welcome-go { height: 38px; margin-top: 6px; }
+@media (max-width: 640px) {
+  .welcome-wrap { padding: 28px 18px 40px; }
+  /* Premier écran d'un nouveau compte, souvent au téléphone : cibles de 44 px quel que soit le pointeur déclaré. */
+  .welcome-form .field-in, .welcome-go { min-height: 44px; }
+}
 
 /* Déconnexion discrète (pied de sidebar) */
 .side-user .side-logout { margin-left: auto; flex-shrink: 0; }

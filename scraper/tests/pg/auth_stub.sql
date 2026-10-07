@@ -52,3 +52,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
 grant execute on all functions in schema extensions to anon, authenticated, service_role;
+
+-- Comme en prod, le compte du propriétaire existe (même identifiant que
+-- public.kairo_owner_id(), migration 030) : ses lignes s'y rattachent.
+insert into auth.users (id, email)
+values ('18142fb3-2c50-439b-b672-07f75ea2f332', 'abensur.benjamin@gmail.com')
+on conflict (id) do nothing;

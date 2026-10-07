@@ -54,11 +54,12 @@ FUNCTION_REGION="dub1"
 REQUIRED_VARS=(
   NEXT_PUBLIC_SUPABASE_URL      # client Supabase (anon + cookies de session, RLS `authenticated`)
   NEXT_PUBLIC_SUPABASE_ANON_KEY # clé publique : ne lit RIEN sans session magic link
-  ALLOWED_EMAIL                 # verrou mono-utilisateur (login, middleware, callback)
+  ALLOWED_EMAIL                 # adresse du propriétaire : seule à entrer tant que les inscriptions sont fermées (login, middleware, callbacks)
 )
 # Optionnelles : poussées seulement si renseignées localement (une valeur déjà
 # posée sur Vercel et absente d'ici est laissée telle quelle).
 OPTIONAL_VARS=(
+  KAIRO_SIGNUP_OPEN             # 1 = l'app propose l'inscription à tous (docs/TENANCY.md § 7) — absent ou 0 = fermé ; la base a son propre verrou (kairo_config.signup_open), à ouvrir d'abord
   GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
   NEXT_PUBLIC_SITE_URL          # adresse principale : base des URLs OG et du lien magique (src/lib/site-url.ts) — défaut PROD_SITE_URL

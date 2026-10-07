@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 
 import httpx
 
+import personal
+
 RESEND_API = "https://api.resend.com/emails"
 DEFAULT_TO = "abensur.benjamin@gmail.com"
 # Sans domaine vérifié, Resend n'autorise que onboarding@resend.dev → son propre compte.
@@ -104,7 +106,8 @@ def build_email(offers: list[dict], threshold: int, app_url: str) -> tuple[str, 
 
 
 def send_alerts(client, threshold: int) -> tuple[int, list[str]]:
-    """Alerte TOUTES les offres jamais alertées (alerted_at NULL) de score ≥ seuil.
+    """Alerte TOUTES les offres jamais alertées (alerted_at NULL) de score ≥ seuil — pour
+    le compte du client : SES notes, et `alerted_at` posé dans SA lecture.
 
     La sélection est globale, pas limitée aux insertions du run courant : une
     offre entrée pendant une période sans clé Resend, ou ingérée sans score
@@ -114,8 +117,8 @@ def send_alerts(client, threshold: int) -> tuple[int, list[str]]:
     """
     try:
         res = (
-            client.table("opportunity")
-            .select("dedupe_hash,title,company,location,score,score_reason,url,deadline")
+            client.table(personal.VIEW)
+            .select("id,dedupe_hash,title,company,location,score,score_reason,url,deadline")
             .gte("score", threshold)
             .is_("alerted_at", "null")
             .order("score", desc=True)
@@ -163,12 +166,8 @@ def send_alerts(client, threshold: int) -> tuple[int, list[str]]:
         return 0, [f"alerte email — {type(exc).__name__}: {exc}"]
 
     now = datetime.now(UTC).isoformat()
-    hashes = [r["dedupe_hash"] for r in rows]
     try:
-        for i in range(0, len(hashes), _CHUNK):
-            client.table("opportunity").update({"alerted_at": now}).in_(
-                "dedupe_hash", hashes[i : i + _CHUNK]
-            ).execute()
+        personal.mark(client, [r["id"] for r in rows], {"alerted_at": now})
     except Exception as exc:  # noqa: BLE001
         # Email déjà parti : sans marquage complet, le prochain run peut renvoyer
         # ces offres — un doublon d'email vaut mieux qu'une alerte perdue, et
@@ -190,9 +189,9 @@ if __name__ == "__main__":
 
     c = db.get_client()
     top = (
-        c.table("opportunity")
+        c.table(personal.VIEW)
         .select("dedupe_hash,title,company,location,score,score_reason,url,deadline")
-        .order("score", desc=True)
+        .order("score", desc=True, nullsfirst=False)
         .limit(3)
         .execute()
         .data

@@ -3,10 +3,12 @@
  * - `?token_hash=…&type=email` (template Supabase recommandé, indépendant du
  *   navigateur d'ouverture) → verifyOtp ;
  * - `?code=…` (template par défaut via /verify, flux PKCE) → exchange.
- * Après vérification, l'adresse de la session doit être ALLOWED_EMAIL.
+ * Après vérification, tant que les inscriptions sont fermées (KAIRO_SIGNUP_OPEN
+ * faux), l'adresse de la session doit être celle du propriétaire.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export async function GET(request: NextRequest) {
@@ -28,11 +30,10 @@ export async function GET(request: NextRequest) {
     return failure;
   }
 
-  const allowed = (process.env.ALLOWED_EMAIL ?? "").trim().toLowerCase();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (allowed && (user?.email ?? "").toLowerCase() !== allowed) {
+  if (!signupOpen() && ownerEmail() && !mayEnter(user?.email)) {
     await supabase.auth.signOut();
     return NextResponse.redirect(`${origin}/login?error=forbidden`);
   }

@@ -18,6 +18,8 @@ import uuid
 
 import pytest
 
+from tests.pgtenancy import OWNER_ID
+
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
@@ -51,16 +53,19 @@ def application(db) -> str:
         (opp, f"rls-{opp}"),
     )
     cur.execute(
-        "insert into public.application (id, opportunity_id, status, dossier, dossier_previous) "
-        "values (%s, %s, 'saved', %s, %s)",
-        (app, opp, json.dumps(DOSSIER), json.dumps(PREVIOUS)),
+        "insert into public.application "
+        "(id, user_id, opportunity_id, status, dossier, dossier_previous) "
+        "values (%s, %s, %s, 'saved', %s, %s)",
+        (app, OWNER_ID, opp, json.dumps(DOSSIER), json.dumps(PREVIOUS)),
     )
     return app
 
 
 def as_role(cur, role: str, email: str | None = None) -> None:
     cur.execute("reset role")
-    claims = {"role": role, "sub": str(uuid.uuid4()), **({"email": email} if email else {})}
+    # Depuis la 030, le propriétaire est reconnu par l'identifiant de son compte.
+    sub = OWNER_ID if email == OWNER else str(uuid.uuid4())
+    claims = {"role": role, "sub": sub, **({"email": email} if email else {})}
     cur.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps(claims),))
     cur.execute(f"set local role {role}")
 

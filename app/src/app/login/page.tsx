@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { KairoLockup } from "@/components/shell/brand";
+import { signupOpen } from "@/lib/access";
 import { googleProviderEnabled } from "@/lib/auth-providers";
 import { GoogleButton } from "./google-button";
 import { LoginForm } from "./login-form";
@@ -16,7 +18,11 @@ const URL_ERRORS: Record<string, string> = {
   oauth: "Connexion Google refusée ou annulée — réessaie, ou demande un lien par email.",
 };
 
-/** Page de connexion (hors shell) : Google ou magic link, mono-utilisateur. */
+/**
+ * Page de connexion (hors shell) : Google ou lien par email. Inscriptions fermées
+ * (KAIRO_SIGNUP_OPEN faux, le défaut) : l'espace personnel de Ben. Ouvertes : la même
+ * page connecte un compte existant ou en crée un — pas de formulaire d'inscription à part.
+ */
 export default async function LoginPage({
   searchParams,
 }: {
@@ -24,16 +30,18 @@ export default async function LoginPage({
 }) {
   const [{ error }, google] = await Promise.all([searchParams, googleProviderEnabled()]);
   const urlError = error ? URL_ERRORS[error] : null;
+  const open = signupOpen();
 
   return (
     <main className="login-wrap">
       <div className="login-card panel">
         <KairoLockup height={30} />
         <div>
-          <h1>Connexion</h1>
+          <h1>{open ? "Entrer dans Kairo" : "Connexion"}</h1>
           <p className="login-lede">
-            Kairo est un espace personnel : continue avec Google, ou reçois un lien
-            de connexion par email.
+            {open
+              ? "Avec Google ou par email, sans mot de passe. Pas encore de compte ? Il est créé à ta première connexion."
+              : "Kairo est un espace personnel : continue avec Google, ou reçois un lien de connexion par email."}
           </p>
         </div>
         {urlError ? <p className="login-msg error" role="alert">{urlError}</p> : null}
@@ -42,6 +50,12 @@ export default async function LoginPage({
           <span>ou par email</span>
         </div>
         <LoginForm />
+        {open ? (
+          <p className="login-hint">
+            En continuant, tu acceptes les <Link href="/legal/cgv">conditions d&apos;utilisation</Link> et la{" "}
+            <Link href="/legal/confidentialite">politique de confidentialité</Link>.
+          </p>
+        ) : null}
         <LegalFooter />
       </div>
     </main>
