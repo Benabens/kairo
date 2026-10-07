@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { CONTACT_EMAIL, HOSTS, PUBLISHER, SITE_URL } from "@/lib/legal";
+import Link from "next/link";
+import { Todo } from "@/components/legal/todo";
+import { CONTACT_EMAIL, EDITOR, HOSTS, LEGAL_PATHS, PUBLISHER } from "@/lib/legal";
+import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "Mentions légales" };
 
@@ -10,11 +13,15 @@ export default function MentionsPage() {
       <section>
         <h2>Éditeur</h2>
         <p>
-          Kairo ({SITE_URL}) est édité par <b>Benabens — {PUBLISHER} EI</b>, entrepreneur individuel (micro-entreprise), 8 rue du Général Ducrot, 67000 Strasbourg, France.
-          <br />
-          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. SIREN : 130 707 144 (RNE) · code APE 5829C. TVA non applicable, art. 293 B du CGI.
+          Kairo ({siteUrl()}) est édité par <b>{EDITOR.legalName}</b>, {EDITOR.form}, {EDITOR.address}.
         </p>
-        <p>Directeur de la publication : {PUBLISHER}.</p>
+        <ul>
+          <li>SIREN : {EDITOR.siren} (Registre national des entreprises) · SIRET : {EDITOR.siret}</li>
+          <li>Code APE : {EDITOR.ape} (édition de logiciels applicatifs)</li>
+          <li>{EDITOR.vat}</li>
+          <li>Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></li>
+          <li>Directeur de la publication : {PUBLISHER}</li>
+        </ul>
       </section>
       <section>
         <h2>Hébergement</h2>
@@ -25,18 +32,33 @@ export default function MentionsPage() {
             </li>
           ))}
         </ul>
+        <p>
+          La liste complète des prestataires qui traitent des données pour Kairo figure dans la{" "}
+          <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
+        </p>
+      </section>
+      <section>
+        <h2>Médiation de la consommation</h2>
+        <p>
+          Après une réclamation écrite restée sans solution, le consommateur peut saisir gratuitement le médiateur
+          de la consommation dont relève l&apos;éditeur : <Todo k="mediator" />. Les modalités figurent dans les{" "}
+          <Link href={LEGAL_PATHS.cgv}>conditions générales de vente</Link>.
+        </p>
       </section>
       <section>
         <h2>Propriété intellectuelle</h2>
         <p>
           Le code, les textes et l&apos;interface de Kairo appartiennent à l&apos;éditeur. Les annonces affichées
           restent la propriété de leurs auteurs : Kairo n&apos;en reproduit qu&apos;un extrait et renvoie vers
-          la page d&apos;origine.
+          la page d&apos;origine. Les marques et logos des employeurs cités appartiennent à leurs titulaires.
         </p>
       </section>
       <section>
-        <h2>Contact</h2>
-        <p>Toute question, réclamation ou demande relative à vos données : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+        <h2>Signaler un contenu</h2>
+        <p>
+          Une annonce erronée, une donnée vous concernant, un contenu illicite : écrivez à{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Réponse sous sept jours.
+        </p>
       </section>
     </>
   );

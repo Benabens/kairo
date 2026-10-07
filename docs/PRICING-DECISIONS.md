@@ -19,7 +19,8 @@ Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code
   atteint → plus aucun appel payant pour personne, les jobs attendent et sont revérifiés toutes les 6 h.
   À poser par Ben là où tourne le worker `sdk`, **et** en limite de dépense dans la console Anthropic
   (seul garde-fou qui tient même si le code se trompe).
-- Pro annuel : non décidé (l'ancien 96 €/an correspondait à 12 €/mois).
+- Un seul essai par compte.
+- Pro annuel : non décidé ; retiré du code et de l'offre au lancement (l'ancien 96 €/an correspondait à 12 €/mois).
 
 ## Coût mesuré (06/10/2026)
 Modèle des comptes externes : Claude Haiku 4.5 — 1 $ par million de tokens en entrée, 5 $ en sortie ;
@@ -75,16 +76,17 @@ reste à décider.
 Huntr ≈ 30-40 $/mois, Teal ≈ 29 $/mois, Simplify Pro ≈ 40 $/mois : Kairo reste nettement moins cher, cible
 étudiants.
 
-## Stripe — état du 27/09, encore à 12 € (le chantier 4 passe le produit à 15 € et aux quotas ci-dessus)
-Metadata à poser sur le produit : `llm_scores_per_day=150`, `deadline_extractions_per_day=50`, `apply_dossiers_per_month=30`, `api_spend_cap_usd_per_month=4`.
+## Stripe — produit à 15 € et quotas ci-dessus posés par `scripts/setup-stripe-live.sh` (chantier 4)
+Metadata que le script pose sur le produit (lues dans `plans.ts`) : `llm_scores_per_day=150`, `deadline_extractions_per_day=50`, `apply_dossiers_per_month=30`, `api_spend_cap_usd_per_month=4`.
 
 ### Sandbox ( « Environnement de test New business », partagé avec Cortex)
-- Produit : `kairo_pro` (metadata : llm_scores_per_day=100, apply_dossiers_per_month=30, deadline_extractions_per_day=50, api_spend_cap_usd_per_month=4)
-- Prix mensuel : `price_1UK3iOK9Gza7lBE9pzzTBGld`, lookup_key `kairo_pro_monthly` (1 200 cts EUR, TTC)
-- Prix annuel : `price_1UK3iUK9Gza7lBE9r3OsPszu`, lookup_key `kairo_pro_yearly` (9 600 cts EUR, TTC)
-- Pas encore de webhook Kairo (celui existant est Cortex). Aucun mode live.
+- Produit : `kairo_pro` (metadata d'avant le script : llm_scores_per_day=100, apply_dossiers_per_month=30, deadline_extractions_per_day=50, api_spend_cap_usd_per_month=4)
+- Prix mensuel : lookup_key `kairo_pro_monthly`. La sandbox porte encore l'ancien prix à 1 200 cts
+  (`price_1UK3iOK9Gza7lBE9pzzTBGld`) et l'annuel (`price_1UK3iUK9Gza7lBE9r3OsPszu`) tant que Ben n'a pas lancé
+  `bash scripts/setup-stripe-live.sh --test --site …`, qui crée le prix à 1 500 cts et désactive les deux anciens.
+- Live : rien n'existe encore ; tout est créé par `scripts/setup-stripe-live.sh` (`docs/BILLING.md`).
 
 ## Reste pour le passage en live (Ben)
 - Activer le compte Stripe live (identité, IBAN) — Ben seul.
-- Mentions légales / CGV / politique de remboursement, TVA (Stripe Tax ou franchise en base).
+- Médiateur, SIRET, relecture juridique : `docs/LEGAL-TODO.md` (TVA : franchise en base, pas de Stripe Tax).
 - Clés : STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ANTHROPIC_API_KEY dans Vercel — Ben les colle lui-même.

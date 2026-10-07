@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import Stripe from "stripe";
 
-const { applyStripeEvent, HANDLED_EVENTS } = await import("../billing");
+const { applyStripeEvent, checkoutParams, HANDLED_EVENTS } = await import("../billing");
+const { subscriptionConfirmationMail } = await import("../billing-mail");
+const { PRICES, LOOKUP_KEYS } = await import("../plans");
 const { quotaStatus, limitsFor, spendCapUsd } = await import("../plans");
 const { backendFor } = await import("../llm-routing");
 
@@ -105,5 +107,57 @@ describe("propriétaire", () => {
     assert.equal(backendFor("Ben@Example.com ", "ben@example.com"), "claude-cli");
     assert.equal(backendFor("client@example.com", "ben@example.com"), "sdk");
     assert.equal(backendFor("ben@example.com", ""), "sdk", "sans propriétaire connu : fail closed vers le backend facturé, jamais l'abonnement");
+  });
+});
+
+describe("offre publique : Pro 15 €/mois, mensuel seul", () => {
+  it("un seul prix, retrouvé par lookup_key", () => {
+    assert.deepEqual(PRICES, { monthlyEur: 15, trialDays: 7 });
+    assert.deepEqual(LOOKUP_KEYS, { monthly: "kairo_pro_monthly" });
+  });
+});
+
+describe("checkout : consentement et essai", () => {
+  const input = { userId: "u-1", email: "a@b.c", customerId: null, trial: true, origin: "https://app.test" };
+  const site = "https://kairocareer.app";
+
+  it("case CGV obligatoire, avec liens CGV + CGU, exécution immédiate et renonciation à la rétractation", () => {
+    const p = checkoutParams(input, "price_1", site);
+    assert.equal(p.consent_collection?.terms_of_service, "required");
+    const msg = p.custom_text?.terms_of_service_acceptance?.message ?? "";
+    assert.ok(msg.includes(`(${site}/legal/cgv)`) && msg.includes(`(${site}/legal/cgu)`), msg);
+    assert.match(msg, /commence\s+tout de suite/);
+    assert.match(msg, /renoncer à mon droit de rétractation de 14 jours/);
+    assert.ok(msg.length <= 1200, "limite Stripe du texte personnalisé");
+    assert.equal(p.mode, "subscription");
+    assert.deepEqual(p.line_items, [{ price: "price_1", quantity: 1 }]);
+    assert.equal("payment_method_types" in p, false, "moyens de paiement dynamiques (dashboard)");
+  });
+
+  it("essai de 7 jours au premier abonnement seulement ; client Stripe réutilisé", () => {
+    const first = checkoutParams(input, "price_1", site);
+    assert.equal(first.subscription_data?.trial_period_days, 7);
+    assert.equal(first.customer_email, "a@b.c");
+    assert.equal(first.client_reference_id, "u-1");
+    assert.equal(first.subscription_data?.metadata?.user_id, "u-1");
+    assert.equal(first.metadata?.trial, "1");
+    assert.equal(checkoutParams({ ...input, trial: false }, "price_1", site).metadata?.trial, "0");
+    const again = checkoutParams({ ...input, customerId: "cus_1", trial: false }, "price_1", site);
+    assert.equal("trial_period_days" in (again.subscription_data ?? {}), false);
+    assert.equal(again.customer, "cus_1");
+    assert.equal("customer_email" in again, false);
+  });
+
+  it("e-mail de confirmation : prix, essai ou débit immédiat, résiliation, renonciation, liens", () => {
+    const trial = subscriptionConfirmationMail({ site, trial: true });
+    assert.match(trial.text, /essai gratuit de 7 jours/);
+    assert.match(trial.text, /15 € par mois/);
+    assert.match(trial.text, /TVA non applicable, art\. 293 B du CGI/);
+    assert.match(trial.text, /renoncer à ton droit de rétractation de 14 jours/);
+    assert.ok(trial.text.includes(`${site}/legal/cgv`) && trial.text.includes(`${site}/reglages`));
+    assert.match(trial.text, /SIREN 130 707 144/);
+    const paid = subscriptionConfirmationMail({ site, trial: false });
+    assert.match(paid.text, /débitée de 15 € aujourd'hui/);
+    assert.doesNotMatch(paid.text, /essai gratuit/);
   });
 });

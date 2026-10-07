@@ -1,16 +1,16 @@
 /**
- * GET /api/billing/diag — diagnostic Stripe (mode TEST), PROPRIÉTAIRE seulement.
- * Vérifie, sans jamais exposer une clé, que la clé restreinte a les permissions
- * nécessaires : lecture des prix (lookup_keys), Customers, Checkout Sessions
- * (création d'une session d'essai jamais complétée), Billing Portal
- * (configuration), Subscriptions (lecture). Renvoie une ligne par capacité
- * avec ok / erreur Stripe (message seul). Aucune écriture durable.
+ * GET /api/billing/diag — diagnostic Stripe, PROPRIÉTAIRE seulement.
+ * Vérifie, sans jamais exposer une clé, que la clé a les permissions
+ * nécessaires : lecture des prix (lookup_key), Customers, Subscriptions,
+ * Billing Portal (configuration), webhooks ; en mode TEST seulement, création
+ * d'une Checkout Session d'essai jamais complétée. En LIVE : lectures seules,
+ * aucune écriture. Renvoie une ligne par capacité avec ok / erreur Stripe.
  */
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { billingEnabled, isLiveKey, stripe, webhookEnabled } from "@/lib/billing-server";
 import { billingIdentity } from "@/lib/billing-session";
-import { LOOKUP_KEYS } from "@/lib/plans";
+import { LOOKUP_KEYS, PRICES } from "@/lib/plans";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 type Check = { capability: string; ok: boolean; detail: string };
@@ -36,22 +36,25 @@ export async function GET(request: Request): Promise<NextResponse> {
     keyKind: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("rk_") ? "restricted" : (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_") ? "secret" : "none",
   };
   if (!base.stripeEnabled) return NextResponse.json({ ...base, checks: [] });
-  if (base.live) return NextResponse.json({ ...base, error: "clé LIVE détectée — diagnostic refusé (mode test seulement)" }, { status: 400 });
-
   const s = stripe();
   const origin = new URL(request.url).origin;
   const checks: Check[] = [];
   let priceId: string | null = null;
   checks.push(
-    await probe("prices.list (lookup_keys kairo_pro_monthly / kairo_pro_yearly)", async () => {
-      const r = await s.prices.list({ lookup_keys: [LOOKUP_KEYS.monthly, LOOKUP_KEYS.yearly], active: true });
-      priceId = r.data.find((p) => p.lookup_key === LOOKUP_KEYS.monthly)?.id ?? null;
+    await probe(`prices.list (lookup_key ${LOOKUP_KEYS.monthly}, attendu ${PRICES.monthlyEur * 100} eur)`, async () => {
+      const r = await s.prices.list({ lookup_keys: [LOOKUP_KEYS.monthly], active: true });
+      const price = r.data.find((p) => p.lookup_key === LOOKUP_KEYS.monthly);
+      priceId = price?.id ?? null;
+      if (!price) throw new Error("prix introuvable — lancer scripts/setup-stripe-live.sh");
+      if (price.unit_amount !== PRICES.monthlyEur * 100 || price.currency !== "eur") {
+        throw new Error(`prix ${price.unit_amount} ${price.currency}, attendu ${PRICES.monthlyEur * 100} eur`);
+      }
       return `${r.data.length} prix : ${r.data.map((p) => `${p.lookup_key}=${p.unit_amount}${p.currency}`).join(", ")}`;
     }),
   );
   checks.push(await probe("customers.list (lecture)", async () => `${(await s.customers.list({ limit: 1 })).data.length} lu(s)`));
   checks.push(await probe("subscriptions.list (lecture)", async () => `${(await s.subscriptions.list({ limit: 1 })).data.length} lu(s)`));
-  checks.push(
+  if (!base.live) checks.push(
     await probe("checkout.sessions.create (mode subscription, essai 7 j — session jamais complétée)", async () => {
       if (!priceId) throw new Error("prix kairo_pro_monthly introuvable");
       const session = await s.checkout.sessions.create({
