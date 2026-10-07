@@ -66,6 +66,7 @@ OPTIONAL_VARS=(
   STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — clé de TEST tant que le live n'est pas activé ; Ben la colle
   STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — Ben la colle
   BILLING_RPC_SECRET            # jeton interne webhook → RPC billing_apply (table billing_secret) — pas une clé Stripe
+  KAIRO_APPLY_PROFILE_KEY       # chiffre les réponses sensibles du profil candidat (docs/APPLY-CLOUD.md) — même valeur que sur Railway
   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY # clé publiable Stripe (pk_test_…), publique par nature
   ANTHROPIC_API_KEY             # worker sdk (utilisateurs externes seulement, docs/LLM-ROUTING.md) — Ben la colle, jamais pour lui
   LLM_BASE_URL                  # Capture du Réseau : endpoint compatible OpenAI (Gemini) — EXCEPTION documentée (docs/LLM-ROUTING.md)
@@ -74,7 +75,7 @@ OPTIONAL_VARS=(
   LLM_API_KEY                   # Capture du Réseau : clé Gemini — serveur seul, jamais committée
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
-SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY)
+SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY)
 
 # ---------------------------------------------------------------------------
 # EXCLUSIONS EXPLICITES — jamais poussées, retirées de production si présentes.

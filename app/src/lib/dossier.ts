@@ -10,6 +10,7 @@
  * Le profil local n'en est que le défaut pré-rempli. Une question OUVERTE reste hors de
  * l'app : on sait seulement si le profil local y répond.
  */
+import type { Venue } from "./user";
 import type { Application, Dossier, DossierField, Opportunity, RunnerFieldReport } from "./types";
 
 /** Une offre Greenhouse (seul ATS de la phase 1). */
@@ -103,9 +104,10 @@ export type FieldIssue =
   | "sensitive_missing";
 
 /** Statut d'un champ à régler, en clair. Une question sensible fermée se règle ici, par Ben. */
-export function issueLabel(v: FieldView): string {
+export function issueLabel(v: FieldView, venue: Venue = "local"): string {
   if (!v.issue) return "";
   if (v.issue === "sensitive_missing" && v.editable) return "À répondre toi-même";
+  if (v.issue === "sensitive_missing" && venue === "cloud") return "Pas de réponse dans ton profil candidat (Réglages)";
   return ISSUE_LABELS[v.issue];
 }
 
@@ -131,7 +133,7 @@ export interface FieldView {
   quiet: boolean;
 }
 
-export function fieldView(d: Dossier, f: DossierField): FieldView {
+export function fieldView(d: Dossier, f: DossierField, venue: Venue = "local"): FieldView {
   // Champ sensible : du rapport d'essai, seul le statut compte (défense en profondeur :
   // l'exécuteur n'écrit rien d'autre, mais une option retenue ne s'affiche jamais ici).
   const raw = runnerEntry(d, f);
@@ -173,7 +175,7 @@ export function fieldView(d: Dossier, f: DossierField): FieldView {
   let note: string | null = null;
   if (!issue) {
     if (f.edited) note = "modifié par toi";
-    else if (closed) note = "Pré-rempli depuis ton profil local";
+    else if (closed) note = venue === "cloud" ? "Pré-rempli depuis ton profil candidat" : "Pré-rempli depuis ton profil local";
     else if (r?.status === "filled" && r.chosen) note = `Sur le formulaire : «\u00a0${r.chosen}\u00a0»`;
     else if (r?.status === "not_found" && !empty) note = "Absent du formulaire en ligne";
     else if (f.kind === "free_text" && !empty && f.flag === "a_valider") note = "Brouillon à relire";
@@ -218,7 +220,12 @@ export function isLocalIssue(v: FieldView): boolean {
  * Où et comment régler un champ « local », en une phrase. Pour une réponse sensible, le statut
  * juste au-dessus nomme déjà le fichier (ISSUE_LABELS.sensitive_missing) : on ne le répète pas.
  */
-export function localHelp(f: DossierField): string {
+export function localHelp(f: DossierField, venue: Venue = "local"): string {
+  if (venue === "cloud") {
+    return f.kind === "file" || f.type === "input_file"
+      ? "Dépose ton CV dans Réglages, sous Profil candidat, puis prépare à nouveau le dossier."
+      : "Cette réponse vient de ton profil candidat : complète-la dans Réglages, puis prépare à nouveau le dossier.";
+  }
   return f.kind === "file"
     ? "Ce document reste sur ton Mac : donne-le à Claude, ou indique-le dans apply/profile.yaml."
     : "Cette réponse reste sur ton Mac : donne-la à Claude, ou écris-la toi-même dans ce fichier.";
@@ -315,11 +322,15 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /** État RÉEL du dossier : un dossier validé dont l'essai a échoué est « À corriger ». */
-export function dossierSummary(app: Pick<Application, "applyStatus" | "dossier" | "applyError" | "approvedAt">): DossierSummary | null {
+export function dossierSummary(
+  app: Pick<Application, "applyStatus" | "dossier" | "applyError" | "approvedAt">,
+  venue: Venue = "local",
+): DossierSummary | null {
   const status = app.applyStatus;
   if (!status) return null;
   const d = app.dossier;
-  const views = d ? reviewFields(d).map((f) => fieldView(d, f)) : [];
+  const views = d ? reviewFields(d).map((f) => fieldView(d, f, venue)) : [];
+  const cloud = venue === "cloud";
   const issues = views.filter((v) => v.issue);
   // Valider = dire « c'est ce que j'envoie » : pas tant qu'une question à laquelle Ben répond ici est vide.
   const missingRequired = issues.some(
@@ -330,9 +341,9 @@ export function dossierSummary(app: Pick<Application, "applyStatus" | "dossier" 
   const mk = (state: DossierState, line: string): DossierSummary => ({
     state, label: DOSSIER_STATE_LABELS[state], line, views, issues, canValidate: d !== null && !missingRequired,
   });
-  if (status === "queued" || !d) return mk("preparing", "Kairo prépare le dossier depuis ton profil local.");
+  if (status === "queued" || !d) return mk("preparing", `Kairo prépare le dossier depuis ton profil ${cloud ? "candidat" : "local"}.`);
   if (status === "submitted") return mk("sent", "Candidature envoyée.");
-  if (status === "submitting") return mk("sending", "Envoi en cours depuis ton Mac.");
+  if (status === "submitting") return mk("sending", cloud ? "Envoi en cours." : "Envoi en cours depuis ton Mac.");
   if (n || status === "needs_human" || status === "failed") {
     const line = toSettle || app.applyError || "L'envoi s'est arrêté : à reprendre.";
     return mk(status === "approved" || status === "needs_human" || status === "failed" ? "to_fix" : "to_complete", line);
@@ -341,6 +352,7 @@ export function dossierSummary(app: Pick<Application, "applyStatus" | "dossier" 
   // approved, sans problème connu
   const ran = d.runner && (!app.approvedAt || d.runner.at >= app.approvedAt);
   if (ran && d.runner?.ok) return mk("ready_to_send", "Essai à blanc réussi : rien n'est parti.");
+  if (cloud) return mk("validated", "Validé. Lance un essai à blanc : Kairo remplit le formulaire sans rien envoyer.");
   return mk("validated", "Validé. L'essai à blanc tourne sur ton Mac : demande-le à Claude, ou colle la commande dans le Terminal. Rien n'est envoyé.");
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { venueOf } from "@/lib/user";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import {
   DndContext,
@@ -347,7 +348,7 @@ function Card({
   const age = stageAge(opp);
   const events = state.events[app.id] ?? [];
   const step = currentStepOf(app, events);
-  const next = nextActionFor(app, events, new Date(referenceNowMs()).toISOString().slice(0, 10));
+  const next = nextActionFor(app, events, new Date(referenceNowMs()).toISOString().slice(0, 10), venueOf(state));
   // UNE ligne d'état : la prochaine action, sinon l'étape quand elle dit plus que la colonne.
   const stepSaysMore = KANBAN_OF_STEP[step] !== app.status || step.startsWith("prep_");
   const line = next?.label ?? app.nextAction ?? (stepSaysMore ? STEP_LABELS[step] : null);

@@ -1,0 +1,53 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# Kairo — exécuteur « Candidater » du cloud (Railway) : apply_worker.py.
+#
+# UN conteneur = le service qui prend les travaux de la file `apply_job` + un
+# Chromium (Playwright) lancé à neuf pour chaque travail. Pas d'app web, pas de
+# volume : les documents et les captures vivent dans le stockage Supabase, le
+# dossier de travail est temporaire et effacé après chaque travail.
+#
+# Contexte de build = RACINE du dépôt (réglage du service Railway, docs/APPLY-CLOUD.md) ;
+# seul `scraper/` est copié.
+# Le navigateur installé est celui de la version de Playwright du verrou
+# (uv.lock) : les deux ne peuvent pas diverger.
+# ═══════════════════════════════════════════════════════════════════════════
+FROM python:3.12-slim-bookworm
+
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PATH=/opt/venv/bin:$PATH \
+    TZ=UTC \
+    PORT=8080
+
+WORKDIR /srv/scraper
+
+# Dépendances d'abord (couche mise en cache tant que le verrou ne bouge pas).
+COPY scraper/pyproject.toml scraper/uv.lock scraper/.python-version ./
+RUN uv sync --frozen --no-dev
+
+# Chromium + ses bibliothèques système, en root, lisible par l'utilisateur du service.
+RUN playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod -R a+rX /ms-playwright
+
+COPY scraper/ ./
+
+# Le service ne tourne pas en root : une page hostile qui sortirait du navigateur ne
+# trouve ni droits d'écriture sur le code, ni secret dans l'environnement du navigateur
+# (apply_worker.BROWSER_ENV).
+RUN useradd --create-home --uid 10001 kairo
+USER kairo
+ENV HOME=/home/kairo
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=5 \
+  CMD python -c "import os,urllib.request as u; u.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8080\")}/health', timeout=4)" || exit 1
+
+CMD ["python", "apply_worker.py"]

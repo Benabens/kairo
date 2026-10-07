@@ -31,6 +31,7 @@ import {
   fetchDescription as fetchDescriptionAction,
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
+  fetchApplication as fetchApplicationAction,
   saveEvent as saveEventAction,
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
@@ -40,6 +41,7 @@ import {
   linkCompanyToOrganization as linkCompanyToOrganizationAction,
   removeCompanyAlias as removeCompanyAliasAction,
 } from "./data-actions";
+import { applyCloudEnabled as applyCloudEnabledAction, requestApplyJob as requestApplyJobAction } from "./apply-cloud-actions";
 import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./constants";
@@ -63,7 +65,7 @@ import type {
   LinkableOrganization,
 } from "./types";
 import { NO_APPLY } from "./types";
-import type { SessionUser } from "./user";
+import { venueOf, type SessionUser } from "./user";
 
 /**
  * Boîte d'un espace telle que la base l'a comptée : effectifs par palier, et les
@@ -464,11 +466,37 @@ export class AppStore {
     if (!existing) {
       this.pushActivity(app.id, "status_change", "Ajouté à la Wishlist — candidature mise en file (Kairo « Candidater »).");
     }
-    // Job LLM pour le planificateur : l'app enfile, le worker du backend de
-    // l'utilisateur (abonnement de Ben ou crédits API) l'exécute.
-    void enqueueLlmJobAction("apply_plan", { opportunity: opportunityId }).then((r) => {
-      if (!r.ok) toast(`Job non enfilé : ${r.error}`);
+    // Propriétaire : job LLM pour le planificateur de son Mac (abonnement). Autre compte :
+    // travail `plan` de l'exécuteur du cloud — demandé une fois la candidature en base
+    // (la file refuse un travail sur une candidature qui n'existe pas encore).
+    void applyCloudEnabledAction().then((cloud) => {
+      if (!cloud) {
+        return enqueueLlmJobAction("apply_plan", { opportunity: opportunityId }).then((r) => {
+          if (!r.ok) toast(`Job non enfilé : ${r.error}`);
+        });
+      }
+      return this.whenPersisted()
+        .then(() => requestApplyJobAction(this.canonicalApplicationId(app.id), "plan"))
+        .then((r) => {
+          if (!r.ok) toast.error(r.error);
+        });
     });
+  }
+
+  /**
+   * Adopte la candidature telle qu'elle est en base après un travail du cloud (dossier préparé,
+   * rapport d'essai) — sauf si une modification locale attend encore d'être écrite : la saisie
+   * de l'utilisateur passe avant, la prochaine relecture rattrapera.
+   */
+  async syncApplication(opportunityId: string): Promise<void> {
+    const local = this.state.applications[opportunityId];
+    if (!local) return;
+    await this.whenPersisted();
+    const before = this.state.applications[opportunityId];
+    const fresh = await fetchApplicationAction(this.canonicalApplicationId(local.id));
+    if (!fresh || this.state.applications[opportunityId] !== before) return;
+    if (fresh.updatedAt) this.applicationVersions.set(fresh.id, fresh.updatedAt);
+    this.set({ applications: { ...this.state.applications, [opportunityId]: fresh } });
   }
 
   /**
@@ -674,7 +702,7 @@ export class AppStore {
     if (!app) return;
     const list = events ?? this.state.events[app.id] ?? [];
     const step = forcedStep ?? currentStepOf(app, list);
-    const next = nextActionFor({ ...app, currentStep: step }, list, nowIso().slice(0, 10));
+    const next = nextActionFor({ ...app, currentStep: step }, list, nowIso().slice(0, 10), venueOf(this.state));
     const status = KANBAN_OF_STEP[step];
     const today = nowIso().slice(0, 10);
     const updated: Application = {
