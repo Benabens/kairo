@@ -92,6 +92,46 @@ tient en une ligne ; la vérification est tombée avec le banc. **S2 et S3 peuve
 tout leur poste « marques »** (1 et 1,25 jours) — à confirmer sur Lever / Ashby, dont les
 contrôles sont natifs.
 
+## Revue de sécurité (08/10)
+
+Revue de la branche, en lecture seule, périmètre : routes, extension, worker, migrations. Un
+constat retenu (gravité moyenne), exact à la relecture :
+
+- **Une page se rattachait à un remplissage par un numéro d'annonce que l'auteur de l'adresse
+  choisit** : l'identité de l'annonce était lue dans toute l'adresse (fragment compris, `gh_jid`
+  avant `token`), le board n'était comparé nulle part, et tout cadre `greenhouse.io` d'un onglet
+  rattaché héritait du remplissage — CV compris. Un formulaire Greenhouse d'un tiers, embarqué
+  dans une page hostile, pouvait ainsi recevoir le dossier. Et une adresse contenant
+  `/confirmation` marquait la candidature « envoyée » sans aucun clic observé.
+- Corrigé côté worker (le board doit être le même ; l'adresse de l'onglet ne désigne jamais le
+  formulaire, elle le confirme). **Côté extension et API : en cours** — identité lue dans ce qui
+  choisit le formulaire servi seulement, rattachement par board + numéro tenu par le serveur et
+  vérifié document par document, cadre embarqué refusé hors du site du formulaire, confirmation
+  acceptée seulement après un clic observé.
+
+Examiné et écarté : exemption du middleware (chaque route vérifie le jeton), accès croisé entre
+comptes (identifiants vérifiés, RLS, file routée par la base), message externe (origine
+vérifiée), worker (ni shell, ni chemin, ni YAML bâtis sur un contenu de base ou de relevé ;
+journaux et résultats sans valeur). À durcir, sans chemin d'attaque depuis une page : filtre des
+chemins d'API du service worker, niveau d'accès du stockage local de l'extension.
+
+## Connexion de l'extension : bloquée tant que l'e-mail ne porte pas le code
+
+La connexion par code est codée et testée par doublure, mais le modèle d'e-mail « Magic Link »
+ne peut pas recevoir `{{ .Token }}` sur l'offre gratuite de Supabase avec le fournisseur d'e-mail
+par défaut (constat de Cowork, 08/10). **Sans connexion, pas de vraie candidature.** Changer le
+mécanisme d'authentification est une décision de sécurité : elle est à Ben. Trois voies :
+
+| Voie | Ce que c'est | Coût | Ce que ça change pour la sécurité |
+|---|---|---|---|
+| A. E-mail par un SMTP à soi (Resend, prévu par le chantier 5) | le modèle devient modifiable, le code arrive | réglage, aucun code | rien : c'est le mécanisme de la spec § 12.1 |
+| B. Coller dans le panneau le lien reçu par e-mail | le panneau en tire le jeton du lien et le fait vérifier par la route existante | petit (panneau + une route) | rien d'essentiel : même preuve (l'e-mail), autre support ; non éprouvé contre le vrai Supabase |
+| C. Session du site | l'extension appelle `/api/copilot/*` avec les cookies de Kairo, sous un en-tête qu'elle seule pose | petit | **change le modèle** : plus de session propre à l'extension ; la spec § 12.1 l'envisage « à éprouver », « non retenue par défaut : rien ne la documente » |
+
+Un jeton d'appairage maison (émis par l'app, récupéré par l'extension) n'est pas dans le
+tableau : ce ne serait pas un jeton Supabase, donc il faudrait la clé de service sur Vercel
+(interdit par `CLAUDE.md`) ou réécrire en SQL tout ce que la RLS fait aujourd'hui.
+
 ## Écarts avec la spec
 
 - `dependsOn` d'un relevé ne porte que la clé de la question déclencheuse, pas sa réponse.
