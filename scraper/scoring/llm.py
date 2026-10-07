@@ -32,7 +32,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -262,8 +262,10 @@ def parse_items(
     profile: dict,
     flags: list[list[str]],
     on_missing: str = "mock",
+    post: Callable[[Scored], Scored] = apply_contract_ceiling,
 ) -> list[Scored | None]:
-    """Objets LLM (déjà décodés) → un `Scored` par offre, dans l'ordre."""
+    """Objets LLM (déjà décodés) → un `Scored` par offre, dans l'ordre. `post` : règle
+    déterministe appliquée à chaque note (le plafond « poste salarié » de Ben par défaut)."""
     by_index: dict[int, dict] = {}
     for pos, obj in enumerate(data, start=1):
         if not isinstance(obj, dict):
@@ -289,7 +291,7 @@ def parse_items(
         kind = str(obj.get("kind") or "").strip().lower()
         if kind not in VALID_KINDS:
             kind = (offer.get("kind") or "job").strip()
-        out.append(apply_contract_ceiling(Scored(score, reason, kind)))
+        out.append(post(Scored(score, reason, kind)))
     return out
 
 
@@ -437,6 +439,10 @@ class LLMClient:
             self.real = backend.real
         self.limiter_config = limiter_config  # None = ~/.kairo/locks, budget global
         self.schema: dict | None = SCORE_SCHEMA
+        # Prompt et règle d'après-note : ceux du propriétaire par défaut. La notation d'un
+        # autre compte (scoring/account.py) pose les siens — jamais le barème de Ben.
+        self.prompt_builder: Callable[[dict, list[dict]], tuple[str, str]] = build_prompt
+        self.postprocess: Callable[[Scored], Scored] = apply_contract_ceiling
         # Jobs de masse sdk : un `MessageBatchRunner` branché ici fait passer
         # `complete_many` / `score_batches` par l'API Message Batches (point 5).
         self.batch_runner: MessageBatchRunner | None = None
@@ -574,7 +580,7 @@ class LLMClient:
         if self._degraded:
             return self._fallback(profile, offers, flags)
 
-        system, user = build_prompt(profile, offers)
+        system, user = self.prompt_builder(profile, offers)
         # ~90 tokens/offre (JSON + raison FR) + marge ; borné pour éviter la troncature.
         max_out = min(8192, 512 + len(offers) * 90)
         # Sans repli heuristique autorisé, une offre absente de la réponse reste None.
@@ -582,7 +588,9 @@ class LLMClient:
         for attempt in range(self.retries + 1):
             try:
                 comp = self._call(system, user, max_out, self.schema)
-                scored = parse_items(items_of(comp), offers, profile, flags, on_missing=on_missing)
+                scored = parse_items(
+                    items_of(comp), offers, profile, flags, on_missing, self.postprocess
+                )
                 break
             except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
                 with self._lock:
@@ -610,7 +618,7 @@ class LLMClient:
         requests: list[Request] = []
         keys: list[str] = []
         for i, offers in enumerate(batches):
-            system, user = build_prompt(profile, offers)
+            system, user = self.prompt_builder(profile, offers)
             requests.append((system, user, min(8192, 512 + len(offers) * 90), self.schema))
             ids = [o.get("id") for o in offers]
             keys.append(content_key(ids) if all(ids) else str(i))
@@ -621,7 +629,9 @@ class LLMClient:
                 out.append(self._fallback(profile, offers, fl))
                 continue
             try:
-                out.append(parse_items(items_of(comp), offers, profile, fl, on_missing=on_missing))
+                out.append(
+                    parse_items(items_of(comp), offers, profile, fl, on_missing, self.postprocess)
+                )
             except Exception as exc:  # noqa: BLE001
                 self.record_error(exc)
                 out.append(self._fallback(profile, offers, fl))

@@ -148,7 +148,7 @@ jobs:
           echo "PostgREST ne répond pas" >&2; tail -20 postgrest.log gateway.log >&2; exit 1
       - name: Scraper · deux comptes
         working-directory: scraper
-        run: uv run --frozen pytest -q tests/test_tenancy_rest.py
+        run: uv run --frozen pytest -q tests/test_tenancy_rest.py tests/test_account_score_rest.py
       - name: App · deux comptes
         working-directory: app
         run: npx tsx --test src/lib/__tests__/tenancy-rest.test.mts

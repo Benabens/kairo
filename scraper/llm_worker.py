@@ -1,12 +1,13 @@
 """Worker de la file `llm_job` — un backend par worker, jamais l'autre.
 
     uv run python llm_worker.py --backend claude-cli --once   # Mac de Ben (LaunchAgent)
-    uv run python llm_worker.py --backend sdk --once          # serveur (CI), inactif sans clé API
+    uv run python llm_worker.py --backend sdk --loop          # Railway, inactif sans clé API
 
 Prend les jobs `queued` / `waiting` de SON backend dont `run_after` est passé, un par un :
 - vérifie que `backend_for(email du job)` correspond bien au worker (sinon `failed`, jamais
   exécuté : un job de tiers ne tourne jamais sur l'abonnement, un job de Ben jamais sur l'API) ;
-- `sdk` : plafond mensuel vérifié AVANT (`QuotaExceeded` → `waiting`, reprise le mois suivant) ;
+- `sdk` : plafond global, plafond du compte et quota du plan vérifiés AVANT (`QuotaExceeded`
+  → `waiting`, reprise le lendemain ou le mois suivant selon le quota) ;
 - backend indisponible (`BackendUnavailable`) → `waiting`, `run_after` = +30 min, aucune erreur ;
 - exécute le script du `kind` (score / rescore / deadlines / requirements / apply_plan) en
   sous-processus avec `KAIRO_USER_EMAIL` et `KAIRO_LLM_JOB_ID` posés : le script route lui-même
@@ -16,17 +17,26 @@ Prend les jobs `queued` / `waiting` de SON backend dont `run_after` est passé, 
   dans `llm_job.usage` / `llm_job.progress` (Réglages : « N offres à renoter · état · backend ·
   tokens ») ; un job `rescore` enchaîne des passes bornées jusqu'à « Rien à noter » ; un job
   sdk tourne en mode lot (Message Batches, `KAIRO_LLM_BATCH_MODE=1`, reprise via `llm_job.batch`) ;
-  le worker se signe (`worker` = hôte:pid).
+  le worker se signe (`worker` = hôte:pid) ;
+- lancement public : pour un autre compte, le worker `sdk` ne connaît QUE `rescore`, qui lance
+  la notation du compte (account_score.py), avec un budget décidé ici
+  (`routing.score_budget`) ; un lot Message Batches pas encore fini (sortie 75) rend la
+  main sans user de tentative ; `--loop`
+  tourne en continu (Railway), enfile la notation du jour des comptes actifs, remet en file
+  un job resté `running` après un arrêt, et s'arrête proprement sur SIGTERM.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -34,16 +44,33 @@ from dotenv import load_dotenv
 
 import db
 from scoring import llm, plans, routing
-from scoring.jobs import accumulate_usage, advance_progress
+from scoring.jobs import EX_PENDING, accumulate_usage, advance_progress
 
 ROOT = Path(__file__).resolve().parent
 USAGE_DIR = ROOT / "output" / "usage"
 RETRY_DELAY_MIN = 30
 MAX_ATTEMPTS = 6
+# Plafond global atteint : délai avant de revérifier (le plafond peut avoir été relevé).
+GLOBAL_CAP_RETRY_H = 6
 # Passes d'un job rescore avant de le remettre en attente (backlog immense, limite d'usage…).
 MAX_PASSES = 40
 # Scripts qui écrivent un JSON d'usage (--usage-json) ; score.py / apply_plan.py non.
 USAGE_KINDS: tuple[str, ...] = ("rescore", "deadlines", "requirements")
+
+# Un autre compte n'a que `rescore` (OWNER_ONLY_KINDS plus bas, llm_job_enqueue 032) : le
+# worker sdk lance alors la notation DU COMPTE (account_score.py), jamais rescore.py, qui
+# note avec le profil de Ben.
+PENDING_RETRY_MIN = 2
+BATCH_MAX_WAIT_S = "45"
+# Une passe de notation d'un compte est courte (première notation : une à deux minutes ; lot :
+# une minute puis la main est rendue) : au-delà de 10 min elle est coupée, et un job sdk
+# `running` depuis 20 min a perdu son worker. Les passes du Mac durent jusqu'à 6 h.
+ACCOUNT_PASS_TIMEOUT_S = 600
+STALE_RUNNING_MIN: dict[str, int] = {routing.SDK: 20, routing.CLI: 7 * 60}
+STALE_SWEEP_MIN = 10
+# Notation du jour : après le scrape de 06:00 UTC.
+DAILY_HOUR_UTC = 7
+FREE_ACTIVE_DAYS = 30
 
 # kind → commande (les options viennent du payload, liste blanche par kind).
 KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
@@ -60,6 +87,19 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
 # au nom de Ben : exécuté pour un autre compte, il réécrirait SES notes avec le profil de ce
 # compte. Même règle que la RPC llm_job_enqueue (032) — ici pour un job écrit autrement.
 OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "requirements", "apply_plan")
+
+
+# Arrêt demandé (SIGTERM d'un redéploiement) : la passe en cours est interrompue et son job
+# remis en file tout de suite — il ne reste pas « running » jusqu'au balayage des orphelins.
+STOP = threading.Event()
+
+
+def request_stop(*_signal) -> None:
+    first = not STOP.is_set()
+    STOP.set()
+    if first:
+        with contextlib.suppress(OSError):
+            os.killpg(os.getpgrp(), signal.SIGTERM)  # la passe en cours (sous-processus)
 
 
 def now() -> datetime:
@@ -80,6 +120,15 @@ def command_for(kind: str, payload: dict, usage_path: Path | None = None) -> lis
         else:
             cmd += [flag, str(val)]
     if usage_path is not None and kind in USAGE_KINDS:
+        cmd += ["--usage-json", str(usage_path)]
+    return cmd
+
+
+def account_command(budget: routing.ScoreBudget, usage_path: Path | None) -> list[str]:
+    """Notation d'un compte : le budget vient du worker, jamais du payload."""
+    cmd = [sys.executable, "account_score.py", "--limit", str(budget.limit)]
+    cmd += ["--usage-kind", budget.usage_kind]
+    if usage_path is not None:
         cmd += ["--usage-json", str(usage_path)]
     return cmd
 
@@ -169,19 +218,20 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         log(f"  ✗ {job_id[:8]} refusé ({job['kind']} : réservé au propriétaire)")
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
+    budget: routing.ScoreBudget | None = None
     try:
         route = routing.resolve_for_user(email, failure_mode="none")
         if route.backend == routing.SDK:
-            payload = job.get("payload") or {}
-            items = int(payload.get("limit") or payload.get("items") or 0)
+            # Budget de CE passage (première notation, ou reste du quota du jour), puis
+            # plafonds de dépense — global et du compte — sur son coût estimé.
+            budget = routing.score_budget(client, job["user_id"])
             routing.check_quota(
                 client,
                 job["user_id"],
-                estimated_usd=float(
-                    payload.get("estimated_usd") or max(1, items) * plans.EST_USD_PER_OFFER
+                estimated_usd=plans.estimate_usd(
+                    "score", budget.limit, batch=not budget.onboarding
                 ),
-                kind=job["kind"],
-                items=items,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
             )
     except routing.BackendUnavailable as e:
         _update(
@@ -193,10 +243,14 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         )
         log(f"  · {job_id[:8]} attend ({e})")
         return "waiting"
+    except routing.GlobalCapReached as e:
+        # Ben peut relever KAIRO_SPEND_CAP_USD en cours de mois : on revérifie régulièrement.
+        nxt = min(e.retry_at or now(), now() + timedelta(hours=GLOBAL_CAP_RETRY_H))
+        _update(client, job_id, status="waiting", run_after=nxt.isoformat(), last_error=str(e))
+        log(f"  ‼ {job_id[:8]} {e} — aucun appel payant, nouvel essai {nxt:%Y-%m-%d %H:%M}")
+        return "waiting"
     except routing.QuotaExceeded as e:
-        nxt = (now().replace(day=1) + timedelta(days=32)).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
+        nxt = e.retry_at or routing.next_period_start("month")
         _update(client, job_id, status="waiting", run_after=nxt.isoformat(), last_error=str(e))
         log(f"  · {job_id[:8]} plafond atteint ({e}) — reprise {nxt:%Y-%m-%d}")
         return "waiting"
@@ -220,33 +274,73 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         KAIRO_USER_EMAIL=email,
         KAIRO_LLM_JOB_ID=job_id,
         KAIRO_LLM_KIND=job["kind"],
-        # sdk : Message Batches (moitié prix, reprise via llm_job.batch) ; CLI : appels directs.
-        KAIRO_LLM_BATCH_MODE="1" if backend == routing.SDK else "0",
+        # sdk : Message Batches (moitié prix, reprise via llm_job.batch), sauf la première
+        # notation d'un compte, en appels directs pour répondre dans la minute ; CLI : directs.
+        KAIRO_LLM_BATCH_MODE="1" if budget is not None and not budget.onboarding else "0",
     )
+    if budget is not None:
+        env.setdefault("KAIRO_BATCH_MAX_WAIT_S", BATCH_MAX_WAIT_S)
     env.pop("KAIRO_LLM_BACKEND", None)  # le backend découle de l'utilisateur, jamais de l'env
     progress = dict(job.get("progress") or {})
     usage_total = dict(job.get("usage") or {})
     passes = 0
     while True:
         usage_path: Path | None = None
-        if job["kind"] in USAGE_KINDS:
+        if job["kind"] in USAGE_KINDS or budget is not None:
             USAGE_DIR.mkdir(parents=True, exist_ok=True)
             usage_path = USAGE_DIR / f"{job_id}-{attempts}-{passes}.json"
-        cmd = command_for(job["kind"], job.get("payload") or {}, usage_path)
+        if budget is not None:
+            cmd = account_command(budget, usage_path)
+        else:
+            cmd = command_for(job["kind"], job.get("payload") or {}, usage_path)
         log(f"  ▶ {job_id[:8]} {job['kind']} ({email}, {backend}) : {' '.join(cmd[1:])}")
         try:
             res = subprocess.run(
-                cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=6 * 3600
+                cmd,
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=ACCOUNT_PASS_TIMEOUT_S if budget is not None else 6 * 3600,
             )
         except subprocess.TimeoutExpired:
             # Pas « failed » : le registre Message Batches (llm_job.batch) et le cumul
             # restent, la prochaine tentative REPREND là où la passe s'est arrêtée.
             _update(
-                client, job_id, status="waiting",
+                client,
+                job_id,
+                status="waiting",
                 run_after=(now() + timedelta(minutes=RETRY_DELAY_MIN)).isoformat(),
-                last_error="passe interrompue après 6 h — reprise plus tard",
+                last_error="passe interrompue (durée maximale) — reprise plus tard",
             )
-            log(f"  · {job_id[:8]} passe interrompue après 6 h — reprise plus tard")
+            log(f"  · {job_id[:8]} passe interrompue (durée maximale) — reprise plus tard")
+            return "waiting"
+        if STOP.is_set() and res.returncode not in (0, EX_PENDING):
+            _update(
+                client,
+                job_id,
+                status="waiting",
+                attempts=attempts - 1,
+                run_after=now().isoformat(),
+                last_error="worker arrêté — repris au redémarrage",
+            )
+            log(f"  · {job_id[:8]} interrompu par l'arrêt du worker — remis en file")
+            return "waiting"
+        if res.returncode == EX_PENDING and budget is not None:
+            # Rien n'a échoué : le lot est chez Anthropic. On rend la main (les autres
+            # comptes passent), sans user de tentative ; le registre du job garde le lot.
+            _update(
+                client,
+                job_id,
+                status="waiting",
+                attempts=attempts - 1,
+                run_after=(now() + timedelta(minutes=PENDING_RETRY_MIN)).isoformat(),
+                last_error=None,
+            )
+            log(
+                f"  · {job_id[:8]} lot en cours chez Anthropic — "
+                f"repris dans {PENDING_RETRY_MIN} min"
+            )
             return "waiting"
         passes += 1
         usage = _read_usage(usage_path)
@@ -265,7 +359,9 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         if job["kind"] == "rescore" and usage is not None and not usage.get("nothing_to_do"):
             if passes >= MAX_PASSES:
                 _update(
-                    client, job_id, status="waiting",
+                    client,
+                    job_id,
+                    status="waiting",
                     run_after=(now() + timedelta(minutes=RETRY_DELAY_MIN)).isoformat(),
                     last_error=f"{passes} passes sans épuiser le backlog — reprise plus tard",
                 )
@@ -302,20 +398,172 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     return "waiting"
 
 
+def requeue_stale(client, backend: str, *, log=print) -> int:
+    """Un job `running` dont le worker a disparu (arrêt brutal, redéploiement) ne serait
+    plus jamais repris : `pick_jobs` ne lit que queued / waiting. On le remet en file ;
+    son registre de lot est intact, la reprise ne repaie rien."""
+    cutoff = (now() - timedelta(minutes=STALE_RUNNING_MIN[backend])).isoformat()
+    rows = (
+        client.table("llm_job")
+        .update(
+            {
+                "status": "waiting",
+                "run_after": now().isoformat(),
+                "last_error": "worker disparu en cours de passe — remis en file",
+            }
+        )
+        .eq("backend", backend)
+        .eq("status", "running")
+        .lte("started_at", cutoff)
+        .execute()
+        .data
+    )
+    if rows:
+        log(f"  · {len(rows)} job(s) resté(s) « running » remis en file")
+    return len(rows or [])
+
+
+def _all(build) -> list[dict]:
+    """Toutes les lignes d'une lecture (PostgREST n'en rend que 1 000 à la fois)."""
+    rows: list[dict] = []
+    while True:
+        page = build().range(len(rows), len(rows) + 999).execute().data
+        rows += page
+        if len(page) < 1000:
+            return rows
+
+
+def active_accounts(client, today: datetime) -> list[str]:
+    """Comptes à noter aujourd'hui : accueil terminé, non propriétaire, et abonné Pro (ou
+    en essai) — ou gratuit connecté depuis moins de 30 jours. Un compte gratuit endormi ne
+    coûte plus rien."""
+    owner = routing.owner_email()
+    profiles = _all(lambda: client.table("profile").select("user_id,onboarded_at").order("user_id"))
+    onboarded = {p["user_id"] for p in profiles if p.get("onboarded_at")}
+    if not onboarded:
+        return []
+    pro = {
+        r["user_id"]
+        for r in _all(
+            lambda: client.table("subscription").select("user_id,plan,status").order("user_id")
+        )
+        if r.get("plan") == plans.PRO and r.get("status") in ("active", "trialing")
+    }
+    cutoff = (today - timedelta(days=FREE_ACTIVE_DAYS)).isoformat()
+    out: list[str] = []
+    users = _all(
+        lambda: client.table("kairo_user_activity").select("id,email,last_sign_in_at").order("id")
+    )
+    for u in users:
+        if u["id"] not in onboarded or (u.get("email") or "").lower() == owner:
+            continue
+        if u["id"] in pro or str(u.get("last_sign_in_at") or "") >= cutoff:
+            out.append(u["id"])
+    return out
+
+
+def enqueue_daily(client, *, log=print) -> int:
+    """Une notation par compte actif et par jour. Idempotent : l'index unique des jobs
+    ouverts (018) refuse un second `rescore` pour le même compte. Toute AUTRE erreur
+    remonte une fois la tournée finie : la notation du jour sera retentée."""
+    queued = 0
+    failures: list[str] = []
+    for user_id in active_accounts(client, now()):
+        try:
+            client.table("llm_job").insert(
+                {
+                    "user_id": user_id,
+                    "kind": "rescore",
+                    "backend": routing.SDK,
+                    "payload": {"reason": "daily"},
+                }
+            ).execute()
+            queued += 1
+        except Exception as exc:  # noqa: BLE001
+            if "23505" in str(exc) or "duplicate key" in str(exc):
+                continue  # déjà un job ouvert pour ce compte : rien à faire
+            failures.append(f"{type(exc).__name__}: {exc}")
+    if queued:
+        log(f"  · notation du jour enfilée pour {queued} compte(s)")
+    if failures:
+        raise RuntimeError(f"{len(failures)} compte(s) non enfilé(s) — {failures[0]}")
+    return queued
+
+
+def serve(client, backend: str, *, interval: float, limit: int, stop: threading.Event, log=print):
+    """Boucle du worker (Railway) : file, notation du jour, jusqu'à SIGTERM."""
+    daily_done: str | None = None
+    daily_retry = now()
+    next_sweep = now()
+    while not stop.is_set():
+        today = now()
+        if today >= next_sweep:
+            next_sweep = today + timedelta(minutes=STALE_SWEEP_MIN)
+            try:
+                requeue_stale(client, backend, log=log)
+            except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
+                log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
+        if (
+            backend == routing.SDK
+            and today.hour >= DAILY_HOUR_UTC
+            and daily_done != f"{today:%Y-%m-%d}"
+            and today >= daily_retry
+        ):
+            try:
+                enqueue_daily(client, log=log)
+                daily_done = f"{today:%Y-%m-%d}"
+            except Exception as exc:  # noqa: BLE001 — la file continue ; nouvel essai dans 1 h
+                daily_retry = today + timedelta(hours=1)
+                log(f"  ⚠ notation du jour non enfilée ({type(exc).__name__}: {exc})")
+        try:
+            for job in pick_jobs(client, backend, limit):
+                if stop.is_set():
+                    break
+                run_job(client, job, backend, log=log)
+        except Exception as exc:  # noqa: BLE001 — réseau / base : la boucle survit, on repasse
+            log(f"  ⚠ passe interrompue ({type(exc).__name__}: {exc})")
+        stop.wait(interval)
+
+
 def main() -> None:
     load_dotenv(ROOT / ".env")
     ap = argparse.ArgumentParser(description="Worker de la file llm_job (un backend par worker).")
     ap.add_argument("--backend", required=True, choices=list(routing.BACKENDS))
     ap.add_argument("--once", action="store_true", help="une passe puis sortie (LaunchAgent / CI)")
+    ap.add_argument("--loop", action="store_true", help="tourne en continu (Railway)")
+    ap.add_argument("--interval", type=float, default=30.0, help="secondes entre deux passes")
     ap.add_argument("--limit", type=int, default=20, help="jobs par passe")
     args = ap.parse_args()
+    stop = STOP
+    if args.loop:
+        signal.signal(signal.SIGTERM, request_stop)
+        signal.signal(signal.SIGINT, request_stop)
     if args.backend == routing.SDK and not os.environ.get("ANTHROPIC_API_KEY"):
-        print("Worker sdk inactif : ANTHROPIC_API_KEY absente (aucun appel payant).")
+        print("Worker sdk inactif : ANTHROPIC_API_KEY absente (aucun appel payant).", flush=True)
+        if args.loop:
+            stop.wait()  # reste en vie sans rien faire : pas de redémarrages en boucle
         return
     if not routing.owner_email():
         # Fail closed : sans propriétaire connu, impossible de garantir le routage.
         raise SystemExit("ALLOWED_EMAIL manquant (scraper/.env ou app/.env.local) — worker refusé.")
     client = db.get_client()
+    if args.loop:
+        print(
+            f"▸ worker {args.backend} en continu (toutes les {args.interval:.0f} s) · "
+            f"plafond global {plans.global_spend_cap_usd():.2f} $ / mois · "
+            f"modèle {llm.default_model()}",
+            flush=True,
+        )
+        serve(
+            client,
+            args.backend,
+            interval=args.interval,
+            limit=args.limit,
+            stop=stop,
+            log=lambda m: print(m, flush=True),
+        )
+        print("Arrêt demandé — worker arrêté proprement.", flush=True)
+        return
     jobs = pick_jobs(client, args.backend, args.limit)
     print(
         f"▸ worker {args.backend} — {len(jobs)} job(s) à traiter · "
