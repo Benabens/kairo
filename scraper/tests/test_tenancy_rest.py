@@ -107,7 +107,7 @@ def offer(title: str, **over) -> dict:
         "kind": "internship", "title": title, "company": "Acme", "location": "Paris",
         "remote": False, "url": f"https://jobs.example/{title.replace(' ', '-')}",
         "description": f"Description de {title}. Master's degree required.", "salary_min": None,
-        "salary_max": None, "currency": None, "source": "rest-test", "posted_at": None,
+        "salary_max": None, "currency": None, "source": "custom:rest-test", "posted_at": None,
         "deadline": None, "starts_at": None, "ends_at": None,
         "score": 80, "score_reason": "bon profil", "score_version": "v1",
         "rule_action": "keep", "rule_flags": [],
@@ -316,7 +316,7 @@ def test_maintenance_spares_what_any_account_tracks_and_every_private_offer(clie
     for title, added_by in (("Hackathon fini", None), ("Hackathon suivi par Alice", None), ("Hackathon privé", ALICE_ID)):
         admin.execute(
             "insert into public.opportunity (dedupe_hash, title, company, kind, space, source, ends_at, added_by) "
-            "values (%s, %s, 'Org', 'hackathon', 'program', 'rest-test', %s, %s) returning id",
+            "values (%s, %s, 'Org', 'hackathon', 'program', 'custom:rest-test', %s, %s) returning id",
             (f"h-{title}", title, past, added_by),
         )
         if "suivi" in title:
@@ -341,7 +341,7 @@ def test_a_reply_is_capped_at_1000_rows_and_the_tracked_set_is_paginated(clients
 
     admin.execute(
         "insert into public.opportunity (dedupe_hash, title, company, source) "
-        "select 'bulk-' || g, 'Bulk ' || g, 'Bulk', 'rest-test' from generate_series(1, 1100) g"
+        "select 'bulk-' || g, 'Bulk ' || g, 'Bulk', 'custom:rest-test' from generate_series(1, 1100) g"
     )
     admin.execute(
         "insert into public.application (user_id, opportunity_id, status) "

@@ -47,6 +47,7 @@ jobs:
         working-directory: .
         run: |
           psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
           for migration in supabase/migrations/*.sql; do
             psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
           done
@@ -124,6 +125,7 @@ jobs:
       - name: Base SQL jetable (stub auth + migrations)
         run: |
           psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
           for migration in supabase/migrations/*.sql; do
             psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
           done
@@ -148,7 +150,7 @@ jobs:
           echo "PostgREST ne répond pas" >&2; tail -20 postgrest.log gateway.log >&2; exit 1
       - name: Scraper · deux comptes
         working-directory: scraper
-        run: uv run --frozen pytest -q tests/test_tenancy_rest.py
+        run: uv run --frozen pytest -q tests/test_tenancy_rest.py tests/test_account_score_rest.py
       - name: App · deux comptes
         working-directory: app
         run: npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
@@ -188,6 +190,7 @@ jobs:
         working-directory: .
         run: |
           psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
           for migration in supabase/migrations/*.sql; do
             psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
           done

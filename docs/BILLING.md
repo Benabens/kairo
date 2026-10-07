@@ -1,7 +1,7 @@
 # Paiement Stripe et quotas — brancher, tester, passer en live
 
-Décisions : `docs/PRICING-DECISIONS.md` (Free 10 / 5 / 3, Pro 100 / 50 / 30, 12 €/mois ou 96 €/an,
-essai 7 jours carte demandée, plafond 4 $ d'API par utilisateur et par mois). Le propriétaire n'est
+Décisions : `docs/PRICING-DECISIONS.md` (Free 10 / 5 / 3, Pro 150 / 50 / 30, **15 €/mois, mensuel seul**,
+essai 7 jours carte demandée — un seul essai par compte —, plafond d'API par compte et par mois : 0,50 $ en Free, 4 $ en Pro). Le propriétaire n'est
 jamais facturé ni soumis aux quotas (routage `claude-cli`, docs/LLM-ROUTING.md). **Mode TEST
 uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 
@@ -14,8 +14,9 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 - Quotas **avant** chaque job `sdk` : `scraper/scoring/routing.check_quota()` — plafond de dépense
   (4 $, ou `llm_quota.monthly_usd`) puis quota du plan pour le `kind` (`scoring/plans.py`, metadata
   Stripe prioritaires). Dépassement → job `waiting` jusqu'au jour / mois suivant, jamais d'appel.
-- Routes Next.js : `POST /api/billing/checkout` `{interval: monthly|yearly}` → URL de Checkout
-  (prix par `lookup_key`, essai 7 j, client Stripe réutilisé) ; `POST /api/billing/portal` → Customer
+- Routes Next.js : `POST /api/billing/checkout` → URL de Checkout (prix par `lookup_key`
+  `kairo_pro_monthly`, essai 7 j au premier abonnement seulement, client Stripe réutilisé, case CGV + CGU
+  obligatoire avec renonciation à la rétractation — `lib/legal.ts` `checkoutConsentText`) ; `POST /api/billing/portal` → Customer
   Portal ; `POST /api/billing/webhook` (signature vérifiée sur le corps brut, 6 événements, idempotent).
 - Réglages → **Abonnement** : plan, quotas du jour / du mois, plafond API, boutons Pro / Gérer ;
   bandeau « quota atteint » ; propriétaire = « Owner — abonnement Claude ». Sans clés : boutons
@@ -30,7 +31,8 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
    `BILLING_RPC_SECRET` (déjà généré dans `app/.env.local` et posé dans `billing_secret` — le
    déploiement le pousse ; pour le changer : nouvelle valeur dans `.env.local` **et**
    `insert into billing_secret(value) values ('…')`).
-2. Produit et prix existent déjà (`kairo_pro`, `kairo_pro_monthly` / `kairo_pro_yearly`). Les
+2. Produit et prix de test existent déjà (`kairo_pro`, `kairo_pro_monthly` ; à recaler à 15 € par
+   `bash scripts/setup-stripe-live.sh --test --site …`, qui désactive aussi l'ancien annuel). Les
    metadata du produit (`llm_scores_per_day=100`, `apply_dossiers_per_month=30`,
    `deadline_extractions_per_day=50`, `api_spend_cap_usd_per_month=4`) arrivent dans
    `subscription.limits` à chaque événement d'abonnement.
@@ -53,22 +55,55 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
    mensuel → carte de test `4242 4242 4242 4242` → retour `/reglages?billing=success`, ligne
    `subscription` en `trialing`, `billing_event` rempli.
 
-## Check-list passage en live (Ben seul)
+## Passer en live (Ben seul, avec ses clés)
 
-- Compte Stripe live activé (identité, IBAN) ; clés `sk_live_…` + nouveau webhook live.
-- Mentions légales, CGV, politique de remboursement, TVA (Stripe Tax ou franchise en base).
+Le script fait tout ce qui passe par l'API ; le reste est du dashboard.
+
+1. **Dashboard Stripe** (compte live activé : identité, SIRET, IBAN) :
+   - Settings → Business → Public details : nom « Kairo », e-mail de support, **Terms of service URL** =
+     `https://<domaine>/legal/cgv`, Privacy policy = `/legal/confidentialite`. Sans l'URL des conditions,
+     Stripe refuse la case obligatoire et le Checkout renvoie une erreur.
+   - Settings → Billing → Subscriptions and emails : activer « Send a reminder email 7 days before a free
+     trial ends » et les e-mails de facture / paiement échoué ; « Manage failed payments » : 3-4 relances puis
+     annulation de l'abonnement.
+   - Settings → Payment methods : carte + Link (les moyens de paiement se règlent ici, jamais dans le code).
+   - Pas de Stripe Tax : franchise en base, le prix est le prix total.
+   - Developers → API keys : créer deux clés restreintes — **mise en place** (Products, Prices, Customer
+     portal, Webhook endpoints en écriture ; à révoquer ensuite) et **app** (Checkout Sessions, Customer
+     portal, Customers en écriture ; Prices, Products, Subscriptions, Webhook endpoints en lecture).
+2. **Répétition sur la sandbox** (recale aussi le prix de test de 12 € à 15 €, retire l'annuel) :
+   `bash scripts/setup-stripe-live.sh --test --dry-run --site https://<domaine>` puis sans `--dry-run`.
+3. **Live** : `bash scripts/setup-stripe-live.sh --dry-run --site https://<domaine>` (lecture seule), puis la
+   même commande sans `--dry-run`. Saisie masquée des deux clés ; le script crée le produit `kairo_pro`
+   « Kairo Pro », le prix 15 €/mois (`kairo_pro_monthly`), la configuration de portail de Kairo (metadata
+   `app=kairo`, résiliation en fin de période — celle de Cortex n'est pas touchée), le webhook
+   `https://<domaine>/api/billing/webhook` (6 événements, version d'API du SDK), puis pose dans Vercel
+   (production) `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` et le marqueur `KAIRO_STRIPE_LIVE`. Idempotent ;
+   `--rotate-webhook` pour un nouveau secret de signature.
+4. `./deploy.sh` depuis un worktree propre : avec le marqueur, il **ne remplace plus** les clés live par les
+   clés de test de `.env.local`, et il vérifie les 5 pages `/legal/*` (200) et le webhook (400 sans signature).
+5. `GET /api/billing/diag` connecté en propriétaire : en live, lectures seules (prix à 1 500 eur, portail,
+   webhook) ; `live: true`.
+6. Un vrai paiement de bout en bout avec un compte non propriétaire, puis résiliation depuis le portail ;
+   vérifier `subscription`, `billing_event`, et l'e-mail de confirmation.
+
+Autres prérequis :
+- Médiateur, SIRET, relecture : `docs/LEGAL-TODO.md`.
+- `RESEND_API_KEY` + `KAIRO_MAIL_FROM` dans Vercel : sans elles l'e-mail de confirmation de commande
+  (`lib/billing-mail.ts`, promis par les CGV § 3) ne part pas.
 - Ouvrir le multi-utilisateur (`docs/MULTI-USER-PLAN.md`) avant toute inscription externe.
 - `ANTHROPIC_API_KEY` en secret CI pour le worker `sdk` (docs/LLM-ROUTING.md).
 - Surveiller `llm_usage` / `billing_event` la première semaine ; plafond 4 $ à ajuster avec les coûts réels.
 
 ## Pages légales
 
-`/legal/mentions`, `/legal/cgv`, `/legal/confidentialite` (publiques, hors garde d'auth), liens en pied
-de `/login` et de Réglages → Abonnement (`LegalFooter`, réutilisable par la future landing). Le
-Checkout exige l'acceptation des CGV (`consent_collection.terms_of_service = required`, texte avec
-lien). Points à compléter par Ben : `docs/LEGAL-TODO.md`.
+`/legal/mentions`, `/legal/cgv`, `/legal/cgu`, `/legal/confidentialite`, `/legal/cookies` (publiques, hors
+garde d'auth), liens en pied de `/login` et de Réglages → Abonnement (`LegalFooter`, réutilisable par la
+landing). Le Checkout exige l'acceptation des CGV et des CGU (`consent_collection.terms_of_service =
+required`) ; Stripe garde la preuve sur la session (`consent.terms_of_service = accepted`). Points à
+compléter par Ben : `docs/LEGAL-TODO.md`.
 
-## État au 28/09 (mode test, clé restreinte)
+## État au 28/09 (mode test, clé restreinte) — avant le passage à 15 €
 
 `GET /api/billing/diag` (propriétaire seulement) : clé restreinte `rk_test` OK pour prix (lookup_keys :
 kairo_pro_monthly 1 200 EUR, kairo_pro_yearly 9 600 EUR), Customers, Subscriptions, Checkout Sessions

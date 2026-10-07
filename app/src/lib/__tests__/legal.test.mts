@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { LEGAL_LINKS, LEGAL_UPDATED, TODO_KEYS, HOSTS } = await import("../legal");
+const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, SUBPROCESSORS, TODO_KEYS, checkoutConsentText } = await import("../legal");
+
+const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
+const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
 
 describe("pages légales", () => {
   it("sont publiques (hors garde d'auth), pas le reste de l'app", () => {
@@ -13,9 +17,53 @@ describe("pages légales", () => {
     assert.equal(isPublicPath("/api/billing/checkout"), false, "les autres routes billing exigent la session");
     assert.equal(isPublicPath("/inbox"), false);
   });
-  it("portent une date de mise à jour valide et listent les points à compléter", () => {
+
+  it("chaque lien du pied mène à une page qui existe, et chaque page est liée", () => {
+    const slugs = readdirSync(LEGAL_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    assert.deepEqual(LEGAL_LINKS.map((l) => l.href.replace("/legal/", "")).sort(), slugs);
+    assert.deepEqual(Object.values(LEGAL_PATHS).sort(), LEGAL_LINKS.map((l) => l.href).sort());
     assert.match(LEGAL_UPDATED, /^\d{4}-\d{2}-\d{2}$/);
-    assert.ok(Object.keys(TODO_KEYS).length >= 5);
-    assert.ok(HOSTS.some((h) => h.role.includes("eu-west-1")), "région Supabase indiquée");
+  });
+
+  it("identifient l'éditeur : Benabens EI, SIREN, APE, franchise de TVA, SIRET en attente", () => {
+    assert.equal(EDITOR.legalName, "Benabens — Benjamin Abensur EI");
+    assert.equal(EDITOR.siren.replace(/\s/g, "").length, 9);
+    assert.equal(EDITOR.ape, "5829C");
+    assert.equal(EDITOR.vat, "TVA non applicable, art. 293 B du CGI");
+    assert.equal(EDITOR.siret, "en cours d'attribution");
+    assert.match(EDITOR.address, /67000 Strasbourg/);
+    for (const slug of ["mentions", "cgv"]) {
+      const src = page(slug);
+      for (const field of ["EDITOR.legalName", "EDITOR.siren", "EDITOR.siret", "EDITOR.vat"]) assert.ok(src.includes(field), `${slug} : ${field}`);
+    }
+  });
+
+  it("listent tous les sous-traitants, la région de la base, et les hébergeurs", () => {
+    const names = SUBPROCESSORS.map((s) => s.name).join(" | ");
+    for (const n of ["Vercel", "Supabase", "Railway", "Resend", "Anthropic", "Google", "Stripe"]) assert.ok(names.includes(n), n);
+    assert.ok(SUBPROCESSORS.some((s) => s.location.includes("eu-west-1")), "région Supabase indiquée");
+    assert.deepEqual(HOSTS.map((h) => h.name), ["Vercel Inc.", "Supabase Inc."]);
+    assert.ok(page("confidentialite").includes("SUBPROCESSORS.map"));
+  });
+
+  it("le médiateur reste un point à compléter par Ben, visible dans les CGV et les mentions", () => {
+    assert.deepEqual(Object.keys(TODO_KEYS), ["mediator"]);
+    for (const slug of ["cgv", "mentions"]) assert.ok(page(slug).includes('<Todo k="mediator" />'), slug);
+  });
+
+  it("couvrent les points exigés : rétractation, Candidater, tiers du Réseau, nLPD, cookies essentiels", () => {
+    assert.match(page("cgv"), /L\. 221-28/);
+    assert.match(page("cgv"), /PRICES\.monthlyEur/);
+    assert.match(page("cgv"), /PRICES\.trialDays/);
+    assert.match(page("cgu"), /Vous validez chaque envoi/);
+    assert.match(page("cgu"), /seul responsable/);
+    assert.match(page("confidentialite"), /nLPD/);
+    assert.match(page("confidentialite"), /Droits des personnes enregistrées/);
+    assert.match(page("cookies"), /strictement nécessaires/);
+  });
+
+  it("le texte de la case du paiement pointe vers les CGV et les CGU du site courant", () => {
+    const t = checkoutConsentText("https://kairocareer.app");
+    assert.ok(t.includes("(https://kairocareer.app/legal/cgv)") && t.includes("(https://kairocareer.app/legal/cgu)"));
   });
 });

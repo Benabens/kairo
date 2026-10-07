@@ -136,5 +136,7 @@ describe("copilote : « Ouvrir dans le copilote » (jalon S1, Greenhouse)", () =
     assert.equal(more(app({}), linkedin).includes("open_copilot"), false);
     assert.equal(more(null).includes("open_copilot"), false);
     assert.equal(more(app({ status: "applied", applyStatus: "submitted", currentStep: "sent" })).includes("open_copilot"), false);
+    // Un autre compte que le propriétaire (son cerveau n'existe pas encore) : pas proposé.
+    assert.equal(A.ficheActions(GH, app({}), [], { canLinkNetwork: false, cloud: true }).more.includes("open_copilot"), false);
   });
 });

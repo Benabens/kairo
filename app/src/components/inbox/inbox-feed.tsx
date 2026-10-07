@@ -322,7 +322,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     window.open(o.url, "_blank", "noreferrer");
   }
 
-  // Raccourcis clavier j/k/s/e/o/Enter (l'aide « ? » est globale : topbar).
+  // Raccourcis clavier j/k/s/e/o/Enter (affichés nulle part : ni badge ni aide).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
@@ -680,11 +680,11 @@ function FeedRow({
         </span>
       ) : null /* sans date connue : rien — « Rolling » n'est pas une information, il reste dans la fiche */}
       <div className="acts">
-        <button className="btn btn-ghost btn-sm like" onClick={(e) => { e.stopPropagation(); onLike(); }}>
-          Wishlist <span className="kbd" aria-hidden="true">s</span>
+        <button className="btn btn-ghost btn-sm like" title="Wishlist (s)" onClick={(e) => { e.stopPropagation(); onLike(); }}>
+          Wishlist
         </button>
-        <button className="btn btn-ghost btn-sm skip" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
-          Ignorer <span className="kbd" aria-hidden="true">e</span>
+        <button className="btn btn-ghost btn-sm skip" title="Ignorer (e)" onClick={(e) => { e.stopPropagation(); onSkip(); }}>
+          Ignorer
         </button>
         <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onAnnonce(); }} aria-label="Ouvrir l'annonce">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 17 17 7M9 7h8v8" /></svg>

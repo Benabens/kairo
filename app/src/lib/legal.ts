@@ -1,29 +1,133 @@
 /**
- * Pages légales — données partagées (dates, éditeur, hébergeurs, points à compléter).
- * Les `[À COMPLÉTER PAR BEN]` sont listés dans docs/LEGAL-TODO.md et surlignés en dev.
+ * Pages légales — données partagées (dates, éditeur, hébergeurs, sous-traitants,
+ * points à compléter). Les `[À COMPLÉTER PAR BEN]` sont listés dans
+ * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
+ * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-09-27";
+export const LEGAL_UPDATED = "2026-10-06";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
-export const SITE_URL = "https://kairo-career.vercel.app";
 
-export const HOSTS = [
-  { name: "Vercel Inc.", role: "hébergement de l'application", address: "440 N Barranca Ave #4133, Covina, CA 91723, États-Unis", url: "https://vercel.com" },
-  { name: "Supabase Inc.", role: "base de données et authentification (projet hébergé sur AWS, région eu-west-1 — Irlande)", address: "970 Toa Payoh North #07-04, Singapour 318992", url: "https://supabase.com" },
+/** Éditeur : entreprise individuelle (micro-entreprise), source = vault `projet/Benabens`. */
+export const EDITOR = {
+  brand: "Benabens",
+  legalName: "Benabens — Benjamin Abensur EI",
+  form: "entrepreneur individuel (micro-entreprise)",
+  address: "8 rue du Général Ducrot, 67000 Strasbourg, France",
+  siren: "130 707 144",
+  siret: "en cours d'attribution",
+  ape: "5829C",
+  vat: "TVA non applicable, art. 293 B du CGI",
+  court: "Strasbourg",
+} as const;
+
+export interface Subprocessor {
+  name: string;
+  /** Ce que le prestataire fait pour Kairo. */
+  role: string;
+  /** Données qui lui parviennent. */
+  data: string;
+  /** Lieu du traitement et garantie de transfert hors UE / Suisse. */
+  location: string;
+  address: string;
+  url: string;
+  /** Hébergeur au sens des mentions légales (LCEN). */
+  host?: true;
+}
+
+export const SUBPROCESSORS: readonly Subprocessor[] = [
+  {
+    name: "Vercel Inc.",
+    role: "hébergement de l'application",
+    data: "requêtes HTTP, adresse IP, cookies de session, journaux techniques",
+    location: "fonctions exécutées à Dublin (Irlande) ; société établie aux États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "440 N Barranca Ave #4133, Covina, CA 91723, États-Unis",
+    url: "https://vercel.com",
+    host: true,
+  },
+  {
+    name: "Supabase Inc.",
+    role: "base de données, authentification et stockage de fichiers",
+    data: "compte, profil, candidatures, dossiers, contacts du Réseau, captures d'écran des essais de candidature",
+    location: "AWS, région eu-west-1 (Irlande) ; société établie hors de l'Union européenne (clauses contractuelles types)",
+    address: "970 Toa Payoh North #07-04, Singapour 318992",
+    url: "https://supabase.com",
+    host: true,
+  },
+  {
+    name: "Railway Corp.",
+    role: "serveur qui remplit les formulaires de candidature (Candidater) et exécute la notation par l'IA",
+    data: "dossier de candidature validé (CV, réponses), le temps du remplissage ; textes des offres à noter",
+    location: "États-Unis ou Union européenne selon la région du service (clauses contractuelles types)",
+    address: "548 Market St PMB 68956, San Francisco, CA 94104, États-Unis",
+    url: "https://railway.com",
+  },
+  {
+    name: "Resend (Plus Five Five, Inc.)",
+    role: "envoi des e-mails de connexion et des alertes",
+    data: "adresse e-mail, contenu de l'e-mail envoyé",
+    location: "États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "2261 Market Street #5039, San Francisco, CA 94114, États-Unis",
+    url: "https://resend.com",
+  },
+  {
+    name: "Anthropic, PBC",
+    role: "modèle d'IA Claude : notation des offres, extraction des échéances et des exigences, préparation des dossiers",
+    data: "texte des offres, éléments du profil de recherche et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier",
+    location: "États-Unis (clauses contractuelles types) ; d'après ses conditions commerciales, pas d'entraînement des modèles sur ces données",
+    address: "548 Market Street, PMB 90375, San Francisco, CA 94104, États-Unis",
+    url: "https://www.anthropic.com",
+  },
+  {
+    name: "Google Ireland Limited",
+    role: "modèle d'IA Gemini pour la Capture du Réseau ; connexion « Continuer avec Google »",
+    data: "texte ou image que vous collez dans la Capture (peut contenir des données de tiers) ; pour la connexion : adresse e-mail et identifiant Google",
+    location: "Union européenne et États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "Gordon House, Barrow Street, Dublin 4, Irlande",
+    url: "https://ai.google.dev",
+  },
+  {
+    name: "Stripe Payments Europe, Limited",
+    role: "paiement du plan Pro, factures, portail de gestion de l'abonnement",
+    data: "adresse e-mail, moyen de paiement, historique de facturation — Kairo ne voit jamais le numéro de carte",
+    location: "Irlande et États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "1 Grand Canal Street Lower, Grand Canal Dock, Dublin, D02 H210, Irlande",
+    url: "https://stripe.com/fr",
+  },
 ] as const;
 
+export const HOSTS = SUBPROCESSORS.filter((s) => s.host);
+
+/** Points que seul Ben peut renseigner (affichés par <Todo k="…" />). */
 export const TODO_KEYS = {
-  status: "statut juridique de l'éditeur (particulier, auto-entrepreneur, société…)",
-  address: "adresse postale de l'éditeur",
-  law: "droit applicable et juridiction (France ou Suisse)",
-  vat: "régime de TVA (franchise en base ou Stripe Tax) et mention sur les prix",
-  siren: "numéro d'immatriculation (SIREN / IDE) si applicable",
-  dpo: "responsable du traitement (nom, adresse de contact dédiée si différente)",
+  mediator: "médiateur de la consommation (CM2C ou SMP) : nom, adresse postale, site",
 } as const;
 export type TodoKey = keyof typeof TODO_KEYS;
 
+export const LEGAL_PATHS = {
+  mentions: "/legal/mentions",
+  cgv: "/legal/cgv",
+  cgu: "/legal/cgu",
+  privacy: "/legal/confidentialite",
+  cookies: "/legal/cookies",
+} as const;
+
 export const LEGAL_LINKS = [
-  { href: "/legal/mentions", label: "Mentions légales" },
-  { href: "/legal/cgv", label: "CGV / CGU" },
-  { href: "/legal/confidentialite", label: "Confidentialité" },
+  { href: LEGAL_PATHS.mentions, label: "Mentions légales" },
+  { href: LEGAL_PATHS.cgu, label: "Conditions d'utilisation" },
+  { href: LEGAL_PATHS.cgv, label: "CGV" },
+  { href: LEGAL_PATHS.privacy, label: "Confidentialité" },
+  { href: LEGAL_PATHS.cookies, label: "Cookies" },
 ] as const;
+
+/**
+ * Texte de la case à cocher du paiement (Stripe Checkout, Markdown limité aux liens).
+ * Trois engagements distincts : CGV, exécution immédiate, perte du droit de rétractation.
+ */
+export function checkoutConsentText(site: string): string {
+  return (
+    `J'accepte les [conditions générales de vente](${site}${LEGAL_PATHS.cgv}) et les ` +
+    `[conditions d'utilisation](${site}${LEGAL_PATHS.cgu}) de Kairo. Je demande que le service commence ` +
+    `tout de suite et je reconnais renoncer à mon droit de rétractation de 14 jours.`
+  );
+}

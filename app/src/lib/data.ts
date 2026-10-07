@@ -1093,6 +1093,13 @@ export function mockSearchOpportunities(query: string, limit = SEARCH_LIMIT): Op
  * Insère ou met à jour une candidature (l'id UUID est généré côté client,
  * l'upsert couvre donc création ET édition).
  */
+/** Une candidature telle qu'elle est en base (RLS) — relue après un travail du cloud, qui écrit son dossier. */
+export async function readApplication(sb: SupabaseClient, applicationId: string): Promise<Application | null> {
+  const { data, error } = await sb.from("application").select(APPLICATION_COLUMNS).eq("id", applicationId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toApplication(data as unknown as ApplicationRow) : null;
+}
+
 export async function persistApplication(sb: SupabaseClient, app: Application): Promise<Application> {
   const row = {
     id: app.id,

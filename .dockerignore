@@ -1,0 +1,14 @@
+# Contexte de build de l'exécuteur Candidater (scraper/Dockerfile.apply) : seul scraper/ sert.
+*
+!scraper/
+scraper/.venv/
+scraper/.env
+scraper/.env*
+scraper/output/
+scraper/tests/
+scraper/**/__pycache__/
+scraper/.pytest_cache/
+scraper/.ruff_cache/
+scraper/*.plist
+scraper/me.yaml
+scraper/profile.yaml

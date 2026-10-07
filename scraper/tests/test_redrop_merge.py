@@ -47,3 +47,27 @@ def test_run_without_llm_keeps_previous_score_even_heuristic() -> None:
     no_llm = {**_DROPPED, "score": None, "score_reason": None, "rule_action": "keep"}
     assert _merge(_HEURISTIC, dict(no_llm))["score"] == 83
     assert _merge(_LLM, dict(no_llm))["score"] == 65
+
+
+def test_a_closed_source_text_does_not_follow_an_offer_that_opens() -> None:
+    """LinkedIn → page carrière sans description : le texte repris de LinkedIn ne reste pas."""
+    prev = {
+        "source": "linkedin",
+        "description": "texte repris de LinkedIn",
+        "deadline": "2027-01-01",
+    }
+    merged = _merge(prev, {"source": "ats:greenhouse:acme", "description": None, "deadline": None})
+    assert merged["description"] is None
+    assert merged["deadline"] == "2027-01-01"
+
+
+def test_a_known_text_is_kept_when_the_source_stays_on_the_same_side() -> None:
+    for before, after in [
+        ("ats:lever:acme", "ats:lever:acme"),
+        ("linkedin", "indeed"),
+        ("ats:x", "linkedin"),
+    ]:
+        merged = _merge(
+            {"source": before, "description": "connu"}, {"source": after, "description": None}
+        )
+        assert merged["description"] == "connu"

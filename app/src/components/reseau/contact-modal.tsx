@@ -877,7 +877,7 @@ function Meta({ c, today }: { c: Contact; today: string }) {
         </button>
       </div>
       <div className="m-hint">
-        <span className="kbd">Échap</span> fermer
+        Échap : fermer
       </div>
     </aside>
   );

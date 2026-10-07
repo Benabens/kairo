@@ -141,6 +141,11 @@ class PassesTests(unittest.TestCase):
     def test_sdk_job_runs_in_batch_mode_with_the_job_id(self) -> None:
         sdk = mock.Mock(spec=llm.SDKClient)
         sdk.billed = True
+        # Compte déjà noté une fois : la notation du jour part en lots (la première, non).
+        self.db.store.setdefault("llm_usage", []).append(
+            {"id": "x", "user_id": self._job("job-ext")["user_id"], "kind": "onboarding",
+             "items": 40, "cost_usd": 0.02, "created_at": "2026-01-01T00:00:00+00:00"}
+        )
         runner = _Runner([_usage(10, 0, nothing_to_do=True)])
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test"}), mock.patch.object(
             llm_worker.routing, "check_quota", return_value=None

@@ -17,6 +17,7 @@ export type ActionId =
   | "validate"
   | "copy_dry_run"
   | "open_copilot"
+  | "cloud_dry_run"
   | "note_step"
   | "archive"
   | "abandon_dossier"
@@ -33,6 +34,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   validate: "Valider le dossier",
   copy_dry_run: "Copier la commande de l'essai",
   open_copilot: "Ouvrir dans le copilote",
+  cloud_dry_run: "Lancer un essai à blanc",
   note_step: "Noter la suite",
   archive: "Archiver",
   abandon_dossier: "Abandonner le dossier",
@@ -57,7 +59,7 @@ export function ficheActions(
   opp: Pick<Opportunity, "source" | "url">,
   app: Application | null,
   events: ApplicationEvent[],
-  { canLinkNetwork }: { canLinkNetwork: boolean },
+  { canLinkNetwork, cloud = false }: { canLinkNetwork: boolean; /** Compte dont l'essai tourne dans le cloud (tout compte sauf le propriétaire). */ cloud?: boolean },
 ): FicheActions {
   const link: ActionId[] = canLinkNetwork ? ["link_network"] : [];
   const greenhouse = isGreenhouse(opp);
@@ -69,7 +71,7 @@ export function ficheActions(
     };
   }
   const step = currentStepOf(app, events);
-  const summary = dossierSummary(app);
+  const summary = dossierSummary(app, cloud ? "cloud" : "local");
   let primary: ActionId | null = null;
   if (step === "wishlist") primary = greenhouse && !app.applyStatus ? "prepare" : "applied";
   else if (step === "prep_drafted" || step === "prep_ready" || step === "prep_needs_human") {
@@ -79,13 +81,14 @@ export function ficheActions(
     if (step === "prep_ready") primary = summary?.canValidate ? "validate" : (settle ?? "applied");
     else if (step === "prep_drafted") primary = settle ?? (summary?.canValidate ? "validate" : "applied");
     else primary = settle ?? "applied";
-  } else if (step === "prep_approved" && summary?.state === "validated") primary = "copy_dry_run";
+  } else if (step === "prep_approved" && summary?.state === "validated") primary = cloud ? "cloud_dry_run" : "copy_dry_run";
   else if (AFTER_SEND.includes(step)) primary = "note_step";
   const more: ActionId[] = [];
   const beforeSend = step === "wishlist" || step.startsWith("prep_");
   // Copilote (jalon S1) : l'extension remplit le formulaire Greenhouse dans le navigateur, la
-  // personne relit et envoie. Proposé sans déplacer l'action principale de la fiche.
-  if (beforeSend && greenhouse) more.push("open_copilot");
+  // personne relit et envoie. Proposé sans déplacer l'action principale de la fiche — et au
+  // propriétaire seulement : le cerveau des autres comptes (worker sdk) arrive au jalon S4.
+  if (beforeSend && greenhouse && !cloud) more.push("open_copilot");
   if (beforeSend && primary !== "applied") more.push("applied");
   if (step === "wishlist" && greenhouse && primary !== "prepare" && !app.applyStatus) more.push("prepare");
   if (!CLOSED.includes(step)) more.push("archive");

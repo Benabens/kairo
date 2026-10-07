@@ -1,5 +1,6 @@
 "use client";
 
+import { venueOf } from "@/lib/user";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import {
   DndContext,
@@ -24,6 +25,7 @@ import { daysSince, formatDateShort, daysUntil, referenceNowMs } from "@/lib/for
 import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf, nextActionFor } from "@/lib/timeline";
 import { selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
+import { otherSpacesWithApplications } from "@/lib/pipeline-spaces";
 import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib/types";
 
 const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
@@ -66,7 +68,7 @@ function shortLoc(o: OpportunityWithApplication): string {
 export function Board() {
   const state = useAppState();
   const store = useAppStore();
-  const { space } = useSpace();
+  const { space, setSpace } = useSpace();
   const [overCol, setOverCol] = useState<string | null>(null);
   const [archOpen, setArchOpen] = useState(false);
   // Entrée des cartes au premier montage seulement (un déplacement de colonne ne ré-anime pas).
@@ -84,6 +86,10 @@ export function Board() {
     KANBAN_ARCHIVED_STATUSES.includes(o.application!.status),
   );
   const staleCount = active.filter((o) => stageAge(o) > 7).length;
+  // Espace vide mais candidatures ailleurs : on le dit et on bascule en un clic.
+  const elsewhere = tracked.length === 0
+    ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABEL[s.id] }))
+    : [];
 
   // [ ] : déplacer la carte active (focus ou modal ouvert) d'une colonne.
   useEffect(() => {
@@ -131,6 +137,17 @@ export function Board() {
           {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
         </p>
       </div>
+
+      {elsewhere.length > 0 ? (
+        <div className="board-empty panel">
+          <span>Aucune candidature dans {SPACE_LABEL[space]}.</span>
+          {elsewhere.map((s) => (
+            <button key={s.id} className="btn btn-ghost btn-sm" onClick={() => setSpace(s.id)}>
+              {s.count} candidature{s.count > 1 ? "s" : ""} dans {s.label} — y aller
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <DndContext id="pipeline-board" sensors={sensors} onDragOver={onDragOver} onDragEnd={onDragEnd} accessibility={DND_A11Y}>
         <div className="boardwrap">
@@ -331,7 +348,7 @@ function Card({
   const age = stageAge(opp);
   const events = state.events[app.id] ?? [];
   const step = currentStepOf(app, events);
-  const next = nextActionFor(app, events, new Date(referenceNowMs()).toISOString().slice(0, 10));
+  const next = nextActionFor(app, events, new Date(referenceNowMs()).toISOString().slice(0, 10), venueOf(state));
   // UNE ligne d'état : la prochaine action, sinon l'étape quand elle dit plus que la colonne.
   const stepSaysMore = KANBAN_OF_STEP[step] !== app.status || step.startsWith("prep_");
   const line = next?.label ?? app.nextAction ?? (stepSaysMore ? STEP_LABELS[step] : null);

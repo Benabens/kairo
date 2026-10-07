@@ -58,6 +58,7 @@ REST_DB_URL="postgresql://postgres@127.0.0.1:$PG_PORT/kairo_rest"
 psql -q "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c "drop database if exists kairo_rest with (force)" \
   -c "create database kairo_rest" >/dev/null
 psql -q "$REST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$HERE/auth_stub.sql" >/dev/null
+psql -q "$REST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$HERE/storage_stub.sql" >/dev/null
 for f in "$ROOT"/supabase/migrations/*.sql; do
   name="${f:t}"
   [[ -n "${KAIRO_PG_UPTO:-}" && "${name%%_*}" > "$KAIRO_PG_UPTO" ]] && continue

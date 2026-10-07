@@ -36,6 +36,7 @@ import { DEFAULT_COLLAPSED } from "./inbox";
 import { INBOX_BUFFER, INBOX_PAGE, type InboxQuery, type InboxView } from "./inbox-view";
 import type { Space } from "./types";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
+import { withApplyCloudDemo } from "./apply-cloud-demo";
 import { supabaseConfigured } from "./supabase";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
@@ -111,7 +112,12 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
   }
 
   // Fixtures UNIQUEMENT sans config.
-  if (!supabaseConfigured) return mockBootstrapData();
+  if (!supabaseConfigured) {
+    const mock = mockBootstrapData();
+    // Démonstration de Candidater dans le cloud sur les fixtures (lib/apply-cloud-actions.ts).
+    const demo = process.env.NODE_ENV !== "production" && process.env.KAIRO_DEMO_APPLY_CLOUD === "1";
+    return demo ? withApplyCloudDemo(mock) : mock;
+  }
 
   const sb = await createServerSupabase();
   try {

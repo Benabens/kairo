@@ -9,7 +9,9 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { fetchBillingSummary, type BillingSummary } from "@/lib/data-actions";
-import { PRICES } from "@/lib/plans";
+import Link from "next/link";
+import { LEGAL_PATHS } from "@/lib/legal";
+import { LIMITS, PRICES } from "@/lib/plans";
 import { LegalFooter } from "@/components/legal/legal-footer";
 
 function fmtDate(iso: string | null): string {
@@ -80,7 +82,7 @@ export function SubscriptionSection() {
       ) : (
         <>
           <div className="set-field">
-            <div className="lab"><b>Plan</b><span>Free : 10 offres notées, 5 échéances par jour, 3 dossiers par mois. Pro : 100 / 50 / 30.</span></div>
+            <div className="lab"><b>Plan</b><span>Free : {LIMITS.free.llm_scores_per_day} offres notées, {LIMITS.free.deadline_extractions_per_day} échéances par jour, {LIMITS.free.apply_dossiers_per_month} dossiers par mois. Pro : {LIMITS.pro.llm_scores_per_day} / {LIMITS.pro.deadline_extractions_per_day} / {LIMITS.pro.apply_dossiers_per_month}.</span></div>
             <p className="set-static">
               <b>{s.plan === "pro" ? "Pro" : "Free"}</b>
               {s.status === "trialing" && s.trialEnd ? <span className="dim">· essai jusqu&apos;au {fmtDate(s.trialEnd)}</span> : null}
@@ -95,7 +97,7 @@ export function SubscriptionSection() {
                 <span>{s.quota.usage.scoresToday} / {s.quota.limits.llm_scores_per_day} offres notées <span className="dim">aujourd&apos;hui</span></span>
                 <span>{s.quota.usage.deadlinesToday} / {s.quota.limits.deadline_extractions_per_day} échéances <span className="dim">aujourd&apos;hui</span></span>
                 <span>{s.quota.usage.dossiersMonth} / {s.quota.limits.apply_dossiers_per_month} dossiers <span className="dim">ce mois-ci</span></span>
-                <span>{s.quota.usage.spendMonthUsd.toFixed(2)} $ / {s.quota.capUsd.toFixed(0)} $ <span className="dim">plafond API</span></span>
+                <span>{s.quota.usage.spendMonthUsd.toFixed(2)} $ / {s.quota.capUsd.toFixed(2)} $ <span className="dim">plafond API</span></span>
               </p>
             </div>
           ) : null}
@@ -106,24 +108,32 @@ export function SubscriptionSection() {
             </p>
           ) : null}
           <div className="set-field">
-            <div className="lab"><b>{s.plan === "pro" ? "Gérer" : "Passer en Pro"}</b><span>{PRICES.monthlyEur} €/mois ou {PRICES.yearlyEur} €/an, essai {PRICES.trialDays} jours, carte demandée. Paiement Stripe.</span></div>
+            <div className="lab"><b>{s.plan === "pro" ? "Gérer" : "Passer en Pro"}</b><span>
+              {s.plan === "pro" || s.hasCustomer
+                ? "Carte, factures et résiliation : tout se fait dans le portail Stripe. Résilier garde le Pro jusqu'à la fin du mois payé."
+                : s.status === "none"
+                  ? `${PRICES.monthlyEur} € par mois, sans engagement. Essai gratuit de ${PRICES.trialDays} jours : carte demandée, premier prélèvement à la fin de l'essai.`
+                  : `${PRICES.monthlyEur} € par mois, sans engagement. Prélèvement dès la souscription (essai déjà utilisé).`}
+            </span></div>
             <p className="set-static">
               {s.plan === "pro" || s.hasCustomer ? (
                 <button className="btn btn-ghost" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/portal")} title={s.stripeEnabled ? "" : "bientôt"}>
                   {s.stripeEnabled ? "Gérer l'abonnement" : "Gérer — bientôt"}
                 </button>
               ) : (
-                <>
-                  <button className="btn btn-primary" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/checkout", { interval: "monthly" })} title={s.stripeEnabled ? "" : "bientôt"}>
-                    {s.stripeEnabled ? `Pro mensuel · ${PRICES.monthlyEur} €` : "Pro — bientôt"}
-                  </button>
-                  <button className="btn btn-ghost" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/checkout", { interval: "yearly" })}>
-                    Pro annuel · {PRICES.yearlyEur} €
-                  </button>
-                </>
+                <button className="btn btn-primary" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/checkout")} title={s.stripeEnabled ? "" : "bientôt"}>
+                  {!s.stripeEnabled ? "Pro — bientôt" : s.status === "none" ? `Essayer Pro ${PRICES.trialDays} jours` : `Passer en Pro · ${PRICES.monthlyEur} €/mois`}
+                </button>
               )}
             </p>
           </div>
+          {s.plan === "pro" || s.hasCustomer ? null : (
+            <p className="set-consent">
+              La page de paiement te demande d&apos;accepter les <Link href={LEGAL_PATHS.cgv}>CGV</Link> et les{" "}
+              <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link> : le service démarre tout de suite, tu
+              renonces donc au délai de rétractation de 14 jours. Tu peux résilier à tout moment.
+            </p>
+          )}
           <LegalFooter className="set-legal" />
         </>
       )}

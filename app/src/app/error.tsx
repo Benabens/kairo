@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { KairoMark } from "@/components/shell/brand";
+import { reportClientError } from "@/lib/client-error";
 
 /**
  * Frontière d'erreur globale (App Router) — client component obligatoire.
@@ -18,6 +19,7 @@ export default function Error({
   useEffect(() => {
     // Trace côté client pour diagnostic (pas de PII dans le message).
     console.error(error);
+    reportClientError(error);
   }, [error]);
 
   return (

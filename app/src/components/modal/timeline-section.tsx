@@ -6,6 +6,7 @@
  * réponse, refus, offre, relance). Le kanban se déduit de l'étape (lib/timeline.ts) —
  * aucun second tracker. L'étape courante est dans la colonne méta de la fiche.
  */
+import { venueOf } from "@/lib/user";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppState, useAppStore } from "@/lib/store";
@@ -31,7 +32,7 @@ export function TimelineSection({
   const events = state.events[app.id] ?? [];
   const step = currentStepOf(app, events);
   const today = new Date().toISOString().slice(0, 10);
-  const next = nextActionFor(app, events, today);
+  const next = nextActionFor(app, events, today, venueOf(state));
   const [adding, setAdding] = useState<Step | null>(null);
   const [date, setDate] = useState(today);
   const [due, setDue] = useState("");

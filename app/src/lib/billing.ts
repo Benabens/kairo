@@ -4,7 +4,8 @@
  * (client Stripe, RPC) vit dans billing-server.ts.
  */
 import type Stripe from "stripe";
-import type { Plan } from "./plans";
+import { checkoutConsentText } from "./legal";
+import { PRICES, type Plan } from "./plans";
 
 export const HANDLED_EVENTS = [
   "checkout.session.completed",
@@ -116,4 +117,41 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
     default:
       return null;
   }
+}
+
+export interface CheckoutInput {
+  userId: string;
+  email: string;
+  customerId: string | null;
+  /** Faux dès qu'un abonnement a déjà existé : un seul essai par personne (CGV § 4). */
+  trial: boolean;
+  origin: string;
+}
+
+/**
+ * Paramètres de la Checkout Session (pur, testé) : abonnement Pro mensuel, essai
+ * au premier abonnement seulement, client réutilisé, case CGV obligatoire.
+ */
+export function checkoutParams(input: CheckoutInput, price: string, site: string): Stripe.Checkout.SessionCreateParams {
+  return {
+    mode: "subscription",
+    line_items: [{ price, quantity: 1 }],
+    client_reference_id: input.userId,
+    ...(input.customerId ? { customer: input.customerId } : { customer_email: input.email }),
+    subscription_data: {
+      ...(input.trial ? { trial_period_days: PRICES.trialDays } : {}),
+      metadata: { user_id: input.userId },
+    },
+    payment_method_collection: "always",
+    allow_promotion_codes: true,
+    // Case obligatoire : CGV + CGU, exécution immédiate, renonciation à la rétractation.
+    // Stripe garde la preuve (session.consent.terms_of_service = "accepted").
+    consent_collection: { terms_of_service: "required" },
+    custom_text: { terms_of_service_acceptance: { message: checkoutConsentText(site) } },
+    locale: "fr",
+    success_url: `${input.origin}/reglages?billing=success`,
+    cancel_url: `${input.origin}/reglages?billing=cancel`,
+    // `trial` : lu par le webhook pour l'e-mail de confirmation (un total à 0 peut aussi venir d'un code promo).
+    metadata: { user_id: input.userId, trial: input.trial ? "1" : "0" },
+  };
 }

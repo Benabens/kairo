@@ -1,0 +1,99 @@
+# Sauvegarde nocturne de la base (Supabase en offre gratuite : aucune sauvegarde gérée).
+#
+# Chaque nuit : dump logique (comptes + public + reseau) → RESTAURATION D'ESSAI dans un
+# Postgres jetable, comparée table par table au manifeste → chiffrement (age, clé
+# publique) → artefact gardé 14 jours. Une sauvegarde qui ne se restaure pas fait
+# échouer le run : c'est le run rouge qui alerte (e-mail GitHub + alerte Resend si la clé existe).
+#
+# À poser par Ben (docs/BACKUP.md) :
+#   secret   SUPABASE_DB_URL       URL du pooler en mode SESSION (port 5432), mot de passe inclus
+#   variable BACKUP_AGE_RECIPIENT  clé PUBLIQUE age (age1…) — la clé privée ne quitte jamais Ben
+# Optionnels (déjà utilisés par le scraper) : secrets RESEND_API_KEY, KAIRO_ALERT_TO ;
+# variable KAIRO_ALERT_FROM.
+# Le runner ne détient donc rien qui permette de DÉCHIFFRER une sauvegarde.
+name: Sauvegarde de la base
+
+on:
+  schedule:
+    - cron: "40 2 * * *" # 02:40 UTC — loin du scrape (06:00) et du worker de nuit du Mac
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Image officielle : pg_dump / pg_restore 17, la version majeure du serveur.
+    container: postgres:17
+    services:
+      scratch:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: scratch
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      VERIFY_DB_URL: postgresql://postgres:scratch@scratch:5432/postgres
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Outils (age, curl)
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends age curl ca-certificates >/dev/null
+
+      - uses: actions/checkout@v4
+
+      - name: Réglages présents
+        run: |
+          [[ -n "$SUPABASE_DB_URL" ]] || { echo "::error::secret SUPABASE_DB_URL absent (docs/BACKUP.md)"; exit 1; }
+          [[ "$BACKUP_AGE_RECIPIENT" == age1* ]] || { echo "::error::variable BACKUP_AGE_RECIPIENT absente ou invalide (docs/BACKUP.md)"; exit 1; }
+
+      - name: Dump (comptes + public + reseau, un seul instantané)
+        run: scripts/backup/dump.sh "$RUNNER_TEMP/backup"
+
+      - name: Restauration d'essai dans un Postgres jetable
+        run: scripts/backup/verify.sh "$RUNNER_TEMP/backup"
+
+      - name: Chiffrement
+        id: pack
+        run: |
+          name="kairo-backup-$(date -u +%Y%m%d-%H%M).tar.age"
+          mkdir -p "$RUNNER_TEMP/out"
+          tar -C "$RUNNER_TEMP/backup" -cf - . | age -r "$BACKUP_AGE_RECIPIENT" -o "$RUNNER_TEMP/out/$name"
+          rm -rf "$RUNNER_TEMP/backup"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "size=$(du -h "$RUNNER_TEMP/out/$name" | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.name }}
+          path: ${{ runner.temp }}/out/${{ steps.pack.outputs.name }}
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Récapitulatif
+        run: echo "Sauvegarde **${{ steps.pack.outputs.name }}** (${{ steps.pack.outputs.size }}), restauration d'essai conforme au manifeste." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Alerte e-mail si la sauvegarde a échoué
+        if: failure()
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          KAIRO_ALERT_TO: ${{ secrets.KAIRO_ALERT_TO }}
+          KAIRO_ALERT_FROM: ${{ vars.KAIRO_ALERT_FROM }}
+        run: |
+          [[ -n "$RESEND_API_KEY" && -n "$KAIRO_ALERT_TO" ]] || { echo "Pas de clé Resend : l'e-mail d'échec de GitHub fait foi."; exit 0; }
+          curl -sS -o /dev/null -w '%{http_code}\n' https://api.resend.com/emails \
+            -H "Authorization: Bearer $RESEND_API_KEY" -H "Content-Type: application/json" \
+            -d "{\"from\":\"${KAIRO_ALERT_FROM:-Kairo <onboarding@resend.dev>}\",\"to\":[\"$KAIRO_ALERT_TO\"],\"subject\":\"Kairo : la sauvegarde de la nuit a échoué\",\"text\":\"La sauvegarde de la base n'a pas abouti ou ne s'est pas restaurée. Run : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"}"

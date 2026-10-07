@@ -1,10 +1,10 @@
 # Scrape quotidien : sources → règles → scoring LLM (si clé) → Supabase → alertes.
 #
 # Secrets requis   : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (déjà posés).
+# Aucun appel LLM ici : le propriétaire est noté sur son Mac (abonnement), les autres
+# comptes par le worker `sdk` sur Railway (docs/LLM-WORKER.md) — la clé Anthropic n'est
+# pas un secret de ce dépôt.
 # Secrets optionnels :
-#   ANTHROPIC_API_KEY — scoring LLM (sans elle : run "règles seules", offres
-#                       ingérées avec score vide + avertissement, jamais d'échec).
-#                       gh secret set ANTHROPIC_API_KEY
 #   RESEND_API_KEY    — envoi réel des alertes email (sinon : simulation loggée).
 #   KAIRO_ALERT_TO    — destinataire des alertes (défaut dans le code).
 # Variables de repo (plafonds de coût LLM, optionnelles) :
@@ -43,7 +43,6 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       # Propriétaire (routage LLM, docs/LLM-ROUTING.md) : gh variable set ALLOWED_EMAIL
       ALLOWED_EMAIL: ${{ vars.ALLOWED_EMAIL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
@@ -68,15 +67,10 @@ jobs:
 
       # Routage LLM par utilisateur (docs/LLM-ROUTING.md) : le scoring du PROPRIÉTAIRE
       # tourne sur son Mac (abonnement Claude Code, LaunchAgents com.ben.kairo-nightly /
-      # com.ben.kairo-llm-worker), jamais ici. Le CI ingère avec les règles seules ; le
-      # worker sdk ci-dessous ne sert que les jobs des utilisateurs EXTERNES (crédits API)
-      # et reste inactif tant que la clé n'existe pas.
+      # com.ben.kairo-llm-worker), jamais ici. Le CI ingère avec les règles seules ; les
+      # autres comptes sont notés par le worker sdk de Railway (docs/LLM-WORKER.md).
       - name: Scoring du scan du jour — règles seules (le LLM du propriétaire tourne en local)
         run: uv run python score.py --backend none 2>&1 | tee score.log
-
-      - name: Worker sdk — jobs llm_job des utilisateurs externes (inactif sans clé)
-        if: ${{ env.ANTHROPIC_API_KEY != '' }}
-        run: uv run python llm_worker.py --backend sdk --once 2>&1 | tee llm-worker.log
 
       - name: Ingestion Supabase + alertes
         run: |
@@ -102,10 +96,6 @@ jobs:
         run: |
           {
             echo "## Kairo — run du scraper (${{ github.event_name }})"
-            if [ -z "$ANTHROPIC_API_KEY" ]; then
-              echo ""
-              echo "> ⚠️ **Sans scoring LLM** — \`ANTHROPIC_API_KEY\` absent : les offres de ce run sont ingérées avec un score vide (règles appliquées). \`gh secret set ANTHROPIC_API_KEY\` pour activer."
-            fi
             echo ""
             echo "### Scrape"
             echo '```'

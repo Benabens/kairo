@@ -2,10 +2,23 @@
  * Garde d'authentification globale. Toute la logique (tolérante au clock skew,
  * défensive, jamais de 500) vit dans `updateSession` — cf. supabase-middleware.ts.
  */
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { canonicalRedirect, legacyHosts } from "@/lib/canonical-host";
+import { siteUrl } from "@/lib/site-url";
 import { updateSession } from "@/lib/supabase-middleware";
 
 export async function middleware(request: NextRequest) {
+  // Ancienne adresse → adresse principale, avant toute lecture de session
+  // (inerte tant que KAIRO_LEGACY_HOSTS est vide — cf. lib/canonical-host.ts).
+  const moved = canonicalRedirect({
+    host: request.headers.get("host"),
+    method: request.method,
+    pathname: request.nextUrl.pathname,
+    search: request.nextUrl.search,
+    siteUrl: siteUrl(),
+    legacy: legacyHosts(),
+  });
+  if (moved) return NextResponse.redirect(moved, 308);
   return updateSession(request);
 }
 
