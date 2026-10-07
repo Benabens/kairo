@@ -1,7 +1,7 @@
 # Paiement Stripe et quotas — brancher, tester, passer en live
 
-Décisions : `docs/PRICING-DECISIONS.md` (Free 10 / 5 / 3, Pro 100 / 50 / 30, **15 €/mois, mensuel seul**,
-essai 7 jours carte demandée — un seul essai par compte —, plafond 4 $ d'API par utilisateur et par mois). Le propriétaire n'est
+Décisions : `docs/PRICING-DECISIONS.md` (Free 10 / 5 / 3, Pro 150 / 50 / 30, **15 €/mois, mensuel seul**,
+essai 7 jours carte demandée — un seul essai par compte —, plafond d'API par compte et par mois : 0,50 $ en Free, 4 $ en Pro). Le propriétaire n'est
 jamais facturé ni soumis aux quotas (routage `claude-cli`, docs/LLM-ROUTING.md). **Mode TEST
 uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 
