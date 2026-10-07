@@ -64,6 +64,39 @@ class GlobalCapTests(unittest.TestCase):
             routing.check_global_cap(db_with([]), 0.0001, NOW)
 
 
+class EngagedBatchTests(unittest.TestCase):
+    """Un lot soumis n'est compté dans `llm_usage` qu'à sa fin : il pèse quand même."""
+
+    def _db(self) -> FakeDb:
+        db = db_with([usage("u2", 9.0)])
+        selection = [{"id": f"o{i}"} for i in range(1000)]  # 1 000 offres en lot ≈ 0,30 $
+        db.store["llm_job"] = [
+            {
+                "id": "j-pending",
+                "backend": "sdk",
+                "status": "waiting",
+                "batch": {"batch_id": "msgbatch_1", "selection": selection},
+            },
+            {
+                "id": "j-done",
+                "backend": "sdk",
+                "status": "done",
+                "batch": {"batch_id": "msgbatch_0", "selection": selection},
+            },
+            {"id": "j-idle", "backend": "sdk", "status": "waiting", "batch": None},
+        ]
+        return db
+
+    def test_submitted_batches_count_against_the_global_cap(self) -> None:
+        db = self._db()
+        self.assertAlmostEqual(routing.engaged_usd(db), 0.30)
+        self.assertEqual(routing.engaged_usd(db, exclude_job_id="j-pending"), 0.0)
+        with mock.patch.dict(os.environ, {"KAIRO_SPEND_CAP_USD": "10"}):
+            routing.check_quota(db, "u1", 0.9, NOW)  # 9.0 + 0.9 ≤ 10 sans le lot en cours
+            with self.assertRaises(routing.GlobalCapReached):
+                routing.check_quota(db, "u1", 0.9, NOW, engaged=routing.engaged_usd(db))
+
+
 class SpendSumTests(unittest.TestCase):
     def test_sum_is_done_in_the_database_when_the_rpc_exists(self) -> None:
         db = mock.Mock()
@@ -91,6 +124,17 @@ class PlanCapTests(unittest.TestCase):
         self.assertEqual(plans.spend_cap_usd(None), 0.5)
         self.assertEqual(plans.spend_cap_usd("inconnu"), 0.5)
         self.assertEqual(plans.spend_cap_usd(plans.PRO, {"api_spend_cap_usd_per_month": "6"}), 6.0)
+
+    def test_a_cancelled_pro_falls_back_to_free_limits_not_its_old_stripe_ones(self) -> None:
+        stripe = {"llm_scores_per_day": "150", "api_spend_cap_usd_per_month": "4"}
+        db = db_with([usage("u1", 0.45)])
+        db.store["subscription"][0].update(status="canceled", limits=stripe)
+        sub = routing.subscription_for(db, "u1")
+        self.assertEqual((sub["plan"], sub["limits"]), (plans.FREE, None))
+        with self.assertRaises(routing.QuotaExceeded):
+            routing.check_quota(db, "u1", 0.1, NOW)  # plafond gratuit 0,50 $, pas 4 $
+        db.store["subscription"][0]["status"] = "active"
+        routing.check_quota(db, "u1", 0.1, NOW)
 
     def test_a_pro_account_using_every_quota_stays_under_its_cap(self) -> None:
         lim = plans.LIMITS[plans.PRO]

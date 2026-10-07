@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -30,9 +31,9 @@ import db
 import personal
 from scoring import account, jobs, llm, plans, routing
 from scoring.batches import BatchPending
+from scoring.jobs import EX_PENDING
 
 ROOT = Path(__file__).resolve().parent
-EX_PENDING = 75  # EX_TEMPFAIL
 WINDOW_DAYS = 60
 _PAGE = 1000
 _BATCH = 20
@@ -119,19 +120,23 @@ class SelectionLedger:
     def __init__(self, inner) -> None:
         self.inner = inner
         self.selection: list[dict] | None = None
+        # Version de note du profil AU MOMENT de la soumission : un profil modifié pendant
+        # que le lot tourne ne doit pas faire passer ces notes pour celles du nouveau profil.
+        self.version: str | None = None
 
     def get(self) -> dict | None:
         return self.inner.get()
 
     def set(self, state: dict | None) -> None:
         if state is not None and self.selection is not None:
-            state = {**state, "selection": self.selection}
+            state = {**state, "selection": self.selection, "version": self.version}
         self.inner.set(state)
 
-    def pending_selection(self) -> list[dict] | None:
+    def pending(self) -> tuple[list[dict], str] | None:
+        """(sélection, version de note) du lot déjà soumis, s'il y en a un."""
         state = self.inner.get() or {}
-        if state.get("batch_id") and state.get("selection"):
-            return list(state["selection"])
+        if state.get("batch_id") and state.get("selection") and state.get("version"):
+            return list(state["selection"]), str(state["version"])
         return None
 
 
@@ -160,16 +165,20 @@ def run(
     today: date | None = None,
     workers: int = 2,
     log: Callable[[str], None] = print,
+    report: Report | None = None,
 ) -> Report:
+    """`report` (facultatif) est rempli au fil de l'eau : l'appelant sait ce qui a été écrit
+    même si la passe s'interrompt."""
     today = today or date.today()
-    report = Report()
+    report = report if report is not None else Report()
     profile = load_profile(client, user_id)
     version = account.score_version(profile, llm_client.model)
     llm_client.prompt_builder = account.build_prompt
     llm_client.postprocess = lambda sc: sc  # le plafond « poste salarié » est celui de Ben
 
-    selection = ledger.pending_selection() if ledger else None
-    if selection:
+    pending = ledger.pending() if ledger else None
+    if pending:
+        selection, version = pending
         log(f"  · reprise du lot en cours ({len(selection)} offres déjà sélectionnées)")
     else:
         selection = select(client, profile, version, limit, today, report)
@@ -181,7 +190,7 @@ def run(
     if not selection:
         return report
     if ledger:
-        ledger.selection = selection
+        ledger.selection, ledger.version = selection, version
 
     full = fetch_full(client, [s["id"] for s in selection])
     picked = [(s, full[s["id"]]) for s in selection if s["id"] in full]
@@ -254,8 +263,21 @@ def main() -> None:
         if args.dry_run
         else (lambda uid, rows: personal.write(client, rows, user_id=uid))
     )
+    # Lancé à la main, sans le worker : les plafonds de dépense valent quand même.
+    if route.backend == routing.SDK:
+        try:
+            routing.check_quota(
+                client, user_id, plans.estimate_usd("score", args.limit, batch=ledger is not None)
+            )
+        except routing.QuotaExceeded as exc:
+            print(f"✗ {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+    # Arrêt du worker (SIGTERM) : sortir par le chemin normal, pour que l'usage déjà payé
+    # soit journalisé (`finally`) — sinon la première notation serait offerte deux fois.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    report = Report()
     try:
-        report = run(client, route.client, user_id, args.limit, write, ledger=ledger)
+        run(client, route.client, user_id, args.limit, write, ledger=ledger, report=report)
     except account.ProfileIncomplete as exc:
         print(f"Rien à noter : {exc}.")
         llm.write_usage_json(args.usage_json, route.client, scored=0, nothing_to_do=True)
@@ -263,7 +285,9 @@ def main() -> None:
     except BatchPending as exc:
         print(f"Lot en cours : {exc}")
         raise SystemExit(EX_PENDING) from exc
-    routing.record_usage_env(route, kind=args.usage_kind, items=report.scored)
+    finally:
+        # Tout appel payé est journalisé, que la passe finisse ou non (sans appel : rien).
+        routing.record_usage_env(route, kind=args.usage_kind, items=report.scored)
     llm.write_usage_json(
         args.usage_json,
         route.client,

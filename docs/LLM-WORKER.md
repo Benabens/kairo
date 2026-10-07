@@ -33,8 +33,9 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
    exigences, dossier : ces scripts lisent le profil de Ben) ; et son `rescore` ne lance jamais
    `rescore.py` mais `account_score.py`, qui lit par `my_opportunity` et écrit par `personal.write`.
 6. Redéploiement ou arrêt : la passe en cours est interrompue, son job remis en file aussitôt ; un
-   job resté « running » plus de 7 heures est remis en file au démarrage. Un lot déjà soumis est
-   repris, pas repayé.
+   job resté « running » plus de 20 minutes (worker tué net) est remis en file, balayage toutes les
+   10 minutes. Un lot déjà soumis est repris, pas repayé, et pèse dans le plafond global dès sa
+   soumission. Tout appel payé est journalisé, même si la passe casse ensuite.
 
 ## Mise en place (Ben, une fois)
 Préalables : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; migrations **040** et
@@ -78,8 +79,11 @@ Préalables : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; m
   Remède propre : une date de dernière visite écrite par l'app.
 - La présélection lit en Python les offres des 60 derniers jours pour chaque compte (une vingtaine
   de requêtes) : correct jusqu'à quelques centaines de comptes par jour, à passer en SQL ensuite.
-- Une passe interrompue par un arrêt n'enregistre pas le coût de ses appels déjà faits (au plus une
-  première notation, ≈ 0,18 $) ; la console Anthropic reste la mesure de référence.
+- Un worker tué net (SIGKILL, mémoire) n'enregistre pas le coût des appels de la passe en cours (au
+  plus une première notation, ≈ 0,18 $) ; la console Anthropic reste la mesure de référence.
+- Les offres écartées par les règles du profil d'un compte ne sont pas écrites comme « écartées » :
+  elles restent « non notées » pour lui (une ligne par offre écartée et par compte remplirait la
+  base gratuite).
 - Échéances et exigences sont des faits de l'annonce, partagés par tous les comptes
   (`docs/TENANCY.md` § 9) : aujourd'hui seul le Mac de Ben les extrait. Qui les extrait pour le
   catalogue public, et sur quel budget, reste à décider.

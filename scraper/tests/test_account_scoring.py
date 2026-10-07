@@ -242,7 +242,10 @@ class ResumeTests(unittest.TestCase):
         first = [s["id"] for s in inner.get()["selection"]]
         self.assertEqual(len(first), 2)
 
-        # Entre-temps le catalogue bouge : une offre mieux classée arrive.
+        submitted_version = inner.get()["version"]
+        # Entre-temps le profil change : les notes du lot restent celles de l'ANCIEN profil.
+        db.store["profile"][0]["keywords"] = ["data", "nlp"]
+        # Et le catalogue bouge : une offre mieux classée arrive.
         db.store["my_opportunity"].append(offer(9, "Machine Learning Data Intern", "Paris"))
         state["ready"] = True
         ledger2 = account_score.SelectionLedger(inner)
@@ -251,7 +254,50 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(len(submitted), 1)  # un seul lot payé
         self.assertEqual(sorted(r["opportunity_id"] for r in written[0]), sorted(first))
         self.assertEqual(report.scored, 2)
+        self.assertEqual({r["score_version"] for r in written[0]}, {submitted_version})
         self.assertIsNone(inner.get())
+
+
+class UsageJournalTests(unittest.TestCase):
+    """Un appel payé est journalisé même si la passe casse ensuite — sinon le plafond le
+    perd de vue et la première notation serait offerte une seconde fois."""
+
+    def test_paid_calls_are_recorded_when_the_write_fails(self) -> None:
+        import sys
+        from unittest import mock
+
+        from scoring import routing
+
+        db = FakeDb({"profile": [dict(PROFILE_ROW)], "my_opportunity": [offer(1, "Data Intern")]})
+        client = ScriptedClient()
+        route = routing.Route("alice@example.com", routing.SDK, client, [])
+        with (
+            mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "account_score.py",
+                    "--user",
+                    "alice@example.com",
+                    "--limit",
+                    "5",
+                    "--usage-kind",
+                    "onboarding",
+                ],
+            ),
+            mock.patch.dict("os.environ", {"ALLOWED_EMAIL": "owner@example.com"}),
+            mock.patch.object(routing, "resolve_for_user", return_value=route),
+            mock.patch.object(routing, "user_id_for", return_value="u1"),
+            mock.patch.object(routing, "check_quota"),
+            mock.patch.object(account_score.db, "get_client", return_value=db),
+            mock.patch.object(account_score.signal, "signal"),
+            mock.patch.object(account_score.personal, "write", side_effect=RuntimeError("base")),
+            mock.patch.object(routing, "record_usage_env") as record,
+            self.assertRaises(RuntimeError),
+        ):
+            account_score.main()
+        self.assertEqual(client.stats.calls, 1)
+        record.assert_called_once_with(route, kind="onboarding", items=0)
 
 
 if __name__ == "__main__":

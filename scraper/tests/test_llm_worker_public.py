@@ -239,6 +239,55 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(sorted(j["user_id"] for j in jobs), ["free-active", "pro-asleep"])
         self.assertTrue(all(j["backend"] == "sdk" and j["kind"] == "rescore" for j in jobs))
 
+    def _accounts_db(self, error: str):
+        recent = iso(datetime.now(UTC))
+        db = FakeDb(
+            {
+                "kairo_user_activity": [{"id": "a", "email": "a@x.io", "last_sign_in_at": recent}],
+                "profile": [{"user_id": "a", "onboarded_at": recent}],
+                "subscription": [],
+                "llm_job": [],
+            }
+        )
+        real = db.table
+
+        def table(name):
+            t = real(name)
+            if name == "llm_job":
+                t.insert = mock.Mock(side_effect=RuntimeError(error))
+            return t
+
+        db.table = table
+        return db
+
+    def test_an_already_open_job_is_not_an_error_but_a_real_failure_is_retried(self) -> None:
+        dup = 'duplicate key value violates unique constraint "llm_job_one_open" (23505)'
+        self.assertEqual(llm_worker.enqueue_daily(self._accounts_db(dup), log=lambda _m: None), 0)
+        with self.assertRaises(RuntimeError):
+            llm_worker.enqueue_daily(self._accounts_db("connection reset"), log=lambda _m: None)
+
+    def test_orphans_are_swept_again_while_the_loop_runs(self) -> None:
+        stop = threading.Event()
+        sweeps: list[int] = []
+
+        def pick(*_a):
+            if len(sweeps) >= 2:
+                stop.set()
+            return []
+
+        with (
+            mock.patch.object(llm_worker, "STALE_SWEEP_MIN", 0),
+            mock.patch.object(llm_worker, "pick_jobs", side_effect=pick),
+            mock.patch.object(
+                llm_worker, "requeue_stale", side_effect=lambda *a, **k: sweeps.append(1)
+            ),
+            mock.patch.object(llm_worker, "enqueue_daily", return_value=0),
+        ):
+            llm_worker.serve(
+                mock.Mock(), "sdk", interval=0, limit=5, stop=stop, log=lambda _m: None
+            )
+        self.assertGreaterEqual(len(sweeps), 2)
+
     def test_loop_survives_a_database_error_and_stops_on_request(self) -> None:
         stop = threading.Event()
         passes: list[int] = []

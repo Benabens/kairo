@@ -44,7 +44,7 @@ from dotenv import load_dotenv
 
 import db
 from scoring import llm, plans, routing
-from scoring.jobs import accumulate_usage, advance_progress
+from scoring.jobs import EX_PENDING, accumulate_usage, advance_progress
 
 ROOT = Path(__file__).resolve().parent
 USAGE_DIR = ROOT / "output" / "usage"
@@ -60,11 +60,14 @@ USAGE_KINDS: tuple[str, ...] = ("rescore", "deadlines", "requirements")
 # Un autre compte n'a que `rescore` (OWNER_ONLY_KINDS plus bas, llm_job_enqueue 032) : le
 # worker sdk lance alors la notation DU COMPTE (account_score.py), jamais rescore.py, qui
 # note avec le profil de Ben.
-EX_PENDING = 75  # account_score.py : lot Message Batches soumis, pas encore terminé
 PENDING_RETRY_MIN = 2
 BATCH_MAX_WAIT_S = "45"
-# Un job `running` depuis plus longtemps que la passe la plus longue (6 h) a perdu son worker.
-STALE_RUNNING_H = 7
+# Une passe de notation d'un compte est courte (première notation : une à deux minutes ; lot :
+# une minute puis la main est rendue) : au-delà de 10 min elle est coupée, et un job sdk
+# `running` depuis 20 min a perdu son worker. Les passes du Mac durent jusqu'à 6 h.
+ACCOUNT_PASS_TIMEOUT_S = 600
+STALE_RUNNING_MIN: dict[str, int] = {routing.SDK: 20, routing.CLI: 7 * 60}
+STALE_SWEEP_MIN = 10
 # Notation du jour : après le scrape de 06:00 UTC.
 DAILY_HOUR_UTC = 7
 FREE_ACTIVE_DAYS = 30
@@ -228,6 +231,7 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 estimated_usd=plans.estimate_usd(
                     "score", budget.limit, batch=not budget.onboarding
                 ),
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
             )
     except routing.BackendUnavailable as e:
         _update(
@@ -292,7 +296,12 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         log(f"  ▶ {job_id[:8]} {job['kind']} ({email}, {backend}) : {' '.join(cmd[1:])}")
         try:
             res = subprocess.run(
-                cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=6 * 3600
+                cmd,
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=ACCOUNT_PASS_TIMEOUT_S if budget is not None else 6 * 3600,
             )
         except subprocess.TimeoutExpired:
             # Pas « failed » : le registre Message Batches (llm_job.batch) et le cumul
@@ -302,9 +311,9 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 job_id,
                 status="waiting",
                 run_after=(now() + timedelta(minutes=RETRY_DELAY_MIN)).isoformat(),
-                last_error="passe interrompue après 6 h — reprise plus tard",
+                last_error="passe interrompue (durée maximale) — reprise plus tard",
             )
-            log(f"  · {job_id[:8]} passe interrompue après 6 h — reprise plus tard")
+            log(f"  · {job_id[:8]} passe interrompue (durée maximale) — reprise plus tard")
             return "waiting"
         if STOP.is_set() and res.returncode not in (0, EX_PENDING):
             _update(
@@ -393,7 +402,7 @@ def requeue_stale(client, backend: str, *, log=print) -> int:
     """Un job `running` dont le worker a disparu (arrêt brutal, redéploiement) ne serait
     plus jamais repris : `pick_jobs` ne lit que queued / waiting. On le remet en file ;
     son registre de lot est intact, la reprise ne repaie rien."""
-    cutoff = (now() - timedelta(hours=STALE_RUNNING_H)).isoformat()
+    cutoff = (now() - timedelta(minutes=STALE_RUNNING_MIN[backend])).isoformat()
     rows = (
         client.table("llm_job")
         .update(
@@ -455,8 +464,10 @@ def active_accounts(client, today: datetime) -> list[str]:
 
 def enqueue_daily(client, *, log=print) -> int:
     """Une notation par compte actif et par jour. Idempotent : l'index unique des jobs
-    ouverts (018) refuse un second `score` pour le même compte."""
+    ouverts (018) refuse un second `rescore` pour le même compte. Toute AUTRE erreur
+    remonte une fois la tournée finie : la notation du jour sera retentée."""
     queued = 0
+    failures: list[str] = []
     for user_id in active_accounts(client, now()):
         try:
             client.table("llm_job").insert(
@@ -468,10 +479,14 @@ def enqueue_daily(client, *, log=print) -> int:
                 }
             ).execute()
             queued += 1
-        except Exception:  # noqa: BLE001 — déjà un job ouvert pour ce compte : rien à faire
-            continue
+        except Exception as exc:  # noqa: BLE001
+            if "23505" in str(exc) or "duplicate key" in str(exc):
+                continue  # déjà un job ouvert pour ce compte : rien à faire
+            failures.append(f"{type(exc).__name__}: {exc}")
     if queued:
         log(f"  · notation du jour enfilée pour {queued} compte(s)")
+    if failures:
+        raise RuntimeError(f"{len(failures)} compte(s) non enfilé(s) — {failures[0]}")
     return queued
 
 
@@ -479,9 +494,15 @@ def serve(client, backend: str, *, interval: float, limit: int, stop: threading.
     """Boucle du worker (Railway) : file, notation du jour, jusqu'à SIGTERM."""
     daily_done: str | None = None
     daily_retry = now()
-    requeue_stale(client, backend, log=log)
+    next_sweep = now()
     while not stop.is_set():
         today = now()
+        if today >= next_sweep:
+            next_sweep = today + timedelta(minutes=STALE_SWEEP_MIN)
+            try:
+                requeue_stale(client, backend, log=log)
+            except Exception as exc:  # noqa: BLE001 — la file continue, on rebalaiera
+                log(f"  ⚠ balayage des jobs orphelins impossible ({type(exc).__name__}: {exc})")
         if (
             backend == routing.SDK
             and today.hour >= DAILY_HOUR_UTC

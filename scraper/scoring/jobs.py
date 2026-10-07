@@ -310,6 +310,8 @@ class JobLedger:
 # Mode lot des scripts (worker sdk : KAIRO_LLM_BATCH_MODE=1, KAIRO_LLM_JOB_ID)
 # --------------------------------------------------------------------------- #
 BATCH_MAX_WAIT_ENV = "KAIRO_BATCH_MAX_WAIT_S"
+# Sortie d'un script dont le lot Message Batches est soumis mais pas fini (EX_TEMPFAIL).
+EX_PENDING = 75
 
 
 def batch_mode_requested() -> bool:

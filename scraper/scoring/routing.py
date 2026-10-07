@@ -209,7 +209,9 @@ def subscription_for(client, user_id: str) -> dict:
     return {
         "plan": row.get("plan") if active else plans.FREE,
         "status": row.get("status") or "none",
-        "limits": row.get("limits") or None,
+        # Les limites Stripe sont celles de l'abonnement ACTIF : résilié, le compte retombe
+        # sur les constantes du plan gratuit, pas sur ses anciens quotas Pro.
+        "limits": (row.get("limits") or None) if active else None,
     }
 
 
@@ -284,15 +286,38 @@ def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudg
     return ScoreBudget(plan, "score", limit - used)
 
 
-def check_global_cap(client, estimated_usd: float = 0.0, now: datetime | None = None) -> None:
-    """Avant TOUT appel `sdk` : dépense du mois de tous les comptes + estimation du job
-    contre `KAIRO_SPEND_CAP_USD`. Dépassé → GlobalCapReached, le job attend."""
+def engaged_usd(client, exclude_job_id: str | None = None) -> float:
+    """Coût estimé des lots Message Batches DÉJÀ soumis et pas encore comptés : leur usage
+    n'entre dans `llm_usage` qu'à leur fin. Sans cela, N comptes soumettraient chacun un lot
+    contre le même total et dépasseraient ensemble le plafond global."""
+    rows = (
+        client.table("llm_job")
+        .select("id,batch")
+        .eq("backend", SDK)
+        .in_("status", ["waiting", "running"])
+        .execute()
+        .data
+    )
+    offers = sum(
+        len((r.get("batch") or {}).get("selection") or [])
+        for r in rows
+        if r.get("id") != exclude_job_id and (r.get("batch") or {}).get("batch_id")
+    )
+    return plans.estimate_usd("score", offers, batch=True) if offers else 0.0
+
+
+def check_global_cap(
+    client, estimated_usd: float = 0.0, now: datetime | None = None, engaged: float = 0.0
+) -> None:
+    """Avant TOUT appel `sdk` : dépense du mois de tous les comptes + lots en cours
+    (`engaged`) + estimation du job contre `KAIRO_SPEND_CAP_USD`. Dépassé →
+    GlobalCapReached, le job attend."""
     cap = plans.global_spend_cap_usd()
-    spent = global_monthly_spend_usd(client, now)
+    spent = global_monthly_spend_usd(client, now) + max(0.0, engaged)
     if spent + max(0.0, estimated_usd) > cap:
         raise GlobalCapReached(
-            f"plafond global atteint : {spent:.2f} $ dépensés ce mois-ci + {estimated_usd:.2f} $ "
-            f"estimés > {cap:.2f} $ ({plans.GLOBAL_SPEND_CAP_ENV})",
+            f"plafond global atteint : {spent:.2f} $ dépensés ou engagés ce mois-ci + "
+            f"{estimated_usd:.2f} $ estimés > {cap:.2f} $ ({plans.GLOBAL_SPEND_CAP_ENV})",
             next_period_start("month", now),
         )
 
@@ -305,12 +330,13 @@ def check_quota(
     *,
     kind: str | None = None,
     items: int = 0,
+    engaged: float = 0.0,
 ) -> None:
     """Avant un appel `sdk` : (1) plafond GLOBAL (`KAIRO_SPEND_CAP_USD`) ; (2) plafond de
     dépense du mois de CE compte (0,50 $ gratuit, 4 $ Pro) ; (3) quota du plan pour ce `kind`
     (offres / jour, dossiers / mois…). Sinon QuotaExceeded. Le propriétaire n'arrive jamais
     ici (backend claude-cli)."""
-    check_global_cap(client, estimated_usd, now)
+    check_global_cap(client, estimated_usd, now, engaged)
     sub = subscription_for(client, user_id)
     cap = plans.spend_cap_usd(sub["plan"], sub["limits"])
     # llm_quota (plafond explicite par utilisateur) prime s'il existe.
