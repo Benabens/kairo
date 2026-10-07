@@ -5,6 +5,7 @@
 import type { FieldValue } from "@kairo/lib/copilot";
 import { greenhouseRecipe } from "./adapters/greenhouse-recipe";
 import { anchorOf, driverFor, readControl, writeControl, type WriteHints } from "./drivers";
+import { closeList, isReactSelect, openList } from "./drivers/react_select";
 import { surveyForm } from "./survey";
 
 function one(selector: string): Element {
@@ -30,6 +31,14 @@ const kit = {
   locate: (key: string, form = "form") => {
     const el = surveyForm(one(form), greenhouseRecipe).locate(key);
     return el ? { tag: el.tagName.toLowerCase(), id: (el as HTMLElement).id, name: (el as HTMLInputElement).name ?? "" } : null;
+  },
+  /** Options d'une liste react-select : ouverte, lue, refermée (essai comparé des modes d'entrée). */
+  listOptions: async (selector: string) => {
+    const el = one(selector);
+    if (!isReactSelect(el)) return null;
+    const options = await openList(el);
+    closeList(el);
+    return options;
   },
   anchorRect: (selector: string) => {
     const a = anchorOf(one(selector));
