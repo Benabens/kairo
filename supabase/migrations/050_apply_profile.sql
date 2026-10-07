@@ -33,7 +33,7 @@
 -- =============================================================================
 
 create table if not exists public.apply_profile (
-  user_id    uuid primary key references auth.users(id) on delete cascade,
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
   data       jsonb not null default '{}'::jsonb
              check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 32768),
   answers    jsonb not null default '[]'::jsonb
@@ -42,7 +42,7 @@ create table if not exists public.apply_profile (
 );
 
 create table if not exists public.apply_profile_secret (
-  user_id    uuid primary key references auth.users(id) on delete cascade,
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
   sealed     text not null check (sealed ~ '^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
                                   and octet_length(sealed) <= 16384),
   updated_at timestamptz not null default now()

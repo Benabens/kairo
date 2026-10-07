@@ -81,7 +81,7 @@ MSG_SEND_CLOSED = (
     "envoie-le toi-même depuis la page de l'annonce."
 )
 MSG_SEND_CAP = "Tu as atteint le nombre d'envois possibles aujourd'hui. Réessaie demain."
-MSG_QUOTA = "Tu as préparé tous les dossiers de ton offre ce mois-ci."
+MSG_QUOTA = "Tu as préparé tous les dossiers prévus par ton abonnement ce mois-ci."
 MSG_NOT_GREENHOUSE = "Cette annonce n'a pas de formulaire que Kairo sait remplir."
 MSG_UNREACHABLE = "Le formulaire de l'annonce est injoignable pour l'instant. Réessaie plus tard."
 MSG_OUT_OF_SCOPE = "Cette offre est hors de ta cible : Kairo ne prépare pas le dossier."
@@ -149,17 +149,19 @@ def sends_today(client, user_id: str, now: datetime | None = None) -> int:
 
 
 def load_application(client, job: dict) -> dict | None:
-    """La candidature du travail, si elle est bien à l'utilisateur du travail. La base l'a
-    déjà exigé à la demande (déclencheur 051) ; revérifié ici dès que la colonne existe."""
+    """La candidature du travail, lue POUR le compte du travail. La base l'a déjà exigé à la
+    demande (déclencheur 051) ; sans session, le filtre par compte se refait ici."""
     if not job.get("application_id"):
         return None  # candidature supprimée depuis la demande
-    rows = client.table("application").select("*").eq("id", job["application_id"]).execute().data
-    if not rows:
-        return None
-    row = rows[0]
-    if row.get("user_id") not in (None, job["user_id"]):
-        return None
-    return row
+    rows = (
+        client.table("application")
+        .select("*")
+        .eq("id", job["application_id"])
+        .eq("user_id", job["user_id"])  # service_role : le filtre par compte est ici
+        .execute()
+        .data
+    )
+    return rows[0] if rows else None
 
 
 def personal_fit(client, user_id: str, opportunity_id: str) -> dict:
@@ -349,7 +351,7 @@ def finish(client, job: dict, result: dict) -> None:
             "finished_at": datetime.now(UTC).isoformat(),
             **({"dossier_hash": result["dossier_hash"]} if result.get("dossier_hash") else {}),
         }
-    ).eq("id", job["id"]).eq("status", "running").execute()
+    ).eq("id", job["id"]).eq("user_id", job["user_id"]).eq("status", "running").execute()
 
 
 def run_job(client, job_id: str, workdir: str | None = None) -> int:

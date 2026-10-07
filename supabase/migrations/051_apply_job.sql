@@ -24,7 +24,7 @@
 
 create table if not exists public.apply_job (
   id             uuid primary key default gen_random_uuid(),
-  user_id        uuid not null references auth.users(id) on delete cascade,
+  user_id        uuid not null default auth.uid() references auth.users(id) on delete cascade,
   -- Supprimer une candidature ne supprime PAS ses travaux : ils comptent dans les plafonds
   -- et les quotas du compte (sinon supprimer et recréer remettrait les compteurs à zéro).
   application_id uuid references public.application(id) on delete set null,
@@ -248,6 +248,9 @@ begin
 end;
 $$;
 
+-- `anon` reçoit EXECUTE par les privilèges par défaut de Supabase : le retirer nommément.
+revoke all on function public.apply_job_daily_cap() from public, anon;
+grant execute on function public.apply_job_daily_cap() to authenticated, service_role;
 revoke all on function public.apply_job_guard() from public, anon;
 revoke all on function public.apply_job_cancel(uuid) from public, anon;
 revoke all on function public.apply_job_claim(text, interval) from public, anon, authenticated;
