@@ -28,7 +28,8 @@ export function driverFor(el: Element): Driver | null {
   return DRIVERS.find((d) => d.matches(el)) ?? null;
 }
 
-const CAPTCHA = ".g-recaptcha, .h-captcha, .grecaptcha-badge, [data-sitekey], [class*=captcha i], [id*=captcha i]";
+/** Les widgets de captcha connus — pas tout ce qui porte le mot dans une classe. */
+const CAPTCHA = ".g-recaptcha, .h-captcha, .grecaptcha-badge, .cf-turnstile, [data-sitekey]";
 
 /** Contrôle que le copilote n'écrit JAMAIS, quel que soit le pilote. */
 export function isForbidden(el: Element): boolean {
@@ -38,9 +39,12 @@ export function isForbidden(el: Element): boolean {
     if (["password", "submit", "button", "image", "reset"].includes(type)) return true;
     const auto = (el.getAttribute("autocomplete") ?? "").toLowerCase();
     if (auto.startsWith("cc-") || auto.includes("password")) return true;
-    if (/captcha/i.test(`${el.name} ${el.id}`)) return true;
   }
-  return el.closest(CAPTCHA) !== null;
+  if (/captcha/i.test(`${(el as HTMLInputElement).name ?? ""} ${el.id}`)) return true;
+  // Dans un widget de captcha — pas dans un formulaire entier marqué « protégé par captcha » :
+  // une classe posée sur le <form> ou la page n'interdit pas leurs champs.
+  const box = el.closest(CAPTCHA);
+  return box !== null && !box.matches("form, body, html, main") && box.querySelector("form") === null;
 }
 
 export function anchorOf(el: Element): Element | null {

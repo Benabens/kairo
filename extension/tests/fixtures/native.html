@@ -6,7 +6,8 @@
   .styled input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .honeypot { position: absolute; left: -9999px; }
 </style></head><body>
-<form id="application-form" action="/submit" method="post">
+<!-- Classe « captcha » sur le formulaire lui-même : elle ne doit PAS interdire ses champs. -->
+<form id="application-form" class="with-recaptcha-protection" action="/submit" method="post">
   <div class="field"><label for="first_name">First Name *</label><input id="first_name" name="first_name" type="text" required></div>
   <div class="field"><label for="why">Why us?</label><textarea id="why" name="why"></textarea></div>
   <div class="field"><label for="school">School *</label>

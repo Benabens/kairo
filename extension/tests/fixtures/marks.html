@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  Formulaire témoin des marques : champs ordinaires, conteneur à défilement interne, liste à
+  pastilles, champs collés aux bords de la page, pièges (invisible, captcha, bouton final).
+  `body.dark` et `body.image` changent le fond ; `body.sticky` colle le bouton final en bas.
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Fixture — marques</title><style>
+  html { background: #fff; }
+  body { font: 14px system-ui, sans-serif; margin: 0; padding: 72px 24px 1600px; color: #1b1d22; }
+  form { max-width: 640px; margin: 0 auto; }
+  .field { margin: 0 0 26px; }
+  label, legend { display: block; margin-bottom: 6px; font-weight: 500; padding: 0; }
+  fieldset { border: 0; padding: 0; min-width: 0; }
+  fieldset label { display: inline; font-weight: 400; margin-right: 14px; }
+  input[type=text], textarea, select {
+    box-sizing: border-box; width: 100%; padding: 9px 10px; border: 1px solid #b6bac4; border-radius: 6px;
+    font: inherit; background: #fff; color: inherit;
+  }
+  textarea { height: 72px; resize: vertical; display: block; }
+  .pillbox { display: flex; flex-wrap: wrap; gap: 6px; min-height: 38px; box-sizing: border-box; padding: 6px; border: 1px solid #b6bac4; border-radius: 6px; }
+  .pill { padding: 3px 9px; border-radius: 4px; background: #e7e9ee; }
+  #scroller { height: 180px; overflow: auto; border: 1px solid #d5d8de; border-radius: 6px; padding: 0 12px; margin-bottom: 26px; }
+  #scroller .before { height: 150px; }
+  #scroller .after { height: 500px; }
+  #corner { position: absolute; top: 0; right: 0; width: 120px; }
+  #sliver { position: absolute; top: 420px; left: 0; width: 34px; }
+  .honeypot { position: absolute; left: -9999px; }
+  #covered { position: relative; }
+  .btn { font: inherit; padding: 9px 18px; border: 1px solid #1b1d22; border-radius: 6px; background: #1b1d22; color: #fff; cursor: pointer; }
+  .btn:hover { background: #343844; }
+  body.sticky #submit_app { position: fixed; right: 24px; bottom: 16px; }
+  body.dark { background: #101114; color: #e6e8ee; }
+  body.dark input[type=text], body.dark textarea, body.dark select, body.dark .pillbox { background: #181a1f; border-color: #353944; }
+  body.dark .pill { background: #2a2d36; }
+  body.image { background: repeating-linear-gradient(45deg, #f6d365, #fda085 80px, #4b6cb7 160px, #182848 240px); }
+</style></head><body>
+<input id="corner" type="text" aria-label="Field in the top right corner" value="corner">
+<input id="sliver" type="text" aria-label="Narrow field on the left edge" value="x">
+<form id="application-form" action="/submit" method="post">
+  <div class="field"><label for="first_name">First Name *</label><input id="first_name" name="first_name" type="text" value="Ada"></div>
+  <div class="field"><label for="school">School *</label><input id="school" name="school" type="text" value="Swiss Federal Institute of Technology Lausanne"></div>
+  <div class="field"><label for="why">Why us?</label><textarea id="why" name="why">Because I build things.</textarea></div>
+  <div class="field"><label id="teams-label">Which teams interest you?</label>
+    <div id="teams" class="pillbox" role="group" aria-labelledby="teams-label" tabindex="0"><span class="pill">Web</span></div></div>
+  <div id="scroller">
+    <div class="before"></div>
+    <div class="field"><label for="inner">Field inside a scrolling panel</label><input id="inner" name="inner" type="text" value="inner"></div>
+    <div class="after"></div>
+  </div>
+  <div class="field"><label for="swap">Field the page re-renders</label><span id="swap-slot"><input id="swap" name="swap" type="text" value="before"></span></div>
+  <fieldset class="field" id="auth-group"><legend>Are you authorized to work in Switzerland? *</legend>
+    <input type="radio" name="auth" id="auth-true" value="1" checked><label for="auth-true">Yes</label>
+    <input type="radio" name="auth" id="auth-false" value="0"><label for="auth-false">No</label>
+  </fieldset>
+  <div class="field"><input type="checkbox" id="consent" name="consent"><label for="consent" id="consent-label" style="display:inline">I consent to the processing of my data</label></div>
+
+  <!-- Pièges : jamais marqués. -->
+  <div class="honeypot"><label for="website_url">Leave this empty</label><input id="website_url" name="website_url" type="text"></div>
+  <div class="field" id="ghost-field" style="display:none"><input id="ghost" name="ghost" type="text"></div>
+  <div class="g-recaptcha" id="captcha-box" style="margin-bottom:26px"><textarea id="g-recaptcha-response" name="g-recaptcha-response" style="width:300px;height:40px"></textarea></div>
+  <div class="field" id="wraps-captcha"><div data-sitekey="k" style="height:30px;background:#eee">captcha</div></div>
+  <div class="field"><label for="last">Last field, just above the button</label><input id="last" name="last" type="text" value="last"></div>
+
+  <button type="submit" id="submit_app" class="btn">Submit application</button>
+  <input type="submit" id="submit_input" value="Send" style="margin-left:12px">
+</form>
+<script>
+  // Ce que la PAGE reçoit : clics (avec leur cible) et tout événement arrivé au bouton final.
+  window.__clicks = [];
+  window.__final = [];
+  document.addEventListener("click", (e) => { window.__clicks.push({ id: e.target.id || e.target.tagName, trusted: e.isTrusted }); }, true);
+  for (const type of ["click", "submit", "mousedown", "mouseup", "pointerdown", "focus", "focusin", "keydown"]) {
+    document.addEventListener(type, (e) => {
+      if (e.target && e.target.closest && e.target.closest("#submit_app")) window.__final.push({ type, trusted: e.isTrusted });
+      if (type === "submit") { window.__final.push({ type, trusted: e.isTrusted }); }
+    }, true);
+  }
+  document.getElementById("application-form").addEventListener("submit", (e) => e.preventDefault());
+  // Re-rendu qui REMPLACE le nœud (comme un composant remonté) : même id, autre élément.
+  window.__rerender = () => {
+    const old = document.getElementById("swap");
+    const next = old.cloneNode(true);
+    next.value = "after";
+    old.replaceWith(next);
+  };
+  window.__addPills = (n) => {
+    for (let i = 0; i < n; i += 1) {
+      const pill = document.createElement("span");
+      pill.className = "pill";
+      pill.textContent = "Team number " + (i + 1);
+      document.getElementById("teams").append(pill);
+    }
+  };
+</script>
+</body></html>
