@@ -1,0 +1,59 @@
+/**
+ * Banc des tests de page : une vraie page Chromium, les modules du script de page chargés
+ * dans un MONDE ISOLÉ (créé par CDP) — les mêmes conditions qu'un script d'extension :
+ * mêmes nœuds DOM, autres objets JavaScript que la page (React ne voit pas nos setters).
+ * Les gestes de « Ben » sont ceux de Playwright (`page.click`, `page.keyboard`) : de
+ * confiance (`isTrusted`), contrairement aux événements synthétiques des pilotes.
+ */
+import { test as base, expect, type CDPSession, type Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { OUT, ROOT } from "./build";
+
+export const ORIGIN = "http://kairo.test";
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
+
+export interface Kit {
+  /** Ouvre une fixture (tests/fixtures/<nom>) et charge les modules dans un monde isolé. */
+  open(fixture: string): Promise<void>;
+  /** Appelle `__kairo.<fn>(…args)` dans le monde isolé. */
+  call<T = unknown>(fn: string, ...args: unknown[]): Promise<T>;
+  /** Évalue une expression dans le monde isolé (sondes de test). */
+  evaluate<T = unknown>(expression: string): Promise<T>;
+}
+
+async function isolatedWorld(page: Page): Promise<{ cdp: CDPSession; contextId: number }> {
+  const cdp = await page.context().newCDPSession(page);
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "kairo-copilot" });
+  await cdp.send("Runtime.evaluate", { expression: fs.readFileSync(path.join(OUT, "kit.js"), "utf8"), contextId: executionContextId });
+  return { cdp, contextId: executionContextId };
+}
+
+export const test = base.extend<{ kit: Kit }>({
+  kit: async ({ page }, use) => {
+    await page.route(`${ORIGIN}/**`, async (route) => {
+      const name = new URL(route.request().url()).pathname.slice(1);
+      const file = [path.join(ROOT, "tests/fixtures", name), path.join(OUT, name)].find((f) => fs.existsSync(f));
+      if (!file) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file) });
+    });
+    let world: { cdp: CDPSession; contextId: number } | null = null;
+    const evaluate = async <T>(expression: string): Promise<T> => {
+      if (!world) throw new Error("kit.open() d'abord");
+      const res = await world.cdp.send("Runtime.evaluate", { expression, contextId: world.contextId, awaitPromise: true, returnByValue: true });
+      if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description ?? res.exceptionDetails.text);
+      return res.result.value as T;
+    };
+    await use({
+      open: async (fixture) => {
+        await page.goto(`${ORIGIN}/${fixture}`);
+        world = await isolatedWorld(page);
+      },
+      call: (fn, ...args) => evaluate(`__kairo.${fn}(...${JSON.stringify(args)})`),
+      evaluate,
+    });
+  },
+});
+
+export { expect };

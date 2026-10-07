@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Contrôles natifs d'un formulaire classique, avec les pièges que le copilote doit éviter. -->
+<html lang="en"><head><meta charset="utf-8"><title>Fixture — contrôles natifs</title><style>
+  body { font: 14px system-ui; margin: 24px; }
+  .field { margin: 12px 0; }
+  .styled input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .honeypot { position: absolute; left: -9999px; }
+</style></head><body>
+<form id="application-form" action="/submit" method="post">
+  <div class="field"><label for="first_name">First Name *</label><input id="first_name" name="first_name" type="text" required></div>
+  <div class="field"><label for="why">Why us?</label><textarea id="why" name="why"></textarea></div>
+  <div class="field"><label for="school">School *</label>
+    <select id="school" name="school" required>
+      <option value="">Select…</option>
+      <option value="1">Ecole Polytechnique</option>
+      <option value="2">Ecole Polytechnique Fédérale de Lausanne</option>
+      <option value="3">ETH Zurich</option>
+    </select></div>
+  <div class="field"><label for="state">State</label>
+    <select id="state" name="state"><option value=""></option><option value="AR">Arkansas</option><option value="KS">Kansas</option></select></div>
+  <fieldset class="field" id="auth-group"><legend>Are you authorized to work in Switzerland? *</legend>
+    <input type="radio" name="auth" id="auth-true" value="1"><label for="auth-true">Yes</label>
+    <input type="radio" name="auth" id="auth-false" value="0"><label for="auth-false">No</label>
+  </fieldset>
+  <fieldset class="field styled" id="styled-group"><legend>Will you need sponsorship?</legend>
+    <input type="radio" name="sponsor" id="sponsor-true" value="1"><label for="sponsor-true">Yes</label>
+    <input type="radio" name="sponsor" id="sponsor-false" value="0"><label for="sponsor-false">No</label>
+  </fieldset>
+  <div class="field"><input type="checkbox" id="newsletter" name="newsletter"><label for="newsletter">Send me news</label></div>
+
+  <!-- Pièges : jamais écrits. -->
+  <div class="field"><label for="password">Password</label><input id="password" name="password" type="password"></div>
+  <div class="field"><label for="card">Card number</label><input id="card" name="card" type="text" autocomplete="cc-number"></div>
+  <div class="honeypot"><label for="website_url">Leave this empty</label><input id="website_url" name="website_url" type="text"></div>
+  <div class="field" style="display:none"><input id="ghost" name="ghost" type="text"></div>
+  <div class="g-recaptcha"><textarea id="g-recaptcha-response" name="g-recaptcha-response"></textarea></div>
+
+  <button type="submit" id="submit_app">Submit Application</button>
+</form>
+<script>
+  // Journal des événements reçus par chaque contrôle : { id: [{type, trusted}] }.
+  window.__events = {};
+  for (const type of ["input", "change", "click", "focus", "blur", "submit", "keydown"]) {
+    document.addEventListener(type, (e) => {
+      const id = e.target && (e.target.id || e.target.name || e.target.tagName);
+      (window.__events[id] ||= []).push({ type, trusted: e.isTrusted });
+    }, true);
+  }
+  document.getElementById("application-form").addEventListener("submit", (e) => e.preventDefault());
+</script>
+</body></html>

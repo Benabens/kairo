@@ -1,0 +1,34 @@
+/**
+ * Entrée de TEST du script de page : expose les modules à un monde isolé (comme un script
+ * d'extension) pour les tests Playwright. N'est jamais livré dans l'extension.
+ */
+import type { FieldValue } from "@kairo/lib/copilot";
+import { anchorOf, driverFor, readControl, writeControl, type WriteHints } from "./drivers";
+
+function one(selector: string): Element {
+  const el = document.querySelector(selector);
+  if (!el) throw new Error(`fixture : aucun élément pour ${selector}`);
+  return el;
+}
+
+interface FileSpec { name: string; type: string; text: string }
+
+const kit = {
+  widget: (selector: string) => driverFor(one(selector))?.widget ?? null,
+  read: (selector: string) => readControl(one(selector)),
+  options: (selector: string) => driverFor(one(selector))?.options(one(selector)) ?? null,
+  write: (selector: string, value: FieldValue, hints: WriteHints & { fileSpec?: FileSpec } = {}) => {
+    const { fileSpec, ...rest } = hints;
+    const file = fileSpec ? new File([fileSpec.text], fileSpec.name, { type: fileSpec.type }) : undefined;
+    return writeControl(one(selector), value, { ...rest, ...(file ? { file } : {}) });
+  },
+  anchorRect: (selector: string) => {
+    const a = anchorOf(one(selector));
+    if (!a) return null;
+    const r = a.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  },
+};
+
+export type Kit = typeof kit;
+(globalThis as unknown as { __kairo: Kit }).__kairo = kit;
