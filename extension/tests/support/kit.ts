@@ -16,7 +16,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 export interface Kit {
   /** Ouvre une fixture (tests/fixtures/<nom>) et charge les modules dans un monde isolé. */
   open(fixture: string): Promise<void>;
-  /** Appelle `__kairo.<fn>(…args)` dans le monde isolé. */
+  /** Appelle `__kairo.<fn>(…args)` dans le monde isolé (`fn` peut être un chemin : `marks.mark`). */
   call<T = unknown>(fn: string, ...args: unknown[]): Promise<T>;
   /** Évalue une expression dans le monde isolé (sondes de test). */
   evaluate<T = unknown>(expression: string): Promise<T>;
@@ -26,7 +26,9 @@ async function isolatedWorld(page: Page): Promise<{ cdp: CDPSession; contextId: 
   const cdp = await page.context().newCDPSession(page);
   const { frameTree } = await cdp.send("Page.getFrameTree");
   const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "kairo-copilot" });
-  await cdp.send("Runtime.evaluate", { expression: fs.readFileSync(path.join(OUT, "kit.js"), "utf8"), contextId: executionContextId });
+  for (const bundle of fs.readdirSync(OUT).filter((f) => /^kit(-.+)?\.js$/.test(f)).sort()) {
+    await cdp.send("Runtime.evaluate", { expression: fs.readFileSync(path.join(OUT, bundle), "utf8"), contextId: executionContextId });
+  }
   return { cdp, contextId: executionContextId };
 }
 

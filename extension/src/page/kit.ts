@@ -31,4 +31,6 @@ const kit = {
 };
 
 export type Kit = typeof kit;
-(globalThis as unknown as { __kairo: Kit }).__kairo = kit;
+// Chaque module peut ajouter sa propre entrée de test (`src/page/<module>/kit.ts`) : même objet.
+const root = globalThis as unknown as { __kairo?: Record<string, unknown> };
+root.__kairo = Object.assign(root.__kairo ?? {}, kit);
