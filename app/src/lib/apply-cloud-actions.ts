@@ -15,7 +15,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
-import { APPLY_JOB_COLUMNS, toApplyJob, type ApplyJob, type ApplyJobKind, type ApplyJobRow } from "./apply-cloud";
+import { APPLY_JOB_COLUMNS, CLOUD_SEND_OPEN, toApplyJob, type ApplyJob, type ApplyJobKind, type ApplyJobRow } from "./apply-cloud";
 import {
   CV_NAME,
   EMPTY_PROFILE,
@@ -204,6 +204,7 @@ export async function requestApplyJob(
 ): Promise<Done<{ job: ApplyJob }>> {
   try {
     if (!["plan", "dry_run", "send"].includes(kind)) return { ok: false, error: "Demande inconnue." };
+    if (kind === "send" && !CLOUD_SEND_OPEN) return { ok: false, error: "Kairo n'envoie pas à ta place : envoie ton dossier depuis la page de l'annonce." };
     if (demoEnabled()) return demo().request(applicationId, kind, demoHash);
     const me = await cloudUser();
     if (!me) return { ok: false, error: "Sur ton compte, les essais se lancent depuis ton Mac." };

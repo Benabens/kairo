@@ -199,7 +199,7 @@ export function nextActionFor(app: Application, events: ApplicationEvent[], toda
     case "prep_ready":
       return mk("Valider le dossier", today, "dossier");
     case "prep_approved":
-      if (venue === "cloud") return mk(summary?.state === "ready_to_send" ? "Envoyer la candidature" : "Lancer un essai à blanc", today, "runner");
+      if (venue === "cloud") return mk(summary?.state === "ready_to_send" ? "Envoyer depuis la page de l'annonce" : "Lancer un essai à blanc", today, "runner");
       return mk(summary?.state === "ready_to_send" ? "Envoyer depuis ton Mac" : "Lancer l'essai à blanc sur ton Mac", today, "runner");
     case "prep_submitting":
       return mk("Envoi en cours", today, "runner");

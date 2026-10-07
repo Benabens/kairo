@@ -89,21 +89,33 @@ describe("fiche : ce que le cloud propose, jamais un bouton voué à l'échec", 
   });
 
   it("dossier prêt mais pas validé : essai possible, l'envoi dit ce qu'il attend", () => {
-    const a = C.cloudActions(app({ applyStatus: "ready", dossier, dossierHash: "h1" }), []);
+    const a = C.cloudActions(app({ applyStatus: "ready", dossier, dossierHash: "h1" }), [], true);
     assert.deepEqual([a.canDryRun, a.canSend], [true, false]);
     assert.match(a.sendHint!, /valide le dossier/);
   });
 
   it("dossier validé : l'envoi attend un essai sans écart SUR CE dossier", () => {
     const validated = app({ applyStatus: "approved", dossier, dossierHash: "h2" });
-    assert.match(C.cloudActions(validated, [])!.sendHint!, /lance d'abord un essai/);
+    assert.match(C.cloudActions(validated, [], true)!.sendHint!, /lance d'abord un essai/);
     const old = job({ result: { ok: true }, dossierHash: "h1" });
-    assert.equal(C.cloudActions(validated, [old]).canSend, false);
+    assert.equal(C.cloudActions(validated, [old], true).canSend, false);
     const gaps = job({ result: { ok: false, gaps: 2 }, dossierHash: "h2" });
-    assert.match(C.cloudActions(validated, [gaps]).sendHint!, /règle les écarts/);
+    assert.match(C.cloudActions(validated, [gaps], true).sendHint!, /règle les écarts/);
     const clean = job({ result: { ok: true }, dossierHash: "h2" });
-    const a = C.cloudActions(validated, [clean, gaps]);
+    const a = C.cloudActions(validated, [clean, gaps], true);
     assert.deepEqual([a.canSend, a.sendHint], [true, null]);
+  });
+
+  it("v1 : le cloud n'envoie pas — un dossier validé et vérifié renvoie à la page de l'annonce", () => {
+    assert.equal(C.CLOUD_SEND_OPEN, false);
+    const validated = app({ applyStatus: "approved", dossier, dossierHash: "h2" });
+    const clean = job({ result: { ok: true }, dossierHash: "h2" });
+    const a = C.cloudActions(validated, [clean]);
+    assert.deepEqual([a.canSend, a.canDryRun], [false, true]);
+    assert.match(a.sendHint!, /page de l'annonce.*n'envoie pas à ta place/);
+    // Avant cela, aucune promesse d'envoi n'est faite.
+    assert.equal(C.cloudActions(app({ applyStatus: "ready", dossier, dossierHash: "h2" }), []).sendHint, null);
+    assert.equal(C.cloudActions(validated, []).sendHint, null);
   });
 
   it("un travail en cours bloque tout le reste", () => {

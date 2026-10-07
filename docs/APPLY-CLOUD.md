@@ -144,11 +144,19 @@ Elle n'est jamais sur Vercel.
 enregistre le profil mais refuse la partie « Droit au travail et questions facultatives »
 avec un message clair.
 
-## 6. Ouvrir l'envoi réel (plus tard, décision de Ben)
+## 6. L'envoi réel : fermé en v1
 
-Quand les essais à blanc de vrais comptes sont propres :
-Variables → `KAIRO_APPLY_SEND_ENABLED=1` → le service redémarre seul.
-Journal : `envoi réel OUVERT`. Pour refermer : `0`. **C'est le coupe-circuit.**
+Décision de Ben du 07/10 (`docs/COPILOT-SPEC.md` § 13) : **le cloud ne clique pas en v1**, la
+voie d'envoi est le copilote. Le travail `send` reste dans le modèle, fermé à deux endroits :
+
+- l'app ne le propose pas et le refuse (`CLOUD_SEND_OPEN = false`, `app/src/lib/apply-cloud.ts`) :
+  un dossier validé dont l'essai est passé affiche « ouvre la page de l'annonce » ;
+- l'exécuteur ne clique pas (`KAIRO_APPLY_SEND_ENABLED` ≠ `1`) : une demande d'envoi finit en
+  « à toi de finir », sans ouvrir de navigateur.
+
+L'ouvrir un jour = passer le drapeau de l'app à `true` (changement de code, PR), PUIS poser
+`KAIRO_APPLY_SEND_ENABLED=1` sur Railway. Refermer : la variable à `0` suffit, c'est le
+coupe-circuit.
 
 ## 7. Surveiller / réagir
 

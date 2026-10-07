@@ -110,8 +110,20 @@ export interface CloudActions {
   lastDryRun: ApplyJob | null;
 }
 
+/**
+ * L'envoi par le cloud est-il proposé ? NON en v1 (décision de Ben du 07/10, docs/COPILOT-SPEC.md
+ * § 13 : « le cloud ne clique pas ») : presque tous les formulaires ont une protection
+ * anti-robot, un envoi demandé ici finirait en « à toi de finir ». Le travail `send` reste dans
+ * le modèle ; l'ouvrir demande ce drapeau ET l'interrupteur de l'exécuteur (docs/APPLY-CLOUD.md).
+ */
+export const CLOUD_SEND_OPEN = false;
+
 /** `jobs` : travaux de la candidature, du plus récent au plus ancien. */
-export function cloudActions(app: Pick<Application, "applyStatus" | "dossier" | "dossierHash">, jobs: ApplyJob[]): CloudActions {
+export function cloudActions(
+  app: Pick<Application, "applyStatus" | "dossier" | "dossierHash">,
+  jobs: ApplyJob[],
+  sendOpen: boolean = CLOUD_SEND_OPEN,
+): CloudActions {
   const busy = jobs.find(isActive) ?? null;
   const prepared = Boolean(app.dossier) && ["drafted", "ready", "approved", "needs_human", "failed"].includes(app.applyStatus ?? "");
   const latestDry = jobs.find((j) => j.kind === "dry_run" && !isActive(j) && j.status !== "cancelled") ?? null;
@@ -120,14 +132,17 @@ export function cloudActions(app: Pick<Application, "applyStatus" | "dossier" | 
   const approved = app.applyStatus === "approved";
   const sent = app.applyStatus === "submitted" || app.applyStatus === "submitting";
   let sendHint: string | null = null;
-  if (!sent && prepared) {
+  if (!sendOpen) {
+    // Dossier validé et vérifié sur la page : la suite se fait à la main, on le dit.
+    if (!sent && approved && clean) sendHint = "Dossier vérifié. Pour l'envoyer, ouvre la page de l'annonce et reprends tes réponses : Kairo n'envoie pas à ta place.";
+  } else if (!sent && prepared) {
     if (!approved) sendHint = "Pour envoyer : relis et valide le dossier, puis lance un essai à blanc.";
     else if (!clean) sendHint = lastDryRun ? "Pour envoyer : règle les écarts, puis relance un essai à blanc." : "Pour envoyer : lance d'abord un essai à blanc de ce dossier.";
   }
   return {
     busy,
     canDryRun: !busy && prepared && !sent,
-    canSend: !busy && approved && clean,
+    canSend: sendOpen && !busy && approved && clean,
     sendHint: busy ? null : sendHint,
     lastDryRun,
   };

@@ -430,7 +430,7 @@ class _Health(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 — nom imposé par http.server
         age = time.monotonic() - _Health.last_poll
         ok = self.path.split("?")[0] == "/health" and age < 10 * 60
-        body = json.dumps({"ok": ok, "send_enabled": send_enabled()}).encode()
+        body = json.dumps({"ok": ok}).encode()
         self.send_response(200 if ok else 503)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(body)))
