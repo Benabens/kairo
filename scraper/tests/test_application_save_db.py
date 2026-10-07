@@ -51,7 +51,7 @@ def new_opportunity(cur) -> str:
     opp = str(uuid.uuid4())
     cur.execute(
         "insert into public.opportunity (id, dedupe_hash, space, kind, title, company, source) "
-        "values (%s, %s, 'internship', 'internship', 'Software Engineer', 'Acme', 'test')",
+        "values (%s, %s, 'internship', 'internship', 'Software Engineer', 'Acme', 'custom:test')",
         (opp, f"save-{opp}"),
     )
     as_ben(cur)

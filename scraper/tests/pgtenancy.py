@@ -96,7 +96,7 @@ def add_offer(cur, title: str = "Software Engineer Intern", company: str = "Acme
         "kind": "internship",
         "title": title,
         "company": company,
-        "source": "test",
+        "source": "custom:test",
         **cols,
     }
     names = ", ".join(row)

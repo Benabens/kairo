@@ -115,8 +115,8 @@ def world(db):
     ]:
         oid = str(uuid.uuid4())
         cur.execute(
-            "insert into public.opportunity (id, title, company, dedupe_hash, deadline) "
-            "values (%s, 'Offre', %s, %s, %s)",
+            "insert into public.opportunity (id, title, company, dedupe_hash, deadline, source) "
+            "values (%s, 'Offre', %s, %s, %s, 'custom:test')",
             (oid, company, "h-" + oid, deadline),
         )
         if score is not None:
