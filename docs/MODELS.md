@@ -36,8 +36,10 @@ Chaque lundi à 05:23 UTC, et à la demande (Actions → « Veille des modèles 
   près, accord de palier (≥ 70, 40-69, < 40), les huit plus grands écarts, tokens et coût de chaque côté.
 - Elle mesure l'**accord** avec le modèle en service, pas la justesse. Un écart peut être un progrès : la
   décision reste humaine, en lisant le tableau des écarts.
-- Coût : environ 0,04 $ par évaluation avec Haiku 4.5 en service, dix fois moins ensuite. Elle ne lit
-  aucune base et n'écrit rien d'autre que le rapport.
+- Coût : quelques centimes au plus (50 annonces par modèle : ≈ 0,004 $ pour Haiku 5.5, plus le
+  candidat à son propre prix). Elle ne lit aucune base et n'écrit rien d'autre que le rapport.
+- Si le candidat ne note pas tout l'échantillon (panne, réponses incomplètes), le run finit rouge et
+  rien n'est proposé : ni PR, ni changement de `DEFAULT_MODEL`.
 
 ### Pourquoi une GitHub Action hebdomadaire et pas une tâche du worker
 - Elle doit ouvrir une PR ou une issue : une Action a déjà le jeton du dépôt ; le worker Railway
@@ -61,6 +63,8 @@ Chaque lundi à 05:23 UTC, et à la demande (Actions → « Veille des modèles 
    `rescore.py --confirm-mass-rescore`.
 
 ## Limites connues
+- La veille compare au `DEFAULT_MODEL` du dépôt, pas à ce qui tourne : si `KAIRO_LLM_MODEL` épingle un
+  autre modèle sur Railway ou sur le Mac, elle ne le voit pas.
 - La veille suit la ligne du modèle par défaut (Haiku). Les modèles envisagés pour le copilote (Sonnet)
   ne sont pas suivis tant qu'aucun code ne les appelle.
 - Le prix d'un nouveau modèle se renseigne à la main : l'API Models ne le donne pas.

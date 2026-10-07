@@ -45,18 +45,13 @@ CLI_CWD_ENV = "KAIRO_LLM_CWD"
 DEFAULT_CLI_CWD = os.path.expanduser("~/.kairo/llm-cwd")
 # Flags d'isolement d'une session `claude -p` (voir le module).
 CLI_ISOLATION_FLAGS: tuple[str, ...] = (
-    "--setting-sources",
-    "project",
-    "--strict-mcp-config",
-    "--mcp-config",
-    '{"mcpServers":{}}',
-    "--tools",
-    "",
+    "--setting-sources", "project",
+    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+    "--tools", "",
     "--no-session-persistence",
     "--disable-slash-commands",
     "--no-chrome",
 )
-
 
 def price_for(model: str) -> tuple[float, float]:
     """(entrée, sortie) en USD par million de tokens — `scoring/models.py` fait foi ; un
@@ -67,8 +62,9 @@ def price_for(model: str) -> tuple[float, float]:
 
 # Minimum cacheable du prompt (tokens) des modèles HORS table de prix (anciens modèles,
 # CLI) — doc Anthropic « Prompt caching » (24/06/2026) ; ceux de la table : models.py.
-# Sous ce seuil un marqueur `cache_control` est ignoré en silence
-# (`cache_creation_input_tokens: 0`), donc on ne le pose que si le system le dépasse.
+# Sous ce seuil un marqueur
+# `cache_control` est ignoré en silence (`cache_creation_input_tokens: 0`), donc
+# on ne le pose que si le system le dépasse. Non monotone entre générations.
 CACHE_MIN_TOKENS: dict[str, int] = {
     "claude-opus-5": 512,
     "claude-fable-5": 512,
@@ -145,14 +141,10 @@ def build_cli_command(
 ) -> list[str]:
     cmd = [
         binary,
-        "-p",
-        user,
-        "--output-format",
-        "json",
-        "--model",
-        model,
-        "--system-prompt",
-        system,
+        "-p", user,
+        "--output-format", "json",
+        "--model", model,
+        "--system-prompt", system,
         *CLI_ISOLATION_FLAGS,
     ]
     if schema is not None:

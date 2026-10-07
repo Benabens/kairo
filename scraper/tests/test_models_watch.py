@@ -110,6 +110,36 @@ class EvaluateTests(unittest.TestCase):
         report = models_watch.render_report(r)
         self.assertIn("ne pas basculer", report)
 
+    def test_an_incomplete_evaluation_never_becomes_a_switch_proposal(self) -> None:
+        from unittest import mock
+
+        with TemporaryDirectory() as tmp:
+            table = Path(tmp) / "models.py"
+            table.write_text('DEFAULT_MODEL = "claude-haiku-4-5"\n')
+            clients = {
+                "claude-haiku-4-5": Scripted("claude-haiku-4-5", 0),
+                "claude-haiku-5-5": Scripted("claude-haiku-5-5", 0, fail=True),
+            }
+            with (
+                mock.patch.object(models_watch, "MODELS_PATH", table),
+                mock.patch.object(models_watch, "REPORT_DIR", Path(tmp)),
+                mock.patch.object(models_watch.models, "DEFAULT_MODEL", "claude-haiku-4-5"),
+                mock.patch.object(models_watch.llm, "SDKClient", side_effect=clients.get),
+                self.assertRaises(SystemExit) as ctx,
+            ):
+                models_watch.cmd_evaluate("claude-haiku-5-5")
+            self.assertEqual(ctx.exception.code, 1)
+            self.assertEqual(table.read_text(), 'DEFAULT_MODEL = "claude-haiku-4-5"\n')
+            clients["claude-haiku-5-5"] = Scripted("claude-haiku-5-5", 0)
+            with (
+                mock.patch.object(models_watch, "MODELS_PATH", table),
+                mock.patch.object(models_watch, "REPORT_DIR", Path(tmp)),
+                mock.patch.object(models_watch.models, "DEFAULT_MODEL", "claude-haiku-4-5"),
+                mock.patch.object(models_watch.llm, "SDKClient", side_effect=clients.get),
+            ):
+                models_watch.cmd_evaluate("claude-haiku-5-5")
+            self.assertEqual(table.read_text(), 'DEFAULT_MODEL = "claude-haiku-5-5"\n')
+
     def test_report_states_agreement_cost_and_what_was_not_measured(self) -> None:
         r = models_watch.evaluate(
             self.sample, Scripted("claude-haiku-4-5", 0), Scripted("claude-haiku-5-5", 0)

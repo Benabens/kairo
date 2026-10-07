@@ -10,9 +10,12 @@ from scoring import models
 
 
 class PriceTests(unittest.TestCase):
-    def test_default_model_is_haiku_5_5_and_it_is_priced(self) -> None:
-        self.assertEqual(models.DEFAULT_MODEL, "claude-haiku-5-5")
-        spec = models.spec_for(models.DEFAULT_MODEL)
+    def test_the_default_model_always_has_a_price(self) -> None:
+        # Pas de nom de modèle ici : la PR de la veille change DEFAULT_MODEL et doit rester verte.
+        self.assertTrue(models.is_known(models.DEFAULT_MODEL))
+
+    def test_haiku_5_5_grid(self) -> None:
+        spec = models.spec_for("claude-haiku-5-5")
         self.assertEqual((spec.line, spec.input, spec.output), ("haiku", 0.10, 0.50))
         self.assertEqual((spec.max_output_tokens, spec.cache_min_tokens), (128_000, 512))
 
@@ -67,6 +70,25 @@ class PriceTests(unittest.TestCase):
             spec = models.spec_for(model)
             self.assertEqual((spec.input, spec.output), price, model)
 
+    def test_thinking_is_only_switched_off_where_the_api_accepts_it(self) -> None:
+        # Doc « Thinking » du 08/10/2026 : Haiku 5.5 accepte `disabled` ; Sonnet 5.5, Opus 5.5 et
+        # Fable 5.1 le refusent (erreur 400).
+        self.assertTrue(models.spec_for("claude-haiku-5-5").disable_thinking)
+        for model in ("claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"):
+            self.assertFalse(models.spec_for(model).disable_thinking, model)
+
+    def test_the_newer_tokenizer_starts_with_the_4_7_generation(self) -> None:
+        # Grille publique : « Claude 4.7 and later […] approximately 30% more tokens ».
+        for model in (
+            "claude-haiku-5-5",
+            "claude-sonnet-5-5",
+            "claude-opus-4-7",
+            "claude-sonnet-5",
+        ):
+            self.assertEqual(models.spec_for(model).token_factor, 1.3, model)
+        for model in ("claude-haiku-4-5", "claude-sonnet-4-6"):
+            self.assertEqual(models.spec_for(model).token_factor, 1.0, model)
+
     def test_an_unknown_model_is_refused_never_priced_by_default(self) -> None:
         for model in ("claude-haiku-6", "claude-haiku-5-5-1", "claude-haiku-5", "gpt-x", ""):
             self.assertFalse(models.is_known(model), model)
@@ -101,6 +123,10 @@ class NewerModelTests(unittest.TestCase):
         ]
         self.assertEqual(models.newer_in_line("claude-haiku-5-5", later)["id"], "claude-haiku-6")
 
+    def test_a_dated_snapshot_of_the_same_model_is_not_a_newer_model(self) -> None:
+        snapshot = listed("claude-haiku-5-5-20261101", "haiku", "2026-11-01T00:00:00Z")
+        self.assertIsNone(models.newer_in_line("claude-haiku-5-5", [*self.CATALOGUE, snapshot]))
+
     def test_the_line_comes_from_the_api_never_from_the_name(self) -> None:
         odd = [
             *self.CATALOGUE,
@@ -108,6 +134,16 @@ class NewerModelTests(unittest.TestCase):
             listed("claude-swift-1", "haiku", "2027-01-02T00:00:00Z"),
         ]
         self.assertEqual(models.newer_in_line("claude-haiku-5-5", odd)["id"], "claude-swift-1")
+
+    def test_a_placeholder_date_never_makes_a_model_look_newer(self) -> None:
+        # L'API rend une date « époque » pour un modèle dont la date de sortie est inconnue.
+        undated = listed("claude-haiku-preview", "haiku", "1970-01-01T00:00:00Z")
+        self.assertIsNone(models.newer_in_line("claude-haiku-5-5", [*self.CATALOGUE, undated]))
+        with self.assertRaises(models.UnknownModel):
+            models.newer_in_line(
+                "claude-haiku-5-5",
+                [listed("claude-haiku-5-5", "haiku", "1970-01-01T00:00:00Z"), self.CATALOGUE[3]],
+            )
 
     def test_a_configured_model_missing_from_the_api_is_an_error_not_a_silent_skip(self) -> None:
         with self.assertRaises(models.UnknownModel):

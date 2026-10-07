@@ -142,9 +142,9 @@ SCORE_SCHEMA: dict = {
 
 def build_prompt(profile: dict, offers: list[dict]) -> tuple[str, str]:
     """Construit (system, user) — toujours séparés, quel que soit le backend."""
-    all_keywords = list(
-        dict.fromkeys([*profile.get("keywords", []), *profile.get("core_keywords", [])])
-    )
+    all_keywords = list(dict.fromkeys(
+        [*profile.get("keywords", []), *profile.get("core_keywords", [])]
+    ))
     kw = ", ".join(all_keywords[:35])
     domains = ", ".join(profile.get("domains", []))
     priority_companies = ", ".join(profile.get("priority_companies", [])[:40])
@@ -162,10 +162,10 @@ def build_prompt(profile: dict, offers: list[dict]) -> tuple[str, str]:
         "Pour CHAQUE offre numérotée, renvoie :\n"
         "- score : entier 0-100 de pertinence pour ce profil ;\n"
         "- reason : UNE phrase courte en français (le pourquoi du score) ;\n"
-        '- kind : le VRAI type déduit du titre — "internship" (stage), '
-        '"job" (poste salarié) ou "program" (graduate program / fellowship / '
+        "- kind : le VRAI type déduit du titre — \"internship\" (stage), "
+        "\"job\" (poste salarié) ou \"program\" (graduate program / fellowship / "
         "résidence). Corrige l'étiquette annoncée si besoin : un poste "
-        '« Senior »/« Lead »/« Manager » n\'est PAS un stage → "job".\n\n'
+        "« Senior »/« Lead »/« Manager » n'est PAS un stage → \"job\".\n\n"
         "Barème :\n"
         "- 80-100 : STAGE (ou programme court ouvert à un étudiant de bachelor) dans un "
         "des domaines ; le prestige d'une firme d'exception est un bonus POUR UN STAGE, "
@@ -180,7 +180,7 @@ def build_prompt(profile: dict, offers: list[dict]) -> tuple[str, str]:
         "et la raison doit dire « poste salarié ». Seule exception : un vrai stage mal "
         "étiqueté « job ». Une techno ou une compétence manquante ne baisse JAMAIS une "
         "note : seuls comptent le type de contrat, le domaine et l'accessibilité.\n\n"
-        'Réponds UNIQUEMENT par un objet JSON {"items": [...]} — un objet par offre, '
+        "Réponds UNIQUEMENT par un objet JSON {\"items\": [...]} — un objet par offre, "
         "dans l'ordre, sans aucun texte autour :\n"
         '{"items":[{"i":1,"score":87,"reason":"…","kind":"internship"}, …]}'
     )
@@ -311,25 +311,10 @@ def parse_batch(
 # Fallback mock déterministe (aucun réseau)
 # --------------------------------------------------------------------------- #
 _STRONG = (
-    "machine learning",
-    "deep learning",
-    "research",
-    "data scientist",
-    "data engineer",
-    "software engineer",
-    "security engineer",
-    "cybersecurity",
-    "quantitative",
-    "algorithmic trading",
-    "financial engineering",
-    "platform engineer",
-    "distributed systems",
-    "robotics",
-    "ml",
-    "ai",
-    "nlp",
-    "llm",
-    "computer vision",
+    "machine learning", "deep learning", "research", "data scientist",
+    "data engineer", "software engineer", "security engineer", "cybersecurity",
+    "quantitative", "algorithmic trading", "financial engineering", "platform engineer",
+    "distributed systems", "robotics", "ml", "ai", "nlp", "llm", "computer vision",
 )
 _INTERN = ("intern", "internship", "stage", "apprenti", "alternance", "graduate")
 
@@ -353,9 +338,9 @@ def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
     kind = (offer.get("kind") or "job").strip()
     hay = f"{title} {company}".lower()
 
-    keywords = list(
-        dict.fromkeys([*profile.get("keywords", []), *profile.get("core_keywords", [])])
-    )
+    keywords = list(dict.fromkeys(
+        [*profile.get("keywords", []), *profile.get("core_keywords", [])]
+    ))
     positives = _matches(hay, keywords)
     score = 40 + min(len(positives) * 5, 15)  # 40-55 : signal mots-clés
     bits: list[str] = []
@@ -396,7 +381,9 @@ def mock_score(offer: dict, profile: dict, flags: list[str]) -> Scored:
     return Scored(score, reason, kind_corr)
 
 
-def mock_score_batch(profile: dict, offers: list[dict], flags: list[list[str]]) -> list[Scored]:
+def mock_score_batch(
+    profile: dict, offers: list[dict], flags: list[list[str]]
+) -> list[Scored]:
     return [apply_contract_ceiling(mock_score(o, profile, flags[i])) for i, o in enumerate(offers)]
 
 
@@ -467,7 +454,9 @@ class LLMClient:
         self._lock = threading.Lock()  # score_batch peut tourner sur plusieurs threads
 
     # -- transport ---------------------------------------------------------- #
-    def _complete(self, system: str, user: str, max_out: int) -> tuple[str, float, int, int]:
+    def _complete(
+        self, system: str, user: str, max_out: int
+    ) -> tuple[str, float, int, int]:
         """Sans backend : (texte, coût_usd, input_tokens, output_tokens). À surcharger."""
         raise NotImplementedError
 

@@ -232,3 +232,32 @@ Forme minimale qui en découle pour une classification (assemblée à partir des
 - **Date de retrait de Haiku 4.5** : seul le plancher « Not sooner than October 15, 2026 » est publié ; le « pas avant décembre 2026 » est une déduction à partir du préavis de 60 jours.
 - **Citations des pages résumées** (`[CACHE]`, `[SO]`, `claude.com/pricing`, annonce) : chiffres recoupés quand c'était possible, texte non vérifié mot à mot. Les minimums cacheables (section 5) et la liste des modèles compatibles sorties structurées ne reposent que sur ces pages résumées.
 - **Prix sur Bedrock / Google Cloud** : non relevés (les prix ci-dessus sont ceux de l'API Claude de première partie).
+
+---
+
+## Complément — lecture directe du 08/10/2026 (tableaux bruts)
+
+Relu en Markdown intégral (pas un résumé) pour les modèles absents des sections ci-dessus.
+
+**Prix des générations précédentes encore servies** — `[PRICING]`, tableau « Model pricing » (entrée / écriture cache 5 min / lecture cache / sortie, USD par million de tokens) :
+
+| Modèle | Entrée | Écriture 5 min | Lecture | Sortie |
+|---|---|---|---|---|
+| Claude Fable 5 | 10 | 12,50 | 1 | 50 |
+| Claude Opus 5, 4.8, 4.7 | 5 | 6,25 | 0,50 | 25 |
+| Claude Sonnet 5 | 2 | 2,50 | 0,20 | 10 |
+| Claude Sonnet 4.6 | 3 | 3,75 | 0,30 | 15 |
+
+- Sonnet 5 est bien à 2 $ / 10 $ : « The $2/$10 per million input/output token pricing for Claude Sonnet 5, announced at launch as introductory pricing through August 31, 2026, is now the standard price. The previously scheduled increase to $3/$15 […] will not occur. » L'ancienne table du code (3 / 15) était périmée.
+- Multiplicateurs de cache : « All other models use the standard 0.1x multiplier » (lecture) ; écriture 5 min à 1,25×.
+- Palier de Haiku 5.5 : « Claude Haiku 5.5 is priced by prompt length: a prompt of over 100,000 tokens pays higher prices. » Rien sur le décompte du seuil.
+- **Tokenizer** : « Claude 4.7 and later models and Claude Mythos Preview use a newer tokenizer […] approximately 30% more tokens for the same text. […] Claude Sonnet 4.6 and earlier models use the previous tokenizer. » Le facteur 1,3 vaut donc pour toute la génération 4.7 et suivantes, pas seulement Haiku 5.5.
+
+**Couper la réflexion** — `[THINK]` :
+- Haiku 5.5 : « has thinking on by default and accepts `thinking: {type: "disabled"}` at effort `high` or below ».
+- Sonnet 5.5 : « rejects `thinking: {type: "disabled"}` with a 400 error » (réglage le plus bas : `between_tools`).
+- Fable 5.1, Fable 5, Opus 5.5 : « reject `thinking: {type: "disabled"}`. Thinking can't be turned off on these models. »
+- Opus 5 : accepte `disabled` à effort `high` ou moins.
+- L'API Models expose `capabilities.thinking.types.disabled.supported`.
+
+Sortie maximale des générations précédentes (128K hors Haiku 4.5) : reprise de la référence embarquée du skill `claude-api` (24/06/2026), **non relue** sur une page officielle le 08/10.

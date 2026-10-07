@@ -158,7 +158,8 @@ def _score_side(sample: list[dict], client: llm.LLMClient) -> Side:
     st = client.stats
     side.calls, side.cost_usd = st.calls, st.cost_usd
     side.input_tokens, side.output_tokens = st.input_tokens, st.output_tokens
-    side.errors = list(dict.fromkeys(st.errors))[:3]
+    # Le rapport est commité : le type de l'erreur et son début, pas un message brut entier.
+    side.errors = [e[:160] for e in dict.fromkeys(st.errors)][:3]
     return side
 
 
@@ -310,12 +311,18 @@ def cmd_evaluate(candidate: str) -> None:
     models.spec_for(candidate)  # prix connu, sinon refus avant tout appel
     current = models.DEFAULT_MODEL
     result = evaluate(load_sample(), llm.SDKClient(current), llm.SDKClient(candidate))
+    text = render_report(result)
+    if result.compared < result.offers:
+        # Candidat en panne ou réponses incomplètes : rien à proposer. Le run finit rouge,
+        # le rapport reste dans son journal, DEFAULT_MODEL ne bouge pas, aucune PR.
+        print(text)
+        raise SystemExit(1)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     report = REPORT_DIR / f"{candidate}.md"
-    report.write_text(render_report(result), encoding="utf-8")
+    report.write_text(text, encoding="utf-8")
     set_default_model(MODELS_PATH, candidate)
-    print(f"Rapport : {report.relative_to(ROOT.parent)} — {result.verdict}.")
-    _output(report=str(report.relative_to(ROOT.parent)), verdict=result.verdict)
+    print(f"Rapport : docs/model-evals/{report.name} — {result.verdict}.")
+    _output(verdict=result.verdict)
 
 
 def main() -> None:

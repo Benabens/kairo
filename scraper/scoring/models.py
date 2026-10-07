@@ -60,31 +60,52 @@ class ModelSpec:
     token_factor: float = 1.0
 
 
-def _legacy(line: str, price_in: float, price_out: float, cache_min: int, max_out: int = 64_000):
+# Tokenizer : « Claude 4.7 and later […] produces approximately 30% more tokens for the same
+# text » (grille publique). Les mesures de Kairo sont faites avec celui de Haiku 4.5.
+NEW_TOKENIZER = 1.3
+
+
+def _legacy(
+    line: str,
+    price_in: float,
+    price_out: float,
+    cache_min: int,
+    max_out: int = 128_000,
+    token_factor: float = NEW_TOKENIZER,
+) -> ModelSpec:
     """Générations précédentes : écriture du cache à 125 %, lecture à 10 % de l'entrée."""
-    return ModelSpec(line, price_in, price_out, price_in * 1.25, price_in * 0.1, max_out, cache_min)
+    return ModelSpec(
+        line, price_in, price_out, price_in * 1.25, price_in * 0.1, max_out, cache_min,
+        token_factor=token_factor,
+    )  # fmt: skip
 
 
 MODELS: dict[str, ModelSpec] = {
-    # --- génération courante (08/10/2026) -------------------------------------------- #
+    # --- génération courante (grille et doc « Thinking » lues le 08/10/2026) ---------- #
     "claude-haiku-5-5": ModelSpec(
         "haiku", 0.10, 0.50, 0.125, 0.01, 128_000, 512,
         long_prompt_over=100_000, long_prompt_factor=5.0, disable_thinking=True,
-        token_factor=1.3,
+        token_factor=NEW_TOKENIZER,
     ),
+    # Sonnet 5.5, Opus 5.5, Fable 5.1 réfléchissent par défaut et REFUSENT `disabled` (400) :
+    # avant d'en faire le modèle d'une notation, revoir les plafonds de sortie des scripts.
     "claude-sonnet-5-5": ModelSpec(
-        "sonnet", 2.0, 10.0, 2.5, 0.10, 128_000, 512, disable_thinking=True
+        "sonnet", 2.0, 10.0, 2.5, 0.10, 128_000, 512, token_factor=NEW_TOKENIZER
     ),
-    "claude-opus-5-5": ModelSpec("opus", 4.0, 20.0, 5.0, 0.20, 128_000, 512),
-    "claude-fable-5-1": ModelSpec("fable", 10.0, 50.0, 12.5, 0.25, 128_000, 512),
+    "claude-opus-5-5": ModelSpec(
+        "opus", 4.0, 20.0, 5.0, 0.20, 128_000, 512, token_factor=NEW_TOKENIZER
+    ),
+    "claude-fable-5-1": ModelSpec(
+        "fable", 10.0, 50.0, 12.5, 0.25, 128_000, 512, token_factor=NEW_TOKENIZER
+    ),
     # --- générations précédentes, encore servies ------------------------------------- #
-    "claude-haiku-4-5": _legacy("haiku", 1.0, 5.0, 4096),
-    "claude-sonnet-5": _legacy("sonnet", 2.0, 10.0, 1024, 128_000),
-    "claude-sonnet-4-6": _legacy("sonnet", 3.0, 15.0, 1024, 128_000),
-    "claude-opus-5": _legacy("opus", 5.0, 25.0, 512, 128_000),
-    "claude-opus-4-8": _legacy("opus", 5.0, 25.0, 1024, 128_000),
-    "claude-opus-4-7": _legacy("opus", 5.0, 25.0, 2048, 128_000),
-    "claude-fable-5": _legacy("fable", 10.0, 50.0, 512, 128_000),
+    "claude-haiku-4-5": _legacy("haiku", 1.0, 5.0, 4096, 64_000, token_factor=1.0),
+    "claude-sonnet-5": _legacy("sonnet", 2.0, 10.0, 1024),
+    "claude-sonnet-4-6": _legacy("sonnet", 3.0, 15.0, 1024, token_factor=1.0),
+    "claude-opus-5": _legacy("opus", 5.0, 25.0, 512),
+    "claude-opus-4-8": _legacy("opus", 5.0, 25.0, 1024),
+    "claude-opus-4-7": _legacy("opus", 5.0, 25.0, 2048),
+    "claude-fable-5": _legacy("fable", 10.0, 50.0, 512),
 }  # fmt: skip
 
 # Un instantané daté (`claude-haiku-4-5-20251001`) est le même modèle que son alias.
@@ -146,11 +167,22 @@ def newer_in_line(current: str, listed: list[dict]) -> dict | None:
     on ne conclut pas « rien de neuf » sur une comparaison impossible."""
     wanted = canonical(current)
     mine = next((m for m in listed if canonical(str(m.get("id") or "")) == wanted), None)
-    if mine is None or not mine.get("line"):
-        raise UnknownModel(f"modèle configuré {current!r} absent de la liste de l'API Models")
+    if mine is None or not mine.get("line") or not _dated(mine):
+        raise UnknownModel(
+            f"modèle configuré {current!r} absent de la liste de l'API Models, ou sans ligne / "
+            "sans date de sortie : comparaison impossible"
+        )
     newer = [
         m
         for m in listed
-        if m.get("line") == mine["line"] and str(m.get("created_at")) > str(mine["created_at"])
+        if m.get("line") == mine["line"]
+        and canonical(str(m.get("id") or "")) != wanted  # un instantané daté du même modèle
+        and _dated(m)
+        and str(m["created_at"]) > str(mine["created_at"])
     ]
     return max(newer, key=lambda m: str(m["created_at"])) if newer else None
+
+
+def _dated(listed_model: dict) -> bool:
+    """Vraie date de sortie ? L'API rend une date « époque » (1970) quand elle l'ignore."""
+    return str(listed_model.get("created_at") or "")[:4] >= "2020"

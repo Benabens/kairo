@@ -47,8 +47,7 @@ from dotenv import load_dotenv
 import db
 import personal
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
-from scoring import jobs, limiter, llm, routing
-from scoring.backends import price_for
+from scoring import jobs, limiter, llm, plans, routing
 from scoring.version import SPACES, score_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -65,14 +64,10 @@ _SELECT = "id,title,company,location,kind,space,description,score,score_reason,s
 INTERN_TITLE_RE = (
     r"\mintern(ship|s)?\M|\mstage\M|stagiaire|co-?op\M|working student|werkstudent|praktik"
 )
-# Ordre de grandeur par offre (prompt compact + JSON de sortie) pour l'estimation.
-_EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
-
-
 def estimate_cost_usd(n_offers: int, model: str) -> float:
-    """Coût LLM approximatif (USD) pour noter `n_offers` offres avec `model`."""
-    price_in, price_out = price_for(model)
-    return n_offers * (_EST_IN_TOKENS * price_in + _EST_OUT_TOKENS * price_out) / 1e6
+    """Coût LLM approximatif (USD) pour noter `n_offers` offres avec `model` — tokens
+    mesurés par offre × grille du modèle (`scoring/plans.py`, `scoring/models.py`)."""
+    return plans.estimate_usd("rescore", n_offers, model=model) if n_offers else 0.0
 
 
 def plan_rescore(

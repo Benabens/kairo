@@ -76,8 +76,14 @@ jobs:
           CURRENT: ${{ steps.check.outputs.current }}
         run: |
           BRANCH="models/$CANDIDATE"
+          if [ -n "$(gh pr list --head "$BRANCH" --state all --json number -q '.[0].number')" ]; then
+            echo "Déjà proposé : une PR existe pour $BRANCH."
+            exit 0
+          fi
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
-            echo "Déjà proposé : la branche $BRANCH existe."
+            # Branche poussée par un run précédent dont la PR n'a pas pu être créée : on la crée.
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+              --body "PR ouverte par la veille des modèles. Rapport : \`docs/model-evals/$CANDIDATE.md\` (dans cette branche). Rien ne bascule tant qu'elle n'est pas fusionnée."
             exit 0
           fi
           uv run --frozen python models_watch.py evaluate --candidate "$CANDIDATE"
