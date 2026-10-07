@@ -49,7 +49,7 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     name: "Supabase Inc.",
     role: "base de données, authentification et stockage de fichiers",
     data: "compte, profil, candidatures, dossiers, contacts du Réseau, captures d'écran des essais de candidature",
-    location: "AWS, région eu-west-1 (Irlande) ; société établie aux États-Unis (clauses contractuelles types)",
+    location: "AWS, région eu-west-1 (Irlande) ; société établie hors de l'Union européenne (clauses contractuelles types)",
     address: "970 Toa Payoh North #07-04, Singapour 318992",
     url: "https://supabase.com",
     host: true,

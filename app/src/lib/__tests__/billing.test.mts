@@ -137,6 +137,8 @@ describe("checkout : consentement et essai", () => {
     assert.equal(first.customer_email, "a@b.c");
     assert.equal(first.client_reference_id, "u-1");
     assert.equal(first.subscription_data?.metadata?.user_id, "u-1");
+    assert.equal(first.metadata?.trial, "1");
+    assert.equal(checkoutParams({ ...input, trial: false }, "price_1", site).metadata?.trial, "0");
     const again = checkoutParams({ ...input, customerId: "cus_1", trial: false }, "price_1", site);
     assert.equal("trial_period_days" in (again.subscription_data ?? {}), false);
     assert.equal(again.customer, "cus_1");

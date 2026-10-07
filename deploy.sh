@@ -162,7 +162,11 @@ else
   # Prod en Stripe live (marqueur posé dans Vercel, ou simulé en dry-run par KAIRO_STRIPE_LIVE=1) ?
   STRIPE_PROD_LIVE=0
   if (( DRY_RUN )); then [[ "${KAIRO_STRIPE_LIVE:-}" == 1 ]] && STRIPE_PROD_LIVE=1
-  elif vercel env ls "$TARGET" 2>/dev/null | grep -qE "^ *${STRIPE_LIVE_MARKER} "; then STRIPE_PROD_LIVE=1; fi
+  else
+    # Liste illisible = on ne sait pas si la prod est en live : refuser plutôt que d'écraser des clés live.
+    ENV_NAMES=$(vercel env ls "$TARGET" 2>/dev/null) || { echo "✗ Variables Vercel illisibles (vercel env ls) — déploiement annulé." >&2; exit 1; }
+    if printf '%s\n' "$ENV_NAMES" | grep -E "^ *${STRIPE_LIVE_MARKER} " >/dev/null; then STRIPE_PROD_LIVE=1; fi
+  fi
   LOCAL_STRIPE_LIVE=0
   [[ "$(env_value STRIPE_SECRET_KEY)" =~ ^(sk|rk)_live_ ]] && LOCAL_STRIPE_LIVE=1
   if (( STRIPE_PROD_LIVE )); then echo "   · Stripe : production en LIVE (${STRIPE_LIVE_MARKER})"; fi

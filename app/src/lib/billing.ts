@@ -151,6 +151,7 @@ export function checkoutParams(input: CheckoutInput, price: string, site: string
     locale: "fr",
     success_url: `${input.origin}/reglages?billing=success`,
     cancel_url: `${input.origin}/reglages?billing=cancel`,
-    metadata: { user_id: input.userId },
+    // `trial` : lu par le webhook pour l'e-mail de confirmation (un total à 0 peut aussi venir d'un code promo).
+    metadata: { user_id: input.userId, trial: input.trial ? "1" : "0" },
   };
 }

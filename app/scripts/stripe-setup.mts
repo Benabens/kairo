@@ -76,6 +76,12 @@ if (noVercel) {
   else console.log("   · STRIPE_WEBHOOK_SECRET : webhook déjà en place — secret laissé tel quel (nouveau secret : --rotate-webhook)");
   // Marqueur lu par deploy.sh : la prod est en live, ne plus y pousser les clés de test de .env.local.
   if (runtimeKey || report.webhookSecret) ok = vercelPut("KAIRO_STRIPE_LIVE", "1", false) && ok;
-  if (!ok) die("Une variable n'a pas pu être posée dans Vercel (vercel login ? projet lié ?). Relancer : le script est idempotent.");
+  if (!ok) {
+    die(
+      report.webhookSecret
+        ? "Une variable n'a pas pu être posée dans Vercel (vercel login ? projet lié ?). Le secret du webhook créé à l'instant est perdu : relancer avec --rotate-webhook."
+        : "Une variable n'a pas pu être posée dans Vercel (vercel login ? projet lié ?). Relancer : le script est idempotent.",
+    );
+  }
   console.log("✅ Stripe live prêt. Redéployer (./deploy.sh depuis un worktree propre), puis ouvrir /api/billing/diag connecté en propriétaire.");
 }

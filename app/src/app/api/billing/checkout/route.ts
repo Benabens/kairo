@@ -22,7 +22,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       userId: me.userId,
       email: me.email,
       customerId: sub.stripeCustomerId,
-      trial: sub.status === "none",
+      trial: sub.status === "none" && !sub.stripeCustomerId,
       origin: new URL(request.url).origin,
     });
     return NextResponse.json({ url });
