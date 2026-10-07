@@ -47,6 +47,7 @@ jobs:
         working-directory: .
         run: |
           psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
           for migration in supabase/migrations/*.sql; do
             psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
           done
@@ -124,6 +125,7 @@ jobs:
       - name: Base SQL jetable (stub auth + migrations)
         run: |
           psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
           for migration in supabase/migrations/*.sql; do
             psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
           done
@@ -188,6 +190,7 @@ jobs:
         working-directory: .
         run: |
           psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/auth_stub.sql
+          psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f scraper/tests/pg/storage_stub.sql
           for migration in supabase/migrations/*.sql; do
             psql "$KAIRO_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
           done
