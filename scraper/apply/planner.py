@@ -638,7 +638,31 @@ class Planner:
             "gh_id": str(job_id),
             "apply_urls": apply_urls(token, str(job_id)),
         }
-        fields = [self.field_for(q, job) for q in questions(schema)]
+        return self.build_from(job, questions(schema), eligibility=eligibility, previous=previous)
+
+    def build_from(
+        self,
+        job: dict,
+        qs: list[Question],
+        *,
+        eligibility: dict | None = None,
+        previous: dict | None = None,
+    ) -> dict:
+        """Dossier à partir de questions, d'où qu'elles viennent (API d'un ATS, relevé d'une
+        page par le copilote). Un brouillon de texte libre déjà dans le dossier précédent
+        est repris tel quel (`_carry`) : le modèle n'est pas rappelé pour cette question."""
+        drafted = {
+            str(o.get("key"))
+            for o in (previous or {}).get("fields") or []
+            if o.get("kind") == "free_text" and o.get("value")
+        }
+        llm, fields = self.llm, []
+        try:
+            for q in qs:
+                self.llm = None if q.name in drafted else llm
+                fields.append(self.field_for(q, job))
+        finally:
+            self.llm = llm
         unplaced: list[dict] = []
         same_form = previous and (previous.get("job") or {}).get("gh_id") == job["gh_id"]
         # Le dernier relevé de LA page de ce formulaire (requis, types, questions réels)

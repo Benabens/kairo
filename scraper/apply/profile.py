@@ -32,6 +32,58 @@ def load_profile(path: Path = PROFILE_PATH) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
+EXAMPLE_PATH = ROOT / "apply" / "profile.example.yaml"
+# Ce qui n'entre JAMAIS dans le profil (règle non négociable : « Infos candidatures.md »,
+# famille, religion), quel que soit l'endroit où la clé se glisse.
+_FORBIDDEN_KEY = re.compile(
+    r"relig|marital|famil|spouse|conjoint|enfant|child|parent|birth|naissance|"
+    r"social.?security|passport|national.?id",
+    re.I,
+)
+
+
+class ProfileNotAllowed(ValueError):
+    """Le profil porte une clé hors de la liste blanche (le message nomme la clé, jamais
+    sa valeur)."""
+
+
+def _key_paths(node: object, prefix: str = "") -> set[str]:
+    if not isinstance(node, dict):
+        return set()
+    out: set[str] = set()
+    for k, v in node.items():
+        path = f"{prefix}.{k}" if prefix else str(k)
+        out.add(path)
+        out |= _key_paths(v, path)
+    return out
+
+
+def closed_profile(profile: dict, example_path: Path = EXAMPLE_PATH) -> dict:
+    """Le profil, s'il ne porte QUE des clés de la liste blanche — sinon `ProfileNotAllowed`.
+
+    La liste blanche est `apply/profile.example.yaml` (la structure documentée, dans le
+    dépôt) : une clé qui n'y figure pas n'est lue par aucun code, elle n'a rien à faire
+    dans le profil. Seule souplesse : un pays de plus sous `work_authorization` (code
+    ISO-2, mêmes deux réponses que les autres). C'est ce qui garantit qu'une information de
+    famille ou de religion n'y entre pas, même par erreur (spec du copilote § 7.2)."""
+    example = yaml.safe_load(example_path.read_text(encoding="utf-8")) or {}
+    allowed = _key_paths(example)
+    country_keys = {
+        p.rsplit(".", 1)[1] for p in allowed if re.fullmatch(r"work_authorization\.[A-Z]{2}\..+", p)
+    }
+    for path in sorted(_key_paths(profile)):
+        if _FORBIDDEN_KEY.search(path):
+            raise ProfileNotAllowed(f"clé interdite dans le profil : {path}")
+        if path in allowed:
+            continue
+        parts = path.split(".")
+        country = parts[0] == "work_authorization" and re.fullmatch(r"[A-Z]{2}", parts[1])
+        if country and (len(parts) == 2 or (len(parts) == 3 and parts[2] in country_keys)):
+            continue
+        raise ProfileNotAllowed(f"clé hors liste blanche (apply/profile.example.yaml) : {path}")
+    return profile
+
+
 PLACEHOLDERS = ("À REMPLIR", "À CONFIRMER", "A REMPLIR", "A CONFIRMER")
 
 

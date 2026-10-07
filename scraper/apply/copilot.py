@@ -1,0 +1,284 @@
+"""Copilote — le cerveau du jalon S1 : relevé d'une page (extension) → dossier.
+
+Le copilote relève le formulaire dans le navigateur de la personne (structure seulement :
+libellés, natures, options, requis — jamais une valeur) et le dépose dans `copilot_task`.
+Ici, ce relevé rejoint le planificateur existant : mêmes règles du profil, mêmes règles
+« sans perte » (`keep_ben_values`), même correction par la page (`apply_survey`). Rien n'est
+réinventé ; ce module ajoute seulement :
+
+- la CORRESPONDANCE entre une question du dossier (nom de l'API : `first_name`,
+  `question_123`, `demographic_29784`) et le contrôle de la page (clé du relevé) — l'inverse
+  de `FormFiller._candidates` (apply_runner.py) ;
+- les annotations du dossier version 2 (spec § 6.1) : `survey_key`, `widget`, `step`,
+  `class`, `hints` (alias du profil pour une liste, pays pour une ville) ;
+- le report de `reviewed_at` tant que la valeur relue n'a pas changé (spec § 9.5).
+
+Sans API (annonce retirée, ATS sans API) : les questions viennent du relevé lui-même.
+Aucun appel de modèle ici ; le planificateur n'en fait que pour adapter un texte libre.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+
+from apply import profile as prof
+from apply.greenhouse import Question, apply_urls, job_summary, questions
+from apply.planner import (
+    _RX_ATTESTATION,
+    _SELECT_TYPES,
+    MAX_OPTIONS,
+    Planner,
+    dossier_hash,
+)
+
+DOSSIER_VERSION = 2
+# Nature d'un champ relevé, dans le vocabulaire de `apply_survey` (planner.PAGE_TYPES).
+_PAGE_KIND = {
+    "multi_value_single_select": "list",
+    "multi_value_multi_select": "multi",
+    "textarea": "textarea",
+    "input_text": "text",
+    "date": "text",
+    "checkbox": "checkbox",
+    "input_file": "file",
+}
+# Types que le planificateur connaît (hérités de Greenhouse).
+_PLANNER_TYPES = {"input_text", "textarea", "input_file", *_SELECT_TYPES}
+# Contrôles remplis AVEC un autre (jamais une question à part) : confirmation d'e-mail.
+_DERIVED = {"email": ("email_confirmation",)}
+
+
+def _role_aliases() -> dict[str, tuple[str, ...]]:
+    from apply_runner import ROLE_ALIASES  # import tardif : apply_runner charge Playwright
+
+    return ROLE_ALIASES
+
+
+def _candidates(f: dict) -> list[str]:
+    """Clés de relevé possibles pour une question du dossier, de la plus sûre à la moins sûre."""
+    base = str(f.get("field_name") or "").rstrip("[]")
+    out = [base, f"job_application[{base}]"] if base else []
+    if base.startswith("demographic_"):
+        # Formulaire React de Greenhouse : l'id du champ est le numéro de la question.
+        out.insert(0, base.split("_", 1)[1])
+    out += list(_role_aliases().get(f.get("role") or "", ()))
+    return [c for c in out if c]
+
+
+def match_questions(fields: list[dict], survey: dict) -> dict[str, str]:
+    """Clé de dossier → clé de relevé. Par nom / id, puis par rôle (formulaires
+    personnalisés), puis par libellé — seulement s'il désigne UNE question de part et
+    d'autre. Jamais deviné : une question sans contrôle reste sans correspondance."""
+    keys = [q["key"] for q in survey.get("questions") or []]
+    known = set(keys)
+    by_label: dict[str, list[str]] = {}
+    for q in survey.get("questions") or []:
+        by_label.setdefault(prof.normalize(q.get("label") or ""), []).append(q["key"])
+    labels = [prof.normalize(f.get("label") or "") for f in fields]
+    out: dict[str, str] = {}
+    for f, label in zip(fields, labels, strict=True):
+        if f.get("kind") == "hidden":
+            continue
+        hit = next((c for c in _candidates(f) if c in known), None)
+        if hit is None:
+            base = str(f.get("field_name") or "").rstrip("[]")
+            starts = [k for k in keys if base and k.startswith(base)]
+            hit = starts[0] if len(starts) == 1 else None
+        if hit is None and label and labels.count(label) == 1 and len(by_label.get(label, [])) == 1:
+            hit = by_label[label][0]
+        if hit is not None:
+            out[f["key"]] = hit
+    return out
+
+
+def _shape(q: dict) -> dict:
+    """Une question du relevé, dans la forme que lit `apply_survey`."""
+    options = list(q.get("options") or [])[:MAX_OPTIONS]
+    out = {
+        "name": q["key"],
+        "kind": _PAGE_KIND.get(q.get("type") or "", "text"),
+        "required": bool(q.get("required")),
+        "visible": bool(q.get("visible")),
+        "label": q.get("label") or q["key"],
+        "options": options,
+    }
+    if q.get("optionsState") == "truncated":
+        out["truncated"] = True
+    return out
+
+
+def to_page(survey: dict, fields: list[dict], matches: dict[str, str], *, gh_id, url) -> dict:
+    """Le relevé du copilote au format `dossier.page` (clé de dossier → structure du champ
+    de la page, None = absent ; `extra` = questions que seule la page pose)."""
+    by_key = {q["key"]: q for q in survey.get("questions") or []}
+    claimed = set(matches.values())
+    for f in fields:
+        if f["key"] in matches:
+            claimed.update(_DERIVED.get(f.get("role") or "", ()))
+    return {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "gh_id": str(gh_id),
+        "url": url,
+        "fields": {
+            f["key"]: (_shape(by_key[matches[f["key"]]]) if f["key"] in matches else None)
+            for f in fields
+            if f.get("kind") != "hidden"
+        },
+        "extra": [
+            {**_shape(q), "key": f"page:{q['key']}"}
+            for q in survey.get("questions") or []
+            if q["key"] not in claimed and q.get("visible")
+        ],
+    }
+
+
+def survey_questions(survey: dict) -> list[Question]:
+    """Les questions VISIBLES d'un relevé, pour un formulaire sans API. Une case à cocher
+    n'en fait pas partie : elle rejoint le dossier par la page (`extra`), comme attestation."""
+    return [
+        Question(
+            label=q.get("label") or q["key"],
+            name=q["key"],
+            type=q["type"] if q.get("type") in _PLANNER_TYPES else "input_text",
+            required=bool(q.get("required")),
+            options=list(q.get("options") or []),
+            description=q.get("help") or "",
+        )
+        for q in survey.get("questions") or []
+        if q.get("visible") and q.get("type") != "checkbox"
+    ]
+
+
+def field_class(f: dict) -> str:
+    """Classe d'un champ : décide qui a le droit d'y répondre (spec § 6.1)."""
+    if f.get("kind") == "attestation":
+        return "attestation"
+    if f.get("kind") == "sensitive":
+        key = f.get("profile_key") or prof.sensitive_key(f.get("label") or "") or ""
+        return "eeo" if key.startswith("eeo.") else "work_auth"
+    return "free_text" if f.get("kind") == "free_text" else "plain"
+
+
+def _hints(f: dict, profile: dict) -> dict:
+    """Ce que le pilote doit savoir pour écrire juste : alias du profil pour une liste
+    (jamais une réponse sensible), noms du pays du profil pour départager une ville."""
+    role = f.get("role") or ""
+    out: dict = {}
+    if f.get("type") in _SELECT_TYPES and f.get("kind") != "sensitive":
+        aliases = prof.aliases_for(role, profile)
+        if aliases:
+            out["variants"] = aliases
+    if role == "city":
+        country, _ = prof.get(profile, "identity.country")
+        names = prof.COUNTRY_NAMES.get(prof.country_code(str(country or "")) or "", ())
+        if names:
+            out["country_names"] = list(names)
+    return out
+
+
+def _fix_page_field(f: dict, q: dict) -> None:
+    """Question que seule la page pose : `_page_field` (planner) la suppose requise ; ici le
+    relevé dit ce qu'il en est. Une case qui n'est pas un consentement n'est pas une attestation."""
+    f["required"] = bool(q.get("required") and q.get("visible"))
+    if f.get("kind") == "attestation" and not (
+        f["required"] or _RX_ATTESTATION.search(f.get("label") or "")
+    ):
+        f.update(kind="unknown", flag="optionnel", confidence="low")
+    if f.get("kind") == "unknown" and f.get("value") in ("", None, []):
+        f["flag"] = "a_remplir" if f["required"] else "optionnel"
+
+
+def resolve(
+    planner: Planner,
+    *,
+    survey: dict,
+    schema: dict | None,
+    token: str,
+    job_id: str,
+    previous: dict | None = None,
+    url: str | None = None,
+    eligibility: dict | None = None,
+    job_hint: dict | None = None,
+) -> dict:
+    """Le dossier de la candidature pour l'étape relevée. `schema` : la réponse de l'API
+    Greenhouse, ou None (les questions viennent alors du relevé). `previous` : le dossier
+    actuel — ce que la personne y a mis n'est jamais perdu."""
+    if schema is not None:
+        job, qs = job_summary(schema), questions(schema)
+    else:
+        blank = ("title", "company", "location", "employment_type", "duration", "deadline")
+        job = {**dict.fromkeys(blank), "url": url, **(job_hint or {})}
+        qs = survey_questions(survey)
+    job |= {
+        "provider": survey.get("provider") or "greenhouse",
+        "board": token,
+        "gh_id": str(job_id),
+        "apply_urls": apply_urls(token, str(job_id)),
+    }
+    # Passe sans modèle : elle ne sert qu'à relier chaque question à son contrôle.
+    probe = Planner(planner.profile, planner.bank, llm=None, today=planner.today)
+    base = [probe.field_for(q, job) for q in qs]
+    matches = match_questions(base, survey)
+    page = to_page(survey, base, matches, gh_id=job_id, url=url)
+    before = dict(previous or {})
+    before.setdefault("fields", [])
+    before["job"] = {**(before.get("job") or {}), "gh_id": str(job_id)}
+    before["page"] = page
+    dossier = planner.build_from(job, qs, eligibility=eligibility, previous=before)
+
+    by_key = {q["key"]: q for q in survey.get("questions") or []}
+    old = {str(f.get("key")): f for f in (previous or {}).get("fields") or []}
+    step = (survey.get("step") or {}).get("index") or 0
+    taken: set[str] = set()
+    for f in dossier["fields"]:
+        for stale in ("survey_key", "widget", "step", "hints", "reviewed_at"):
+            f.pop(stale, None)
+        own = f["key"][5:] if f["key"].startswith("page:") else None
+        key = matches.get(f["key"]) or own
+        q = by_key.get(key) if key else None
+        # Deux questions du dossier sur le même contrôle (« college » de Jane Street) : la
+        # première l'écrit, l'autre n'y touche pas.
+        if q is not None and key not in taken and f.get("kind") != "hidden":
+            taken.add(key)
+            f.update(survey_key=key, widget=q.get("widget") or "unknown", step=step)
+            if own:
+                _fix_page_field(f, q)
+        f["class"] = field_class(f)
+        hints = _hints(f, planner.profile)
+        if hints:
+            f["hints"] = hints
+        was = old.get(f["key"])
+        if was and was.get("reviewed_at") and was.get("value") == f.get("value"):
+            f["reviewed_at"] = was["reviewed_at"]
+    dossier["version"] = DOSSIER_VERSION
+    dossier["empty"] = [
+        f["key"]
+        for f in dossier["fields"]
+        if f["kind"] == "unknown" or (f["kind"] == "free_text" and not f["value"])
+    ]
+    dossier["hash"] = dossier_hash(dossier)
+    return dossier
+
+
+def summary(dossier: dict) -> dict:
+    """Résumé CHIFFRÉ d'une résolution (`copilot_task.result`) : des comptes, aucune valeur."""
+    fields = [f for f in dossier.get("fields") or [] if f.get("kind") != "hidden"]
+    empty = [f for f in fields if f.get("value") in ("", None, [])]
+    return {
+        "fields": len(fields),
+        "on_page": sum(1 for f in fields if f.get("survey_key")),
+        "resolved": len(fields) - len(empty),
+        "unknown": len(empty),
+        "drafts": sum(1 for f in fields if f.get("kind") == "free_text" and f.get("value")),
+    }
+
+
+def log_line(dossier: dict) -> str:
+    """Ligne de journal d'une résolution : l'offre et des comptes — jamais une réponse."""
+    job, s = dossier.get("job") or {}, summary(dossier)
+    title = re.sub(r"\\s+", " ", f"{job.get('company') or '?'} — {job.get('title') or '?'}")
+    return (
+        f"{title} : {s['fields']} champs, {s['on_page']} sur la page, "
+        f"{s['resolved']} avec une réponse, {s['unknown']} à la personne"
+    )
