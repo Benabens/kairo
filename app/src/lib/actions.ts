@@ -16,6 +16,7 @@ export type ActionId =
   | "show_local"
   | "validate"
   | "copy_dry_run"
+  | "open_copilot"
   | "note_step"
   | "archive"
   | "abandon_dossier"
@@ -31,6 +32,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   show_local: "Voir ce qui manque",
   validate: "Valider le dossier",
   copy_dry_run: "Copier la commande de l'essai",
+  open_copilot: "Ouvrir dans le copilote",
   note_step: "Noter la suite",
   archive: "Archiver",
   abandon_dossier: "Abandonner le dossier",
@@ -81,6 +83,9 @@ export function ficheActions(
   else if (AFTER_SEND.includes(step)) primary = "note_step";
   const more: ActionId[] = [];
   const beforeSend = step === "wishlist" || step.startsWith("prep_");
+  // Copilote (jalon S1) : l'extension remplit le formulaire Greenhouse dans le navigateur, la
+  // personne relit et envoie. Proposé sans déplacer l'action principale de la fiche.
+  if (beforeSend && greenhouse) more.push("open_copilot");
   if (beforeSend && primary !== "applied") more.push("applied");
   if (step === "wishlist" && greenhouse && primary !== "prepare" && !app.applyStatus) more.push("prepare");
   if (!CLOSED.includes(step)) more.push("archive");

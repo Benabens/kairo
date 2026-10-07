@@ -118,3 +118,23 @@ describe("réponse sensible OUVERTE ajoutée au profil local, puis dossier re-pr
     assert.equal(primaryOf(a), "show_local");
   });
 });
+
+describe("copilote : « Ouvrir dans le copilote » (jalon S1, Greenhouse)", () => {
+  const more = (a: App | null, opp = GH, events: Parameters<typeof A.ficheActions>[2] = []) => A.ficheActions(opp, a, events, { canLinkNetwork: false }).more;
+
+  it("proposé dans « Plus » pour une candidature Greenhouse pas encore envoyée ; l'action principale ne change pas", () => {
+    const wish = app({});
+    assert.equal(more(wish)[0], "open_copilot");
+    const ready = app({ applyStatus: "ready", dossier: dossier([F.name, F.open(true), F.visa("No"), F.hear("LinkedIn")]) });
+    assert.equal(primaryOf(ready), "validate");
+    assert.equal(more(ready)[0], "open_copilot");
+    assert.equal(A.ACTION_LABELS.open_copilot, "Ouvrir dans le copilote");
+  });
+
+  it("jamais hors Greenhouse, sans candidature, ni une fois la candidature envoyée", () => {
+    const linkedin = { source: "linkedin", url: "https://www.linkedin.com/jobs/view/1" };
+    assert.equal(more(app({}), linkedin).includes("open_copilot"), false);
+    assert.equal(more(null).includes("open_copilot"), false);
+    assert.equal(more(app({ status: "applied", applyStatus: "submitted", currentStep: "sent" })).includes("open_copilot"), false);
+  });
+});

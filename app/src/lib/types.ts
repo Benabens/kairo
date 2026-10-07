@@ -256,7 +256,8 @@ export interface ApplicationEvent {
   dueAt: string | null;
   note: string | null;
   link: string | null;
-  source: "manual" | "runner" | "email";
+  /** `copilot` : étape posée par l'envoi constaté dans le copilote (migration 080). */
+  source: "manual" | "runner" | "email" | "copilot";
   createdAt: string;
 }
 

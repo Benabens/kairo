@@ -8,6 +8,7 @@ import { TimelineSection } from "./timeline-section";
 import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
+import { openInCopilot } from "@/lib/copilot-client";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
@@ -207,6 +208,13 @@ export function DetailModal() {
         void navigator.clipboard.writeText(cmd).then(
           () => toast.success("Commande copiée : colle-la dans le Terminal de ton Mac. Rien n'est envoyé."),
           () => toast(`À lancer dans le Terminal de ton Mac : ${cmd}`),
+        );
+        return;
+      }
+      case "open_copilot": {
+        if (!app) return;
+        void openInCopilot(app.id).then((r) =>
+          r.ok ? toast(`${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`) : toast(r.message),
         );
         return;
       }

@@ -13,6 +13,12 @@ import type { Dossier, DossierField, DossierFieldKind, RunnerFieldReport, Runner
 
 export type Provider = "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "generic";
 
+/**
+ * Identifiant de l'extension chargée « non empaquetée » (clé publique de `extension/manifest.json`).
+ * Une version du Web Store aura le sien : `NEXT_PUBLIC_KAIRO_EXTENSION_ID` le remplace.
+ */
+export const COPILOT_EXTENSION_ID = "koempadekkdkmdmfikghfdomhmmfhjao";
+
 /** Adaptateurs livrés au jalon S1 : les autres ATS répondent `unsupported`. */
 export const S1_PROVIDERS: readonly Provider[] = ["greenhouse"];
 
