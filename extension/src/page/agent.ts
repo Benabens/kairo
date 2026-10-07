@@ -204,7 +204,9 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         t.verified = true;
         t.proposed = res.shown;
         t.last = res.shown;
-        writes[f.key] = { write: "ok" };
+        // L'option que la page montre n'est pas la valeur du dossier mot pour mot (alias) : on le dit.
+        const chosen = typeof res.shown === "string" && f.kind !== "sensitive" && !sameShown(res.shown, f.value) ? res.shown : null;
+        writes[f.key] = { write: "ok", ...(chosen ? { chosen } : {}) };
         marks.mark(f.key, anchorOf(adapter.locate(f.surveyKey!) ?? el) ?? anchor, markOf(f, "ok")!);
       } else {
         t.written = res.status === "failed" && res.reason === "verify_failed";

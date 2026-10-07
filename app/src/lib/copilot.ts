@@ -143,6 +143,10 @@ export interface PanelField {
   widget: Widget | null;
   required: boolean;
   step: number;
+  /** Rang de la question dans la page (ordre du relevé) ; absent : inconnu. */
+  rank?: number;
+  /** Ce que la page montre pour ce champ quand ce n'est pas la valeur du dossier mot pour mot (alias). */
+  shown?: string;
   state: FieldState;
   /** Réponse à écrire. Vide quand il n'y en a pas ; jamais celle d'un sensible ouvert. */
   value: FieldValue;
@@ -225,8 +229,12 @@ export interface RunPatch {
   formUrl?: string;
   stepIndex?: number;
   stepCount?: number | null;
-  /** Résultat de l'écriture relue, par clé de champ du dossier. */
-  writes?: Record<string, { write: WriteStatus; reason?: WriteReason }>;
+  /**
+   * Résultat de l'écriture relue, par clé de champ du dossier. `chosen` : l'option que la page
+   * montre quand ce n'est pas la valeur du dossier mot pour mot (alias du profil) — jamais
+   * gardée pour un champ sensible.
+   */
+  writes?: Record<string, { write: WriteStatus; reason?: WriteReason; chosen?: string }>;
   /** Signe de vie seul : corps `{}`. */
 }
 
@@ -445,7 +453,8 @@ export function sourceLabel(f: DossierField): string {
   if (head === "alias") return "alias du profil";
   if (head === "memory") return "mémoire";
   if (head === "llm") return "brouillon";
-  if (head === "page") return "page · déjà rempli par le site";
+  // Une question que seule la page pose, sans valeur : rien n'a été « déjà rempli ».
+  if (head === "page") return f.kind === "attestation" || isEmptyValue(f.value) ? "aucune source" : "page · déjà rempli par le site";
   return "aucune source";
 }
 
@@ -492,6 +501,7 @@ export function panelFields(d: Dossier): PanelField[] {
       const report = d.runner?.fields?.[f.key];
       const reason = youReason(d, f);
       const open = isOpenSensitive(f);
+      const rank = f.extras?.rank;
       return {
         key: f.key,
         surveyKey: f.surveyKey ?? null,
@@ -514,6 +524,8 @@ export function panelFields(d: Dossier): PanelField[] {
         editable: !open && f.kind !== "file" && f.kind !== "attestation",
         local: open,
         ...writeHints(f),
+        ...(wholeIn(rank, 0, MAX_SURVEY_QUESTIONS) ? { rank } : {}),
+        ...(f.kind !== "sensitive" && report?.write === "ok" && report.chosen && report.chosen !== f.value ? { shown: report.chosen } : {}),
       };
     });
 }
@@ -561,12 +573,18 @@ function withReport(d: Dossier, key: string, at: string, change: (r: RunnerField
 
 /** Résultats d'écriture de l'extension, fusionnés dans le rapport par champ. Clé inconnue ou cachée : ignorée. */
 export function withWrites(d: Dossier, writes: NonNullable<RunPatch["writes"]>, at: string): Dossier {
-  const known = new Set(d.fields.filter((f) => f.kind !== "hidden").map((f) => f.key));
+  const known = new Map(d.fields.filter((f) => f.kind !== "hidden").map((f) => [f.key, f]));
   return Object.entries(writes)
     .filter(([key]) => known.has(key))
     .reduce(
       (acc, [key, w]) =>
-        withReport(acc, key, at, (r) => ({ ...r, write: w.write, writeReason: w.write === "ok" ? undefined : w.reason })),
+        withReport(acc, key, at, (r) => ({
+          ...r,
+          write: w.write,
+          writeReason: w.write === "ok" ? undefined : w.reason,
+          // Champ sensible : le rapport ne garde que le statut, rien qui trahisse la réponse.
+          ...(w.write === "ok" && w.chosen && known.get(key)!.kind !== "sensitive" ? { chosen: w.chosen } : {}),
+        })),
       d,
     );
 }
@@ -731,7 +749,11 @@ export function parseRunPatch(raw: unknown): RunPatch | null {
     for (const [key, value] of Object.entries(writes)) {
       const w = record(value);
       if (!w || !isOneOf(WRITE_STATUSES, w.write)) return null;
-      patch.writes[key] = { write: w.write, ...(isOneOf(WRITE_REASONS, w.reason) ? { reason: w.reason } : {}) };
+      patch.writes[key] = {
+        write: w.write,
+        ...(isOneOf(WRITE_REASONS, w.reason) ? { reason: w.reason } : {}),
+        ...(typeof w.chosen === "string" && w.chosen !== "" && w.chosen.length <= 500 ? { chosen: w.chosen } : {}),
+      };
     }
   }
   return patch;

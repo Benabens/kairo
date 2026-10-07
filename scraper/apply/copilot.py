@@ -10,7 +10,8 @@ réinventé ; ce module ajoute seulement :
   `question_123`, `demographic_29784`) et le contrôle de la page (clé du relevé) — l'inverse
   de `FormFiller._candidates` (apply_runner.py) ;
 - les annotations du dossier version 2 (spec § 6.1) : `survey_key`, `widget`, `step`,
-  `class`, `hints` (alias du profil pour une liste, pays pour une ville) ;
+  `rank` (rang dans la page), `class`, `hints` (alias du profil pour une liste, pays pour
+  une ville) ;
 - le report de `reviewed_at` tant que la valeur relue n'a pas changé (spec § 9.5).
 
 Sans API (annonce retirée, ATS sans API) : les questions viennent du relevé lui-même.
@@ -228,11 +229,13 @@ def resolve(
     dossier = planner.build_from(job, qs, eligibility=eligibility, previous=before)
 
     by_key = {q["key"]: q for q in survey.get("questions") or []}
+    # Rang de chaque question dans la page : la vue « ordre de la page » du panneau (spec § 9.1).
+    ranks = {q["key"]: i for i, q in enumerate(survey.get("questions") or [])}
     old = {str(f.get("key")): f for f in (previous or {}).get("fields") or []}
     step = (survey.get("step") or {}).get("index") or 0
     taken: set[str] = set()
     for f in dossier["fields"]:
-        for stale in ("survey_key", "widget", "step", "hints", "reviewed_at"):
+        for stale in ("survey_key", "widget", "step", "rank", "hints", "reviewed_at"):
             f.pop(stale, None)
         own = f["key"][5:] if f["key"].startswith("page:") else None
         key = matches.get(f["key"]) or own
@@ -241,7 +244,9 @@ def resolve(
         # première l'écrit, l'autre n'y touche pas.
         if q is not None and key not in taken and f.get("kind") != "hidden":
             taken.add(key)
-            f.update(survey_key=key, widget=q.get("widget") or "unknown", step=step)
+            f.update(
+                survey_key=key, widget=q.get("widget") or "unknown", step=step, rank=ranks[key]
+            )
             if own:
                 _fix_page_field(f, q)
         f["class"] = field_class(f)

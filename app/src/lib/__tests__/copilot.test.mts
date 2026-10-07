@@ -253,7 +253,8 @@ describe("source d'une réponse, en clair", () => {
   it("banque de réponses, brouillon, page, toi, profil local, rien", () => {
     assert.equal(label({ kind: "free_text", source: "answers:why_company" }), "banque de réponses · why_company");
     assert.equal(label({ kind: "free_text", source: "llm" }), "brouillon");
-    assert.equal(label({ source: "page" }), "page · déjà rempli par le site");
+    assert.equal(label({ source: "page", value: "Lausanne" }), "page · déjà rempli par le site");
+    assert.equal(label({ source: "page", value: "" }), "aucune source");
     assert.equal(label({ source: "profile:education.school", edited: true }), "toi");
     assert.equal(label({ kind: "attestation", type: "checkbox", source: "ben" }), "toi"); // une case n'a d'autre source que la personne
     assert.equal(label({ kind: "sensitive", source: "profile:(local)", profile_key: "work_authorization.CH.sponsorship" }), "profil local · droit au travail");
@@ -527,5 +528,35 @@ describe("indices d'écriture posés par le cerveau", () => {
     assert.deepEqual(byKey.q_school.hints, { variants: ["École Polytechnique Fédérale de Lausanne"], countryNames: ["Switzerland"] });
     assert.equal(byKey.q_visa.hints, undefined);
     assert.equal("hints" in byKey.first_name, false);
+  });
+});
+
+describe("option retenue par alias", () => {
+  const dossier = () =>
+    toDossier(
+      rawDossier({
+        runner: null,
+        fields: [
+          rawField({ key: "q_school", type: "multi_value_single_select", kind: "choice", value: "EPFL", survey_key: "school" }),
+          rawField({ key: "q_visa", type: "multi_value_single_select", kind: "sensitive", value: "No", options: ["Yes", "No"], survey_key: "visa" }),
+        ],
+      }),
+    )!;
+
+  it("le panneau montre ce que la page affiche quand ce n'est pas la valeur du dossier", () => {
+    const d = C.withWrites(dossier(), { q_school: { write: "ok", chosen: "Ecole Polytechnique Fédérale de Lausanne" } }, "2026-10-07T10:00:00.000Z");
+    assert.equal(C.panelFields(d).find((f) => f.key === "q_school")!.shown, "Ecole Polytechnique Fédérale de Lausanne");
+  });
+
+  it("jamais pour un champ sensible : le rapport n'en garde que le statut", () => {
+    const d = C.withWrites(dossier(), { q_visa: { write: "ok", chosen: "No — never" } }, "2026-10-07T10:00:00.000Z");
+    assert.equal(d.runner!.fields.q_visa.write, "ok");
+    assert.equal("chosen" in d.runner!.fields.q_visa, false);
+    assert.equal("shown" in C.panelFields(d).find((f) => f.key === "q_visa")!, false);
+  });
+
+  it("une question que seule la page pose n'est pas « déjà remplie par le site »", () => {
+    const d = toDossier(rawDossier({ fields: [rawField({ key: "page:consent", type: "checkbox", kind: "attestation", value: "", source: "page" })] }))!;
+    assert.equal(C.panelFields(d)[0].sourceLabel, "aucune source");
   });
 });

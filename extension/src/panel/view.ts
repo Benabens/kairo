@@ -23,6 +23,12 @@ export function grouped(fields: PanelField[]): Groups {
   };
 }
 
+/** Les champs de la page, dans l'ordre du relevé (bascule « ordre de la page », spec § 9.1). */
+export function inPageOrder(fields: PanelField[]): PanelField[] {
+  const rank = (f: PanelField): number => f.rank ?? Number.MAX_SAFE_INTEGER;
+  return fields.filter((f) => f.surveyKey !== null).sort((a, b) => rank(a) - rank(b));
+}
+
 const plural = (n: number, one: string, many: string): string => (n > 1 ? many : one);
 
 export function summaryLine(g: Groups): string {

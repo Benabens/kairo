@@ -162,15 +162,18 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
 
 chrome.runtime.onMessage.addListener((req: Request, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return false;
+  // Une page de l'extension (panneau) se reconnaît à son adresse, que Chrome pose lui-même : un
+  // script de page ne peut pas la contrefaire. Lui ne peut envoyer que des messages « page. ».
+  const fromPanel = sender.url?.startsWith(chrome.runtime.getURL("")) ?? false;
   const tabId = sender.tab?.id;
-  const work = req.type.startsWith("page.")
-    ? tabId === undefined
-      ? Promise.resolve(fail("invalid", "Message sans onglet."))
-      : onPage(req as Extract<Request, { type: `page.${string}` }>, tabId)
-    : // Un message « panneau » ne vient que d'une page de l'extension, jamais d'un script de page.
-      sender.tab
-      ? Promise.resolve(fail("invalid", "Appel refusé."))
-      : onPanel(req as Extract<Request, { type: `panel.${string}` }>);
+  let work: Promise<Reply>;
+  if (req.type.startsWith("panel.")) {
+    work = fromPanel ? onPanel(req as Extract<Request, { type: `panel.${string}` }>) : Promise.resolve(fail("invalid", "Appel refusé."));
+  } else if (fromPanel || tabId === undefined) {
+    work = Promise.resolve(fail("invalid", "Message sans onglet."));
+  } else {
+    work = onPage(req as Extract<Request, { type: `page.${string}` }>, tabId);
+  }
   work.then(respond, () => respond(fail("server", "Erreur interne.")));
   return true;
 });

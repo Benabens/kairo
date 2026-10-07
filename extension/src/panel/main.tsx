@@ -14,7 +14,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import { createRoot } from "react-dom/client";
 import type { PanelNotice, PanelRequest, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
-import { counterLine, fieldNote, grouped, sentReport, statusLine, summaryLine, unreviewed } from "./view";
+import { counterLine, fieldNote, grouped, inPageOrder, sentReport, statusLine, summaryLine, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -191,6 +191,7 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview }: FieldRowP
         ) : null}
       </div>
       {!open && shown ? <p className="value">{shown.length > 120 ? `${shown.slice(0, 120)}…` : shown}</p> : null}
+      {field.shown ? <p className="note">Dans la page : « {field.shown} »</p> : null}
       {note ? <p className="note">{note}</p> : null}
       <div id={bodyId} hidden={!open}>
         {canEdit ? <div className="edit"><Editor field={field} onSave={(v) => onSave(field.key, v)} /></div> : shown ? <p className="value">{shown}</p> : null}
@@ -359,7 +360,7 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
               ) : null}
             </>
           ) : (
-            <ul className="fields" aria-label="Champs, dans l'ordre de la page">{rows(fields.filter((f) => f.surveyKey !== null), true)}</ul>
+            <ul className="fields" aria-label="Champs, dans l'ordre de la page">{rows(inPageOrder(fields), true)}</ul>
           )}
           {groups.absent.length > 0 ? <p className="note" style={{ margin: "8px 14px" }}>{groups.absent.length} {groups.absent.length > 1 ? "questions du dossier ne sont pas" : "question du dossier n'est pas"} sur cette page.</p> : null}
         </>

@@ -11,5 +11,7 @@ export default defineConfig({
   projects: [
     // Modules du script de page, dans un monde isolé d'une page ordinaire (rapide).
     { name: "page", testDir: "tests/page" },
+    // La vraie extension chargée dans Chromium, face à un faux Kairo local (un port : en série).
+    { name: "e2e", testDir: "tests/e2e", fullyParallel: false, workers: 1 },
   ],
 });

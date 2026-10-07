@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PanelField } from "@kairo/lib/copilot";
-import { counterLine, fieldNote, grouped, sentReport, summaryLine, unreviewed } from "./view.ts";
+import { counterLine, fieldNote, grouped, inPageOrder, sentReport, summaryLine, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -60,4 +60,9 @@ test("pourquoi un champ n'est pas dans la page, en clair et sans jargon", () => 
     const note = fieldNote(field("a", "you", { write: "failed", writeReason: reason }));
     assert.ok(note && !/pilote|widget|driver|exception|null/i.test(note), reason);
   }
+});
+
+test("ordre de la page : les mêmes champs, dans l'ordre du relevé", () => {
+  const fields = [field("c", "sure", { rank: 2 }), field("a", "you", { rank: 0 }), field("ailleurs", "sure", { surveyKey: null }), field("b", "check", { rank: 1 })];
+  assert.deepEqual(inPageOrder(fields).map((f) => f.key), ["a", "b", "c"]);
 });

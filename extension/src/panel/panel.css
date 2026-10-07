@@ -3,6 +3,10 @@
    aucune animation (un champ qui bouge pendant qu'on relit est une erreur de plus). */
 @import "../../../app/src/styles/tokens.css";
 
+/* L'app charge Inter par next/font (--font-inter) ; ici, pas de police embarquée : sans ces
+   deux valeurs, --font-ui serait invalide et le panneau retomberait sur une police à empattements. */
+:root { --font-inter: system-ui; --font-jbmono: ui-monospace; }
+
 * { box-sizing: border-box; }
 html { font-size: 13px; }
 body {

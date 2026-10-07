@@ -107,6 +107,16 @@ class EachQuestionFindsItsControlTests(unittest.TestCase):
         # La liste « Race » est multiple sur la page, pas dans l'API : la page fait foi.
         self.assertEqual(f["demographic_29784"]["type"], "multi_value_multi_select")
 
+    def test_each_field_knows_its_rank_in_the_page(self) -> None:
+        f = by_key(resolve())
+        # Ordre du vrai formulaire : prénom, nom, e-mail, téléphone, ville, CV…
+        on_page = sorted((x for x in f.values() if "rank" in x), key=lambda x: x["rank"])
+        self.assertEqual(
+            [x["key"] for x in on_page][:6],
+            ["first_name", "last_name", "email", "phone", "location", "resume"],
+        )
+        self.assertEqual(on_page[-1]["key"], CONSENT)
+
     def test_classes_say_who_may_answer(self) -> None:
         f = by_key(resolve())
         self.assertEqual(f["first_name"]["class"], "plain")
