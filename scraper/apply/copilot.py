@@ -11,7 +11,7 @@ réinventé ; ce module ajoute seulement :
   de `FormFiller._candidates` (apply_runner.py) ;
 - les annotations du dossier version 2 (spec § 6.1) : `survey_key`, `widget`, `step`,
   `rank` (rang dans la page), `class`, `hints` (alias du profil pour une liste, pays pour
-  une ville) ;
+  une ville), `mirrors` (contrôles qui répètent la réponse : confirmation d'e-mail) ;
 - le report de `reviewed_at` tant que la valeur relue n'a pas changé (spec § 9.5).
 
 Sans API (annonce retirée, ATS sans API) : les questions viennent du relevé lui-même.
@@ -31,6 +31,7 @@ from apply.planner import (
     MAX_OPTIONS,
     Planner,
     dossier_hash,
+    hand_written,
 )
 
 DOSSIER_VERSION = 2
@@ -48,6 +49,11 @@ _PAGE_KIND = {
 _PLANNER_TYPES = {"input_text", "textarea", "input_file", *_SELECT_TYPES}
 # Contrôles remplis AVEC un autre (jamais une question à part) : confirmation d'e-mail.
 _DERIVED = {"email": ("email_confirmation",)}
+# Pilotes d'une LISTE : la page peut en poser une là où l'API annonce un texte libre
+# (« college » de Jane Street) — c'est la page qui dit comment la réponse s'écrit.
+_LIST_WIDGETS = frozenset(
+    {"native_select", "radio_group", "react_select", "combobox_remote", "chosen", "dropdown_custom"}
+)
 
 
 def _role_aliases() -> dict[str, tuple[str, ...]]:
@@ -166,7 +172,8 @@ def _hints(f: dict, profile: dict) -> dict:
     (jamais une réponse sensible), noms du pays du profil pour départager une ville."""
     role = f.get("role") or ""
     out: dict = {}
-    if f.get("type") in _SELECT_TYPES and f.get("kind") != "sensitive":
+    listed = f.get("type") in _SELECT_TYPES or f.get("widget") in _LIST_WIDGETS
+    if listed and f.get("kind") != "sensitive":
         aliases = prof.aliases_for(role, profile)
         if aliases:
             out["variants"] = aliases
@@ -188,6 +195,40 @@ def _fix_page_field(f: dict, q: dict) -> None:
         f.update(kind="unknown", flag="optionnel", confidence="low")
     if f.get("kind") == "unknown" and f.get("value") in ("", None, []):
         f["flag"] = "a_remplir" if f["required"] else "optionnel"
+
+
+def _answer_the_page(f: dict, q: dict, probe: Planner, job: dict) -> None:
+    """La page pose, sur le contrôle relié, un AUTRE fait du profil que l'API (Jane Street :
+    l'API demande l'année de fin du lycée, la page l'année de début du bachelor) : c'est la
+    question que la personne LIT qui reçoit sa réponse, sous son libellé, et jamais « sûre ».
+    Seulement quand les deux libellés nomment chacun un fait du profil et que ces faits
+    diffèrent ; une valeur de la personne n'est jamais touchée."""
+    label, source = q.get("label") or "", str(f.get("source") or "")
+    if not q.get("visible") or not label or label == q["key"]:
+        return
+    if f.get("edited") or hand_written(f) or f.get("kind") == "sensitive":
+        return
+    if not source.startswith("profile:"):
+        return
+    asked = probe.field_for(
+        Question(
+            label=label,
+            name=str(f.get("field_name") or ""),
+            type=str(f.get("type") or "input_text"),
+            required=bool(f.get("required")),
+            options=list(f.get("options") or []),
+            description="",
+        ),
+        job,
+    )
+    theirs = str(asked.get("source") or "")
+    if asked.get("kind") == "sensitive" or not theirs.startswith("profile:") or theirs == source:
+        return
+    f.update(
+        {k: asked[k] for k in ("value", "source", "kind", "flag", "role") if k in asked},
+        label=label,
+        confidence="medium" if asked.get("confidence") == "high" else asked.get("confidence"),
+    )
 
 
 def resolve(
@@ -235,7 +276,7 @@ def resolve(
     step = (survey.get("step") or {}).get("index") or 0
     taken: set[str] = set()
     for f in dossier["fields"]:
-        for stale in ("survey_key", "widget", "step", "rank", "hints", "reviewed_at"):
+        for stale in ("survey_key", "widget", "step", "rank", "hints", "mirrors", "reviewed_at"):
             f.pop(stale, None)
         own = f["key"][5:] if f["key"].startswith("page:") else None
         key = matches.get(f["key"]) or own
@@ -249,6 +290,16 @@ def resolve(
             )
             if own:
                 _fix_page_field(f, q)
+            else:
+                _answer_the_page(f, q, probe, job)
+            # La page fait répéter cette réponse (confirmation d'e-mail) : même valeur, écrite avec.
+            mirrors = [
+                m
+                for m in _DERIVED.get(f.get("role") or "", ())
+                if (by_key.get(m) or {}).get("visible")
+            ]
+            if mirrors:
+                f["mirrors"] = mirrors
         f["class"] = field_class(f)
         hints = _hints(f, planner.profile)
         if hints:

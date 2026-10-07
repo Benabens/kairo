@@ -3,6 +3,7 @@
  * d'extension) pour les tests Playwright. N'est jamais livré dans l'extension.
  */
 import type { FieldValue } from "@kairo/lib/copilot";
+import { createGreenhouseAdapter } from "./adapters/greenhouse";
 import { greenhouseRecipe } from "./adapters/greenhouse-recipe";
 import { anchorOf, driverFor, readControl, writeControl, type WriteHints } from "./drivers";
 import { closeList, isReactSelect, openList } from "./drivers/react_select";
@@ -16,7 +17,27 @@ function one(selector: string): Element {
 
 interface FileSpec { name: string; type: string; text: string }
 
+/** L'adaptateur de la page où tourne le test, tel que `content.ts` le crée. */
+const adapter = () => createGreenhouseAdapter({ url: new URL(location.href), doc: document });
+
 const kit = {
+  adapter: {
+    match: () => adapter().match(),
+    ready: () => adapter().ready(),
+    survey: () => adapter().survey(),
+    /** Le relevé à l'instant où l'adaptateur se dit prêt ; null : il ne l'est jamais devenu. */
+    surveyWhenReady: async () => {
+      const a = adapter();
+      return (await a.ready()) ? a.survey() : null;
+    },
+    advance: () => adapter().advance(),
+    /** Écrit par l'adaptateur, après son relevé (c'est lui qui retrouve chaque contrôle). */
+    write: (fills: { key: string; value: FieldValue; hints?: WriteHints }[]) => {
+      const a = adapter();
+      a.survey();
+      return a.write(fills);
+    },
+  },
   widget: (selector: string) => driverFor(one(selector))?.widget ?? null,
   read: (selector: string) => readControl(one(selector)),
   options: (selector: string) => driverFor(one(selector))?.options(one(selector)) ?? null,

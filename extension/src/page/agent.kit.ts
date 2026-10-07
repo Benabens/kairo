@@ -19,6 +19,8 @@ interface FakeOptions {
   /** Champs que le cerveau ajoute au relevé suivant (question conditionnelle). */
   later?: PanelField[];
   cv?: { name: string; text: string } | null;
+  /** Délai de chaque appel à Kairo (ms) : le réseau, tel que la personne le vit. */
+  latencyMs?: number;
 }
 
 const world = {
@@ -50,6 +52,7 @@ function start(options: FakeOptions): Promise<void> {
   const transport: Transport = {
     hello: async () => ({ runId: "run-1" }),
     api: async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+      if (options.latencyMs) await new Promise((r) => setTimeout(r, options.latencyMs));
       world.calls.push({ method, path, ...(body === undefined ? {} : { body: JSON.parse(JSON.stringify(body)) }) });
       if (method === "GET") {
         view.brain = thinking > 0 ? "pending" : "idle";

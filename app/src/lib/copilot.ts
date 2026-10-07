@@ -177,6 +177,11 @@ export interface PanelField {
    * du profil), noms du pays du profil pour départager une ville. Jamais pour un champ sensible.
    */
   hints?: { variants?: string[]; countryNames?: string[] };
+  /**
+   * Clés de relevé qui reçoivent la MÊME valeur, écrites avec le champ (confirmation d'e-mail).
+   * Posées par le cerveau ; un miroir qui ne prend pas, et le champ est « écriture ratée ».
+   */
+  mirrors?: string[];
 }
 
 export interface RunCounts {
@@ -290,6 +295,32 @@ export const WIDGETS: readonly Widget[] = [
   "text", "textarea", "native_select", "radio_group", "checkbox", "checkbox_group", "react_select", "combobox_remote",
   "phone_intl", "file", "date_parts", "chosen", "dropdown_custom", "contenteditable", "unknown",
 ];
+
+/**
+ * Boards Greenhouse dont le formulaire vit sur le site de l'EMPLOYEUR (gabarit personnalisé) :
+ * l'adresse `embed/job_app` de Greenhouse y répond 404. `{id}` = identifiant de l'annonce.
+ * La recette de l'extension (`adapters/greenhouse-recipe.ts`) a une entrée par board d'ici.
+ */
+export const HOSTED_FORMS: ReadonlyMap<string, string> = new Map([
+  ["janestreet", "https://www.janestreet.com/join-jane-street/apply/{id}/?gh_jid={id}"],
+]);
+
+/** Adresse du formulaire d'une annonce hébergée par l'employeur ; null : board ordinaire, ou identifiant qui n'est pas un numéro. */
+export function hostedFormUrl(board: unknown, jobId: unknown): string | null {
+  const template = typeof board === "string" ? HOSTED_FORMS.get(board) : undefined;
+  return template && typeof jobId === "string" && /^\d{1,20}$/.test(jobId) ? template.replaceAll("{id}", jobId) : null;
+}
+
+/**
+ * Adresse du formulaire d'un poste (`dossier.job`, JSON de la base) : celle que le dossier a
+ * retenue (`form_url`), sinon celle de l'employeur qui héberge son formulaire, sinon la
+ * première du planificateur. Jamais autre chose qu'une adresse web.
+ */
+export function formUrlOf(job: Record<string, unknown> | null | undefined): string | null {
+  const web = (v: unknown): string | null => (typeof v === "string" && /^https?:\/\//i.test(v) ? v : null);
+  if (!job) return null;
+  return web(job.form_url) ?? hostedFormUrl(job.board, job.gh_id) ?? web(Array.isArray(job.apply_urls) ? job.apply_urls[0] : null);
+}
 
 /** Questions par étape au-delà desquelles un relevé est refusé (Workday : ~60 par étape). */
 export const MAX_SURVEY_QUESTIONS = 500;
@@ -500,6 +531,12 @@ function writeHints(f: DossierField): Pick<PanelField, "hints"> {
   return Object.keys(hints).length ? { hints } : {};
 }
 
+/** Contrôles à écrire avec le champ (`mirrors` du dossier, posé par le worker) — rien pour un sensible. */
+function writeMirrors(f: DossierField): Pick<PanelField, "mirrors"> {
+  const mirrors = f.kind === "sensitive" ? [] : strings(f.extras?.mirrors);
+  return mirrors.length ? { mirrors } : {};
+}
+
 /** Les champs du dossier tels que le panneau et le script de page les reçoivent (hors cachés). */
 export function panelFields(d: Dossier): PanelField[] {
   return d.fields
@@ -531,6 +568,7 @@ export function panelFields(d: Dossier): PanelField[] {
         editable: !open && f.kind !== "file" && f.kind !== "attestation",
         local: open,
         ...writeHints(f),
+        ...writeMirrors(f),
         ...(wholeIn(rank, 0, MAX_SURVEY_QUESTIONS) ? { rank } : {}),
         ...(f.kind !== "sensitive" && report?.write === "ok" && report.chosen && report.chosen !== f.value ? { shown: report.chosen } : {}),
       };

@@ -5,6 +5,10 @@
  *   KAIRO_API_BASE=http://localhost:3005 node build.mjs   # l'app lancée en local
  *   node build.mjs --bench          # `dist-bench/` : banc de tests (API factice, KAIRO_API_BASE requis)
  *
+ * Banc seulement : les formulaires hébergés par un employeur (`BENCH_HOSTED`) sont DÉCLARÉS au
+ * manifeste, pour que leur témoin reçoive le script de page sans clic — un clic sur l'icône ne
+ * se rejoue pas dans Playwright. L'extension livrée, elle, n'y entre qu'au clic (`activeTab`).
+ *
  * L'adresse de Kairo est le SEUL hôte auquel l'extension parle : elle est inscrite au build
  * dans le code, dans `host_permissions` et dans `externally_connectable`.
  */
@@ -20,6 +24,8 @@ if (bench && !process.env.KAIRO_API_BASE) throw new Error("--bench : KAIRO_API_B
 const origin = new URL(apiBase).origin;
 const out = path.join(root, bench ? "dist-bench" : "dist");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+/** Sites d'employeurs servis d'office dans le build du banc (voir l'en-tête). */
+const BENCH_HOSTED = ["https://www.janestreet.com/*"];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
@@ -49,7 +55,8 @@ fs.copyFileSync(path.join(root, "../app/public/logo/icon-192.png"), path.join(ou
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 manifest.version = pkg.version;
-manifest.host_permissions = [...manifest.host_permissions, `${origin}/*`];
+manifest.host_permissions = [...manifest.host_permissions, ...(bench ? BENCH_HOSTED : []), `${origin}/*`];
+if (bench) manifest.content_scripts[0].matches = [...manifest.content_scripts[0].matches, ...BENCH_HOSTED];
 manifest.externally_connectable = { matches: [`${origin}/*`] };
 fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 

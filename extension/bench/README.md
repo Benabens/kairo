@@ -8,7 +8,7 @@ Adresse à donner : `https://job-boards.greenhouse.io/embed/job_app?for=<board>&
 `node bench/record.mjs --dom <nom>` refait `dom.html` et le décompte depuis l'archive, sans réseau.
 
 **Rejouer** — `replay(context, nom)` (`replay.ts`) branche l'archive sur un contexte Playwright et rend `{ url, missed, blocked }` : `page.goto(url)` charge la vraie page sans rien demander au réseau ; `missed` = ce que l'archive n'a pas su servir (coupé, 0 attendu). `witnesses()` liste les témoins. `OFFLINE_ARGS` (arguments de lancement) coupe en plus la résolution de noms. `spyFinalButton(context)` + `finalButton(page)` : le bouton final n'a reçu aucun événement. `answerLiveCalls(context)`, avant `goto`, pour les tests qui saisissent (voir plus bas).
-`npx playwright test --project=bench` : chaque témoin charge, s'hydrate, rien ne sort (`smoke.spec.ts`).
+`npx playwright test --project=bench` : chaque témoin charge, s'hydrate, rien ne sort (`smoke.spec.ts`) ; `hosted.spec.ts` éprouve un par un les contrôles du gabarit personnalisé de Jane Street (listes « maison », téléphone, Chosen, radios masqués, bloc révélé, confirmation d'e-mail) sur son vrai JavaScript.
 
 **Règles** (dans le code de `record.mjs`, pas seulement ici)
 - Formulaires publics, sans cookie ni connexion, enregistrés VIDES. Seul profil : le fictif (« Ada Martin », EPFL, Lausanne, Suisse) ; seules saisies : ses requêtes dans les listes à recherche distante (ville, école), préfixe par préfixe, puis effacées.

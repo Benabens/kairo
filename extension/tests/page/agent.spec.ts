@@ -177,10 +177,12 @@ test("formulaire rendu par le serveur puis remplacé par React (hydratation) : l
 });
 
 test("la page remonte son formulaire après les écritures : ce qui a été perdu est réécrit, sans appel de plus au cerveau", async ({ kit, page }) => {
-  await kit.open("react-form.html", `${FORM}&remount=1500`);
+  await kit.open("react-form.html", FORM);
   await kit.call("agent.start", { fields: FIELDS(), cv: { name: "ada-martin-cv.pdf", text: "%PDF-1.4" } });
   expect((await react(page)).first_name).toBe("Ada");
-  await page.waitForTimeout(1500);
+  // La page remonte tout son formulaire : ce qui y était écrit est perdu.
+  await page.evaluate(() => (window as any).__remount());
+  await expect.poll(async () => (await react(page)).first_name === undefined || (await react(page)).first_name === "Ada").toBe(true);
   await expect.poll(async () => (await react(page)).first_name, { timeout: 8000 }).toBe("Ada");
   await expect.poll(async () => (await react(page)).question_state?.label).toBe("Kansas");
   await expect.poll(async () => (await react(page)).phone).toBe("7 69 95 30 33");

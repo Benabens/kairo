@@ -13,6 +13,28 @@ export async function until<T>(probe: () => T | null | undefined | false, timeou
   }
 }
 
+/**
+ * Attend que `root` ne bouge plus (ni nœud, ni attribut, ni texte) pendant `calmMs` ; au plus
+ * `timeoutMs`. Pour une page qui habille son formulaire après coup (jQuery, Chosen).
+ */
+export function quiet(root: Node, calmMs: number, timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    let calm = setTimeout(done, calmMs);
+    const limit = setTimeout(done, timeoutMs);
+    const observer = new MutationObserver(() => {
+      clearTimeout(calm);
+      calm = setTimeout(done, calmMs);
+    });
+    function done(): void {
+      clearTimeout(calm);
+      clearTimeout(limit);
+      observer.disconnect();
+      resolve();
+    }
+    observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+  });
+}
+
 export function textOf(n: Element | null | undefined): string {
   if (!n) return "";
   const raw = n instanceof HTMLElement ? n.innerText ?? n.textContent ?? "" : n.textContent ?? "";
@@ -20,8 +42,24 @@ export function textOf(n: Element | null | undefined): string {
 }
 
 /**
- * Visible ET dans la page : un contrôle sans boîte, masqué, transparent ou rangé hors du
- * document (piège à robots à -9999 px) n'est jamais écrit ni marqué.
+ * Un ancêtre transparent, ou replié sur une boîte nulle qui rogne son contenu (bloc « révélé
+ * si… » : `max-height: 0; overflow: hidden`), ne montre rien de ce qu'il contient — même si
+ * chaque enfant garde sa propre boîte (constaté sur le formulaire de Jane Street).
+ */
+function hiddenByAncestor(el: Element): boolean {
+  for (let a = el.parentElement; a; a = a.parentElement) {
+    const style = getComputedStyle(a);
+    if (Number(style.opacity) === 0) return true;
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const r = a.getBoundingClientRect();
+    if ((r.width < 1 || r.height < 1) && a.getClientRects().length > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Visible ET dans la page : un contrôle sans boîte, masqué, transparent, dans un bloc replié
+ * ou rangé hors du document (piège à robots à -9999 px) n'est jamais écrit ni marqué.
  */
 export function isVisible(el: Element | null | undefined): boolean {
   if (!el || !el.isConnected) return false;
@@ -32,6 +70,7 @@ export function isVisible(el: Element | null | undefined): boolean {
   if (Number(style.opacity) === 0) return false;
   const r = el.getBoundingClientRect();
   if (r.width < 1 || r.height < 1) return false;
+  if (hiddenByAncestor(el)) return false;
   const doc = el.ownerDocument.documentElement;
   const left = r.left + window.scrollX, top = r.top + window.scrollY;
   const width = Math.max(doc.scrollWidth, doc.clientWidth), height = Math.max(doc.scrollHeight, doc.clientHeight);

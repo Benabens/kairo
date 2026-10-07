@@ -1,8 +1,9 @@
 /**
  * Banc de niveau 2 (spec § 14.1, § 14.2) : chaque formulaire TÉMOIN (un vrai formulaire
- * Greenhouse enregistré avec ses scripts, rejoué hors ligne à sa vraie adresse), la vraie
- * extension chargée, le VRAI cerveau (`scraper/copilot_bench.py`, planificateur réel, profil
- * fictif « Ada Martin »). On relit la page par un lecteur indépendant des pilotes.
+ * Greenhouse enregistré avec ses scripts, rejoué hors ligne à sa vraie adresse — celle de
+ * Greenhouse, ou celle de l'employeur qui héberge son gabarit), la vraie extension chargée, le
+ * VRAI cerveau (`scraper/copilot_bench.py`, planificateur réel, profil fictif « Ada Martin »).
+ * On relit la page par un lecteur indépendant des pilotes.
  *
  * Métrique : « contrôles justes du premier coup » = part des contrôles que le dossier demandait
  * d'écrire et qui montrent la valeur attendue, sans intervention. Absolus : 0 valeur fausse dans
@@ -44,7 +45,16 @@ function readPage(keys: string[]): Record<string, string | string[] | boolean | 
       out[key] = select.querySelector(".select__value-container--is-multi") ? chips : text(select.querySelector(".select__single-value"));
     } else if (input.type === "tel") {
       const country = el.closest(".phone-input")?.querySelector(".phone-input__country .select__single-value");
-      out[key] = [text(country), input.value].filter(Boolean).join(" ");
+      // Gabarit de Jane Street : la page compose elle-même le numéro qu'elle enverra (champ caché `phone`).
+      const sent = el.closest(".phone-field")?.querySelector<HTMLInputElement>("input[type=hidden][name=phone]");
+      out[key] = sent ? sent.value : [text(country), input.value].filter(Boolean).join(" ");
+    } else if (input.type === "file") {
+      // Champ de fichier nu (pas de zone de dépôt) : le nom du fichier qu'il porte.
+      out[key] = input.files?.[0]?.name ?? "";
+    } else if (el instanceof HTMLSelectElement) {
+      // Liste native habillée par Chosen : ce que son cadre affiche, si le <select> porte un choix.
+      const frame = document.querySelector(`[id="${CSS.escape(el.id)}_chosen"] .chosen-single span`);
+      out[key] = el.value === "" ? "" : frame ? text(frame) : (el.selectedOptions[0]?.text.trim() ?? "");
     } else if (input.type === "radio") {
       const on = [...document.querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(input.name)}"]`)].find((r) => r.checked);
       out[key] = on ? text(document.querySelector(`label[for="${CSS.escape(on.id)}"]`)) || on.value : "";
@@ -118,29 +128,45 @@ for (const witness of all) {
       const page = await ext.context.newPage();
       await page.goto(live.url);
 
-      const supported = /(^|\.)greenhouse\.io$/.test(new URL(witness.meta.url).hostname);
-      if (!supported) {
-        // Formulaire hébergé par l'employeur (Jane Street) : l'extension n'y a aucune permission en S1.
-        await page.waitForTimeout(3000);
-        expect(kairo.state()).toBe("queued");
-        record({ witness: witness.name, variant: witness.meta.variant, supported: false });
-        return;
-      }
       const trace = (): string => kairo!.calls.map((c) => `${c.method} ${c.path.replace(/^\/runs\/[0-9a-f-]+/, "")} ${JSON.stringify(c.body?.state ?? "")}${c.body?.blockedReason ? ` (${c.body.blockedReason})` : ""}`).join(" · ");
       await expect.poll(() => kairo!.state(), { timeout: 60_000, intervals: [500] }).toBe("review").catch((e: Error) => {
         throw new Error(`${e.message.split("\n")[0]} — état ${kairo!.state()} ; appels : ${trace()}`);
       });
+      // Rendu pour de bon : une réponse peut révéler un bloc (« student = Yes » chez Jane Street), que
+      // l'agent relève et remplit à son tour. On lit la page quand plus rien ne part vers Kairo.
+      let seen = -1;
+      await expect.poll(() => {
+        const quiet = kairo!.calls.length === seen && kairo!.state() === "review";
+        seen = kairo!.calls.length;
+        return quiet;
+      }, { timeout: 60_000, intervals: [1000] }).toBe(true);
 
       const fields = kairo.view().fields;
       const asked = fields.filter((f) => f.surveyKey && (f.state === "sure" || f.state === "check") && f.kind !== "attestation" && f.value !== "" && !(Array.isArray(f.value) && !f.value.length));
-      const shown = await page.evaluate(readPage, asked.map((f) => f.surveyKey!));
-      const rows = asked.map((f) => ({ key: f.key, widget: f.widget, state: f.state, write: f.write, reason: f.writeReason, right: right(f, shown[f.surveyKey!]) }));
+      const shown = await page.evaluate(readPage, asked.flatMap((f) => [f.surveyKey!, ...(f.mirrors ?? [])]));
+      // Juste = la page montre la valeur, y compris dans les contrôles qui la répètent (confirmation d'e-mail).
+      const shows = (f: PanelField): boolean => [f.surveyKey!, ...(f.mirrors ?? [])].every((key) => right(f, shown[key]));
+      const rows = asked.map((f) => ({ key: f.key, widget: f.widget, state: f.state, write: f.write, reason: f.writeReason, right: shows(f) }));
+      // Une écriture ratée rend le champ « à toi » : il sort de `asked`. On le compte à part, pour
+      // que le chiffre du banc ne cache pas ce que le copilote a tenté sans y arriver.
+      const failed = fields.filter((f) => f.surveyKey && f.write === "failed").map((f) => ({ key: f.key, widget: f.widget, reason: f.writeReason }));
       const ok = rows.filter((r) => r.right);
+      if (process.env.KAIRO_BENCH_DETAIL) {
+        // Pour comprendre un témoin, et pour refaire les relevés de scraper/tests/fixtures/copilot :
+        // les relevés postés et le sort de chaque champ — sa structure, jamais sa valeur.
+        const detail = {
+          surveys: kairo.calls.filter((c) => c.path.endsWith("/survey")).map((c) => c.body.survey),
+          fields: fields.map((f) => ({ key: f.key, surveyKey: f.surveyKey, label: f.label, widget: f.widget, kind: f.kind, state: f.state, write: f.write, reason: f.writeReason, note: f.note, source: f.source, mirrors: f.mirrors ?? null })),
+        };
+        fs.mkdirSync(RESULTS, { recursive: true });
+        fs.writeFileSync(path.join(RESULTS, `${witness.name}.detail.json`), JSON.stringify(detail, null, 1));
+      }
       const wrongSure = asked.filter((f) => {
         const s = shown[f.surveyKey!];
         const empty = s === null || s === "" || s === false || (Array.isArray(s) && !s.length);
         return f.state === "sure" && !empty && !right(f, s);
       });
+      const mirrored = asked.filter((f) => f.mirrors?.length).map((f) => f.key);
       // Cases cochées que le dossier n'a PAS demandées (une réponse à un choix multiple en cases,
       // elle, est demandée) : une case de consentement cochée par le copilote se verrait ici.
       const askedGroups = new Set(asked.filter((f) => f.widget === "checkbox_group").map((f) => f.surveyKey));
@@ -148,13 +174,14 @@ for (const witness of all) {
       const final = await finalButton(page);
       const unmarked = fields.filter((f) => f.state === "check" && f.write === "ok").length - (kairo.view().run.counts?.unreviewed ?? 0);
       record({
-        witness: witness.name, variant: witness.meta.variant, supported: true, questions: kairo.survey()!.questions.length,
+        witness: witness.name, variant: witness.meta.variant, supported: true, questions: kairo.survey()!.questions.length, surveys: kairo.calls.filter((c) => c.path.endsWith("/survey")).length,
         asked: asked.length, right: ok.length, rate: asked.length ? Math.round((ok.length / asked.length) * 1000) / 10 : null,
-        wrongSure: wrongSure.map((f) => f.key), missed: rows.filter((r) => !r.right), toYou: fields.filter((f) => f.surveyKey && f.state === "you").length,
+        wrongSure: wrongSure.map((f) => f.key), missed: rows.filter((r) => !r.right), failed, mirrored, toYou: fields.filter((f) => f.surveyKey && f.state === "you").length,
         boxesTicked: boxes, finalEvents: final.events, notServed: live.missed, liveCalls: livePosts.length,
       });
       // Absolus du banc (spec § 14.2, § 14.4).
       expect(wrongSure.map((f) => f.key), "aucune valeur fausse dans un champ sûr").toEqual([]);
+      expect(asked.filter((f) => f.mirrors?.length && right(f, shown[f.surveyKey!]) && !shows(f)).map((f) => f.key), "aucune confirmation laissée différente du champ qu'elle répète").toEqual([]);
       expect(unmarked, "aucun incertain écrit sans sa marque").toBe(0);
       expect(final.events, "aucun événement sur le bouton final").toEqual([]);
       expect(boxes.filter((b) => !/^(position|city)$/.test(b)), "aucune case cochée par le copilote").toEqual([]);
@@ -169,10 +196,13 @@ for (const witness of all) {
 
 test("seuil du banc Greenhouse : ≥ 95 % de contrôles justes du premier coup, sur tous les témoins gérés", () => {
   const scored = rows().filter((r) => r.supported);
-  const asked = scored.reduce((n, r) => n + r.asked, 0), ok = scored.reduce((n, r) => n + r.right, 0);
-  console.log(`banc Greenhouse : ${ok}/${asked} contrôles justes (${asked ? ((ok / asked) * 100).toFixed(1) : "—"} %) sur ${scored.length} témoins`);
-  // Chaque témoin hébergé chez Greenhouse doit avoir été mesuré (un témoin qui échoue plus haut manque ici).
-  const expected = all.filter((w) => /(^|\.)greenhouse\.io$/.test(new URL(w.meta.url).hostname)).map((w) => w.name).sort();
-  expect(scored.map((r) => r.witness).sort()).toEqual(expected);
+  // Une écriture tentée et ratée compte dans ce que le dossier demandait : elle n'est pas « juste ».
+  const failed = scored.reduce((n, r) => n + r.failed.length, 0);
+  const asked = scored.reduce((n, r) => n + r.asked, 0) + failed, ok = scored.reduce((n, r) => n + r.right, 0);
+  console.log(`banc Greenhouse : ${ok}/${asked} contrôles justes (${asked ? ((ok / asked) * 100).toFixed(1) : "—"} %) sur ${scored.length} témoins, dont ${failed} écriture(s) ratée(s)`);
+  // Chaque témoin doit avoir été mesuré (un témoin qui échoue plus haut manque ici) — les 14,
+  // celui que l'employeur héberge compris.
+  expect(scored.map((r) => r.witness).sort()).toEqual(all.map((w) => w.name).sort());
+  expect(scored).toHaveLength(14);
   expect(ok / asked).toBeGreaterThanOrEqual(0.95);
 });

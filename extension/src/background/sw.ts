@@ -10,6 +10,7 @@ import type { RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
 import type { ExternalRequest, FileKind, PageCommand, PanelNotice, Reply, Request, StoredFile } from "../shared/messages";
+import { needsInjection } from "./inject";
 import { runForJob } from "./runs";
 import { createSession, type Tokens } from "./session";
 
@@ -196,11 +197,30 @@ chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, resp
   return true;
 });
 
+/**
+ * Formulaire hébergé hors des domaines déclarés (le site d'un employeur) : le clic sur l'icône
+ * donne accès à CET onglet, le temps d'y poser le script de page (`activeTab` + `scripting`,
+ * spec § 12.4 — ni `<all_urls>` ni `tabs`). Une page déjà servie par le script du manifeste
+ * n'en reçoit pas un second, et le script refuse de toute façon de tourner deux fois. Un échec
+ * (page que Chrome ferme aux extensions, accès non accordé) ne dit rien : le panneau montre
+ * « aucune candidature sur cette page ».
+ */
+async function injectOnDemand(tabId: number, url: string | undefined): Promise<void> {
+  const declared = (chrome.runtime.getManifest().content_scripts ?? []).flatMap((script) => script.matches ?? []);
+  if (!needsInjection(url, declared)) return;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] });
+  } catch {
+    // Volontairement muet.
+  }
+}
+
 // Le panneau s'ouvre sur un geste (clic sur l'icône) — jamais tout seul (spec § 9.1).
 chrome.action.onClicked.addListener((tab) => {
   if (tab.id === undefined) return;
   void chrome.sidePanel.open({ tabId: tab.id });
   void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
+  void injectOnDemand(tab.id, tab.url);
 });
 
 // Onglet fermé en route : le remplissage est « interrompu », reprenable. Jamais après le clic de la personne.

@@ -2,8 +2,9 @@
 
 L'extension remplit le formulaire de candidature dans TON Chrome, un panneau latéral dit d'où
 vient chaque réponse, tu relis, **tu cliques toi-même sur Envoyer** et tu fais le captcha.
-Spec : `docs/COPILOT-SPEC.md`. Jalon S1 : formulaires Greenhouse hébergés sur `greenhouse.io`,
-pour le compte propriétaire. Rapport du jalon : `docs/copilot-s1/RAPPORT-S1.md`.
+Spec : `docs/COPILOT-SPEC.md`. Jalon S1 : formulaires Greenhouse hébergés sur `greenhouse.io`, et
+le formulaire personnalisé de Jane Street sur `janestreet.com`, pour le compte propriétaire.
+Rapport du jalon : `docs/copilot-s1/RAPPORT-S1.md`.
 
 ## Ce qu'il y a dans ce dossier
 
@@ -14,7 +15,7 @@ pour le compte propriétaire. Rapport du jalon : `docs/copilot-s1/RAPPORT-S1.md`
 | `src/panel/` | panneau latéral (React, tokens de l'app) |
 | `tests/page/` | chaque module à son interface, dans un vrai Chromium, monde isolé |
 | `tests/e2e/` | la vraie extension chargée, faux Kairo local ; `witnesses.spec.ts` = banc de niveau 2 |
-| `bench/` | 14 vrais formulaires enregistrés, rejoués hors ligne (`bench/README.md`) |
+| `bench/` | 14 vrais formulaires enregistrés, rejoués hors ligne (`bench/README.md`) ; `hosted.spec.ts` = chaque contrôle du gabarit de Jane Street |
 
 Le contrat avec l'app est `app/src/lib/copilot.ts` (types + fonctions pures, importé par alias).
 
@@ -55,13 +56,21 @@ Avant la première fois :
    page). Coche toi-même les cases de consentement. Clique **Submit** dans la page, fais le captcha.
 7. La carte passe en « Candidaté ». Si le panneau demande « As-tu bien envoyé ? », réponds.
 
+**Jane Street** (formulaire sur `janestreet.com`) : même parcours, mais l'extension n'a aucun droit
+permanent sur ce site. C'est ton clic sur l'icône, à l'étape 5, qui lui ouvre CET onglet et y pose
+le script (`activeTab`) : sans ce clic, rien ne se remplit. Ce chemin n'est pas rejoué par le banc
+(il déclare le site d'office) : c'est le premier point à me confirmer. Recharge l'extension après
+`build:dev` (deux permissions de plus, sans avertissement : `activeTab`, `scripting`). Les pronoms
+restent à toi ; la confirmation (« Thank you for your application ») n'a jamais été vue.
+
 À me dire après chaque essai : le captcha est-il apparu ? l'accusé de réception est-il arrivé ?
 le panneau a-t-il vu la confirmation tout seul ? combien de champs « à vérifier » partis non relus ?
 
 ## Ce que S1 ne fait pas
 
-- Formulaires hébergés ailleurs que `greenhouse.io` (Jane Street : `janestreet.com`) : pas de
-  permission « site par site » encore — le panneau dit « Aucune candidature Kairo sur cette page ».
+- Formulaires hébergés par un autre employeur que Jane Street : il faut une entrée de recette
+  (`HOSTED`, `src/page/adapters/greenhouse-recipe.ts`) et son adresse (`HOSTED_FORMS`,
+  `app/src/lib/copilot.ts`) — sans elles, le panneau dit « Aucune candidature Kairo sur cette page ».
 - Cases de consentement : jamais cochées par le copilote dans cette livraison (la règle « cocher
   pour moi », décidée le 07/10 au soir, arrive avec la migration 083).
 - Mémoire des réponses, question « retenir ? », lot de plusieurs onglets, envoi auto : S2 et S5.

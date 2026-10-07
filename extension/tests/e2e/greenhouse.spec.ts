@@ -100,6 +100,26 @@ test("le formulaire est rempli, relu dans la page, marqué ; rien ne touche au b
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("question_1");
 });
 
+test("le script de page posé une seconde fois (clic sur l'icône) ne crée pas un second agent", async ({ ext }) => {
+  const page = await openForm(ext);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  const before = kairo.calls.length;
+  // Ce que fait le service worker au clic sur l'icône, quand la page n'est pas d'un domaine déclaré.
+  const injected = await ext.sw.evaluate(async (url) => {
+    const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
+    const results = await chrome.scripting.executeScript({ target: { tabId: tab!.id!, allFrames: true }, files: ["content.js"] });
+    return results.length;
+  }, page.url());
+  expect(injected).toBeGreaterThan(0);
+  await page.waitForTimeout(2500);
+  // Ni second relevé, ni retour en arrière de l'état, ni même un appel : l'agent en place suffit.
+  expect(kairo.calls.filter((c) => c.path.endsWith("/survey"))).toHaveLength(1);
+  expect(kairo.state()).toBe("review");
+  expect(kairo.calls.slice(before)).toEqual([]);
+  expect((await react(page)).first_name).toBe("Ada");
+  expect(await finalEvents(page)).toEqual([]);
+});
+
 test("le panneau : états, « ok », correction écrite dans la page, compteur — au clavier, à 360 px", async ({ ext }) => {
   const page = await openForm(ext);
   await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");

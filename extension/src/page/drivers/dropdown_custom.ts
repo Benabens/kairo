@@ -15,7 +15,12 @@ const OPTION = "li[data-dropdown-selection]";
 
 const widgetOf = (el: Element): Element | null => el.closest(WIDGET);
 
-function optionsOf(el: Element): string[] {
+export function isDropdownCustom(el: Element): el is HTMLInputElement {
+  return el instanceof HTMLInputElement && el.type === "hidden" && el.classList.contains("dropdown-selection") && widgetOf(el) !== null;
+}
+
+/** Toutes les options de la liste, lues sans l'ouvrir (elles sont dans la page). */
+export function customOptions(el: Element): string[] {
   const all = [...(widgetOf(el)?.querySelectorAll(OPTION) ?? [])].map((l) => l.getAttribute("data-dropdown-selection") ?? "");
   return [...new Set(all.filter((o) => o.trim()))];
 }
@@ -25,25 +30,46 @@ function closeAll(doc: Document): void {
   if (doc.querySelector(`${WIDGET}.open`)) fireMouse(doc.body, "click");
 }
 
-export const dropdownCustom: Driver = {
-  widget: "dropdown_custom",
-  matches: (el) => el instanceof HTMLInputElement && el.type === "hidden" && el.classList.contains("dropdown-selection") && widgetOf(el) !== null,
-  read: (el) => (el as HTMLInputElement).value.trim(),
-  options: optionsOf,
-  write: async (el, value, hints): Promise<DriverRefusal | DriverChoice> => {
-    const widget = widgetOf(el)!;
-    const options = optionsOf(el);
-    const target = bestOption(options, variants(String(value), hints.variants));
-    if (target === null) return { reason: "no_option", options };
-    closeAll(el.ownerDocument);
-    const box = widget.querySelector(".preview-box");
-    if (box) fireMouse(box, "click");
-    await sleep(50);
-    const item = [...widget.querySelectorAll<HTMLElement>(OPTION)].find((l) => l.getAttribute("data-dropdown-selection") === target);
-    if (!item) return { reason: "not_found" };
+/** Ouvre la liste, clique L'option dont l'attribut est exactement `target`, referme. false : option absente. */
+export async function pickCustomOption(el: Element, target: string): Promise<boolean> {
+  const widget = widgetOf(el);
+  if (!widget) return false;
+  closeAll(el.ownerDocument);
+  const box = widget.querySelector(".preview-box");
+  if (box) fireMouse(box, "click");
+  await sleep(50);
+  const item = [...widget.querySelectorAll<HTMLElement>(OPTION)].find((l) => l.getAttribute("data-dropdown-selection") === target);
+  if (item) {
     fireMouse(item, "click");
     await sleep(50);
-    closeAll(el.ownerDocument);
+  }
+  closeAll(el.ownerDocument);
+  return item !== undefined;
+}
+
+/** La liste s'ouvre-t-elle sur un clic ? Rien n'est choisi ; elle est refermée. (Sonde : la page écoute.) */
+export async function opensCustomList(el: Element): Promise<boolean> {
+  const widget = widgetOf(el);
+  const box = widget?.querySelector(".preview-box");
+  if (!widget || !box) return false;
+  closeAll(el.ownerDocument);
+  fireMouse(box, "click");
+  await sleep(50);
+  const opened = widget.classList.contains("open");
+  closeAll(el.ownerDocument);
+  return opened;
+}
+
+export const dropdownCustom: Driver = {
+  widget: "dropdown_custom",
+  matches: isDropdownCustom,
+  read: (el) => (el as HTMLInputElement).value.trim(),
+  options: customOptions,
+  write: async (el, value, hints): Promise<DriverRefusal | DriverChoice> => {
+    const options = customOptions(el);
+    const target = bestOption(options, variants(String(value), hints.variants));
+    if (target === null) return { reason: "no_option", options };
+    if (!(await pickCustomOption(el, target))) return { reason: "not_found" };
     return { chosen: target };
   },
   anchor: (el) => widgetOf(el) ?? el,

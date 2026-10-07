@@ -128,3 +128,5 @@ if (ssr > 0) {
   setTimeout(mount, ssr);
 } else mount();
 if (remount > 0) setTimeout(mount, remount);
+// Le même remontage, déclenché par le test au moment qu'il choisit (sans dépendre de l'horloge).
+(window as unknown as { __remount: () => void }).__remount = mount;

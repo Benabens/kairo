@@ -18,6 +18,7 @@ import { isClockSkewError, isTransientAuthError } from "./auth-guard";
 import {
   brainStatus,
   correctionRefusal,
+  formUrlOf,
   MAX_BATCH,
   MAX_SURVEY_BYTES,
   outcomeRows,
@@ -262,7 +263,7 @@ const webUrl = (v: unknown): string | null => (typeof v === "string" && /^https?
 async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[]): Promise<RunSummary[]> {
   if (runs.length === 0) return [];
   const apps = known ?? (await rows<JobRow>(sb.from("application").select(JOB_COLUMNS).in("id", [...new Set(runs.map((r) => r.application_id))])));
-  const formUrl = (a: JobRow) => webUrl((Array.isArray(a.job?.apply_urls) ? a.job.apply_urls : [])[0]);
+  const formUrl = (a: JobRow) => formUrlOf(a.job);
   const partial = apps.filter((a) => !formUrl(a) || !text(a.job?.title) || !text(a.job?.company) || !text(a.job?.location));
   const offers = partial.length
     ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,url,title,company,location").in("id", [...new Set(partial.map((a) => a.opportunity_id))]))

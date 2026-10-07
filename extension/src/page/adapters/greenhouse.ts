@@ -1,34 +1,36 @@
 /**
- * Adaptateur Greenhouse (gabarits React, classique, personnalisé). Presque tout est dans la
- * recette (`greenhouse-recipe.ts`) ; ici, ce qui la met en œuvre. Formulaire en UNE étape :
- * `advance()` répond toujours « final ».
+ * Adaptateur Greenhouse (gabarits React, classique, personnalisé — chez Greenhouse ou sur le
+ * site de l'employeur). Presque tout est dans la recette (`greenhouse-recipe.ts`) ; ici, ce qui
+ * la met en œuvre. Formulaire en UNE étape : `advance()` répond toujours « final ».
  */
 import { isReactSelect, openList, closeList } from "../drivers/react_select";
-import { isVisible, sleep, textOf, until } from "../drivers/dom";
+import { isDropdownCustom, opensCustomList } from "../drivers/dropdown_custom";
+import { isVisible, quiet, sleep, textOf, until } from "../drivers/dom";
+import { isPhoneCountry } from "../drivers/phone";
 import { writeControl } from "../drivers";
-import { surveyForm, type FormSurvey } from "../survey";
+import { surveyForm, type FormSurvey, type SurveyRecipe } from "../survey";
+import { hostedFormUrl } from "@kairo/lib/copilot";
 import {
   CLOSED_TEXT, CONFIRMATION_NODE, CONFIRMATION_PATH, ERRORS, FINAL_BUTTON, FORM, GREENHOUSE_HOST, THANKS, greenhouseRecipe,
 } from "./greenhouse-recipe";
+import { hostedRecipeFor, jobRefOf } from "./job-ref";
 import type { Adapter, Match, PageEvent, PageInfo } from "./types";
 
-const JOB_ID = [/[?&]gh_jid=(\d+)/, /\/jobs\/(\d+)/, /\/apply\/(\d+)/, /[?&]token=(\d+)/];
-const BOARD = [/[?&]for=([a-z0-9_-]+)/i, /greenhouse\.io\/([a-z0-9_-]+)\/jobs\//i];
 /** Gestes que seul un humain peut produire « de confiance » (un script n'en fabrique pas). */
 const GESTURES = ["keydown", "pointerdown", "paste", "cut", "drop"] as const;
 
 export function createGreenhouseAdapter(page: PageInfo): Adapter {
   const { doc } = page;
   let last: FormSurvey | null = null;
-  const form = (): Element | null => doc.querySelector(FORM);
+  // Formulaire hébergé par l'employeur : sa recette dit où il est et quel est son bouton final.
+  const hosted = hostedRecipeFor(page.url);
+  const FINAL = hosted ? `${FINAL_BUTTON}, ${hosted.finalButton}` : FINAL_BUTTON;
+  const recipe: SurveyRecipe = hosted ? { ...greenhouseRecipe, manual: (el) => el.matches(hosted.manual) } : greenhouseRecipe;
+  const form = (): Element | null => doc.querySelector(hosted?.form ?? FORM);
   const href = (): string => doc.location?.href ?? page.url.href;
 
-  const jobRef = (): string | null => {
-    const url = href();
-    const id = JOB_ID.map((rx) => rx.exec(url)?.[1]).find(Boolean);
-    const board = BOARD.map((rx) => rx.exec(url)?.[1]).find(Boolean);
-    return id && board ? `${board}/${id}` : null;
-  };
+  // L'identité de l'annonce : voir `job-ref.ts` (jamais le fragment, jamais `gh_jid` chez Greenhouse).
+  const jobRef = (): string | null => jobRefOf(new URL(href()));
 
   /**
    * La page confirme-t-elle l'envoi ? Par son adresse ou son bloc de confirmation ; à défaut, et
@@ -36,23 +38,57 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
    * remercie. Jamais sur un simple texte tant que le formulaire est là.
    */
   const confirmation = (afterClick = false): { url: string; text: string } | null => {
-    const node = doc.querySelector(CONFIRMATION_NODE);
+    // Le bloc de l'employeur (son formulaire reste en place) ne vaut qu'après le clic de la personne.
+    const node = doc.querySelector(CONFIRMATION_NODE) ?? (hosted && afterClick ? doc.querySelector(hosted.confirmation) : null);
     const page = textOf(doc.querySelector("main") ?? doc.body);
     const known = CONFIRMATION_PATH.test(new URL(href()).pathname) || (node !== null && isVisible(node));
     if (!known && !(afterClick && !form() && THANKS.test(page.slice(0, 2000)))) return null;
     return { url: href(), text: (node ? textOf(node) : page).slice(0, 300) };
   };
 
+  /**
+   * Gabarit sans React (personnalisé) : la page habille son formulaire après l'avoir servi —
+   * listes « maison », Chosen, indicatif d'office — et quelqu'un peut cliquer l'icône pendant
+   * qu'elle charge encore. Prêt = une liste « maison » s'ouvre (la page écoute), puis le
+   * formulaire ne bouge plus (l'habillage est fini : écrire avant, c'est se faire écraser).
+   * Sans liste « maison » : rien à sonder, on laisse le temps d'un habillage.
+   */
+  const dressed = async (): Promise<boolean> => {
+    const lists = (): HTMLInputElement[] =>
+      [...(form()?.querySelectorAll("input.dropdown-selection") ?? [])].filter(
+        (e): e is HTMLInputElement => isDropdownCustom(e) && isVisible(e.closest(".preview-box")),
+      );
+    if (!lists().length) {
+      await sleep(300);
+      return form() !== null;
+    }
+    const focused = doc.activeElement;
+    let listening = false;
+    for (let attempt = 0; attempt < 20 && !listening; attempt += 1) {
+      // De préférence pas l'indicatif du téléphone : la page lui donne le focus à l'ouverture.
+      const list = lists().find((e) => !isPhoneCountry(e)) ?? lists()[0];
+      listening = list !== undefined && (await opensCustomList(list));
+      if (!listening) await sleep(400);
+    }
+    // La liste ouverte a pris le focus pour sa recherche : on le rend.
+    const now = doc.activeElement;
+    if (now !== focused && now instanceof HTMLElement && now !== doc.body) now.blur();
+    const root = form();
+    if (!listening || !root) return false;
+    await quiet(root, 300, 5000);
+    return form() !== null;
+  };
+
   return {
     id: "greenhouse",
 
     match(): Match | null {
-      if (!GREENHOUSE_HOST.test(page.url.hostname)) return null;
+      if (!hosted && !GREENHOUSE_HOST.test(page.url.hostname)) return null;
       const ref = jobRef();
       if (confirmation()) return { jobRef: ref ?? "", stage: "confirmation" };
       if (!ref) return null;
       const [board, id] = ref.split("/");
-      const formUrl = `https://boards.greenhouse.io/embed/job_app?for=${board}&token=${id}`;
+      const formUrl = hostedFormUrl(board, id) ?? `https://boards.greenhouse.io/embed/job_app?for=${board}&token=${id}`;
       if (form()) return { jobRef: ref, formUrl, stage: "form" };
       if (CLOSED_TEXT.test(textOf(doc.body).slice(0, 4000))) return { jobRef: ref, formUrl, stage: "closed" };
       return { jobRef: ref, formUrl, stage: "posting" };
@@ -69,10 +105,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
         const el = [...(form()?.querySelectorAll("input[role=combobox]") ?? [])].find((e) => isReactSelect(e) && !greenhouseRecipe.remote(e));
         return el && isReactSelect(el) ? el : null;
       };
-      if (!probe()) {
-        await sleep(300);
-        return form() !== null;
-      }
+      if (!probe()) return dressed();
       for (let attempt = 0; attempt < 20; attempt += 1) {
         const list = probe();
         if (list) {
@@ -88,7 +121,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
     survey() {
       const root = form();
       if (!root) return { provider: "greenhouse", step: { index: 0, count: 1, title: null }, questions: [] };
-      last = surveyForm(root, greenhouseRecipe);
+      last = surveyForm(root, recipe);
       return last.survey;
     },
 
@@ -99,8 +132,9 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
       for (const fill of fills) {
         const el = last?.locate(fill.key) ?? null;
         // Jamais le bouton final, quoi que désigne la clé (défense en profondeur).
-        if (el && el.closest(FINAL_BUTTON)) out.push({ key: fill.key, status: "skipped" as const, reason: "forbidden" as const });
+        if (el && el.closest(FINAL)) out.push({ key: fill.key, status: "skipped" as const, reason: "forbidden" as const });
         else if (!el) out.push({ key: fill.key, status: "failed" as const, reason: "not_found" as const });
+        else if (recipe.manual?.(el)) out.push({ key: fill.key, status: "skipped" as const, reason: "no_driver" as const });
         else out.push({ key: fill.key, ...(await writeControl(el, fill.value, fill.hints)) });
       }
       return out;
@@ -139,7 +173,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
         }, 2500);
       };
       listen("click", (e) => {
-        if (e.isTrusted && e.target instanceof Element && e.target.closest(FINAL_BUTTON)) final();
+        if (e.isTrusted && e.target instanceof Element && e.target.closest(FINAL)) final();
       });
       listen("submit", (e) => {
         if (e.isTrusted && !clicked && inForm(e)) final();
@@ -159,7 +193,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
       const observer = new MutationObserver(() => {
         timer ??= setTimeout(check, 300);
       });
-      observer.observe(doc.body, { childList: true, subtree: true });
+      observer.observe(doc.body, { childList: true, subtree: true, ...(hosted ? { attributes: true, attributeFilter: hosted.reveals } : {}) });
       off.push(() => observer.disconnect(), () => timer && clearTimeout(timer));
       return () => off.forEach((f) => f());
     },

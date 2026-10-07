@@ -29,6 +29,8 @@ export interface SurveyRecipe {
   ignore(el: Element): boolean;
   /** Liste dont les options viennent du réseau (ville, école). */
   remote(el: Element): boolean;
+  /** Contrôle relevé mais SANS pilote : la question est à la personne (fausses cases en `div`…). */
+  manual?(el: Element): boolean;
 }
 
 export interface FormSurvey {
@@ -83,7 +85,7 @@ function controlKey(el: Element): string {
 }
 
 function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key" | "dependsOn" | "from"> {
-  const driver = driverFor(el);
+  const driver = recipe.manual?.(el) ? null : driverFor(el);
   const widget: Widget = recipe.remote(el) ? "combobox_remote" : (driver?.widget ?? "unknown");
   const input = el as HTMLInputElement;
   const isRadio = input.type === "radio";
@@ -102,6 +104,9 @@ function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key"
   // multiple en cases, le libellé d'une case nomme une option : la question est la légende.
   const boxLabel = isCheckbox && widget !== "checkbox_group" ? labelFor(el) : null;
   const disabled = input.disabled === true;
+  // Une case seule ne tient son astérisque que d'elle-même : le libellé du bloc où elle est
+  // rangée nomme un autre champ (« Your … email * » au-dessus de « I don't have a school email »).
+  const fromBlock = boxLabel ? false : isMarked(l1, recipe) || inherit;
   const required =
     !disabled &&
     (group.some((r) => r.required) ||
@@ -109,8 +114,7 @@ function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key"
       (el.matches("select") && el.classList.contains("required")) ||
       el.closest(".standard-dropdown")?.classList.contains("required") === true ||
       isMarked(boxLabel, recipe) ||
-      isMarked(l1, recipe) ||
-      inherit);
+      fromBlock);
   const anchor = anchorOf(el) ?? el;
   const visible = !disabled && (isVisible(anchor) || group.some((r) => isVisible(r) || isVisible(labelFor(r))));
   const options = driver?.options(el) ?? null;
@@ -125,7 +129,7 @@ function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key"
     .filter(Boolean)
     .join(" ");
   const section = el.closest("fieldset")?.querySelector("legend");
-  const shown = readControl(el);
+  const shown = driver ? readControl(el) : null;
   return {
     label,
     help,
@@ -173,11 +177,14 @@ export function surveyForm(root: Element, recipe: SurveyRecipe): FormSurvey {
 }
 
 /**
- * Questions APPARUES entre deux relevés (question conditionnelle) : elles portent la clé de
- * la dernière question écrite — pas sa réponse, qui peut être sensible.
+ * Questions APPARUES entre deux relevés (question conditionnelle) — ajoutées à la page, ou déjà
+ * là et révélées (bloc replié qui s'ouvre) : elles portent la clé de la dernière question
+ * écrite — pas sa réponse, qui peut être sensible.
  */
 export function markAppeared(previous: Survey | null, next: Survey, lastWrittenKey: string | null): Survey {
   if (!previous || !lastWrittenKey) return next;
   const known = new Set(previous.questions.map((q) => q.key));
-  return { ...next, questions: next.questions.map((q) => (known.has(q.key) ? q : { ...q, dependsOn: { key: lastWrittenKey } })) };
+  const shown = new Set(previous.questions.filter((q) => q.visible).map((q) => q.key));
+  const appeared = (q: SurveyQuestion): boolean => !known.has(q.key) || (q.visible && !shown.has(q.key));
+  return { ...next, questions: next.questions.map((q) => (appeared(q) ? { ...q, dependsOn: { key: lastWrittenKey } } : q)) };
 }

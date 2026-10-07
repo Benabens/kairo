@@ -9,6 +9,8 @@
  *    jamais une réponse sensible ouverte, jamais un champ vide (S1 : aucune règle
  *    d'attestation n'existe encore — les cases sont à la personne) ;
  *  - un champ « à vérifier » n'est écrit que si sa marque est posée (invariant du choix 3) ;
+ *  - un champ que la page fait répéter (confirmation d'e-mail : `mirrors`) est écrit avec ses
+ *    répétitions ; une seule qui ne prend pas, et le champ est « écriture ratée » ;
  *  - il ne touche jamais au bouton final : il observe le clic de la personne ;
  *  - une correction de la personne DANS LA PAGE part dans le dossier ; ses propres écritures
  *    n'en déclenchent aucune (il compare ce que la page montre à ce qu'il y a laissé, après
@@ -159,6 +161,23 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     return hints;
   }
 
+  /**
+   * Les contrôles qui répètent ce champ reçoivent la même valeur. Rend l'échec de la première
+   * répétition qui ne prend pas (introuvable, masquée, occupée par une autre saisie, relecture
+   * ratée) : c'est alors le sort du champ. Rien : toutes ont pris.
+   */
+  async function writeMirrors(f: PanelField): Promise<{ status: "failed"; reason: WriteReason } | null> {
+    for (const key of f.mirrors ?? []) {
+      const el = adapter.locate(key);
+      const now = el ? readControl(el) : null;
+      // Une autre saisie y est déjà : jamais écrasée.
+      if (!isEmpty(now) && !sameShown(now, f.value)) return { status: "failed", reason: "occupied" };
+      const [res] = await adapter.write([{ key, value: f.value }]);
+      if (res.status !== "ok") return { status: "failed", reason: res.reason };
+    }
+    return null;
+  }
+
   /** Écrit dans la page ce que le dossier propose et que la page ne montre pas encore. */
   async function fill(fields: PanelField[]): Promise<void> {
     lastFields = fields;
@@ -205,7 +224,8 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         refuse(f, "failed", "no_file");
         continue;
       }
-      const [res] = await adapter.write([{ key: f.surveyKey!, value: f.value, hints }]);
+      const [main] = await adapter.write([{ key: f.surveyKey!, value: f.value, hints }]);
+      const res = main.status === "ok" ? ((await writeMirrors(f)) ?? main) : main;
       lastWritten = f.surveyKey;
       if (res.status === "ok") {
         t.written = true;
@@ -217,7 +237,8 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         writes[f.key] = { write: "ok", ...(chosen ? { chosen } : {}) };
         marks.mark(f.key, anchorOf(adapter.locate(f.surveyKey!) ?? el) ?? anchor, markOf(f, "ok")!);
       } else {
-        t.written = res.status === "failed" && res.reason === "verify_failed";
+        // Écrit mais pas tenu pour bon : la relecture a échoué, ou une répétition n'a pas pris.
+        t.written = main.status === "ok" || (res.status === "failed" && res.reason === "verify_failed");
         t.verified = t.written ? false : null;
         refuse(f, res.status, res.reason);
         if (res.status === "failed") marks.mark(f.key, anchor, "failed");
@@ -414,6 +435,9 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     }
     await serial(surveyAndFill);
     settled = true;
+    // Ce que ces premières écritures ont fait apparaître (bloc révélé par une réponse) a changé
+    // le formulaire pendant qu'elles couraient — donc sans être regardé : on le regarde ici.
+    onPageEvent({ type: "form_changed" });
   }
 
   function anchor(key: string): Element | null {

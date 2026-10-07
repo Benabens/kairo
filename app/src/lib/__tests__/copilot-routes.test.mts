@@ -171,6 +171,14 @@ describe("POST /batches : un lot et ses remplissages", () => {
     assert.deepEqual(db.tables.copilot_run.map((r) => r.user_id), [BEN, BEN]);
   });
 
+  it("formulaire hébergé par l'employeur (Jane Street) : l'adresse à ouvrir est la sienne, pas celle de Greenhouse", async () => {
+    const jane = rawDossier();
+    jane.job = { provider: "greenhouse", board: "janestreet", gh_id: "8589868002", title: "Software Engineer", company: "Jane Street", location: "London", url: null, employment_type: null, duration: null, apply_urls: ["https://boards.greenhouse.io/embed/job_app?for=janestreet&token=8589868002", "https://job-boards.greenhouse.io/janestreet/jobs/8589868002"] };
+    appRow().dossier = jane;
+    const [, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal((body.runs as Row[])[0].openUrl, "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002");
+  });
+
   it("le libellé est facultatif", async () => {
     const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
     assert.deepEqual([status, db.tables.copilot_batch[0].label], [201, null]);

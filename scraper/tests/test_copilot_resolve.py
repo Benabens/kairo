@@ -5,6 +5,12 @@ script de page de l'extension produit sur ce même formulaire
 (`tests/fixtures/copilot/pinterest_7838577_survey.json`, écrit par
 `extension/src/page/survey.ts` — c'est le contrat entre les deux). Les attendus viennent de
 la spec (docs/COPILOT-SPEC.md § 1, § 7.2, § 14.4) et du formulaire, pas d'un recalcul.
+
+Formulaire personnalisé hébergé par l'employeur : Jane Street 8589868002, sur janestreet.com.
+Ses deux relevés (`janestreet_8589868002_survey*.json` : bloc « étudiant » replié, puis révélé
+par « student = Yes ») sont ceux que l'extension a postés sur le témoin rejoué du banc
+(`KAIRO_BENCH_DETAIL=1 npx playwright test --project=e2e tests/e2e/witnesses.spec.ts -g
+janestreet`, puis `surveys` de `test-results/bench/janestreet-swe-london.detail.json`).
 """
 
 from __future__ import annotations
@@ -14,6 +20,7 @@ import json
 import unittest
 from pathlib import Path
 
+import copilot_worker
 from apply import copilot
 from apply import profile as prof
 from apply.planner import SENSITIVE_WORK_NOTE, Planner, is_closed_sensitive
@@ -29,6 +36,47 @@ STATE, AUTH, SPONSOR, SUPPORT_Q = (
     "question_66419499",
 )
 CONSENT = "page:gdpr_demographic_data_consent_given"
+
+JANE_URL = "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002"
+JANE_SCHEMA = json.loads(
+    (FIXTURES.parent / "greenhouse_janestreet_8589868002.json").read_text(encoding="utf-8")
+)
+JANE_FOLDED, JANE_STUDENT = (
+    json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    for name in ("janestreet_8589868002_survey.json", "janestreet_8589868002_survey_student.json")
+)
+SCHOOL_ALIASES = [
+    "Ecole Polytechnique Fédérale de Lausanne",
+    "Swiss Federal Institute of Technology",
+]
+# Profil fictif du banc (« Ada Martin », extension/tests/e2e/ada/profile.yaml) : ce qu'il en
+# faut ici.
+ADA = {
+    "identity": {
+        "first_name": "Ada",
+        "last_name": "Martin",
+        "email": "ada.martin@example.org",
+        "university_email": "ada.martin@epfl.example",
+        "phone": "+41 21 555 01 02",
+        "city": "Lausanne",
+        "country": "CH",
+    },
+    "links": {"linkedin": "https://www.linkedin.com/in/ada-martin-example"},
+    "education": {
+        "school": "EPFL",
+        "school_aliases": SCHOOL_ALIASES,
+        "degree": "Bachelor of Science",
+        "field": "Computer Science",
+        "start_year": 2024,
+        "graduation_year": 2027,
+        "high_school_year": 2024,
+    },
+    "employment": {"current": "EPFL — Teaching Assistant"},
+    "work_authorization": {
+        "visitor_visa_required": "no",
+        "GB": {"authorized": "no", "sponsorship_required": "yes"},
+    },
+}
 WHY = {"why_company": {"title": "why_company", "text": "I like {{company}}.", "sources": ["ben"]}}
 
 
@@ -53,6 +101,18 @@ def resolve(survey=SURVEY, *, schema=SCHEMA, profile=PROFILE, previous=None, llm
         job_id="7838577",
         previous=previous,
         url="https://job-boards.greenhouse.io/pinterest/jobs/7838577",
+    )
+
+
+def jane(survey=JANE_STUDENT, *, profile=ADA, previous=None):
+    return copilot.resolve(
+        Planner(profile, {}, llm=None),
+        survey=survey,
+        schema=JANE_SCHEMA,
+        token="janestreet",
+        job_id="8589868002",
+        previous=previous,
+        url=JANE_URL,
     )
 
 
@@ -131,6 +191,137 @@ class EachQuestionFindsItsControlTests(unittest.TestCase):
 
     def test_the_city_carries_the_country_names_that_settle_homonyms(self) -> None:
         self.assertEqual(by_key(resolve())["location"]["hints"], {"country_names": ["Switzerland"]})
+
+
+class EmployerHostedFormTests(unittest.TestCase):
+    """Jane Street : son gabarit, sur son site. La page ne suit pas l'API — autres noms de
+    champs, questions en plus (confirmation d'e-mail, mois de début) et en moins (langues)."""
+
+    # Question de l'API → (contrôle de la page, pilote), lus dans le formulaire enregistré.
+    TIED = {
+        "first_name": ("first_name", "text"),
+        "last_name": ("last_name", "text"),
+        "email": ("email", "text"),
+        "phone": ("phone_number", "phone_intl"),
+        "question_36909384002": ("linkedin_profile", "text"),  # LinkedIn profile
+        "question_36909386002": ("current_position", "text"),  # current employer
+        "question_36909377002": ("student", "radio_group"),  # Are you currently a student?
+        "question_36909378002": ("college", "dropdown_custom"),  # Enter your college/university
+        "question_36909379002": ("major", "dropdown_custom"),  # Major/Field of study
+        "question_36909382002": ("education_level", "chosen"),  # current education level
+        "question_36909381002": ("ft_employment_start_year", "chosen"),  # year of full time start
+        "question_36909383002": ("high_school_grad_year", "dropdown_custom"),
+        "question_36909389002": ("university_email", "text"),  # University Email Address
+        "question_38034075002": ("visitor_visa", "radio_group"),  # Visitor Visa
+    }
+
+    def test_each_question_the_profile_answers_finds_its_control(self) -> None:
+        f = by_key(jane())
+        for key, tied in self.TIED.items():
+            with self.subTest(key=key):
+                self.assertEqual((f[key].get("survey_key"), f[key].get("widget")), tied)
+                self.assertNotIn(f[key]["value"], ("", None, []))
+        # Le CV : relié à son champ de fichier (le document, lui, vient du profil de la personne).
+        self.assertEqual((f["resume"]["survey_key"], f["resume"]["widget"]), ("resume", "file"))
+
+    def test_what_the_profile_cannot_answer_is_tied_too_and_left_empty(self) -> None:
+        f = by_key(jane())
+        for key, control in {
+            "question_36909373002": "source",  # How did you hear about us?
+            "question_36909375002": "interviewed",
+            "question_38034068002": "recruiting_timelines",
+            "question_38385317002": "secondary_major",
+        }.items():
+            with self.subTest(key=key):
+                self.assertEqual(f[key]["survey_key"], control)
+                self.assertIn(f[key]["value"], ("", None, []))
+
+    def test_the_email_is_written_with_its_confirmation(self) -> None:
+        f = by_key(jane())
+        self.assertEqual(f["email"]["mirrors"], ["email_confirmation"])
+        # La confirmation n'est pas une question à part : rien à demander à la personne.
+        self.assertNotIn("page:email_confirmation", f)
+        self.assertNotIn("email_confirmation", [x.get("survey_key") for x in f.values()])
+        # Un formulaire sans confirmation : rien à répéter.
+        self.assertNotIn("mirrors", by_key(resolve())["email"])
+
+    def test_the_phone_is_one_question_with_its_country_code(self) -> None:
+        f = by_key(jane())
+        self.assertEqual(f["phone"]["value"], "+41 21 555 01 02")
+        self.assertNotIn("page:phone_country_code", f)
+        self.assertNotIn("page:phone_number", f)
+
+    def test_free_text_for_the_api_but_a_list_on_the_page_carries_the_profile_aliases(self) -> None:
+        # L'API dit « texte libre » ; la page, une liste de 2 958 écoles (trop longue pour le
+        # relevé) : le pilote y cherche l'école ET ses alias du profil, jamais une voisine.
+        school = by_key(jane())["question_36909378002"]
+        self.assertEqual(school["value"], "EPFL")
+        self.assertEqual(school["hints"], {"variants": SCHOOL_ALIASES})
+        # Texte libre des deux côtés : la valeur du profil telle quelle, sans alias.
+        self.assertNotIn("hints", by_key(jane())["question_36909386002"])
+
+    def test_the_folded_student_block_is_tied_but_not_required_until_revealed(self) -> None:
+        folded, shown = by_key(jane(JANE_FOLDED)), by_key(jane())
+        for key in ("question_36909378002", "question_36909379002", "question_36909382002"):
+            with self.subTest(key=key):
+                self.assertEqual(folded[key]["survey_key"], self.TIED[key][0])
+                self.assertEqual((folded[key]["required"], shown[key]["required"]), (False, True))
+        # Le mois de début n'existe que sur la page, dans le bloc : demandé une fois révélé.
+        self.assertNotIn("page:ft_employment_start_month", folded)
+        self.assertEqual(shown["page:ft_employment_start_month"]["widget"], "chosen")
+
+    def test_when_the_page_asks_another_fact_than_the_api_the_page_is_answered(self) -> None:
+        # L'API : « What year did you graduate high school? ». La page, une fois le bloc
+        # étudiant ouvert, pose sur ce contrôle « What year did you begin your undergraduate
+        # degree? » : c'est à la question LUE par la personne qu'on répond, et jamais « sûr ».
+        ada = {**ADA, "education": {**ADA["education"], "start_year": 2025}}
+        year = by_key(jane(profile=ada))["question_36909383002"]
+        self.assertEqual(year["survey_key"], "high_school_grad_year")
+        self.assertEqual(year["value"], "2025")
+        self.assertEqual(year["source"], "profile:education.start_year")
+        self.assertNotEqual(year["confidence"], "high")
+        self.assertIn("begin your undergraduate", year["label"])
+        # Bloc replié : la page ne pose pas encore la question — la réponse de l'API tient.
+        folded = by_key(jane(JANE_FOLDED, profile=ada))["question_36909383002"]
+        self.assertEqual(
+            (folded["value"], folded["source"]), ("2024", "profile:education.high_school_year")
+        )
+
+    def test_a_value_of_the_person_stands_even_when_the_page_asks_another_fact(self) -> None:
+        ada = {**ADA, "education": {**ADA["education"], "start_year": 2025}}
+        mine = jane(profile=ada)
+        for f in mine["fields"]:
+            if f["key"] == "question_36909383002":
+                f.update(value="2023", edited=True)
+        again = by_key(jane(profile=ada, previous=mine))["question_36909383002"]
+        self.assertEqual(again["value"], "2023")
+
+    def test_what_stays_with_the_person(self) -> None:
+        f = by_key(jane())
+        # Pronoms : de fausses cases, aucun pilote — relié, jamais écrit.
+        self.assertEqual(
+            (f["question_36909376002"]["survey_key"], f["question_36909376002"]["widget"]),
+            ("pronouns", "unknown"),
+        )
+        # « I don't have a school email » : une case, ni requise ni consentement, jamais cochée.
+        box = f["page:no-university-email"]
+        self.assertEqual((box["type"], box["required"]), ("checkbox", False))
+        self.assertNotEqual(box["kind"], "attestation")
+        for x in f.values():
+            self.assertIsNot(x["value"], True)
+        # « Languages Spoken » : dans l'API, pas sur la page — aucun contrôle à écrire.
+        self.assertNotIn("survey_key", f.get("question_36909387002", {}))
+
+    def test_the_tab_of_the_employer_is_the_form_of_the_dossier(self) -> None:
+        # L'adresse de l'employeur ne porte pas de board : le worker la compare par le numéro.
+        offer = {"source": "ats:greenhouse:janestreet", "url": None}
+        dossier = jane()
+        self.assertEqual(
+            copilot_worker._form_of(offer, dossier, JANE_URL), ("janestreet", "8589868002")
+        )
+        with self.assertRaises(copilot_worker.TaskError) as caught:
+            copilot_worker._form_of(offer, dossier, JANE_URL.replace("8589868002", "111"))
+        self.assertEqual(caught.exception.code, "form_mismatch")
 
 
 class HonestyTests(unittest.TestCase):

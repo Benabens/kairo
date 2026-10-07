@@ -531,6 +531,49 @@ describe("indices d'écriture posés par le cerveau", () => {
   });
 });
 
+describe("champs écrits avec un autre (confirmation d'e-mail)", () => {
+  it("les clés de relevé à écrire avec le champ le suivent jusqu'au script de page — du texte seulement, jamais pour un sensible", () => {
+    const d = toDossier(
+      rawDossier({
+        fields: [
+          rawField({ key: "email", value: "ada.martin@example.org", mirrors: ["email_confirmation", 7, ""] }),
+          rawField({ key: "q_visa", type: "multi_value_single_select", kind: "sensitive", value: "No", options: ["Yes", "No"], mirrors: ["visa_again"] }),
+          rawField({ key: "first_name", value: "Ada" }),
+        ],
+      }),
+    )!;
+    const byKey = Object.fromEntries(C.panelFields(d).map((f) => [f.key, f]));
+    assert.deepEqual(byKey.email.mirrors, ["email_confirmation"]);
+    assert.equal("mirrors" in byKey.q_visa, false);
+    assert.equal("mirrors" in byKey.first_name, false);
+  });
+});
+
+describe("formulaire hébergé par l'employeur", () => {
+  const JANE = "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002";
+  const EMBED = "https://boards.greenhouse.io/embed/job_app?for=janestreet&token=8589868002";
+
+  it("le board d'un employeur qui héberge son formulaire donne l'adresse de CE formulaire ; un board ordinaire, rien", () => {
+    assert.equal(C.hostedFormUrl("janestreet", "8589868002"), JANE);
+    assert.equal(C.hostedFormUrl("pinterest", "7001"), null);
+    // Le dossier est modifiable par son compte : seul un numéro d'annonce entre dans une adresse.
+    for (const id of ["", "8589868002/../x", "85 89", "abc", 8589868002, null]) assert.equal(C.hostedFormUrl("janestreet", id), null);
+    for (const board of ["constructor", "toString", "__proto__", "", null, 3]) assert.equal(C.hostedFormUrl(board, "8589868002"), null);
+  });
+
+  it("adresse à ouvrir : celle que le dossier a retenue, sinon celle de l'employeur, sinon la première du planificateur", () => {
+    const job = { board: "janestreet", gh_id: "8589868002", apply_urls: [EMBED] };
+    // L'adresse `embed/job_app` de Greenhouse répond 404 pour ce board : jamais elle.
+    assert.equal(C.formUrlOf(job), JANE);
+    assert.equal(C.formUrlOf({ ...job, form_url: "https://www.janestreet.com/join-jane-street/apply/8589868002/" }), "https://www.janestreet.com/join-jane-street/apply/8589868002/");
+    assert.equal(C.formUrlOf({ board: "pinterest", gh_id: "7001", apply_urls: ["https://job-boards.greenhouse.io/pinterest/jobs/7001"] }), "https://job-boards.greenhouse.io/pinterest/jobs/7001");
+    // Rien de connu, ou autre chose qu'une adresse web : rien.
+    assert.equal(C.formUrlOf({ board: "pinterest", gh_id: "7001", apply_urls: [] }), null);
+    assert.equal(C.formUrlOf({ board: "pinterest", gh_id: "7001", form_url: "javascript:alert(1)", apply_urls: ["ftp://x"] }), null);
+    assert.equal(C.formUrlOf(null), null);
+  });
+});
+
 describe("option retenue par alias", () => {
   const dossier = () =>
     toDossier(

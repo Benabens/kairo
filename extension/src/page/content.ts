@@ -1,7 +1,9 @@
 /**
- * Script de page (monde isolé, toutes les fenêtres des domaines d'ATS reconnus). Il branche
- * l'agent sur la page s'il y reconnaît un formulaire ; il n'a ni jeton ni adresse de Kairo :
- * tout passe par le service worker, qui ne le laisse viser que le remplissage de son onglet.
+ * Script de page (monde isolé). Posé par le manifeste dans toutes les fenêtres des domaines
+ * d'ATS déclarés, ou à la demande — clic sur l'icône — dans l'onglet d'un formulaire hébergé
+ * ailleurs (spec § 12.4). Il branche l'agent sur la page s'il y reconnaît un formulaire ; il
+ * n'a ni jeton ni adresse de Kairo : tout passe par le service worker, qui ne le laisse viser
+ * que le remplissage de son onglet.
  */
 import type { FieldOutcome } from "@kairo/lib/copilot";
 import type { PageCommand, PageRequest, Reply, StoredFile } from "../shared/messages";
@@ -37,8 +39,13 @@ const transport: Transport = {
   },
 };
 
+// Les deux voies d'arrivée partagent le même monde isolé : le second script arrivé ne crée pas
+// un second agent (deux relevés, deux écritures de chaque champ). Une page où rien n'a été
+// reconnu ne retient rien — un clic plus tard, sur la même page devenue un formulaire, vaut encore.
+const world = globalThis as unknown as { __kairoAgent?: true };
 const adapter = createGreenhouseAdapter({ url: new URL(location.href), doc: document });
-if (adapter.match()) {
+if (!world.__kairoAgent && adapter.match()) {
+  world.__kairoAgent = true;
   let agent: Agent | null = null;
   const marks = createMarks(document, {
     resolve: (key) => agent?.anchor(key) ?? null,
