@@ -1,22 +1,39 @@
-# Domaine kairocareer.app — enregistrements DNS et branchement
+# Adresses de Kairo — DNS et branchement
 
-Domaine acheté chez **Spaceship** ; le DNS reste chez Spaceship (pas de changement de serveurs de noms).
-Adresse principale : `https://kairocareer.app` (sans `www`). État à tout moment : `scripts/domain/check.sh` (lecture seule).
+Décision de Ben du 08/10/2026 :
 
-**Où on en est (06/10/2026)** : site fait (étapes 1 et 2, partie site ; Redirect URLs Supabase). Restent : Resend (étapes 1 e-mail et 3), Google, Stripe (étape 4), bascule de l'app (étape 5).
+| Adresse | Sert | Projet Vercel |
+|---|---|---|
+| `https://app.kairocareer.app` | **l'application** (adresse principale) | `app` |
+| `https://kairocareer.app` (+ `www`) | **la landing** | `kairo-stage` |
+| `kairo-career.vercel.app`, `app-liart-one-13.vercel.app` | anciennes adresses de l'app : redirigent (308) vers `app.kairocareer.app` après la bascule | `app` |
 
-## 1. Enregistrements à créer dans Spaceship (Advanced DNS)
+`kairocareer.app` n'est **jamais** une ancienne adresse de l'app : elle n'entre ni dans `LEGACY_SITE_URLS` ni dans `LEGACY_REDIRECT_HOSTS`.
 
-### Site (Vercel) — fait le 06/10/2026
+Domaine acheté chez **Spaceship**, DNS chez Spaceship. État à tout moment : `scripts/domain/check.sh` (lecture seule).
 
-| Type | Hôte | Valeur | TTL |
-|---|---|---|---|
-| A | `@` | `216.198.79.1` | 30 min |
-| CNAME | `www` | `cfd2528c51f4282e.vercel-dns-017.com` | 30 min |
+**Où on en est (08/10/2026)** : `app.kairocareer.app` est ajouté au projet Vercel `app` et aux Redirect URLs de Supabase. Restent : le CNAME `app` dans Spaceship, Resend, Google, Stripe, la bascule (§ 5).
 
-Ce sont les valeurs que Vercel recommande pour CE domaine (écran *Domains* du projet), pas les valeurs génériques `76.76.21.21` / `cname.vercel-dns.com`. Aucun enregistrement de parking n'était posé par Spaceship.
+## 1. Enregistrements dans Spaceship (Advanced DNS)
 
-### E-mail (Resend, région Irlande `eu-west-1`)
+### Application
+
+| Type | Hôte | Valeur | TTL | État |
+|---|---|---|---|---|
+| CNAME | `app` | `cfd2528c51f4282e.vercel-dns-017.com` | 30 min | **à saisir** |
+
+### Landing (déjà en place, pour mémoire)
+
+| Type | Hôte | Valeur |
+|---|---|---|
+| A | `@` | `216.198.79.1` |
+| CNAME | `www` | `cfd2528c51f4282e.vercel-dns-017.com` |
+
+Ce sont les valeurs que Vercel recommande pour ce domaine (écran *Domains* du projet) ; si Vercel en affiche d'autres, les siennes font foi.
+
+### E-mail (Resend, région Irlande `eu-west-1`) — sur le domaine racine
+
+Les e-mails partent de `…@kairocareer.app` : le domaine Resend est `kairocareer.app`, pas le sous-domaine de l'app.
 
 | Type | Hôte | Valeur | Priorité | TTL |
 |---|---|---|---|---|
@@ -25,63 +42,60 @@ Ce sont les valeurs que Vercel recommande pour CE domaine (écran *Domains* du p
 | TXT | `resend._domainkey` | **la clé DKIM affichée par Resend** (commence par `p=MIG…`) | — | 30 min |
 | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:abensur.benjamin@gmail.com` | — | 30 min |
 
-- La clé DKIM est propre au domaine : elle n'existe qu'une fois le domaine ajouté dans Resend (étape 3). C'est la seule valeur qui ne peut pas être écrite ici d'avance.
-- Créer le domaine Resend en région **Ireland (eu-west-1)** : sinon l'hôte du MX change (`us-east-1`).
-- Le MX est posé sur `send`, pas sur `@` : il ne sert qu'aux retours d'envoi. Aucune boîte `@kairocareer.app` n'est créée ; les réponses vont à l'adresse de contact (Reply-To).
-- DMARC démarre en `p=none` (observation). À durcir en `p=quarantine` après deux semaines de rapports propres.
+- La clé DKIM n'existe qu'une fois le domaine ajouté dans Resend (§ 3) : seule valeur impossible à écrire d'avance.
+- Créer le domaine Resend en région **Ireland (eu-west-1)**, sinon l'hôte du MX change.
+- Le MX est posé sur `send` : il ne sert qu'aux retours d'envoi. Aucune boîte `@kairocareer.app` n'est créée.
+- DMARC démarre en `p=none` ; à durcir en `p=quarantine` après deux semaines de rapports propres.
 - Spaceship ajoute le nom de domaine tout seul : saisir `send`, pas `send.kairocareer.app`.
 
-## 2. Vercel — fait le 06/10/2026
+## 2. Vercel
 
-`kairocareer.app` et `www.kairocareer.app` (redirection 308 vers l'apex) sont sur le projet `app`, certificat émis. Pour mémoire :
-
-1. Projet `app` → Settings → Domains → ajouter `kairocareer.app` **et** `www.kairocareer.app` ; régler `www` en *Redirect to* `kairocareer.app` (308).
-2. Attendre « Valid Configuration » et le certificat (quelques minutes). `.app` impose HTTPS (HSTS préchargé) : rien ne s'affiche tant que le certificat n'est pas émis.
-3. Ne pas retirer `kairo-career.vercel.app` ni `app-liart-one-13.vercel.app` : c'est l'app qui les redirige (étape 5).
+- Projet `app` : `app.kairocareer.app` ajouté (08/10). Le certificat est émis dès que le CNAME répond. Garder les deux adresses `vercel.app` sur le projet : c'est l'app qui les redirige (§ 5).
+- Projet `kairo-stage` : `kairocareer.app` et `www` (landing). Rien à faire ici.
 
 ## 3. Resend
 
-1. Domains → Add domain → `kairocareer.app`, région Ireland. Copier la clé DKIM dans Spaceship (tableau ci-dessus), puis *Verify*.
-2. Créer une clé API « Kairo » limitée à l'envoi (*Sending access*) sur ce domaine. Ben la colle : Supabase (étape 4) et secret GitHub `RESEND_API_KEY`.
-3. Suite (SMTP de Supabase, expéditeurs, plafonds) : `docs/EMAIL.md`.
+1. Domains → Add domain → `kairocareer.app`, région Ireland. Copier la clé DKIM dans Spaceship, puis *Verify*.
+2. Créer une clé API « Kairo » limitée à l'envoi sur ce domaine. Ben la colle : Supabase (SMTP) et secret GitHub `RESEND_API_KEY`.
+3. Suite : `docs/EMAIL.md`.
 
 ## 4. Supabase Auth, Google, Stripe, GitHub
 
-**Supabase → Authentication → URL Configuration** — Redirect URLs faites le 06/10/2026 ; le Site URL reste sur `kairo-career.vercel.app` jusqu'à l'étape 5
-- Site URL : `https://kairocareer.app` (à basculer avec l'étape 5)
-- Redirect URLs, à AJOUTER : `https://kairocareer.app/auth/confirm`, `https://kairocareer.app/auth/callback`.
-- Garder pendant la transition celles de `kairo-career.vercel.app`, `app-liart-one-13.vercel.app` et `http://localhost:3005` (un lien déjà envoyé doit aboutir là où il a été demandé).
+**Supabase → Authentication → URL Configuration**
+- Redirect URLs : celles de `app.kairocareer.app` sont posées (08/10). Garder celles des deux adresses `vercel.app` et de `http://localhost:3005` : un lien déjà envoyé doit aboutir là où il a été demandé. Celles de `kairocareer.app` (posées le 06/10, avant le changement de plan) ne servent plus : à retirer.
+- **Site URL : `https://app.kairocareer.app`, à basculer au moment du déploiement du § 5**, pas avant (tant que l'app annonce l'ancienne adresse, les deux doivent concorder).
 
 **Google Cloud → client OAuth « Kairo »**
-- Origines JavaScript autorisées : ajouter `https://kairocareer.app`. L'URI de redirection ne change pas (c'est celle de Supabase).
-- Écran de consentement : domaine autorisé `kairocareer.app`, page d'accueil `https://kairocareer.app`, confidentialité `https://kairocareer.app/legal/confidentialite`, conditions `https://kairocareer.app/legal/cgv`.
-- **Bloquant pour l'ouverture** : l'écran est en statut « Test » (`docs/AUTH-GOOGLE.md`). Tant qu'il n'est pas publié (« In production »), seuls les *Test users* peuvent se connecter avec Google. Les portées demandées (e-mail, profil) ne déclenchent pas la vérification longue de Google.
+- Origines JavaScript autorisées : `https://app.kairocareer.app`. L'URI de redirection ne change pas (c'est celle de Supabase).
+- Écran de consentement : domaine autorisé `kairocareer.app` (il couvre le sous-domaine), page d'accueil `https://kairocareer.app`, confidentialité `https://app.kairocareer.app/legal/confidentialite`, conditions `https://app.kairocareer.app/legal/cgu`.
+- **Bloquant pour l'ouverture** : l'écran est en statut « Test » (`docs/AUTH-GOOGLE.md`). Tant qu'il n'est pas publié, seuls les *Test users* peuvent se connecter avec Google.
 
 **Stripe**
-- Developers → Webhooks : nouveau point de terminaison `https://kairocareer.app/api/billing/webhook` (mêmes événements que l'actuel). Nouveau secret de signature → Ben met à jour `STRIPE_WEBHOOK_SECRET`. Supprimer l'ancien point seulement après un événement reçu sur le nouveau.
-- Paramètres publics de l'entreprise et du portail client : site web, liens CGV / confidentialité en `kairocareer.app`.
-- Les URLs de retour du paiement et du portail suivent l'adresse d'où part la demande : rien à changer dans le code.
+- Webhook **live** : `https://app.kairocareer.app/api/billing/webhook`. Le script le crée : `bash scripts/setup-stripe-live.sh --site https://app.kairocareer.app`.
+- Webhook de **test** : ne pas y toucher. Il reste sur `kairo-career.vercel.app/api/billing/webhook`, qui continue de répondre après la bascule (les `/api` ne sont pas redirigés).
+- Paramètres publics et portail client : site `https://kairocareer.app`, CGV et confidentialité sous `https://app.kairocareer.app/legal/…`.
 
 **GitHub (dépôt Benabens/kairo)**
-- `gh variable set KAIRO_APP_URL --body https://kairocareer.app` (liens des e-mails d'alerte) — fait le 06/10/2026.
+- `KAIRO_APP_URL` (liens des e-mails d'alerte) : remise le 08/10 sur `https://kairo-career.vercel.app`, parce que `kairocareer.app` est devenue la landing et que `app.kairocareer.app` ne répond pas encore. À passer à `https://app.kairocareer.app` dès que le CNAME répond.
 - `gh variable set KAIRO_ALERT_FROM --body "Kairo <alertes@kairocareer.app>"` une fois le domaine Resend vérifié.
 
-## 5. Bascule de l'app (un commit, un déploiement)
+## 5. Bascule de l'app
 
-Dans `deploy.sh` :
+Les valeurs sont **déjà dans `deploy.sh`** : `PROD_SITE_URL="https://app.kairocareer.app"`, les deux adresses `vercel.app` en anciennes adresses redirigées. Le prochain `./deploy.sh` fait donc la bascule. Il refuse de déployer tant que `app.kairocareer.app` est absent du DNS (garde en tête de script) : sans cela, les anciennes adresses redirigeraient tout le monde vers un nom qui ne répond pas.
 
-```bash
-PROD_SITE_URL="https://kairocareer.app"
-LEGACY_SITE_URLS=("https://kairo-career.vercel.app" "https://app-liart-one-13.vercel.app")
-LEGACY_REDIRECT_HOSTS="kairo-career.vercel.app,app-liart-one-13.vercel.app"
-```
+Dans l'ordre :
+1. `scripts/domain/check.sh` : le bloc « App » est vert (CNAME, `/login` 200, certificat).
+2. Vérifier quel commit tourne en prod et que main le contient.
+3. Supabase → Site URL → `https://app.kairocareer.app` → Save.
+4. `./deploy.sh` depuis un worktree propre : il pose `NEXT_PUBLIC_SITE_URL` et `KAIRO_LEGACY_HOSTS`, déploie, contrôle la nouvelle adresse, les pages légales, le webhook et le 308 des deux anciennes adresses.
+5. `scripts/domain/check.sh` : les deux anciennes adresses affichent « → 308 app.kairocareer.app », la landing répond toujours 200.
+6. `gh variable set KAIRO_APP_URL --body https://app.kairocareer.app`.
+7. Ben se reconnecte une fois sur `https://app.kairocareer.app` (une session est liée à l'adresse) et réinstalle le raccourci de l'iPhone.
 
-et `SITE_URL` dans `app/src/lib/legal.ts`. Puis `./deploy.sh` depuis un worktree propre : il pose `NEXT_PUBLIC_SITE_URL` et `KAIRO_LEGACY_HOSTS`, vérifie la nouvelle adresse et contrôle que les anciennes répondent **308** vers elle.
+Ce que fait la redirection (`app/src/lib/canonical-host.ts`) : toute navigation sur une ancienne adresse part vers la même page de `app.kairocareer.app`. Les appels `/api/*` et `/auth/*` ne sont pas redirigés : un webhook Stripe encore branché sur l'ancienne adresse et un lien de connexion déjà envoyé continuent d'aboutir.
 
-Ce que fait la redirection (`app/src/lib/canonical-host.ts`) : toute navigation sur une ancienne adresse part vers la même page de `kairocareer.app`. Les appels `/api/*` et `/auth/*` ne sont pas redirigés : un webhook Stripe encore branché sur l'ancienne adresse et un lien de connexion déjà envoyé continuent d'aboutir.
+Retour arrière : remettre dans `deploy.sh` `PROD_SITE_URL="https://kairo-career.vercel.app"`, `LEGACY_SITE_URLS=("https://app-liart-one-13.vercel.app")`, `LEGACY_REDIRECT_HOSTS=""`, vider la variable Vercel `KAIRO_LEGACY_HOSTS`, remettre le Site URL Supabase, redéployer. Les enregistrements DNS peuvent rester.
 
-Conséquence pour Ben : une session est liée à l'adresse ; il se reconnecte une fois sur `kairocareer.app`. Le raccourci installé sur l'iPhone (PWA) est à réinstaller depuis la nouvelle adresse.
+## Lien entre la landing et l'app
 
-## Ordre et retour arrière
-
-1 → 2 → 3 → 4 peuvent se faire sans toucher à l'app : `kairocareer.app` sert alors le même déploiement, sans redirection. L'étape 5 seule change le comportement. Retour arrière : remettre les trois lignes de `deploy.sh` et redéployer ; les enregistrements DNS peuvent rester.
+La landing renvoie vers `https://app.kairocareer.app/login`. L'app ne sert rien sur `kairocareer.app` : un lien d'e-mail ou un favori doit toujours viser le sous-domaine `app`.
