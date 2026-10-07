@@ -1,0 +1,775 @@
+/**
+ * Copilote de candidature — contrat PARTAGÉ entre l'app (routes `/api/copilot/*`) et
+ * l'extension Chrome (`extension/`, qui importe ce module par alias). Module PUR : aucun
+ * import serveur, aucun accès réseau. Spec : docs/COPILOT-SPEC.md (§ 5.2, § 6, § 9, § 10).
+ *
+ * Vocabulaire (spec § 3) : un REMPLISSAGE (`copilot_run`) = le copilote à l'œuvre sur un
+ * formulaire pour une candidature ; un RELEVÉ = la structure d'une étape du formulaire,
+ * jamais une valeur ; un CHAMP = une ligne du dossier (question + réponse + source + état).
+ * Les réponses vivent dans `application.dossier`, nulle part ailleurs.
+ */
+import { fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveAnswer, withBenValue } from "./dossier";
+import type { Dossier, DossierField, DossierFieldKind, RunnerFieldReport, RunnerReport } from "./types";
+
+export type Provider = "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "generic";
+
+/** Adaptateurs livrés au jalon S1 : les autres ATS répondent `unsupported`. */
+export const S1_PROVIDERS: readonly Provider[] = ["greenhouse"];
+
+export type RunState =
+  | "queued"
+  | "opening"
+  | "reading"
+  | "resolving"
+  | "filling"
+  | "review"
+  | "unconfirmed"
+  | "submitted"
+  | "blocked"
+  | "interrupted"
+  | "abandoned";
+
+export const TERMINAL_STATES: readonly RunState[] = ["submitted", "abandoned"];
+
+export type BlockedReason =
+  | "login_required"
+  | "posting_closed"
+  | "no_form"
+  | "needs_permission"
+  | "unsupported"
+  | "error";
+
+/** Nature d'une question : vocabulaire du dossier (hérité de Greenhouse), étendu de `date` et `checkbox`. */
+export type QuestionType =
+  | "input_text"
+  | "textarea"
+  | "input_file"
+  | "multi_value_single_select"
+  | "multi_value_multi_select"
+  | "date"
+  | "checkbox";
+
+/** Pilote reconnu sur le contrôle (spec § 8.2) ; `unknown` = contrôle vu, aucun pilote. */
+export type Widget =
+  | "text"
+  | "textarea"
+  | "native_select"
+  | "radio_group"
+  | "checkbox"
+  | "react_select"
+  | "combobox_remote"
+  | "phone_intl"
+  | "file"
+  | "date_parts"
+  | "chosen"
+  | "dropdown_custom"
+  | "contenteditable"
+  | "unknown";
+
+/** Au-delà, les options d'une liste ne voyagent pas dans le relevé (`optionsState: "truncated"`). */
+export const MAX_SURVEY_OPTIONS = 400;
+/** Taille maximale d'un relevé accepté par `POST /runs/:id/survey` (octets, JSON). */
+export const MAX_SURVEY_BYTES = 262144;
+/** Remplissages par lot (spec § 9.2). */
+export const MAX_BATCH = 15;
+
+/**
+ * Une question du relevé. STRUCTURE seulement : ni la valeur affichée, ni celle d'une autre
+ * question. Écart avec la spec § 5.2, voulu : `dependsOn` ne porte que la clé de la question
+ * dont la réponse a fait apparaître celle-ci — pas cette réponse (elle peut être sensible, et
+ * un relevé reste en base).
+ */
+export interface SurveyQuestion {
+  /** Stable dans CE formulaire (nom, id, ou rang + libellé). Sert à retrouver le contrôle. */
+  key: string;
+  label: string;
+  help: string;
+  type: QuestionType;
+  widget: Widget;
+  /** Absentes si la liste est distante ou dépasse MAX_SURVEY_OPTIONS. */
+  options?: string[];
+  optionsState: "complete" | "truncated" | "remote" | "none";
+  required: boolean;
+  visible: boolean;
+  /** Titre du bloc (fieldset, section) ; libellé parent d'une date en plusieurs parties. */
+  group: string | null;
+  dependsOn: { key: string } | null;
+  /** La page a mis une valeur elle-même (analyse du CV par l'ATS) — un booléen, jamais la valeur. */
+  prefilled: boolean;
+  from: ("api" | "dom")[];
+}
+
+export interface Survey {
+  provider: Provider;
+  step: { index: number; count: number | null; title: string | null };
+  questions: SurveyQuestion[];
+}
+
+/** État d'un champ (spec § 7.4). Déduit, jamais déclaré par un modèle. */
+export type FieldState = "sure" | "check" | "you";
+
+/** Classe d'une question : décide qui a le droit d'y répondre (spec § 6.1, § 7.2). */
+export type FieldClass = "plain" | "free_text" | "work_auth" | "eeo" | "attestation";
+
+/** Résultat de l'écriture RELUE d'un champ dans la page. */
+export type WriteStatus = "ok" | "failed" | "skipped";
+
+/** Pourquoi une écriture n'a pas eu lieu ou pas pris (codes stables, jamais une valeur). */
+export type WriteReason =
+  | "not_found" //      contrôle introuvable sur la page
+  | "hidden" //         contrôle invisible ou hors écran : jamais écrit
+  | "no_option" //      aucune option de la liste ne correspond
+  | "ambiguous" //      plusieurs options candidates : aucune choisie
+  | "no_driver" //      contrôle inconnu
+  | "no_mark" //        champ incertain dont la marque n'a pas pu être posée : pas écrit
+  | "occupied" //       la page porte déjà une valeur que ni le dossier ni le copilote n'y ont mise : jamais écrasée
+  | "forbidden" //      mot de passe, paiement, captcha, bouton final
+  | "verify_failed" //  la relecture ne montre pas la valeur voulue
+  | "no_file" //        document absent de l'appareil
+  | "error";
+
+export type FieldValue = string | string[] | boolean;
+
+/** Un champ tel que le panneau et le script de page le reçoivent (`GET /runs/:id`). */
+export interface PanelField {
+  /** Clé du dossier. */
+  key: string;
+  /** Clé de la question dans le relevé de la page ; null : absente de l'étape affichée. */
+  surveyKey: string | null;
+  label: string;
+  type: string;
+  kind: DossierFieldKind;
+  cls: FieldClass;
+  widget: Widget | null;
+  required: boolean;
+  step: number;
+  state: FieldState;
+  /** Réponse à écrire. Vide quand il n'y en a pas ; jamais celle d'un sensible ouvert. */
+  value: FieldValue;
+  options: string[];
+  /** Code de source (`profile:education.school`, `page`, `llm`, `user`…). */
+  source: string;
+  /** La même, en clair, pour le dépliage du champ (« profil · école »). */
+  sourceLabel: string;
+  /** Pourquoi le champ est « à toi », en clair ; null sinon. */
+  note: string | null;
+  /** Relu (« ok » ou correction) — ISO ; null : pas relu. Sans objet pour un champ sûr. */
+  reviewedAt: string | null;
+  write: WriteStatus | null;
+  writeReason: WriteReason | null;
+  /** Éditable dans le panneau (ni fichier, ni sensible ouvert). */
+  editable: boolean;
+  /** Sensible ouvert : la réponse ne quitte pas l'appareil. */
+  local: boolean;
+  /**
+   * Indices d'écriture posés par le cerveau : autres libellés acceptables dans une liste (alias
+   * du profil), noms du pays du profil pour départager une ville. Jamais pour un champ sensible.
+   */
+  hints?: { variants?: string[]; countryNames?: string[] };
+}
+
+export interface RunCounts {
+  fields: number;
+  sure: number;
+  check: number;
+  you: number;
+  /** « à vérifier » écrits dans la page et pas encore relus (spec § 9.5). */
+  unreviewed: number;
+}
+
+export interface RunSummary {
+  id: string;
+  applicationId: string;
+  batchId: string | null;
+  position: number;
+  state: RunState;
+  blockedReason: BlockedReason | null;
+  provider: Provider | null;
+  /** Adresse à ouvrir : celle du formulaire si elle est connue, sinon celle de l'annonce. */
+  openUrl: string | null;
+  formUrl: string | null;
+  stepIndex: number;
+  stepCount: number | null;
+  counts: RunCounts | null;
+  job: { title: string | null; company: string | null; location: string | null };
+  createdAt: string;
+}
+
+/** Le cerveau, vu de l'extension : rien en cours, une tâche ouverte, ou le worker ne répond pas. */
+export type BrainStatus = "idle" | "pending" | "waiting";
+
+export interface RunView {
+  run: RunSummary;
+  /** Change à chaque écriture du dossier : `GET /runs/:id/fields?after=<version>`. */
+  version: string;
+  brain: BrainStatus;
+  fields: PanelField[];
+}
+
+/** `GET /api/copilot/config`. */
+export interface CopilotConfig {
+  minExtensionVersion: string;
+  /** Coupe-circuit : adaptateurs arrêtés sans publier d'extension. */
+  disabledProviders: Provider[];
+  /** Coupe-circuit « sans marques » par adaptateur : les incertains retombent « proposés ». */
+  marksDisabled: Provider[];
+  /** Toujours faux en S1 : l'envoi auto n'existe pas encore (spec § 9.6, jalon S5). */
+  autosend: { enabled: false; certified: [] };
+}
+
+/** Ce que l'extension envoie par `PATCH /runs/:id`. Jamais `submitted` (route dédiée). */
+export interface RunPatch {
+  state?: Exclude<RunState, "submitted" | "queued">;
+  blockedReason?: BlockedReason | null;
+  provider?: Provider;
+  formUrl?: string;
+  stepIndex?: number;
+  stepCount?: number | null;
+  /** Résultat de l'écriture relue, par clé de champ du dossier. */
+  writes?: Record<string, { write: WriteStatus; reason?: WriteReason }>;
+  /** Signe de vie seul : corps `{}`. */
+}
+
+/** Sort d'un champ à l'envoi (`POST /runs/:id/submitted`) : des booléens, aucune valeur. */
+export interface FieldOutcome {
+  key: string;
+  written: boolean;
+  verified: boolean | null;
+  finalSame: boolean | null;
+  finalEmpty: boolean | null;
+  correctedIn: "panel" | "page" | null;
+}
+
+export interface SubmittedBody {
+  outcomes: FieldOutcome[];
+  /** La preuve : adresse et texte de la confirmation (borné), jamais une réponse. */
+  confirmation: { url: string; text: string } | null;
+}
+
+/** Codes d'erreur stables des routes ; `message` est en français, pour le panneau. */
+export type CopilotErrorCode =
+  | "unauthenticated"
+  | "not_found"
+  | "invalid"
+  | "quota_exceeded"
+  | "run_not_live"
+  | "already_running"
+  | "extension_too_old"
+  | "brain_unavailable"
+  | "unsupported"
+  | "server";
+
+export interface CopilotError {
+  error: { code: CopilotErrorCode; message: string };
+}
+
+/* ------------------------------------------------------------------ */
+/* Fonctions pures (jalon S1)                                          */
+/* ------------------------------------------------------------------ */
+
+export const PROVIDERS: readonly Provider[] = ["greenhouse", "lever", "ashby", "workday", "smartrecruiters", "generic"];
+export const QUESTION_TYPES: readonly QuestionType[] = [
+  "input_text", "textarea", "input_file", "multi_value_single_select", "multi_value_multi_select", "date", "checkbox",
+];
+export const WIDGETS: readonly Widget[] = [
+  "text", "textarea", "native_select", "radio_group", "checkbox", "react_select", "combobox_remote",
+  "phone_intl", "file", "date_parts", "chosen", "dropdown_custom", "contenteditable", "unknown",
+];
+
+/** Questions par étape au-delà desquelles un relevé est refusé (Workday : ~60 par étape). */
+export const MAX_SURVEY_QUESTIONS = 500;
+/** Bornes des chaînes d'un relevé (caractères). */
+const SURVEY_TEXT = { key: 200, label: 500, help: 1000, option: 300, group: 200, title: 200 } as const;
+
+function isOneOf<T extends string>(list: readonly T[], v: unknown): v is T {
+  return typeof v === "string" && (list as readonly string[]).includes(v);
+}
+
+function record(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+const bounded = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
+
+/** Libellés d'une liste d'options : une chaîne, ou le `label` d'une option-objet — jamais sa `value`. */
+function optionLabels(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  return v
+    .map((o) => (typeof o === "string" ? o : record(o)?.label))
+    .filter((o): o is string => typeof o === "string" && o !== "")
+    .map((o) => o.slice(0, SURVEY_TEXT.option));
+}
+
+function sanitizeQuestion(raw: unknown): SurveyQuestion | null {
+  const q = record(raw);
+  if (!q || typeof q.key !== "string" || q.key === "" || !isOneOf(QUESTION_TYPES, q.type)) return null;
+  const labels = optionLabels(q.options);
+  const tooMany = labels !== null && labels.length > MAX_SURVEY_OPTIONS;
+  const optionsState: SurveyQuestion["optionsState"] = tooMany
+    ? "truncated"
+    : q.optionsState === "remote" || q.optionsState === "truncated"
+      ? q.optionsState
+      : labels && labels.length > 0
+        ? "complete"
+        : "none";
+  const parent = record(q.dependsOn);
+  return {
+    key: q.key.slice(0, SURVEY_TEXT.key),
+    label: bounded(q.label, SURVEY_TEXT.label),
+    help: bounded(q.help, SURVEY_TEXT.help),
+    type: q.type,
+    widget: isOneOf(WIDGETS, q.widget) ? q.widget : "unknown",
+    ...(optionsState === "complete" && labels ? { options: labels } : {}),
+    optionsState,
+    required: q.required === true,
+    visible: q.visible !== false,
+    group: typeof q.group === "string" ? q.group.slice(0, SURVEY_TEXT.group) : null,
+    // La clé de la question parente seulement : sa réponse peut être sensible (voir SurveyQuestion).
+    dependsOn: parent && typeof parent.key === "string" && parent.key !== "" ? { key: parent.key.slice(0, SURVEY_TEXT.key) } : null,
+    prefilled: q.prefilled === true,
+    from: (["api", "dom"] as const).filter((s) => Array.isArray(q.from) && q.from.includes(s)),
+  };
+}
+
+/**
+ * Relevé reçu de l'extension → relevé du contrat, ou null s'il n'en a pas la forme. Tout ce qui
+ * n'est pas dans le contrat est jeté — une `value` en premier : un relevé reste en base, il ne
+ * porte que la structure du formulaire. Deux questions de même clé : la première est gardée.
+ */
+export function sanitizeSurvey(raw: unknown): Survey | null {
+  const s = record(raw);
+  if (!s || !isOneOf(PROVIDERS, s.provider) || !Array.isArray(s.questions)) return null;
+  if (s.questions.length > MAX_SURVEY_QUESTIONS) return null;
+  const questions: SurveyQuestion[] = [];
+  const seen = new Set<string>();
+  for (const item of s.questions) {
+    const q = sanitizeQuestion(item);
+    if (!q) return null;
+    if (seen.has(q.key)) continue;
+    seen.add(q.key);
+    questions.push(q);
+  }
+  const step = record(s.step) ?? {};
+  const whole = (v: unknown, min: number, max: number): number | null =>
+    typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
+  return {
+    provider: s.provider,
+    step: {
+      index: whole(step.index, 0, 1000) ?? 0,
+      count: whole(step.count, 1, 30),
+      title: typeof step.title === "string" ? step.title.slice(0, SURVEY_TEXT.title) : null,
+    },
+    questions,
+  };
+}
+
+/** Sensible OUVERT : sa réponse ne vit pas en base (profil local, coffre de l'extension). */
+function isOpenSensitive(f: DossierField): boolean {
+  return f.kind === "sensitive" && !isClosedSensitive(f);
+}
+
+/** Pourquoi un champ est « à toi » — la première raison qui vaut, dans l'ordre de la spec. */
+type YouReason = "write_failed" | "attestation" | "local" | "no_answer" | "no_file";
+
+function youReason(d: Dossier, f: DossierField): YouReason | null {
+  // Un champ dont l'écriture n'a pas pris est à la personne, quelle que soit sa source (§ 7.4).
+  if (d.runner?.fields?.[f.key]?.write === "failed") return "write_failed";
+  // S1 : aucune règle d'attestation n'existe — le copilote ne coche jamais une case.
+  if (f.kind === "attestation") return "attestation";
+  if (isOpenSensitive(f)) return "local";
+  if (f.kind === "sensitive") return sensitiveAnswer(f) === "" ? "no_answer" : null;
+  if (f.kind === "file") return isEmptyValue(f.value) && !f.filename ? "no_file" : null;
+  return isEmptyValue(f.value) ? "no_answer" : null;
+}
+
+/**
+ * État d'un champ (spec § 7.4), déduit du dossier — jamais déclaré par un modèle. « À toi » :
+ * rien à écrire, ou réservé à la personne. « Sûr » : sa propre valeur, un fait du profil en
+ * correspondance exacte, une réponse sensible fermée, un document. Tout le reste est « à
+ * vérifier » — un texte rédigé toujours, tant qu'il n'est pas d'elle.
+ */
+export function fieldState(d: Dossier, f: DossierField): FieldState {
+  if (youReason(d, f)) return "you";
+  if (f.kind === "sensitive" || f.kind === "file" || f.edited) return "sure";
+  if (f.kind === "free_text") return "check";
+  return f.confidence === "high" && f.flag !== "a_valider" ? "sure" : "check";
+}
+
+/** Classe d'une question : celle que le cerveau a posée, sinon déduite de la nature du champ. */
+export function fieldClass(f: DossierField): FieldClass {
+  if (f.cls) return f.cls;
+  if (f.kind === "attestation") return "attestation";
+  if (f.kind === "free_text") return "free_text";
+  if (f.kind === "sensitive") return (f.profileKey ?? "").startsWith("eeo") ? "eeo" : "work_auth";
+  return "plain";
+}
+
+/** Faits du profil, nommés pour la personne (chemins de `_ROLE_BY_SOURCE`, scraper/apply/planner.py). */
+const PROFILE_FACTS: Record<string, string> = {
+  "identity.first_name": "prénom",
+  "identity.last_name": "nom",
+  "identity.email": "e-mail",
+  "identity.university_email": "e-mail universitaire",
+  "identity.phone": "téléphone",
+  "identity.city": "ville",
+  "identity.country": "pays",
+  "links.linkedin": "LinkedIn",
+  "links.github": "GitHub",
+  "links.website": "site web",
+  "documents.cv_general": "CV",
+  "documents.cover_letter": "lettre de motivation",
+  "education.school": "école",
+  "education.field": "majeure",
+  "education.degree": "diplôme",
+  "education.graduation_year": "année de fin d'études",
+  "education.start_year": "année de début d'études",
+  "education.high_school_year": "année du bac",
+  "education.degree_timeline": "calendrier du diplôme",
+  "employment.current": "employeur actuel",
+  spoken_languages: "langues",
+  "availability.earliest_start": "date de début",
+  "availability.relocation": "mobilité",
+};
+
+/** D'où vient la réponse d'un champ, en clair (dépliage du champ dans le panneau). */
+export function sourceLabel(f: DossierField): string {
+  // « ben » : la source que le planificateur donne à une case d'attestation.
+  if (f.edited || f.source === "user" || f.source === "ben") return "toi";
+  const [head, ...rest] = f.source.split(":");
+  const tail = rest.join(":");
+  if (f.kind === "sensitive") {
+    return `profil local · ${fieldClass(f) === "eeo" ? "question démographique" : "droit au travail"}`;
+  }
+  if (head === "profile") return PROFILE_FACTS[tail] ? `profil · ${PROFILE_FACTS[tail]}` : "profil";
+  if (head === "answers") return tail && !tail.startsWith("(") ? `banque de réponses · ${tail}` : "aucune source";
+  if (head === "alias") return "alias du profil";
+  if (head === "memory") return "mémoire";
+  if (head === "llm") return "brouillon";
+  if (head === "page") return "page · déjà rempli par le site";
+  return "aucune source";
+}
+
+/** Ce qu'il reste à faire sur un champ « à toi » : factuel, sans alerte ni reproche. */
+const YOU_NOTES: Record<YouReason, string> = {
+  write_failed: "Écriture ratée — à toi.",
+  attestation: "Case de consentement — à toi de la cocher dans la page.",
+  local: "Réponse gardée hors de Kairo : saisis-la dans la page.",
+  no_answer: "Pas de réponse dans ton profil.",
+  no_file: "Pas de document dans ton profil : joins-le dans la page.",
+};
+
+/**
+ * Réponse à écrire dans la page. Rien pour ce qui n'appartient qu'à la personne : un sensible
+ * ouvert ne quitte pas l'appareil (le dossier n'en porte qu'une note d'avant, jamais montrée) et
+ * une case de consentement ne se coche pas à sa place. Un document voyage par son nom.
+ */
+function panelValue(f: DossierField): FieldValue {
+  if (f.kind === "attestation") return false;
+  if (f.kind === "sensitive") return isClosedSensitive(f) ? sensitiveAnswer(f) : "";
+  if (f.kind === "file") return f.filename ?? (typeof f.value === "string" ? (f.value.split("/").pop() ?? "") : "");
+  return f.value;
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "").slice(0, 20) : []);
+
+/** Indices d'écriture d'un champ (`hints` du dossier, écrit par le worker) — rien pour un sensible. */
+function writeHints(f: DossierField): Pick<PanelField, "hints"> {
+  const raw = f.extras?.hints;
+  if (f.kind === "sensitive" || !raw || typeof raw !== "object") return {};
+  const { variants, country_names: countryNames } = raw as Record<string, unknown>;
+  const hints = {
+    ...(strings(variants).length ? { variants: strings(variants) } : {}),
+    ...(strings(countryNames).length ? { countryNames: strings(countryNames) } : {}),
+  };
+  return Object.keys(hints).length ? { hints } : {};
+}
+
+/** Les champs du dossier tels que le panneau et le script de page les reçoivent (hors cachés). */
+export function panelFields(d: Dossier): PanelField[] {
+  return d.fields
+    .filter((f) => f.kind !== "hidden")
+    .map((f): PanelField => {
+      const report = d.runner?.fields?.[f.key];
+      const reason = youReason(d, f);
+      const open = isOpenSensitive(f);
+      return {
+        key: f.key,
+        surveyKey: f.surveyKey ?? null,
+        label: f.label,
+        type: f.type,
+        kind: f.kind,
+        cls: fieldClass(f),
+        widget: isOneOf(WIDGETS, f.widget) ? f.widget : null,
+        required: f.required,
+        step: f.step ?? 0,
+        state: fieldState(d, f),
+        value: panelValue(f),
+        options: open ? [] : fieldOptions(d, f),
+        source: f.edited ? "user" : f.source,
+        sourceLabel: sourceLabel(f),
+        note: reason ? YOU_NOTES[reason] : null,
+        reviewedAt: f.reviewedAt ?? null,
+        write: report?.write ?? null,
+        writeReason: report?.writeReason ?? null,
+        editable: !open && f.kind !== "file" && f.kind !== "attestation",
+        local: open,
+        ...writeHints(f),
+      };
+    });
+}
+
+/** Compteurs d'un remplissage. « Pas encore relu » : à vérifier, écrit dans la page, sans geste de la personne (§ 9.5). */
+export function runCounts(fields: PanelField[]): RunCounts {
+  const count = (state: FieldState) => fields.filter((f) => f.state === state).length;
+  return {
+    fields: fields.length,
+    sure: count("sure"),
+    check: count("check"),
+    you: count("you"),
+    unreviewed: fields.filter((f) => f.state === "check" && f.write === "ok" && f.reviewedAt === null).length,
+  };
+}
+
+/** Tâche du cerveau, telle que la base la montre à la personne (`copilot_task`). */
+export interface BrainTask {
+  status: string;
+  createdAt: string;
+  startedAt: string | null;
+}
+
+/** Au-delà, une tâche en file qu'aucun worker n'a prise veut dire : le worker ne répond pas. */
+export const BRAIN_WAIT_MS = 20_000;
+
+/** Le cerveau pour ce remplissage : une tâche vraiment en route l'emporte sur une tâche qui attend. */
+export function brainStatus(tasks: BrainTask[], now: number): BrainStatus {
+  const stalled = (t: BrainTask) =>
+    t.status === "waiting" || (t.status === "queued" && t.startedAt === null && now - Date.parse(t.createdAt) > BRAIN_WAIT_MS);
+  const open = tasks.filter((t) => t.status === "queued" || t.status === "running" || t.status === "waiting");
+  if (open.some((t) => !stalled(t))) return "pending";
+  return open.length > 0 ? "waiting" : "idle";
+}
+
+/** Rapport où le copilote note ses écritures : celui de l'essai à blanc s'il existe, sinon le sien. */
+function reportOf(d: Dossier, at: string): RunnerReport {
+  return d.runner ?? { at, ok: false, captcha: false, mode: "copilot", fields: {} };
+}
+
+function withReport(d: Dossier, key: string, at: string, change: (r: RunnerFieldReport) => RunnerFieldReport): Dossier {
+  const report = reportOf(d, at);
+  return { ...d, runner: { ...report, fields: { ...report.fields, [key]: change(report.fields[key] ?? { status: "filled" }) } } };
+}
+
+/** Résultats d'écriture de l'extension, fusionnés dans le rapport par champ. Clé inconnue ou cachée : ignorée. */
+export function withWrites(d: Dossier, writes: NonNullable<RunPatch["writes"]>, at: string): Dossier {
+  const known = new Set(d.fields.filter((f) => f.kind !== "hidden").map((f) => f.key));
+  return Object.entries(writes)
+    .filter(([key]) => known.has(key))
+    .reduce(
+      (acc, [key, w]) =>
+        withReport(acc, key, at, (r) => ({ ...r, write: w.write, writeReason: w.write === "ok" ? undefined : w.reason })),
+      d,
+    );
+}
+
+/** « Ok » de la personne sur un champ à vérifier. Sans effet (même dossier rendu) sur tout autre champ. */
+export function withReview(d: Dossier, key: string, at: string): Dossier {
+  const f = d.fields.find((x) => x.key === key);
+  if (!f || f.kind === "hidden" || f.reviewedAt || fieldState(d, f) !== "check") return d;
+  return { ...d, fields: d.fields.map((x) => (x === f ? { ...x, reviewedAt: at } : x)) };
+}
+
+const MAX_ANSWER_CHARS = 20_000;
+const MAX_ANSWER_ITEMS = 200;
+
+/** Pourquoi une correction est refusée, en clair ; null : elle est recevable. */
+export function correctionRefusal(f: DossierField | undefined, value: unknown): string | null {
+  if (!f) return "Ce champ n'est pas dans le dossier.";
+  if (f.kind === "hidden") return "Ce champ ne se corrige pas.";
+  // S1 : une case de consentement se coche dans la page, par la personne — jamais par le copilote.
+  if (f.kind === "attestation") return "Cette case se coche dans la page, par toi.";
+  if (isOpenSensitive(f)) return "Cette réponse reste hors de Kairo : saisis-la dans la page.";
+  if (f.kind === "file") return "Un document se joint dans la page.";
+  const text = (v: unknown, max: number) => typeof v === "string" && v.length <= max;
+  const fits =
+    f.type === "multi_value_multi_select"
+      ? Array.isArray(value) && value.length <= MAX_ANSWER_ITEMS && value.every((v) => text(v, 500))
+      : typeof value === "boolean"
+        ? f.type === "checkbox" || typeof f.value === "boolean"
+        : text(value, MAX_ANSWER_CHARS);
+  return fits ? null : "Cette réponse n'a pas la forme attendue.";
+}
+
+/**
+ * Correction par la personne, dans le panneau ou dans la page : la valeur devient la sienne
+ * (jamais écrasée ensuite), le champ est relu, et l'ancienne écriture ne dit plus rien de la
+ * nouvelle valeur. Une réponse à un sensible fermé est une option du formulaire, ou rien.
+ * Renvoyer la valeur déjà là n'est pas une correction : c'est un « ok ».
+ * À appeler après `correctionRefusal`.
+ */
+export function withCorrection(d: Dossier, key: string, value: FieldValue, where: "panel" | "page", at: string): Dossier {
+  const f = d.fields.find((x) => x.key === key);
+  if (!f) return d;
+  if (JSON.stringify(f.value) === JSON.stringify(value)) return withReview(d, key, at);
+  const fields = d.fields.map((x) => (x === f ? { ...withBenValue(x, value, at), reviewedAt: at } : x));
+  return withReport(sanitizeDossier({ ...d, fields }), key, at, (r) => ({ ...r, write: undefined, writeReason: undefined, correctedIn: where }));
+}
+
+/** Ligne de `copilot_field_outcome` : des clés, des natures et des booléens — jamais une valeur. */
+export interface OutcomeRow {
+  run_id: string;
+  field_key: string;
+  provider: Provider | null;
+  widget: Widget | null;
+  qtype: string;
+  class: FieldClass;
+  source: "profile" | "memory" | "alias" | "rule" | "llm" | "page" | "none";
+  confidence: "high" | "medium" | "low" | null;
+  required: boolean;
+  written: boolean;
+  verified: boolean | null;
+  final_same: boolean | null;
+  final_empty: boolean | null;
+  reviewed: boolean | null;
+  corrected_in: "panel" | "page" | null;
+}
+
+/** D'où le copilote tenait la réponse, pour la mesure. Une valeur de la personne n'a pas de source à lui. */
+function outcomeSource(f: DossierField): OutcomeRow["source"] {
+  if (f.edited) return "none";
+  const [head, ...rest] = f.source.split(":");
+  const tail = rest.join(":");
+  if (head === "profile") return tail === "education.degree_timeline" ? "rule" : "profile";
+  // La banque de réponses fait partie du profil candidat ; « (aucun bloc) » : rien n'en est sorti.
+  if (head === "answers") return tail && !tail.startsWith("(") ? "profile" : "none";
+  return head === "memory" || head === "alias" || head === "llm" || head === "page" ? head : "none";
+}
+
+/**
+ * Lignes de mesure d'un remplissage envoyé : une par champ rapporté par l'extension et connu du
+ * dossier (hors cachés), la première si un champ revient deux fois. « Relu » : vrai dès que la
+ * personne a validé, corrigé ou saisi elle-même la valeur ; sans objet pour un autre champ sûr.
+ */
+export function outcomeRows(run: { id: string; provider: Provider | null }, d: Dossier, outcomes: FieldOutcome[]): OutcomeRow[] {
+  const provider = run.provider ?? (isOneOf(PROVIDERS, d.job.provider) ? d.job.provider : null);
+  const seen = new Set<string>();
+  const rows: OutcomeRow[] = [];
+  for (const o of outcomes) {
+    const f = d.fields.find((x) => x.key === o.key);
+    if (!f || f.kind === "hidden" || seen.has(f.key) || f.key.length > 200) continue;
+    seen.add(f.key);
+    rows.push({
+      run_id: run.id,
+      field_key: f.key,
+      provider,
+      widget: isOneOf(WIDGETS, f.widget) ? f.widget : null,
+      qtype: f.type,
+      class: fieldClass(f),
+      source: outcomeSource(f),
+      confidence: isOneOf(["high", "medium", "low"] as const, f.confidence) ? f.confidence : null,
+      required: f.required,
+      written: o.written,
+      verified: o.verified,
+      final_same: o.finalSame,
+      final_empty: o.finalEmpty,
+      reviewed: f.reviewedAt || f.edited ? true : fieldState(d, f) === "sure" ? null : false,
+      corrected_in: o.correctedIn ?? d.runner?.fields?.[f.key]?.correctedIn ?? null,
+    });
+  }
+  return rows;
+}
+
+export const RUN_STATES: readonly RunState[] = [
+  "queued", "opening", "reading", "resolving", "filling", "review", "unconfirmed", "submitted", "blocked", "interrupted", "abandoned",
+];
+export const BLOCKED_REASONS: readonly BlockedReason[] = ["login_required", "posting_closed", "no_form", "needs_permission", "unsupported", "error"];
+export const WRITE_STATUSES: readonly WriteStatus[] = ["ok", "failed", "skipped"];
+export const WRITE_REASONS: readonly WriteReason[] = [
+  "not_found", "hidden", "no_option", "ambiguous", "no_driver", "no_mark", "occupied", "forbidden", "verify_failed", "no_file", "error",
+];
+
+const wholeIn = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+
+/**
+ * Corps de `PATCH /runs/:id` → `RunPatch`, ou null s'il n'en a pas la forme. Les états
+ * `submitted` (route dédiée) et `queued` (posé par la base à la création) ne se demandent pas.
+ * Une raison d'écriture est un code de la liste, jamais un texte libre : une raison inconnue est
+ * jetée (l'écriture, elle, est gardée) — rien ne passe en douce, et une extension en avance sur
+ * le contrat ne perd pas pour autant son changement d'état.
+ */
+export function parseRunPatch(raw: unknown): RunPatch | null {
+  const b = record(raw);
+  if (!b) return null;
+  const patch: RunPatch = {};
+  if (b.state !== undefined) {
+    if (!isOneOf(RUN_STATES, b.state) || b.state === "submitted" || b.state === "queued") return null;
+    patch.state = b.state;
+  }
+  if (b.blockedReason !== undefined) {
+    if (b.blockedReason !== null && !isOneOf(BLOCKED_REASONS, b.blockedReason)) return null;
+    patch.blockedReason = b.blockedReason;
+  }
+  if (b.provider !== undefined) {
+    if (!isOneOf(PROVIDERS, b.provider)) return null;
+    patch.provider = b.provider;
+  }
+  if (b.formUrl !== undefined) {
+    if (typeof b.formUrl !== "string" || !/^https:\/\//.test(b.formUrl) || b.formUrl.length > 2048) return null;
+    patch.formUrl = b.formUrl;
+  }
+  if (b.stepIndex !== undefined) {
+    if (!wholeIn(b.stepIndex, 0, 1000)) return null;
+    patch.stepIndex = b.stepIndex;
+  }
+  if (b.stepCount !== undefined) {
+    if (b.stepCount !== null && !wholeIn(b.stepCount, 1, 30)) return null;
+    patch.stepCount = b.stepCount;
+  }
+  if (b.writes !== undefined) {
+    const writes = record(b.writes);
+    if (!writes || Object.keys(writes).length > MAX_SURVEY_QUESTIONS) return null;
+    patch.writes = {};
+    for (const [key, value] of Object.entries(writes)) {
+      const w = record(value);
+      if (!w || !isOneOf(WRITE_STATUSES, w.write)) return null;
+      patch.writes[key] = { write: w.write, ...(isOneOf(WRITE_REASONS, w.reason) ? { reason: w.reason } : {}) };
+    }
+  }
+  return patch;
+}
+
+/** Champs rapportés par envoi au-delà desquels le compte rendu est refusé. */
+export const MAX_OUTCOMES = 500;
+/** Longueur gardée du texte de la confirmation (la note de l'étape « envoyée »). */
+export const MAX_CONFIRMATION_CHARS = 300;
+
+/**
+ * Corps de `POST /runs/:id/submitted` → `SubmittedBody`, ou null s'il n'en a pas la forme. Seuls
+ * les booléens du contrat sont gardés : une valeur glissée dans un sort de champ est jetée.
+ */
+export function parseSubmittedBody(raw: unknown): SubmittedBody | null {
+  const b = record(raw);
+  if (!b || !Array.isArray(b.outcomes) || b.outcomes.length > MAX_OUTCOMES) return null;
+  const flag = (v: unknown): v is boolean | null | undefined => v === undefined || v === null || typeof v === "boolean";
+  const outcomes: FieldOutcome[] = [];
+  for (const item of b.outcomes) {
+    const o = record(item);
+    if (!o || typeof o.key !== "string" || o.key === "" || typeof o.written !== "boolean") return null;
+    if (!flag(o.verified) || !flag(o.finalSame) || !flag(o.finalEmpty)) return null;
+    if (o.correctedIn !== undefined && o.correctedIn !== null && o.correctedIn !== "panel" && o.correctedIn !== "page") return null;
+    outcomes.push({
+      key: o.key,
+      written: o.written,
+      verified: o.verified ?? null,
+      finalSame: o.finalSame ?? null,
+      finalEmpty: o.finalEmpty ?? null,
+      correctedIn: o.correctedIn ?? null,
+    });
+  }
+  if (b.confirmation === undefined || b.confirmation === null) return { outcomes, confirmation: null };
+  const c = record(b.confirmation);
+  if (!c || typeof c.url !== "string" || typeof c.text !== "string") return null;
+  return {
+    outcomes,
+    confirmation: { url: c.url.slice(0, 2048), text: c.text.replace(/\s+/g, " ").trim().slice(0, MAX_CONFIRMATION_CHARS) },
+  };
+}

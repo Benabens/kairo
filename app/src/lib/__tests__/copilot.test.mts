@@ -1,0 +1,531 @@
+/** Copilote de candidature (jalon S1) — fonctions PURES du contrat partagé `lib/copilot.ts` :
+ * relevé assaini (structure seulement, jamais une valeur), état d'un champ (sûr / à vérifier /
+ * à toi), vue du panneau, compteurs, mesure. Les valeurs attendues viennent de la spec
+ * (docs/COPILOT-SPEC.md § 6.1, § 7.4, § 9.5), jamais d'un recalcul. `npm test`. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { rawDossier, rawField } from "./copilot-fixture.mts";
+
+const { toDossier, fromDossier } = await import("../data");
+
+describe("dossier V2 : aller-retour JSON sans perte", () => {
+  it("les champs V2 se lisent typés et se réécrivent sous leurs clés JSON", () => {
+    const raw = rawDossier({
+      fields: [rawField({ key: "q", survey_key: "question_12", widget: "react_select", step: 2, class: "work_auth", reviewed_at: "2026-10-07T09:00:00.000Z", local: true, fp: "abc", role: "school" })],
+    });
+    const f = toDossier(raw)!.fields[0];
+    assert.deepEqual(
+      [f.surveyKey, f.widget, f.step, f.cls, f.reviewedAt, f.local],
+      ["question_12", "react_select", 2, "work_auth", "2026-10-07T09:00:00.000Z", true],
+    );
+    // Typés, donc plus dans les clés inconnues ; `fp` et `role`, non typés, y restent.
+    assert.deepEqual(f.extras, { fp: "abc", role: "school" });
+    const back = (fromDossier(toDossier(raw)!) as { fields: Record<string, unknown>[] }).fields[0];
+    assert.deepEqual(back, (raw.fields as unknown[])[0]);
+  });
+
+  it("l'adresse réelle du formulaire (`job.form_url`) et toute autre clé du poste survivent à une écriture", () => {
+    const raw = rawDossier();
+    const d = toDossier(raw)!;
+    assert.deepEqual(d.job.extras, { form_url: "https://job-boards.greenhouse.io/pinterest/jobs/7001" });
+    assert.deepEqual((fromDossier(d) as Record<string, unknown>).job, raw.job);
+  });
+
+  it("un dossier V1 ne gagne aucune clé à l'aller-retour", () => {
+    const raw = rawDossier({ fields: [rawField({ key: "q", role: "school" })] });
+    const back = (fromDossier(toDossier(raw)!) as { fields: Record<string, unknown>[] }).fields[0];
+    assert.deepEqual(back, (raw.fields as unknown[])[0]);
+  });
+
+  it("le rapport d'essai garde les écritures du copilote ET tout ce que l'essai y avait mis", () => {
+    const raw = rawDossier();
+    const d = toDossier(raw)!;
+    assert.equal(d.runner!.fields.first_name.write, "ok");
+    assert.deepEqual(
+      [d.runner!.fields.q_phone.write, d.runner!.fields.q_phone.writeReason],
+      ["failed", "verify_failed"],
+    );
+    assert.equal(d.runner!.fields.q_hear.write, undefined);
+    const back = fromDossier(d) as Record<string, unknown>;
+    assert.deepEqual(back.runner, raw.runner); // problems, gaps, chosen, value : rien de perdu
+    assert.deepEqual(toDossier(back), d);
+  });
+
+  it("une écriture ajoutée au rapport typé part dans le JSON, sans toucher au reste de l'essai", () => {
+    const d = toDossier(rawDossier())!;
+    const next = {
+      ...d,
+      runner: {
+        ...d.runner!,
+        fields: {
+          ...d.runner!.fields,
+          q_phone: { ...d.runner!.fields.q_phone, write: "ok" as const, writeReason: undefined },
+          q_hear: { ...d.runner!.fields.q_hear, write: "skipped" as const, writeReason: "no_option" as const, correctedIn: "page" as const },
+          q_pron: { status: "filled" as const, write: "ok" as const },
+        },
+      },
+    };
+    const runner = (fromDossier(next) as { runner: { problems: number; gaps: string[]; fields: Record<string, unknown> } }).runner;
+    assert.deepEqual(runner.fields.q_phone, { status: "filled", write: "ok" }); // la raison de l'échec est partie
+    assert.deepEqual(runner.fields.q_hear, { status: "required_empty", value: "", write: "skipped", write_reason: "no_option", corrected_in: "page" });
+    // Champ que l'essai à blanc n'avait pas vu : seules les clés du copilote, pas de statut d'essai inventé.
+    assert.deepEqual(runner.fields.q_pron, { write: "ok" });
+    assert.deepEqual([runner.problems, runner.gaps], [1, ["q_hear"]]);
+  });
+
+  it("un dossier sans essai reçoit le rapport créé par le copilote", () => {
+    const d = toDossier(rawDossier({ runner: null }))!;
+    assert.equal(d.runner, null);
+    const next = { ...d, runner: { at: "2026-10-07T10:00:00.000Z", ok: false, captcha: false, mode: "copilot", fields: { first_name: { status: "filled" as const, write: "ok" as const } } } };
+    assert.deepEqual((fromDossier(next) as Record<string, unknown>).runner, {
+      at: "2026-10-07T10:00:00.000Z", ok: false, captcha: false, mode: "copilot", fields: { first_name: { write: "ok" } },
+    });
+  });
+});
+
+const C = await import("../copilot");
+
+/** Question du relevé, bien formée. */
+const question = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  key: "question_1", label: "School", help: "", type: "multi_value_single_select", widget: "react_select",
+  options: ["EPFL", "ETH Zurich"], optionsState: "complete", required: true, visible: true, group: null,
+  dependsOn: null, prefilled: false, from: ["api", "dom"], ...over,
+});
+const survey = (questions: unknown[], over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  provider: "greenhouse", step: { index: 0, count: 1, title: null }, questions, ...over,
+});
+
+describe("relevé assaini : la structure, jamais une valeur", () => {
+  it("un relevé bien formé passe tel quel", () => {
+    const raw = survey([question()]);
+    assert.deepEqual(C.sanitizeSurvey(raw), raw);
+  });
+
+  it("une clé `value` glissée dans une question, une option-objet ou une dépendance est jetée", () => {
+    const out = C.sanitizeSurvey(
+      survey([
+        question({ value: "EPFL", currentValue: "EPFL", options: ["EPFL", { label: "ETH Zurich", value: "secret-1" }, { value: "secret-2" }], dependsOn: { key: "question_0", value: "Yes" } }),
+      ], { answers: { question_1: "EPFL" } }),
+    )!;
+    assert.deepEqual(out.questions[0].options, ["EPFL", "ETH Zurich"]); // le libellé d'une option-objet, rien d'autre
+    assert.deepEqual(out.questions[0].dependsOn, { key: "question_0" });
+    assert.deepEqual(Object.keys(out).sort(), ["provider", "questions", "step"]);
+    assert.deepEqual(Object.keys(out.questions[0]).sort(), [
+      "dependsOn", "from", "group", "help", "key", "label", "options", "optionsState", "prefilled", "required", "type", "visible", "widget",
+    ]);
+    assert.doesNotMatch(JSON.stringify(out), /secret|"(current)?[vV]alue"|answers|"Yes"/); // (le type « multi_value_… » contient le mot)
+  });
+
+  it("au-delà de 400 options, la liste ne voyage pas : elle est dite tronquée", () => {
+    const many = Array.from({ length: 401 }, (_, i) => `École ${i}`);
+    const out = C.sanitizeSurvey(survey([question({ options: many }), question({ key: "question_2", options: many.slice(0, 400) })]))!;
+    assert.equal(out.questions[0].optionsState, "truncated");
+    assert.equal("options" in out.questions[0], false);
+    assert.equal(out.questions[1].optionsState, "complete");
+    assert.equal(out.questions[1].options!.length, 400);
+  });
+
+  it("liste distante ou absente : pas d'options ; pilote inconnu : `unknown`", () => {
+    const out = C.sanitizeSurvey(survey([
+      question({ optionsState: "remote", options: ["a"] }),
+      question({ key: "q2", type: "input_text", widget: "slider_maison", options: undefined, optionsState: "complete" }),
+    ]))!;
+    assert.deepEqual([out.questions[0].optionsState, "options" in out.questions[0]], ["remote", false]);
+    assert.deepEqual([out.questions[1].optionsState, out.questions[1].widget], ["none", "unknown"]);
+  });
+
+  it("les chaînes sont bornées", () => {
+    const out = C.sanitizeSurvey(survey([question({ label: "L".repeat(5000), help: "H".repeat(5000), group: "G".repeat(5000), options: ["O".repeat(5000)] })], { step: { index: 1, count: 3, title: "T".repeat(5000) } }))!;
+    const q = out.questions[0];
+    assert.deepEqual([q.label.length, q.help.length, q.group!.length, q.options![0].length, out.step.title!.length], [500, 1000, 200, 300, 200]);
+  });
+
+  it("ce qui n'a pas la forme d'un relevé est refusé en bloc", () => {
+    assert.equal(C.sanitizeSurvey(null), null);
+    assert.equal(C.sanitizeSurvey("relevé"), null);
+    assert.equal(C.sanitizeSurvey(survey([question()], { provider: "taleo" })), null);
+    assert.equal(C.sanitizeSurvey({ provider: "greenhouse", step: { index: 0, count: 1, title: null } }), null); // sans questions
+    assert.equal(C.sanitizeSurvey(survey([question({ key: "" })])), null);
+    assert.equal(C.sanitizeSurvey(survey([question({ type: "slider" })])), null);
+    assert.equal(C.sanitizeSurvey(survey(Array.from({ length: 501 }, (_, i) => question({ key: `q${i}` })))), null);
+  });
+
+  it("étape : rang entier positif, nombre d'étapes entre 1 et 30 ou inconnu", () => {
+    const step = (s: unknown) => C.sanitizeSurvey(survey([], { step: s }))!.step;
+    assert.deepEqual(step({ index: 2, count: 4, title: "Voluntary disclosures" }), { index: 2, count: 4, title: "Voluntary disclosures" });
+    assert.deepEqual(step({ index: -1, count: 99, title: 12 }), { index: 0, count: null, title: null });
+    assert.deepEqual(step(undefined), { index: 0, count: null, title: null });
+  });
+});
+
+type Dossier = import("../types").Dossier;
+const dossier = toDossier(rawDossier())!;
+const one = (over: Record<string, unknown>, runner: unknown = null): Dossier =>
+  toDossier(rawDossier({ fields: [rawField({ key: "q", ...over })], runner }))!;
+const stateOf = (over: Record<string, unknown>, runner: unknown = null) => {
+  const d = one(over, runner);
+  return C.fieldState(d, d.fields[0]);
+};
+const runnerWith = (entry: Record<string, unknown>) => ({ at: "2026-10-07T10:00:00.000Z", ok: false, captcha: false, mode: "copilot", fields: { q: entry } });
+
+describe("état d'un champ : sûr, à vérifier, à toi (spec § 7.4)", () => {
+  it("le dossier de référence : chaque champ dans son état", () => {
+    assert.deepEqual(
+      Object.fromEntries(dossier.fields.filter((f) => f.kind !== "hidden").map((f) => [f.key, C.fieldState(dossier, f)])),
+      {
+        first_name: "sure", q_school: "check", q_why: "check", q_hear: "you", q_agree: "you", q_open: "you",
+        q_visa: "sure", q_gender: "you", resume: "sure", q_pron: "sure", q_phone: "you",
+      },
+    );
+  });
+
+  it("une attestation n'est jamais sûre : ni cochée dans le dossier, ni saisie par Ben, ni écrite", () => {
+    assert.equal(stateOf({ kind: "attestation", type: "checkbox", value: true, confidence: "high" }), "you");
+    assert.equal(stateOf({ kind: "attestation", type: "checkbox", value: true, edited: true }), "you");
+    assert.equal(stateOf({ kind: "attestation", type: "checkbox", value: true }, runnerWith({ write: "ok" })), "you");
+  });
+
+  it("un champ sûr dont l'écriture n'a pas pris devient « à toi » ; sautée ou réussie, il reste sûr", () => {
+    const sure = { value: "Benjamin" };
+    assert.equal(stateOf(sure, runnerWith({ write: "failed", write_reason: "verify_failed" })), "you");
+    assert.equal(stateOf({ ...sure, edited: true }, runnerWith({ write: "failed" })), "you");
+    assert.equal(stateOf(sure, runnerWith({ write: "ok" })), "sure");
+    assert.equal(stateOf(sure, runnerWith({ write: "skipped", write_reason: "hidden" })), "sure");
+  });
+
+  it("sensible ouvert : à toi, même si le profil local a la réponse ; fermé : sûr avec une option, sinon à toi", () => {
+    const closed = { kind: "sensitive", type: "multi_value_single_select", options: ["Yes", "No"] };
+    assert.equal(stateOf({ kind: "sensitive", value: "note d'avant", answered: true }), "you");
+    assert.equal(stateOf({ ...closed, value: "No" }), "sure");
+    assert.equal(stateOf({ ...closed, value: "" }), "you");
+    assert.equal(stateOf({ ...closed, value: "rempli depuis le profil local" }), "you"); // pas une option du formulaire
+    assert.equal(stateOf({ ...closed, value: "No", confidence: "low" }), "sure");
+  });
+
+  it("document : sûr s'il y en a un (chemin ou nom), sinon à toi", () => {
+    const file = { kind: "file", type: "input_file" };
+    assert.equal(stateOf({ ...file, value: "", filename: "cv.pdf" }), "sure");
+    assert.equal(stateOf({ ...file, value: "/tmp/cv.pdf" }), "sure");
+    assert.equal(stateOf({ ...file, value: "" }), "you");
+  });
+
+  it("vide : à toi ; valeur de Ben : sûre ; texte rédigé : toujours à vérifier, sauf s'il est de Ben", () => {
+    assert.equal(stateOf({ value: "" }), "you");
+    assert.equal(stateOf({ value: [], type: "multi_value_multi_select" }), "you");
+    assert.equal(stateOf({ value: "", edited: true }), "you"); // Ben a vidé : plus rien à écrire
+    assert.equal(stateOf({ value: "x", confidence: "low", flag: "a_valider", edited: true }), "sure");
+    assert.equal(stateOf({ kind: "free_text", value: "Un texte.", confidence: "high" }), "check");
+    assert.equal(stateOf({ kind: "free_text", value: "Mon texte.", edited: true }), "sure");
+  });
+
+  it("confiance : haute et sans réserve = sûr ; tout le reste = à vérifier", () => {
+    assert.equal(stateOf({ value: "x", confidence: "high" }), "sure");
+    assert.equal(stateOf({ value: "x", confidence: "high", flag: "a_valider" }), "check");
+    assert.equal(stateOf({ value: "x", confidence: "medium" }), "check");
+    assert.equal(stateOf({ value: "x", confidence: "low" }), "check");
+    assert.equal(stateOf({ value: "déjà là", source: "page", confidence: "low" }), "check"); // valeur mise par la page
+  });
+});
+
+describe("classe d'une question", () => {
+  const cls = (over: Record<string, unknown>) => C.fieldClass(one(over).fields[0]);
+  it("celle du dossier si elle y est, sinon déduite de la nature du champ", () => {
+    assert.equal(cls({ kind: "known", class: "work_auth" }), "work_auth");
+    assert.equal(cls({ kind: "attestation" }), "attestation");
+    assert.equal(cls({ kind: "free_text" }), "free_text");
+    assert.equal(cls({ kind: "sensitive", profile_key: "eeo.gender" }), "eeo");
+    assert.equal(cls({ kind: "sensitive", profile_key: "work_authorization.CH.sponsorship" }), "work_auth");
+    assert.equal(cls({ kind: "sensitive" }), "work_auth");
+    assert.equal(cls({ kind: "choice" }), "plain");
+    assert.equal(cls({ kind: "file" }), "plain");
+  });
+});
+
+describe("source d'une réponse, en clair", () => {
+  const label = (over: Record<string, unknown>) => C.sourceLabel(one(over).fields[0]);
+  it("profil : le fait nommé en français ; chemin inconnu : « profil »", () => {
+    assert.equal(label({ source: "profile:education.school" }), "profil · école");
+    assert.equal(label({ source: "profile:identity.phone" }), "profil · téléphone");
+    assert.equal(label({ source: "profile:documents.cv_general" }), "profil · CV");
+    assert.equal(label({ source: "profile:experience.side_projects" }), "profil");
+  });
+
+  it("banque de réponses, brouillon, page, toi, profil local, rien", () => {
+    assert.equal(label({ kind: "free_text", source: "answers:why_company" }), "banque de réponses · why_company");
+    assert.equal(label({ kind: "free_text", source: "llm" }), "brouillon");
+    assert.equal(label({ source: "page" }), "page · déjà rempli par le site");
+    assert.equal(label({ source: "profile:education.school", edited: true }), "toi");
+    assert.equal(label({ kind: "attestation", type: "checkbox", source: "ben" }), "toi"); // une case n'a d'autre source que la personne
+    assert.equal(label({ kind: "sensitive", source: "profile:(local)", profile_key: "work_authorization.CH.sponsorship" }), "profil local · droit au travail");
+    assert.equal(label({ kind: "sensitive", source: "profile:(local)", profile_key: "eeo.gender" }), "profil local · question démographique");
+    assert.equal(label({ source: "(aucune source)" }), "aucune source");
+    assert.equal(label({ source: "" }), "aucune source");
+    assert.equal(label({ source: "answers:(aucun bloc)" }), "aucune source");
+  });
+
+  it("aucune clé technique dans le texte montré", () => {
+    for (const f of dossier.fields) assert.doesNotMatch(C.sourceLabel(f), /profile:|answers:|\(local\)|\(aucun/, f.key);
+  });
+});
+
+describe("vue du panneau", () => {
+  const fields = C.panelFields(dossier);
+  const by = (key: string) => fields.find((f) => f.key === key)!;
+
+  it("tous les champs sauf les cachés, dans l'ordre du formulaire", () => {
+    assert.deepEqual(fields.map((f) => f.key), [
+      "first_name", "q_school", "q_why", "q_hear", "q_agree", "q_open", "q_visa", "q_gender", "resume", "q_pron", "q_phone",
+    ]);
+  });
+
+  it("un champ sûr porte sa valeur, sa source, son pilote et le résultat de son écriture", () => {
+    assert.deepEqual(by("first_name"), {
+      key: "first_name", surveyKey: "first_name", label: "First Name", type: "input_text", kind: "known", cls: "plain",
+      widget: "text", required: true, step: 0, state: "sure", value: "Benjamin", options: [],
+      source: "profile:identity.first_name", sourceLabel: "profil · prénom", note: null, reviewedAt: null,
+      write: "ok", writeReason: null, editable: true, local: false,
+    });
+  });
+
+  it("un sensible OUVERT n'expose aucune valeur : ni la sienne, ni la note du dossier", () => {
+    const open = by("q_open");
+    assert.deepEqual(
+      [open.value, open.local, open.editable, open.state, open.note],
+      ["", true, false, "you", "Réponse gardée hors de Kairo : saisis-la dans la page."],
+    );
+    assert.doesNotMatch(JSON.stringify(fields), /rempli depuis le profil local/);
+  });
+
+  it("un sensible FERMÉ porte sa réponse si c'est une option du formulaire, et se corrige dans le panneau", () => {
+    assert.deepEqual([by("q_visa").value, by("q_visa").state, by("q_visa").editable, by("q_visa").local, by("q_visa").cls], ["No", "sure", true, false, "work_auth"]);
+    assert.deepEqual(by("q_visa").options, ["Yes", "No"]);
+    assert.deepEqual([by("q_gender").value, by("q_gender").state, by("q_gender").note, by("q_gender").cls], ["", "you", "Pas de réponse dans ton profil.", "eeo"]);
+  });
+
+  it("une attestation n'est ni sûre ni éditable, et ne donne rien à écrire — même cochée dans le dossier", () => {
+    const a = by("q_agree");
+    assert.deepEqual(
+      [a.state, a.editable, a.value, a.cls, a.note],
+      ["you", false, false, "attestation", "Case de consentement — à toi de la cocher dans la page."],
+    );
+  });
+
+  it("écriture ratée, rien dans le profil : dits en clair ; un champ sûr ou à vérifier n'a pas de note", () => {
+    assert.deepEqual([by("q_phone").state, by("q_phone").note, by("q_phone").write, by("q_phone").writeReason], ["you", "Écriture ratée — à toi.", "failed", "verify_failed"]);
+    assert.deepEqual([by("q_hear").state, by("q_hear").note, by("q_hear").write], ["you", "Pas de réponse dans ton profil.", null]);
+    assert.deepEqual([by("q_school").note, by("q_why").note, by("q_pron").note], [null, null, null]);
+    const noFile = C.panelFields(one({ kind: "file", type: "input_file", value: "" }))[0];
+    assert.deepEqual([noFile.state, noFile.note, noFile.editable], ["you", "Pas de document dans ton profil : joins-le dans la page.", false]);
+  });
+
+  it("valeur de Ben : source « toi » ; document : son nom, pas son chemin sur le Mac", () => {
+    assert.deepEqual([by("q_pron").source, by("q_pron").sourceLabel, by("q_pron").state], ["user", "toi", "sure"]);
+    assert.deepEqual([by("resume").value, by("resume").editable, by("resume").state], ["cv.pdf", false, "sure"]);
+    assert.doesNotMatch(JSON.stringify(fields), /\/Users\//);
+  });
+
+  it("options : celles relevées sur la page quand l'essai en a trouvé d'autres", () => {
+    const d = one(
+      { type: "multi_value_single_select", kind: "choice", value: "Communication Systems", options: ["Computer Science"] },
+      { at: "2026-10-06T08:05:00+00:00", ok: false, captcha: false, mode: "dry-run", fields: { q: { status: "no_option", options: ["Electrical Engineering", "Other"] } } },
+    );
+    assert.deepEqual(C.panelFields(d)[0].options, ["Electrical Engineering", "Other"]);
+  });
+
+  it("pilote inconnu du contrat : null ; étape absente : 0 ; relu : la date", () => {
+    const f = C.panelFields(one({ value: "x", widget: "slider_maison", confidence: "low", reviewed_at: "2026-10-07T09:00:00.000Z" }))[0];
+    assert.deepEqual([f.widget, f.step, f.reviewedAt, f.surveyKey], [null, 0, "2026-10-07T09:00:00.000Z", null]);
+  });
+
+  it("aucun texte montré ne parle de « pilote » ni de « widget », ni n'alerte", () => {
+    const shown = fields.flatMap((f) => [f.note ?? "", f.sourceLabel]).join(" | ");
+    assert.doesNotMatch(shown, /pilote|widget|attention|erreur|!/i);
+  });
+});
+
+describe("compteurs du remplissage (spec § 9.5)", () => {
+  it("le dossier de référence : 11 champs, 4 sûrs, 2 à vérifier, 5 à toi, 2 écrits et pas encore relus", () => {
+    assert.deepEqual(C.runCounts(C.panelFields(dossier)), { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2 });
+  });
+
+  it("pas encore relu = à vérifier ET écrit dans la page ET sans relecture", () => {
+    const check = { value: "x", confidence: "low" };
+    const unreviewed = (over: Record<string, unknown>, entry: Record<string, unknown> | null) =>
+      C.runCounts(C.panelFields(one({ ...check, ...over }, entry ? runnerWith(entry) : null))).unreviewed;
+    assert.equal(unreviewed({}, { write: "ok" }), 1);
+    assert.equal(unreviewed({}, null), 0); // pas encore écrit : rien dans la page à relire
+    assert.equal(unreviewed({}, { write: "skipped" }), 0);
+    assert.equal(unreviewed({ reviewed_at: "2026-10-07T09:00:00.000Z" }, { write: "ok" }), 0);
+    assert.equal(unreviewed({ confidence: "high" }, { write: "ok" }), 0); // sûr : sans objet
+  });
+});
+
+describe("le cerveau, vu de l'extension", () => {
+  const NOW = Date.parse("2026-10-07T10:00:30.000Z");
+  const task = (status: string, ageS: number, startedAt: string | null = null) => ({ status, createdAt: new Date(NOW - ageS * 1000).toISOString(), startedAt });
+  it("rien d'ouvert : au repos ; une tâche en file ou en cours : en attente de ses réponses", () => {
+    assert.equal(C.brainStatus([], NOW), "idle");
+    assert.equal(C.brainStatus([task("done", 60), task("failed", 60)], NOW), "idle");
+    assert.equal(C.brainStatus([task("queued", 5)], NOW), "pending");
+    assert.equal(C.brainStatus([task("running", 90, "2026-10-07T10:00:00.000Z")], NOW), "pending");
+  });
+
+  it("en file depuis plus de 20 s sans worker, ou mise en attente : le worker ne répond pas", () => {
+    assert.equal(C.brainStatus([task("queued", 20)], NOW), "pending");
+    assert.equal(C.brainStatus([task("queued", 21)], NOW), "waiting");
+    assert.equal(C.brainStatus([task("waiting", 2)], NOW), "waiting");
+    assert.equal(C.brainStatus([task("queued", 21), task("running", 3, "2026-10-07T10:00:27.000Z")], NOW), "pending");
+  });
+});
+
+describe("écritures, relecture et correction dans le dossier", () => {
+  const AT = "2026-10-07T10:00:00.000Z";
+
+  it("le résultat d'une écriture rejoint le rapport d'essai du champ ; une clé inconnue ou cachée est ignorée", () => {
+    const next = C.withWrites(dossier, { q_phone: { write: "ok" }, q_hear: { write: "skipped", reason: "no_option" }, inconnue: { write: "ok" }, q_token: { write: "ok" } }, AT);
+    assert.deepEqual(next.runner!.fields.q_phone, { status: "filled", write: "ok", writeReason: undefined });
+    assert.deepEqual(next.runner!.fields.q_hear, { status: "required_empty", value: "", write: "skipped", writeReason: "no_option" });
+    assert.equal("inconnue" in next.runner!.fields, false);
+    assert.equal("q_token" in next.runner!.fields, false);
+    assert.equal(next.runner!.mode, "dry-run"); // l'essai à blanc reste l'essai à blanc
+    assert.equal(C.fieldState(next, next.fields.find((f) => f.key === "q_phone")!), "sure");
+    assert.equal(dossier.runner!.fields.q_phone.write, "failed"); // l'original n'est pas touché
+  });
+
+  it("sans rapport d'essai, le copilote crée le sien", () => {
+    const next = C.withWrites(toDossier(rawDossier({ runner: null }))!, { first_name: { write: "ok" } }, AT);
+    assert.deepEqual(next.runner, { at: AT, ok: false, captcha: false, mode: "copilot", fields: { first_name: { status: "filled", write: "ok", writeReason: undefined } } });
+  });
+
+  it("« ok » : un champ à vérifier devient relu ; sans effet sur un champ sûr, à toi, ou déjà relu", () => {
+    const reviewed = C.withReview(dossier, "q_school", AT);
+    assert.equal(reviewed.fields.find((f) => f.key === "q_school")!.reviewedAt, AT);
+    assert.equal(C.runCounts(C.panelFields(reviewed)).unreviewed, 1);
+    assert.equal(C.withReview(dossier, "first_name", AT), dossier);
+    assert.equal(C.withReview(dossier, "q_hear", AT), dossier);
+    assert.equal(C.withReview(dossier, "absente", AT), dossier);
+    assert.equal(C.withReview(reviewed, "q_school", "2026-10-07T11:00:00.000Z"), reviewed);
+  });
+
+  it("une correction est la valeur de Ben : marquée, datée, relue, et l'endroit est noté pour la mesure", () => {
+    const next = C.withCorrection(dossier, "q_school", "ETH Zurich", "page", AT);
+    const f = next.fields.find((x) => x.key === "q_school")!;
+    assert.deepEqual([f.value, f.edited, f.editedAt, f.reviewedAt, f.flag], ["ETH Zurich", true, AT, AT, null]);
+    assert.equal(C.fieldState(next, f), "sure");
+    assert.equal(next.runner!.fields.q_school.correctedIn, "page");
+    assert.equal(C.runCounts(C.panelFields(next)).unreviewed, 1);
+  });
+
+  it("l'ancienne écriture ne dit plus rien d'une valeur corrigée : un champ « écriture ratée » corrigé n'est plus à toi", () => {
+    const next = C.withCorrection(dossier, "q_phone", "+41 21 000 00 00", "page", AT);
+    const report = next.runner!.fields.q_phone;
+    assert.deepEqual([report.write, report.writeReason, report.correctedIn], [undefined, undefined, "page"]);
+    assert.equal(C.fieldState(next, next.fields.find((f) => f.key === "q_phone")!), "sure");
+  });
+
+  it("un sensible fermé corrigé avec une valeur hors des options est vidé ; avec une option, il la garde", () => {
+    const bad = C.withCorrection(dossier, "q_visa", "Peut-être", "panel", AT).fields.find((f) => f.key === "q_visa")!;
+    assert.deepEqual([bad.value, bad.answered, bad.kind], ["", false, "sensitive"]);
+    const good = C.withCorrection(dossier, "q_visa", "Yes", "panel", AT).fields.find((f) => f.key === "q_visa")!;
+    assert.deepEqual([good.value, good.answered, good.edited], ["Yes", true, true]);
+  });
+
+  it("Ben peut vider sa réponse ; renvoyer la même valeur vaut « ok », pas une correction", () => {
+    const emptied = C.withCorrection(dossier, "q_why", "", "panel", AT).fields.find((f) => f.key === "q_why")!;
+    assert.deepEqual([emptied.value, emptied.edited], ["", true]);
+    const same = C.withCorrection(dossier, "q_school", "Ecole Polytechnique Fédérale de Lausanne", "panel", AT);
+    const f = same.fields.find((x) => x.key === "q_school")!;
+    assert.deepEqual([f.edited, f.reviewedAt, same.runner!.fields.q_school.correctedIn], [undefined, AT, undefined]);
+  });
+
+  it("ce qui ne se corrige pas dans le panneau est refusé, avec sa raison en clair", () => {
+    const refusal = (key: string, value: unknown) => C.correctionRefusal(dossier.fields.find((f) => f.key === key), value);
+    assert.equal(refusal("q_school", "ETH Zurich"), null);
+    assert.equal(refusal("q_visa", "Yes"), null);
+    assert.equal(refusal("q_agree", true), "Cette case se coche dans la page, par toi.");
+    assert.equal(refusal("q_open", "Française"), "Cette réponse reste hors de Kairo : saisis-la dans la page.");
+    assert.equal(refusal("resume", "cv.pdf"), "Un document se joint dans la page.");
+    assert.equal(refusal("q_token", "x"), "Ce champ ne se corrige pas.");
+    assert.equal(refusal("q_school", ["ETH Zurich"]), "Cette réponse n'a pas la forme attendue.");
+    assert.equal(refusal("q_school", { label: "ETH" }), "Cette réponse n'a pas la forme attendue.");
+    assert.equal(refusal("q_why", 12), "Cette réponse n'a pas la forme attendue.");
+    assert.equal(refusal("q_why", true), "Cette réponse n'a pas la forme attendue.");
+    assert.equal(refusal("q_why", "x".repeat(20001)), "Cette réponse n'a pas la forme attendue.");
+    const multi = one({ type: "multi_value_multi_select", kind: "choice", value: ["Français"], options: ["Français", "English"] }).fields[0];
+    assert.equal(C.correctionRefusal(multi, ["Français", "English"]), null);
+    assert.equal(C.correctionRefusal(multi, "Français"), "Cette réponse n'a pas la forme attendue.");
+  });
+});
+
+describe("mesure : ce qu'est devenu chaque champ", () => {
+  const RUN = { id: "run-1", provider: "greenhouse" as const };
+  const outcome = (key: string, over: Record<string, unknown> = {}) => ({ key, written: true, verified: true, finalSame: true, finalEmpty: false, correctedIn: null, ...over });
+
+  it("une ligne par champ rapporté : pilote, nature, classe, source, confiance — des booléens, aucune valeur", () => {
+    const rows = C.outcomeRows(RUN, dossier, [outcome("first_name"), outcome("q_school"), outcome("q_hear", { written: false, verified: null, finalSame: null })]);
+    assert.deepEqual(rows[0], {
+      run_id: "run-1", field_key: "first_name", provider: "greenhouse", widget: "text", qtype: "input_text", class: "plain",
+      source: "profile", confidence: "high", required: true, written: true, verified: true, final_same: true, final_empty: false,
+      reviewed: null, corrected_in: null,
+    });
+    assert.deepEqual([rows[1].widget, rows[1].qtype, rows[1].confidence, rows[1].reviewed], ["react_select", "multi_value_single_select", "medium", false]);
+    assert.deepEqual([rows[2].source, rows[2].written, rows[2].verified, rows[2].final_same, rows[2].reviewed], ["none", false, null, null, false]);
+    assert.doesNotMatch(JSON.stringify(rows), /Benjamin|Lausanne|"value"/);
+  });
+
+  it("relu : vrai pour un champ validé ou corrigé, faux pour un « à vérifier » parti tel quel, sans objet pour un champ sûr", () => {
+    const AT = "2026-10-07T10:00:00.000Z";
+    const reviewed = C.withReview(dossier, "q_school", AT);
+    const corrected = C.withCorrection(dossier, "q_why", "Mon texte.", "panel", AT);
+    const row = (d: Dossier, key: string) => C.outcomeRows(RUN, d, [outcome(key)])[0];
+    assert.equal(row(reviewed, "q_school").reviewed, true);
+    assert.equal(row(dossier, "q_why").reviewed, false);
+    assert.equal(row(dossier, "q_visa").reviewed, null);
+    assert.deepEqual([row(corrected, "q_why").reviewed, row(corrected, "q_why").corrected_in, row(corrected, "q_why").source], [true, "panel", "none"]);
+    // Valeur saisie par Ben dans la fiche (confiance « low » d'origine) : c'est sa décision, pas un non-relu.
+    assert.equal(row(dossier, "q_pron").reviewed, true);
+  });
+
+  it("la correction rapportée par l'extension l'emporte sur celle notée dans le dossier", () => {
+    const corrected = C.withCorrection(dossier, "q_school", "ETH Zurich", "panel", "2026-10-07T10:00:00.000Z");
+    assert.equal(C.outcomeRows(RUN, corrected, [outcome("q_school", { correctedIn: "page" })])[0].corrected_in, "page");
+    assert.equal(C.outcomeRows(RUN, corrected, [outcome("q_school")])[0].corrected_in, "panel");
+  });
+
+  it("source de la mesure, déduite du code de source", () => {
+    const src = (over: Record<string, unknown>) => C.outcomeRows(RUN, one({ value: "x", ...over }), [outcome("q")])[0].source;
+    assert.equal(src({ source: "profile:education.school" }), "profile");
+    assert.equal(src({ source: "profile:(local)", kind: "sensitive", type: "multi_value_single_select", options: ["x"] }), "profile");
+    assert.equal(src({ source: "profile:education.degree_timeline" }), "rule");
+    assert.equal(src({ source: "answers:why_company", kind: "free_text" }), "profile");
+    assert.equal(src({ source: "memory:42" }), "memory");
+    assert.equal(src({ source: "alias:school" }), "alias");
+    assert.equal(src({ source: "llm" }), "llm");
+    assert.equal(src({ source: "page" }), "page");
+    assert.equal(src({ source: "(aucune source)" }), "none");
+    assert.equal(src({ source: "ben", kind: "attestation" }), "none");
+  });
+
+  it("un champ inconnu ou caché n'a pas de ligne ; un champ rapporté deux fois n'en a qu'une ; l'ATS du dossier sert de repli", () => {
+    const rows = C.outcomeRows({ id: "run-1", provider: null }, dossier, [outcome("absente"), outcome("q_token"), outcome("first_name"), outcome("first_name", { written: false })]);
+    assert.deepEqual(rows.map((r) => [r.field_key, r.written, r.provider]), [["first_name", true, "greenhouse"]]);
+  });
+});
+
+describe("indices d'écriture posés par le cerveau", () => {
+  it("suivent le champ jusqu'au script de page — jamais pour un sensible, jamais autre chose que du texte", () => {
+    const d = toDossier(
+      rawDossier({
+        fields: [
+          rawField({ key: "q_school", type: "multi_value_single_select", kind: "choice", value: "EPFL", hints: { variants: ["École Polytechnique Fédérale de Lausanne", 3, ""], country_names: ["Switzerland"], autre: "x" } }),
+          rawField({ key: "q_visa", type: "multi_value_single_select", kind: "sensitive", value: "No", options: ["Yes", "No"], hints: { variants: ["Non"] } }),
+          rawField({ key: "first_name", value: "Ada" }),
+        ],
+      }),
+    )!;
+    const byKey = Object.fromEntries(C.panelFields(d).map((f) => [f.key, f]));
+    assert.deepEqual(byKey.q_school.hints, { variants: ["École Polytechnique Fédérale de Lausanne"], countryNames: ["Switzerland"] });
+    assert.equal(byKey.q_visa.hints, undefined);
+    assert.equal("hints" in byKey.first_name, false);
+  });
+});

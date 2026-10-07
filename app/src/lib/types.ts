@@ -6,6 +6,7 @@
  * avec les colonnes Postgres (snake_case) le jour où l'on branchera Supabase.
  */
 
+import type { FieldClass, Widget, WriteReason, WriteStatus } from "./copilot";
 import type { OrgKind, RelationKind } from "./reseau/types";
 
 /** Espace global (switch en tête d'app). Filtre inbox / kanban / stats. */
@@ -125,6 +126,19 @@ export interface DossierField {
   answered?: boolean;
   /** Champ sensible : où la réponse vit dans apply/profile.yaml. */
   profileKey?: string | null;
+  /* Dossier V2 (copilote, docs/COPILOT-SPEC.md § 6.1) : tous absents d'un dossier V1. */
+  /** Clé de la question dans le relevé de la page (JSON `survey_key`). */
+  surveyKey?: string;
+  /** Pilote reconnu sur la page. */
+  widget?: Widget;
+  /** Étape du formulaire (0 quand elle manque). */
+  step?: number;
+  /** Classe de la question (JSON `class`) : décide qui a le droit d'y répondre. */
+  cls?: FieldClass;
+  /** Champ « à vérifier » relu par la personne — « ok » ou correction (JSON `reviewed_at`, ISO). */
+  reviewedAt?: string;
+  /** Sensible ouvert : la réponse est dans le coffre de l'extension, pas ici. */
+  local?: boolean;
   /** Clés du planificateur non typées ici (role, wanted…) : conservées telles quelles. */
   extras?: Record<string, unknown>;
 }
@@ -149,6 +163,12 @@ export interface RunnerFieldReport {
   options?: string[];
   /** Option retenue par équivalence (alias du profil). */
   chosen?: string;
+  /** Copilote : résultat de l'écriture relue dans la page (JSON `write`). */
+  write?: WriteStatus;
+  /** Copilote : pourquoi l'écriture n'a pas eu lieu ou pas pris (JSON `write_reason`). */
+  writeReason?: WriteReason;
+  /** Copilote : où la personne a corrigé ce champ (JSON `corrected_in`) — sert à la mesure. */
+  correctedIn?: "panel" | "page";
 }
 
 /** Rapport du dernier essai (à blanc ou envoi) écrit dans le dossier par l'exécuteur. */
@@ -175,6 +195,8 @@ export interface Dossier {
     employmentType: string | null;
     duration: string | null;
     applyUrls: string[];
+    /** Clés du poste non typées ici (form_url du dossier V2…) : conservées telles quelles. */
+    extras?: Record<string, unknown>;
   };
   eligibility: { verdict: string | null; reasons: string[]; forced: boolean };
   fields: DossierField[];

@@ -1,0 +1,873 @@
+/** Copilote de candidature (jalon S1) — les routes `/api/copilot/*`, appelées comme Next les
+ * appelle (un `Request`, des paramètres), devant une fausse base en mémoire qui tient la place
+ * de Supabase : RLS par compte, gardes et index des migrations 080 / 081 / 084, droits, RPC.
+ * Ce que chaque route répond vient de la spec (docs/COPILOT-SPEC.md § 6.3, § 9.5, § 10, § 12).
+ * `npm test`. */
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { FakeDb, rawDossier, type Row } from "./copilot-fixture.mts";
+
+// `server-only` est un marqueur pour le bundler de Next : importé hors de lui, il lève. Le
+// neutraliser ne remplace aucun module de l'app — la chaîne route → serveur → fonctions pures
+// tourne en entier, seule la base est une doublure.
+const require = createRequire(import.meta.url);
+const marker = require.resolve("server-only");
+require.cache[marker] = { id: marker, filename: marker, loaded: true, exports: {} } as unknown as NodeJS.Module;
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test-project.supabase.co";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
+process.env.ALLOWED_EMAIL = "ben@example.com";
+delete process.env.DEV_SKIP_AUTH;
+
+const S = await import("../copilot-server");
+const R = {
+  config: await import("../../app/api/copilot/config/route"),
+  batches: await import("../../app/api/copilot/batches/route"),
+  runs: await import("../../app/api/copilot/runs/route"),
+  run: await import("../../app/api/copilot/runs/[id]/route"),
+  survey: await import("../../app/api/copilot/runs/[id]/survey/route"),
+  fields: await import("../../app/api/copilot/runs/[id]/fields/route"),
+  field: await import("../../app/api/copilot/runs/[id]/fields/[key]/route"),
+  review: await import("../../app/api/copilot/runs/[id]/fields/[key]/review/route"),
+  submitted: await import("../../app/api/copilot/runs/[id]/submitted/route"),
+  abandon: await import("../../app/api/copilot/runs/[id]/abandon/route"),
+  authStart: await import("../../app/api/copilot/auth/start/route"),
+  authVerify: await import("../../app/api/copilot/auth/verify/route"),
+  authRefresh: await import("../../app/api/copilot/auth/refresh/route"),
+};
+const { updateSession } = await import("../supabase-middleware");
+const { NextRequest } = await import("next/server");
+
+const BEN = "18142fb3-2c50-439b-b672-07f75ea2f332";
+const ALICE = "a11ce000-0000-4000-8000-0000000a11ce";
+const APP = "aaaaaaaa-0000-4000-8000-000000000001";
+const APP_NO_FORM = "aaaaaaaa-0000-4000-8000-000000000002";
+const APP_ALICE = "aaaaaaaa-0000-4000-8000-0000000a11ce";
+const OPP = "0bbbbbbb-0000-4000-8000-000000000001";
+const OPP_NO_FORM = "0bbbbbbb-0000-4000-8000-000000000002";
+const NOW = "2026-10-07T10:00:30.000Z";
+
+type Handler = (request: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
+interface CallOptions { token?: string | null; body?: unknown; params?: Record<string, string> }
+
+let db: FakeDb;
+let restore: () => void;
+
+/** Appelle une route comme le ferait l'extension ; rend le statut et le corps JSON. */
+async function call(handler: unknown, method: string, path: string, opts: CallOptions = {}): Promise<[number, Row]> {
+  const token = opts.token === undefined ? "tok-ben" : opts.token;
+  const headers = new Headers();
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  if (opts.body !== undefined) headers.set("content-type", "application/json");
+  const request = new Request(`https://kairocareer.app/api/copilot${path}`, {
+    method, headers, body: opts.body === undefined ? undefined : typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body),
+  });
+  const res = await (handler as Handler)(request, { params: Promise.resolve(opts.params ?? {}) });
+  return [res.status, (await res.json()) as Row];
+}
+
+const application = (id: string, userId: string, opportunityId: string, dossier: unknown): Row => ({
+  id, user_id: userId, opportunity_id: opportunityId, status: "saved", apply_status: dossier ? "drafted" : null, approved_at: null,
+  dossier, dossier_hash: null, submitted_at: null, current_step: null, updated_at: db.now(),
+});
+
+/** Lance un lot ; rend les identifiants de ses remplissages, dans l'ordre. */
+async function start(ids: string[] = [APP], token = "tok-ben"): Promise<string[]> {
+  const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: ids }, token });
+  assert.equal(status, 201);
+  return (body.runs as Row[]).map((r) => String(r.id));
+}
+const runRow = (id: string): Row => db.tables.copilot_run.find((r) => r.id === id)!;
+const appRow = (id = APP): Row => db.tables.application.find((r) => r.id === id)!;
+const NOT_FOUND = [404, { error: { code: "not_found", message: "Remplissage introuvable." } }];
+
+beforeEach(() => {
+  process.env.KAIRO_SIGNUP_OPEN = "1";
+  db = new FakeDb();
+  db.tokens.set("tok-ben", { sub: BEN, email: "ben@example.com" });
+  db.tokens.set("tok-alice", { sub: ALICE, email: "alice@example.com" });
+  db.tables.application.push(
+    application(APP, BEN, OPP, rawDossier()),
+    // Suivie au kanban, dossier pas encore préparé : ni adresse de formulaire, ni intitulé.
+    application(APP_NO_FORM, BEN, OPP_NO_FORM, null),
+    application(APP_ALICE, ALICE, OPP, rawDossier()),
+  );
+  db.tables.my_opportunity.push(
+    { id: OPP, url: "https://www.pinterestcareers.com/jobs/7001", title: "Software Engineering Intern", company: "Pinterest", location: "Zurich" },
+    { id: OPP_NO_FORM, url: "https://www.linkedin.com/jobs/view/42", title: "Quant Intern", company: "Optiver", location: "Amsterdam" },
+  );
+  restore = S.setCopilotDeps({ client: (token) => db.client(token) as never, now: () => new Date(NOW) });
+});
+afterEach(() => restore());
+
+describe("GET /config", () => {
+  it("rend la configuration du dépôt : version minimale, coupe-circuit vides, envoi auto éteint", async () => {
+    assert.deepEqual(await call(R.config.GET, "GET", "/config"), [200, {
+      minExtensionVersion: "0.1.0", disabledProviders: [], marksDisabled: [], autosend: { enabled: false, certified: [] },
+    }]);
+  });
+});
+
+describe("identité : un jeton d'accès Supabase, ou rien", () => {
+  it("sans jeton, jeton inconnu, ou en-tête qui n'est pas un Bearer : 401, et la base n'est pas interrogée", async () => {
+    const refused = [401, { error: { code: "unauthenticated", message: "Connecte-toi à Kairo pour continuer." } }];
+    assert.deepEqual(await call(R.config.GET, "GET", "/config", { token: null }), refused);
+    assert.deepEqual(await call(R.config.GET, "GET", "/config", { token: "tok-inconnu" }), refused);
+    const basic = new Request("https://kairocareer.app/api/copilot/config", { headers: { authorization: "Basic dG9rLWJlbg==" } });
+    assert.equal((await R.config.GET(basic)).status, 401);
+    assert.deepEqual(db.calls, []);
+  });
+
+  it("jeton refusé par la base après coup : expiré = 401 (l'extension se rafraîchit) ; horloge en avance = 503 (elle réessaie)", async () => {
+    const [id] = await start();
+    const get = () => call(R.run.GET, "GET", `/runs/${id}`, { params: { id } });
+    db.failNext = { code: "PGRST301", message: "JWT expired" };
+    assert.deepEqual(await get(), [401, { error: { code: "unauthenticated", message: "Connecte-toi à Kairo pour continuer." } }]);
+    // Constaté en prod (25/09) : 2 s après un rafraîchissement, PostgREST refuse un jeton pourtant valide.
+    db.failNext = { code: "PGRST303", message: "JWT issued at future" };
+    assert.deepEqual(await get(), [503, { error: { code: "server", message: "Kairo est injoignable pour l'instant. Réessaie." } }]);
+    assert.equal((await get())[0], 200);
+  });
+
+  it("une erreur imprévue de la base : 500 sans détail, et le journal n'en garde que le code", async () => {
+    const [id] = await start();
+    const logged: string[] = [];
+    const error = console.error;
+    console.error = (...args: unknown[]) => { logged.push(args.map(String).join(" ")); };
+    try {
+      db.failNext = { code: "23514", message: 'new row violates check — Failing row contains (Benjamin, +33 6 00 00 00 00)' };
+      assert.deepEqual(await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } }), [500, {
+        error: { code: "server", message: "Kairo n'a pas pu répondre. Réessaie dans un instant." },
+      }]);
+    } finally {
+      console.error = error;
+    }
+    assert.deepEqual(logged, ["[copilot] GET run : 23514"]);
+  });
+
+  it("inscriptions fermées : seul le propriétaire entre, même avec un jeton valide", async () => {
+    delete process.env.KAIRO_SIGNUP_OPEN;
+    assert.equal((await call(R.config.GET, "GET", "/config", { token: "tok-alice" }))[0], 401);
+    assert.equal((await call(R.config.GET, "GET", "/config", { token: "tok-ben" }))[0], 200);
+  });
+});
+
+describe("POST /batches : un lot et ses remplissages", () => {
+  it("crée le lot et un remplissage par candidature, dans l'ordre demandé, chacun avec l'adresse à ouvrir", async () => {
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM, APP], label: "Stages été 2027" } });
+    assert.equal(status, 201);
+    const batch = db.tables.copilot_batch[0];
+    assert.deepEqual([db.tables.copilot_batch.length, batch.label, batch.user_id, body.batchId], [1, "Stages été 2027", BEN, batch.id]);
+    const runs = body.runs as Row[];
+    assert.deepEqual(runs.map((r) => [r.applicationId, r.position, r.state, r.batchId]), [[APP_NO_FORM, 0, "queued", batch.id], [APP, 1, "queued", batch.id]]);
+    // Formulaire connu du dossier : on l'ouvre. Sinon : l'annonce, lue par la vue du compte.
+    assert.deepEqual(runs[1], {
+      id: db.tables.copilot_run[1].id, applicationId: APP, batchId: batch.id, position: 1, state: "queued", blockedReason: null,
+      provider: null, openUrl: "https://job-boards.greenhouse.io/pinterest/jobs/7001", formUrl: null, stepIndex: 0, stepCount: null, counts: null,
+      job: { title: "Software Engineering Intern", company: "Pinterest", location: "Zurich" }, createdAt: db.tables.copilot_run[1].created_at,
+    });
+    assert.deepEqual([runs[0].openUrl, runs[0].job], ["https://www.linkedin.com/jobs/view/42", { title: "Quant Intern", company: "Optiver", location: "Amsterdam" }]);
+    assert.deepEqual(db.tables.copilot_run.map((r) => r.user_id), [BEN, BEN]);
+  });
+
+  it("le libellé est facultatif", async () => {
+    const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, db.tables.copilot_batch[0].label], [201, null]);
+  });
+
+  it("entre 1 et 15 candidatures, chacune une fois, par son identifiant ; sinon rien n'est créé", async () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `aaaaaaaa-0000-4000-8000-${String(100 + i).padStart(12, "0")}`);
+    const bad: unknown[] = [
+      { application_ids: [] }, { application_ids: ids(16) }, { application_ids: [APP, APP] }, { application_ids: ["pas-un-uuid"] },
+      { application_ids: APP }, {}, { application_ids: [APP], label: "L".repeat(81) }, { application_ids: [APP], label: 12 },
+    ];
+    for (const body of bad) {
+      const [status, json] = await call(R.batches.POST, "POST", "/batches", { body });
+      assert.deepEqual([status, (json.error as Row).code], [400, "invalid"], JSON.stringify(body).slice(0, 60));
+    }
+    assert.deepEqual(await call(R.batches.POST, "POST", "/batches", { body: "{pas du json" }), [400, { error: { code: "invalid", message: "Requête illisible." } }]);
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [0, 0]);
+  });
+
+  it("la candidature d'un autre compte n'existe pas : 404, rien n'est créé", async () => {
+    assert.deepEqual(await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP, APP_ALICE] } }), [404, { error: { code: "not_found", message: "Candidature introuvable." } }]);
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [0, 0]);
+  });
+
+  it("un seul remplissage vivant par candidature : 409, et le lot commencé est annulé", async () => {
+    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } }))[0], 201);
+    assert.deepEqual(await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM, APP] } }), [409, {
+      error: { code: "already_running", message: "Un remplissage est déjà en cours pour l'une de ces candidatures." },
+    }]);
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [1, 1]);
+    // Terminé (abandonné), le remplissage libère la candidature.
+    db.tables.copilot_run[0].state = "abandoned";
+    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } }))[0], 201);
+  });
+});
+
+describe("GET /runs?live=1 : les remplissages à reprendre", () => {
+  it("les remplissages vivants du compte, pas ceux d'un autre, pas les terminés", async () => {
+    const [first, second] = await start([APP, APP_NO_FORM]);
+    await start([APP_ALICE], "tok-alice");
+    runRow(second).state = "abandoned";
+    const [status, body] = await call(R.runs.GET, "GET", "/runs?live=1");
+    assert.equal(status, 200);
+    assert.deepEqual((body.runs as Row[]).map((r) => [r.id, r.applicationId, r.openUrl]), [[first, APP, "https://job-boards.greenhouse.io/pinterest/jobs/7001"]]);
+    assert.deepEqual(((await call(R.runs.GET, "GET", "/runs?live=1", { token: "tok-alice" }))[1].runs as Row[]).map((r) => r.applicationId), [APP_ALICE]);
+  });
+
+  it("un lot précis, dans l'ordre de ses onglets", async () => {
+    const lot = await start([APP_NO_FORM, APP]);
+    const batch = String(runRow(lot[0]).batch_id);
+    const [, body] = await call(R.runs.GET, "GET", `/runs?live=1&batch=${batch}`);
+    assert.deepEqual((body.runs as Row[]).map((r) => r.id), lot);
+    const [, other] = await call(R.runs.GET, "GET", "/runs?live=1&batch=cccccccc-0000-4000-8000-000000000000");
+    assert.deepEqual(other.runs, []);
+  });
+
+  it("sans live=1, ou avec un lot qui n'est pas un identifiant : 400", async () => {
+    assert.equal((await call(R.runs.GET, "GET", "/runs"))[0], 400);
+    assert.equal((await call(R.runs.GET, "GET", "/runs?live=1&batch=lot-1"))[0], 400);
+  });
+});
+
+describe("GET /runs/:id : ce que le panneau affiche", () => {
+  it("le remplissage, la version du dossier, l'état du cerveau et les champs", async () => {
+    const [id] = await start();
+    const [status, body] = await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } });
+    assert.equal(status, 200);
+    assert.deepEqual(Object.keys(body).sort(), ["brain", "fields", "run", "version"]);
+    const run = body.run as Row;
+    assert.deepEqual([run.id, run.state, run.openUrl], [id, "queued", "https://job-boards.greenhouse.io/pinterest/jobs/7001"]);
+    // Compteurs lus dans le dossier à l'instant (spec § 9.5), pas ceux gardés sur le remplissage.
+    assert.deepEqual(run.counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2 });
+    assert.deepEqual([body.version, body.brain], [appRow().updated_at, "idle"]);
+    const fields = body.fields as Row[];
+    assert.deepEqual(fields.map((f) => [f.key, f.state]), [
+      ["first_name", "sure"], ["q_school", "check"], ["q_why", "check"], ["q_hear", "you"], ["q_agree", "you"], ["q_open", "you"],
+      ["q_visa", "sure"], ["q_gender", "you"], ["resume", "sure"], ["q_pron", "sure"], ["q_phone", "you"],
+    ]);
+    // Ni la note d'un sensible ouvert, ni un chemin du Mac, ni le champ caché, ni le relevé.
+    assert.doesNotMatch(JSON.stringify(body), /rempli depuis le profil local|\/Users\/|q_token|survey"/);
+  });
+
+  it("le remplissage d'un autre compte n'existe pas : 404", async () => {
+    const [id] = await start([APP_ALICE], "tok-alice");
+    assert.deepEqual(await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } }), NOT_FOUND);
+    assert.deepEqual(await call(R.run.GET, "GET", "/runs/42", { params: { id: "42" } }), NOT_FOUND);
+    assert.equal((await call(R.run.GET, "GET", `/runs/${id}`, { params: { id }, token: "tok-alice" }))[0], 200);
+  });
+
+  it("dossier pas encore préparé : aucun champ, aucun compteur", async () => {
+    const [id] = await start([APP_NO_FORM]);
+    const [status, body] = await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } });
+    assert.deepEqual([status, body.fields, (body.run as Row).counts], [200, [], null]);
+  });
+
+  it("le cerveau : une tâche fraîche est attendue ; en file depuis plus de 20 s sans worker, il ne répond pas", async () => {
+    const [id] = await start();
+    const brain = async () => (await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } }))[1].brain;
+    const task = { id: "t1", user_id: BEN, run_id: id, kind: "resolve", status: "queued", created_at: "2026-10-07T10:00:25.000Z", started_at: null };
+    db.tables.copilot_task.push(task);
+    assert.equal(await brain(), "pending");
+    task.created_at = "2026-10-07T10:00:05.000Z";
+    assert.equal(await brain(), "waiting");
+    Object.assign(task, { status: "running", started_at: "2026-10-07T10:00:06.000Z" });
+    assert.equal(await brain(), "pending");
+    task.status = "done";
+    assert.equal(await brain(), "idle");
+  });
+});
+
+describe("PATCH /runs/:id : l'extension dit où elle en est", () => {
+  const patch = (id: string, body: unknown, token = "tok-ben") => call(R.run.PATCH, "PATCH", `/runs/${id}`, { params: { id }, body, token });
+  const runner = () => (appRow().dossier as { runner: { mode: string; problems?: number; fields: Record<string, Row> } }).runner;
+
+  it("état, ATS, adresse du formulaire et étape sont gardés ; chaque appel est un signe de vie", async () => {
+    const [id] = await start();
+    const [status, body] = await patch(id, { state: "reading", provider: "greenhouse", formUrl: "https://job-boards.greenhouse.io/pinterest/jobs/7001", stepIndex: 1, stepCount: 3 });
+    assert.equal(status, 200);
+    const run = body.run as Row;
+    assert.deepEqual([run.state, run.provider, run.formUrl, run.stepIndex, run.stepCount], ["reading", "greenhouse", "https://job-boards.greenhouse.io/pinterest/jobs/7001", 1, 3]);
+    assert.deepEqual([runRow(id).state, runRow(id).heartbeat_at, runRow(id).step_index], ["reading", NOW, 1]);
+    // Compteurs recalculés depuis le dossier et gardés sur le remplissage, pour la vue du lot.
+    assert.deepEqual(runRow(id).counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2 });
+    assert.deepEqual(run.counts, runRow(id).counts);
+  });
+
+  it("corps vide : signe de vie seul, rien d'autre ne bouge", async () => {
+    const [id] = await start();
+    await patch(id, { state: "filling" });
+    runRow(id).heartbeat_at = null;
+    const version = appRow().updated_at;
+    assert.equal((await patch(id, {}))[0], 200);
+    assert.deepEqual([runRow(id).state, runRow(id).heartbeat_at, appRow().updated_at], ["filling", NOW, version]);
+  });
+
+  it("« unconfirmed » note l'instant du clic, une seule fois", async () => {
+    const [id] = await start();
+    await patch(id, { state: "review" });
+    assert.equal(runRow(id).submit_clicked_at, null);
+    await patch(id, { state: "unconfirmed" });
+    assert.equal(runRow(id).submit_clicked_at, NOW);
+    runRow(id).submit_clicked_at = "2026-10-07T09:59:00.000Z";
+    await patch(id, { state: "unconfirmed" });
+    assert.equal(runRow(id).submit_clicked_at, "2026-10-07T09:59:00.000Z");
+  });
+
+  it("un blocage dit sa raison ; en sortir l'efface", async () => {
+    const [id] = await start();
+    assert.equal((await patch(id, { state: "blocked" }))[0], 400);
+    assert.equal((await patch(id, { state: "reading", blockedReason: "login_required" }))[0], 400);
+    assert.equal((await patch(id, { state: "blocked", blockedReason: "login_required" }))[0], 200);
+    assert.deepEqual([runRow(id).state, runRow(id).blocked_reason], ["blocked", "login_required"]);
+    assert.equal((await patch(id, {}))[0], 200); // signe de vie d'un remplissage bloqué : la raison reste
+    assert.equal(runRow(id).blocked_reason, "login_required");
+    assert.equal((await patch(id, { state: "opening" }))[0], 200);
+    assert.deepEqual([runRow(id).state, runRow(id).blocked_reason], ["opening", null]);
+  });
+
+  it("les écritures relues rejoignent le rapport d'essai du dossier, sans rien en perdre ; les compteurs suivent", async () => {
+    const [id] = await start();
+    const version = appRow().updated_at;
+    const [status, body] = await patch(id, { state: "filling", writes: { q_phone: { write: "ok" }, q_school: { write: "failed", reason: "no_option" }, inconnue: { write: "ok" } } });
+    assert.equal(status, 200);
+    assert.deepEqual(runner().fields.q_phone, { status: "filled", write: "ok" });
+    assert.deepEqual(runner().fields.q_school, { status: "filled", chosen: "Ecole Polytechnique Fédérale de Lausanne", write: "failed", write_reason: "no_option" });
+    assert.deepEqual(runner().fields.q_hear, { status: "required_empty", value: "" });
+    assert.deepEqual([runner().mode, runner().problems, "inconnue" in runner().fields], ["dry-run", 1, false]);
+    assert.notEqual(appRow().updated_at, version);
+    // Téléphone écrit : sûr. École dont l'écriture n'a pas pris : à toi. Reste « Why Pinterest? » à relire.
+    assert.deepEqual((body.run as Row).counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1 });
+    assert.deepEqual(runRow(id).counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1 });
+    // Rien d'autre du dossier n'a bougé : ni réponses, ni empreinte, ni statut de préparation.
+    const fresh = rawDossier();
+    assert.deepEqual((appRow().dossier as Row).fields, fresh.fields);
+    assert.deepEqual([(appRow().dossier as Row).hash, appRow().apply_status], [fresh.hash, "drafted"]);
+  });
+
+  it("dossier sans essai à blanc : le copilote y ouvre son propre rapport", async () => {
+    (appRow().dossier as Row).runner = null;
+    const [id] = await start();
+    await patch(id, { writes: { first_name: { write: "ok" } } });
+    assert.deepEqual((appRow().dossier as Row).runner, { at: NOW, ok: false, captcha: false, mode: "copilot", fields: { first_name: { write: "ok" } } });
+  });
+
+  it("refuse « submitted » et « queued », et tout ce qui n'a pas la forme du contrat", async () => {
+    const [id] = await start();
+    const bad: unknown[] = [
+      { state: "submitted" }, { state: "queued" }, { state: "envoyée" }, { provider: "taleo" }, { formUrl: "http://exemple.test/form" },
+      { formUrl: "javascript:alert(1)" }, { stepIndex: -1 }, { stepIndex: 1.5 }, { stepCount: 0 }, { stepCount: 31 },
+      { blockedReason: "captcha" }, { writes: [] }, { writes: { q_phone: "ok" } }, { writes: { q_phone: { write: "done" } } },
+    ];
+    for (const body of bad) {
+      const [status, json] = await patch(id, body);
+      assert.deepEqual([status, (json.error as Row).code], [400, "invalid"], JSON.stringify(body));
+    }
+    assert.deepEqual([runRow(id).state, runRow(id).heartbeat_at], ["queued", null]);
+  });
+
+  it("une raison d'écriture hors de la liste du contrat est jetée, pas gardée : l'écriture et l'état passent quand même", async () => {
+    const [id] = await start();
+    // Une raison du contrat (« occupied ») est gardée ; un texte libre — ici une valeur — jamais.
+    const [status] = await patch(id, { state: "review", writes: { q_school: { write: "skipped", reason: "occupied" }, q_phone: { write: "failed", reason: "+33 6 00 00 00 00" } } });
+    assert.deepEqual([status, runRow(id).state], [200, "review"]);
+    assert.deepEqual(runner().fields.q_school, { status: "filled", chosen: "Ecole Polytechnique Fédérale de Lausanne", write: "skipped", write_reason: "occupied" });
+    assert.deepEqual(runner().fields.q_phone, { status: "filled", write: "failed" });
+    assert.doesNotMatch(JSON.stringify(runner()), /\+33/);
+  });
+
+  it("remplissage terminé : 409 ; celui d'un autre compte : 404", async () => {
+    const [id] = await start();
+    runRow(id).state = "abandoned";
+    assert.deepEqual(await patch(id, { state: "reading" }), [409, { error: { code: "run_not_live", message: "Ce remplissage est terminé." } }]);
+    const [hers] = await start([APP_ALICE], "tok-alice");
+    assert.deepEqual(await patch(hers, { state: "reading" }), NOT_FOUND);
+    assert.equal(runRow(hers).state, "queued");
+  });
+
+  it("écriture concurrente du dossier : relu puis réécrit, une fois — la réponse arrivée entre-temps est gardée", async () => {
+    const [id] = await start();
+    let races = 1;
+    db.beforeApplicationUpdate = () => {
+      if (races-- > 0) db.touchApplication(APP, (row) => { ((row.dossier as { fields: Row[] }).fields[3]).value = "LinkedIn"; });
+    };
+    assert.equal((await patch(id, { writes: { q_phone: { write: "ok" } } }))[0], 200);
+    assert.equal(((appRow().dossier as { fields: Row[] }).fields[3]).value, "LinkedIn");
+    assert.equal(runner().fields.q_phone.write, "ok");
+  });
+
+  it("dossier qui change sans cesse : 503 après une reprise, rien n'est écrasé", async () => {
+    const [id] = await start();
+    db.beforeApplicationUpdate = () => db.touchApplication(APP, () => {});
+    assert.deepEqual(await patch(id, { state: "filling", writes: { q_phone: { write: "ok" } } }), [503, {
+      error: { code: "server", message: "Le dossier a changé pendant l'écriture. Réessaie." },
+    }]);
+    assert.equal(runner().fields.q_phone.write, "failed");
+  });
+});
+
+/** Question du relevé, bien formée (une liste Oui / Non requise). */
+const question = (over: Row = {}): Row => ({
+  key: "question_1", label: "Will you require sponsorship?", help: "", type: "multi_value_single_select", widget: "react_select",
+  options: ["Yes", "No"], optionsState: "complete", required: true, visible: true, group: null, dependsOn: null, prefilled: false, from: ["dom"], ...over,
+});
+const surveyOf = (questions: Row[], step: Row = { index: 0, count: 2, title: null }): Row => ({ provider: "greenhouse", step, questions });
+
+describe("POST /runs/:id/survey : le relevé d'une étape part au cerveau", () => {
+  const post = (id: string, body: unknown, token = "tok-ben") => call(R.survey.POST, "POST", `/runs/${id}/survey`, { params: { id }, body, token });
+
+  it("garde la structure du relevé, passe en « resolving », dépose UNE tâche et répond tout de suite", async () => {
+    const [id] = await start();
+    const sent = surveyOf([question({ value: "No", options: ["Yes", { label: "No", value: "secret" }] })]);
+    assert.deepEqual(await post(id, { step: 0, survey: { ...sent, answers: { question_1: "No" } } }), [202, { version: appRow().updated_at, brain: "pending" }]);
+    const run = runRow(id);
+    assert.deepEqual(run.survey, surveyOf([question()])); // ni `value`, ni `answers`, ni l'identifiant d'option
+    assert.deepEqual([run.state, run.step_index, run.step_count, run.heartbeat_at], ["resolving", 0, 2, NOW]);
+    assert.deepEqual(db.tables.copilot_task.map((t) => [t.run_id, t.kind, t.status, t.input, t.user_id]), [[id, "resolve", "queued", { step: 0 }, BEN]]);
+    assert.equal(db.calls.filter((c) => c.startsWith("rpc")).join(), "rpc copilot_task_enqueue");
+  });
+
+  it("une résolution déjà ouverte n'est pas une erreur : 202, le relevé le plus récent est gardé, pas de seconde tâche", async () => {
+    const [id] = await start();
+    await post(id, { step: 0, survey: surveyOf([question()]) });
+    const next = surveyOf([question({ key: "question_9", label: "Gender" })], { index: 1, count: 2, title: "Voluntary disclosures" });
+    const [status, body] = await post(id, { step: 1, survey: next });
+    assert.deepEqual([status, body.brain], [202, "pending"]);
+    assert.deepEqual([runRow(id).survey, runRow(id).step_index, db.tables.copilot_task.length], [next, 1, 1]);
+  });
+
+  it("l'étape du corps fait foi ; absente, c'est celle du relevé", async () => {
+    const [id] = await start();
+    await post(id, { step: 3, survey: surveyOf([question()], { index: 0, count: 4, title: null }) });
+    assert.deepEqual([runRow(id).step_index, (runRow(id).survey as { step: Row }).step.index, db.tables.copilot_task[0].input], [3, 3, { step: 3 }]);
+    db.tables.copilot_task[0].status = "done";
+    await post(id, { survey: surveyOf([question()], { index: 1, count: null, title: null }) });
+    assert.deepEqual([runRow(id).step_index, runRow(id).step_count], [1, 4]); // nombre d'étapes inconnu : le précédent reste
+  });
+
+  it("relevé sans forme : 400 ; trop lourd : 413 ; rien n'est gardé ni déposé", async () => {
+    const [id] = await start();
+    const invalid = { error: { code: "invalid", message: "Relevé illisible." } };
+    assert.deepEqual(await post(id, { step: 0 }), [400, invalid]);
+    assert.deepEqual(await post(id, { step: 0, survey: { ...surveyOf([question()]), provider: "taleo" } }), [400, invalid]);
+    assert.equal((await post(id, { step: -1, survey: surveyOf([question()]) }))[0], 400);
+    // 200 questions aux libellés et aides au maximum : plus de 256 Ko une fois assaini.
+    const heavy = surveyOf(Array.from({ length: 200 }, (_, i) => question({ key: `q${i}`, label: "L".repeat(500), help: "H".repeat(1000) })));
+    assert.deepEqual(await post(id, { step: 0, survey: heavy }), [413, { error: { code: "invalid", message: "Relevé trop volumineux (256 Ko au plus)." } }]);
+    assert.equal((await post(id, `{"step":0,"survey":"${"x".repeat(600_000)}"}`))[0], 413);
+    assert.deepEqual([runRow(id).survey, runRow(id).state, db.tables.copilot_task.length], [null, "queued", 0]);
+  });
+
+  it("remplissage terminé : 409 ; d'un autre compte : 404 ; plafond du jour atteint : 429", async () => {
+    const [id] = await start();
+    db.taskCap = 0;
+    assert.deepEqual(await post(id, { step: 0, survey: surveyOf([question()]) }), [429, {
+      error: { code: "quota_exceeded", message: "Trop de demandes aujourd'hui : réessaie demain." },
+    }]);
+    runRow(id).state = "submitted";
+    assert.equal((await post(id, { step: 0, survey: surveyOf([question()]) }))[0], 409);
+    const [hers] = await start([APP_ALICE], "tok-alice");
+    assert.deepEqual(await post(hers, { step: 0, survey: surveyOf([question()]) }), NOT_FOUND);
+    assert.equal(runRow(hers).survey, null);
+  });
+});
+
+describe("GET /runs/:id/fields : les champs, quand le dossier a changé", () => {
+  const get = (id: string, query = "", token = "tok-ben") => call(R.fields.GET, "GET", `/runs/${id}/fields${query}`, { params: { id }, token });
+
+  it("sans version : tous les champs du panneau, la version du dossier et l'état du cerveau", async () => {
+    const [id] = await start();
+    const [status, body] = await get(id);
+    assert.deepEqual([status, body.version, body.brain, (body.fields as Row[]).length], [200, appRow().updated_at, "idle", 11]);
+  });
+
+  it("version inchangée : liste vide ; dossier réécrit (par le cerveau) : nouvelle version et tous les champs", async () => {
+    const [id] = await start();
+    const version = String(appRow().updated_at);
+    assert.deepEqual(await get(id, `?after=${encodeURIComponent(version)}`), [200, { version, brain: "idle", fields: [] }]);
+    // Un « + » de fuseau non encodé arrive comme une espace : c'est la même version.
+    assert.deepEqual((await get(id, `?after=${version}`))[1].fields, []);
+    db.touchApplication(APP, (row) => { ((row.dossier as { fields: Row[] }).fields[3]).value = "LinkedIn"; });
+    const [, body] = await get(id, `?after=${encodeURIComponent(version)}`);
+    assert.notEqual(body.version, version);
+    assert.equal(body.version, appRow().updated_at);
+    assert.deepEqual((body.fields as Row[]).map((f) => f.key).length, 11);
+    assert.equal((body.fields as Row[]).find((f) => f.key === "q_hear")!.value, "LinkedIn");
+  });
+
+  it("une tâche déposée par le relevé se voit ici : en attente, puis « ne répond pas » passé 20 s sans worker", async () => {
+    const [id] = await start();
+    await call(R.survey.POST, "POST", `/runs/${id}/survey`, { params: { id }, body: { step: 0, survey: surveyOf([question()]) } });
+    db.tables.copilot_task[0].created_at = "2026-10-07T10:00:20.000Z";
+    assert.equal((await get(id))[1].brain, "pending");
+    db.tables.copilot_task[0].created_at = "2026-10-07T10:00:00.000Z";
+    assert.equal((await get(id))[1].brain, "waiting");
+  });
+
+  it("le remplissage d'un autre compte n'existe pas : 404", async () => {
+    const [hers] = await start([APP_ALICE], "tok-alice");
+    assert.deepEqual(await get(hers), NOT_FOUND);
+  });
+});
+
+const rawFieldOf = (key: string): Row => (appRow().dossier as { fields: Row[] }).fields.find((f) => f.key === key)!;
+const reportOf = (key: string): Row | undefined => (appRow().dossier as { runner: { fields: Record<string, Row> } }).runner.fields[key];
+
+describe("PUT /runs/:id/fields/:key : une correction de la personne", () => {
+  const put = (id: string, key: string, body: unknown, token = "tok-ben") =>
+    call(R.field.PUT, "PUT", `/runs/${id}/fields/${encodeURIComponent(key)}`, { params: { id, key }, body, token });
+
+  it("la valeur devient celle de Ben, le champ est relu, l'endroit est noté ; les non relus baissent", async () => {
+    const [id] = await start();
+    const [status, body] = await put(id, "q_school", { value: "ETH Zurich", where: "page" });
+    assert.equal(status, 200);
+    const f = rawFieldOf("q_school");
+    assert.deepEqual([f.value, f.edited, f.edited_at, f.reviewed_at, f.flag, f.kind], ["ETH Zurich", true, NOW, NOW, null, "choice"]);
+    // L'ancienne écriture ne dit rien de la nouvelle valeur ; le rapport de l'essai à blanc reste.
+    assert.deepEqual(reportOf("q_school"), { status: "filled", chosen: "Ecole Polytechnique Fédérale de Lausanne", corrected_in: "page" });
+    assert.deepEqual(body.counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1 }); // 2 non relus avant
+    assert.deepEqual(runRow(id).counts, body.counts);
+    const field = body.field as Row;
+    assert.deepEqual([field.key, field.value, field.state, field.source, field.sourceLabel, field.reviewedAt], ["q_school", "ETH Zurich", "sure", "user", "toi", NOW]);
+    assert.equal(body.version, appRow().updated_at);
+  });
+
+  it("comme dans la fiche : empreinte du dossier recalculée, statut de préparation revu, validation retirée", async () => {
+    Object.assign(appRow(), { apply_status: "approved", approved_at: "2026-10-06T09:00:00+00:00", dossier_hash: "0123456789abcdef01234567" });
+    const [id] = await start();
+    await put(id, "q_school", { value: "ETH Zurich", where: "panel" });
+    // Empreintes calculées par la référence Python (scraper/apply/planner.py, dossier_hash).
+    assert.equal((appRow().dossier as Row).hash, "0071f1464c15603921ee1ec0");
+    // « How did you hear about us? » est requis et vide : le dossier n'est pas prêt.
+    assert.deepEqual([appRow().apply_status, appRow().approved_at], ["drafted", null]);
+    // L'empreinte VALIDÉE ne bouge pas : l'exécuteur refusera d'envoyer un dossier changé depuis.
+    assert.equal(appRow().dossier_hash, "0123456789abcdef01234567");
+  });
+
+  it("répondre au dernier requis vide rend le dossier prêt", async () => {
+    const [id] = await start();
+    const [, body] = await put(id, "q_hear", { value: "LinkedIn", where: "panel" });
+    assert.deepEqual([rawFieldOf("q_hear").value, rawFieldOf("q_hear").kind, appRow().apply_status], ["LinkedIn", "choice", "ready"]);
+    assert.equal((appRow().dossier as Row).hash, "071a0bd96daf6e3187e35e7f");
+    assert.deepEqual([(body.field as Row).state, (body.counts as Row).you, (body.counts as Row).sure], ["sure", 4, 5]);
+  });
+
+  it("envoi en cours : la correction est gardée, le statut de la candidature ne bouge pas", async () => {
+    Object.assign(appRow(), { apply_status: "submitting", approved_at: "2026-10-06T09:00:00+00:00" });
+    const [id] = await start();
+    assert.equal((await put(id, "q_school", { value: "ETH Zurich", where: "panel" }))[0], 200);
+    assert.deepEqual([rawFieldOf("q_school").value, appRow().apply_status, appRow().approved_at], ["ETH Zurich", "submitting", "2026-10-06T09:00:00+00:00"]);
+  });
+
+  it("sensible fermé : une option du formulaire, ou rien — une valeur hors liste est vidée", async () => {
+    const [id] = await start();
+    const [status, body] = await put(id, "q_visa", { value: "Peut-être", where: "panel" });
+    assert.deepEqual([status, rawFieldOf("q_visa").value, rawFieldOf("q_visa").answered], [200, "", false]);
+    assert.deepEqual([(body.field as Row).value, (body.field as Row).state], ["", "you"]);
+    assert.doesNotMatch(JSON.stringify(appRow().dossier), /Peut-être/);
+    await put(id, "q_visa", { value: "Yes", where: "panel" });
+    assert.deepEqual([rawFieldOf("q_visa").value, rawFieldOf("q_visa").answered, rawFieldOf("q_visa").kind], ["Yes", true, "sensitive"]);
+  });
+
+  it("refuse une attestation, un sensible ouvert, un document, un champ caché et une réponse sans forme", async () => {
+    const [id] = await start();
+    const version = appRow().updated_at;
+    const refused: [string, unknown, string][] = [
+      ["q_agree", true, "Cette case se coche dans la page, par toi."],
+      ["q_open", "Française", "Cette réponse reste hors de Kairo : saisis-la dans la page."],
+      ["resume", "cv-2.pdf", "Un document se joint dans la page."],
+      ["q_token", "x", "Ce champ ne se corrige pas."],
+      ["q_school", { label: "ETH Zurich" }, "Cette réponse n'a pas la forme attendue."],
+      ["q_school", undefined, "Cette réponse n'a pas la forme attendue."],
+    ];
+    for (const [key, value, message] of refused) {
+      assert.deepEqual(await put(id, key, { value, where: "panel" }), [400, { error: { code: "invalid", message } }], key);
+    }
+    assert.equal((await put(id, "q_school", { value: "ETH Zurich" }))[0], 400); // sans dire où
+    assert.equal((await put(id, "q_school", { value: "ETH Zurich", where: "fiche" }))[0], 400);
+    assert.deepEqual(await put(id, "absente", { value: "x", where: "panel" }), [404, { error: { code: "not_found", message: "Champ introuvable." } }]);
+    assert.equal(appRow().updated_at, version);
+    assert.doesNotMatch(JSON.stringify(appRow().dossier), /Française/);
+  });
+
+  it("Ben peut vider sa réponse ; renvoyer la valeur déjà là vaut « ok », sans toucher au statut", async () => {
+    Object.assign(appRow(), { apply_status: "approved", approved_at: "2026-10-06T09:00:00+00:00" });
+    const [id] = await start();
+    await put(id, "q_school", { value: "Ecole Polytechnique Fédérale de Lausanne", where: "panel" });
+    assert.deepEqual(
+      [rawFieldOf("q_school").edited, rawFieldOf("q_school").reviewed_at, appRow().apply_status, (appRow().dossier as Row).hash],
+      [undefined, NOW, "approved", "0123456789abcdef01234567"],
+    );
+    const [, body] = await put(id, "q_why", { value: "", where: "panel" });
+    assert.deepEqual([rawFieldOf("q_why").value, rawFieldOf("q_why").edited, (body.field as Row).state], ["", true, "you"]);
+  });
+
+  it("une clé de champ avec « : » ou « / » passe par l'adresse", async () => {
+    (appRow().dossier as { fields: Row[] }).fields.push({ key: "page:start/month", label: "Start month", field_name: "m", type: "input_text", required: false, kind: "unknown", value: "", source: "page", confidence: "low", flag: "optionnel" });
+    const [id] = await start();
+    assert.equal((await put(id, "page:start/month", { value: "June", where: "panel" }))[0], 200);
+    assert.equal(rawFieldOf("page:start/month").value, "June");
+  });
+
+  it("remplissage terminé : 409 ; d'un autre compte : 404, son dossier n'est pas touché", async () => {
+    const [id] = await start();
+    runRow(id).state = "submitted";
+    assert.equal((await put(id, "q_school", { value: "ETH Zurich", where: "panel" }))[0], 409);
+    const [hers] = await start([APP_ALICE], "tok-alice");
+    const before = JSON.stringify(appRow(APP_ALICE));
+    assert.deepEqual(await put(hers, "q_school", { value: "ETH Zurich", where: "panel" }), NOT_FOUND);
+    assert.equal(JSON.stringify(appRow(APP_ALICE)), before);
+  });
+});
+
+describe("POST /runs/:id/fields/:key/review : « ok »", () => {
+  const review = (id: string, key: string, token = "tok-ben") =>
+    call(R.review.POST, "POST", `/runs/${id}/fields/${encodeURIComponent(key)}/review`, { params: { id, key }, token });
+
+  it("un champ à vérifier devient relu : les non relus baissent, la valeur ne bouge pas", async () => {
+    const [id] = await start();
+    const [status, body] = await review(id, "q_why");
+    assert.equal(status, 200);
+    assert.deepEqual([rawFieldOf("q_why").reviewed_at, rawFieldOf("q_why").value, rawFieldOf("q_why").edited], [NOW, "Parce que la recherche visuelle me passionne.", undefined]);
+    assert.deepEqual(body.counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 1 }); // 2 non relus avant
+    assert.deepEqual(runRow(id).counts, body.counts);
+    assert.deepEqual([(body.field as Row).key, (body.field as Row).state, (body.field as Row).reviewedAt], ["q_why", "check", NOW]);
+    assert.deepEqual([appRow().apply_status, (appRow().dossier as Row).hash], ["drafted", "0123456789abcdef01234567"]);
+  });
+
+  it("sans effet sur un champ sûr, à toi, ou déjà relu : rien n'est écrit", async () => {
+    const [id] = await start();
+    await review(id, "q_why");
+    const version = appRow().updated_at;
+    for (const key of ["first_name", "q_hear", "q_agree", "q_why"]) {
+      const [status, body] = await review(id, key);
+      assert.deepEqual([status, body.version, (body.counts as Row).unreviewed], [200, version, 1], key);
+    }
+    assert.deepEqual([rawFieldOf("first_name").reviewed_at, rawFieldOf("q_agree").reviewed_at], [undefined, undefined]);
+  });
+
+  it("champ inconnu ou caché : 404 ; remplissage terminé : 409 ; d'un autre compte : 404", async () => {
+    const [id] = await start();
+    assert.deepEqual(await review(id, "absente"), [404, { error: { code: "not_found", message: "Champ introuvable." } }]);
+    assert.equal((await review(id, "q_token"))[0], 404);
+    runRow(id).state = "abandoned";
+    assert.equal((await review(id, "q_why"))[0], 409);
+    const [hers] = await start([APP_ALICE], "tok-alice");
+    assert.deepEqual(await review(hers, "q_why"), NOT_FOUND);
+  });
+});
+
+describe("POST /runs/:id/submitted : la confirmation est vue", () => {
+  const outcome = (key: string, over: Row = {}): Row => ({ key, written: true, verified: true, finalSame: true, finalEmpty: false, correctedIn: null, ...over });
+  const OUTCOMES = [
+    outcome("first_name"),
+    outcome("q_school", { finalSame: false, correctedIn: "page" }),
+    outcome("q_hear", { written: false, verified: null, finalSame: null, finalEmpty: true }),
+    outcome("absente"),
+  ];
+  const CONFIRMATION = { url: "https://job-boards.greenhouse.io/pinterest/jobs/7001/confirmation", text: "Thank you for applying.\n  We have received your application." };
+  const submit = (id: string, body: unknown, token = "tok-ben") => call(R.submitted.POST, "POST", `/runs/${id}/submitted`, { params: { id }, body, token });
+  const inReview = async (): Promise<string> => {
+    const [id] = await start();
+    runRow(id).state = "review";
+    return id;
+  };
+
+  it("remplissage, candidature et parcours passent à « envoyée » ensemble ; une ligne de mesure par champ rapporté", async () => {
+    const id = await inReview();
+    const [status, body] = await submit(id, { outcomes: OUTCOMES, confirmation: CONFIRMATION });
+    assert.deepEqual([status, (body.run as Row).state, (body.run as Row).id], [200, "submitted", id]);
+    assert.deepEqual([runRow(id).state, appRow().status, appRow().apply_status, appRow().current_step], ["submitted", "applied", "submitted", "sent"]);
+    assert.deepEqual(db.tables.application_event.map((e) => [e.application_id, e.step, e.source, e.note]), [
+      [APP, "sent", "copilot", "Thank you for applying. We have received your application."],
+    ]);
+    const rows = db.tables.copilot_field_outcome;
+    assert.deepEqual(rows.map((r) => r.field_key), ["first_name", "q_school", "q_hear"]);
+    assert.deepEqual({ ...rows[0], created_at: null }, {
+      run_id: id, field_key: "first_name", provider: "greenhouse", widget: "text", qtype: "input_text", class: "plain", source: "profile",
+      confidence: "high", required: true, written: true, verified: true, final_same: true, final_empty: false, reviewed: null,
+      corrected_in: null, user_id: BEN, created_at: null,
+    });
+    assert.deepEqual([rows[1].confidence, rows[1].final_same, rows[1].reviewed, rows[1].corrected_in], ["medium", false, false, "page"]);
+    assert.deepEqual([rows[2].source, rows[2].written, rows[2].verified, rows[2].final_empty], ["none", false, null, true]);
+  });
+
+  it("rejouable : un second appel ne crée ni doublon, ni seconde étape, ni erreur", async () => {
+    const id = await inReview();
+    assert.equal((await submit(id, { outcomes: OUTCOMES, confirmation: CONFIRMATION }))[0], 200);
+    const [status, body] = await submit(id, { outcomes: [...OUTCOMES, outcome("q_why")], confirmation: CONFIRMATION });
+    assert.deepEqual([status, (body.run as Row).state], [200, "submitted"]);
+    // Les lignes déjà là ne bougent pas ; un champ rapporté seulement la seconde fois s'ajoute.
+    assert.deepEqual(db.tables.copilot_field_outcome.map((r) => r.field_key), ["first_name", "q_school", "q_hear", "q_why"]);
+    assert.deepEqual([db.tables.application_event.length, db.tables.activity.length], [1, 1]);
+  });
+
+  it("jamais une valeur dans la mesure, même glissée dans le compte rendu", async () => {
+    const id = await inReview();
+    await submit(id, { outcomes: [outcome("first_name", { value: "Benjamin", finalValue: "Benjamin" }), outcome("q_visa", { value: "No" })], confirmation: null });
+    const stored = JSON.stringify(db.tables.copilot_field_outcome);
+    assert.doesNotMatch(stored, /Benjamin|"No"|"value"|finalValue/);
+    assert.equal(db.tables.copilot_field_outcome.length, 2);
+  });
+
+  it("la note de l'étape : le texte de la confirmation, borné à 300 caractères ; sans confirmation, celle de la base", async () => {
+    const id = await inReview();
+    await submit(id, { outcomes: [], confirmation: { url: CONFIRMATION.url, text: "A".repeat(1000) } });
+    assert.equal(db.tables.application_event[0].note, "A".repeat(300));
+    db.tables.application_event.length = 0;
+    const [other] = await start([APP_NO_FORM]);
+    runRow(other).state = "unconfirmed";
+    assert.equal((await submit(other, { outcomes: [], confirmation: null }))[0], 200);
+    assert.equal(db.tables.application_event[0].note, "Envoyée par toi, formulaire rempli avec le copilote");
+    assert.equal(db.tables.copilot_field_outcome.length, 0); // candidature sans dossier : rien à mesurer
+  });
+
+  it("pas encore à l'envoi : 409 ; abandonné : 409 ; compte rendu sans forme : 400 ; autre compte : 404", async () => {
+    const [id] = await start();
+    assert.deepEqual(await submit(id, { outcomes: [], confirmation: null }), [409, { error: { code: "invalid", message: "Ce remplissage n'en est pas à l'envoi." } }]);
+    runRow(id).state = "review";
+    const bad: unknown[] = [
+      {}, { outcomes: "tout" }, { outcomes: [{ key: "first_name" }] }, { outcomes: [outcome("first_name", { written: "oui" })] },
+      { outcomes: [outcome("first_name", { correctedIn: "fiche" })] }, { outcomes: [outcome("")] }, { outcomes: [], confirmation: "ok" },
+      { outcomes: Array.from({ length: 501 }, (_, i) => outcome(`q${i}`)) },
+    ];
+    for (const body of bad) assert.deepEqual([(await submit(id, body))[0]], [400], JSON.stringify(body).slice(0, 60));
+    assert.deepEqual([runRow(id).state, db.tables.copilot_field_outcome.length], ["review", 0]);
+    runRow(id).state = "abandoned";
+    assert.deepEqual(await submit(id, { outcomes: [], confirmation: null }), [409, { error: { code: "run_not_live", message: "Ce remplissage est terminé." } }]);
+    const [hers] = await start([APP_ALICE], "tok-alice");
+    runRow(hers).state = "review";
+    assert.deepEqual(await submit(hers, { outcomes: OUTCOMES, confirmation: null }), NOT_FOUND);
+    assert.deepEqual([runRow(hers).state, appRow(APP_ALICE).status], ["review", "saved"]);
+  });
+});
+
+describe("POST /runs/:id/abandon : fermé par la personne", () => {
+  const abandon = (id: string, token = "tok-ben") => call(R.abandon.POST, "POST", `/runs/${id}/abandon`, { params: { id }, token });
+
+  it("terminal : plus aucune mise à jour, et la candidature est libre pour un nouveau remplissage", async () => {
+    const [id] = await start();
+    runRow(id).state = "blocked";
+    runRow(id).blocked_reason = "login_required";
+    const [status, body] = await abandon(id);
+    assert.deepEqual([status, (body.run as Row).state, (body.run as Row).blockedReason], [200, "abandoned", null]);
+    assert.equal((await call(R.run.PATCH, "PATCH", `/runs/${id}`, { params: { id }, body: { state: "reading" } }))[0], 409);
+    assert.deepEqual((await call(R.runs.GET, "GET", "/runs?live=1"))[1].runs, []);
+    await start([APP]);
+  });
+
+  it("abandonner deux fois ne change rien ; une candidature envoyée ne s'abandonne pas ; autre compte : 404", async () => {
+    const [id] = await start();
+    assert.equal((await abandon(id))[0], 200);
+    assert.deepEqual([(await abandon(id))[0], runRow(id).state], [200, "abandoned"]);
+    const [sent] = await start([APP_NO_FORM]);
+    runRow(sent).state = "submitted";
+    assert.deepEqual(await abandon(sent), [409, { error: { code: "run_not_live", message: "Ce remplissage est terminé." } }]);
+    const [hers] = await start([APP_ALICE], "tok-alice");
+    assert.deepEqual(await abandon(hers), NOT_FOUND);
+    assert.equal(runRow(hers).state, "queued");
+  });
+});
+
+describe("connexion de l'extension : un code à 6 chiffres, par kairocareer.app seulement", () => {
+  const post = (handler: unknown, path: string, body: unknown) => call(handler, "POST", path, { body, token: null });
+  let logged: string[];
+  let consoles: [typeof console.error, typeof console.warn, typeof console.info];
+
+  beforeEach(() => {
+    db.otps.set("ben@example.com", "424242");
+    logged = [];
+    consoles = [console.error, console.warn, console.info];
+    console.error = console.warn = console.info = (...args: unknown[]) => { logged.push(args.map(String).join(" ")); };
+  });
+  afterEach(() => { [console.error, console.warn, console.info] = consoles; });
+
+  it("demander un code : même réponse que le compte existe ou non, et jamais de compte créé", async () => {
+    assert.deepEqual(await post(R.authStart.POST, "/auth/start", { email: " Ben@Example.com " }), [200, { ok: true }]);
+    assert.deepEqual(await post(R.authStart.POST, "/auth/start", { email: "inconnue@example.com" }), [200, { ok: true }]);
+    assert.deepEqual(db.otpRequests, [
+      { email: "ben@example.com", shouldCreateUser: false },
+      { email: "inconnue@example.com", shouldCreateUser: false },
+    ]);
+    assert.equal((await post(R.authStart.POST, "/auth/start", { email: "pas une adresse" }))[0], 400);
+    assert.equal((await post(R.authStart.POST, "/auth/start", {}))[0], 400);
+    assert.doesNotMatch(logged.join("\n"), /example\.com/); // l'adresse ne va pas au journal
+  });
+
+  it("inscriptions fermées : seul le propriétaire reçoit un code — la réponse ne le dit pas", async () => {
+    delete process.env.KAIRO_SIGNUP_OPEN;
+    db.otps.set("alice@example.com", "111111");
+    assert.deepEqual(await post(R.authStart.POST, "/auth/start", { email: "alice@example.com" }), [200, { ok: true }]);
+    assert.deepEqual(db.otpRequests, []);
+    assert.equal((await post(R.authVerify.POST, "/auth/verify", { email: "alice@example.com", code: "111111" }))[0], 401);
+    assert.deepEqual(await post(R.authStart.POST, "/auth/start", { email: "ben@example.com" }), [200, { ok: true }]);
+    assert.equal(db.otpRequests.length, 1);
+  });
+
+  it("le bon code rend une session ; elle ouvre les routes du copilote", async () => {
+    const [status, session] = await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "424242" });
+    assert.deepEqual([status, Object.keys(session).sort()], [200, ["access_token", "expires_at", "refresh_token"]]);
+    assert.deepEqual([typeof session.access_token, typeof session.refresh_token, typeof session.expires_at], ["string", "string", "number"]);
+    assert.equal((await call(R.config.GET, "GET", "/config", { token: String(session.access_token) }))[0], 200);
+  });
+
+  it("mauvais code, code qui n'a pas 6 chiffres, adresse inconnue : 401, sans dire lequel", async () => {
+    const refused = [401, { error: { code: "unauthenticated", message: "Code invalide ou expiré." } }];
+    assert.deepEqual(await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "000000" }), refused);
+    assert.deepEqual(await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "4242" }), refused);
+    assert.deepEqual(await post(R.authVerify.POST, "/auth/verify", { email: "inconnue@example.com", code: "424242" }), refused);
+    assert.deepEqual(await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com" }), refused);
+  });
+
+  it("rafraîchir : une nouvelle session ; un jeton déjà servi ou inconnu : 401", async () => {
+    const [, first] = await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "424242" });
+    const [status, second] = await post(R.authRefresh.POST, "/auth/refresh", { refresh_token: first.refresh_token });
+    assert.deepEqual([status, Object.keys(second).sort()], [200, ["access_token", "expires_at", "refresh_token"]]);
+    assert.notEqual(second.access_token, first.access_token);
+    const expired = [401, { error: { code: "unauthenticated", message: "Session expirée : reconnecte-toi." } }];
+    assert.deepEqual(await post(R.authRefresh.POST, "/auth/refresh", { refresh_token: first.refresh_token }), expired);
+    assert.deepEqual(await post(R.authRefresh.POST, "/auth/refresh", {}), expired);
+  });
+
+  it("Supabase injoignable n'est pas une session morte : 503, l'extension garde ses jetons et réessaie", async () => {
+    const [, session] = await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "424242" });
+    db.authDown = true;
+    const unreachable = [503, { error: { code: "server", message: "Kairo est injoignable pour l'instant. Réessaie." } }];
+    assert.deepEqual(await post(R.authRefresh.POST, "/auth/refresh", { refresh_token: session.refresh_token }), unreachable);
+    assert.deepEqual(await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "424242" }), unreachable);
+    assert.deepEqual(await call(R.config.GET, "GET", "/config", { token: String(session.access_token) }), unreachable);
+    assert.deepEqual(await post(R.authStart.POST, "/auth/start", { email: "ben@example.com" }), [200, { ok: true }]);
+  });
+
+  it("aucun jeton ni code dans un journal", async () => {
+    const [, session] = await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "424242" });
+    await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "999999" });
+    await post(R.authRefresh.POST, "/auth/refresh", { refresh_token: "jeton-inconnu" });
+    await post(R.authStart.POST, "/auth/start", { email: "inconnue@example.com" });
+    await call(R.config.GET, "GET", "/config", { token: "jeton-inconnu" });
+    assert.doesNotMatch(logged.join("\n"), new RegExp(`${session.access_token}|${session.refresh_token}|jeton-inconnu|424242|999999|example\\.com`));
+  });
+});
+
+describe("garde globale du site (middleware)", () => {
+  const through = (path: string, headers: Record<string, string> = {}) =>
+    updateSession(new NextRequest(`https://kairocareer.app${path}`, { headers: { host: "kairocareer.app", ...headers } }));
+
+  it("/api/copilot/* s'authentifie par Bearer dans la route : ni redirection vers /login, ni 401 à sa place", async () => {
+    for (const path of ["/api/copilot/config", "/api/copilot/auth/start", "/api/copilot/runs/42/fields/q/review"]) {
+      const res = await through(path, { authorization: "Bearer tok-ben" });
+      assert.deepEqual([res.status, res.headers.get("location"), res.headers.get("x-middleware-next")], [200, null, "1"], path);
+    }
+  });
+
+  it("le reste du site garde sa porte : sans session, une autre route d'API repart vers /login", async () => {
+    for (const path of ["/api/scan", "/api/copilote", "/"]) {
+      const res = await through(path);
+      assert.equal(res.status, 307, path);
+      assert.equal(new URL(res.headers.get("location")!).pathname, "/login", path);
+    }
+  });
+});

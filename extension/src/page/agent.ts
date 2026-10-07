@@ -37,9 +37,6 @@ export interface MarksPort {
   clear(): void;
 }
 
-/** Indices d'écriture d'un champ, posés par le cerveau (alias du profil, pays). */
-type Hinted = PanelField & { hints?: Pick<WriteHints, "variants" | "countryNames"> };
-
 /** Ce que le panneau peut demander à la page. */
 export type AgentCommand = { type: "sync" } | { type: "show"; key: string };
 /** Ce que la page dit au panneau. */
@@ -99,6 +96,8 @@ function reportable(f: PanelField): boolean {
 export interface Agent {
   /** Démarre le remplissage ; se résout quand la page attend la personne (ou n'a rien à faire). */
   start(): Promise<void>;
+  /** L'élément à marquer pour un champ du dossier, retrouvé à l'instant (re-rendu du formulaire). */
+  anchor(key: string): Element | null;
   stop(): void;
 }
 
@@ -144,7 +143,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
   }
 
   async function hintsFor(f: PanelField): Promise<WriteHints | { missing: true }> {
-    const hints: WriteHints = { ...((f as Hinted).hints ?? {}) };
+    const hints: WriteHints = { ...(f.hints ?? {}) };
     if (f.type === "input_file" || f.kind === "file") {
       const file = await transport.file(/cover/i.test(`${f.source} ${f.surveyKey}`) ? "cover_letter" : "cv");
       if (!file) return { missing: true };
@@ -181,7 +180,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       // Elle contient une valeur que ni le dossier ni le copilote n'y ont mise (la personne a
       // tapé pendant que le cerveau réfléchissait, ou le site l'a remplie) : jamais écrasée.
       if (!isEmpty(now) && !sameShown(now, t.last) && !sameShown(now, f.value) && t.correctedIn !== "panel") {
-        refuse(f, "skipped", "occupied" as WriteReason);
+        refuse(f, "skipped", "occupied");
         occupied = true;
         continue;
       }
@@ -386,5 +385,11 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     await serial(surveyAndFill);
   }
 
-  return { start, stop };
+  function anchor(key: string): Element | null {
+    const surveyKey = tracks.get(key)?.field.surveyKey;
+    const el = surveyKey ? adapter.locate(surveyKey) : null;
+    return el ? anchorOf(el) : null;
+  }
+
+  return { start, anchor, stop };
 }

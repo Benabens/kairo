@@ -1,0 +1,363 @@
+/**
+ * Matière des tests du copilote : un dossier V2 (JSON tel qu'il est en base, clés snake_case)
+ * où chaque champ illustre UNE règle d'état (docs/COPILOT-SPEC.md § 7.4), et une fausse base
+ * Supabase en mémoire pour les routes (`copilot-routes.test.mts`). Pas un test : `npm test`
+ * ne l'exécute pas.
+ */
+
+/** Champ JSON du dossier, avec les défauts d'une question texte du profil. */
+export function rawField(over: Record<string, unknown>): Record<string, unknown> {
+  const key = String(over.key ?? "k");
+  return {
+    key, label: key, field_name: key, type: "input_text", required: false, kind: "known",
+    value: "", source: "profile:identity.first_name", confidence: "high", flag: null, ...over,
+  };
+}
+
+const YES_NO = ["Yes", "No"];
+
+export const RAW_FIELDS: Record<string, unknown>[] = [
+  // Fait du profil, correspondance exacte : sûr.
+  rawField({ key: "first_name", label: "First Name", required: true, value: "Benjamin", role: "first_name", step: 0, widget: "text", survey_key: "first_name", class: "plain" }),
+  // Alias proposé, à valider : à vérifier.
+  rawField({ key: "q_school", label: "School", type: "multi_value_single_select", kind: "choice", value: "Ecole Polytechnique Fédérale de Lausanne", source: "profile:education.school", confidence: "medium", flag: "a_valider", options: ["Ecole Polytechnique Fédérale de Lausanne", "ETH Zurich"], widget: "react_select" }),
+  // Texte rédigé : toujours à vérifier, même tiré tel quel de la banque.
+  rawField({ key: "q_why", label: "Why Pinterest?", type: "textarea", kind: "free_text", value: "Parce que la recherche visuelle me passionne.", source: "answers:why_company", sources: ["answers:why_company"] }),
+  // Rien dans le profil : à toi.
+  rawField({ key: "q_hear", label: "How did you hear about us?", type: "multi_value_single_select", required: true, kind: "unknown", value: "", source: "(aucune source)", confidence: "low", flag: "a_remplir", options: ["LinkedIn", "Other"] }),
+  // Case de consentement, cochée par Ben dans la fiche : reste à lui dans la page.
+  rawField({ key: "q_agree", label: "I certify that the information is accurate", type: "checkbox", required: true, kind: "attestation", value: true, source: "ben", flag: "attestation", edited: true, edited_at: "2026-10-05T09:00:00.000Z" }),
+  // Sensible OUVERT : la réponse ne vit pas en base (la valeur du dossier est une note d'avant).
+  rawField({ key: "q_open", label: "Citizenship (free text)", kind: "sensitive", value: "rempli depuis le profil local", source: "profile:(local)", flag: "sensitive", answered: true, profile_key: "eeo.citizenship" }),
+  // Sensible FERMÉ avec réponse : sûr.
+  rawField({ key: "q_visa", label: "Will you require sponsorship?", type: "multi_value_single_select", kind: "sensitive", value: "No", source: "profile:(local)", flag: "sensitive", options: YES_NO, answered: true, profile_key: "work_authorization.CH.sponsorship" }),
+  // Sensible FERMÉ sans réponse : à toi.
+  rawField({ key: "q_gender", label: "Gender", type: "multi_value_single_select", kind: "sensitive", value: "", source: "profile:(local)", flag: "sensitive", options: ["Male", "Female", "Decline to self-identify"], answered: false, profile_key: "eeo.gender" }),
+  // Document présent : sûr.
+  rawField({ key: "resume", label: "Resume/CV", type: "input_file", required: true, kind: "file", value: "/Users/ben/Documents/cv.pdf", filename: "cv.pdf", source: "profile:documents.cv_general" }),
+  // Champ caché : jamais montré.
+  rawField({ key: "q_token", label: "token", kind: "hidden", value: "abc", source: "" }),
+  // Valeur saisie par Ben dans la fiche : sûre, même si le planificateur n'avait rien.
+  rawField({ key: "q_pron", label: "Pronouns", value: "he/him", source: "(aucune source)", confidence: "low", edited: true, edited_at: "2026-10-05T09:00:00.000Z" }),
+  // Fait du profil dont l'écriture n'a pas pris : à toi.
+  rawField({ key: "q_phone", label: "Phone", value: "+33 6 00 00 00 00", source: "profile:identity.phone", widget: "phone_intl" }),
+];
+
+/** Dossier V2 complet, tel que la base le porte — une copie à chaque appel : un test ne salit pas le suivant. */
+export function rawDossier(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return structuredClone({
+    version: 2,
+    job: { provider: "greenhouse", board: "pinterest", gh_id: "7001", title: "Software Engineering Intern", company: "Pinterest", location: "Zurich", url: "https://www.pinterestcareers.com/jobs/7001", employment_type: null, duration: null, apply_urls: ["https://job-boards.greenhouse.io/pinterest/jobs/7001"], form_url: "https://job-boards.greenhouse.io/pinterest/jobs/7001" },
+    eligibility: { verdict: "ok", reasons: [], forced: false },
+    fields: RAW_FIELDS,
+    empty: ["q_hear"],
+    profile_missing: [],
+    generated_at: "2026-10-06T08:00:00+00:00",
+    profile_fingerprint: "fp-1",
+    hash: "0123456789abcdef01234567",
+    // Rapport du dernier essai à blanc, auquel le copilote ajoute ses écritures.
+    runner: {
+      at: "2026-10-06T08:05:00+00:00", ok: false, captcha: true, mode: "dry-run", problems: 1, gaps: ["q_hear"],
+      fields: {
+        first_name: { status: "filled", write: "ok" },
+        q_school: { status: "filled", chosen: "Ecole Polytechnique Fédérale de Lausanne", write: "ok" },
+        q_why: { status: "filled", write: "ok" },
+        q_hear: { status: "required_empty", value: "" },
+        q_phone: { status: "filled", write: "failed", write_reason: "verify_failed" },
+      },
+    },
+    ...over,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Fausse base : ce que PostgREST + les migrations 080 / 081 / 084     */
+/* répondent au client supabase-js, en mémoire. Une doublure de la     */
+/* FRONTIÈRE (la base), pas d'un module de l'app : RLS par compte,     */
+/* gardes des déclencheurs, index uniques, droits, et les deux RPC.    */
+/* ------------------------------------------------------------------ */
+
+export type Row = Record<string, unknown>;
+interface PgError { code: string; message: string; details: string | null; hint: string | null }
+type Result = { data: unknown; error: PgError | null };
+
+const pgError = (code: string, message: string): PgError => ({ code, message, details: null, hint: null });
+const TERMINAL = ["submitted", "abandoned"];
+/** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
+const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome"];
+/** Ce que le rôle `authenticated` a le droit de faire (grants des migrations). */
+const GRANTS: Record<string, string[]> = {
+  application: ["select", "insert", "update", "delete"],
+  my_opportunity: ["select"],
+  copilot_batch: ["select", "insert", "update", "delete"],
+  copilot_run: ["select", "insert", "update", "delete"],
+  copilot_task: ["select"],
+  copilot_field_outcome: ["select", "insert"],
+};
+
+export class FakeDb {
+  tables: Record<string, Row[]> = {
+    application: [], my_opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
+    copilot_field_outcome: [], application_event: [], activity: [],
+  };
+  /** Jetons d'accès valides → compte. */
+  tokens = new Map<string, { sub: string; email: string }>();
+  /** Codes envoyés par e-mail (adresse → code) et jetons de rafraîchissement valides. */
+  otps = new Map<string, string>();
+  refreshTokens = new Map<string, { sub: string; email: string }>();
+  otpRequests: { email: string; shouldCreateUser: unknown }[] = [];
+  /** Journal des appels reçus (« select copilot_run », « rpc copilot_mark_submitted »…). */
+  calls: string[] = [];
+  /** Plafond quotidien de tâches (081 : 300). */
+  taskCap = 300;
+  /** Supabase Auth injoignable (panne réseau) : chaque appel d'auth rend une erreur passagère. */
+  authDown = false;
+  /** Erreur que PostgREST rendra à la prochaine requête (une fois) : jeton refusé, panne… */
+  failNext: { code: string; message: string } | null = null;
+  /** Appelé juste avant chaque `update application` : simule une écriture concurrente. */
+  beforeApplicationUpdate: (() => void) | null = null;
+  private tick = 0;
+  private serial = 0;
+
+  /** L'horloge de la base : strictement croissante, au format que rend PostgREST. */
+  now(): string {
+    this.tick += 1;
+    return `2026-10-07T10:00:00.${String(this.tick).padStart(6, "0")}+00:00`;
+  }
+
+  /** Écrit en « service » (hors RLS), comme le ferait un worker ou une autre session. */
+  touchApplication(id: string, change: (row: Row) => void): void {
+    const row = this.tables.application.find((r) => r.id === id)!;
+    change(row);
+    row.updated_at = this.now();
+  }
+
+  client(token: string | null) {
+    const account = token ? (this.tokens.get(token) ?? null) : null;
+    const down = { data: { user: null, session: null }, error: { name: "AuthRetryableFetchError", message: "fetch failed", status: 0 } };
+    return {
+      from: (table: string) => new FakeQuery(this, table, account?.sub ?? null),
+      rpc: (name: string, args: Row) => Promise.resolve(this.rpc(name, args, account?.sub ?? null)),
+      auth: {
+        getClaims: async (jwt?: string) => {
+          if (this.authDown) return { data: null, error: down.error };
+          const who = jwt ? this.tokens.get(jwt) : null;
+          return who
+            ? { data: { claims: { sub: who.sub, email: who.email, role: "authenticated" } }, error: null }
+            : { data: null, error: { name: "AuthApiError", message: "invalid JWT", status: 401 } };
+        },
+        signInWithOtp: async (p: { email: string; options?: { shouldCreateUser?: boolean } }) => {
+          this.otpRequests.push({ email: p.email, shouldCreateUser: p.options?.shouldCreateUser });
+          if (this.authDown) return down;
+          return this.otps.has(p.email)
+            ? { data: { user: null, session: null }, error: null }
+            : { data: { user: null, session: null }, error: { name: "AuthApiError", message: "Signups not allowed for otp", status: 422 } };
+        },
+        verifyOtp: async (p: { email: string; token: string; type: string }) => {
+          if (this.authDown) return down;
+          if (p.type !== "email" || this.otps.get(p.email) !== p.token) {
+            return { data: { user: null, session: null }, error: { name: "AuthApiError", message: "Token has expired or is invalid", status: 403 } };
+          }
+          return { data: { session: this.session(p.email) }, error: null };
+        },
+        refreshSession: async (p: { refresh_token: string }) => {
+          if (this.authDown) return down;
+          const who = this.refreshTokens.get(p.refresh_token);
+          if (!who) return { data: { session: null }, error: { name: "AuthApiError", message: "Invalid Refresh Token", status: 400 } };
+          this.refreshTokens.delete(p.refresh_token); // un jeton de rafraîchissement ne sert qu'une fois
+          return { data: { session: this.session(who.email, who.sub) }, error: null };
+        },
+      },
+    };
+  }
+
+  private session(email: string, sub = `sub-${email}`) {
+    this.serial += 1;
+    const session = { access_token: `access-${this.serial}`, refresh_token: `refresh-${this.serial}`, expires_at: 1_791_370_800 + this.serial, token_type: "bearer" };
+    this.tokens.set(session.access_token, { sub, email });
+    this.refreshTokens.set(session.refresh_token, { sub, email });
+    return session;
+  }
+
+  private rpc(name: string, args: Row, sub: string | null): Result {
+    this.calls.push(`rpc ${name}`);
+    const runs = this.tables.copilot_run;
+    if (name === "copilot_task_enqueue") {
+      if (!sub) return { data: null, error: pgError("42501", "Session requise.") };
+      if (!runs.some((r) => r.id === args.p_run && r.user_id === sub && !TERMINAL.includes(String(r.state)))) {
+        return { data: null, error: pgError("42501", "Remplissage introuvable.") };
+      }
+      if (this.tables.copilot_task.filter((t) => t.user_id === sub).length >= this.taskCap) {
+        return { data: null, error: pgError("P0001", "Trop de demandes aujourd'hui : réessaie demain.") };
+      }
+      if (args.p_kind === "resolve" && this.tables.copilot_task.some((t) => t.run_id === args.p_run && t.kind === "resolve" && ["queued", "running", "waiting"].includes(String(t.status)))) {
+        return { data: null, error: pgError("23505", 'duplicate key value violates unique constraint "copilot_task_one_resolve"') };
+      }
+      const id = crypto.randomUUID();
+      this.tables.copilot_task.push({ id, user_id: sub, run_id: args.p_run, kind: args.p_kind, backend: "claude-cli", status: "queued", input: args.p_input, created_at: this.now(), started_at: null });
+      return { data: id, error: null };
+    }
+    if (name === "copilot_mark_submitted") {
+      const run = runs.find((r) => r.id === args.p_run && r.user_id === sub);
+      if (!run) return { data: null, error: pgError("42501", "Remplissage introuvable.") };
+      if (run.state === "submitted") return { data: { ...run }, error: null };
+      if (!["review", "unconfirmed"].includes(String(run.state))) return { data: null, error: pgError("P0001", "Ce remplissage n'en est pas à l'envoi.") };
+      const at = this.now();
+      Object.assign(run, { state: "submitted", submitted_at: at, submit_clicked_at: run.submit_clicked_at ?? at, updated_at: at });
+      const app = this.tables.application.find((a) => a.id === run.application_id)!;
+      Object.assign(app, { status: "applied", apply_status: "submitted", submitted_at: at, current_step: "sent", updated_at: at });
+      const note = String(args.p_note ?? "Envoyée par toi, formulaire rempli avec le copilote").slice(0, 300);
+      this.tables.application_event.push({ application_id: app.id, step: "sent", occurred_at: at, source: "copilot", note });
+      this.tables.activity.push({ application_id: app.id, type: "status_change", content: "Candidature envoyée (copilote)" });
+      return { data: { ...run }, error: null };
+    }
+    return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
+  }
+
+  /** Lignes que ce compte voit (RLS). */
+  visible(table: string, sub: string | null): Row[] {
+    if (!sub) return [];
+    return this.tables[table].filter((r) => (OWNED.includes(table) ? r.user_id === sub : !r.only_for || r.only_for === sub));
+  }
+}
+
+/** Colonne demandée : `col`, ou `alias:col->clé` (sous-objet JSON). */
+function project(row: Row, columns: string): Row {
+  if (columns === "*") return { ...row };
+  return Object.fromEntries(
+    columns.split(",").map((c) => {
+      const [alias, expr] = c.includes(":") ? c.split(":") : [null, c];
+      const [col, ...path] = expr.split("->");
+      const value = path.reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Row)[k] : null), row[col]);
+      return [alias ?? col, value === undefined ? null : structuredClone(value)];
+    }),
+  );
+}
+
+class FakeQuery implements PromiseLike<Result> {
+  private op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
+  private columns: string | null = null;
+  private payload: Row[] = [];
+  private ignoreDuplicates = false;
+  private filters: ((r: Row) => boolean)[] = [];
+  private sorts: { col: string; ascending: boolean }[] = [];
+  private max: number | null = null;
+  private one: "single" | "maybe" | null = null;
+
+  constructor(private db: FakeDb, private table: string, private sub: string | null) {}
+
+  select(columns = "*") { this.columns = columns; return this; }
+  insert(rows: Row | Row[]) { this.op = "insert"; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
+  upsert(rows: Row | Row[], opts: { onConflict?: string; ignoreDuplicates?: boolean } = {}) {
+    this.op = "upsert"; this.payload = Array.isArray(rows) ? rows : [rows]; this.ignoreDuplicates = opts.ignoreDuplicates === true; return this;
+  }
+  update(patch: Row) { this.op = "update"; this.payload = [patch]; return this; }
+  delete() { this.op = "delete"; return this; }
+  eq(col: string, v: unknown) { this.filters.push((r) => r[col] === v); return this; }
+  in(col: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[col])); return this; }
+  not(col: string, op: string, v: string) {
+    if (op !== "in") throw new Error(`fausse base : not(${op}) non géré`);
+    const list = v.replace(/^\(|\)$/g, "").split(",");
+    this.filters.push((r) => !list.includes(String(r[col])));
+    return this;
+  }
+  order(col: string, opts: { ascending?: boolean } = {}) { this.sorts.push({ col, ascending: opts.ascending !== false }); return this; }
+  limit(n: number) { this.max = n; return this; }
+  maybeSingle() { this.one = "maybe"; return this; }
+  single() { this.one = "single"; return this; }
+
+  then<A = Result, B = never>(ok?: ((v: Result) => A | PromiseLike<A>) | null, ko?: ((e: unknown) => B | PromiseLike<B>) | null): PromiseLike<A | B> {
+    return Promise.resolve().then(() => this.run()).then(ok, ko);
+  }
+
+  private run(): Result {
+    const { db, table, sub } = this;
+    db.calls.push(`${this.op} ${table}`);
+    if (db.failNext) {
+      const error = pgError(db.failNext.code, db.failNext.message);
+      db.failNext = null;
+      return { data: null, error };
+    }
+    if (!db.tables[table]) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
+    const op = this.op === "upsert" ? "insert" : this.op;
+    if (!sub || !(GRANTS[table] ?? []).includes(op)) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };
+    const matching = () => db.visible(table, sub).filter((r) => this.filters.every((f) => f(r)));
+    let rows: Row[];
+    if (this.op === "select") {
+      rows = matching();
+    } else if (this.op === "insert" || this.op === "upsert") {
+      const made = this.insertRows();
+      if ("code" in made) return { data: null, error: made };
+      rows = made;
+    } else if (this.op === "update") {
+      if (table === "application") db.beforeApplicationUpdate?.();
+      rows = matching();
+      for (const row of rows) {
+        const error = this.updateRow(row, this.payload[0]);
+        if (error) return { data: null, error };
+      }
+    } else {
+      rows = matching();
+      db.tables[table] = db.tables[table].filter((r) => !rows.includes(r));
+    }
+    const order = (a: Row, b: Row): number => {
+      for (const { col, ascending } of this.sorts) {
+        if (a[col] !== b[col]) return (a[col]! < b[col]! ? -1 : 1) * (ascending ? 1 : -1);
+      }
+      return 0;
+    };
+    if (this.sorts.length) rows = [...rows].sort(order);
+    if (this.max !== null) rows = rows.slice(0, this.max);
+    if (this.op !== "select" && this.columns === null) return { data: null, error: null };
+    const out = rows.map((r) => project(r, this.columns ?? "*"));
+    if (this.one === null) return { data: out, error: null };
+    if (out.length === 1) return { data: out[0], error: null };
+    if (out.length === 0 && this.one === "maybe") return { data: null, error: null };
+    return { data: null, error: pgError("PGRST116", "JSON object requested, multiple (or no) rows returned") };
+  }
+
+  /** Insertion en un seul ordre SQL : tout passe, ou rien. */
+  private insertRows(): Row[] | PgError {
+    const { db, table, sub } = this;
+    const at = db.now();
+    const made: Row[] = [];
+    for (const given of this.payload) {
+      if (table === "copilot_batch") {
+        made.push({ id: crypto.randomUUID(), label: null, closed_at: null, ...given, user_id: sub, created_at: at });
+      } else if (table === "copilot_run") {
+        // Garde 080 : compte et état imposés ; la candidature doit être celle de l'appelant.
+        if (!db.tables.application.some((a) => a.id === given.application_id && a.user_id === sub)) return pgError("42501", "Candidature introuvable.");
+        const live = [...db.tables.copilot_run, ...made].some((r) => r.application_id === given.application_id && !TERMINAL.includes(String(r.state)));
+        if (live) return pgError("23505", 'duplicate key value violates unique constraint "copilot_run_one_live"');
+        made.push({
+          id: crypto.randomUUID(), batch_id: null, position: 0, provider: null, form_url: null, step_index: 0, step_count: null,
+          survey: null, counts: null, client: null, heartbeat_at: null, ...given,
+          user_id: sub, state: "queued", blocked_reason: null, submit_clicked_at: null, submitted_at: null, created_at: at, updated_at: at,
+        });
+      } else if (table === "copilot_field_outcome") {
+        const twice = [...db.tables.copilot_field_outcome, ...made].some((r) => r.run_id === given.run_id && r.field_key === given.field_key);
+        if (twice && this.op === "upsert" && this.ignoreDuplicates) continue;
+        if (twice) return pgError("23505", 'duplicate key value violates unique constraint "copilot_field_outcome_run_id_field_key_key"');
+        if (!db.tables.copilot_run.some((r) => r.id === given.run_id && r.user_id === sub)) return pgError("23503", "insert or update on table violates foreign key constraint");
+        made.push({ ...given, user_id: sub, created_at: at });
+      } else {
+        return pgError("0A000", `fausse base : insertion dans ${table} non gérée`);
+      }
+    }
+    db.tables[table].push(...made);
+    return made;
+  }
+
+  private updateRow(row: Row, patch: Row): PgError | null {
+    const next = { ...row, ...structuredClone(patch) };
+    if (this.table === "copilot_run") {
+      // Garde 080 : un remplissage terminé ne bouge plus ; « envoyée » ne s'écrit que par la RPC.
+      if (TERMINAL.includes(String(row.state)) && next.state !== row.state) return pgError("P0001", "Ce remplissage est terminé.");
+      if (next.state === "submitted" && row.state !== "submitted") return pgError("P0001", "Passe par copilot_mark_submitted pour marquer une candidature envoyée.");
+      if ((next.state === "blocked") !== (next.blocked_reason !== null)) return pgError("23514", 'new row for relation "copilot_run" violates check constraint "copilot_run_check"');
+      if (next.form_url !== null && !/^https:\/\//.test(String(next.form_url))) return pgError("23514", 'new row for relation "copilot_run" violates check constraint "copilot_run_form_url_check"');
+    }
+    Object.assign(row, next, { updated_at: this.db.now() });
+    return null;
+  }
+}

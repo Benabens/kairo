@@ -308,10 +308,17 @@ export function toOpportunity(row: OpportunityRow): Opportunity {
 const DOSSIER_KEYS = new Set([
   "version", "job", "eligibility", "fields", "empty", "profile_missing", "generated_at", "hash",
 ]);
+const JOB_KEYS = new Set([
+  "provider", "board", "gh_id", "title", "company", "location", "url", "employment_type", "duration", "apply_urls",
+]);
 const FIELD_KEYS = new Set([
   "key", "label", "field_name", "type", "required", "kind", "value", "source", "confidence",
   "flag", "options", "sources", "filename", "edited", "edited_at", "answered", "profile_key",
+  // Dossier V2 (copilote).
+  "survey_key", "widget", "step", "class", "reviewed_at", "local",
 ]);
+/** Ce que le copilote ajoute au rapport d'essai d'un champ ; tout le reste appartient à l'essai. */
+const COPILOT_RUNNER_KEYS = ["write", "write_reason", "corrected_in"] as const;
 
 /** Clés inconnues d'un objet JSON : l'app les rend telles quelles (role, wanted, runner…). */
 function extrasOf(o: Record<string, unknown>, known: Set<string>): Record<string, unknown> {
@@ -335,10 +342,40 @@ function toRunner(raw: unknown): RunnerReport | null {
           ...(v && "value" in v ? { value: v.value as DossierField["value"] } : {}),
           ...(Array.isArray(v?.options) ? { options: (v.options as unknown[]).map(String) } : {}),
           ...(typeof v?.chosen === "string" ? { chosen: v.chosen } : {}),
+          ...(typeof v?.write === "string" ? { write: v.write as RunnerFieldReport["write"] } : {}),
+          ...(typeof v?.write_reason === "string" ? { writeReason: v.write_reason as RunnerFieldReport["writeReason"] } : {}),
+          ...(v?.corrected_in === "panel" || v?.corrected_in === "page" ? { correctedIn: v.corrected_in } : {}),
         },
       ]),
     ),
   };
+}
+
+/**
+ * Rapport d'essai à écrire. Le JSON d'origine fait foi (statuts, `problems`, `gaps`… : rien de
+ * l'essai à blanc n'est perdu) ; seules les clés du copilote suivent le rapport typé. Un champ
+ * que l'essai n'avait pas vu ne reçoit qu'elles : pas de statut d'essai inventé.
+ */
+function fromRunner(raw: unknown, runner: RunnerReport): Record<string, unknown> {
+  const base =
+    raw && typeof raw === "object"
+      ? (raw as Record<string, unknown>)
+      : { at: runner.at, ok: runner.ok, captcha: runner.captcha, mode: runner.mode };
+  const rawFields = (base.fields && typeof base.fields === "object" ? base.fields : {}) as Record<string, Record<string, unknown>>;
+  const fields: Record<string, Record<string, unknown>> = { ...rawFields };
+  for (const [key, report] of Object.entries(runner.fields)) {
+    const kept = Object.fromEntries(
+      Object.entries(rawFields[key] ?? {}).filter(([k]) => !(COPILOT_RUNNER_KEYS as readonly string[]).includes(k)),
+    );
+    const entry = {
+      ...kept,
+      ...(report.write ? { write: report.write } : {}),
+      ...(report.writeReason ? { write_reason: report.writeReason } : {}),
+      ...(report.correctedIn ? { corrected_in: report.correctedIn } : {}),
+    };
+    if (key in rawFields || Object.keys(entry).length > 0) fields[key] = entry;
+  }
+  return { ...base, fields };
 }
 
 /** Dossier JSON écrit par scraper/apply_plan.py (clés snake_case) → objet typé. */
@@ -362,6 +399,7 @@ export function toDossier(raw: unknown): Dossier | null {
       employmentType: str(job.employment_type),
       duration: str(job.duration),
       applyUrls: list(job.apply_urls),
+      extras: extrasOf(job, JOB_KEYS),
     },
     eligibility: {
       verdict: str((d.eligibility as Record<string, unknown> | undefined)?.verdict),
@@ -386,6 +424,12 @@ export function toDossier(raw: unknown): Dossier | null {
       editedAt: str(f.edited_at) ?? undefined,
       answered: typeof f.answered === "boolean" ? f.answered : undefined,
       profileKey: str(f.profile_key),
+      surveyKey: str(f.survey_key) ?? undefined,
+      widget: (str(f.widget) as DossierField["widget"] | null) ?? undefined,
+      step: typeof f.step === "number" ? f.step : undefined,
+      cls: (str(f.class) as DossierField["cls"] | null) ?? undefined,
+      reviewedAt: str(f.reviewed_at) ?? undefined,
+      local: typeof f.local === "boolean" ? f.local : undefined,
       extras: extrasOf(f, FIELD_KEYS),
     })),
     empty: list(d.empty),
@@ -405,6 +449,7 @@ export function fromDossier(dossier: Dossier): Record<string, unknown> {
     ...(d.extras ?? {}),
     version: d.version,
     job: {
+      ...(d.job.extras ?? {}),
       provider: d.job.provider,
       board: d.job.board,
       gh_id: d.job.ghId,
@@ -436,11 +481,19 @@ export function fromDossier(dossier: Dossier): Record<string, unknown> {
       ...(f.editedAt ? { edited_at: f.editedAt } : {}),
       ...(f.answered !== undefined ? { answered: f.answered } : {}),
       ...(f.profileKey ? { profile_key: f.profileKey } : {}),
+      ...(f.surveyKey !== undefined ? { survey_key: f.surveyKey } : {}),
+      ...(f.widget !== undefined ? { widget: f.widget } : {}),
+      ...(f.step !== undefined ? { step: f.step } : {}),
+      ...(f.cls !== undefined ? { class: f.cls } : {}),
+      ...(f.reviewedAt ? { reviewed_at: f.reviewedAt } : {}),
+      ...(f.local !== undefined ? { local: f.local } : {}),
     })),
     empty: d.empty,
     profile_missing: d.profileMissing,
     generated_at: d.generatedAt,
     hash: d.hash,
+    // Après les clés inconnues : le rapport typé y reporte les écritures du copilote.
+    ...(d.runner ? { runner: fromRunner(d.extras?.runner, d.runner) } : {}),
   };
 }
 

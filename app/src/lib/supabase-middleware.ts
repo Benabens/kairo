@@ -50,6 +50,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // ré-poser un token qu'une route de déconnexion vient de supprimer.
   if (path.startsWith("/auth/")) return NextResponse.next({ request });
 
+  // Les routes du copilote ne connaissent pas les cookies : l'extension présente un jeton
+  // `Authorization: Bearer`, vérifié DANS chaque route (lib/copilot-server.ts). Les rediriger
+  // vers /login ou toucher aux cookies ici n'aurait aucun sens.
+  if (path.startsWith("/api/copilot/")) return NextResponse.next({ request });
+
   let response = NextResponse.next({ request });
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
