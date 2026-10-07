@@ -273,7 +273,8 @@ Le code ne change **jamais** entre local et prod. Depuis le 26/09 le backend est
 utilisateur** (`scoring/routing.py`, voir « Routage LLM par utilisateur » plus bas) : le
 propriétaire → `claude-cli` (abonnement, jamais facturé), un externe → `sdk` (`ANTHROPIC_API_KEY`).
 `--backend mock` reste possible pour les tests (aucun appel). Modèle réglable via
-`KAIRO_LLM_MODEL` (défaut `claude-haiku-4-5`).
+`KAIRO_LLM_MODEL` (défaut : `DEFAULT_MODEL` de `scoring/models.py`, aujourd'hui `claude-haiku-5-5` ;
+un modèle absent de cette table est refusé pour tout appel payant).
 
 **CLI isolée (26/09, `scoring/backends.py`)** : chaque `claude -p` tourne en session isolée —
 `--system-prompt` et `-p` séparés, `--setting-sources project` dans un dossier vide dédié

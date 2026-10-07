@@ -62,14 +62,16 @@ Préalables : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; m
 6. Console Anthropic → **Limits** : poser la même limite de dépense mensuelle sur l'espace de travail
    de cette clé. C'est le garde-fou qui tient même si le code se trompe.
 7. Déployer. Le journal doit afficher :
-   `▸ worker sdk en continu (toutes les 30 s) · plafond global 50.00 $ / mois · modèle claude-haiku-4-5`.
+   `▸ worker sdk en continu (toutes les 30 s) · plafond global 50.00 $ / mois · modèle claude-haiku-5-5`.
 
 ## Vérifier, surveiller, arrêter
 - Journal Railway : une ligne par job (`▶` lancé, `✓` terminé, `·` en attente, `‼` plafond global).
 - Dépense du mois : `select public.llm_spend_usd(date_trunc('month', now()))` (éditeur SQL Supabase).
 - Tout couper sans redéployer : `KAIRO_SPEND_CAP_USD=0` — plus aucun appel payant, les jobs attendent.
-- Changer de modèle : `KAIRO_LLM_MODEL` (les notes existantes sont alors périmées et refaites dans
-  la limite des quotas).
+- Modèle : celui de `scraper/scoring/models.py` (`DEFAULT_MODEL`, aujourd'hui `claude-haiku-5-5`), sauf
+  `KAIRO_LLM_MODEL`. Un modèle absent de cette table est refusé : les jobs attendent et le journal
+  dit « sans prix connu ». Changer de modèle périme les notes existantes, refaites dans la limite des
+  quotas. Suivi des nouveaux modèles : `docs/MODELS.md`.
 
 ## Limites connues
 - L'image n'a pas été construite sur cette machine (pas de Docker) : le premier déploiement Railway

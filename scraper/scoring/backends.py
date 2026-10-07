@@ -30,6 +30,7 @@ Deux adaptateurs réels :
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -37,43 +38,37 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from . import models
+
 CLI_TIMEOUT_S = 240
 CLI_CWD_ENV = "KAIRO_LLM_CWD"
 DEFAULT_CLI_CWD = os.path.expanduser("~/.kairo/llm-cwd")
 # Flags d'isolement d'une session `claude -p` (voir le module).
 CLI_ISOLATION_FLAGS: tuple[str, ...] = (
-    "--setting-sources", "project",
-    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-    "--tools", "",
+    "--setting-sources",
+    "project",
+    "--strict-mcp-config",
+    "--mcp-config",
+    '{"mcpServers":{}}',
+    "--tools",
+    "",
     "--no-session-persistence",
     "--disable-slash-commands",
     "--no-chrome",
 )
 
-# Tarifs indicatifs (USD / million de tokens) pour estimer le coût du backend SDK.
-# La CLI remonte un coût nominal ; le mock est gratuit.
-PRICES: dict[str, tuple[float, float]] = {  # (entrée, sortie)
-    "claude-haiku-4-5": (1.0, 5.0),
-    "claude-sonnet-5": (3.0, 15.0),
-    "claude-sonnet-4-6": (3.0, 15.0),
-    "claude-opus-5": (5.0, 25.0),
-    "claude-opus-4-8": (5.0, 25.0),
-    "claude-opus-4-7": (5.0, 25.0),
-    "claude-fable-5": (10.0, 50.0),
-}
-
 
 def price_for(model: str) -> tuple[float, float]:
-    for prefix, price in PRICES.items():
-        if model.startswith(prefix):
-            return price
-    return 1.0, 5.0  # défaut Haiku
+    """(entrée, sortie) en USD par million de tokens — `scoring/models.py` fait foi ; un
+    modèle absent de la table lève `UnknownModel`, jamais un prix par défaut."""
+    spec = models.spec_for(model)
+    return spec.input, spec.output
 
 
-# Minimum cacheable du prompt (tokens) par modèle — doc Anthropic « Prompt caching »
-# (référence du skill claude-api, 24/06/2026). Sous ce seuil un marqueur
-# `cache_control` est ignoré en silence (`cache_creation_input_tokens: 0`), donc
-# on ne le pose que si le system le dépasse. Non monotone entre générations.
+# Minimum cacheable du prompt (tokens) des modèles HORS table de prix (anciens modèles,
+# CLI) — doc Anthropic « Prompt caching » (24/06/2026) ; ceux de la table : models.py.
+# Sous ce seuil un marqueur `cache_control` est ignoré en silence
+# (`cache_creation_input_tokens: 0`), donc on ne le pose que si le system le dépasse.
 CACHE_MIN_TOKENS: dict[str, int] = {
     "claude-opus-5": 512,
     "claude-fable-5": 512,
@@ -93,7 +88,10 @@ CACHE_MIN_TOKENS: dict[str, int] = {
 
 
 def cache_min_tokens(model: str) -> int:
-    """Minimum cacheable du modèle (préfixe le plus long) ; inconnu = le plus exigeant."""
+    """Minimum cacheable du modèle : celui de la table (`scoring/models.py`), sinon le
+    préfixe le plus long de la liste ci-dessus ; inconnu = le plus exigeant."""
+    if models.is_known(model):
+        return models.spec_for(model).cache_min_tokens
     best: tuple[int, int] | None = None
     for prefix, minimum in CACHE_MIN_TOKENS.items():
         if model.startswith(prefix) and (best is None or len(prefix) > best[0]):
@@ -147,10 +145,14 @@ def build_cli_command(
 ) -> list[str]:
     cmd = [
         binary,
-        "-p", user,
-        "--output-format", "json",
-        "--model", model,
-        "--system-prompt", system,
+        "-p",
+        user,
+        "--output-format",
+        "json",
+        "--model",
+        model,
+        "--system-prompt",
+        system,
         *CLI_ISOLATION_FLAGS,
     ]
     if schema is not None:
@@ -270,6 +272,8 @@ class SDKBackend:
     billed = True
 
     def __init__(self, model: str, client: Any = None) -> None:
+        # Refus AVANT tout appel : un modèle sans prix connu ne se facture pas à l'aveugle.
+        self.spec = models.spec_for(model)
         self.model = model
         base = os.environ.get("ANTHROPIC_BASE_URL")
         if client is None:
@@ -299,12 +303,19 @@ class SDKBackend:
         sortie STRUCTURÉE (`output_config.format`, schéma JSON) quand un schéma est fourni."""
         params: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": max_out,
+            # Les plafonds de sortie des scripts sont calibrés sur le tokenizer de Haiku 4.5.
+            "max_tokens": min(
+                math.ceil(max_out * self.spec.token_factor), self.spec.max_output_tokens
+            ),
             "system": self.system_param(system),
             "messages": [{"role": "user", "content": user}],
         }
         if schema is not None:
             params["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
+        if self.spec.disable_thinking:
+            # Notation, extraction : pas de réflexion (elle se paie en tokens de sortie et
+            # peut épuiser `max_tokens` avant le premier mot de la réponse).
+            params["thinking"] = {"type": "disabled"}
         return params
 
     def complete(
@@ -321,6 +332,8 @@ class SDKBackend:
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
         if getattr(resp, "stop_reason", None) == "max_tokens":
             raise RuntimeError("réponse tronquée (max_tokens) — réduire --batch-size")
+        if getattr(resp, "stop_reason", None) == "refusal":
+            raise RuntimeError("refus du modèle (stop_reason = refusal) — lot laissé sans note")
         structured = None
         if schema is not None:
             # Sous `output_config.format`, le premier bloc texte est du JSON valide.
@@ -330,11 +343,13 @@ class SDKBackend:
         otok = int(getattr(usage, "output_tokens", 0) or 0)
         cread = int(getattr(usage, "cache_read_input_tokens", 0) or 0)
         cwrite = int(getattr(usage, "cache_creation_input_tokens", 0) or 0)
-        price_in, price_out = price_for(self.model)
-        # Lecture de cache à 10 % du tarif, écriture à 125 % (tarif public).
-        cost = (
-            (itok + 0.1 * cread + 1.25 * cwrite) / 1e6 * price_in + otok / 1e6 * price_out
-        ) * discount
+        cost = discount * models.cost_usd(
+            self.model,
+            input_tokens=itok,
+            output_tokens=otok,
+            cache_read_tokens=cread,
+            cache_write_tokens=cwrite,
+        )
         return Completion(
             text=text,
             input_tokens=itok,
