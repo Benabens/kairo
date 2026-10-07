@@ -21,8 +21,9 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from .backends import Completion, SDKBackend
+from .models import BATCH_FACTOR
 
-BATCH_DISCOUNT = 0.5  # tarif Message Batches : moitié prix sur tous les tokens
+BATCH_DISCOUNT = BATCH_FACTOR  # tarif Message Batches : moitié prix sur tous les tokens
 DEFAULT_POLL_S = 30.0
 MAX_WAIT_S = 24 * 3600.0  # au-delà, l'API elle-même expire le lot
 

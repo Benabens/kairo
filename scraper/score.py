@@ -38,7 +38,7 @@ from dotenv import load_dotenv
 from dedupe import content_hash
 from ingest import SPACE_BY_KIND
 from scoring import llm, routing, rules
-from scoring.version import score_versions
+from scoring.version import score_versions, still_valid_versions
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "output"
@@ -143,6 +143,18 @@ def cap_scoring_queue(
     return rows[:limit], flags[:limit], deferred
 
 
+def reusable_versions(profile: dict, model: str, *, with_mock: bool) -> set[str]:
+    """Versions des notes déjà en base que le scan du jour réutilise au lieu de renoter :
+    celle du modèle en service ET celles des modèles dont les notes restent valables (un
+    changement de modèle ne périme rien). `with_mock` : aussi les notes heuristiques."""
+    accepted = set(score_versions(profile, model, "llm").values())
+    for versions in still_valid_versions(profile, model, "llm").values():
+        accepted |= versions
+    if with_mock:
+        accepted |= set(score_versions(profile, model, "mock").values())
+    return accepted
+
+
 def main() -> None:
     # `.env` d'abord : KAIRO_LLM_BACKEND / KAIRO_LLM_MODEL y vivent en local.
     load_dotenv(ROOT / ".env")
@@ -212,12 +224,9 @@ def main() -> None:
     # peut changer sans rendre « stale » les stages et les programmes.
     real_score_versions = score_versions(profile, args.model, "llm")
     mock_score_versions = score_versions(profile, args.model, "mock")
-    if isinstance(client, llm.MockClient):
-        accepted_score_versions = set(real_score_versions.values()) | set(
-            mock_score_versions.values()
-        )
-    else:
-        accepted_score_versions = set(real_score_versions.values())
+    accepted_score_versions = reusable_versions(
+        profile, args.model, with_mock=isinstance(client, llm.MockClient)
+    )
 
     print("=" * 68)
     print(f"Kairo scoring — run {started:%Y-%m-%d %H:%M}")

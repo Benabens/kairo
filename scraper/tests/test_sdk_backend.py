@@ -105,8 +105,11 @@ class CachingTests(unittest.TestCase):
 
     def test_cost_counts_cache_reads_and_writes(self) -> None:
         fake = FakeMessages(
-            "[]", input_tokens=100, output_tokens=0,
-            cache_read_input_tokens=1000, cache_creation_input_tokens=200,
+            "[]",
+            input_tokens=100,
+            output_tokens=0,
+            cache_read_input_tokens=1000,
+            cache_creation_input_tokens=200,
         )
         comp = _backend(fake).complete("S", "U", 64)
         self.assertEqual((comp.cache_read_tokens, comp.cache_write_tokens), (1000, 200))
@@ -117,3 +120,73 @@ class CachingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelTableTests(unittest.TestCase):
+    """Le backend facturé ne connaît que les modèles de `scoring/models.py`."""
+
+    def test_a_model_without_a_known_price_is_refused_before_any_call(self) -> None:
+        from scoring.models import UnknownModel
+
+        fake = FakeMessages("{}")
+        with self.assertRaises(UnknownModel):
+            _backend(fake, "claude-haiku-6")
+        self.assertEqual(fake.calls, [])
+
+    def test_the_billed_client_falls_back_to_waiting_with_the_reason_logged(self) -> None:
+        from scoring import llm
+
+        client, notes = llm.resolve_client("sdk", "claude-haiku-6", "none")
+        self.assertIsInstance(
+            client, llm.MockClient
+        )  # routing → BackendUnavailable : le job attend
+        self.assertTrue(any("claude-haiku-6" in n and "sans prix connu" in n for n in notes))
+
+    def test_haiku_5_5_cost_follows_its_own_grid(self) -> None:
+        fake = FakeMessages("ok", input_tokens=3_900, output_tokens=2_340)
+        backend = _backend(fake, "claude-haiku-5-5")
+        self.assertAlmostEqual(backend.complete("S", "U", 512).cost_usd, 0.00156, places=9)
+        resp = fake.create()
+        half = backend.completion_from_message(resp, discount=0.5)
+        self.assertAlmostEqual(half.cost_usd, 0.00078, places=9)
+
+    def test_thinking_is_switched_off_where_the_model_thinks_by_default(self) -> None:
+        fake = FakeMessages("ok")
+        _backend(fake, "claude-haiku-5-5").complete("S", "U", 512)
+        self.assertEqual(fake.calls[0]["thinking"], {"type": "disabled"})
+        old = FakeMessages("ok")
+        _backend(old, "claude-haiku-4-5").complete("S", "U", 512)
+        self.assertNotIn("thinking", old.calls[0])
+        for sampling in ("temperature", "top_p", "top_k"):  # refusés par les modèles 5.5
+            self.assertNotIn(sampling, fake.calls[0])
+
+    def test_max_tokens_never_exceeds_what_the_model_can_write(self) -> None:
+        fake = FakeMessages("ok")
+        _backend(fake, "claude-haiku-4-5").complete("S", "U", 500_000)
+        self.assertEqual(fake.calls[0]["max_tokens"], 64_000)
+
+    def test_output_room_grows_with_the_tokenizer_of_the_model(self) -> None:
+        # Un lot de 20 offres demande 2 312 tokens de sortie, calibrés sur Haiku 4.5. Le même
+        # texte fait ~30 % de tokens en plus sur Haiku 5.5 : sans marge, la réponse serait tronquée.
+        new, old = FakeMessages("ok"), FakeMessages("ok")
+        _backend(new, "claude-haiku-5-5").complete("S", "U", 2312)
+        _backend(old, "claude-haiku-4-5").complete("S", "U", 2312)
+        self.assertEqual(old.calls[0]["max_tokens"], 2312)
+        self.assertEqual(new.calls[0]["max_tokens"], 3006)
+
+    def test_a_refusal_is_an_error_never_a_score(self) -> None:
+        fake = FakeMessages("", stop_reason="refusal")
+        with self.assertRaises(RuntimeError) as ctx:
+            _backend(fake, "claude-haiku-5-5").complete("S", "U", 512, SCHEMA)
+        self.assertIn("refus", str(ctx.exception))
+
+    def test_default_model_is_the_one_of_the_table(self) -> None:
+        import os
+        from unittest import mock
+
+        from scoring import llm, models
+
+        with mock.patch.dict(os.environ, {"KAIRO_LLM_MODEL": "", "VIGIE_LLM_MODEL": ""}):
+            self.assertEqual(llm.default_model(), models.DEFAULT_MODEL)
+        with mock.patch.dict(os.environ, {"KAIRO_LLM_MODEL": "claude-sonnet-5-5"}):
+            self.assertEqual(llm.default_model(), "claude-sonnet-5-5")

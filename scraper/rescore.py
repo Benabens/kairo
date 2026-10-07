@@ -47,9 +47,8 @@ from dotenv import load_dotenv
 import db
 import personal
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
-from scoring import jobs, limiter, llm, routing
-from scoring.backends import price_for
-from scoring.version import SPACES, score_versions
+from scoring import jobs, limiter, llm, plans, routing
+from scoring.version import SPACES, score_versions, still_valid_versions
 
 ROOT = Path(__file__).resolve().parent
 
@@ -65,14 +64,10 @@ _SELECT = "id,title,company,location,kind,space,description,score,score_reason,s
 INTERN_TITLE_RE = (
     r"\mintern(ship|s)?\M|\mstage\M|stagiaire|co-?op\M|working student|werkstudent|praktik"
 )
-# Ordre de grandeur par offre (prompt compact + JSON de sortie) pour l'estimation.
-_EST_IN_TOKENS, _EST_OUT_TOKENS = 260, 60
-
-
 def estimate_cost_usd(n_offers: int, model: str) -> float:
-    """Coût LLM approximatif (USD) pour noter `n_offers` offres avec `model`."""
-    price_in, price_out = price_for(model)
-    return n_offers * (_EST_IN_TOKENS * price_in + _EST_OUT_TOKENS * price_out) / 1e6
+    """Coût LLM approximatif (USD) pour noter `n_offers` offres avec `model` — tokens
+    mesurés par offre × grille du modèle (`scoring/plans.py`, `scoring/models.py`)."""
+    return plans.estimate_usd("rescore", n_offers, model=model) if n_offers else 0.0
 
 
 def plan_rescore(
@@ -124,14 +119,24 @@ def _fetch(build: Callable[[], object], limit: int) -> list[dict]:
     return rows
 
 
-def stale_filter(versions: dict[str, str], space: str | None = None) -> str:
-    """Filtre PostgREST `or=(…)` des offres notées avec une AUTRE version que celle
-    de leur espace (ou sans version). Limité à `space` si donné."""
+def stale_filter(
+    versions: dict[str, str],
+    space: str | None = None,
+    also_valid: dict[str, set[str]] | None = None,
+) -> str:
+    """Filtre PostgREST `or=(…)` des offres notées avec une version qui n'est NI celle de
+    leur espace, NI une de celles qui restent valables (`also_valid` : notes d'un modèle
+    précédent) — ou sans version. Limité à `space` si donné."""
+
+    def differs(s: str) -> str:
+        accepted = [versions[s], *sorted((also_valid or {}).get(s, set()) - {versions[s]})]
+        if len(accepted) == 1:
+            return f"score_version.neq.{accepted[0]}"
+        return f"score_version.not.in.({','.join(accepted)})"
+
     if space:
-        return f"score_version.is.null,score_version.neq.{versions[space]}"
-    per_space = ",".join(
-        f"and(space.eq.{s},score_version.neq.{versions[s]})" for s in SPACES if s in versions
-    )
+        return f"score_version.is.null,{differs(space)}"
+    per_space = ",".join(f"and(space.eq.{s},{differs(s)})" for s in SPACES if s in versions)
     return f"score_version.is.null,{per_space}"
 
 
@@ -144,6 +149,7 @@ def fetch_candidates(
     *,
     space: str | None = None,
     exclude_intern_titles: bool = False,
+    also_valid: dict[str, set[str]] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """(sans score, à ancienne stratégie) — hors offres écartées par les règles.
 
@@ -170,7 +176,7 @@ def fetch_candidates(
         return (
             base("score", "scraped_at")
             .not_.is_("score", "null")
-            .or_(stale_filter(versions, space))
+            .or_(stale_filter(versions, space, also_valid))
         )
 
     unscored = _fetch(unscored_q, max_unscored)
@@ -186,6 +192,7 @@ def count_stale(
     *,
     space: str | None = None,
     exclude_intern_titles: bool = False,
+    also_valid: dict[str, set[str]] | None = None,
 ) -> int | None:
     """Offres notées avec une AUTRE version que celle de leur espace (hors écartées) —
     le VRAI reste à renoter, non borné par la page lue par `fetch_candidates`."""
@@ -195,7 +202,7 @@ def count_stale(
             .select("id", count="exact", head=True)
             .or_(personal.NOT_DROPPED)
             .not_.is_("score", "null")
-            .or_(stale_filter(versions, space))
+            .or_(stale_filter(versions, space, also_valid))
         )
         if space:
             q = q.eq("space", space)
@@ -509,6 +516,8 @@ def main() -> None:
     client = db.get_client()
     profile = db.merge_profile_from_db(client, load_profile())
     versions = score_versions(profile, args.model, "llm")
+    # Notes d'un modèle précédent : toujours valables (un changement de modèle ne périme rien).
+    also_valid = still_valid_versions(profile, args.model, "llm")
 
     # Backend résolu AVANT le plan (aucun appel réseau) : le message de coût en dépend.
     # failure_mode='none' : un échec LLM laisse la ligne en l'état (retentée plus tard).
@@ -526,6 +535,7 @@ def main() -> None:
         args.confirm_mass_rescore,
         space=args.space,
         exclude_intern_titles=args.exclude_intern_titles,
+        also_valid=also_valid,
     )
     rows, notes = plan_rescore(
         unscored, stale, args.limit, args.max_stale, args.confirm_mass_rescore
@@ -625,7 +635,11 @@ def main() -> None:
         )
     # Stale restantes (au-delà de cette passe) : le VRAI compte en base, pas la page lue.
     stale_left = count_stale(
-        client, versions, space=args.space, exclude_intern_titles=args.exclude_intern_titles
+        client,
+        versions,
+        space=args.space,
+        exclude_intern_titles=args.exclude_intern_titles,
+        also_valid=also_valid,
     )
     if stale_left is None:
         renoted = sum(1 for r, _ in report.examples if r.get("score") is not None)

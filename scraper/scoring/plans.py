@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 
+from . import models
+
 FREE = "free"
 PRO = "pro"
 
@@ -43,18 +45,18 @@ API_SPEND_CAP_USD_PER_MONTH = SPEND_CAP_USD_PER_MONTH[PRO]
 GLOBAL_SPEND_CAP_ENV = "KAIRO_SPEND_CAP_USD"
 DEFAULT_GLOBAL_SPEND_CAP_USD = 50.0
 
-# Coût estimé par élément, en appel DIRECT (Haiku 4.5, 1 $ / 5 $ par million de tokens) —
-# mesuré le 06/10/2026 sur de vraies offres (docs/PRICING-DECISIONS.md). Message Batches :
-# moitié prix. Sert à refuser un job AVANT l'appel ; la dépense réelle vient de `llm_usage`.
-EST_USD_PER_ITEM: dict[str, float] = {
-    "score": 0.0006,
-    "rescore": 0.0006,
-    "deadlines": 0.0006,
-    "requirements": 0.0023,
-    "apply_plan": 0.012,
+# Tokens par élément (entrée, sortie), mesurés le 06/10/2026 sur de vraies offres avec le
+# tokenizer de Haiku 4.5 (docs/PRICING-DECISIONS.md) ; `apply_plan` : ordre de grandeur, non
+# mesuré. L'estimation d'avant appel = ces tokens × le prix du modèle configuré
+# (`scoring/models.py`). Elle sert à refuser un job AVANT l'appel ; la dépense réelle vient
+# de `llm_usage`.
+TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
+    "score": (150, 90),
+    "rescore": (150, 90),
+    "deadlines": (320, 50),
+    "requirements": (600, 340),
+    "apply_plan": (4000, 1600),
 }
-BATCH_FACTOR = 0.5
-EST_USD_PER_OFFER = EST_USD_PER_ITEM["score"]
 
 # kind de llm_job → (quota, période)
 QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
@@ -87,10 +89,18 @@ def spend_cap_usd(plan: str | None = None, overrides: dict | None = None) -> flo
         return base
 
 
-def estimate_usd(kind: str, items: int, *, batch: bool = False) -> float:
-    """Coût attendu d'un job : `items` éléments (au moins un) de ce `kind`."""
-    per_item = EST_USD_PER_ITEM.get(kind, EST_USD_PER_OFFER)
-    return max(1, int(items)) * per_item * (BATCH_FACTOR if batch else 1.0)
+def estimate_usd(kind: str, items: int, *, batch: bool = False, model: str | None = None) -> float:
+    """Coût attendu d'un job : `items` éléments (au moins un) de ce `kind`, au prix de
+    `model` (défaut : le modèle configuré). Modèle sans prix connu : `UnknownModel`."""
+    model = model or models.configured_model()
+    tokens_in, tokens_out = TOKENS_PER_ITEM.get(kind, TOKENS_PER_ITEM["score"])
+    factor = models.spec_for(model).token_factor
+    # Prix d'UN élément, puis × le nombre : les éléments partent par petits lots, jamais dans
+    # une seule requête — additionner les tokens déclencherait à tort le palier « long prompt ».
+    per_item = models.cost_usd(
+        model, input_tokens=tokens_in * factor, output_tokens=tokens_out * factor, batch=batch
+    )
+    return max(1, int(items)) * per_item
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

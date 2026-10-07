@@ -138,8 +138,8 @@ base sont inchangés.
 - `output_config.format` (schéma JSON) pour la notation, les échéances et les exigences ; parsing
   tolérant conservé pour la CLI sans schéma.
 - `cache_control` sur le system **seulement** s'il dépasse le minimum cacheable du modèle
-  (`CACHE_MIN_TOKENS`, doc Anthropic du 24/06/2026 : Haiku 4.5 = 4 096 tokens, Sonnet 5 = 1 024,
-  Opus 5 / Fable 5 = 512) — avec Haiku, le system de notation (~700 tokens) n'est pas marqué.
+  (table `scoring/models.py` : 512 tokens pour Haiku 5.5 et la génération courante ; Haiku 4.5 =
+  4 096) — avec Haiku 5.5, le system de notation (≈ 1 700 tokens) est marqué ; avec Haiku 4.5 non.
 - Jobs de masse (rescore, requirements, deadlines) : un lot Message Batches par vague (50 % moins
   cher), id du lot persisté dans `llm_job.batch` AVANT le polling → reprise si le process meurt
   (`scoring/batches.py`, registre `JobLedger`). Le `custom_id` de chaque requête est une empreinte
