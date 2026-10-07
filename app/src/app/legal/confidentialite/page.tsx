@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { CONTACT_EMAIL, PUBLISHER } from "@/lib/legal";
+import Link from "next/link";
+import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Politique de confidentialité" };
 
@@ -8,70 +9,178 @@ export default function ConfidentialitePage() {
     <>
       <h1>Politique de confidentialité</h1>
       <p className="legal-lede">
-        Cette politique décrit les données que Kairo traite, pourquoi, avec qui, et vos droits. Elle respecte le
-        Règlement général sur la protection des données (RGPD) et la loi Informatique et Libertés. Responsable du traitement : Benabens — {PUBLISHER} EI, 8 rue du Général Ducrot, 67000 Strasbourg, France — contact :{" "}
-        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        Quelles données Kairo traite, pourquoi, avec qui, combien de temps, et comment exercer vos droits. Cette
+        politique applique le Règlement général sur la protection des données (RGPD), la loi Informatique et
+        Libertés et, pour les personnes en Suisse, la loi fédérale sur la protection des données (nLPD).
       </p>
       <section>
-        <h2>1. Données traitées</h2>
-        <ul>
-          <li><b>Compte</b> : adresse email, identifiant de session (Google ou lien par email), horodatages de connexion.</li>
-          <li><b>Profil</b> : intitulé recherché, mots-clés, localisations, réglages d&apos;alerte.</li>
-          <li><b>Candidatures</b> : offres suivies, statuts, notes, relances ; pour la préparation d&apos;une candidature : CV et
-            réponses fournies par vous, envoyées au formulaire de l&apos;employeur uniquement après votre validation.</li>
-          <li><b>Offres</b> : annonces publiques collectées sur les sites d&apos;origine (titre, société, lieu, extrait, lien).</li>
-          <li><b>Usage IA et facturation</b> : volume de requêtes et coût estimé par mois, identifiants Stripe (jamais de
-            numéro de carte).</li>
-        </ul>
-      </section>
-      <section>
-        <h2>2. Finalités et bases légales</h2>
-        <ul>
-          <li>Fournir le service (exécution du contrat) : compte, profil, notation et suivi des offres, candidatures.</li>
-          <li>Facturer le plan Pro (exécution du contrat, obligations comptables).</li>
-          <li>Appliquer les quotas et prévenir les abus (intérêt légitime).</li>
-          <li>Répondre à vos demandes (intérêt légitime, obligations légales).</li>
-        </ul>
-      </section>
-      <section>
-        <h2>3. Sous-traitants et transferts</h2>
-        <ul>
-          <li><b>Supabase</b> — base de données et authentification, hébergée sur AWS en région eu-west-1 (Irlande).</li>
-          <li><b>Vercel</b> — hébergement de l&apos;application (États-Unis, clauses contractuelles types).</li>
-          <li><b>Stripe</b> — paiement du plan Pro ; Stripe traite vos données de carte selon sa propre politique.</li>
-          <li><b>Anthropic</b> — modèle d&apos;IA pour les utilisateurs Pro : les textes des offres et les éléments de
-            profil nécessaires à la notation sont envoyés au modèle ; selon les conditions commerciales d&apos;Anthropic,
-            ces données ne servent pas à entraîner ses modèles.</li>
-        </ul>
-      </section>
-      <section>
-        <h2>4. Durées de conservation</h2>
+        <h2>1. Responsable du traitement</h2>
         <p>
-          Données de compte et de candidatures : tant que le compte existe, puis suppression sous trente jours après sa
-          clôture. Données de facturation : dix ans (obligations comptables). Journaux techniques : quatre-vingt-dix jours.
-          Offres collectées : tant qu&apos;elles sont utiles au service.
+          {EDITOR.legalName}, {EDITOR.address}. Toute demande :{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. L&apos;éditeur n&apos;a pas désigné de délégué à
+          la protection des données, sa taille ne l&apos;y obligeant pas.
         </p>
       </section>
       <section>
-        <h2>5. Vos droits</h2>
+        <h2>2. Données traitées, finalités et bases légales</h2>
+        <ul>
+          <li>
+            <b>Compte</b> — adresse e-mail, identifiant Google si vous l&apos;utilisez, dates de connexion. Pour
+            vous identifier et sécuriser l&apos;accès. Base : exécution du contrat.
+          </li>
+          <li>
+            <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, niveau d&apos;études, dates,
+            réglages d&apos;alerte. Pour trier et noter les offres. Base : exécution du contrat.
+          </li>
+          <li>
+            <b>Candidatures et suivi</b> — offres suivies, statuts, notes personnelles, relances, événements.
+            Base : exécution du contrat.
+          </li>
+          <li>
+            <b>Profil candidat et dossiers</b> — CV, coordonnées, parcours, réponses aux questions des
+            employeurs, captures d&apos;écran du formulaire rempli. Pour préparer la candidature et, après
+            votre validation, la transmettre à l&apos;employeur que vous avez choisi. Base : exécution du contrat.
+          </li>
+          <li>
+            <b>Réponses sensibles d&apos;un dossier</b> — certaines annonces posent des questions facultatives
+            (handicap, origine, genre, statut d&apos;ancien combattant). Vous seul décidez d&apos;y répondre ;
+            la réponse n&apos;est transmise qu&apos;à l&apos;employeur concerné, n&apos;est jamais envoyée à
+            une IA et n&apos;apparaît dans aucun journal. Base : votre consentement explicite, que vous retirez
+            en effaçant la réponse.
+          </li>
+          <li>
+            <b>Réseau</b> — les contacts et échanges que vous enregistrez (voir l&apos;article 3).
+          </li>
+          <li>
+            <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
+            client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
+            quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt
+            légitime (prévention des abus).
+          </li>
+          <li>
+            <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
+            Base : intérêt légitime.
+          </li>
+        </ul>
         <p>
-          Accès, rectification, effacement, limitation, opposition et portabilité de vos données : écrivez à{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Réponse sous un mois. Vous pouvez aussi saisir
-          l&apos;autorité de contrôle compétente (la CNIL en France).
+          Les offres affichées sont des annonces publiques collectées sur leurs sites d&apos;origine ; elles
+          peuvent mentionner le nom d&apos;un recruteur, repris tel que publié. Kairo ne procède à aucune
+          prospection, ne vend aucune donnée et n&apos;établit aucun profil publicitaire.
         </p>
       </section>
       <section>
-        <h2>6. Cookies</h2>
+        <h2>3. Les contacts que vous enregistrez dans le Réseau</h2>
         <p>
-          Kairo n&apos;utilise que des cookies de session strictement nécessaires (connexion, préférence d&apos;espace).
-          Aucun traceur publicitaire, aucune mesure d&apos;audience tierce.
+          Le Réseau contient des données sur d&apos;autres personnes : nom, poste, organisation, coordonnées
+          professionnelles, liens entre contacts, notes sur vos échanges. Elles viennent de vous, par saisie ou
+          par la Capture d&apos;un texte ou d&apos;une image.
+        </p>
+        <ul>
+          <li>
+            <b>Rôles.</b> Vous décidez de ce que vous enregistrez et pourquoi : pour un usage strictement
+            personnel de votre carnet d&apos;adresses, la loi ne vous impose pas de formalité. L&apos;éditeur
+            héberge ces données pour votre compte et n&apos;en fait aucun usage propre.
+          </li>
+          <li>
+            <b>Base légale.</b> Intérêt légitime : tenir un carnet de contacts professionnels pour sa recherche
+            de stage ou d&apos;emploi, avec des données limitées à la sphère professionnelle.
+          </li>
+          <li>
+            <b>Cloisonnement.</b> Vos contacts ne sont visibles que de vous. Ils ne sont jamais rapprochés des
+            contacts d&apos;un autre utilisateur, ni utilisés pour contacter ces personnes à votre place.
+          </li>
+          <li>
+            <b>Capture.</b> Le texte ou l&apos;image collé est envoyé au modèle Gemini de Google pour en
+            extraire le contact, puis n&apos;est pas conservé par Kairo au-delà de l&apos;extraction.
+          </li>
+          <li>
+            <b>Durée.</b> Tant que vous gardez le contact ; tout est effacé avec votre compte.
+          </li>
+          <li>
+            <b>Droits des personnes enregistrées.</b> Si vous pensez figurer dans le Réseau d&apos;un
+            utilisateur, écrivez à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> : l&apos;éditeur vous
+            indique si c&apos;est le cas, transmet votre demande à l&apos;utilisateur et, sur votre demande,
+            efface ou corrige ces données sous un mois.
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h2>4. Intelligence artificielle</h2>
+        <p>
+          La notation, l&apos;extraction des échéances et des exigences, et la préparation des dossiers passent
+          par le modèle Claude d&apos;Anthropic ; la Capture passe par Gemini de Google. Seuls les éléments
+          nécessaires à la tâche sont envoyés. Ces prestataires s&apos;engagent contractuellement à ne pas
+          entraîner leurs modèles sur ces données. Aucune décision produisant un effet juridique n&apos;est prise
+          automatiquement : une note classe des offres pour vous, c&apos;est vous qui décidez de postuler.
         </p>
       </section>
       <section>
-        <h2>7. Sécurité</h2>
+        <h2>5. Destinataires et sous-traitants</h2>
         <p>
-          Accès chiffré (HTTPS), isolation des données par utilisateur en base, secrets hors du code. Signalez tout
-          incident à l&apos;adresse de contact.
+          Vos données ne sont accessibles qu&apos;à vous, à l&apos;éditeur pour l&apos;assistance et la sécurité,
+          aux employeurs auxquels vous décidez d&apos;envoyer une candidature, et aux prestataires suivants, liés
+          par un contrat de sous-traitance :
+        </p>
+        <ul>
+          {SUBPROCESSORS.map((s) => (
+            <li key={s.name}>
+              <b>{s.name}</b> — {s.role}. Données : {s.data}. Lieu : {s.location}.
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h2>6. Transferts hors de l&apos;Union européenne et de la Suisse</h2>
+        <p>
+          La base de données est hébergée en Irlande. Certains prestataires sont établis aux États-Unis : les
+          transferts reposent sur la décision d&apos;adéquation du Data Privacy Framework quand le prestataire
+          y adhère, et sur les clauses contractuelles types de la Commission européenne, reconnues par le
+          Préposé fédéral suisse, dans les autres cas. Vous pouvez en demander une copie à l&apos;adresse de
+          contact.
+        </p>
+      </section>
+      <section>
+        <h2>7. Durées de conservation</h2>
+        <ul>
+          <li>Compte, profil, candidatures, dossiers, Réseau : tant que le compte existe, puis effacement sous trente jours après sa suppression.</li>
+          <li>Captures d&apos;écran des formulaires remplis : quatre-vingt-dix jours.</li>
+          <li>Compte inactif depuis deux ans : effacement après un e-mail d&apos;avertissement resté sans réponse pendant trente jours.</li>
+          <li>Factures et pièces comptables : dix ans (obligation légale).</li>
+          <li>Journaux techniques : quatre-vingt-dix jours au plus.</li>
+          <li>Offres collectées : tant qu&apos;elles sont utiles au service.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>8. Vos droits</h2>
+        <p>
+          Vous pouvez accéder à vos données, les faire rectifier ou effacer, en limiter le traitement, vous y
+          opposer, les récupérer dans un format réutilisable, retirer un consentement et donner des directives
+          sur leur sort après votre décès. Écrivez à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>{" "}
+          depuis l&apos;adresse du compte : réponse sous un mois, sans frais.
+        </p>
+        <p>
+          Vous pouvez aussi saisir l&apos;autorité de contrôle : en France la CNIL (
+          <a href="https://www.cnil.fr">cnil.fr</a>), en Suisse le Préposé fédéral à la protection des données et
+          à la transparence (<a href="https://www.edoeb.admin.ch">edoeb.admin.ch</a>), ou celle de votre pays de
+          résidence.
+        </p>
+      </section>
+      <section>
+        <h2>9. Sécurité</h2>
+        <p>
+          Connexion chiffrée (HTTPS), cloisonnement des données par compte dans la base, connexion sans mot de
+          passe, secrets hors du code, accès de l&apos;éditeur limité au nécessaire. En cas de violation de
+          données présentant un risque pour vous, l&apos;éditeur prévient l&apos;autorité compétente sous
+          soixante-douze heures et vous en informe.
+        </p>
+      </section>
+      <section>
+        <h2>10. Cookies, mineurs, mises à jour</h2>
+        <p>
+          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement : voir la{" "}
+          <Link href={LEGAL_PATHS.cookies}>page cookies</Link>. Le service s&apos;adresse à des personnes d&apos;au
+          moins seize ans. Toute modification importante de cette politique est annoncée par e-mail ou dans
+          l&apos;application avant son entrée en vigueur.
         </p>
       </section>
     </>

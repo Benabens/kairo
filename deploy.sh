@@ -70,11 +70,13 @@ OPTIONAL_VARS=(
   GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
   NEXT_PUBLIC_SITE_URL          # adresse principale : base des URLs OG et du lien magique (src/lib/site-url.ts) — défaut PROD_SITE_URL
-  STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — clé de TEST tant que le live n'est pas activé ; Ben la colle
-  STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — Ben la colle
+  STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — Ben la colle ; en LIVE elle vient de scripts/setup-stripe-live.sh (voir STRIPE_VARS)
+  STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — idem
   BILLING_RPC_SECRET            # jeton interne webhook → RPC billing_apply (table billing_secret) — pas une clé Stripe
   KAIRO_APPLY_PROFILE_KEY       # chiffre les réponses sensibles du profil candidat (docs/APPLY-CLOUD.md) — même valeur que sur Railway
-  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY # clé publiable Stripe (pk_test_…), publique par nature
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY # clé publiable Stripe, publique par nature (aucun usage dans src aujourd'hui : Checkout hébergé)
+  RESEND_API_KEY                # e-mail de confirmation de commande (src/lib/billing-mail.ts) — Ben la colle
+  KAIRO_MAIL_FROM               # expéditeur de cet e-mail, sur le domaine vérifié chez Resend (ex. Kairo <bonjour@kairocareer.app>)
   ANTHROPIC_API_KEY             # worker sdk (utilisateurs externes seulement, docs/LLM-ROUTING.md) — Ben la colle, jamais pour lui
   LLM_BASE_URL                  # Capture du Réseau : endpoint compatible OpenAI (Gemini) — EXCEPTION documentée (docs/LLM-ROUTING.md)
   LLM_MODEL                     # Capture du Réseau : modèle (ex. gemini-flash-latest)
@@ -84,7 +86,13 @@ OPTIONAL_VARS=(
   KAIRO_LEGACY_HOSTS            # anciennes adresses à rediriger vers la principale — défaut LEGACY_REDIRECT_HOSTS
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
-SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY)
+SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY)
+# Stripe LIVE : les clés live sont posées dans Vercel par scripts/setup-stripe-live.sh,
+# qui y laisse le marqueur KAIRO_STRIPE_LIVE. Dès qu'il existe, un déploiement ne
+# remplace plus ces variables par les clés de TEST de .env.local (il les pousse
+# seulement si .env.local porte lui-même une clé live). Sans marqueur : comme avant.
+STRIPE_VARS=(STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
+STRIPE_LIVE_MARKER="KAIRO_STRIPE_LIVE"
 
 # ---------------------------------------------------------------------------
 # EXCLUSIONS EXPLICITES — jamais poussées, retirées de production si présentes.
@@ -161,12 +169,25 @@ if (( SKIP_ENV )); then
   echo "▶ --skip-env : variables laissées telles quelles."
 else
   echo "▶ Variables d'environnement → $TARGET (liste blanche)…"
+  # Prod en Stripe live (marqueur posé dans Vercel, ou simulé en dry-run par KAIRO_STRIPE_LIVE=1) ?
+  STRIPE_PROD_LIVE=0
+  if (( DRY_RUN )); then [[ "${KAIRO_STRIPE_LIVE:-}" == 1 ]] && STRIPE_PROD_LIVE=1
+  else
+    # Liste illisible = on ne sait pas si la prod est en live : refuser plutôt que d'écraser des clés live.
+    ENV_NAMES=$(vercel env ls "$TARGET" 2>/dev/null) || { echo "✗ Variables Vercel illisibles (vercel env ls) — déploiement annulé." >&2; exit 1; }
+    if printf '%s\n' "$ENV_NAMES" | grep -E "^ *${STRIPE_LIVE_MARKER} " >/dev/null; then STRIPE_PROD_LIVE=1; fi
+  fi
+  LOCAL_STRIPE_LIVE=0
+  [[ "$(env_value STRIPE_SECRET_KEY)" =~ ^(sk|rk)_live_ ]] && LOCAL_STRIPE_LIVE=1
+  if (( STRIPE_PROD_LIVE )); then echo "   · Stripe : production en LIVE (${STRIPE_LIVE_MARKER})"; fi
   for key in "${REQUIRED_VARS[@]}"; do push_var "$key" "$(env_value "$key")"; done
   for key in "${OPTIONAL_VARS[@]}"; do
     val=$(env_value "$key")
     [[ "$key" == NEXT_PUBLIC_SITE_URL && -z "$val" ]] && val="$PROD_SITE_URL"
     [[ "$key" == KAIRO_LEGACY_HOSTS && -z "$val" ]] && val="$LEGACY_REDIRECT_HOSTS"
-    if [[ -n "$val" ]]; then push_var "$key" "$val"; else echo "   · $key absente de $ENV_FILE — ignorée"; fi
+    if (( STRIPE_PROD_LIVE && ! LOCAL_STRIPE_LIVE )) && is_in "$key" "${STRIPE_VARS[@]}"; then
+      echo "   · $key : clé live gardée dans Vercel — valeur locale de test non poussée"
+    elif [[ -n "$val" ]]; then push_var "$key" "$val"; else echo "   · $key absente de $ENV_FILE — ignorée"; fi
   done
 
   echo "▶ Variables interdites en ${TARGET}…"
@@ -242,6 +263,21 @@ read -r code loc <<<"$(probe GET /login)"
 if [[ "$code" == 200 ]]; then echo "   ✓ GET /login → 200"
 elif [[ "$loc" == *vercel.com/sso-api* ]]; then echo "   ~ GET /login → SSO Vercel"
 else echo "   ✗ GET /login → $code ${loc:-—}"; VERIFY_OK=0; fi
+
+# Pages légales : publiques (liées depuis le paiement Stripe et le portail client).
+for path in /legal/mentions /legal/cgv /legal/cgu /legal/confidentialite /legal/cookies; do
+  read -r code loc <<<"$(probe GET "$path")"
+  if [[ "$code" == 200 ]]; then echo "   ✓ GET $path → 200"
+  elif [[ "$loc" == *vercel.com/sso-api* ]]; then echo "   ~ GET $path → SSO Vercel"
+  else echo "   ✗ GET $path → $code ${loc:-—}"; VERIFY_OK=0; fi
+done
+# Webhook Stripe : sans signature, 400 = secret en place ; 503 = paiement non branché (signalé, pas bloquant).
+read -r code loc <<<"$(probe POST /api/billing/webhook)"
+case "$code" in
+  400) echo "   ✓ POST /api/billing/webhook sans signature → 400 (secret en place)" ;;
+  503) echo "   ~ POST /api/billing/webhook → 503 (Stripe non branché : STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / BILLING_RPC_SECRET)" ;;
+  *) echo "   ✗ POST /api/billing/webhook → $code"; VERIFY_OK=0 ;;
+esac
 
 # Anciennes adresses : même déploiement. Elles servent encore le site (200) ou, si
 # elles sont listées dans KAIRO_LEGACY_HOSTS, redirigent vers l'adresse principale.

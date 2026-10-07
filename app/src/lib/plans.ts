@@ -18,8 +18,10 @@ export const LIMITS: Record<Plan, PlanLimits> = {
 };
 /** Plafond de dépense API par compte et par mois : un compte gratuit ne coûte jamais plus de 0,50 $. */
 export const SPEND_CAP_USD_PER_MONTH: Record<Plan, number> = { free: 0.5, pro: 4 };
-export const PRICES = { monthlyEur: 12, yearlyEur: 96, trialDays: 7 } as const;
-export const LOOKUP_KEYS = { monthly: "kairo_pro_monthly", yearly: "kairo_pro_yearly" } as const;
+/** Offre publique : mensuel seul (pas d'annuel au lancement, décision du 06/10/2026). */
+export const PRICES = { monthlyEur: 15, trialDays: 7 } as const;
+export const LOOKUP_KEYS = { monthly: "kairo_pro_monthly" } as const;
+export const STRIPE_PRODUCT_ID = "kairo_pro";
 
 export function limitsFor(plan: Plan, overrides?: Record<string, unknown> | null): PlanLimits {
   const base = { ...LIMITS[plan] };

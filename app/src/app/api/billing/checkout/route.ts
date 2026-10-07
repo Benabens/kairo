@@ -1,6 +1,6 @@
 /**
- * POST /api/billing/checkout { interval: "monthly" | "yearly" } → { url }
- * Checkout Session Stripe (abonnement Pro, essai 7 j, client réutilisé).
+ * POST /api/billing/checkout → { url }
+ * Checkout Session Stripe (abonnement Pro mensuel, essai 7 j au premier abonnement, client réutilisé).
  * Refusé pour le propriétaire (abonnement Claude, jamais facturé) et sans clé Stripe.
  */
 import { NextResponse } from "next/server";
@@ -19,15 +19,13 @@ export async function POST(request: Request): Promise<Response> {
   if (me.owner) return NextResponse.json({ error: "Le propriétaire n'a pas d'abonnement Kairo." }, { status: 400 });
   const limit = await rateLimit(sb, "billing_checkout");
   if (!limit.allowed) return tooManyRequests(limit.retryAfter);
-  const body = (await request.json().catch(() => ({}))) as { interval?: string };
-  const interval = body.interval === "yearly" ? "yearly" : "monthly";
   const sub = await subscriptionOf(sb, me.userId);
   try {
     const url = await createCheckoutSession({
       userId: me.userId,
       email: me.email,
       customerId: sub.stripeCustomerId,
-      interval,
+      trial: sub.status === "none" && !sub.stripeCustomerId,
       origin: new URL(request.url).origin,
     });
     return NextResponse.json({ url });

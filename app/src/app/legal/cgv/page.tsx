@@ -1,20 +1,24 @@
 import type { Metadata } from "next";
-import { CONTACT_EMAIL, PUBLISHER } from "@/lib/legal";
-import { LIMITS, PRICES } from "@/lib/plans";
+import Link from "next/link";
+import { Todo } from "@/components/legal/todo";
+import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "@/lib/legal";
+import { LIMITS, PRICES, SPEND_CAP_USD_PER_MONTH } from "@/lib/plans";
 
-export const metadata: Metadata = { title: "Conditions générales" };
+export const metadata: Metadata = { title: "Conditions générales de vente" };
 
 export default function CgvPage() {
   return (
     <>
-      <h1>Conditions générales de vente et d&apos;utilisation</h1>
+      <h1>Conditions générales de vente</h1>
+      <p className="legal-lede">
+        Ces conditions régissent la souscription du plan Pro de Kairo. L&apos;usage du service lui-même, gratuit ou
+        payant, relève des <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link>.
+      </p>
       <section>
-        <h2>1. Objet</h2>
+        <h2>1. Vendeur</h2>
         <p>
-          Kairo est un service en ligne qui rassemble des offres de stages, d&apos;emplois et de programmes,
-          les note à l&apos;aide de règles et d&apos;une intelligence artificielle, et aide à suivre ses
-          candidatures. Les présentes conditions régissent l&apos;utilisation du service et la souscription
-          du plan Pro. Elles sont conclues entre l&apos;utilisateur et {PUBLISHER} (« l&apos;éditeur »).
+          {EDITOR.legalName}, {EDITOR.form}, {EDITOR.address}. SIREN {EDITOR.siren}, SIRET {EDITOR.siret}.
+          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
       <section>
@@ -22,73 +26,108 @@ export default function CgvPage() {
         <ul>
           <li>
             <b>Free</b> — gratuit : {LIMITS.free.llm_scores_per_day} offres notées par l&apos;IA et{" "}
-            {LIMITS.free.deadline_extractions_per_day} échéances extraites par jour, {LIMITS.free.apply_dossiers_per_month} dossiers
-            de candidature par mois ; pipeline, relances et sources sans limite.
+            {LIMITS.free.deadline_extractions_per_day} échéances extraites par jour,{" "}
+            {LIMITS.free.apply_dossiers_per_month} dossiers de candidature par mois ; pipeline, relances et
+            réseau sans limite.
           </li>
           <li>
-            <b>Pro</b> — {PRICES.monthlyEur} € par mois ou {PRICES.yearlyEur} € par an, toutes taxes comprises :{" "}
-            {LIMITS.pro.llm_scores_per_day} offres notées et {LIMITS.pro.deadline_extractions_per_day} échéances par jour,{" "}
-            {LIMITS.pro.apply_dossiers_per_month} dossiers par mois.
+            <b>Pro</b> — {PRICES.monthlyEur} € par mois : {LIMITS.pro.llm_scores_per_day} offres notées et{" "}
+            {LIMITS.pro.deadline_extractions_per_day} échéances par jour, {LIMITS.pro.apply_dossiers_per_month}{" "}
+            dossiers par mois.
           </li>
         </ul>
         <p>
-          Les prix sont affichés toutes taxes comprises. TVA non applicable, art. 293 B du CGI (franchise en base de l&apos;éditeur, micro-entrepreneur). Le paiement est confié à Stripe ; l&apos;éditeur ne
-          conserve aucune donnée de carte.
+          Le prix est le prix total à payer. {EDITOR.vat} : aucune taxe ne s&apos;y ajoute. Les quotas en vigueur
+          sont ceux affichés dans Réglages → Abonnement au moment de la souscription.
         </p>
       </section>
       <section>
-        <h2>3. Essai gratuit, durée, résiliation</h2>
+        <h2>3. Commande et paiement</h2>
         <p>
-          Le plan Pro commence par un essai gratuit de {PRICES.trialDays} jours ; une carte est demandée à la souscription et
-          n&apos;est débitée qu&apos;à la fin de l&apos;essai. L&apos;abonnement se renouvelle tacitement (mois ou année). Il peut
-          être résilié à tout moment depuis le portail Stripe (Réglages → Abonnement → Gérer) ; l&apos;accès Pro reste ouvert
-          jusqu&apos;à la fin de la période déjà payée, sans remboursement de la période en cours.
+          La souscription se fait depuis Réglages → Abonnement, sur une page de paiement hébergée par Stripe. Elle
+          récapitule le prix, la durée de l&apos;essai et la date du premier prélèvement ; la commande est conclue
+          quand vous validez cette page après avoir coché la case d&apos;acceptation. Vous recevez ensuite par
+          e-mail la confirmation de la commande, avec un lien vers ces conditions ; vos factures restent
+          disponibles dans le portail de gestion de l&apos;abonnement. L&apos;éditeur ne reçoit ni ne conserve
+          votre numéro de carte.
         </p>
       </section>
       <section>
-        <h2>4. Droit de rétractation</h2>
+        <h2>4. Essai gratuit et renouvellement</h2>
         <p>
-          Le service est un contenu numérique dont l&apos;exécution commence immédiatement après la souscription. En cochant
-          la case d&apos;acceptation lors du paiement, l&apos;utilisateur demande cette exécution immédiate et reconnaît
-          renoncer à son droit de rétractation de quatorze jours, conformément à la réglementation applicable.
+          Le plan Pro commence par un essai gratuit de {PRICES.trialDays} jours. Un moyen de paiement est demandé
+          à la souscription ; il est débité de {PRICES.monthlyEur} € à la fin de l&apos;essai, sauf résiliation avant
+          cette date. L&apos;abonnement se renouvelle ensuite chaque mois, par tacite reconduction, au prix en
+          vigueur. Un seul essai par personne.
         </p>
       </section>
       <section>
-        <h2>5. Quotas et usage raisonnable</h2>
+        <h2>5. Résiliation</h2>
         <p>
-          Les quotas du plan s&apos;appliquent par jour ou par mois. Un plafond de sécurité de 4 $ de coût d&apos;intelligence
-          artificielle par utilisateur et par mois s&apos;applique à tous les plans : au-delà, la notation repasse en mode
-          « règles seules » (sans IA) jusqu&apos;au mois suivant, et un bandeau le signale dans l&apos;application. Aucun montant
-          n&apos;est jamais facturé au-delà du prix du plan.
+          Vous pouvez résilier à tout moment, sans motif ni frais, depuis Réglages → Abonnement → Gérer
+          l&apos;abonnement, ou en écrivant à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. La
+          résiliation prend effet à la fin de la période en cours : l&apos;accès Pro reste ouvert jusque-là, puis
+          le compte repasse au plan Free et vos données sont conservées. La période entamée n&apos;est pas
+          remboursée, sauf dans les cas prévus par la loi.
         </p>
       </section>
       <section>
-        <h2>6. Nature du service et responsabilité</h2>
+        <h2>6. Droit de rétractation</h2>
         <p>
-          Les notes, échéances et dossiers produits par l&apos;IA sont <b>indicatifs</b> : ils peuvent être incomplets ou
-          erronés et ne remplacent pas la lecture de l&apos;annonce d&apos;origine. Kairo ne garantit ni l&apos;exactitude des
-          annonces, ni l&apos;obtention d&apos;un entretien ou d&apos;un poste. Toute candidature préparée avec Kairo est relue et
-          validée par l&apos;utilisateur avant envoi ; il en reste seul responsable. La responsabilité de l&apos;éditeur est
-          limitée, dans la mesure permise par la loi, au montant payé au cours des douze derniers mois.
+          Le consommateur dispose en principe de quatorze jours pour se rétracter d&apos;un contrat conclu à
+          distance. Kairo fournit un contenu et un service numériques dont l&apos;exécution commence dès la
+          souscription : en cochant la case d&apos;acceptation sur la page de paiement, vous demandez
+          expressément cette exécution immédiate et vous reconnaissez renoncer à votre droit de rétractation
+          (article L. 221-28 du Code de la consommation). Cette renonciation vous est confirmée par e-mail avec
+          la commande.
+        </p>
+        <p>
+          L&apos;essai gratuit de {PRICES.trialDays} jours reste entièrement libre : une résiliation pendant
+          l&apos;essai n&apos;entraîne aucun prélèvement.
         </p>
       </section>
       <section>
-        <h2>7. Compte, disponibilité, évolution</h2>
+        <h2>7. Quotas et plafond d&apos;usage</h2>
         <p>
-          L&apos;utilisateur garde son identifiant confidentiel. Le service est fourni « en l&apos;état », avec des interruptions
-          possibles pour maintenance. L&apos;éditeur peut faire évoluer les fonctionnalités et les présentes conditions ; un
-          changement de prix est annoncé au moins trente jours avant le renouvellement suivant.
+          Les quotas du plan s&apos;appliquent par jour ou par mois. Un plafond de sécurité limite en plus le coût
+          d&apos;intelligence artificielle de chaque compte :{" "}
+          {SPEND_CAP_USD_PER_MONTH.free.toLocaleString("fr-FR")} $ par mois en Free,{" "}
+          {SPEND_CAP_USD_PER_MONTH.pro.toLocaleString("fr-FR")} $ par mois en Pro. Au-delà, la notation repasse en
+          « règles seules » (sans IA) jusqu&apos;au mois suivant, et l&apos;application le signale. Un plafond
+          commun à tous les comptes peut aussi suspendre l&apos;IA quelques heures. Aucun montant n&apos;est
+          jamais facturé au-delà du prix du plan.
         </p>
       </section>
       <section>
-        <h2>8. Droit applicable</h2>
+        <h2>8. Changement de prix ou d&apos;offre</h2>
         <p>
-          Les présentes conditions sont soumises au droit français. À défaut d&apos;accord amiable, les tribunaux
-          compétents sont ceux de Strasbourg, sous réserve des règles protectrices du consommateur.
-          Conformément aux articles L.612-1 et suivants du Code de la consommation, le consommateur peut recourir
-          gratuitement à un médiateur de la consommation (médiateur en cours de désignation, ses coordonnées seront
-          indiquées ici avant l&apos;ouverture des paiements), après une réclamation écrite préalable auprès de l&apos;éditeur restée sans solution.
-          Contact : <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          Tout changement de prix ou de quotas d&apos;un abonnement en cours est annoncé par e-mail au moins
+          trente jours avant le renouvellement concerné. Vous pouvez alors résilier sans frais avant qu&apos;il
+          s&apos;applique.
+        </p>
+      </section>
+      <section>
+        <h2>9. Garanties légales</h2>
+        <p>
+          Le consommateur bénéficie de la garantie légale de conformité des contenus et services numériques
+          (articles L. 224-25-12 et suivants du Code de la consommation) pendant toute la durée de
+          l&apos;abonnement. En cas de défaut, écrivez à l&apos;adresse de contact : l&apos;éditeur remet le
+          service en conformité ou, à défaut, réduit le prix ou rembourse la période concernée.
+        </p>
+      </section>
+      <section>
+        <h2>10. Réclamation, médiation, droit applicable</h2>
+        <p>
+          Toute réclamation s&apos;adresse d&apos;abord à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          Si elle reste sans solution pendant plus de deux mois, le consommateur peut saisir gratuitement le
+          médiateur de la consommation (articles L. 612-1 et suivants du Code de la consommation) :{" "}
+          <Todo k="mediator" />. Il peut aussi utiliser les voies de recours de son pays de résidence.
+        </p>
+        <p>
+          Ces conditions sont soumises au droit français. Le consommateur qui réside dans un autre pays de
+          l&apos;Union européenne ou en Suisse garde le bénéfice des règles impératives de son pays. À défaut
+          d&apos;accord amiable, les tribunaux compétents sont ceux du domicile du consommateur ou, à son choix,
+          ceux de {EDITOR.court}.
         </p>
       </section>
     </>
