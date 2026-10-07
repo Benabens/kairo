@@ -208,7 +208,7 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
     .map((a) => {
       const o = state.opportunities[a.opportunityId];
       if (!o) return null;
-      const next = nextActionFor(a, state.events[a.id] ?? [], todayIso, venueOf(state.user));
+      const next = nextActionFor(a, state.events[a.id] ?? [], todayIso, venueOf(state));
       return next ? { o, a, next } : null;
     })
     .filter((x): x is { o: Opportunity; a: Application; next: NextAction } => x !== null)

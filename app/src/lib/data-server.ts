@@ -36,7 +36,6 @@ import { DEFAULT_COLLAPSED } from "./inbox";
 import { INBOX_BUFFER, INBOX_PAGE, type InboxQuery, type InboxView } from "./inbox-view";
 import type { Space } from "./types";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
-import { backendFor } from "./llm-routing";
 import { withApplyCloudDemo } from "./apply-cloud-demo";
 import { supabaseConfigured } from "./supabase";
 import { createDevOwnerSupabase } from "./supabase-dev";
@@ -58,9 +57,7 @@ async function sessionUser(sb: SupabaseClient): Promise<SessionUser> {
     const meta = claims?.user_metadata ?? {};
     const raw = meta.full_name ?? meta.name;
     const name = typeof raw === "string" && raw.trim() !== "" ? raw.trim() : null;
-    // Candidater dans le cloud : tout compte qui n'est pas le propriétaire (même règle que le routage LLM).
-    const cloud = email !== null && backendFor(email, allowedEmail()) === "sdk";
-    return { email, name, cloud };
+    return { email, name };
   } catch {
     return { email: null, name: null };
   }

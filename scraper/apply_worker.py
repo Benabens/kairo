@@ -452,6 +452,12 @@ def main() -> None:
     args = ap.parse_args()
     client = db.get_client()
     if args.job:
+        # L'enfant agit POUR le compte du travail (docs/TENANCY.md) : tout ce que les modules
+        # partagés lisent ou écrivent « pour le compte du client » est le sien, pas celui du
+        # propriétaire (le défaut de db.get_client).
+        rows = client.table("apply_job").select("user_id").eq("id", args.job).execute().data
+        if rows:
+            client = db.get_client(acting_for=rows[0]["user_id"])
         sys.exit(run_job(client, args.job, args.workdir))
 
     worker = f"{socket.gethostname()}:{os.getpid()}"

@@ -25,7 +25,7 @@ import {
   type ApplyProfileData,
   type ApplySensitive,
 } from "./apply-profile";
-import { billingIdentity } from "./billing-session";
+import { isOwner } from "./owner";
 import { devAuthEnabled } from "./dev-auth";
 import { SealError, loadKey, seal, unseal } from "./sealed";
 import { supabaseConfigured } from "./supabase";
@@ -68,8 +68,10 @@ async function cloudUser(): Promise<Me | null> {
   if (!supabaseConfigured) return null;
   if (devAuthEnabled((await headers()).get("host"))) return null;
   const sb = await createServerSupabase();
-  const me = await billingIdentity(sb);
-  return me && !me.owner ? { sb, userId: me.userId } : null;
+  const { data } = await sb.auth.getClaims();
+  const userId = (data?.claims as { sub?: string } | undefined)?.sub;
+  // Le propriétaire est celui que dit la base (kairo_is_owner(), docs/TENANCY.md § 6).
+  return userId && !(await isOwner(sb)) ? { sb, userId } : null;
 }
 
 /** La fiche et Réglages proposent-ils le cloud à ce compte ? */

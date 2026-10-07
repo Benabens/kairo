@@ -139,7 +139,7 @@ export function DetailModal() {
   const step = app ? currentStepOf(app, events) : null;
   const stepCol = step ? KANBAN_COLUMNS.find((c) => c.statuses.includes(KANBAN_OF_STEP[step])) : undefined;
   const stepColor = stepCol?.colorVar ?? "var(--st-archived)";
-  const cloud = venueOf(state.user) === "cloud";
+  const cloud = venueOf(state) === "cloud";
   const actions = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp), cloud });
   const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
 

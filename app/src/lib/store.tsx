@@ -702,7 +702,7 @@ export class AppStore {
     if (!app) return;
     const list = events ?? this.state.events[app.id] ?? [];
     const step = forcedStep ?? currentStepOf(app, list);
-    const next = nextActionFor({ ...app, currentStep: step }, list, nowIso().slice(0, 10), venueOf(this.state.user));
+    const next = nextActionFor({ ...app, currentStep: step }, list, nowIso().slice(0, 10), venueOf(this.state));
     const status = KANBAN_OF_STEP[step];
     const today = nowIso().slice(0, 10);
     const updated: Application = {

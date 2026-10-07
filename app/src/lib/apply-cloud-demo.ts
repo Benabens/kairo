@@ -48,7 +48,7 @@ export function withApplyCloudDemo(mock: BootstrapData): BootstrapData {
   };
   return {
     ...mock,
-    user: { ...mock.user, cloud: true },
+    owner: false,
     opportunities: [opp, ...mock.opportunities],
     applications: [app, ...mock.applications],
   };

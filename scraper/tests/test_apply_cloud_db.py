@@ -6,9 +6,7 @@ utilisateur ; un travail ne se crée que sur une candidature que l'on voit ; son
 son résultat ne se choisissent pas ; un envoi exige un dossier validé et un essai à blanc
 réussi sur la même empreinte ; un envoi interrompu n'est jamais rejoué.
 
-Le contrat de tenancy du lancement (`application.user_id`, RLS `user_id = auth.uid()`,
-chantier 1, migrations 030+) n'est pas encore dans main : il est SIMULÉ ici, dans la
-transaction du test, pour prouver le déclencheur contre lui.
+Joué contre les vraies migrations du chantier 1 (030+) : `application.user_id`, RLS par compte.
 
 Ignoré sans KAIRO_TEST_DB_URL (jamais la prod) — voir tests/pg/embedded.sh. Tout se joue
 dans une transaction annulée à la fin.
@@ -33,15 +31,6 @@ def db():
     psycopg = pytest.importorskip("psycopg")
     conn = psycopg.connect(DB_URL)
     conn.autocommit = False
-    cur = conn.cursor()
-    # Contrat de tenancy simulé (chantier 1) : une candidature appartient à son user_id.
-    cur.execute("alter table public.application add column if not exists user_id uuid")
-    cur.execute("drop policy if exists application_authenticated_all on public.application")
-    cur.execute(
-        "create policy application_authenticated_all on public.application for all "
-        "to authenticated using (user_id = (select auth.uid())) "
-        "with check (user_id = (select auth.uid()))"
-    )
     yield conn
     conn.rollback()
     conn.close()

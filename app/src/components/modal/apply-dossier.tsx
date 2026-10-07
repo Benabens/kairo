@@ -47,7 +47,7 @@ export function ApplyDossier({
 }) {
   const state = useAppState();
   const focus = state.resumeFocus;
-  const venue = venueOf(state.user);
+  const venue = venueOf(state);
   const summary = app ? dossierSummary(app, venue) : null;
   const [target, setTarget] = useState<RowTarget | null>(null);
   const seen = useRef(0);

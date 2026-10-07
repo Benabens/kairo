@@ -32,7 +32,7 @@ export function TimelineSection({
   const events = state.events[app.id] ?? [];
   const step = currentStepOf(app, events);
   const today = new Date().toISOString().slice(0, 10);
-  const next = nextActionFor(app, events, today, venueOf(state.user));
+  const next = nextActionFor(app, events, today, venueOf(state));
   const [adding, setAdding] = useState<Step | null>(null);
   const [date, setDate] = useState(today);
   const [due, setDue] = useState("");
