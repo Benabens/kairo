@@ -1,0 +1,93 @@
+/**
+ * Logique d'affichage du panneau (pure) : groupes, compteur, textes. Les libellés sont ceux
+ * de la spec (§ 9.1, § 9.5) : factuels, tutoiement, jamais d'alerte ni de reproche, aucun mot
+ * de l'implémentation (« pilote », « widget »).
+ */
+import type { BlockedReason, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
+
+export interface Groups {
+  you: PanelField[];
+  check: PanelField[];
+  sure: PanelField[];
+  /** Questions du dossier que cette page ne pose pas. */
+  absent: PanelField[];
+}
+
+export function grouped(fields: PanelField[]): Groups {
+  const here = fields.filter((f) => f.surveyKey !== null);
+  return {
+    you: here.filter((f) => f.state === "you"),
+    check: here.filter((f) => f.state === "check"),
+    sure: here.filter((f) => f.state === "sure"),
+    absent: fields.filter((f) => f.surveyKey === null),
+  };
+}
+
+const plural = (n: number, one: string, many: string): string => (n > 1 ? many : one);
+
+export function summaryLine(g: Groups): string {
+  return `${g.you.length} à toi · ${g.check.length} à vérifier · ${g.sure.length} ${plural(g.sure.length, "sûr", "sûrs")}`;
+}
+
+/** « À vérifier » écrits dans la page et pas encore relus : ce que le compteur compte (spec § 9.5). */
+export function unreviewed(fields: PanelField[]): PanelField[] {
+  return fields.filter((f) => f.surveyKey !== null && f.state === "check" && f.write === "ok" && f.reviewedAt === null);
+}
+
+export function counterLine(n: number): string {
+  if (n === 0) return "Tout est relu";
+  return `${n} ${plural(n, "champ", "champs")} à vérifier, pas encore ${plural(n, "relu", "relus")}`;
+}
+
+export function sentReport(fields: PanelField[]): string {
+  const left = unreviewed(fields);
+  if (left.length === 0) return "Envoyée — carte passée en Candidaté.";
+  const names = left.map((f) => f.label).join(", ");
+  return left.length === 1
+    ? `Envoyée. 1 champ à vérifier est parti sans relecture : ${names} — rien n'a été retenu pour lui.`
+    : `Envoyée. ${left.length} champs à vérifier sont partis sans relecture : ${names} — rien n'a été retenu pour eux.`;
+}
+
+/** Pourquoi une réponse n'est pas (ou pas telle quelle) dans la page. */
+const WRITE_NOTES: Record<string, string> = {
+  no_mark: "Proposé ici, pas écrit dans la page.",
+  occupied: "La page contient déjà une autre valeur : vérifie-la.",
+  no_option: "Cette réponse n'est pas dans la liste du formulaire : choisis dans la page.",
+  ambiguous: "Plusieurs choix possibles dans la page : choisis toi-même.",
+  not_found: "Cette question n'est plus dans la page.",
+  hidden: "Cette question n'est pas affichée dans la page.",
+  no_driver: "Kairo ne sait pas remplir ce champ : à toi, dans la page.",
+  forbidden: "Kairo n'écrit jamais dans ce champ : à toi, dans la page.",
+  verify_failed: "Écriture ratée — à toi, dans la page.",
+  error: "Écriture ratée — à toi, dans la page.",
+};
+
+export function fieldNote(f: PanelField): string | null {
+  if (f.writeReason === "no_file") return "Ce document n'est pas sur cet appareil : choisis-le plus bas.";
+  if (f.write === "skipped" || f.write === "failed") return WRITE_NOTES[f.writeReason as WriteReason] ?? WRITE_NOTES.error;
+  return f.note;
+}
+
+const BLOCKED: Record<BlockedReason, string> = {
+  login_required: "Connecte-toi sur le site, je reprends ensuite.",
+  posting_closed: "Cette annonce est fermée.",
+  no_form: "Formulaire introuvable sur cette page.",
+  needs_permission: "Kairo n'a pas accès à ce site.",
+  unsupported: "Ce site n'est pas encore géré par le copilote.",
+  error: "Le remplissage s'est arrêté. Recharge la page pour le reprendre.",
+};
+
+/** L'état du remplissage, en une phrase ; null : la liste des champs parle d'elle-même. */
+export function statusLine(view: RunView): string | null {
+  const { state, blockedReason } = view.run;
+  if (state === "blocked") return BLOCKED[blockedReason ?? "error"];
+  if (state === "queued" || state === "opening") return "Ouverture du formulaire…";
+  if (state === "reading") return "Lecture du formulaire…";
+  if (state === "resolving" || view.brain !== "idle") {
+    return view.brain === "waiting" ? "Ton Mac ne répond pas : tes réponses attendent. Elles arriveront dès qu'il sera réveillé." : "Kairo prépare tes réponses…";
+  }
+  if (state === "filling") return "Écriture dans la page…";
+  if (state === "interrupted") return "Remplissage interrompu. Recharge la page du formulaire pour le reprendre.";
+  if (state === "abandoned") return "Remplissage fermé.";
+  return null;
+}

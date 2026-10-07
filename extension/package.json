@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "tsx --test 'src/**/*.test.mts'",
     "test:page": "playwright test",
-    "test": "npm run typecheck && npm run test:unit && npm run test:page"
+    "test": "npm run typecheck && npm run test:unit && npm run test:page",
+    "build:dev": "KAIRO_API_BASE=http://localhost:3005 node build.mjs"
   },
   "dependencies": {
     "dom-accessibility-api": "^0.7.1",

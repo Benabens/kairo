@@ -1,0 +1,63 @@
+/** Logique d'affichage du panneau. Les textes attendus sont ceux de la spec (§ 9.1, § 9.5). */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { PanelField } from "@kairo/lib/copilot";
+import { counterLine, fieldNote, grouped, sentReport, summaryLine, unreviewed } from "./view.ts";
+
+function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
+  return {
+    key, surveyKey: key, label: key, type: "input_text", kind: "known", cls: "plain", widget: "text", required: true, step: 0,
+    state, value: state === "you" ? "" : "x", options: [], source: "profile:x", sourceLabel: "profil", note: null,
+    reviewedAt: null, write: state === "you" ? null : "ok", writeReason: null, editable: true, local: false, ...over,
+  };
+}
+
+const FIELDS = [
+  field("School", "check"),
+  field("Why Pinterest?", "check"),
+  field("Start", "check", { reviewedAt: "2026-10-07T10:00:00Z" }),
+  field("Hear", "you"),
+  field("First", "sure"),
+  field("Last", "sure"),
+  // Incertain que la marque n'a pas pu accompagner : proposé ici, PAS dans la page.
+  field("Major", "check", { write: "skipped", writeReason: "no_mark" }),
+  // Question du dossier absente de cette page : hors des groupes.
+  field("Elsewhere", "sure", { surveyKey: null, write: null }),
+];
+
+test("trois groupes, dans l'ordre : à toi, à vérifier, sûrs — sans ce qui n'est pas sur la page", () => {
+  const g = grouped(FIELDS);
+  assert.deepEqual(g.you.map((f) => f.key), ["Hear"]);
+  assert.deepEqual(g.check.map((f) => f.key), ["School", "Why Pinterest?", "Start", "Major"]);
+  assert.deepEqual(g.sure.map((f) => f.key), ["First", "Last"]);
+  assert.deepEqual(g.absent.map((f) => f.key), ["Elsewhere"]);
+  assert.equal(summaryLine(g), "1 à toi · 4 à vérifier · 2 sûrs");
+});
+
+test("le compteur ne compte que les incertains ÉCRITS dans la page et pas encore relus", () => {
+  assert.deepEqual(unreviewed(FIELDS).map((f) => f.key), ["School", "Why Pinterest?"]);
+  assert.equal(counterLine(2), "2 champs à vérifier, pas encore relus");
+  assert.equal(counterLine(1), "1 champ à vérifier, pas encore relu");
+  assert.equal(counterLine(0), "Tout est relu");
+});
+
+test("après un envoi avec des champs non relus : dit lesquels, sans reproche", () => {
+  assert.equal(
+    sentReport(FIELDS),
+    "Envoyée. 2 champs à vérifier sont partis sans relecture : School, Why Pinterest? — rien n'a été retenu pour eux.",
+  );
+  assert.equal(sentReport(FIELDS.filter((f) => f.key !== "Why Pinterest?")), "Envoyée. 1 champ à vérifier est parti sans relecture : School — rien n'a été retenu pour lui.");
+  assert.equal(sentReport([field("First", "sure")]), "Envoyée — carte passée en Candidaté.");
+});
+
+test("pourquoi un champ n'est pas dans la page, en clair et sans jargon", () => {
+  assert.equal(fieldNote(field("a", "check", { write: "skipped", writeReason: "no_mark" })), "Proposé ici, pas écrit dans la page.");
+  assert.equal(fieldNote(field("a", "sure", { write: "skipped", writeReason: "occupied" })), "La page contient déjà une autre valeur : vérifie-la.");
+  assert.equal(fieldNote(field("a", "sure", { write: "failed", writeReason: "no_file", type: "input_file" })), "Ce document n'est pas sur cet appareil : choisis-le plus bas.");
+  assert.equal(fieldNote(field("a", "you", { note: "Case de consentement — à toi de la cocher dans la page." })), "Case de consentement — à toi de la cocher dans la page.");
+  assert.equal(fieldNote(field("a", "sure")), null);
+  for (const reason of ["no_option", "ambiguous", "verify_failed", "not_found", "hidden", "no_driver", "error"] as const) {
+    const note = fieldNote(field("a", "you", { write: "failed", writeReason: reason }));
+    assert.ok(note && !/pilote|widget|driver|exception|null/i.test(note), reason);
+  }
+});

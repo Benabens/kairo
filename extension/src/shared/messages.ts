@@ -1,0 +1,62 @@
+/**
+ * Messages internes de l'extension. Trois parties : le script de page (un par onglet de
+ * formulaire, sans jeton), le service worker (seul à tenir la session et à parler à
+ * kairocareer.app), le panneau latéral (une vue).
+ */
+import type { AgentCommand, AgentNotice } from "../page/agent";
+
+export type Method = "GET" | "POST" | "PUT" | "PATCH";
+
+/** Fichier gardé sur l'appareil, tel qu'il voyage entre le service worker et une page. */
+export interface StoredFile {
+  name: string;
+  type: string;
+  /** Contenu en base64 (les messages de l'extension sont du JSON). */
+  data: string;
+}
+
+export type FileKind = "cv" | "cover_letter";
+
+/** Script de page → service worker. Le remplissage visé est toujours celui de SON onglet. */
+export type PageRequest =
+  | { type: "page.hello"; url: string; provider: string; jobRef: string }
+  | { type: "page.api"; method: Method; path: string; body?: unknown }
+  | { type: "page.file"; kind: FileKind }
+  | { type: "page.stash"; value?: unknown }
+  | { type: "page.notice"; notice: AgentNotice };
+
+/** Panneau → service worker. */
+export type PanelRequest =
+  | { type: "panel.session" }
+  | { type: "panel.login.start"; email: string }
+  | { type: "panel.login.verify"; email: string; code: string }
+  | { type: "panel.logout" }
+  /** Le remplissage de cet onglet, s'il y en a un. */
+  | { type: "panel.run"; tabId: number }
+  | { type: "panel.api"; method: Method; path: string; body?: unknown }
+  | { type: "panel.command"; tabId: number; command: AgentCommand }
+  | { type: "panel.file.set"; kind: FileKind; file: StoredFile }
+  | { type: "panel.file.get"; kind: FileKind }
+  /** Rouvre l'onglet d'un remplissage vivant (reprise). */
+  | { type: "panel.open"; runId: string };
+
+export type Request = PageRequest | PanelRequest;
+
+/** Réponse uniforme : la donnée, ou une erreur dite en clair (jamais une exception brute). */
+export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; code: string; message: string };
+
+/** Service worker → script de page. */
+export interface PageCommand {
+  type: "sw.command";
+  command: AgentCommand;
+}
+
+/** Service worker → panneau (diffusé à toutes les pages de l'extension). */
+export interface PanelNotice {
+  type: "sw.notice";
+  tabId: number;
+  notice: AgentNotice;
+}
+
+/** kairocareer.app → extension (`externally_connectable`). Rien d'autre ne passe par là. */
+export type ExternalRequest = { type: "kairo:ping" } | { type: "kairo:batch"; batchId: string };

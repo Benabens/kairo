@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Kairo — copilote de candidature",
+  "short_name": "Kairo",
+  "version": "0.1.0",
+  "description": "Remplit les formulaires de candidature des offres que tu suis dans Kairo. Tu relis, tu envoies.",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4R71i6lzl8MLW/Yy+rKHCu0McQFfzUDyVb9R+fkmnbPPwAVh6Dk3vEZwHj3SSDrHALlRZfhnRJnWtFF33xRVieUj4LrYzDHmzlykUq2gaNHp8VNXG2isHWBNh/3R/G/1xTvtMUSFFecQgPIaAm+dwmVDndPZCY0ibyeXCl2lGeI9Bx6RdkdWuVnangpzap9+kXBmYPQo/Fr7StWBrhOP6w+y05ZIrv8Jp9pmvV71GX5JCqe7DTPdhW36BAcsOA1W5aNosGM/1pvFU1wI3khIbqpOR+yg+NUp+N2yPhkPP19ZKSeiT157vg0zHRsIk7zetOPHymmljE9NTDIxP0UlrQIDAQAB",
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "Kairo — ouvrir le copilote",
+    "default_icon": "icon.png"
+  },
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.greenhouse.io/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.greenhouse.io/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "externally_connectable": {
+    "matches": []
+  }
+}
