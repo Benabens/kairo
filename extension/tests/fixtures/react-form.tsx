@@ -43,7 +43,8 @@ function App() {
     inputId: key, instanceId: key, classNamePrefix: "select", className: "select-shell",
     value: (state[key] as Option | undefined) ?? null, onChange: set(key), placeholder: "Select...",
   });
-  if (state.submitted) return <div id="application_confirmation"><h1>Thank you for applying.</h1><p>Your application has been received.</p></div>;
+  // Confirmation sans identifiant ni adresse commode : le formulaire disparaît, un merci le remplace.
+  if (state.submitted) return <div className="flow"><h1>Thank you for applying.</h1><p>Your application has been received.</p></div>;
   return (
     <form id="application-form" className="application--form" onSubmit={(e) => { e.preventDefault(); set("submitted")(true); }}>
       <div className="field-wrapper"><div className="text-input-wrapper"><div className="input-wrapper">

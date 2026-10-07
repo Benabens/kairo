@@ -61,12 +61,12 @@ function Login({ onDone }: { onDone: () => void }) {
       {sent ? (
         <>
           <p>Code envoyé à {email.trim()}. Il arrive en moins d'une minute.</p>
-          <label htmlFor={codeId}>Code à 6 chiffres</label>
-          <input id={codeId} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
+          <label htmlFor={codeId}>Code reçu par e-mail</label>
+          <input id={codeId} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" maxLength={10} required autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
         </>
       ) : (
         <>
-          <p>Entre l'adresse de ton compte Kairo : tu reçois un code à 6 chiffres par e-mail.</p>
+          <p>Entre l'adresse de ton compte Kairo : tu reçois un code par e-mail.</p>
           <label htmlFor={emailId}>Adresse e-mail</label>
           <input id={emailId} type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
         </>

@@ -8,7 +8,7 @@ import { isVisible, sleep, textOf, until } from "../drivers/dom";
 import { writeControl } from "../drivers";
 import { surveyForm, type FormSurvey } from "../survey";
 import {
-  CLOSED_TEXT, CONFIRMATION_NODE, CONFIRMATION_PATH, ERRORS, FINAL_BUTTON, FORM, GREENHOUSE_HOST, greenhouseRecipe,
+  CLOSED_TEXT, CONFIRMATION_NODE, CONFIRMATION_PATH, ERRORS, FINAL_BUTTON, FORM, GREENHOUSE_HOST, THANKS, greenhouseRecipe,
 } from "./greenhouse-recipe";
 import type { Adapter, Match, PageEvent, PageInfo } from "./types";
 
@@ -30,10 +30,17 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
     return id && board ? `${board}/${id}` : null;
   };
 
-  const confirmation = (): { url: string; text: string } | null => {
+  /**
+   * La page confirme-t-elle l'envoi ? Par son adresse ou son bloc de confirmation ; à défaut, et
+   * seulement APRÈS le clic de la personne (`afterClick`) : le formulaire a disparu et la page
+   * remercie. Jamais sur un simple texte tant que le formulaire est là.
+   */
+  const confirmation = (afterClick = false): { url: string; text: string } | null => {
     const node = doc.querySelector(CONFIRMATION_NODE);
-    if (!CONFIRMATION_PATH.test(new URL(href()).pathname) && !(node && isVisible(node))) return null;
-    return { url: href(), text: textOf(node ?? doc.querySelector("main") ?? doc.body).slice(0, 300) };
+    const page = textOf(doc.querySelector("main") ?? doc.body);
+    const known = CONFIRMATION_PATH.test(new URL(href()).pathname) || (node !== null && isVisible(node));
+    if (!known && !(afterClick && !form() && THANKS.test(page.slice(0, 2000)))) return null;
+    return { url: href(), text: (node ? textOf(node) : page).slice(0, 300) };
   };
 
   return {
@@ -128,7 +135,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
         clicked = true;
         on({ type: "final_click" });
         setTimeout(() => {
-          if (!confirmation() && [...doc.querySelectorAll(ERRORS)].some(isVisible)) on({ type: "errors" });
+          if (!confirmation(true) && [...doc.querySelectorAll(ERRORS)].some(isVisible)) on({ type: "errors" });
         }, 2500);
       };
       listen("click", (e) => {
@@ -142,7 +149,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
       let timer: ReturnType<typeof setTimeout> | null = null;
       const check = (): void => {
         timer = null;
-        const c = confirmed ? null : confirmation();
+        const c = confirmed ? null : confirmation(clicked);
         if (c) {
           confirmed = true;
           on({ type: "confirmation", ...c });

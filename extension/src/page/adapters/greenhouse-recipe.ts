@@ -15,6 +15,8 @@ export const FINAL_BUTTON = "#submit_app, .application--submit button[type=submi
 
 export const CONFIRMATION_PATH = /\/confirmation(\/|\?|$)/i;
 export const CONFIRMATION_NODE = "#application_confirmation, .application-confirmation, [data-testid=confirmation]";
+/** Après SON clic, formulaire disparu : ce que dit une page qui a bien reçu la candidature (spec § 11.1). */
+export const THANKS = /thank you for (applying|your (application|interest))|application (has been |was )?(received|submitted)|we('ve| have) received your application|candidature (a bien été |a été )?(envoyée|reçue|transmise)|merci (pour|de) (votre|ta) candidature|vielen dank für (ihre|deine) bewerbung/i;
 export const CLOSED_TEXT = /no longer (open|accepting|available)|job (posting )?(is )?(no longer|not) (available|found)|position has been filled|page not found/i;
 export const ERRORS = ".field-error, .error-message, [id$='-error']:not(:empty), .field_with_errors";
 export const CAPTCHA = "iframe[src*='recaptcha'], iframe[src*='hcaptcha'], .g-recaptcha, .h-captcha";
