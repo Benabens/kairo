@@ -14,8 +14,11 @@ export const ORIGIN = "http://kairo.test";
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
 
 export interface Kit {
-  /** Ouvre une fixture (tests/fixtures/<nom>) et charge les modules dans un monde isolé. */
-  open(fixture: string): Promise<void>;
+  /**
+   * Ouvre une fixture (tests/fixtures/<nom>) et charge les modules dans un monde isolé.
+   * `as` : la servir sous une autre adresse (celle d'un vrai formulaire d'ATS).
+   */
+  open(fixture: string, as?: string): Promise<void>;
   /** Appelle `__kairo.<fn>(…args)` dans le monde isolé (`fn` peut être un chemin : `marks.mark`). */
   call<T = unknown>(fn: string, ...args: unknown[]): Promise<T>;
   /** Évalue une expression dans le monde isolé (sondes de test). */
@@ -34,8 +37,11 @@ async function isolatedWorld(page: Page): Promise<{ cdp: CDPSession; contextId: 
 
 export const test = base.extend<{ kit: Kit }>({
   kit: async ({ page }, use) => {
-    await page.route(`${ORIGIN}/**`, async (route) => {
-      const name = new URL(route.request().url()).pathname.slice(1);
+    let alias: { url: URL; fixture: string } | null = null;
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== ORIGIN && url.origin !== alias?.url.origin) return route.abort();
+      const name = alias && url.pathname === alias.url.pathname ? alias.fixture : url.pathname.slice(1);
       // Fixtures du banc, fixtures construites, puis vrais formulaires relevés pour l'exécuteur (scraper/tests/fixtures).
       const file = [path.join(ROOT, "tests/fixtures", name), path.join(OUT, name), path.join(ROOT, "../scraper/tests/fixtures", name)].find((f) => fs.existsSync(f));
       if (!file) return route.fulfill({ status: 404, body: "" });
@@ -49,8 +55,9 @@ export const test = base.extend<{ kit: Kit }>({
       return res.result.value as T;
     };
     await use({
-      open: async (fixture) => {
-        await page.goto(`${ORIGIN}/${fixture}`);
+      open: async (fixture, as) => {
+        alias = as ? { url: new URL(as), fixture } : null;
+        await page.goto(as ?? `${ORIGIN}/${fixture}`);
         world = await isolatedWorld(page);
       },
       call: (fn, ...args) => evaluate(`__kairo.${fn}(...${JSON.stringify(args)})`),

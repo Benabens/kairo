@@ -8,10 +8,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(here, "../..");
 export const OUT = path.join(ROOT, "dist-test");
 
-/** Toute entrée de test du script de page : `src/page/kit.ts` et `src/page/<module>/kit.ts`. */
+/** Toute entrée de test du script de page : `kit.ts`, `<module>.kit.ts` et `<module>/kit.ts` sous `src/page`. */
 function kitEntries(): Record<string, string> {
   const page = path.join(ROOT, "src/page");
   const out: Record<string, string> = { kit: path.join(page, "kit.ts") };
+  for (const f of fs.readdirSync(page).filter((n) => n.endsWith(".kit.ts"))) out[`kit-${f.slice(0, -7)}`] = path.join(page, f);
   for (const dir of fs.readdirSync(page, { withFileTypes: true })) {
     const entry = path.join(page, dir.name, "kit.ts");
     if (dir.isDirectory() && fs.existsSync(entry)) out[`kit-${dir.name}`] = entry;

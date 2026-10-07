@@ -42,6 +42,7 @@ function App() {
     inputId: key, instanceId: key, classNamePrefix: "select", className: "select-shell",
     value: (state[key] as Option | undefined) ?? null, onChange: set(key), placeholder: "Select...",
   });
+  if (state.submitted) return <div id="application_confirmation"><h1>Thank you for applying.</h1><p>Your application has been received.</p></div>;
   return (
     <form id="application-form" className="application--form" onSubmit={(e) => { e.preventDefault(); set("submitted")(true); }}>
       <div className="field-wrapper"><div className="text-input-wrapper"><div className="input-wrapper">
@@ -67,6 +68,12 @@ function App() {
       </Field>
       <Field id="question_state" label="Which U.S. state do you live in?" required><Select {...single("question_state")} options={STATES} /></Field>
       <Field id="question_auth" label="Are you legally authorized to work in the United States?" required><Select {...single("question_auth")} options={YES_NO} /></Field>
+      {(state.question_auth as Option | undefined)?.label === "No" ? (
+        <div className="field-wrapper"><div className="input-wrapper">
+          <label id="question_details-label" htmlFor="question_details" className="label">Please describe the sponsorship you need<span aria-hidden="true">*</span></label>
+          <textarea id="question_details" className="input input__multi-line" aria-required="true" value={(state.question_details as string) ?? ""} onChange={(e) => set("question_details")(e.target.value)} />
+        </div></div>
+      ) : null}
       <Field id="school--0" label="School"><Select {...single("school--0")} options={SCHOOLS} /></Field>
       <Field id="question_teams" label="Which teams interest you?">
         <Select inputId="question_teams" instanceId="question_teams" classNamePrefix="select" className="select-shell" isMulti options={TEAMS}

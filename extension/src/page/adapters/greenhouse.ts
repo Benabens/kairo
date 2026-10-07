@@ -1,0 +1,152 @@
+/**
+ * Adaptateur Greenhouse (gabarits React, classique, personnalisé). Presque tout est dans la
+ * recette (`greenhouse-recipe.ts`) ; ici, ce qui la met en œuvre. Formulaire en UNE étape :
+ * `advance()` répond toujours « final ».
+ */
+import { isReactSelect, openList, closeList } from "../drivers/react_select";
+import { isVisible, sleep, textOf, until } from "../drivers/dom";
+import { writeControl } from "../drivers";
+import { surveyForm, type FormSurvey } from "../survey";
+import {
+  CLOSED_TEXT, CONFIRMATION_NODE, CONFIRMATION_PATH, ERRORS, FINAL_BUTTON, FORM, GREENHOUSE_HOST, greenhouseRecipe,
+} from "./greenhouse-recipe";
+import type { Adapter, Match, PageEvent, PageInfo } from "./types";
+
+const JOB_ID = [/[?&]gh_jid=(\d+)/, /\/jobs\/(\d+)/, /\/apply\/(\d+)/, /[?&]token=(\d+)/];
+const BOARD = [/[?&]for=([a-z0-9_-]+)/i, /greenhouse\.io\/([a-z0-9_-]+)\/jobs\//i];
+/** Gestes que seul un humain peut produire « de confiance » (un script n'en fabrique pas). */
+const GESTURES = ["keydown", "pointerdown", "paste", "cut", "drop"] as const;
+
+export function createGreenhouseAdapter(page: PageInfo): Adapter {
+  const { doc } = page;
+  let last: FormSurvey | null = null;
+  const form = (): Element | null => doc.querySelector(FORM);
+  const href = (): string => doc.location?.href ?? page.url.href;
+
+  const jobRef = (): string | null => {
+    const url = href();
+    const id = JOB_ID.map((rx) => rx.exec(url)?.[1]).find(Boolean);
+    const board = BOARD.map((rx) => rx.exec(url)?.[1]).find(Boolean);
+    return id && board ? `${board}/${id}` : null;
+  };
+
+  const confirmation = (): { url: string; text: string } | null => {
+    const node = doc.querySelector(CONFIRMATION_NODE);
+    if (!CONFIRMATION_PATH.test(new URL(href()).pathname) && !(node && isVisible(node))) return null;
+    return { url: href(), text: textOf(node ?? doc.querySelector("main") ?? doc.body).slice(0, 300) };
+  };
+
+  return {
+    id: "greenhouse",
+
+    match(): Match | null {
+      if (!GREENHOUSE_HOST.test(page.url.hostname)) return null;
+      const ref = jobRef();
+      if (confirmation()) return { jobRef: ref ?? "", stage: "confirmation" };
+      if (!ref) return null;
+      const [board, id] = ref.split("/");
+      const formUrl = `https://boards.greenhouse.io/embed/job_app?for=${board}&token=${id}`;
+      if (form()) return { jobRef: ref, formUrl, stage: "form" };
+      if (CLOSED_TEXT.test(textOf(doc.body).slice(0, 4000))) return { jobRef: ref, formUrl, stage: "closed" };
+      return { jobRef: ref, formUrl, stage: "posting" };
+    },
+
+    async ready(): Promise<boolean> {
+      const root = await until(form, 10_000, 100);
+      if (!root) return false;
+      // Sonde d'hydratation : une liste react-select qui s'ouvre prouve que React écoute.
+      // (Un premier clic avant l'hydratation est perdu — leçon du 05/10.)
+      const probe = [...root.querySelectorAll("input[role=combobox]")].find((el) => isReactSelect(el) && !greenhouseRecipe.remote(el));
+      if (!probe || !isReactSelect(probe)) {
+        await sleep(300);
+        return true;
+      }
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const options = await openList(probe);
+        closeList(probe);
+        if (options.length) return true;
+        await sleep(400);
+      }
+      return false;
+    },
+
+    survey() {
+      const root = form();
+      if (!root) return { provider: "greenhouse", step: { index: 0, count: 1, title: null }, questions: [] };
+      last = surveyForm(root, greenhouseRecipe);
+      return last.survey;
+    },
+
+    locate: (key) => last?.locate(key) ?? null,
+
+    async write(fills) {
+      const out = [];
+      for (const fill of fills) {
+        const el = last?.locate(fill.key) ?? null;
+        // Jamais le bouton final, quoi que désigne la clé (défense en profondeur).
+        if (el && el.closest(FINAL_BUTTON)) out.push({ key: fill.key, status: "skipped" as const, reason: "forbidden" as const });
+        else if (!el) out.push({ key: fill.key, status: "failed" as const, reason: "not_found" as const });
+        else out.push({ key: fill.key, ...(await writeControl(el, fill.value, fill.hints)) });
+      }
+      return out;
+    },
+
+    // Une seule étape : le seul bouton du formulaire est le bouton final.
+    advance: async () => ({ moved: false, reason: "final" }),
+
+    watch(on: (e: PageEvent) => void): () => void {
+      const off: (() => void)[] = [];
+      const listen = (type: string, handler: (e: Event) => void): void => {
+        doc.addEventListener(type, handler, { capture: true, passive: true });
+        off.push(() => doc.removeEventListener(type, handler, { capture: true }));
+      };
+      const inForm = (e: Event): boolean => e.target instanceof Element && (form()?.contains(e.target) ?? false);
+      for (const type of GESTURES) {
+        listen(type, (e) => {
+          if (e.isTrusted && inForm(e)) on({ type: "user_gesture" });
+        });
+      }
+      // Saisie sans touche ni clic dans la page (remplissage automatique de Chrome, dictée) :
+      // un `input` de confiance sur une zone de TEXTE ne peut venir que de la personne — les
+      // pilotes n'en émettent que de synthétiques. Cases et boutons radio exclus : leur
+      // `input` est de confiance même quand le clic qui le provoque ne l'est pas (constaté).
+      listen("input", (e) => {
+        const t = e.target;
+        const textual = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "file"].includes(t.type));
+        if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture" });
+      });
+      let clicked = false;
+      const final = (): void => {
+        clicked = true;
+        on({ type: "final_click" });
+        setTimeout(() => {
+          if (!confirmation() && [...doc.querySelectorAll(ERRORS)].some(isVisible)) on({ type: "errors" });
+        }, 2500);
+      };
+      listen("click", (e) => {
+        if (e.isTrusted && e.target instanceof Element && e.target.closest(FINAL_BUTTON)) final();
+      });
+      listen("submit", (e) => {
+        if (e.isTrusted && !clicked && inForm(e)) final();
+      });
+
+      let confirmed = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const check = (): void => {
+        timer = null;
+        const c = confirmed ? null : confirmation();
+        if (c) {
+          confirmed = true;
+          on({ type: "confirmation", ...c });
+        } else if (!confirmed) on({ type: "form_changed" });
+      };
+      // Regroupé sur 300 ms ; sans requestAnimationFrame (inerte dans un onglet caché).
+      const observer = new MutationObserver(() => {
+        timer ??= setTimeout(check, 300);
+      });
+      observer.observe(doc.body, { childList: true, subtree: true });
+      off.push(() => observer.disconnect(), () => timer && clearTimeout(timer));
+      return () => off.forEach((f) => f());
+    },
+  };
+}
