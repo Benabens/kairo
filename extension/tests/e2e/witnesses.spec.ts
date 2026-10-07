@@ -48,6 +48,9 @@ function readPage(keys: string[]): Record<string, string | string[] | boolean | 
     } else if (input.type === "radio") {
       const on = [...document.querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(input.name)}"]`)].find((r) => r.checked);
       out[key] = on ? text(document.querySelector(`label[for="${CSS.escape(on.id)}"]`)) || on.value : "";
+    } else if (input.type === "checkbox" && input.closest("fieldset")?.querySelector("legend")) {
+      // Choix multiple en cases : les libellés des cases cochées du groupe.
+      out[key] = [...document.querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${CSS.escape(input.name)}"]`)].filter((b) => b.checked).map((b) => text(document.querySelector(`label[for="${CSS.escape(b.id)}"]`)));
     } else if (input.type === "checkbox") out[key] = input.checked;
     else out[key] = input.value ?? "";
   }
@@ -138,7 +141,10 @@ for (const witness of all) {
         const empty = s === null || s === "" || s === false || (Array.isArray(s) && !s.length);
         return f.state === "sure" && !empty && !right(f, s);
       });
-      const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("form input[type=checkbox]")].filter((b) => b.checked && b.offsetParent !== null).map((b) => b.name || b.id));
+      // Cases cochées que le dossier n'a PAS demandées (une réponse à un choix multiple en cases,
+      // elle, est demandée) : une case de consentement cochée par le copilote se verrait ici.
+      const askedGroups = new Set(asked.filter((f) => f.widget === "checkbox_group").map((f) => f.surveyKey));
+      const boxes = (await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("form input[type=checkbox]")].filter((b) => b.checked && b.offsetParent !== null).map((b) => b.name || b.id))).filter((name) => !askedGroups.has(name));
       const final = await finalButton(page);
       const unmarked = fields.filter((f) => f.state === "check" && f.write === "ok").length - (kairo.view().run.counts?.unreviewed ?? 0);
       record({

@@ -119,3 +119,42 @@ export const checkbox: Driver = {
   },
   anchor: (el) => labelFor(el) ?? el,
 };
+
+/**
+ * Choix multiple rendu en cases (gabarit React de Greenhouse) : un `fieldset.checkbox` avec sa
+ * légende — la question — et une case par option, toutes du même nom. À ne pas confondre avec
+ * une case isolée (un consentement) : ici la réponse est la LISTE des options cochées.
+ */
+const GROUP = "fieldset.checkbox, fieldset[role=group], [role=group]";
+
+function groupOf(el: Element): Element | null {
+  const set = el.closest(GROUP);
+  return set && set.querySelector("legend, .checkbox__description") ? set : null;
+}
+
+function boxes(el: Element): HTMLInputElement[] {
+  const box = el as HTMLInputElement;
+  const all = [...(groupOf(el)?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? [])];
+  return box.name ? all.filter((b) => b.name === box.name) : all;
+}
+
+const boxLabel = (b: HTMLInputElement): string => textOf(labelFor(b)) || b.value;
+
+export const checkboxGroup: Driver = {
+  widget: "checkbox_group",
+  matches: (el) => el instanceof HTMLInputElement && el.type === "checkbox" && groupOf(el) !== null,
+  read: (el) => boxes(el).filter((b) => b.checked).map(boxLabel),
+  options: (el) => boxes(el).map(boxLabel),
+  write: async (el, value, hints): Promise<DriverRefusal | DriverChoice> => {
+    const group = boxes(el);
+    const labels = group.map(boxLabel);
+    const wanted = (Array.isArray(value) ? value : [String(value)]).filter((v) => v !== "");
+    const targets = wanted.map((w) => bestOption(labels, variants(w, wanted.length === 1 ? hints.variants : [])));
+    if (targets.some((t) => t === null)) return { reason: "no_option", options: labels };
+    for (const box of group) {
+      if (box.checked !== targets.includes(boxLabel(box))) clickChoice(box);
+    }
+    return { chosen: targets as string[] };
+  },
+  anchor: (el) => groupOf(el) ?? el,
+};

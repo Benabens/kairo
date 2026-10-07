@@ -62,6 +62,7 @@ export type Widget =
   | "native_select"
   | "radio_group"
   | "checkbox"
+  | "checkbox_group"
   | "react_select"
   | "combobox_remote"
   | "phone_intl"
@@ -286,7 +287,7 @@ export const QUESTION_TYPES: readonly QuestionType[] = [
   "input_text", "textarea", "input_file", "multi_value_single_select", "multi_value_multi_select", "date", "checkbox",
 ];
 export const WIDGETS: readonly Widget[] = [
-  "text", "textarea", "native_select", "radio_group", "checkbox", "react_select", "combobox_remote",
+  "text", "textarea", "native_select", "radio_group", "checkbox", "checkbox_group", "react_select", "combobox_remote",
   "phone_intl", "file", "date_parts", "chosen", "dropdown_custom", "contenteditable", "unknown",
 ];
 

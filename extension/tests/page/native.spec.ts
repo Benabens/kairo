@@ -71,3 +71,30 @@ test("jamais d'écriture : mot de passe, paiement, captcha, contrôle caché ou 
   }
   expect(await page.evaluate(() => (window as any).__events.submit_app ?? [])).toEqual([]);
 });
+
+test("choix multiple en cases : une question (sa légende), ses options, exactement les cases voulues", async ({ kit, page }) => {
+  const group = `[id="question_7[]_1"]`;
+  expect(await kit.call("widget", group)).toBe("checkbox_group");
+  expect(await kit.call("options", group)).toEqual(["Backend", "Mobile", "Web"]);
+  expect(await kit.call("read", group)).toEqual([]);
+  expect(await kit.call("write", group, ["Web", "Backend"])).toMatchObject({ status: "ok", changed: true });
+  await expect(page.locator(`[id="question_7[]_1"]`)).toBeChecked();
+  await expect(page.locator(`[id="question_7[]_2"]`)).not.toBeChecked();
+  await expect(page.locator(`[id="question_7[]_3"]`)).toBeChecked();
+  // Corriger : seule « Mobile » doit rester.
+  expect(await kit.call("write", group, ["Mobile"])).toMatchObject({ status: "ok", shown: ["Mobile"] });
+  await expect(page.locator(`[id="question_7[]_1"]`)).not.toBeChecked();
+  // Une option qui n'existe pas : rien n'est coché en plus, la liste est rendue.
+  expect(await kit.call("write", group, ["Data"])).toEqual({ status: "failed", reason: "no_option", options: ["Backend", "Mobile", "Web"] });
+  expect(await kit.call("read", group)).toEqual(["Mobile"]);
+});
+
+test("le relevé voit un choix multiple en cases comme UNE question, même à une seule option", async ({ kit }) => {
+  const survey = await kit.call<{ questions: { key: string; label: string; widget: string; type: string; required: boolean; options?: string[] }[] }>("survey", "#application-form");
+  const teams = survey.questions.find((q) => q.key === "question_7[]");
+  expect(teams).toMatchObject({ label: "Which teams interest you?", widget: "checkbox_group", type: "multi_value_multi_select", required: true, options: ["Backend", "Mobile", "Web"] });
+  const ack = survey.questions.find((q) => q.key === "question_8[]");
+  expect(ack).toMatchObject({ label: "Please review and acknowledge our Candidate Privacy Policy", widget: "checkbox_group", options: ["I acknowledge"] });
+  // La case isolée reste une case.
+  expect(survey.questions.find((q) => q.key === "newsletter")).toMatchObject({ widget: "checkbox", type: "checkbox" });
+});

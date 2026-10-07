@@ -45,6 +45,7 @@ const TYPE_OF: Partial<Record<Widget, QuestionType>> = {
   file: "input_file",
   checkbox: "checkbox",
   radio_group: "multi_value_single_select",
+  checkbox_group: "multi_value_multi_select",
   combobox_remote: "multi_value_single_select",
   chosen: "multi_value_single_select",
   dropdown_custom: "multi_value_single_select",
@@ -97,8 +98,9 @@ function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key"
   const l2 = ownLabel(b2, recipe);
   const parts = b2 ? [...b2.querySelectorAll(recipe.blocks)].filter((n) => n.parentElement?.closest(recipe.blocks) === b2) : [];
   const inherit = isMarked(l2, recipe) && !isMarked(l1, recipe) && parts.every((p) => !isMarked(ownLabel(p, recipe), recipe));
-  // Une case seule est nommée par SON libellé (« I consent… ») : c'est la question.
-  const boxLabel = isCheckbox ? labelFor(el) : null;
+  // Une case seule est nommée par SON libellé (« I consent… ») : c'est la question. Dans un choix
+  // multiple en cases, le libellé d'une case nomme une option : la question est la légende.
+  const boxLabel = isCheckbox && widget !== "checkbox_group" ? labelFor(el) : null;
   const disabled = input.disabled === true;
   const required =
     !disabled &&
