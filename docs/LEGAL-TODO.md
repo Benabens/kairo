@@ -52,6 +52,14 @@ rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de 
 | E-mail de confirmation de commande | CGV § 3 | envoyé seulement si `RESEND_API_KEY` + `KAIRO_MAIL_FROM` sont posées |
 | Aucun traceur, aucune mesure d'audience tierce | cookies | vrai aujourd'hui ; un outil d'analyse ou de suivi d'erreurs avec cookie obligerait à revoir la page |
 
+## À réécrire avant d'ouvrir l'envoi auto à d'autres comptes
+La spec du copilote (§ 9.6, PR #10) ajoute un réglage « envoi auto », réservé au propriétaire en v1. Les CGU
+§ 4 écrivent « Vous validez chaque envoi » et « Aucune candidature ne part sans que vous ayez relu le dossier
+et confirmé l'envoi » : vrai tant que ce réglage n'existe que pour Ben. **Avant de l'ouvrir à un autre compte**,
+réécrire CGU § 4 (consentement à l'envoi sans relecture, périmètre, comment l'éteindre, responsabilité
+inchangée de l'utilisateur), le rappel de la politique de confidentialité § 2 (« après votre validation »), et
+faire relire ce point par le juriste.
+
 ## Non fait, hors périmètre
 - Registre des traitements (obligatoire, document interne) : à rédiger à partir de la politique de confidentialité.
 - Version anglaise des pages.
