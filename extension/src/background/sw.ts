@@ -10,8 +10,9 @@ import type { RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
 import type { ExternalRequest, FileKind, PageCommand, PanelNotice, Reply, Request, StoredFile } from "../shared/messages";
+import { keeps, pageOf, runForJob, type Binding } from "./binding";
+import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
-import { runForJob } from "./runs";
 import { createSession, type Tokens } from "./session";
 
 const API = `${API_BASE}/api/copilot`;
@@ -37,6 +38,9 @@ const session = createSession(
   },
 );
 
+// Jetons et documents de la personne : jamais lisibles d'un script de page, même le nôtre.
+void chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => undefined);
+
 const fail = (code: string, message: string): Reply<never> => ({ ok: false, code, message });
 
 /** Appel de l'API de Kairo. Jamais d'attente d'un modèle ici : tout passe par la file. */
@@ -61,14 +65,20 @@ async function api<T>(method: string, path: string, body?: unknown, anonymous = 
 const tabKey = (tabId: number): string => `tab:${tabId}`;
 const stashKey = (runId: string): string => `stash:${runId}`;
 
-async function runOfTab(tabId: number): Promise<string | null> {
-  return ((await chrome.storage.session.get(tabKey(tabId)))[tabKey(tabId)] as string | undefined) ?? null;
+async function bindingOf(tabId: number): Promise<Binding | null> {
+  const stored = (await chrome.storage.session.get(tabKey(tabId)))[tabKey(tabId)] as Binding | undefined;
+  return stored && typeof stored === "object" && typeof stored.runId === "string" ? stored : null;
 }
 
-async function bind(tabId: number, runId: string): Promise<void> {
-  await chrome.storage.session.set({ [tabKey(tabId)]: runId });
+async function bind(tabId: number, binding: Binding): Promise<void> {
+  await chrome.storage.session.set({ [tabKey(tabId)]: binding });
   // Un onglet déchargé par Chrome (Memory Saver) perdrait tout ce qui y est écrit.
   await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => undefined);
+}
+
+/** La personne a cliqué le bouton final de ce remplissage : l'agent en a gardé le relevé. */
+async function clicked(runId: string): Promise<boolean> {
+  return ((await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null) !== null;
 }
 
 async function badge(tabId: number, view: RunView | undefined): Promise<void> {
@@ -82,7 +92,8 @@ async function openRun(run: RunSummary): Promise<number | null> {
   if (!run.openUrl || !/^https:\/\//.test(run.openUrl)) return null;
   const tab = await chrome.tabs.create({ url: run.openUrl, active: true });
   if (tab.id === undefined) return null;
-  await bind(tab.id, run.id);
+  // Rattaché à l'onglet, pas encore à un document : celui qui s'y présentera devra être cette annonce.
+  await bind(tab.id, { runId: run.id, jobRef: run.jobRef });
   return tab.id;
 }
 
@@ -94,29 +105,38 @@ async function getFile(kind: FileKind): Promise<StoredFile | null> {
 }
 
 // --- messages ---------------------------------------------------------------------------
-async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: number): Promise<Reply> {
+async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: number, sender: chrome.runtime.MessageSender): Promise<Reply> {
+  const bound = await bindingOf(tabId);
   if (req.type === "page.hello") {
-    let runId = await runOfTab(tabId);
-    if (!runId) {
-      // Onglet ouvert par la personne elle-même (ou reprise) : un remplissage vivant vise-t-il cette annonce ?
+    // Qui est ce document ? Son adresse RÉELLE le dit (celle que Chrome rapporte), pas lui.
+    const page = pageOf(sender);
+    if (!page) return { ok: true, data: null };
+    let next = bound && keeps(bound, page, await clicked(bound.runId)) ? bound : null;
+    if (!next && page.jobRef) {
+      // Onglet ouvert par la personne elle-même, ou reprise : un remplissage vivant vise-t-il CETTE annonce ?
       const live = await api<{ runs: RunSummary[] }>("GET", "/runs?live=1");
-      const run = live.ok ? runForJob(live.data.runs, req.jobRef) : null;
-      if (run) await bind(tabId, (runId = run.id));
+      const run = live.ok ? runForJob(live.data.runs, page.jobRef) : null;
+      if (run) next = { runId: run.id, jobRef: run.jobRef };
     }
-    return { ok: true, data: runId ? { runId } : null };
+    if (!next) return { ok: true, data: null };
+    await bind(tabId, { ...next, documentId: sender.documentId });
+    return { ok: true, data: { runId: next.runId } };
   }
-  const runId = await runOfTab(tabId);
-  if (!runId) return fail("not_found", "Aucun remplissage pour cet onglet.");
+  // Seul le document admis par « hello » parle pour le remplissage : ni un cadre de l'onglet,
+  // ni la page suivante tant qu'elle ne s'est pas présentée.
+  if (!bound?.documentId || bound.documentId !== sender.documentId) return fail("not_found", "Aucun remplissage pour ce document.");
+  const runId = bound.runId;
   if (req.type === "page.api") {
-    // Le script de page ne peut viser QUE son propre remplissage.
-    if (req.path !== "" && !/^\/(survey|submitted|fields(\/[^/?#]+)?(\?after=[^&#]*)?)$/.test(req.path)) return fail("invalid", "Appel refusé.");
+    // Le script de page ne peut viser QUE son propre remplissage, par ses cinq appels.
+    if (!pageCall(req.method, req.path)) return fail("invalid", "Appel refusé.");
     const reply = await api<RunView>(req.method, `/runs/${runId}${req.path}`, req.body);
     if (reply.ok) await badge(tabId, reply.data);
     return reply;
   }
   if (req.type === "page.file") return { ok: true, data: await getFile(req.kind) };
   if (req.type === "page.stash") {
-    if (req.value !== undefined) await chrome.storage.session.set({ [stashKey(runId)]: req.value });
+    if (req.value === null) await chrome.storage.session.remove(stashKey(runId));
+    else if (req.value !== undefined) await chrome.storage.session.set({ [stashKey(runId)]: req.value });
     return { ok: true, data: (await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null };
   }
   // page.notice : relayé au panneau (toute page de l'extension qui écoute).
@@ -140,12 +160,15 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       await session.signOut();
       return { ok: true, data: null };
     case "panel.run":
-      return { ok: true, data: await runOfTab(req.tabId) };
+      return { ok: true, data: (await bindingOf(req.tabId))?.runId ?? null };
     case "panel.api":
-      return api(req.method, req.path, req.body);
-    case "panel.command":
-      await chrome.tabs.sendMessage(req.tabId, { type: "sw.command", command: req.command } satisfies PageCommand).catch(() => undefined);
+      return panelPath(req.path) ? api(req.method, req.path, req.body) : fail("invalid", "Appel refusé.");
+    case "panel.command": {
+      // Au document du remplissage, pas aux autres cadres de l'onglet.
+      const documentId = (await bindingOf(req.tabId))?.documentId;
+      if (documentId) await chrome.tabs.sendMessage(req.tabId, { type: "sw.command", command: req.command } satisfies PageCommand, { documentId }).catch(() => undefined);
       return { ok: true, data: null };
+    }
     case "panel.file.set":
       await chrome.storage.local.set({ [fileKey(req.kind)]: req.file });
       return { ok: true, data: { name: req.file.name } };
@@ -173,7 +196,7 @@ chrome.runtime.onMessage.addListener((req: Request, sender, respond) => {
   } else if (fromPanel || tabId === undefined) {
     work = Promise.resolve(fail("invalid", "Message sans onglet."));
   } else {
-    work = onPage(req as Extract<Request, { type: `page.${string}` }>, tabId);
+    work = onPage(req as Extract<Request, { type: `page.${string}` }>, tabId, sender);
   }
   work.then(respond, () => respond(fail("server", "Erreur interne.")));
   return true;
@@ -209,7 +232,8 @@ async function injectOnDemand(tabId: number, url: string | undefined): Promise<v
   const declared = (chrome.runtime.getManifest().content_scripts ?? []).flatMap((script) => script.matches ?? []);
   if (!needsInjection(url, declared)) return;
   try {
-    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] });
+    // Le document principal seulement : c'est le seul qui puisse servir un remplissage.
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
   } catch {
     // Volontairement muet.
   }
@@ -226,7 +250,7 @@ chrome.action.onClicked.addListener((tab) => {
 // Onglet fermé en route : le remplissage est « interrompu », reprenable. Jamais après le clic de la personne.
 chrome.tabs.onRemoved.addListener((tabId) => {
   void (async () => {
-    const runId = await runOfTab(tabId);
+    const runId = (await bindingOf(tabId))?.runId;
     if (!runId) return;
     await chrome.storage.session.remove(tabKey(tabId));
     const view = await api<RunView>("GET", `/runs/${runId}`);

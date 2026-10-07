@@ -21,6 +21,8 @@ interface FakeOptions {
   cv?: { name: string; text: string } | null;
   /** Délai de chaque appel à Kairo (ms) : le réseau, tel que la personne le vit. */
   latencyMs?: number;
+  /** Le relevé gardé au clic final d'un document précédent (la personne A cliqué). */
+  stash?: FieldOutcome[];
 }
 
 const world = {
@@ -31,6 +33,8 @@ const world = {
   view: null as RunView | null,
   command: null as ((c: AgentCommand) => void) | null,
   stash: null as FieldOutcome[] | null,
+  /** Chaque dépôt ou effacement du relevé gardé au clic, avec le nombre d'appels d'API déjà partis. */
+  stashLog: [] as { op: "set" | "clear"; afterCalls: number }[],
 };
 
 function start(options: FakeOptions): Promise<void> {
@@ -43,12 +47,14 @@ function start(options: FakeOptions): Promise<void> {
   world.view = {
     run: {
       id: "run-1", applicationId: "app-1", batchId: null, position: 0, state: options.state ?? "queued", blockedReason: null,
-      provider: null, openUrl: null, formUrl: null, stepIndex: 0, stepCount: null, counts: null,
+      provider: null, openUrl: null, formUrl: null, jobRef: null, stepIndex: 0, stepCount: null, counts: null,
       job: { title: "Software Engineering Intern", company: "Acme", location: "Zurich, CH" }, createdAt: "2026-10-07T10:00:00Z",
     },
     version: "1", brain: "idle", fields: options.fields,
   };
   const view = world.view;
+  world.stash = options.stash ?? null;
+  world.stashLog = [];
   const transport: Transport = {
     hello: async () => ({ runId: "run-1" }),
     api: async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
@@ -79,7 +85,10 @@ function start(options: FakeOptions): Promise<void> {
     },
     file: async () => (options.cv ? new File([options.cv.text], options.cv.name, { type: "application/pdf" }) : null),
     stash: async (value) => {
-      if (value) world.stash = value;
+      if (value !== undefined) {
+        world.stash = value;
+        world.stashLog.push({ op: value === null ? "clear" : "set", afterCalls: world.calls.length });
+      }
       return world.stash;
     },
     notify: (n) => void world.notices.push(n),
@@ -111,6 +120,8 @@ const agentKit = {
   marks: () => world.marks,
   cleared: () => world.cleared,
   notices: () => world.notices,
+  stash: () => world.stash,
+  stashLog: () => world.stashLog,
   state: () => world.view?.run.state ?? null,
   /** Le panneau corrige un champ : le dossier change, puis « sync ». */
   panelCorrects: (key: string, value: FieldValue) => {

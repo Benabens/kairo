@@ -35,6 +35,8 @@ export interface FakeOptions {
   port: number;
   /** Adresse que le service worker ouvrirait pour ce remplissage. */
   openUrl: string;
+  /** L'annonce du remplissage, telle que le serveur la tient (`<board>/<numéro>`). */
+  jobRef: string | null;
   job: RunSummary["job"];
   /** Le cerveau : relevé d'une étape → dossier (JSON de la base). Peut prendre du temps. */
   brain: (survey: Survey) => Promise<Record<string, unknown>> | Record<string, unknown>;
@@ -54,7 +56,7 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
 
   const summary = (): RunSummary => ({
     id: RUN, applicationId: "22222222-2222-4222-8222-222222222222", batchId: null, position: 0, state, blockedReason: null,
-    provider: "greenhouse", openUrl: options.openUrl, formUrl: null, stepIndex: 0, stepCount: 1,
+    provider: "greenhouse", openUrl: options.openUrl, formUrl: null, jobRef: options.jobRef, stepIndex: 0, stepCount: 1,
     counts: dossier ? runCounts(panelFields(dossier)) : null, job: options.job, createdAt: "2026-10-07T10:00:00.000Z",
   });
   const view = (): RunView => ({ run: summary(), version: String(version), brain: thinking ? "pending" : "idle", fields: dossier ? panelFields(dossier) : [] });

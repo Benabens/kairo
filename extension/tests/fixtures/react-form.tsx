@@ -33,6 +33,9 @@ function Field({ id, label, required, children }: { id: string; label: string; r
   );
 }
 
+// `?refuse=1` : le site refuse l'envoi (erreur de validation affichée, formulaire toujours là).
+const REFUSES = new URLSearchParams(location.search).has("refuse");
+
 function App() {
   const [state, setState] = useState<Record<string, unknown>>({});
   const set = (key: string) => (value: unknown) => setState((s) => ({ ...s, [key]: value }));
@@ -46,7 +49,8 @@ function App() {
   // Confirmation sans identifiant ni adresse commode : le formulaire disparaît, un merci le remplace.
   if (state.submitted) return <div className="flow"><h1>Thank you for applying.</h1><p>Your application has been received.</p></div>;
   return (
-    <form id="application-form" className="application--form" onSubmit={(e) => { e.preventDefault(); set("submitted")(true); }}>
+    <form id="application-form" className="application--form" onSubmit={(e) => { e.preventDefault(); set(REFUSES ? "refused" : "submitted")(true); }}>
+      {state.refused ? <p className="field-error">Please complete the required fields.</p> : null}
       <div className="field-wrapper"><div className="text-input-wrapper"><div className="input-wrapper">
         <label id="first_name-label" htmlFor="first_name" className="label">First Name<span aria-hidden="true">*</span></label>
         <input id="first_name" className="input input__single-line" aria-required="true" type="text" value={(state.first_name as string) ?? ""} onChange={(e) => set("first_name")(e.target.value)} />

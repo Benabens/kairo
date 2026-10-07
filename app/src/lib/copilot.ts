@@ -204,6 +204,12 @@ export interface RunSummary {
   /** Adresse à ouvrir : celle du formulaire si elle est connue, sinon celle de l'annonce. */
   openUrl: string | null;
   formUrl: string | null;
+  /**
+   * Identité de l'annonce (`<board>/<numéro>`, board en minuscules), tenue par le serveur : une
+   * page ne se rattache à ce remplissage que si SON adresse désigne exactement cette annonce.
+   * null : aucune annonce identifiable — aucune page ne s'y rattache.
+   */
+  jobRef: string | null;
   stepIndex: number;
   stepCount: number | null;
   counts: RunCounts | null;
@@ -320,6 +326,35 @@ export function formUrlOf(job: Record<string, unknown> | null | undefined): stri
   const web = (v: unknown): string | null => (typeof v === "string" && /^https?:\/\//i.test(v) ? v : null);
   if (!job) return null;
   return web(job.form_url) ?? hostedFormUrl(job.board, job.gh_id) ?? web(Array.isArray(job.apply_urls) ? job.apply_urls[0] : null);
+}
+
+// Mêmes lectures que `board_and_id` (scraper/apply/greenhouse.py) : le worker et l'extension
+// doivent désigner la même annonce.
+const GH_ID_IN_URL = [/[?&]gh_jid=(\d+)/, /\/jobs\/(\d+)/, /\/apply\/(\d+)/, /[?&]token=(\d+)/];
+const GH_BOARD_IN_URL = [/greenhouse\.io\/(?:embed\/job_app\?for=)?([a-z0-9_-]+)(?:\/jobs\/|&|$)/i, /job-boards\.greenhouse\.io\/([a-z0-9_-]+)\//i];
+const GH_BOARD = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const GH_ID = /^\d{1,20}$/;
+
+/**
+ * Identité de l'annonce d'un remplissage : celle du dossier (`dossier.job`) dès qu'il en porte
+ * une — le formulaire d'un dossier ne change jamais sous les réponses de la personne — sinon
+ * celle de l'offre (source du catalogue, numéro dans son adresse). Un board et un numéro, rien
+ * d'autre : le dossier est modifiable par son compte.
+ */
+export function runJobRef(
+  job: Record<string, unknown> | null | undefined,
+  offer: { source?: string | null; url?: string | null } | null | undefined,
+): string | null {
+  const first = (list: RegExp[], text: string): string | null => list.map((rx) => rx.exec(text)?.[1]).find(Boolean) ?? null;
+  let board: unknown = job?.board;
+  let id: unknown = job?.gh_id;
+  if (!board || !id) {
+    const url = offer?.url ?? "";
+    const source = offer?.source ?? "";
+    board = (source.startsWith("ats:greenhouse:") ? source.split(":").slice(2).join(":").trim() : "") || first(GH_BOARD_IN_URL, url);
+    id = first(GH_ID_IN_URL, url);
+  }
+  return typeof board === "string" && typeof id === "string" && GH_BOARD.test(board) && GH_ID.test(id) ? `${board.toLowerCase()}/${id}` : null;
 }
 
 /** Questions par étape au-delà desquelles un relevé est refusé (Workday : ~60 par étape). */

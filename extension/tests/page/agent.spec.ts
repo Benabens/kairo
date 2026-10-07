@@ -161,6 +161,66 @@ test("le clic de Ben sur le bouton final : dernière lecture, « unconfirmed »,
   expect(events.every((e) => e.trusted)).toBe(true);
 });
 
+test("le clic laisse sa marque avant toute attente : la page peut se décharger aussitôt", async ({ kit, page }) => {
+  await begin(kit);
+  await page.locator("#question_1").fill("Because I ship.");
+  await page.getByRole("button", { name: "Submit application" }).click();
+  await expect.poll(() => kit.call("agent.state")).toBe("submitted");
+  const log = await calls(kit);
+  const marks = await kit.call<{ op: string; afterCalls: number }[]>("agent.stashLog");
+  // Déposée AVANT la dernière lecture (qui attend le réseau) et avant « unconfirmed ».
+  expect(marks[0].op).toBe("set");
+  expect(marks[0].afterCalls).toBeLessThanOrEqual(log.findIndex((c) => c.method === "PUT" && c.path === "/fields/question_1"));
+});
+
+const CONFIRMATION = "https://boards.greenhouse.io/acme/jobs/4012345/confirmation";
+
+test("une adresse de confirmation ne prouve rien : sans clic observé, l'envoi n'est PAS marqué", async ({ kit }) => {
+  // Revue de sécurité du 08/10 : un lien vers « …/confirmation » marquait la candidature « envoyée ».
+  await kit.open("react-form.html", CONFIRMATION);
+  await kit.call("agent.start", { fields: FIELDS(), state: "review" });
+  expect((await calls(kit)).map((c) => `${c.method}:${c.path}`)).toEqual(["GET:"]);
+  expect(await kit.call("agent.state")).toBe("review");
+});
+
+test("page de confirmation après SON clic : l'envoi est marqué, que l'état ait eu le temps de partir ou non", async ({ kit }) => {
+  const outcome = { key: "first_name", widget: "text", cls: "plain", state: "sure", source: "profile", written: true, verified: true, finalSame: true, finalEmpty: false, correctedIn: null };
+  // Le clic a été observé, « unconfirmed » est parti.
+  await kit.open("react-form.html", CONFIRMATION);
+  await kit.call("agent.start", { fields: FIELDS(), state: "unconfirmed" });
+  expect(await kit.call("agent.state")).toBe("submitted");
+  // Le clic a été observé (sa marque est là), la page s'est déchargée avant « unconfirmed ».
+  await kit.open("react-form.html", CONFIRMATION);
+  await kit.call("agent.start", { fields: FIELDS(), state: "review", stash: [outcome] });
+  expect(await kit.call("agent.state")).toBe("submitted");
+  expect((await calls(kit)).find((c) => c.path === "/submitted")!.body.outcomes).toEqual([outcome]);
+});
+
+test("la page se dit confirmée sans qu'un clic ait été observé : on le demande à la personne, on ne l'affirme pas", async ({ kit, page }) => {
+  await begin(kit);
+  await page.evaluate(() => {
+    history.pushState({}, "", "/acme/jobs/4012345/confirmation");
+    document.body.append(document.createElement("div"));
+  });
+  await expect.poll(() => kit.call("agent.state")).toBe("unconfirmed");
+  expect((await calls(kit)).some((c) => c.path === "/submitted")).toBe(false);
+  // Plus aucune écriture ensuite.
+  const before = (await puts(kit)).length;
+  await kit.call("agent.panelCorrects", "first_name", "Grace");
+  await page.waitForTimeout(500);
+  expect((await react(page)).first_name).toBe("Ada");
+  expect((await puts(kit)).length).toBe(before);
+});
+
+test("le site refuse l'envoi : retour à la relecture, et la marque du clic tombe", async ({ kit, page }) => {
+  await kit.open("react-form.html", `${FORM}&refuse=1`);
+  await kit.call("agent.start", { fields: FIELDS(), cv: { name: "ada-martin-cv.pdf", text: "%PDF-1.4" } });
+  await page.getByRole("button", { name: "Submit application" }).click();
+  await expect.poll(async () => (await calls(kit)).filter((c) => c.method === "PATCH").map((c) => c.body.state).filter(Boolean).slice(-2), { timeout: 8000 }).toEqual(["unconfirmed", "review"]);
+  expect(await kit.call("agent.stash")).toBeNull();
+  expect((await calls(kit)).some((c) => c.path === "/submitted")).toBe(false);
+});
+
 test("remplissage « unconfirmed » à la reprise : rien n'est réécrit", async ({ kit, page }) => {
   await begin(kit, { state: "unconfirmed" });
   expect(await react(page)).toEqual({});

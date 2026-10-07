@@ -46,14 +46,21 @@ export type AgentNotice = { type: "changed" } | { type: "chosen"; key: string };
 
 /** Le lien de l'agent avec le reste de l'extension. Aucun jeton, aucune adresse ne passe par ici. */
 export interface Transport {
-  /** Le remplissage que cette page sert, s'il y en a un. */
-  hello(page: { url: string; provider: string; jobRef: string }): Promise<{ runId: string } | null>;
+  /**
+   * Le remplissage que ce document sert, s'il y en a un. La page ne dit rien d'elle : qui
+   * répond lit son adresse là où elle ne peut pas la choisir (revue de sécurité du 08/10).
+   */
+  hello(): Promise<{ runId: string } | null>;
   /** Appel de l'API du remplissage : chemin relatif à `/api/copilot/runs/<id>`. */
   api<T>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown): Promise<T>;
   /** Le document à déposer (gardé sur l'appareil) ; null : absent. */
   file(kind: "cv" | "cover_letter"): Promise<File | null>;
-  /** Mémoire courte qui survit à un changement de page (sort des champs au moment du clic). */
-  stash(value?: FieldOutcome[]): Promise<FieldOutcome[] | null>;
+  /**
+   * Mémoire courte qui survit à un changement de page : le sort des champs au moment du clic
+   * final. Sa présence EST la marque que la personne a cliqué. Sans valeur : lire ; `null` :
+   * effacer (le site a refusé l'envoi).
+   */
+  stash(value?: FieldOutcome[] | null): Promise<FieldOutcome[] | null>;
   notify(notice: AgentNotice): void;
   onCommand(handler: (command: AgentCommand) => void): () => void;
 }
@@ -348,6 +355,9 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       // SON clic : dernière lecture de tous les contrôles, puis plus aucune écriture.
       frozen = true;
       if (settle) clearTimeout(settle);
+      // La marque du clic part tout de suite, avant toute attente : la page peut se décharger
+      // dans l'instant, et seule cette marque fera accepter la page de confirmation qui suit.
+      void transport.stash(outcomes()).catch(() => undefined);
       void serial(async () => {
         await reconcile();
         await transport.stash(outcomes());
@@ -355,14 +365,26 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         transport.notify({ type: "changed" });
       }).catch(() => undefined);
     } else if (e.type === "errors") {
-      // Le site a refusé l'envoi : retour à la relecture, la personne corrige.
+      // Le site a refusé l'envoi : retour à la relecture, la personne corrige. Son clic n'a
+      // rien envoyé : sa marque tombe.
       frozen = false;
       void serial(async () => {
+        await transport.stash(null);
         await patch({ state: "review" });
         transport.notify({ type: "changed" });
       }).catch(() => undefined);
     } else if (e.type === "confirmation") {
-      void serial(() => submitted({ url: e.url, text: e.text })).catch(() => undefined);
+      if (e.afterClick) void serial(() => submitted({ url: e.url, text: e.text })).catch(() => undefined);
+      else {
+        // La page se dit confirmée, mais aucun clic n'a été observé : on ne l'affirme pas, le
+        // panneau le demande (« As-tu bien envoyé ? »). Plus aucune écriture d'ici là.
+        frozen = true;
+        if (settle) clearTimeout(settle);
+        void serial(async () => {
+          await patch({ state: "unconfirmed" });
+          transport.notify({ type: "changed" });
+        }).catch(() => undefined);
+      }
     } else if (e.type === "form_changed" && settled && !frozen) {
       const keys = (s: typeof survey): string => s.questions.filter((q) => q.visible).map((q) => q.key).join("\u0000");
       if (keys(adapter.survey()) !== keys(survey)) {
@@ -404,12 +426,16 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
   async function start(): Promise<void> {
     const match = adapter.match();
     if (!match) return;
-    const hello = await transport.hello({ url: location.href, provider: adapter.id, jobRef: match.jobRef });
+    const hello = await transport.hello();
     if (!hello) return;
     const view = await api<RunView>("GET", "");
     if (TERMINAL_STATES.includes(view.run.state)) return;
     if (match.stage === "confirmation") {
-      if (view.run.state === "review" || view.run.state === "unconfirmed") {
+      // Une adresse de confirmation ne prouve rien (c'est l'auteur du lien qui la choisit) :
+      // l'envoi n'est marqué que si SON clic a été observé — l'état l'a dit, ou la marque
+      // laissée au clic est là (la page s'est déchargée avant que l'état ne parte).
+      const clicked = view.run.state === "unconfirmed" || (view.run.state === "review" && (await transport.stash()) !== null);
+      if (clicked) {
         await submitted({ url: location.href, text: (document.querySelector("main") ?? document.body).innerText.replace(/\s+/g, " ").trim().slice(0, 300) });
       }
       return;

@@ -572,6 +572,24 @@ describe("formulaire hébergé par l'employeur", () => {
     assert.equal(C.formUrlOf({ board: "pinterest", gh_id: "7001", form_url: "javascript:alert(1)", apply_urls: ["ftp://x"] }), null);
     assert.equal(C.formUrlOf(null), null);
   });
+
+  it("identité de l'annonce d'un remplissage (board/numéro) : celle du dossier, sinon celle de l'offre", () => {
+    assert.equal(C.runJobRef({ board: "Pinterest", gh_id: "7001" }, null), "pinterest/7001");
+    // Pas encore de dossier : l'offre, lue comme le worker (source du catalogue, numéro de son adresse).
+    assert.equal(C.runJobRef(null, { source: "ats:greenhouse:pinterest", url: "https://www.pinterestcareers.com/jobs/7001" }), "pinterest/7001");
+    assert.equal(C.runJobRef(null, { source: "jobspy:linkedin", url: "https://boards.greenhouse.io/embed/job_app?for=doctolib&token=42" }), "doctolib/42");
+    assert.equal(C.runJobRef({ title: "x" }, { source: "ats:greenhouse:janestreet", url: "https://www.janestreet.com/join-jane-street/position/8589868002/?gh_jid=8589868002" }), "janestreet/8589868002");
+    // Le formulaire du dossier ne change jamais sous les réponses de la personne : il l'emporte.
+    assert.equal(C.runJobRef({ board: "pinterest", gh_id: "7001" }, { source: "ats:greenhouse:autre", url: "https://job-boards.greenhouse.io/autre/jobs/9" }), "pinterest/7001");
+    // Le dossier est modifiable par son compte : un board et un numéro, rien d'autre — et pas de repli sur l'offre.
+    for (const job of [{ board: "pin/terest", gh_id: "7001" }, { board: "pinterest", gh_id: "70 01" }, { board: "pinterest", gh_id: "7001/../9" }, { board: "-x", gh_id: "1" }]) {
+      assert.equal(C.runJobRef(job, { source: "ats:greenhouse:pinterest", url: "https://job-boards.greenhouse.io/pinterest/jobs/7001" }), null);
+    }
+    // Rien qui désigne une annonce Greenhouse : rien.
+    assert.equal(C.runJobRef(null, { source: "jobspy:linkedin", url: "https://www.linkedin.com/jobs/view/42" }), null);
+    assert.equal(C.runJobRef(null, { source: "ats:greenhouse:pinterest", url: null }), null);
+    assert.equal(C.runJobRef(null, null), null);
+  });
 });
 
 describe("option retenue par alias", () => {

@@ -47,7 +47,7 @@ const finalEvents = (page: Page) => page.evaluate(() => (window as any).__final 
 
 let kairo: FakeKairo;
 test.beforeEach(async () => {
-  kairo = await startFakeKairo({ port: FAKE_PORT, openUrl: FORM, job: { title: "Software Engineering Intern", company: "Acme", location: "Zurich, CH" }, brain: () => structuredClone(DOSSIER) });
+  kairo = await startFakeKairo({ port: FAKE_PORT, openUrl: FORM, jobRef: "acme/4012345", job: { title: "Software Engineering Intern", company: "Acme", location: "Zurich, CH" }, brain: () => structuredClone(DOSSIER) });
 });
 test.afterEach(async () => {
   await kairo.close();

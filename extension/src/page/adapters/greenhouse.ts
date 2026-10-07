@@ -186,7 +186,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
         const c = confirmed ? null : confirmation(clicked);
         if (c) {
           confirmed = true;
-          on({ type: "confirmation", ...c });
+          on({ type: "confirmation", ...c, afterClick: clicked });
         } else if (!confirmed) on({ type: "form_changed" });
       };
       // Regroupé sur 300 ms ; sans requestAnimationFrame (inerte dans un onglet caché).

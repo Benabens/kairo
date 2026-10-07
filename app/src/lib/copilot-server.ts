@@ -26,6 +26,7 @@ import {
   parseRunPatch,
   parseSubmittedBody,
   runCounts,
+  runJobRef,
   sanitizeSurvey,
   TERMINAL_STATES,
   withCorrection,
@@ -245,6 +246,7 @@ interface JobRow {
 
 interface OfferRow {
   id: string;
+  source: string | null;
   url: string | null;
   title: string | null;
   company: string | null;
@@ -264,9 +266,9 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
   if (runs.length === 0) return [];
   const apps = known ?? (await rows<JobRow>(sb.from("application").select(JOB_COLUMNS).in("id", [...new Set(runs.map((r) => r.application_id))])));
   const formUrl = (a: JobRow) => formUrlOf(a.job);
-  const partial = apps.filter((a) => !formUrl(a) || !text(a.job?.title) || !text(a.job?.company) || !text(a.job?.location));
+  const partial = apps.filter((a) => !formUrl(a) || !runJobRef(a.job, null) || !text(a.job?.title) || !text(a.job?.company) || !text(a.job?.location));
   const offers = partial.length
-    ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,url,title,company,location").in("id", [...new Set(partial.map((a) => a.opportunity_id))]))
+    ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url,title,company,location").in("id", [...new Set(partial.map((a) => a.opportunity_id))]))
     : [];
   return runs.map((run) => {
     const app = apps.find((a) => a.id === run.application_id);
@@ -281,6 +283,7 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
       provider: run.provider,
       openUrl: (app ? formUrl(app) : null) ?? webUrl(offer?.url),
       formUrl: run.form_url,
+      jobRef: runJobRef(app?.job, offer),
       stepIndex: run.step_index,
       stepCount: run.step_count,
       counts: run.counts,

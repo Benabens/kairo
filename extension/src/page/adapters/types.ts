@@ -45,7 +45,8 @@ export type PageEvent =
   | { type: "form_changed" }
   /** Erreurs de validation affichées après son clic. */
   | { type: "errors" }
-  | { type: "confirmation"; url: string; text: string };
+  /** La page confirme l'envoi. `afterClick` : SON clic sur le bouton final a été observé ici, avant. */
+  | { type: "confirmation"; url: string; text: string; afterClick: boolean };
 
 export interface Adapter {
   readonly id: Provider;

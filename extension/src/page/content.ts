@@ -25,7 +25,8 @@ function toFile(stored: StoredFile | null): File | null {
 }
 
 const transport: Transport = {
-  hello: (page) => send({ type: "page.hello", ...page }),
+  // Rien de la page ne voyage : le service worker lit l'adresse de ce document chez Chrome.
+  hello: () => send({ type: "page.hello" }),
   api: (method, path, body) => send({ type: "page.api", method, path, ...(body === undefined ? {} : { body }) }),
   file: async (kind) => toFile(await send<StoredFile | null>({ type: "page.file", kind })),
   stash: (value) => send<FieldOutcome[] | null>({ type: "page.stash", ...(value === undefined ? {} : { value }) }),

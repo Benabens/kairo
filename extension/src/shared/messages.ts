@@ -17,11 +17,16 @@ export interface StoredFile {
 
 export type FileKind = "cv" | "cover_letter";
 
-/** Script de page → service worker. Le remplissage visé est toujours celui de SON onglet. */
+/**
+ * Script de page → service worker. Le remplissage visé est toujours celui de SON document.
+ * « hello » ne dit rien de la page : le service worker lit son adresse dans ce que Chrome
+ * rapporte de l'émetteur, jamais dans le message (revue de sécurité du 08/10).
+ */
 export type PageRequest =
-  | { type: "page.hello"; url: string; provider: string; jobRef: string }
+  | { type: "page.hello" }
   | { type: "page.api"; method: Method; path: string; body?: unknown }
   | { type: "page.file"; kind: FileKind }
+  /** Sans valeur : lire. `null` : effacer (le clic n'a rien envoyé). */
   | { type: "page.stash"; value?: unknown }
   | { type: "page.notice"; notice: AgentNotice };
 

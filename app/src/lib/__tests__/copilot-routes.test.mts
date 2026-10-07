@@ -164,10 +164,11 @@ describe("POST /batches : un lot et ses remplissages", () => {
     // Formulaire connu du dossier : on l'ouvre. Sinon : l'annonce, lue par la vue du compte.
     assert.deepEqual(runs[1], {
       id: db.tables.copilot_run[1].id, applicationId: APP, batchId: batch.id, position: 1, state: "queued", blockedReason: null,
-      provider: null, openUrl: "https://job-boards.greenhouse.io/pinterest/jobs/7001", formUrl: null, stepIndex: 0, stepCount: null, counts: null,
+      provider: null, openUrl: "https://job-boards.greenhouse.io/pinterest/jobs/7001", formUrl: null, jobRef: "pinterest/7001", stepIndex: 0, stepCount: null, counts: null,
       job: { title: "Software Engineering Intern", company: "Pinterest", location: "Zurich" }, createdAt: db.tables.copilot_run[1].created_at,
     });
-    assert.deepEqual([runs[0].openUrl, runs[0].job], ["https://www.linkedin.com/jobs/view/42", { title: "Quant Intern", company: "Optiver", location: "Amsterdam" }]);
+    // Aucune annonce Greenhouse identifiable : aucune page ne pourra s'y rattacher.
+    assert.deepEqual([runs[0].openUrl, runs[0].jobRef, runs[0].job], ["https://www.linkedin.com/jobs/view/42", null, { title: "Quant Intern", company: "Optiver", location: "Amsterdam" }]);
     assert.deepEqual(db.tables.copilot_run.map((r) => r.user_id), [BEN, BEN]);
   });
 
@@ -177,6 +178,12 @@ describe("POST /batches : un lot et ses remplissages", () => {
     appRow().dossier = jane;
     const [, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
     assert.equal((body.runs as Row[])[0].openUrl, "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002");
+  });
+
+  it("pas encore de dossier : l'identité de l'annonce vient de l'offre que CE compte lit", async () => {
+    Object.assign(db.tables.my_opportunity.find((o) => o.id === OPP_NO_FORM)!, { source: "ats:greenhouse:optiver", url: "https://job-boards.greenhouse.io/optiver/jobs/42" });
+    const [, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM] } });
+    assert.equal((body.runs as Row[])[0].jobRef, "optiver/42");
   });
 
   it("le libellé est facultatif", async () => {

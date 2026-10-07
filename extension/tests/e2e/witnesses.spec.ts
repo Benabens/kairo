@@ -100,6 +100,7 @@ for (const witness of all) {
       kairo = await startFakeKairo({
         port: FAKE_PORT,
         openUrl: witness.meta.url,
+        jobRef: `${witness.meta.board}/${witness.meta.jobId}`,
         job: { title: witness.meta.title, company: witness.meta.company, location: null },
         brain: (survey) =>
           JSON.parse(
