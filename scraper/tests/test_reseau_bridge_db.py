@@ -135,8 +135,8 @@ def world(db):
     for company in ["ubs", "UBS Investment Bank", "UBS Group", "", "Pictet", "Ubs Bank"]:
         oid = str(uuid.uuid4())
         cur.execute(
-            "insert into public.opportunity (id, title, company, dedupe_hash) "
-            "values (%s, 'Offre', %s, %s)",
+            "insert into public.opportunity (id, title, company, dedupe_hash, source) "
+            "values (%s, 'Offre', %s, %s, 'custom:test')",
             (oid, company, "h-" + oid),
         )
         opps[company] = oid

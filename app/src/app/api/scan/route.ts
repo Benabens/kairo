@@ -9,6 +9,7 @@
 import { NextResponse } from "next/server";
 import { devAuthEnabled } from "@/lib/dev-auth";
 import { isOwner } from "@/lib/owner";
+import { rateLimit } from "@/lib/rate-limit";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
 
@@ -41,6 +42,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json(
         { status: "error", message: "Le scan est lancé par Kairo chaque matin : rien à déclencher ici." },
         { status: 403 },
+      );
+    }
+    const limit = await rateLimit(supabase, "scan");
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { status: "error", message: "Un scan vient déjà d'être lancé. Réessaie dans une heure." },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
       );
     }
   }

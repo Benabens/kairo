@@ -57,8 +57,8 @@ def admin():
     for n, (title, owner_only) in enumerate(rows):
         cur.execute(
             "insert into public.opportunity (space, kind, title, company, location, url, "
-            "dedupe_hash, description, owner_only) values ('internship', 'internship', %s, "
-            "'Acme', 'Paris', %s, %s, 'Une description.', %s)",
+            "dedupe_hash, description, owner_only, source) values ('internship', 'internship', %s, "
+            "'Acme', 'Paris', %s, %s, 'Une description.', %s, 'custom:rest-test')",
             (title, f"https://jobs.example/acct-{n}", f"acct-rest-{n}", owner_only),
         )
     # Ben a déjà SA lecture de deux offres, avec son propre barème.

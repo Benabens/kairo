@@ -24,6 +24,7 @@ Les chantiers 2, 3 et 5 codent **contre ce fichier**. Il précise le contrat com
 | `reseau.*` (10 tables) | par compte | `owner_id` (inchangé) | tout sur ses lignes |
 | `scrape_run` | exploitation | — | propriétaire seulement ; les autres : `catalog_last_scan()` |
 | `billing_event`, `billing_secret`, `kairo_users` | service | — | rien |
+| `rate_limit_rule`, `rate_limit_counter` (071) | service : plafonds et compteurs de cadence | `user_id` (compteur) | rien en direct ; `rate_limit_hit()` compte pour le compte connecté |
 
 Règles valables partout :
 - colonne `user_id uuid not null default auth.uid() references auth.users(id) on delete cascade` ;

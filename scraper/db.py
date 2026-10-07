@@ -246,11 +246,21 @@ def _has_reading(row: dict) -> bool:
     return any(row.get(c) not in (None, "", []) for c in READING_COLUMNS)
 
 
+def source_is_public(source: str | None) -> bool:
+    """Miroir de `public.kairo_source_is_public` (migration 070) : pages carrières et
+    sources maison seulement. Tout le reste est réservé au propriétaire."""
+    return (source or "").startswith(("ats:", "custom:"))
+
+
 def _merge(prev: dict, new: dict) -> dict:
     """Nouvelle version de la ligne, sans perdre les champs connus devenus None."""
     merged = dict(new)
+    # Une offre qui passe d'une source fermée (LinkedIn, Indeed) à une source ouverte
+    # devient visible des autres comptes : le texte repris de la source fermée ne la suit
+    # pas. Sans description dans la nouvelle version, elle reste vide jusqu'au prochain scan.
+    opening = source_is_public(new.get("source")) and not source_is_public(prev.get("source"))
     for c in _PRESERVE_IF_NONE:
-        if merged.get(c) is None:
+        if merged.get(c) is None and not (opening and c == "description"):
             merged[c] = prev.get(c)
     # Ne jamais dégrader un scoring LLM existant :
     # - run sans LLM (score vide) → score, raison, kind corrigé et espace

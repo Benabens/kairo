@@ -24,6 +24,7 @@ import {
 import { extractionFromNotice, parseJobChangeNotice } from "@/lib/reseau/job-change";
 import { captureCompletion, captureLlmConfigured } from "@/lib/reseau/llm";
 import { mockNetworkSnapshot } from "@/lib/reseau/mock";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { orgKindOf, PERSON_SELECT, reseauClient, reseauSchema, toContact, type PersonRow } from "@/lib/reseau/server";
 import type { Contact, Organization } from "@/lib/reseau/types";
 
@@ -57,6 +58,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
     }
     llmOpen = await isOwner(sb);
+    // Cadence bornée par compte (migration 071) : la route lit le réseau du compte et,
+    // pour le propriétaire, peut coûter un appel Gemini.
+    const limit = await rateLimit(sb, "capture");
+    if (!limit.allowed) return tooManyRequests(limit.retryAfter);
   }
 
   let body: unknown;
