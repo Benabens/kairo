@@ -5,6 +5,12 @@
   cache, palier « long prompt »), sa sortie maximale, son minimum cacheable, et `DEFAULT_MODEL` — le
   modèle de la notation, pour Ben (CLI de son abonnement) comme pour les autres comptes (API).
 - `KAIRO_LLM_MODEL` (Railway, `scraper/.env`) prime sur `DEFAULT_MODEL` quand il est posé.
+- **Changer de modèle ne périme aucune note** (décision de Ben, 08/10/2026). Une note garde la
+  version du modèle qui l'a produite — la version dit donc qui a noté — et reste valable tant que ce
+  modèle figure dans `NOTES_KEPT_FROM` (aujourd'hui `claude-haiku-4-5`). Seuls une nouvelle offre, un
+  profil modifié ou un barème changé déclenchent une notation, faite par le modèle en service. Pour
+  tout renoter quand même : `KAIRO_RENOTE_ON_MODEL_CHANGE=1` le temps d'un run (par exemple
+  `KAIRO_RENOTE_ON_MODEL_CHANGE=1 uv run python rescore.py --confirm-mass-rescore`).
 - **Un modèle absent de la table est refusé** pour tout appel payant : le job attend, le journal du
   worker et `llm_job.last_error` disent « sans prix connu ». Jamais de prix par défaut, jamais de coût
   à zéro : un appel dont on ignore le prix n'entrerait ni dans les quotas ni dans le plafond.
@@ -20,8 +26,10 @@ Chaque lundi à 05:23 UTC, et à la demande (Actions → « Veille des modèles 
 2. Y a-t-il, dans la ligne de `DEFAULT_MODEL`, un modèle plus récent ?
    - **Non** : rien.
    - **Oui, et son prix est dans la table** : évaluation courte, puis une **PR** « Passer à <modèle>
-     (notation) » qui change la seule ligne `DEFAULT_MODEL` et ajoute le rapport
-     (`docs/model-evals/<modèle>.md`). Rien ne bascule tant que la PR n'est pas fusionnée.
+     (notation) » qui change `DEFAULT_MODEL`, ajoute l'ancien modèle à `NOTES_KEPT_FROM` (ses notes
+     restent valables : **la bascule ne renote rien**) et joint le rapport
+     (`docs/model-evals/<modèle>.md`). Rien ne bascule tant que la PR n'est pas fusionnée. Pour une
+     PR qui périme au contraire les anciennes notes : lancer la veille à la main en cochant « renote ».
    - **Oui, mais sans prix dans la table** : une **issue** « Nouveau modèle <id> : prix à renseigner »,
      et rien d'autre. Une fois le prix ajouté et fusionné, la veille suivante évalue et ouvre la PR.
 3. Déjà proposé (issue existante, ou branche `models/<id>` existante, même si la PR a été fermée) : rien
@@ -58,9 +66,8 @@ Chaque lundi à 05:23 UTC, et à la demande (Actions → « Veille des modèles 
 1. Lire le verdict et le tableau des plus grands écarts.
 2. La CI ne se lance pas seule sur une PR ouverte par une Action : fermer / rouvrir la PR.
 3. Après fusion : retirer ou mettre à jour `KAIRO_LLM_MODEL` sur Railway ; recalculer
-   `docs/PRICING-DECISIONS.md` ; les notes existantes sont périmées (la version de note contient le
-   modèle) et sont refaites dans la limite des quotas — sur le Mac, 100 par nuit sauf
-   `rescore.py --confirm-mass-rescore`.
+   `docs/PRICING-DECISIONS.md`. Aucune note n'est refaite : les anciennes restent, les nouvelles
+   viennent du nouveau modèle — les deux cohabitent, et ne sont pas strictement comparables.
 
 ## Limites connues
 - La veille compare au `DEFAULT_MODEL` du dépôt, pas à ce qui tourne : si `KAIRO_LLM_MODEL` épingle un

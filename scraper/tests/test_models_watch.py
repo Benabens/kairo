@@ -115,7 +115,8 @@ class EvaluateTests(unittest.TestCase):
 
         with TemporaryDirectory() as tmp:
             table = Path(tmp) / "models.py"
-            table.write_text('DEFAULT_MODEL = "claude-haiku-4-5"\n')
+            before = 'DEFAULT_MODEL = "claude-haiku-4-5"\nNOTES_KEPT_FROM: tuple[str, ...] = ()\n'
+            table.write_text(before)
             clients = {
                 "claude-haiku-4-5": Scripted("claude-haiku-4-5", 0),
                 "claude-haiku-5-5": Scripted("claude-haiku-5-5", 0, fail=True),
@@ -129,7 +130,7 @@ class EvaluateTests(unittest.TestCase):
             ):
                 models_watch.cmd_evaluate("claude-haiku-5-5")
             self.assertEqual(ctx.exception.code, 1)
-            self.assertEqual(table.read_text(), 'DEFAULT_MODEL = "claude-haiku-4-5"\n')
+            self.assertEqual(table.read_text(), before)
             clients["claude-haiku-5-5"] = Scripted("claude-haiku-5-5", 0)
             with (
                 mock.patch.object(models_watch, "MODELS_PATH", table),
@@ -138,7 +139,8 @@ class EvaluateTests(unittest.TestCase):
                 mock.patch.object(models_watch.llm, "SDKClient", side_effect=clients.get),
             ):
                 models_watch.cmd_evaluate("claude-haiku-5-5")
-            self.assertEqual(table.read_text(), 'DEFAULT_MODEL = "claude-haiku-5-5"\n')
+            self.assertIn('DEFAULT_MODEL = "claude-haiku-5-5"\n', table.read_text())
+            self.assertIn('"claude-haiku-4-5",', table.read_text())  # ses notes restent valables
 
     def test_report_states_agreement_cost_and_what_was_not_measured(self) -> None:
         r = models_watch.evaluate(
@@ -161,17 +163,54 @@ class EvaluateTests(unittest.TestCase):
 
 
 class SwitchTests(unittest.TestCase):
-    def test_the_pull_request_changes_one_line_of_the_table(self) -> None:
+    TABLE = (
+        'X = 1\nDEFAULT_MODEL = "claude-haiku-5-5"\n'
+        'NOTES_KEPT_FROM: tuple[str, ...] = ("claude-haiku-4-5",)\nY = "claude-haiku-5-5"\n'
+    )
+
+    def _switch(self, model: str, **kw) -> str:
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "models.py"
-            path.write_text('X = 1\nDEFAULT_MODEL = "claude-haiku-5-5"\nY = "claude-haiku-5-5"\n')
-            models_watch.set_default_model(path, "claude-haiku-6")
-            self.assertEqual(
-                path.read_text(),
-                'X = 1\nDEFAULT_MODEL = "claude-haiku-6"\nY = "claude-haiku-5-5"\n',
-            )
-            with self.assertRaises(ValueError):
-                models_watch.set_default_model(path, 'x"; import os')
+            path.write_text(self.TABLE)
+            models_watch.set_default_model(path, model, **kw)
+            return path.read_text()
+
+    def test_the_switch_changes_the_default_and_keeps_the_notes_of_the_old_model(self) -> None:
+        # Décision de Ben (08/10) : la bascule ne renote rien par défaut.
+        self.assertEqual(
+            self._switch("claude-haiku-6"),
+            'X = 1\nDEFAULT_MODEL = "claude-haiku-6"\n'
+            "NOTES_KEPT_FROM: tuple[str, ...] = (\n"
+            '    "claude-haiku-5-5",\n    "claude-haiku-4-5",\n)\nY = "claude-haiku-5-5"\n',
+        )
+
+    def test_renoting_everything_is_an_explicit_option(self) -> None:
+        text = self._switch("claude-haiku-6", keep_notes=False)
+        self.assertIn('DEFAULT_MODEL = "claude-haiku-6"', text)
+        self.assertIn("NOTES_KEPT_FROM: tuple[str, ...] = ()\n", text)
+
+    def test_the_real_table_can_be_switched_and_still_loads(self) -> None:
+        import importlib.util
+        import sys
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "models_switched.py"
+            path.write_text(models_watch.MODELS_PATH.read_text(encoding="utf-8"))
+            models_watch.set_default_model(path, "claude-sonnet-5-5")
+            spec = importlib.util.spec_from_file_location("models_switched", path)
+            switched = importlib.util.module_from_spec(spec)
+            sys.modules["models_switched"] = switched  # exigé par les dataclasses à slots
+            try:
+                spec.loader.exec_module(switched)
+            finally:
+                del sys.modules["models_switched"]
+        self.assertEqual(switched.DEFAULT_MODEL, "claude-sonnet-5-5")
+        self.assertEqual(switched.NOTES_KEPT_FROM[0], models_watch.models.DEFAULT_MODEL)
+        self.assertIn("claude-haiku-4-5", switched.NOTES_KEPT_FROM)
+
+    def test_an_identifier_that_is_not_an_identifier_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self._switch('x"; import os')
 
 
 if __name__ == "__main__":

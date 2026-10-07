@@ -70,8 +70,8 @@ Préalables : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; m
 - Tout couper sans redéployer : `KAIRO_SPEND_CAP_USD=0` — plus aucun appel payant, les jobs attendent.
 - Modèle : celui de `scraper/scoring/models.py` (`DEFAULT_MODEL`, aujourd'hui `claude-haiku-5-5`), sauf
   `KAIRO_LLM_MODEL`. Un modèle absent de cette table est refusé : les jobs attendent et le journal
-  dit « sans prix connu ». Changer de modèle périme les notes existantes, refaites dans la limite des
-  quotas. Suivi des nouveaux modèles : `docs/MODELS.md`.
+  dit « sans prix connu ». Changer de modèle ne périme aucune note : seules les
+  nouvelles notes viennent du nouveau modèle. Suivi des nouveaux modèles : `docs/MODELS.md`.
 
 ## Limites connues
 - L'image n'a pas été construite sur cette machine (pas de Docker) : le premier déploiement Railway

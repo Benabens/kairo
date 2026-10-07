@@ -3,7 +3,8 @@
 # Demande la liste des modèles à l'API Anthropic et cherche, dans la ligne du modèle par
 # défaut de Kairo (scraper/scoring/models.py), un modèle plus récent :
 #   - prix connu de la table  → évaluation courte sur l'échantillon figé du dépôt, puis une PR
-#                               « Passer à <modèle> » avec le rapport. Jamais de bascule sans PR.
+#                               « Passer à <modèle> » avec le rapport. Jamais de bascule sans PR ;
+#                               la bascule ne renote rien (option « renote » pour l'inverse).
 #   - prix inconnu            → une issue « prix à renseigner », et rien d'autre.
 # Déjà proposé (issue ou branche models/<id> existante) : rien n'est rouvert.
 #
@@ -17,6 +18,11 @@ on:
   schedule:
     - cron: "23 5 * * 1" # lundi 05:23 UTC
   workflow_dispatch:
+    inputs:
+      renote:
+        description: "La PR de bascule périme les notes de l'ancien modèle (défaut : elles restent valables, rien n'est renoté)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -74,6 +80,7 @@ jobs:
           TITLE: ${{ steps.check.outputs.title }}
           CANDIDATE: ${{ steps.check.outputs.candidate }}
           CURRENT: ${{ steps.check.outputs.current }}
+          RENOTE: ${{ inputs.renote == true && '--renote' || '' }}
         run: |
           BRANCH="models/$CANDIDATE"
           if [ -n "$(gh pr list --head "$BRANCH" --state all --json number -q '.[0].number')" ]; then
@@ -86,7 +93,7 @@ jobs:
               --body "PR ouverte par la veille des modèles. Rapport : \`docs/model-evals/$CANDIDATE.md\` (dans cette branche). Rien ne bascule tant qu'elle n'est pas fusionnée."
             exit 0
           fi
-          uv run --frozen python models_watch.py evaluate --candidate "$CANDIDATE"
+          uv run --frozen python models_watch.py evaluate --candidate "$CANDIDATE" $RENOTE
           cd ..
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -95,7 +102,7 @@ jobs:
           git commit -m "$TITLE — évaluation sur l'échantillon figé (veille des modèles)"
           git push origin "$BRANCH"
           {
-            echo "PR ouverte par la veille des modèles : \`$CANDIDATE\` est plus récent que \`$CURRENT\` dans la même ligne et son prix est connu. Elle change la seule ligne \`DEFAULT_MODEL\`. **Rien ne bascule tant qu'elle n'est pas fusionnée.**"
+            echo "PR ouverte par la veille des modèles : \`$CANDIDATE\` est plus récent que \`$CURRENT\` dans la même ligne et son prix est connu. Elle change \`DEFAULT_MODEL\` et garde valables les notes de l'ancien modèle (\`NOTES_KEPT_FROM\`) : rien n'est renoté, sauf option « renote ». **Rien ne bascule tant qu'elle n'est pas fusionnée.**"
             echo ""
             echo "La CI ne se lance pas toute seule sur une PR ouverte par une Action : pousser un commit vide ou fermer / rouvrir la PR."
             echo ""

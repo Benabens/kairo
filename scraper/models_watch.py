@@ -9,7 +9,8 @@ pour la notation), un modèle plus récent :
 
 - s'il a un prix dans `scoring/models.py` : `evaluate` fait noter l'échantillon figé du dépôt
   (`eval/model_sample.json`, 50 annonces publiques) par le modèle en service et par le
-  candidat, compare, écrit le rapport et change `DEFAULT_MODEL` ; le workflow ouvre une PR.
+  candidat, compare, écrit le rapport et change `DEFAULT_MODEL` (l'ancien modèle rejoint
+  `NOTES_KEPT_FROM` : la bascule ne renote rien, sauf `--renote`) ; le workflow ouvre une PR.
   Rien ne bascule en production sans que cette PR soit fusionnée ;
 - s'il n'en a pas : le workflow ouvre une issue « prix à renseigner », et rien d'autre.
 
@@ -248,9 +249,10 @@ def render_report(r: Evaluation, today: date | None = None) -> str:
         "- Elle ne couvre que la notation — ni les échéances, ni les exigences, ni les dossiers.",
         "",
         "## Si la PR est fusionnée",
-        "- Les notes déjà faites sont périmées (la version de note contient le modèle) et sont "
-        "refaites dans la limite des quotas ; sur le Mac du propriétaire, par le rattrapage "
-        "de nuit.",
+        "- Rien n'est renoté : les notes de l'ancien modèle restent valables (il rejoint "
+        "`NOTES_KEPT_FROM`). Seules les nouvelles offres, un profil modifié ou un barème "
+        "changé déclenchent une notation, par le nouveau modèle. Pour tout renoter : "
+        "relancer la veille avec l'option « renote », ou `KAIRO_RENOTE_ON_MODEL_CHANGE=1`.",
         "- `KAIRO_LLM_MODEL`, s'il est posé (Railway, `.env`), prime sur ce défaut : le retirer "
         "ou le mettre à jour.",
         "- Recalculer les coûts par compte dans `docs/PRICING-DECISIONS.md`.",
@@ -259,17 +261,30 @@ def render_report(r: Evaluation, today: date | None = None) -> str:
     return "\n".join(lines)
 
 
-def set_default_model(path: Path, model: str) -> None:
-    """Change la SEULE ligne `DEFAULT_MODEL = "…"` de la table."""
+_DEFAULT_LINE = re.compile(r'^DEFAULT_MODEL = "([^"\n]*)"$', re.MULTILINE)
+_KEPT_BLOCK = re.compile(
+    r"^NOTES_KEPT_FROM: tuple\[str, \.\.\.\] = \((.*?)\)$", re.MULTILINE | re.DOTALL
+)
+
+
+def set_default_model(path: Path, model: str, *, keep_notes: bool = True) -> None:
+    """La bascule, en deux lignes de la table : `DEFAULT_MODEL` devient `model`, et l'ancien
+    défaut rejoint `NOTES_KEPT_FROM` — ses notes restent valables, rien n'est renoté.
+    `keep_notes=False` (option explicite) vide cette liste : toutes les notes seront refaites."""
     if not _MODEL_ID.match(model):
         raise ValueError(f"identifiant de modèle invalide : {model!r}")
     text = path.read_text(encoding="utf-8")
-    new, n = re.subn(
-        r'^DEFAULT_MODEL = "[^"\n]*"$', f'DEFAULT_MODEL = "{model}"', text, flags=re.MULTILINE
-    )
-    if n != 1:
-        raise ValueError(f"{path} : ligne DEFAULT_MODEL introuvable ou en double")
-    path.write_text(new, encoding="utf-8")
+    defaults, kept_blocks = _DEFAULT_LINE.findall(text), _KEPT_BLOCK.findall(text)
+    if len(defaults) != 1 or len(kept_blocks) != 1:
+        raise ValueError(f"{path} : DEFAULT_MODEL ou NOTES_KEPT_FROM introuvable ou en double")
+    kept: list[str] = []
+    if keep_notes:
+        already = re.findall(r'"([^"\n]+)"', kept_blocks[0])
+        kept = [m for m in dict.fromkeys([defaults[0], *already]) if m != model]
+    block = "(\n" + "".join(f'    "{m}",\n' for m in kept) + ")" if kept else "()"
+    text = _DEFAULT_LINE.sub(f'DEFAULT_MODEL = "{model}"', text)
+    text = _KEPT_BLOCK.sub(lambda _m: f"NOTES_KEPT_FROM: tuple[str, ...] = {block}", text)
+    path.write_text(text, encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- #
@@ -307,7 +322,7 @@ def cmd_check() -> None:
     )
 
 
-def cmd_evaluate(candidate: str) -> None:
+def cmd_evaluate(candidate: str, *, keep_notes: bool = True) -> None:
     models.spec_for(candidate)  # prix connu, sinon refus avant tout appel
     current = models.DEFAULT_MODEL
     result = evaluate(load_sample(), llm.SDKClient(current), llm.SDKClient(candidate))
@@ -320,7 +335,7 @@ def cmd_evaluate(candidate: str) -> None:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     report = REPORT_DIR / f"{candidate}.md"
     report.write_text(text, encoding="utf-8")
-    set_default_model(MODELS_PATH, candidate)
+    set_default_model(MODELS_PATH, candidate, keep_notes=keep_notes)
     print(f"Rapport : docs/model-evals/{report.name} — {result.verdict}.")
     _output(verdict=result.verdict)
 
@@ -331,6 +346,11 @@ def main() -> None:
     sub.add_parser("check", help="un modèle plus récent existe-t-il dans la ligne ?")
     ev = sub.add_parser("evaluate", help="évaluation courte + rapport + DEFAULT_MODEL")
     ev.add_argument("--candidate", required=True)
+    ev.add_argument(
+        "--renote",
+        action="store_true",
+        help="la PR périme les notes de l'ancien modèle (défaut : elles restent valables)",
+    )
     args = ap.parse_args()
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("ANTHROPIC_API_KEY absente : veille impossible.", file=sys.stderr)
@@ -338,7 +358,7 @@ def main() -> None:
     if args.cmd == "check":
         cmd_check()
     else:
-        cmd_evaluate(args.candidate)
+        cmd_evaluate(args.candidate, keep_notes=not args.renote)
 
 
 if __name__ == "__main__":

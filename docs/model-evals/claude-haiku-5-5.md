@@ -1,7 +1,8 @@
 # Évaluation de `claude-haiku-5-5` contre `claude-haiku-4-5` (08/10/2026)
 
 **Verdict : accord insuffisant au sens du seuil (62 % de même palier) — mais les écarts lus un par un
-vont dans le sens du barème. Bascule proposée, à valider par Ben.**
+vont dans le sens du barème. Décision de Ben (08/10) : bascule pour les NOUVELLES notes seulement, les
+notes existantes ne sont pas refaites.**
 
 Évaluation faite à la main le 08/10, avant que la veille automatique existe : même échantillon figé
 (50 annonces publiques, `scraper/eval/model_sample.json`), même prompt, les deux modèles appelés le même
@@ -47,5 +48,6 @@ La première évaluation par l'API viendra de la veille (`docs/MODELS.md`).
   (« Campus Quantitative Researcher (Full-Time) » à 92 avec le barème de Ben, qui plafonne un poste
   salarié à 49).
 - Ce n'est pas une preuve de justesse : aucune note de référence humaine, 50 annonces, deux profils.
-- Conséquence pratique d'une bascule : pour un même compte, quatre annonces sur dix changent de palier.
-  Les notes existantes ne sont pas comparables aux nouvelles tant que tout n'est pas renoté.
+- Conséquence pratique de la décision : anciennes notes (Haiku 4.5) et nouvelles (Haiku 5.5) cohabitent.
+  À profil égal, Haiku 5.5 aurait changé le palier de quatre annonces sur dix : une offre notée avant
+  le 08/10 peut donc être classée plus haut qu'une offre équivalente notée après.

@@ -21,6 +21,14 @@ from dataclasses import dataclass
 # Modèle de la notation (propriétaire comme autres comptes), sauf `KAIRO_LLM_MODEL`.
 DEFAULT_MODEL = "claude-haiku-5-5"
 
+# Modèles dont les notes RESTENT valables quand un autre modèle prend le relais (décision de
+# Ben, 08/10/2026) : changer de modèle ne périme pas une note. Seules les nouvelles offres et
+# les vraies causes de péremption (profil modifié, barème changé) déclenchent une notation,
+# faite alors par le modèle courant. La veille ajoute ici l'ancien défaut à chaque bascule.
+NOTES_KEPT_FROM: tuple[str, ...] = ("claude-haiku-4-5",)
+# Option explicite pour tout renoter après un changement de modèle (à poser le temps du run).
+RENOTE_ENV = "KAIRO_RENOTE_ON_MODEL_CHANGE"
+
 # Message Batches : moitié prix sur tous les tokens, cumulable avec le cache et les paliers.
 BATCH_FACTOR = 0.5
 
@@ -29,6 +37,16 @@ def configured_model() -> str:
     """Le modèle en service : `KAIRO_LLM_MODEL` (VIGIE_LLM_MODEL, ancien nom, reste accepté),
     sinon `DEFAULT_MODEL`. Lu au moment de l'appel (après le chargement de `.env`)."""
     return os.environ.get("KAIRO_LLM_MODEL") or os.environ.get("VIGIE_LLM_MODEL") or DEFAULT_MODEL
+
+
+def models_whose_notes_stand(model: str | None = None) -> tuple[str, ...]:
+    """Les modèles dont une note est encore valable : `model` (le modèle en service, en
+    premier), le défaut de la table et ceux de `NOTES_KEPT_FROM`. Avec
+    `KAIRO_RENOTE_ON_MODEL_CHANGE=1` : le modèle en service seul — tout le reste est à refaire."""
+    current = canonical(model or configured_model())
+    if (os.environ.get(RENOTE_ENV) or "").strip() in ("1", "true", "yes"):
+        return (current,)
+    return tuple(dict.fromkeys([current, DEFAULT_MODEL, *NOTES_KEPT_FROM]))
 
 
 class UnknownModel(LookupError):
