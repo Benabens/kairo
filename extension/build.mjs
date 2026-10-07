@@ -1,7 +1,7 @@
 /**
  * Build de l'extension (esbuild) : `dist/` à charger en « non empaquetée » dans Chrome.
  *
- *   node build.mjs                  # Kairo en ligne : https://kairocareer.app
+ *   node build.mjs                  # Kairo en ligne : https://kairo-career.vercel.app (voir APP_ONLINE)
  *   KAIRO_API_BASE=http://localhost:3005 node build.mjs   # l'app lancée en local
  *   node build.mjs --bench          # `dist-bench/` : banc de tests (API factice, KAIRO_API_BASE requis)
  *
@@ -19,7 +19,11 @@ import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const bench = process.argv.includes("--bench");
-const apiBase = (process.env.KAIRO_API_BASE ?? "https://kairocareer.app").replace(/\/$/, "");
+// Où l'APP répond aujourd'hui (constaté le 08/10 : kairocareer.app sert la landing, /login y
+// rend 404 ; app.kairocareer.app ne résout pas encore). À changer ici le jour de la bascule
+// du domaine — ou, sans toucher au code, par KAIRO_API_BASE au build.
+const APP_ONLINE = "https://kairo-career.vercel.app";
+const apiBase = (process.env.KAIRO_API_BASE ?? APP_ONLINE).replace(/\/$/, "");
 if (bench && !process.env.KAIRO_API_BASE) throw new Error("--bench : KAIRO_API_BASE (adresse de l'API factice) requis.");
 const origin = new URL(apiBase).origin;
 const out = path.join(root, bench ? "dist-bench" : "dist");

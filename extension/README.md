@@ -24,7 +24,7 @@ Le contrat avec l'app est `app/src/lib/copilot.ts` (types + fonctions pures, imp
 ```bash
 npm ci
 npm run build:dev      # dist/ → parle à l'app lancée en local (http://localhost:3005)
-npm run build          # dist/ → parle à https://kairocareer.app
+npm run build          # dist/ → parle à l'app en ligne (https://kairo-career.vercel.app ; autre adresse : KAIRO_API_BASE=… npm run build)
 npm test               # types + tests unitaires + tests de page
 npx playwright test --project=e2e     # vraie extension + banc des 14 témoins (≈ 1 min 30)
 npx playwright test --project=bench   # les témoins chargent hors ligne, rien ne sort
@@ -48,10 +48,15 @@ Avant la première fois :
 3. `cd extension && npm run build:dev`, puis `chrome://extensions` › mode développeur ›
    « Charger l'extension non empaquetée » › `extension/dist`. Son identifiant doit être
    `koempadekkdkmdmfikghfdomhmmfhjao` (sinon le bouton de la fiche ne la trouve pas).
-4. Clique l'icône Kairo : le panneau s'ouvre. Connecte-toi (adresse, puis code reçu par e-mail).
+4. Clique l'icône Kairo : le panneau s'ouvre. Connecte-toi (adresse, puis code reçu par e-mail
+   — **bloqué aujourd'hui** : l'e-mail de Supabase ne porte pas de code, voir le rapport,
+   « Connexion de l'extension », trois voies à trancher).
    Choisis ton CV une fois (« Choisir mon CV ») : il reste sur cet appareil.
 5. Dans l'app locale : fiche d'une offre **Greenhouse** suivie › **Plus** › « Ouvrir dans le
    copilote ». L'onglet du formulaire s'ouvre ; clique l'icône Kairo sur cet onglet.
+   Le copilote ne sert que l'onglet dont l'adresse est CELLE du formulaire de l'annonce (même
+   entreprise, même numéro) : un formulaire embarqué dans la page carrière d'un employeur, ou
+   un lien vers une autre annonce, ne reçoit rien — ouvre toujours par ce bouton.
 6. Relis (« à toi » d'abord, puis « à vérifier » : **ok** ou corrige — dans le panneau ou dans la
    page). Coche toi-même les cases de consentement. Clique **Submit** dans la page, fais le captcha.
 7. La carte passe en « Candidaté ». Si le panneau demande « As-tu bien envoyé ? », réponds.
@@ -71,6 +76,9 @@ le panneau a-t-il vu la confirmation tout seul ? combien de champs « à vérifi
 - Formulaires hébergés par un autre employeur que Jane Street : il faut une entrée de recette
   (`HOSTED`, `src/page/adapters/greenhouse-recipe.ts`) et son adresse (`HOSTED_FORMS`,
   `app/src/lib/copilot.ts`) — sans elles, le panneau dit « Aucune candidature Kairo sur cette page ».
+- Formulaire Greenhouse embarqué (cadre) dans la page carrière d'un employeur : jamais rempli.
+  Seul le document principal d'un onglet sert un remplissage (revue de sécurité du 08/10) ;
+  l'ouvrir pour ce cas demandera une recette par employeur, comme Jane Street.
 - Cases de consentement : jamais cochées par le copilote dans cette livraison (la règle « cocher
   pour moi », décidée le 07/10 au soir, arrive avec la migration 083).
 - Mémoire des réponses, question « retenir ? », lot de plusieurs onglets, envoi auto : S2 et S5.
