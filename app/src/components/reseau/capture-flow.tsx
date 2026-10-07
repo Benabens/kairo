@@ -169,7 +169,7 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
             {phase === "reading" ? "Lecture…" : "Lire la note"}
           </button>
           <span className="cap-hint">
-            <span className="kbd">⌘</span> <span className="kbd">↵</span> · rien n&apos;est enregistré avant ta validation
+            ⌘↵ · rien n&apos;est enregistré avant ta validation
           </span>
           {onClose ? (
             <button type="button" className="btn btn-subtle cap-cancel" onClick={onClose}>
