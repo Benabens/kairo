@@ -8,7 +8,7 @@ essais : `extension/README.md`. Rien n'est en prod, aucune migration n'est appli
 | Critère (§ 15) | État |
 |---|---|
 | 3 vraies candidatures Greenhouse par Ben | **à toi** — tout est prêt côté code ; prérequis dans `extension/README.md` |
-| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **13 formulaires React : 142 / 142 contrôles demandés justes (100 %), 0 sûr faux.** Jane Street enregistré mais **non géré** (voir « Pas fait ») |
+| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **13 formulaires React : 142 / 142 contrôles demandés justes (100 %), 0 sûr faux**, niveau 1 : 13 / 13. Jane Street : en cours (voir « Pas fait ») |
 | Les 8 tests de règles non négociables | passent (tableau plus bas) |
 | Marques à leur place, jamais sur invisible / bouton final / captcha, rien d'ajouté au formulaire | 27 tests du calque + les 13 témoins |
 | Invariant du choix 3 (jamais d'incertain sans marque) | tenu : agent (test dédié) et banc (0 sur 13 témoins) |
@@ -109,9 +109,21 @@ contrôles sont natifs.
   site », l'injection à la demande, le téléphone et la confirmation d'e-mail de ce gabarit.
 - **Cases de consentement cochées par règle** (ta décision du 07/10 au soir, spec § 7.5) :
   migration 083, règles écrites par type, « accord, pas le geste ». `CLAUDE.md` dit encore
-  « jamais cochées automatiquement ».
-- Relevés de niveau 1 (`survey.json` relus à la main) : le banc de niveau 2 les remplace pour
-  l'instant ; `dom.html` de chaque témoin est prêt.
+  « jamais cochées automatiquement ». Ce que les 14 témoins montrent, à prendre en compte dans
+  ce lot — un engagement prend QUATRE formes sur de vrais formulaires, pas une :
+  1. la case isolée (consentement RGPD, conservation du dossier N jours, consentement
+     démographique — annoncés par `data_compliance` de l'API : Doctolib, JetBrains, GetYourGuide) ;
+  2. le choix multiple à UNE option (« Acknowledge/Confirm » chez Cloudflare, « Je souhaite
+     recevoir… » chez Doctolib) — une case qui a l'air d'une question ;
+  3. la liste Oui / Non (« I certify that the information… is true », « I understand my
+     application will be processed in accordance with… » chez Datadog, Monzo) — la spec § 7.5 la
+     range dans la mémoire des réponses, pas dans les règles de case ;
+  4. le choix multiple qui déclare (sanctions chez Databricks : « None of the above »).
+  Les règles par type ne couvrent que 1 et 2 ; 3 et 4 demandent la mémoire (S2).
+- Relevés de niveau 1 : faits autrement que prévu — pas un `survey.json` relu à la main, mais le
+  relevé du DOM figé de chaque témoin comparé à l'API publique du formulaire
+  (`bench/level1.spec.ts`, 13 / 13). Il a fait trouver les choix multiples rendus en cases
+  (6 formulaires sur 13), gérés depuis par le pilote `checkbox_group`.
 - Coffre local des sensibles ouverts, quota du plan sur `POST /batches`, anti-force brute sur la
   connexion par code, connexion réelle à Supabase Auth (éprouvée par doublure seulement).
 - Vraie page de confirmation du gabarit React : non relevée (il faudrait envoyer). Détection par
