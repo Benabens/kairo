@@ -3,7 +3,9 @@
  * d'extension) pour les tests Playwright. N'est jamais livré dans l'extension.
  */
 import type { FieldValue } from "@kairo/lib/copilot";
+import { greenhouseRecipe } from "./adapters/greenhouse-recipe";
 import { anchorOf, driverFor, readControl, writeControl, type WriteHints } from "./drivers";
+import { surveyForm } from "./survey";
 
 function one(selector: string): Element {
   const el = document.querySelector(selector);
@@ -21,6 +23,13 @@ const kit = {
     const { fileSpec, ...rest } = hints;
     const file = fileSpec ? new File([fileSpec.text], fileSpec.name, { type: fileSpec.type }) : undefined;
     return writeControl(one(selector), value, { ...rest, ...(file ? { file } : {}) });
+  },
+  /** Relevé du formulaire `form` avec la recette Greenhouse. */
+  survey: (form = "form") => surveyForm(one(form), greenhouseRecipe).survey,
+  /** Sélecteur-témoin du contrôle d'une question : son id, ou son nom (pour vérifier `locate`). */
+  locate: (key: string, form = "form") => {
+    const el = surveyForm(one(form), greenhouseRecipe).locate(key);
+    return el ? { tag: el.tagName.toLowerCase(), id: (el as HTMLElement).id, name: (el as HTMLInputElement).name ?? "" } : null;
   },
   anchorRect: (selector: string) => {
     const a = anchorOf(one(selector));

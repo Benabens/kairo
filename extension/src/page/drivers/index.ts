@@ -12,6 +12,7 @@
 import type { FieldValue } from "@kairo/lib/copilot";
 import { bestOption, sameShown, variants } from "../text";
 import { isVisible, sleep } from "./dom";
+import { dropdownCustom } from "./dropdown_custom";
 import { file } from "./file";
 import { checkbox, nativeSelect, radioGroup, text, textarea } from "./native";
 import { phoneIntl } from "./phone";
@@ -21,7 +22,7 @@ import type { Driver, WriteHints, WriteOutcome } from "./types";
 export type { Driver, WriteHints, WriteOutcome } from "./types";
 
 /** Ordre = priorité : un contrôle composite est reconnu avant le natif qu'il habille. */
-const DRIVERS: Driver[] = [file, phoneIntl, reactSelect, nativeSelect, radioGroup, checkbox, textarea, text];
+const DRIVERS: Driver[] = [file, phoneIntl, reactSelect, dropdownCustom, nativeSelect, radioGroup, checkbox, textarea, text];
 
 export function driverFor(el: Element): Driver | null {
   return DRIVERS.find((d) => d.matches(el)) ?? null;

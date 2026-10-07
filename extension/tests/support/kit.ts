@@ -36,7 +36,8 @@ export const test = base.extend<{ kit: Kit }>({
   kit: async ({ page }, use) => {
     await page.route(`${ORIGIN}/**`, async (route) => {
       const name = new URL(route.request().url()).pathname.slice(1);
-      const file = [path.join(ROOT, "tests/fixtures", name), path.join(OUT, name)].find((f) => fs.existsSync(f));
+      // Fixtures du banc, fixtures construites, puis vrais formulaires relevés pour l'exécuteur (scraper/tests/fixtures).
+      const file = [path.join(ROOT, "tests/fixtures", name), path.join(OUT, name), path.join(ROOT, "../scraper/tests/fixtures", name)].find((f) => fs.existsSync(f));
       if (!file) return route.fulfill({ status: 404, body: "" });
       return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file) });
     });

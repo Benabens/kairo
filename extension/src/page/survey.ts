@@ -1,0 +1,181 @@
+/**
+ * Relevé : ce que le copilote lit d'une étape de formulaire — ses questions avec libellé,
+ * nature, pilote, options, requis RÉEL, visible (spec § 5.2). STRUCTURE seulement : aucune
+ * valeur n'y figure, pas même celle que la page affiche (`prefilled` est un booléen).
+ *
+ * Interface : `surveyForm(root, recipe)` → le relevé + de quoi retrouver chaque contrôle par
+ * sa clé (`locate`), valable tant que le formulaire n'a pas changé.
+ *
+ * Généralise `_DESCRIBE_FN` de scraper/apply_runner.py (éprouvé sur Jane Street et
+ * Pinterest) : requis = attribut `required` / `aria-required`, liste marquée `required`, ou
+ * astérisque du libellé de son bloc ; l'astérisque d'un libellé de GROUPE (« Approximately
+ * when… * » au-dessus de Month / Year) vaut pour ses parties quand elles n'en portent pas.
+ */
+import { MAX_SURVEY_OPTIONS, type Provider, type QuestionType, type Survey, type SurveyQuestion, type Widget } from "@kairo/lib/copilot";
+import { computeAccessibleName } from "dom-accessibility-api";
+import { anchorOf, driverFor, isForbidden, readControl } from "./drivers";
+import { isVisible, textOf } from "./drivers/dom";
+import { isPhoneCountry } from "./drivers/phone";
+
+export interface SurveyRecipe {
+  provider: Provider;
+  /** Blocs qui portent un libellé (du plus proche du contrôle au plus englobant). */
+  blocks: string;
+  /** Marque « requis » dans un libellé. */
+  requiredMarks: string;
+  /** Libellés d'un bloc. */
+  labels: string;
+  /** Contrôle technique à ne pas relever (recherche interne d'un widget, champ miroir…). */
+  ignore(el: Element): boolean;
+  /** Liste dont les options viennent du réseau (ville, école). */
+  remote(el: Element): boolean;
+}
+
+export interface FormSurvey {
+  survey: Survey;
+  /** Le contrôle d'une question, retrouvé dans la page à l'instant de l'appel. */
+  locate(key: string): Element | null;
+}
+
+const TYPE_OF: Partial<Record<Widget, QuestionType>> = {
+  text: "input_text",
+  phone_intl: "input_text",
+  textarea: "textarea",
+  contenteditable: "textarea",
+  file: "input_file",
+  checkbox: "checkbox",
+  radio_group: "multi_value_single_select",
+  combobox_remote: "multi_value_single_select",
+  chosen: "multi_value_single_select",
+  dropdown_custom: "multi_value_single_select",
+};
+
+const cleanLabel = (s: string): string => s.replace(/\s+/g, " ").replace(/\s*\*\s*$/, "").trim();
+
+function labelFor(el: Element): Element | null {
+  const id = (el as HTMLElement).id;
+  return id ? el.ownerDocument.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
+}
+
+/** Le libellé qui nomme une OPTION (bouton radio, case), pas la question. */
+function isOptionLabel(l: Element): boolean {
+  const forId = (l as HTMLLabelElement).htmlFor;
+  const t = forId ? l.ownerDocument.getElementById(forId) : null;
+  return t instanceof HTMLInputElement && (t.type === "radio" || t.type === "checkbox");
+}
+
+function ownLabel(block: Element | null, recipe: SurveyRecipe): Element | null {
+  if (!block) return null;
+  return [...block.querySelectorAll(recipe.labels)].find((l) => l.closest(recipe.blocks) === block && isVisible(l) && !isOptionLabel(l)) ?? null;
+}
+
+function isMarked(label: Element | null, recipe: SurveyRecipe): boolean {
+  if (!label) return false;
+  return label.querySelector(recipe.requiredMarks) !== null || /\*\s*$/.test(textOf(label));
+}
+
+/** Clé d'un contrôle : son nom, sinon son id (le formulaire React de Greenhouse ne nomme pas ses champs). */
+function controlKey(el: Element): string {
+  const named = (el as HTMLInputElement).name || (el as HTMLElement).id;
+  if (named) return named;
+  return (el.getAttribute("aria-labelledby") ?? "").replace(/^upload-label-/, "");
+}
+
+function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key" | "dependsOn" | "from"> {
+  const driver = driverFor(el);
+  const widget: Widget = recipe.remote(el) ? "combobox_remote" : (driver?.widget ?? "unknown");
+  const input = el as HTMLInputElement;
+  const isRadio = input.type === "radio";
+  const isCheckbox = input.type === "checkbox";
+  const group = isRadio && input.name
+    ? [...(input.form ?? el.ownerDocument).querySelectorAll<HTMLInputElement>("input[type=radio]")].filter((r) => r.name === input.name)
+    : [input];
+  const lf = !isRadio && !isCheckbox ? labelFor(el) : null;
+  const b1 = el.closest(recipe.blocks);
+  const l1 = lf && isVisible(lf) ? lf : ownLabel(b1, recipe);
+  const b2 = b1?.parentElement?.closest(recipe.blocks) ?? null;
+  const l2 = ownLabel(b2, recipe);
+  const parts = b2 ? [...b2.querySelectorAll(recipe.blocks)].filter((n) => n.parentElement?.closest(recipe.blocks) === b2) : [];
+  const inherit = isMarked(l2, recipe) && !isMarked(l1, recipe) && parts.every((p) => !isMarked(ownLabel(p, recipe), recipe));
+  // Une case seule est nommée par SON libellé (« I consent… ») : c'est la question.
+  const boxLabel = isCheckbox ? labelFor(el) : null;
+  const disabled = input.disabled === true;
+  const required =
+    !disabled &&
+    (group.some((r) => r.required) ||
+      el.getAttribute("aria-required") === "true" ||
+      (el.matches("select") && el.classList.contains("required")) ||
+      el.closest(".standard-dropdown")?.classList.contains("required") === true ||
+      isMarked(boxLabel, recipe) ||
+      isMarked(l1, recipe) ||
+      inherit);
+  const anchor = anchorOf(el) ?? el;
+  const visible = !disabled && (isVisible(anchor) || group.some((r) => isVisible(r) || isVisible(labelFor(r))));
+  const options = driver?.options(el) ?? null;
+  const many = Array.isArray(driver?.read(el));
+  const type: QuestionType = TYPE_OF[widget] ?? (many ? "multi_value_multi_select" : widget === "unknown" ? "input_text" : "multi_value_single_select");
+  const named = boxLabel ? cleanLabel(textOf(boxLabel)) : inherit ? [cleanLabel(textOf(l2)), cleanLabel(textOf(l1))].filter(Boolean).join(" — ") : cleanLabel(textOf(l1)) || cleanLabel(textOf(l2));
+  const label = named || cleanLabel(computeAccessibleName(el)) || controlKey(el);
+  const help = (el.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter((id) => /-(description|help)$/.test(id))
+    .map((id) => textOf(el.ownerDocument.getElementById(id)))
+    .filter(Boolean)
+    .join(" ");
+  const section = el.closest("fieldset")?.querySelector("legend");
+  const shown = readControl(el);
+  return {
+    label,
+    help,
+    type,
+    widget,
+    ...(options && options.length <= MAX_SURVEY_OPTIONS ? { options } : {}),
+    optionsState: widget === "combobox_remote" ? "remote" : options === null ? "none" : options.length > MAX_SURVEY_OPTIONS ? "truncated" : "complete",
+    required,
+    visible,
+    group: inherit ? cleanLabel(textOf(l2)) : section && section !== l1 ? cleanLabel(textOf(section)) || null : null,
+    prefilled: shown !== null && shown !== "" && shown !== false && !(Array.isArray(shown) && shown.length === 0),
+  };
+}
+
+/** Les contrôles du formulaire, un par question (boutons radio groupés, zone de dépôt plutôt que son champ). */
+function controls(root: Element, recipe: SurveyRecipe): Element[] {
+  const seen = new Set<string>();
+  const out: Element[] = [];
+  for (const el of root.querySelectorAll("input, select, textarea, .file-upload")) {
+    const type = ((el as HTMLInputElement).type ?? "").toLowerCase();
+    if (["submit", "button", "image", "reset", "search"].includes(type)) continue;
+    if (type === "hidden" && !el.classList.contains("dropdown-selection")) continue;
+    if (type === "file" && el.closest(".file-upload")) continue;
+    if (el.getAttribute("aria-hidden") === "true" || (el as HTMLElement).title === "hidden") continue;
+    if (isForbidden(el) || isPhoneCountry(el) || recipe.ignore(el)) continue;
+    const key = controlKey(el);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(el);
+  }
+  return out;
+}
+
+export function surveyForm(root: Element, recipe: SurveyRecipe): FormSurvey {
+  const questions: SurveyQuestion[] = controls(root, recipe).map((el) => ({
+    key: controlKey(el),
+    ...describe(el, recipe),
+    dependsOn: null,
+    from: ["dom"],
+  }));
+  return {
+    survey: { provider: recipe.provider, step: { index: 0, count: 1, title: null }, questions },
+    locate: (key) => controls(root, recipe).find((el) => controlKey(el) === key) ?? null,
+  };
+}
+
+/**
+ * Questions APPARUES entre deux relevés (question conditionnelle) : elles portent la clé de
+ * la dernière question écrite — pas sa réponse, qui peut être sensible.
+ */
+export function markAppeared(previous: Survey | null, next: Survey, lastWrittenKey: string | null): Survey {
+  if (!previous || !lastWrittenKey) return next;
+  const known = new Set(previous.questions.map((q) => q.key));
+  return { ...next, questions: next.questions.map((q) => (known.has(q.key) ? q : { ...q, dependsOn: { key: lastWrittenKey } })) };
+}
