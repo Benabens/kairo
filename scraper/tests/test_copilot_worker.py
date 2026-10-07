@@ -6,9 +6,12 @@ Faux client Supabase en mémoire (tests/fakes.py) ; le formulaire est celui de P
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import unittest
+from unittest import mock
 
 import copilot_worker as worker
 from tests.fakes import FakeDb
@@ -198,6 +201,66 @@ class ResolveTaskTests(unittest.TestCase):
             self.assertNotIn(answer, text)
         for sensitive in ("I don't wish to answer", "Decline to self-identify"):
             self.assertNotIn(sensitive, text)
+
+
+class CommandLineTests(unittest.TestCase):
+    """La commande elle-même, telle que la personne la lance (mode d'emploi, étapes 2 et 4) :
+    aucun autre test n'entrait dans `main()` — elle plantait avant de lire ses options."""
+
+    def run_main(self, *argv: str, profile=PROFILE) -> tuple[str, list]:
+        passes: list = []
+
+        def run_once(_client_for, backend, _worker, *, bank, llm_client, log=print):
+            passes.append((backend, bank, llm_client))
+            return 0
+
+        out = io.StringIO()
+        with (
+            mock.patch("sys.argv", ["copilot_worker.py", *argv]),
+            mock.patch.object(worker, "load_dotenv", lambda *_a, **_k: None),
+            mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(profile)),
+            mock.patch.object(worker.prof, "load_answer_bank", lambda: BANK),
+            mock.patch.object(worker, "run_once", run_once),
+            contextlib.redirect_stdout(out),
+        ):
+            worker.main()
+        return out.getvalue(), passes
+
+    def test_check_reads_the_local_profile_and_does_nothing_else(self) -> None:
+        out, passes = self.run_main("--check")
+        self.assertIn("Profil admis", out)
+        self.assertEqual(passes, [])
+
+    def test_one_pass_serves_the_owner_backend_by_default(self) -> None:
+        out, passes = self.run_main("--once", "--no-llm")
+        self.assertEqual([(b, llm) for b, _bank, llm in passes], [("claude-cli", None)])
+        self.assertIn("claude-cli", out)
+
+    def test_free_texts_go_through_the_owner_route(self) -> None:
+        # Le routage réel, sans appel : le client du propriétaire arrive jusqu'à la passe.
+        route = worker.routing.resolve_for_user(user_email="ben@example.org", override="mock")
+        with mock.patch.object(worker.routing, "resolve_for_user", lambda **_k: route):
+            _out, passes = self.run_main("--once")
+        self.assertIs(passes[0][2], route.client)
+
+    def test_no_route_for_the_owner_means_the_raw_bank_not_a_crash(self) -> None:
+        def unavailable(**_k):
+            raise worker.routing.BackendUnavailable("claude introuvable")
+
+        with mock.patch.object(worker.routing, "resolve_for_user", unavailable):
+            out, passes = self.run_main("--once")
+        self.assertIsNone(passes[0][2])
+        self.assertIn("banque brute", out)
+
+    def test_the_billed_backend_is_refused_in_s1(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main("--once", "--backend", "sdk")
+        self.assertIn("sdk", str(stop.exception))
+
+    def test_a_profile_with_a_key_outside_the_list_stops_the_worker(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main("--check", profile={**PROFILE, "religion": "x"})
+        self.assertIn("Profil local refusé", str(stop.exception))
 
 
 if __name__ == "__main__":

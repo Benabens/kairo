@@ -228,7 +228,7 @@ def _someone_is_filling(client) -> bool:
 def main() -> None:
     load_dotenv(db.ROOT / ".env")
     ap = argparse.ArgumentParser(description="Worker de la file copilot_task (jalon S1).")
-    ap.add_argument("--backend", choices=list(routing.BACKENDS), default=routing.CLAUDE_CLI)
+    ap.add_argument("--backend", choices=list(routing.BACKENDS), default=routing.CLI)
     ap.add_argument("--once", action="store_true", help="une passe puis sortie")
     ap.add_argument("--no-llm", action="store_true", help="textes libres = banque brute")
     ap.add_argument("--check", action="store_true", help="vérifie le profil local, puis sort")
@@ -243,7 +243,7 @@ def main() -> None:
             f"Profil admis ({prof.PROFILE_PATH.name}). À remplir : {', '.join(missing) or 'rien'}."
         )
         return
-    if args.backend != routing.CLAUDE_CLI:
+    if args.backend != routing.CLI:
         raise SystemExit("Backend sdk : jalon S4 (profil en base, chantier 3). Rien à faire en S1.")
     llm_client = None
     if not args.no_llm:
