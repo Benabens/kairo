@@ -27,6 +27,11 @@ DEFAULT_POLL_S = 30.0
 MAX_WAIT_S = 24 * 3600.0  # au-delà, l'API elle-même expire le lot
 
 
+class BatchPending(TimeoutError):
+    """Le lot est soumis mais pas encore terminé : rien n'a échoué. Le registre est
+    conservé ; le worker repasse plus tard et sert les autres comptes entre-temps."""
+
+
 @dataclass(slots=True)
 class BatchItem:
     custom_id: str
@@ -149,7 +154,7 @@ class MessageBatchRunner:
             if getattr(batch, "processing_status", "") == "ended":
                 return
             if waited >= self.max_wait_s:
-                raise TimeoutError(
+                raise BatchPending(
                     f"lot {batch_id} toujours en cours après {waited:.0f} s — "
                     "registre conservé, un prochain run reprendra"
                 )

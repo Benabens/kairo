@@ -11,6 +11,11 @@ export interface SessionUser {
   name: string | null;
 }
 
+/** Où se prépare et s'essaie une candidature : sur le Mac du propriétaire, ou dans le cloud. */
+export type Venue = "local" | "cloud";
+/** Tout compte sauf le propriétaire (`owner`, demandé à la base : `kairo_is_owner()`) passe par le cloud. */
+export const venueOf = (state: { owner: boolean }): Venue => (state.owner ? "local" : "cloud");
+
 /** Ce qui précède le premier séparateur (« , » « : » « — » « ( »), borné à `max` caractères. */
 export function profileTagline(headline: string, max = 44): string {
   const first = headline.trim().split(/\s*(?:[,:;(—–]|\s-\s|\.\s)\s*/)[0]?.trim() ?? "";

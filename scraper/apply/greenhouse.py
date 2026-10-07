@@ -61,11 +61,36 @@ def board_and_id(source: str | None, url: str | None) -> tuple[str | None, str |
     return token, job_id
 
 
+_TOKEN_RX = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def valid_job(token: object, job_id: object) -> bool:
+    """Un board et un identifiant d'annonce Greenhouse, rien d'autre (ni chemin, ni requête).
+    Les deux peuvent venir d'un dossier, donc d'une donnée modifiable par son utilisateur."""
+    return (
+        bool(_TOKEN_RX.fullmatch(str(token or "")))
+        and str(job_id or "").isascii()
+        and str(job_id or "").isdigit()
+    )
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_args, **_kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def fetch_schema(token: str, job_id: str, timeout: float = 20.0) -> dict:
+    """Schéma du formulaire. Hôte fixe, identifiants validés, aucune redirection suivie : la
+    requête ne peut aller qu'à l'API publique de Greenhouse."""
+    if not valid_job(token, job_id):
+        raise ValueError("board ou identifiant d'annonce Greenhouse invalide")
     req = urllib.request.Request(
         API.format(token=token, job_id=job_id), headers={"User-Agent": "kairo"}
     )
-    with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310 — hôte fixe Greenhouse
+    with _OPENER.open(req, timeout=timeout) as res:  # noqa: S310 — hôte fixe Greenhouse
         return json.loads(res.read().decode("utf-8"))
 
 

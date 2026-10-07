@@ -48,7 +48,7 @@ export function CaptureWorkspace() {
         <div className="inbox-head">
           <h1>Capture</h1>
           <p className="page-sum">
-            Une note en vrac : l&apos;IA propose la fiche, tu relis et tu valides. <span className="kbd">n</span> depuis n&apos;importe quel écran.
+            Une note en vrac : l&apos;IA propose la fiche, tu relis et tu valides. Depuis n&apos;importe quel écran, « n » ouvre une note.
           </p>
         </div>
 

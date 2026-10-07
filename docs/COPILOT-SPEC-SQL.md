@@ -30,6 +30,13 @@ pour sa raison, 2 annulations, 1 seul clic).
 de la 083 est mis à jour — les deux règles de Ben (« informations exactes », « politique de
 confidentialité lue ») s'enregistrent dans `attestation_choice`, sous son jeton.
 
+**Quatrième revue du 07/10, au soir** (Q7 élargie, Q19 tranchée) : la 083 gagne un dixième type,
+`data_processing` (le consentement au traitement des données), et `attestation_wording` une
+colonne `checked_means` — le sens de la case : cochée, elle vaut accord ou refus. Le script
+enregistre les dix règles de Ben sous son jeton. Le tout remonté sur une base neuve et
+rejoué : **56 refus attendus**, tous pour la bonne raison ; dix règles pour Ben, aucune pour
+l'autre compte.
+
 | Garantie | Preuve (bloc du script) |
 |---|---|
 | Un second compte ne lit ni n'écrit rien du premier : remplissages, lots, tâches, mémoire, historique, alias, attestations, mesure, e-mails | 1, 4, 5 |
@@ -43,6 +50,7 @@ confidentialité lue ») s'enregistrent dans `attestation_choice`, sous son jeto
 | Une correction garde la valeur d'avant (historique) ; un compteur d'usage ne crée pas de version | 4 |
 | Droit au travail : portée « pays » obligatoire ; sensible ouverte : jamais de valeur en base | 4 |
 | Aucun choix d'attestation pour une case inclassable ; les choix ne s'écrivent que sous le jeton de la personne | 4 |
+| Dix types de case, dix règles possibles ; le sens d'une case rangée est « accord » ou « refus », rien d'autre ; un compte sans ligne n'a aucune règle (rien n'est coché pour lui) | 4 |
 | La préférence d'apprentissage par type de champ ne s'écrit que sous le jeton de la personne ; « demander » n'est pas une valeur, c'est l'absence de ligne | 4 |
 | La mesure ne se réécrit pas ; elle ne contient aucune valeur | 5 |
 | La mesure compte les champs « à vérifier » partis sans relecture (relu = non, ou inconnu) | 5 |
@@ -586,6 +594,10 @@ grant execute on function public.answer_memory_touch(uuid[]) to authenticated;
 --
 -- Règle de Ben : une case d'attestation légale n'est JAMAIS cochée d'office, seulement
 -- selon un choix explicite enregistré PAR TYPE de case.
+-- Son choix du 07/10 pour SON compte : « cocher pour moi » pour les dix types — dix
+-- lignes écrites sous son jeton à la première ouverture du copilote. Pour tout autre
+-- compte : aucune ligne, donc « me demander ». Il n'existe aucun chemin où l'absence de
+-- ligne vaut accord.
 --
 --   attestation_choice  : le choix de la personne pour un type (« cocher » / « laisser »).
 --                         Pas de ligne = lui demander à chaque fois. C'est le défaut.
@@ -595,7 +607,8 @@ grant execute on function public.answer_memory_touch(uuid[]) to authenticated;
 --                         reconnue par une règle écrite du code ou rangée ici par elle —
 --                         jamais parce qu'un modèle « reconnaît » le type (Q7, 07/10).
 --
--- Le type « other » n'a jamais de choix : une case inclassable se décide à la main.
+-- Le type « other » (inconnu) n'a jamais de choix : une case qu'aucune règle ne reconnaît
+-- se décide à la main, quel que soit le compte.
 -- Suppose : tenancy. Additive. Retour arrière : drop des 2 tables.
 -- =============================================================================
 create table if not exists public.attestation_choice (
@@ -603,6 +616,7 @@ create table if not exists public.attestation_choice (
   type       text not null check (type in (
                'truthfulness',     -- « je certifie que ces informations sont exactes »
                'privacy_notice',   -- « j'ai lu la politique de confidentialité »
+               'data_processing',  -- « j'accepte le traitement de mes données pour cette candidature » (RGPD)
                'data_retention',   -- conserver mon dossier pour d'autres postes
                'talent_pool',      -- rejoindre le vivier / être recontacté
                'marketing',        -- recevoir des communications
@@ -620,8 +634,11 @@ create table if not exists public.attestation_wording (
   fingerprint  text not null check (fingerprint ~ '^[0-9a-f]{24}$'),
   label        text not null check (char_length(label) between 1 and 2000),
   type         text not null check (type in (
-                 'truthfulness','privacy_notice','data_retention','talent_pool','marketing',
+                 'truthfulness','privacy_notice','data_processing','data_retention','talent_pool','marketing',
                  'background_check','criminal_record','sanctions','non_compete','other')),
+  -- Le SENS de la case : cochée, elle vaut accord (le cas courant) ou refus (« cochez pour ne
+  -- pas recevoir… », « cochez si vous avez été condamné »). La règle applique l'accord, pas le geste.
+  checked_means text not null default 'accept' check (checked_means in ('accept','refuse')),
   confirmed_at timestamptz not null default now(),
   primary key (user_id, fingerprint)
 );
@@ -1278,11 +1295,20 @@ begin
   values ('cccccccccccccccccccccccc', 'country:US', 'What support do you need?', 'textarea', 'work_auth', true, null, 'typed');
   insert into public.answer_alias (role, label_norm, label)
   values ('school', 'swiss federal institute of technology lausanne epfl', 'Swiss Federal Institute of Technology Lausanne (EPFL)');
-  insert into public.attestation_choice (type, choice) values ('privacy_notice', 'check');
+  -- Le choix de Ben du 07/10 : « cocher » pour les dix types, écrits sous SON jeton.
+  insert into public.attestation_choice (type, choice)
+  select t, 'check' from unnest(array['truthfulness','privacy_notice','data_processing','data_retention','talent_pool',
+                                      'marketing','background_check','criminal_record','sanctions','non_compete']) t;
+  assert (select count(*) from public.attestation_choice) = 10, 'dix types, dix règles';
   assert pg_temp.refused($q$insert into public.attestation_choice (type, choice) values ('other', 'check')$q$),
     'pas de choix enregistré pour une case inclassable';
   insert into public.attestation_wording (fingerprint, label, type)
   values ('dddddddddddddddddddddddd', 'I have read the privacy policy', 'privacy_notice');
+  assert (select checked_means from public.attestation_wording) = 'accept', 'une case cochée vaut accord, sauf mention contraire';
+  insert into public.attestation_wording (fingerprint, label, type, checked_means)
+  values ('eeeeeeeeeeeeeeeeeeeeeeee', 'Tick this box if you do NOT want to receive our news', 'marketing', 'refuse');
+  assert pg_temp.refused($q$insert into public.attestation_wording (fingerprint, label, type, checked_means)
+    values ('ffffffffffffffffffffffff', 'x', 'marketing', 'peut-être')$q$), 'le sens d''une case est accord ou refus';
   insert into public.answer_learning (field_type, mode) values ('alias', 'always'), ('free_text', 'never');
   assert pg_temp.refused($q$insert into public.answer_learning (field_type, mode) values ('choice', 'ask')$q$),
     '« demander » ne s''enregistre pas : c''est l''absence de ligne';

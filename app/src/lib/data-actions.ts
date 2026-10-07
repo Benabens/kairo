@@ -26,6 +26,7 @@ import {
   persistEvent,
   removeEvent,
   persistApplication,
+  readApplication,
   persistManualOpportunity,
   persistProfile,
   removeApplication,
@@ -101,6 +102,16 @@ export async function saveApplication(app: Application): Promise<ApplicationActi
     return { ok: true, application: sb ? await persistApplication(sb, app) : app };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Relit une candidature en base : un travail du cloud (préparation, essai) vient d'écrire son dossier. */
+export async function fetchApplication(applicationId: string): Promise<Application | null> {
+  try {
+    const sb = await serverSupabase();
+    return sb ? await readApplication(sb, applicationId) : null;
+  } catch {
+    return null;
   }
 }
 

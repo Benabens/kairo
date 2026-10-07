@@ -242,15 +242,15 @@ class PlanQuotaTests(unittest.TestCase):
 
         now = datetime(2026, 9, 27, 12, tzinfo=UTC)
         routing.check_quota(
-            self._db(plans.PRO, used_today=90), "u1", 0.01, now, kind="score", items=10
+            self._db(plans.PRO, used_today=140), "u1", 0.01, now, kind="score", items=10
         )
         with self.assertRaises(routing.QuotaExceeded):
             routing.check_quota(
-                self._db(plans.PRO, used_today=95), "u1", 0.01, now, kind="score", items=10
+                self._db(plans.PRO, used_today=145), "u1", 0.01, now, kind="score", items=10
             )
-        # metadata du produit Stripe : llm_scores_per_day=120 prime sur la constante 100
+        # metadata du produit Stripe : llm_scores_per_day=170 prime sur la constante 150
         routing.check_quota(
-            self._db(plans.PRO, used_today=95, limits={"llm_scores_per_day": "120"}),
+            self._db(plans.PRO, used_today=145, limits={"llm_scores_per_day": "170"}),
             "u1",
             0.01,
             now,
@@ -268,7 +268,7 @@ class PlanQuotaTests(unittest.TestCase):
                 items=3,
             )
 
-    def test_spend_cap_four_dollars_all_plans(self) -> None:
+    def test_spend_cap_four_dollars_for_pro(self) -> None:
         from scoring import plans
 
         now = datetime(2026, 9, 27, 12, tzinfo=UTC)
@@ -276,6 +276,6 @@ class PlanQuotaTests(unittest.TestCase):
         db.store["llm_usage"][0]["cost_usd"] = 3.9
         with self.assertRaises(routing.QuotaExceeded):
             routing.check_quota(db, "u1", 0.2, now, kind="score", items=1)
-        self.assertEqual(plans.spend_cap_usd(None), 4.0)
+        self.assertEqual(plans.spend_cap_usd(plans.PRO), 4.0)
         self.assertEqual(plans.limits_for("pro")["apply_dossiers_per_month"], 30)
         self.assertEqual(plans.limits_for("free")["deadline_extractions_per_day"], 5)

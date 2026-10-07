@@ -1,0 +1,91 @@
+# Worker `sdk` — l'IA des comptes non propriétaires (Railway)
+
+Le worker lit la file `llm_job` (backend `sdk`) et note, pour chaque compte, les meilleures offres
+du catalogue avec la clé API Claude. Le compte de Ben n'y passe jamais (Mac, `claude-cli`).
+Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-ROUTING.md`.
+
+## Pourquoi Railway et pas GitHub Actions
+- **Délai** : une personne qui vient de s'inscrire attend sa première liste notée. Le worker passe
+  toutes les 30 secondes ; un cron GitHub passe au mieux toutes les 5 minutes, souvent avec retard.
+- **Minutes** : une passe toutes les 10 minutes consommerait ≈ 4 300 minutes par mois ; un dépôt
+  privé en a 2 000 gratuites.
+- **Lots** : un lot Message Batches met de quelques minutes à quelques heures. Le worker le soumet,
+  rend la main, sert les autres comptes et revient le chercher toutes les 2 minutes ; un job
+  GitHub resterait bloqué à attendre.
+- **Une seule place pour la clé** : Railway. Elle n'est plus un secret du dépôt GitHub, et jamais
+  une variable Vercel.
+- Coût attendu : un processus Python au repos, ≈ 1 à 3 $ par mois, dans le projet Railway où tourne
+  Candidater.
+
+## Ce que fait le worker
+1. **Première notation d'un compte** (job `rescore` — le seul type qu'un autre compte peut enfiler —
+   à enfiler par `llm_job_enqueue('rescore')` à la fin de l'accueil) : les règles
+   du profil classent les offres visibles du compte ; l'IA lit les 40 premières (Gratuit) ou 300
+   (Pro, essai), en appels directs — résultat en une à deux minutes.
+2. **Chaque jour après 07:00 UTC** : il enfile une notation pour chaque compte actif (Pro ou en essai ;
+   gratuit connecté depuis moins de 30 jours) ; le quota du jour va aux offres les mieux classées
+   pas encore notées, en Message Batches (moitié prix).
+3. **Profil modifié** (même job `rescore`) : les notes faites avec l'ancien profil sont périmées et
+   repassent, dans la limite du quota du jour.
+4. **Avant chaque appel** : plafond global `KAIRO_SPEND_CAP_USD`, plafond du compte, quota du plan.
+   Le budget est décidé par le worker, jamais par ce que le compte a écrit dans le job.
+5. Tout autre type de job est refusé pour un compte non propriétaire (notation du scan, échéances,
+   exigences, dossier : ces scripts lisent le profil de Ben) ; et son `rescore` ne lance jamais
+   `rescore.py` mais `account_score.py`, qui lit par `my_opportunity` et écrit par `personal.write`.
+6. Redéploiement ou arrêt : la passe en cours est interrompue, son job remis en file aussitôt ; un
+   job resté « running » plus de 20 minutes (worker tué net) est remis en file, balayage toutes les
+   10 minutes. Un lot déjà soumis est repris, pas repayé, et pèse dans le plafond global dès sa
+   soumission. Tout appel payé est journalisé, même si la passe casse ensuite.
+
+## Mise en place (Ben, une fois)
+Préalables : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; migrations **040** et
+**041** appliquées par Cowork.
+
+1. Railway → projet de Kairo → **New** → **GitHub Repo** → `Benabens/kairo`. Nommer le service
+   `kairo-llm-worker`.
+2. **Settings → Source** : *Root Directory* = `scraper` ; *Watch Paths* = `scraper/**` (un changement
+   de l'app ne redéploie pas le worker).
+3. **Settings → Networking** : ne générer aucun domaine (le worker n'écoute rien).
+4. **Settings → Deploy** : *Restart Policy* = On Failure ; une seule réplique.
+5. **Variables** (Ben les colle lui-même) :
+
+| Variable | Valeur |
+|---|---|
+| `RAILWAY_DOCKERFILE_PATH` | `Dockerfile.worker` (si le build ne le trouve pas : `scraper/Dockerfile.worker`) |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `20` |
+| `SUPABASE_URL` | URL du projet Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | clé service-role (jamais ailleurs que Railway et les secrets GitHub) |
+| `ANTHROPIC_API_KEY` | clé API Claude — sans elle le worker démarre et reste inactif |
+| `ALLOWED_EMAIL` | adresse du propriétaire (sans elle le worker refuse de tourner) |
+| `KAIRO_SPEND_CAP_USD` | plafond mensuel tous comptes, par exemple `50` |
+
+6. Console Anthropic → **Limits** : poser la même limite de dépense mensuelle sur l'espace de travail
+   de cette clé. C'est le garde-fou qui tient même si le code se trompe.
+7. Déployer. Le journal doit afficher :
+   `▸ worker sdk en continu (toutes les 30 s) · plafond global 50.00 $ / mois · modèle claude-haiku-4-5`.
+
+## Vérifier, surveiller, arrêter
+- Journal Railway : une ligne par job (`▶` lancé, `✓` terminé, `·` en attente, `‼` plafond global).
+- Dépense du mois : `select public.llm_spend_usd(date_trunc('month', now()))` (éditeur SQL Supabase).
+- Tout couper sans redéployer : `KAIRO_SPEND_CAP_USD=0` — plus aucun appel payant, les jobs attendent.
+- Changer de modèle : `KAIRO_LLM_MODEL` (les notes existantes sont alors périmées et refaites dans
+  la limite des quotas).
+
+## Limites connues
+- L'image n'a pas été construite sur cette machine (pas de Docker) : le premier déploiement Railway
+  est le premier essai du `Dockerfile.worker`.
+- « Compte gratuit actif » se lit sur la dernière connexion (`last_sign_in_at`), qui ne bouge pas tant
+  qu'une session reste ouverte : un compte gratuit jamais déconnecté cesse d'être noté après 30 jours.
+  Remède propre : une date de dernière visite écrite par l'app.
+- La présélection lit en Python les offres des 60 derniers jours pour chaque compte (une vingtaine
+  de requêtes) : correct jusqu'à quelques centaines de comptes par jour, à passer en SQL ensuite.
+- Un worker tué net (SIGKILL, mémoire) n'enregistre pas le coût des appels de la passe en cours (au
+  plus une première notation, ≈ 0,18 $) ; la console Anthropic reste la mesure de référence.
+- Les offres écartées par les règles du profil d'un compte ne sont pas écrites comme « écartées » :
+  elles restent « non notées » pour lui (une ligne par offre écartée et par compte remplirait la
+  base gratuite).
+- Échéances et exigences sont des faits de l'annonce, partagés par tous les comptes
+  (`docs/TENANCY.md` § 9) : aujourd'hui seul le Mac de Ben les extrait. Qui les extrait pour le
+  catalogue public, et sur quel budget, reste à décider.
+- L'éligibilité (`fit_*`) des autres comptes n'est pas calculée : `fit.py` tient pour acquis ce qu'un
+  profil ne dit pas (droit au travail, compétences), il conclurait à tort.

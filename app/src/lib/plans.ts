@@ -1,5 +1,5 @@
 /**
- * Offre et quotas — docs/PRICING-DECISIONS.md (27/09/2026). Miroir de
+ * Offre et quotas — docs/PRICING-DECISIONS.md (06/10/2026 : Pro 15 €/mois). Miroir de
  * scraper/scoring/plans.py ; les metadata du produit Stripe `kairo_pro`
  * (subscription.limits) priment sur ces constantes quand elles existent.
  * Le propriétaire n'est jamais soumis aux quotas (abonnement Claude, claude-cli).
@@ -14,9 +14,10 @@ export interface PlanLimits {
 
 export const LIMITS: Record<Plan, PlanLimits> = {
   free: { llm_scores_per_day: 10, deadline_extractions_per_day: 5, apply_dossiers_per_month: 3 },
-  pro: { llm_scores_per_day: 100, deadline_extractions_per_day: 50, apply_dossiers_per_month: 30 },
+  pro: { llm_scores_per_day: 150, deadline_extractions_per_day: 50, apply_dossiers_per_month: 30 },
 };
-export const API_SPEND_CAP_USD_PER_MONTH = 4;
+/** Plafond de dépense API par compte et par mois : un compte gratuit ne coûte jamais plus de 0,50 $. */
+export const SPEND_CAP_USD_PER_MONTH: Record<Plan, number> = { free: 0.5, pro: 4 };
 export const PRICES = { monthlyEur: 12, yearlyEur: 96, trialDays: 7 } as const;
 export const LOOKUP_KEYS = { monthly: "kairo_pro_monthly", yearly: "kairo_pro_yearly" } as const;
 
@@ -30,10 +31,10 @@ export function limitsFor(plan: Plan, overrides?: Record<string, unknown> | null
   return base;
 }
 
-export function spendCapUsd(overrides?: Record<string, unknown> | null): number {
+export function spendCapUsd(plan: Plan, overrides?: Record<string, unknown> | null): number {
   const v = overrides?.api_spend_cap_usd_per_month;
   const n = typeof v === "string" ? Number.parseFloat(v) : typeof v === "number" ? v : NaN;
-  return Number.isFinite(n) ? n : API_SPEND_CAP_USD_PER_MONTH;
+  return Number.isFinite(n) ? n : SPEND_CAP_USD_PER_MONTH[plan];
 }
 
 export interface UsageSummary {
@@ -56,7 +57,7 @@ export interface QuotaStatus {
 
 export function quotaStatus(plan: Plan, usage: UsageSummary, overrides?: Record<string, unknown> | null): QuotaStatus {
   const limits = limitsFor(plan, overrides);
-  const capUsd = spendCapUsd(overrides);
+  const capUsd = spendCapUsd(plan, overrides);
   const exhausted: (keyof PlanLimits)[] = [];
   if (usage.scoresToday >= limits.llm_scores_per_day) exhausted.push("llm_scores_per_day");
   if (usage.deadlinesToday >= limits.deadline_extractions_per_day) exhausted.push("deadline_extractions_per_day");
