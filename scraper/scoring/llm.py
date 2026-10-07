@@ -37,7 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import limiter
+from . import limiter, models
 from .backends import (
     Backend,
     ClaudeCLIBackend,
@@ -48,17 +48,13 @@ from .backends import (
 from .batches import BatchItem, MessageBatchRunner
 from .rules import _matches, _token_re
 
-# KAIRO_LLM_MODEL fait foi ; VIGIE_LLM_MODEL (ancien nom de travail) reste accepté.
-DEFAULT_MODEL = (
-    os.environ.get("KAIRO_LLM_MODEL") or os.environ.get("VIGIE_LLM_MODEL") or "claude-haiku-4-5"
-)
+# Modèle en service : `scoring/models.py` (KAIRO_LLM_MODEL, sinon DEFAULT_MODEL de la table).
+DEFAULT_MODEL = models.configured_model()
 
 
 def default_model() -> str:
     """Modèle par défaut, lu au moment de l'appel (après chargement de `.env`)."""
-    return (
-        os.environ.get("KAIRO_LLM_MODEL") or os.environ.get("VIGIE_LLM_MODEL") or DEFAULT_MODEL
-    )
+    return models.configured_model()
 
 
 def default_backend() -> str | None:

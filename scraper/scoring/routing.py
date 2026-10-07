@@ -133,9 +133,8 @@ def resolve_for_user(
         if isinstance(client, llm.ClaudeCLIClient):
             raise RoutingError("un utilisateur externe ne passe jamais par l'abonnement (CLI)")
         if isinstance(client, llm.MockClient):
-            raise BackendUnavailable(
-                "API Anthropic indisponible (ANTHROPIC_API_KEY absente ?) — le job attend"
-            )
+            why = " ".join(notes) or "ANTHROPIC_API_KEY absente ?"
+            raise BackendUnavailable(f"API Anthropic indisponible ({why}) — le job attend")
     return Route(email, backend, client, notes)
 
 

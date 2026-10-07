@@ -81,9 +81,12 @@ def load_profile(client, user_id: str) -> dict:
     return account.profile_from_row(rows[0] if rows else None)
 
 
-def fetch_unread(client, version: str, today: date, window_days: int = WINDOW_DAYS) -> list[dict]:
+def fetch_unread(
+    client, valid: set[str], today: date, window_days: int = WINDOW_DAYS
+) -> list[dict]:
     """Offres visibles du compte qui valent d'être lues : vues depuis `window_days`,
-    échéance non passée, pas encore notées par l'IA avec son profil ACTUEL."""
+    échéance non passée, sans note encore valable (`valid` : versions de son profil ACTUEL,
+    quel que soit le modèle qui a noté)."""
     since = datetime.combine(today, datetime.min.time(), UTC) - timedelta(days=window_days)
     rows = _pages(
         lambda: (
@@ -96,7 +99,7 @@ def fetch_unread(client, version: str, today: date, window_days: int = WINDOW_DA
     return [
         r
         for r in rows
-        if r.get("score_version") != version
+        if r.get("score_version") not in valid
         and (not r.get("deadline") or str(r["deadline"])[:10] >= str(today))
     ]
 
@@ -143,9 +146,9 @@ class SelectionLedger:
 # --------------------------------------------------------------------------- #
 # Run
 # --------------------------------------------------------------------------- #
-def select(client, profile: dict, version: str, limit: int, today: date, report):
+def select(client, profile: dict, valid: set[str], limit: int, today: date, report):
     """[{id, rule_action, rule_flags}] : la tête du classement des règles, hors déjà notées."""
-    kept, dropped = account.rank(fetch_unread(client, version, today), profile)
+    kept, dropped = account.rank(fetch_unread(client, valid, today), profile)
     report.candidates = len(kept)
     report.dropped_by_rules = len(dropped)
     return [
@@ -181,7 +184,8 @@ def run(
         selection, version = pending
         log(f"  · reprise du lot en cours ({len(selection)} offres déjà sélectionnées)")
     else:
-        selection = select(client, profile, version, limit, today, report)
+        valid = account.valid_versions(profile, llm_client.model)
+        selection = select(client, profile, valid, limit, today, report)
         log(
             f"  {report.candidates} offre(s) à lire après les règles du profil "
             f"({report.dropped_by_rules} écartée(s) sans appel) — l'IA en lit {len(selection)}"

@@ -763,8 +763,8 @@ Libellés de Réglages › Copilote :
 
 | Appel | Ben | Autres comptes | Pourquoi |
 |---|---|---|---|
-| Renvois (rang 5), classement d'attestation, classement d'e-mail | `claude -p` (Haiku 4.5) | `claude-haiku-4-5`, sortie structurée | sorties vérifiables par le code |
-| Brouillon de texte libre | `claude -p` (Sonnet 5) | `claude-sonnet-5` (Pro) · `claude-haiku-4-5` (Gratuit) | la qualité d'écriture se voit |
+| Renvois (rang 5), classement d'attestation, classement d'e-mail | `claude -p` (Haiku 5.5) | `claude-haiku-5-5`, sortie structurée | sorties vérifiables par le code |
+| Brouillon de texte libre | `claude -p` (Sonnet 5) | `claude-sonnet-5` (Pro) · `claude-haiku-5-5` (Gratuit) | la qualité d'écriture se voit |
 | Vision (dernier recours) | `claude -p` (Sonnet 5) | `claude-sonnet-5`, Pro seulement | |
 
 Pistes écartées pour l'instant : l'IA intégrée à Chrome (Prompt API, Gemini Nano : locale et
@@ -1904,30 +1904,34 @@ comptes.
 
 ### 17.1 Par candidature, compte public (clé API)
 
-Prix du 06/10/2026 (`[R §I]`) : Haiku 4.5 = 1 $ / 5 $ par million de tokens (entrée / sortie),
-Sonnet 5 = 2 $ / 10 $. **Estimations**, pas des mesures : à recaler en S2 sur `copilot_task.result`.
+Prix du 08/10/2026 (`docs/MODELS-RESEARCH.md`, table `scraper/scoring/models.py`) : Haiku 5.5 =
+0,10 $ / 0,50 $ par million de tokens (entrée / sortie), Sonnet 5 = 2 $ / 10 $ (Sonnet 5.5, sorti
+depuis, est au même prix). Les tokens ci-dessous sont ceux de l'estimation d'origine (tokenizer de
+Haiku 4.5) ; le coût Haiku 5.5 les majore de 30 % (son tokenizer). **Estimations**, pas des mesures : à
+recaler en S2 sur `copilot_task.result`. Avec Haiku 4.5 (1 $ / 5 $), les lignes Haiku coûtaient
+environ 8 fois plus.
 
 | Appel | Tokens (entrée / sortie) | Modèle | Coût |
 |---|---|---|---|
-| Renvois pour ~8 questions non résolues par la mémoire et les règles | 4 100 / 320 | Haiku 4.5 | 0,006 $ |
+| Renvois pour ~8 questions non résolues par la mémoire et les règles | 4 100 / 320 | Haiku 5.5 | 0,0007 $ |
 | Brouillon d'une réponse ouverte | 6 200 / 520 | Sonnet 5 | 0,018 $ |
-| (ou) | 4 800 / 400 | Haiku 4.5 | 0,007 $ |
-| Classement de 2 e-mails (les accusés passent par les règles) | 2 400 / 240 | Haiku 4.5 | 0,004 $ |
-| Étape supplémentaire (Workday, × 4) | 4 × (4 100 / 320) | Haiku 4.5 | 0,023 $ |
-| Classement de contrôles (générique par IA) | 6 000 / 600 | Haiku 4.5 | 0,009 $ |
+| (ou) | 4 800 / 400 | Haiku 5.5 | 0,0009 $ |
+| Classement de 2 e-mails (les accusés passent par les règles) | 2 400 / 240 | Haiku 5.5 | 0,0005 $ |
+| Étape supplémentaire (Workday, × 4) | 4 × (4 100 / 320) | Haiku 5.5 | 0,003 $ |
+| Classement de contrôles (générique par IA) | 6 000 / 600 | Haiku 5.5 | 0,0012 $ |
 | Vision, un écran (dernier recours) | 5 500 / 400 | Sonnet 5 | 0,015 $ |
 
 | Candidature type | Coût estimé |
 |---|---|
-| Greenhouse / Lever / Ashby, sans question ouverte | **≈ 0,01 $** |
-| Greenhouse / Lever / Ashby, une question ouverte (Pro) | **≈ 0,03 $** |
-| Workday, une question ouverte | **≈ 0,05 $** |
-| ATS inconnu, IA et vision | **≈ 0,06 à 0,08 $** |
+| Greenhouse / Lever / Ashby, sans question ouverte | **≈ 0,001 $** |
+| Greenhouse / Lever / Ashby, une question ouverte (Pro, brouillon Sonnet) | **≈ 0,02 $** |
+| Workday, une question ouverte | **≈ 0,02 $** |
+| ATS inconnu, IA et vision | **≈ 0,04 à 0,05 $** |
 | Mémoire rodée (après ~10 candidatures) | ≈ 0,02 $ |
 
-Pro au maximum de son quota (30 dossiers) : 0,9 à 1,5 $ / mois — sous le plafond de 4 $, mais
-au-dessus des 0,36 $ de `PRICING-DECISIONS.md` (Q13). Gratuit (3 dossiers, Haiku partout) :
-≈ 0,05 $ / mois.
+Pro au maximum de son quota (30 dossiers) : 0,6 à 1,4 $ / mois — presque tout vient des brouillons
+et de la vision sur Sonnet ; sous le plafond de 4 $, mais au-dessus des 0,05 $ de
+`PRICING-DECISIONS.md` (Q13). Gratuit (3 dossiers, Haiku partout) : ≈ 0,01 $ / mois.
 
 ### 17.2 Pour Ben
 

@@ -12,7 +12,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 
-from . import rules
+from . import models, rules
 from .llm import _clip
 
 PROMPT_VERSION = "account-v1"
@@ -71,6 +71,13 @@ def score_version(profile: dict, model: str) -> str:
     }
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return f"{PROMPT_VERSION}-llm-{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:16]}"
+
+
+def valid_versions(profile: dict, model: str) -> set[str]:
+    """Versions des notes qu'il ne faut PAS refaire pour ce profil : celle du modèle en
+    service et celles des modèles dont les notes restent valables. Changer de modèle seul ne
+    fait rien repayer ; changer de profil périme tout."""
+    return {score_version(profile, m) for m in models.models_whose_notes_stand(model)}
 
 
 # --------------------------------------------------------------------------- #

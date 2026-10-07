@@ -155,3 +155,18 @@ def test_an_account_that_has_not_finished_onboarding_reads_nothing(admin, acting
     with pytest.raises(account.ProfileIncomplete):
         score(acting(BOB_ID), BOB_ID, 10)
     assert readings(admin, BOB_ID) == {}
+
+
+def test_a_note_from_a_previous_model_is_not_counted_stale_through_postgrest(admin, acting):
+    """Le filtre `not.in.(…)` du rattrapage, tel que PostgREST le lit vraiment : une note dont
+    la version reste valable (modèle précédent) n'est ni comptée ni relue."""
+    import rescore
+
+    ben = acting(OWNER_ID)
+    current = dict.fromkeys(("internship", "job", "program"), "modele-courant-v1")
+    assert rescore.count_stale(ben, current) == 2  # les deux notes « ben-v1 » de la fixture
+    kept = {"internship": {"ben-v1"}, "job": set(), "program": set()}
+    assert rescore.count_stale(ben, current, also_valid=kept) == 0
+    assert rescore.count_stale(ben, current, space="internship", also_valid=kept) == 0
+    _unscored, stale = rescore.fetch_candidates(ben, current, 50, 50, False, also_valid=kept)
+    assert stale == []
