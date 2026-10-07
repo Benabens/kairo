@@ -22,7 +22,9 @@ export interface Ext {
   panel(of: Page): Promise<Page>;
 }
 
-export const test = base.extend<{ ext: Ext }, { built: void }>({
+export const test = base.extend<{ ext: Ext; extArgs: string[] }, { built: void }>({
+  /** Drapeaux de Chromium en plus (banc hors ligne : aucune résolution de noms). */
+  extArgs: [[], { option: true }],
   built: [
     async ({}, use) => {
       execFileSync("node", ["build.mjs", "--bench"], { cwd: ROOT, env: { ...process.env, KAIRO_API_BASE: `http://127.0.0.1:${FAKE_PORT}` }, stdio: "pipe" });
@@ -30,14 +32,14 @@ export const test = base.extend<{ ext: Ext }, { built: void }>({
     },
     { scope: "worker", auto: true },
   ],
-  ext: async ({}, use) => {
+  ext: async ({ extArgs }, use) => {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kairo-ext-"));
     const context = await chromium.launchPersistentContext(profile, {
       channel: "chromium",
       headless: true,
       viewport: { width: 1280, height: 900 },
       locale: "en-US",
-      args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`],
+      args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, ...extArgs],
     });
     const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     // Session déjà ouverte : la connexion par code est éprouvée côté routes, pas ici.

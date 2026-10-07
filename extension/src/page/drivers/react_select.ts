@@ -3,9 +3,8 @@
  * (ville, école). Le contrôle est le champ `input[role=combobox]` ; la valeur est AFFICHÉE
  * (valeur unique ou pastilles), jamais dans `input.value`, qui ne sert qu'à filtrer.
  *
- * Ouverture : `focus` puis touche « flèche bas » sur le champ (la voie de react-select-event),
- * à défaut `mousedown` sur le cadre. Choix : `click` sur L'option exacte — jamais « taper
- * puis Entrée », qui prend la première option contenant le texte (« Kansas » → « Arkansas »).
+ * Ouverture : voir `openList`. Choix : `click` sur L'option exacte — jamais « taper puis
+ * Entrée », qui prend la première option contenant le texte (« Kansas » → « Arkansas »).
  */
 import { bestOption, normalize, variants } from "../text";
 import { fireFocus, fireInput, fireKey, fireMouse, setNativeValue, textOf, until } from "./dom";
@@ -42,15 +41,26 @@ export function shownValue(el: HTMLInputElement): string | string[] {
   return textOf(c.querySelector(".select__single-value"));
 }
 
-/** Ouvre la liste et rend ses options (vide : liste distante, ou liste qui ne s'ouvre pas). */
+/**
+ * Ouvre la liste et rend ses options (vide : liste distante, ou liste qui ne s'ouvre pas).
+ * Deux voies, dans cet ordre : `focus` + « flèche bas » (react-select nu), puis la séquence
+ * complète d'un clic sur le cadre — `mousedown`, `mouseup`, `click`. Constaté sur le vrai
+ * formulaire de Greenhouse (banc, 07/10) : son habillage n'ouvre NI sur la flèche NI sur
+ * `mousedown` seul, il bascule la liste sur `click`. Jamais de clic si elle est déjà ouverte :
+ * il la refermerait.
+ */
 export async function openList(el: HTMLInputElement): Promise<string[]> {
   if (!listbox(el)) {
     fireFocus(el, "focus");
     fireKey(el, "ArrowDown");
-    if (!(await until(() => listbox(el), OPEN_MS / 2))) {
+    if (!(await until(() => listbox(el), 120, 20))) {
       const c = controlOf(el);
-      if (c) fireMouse(c, "mousedown");
-      await until(() => listbox(el), OPEN_MS / 2);
+      if (c) {
+        fireMouse(c, "mousedown");
+        fireMouse(c, "mouseup");
+        if (!listbox(el)) fireMouse(c, "click");
+      }
+      await until(() => listbox(el), OPEN_MS);
     }
   }
   await until(() => optionNodes(el).length > 0, 250);

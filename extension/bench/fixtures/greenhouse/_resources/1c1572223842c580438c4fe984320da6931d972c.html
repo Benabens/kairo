@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang=" en">
+
+
+
+
+<head>
+  <!-- Preload critical font weights -->
+<link rel="preload" href="/static/fonts/Alright-Sans-LT/AlrightSansLT-Light-1v7.otf" as="font" type="font/otf"
+    crossorigin>
+<link rel="preload" href="/static/fonts/Alright-Sans-LT/AlrightSansLT-Medium-1v7.otf" as="font" type="font/otf"
+    crossorigin>
+<link rel="preload" href="/static/fonts/Alright-Sans-LT/AlrightSansLT-Black-1v7.otf" as="font" type="font/otf"
+    crossorigin>
+<link rel="preload" href="/static/fonts/Alright-Sans-LT/AlrightSansLT-Regular-1v7.otf" as="font" type="font/otf"
+    crossorigin>
+
+<style>
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 100;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-ExThin-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 100;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-ExThinItalic-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 250;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-ExThin-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 250;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-ExThinItalic-1v7.otf");
+    }
+
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 200;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Thin-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 200;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-ThinItalic-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 275;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Thin-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 275;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-ThinItalic-1v7.otf");
+    }
+
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 300;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Light-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 300;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-LightItalic-1v7.otf");
+    }
+
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Regular-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 400;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-RegularItalic-1v7.otf");
+    }
+
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 500;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Medium-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 500;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-MediumItalic-1v7.otf");
+    }
+
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 600 700;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Bold-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 600 700;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-BoldItalic-1v7.otf");
+    }
+
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 800;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Black-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 800;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-BlackItalic-1v7.otf");
+    }
+
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: normal;
+        font-weight: 900;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-Ultra-1v7.otf");
+    }
+
+    @font-face {
+        font-family: "Alright Sans LT";
+        font-style: italic;
+        font-weight: 900;
+        font-display: swap;
+        src: url("/static/fonts/Alright-Sans-LT/AlrightSansLT-UltraItalic-1v7.otf");
+    }
+</style>
+
+  
+  <!-- Google Tag Manager -->
+<script>
+ (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+                                               new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+                                                                                         j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+                                                                                             'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+ })(window,document,'script','dataLayer','GTM-KCHZL5R');</script>
+<!-- End Google Tag Manager -->
+
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+  <meta name="description"
+    content="Jane Street is a quantitative trading firm and liquidity provider with a unique focus on technology and collaborative problem solving." />
+  <meta property="og:image" content="https://www.janestreet.com/static/img/share-image.png">
+  
+  <script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag() {
+    dataLayer.push(arguments);
+  }
+
+  // set the default consent state on page load
+  if (localStorage.getItem("consentMode") === null) {
+    gtag("consent", "default", {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+      analytics_storage: "denied",
+      personalization_storage: "denied",
+      functionality_storage: "denied",
+      security_storage: "denied"
+    });
+  } else {
+    gtag("consent", "default", JSON.parse(localStorage.getItem("consentMode")));
+  }
+</script>
+
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-1R7QL7MQRB"></script>
+<script>
+  gtag("js", new Date());
+  gtag("config", "G-1R7QL7MQRB");
+</script>
+
+  <title>Page not found :: Jane Street</title>
+  <link rel="shortcut icon" href="/assets/logo-icon-b8a206838d61e9232dd7d2ae67f12b4f35a494ac9ad0a7e4b1456b482849c977.svg" type="image/svg+xml">
+  <link rel="shortcut icon" href="/assets/logo-icon-9e6fdb3acda4d55b6bd69fdbd70de6ee35c1e766594753226b6b144866872951.png" type="image/png>
+  <link rel="canonical" href="https://www.janestreet.com/404/" />
+  
+  <link rel="stylesheet" type="text/css" href="/assets/style-6cf657af1305ba4e09b129fabe57903d4061121fad3292ec1c7faa3aa4e3fccb.css">
+  
+
+  
+
+  
+
+  
+
+  <script>
+    !function () { function tr(s, k) { var r = ""; for (var i = 0; i < s.length; i++) { r += String.fromCharCode(s.charCodeAt(i) ^ k.charCodeAt(i % k.length)); } return r; } var k = String.fromCharCode(84); var w = '###'; var j = ">5:1' &11 "; var c = 'Z^M'; var tw = tr(w, k); var tj = tr(j, k); var tc = tr(c, k); var a = `${tw}.${tj}.${tc}`; var b = `${a}.`; var d = `.${tw}.${tj}.${tc}`; var e = `${d}.`; if (window.location.hostname === a || window.location.hostname === b || window.location.hostname.endsWith(d) || window.location.hostname.endsWith(e)) { return; }; var l = location.href; var r = document.referrer; var m = new Image; var p = location.protocol === 'https:' ? 'https' : 'http'; var u = p + "://" + "services" + "." + "js-ext" + "." + "com" + "/content/5tj596g8cjxel7jews6zf0eeq/logo.gif?l="; m.src = u + encodeURI(l) + "&r=" + encodeURI(r); }("undefined" == typeof telemetry && (telemetry = {}));
+  </script>
+
+</head>
+
+
+<body class="pg404" >
+  <!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KCHZL5R"
+                  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<!-- cookie consent banner -->
+<div id="cookie-consent-banner" class="cc-window cc-banner cc-type-info cc-theme-block cc-bottom">
+  <span class="cc-message">
+    Jane Street Group, LLC uses cookies and similar technologies, including third-party cookies, on this Site to provide basic functionalities and perform analytics. You may accept or decline cookies by selecting “Accept” or “Reject”. For information regarding our cookie practices, see Jane Street’s
+    <a rel="noopener noreferrer nofollow" class="cc-link" href="https://www.janestreet.com/ad-cookie-policy"
+      target="_blank">Ad and Cookie Policy</a>.
+  </span>
+  <div class="cc-compliance">
+    <a id="btn-accept-all" class="cc-btn cc-dismiss cookie-consent-button">Accept All</a>
+    <a id="btn-reject-all" class="cc-btn cc-deny cookie-consent-button">Reject All</a>
+  </div>
+</div>
+
+<!-- handle consent updates -->
+<script>
+  function hideBanner() {
+    document.getElementById("cookie-consent-banner").style.display = "none";
+  }
+
+  if (localStorage.getItem("consentMode") === null) {
+    document
+      .getElementById("btn-accept-all")
+      .addEventListener("click", function () {
+        setConsent({
+          necessary: true,
+          analytics: true,
+          preferences: true,
+          marketing: true,
+        });
+        hideBanner();
+      });
+    document
+      .getElementById("btn-reject-all")
+      .addEventListener("click", function () {
+        setConsent({
+          necessary: false,
+          analytics: false,
+          preferences: false,
+          marketing: false,
+        });
+        hideBanner();
+      });
+    document.getElementById("cookie-consent-banner").style.display = "block";
+  } else {
+    hideBanner();
+  }
+
+  function setConsent(consent) {
+    const consentMode = {
+      ad_storage: consent.marketing ? "granted" : "denied",
+      ad_user_data: consent.marketing ? "granted" : "denied",
+      ad_personalization: consent.marketing ? "granted" : "denied",
+      analytics_storage: consent.analytics ? "granted" : "denied",
+      personalization_storage: consent.preferences ? "granted" : "denied",
+      functionality_storage: consent.necessary ? "granted" : "denied",
+      security_storage: consent.necessary ? "granted" : "denied"
+    };
+    gtag("consent", "update", consent);
+    localStorage.setItem("consentMode", JSON.stringify(consentMode));
+  }
+</script>
+
+  
+
+<header class="site-header" role="banner">
+  <div class="primary-nav-container">
+    <nav class="desktop-nav">
+      <a class="site-title" href="/">
+        <img id="logo" alt="Jane Street logo" src="/assets/logo_horizontal-16929188a56384c8e77bea91967c4553146ed7293f60a8f4f2ab6a06187881ce.svg">
+      </a>
+      <ul>
+        
+        <li class="tab-label ">
+          
+          
+          <a class="" href="/who-we-are/">
+            <span class="label-text">WHO WE ARE</span>
+            
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          
+          
+          <a class="has-secondary-nav" href="/what-we-do/overview/">
+            <span class="label-text">WHAT WE DO</span>
+             <svg width="9" height="6" viewBox="0 0 9 6" xmlns="http://www.w3.org/2000/svg">
+  <path
+    d="M7.76694 0.211578C8.04877 -0.0702679 8.50545 -0.0700138 8.78745 0.211578C9.06547 0.489594 9.07291 0.947507 8.78647 1.23111L8.78745 1.23209L5.01498 5.00455C4.87404 5.14536 4.68594 5.21463 4.49741 5.21255V5.21548C4.49276 5.21538 4.48744 5.21362 4.48276 5.21353C4.48159 5.21367 4.48002 5.21455 4.47885 5.21451V5.21353C4.31911 5.20968 4.13189 5.15756 3.97885 5.00455C3.96766 4.9933 3.95757 4.98049 3.9476 4.96841L0.211273 1.23209C-0.0703205 0.950106 -0.0705216 0.49342 0.211273 0.211578C0.457953 -0.0351057 0.83836 -0.0661433 1.1185 0.118805L1.23178 0.211578L4.49936 3.47916L7.76694 0.211578Z" />
+</svg>
+ 
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          
+          
+          <a class="" href="/the-latest/">
+            <span class="label-text">THE LATEST</span>
+            
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          
+          
+          <a class="has-secondary-nav" href="/culture/overview/">
+            <span class="label-text">CULTURE</span>
+             <svg width="9" height="6" viewBox="0 0 9 6" xmlns="http://www.w3.org/2000/svg">
+  <path
+    d="M7.76694 0.211578C8.04877 -0.0702679 8.50545 -0.0700138 8.78745 0.211578C9.06547 0.489594 9.07291 0.947507 8.78647 1.23111L8.78745 1.23209L5.01498 5.00455C4.87404 5.14536 4.68594 5.21463 4.49741 5.21255V5.21548C4.49276 5.21538 4.48744 5.21362 4.48276 5.21353C4.48159 5.21367 4.48002 5.21455 4.47885 5.21451V5.21353C4.31911 5.20968 4.13189 5.15756 3.97885 5.00455C3.96766 4.9933 3.95757 4.98049 3.9476 4.96841L0.211273 1.23209C-0.0703205 0.950106 -0.0705216 0.49342 0.211273 0.211578C0.457953 -0.0351057 0.83836 -0.0661433 1.1185 0.118805L1.23178 0.211578L4.49936 3.47916L7.76694 0.211578Z" />
+</svg>
+ 
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          
+          
+          <a class="has-secondary-nav" href="/join-jane-street/overview/">
+            <span class="label-text">JOIN JANE STREET</span>
+             <svg width="9" height="6" viewBox="0 0 9 6" xmlns="http://www.w3.org/2000/svg">
+  <path
+    d="M7.76694 0.211578C8.04877 -0.0702679 8.50545 -0.0700138 8.78745 0.211578C9.06547 0.489594 9.07291 0.947507 8.78647 1.23111L8.78745 1.23209L5.01498 5.00455C4.87404 5.14536 4.68594 5.21463 4.49741 5.21255V5.21548C4.49276 5.21538 4.48744 5.21362 4.48276 5.21353C4.48159 5.21367 4.48002 5.21455 4.47885 5.21451V5.21353C4.31911 5.20968 4.13189 5.15756 3.97885 5.00455C3.96766 4.9933 3.95757 4.98049 3.9476 4.96841L0.211273 1.23209C-0.0703205 0.950106 -0.0705216 0.49342 0.211273 0.211578C0.457953 -0.0351057 0.83836 -0.0661433 1.1185 0.118805L1.23178 0.211578L4.49936 3.47916L7.76694 0.211578Z" />
+</svg>
+ 
+          </a>
+        </li>
+        
+      </ul>
+      <div class="desktop-search-icon">
+        <img src="/static/img/icon-search.svg">
+      </div>
+      <div class="mobile-nav-toggle-button">
+        <span style="display:none">mobile navigation menu toggle</span>
+        <img class="header-open-icon" src="/assets/icon-menu-c17044c2f4a92db9d8d5fca05645f3035aa7880b9e6230a18dbb4b6789629353.svg">
+        <img class="header-close-icon" src="/assets/icon-x-circle-ce41a957ee46ecbf02a4efce778d3370bbf2419e533a35dacc0094db31eec5a2.svg">
+      </div>
+    </nav>
+  </div>
+
+  <div class="secondary-nav-container">
+    
+    
+    
+    
+    
+    
+    
+    <nav class="desktop-nav" data-link="/what-we-do/overview/">
+      <ul>
+        
+        <li class="tab-label ">
+          <a href="/what-we-do/client-offering/">
+            <span class="label-text body-sm">CLIENT OFFERING</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/what-we-do/global-capital-markets/">
+            <span class="label-text body-sm">GLOBAL CAPITAL MARKETS</span>
+          </a>
+        </li>
+        
+      </ul>
+    </nav>
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    <nav class="desktop-nav" data-link="/culture/overview/">
+      <ul>
+        
+        <li class="tab-label ">
+          <a href="/culture/benefits/">
+            <span class="label-text body-sm">BENEFITS</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/culture/our-offices/">
+            <span class="label-text body-sm">OUR OFFICES</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/culture/street-view/">
+            <span class="label-text body-sm">STREET VIEW</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/puzzles/">
+            <span class="label-text body-sm">PUZZLES</span>
+          </a>
+        </li>
+        
+      </ul>
+    </nav>
+    
+    
+    
+    
+    
+    
+    
+    <nav class="desktop-nav" data-link="/join-jane-street/overview/">
+      <ul>
+        
+        <li class="tab-label ">
+          <a href="/join-jane-street/departments/">
+            <span class="label-text body-sm">DEPARTMENTS</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/join-jane-street/open-roles/">
+            <span class="label-text body-sm">OPEN ROLES</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/join-jane-street/programs-and-events/">
+            <span class="label-text body-sm">PROGRAMS AND EVENTS</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/join-jane-street/internships/">
+            <span class="label-text body-sm">INTERNSHIPS</span>
+          </a>
+        </li>
+        
+        <li class="tab-label ">
+          <a href="/join-jane-street/interviewing/">
+            <span class="label-text body-sm">INTERVIEWING</span>
+          </a>
+        </li>
+        
+      </ul>
+    </nav>
+    
+    
+    
+  </div>
+
+  <div class="desktop-search-container">
+    <input class="search-input" placeholder="Search all Jane Street content" />
+  </div>
+
+
+  <div class="mobile-nav-container">
+
+    <div class="mobile-search-container">
+      <img class="search-icon" src="/static/img/icon-search.svg">
+      <input type="search" inputmode="search" placeholder="Search all Jane Street content" class="search-input" />
+    </div>
+
+    <nav class="mobile-nav">
+      <ul>
+        
+        <li class="mobile-nav-item ">
+          
+          
+          <a class="mobile-nav-heading " href="/who-we-are/">
+            Who We Are
+          </a>
+
+          
+
+        </li>
+        
+        <li class="mobile-nav-item ">
+          
+          
+          <a class="mobile-nav-heading has-secondary-nav" href="/what-we-do/overview/">
+            What We Do
+          </a>
+
+          
+          
+          <svg width="9" height="6" viewBox="0 0 9 6" xmlns="http://www.w3.org/2000/svg">
+  <path
+    d="M7.76694 0.211578C8.04877 -0.0702679 8.50545 -0.0700138 8.78745 0.211578C9.06547 0.489594 9.07291 0.947507 8.78647 1.23111L8.78745 1.23209L5.01498 5.00455C4.87404 5.14536 4.68594 5.21463 4.49741 5.21255V5.21548C4.49276 5.21538 4.48744 5.21362 4.48276 5.21353C4.48159 5.21367 4.48002 5.21455 4.47885 5.21451V5.21353C4.31911 5.20968 4.13189 5.15756 3.97885 5.00455C3.96766 4.9933 3.95757 4.98049 3.9476 4.96841L0.211273 1.23209C-0.0703205 0.950106 -0.0705216 0.49342 0.211273 0.211578C0.457953 -0.0351057 0.83836 -0.0661433 1.1185 0.118805L1.23178 0.211578L4.49936 3.47916L7.76694 0.211578Z" />
+</svg>
+
+          <ul class="mobile-secondary-nav">
+            <li class="mobile-secondary-nav-item ">
+              <a href="/what-we-do/overview/">OVERVIEW</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/what-we-do/client-offering/">CLIENT OFFERING</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/what-we-do/global-capital-markets/">GLOBAL CAPITAL MARKETS</a>
+            </li>
+            
+          </ul>
+          
+          
+
+        </li>
+        
+        <li class="mobile-nav-item ">
+          
+          
+          <a class="mobile-nav-heading " href="/the-latest/">
+            The Latest
+          </a>
+
+          
+
+        </li>
+        
+        <li class="mobile-nav-item ">
+          
+          
+          <a class="mobile-nav-heading has-secondary-nav" href="/culture/overview/">
+            Culture
+          </a>
+
+          
+          
+          <svg width="9" height="6" viewBox="0 0 9 6" xmlns="http://www.w3.org/2000/svg">
+  <path
+    d="M7.76694 0.211578C8.04877 -0.0702679 8.50545 -0.0700138 8.78745 0.211578C9.06547 0.489594 9.07291 0.947507 8.78647 1.23111L8.78745 1.23209L5.01498 5.00455C4.87404 5.14536 4.68594 5.21463 4.49741 5.21255V5.21548C4.49276 5.21538 4.48744 5.21362 4.48276 5.21353C4.48159 5.21367 4.48002 5.21455 4.47885 5.21451V5.21353C4.31911 5.20968 4.13189 5.15756 3.97885 5.00455C3.96766 4.9933 3.95757 4.98049 3.9476 4.96841L0.211273 1.23209C-0.0703205 0.950106 -0.0705216 0.49342 0.211273 0.211578C0.457953 -0.0351057 0.83836 -0.0661433 1.1185 0.118805L1.23178 0.211578L4.49936 3.47916L7.76694 0.211578Z" />
+</svg>
+
+          <ul class="mobile-secondary-nav">
+            <li class="mobile-secondary-nav-item ">
+              <a href="/culture/overview/">OVERVIEW</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/culture/benefits/">BENEFITS</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/culture/our-offices/">OUR OFFICES</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/culture/street-view/">STREET VIEW</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/puzzles/">PUZZLES</a>
+            </li>
+            
+          </ul>
+          
+          
+
+        </li>
+        
+        <li class="mobile-nav-item ">
+          
+          
+          <a class="mobile-nav-heading has-secondary-nav" href="/join-jane-street/overview/">
+            Join Jane Street
+          </a>
+
+          
+          
+          <svg width="9" height="6" viewBox="0 0 9 6" xmlns="http://www.w3.org/2000/svg">
+  <path
+    d="M7.76694 0.211578C8.04877 -0.0702679 8.50545 -0.0700138 8.78745 0.211578C9.06547 0.489594 9.07291 0.947507 8.78647 1.23111L8.78745 1.23209L5.01498 5.00455C4.87404 5.14536 4.68594 5.21463 4.49741 5.21255V5.21548C4.49276 5.21538 4.48744 5.21362 4.48276 5.21353C4.48159 5.21367 4.48002 5.21455 4.47885 5.21451V5.21353C4.31911 5.20968 4.13189 5.15756 3.97885 5.00455C3.96766 4.9933 3.95757 4.98049 3.9476 4.96841L0.211273 1.23209C-0.0703205 0.950106 -0.0705216 0.49342 0.211273 0.211578C0.457953 -0.0351057 0.83836 -0.0661433 1.1185 0.118805L1.23178 0.211578L4.49936 3.47916L7.76694 0.211578Z" />
+</svg>
+
+          <ul class="mobile-secondary-nav">
+            <li class="mobile-secondary-nav-item ">
+              <a href="/join-jane-street/overview/">OVERVIEW</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/join-jane-street/departments/">DEPARTMENTS</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/join-jane-street/open-roles/">OPEN ROLES</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/join-jane-street/programs-and-events/">PROGRAMS AND EVENTS</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/join-jane-street/internships/">INTERNSHIPS</a>
+            </li>
+            
+            <li class="mobile-secondary-nav-item ">
+              <a href="/join-jane-street/interviewing/">INTERVIEWING</a>
+            </li>
+            
+          </ul>
+          
+          
+
+        </li>
+        
+
+        <li class="mobile-nav-item ">
+          <a class="mobile-nav-heading" href="/contact-us">
+            CONTACT US
+          </a>
+        </li>
+      </ul>
+      <div class="nav-footer">
+        <ul>
+          <li><a class="mobile-nav-footer-item" href="/disclosures-and-policies/">Disclosures & Policies</a></li>
+          <li><a class="mobile-nav-footer-item" href="/privacy-notice/">Privacy</a></li>
+          <li><a class="mobile-nav-footer-item" href="/fraud-and-impersonation-warnings/">Fraud and Impersonation
+              Warnings</a></li>
+        </ul>
+      </div>
+    </nav>
+  </div>
+
+</header>
+
+  <div class="site-wrap">
+    
+
+
+
+
+
+
+
+    <main class="page-content
+        
+        "
+      aria-label="Content">
+      <div class="plain-template">
+  
+    <div class="container">
+        <div class="page-column row">
+    <section class="col-12">
+        <div class="center">
+        <h2>Error</h2>
+        <h3>This page does not exist.</h3>
+        </div>
+
+        <div class="four-oh-four margin-top-20">
+            <span>4</span>
+
+
+
+  <img id="404_circle.svg" class="httpstatus-img" src="/assets/404_circle-b0eb01420d02681456e2f3dfc033aa929b5f09bf6c0908dd2702c595685b6f34.svg">
+
+
+<span>4</span>
+        </div>
+    </section>
+</div>
+
+    </div>
+</div>
+
+    </main>
+    <footer>
+  <div class="container">
+
+    <div class="row">
+      <div class="col-12">
+        <ul class="flex-container">
+          
+            
+              
+                <li><a href="/who-we-are/" class="font-weight-medium">Who We Are</a></li>
+              
+            
+          
+            
+              
+                <li><a href="/what-we-do/overview/" class="font-weight-medium">What We Do</a></li>
+              
+            
+          
+            
+              
+                <li><a href="/the-latest/" class="font-weight-medium">The Latest</a></li>
+              
+            
+          
+            
+              
+                <li><a href="/culture/overview/" class="font-weight-medium">Culture</a></li>
+              
+            
+          
+            
+              
+                <li><a href="/join-jane-street/overview/" class="font-weight-medium">Join Jane Street</a></li>
+              
+            
+          
+            
+              
+                <li><a href="/contact-us/" class="font-weight-medium">Contact Us</a></li>
+              
+            
+          
+        </ul>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-12 flex-container">
+
+        <div class="disclosures">
+          <p class="caption">
+            <a href="/zh/">简体中文</a><span class="divider">|</span>
+            <a href="/disclosures-and-policies/">Disclosures and Policies</a><span class="divider">|</span>
+            <a href="/privacy-notice/">Privacy</a><span class="divider">|</span>
+            <a href="/ad-cookie-policy/">Cookies</a><span class="divider">|</span>
+            <a href="/fraud-and-impersonation-warnings/">Fraud and Impersonation Warnings</a>
+          </p>
+        </div>
+
+        <div class="eoe">
+          <p class="caption">Jane Street is an Equal Opportunity Employer</p>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-12">
+
+        <p class="caption copyright">
+          &copy; 2026 Jane Street Group, LLC. All rights reserved. Services are provided in the U.S. by Jane Street Capital, LLC and Jane Street Execution Services, LLC, each of which is a SEC-registered broker
+          dealer and member of FINRA (<a href="https://www.finra.org/">www.finra.org</a>). Regulated activities are undertaken in Europe by Jane Street Financial Limited, an investment firm authorized and regulated by the U.K. Financial
+          Conduct Authority, and Jane Street Netherlands B.V., an investment firm authorized and regulated by the Netherlands Authority for the Financial Markets (<i>Autoriteit Financiële Markten</i>), and in Hong Kong by Jane Street Hong
+          Kong Limited, a regulated entity under the Hong Kong Securities and Futures Commission (CE No. BAL548). Each of these entities is a wholly owned subsidiary of Jane Street Group, LLC. This material is provided for informational
+          purposes only and does not constitute an offer or solicitation for the purchase or sale of any security or other financial instrument.<span class="divider">|</span>Jane Street and the concentric circle mark are registered
+          trademarks of Jane Street.
+        </p>
+
+      </div>
+    </div>
+
+  </div>
+</footer>
+
+<script type="text/javascript" src="/assets/main-2c010fce82442465ae5240d640a09b5999204368c2c5445de33463808bfc6cd7.js"></script>
+
+
+
+  </div>
+</body>
+
+</html>

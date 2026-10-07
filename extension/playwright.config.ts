@@ -13,5 +13,7 @@ export default defineConfig({
     { name: "page", testDir: "tests/page" },
     // La vraie extension chargée dans Chromium, face à un faux Kairo local (un port : en série).
     { name: "e2e", testDir: "tests/e2e", fullyParallel: false, workers: 1 },
+    // Banc de formulaires témoins : de vrais formulaires enregistrés, rejoués hors ligne (bench/README.md).
+    { name: "bench", testDir: "bench", testMatch: /.*\.spec\.ts$/ },
   ],
 });

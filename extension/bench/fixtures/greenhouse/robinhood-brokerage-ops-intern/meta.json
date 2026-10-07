@@ -1,0 +1,62 @@
+{
+ "url": "https://job-boards.greenhouse.io/embed/job_app?for=robinhood&token=8198198",
+ "recordedAt": "2026-10-07T16:11:19.134Z",
+ "board": "robinhood",
+ "jobId": "8198198",
+ "variant": "react",
+ "title": "Brokerage Operations Intern (Summer 2027)",
+ "company": "Robinhood",
+ "notes": [
+  "téléphone à indicatif séparé (liste des pays)",
+  "ville : liste à recherche distante (géocodeur) ; une recherche qui échoue désactive le champ",
+  "école : liste à recherche distante, propre au board (« Ecole Polytechnique Fédérale de Lausanne » → « Ecole Polytechnique Fédérale de Lausanne » ; « EPFL » → rien)",
+  "options chargées du réseau à la première ouverture : degree--0 (y taper lance une recherche absente de l'archive)",
+  "1 groupe(s) de cases",
+  "questions démographiques (5, 1 avec réponse libre conditionnelle)"
+ ],
+ "requestedUrl": "https://boards.greenhouse.io/embed/job_app?for=robinhood&token=8198198",
+ "controls": {
+  "total": 25,
+  "text": 8,
+  "textarea": 0,
+  "select": 0,
+  "react_select": 13,
+  "react_select_multi": 0,
+  "combobox_remote": 2,
+  "dropdown_custom": 0,
+  "file": 1,
+  "checkbox": 1,
+  "radio": 0
+ },
+ "remote": {
+  "city": {
+   "selector": "[id=\"candidate-location\"]",
+   "queries": {
+    "Lausanne": [
+     "Lausanne, Vaud, Switzerland",
+     "Le Mont-sur-Lausanne, Vaud, Switzerland",
+     "Bussigny-près-Lausanne, Vaud, Switzerland",
+     "Cheseaux-sur-Lausanne, Vaud, Switzerland",
+     "Belmont-sur-Lausanne, Vaud, Switzerland",
+     "Romanel-sur-Lausanne, Vaud, Switzerland",
+     "Lausanne 25, Vaud, Switzerland",
+     "Lausanne 26, Vaud, Switzerland",
+     "Lausanne, France",
+     "Township of Lausanne, Pennsylvania, United States"
+    ]
+   }
+  },
+  "school": {
+   "selector": "[id=\"school--0\"]",
+   "queries": {
+    "Ecole Polytechnique Fédérale de Lausanne": [
+     "Ecole Polytechnique Fédérale de Lausanne"
+    ],
+    "EPFL": []
+   }
+  }
+ },
+ "lazy": [
+  "degree--0"
+ ]
+}

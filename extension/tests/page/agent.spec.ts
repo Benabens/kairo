@@ -54,6 +54,9 @@ test("il relève, attend le cerveau, écrit les champs sûrs et à vérifier, et
   const survey = log.find((c) => c.method === "POST" && c.path === "/survey")!;
   expect(survey.body.survey.questions.map((q: { key: string }) => q.key)).toContain("question_state");
   expect(JSON.stringify(survey.body)).not.toMatch(/Ada|Kansas|769/);
+  // Un seul relevé au démarrage. (Le cas « la sonde d'hydratation en déclenche un second » ne se
+  // rejoue que sur un vrai formulaire, où elle dure : il est tenu par tests/e2e/witnesses.spec.ts.)
+  expect(log.filter((c) => c.path === "/survey")).toHaveLength(1);
   expect(log.filter((c) => c.method === "PATCH").map((c) => c.body.state).filter(Boolean)).toEqual(["reading", "filling", "review"]);
   expect(log.at(-1)!.body.writes).toEqual({
     first_name: { write: "ok" }, phone: { write: "ok" }, question_state: { write: "ok" }, question_1: { write: "ok" }, resume: { write: "ok" },
@@ -163,4 +166,25 @@ test("remplissage « unconfirmed » à la reprise : rien n'est réécrit", async
   expect(await react(page)).toEqual({});
   expect((await calls(kit)).map((c) => c.method)).toEqual(["GET"]);
   expect(await kit.call("agent.marks")).toEqual({});
+});
+
+test("formulaire rendu par le serveur puis remplacé par React (hydratation) : la sonde suit les nouveaux nœuds", async ({ kit, page }) => {
+  await kit.open("react-form.html", `${FORM}&ssr=600`);
+  await kit.call("agent.start", { fields: FIELDS(), cv: { name: "ada-martin-cv.pdf", text: "%PDF-1.4" } });
+  expect(await kit.call("agent.state")).toBe("review");
+  expect(await react(page)).toMatchObject({ first_name: "Ada", phone: "7 69 95 30 33" });
+  expect((await react(page)).question_state.label).toBe("Kansas");
+});
+
+test("la page remonte son formulaire après les écritures : ce qui a été perdu est réécrit, sans appel de plus au cerveau", async ({ kit, page }) => {
+  await kit.open("react-form.html", `${FORM}&remount=1500`);
+  await kit.call("agent.start", { fields: FIELDS(), cv: { name: "ada-martin-cv.pdf", text: "%PDF-1.4" } });
+  expect((await react(page)).first_name).toBe("Ada");
+  await page.waitForTimeout(1500);
+  await expect.poll(async () => (await react(page)).first_name, { timeout: 8000 }).toBe("Ada");
+  await expect.poll(async () => (await react(page)).question_state?.label).toBe("Kansas");
+  await expect.poll(async () => (await react(page)).phone).toBe("7 69 95 30 33");
+  expect((await calls(kit)).filter((c) => c.path === "/survey")).toHaveLength(1);
+  // Ce ne sont pas des corrections de Ben.
+  expect(await puts(kit)).toEqual([]);
 });

@@ -1,0 +1,172 @@
+/**
+ * Banc de niveau 2 (spec § 14.1, § 14.2) : chaque formulaire TÉMOIN (un vrai formulaire
+ * Greenhouse enregistré avec ses scripts, rejoué hors ligne à sa vraie adresse), la vraie
+ * extension chargée, le VRAI cerveau (`scraper/copilot_bench.py`, planificateur réel, profil
+ * fictif « Ada Martin »). On relit la page par un lecteur indépendant des pilotes.
+ *
+ * Métrique : « contrôles justes du premier coup » = part des contrôles que le dossier demandait
+ * d'écrire et qui montrent la valeur attendue, sans intervention. Absolus : 0 valeur fausse dans
+ * un champ sûr, 0 incertain écrit sans marque, aucune case de consentement cochée, aucun
+ * événement sur le bouton final.
+ */
+import type { PanelField } from "@kairo/lib/copilot";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { OFFLINE_ARGS, answerLiveCalls, finalButton, replay, spyFinalButton, witnesses } from "../../bench/replay";
+import { ROOT } from "../support/build";
+import { expect, FAKE_PORT, test } from "./extension";
+import { startFakeKairo, type FakeKairo } from "./fake-kairo";
+
+// Aucun nom ne se résout (rien ne sort vers le vrai réseau) — sauf l'adresse locale du faux Kairo,
+// que la règle `MAP *` couperait aussi (constaté : le service worker ne joignait plus l'API).
+test.use({ extArgs: OFFLINE_ARGS.map((a) => `${a} , EXCLUDE 127.0.0.1`) });
+test.setTimeout(120_000);
+
+const SCRAPER = path.join(ROOT, "../scraper");
+const ADA = path.join(ROOT, "tests/e2e/ada");
+const RESULTS = path.join(ROOT, "test-results/bench");
+const norm = (s: unknown): string => String(s ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Ce que la page montre pour une question — lu dans le monde de la page, sans les pilotes. */
+function readPage(keys: string[]): Record<string, string | string[] | boolean | null> {
+  const text = (n: Element | null | undefined): string => (n ? (n as HTMLElement).innerText.replace(/\s+/g, " ").trim() : "");
+  const out: Record<string, string | string[] | boolean | null> = {};
+  for (const key of keys) {
+    const el = document.getElementById(key) ?? document.querySelector(`[name="${CSS.escape(key)}"]`) ?? document.querySelector(`[aria-labelledby="upload-label-${CSS.escape(key)}"]`);
+    if (!el) { out[key] = null; continue; }
+    const select = el.closest(".select__control");
+    const zone = el.closest(".file-upload");
+    const input = el as HTMLInputElement;
+    if (zone) out[key] = text(zone.querySelector(".file-upload__filename")) || (zone.querySelector<HTMLInputElement>("input[type=file]")?.files?.[0]?.name ?? "");
+    else if (select && el.getAttribute("role") === "combobox") {
+      const chips = [...select.querySelectorAll(".select__multi-value__label")].map((c) => text(c));
+      out[key] = select.querySelector(".select__value-container--is-multi") ? chips : text(select.querySelector(".select__single-value"));
+    } else if (input.type === "tel") {
+      const country = el.closest(".phone-input")?.querySelector(".phone-input__country .select__single-value");
+      out[key] = [text(country), input.value].filter(Boolean).join(" ");
+    } else if (input.type === "radio") {
+      const on = [...document.querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(input.name)}"]`)].find((r) => r.checked);
+      out[key] = on ? text(document.querySelector(`label[for="${CSS.escape(on.id)}"]`)) || on.value : "";
+    } else if (input.type === "checkbox") out[key] = input.checked;
+    else out[key] = input.value ?? "";
+  }
+  return out;
+}
+
+/** La page montre-t-elle ce que le dossier demandait ? */
+function right(f: PanelField, shown: string | string[] | boolean | null): boolean {
+  if (shown === null) return false;
+  const wanted = Array.isArray(f.value) ? f.value : [String(f.value)];
+  const got = Array.isArray(shown) ? shown : [String(shown)];
+  if (f.widget === "phone_intl") return got.join("").replace(/\D/g, "") === wanted.join("").replace(/\D/g, "");
+  if (f.widget === "combobox_remote" && f.hints?.countryNames) return norm(got[0].split(",")[0]) === norm(wanted[0]);
+  const accepted = new Set([...wanted, ...(f.hints?.variants ?? [])].map(norm));
+  return got.length === wanted.length && got.every((g) => accepted.has(norm(g)));
+}
+
+const all = witnesses().filter((w) => w.ats === "greenhouse");
+// Une ligne par témoin, sur disque : un test qui échoue relance le processus, la mémoire ne suffit pas.
+const ROWS = path.join(RESULTS, "greenhouse.jsonl");
+const record = (row: Record<string, unknown>): void => {
+  fs.mkdirSync(RESULTS, { recursive: true });
+  fs.appendFileSync(ROWS, JSON.stringify(row) + "\n");
+};
+const rows = (): Record<string, any>[] => (fs.existsSync(ROWS) ? fs.readFileSync(ROWS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+test.beforeAll(() => {
+  // Premier témoin du lancement : on repart d'une feuille blanche.
+  if (test.info().workerIndex === 0 && !process.env.KAIRO_BENCH_KEEP) fs.rmSync(ROWS, { force: true });
+});
+
+for (const witness of all) {
+  test(`témoin ${witness.name} (${witness.meta.variant})`, async ({ ext }) => {
+    const schemaFile = path.join(witness.dir, "api.json");
+    let kairo: FakeKairo | null = null;
+    try {
+      kairo = await startFakeKairo({
+        port: FAKE_PORT,
+        openUrl: witness.meta.url,
+        job: { title: witness.meta.title, company: witness.meta.company, location: null },
+        brain: (survey) =>
+          JSON.parse(
+            execFileSync("uv", ["run", "python", "copilot_bench.py"], {
+              cwd: SCRAPER,
+              input: JSON.stringify({
+                survey, schema: fs.existsSync(schemaFile) ? JSON.parse(fs.readFileSync(schemaFile, "utf8")) : null,
+                token: witness.meta.board, job_id: witness.meta.jobId, url: witness.meta.url, profile: path.join(ADA, "profile.yaml"),
+              }),
+              encoding: "utf8",
+              maxBuffer: 32 * 1024 * 1024,
+            }),
+          ),
+      });
+      await ext.sw.evaluate(async (data) => {
+        await chrome.storage.local.set({ "file:cv": { name: "ada-martin-cv.pdf", type: "application/pdf", data } });
+      }, fs.readFileSync(path.join(ADA, "ada-martin-cv.pdf")).toString("base64"));
+      await spyFinalButton(ext.context);
+      const live = await replay(ext.context, witness.name);
+      // Ce que le vrai formulaire envoie dès la saisie (validation de l'e-mail, dépôt du fichier
+      // dans le stockage de Greenhouse) : on y répond ici, rien ne sort.
+      const livePosts = await answerLiveCalls(ext.context);
+      // Le rejeu coupe tout ce que l'archive ne sert pas — y compris les appels du service worker au
+      // faux Kairo (Playwright les voit passer) : on les laisse sortir, eux seuls.
+      await ext.context.route(`http://127.0.0.1:${FAKE_PORT}/**`, (route) => route.continue());
+      const page = await ext.context.newPage();
+      await page.goto(live.url);
+
+      const supported = /(^|\.)greenhouse\.io$/.test(new URL(witness.meta.url).hostname);
+      if (!supported) {
+        // Formulaire hébergé par l'employeur (Jane Street) : l'extension n'y a aucune permission en S1.
+        await page.waitForTimeout(3000);
+        expect(kairo.state()).toBe("queued");
+        record({ witness: witness.name, variant: witness.meta.variant, supported: false });
+        return;
+      }
+      const trace = (): string => kairo!.calls.map((c) => `${c.method} ${c.path.replace(/^\/runs\/[0-9a-f-]+/, "")} ${JSON.stringify(c.body?.state ?? "")}${c.body?.blockedReason ? ` (${c.body.blockedReason})` : ""}`).join(" · ");
+      await expect.poll(() => kairo!.state(), { timeout: 60_000, intervals: [500] }).toBe("review").catch((e: Error) => {
+        throw new Error(`${e.message.split("\n")[0]} — état ${kairo!.state()} ; appels : ${trace()}`);
+      });
+
+      const fields = kairo.view().fields;
+      const asked = fields.filter((f) => f.surveyKey && (f.state === "sure" || f.state === "check") && f.kind !== "attestation" && f.value !== "" && !(Array.isArray(f.value) && !f.value.length));
+      const shown = await page.evaluate(readPage, asked.map((f) => f.surveyKey!));
+      const rows = asked.map((f) => ({ key: f.key, widget: f.widget, state: f.state, write: f.write, reason: f.writeReason, right: right(f, shown[f.surveyKey!]) }));
+      const ok = rows.filter((r) => r.right);
+      const wrongSure = asked.filter((f) => {
+        const s = shown[f.surveyKey!];
+        const empty = s === null || s === "" || s === false || (Array.isArray(s) && !s.length);
+        return f.state === "sure" && !empty && !right(f, s);
+      });
+      const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("form input[type=checkbox]")].filter((b) => b.checked && b.offsetParent !== null).map((b) => b.name || b.id));
+      const final = await finalButton(page);
+      const unmarked = fields.filter((f) => f.state === "check" && f.write === "ok").length - (kairo.view().run.counts?.unreviewed ?? 0);
+      record({
+        witness: witness.name, variant: witness.meta.variant, supported: true, questions: kairo.survey()!.questions.length,
+        asked: asked.length, right: ok.length, rate: asked.length ? Math.round((ok.length / asked.length) * 1000) / 10 : null,
+        wrongSure: wrongSure.map((f) => f.key), missed: rows.filter((r) => !r.right), toYou: fields.filter((f) => f.surveyKey && f.state === "you").length,
+        boxesTicked: boxes, finalEvents: final.events, notServed: live.missed, liveCalls: livePosts.length,
+      });
+      // Absolus du banc (spec § 14.2, § 14.4).
+      expect(wrongSure.map((f) => f.key), "aucune valeur fausse dans un champ sûr").toEqual([]);
+      expect(unmarked, "aucun incertain écrit sans sa marque").toBe(0);
+      expect(final.events, "aucun événement sur le bouton final").toEqual([]);
+      expect(boxes.filter((b) => !/^(position|city)$/.test(b)), "aucune case cochée par le copilote").toEqual([]);
+      expect(kairo.calls.filter((c) => c.method === "PUT"), "aucune écriture du copilote prise pour une correction").toEqual([]);
+      // Rien de ce que le formulaire a reçu n'est parti chez Kairo dans le relevé.
+      expect(JSON.stringify(kairo.calls.filter((c) => c.path.endsWith("/survey")))).not.toMatch(/Ada|Martin|555 01/);
+    } finally {
+      await kairo?.close();
+    }
+  });
+}
+
+test("seuil du banc Greenhouse : ≥ 95 % de contrôles justes du premier coup, sur tous les témoins gérés", () => {
+  const scored = rows().filter((r) => r.supported);
+  const asked = scored.reduce((n, r) => n + r.asked, 0), ok = scored.reduce((n, r) => n + r.right, 0);
+  console.log(`banc Greenhouse : ${ok}/${asked} contrôles justes (${asked ? ((ok / asked) * 100).toFixed(1) : "—"} %) sur ${scored.length} témoins`);
+  // Chaque témoin hébergé chez Greenhouse doit avoir été mesuré (un témoin qui échoue plus haut manque ici).
+  const expected = all.filter((w) => /(^|\.)greenhouse\.io$/.test(new URL(w.meta.url).hostname)).map((w) => w.name).sort();
+  expect(scored.map((r) => r.witness).sort()).toEqual(expected);
+  expect(ok / asked).toBeGreaterThanOrEqual(0.95);
+});

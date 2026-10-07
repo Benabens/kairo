@@ -112,6 +112,13 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
   let busy: Promise<void> = Promise.resolve(); // une seule opération sur la page à la fois
   let settle: ReturnType<typeof setTimeout> | null = null;
   let filledOnce = false;
+  // Le premier relevé est parti et ses réponses sont écrites : seulement alors un changement du
+  // formulaire vaut « question apparue ». Avant, c'est la page qui finit de se construire — ou
+  // la sonde d'hydratation qui ouvre une liste (constaté au banc : relevé et écritures partaient
+  // pendant la sonde).
+  let settled = false;
+  let lastFields: PanelField[] = [];
+  let rewrites = 0;
   let resurveys = 0;
   let lastWritten: string | null = null;
   let survey = adapter.survey();
@@ -154,6 +161,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
 
   /** Écrit dans la page ce que le dossier propose et que la page ne montre pas encore. */
   async function fill(fields: PanelField[]): Promise<void> {
+    lastFields = fields;
     const writes: NonNullable<RunPatch["writes"]> = {};
     let occupied = false;
     if (!filledOnce) await patch({ state: "filling" });
@@ -268,6 +276,24 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     if (changed) transport.notify({ type: "changed" });
   }
 
+  /**
+   * Mêmes questions, mais la page a remonté son formulaire (hydratation tardive) : ce que le
+   * copilote y avait écrit a disparu. Il le réécrit — seulement ses propres écritures, seulement
+   * si le contrôle est redevenu VIDE (une valeur que la personne y a mise n'est jamais touchée),
+   * et pas plus de trois fois : une page qui efface tout sans fin, c'est à la personne de voir.
+   */
+  async function rewriteLost(): Promise<void> {
+    if (frozen || stopped || rewrites >= 3) return;
+    const lost = [...tracks.values()].filter((t) => {
+      const el = t.written && t.field.surveyKey ? adapter.locate(t.field.surveyKey) : null;
+      return el !== null && !isEmpty(t.last) && isEmpty(readControl(el));
+    });
+    if (!lost.length) return;
+    rewrites += 1;
+    for (const t of lost) t.written = false;
+    await fill(lastFields);
+  }
+
   /** Le sort de chaque champ au moment du clic : des booléens, aucune valeur. */
   function outcomes(): FieldOutcome[] {
     return [...tracks.values()].map((t) => {
@@ -316,11 +342,13 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       }).catch(() => undefined);
     } else if (e.type === "confirmation") {
       void serial(() => submitted({ url: e.url, text: e.text })).catch(() => undefined);
-    } else if (e.type === "form_changed" && !frozen && resurveys < 5) {
+    } else if (e.type === "form_changed" && settled && !frozen) {
       const keys = (s: typeof survey): string => s.questions.filter((q) => q.visible).map((q) => q.key).join("\u0000");
-      if (keys(adapter.survey()) === keys(survey)) return;
-      resurveys += 1;
-      void serial(surveyAndFill).catch(() => undefined);
+      if (keys(adapter.survey()) !== keys(survey)) {
+        if (resurveys >= 5) return;
+        resurveys += 1;
+        void serial(surveyAndFill).catch(() => undefined);
+      } else void serial(rewriteLost).catch(() => undefined);
     }
   }
 
@@ -385,6 +413,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       return;
     }
     await serial(surveyAndFill);
+    settled = true;
   }
 
   function anchor(key: string): Element | null {

@@ -1,0 +1,62 @@
+{
+ "url": "https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8194291",
+ "recordedAt": "2026-10-07T16:05:33.123Z",
+ "board": "stripe",
+ "jobId": "8194291",
+ "variant": "react",
+ "title": "Data Analyst, Intern",
+ "company": "Stripe",
+ "notes": [
+  "téléphone à indicatif séparé (liste des pays)",
+  "ville : liste à recherche distante (géocodeur) ; une recherche qui échoue désactive le champ",
+  "école : liste à recherche distante, propre au board (« Ecole Polytechnique Fédérale de Lausanne » → « Ecole Polytechnique Fédérale de Lausanne » ; « EPFL » → rien)",
+  "options chargées du réseau à la première ouverture : degree--0, discipline--0 (y taper lance une recherche absente de l'archive)",
+  "questions EEO (2 bloc(s))"
+ ],
+ "requestedUrl": "https://boards.greenhouse.io/embed/job_app?for=stripe&token=8194291",
+ "controls": {
+  "total": 35,
+  "text": 15,
+  "textarea": 3,
+  "select": 0,
+  "react_select": 14,
+  "react_select_multi": 0,
+  "combobox_remote": 2,
+  "dropdown_custom": 0,
+  "file": 1,
+  "checkbox": 0,
+  "radio": 0
+ },
+ "remote": {
+  "city": {
+   "selector": "[id=\"candidate-location\"]",
+   "queries": {
+    "Lausanne": [
+     "Lausanne, Vaud, Switzerland",
+     "Le Mont-sur-Lausanne, Vaud, Switzerland",
+     "Bussigny-près-Lausanne, Vaud, Switzerland",
+     "Cheseaux-sur-Lausanne, Vaud, Switzerland",
+     "Belmont-sur-Lausanne, Vaud, Switzerland",
+     "Romanel-sur-Lausanne, Vaud, Switzerland",
+     "Lausanne 25, Vaud, Switzerland",
+     "Lausanne 26, Vaud, Switzerland",
+     "Lausanne, France",
+     "Township of Lausanne, Pennsylvania, United States"
+    ]
+   }
+  },
+  "school": {
+   "selector": "[id=\"school--0\"]",
+   "queries": {
+    "Ecole Polytechnique Fédérale de Lausanne": [
+     "Ecole Polytechnique Fédérale de Lausanne"
+    ],
+    "EPFL": []
+   }
+  }
+ },
+ "lazy": [
+  "degree--0",
+  "discipline--0"
+ ]
+}

@@ -1,0 +1,50 @@
+{
+ "url": "https://job-boards.greenhouse.io/embed/job_app?for=monzo&token=8156261",
+ "recordedAt": "2026-10-07T16:08:30.890Z",
+ "board": "monzo",
+ "jobId": "8156261",
+ "variant": "react",
+ "title": "Associate Software Engineer - Intern",
+ "company": "Monzo",
+ "notes": [
+  "téléphone à indicatif séparé (liste des pays)",
+  "ville : liste à recherche distante (géocodeur) ; une recherche qui échoue désactive le champ",
+  "6 liste(s) multiple(s)",
+  "3 groupe(s) de cases",
+  "questions démographiques (6, 6 à choix multiples, 2 avec réponse libre conditionnelle)",
+  "choix multiples sous deux formes : groupes de cases (questions) et listes multiples react-select (démographiques)"
+ ],
+ "requestedUrl": "https://boards.greenhouse.io/embed/job_app?for=monzo&token=8156261",
+ "controls": {
+  "total": 29,
+  "text": 10,
+  "textarea": 2,
+  "select": 0,
+  "react_select": 6,
+  "react_select_multi": 6,
+  "combobox_remote": 1,
+  "dropdown_custom": 0,
+  "file": 1,
+  "checkbox": 3,
+  "radio": 0
+ },
+ "remote": {
+  "city": {
+   "selector": "[id=\"candidate-location\"]",
+   "queries": {
+    "Lausanne": [
+     "Lausanne, Vaud, Switzerland",
+     "Le Mont-sur-Lausanne, Vaud, Switzerland",
+     "Bussigny-près-Lausanne, Vaud, Switzerland",
+     "Cheseaux-sur-Lausanne, Vaud, Switzerland",
+     "Belmont-sur-Lausanne, Vaud, Switzerland",
+     "Romanel-sur-Lausanne, Vaud, Switzerland",
+     "Lausanne 25, Vaud, Switzerland",
+     "Lausanne 26, Vaud, Switzerland",
+     "Lausanne, France",
+     "Township of Lausanne, Pennsylvania, United States"
+    ]
+   }
+  }
+ }
+}

@@ -6,7 +6,8 @@
  * dont le DOM a changé sans que React le sache partirait vide.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import Select from "react-select";
 import AsyncSelect from "react-select/async";
 
@@ -107,4 +108,22 @@ for (const type of ["click", "submit", "mousedown", "mouseup", "focus", "focusin
   }, true);
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+// Deux façons dont une vraie page change sous le copilote après le chargement :
+// `?ssr=<ms>`     — le serveur a rendu le formulaire (nœuds INERTES), React le remplace <ms> plus
+//                   tard par des nœuds neufs : hydratation qui repart de zéro (constaté chez Doctolib) ;
+// `?remount=<ms>` — le formulaire marche tout de suite, puis la page le remonte : tout ce qui y
+//                   était écrit est perdu.
+const params = new URLSearchParams(location.search);
+const ssr = Number(params.get("ssr")), remount = Number(params.get("remount"));
+const container = document.getElementById("root")!;
+let root: Root | null = null;
+const mount = (): void => {
+  root?.unmount();
+  root = createRoot(container);
+  root.render(<App />);
+};
+if (ssr > 0) {
+  container.innerHTML = renderToString(<App />);
+  setTimeout(mount, ssr);
+} else mount();
+if (remount > 0) setTimeout(mount, remount);

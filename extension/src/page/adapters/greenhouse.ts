@@ -52,19 +52,27 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
     },
 
     async ready(): Promise<boolean> {
-      const root = await until(form, 10_000, 100);
-      if (!root) return false;
-      // Sonde d'hydratation : une liste react-select qui s'ouvre prouve que React écoute.
-      // (Un premier clic avant l'hydratation est perdu — leçon du 05/10.)
-      const probe = [...root.querySelectorAll("input[role=combobox]")].find((el) => isReactSelect(el) && !greenhouseRecipe.remote(el));
-      if (!probe || !isReactSelect(probe)) {
+      if (!(await until(form, 10_000, 100))) return false;
+      // Sonde d'hydratation : une liste react-select qui s'ouvre prouve que React écoute. (Un
+      // premier clic avant l'hydratation est perdu — leçon du 05/10.) Le formulaire et la liste
+      // sont RETROUVÉS à chaque essai : une page rendue par le serveur peut remplacer tous ses
+      // nœuds en s'hydratant, et un nœud gardé d'avant ne répond plus jamais (constaté au banc
+      // sur Doctolib : 20 essais sur un champ détaché).
+      const probe = (): HTMLInputElement | null => {
+        const el = [...(form()?.querySelectorAll("input[role=combobox]") ?? [])].find((e) => isReactSelect(e) && !greenhouseRecipe.remote(e));
+        return el && isReactSelect(el) ? el : null;
+      };
+      if (!probe()) {
         await sleep(300);
-        return true;
+        return form() !== null;
       }
       for (let attempt = 0; attempt < 20; attempt += 1) {
-        const options = await openList(probe);
-        closeList(probe);
-        if (options.length) return true;
+        const list = probe();
+        if (list) {
+          const options = await openList(list);
+          closeList(list);
+          if (options.length) return true;
+        }
         await sleep(400);
       }
       return false;
