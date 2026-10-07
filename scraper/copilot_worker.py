@@ -63,20 +63,23 @@ def _one(query, code: str, what: str) -> dict:
 
 def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> tuple[str, str]:
     """Le formulaire à préparer : celui du dossier s'il existe (il ne change jamais sous les
-    réponses de la personne — incident du 01/10), sinon celui de l'offre, sinon celui de
-    l'onglet. L'onglet ouvert doit être CE formulaire."""
+    réponses de la personne — incident du 01/10), sinon celui de l'offre. L'onglet ouvert doit
+    être CE formulaire : même numéro d'annonce ET même board. L'adresse de l'onglet est dite
+    par la page — donc par qui la publie : elle ne désigne jamais le formulaire, elle ne peut
+    que le confirmer. Un formulaire d'une autre entreprise portant le même numéro (revue de
+    sécurité du 08/10) ne reçoit pas le dossier ; hébergé par l'employeur (pas de board dans
+    l'adresse), seul le numéro se compare."""
     token, job_id = board_and_id(opp.get("source"), opp.get("url"))
     own = (previous or {}).get("job") or {}
     if own.get("board") and own.get("gh_id"):
         token, job_id = own["board"], str(own["gh_id"])
+    if not token or not job_id:
+        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire Greenhouse reconnu.")
     page_token, page_id = board_and_id(None, form_url)
-    if page_id and job_id and page_id != job_id:
+    if (page_id and page_id != job_id) or (page_token and page_token.lower() != token.lower()):
         raise TaskError(
             "form_mismatch", "Le formulaire ouvert dans l'onglet n'est pas celui du dossier."
         )
-    token, job_id = token or page_token, job_id or page_id
-    if not token or not job_id:
-        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire Greenhouse reconnu.")
     return token, job_id
 
 

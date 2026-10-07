@@ -145,6 +145,26 @@ class ResolveTaskTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "form_mismatch")
         self.assertEqual(db.store["application"][0]["dossier"], before)
 
+    def test_same_job_number_on_another_board_is_another_form(self) -> None:
+        # Un formulaire d'une AUTRE entreprise qui porterait le même numéro d'annonce (l'adresse
+        # est choisie par qui publie la page) ne reçoit jamais le dossier de celle-ci.
+        db = FakeDb(store())
+        handle(db)
+        before = copy.deepcopy(db.store["application"][0]["dossier"])
+        db.store["copilot_run"][0]["form_url"] = FORM.replace("for=pinterest", "for=attackerco")
+        with self.assertRaises(worker.TaskError) as caught:
+            handle(db)
+        self.assertEqual(caught.exception.code, "form_mismatch")
+        self.assertEqual(db.store["application"][0]["dossier"], before)
+
+    def test_a_first_dossier_is_never_built_for_another_board_than_the_offer(self) -> None:
+        db = FakeDb(store())
+        db.store["copilot_run"][0]["form_url"] = FORM.replace("for=pinterest", "for=attackerco")
+        with self.assertRaises(worker.TaskError) as caught:
+            handle(db)
+        self.assertEqual(caught.exception.code, "form_mismatch")
+        self.assertIsNone(db.store["application"][0]["dossier"])
+
     def test_an_unreachable_api_falls_back_on_the_page(self) -> None:
         def down(_token, _job_id):
             raise OSError("réseau coupé")
