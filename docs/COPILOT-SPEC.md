@@ -8,6 +8,9 @@ qu'il allume lui-même (Q1 changée : § 1, § 9.6, § 13).
 **Troisième revue du 07/10** : Q7 tranchée (le copilote coche seul « informations exactes » et
 « politique de confidentialité lue », § 7.5), Q18 décidée. Toutes les questions du § 0 sont
 décidées, sauf une précision née de Q7 (Q19), sur son défaut.
+**Quatrième revue du 07/10, au soir** : Ben élargit Q7 et tranche Q19 — le copilote coche seul
+**toutes** les cases d'attestation et de consentement, pour les dix types, sur son compte
+(§ 7.5). Seule une case qu'aucune règle ne reconnaît lui reste posée.
 Documents liés : `docs/COPILOT-RESEARCH.md` (état de l'art et sources — chaque fait cité ici
 y renvoie par `[R §x]`), `docs/COPILOT-SPEC-SQL.md` (migrations 080-086 proposées et
 éprouvées en local), `docs/COPILOT-UX-CHOICES.md` (les 8 choix du panneau, décidés le 07/10).
@@ -22,9 +25,9 @@ auto) et fait le captcha ; Kairo passe la carte en « Candidaté » et suit les 
 
 ## 0. Les questions du § 0 : réponses de Ben (07/10)
 
-Ben a répondu le 07/10, en deux fois. **Une question a changé de réponse (Q1) ; toutes sont
-décidées, sauf une précision née de sa réponse à Q7 (Q19), sur son défaut.** La spec est
-écrite avec ces réponses.
+Ben a répondu le 07/10, en trois fois. **Une question a changé de réponse (Q1), une autre a
+été élargie le soir (Q7, avec Q19) ; toutes sont décidées.** Reste une précision née de la
+dernière réponse (Q20), sur son défaut. La spec est écrite avec ces réponses.
 
 | # | Sujet | Réponse | Statut |
 |---|---|---|---|
@@ -34,7 +37,7 @@ décidées, sauf une précision née de sa réponse à Q7 (Q19), sur son défaut
 | Q4 | E-mails, pour Ben | Lecture seule de Gmail depuis son Mac, projet Google séparé, jeton local (§ 11.2). Point dur connu : autorisation à refaire tous les 7 jours tant que le projet est en « Testing ». | décidé par Ben le 07/10 |
 | Q5 | E-mails, autres comptes | Adresse de transfert, aucun accès à leur boîte (§ 11.2). | décidé par Ben le 07/10 |
 | Q6 | Un e-mail déplace la carte ? | Accusé : toujours. Refus, test, entretien : appliqué seul si le rattachement est sans ambiguïté et la citation vérifiée, annulable ; sinon proposé. | décidé par Ben le 07/10 |
-| **Q7** | **Attestations par type** | **Le copilote coche tout seul « informations exactes / certifie l'exactitude » et « politique de confidentialité lue ».** « Me demander » pour les sept autres types : garder mon dossier, vivier, communications, vérification d'antécédents, casier, sanctions, non-concurrence. « Tout seul » = quand la case est reconnue par une règle écrite, jamais par un modèle, et qu'elle ne dit que ça (§ 7.5). | décidé par Ben le 07/10 |
+| **Q7** | **Attestations et consentements** | **Le copilote coche tout seul toutes les cases, pour les dix types** : informations exactes, politique de confidentialité lue, traitement de mes données (RGPD), garder mon dossier, vivier, communications, vérification d'antécédents, casier, sanctions, non-concurrence. Réglage par défaut du compte de Ben : « cocher pour moi » partout ; les autres comptes gardent « me demander » et règlent les leurs. Une case ne lui reste posée que si aucune règle ne la reconnaît. Une case cochée par règle compte comme résolue pour l'envoi auto (§ 7.5, § 9.6). | décidé par Ben le 07/10 — **élargi le soir** (le matin : deux types seulement) |
 | Q8 | Sensibles ouverts | Dans l'extension, sur l'appareil, jamais en base (§ 12.2). | décidé par Ben le 07/10 |
 | Q9 | Le CV | Stockage privé de Kairo, une seule version pour le cloud et le copilote. | décidé par Ben le 07/10 |
 | Q10 | Workday | S'arrêter à chaque étape. Donc pas d'envoi auto sur un formulaire en plusieurs étapes. | décidé par Ben le 07/10 |
@@ -46,7 +49,8 @@ décidées, sauf une précision née de sa réponse à Q7 (Q19), sur son défaut
 | Q16 | Durée | On garde tout, le plan s'allonge : ≈ 5 semaines et demie, plus l'envoi auto — ≈ 36,5 jours, un peu plus de 7 semaines (§ 15.0). | décidé par Ben le 07/10 |
 | Q17 | La question « retenir ? » | Posée à chaque correction, à chaque champ « à toi » rempli, à chaque proposition incertaine validée (§ 9.4). | décidé par Ben le 07/10 |
 | Q18 | L'envoi auto, pour qui ? (née de Q1) | Le réglage existe par compte, mais il est **allumable par Ben seul d'abord**, derrière un interrupteur d'exploitation. Ouvert aux autres comptes après l'avis du chantier 4 — ses conditions d'utilisation disent aujourd'hui que « l'utilisateur valide chaque envoi » — et après un mois d'envois auto de Ben sans incident. | décidé par Ben le 07/10 |
-| **Q19** | **Le consentement au traitement de tes données** (née de Q7) | C'est la case RGPD de presque tous les formulaires européens (« j'accepte que X traite mes données pour cette candidature »). Ce n'est ni « informations exactes » ni « politique de confidentialité lue » : un consentement, pas un accusé de lecture. Défaut : **« me demander »** — donc ces formulaires ne partent pas en envoi auto. Si tu veux qu'elle suive la règle de « politique lue », dis-le : c'est un dixième type à régler (§ 7.5). | **ouverte — défaut appliqué au 07/10** |
+| Q19 | Le consentement au traitement des données (née de Q7) | Dixième type de case, « traitement de mes données ». Il suit la même règle que les autres : coché tout seul sur le compte de Ben. | décidé par Ben le 07/10 (le défaut « me demander » n'aura tenu que quelques heures) |
+| **Q20** | **Une clause d'un type inconnu dans une case reconnue** (née de Q7 élargie) | « Je certifie l'exactitude **et** j'accepte l'arbitrage », une renonciation à un recours, une cession de droits : la case porte un engagement qui n'est dans aucun des dix types. Défaut : **posée à Ben**, comme toute case de type inconnu. L'autre lecture possible de ta règle — « reconnue par au moins une règle, donc cochée » — accepterait ces clauses sans que tu les voies. (§ 7.5) | **ouverte — défaut appliqué au 07/10** |
 
 À faire hors de cette branche, noté ici pour ne pas le perdre : réécrire avec le chantier 4
 la clause « l'utilisateur valide chaque envoi » avant d'ouvrir l'envoi auto à d'autres comptes.
@@ -69,7 +73,9 @@ test (§ 14.4) qui échoue si le code la viole.
   - **jamais de diplôme inventé, de nationalité ou de droit au travail que je n'ai pas
     (citoyen français : UE/CH oui, US/CA/GB = sponsorship) ;**
   - **les cases d'attestation légale ne sont jamais cochées d'office, seulement selon un choix
-    explicite que j'enregistre par type de case.**
+    explicite que j'enregistre par type de case.** *(07/10 : ce choix, pour le compte de Ben,
+    est « cocher pour moi » sur les dix types — enregistré sous son jeton, visible et
+    réversible, § 7.5. Pour tout autre compte, rien n'est coché sans sa propre règle.)*
   - *(07/10)* **L'envoi auto n'invente jamais une réponse : il ne part que si tout est sûr.**
 - **« Infos candidatures.md » (famille, religion) n'entre jamais dans le profil.**
 
@@ -162,7 +168,9 @@ Le glossaire de l'UI (`CLAUDE.md` : *signal, offre, annonce, candidature*) et ce
 | **Marque** | Le repère que le copilote dessine par-dessus un champ rempli de la page, au même code que le panneau. | highlight, overlay (dans l'UI) |
 | **Relu** | Un champ « à vérifier » que la personne a validé (« ok ») ou corrigé. Un geste, jamais un simple regard ; relu ne veut pas dire sûr. | vu ; validé (= le dossier validé de l'essai à blanc) |
 | **Type de champ** | Ce qui s'apprend d'un champ, pour régler la question « retenir ? » : liste liée au profil, question fermée, réponse courte, réponse rédigée, droit au travail, question démographique. | nature (= le `type` du dossier) |
-| **Attestation** | Case par laquelle la personne certifie ou consent. Existe déjà. Son **type** (9 types, § 7.5) et le **choix** que la personne a enregistré pour ce type. | |
+| **Attestation** | Case par laquelle la personne certifie ou consent. Existe déjà. Son **type** (10 types, § 7.5) et le **choix** que la personne a enregistré pour ce type. | |
+| **Accord** (d'une case) | Ce qu'une règle « cocher pour moi » applique : accepter l'engagement ou faire la déclaration — pas le geste de cocher. Une case tournée à l'envers est laissée décochée. | coche (le geste) |
+| **Déclaration** | Une case qui affirme un fait sur la personne (casier, sanctions, non-concurrence), par opposition à un **consentement** (traitement des données, vivier, communications). La régler sur « cocher », c'est dire que le fait est vrai. | attestation (le mot couvre les deux) |
 | **Courrier de suivi** | Un e-mail d'un recruteur ou d'un ATS rattaché à une candidature : accusé, refus, test, entretien, planification, offre. | |
 
 Décisions difficiles à défaire, surprenantes sans contexte, issues d'un vrai arbitrage — donc
@@ -450,7 +458,7 @@ les pilotes ne reconnaissent pas est listé « contrôle inconnu — à toi », 
 ## 6. Modèle de données (points 5 et 7)
 
 SQL complet, éprouvé sur Postgres local le 06/10 puis rejoué le 07/10 avec les ajouts du
-labo puis l'envoi auto (55 refus vérifiés, deux comptes, `anon`, `service_role`) : `docs/COPILOT-SPEC-SQL.md`. Plage **080-089** ; 080-086 utilisées, 087-089
+labo, l'envoi auto puis les dix types de case (56 refus vérifiés, deux comptes, `anon`, `service_role`) : `docs/COPILOT-SPEC-SQL.md`. Plage **080-089** ; 080-086 utilisées, 087-089
 libres. Toutes supposent la tenancy (030-036) appliquée ; toutes sont additives, sauf une
 contrainte relâchée (085).
 
@@ -491,8 +499,8 @@ la validation. `approved` et `dossier_hash` restent utiles à l'essai à blanc d
 | 082 | `answer_memory_version` | chaque valeur remplacée, datée | un déclencheur |
 | 082 | `answer_alias` | rôle du profil → libellé d'option qui le représente | la personne seulement |
 | 082 | `answer_learning` | par type de champ : retenir sans demander / ne jamais retenir (pas de ligne = demander) — la case « ne plus demander » (§ 9.4) | la personne seulement |
-| 083 | `attestation_choice` | choix par type : cocher / laisser (pas de ligne = demander) | la personne seulement |
-| 083 | `attestation_wording` | une formulation précise qu'elle a rangée dans un type | la personne seulement |
+| 083 | `attestation_choice` | choix par type, dix types : cocher / laisser (pas de ligne = demander). Compte de Ben : dix lignes « cocher », écrites sous son jeton | la personne seulement |
+| 083 | `attestation_wording` | une formulation précise qu'elle a rangée dans un type, et son sens (cochée = accord, ou refus) | la personne seulement |
 | 084 | `copilot_field_outcome` + vue `copilot_first_try` | ce qu'est devenu chaque champ, dont « relu avant l'envoi » — booléens, aucune valeur | la personne, en insertion seule |
 | 085 | `mail_message` | un courrier de suivi classé et rattaché (objet + citation, jamais le corps) | les workers ; la personne rattache ou efface |
 | 085 | `mail_inbound` | adresse de transfert d'un compte | le service |
@@ -656,54 +664,75 @@ réponse). Un champ sûr dont l'écriture n'a pas pris devient « à toi ». Un 
 devient **relu** par un geste de la personne (« ok » ou correction) : relu n'est pas sûr —
 c'est sa décision, pas une preuve — mais il ne compte plus dans le garde-fou.
 
-### 7.5 Attestations
+### 7.5 Attestations et consentements
 
-Neuf types : *informations exactes*, *politique de confidentialité lue*, *garder mon dossier*,
-*vivier*, *communications*, *vérification d'antécédents*, *casier*, *sanctions*,
-*non-concurrence* — plus *autre*, qui n'a jamais de règle.
+Dix types de case : *informations exactes*, *politique de confidentialité lue*, *traitement de
+mes données* (le consentement RGPD), *garder mon dossier*, *vivier*, *communications*,
+*vérification d'antécédents*, *casier*, *sanctions*, *non-concurrence* — plus *inconnu*, qui
+n'a jamais de règle.
 
-**Décision de Ben (Q7, 07/10).**
+**Décision de Ben (Q7 et Q19, 07/10 au soir — plus large que celle du matin).** Son objectif :
+que le copilote fasse tout, tout seul. Il coche donc **toutes** les cases d'attestation et de
+consentement, pour les dix types.
 
-| Type de case | Règle de Ben |
+| | Réglage par défaut |
 |---|---|
-| **Informations exactes** (« je certifie l'exactitude de ces informations ») | **le copilote coche tout seul** |
-| **Politique de confidentialité lue** | **le copilote coche tout seul** |
-| Garder mon dossier · vivier · communications · vérification d'antécédents · casier · sanctions · non-concurrence | me demander |
-| Autre (inclassable) | me demander, toujours |
+| **Compte de Ben** | **« Cocher pour moi » pour les dix types** |
+| Tout autre compte | « Me demander » pour les dix types ; chacun règle les siens |
+| Case qu'aucune règle ne reconnaît (type inconnu) | posée à la personne, toujours, quel que soit le compte |
 
-**Ce que « tout seul » veut dire, précisément.** Le copilote coche sans rien demander quand les
-trois sont vrais :
-1. le type de la case est réglé sur « cocher » ;
-2. la case est **reconnue par une règle écrite** du code (expressions françaises, anglaises,
-   allemandes) — **jamais par un modèle** — ou bien Ben a déjà rangé lui-même cette formulation
-   dans ce type ;
-3. **la case ne dit que ça** : elle ne porte l'expression d'aucun type qui n'est pas sur
-   « cocher », et elle tient en 400 caractères (un long texte juridique peut cacher un autre
-   engagement).
+**Comment c'est enregistré.** Les dix règles de Ben sont écrites dans `attestation_choice`
+**sous son jeton**, à la première ouverture du copilote, et lui sont montrées (« tes dix règles
+sont sur "cocher pour moi" »). C'est son choix explicite, type par type, comme le veut la règle
+du § 1 — pas un défaut caché dans le code : il n'existe aucun chemin où l'absence de ligne vaut
+accord, et pour tout autre compte, pas de ligne = demander. Ben repasse un type sur « me
+demander » quand il veut, dans Réglages.
 
-Une seule manque : la case reste décochée, « à toi », et le panneau dit pourquoi. Quand Ben
-la range, la formulation est retenue (son empreinte) et ne lui sera plus posée.
+**Ce que le copilote fait d'une case**, dans l'ordre :
+1. **La reconnaître** — par des règles écrites du code (expressions françaises, anglaises,
+   allemandes) ou par une formulation que la personne a déjà rangée elle-même. **Jamais par un
+   modèle.** Une case peut porter plusieurs types.
+2. Tous ses types sont sur « cocher » → il **applique l'accord**. Un de ses types est sur « me
+   demander » → elle est posée. Sur « laisser » → il applique le refus.
+3. **Aucune règle ne la reconnaît → elle est posée** (« je ne reconnais pas cette case »).
+   Quand la personne la range, la formulation est retenue et ne lui sera plus posée.
 
-- « Je certifie l'exactitude **et** j'ai lu la politique de confidentialité » : cochée — tous
-  ses types sont sur « cocher ».
-- « Je certifie l'exactitude **et** j'accepte une vérification d'antécédents » : **posée à
-  Ben**, toujours. Une case qui mêle un type « me demander » n'est jamais cochée d'office.
-- **Le consentement au traitement de mes données** pour la candidature (la case RGPD de
-  Greenhouse et de presque tous les formulaires européens) **n'est pas** « politique de
-  confidentialité lue » : c'est un consentement, pas un accusé de lecture. La décision de Ben
-  nomme deux types ; celui-ci n'en fait pas partie. Il reste « à toi » (type *autre*) tant que
-  Ben n'a pas dit le contraire — **Q19**.
+**Trois précisions — lectures de la session, à faire relire par Ben.**
+
+- **L'accord, pas le geste.** « Cocher pour moi » veut dire *accepter l'engagement* ou *faire
+  la déclaration*. Presque toutes les cases se cochent pour accepter. Une case tournée à
+  l'envers — « cochez pour ne **pas** recevoir nos offres », « cochez si vous **avez** été
+  condamné » — est donc **laissée décochée**. Le sens de la case se reconnaît par règle
+  écrite ; s'il n'est pas clair, la case est posée.
+- **Casier, sanctions, non-concurrence sont des déclarations, pas des consentements.** Les
+  régler sur « cocher pour moi », c'est dire une fois pour toutes : *je n'ai pas de
+  condamnation, je ne suis visé par aucune sanction, je ne suis lié par aucune clause de
+  non-concurrence*. C'est la parole de Ben, donnée par ce réglage — pas une réponse inventée
+  par le copilote (§ 1). Si sa situation change (une clause dans un contrat de freelance, par
+  exemple), c'est à lui de repasser ce type sur « me demander ».
+  Les mêmes sujets posés en **question Oui / Non** (« Have you ever been convicted… ? ») ne
+  sont pas des cases : leur réponse est un fait, donné une première fois par Ben et retenu par
+  la mémoire des réponses (§ 6.4) — jamais déduit d'une règle de type.
+- **Un engagement d'un type inconnu dans une case par ailleurs reconnue** — « je certifie
+  l'exactitude **et** j'accepte l'arbitrage », une renonciation à un recours, une cession de
+  droits, une autorisation de prélèvement, une exclusivité : la case est **posée**. C'est la
+  règle de Ben (« posée seulement si le type est inconnu ») appliquée à une partie de la case ;
+  une liste écrite d'expressions repère ces clauses étrangères (Q20, défaut appliqué). La
+  limite de 400 caractères du matin disparaît : un consentement RGPD est long.
+
+Et toujours :
 - Un modèle peut *proposer* un type pour une case non reconnue ; sa proposition ne coche rien.
-- Une case cochée par règle se voit : sa source dans le panneau (« cochée · ta règle
-  "informations exactes" »), sa marque dans la page comme tout champ rempli, et un clic pour
+- Une case cochée par règle **se voit** : sa source dans le panneau (« cochée · ta règle
+  "traitement de mes données" »), sa marque dans la page comme tout champ rempli, un clic pour
   la décocher.
-- Les règles vivent dans `attestation_choice`, qui ne s'écrit que sous le jeton de la personne :
-  les deux choix de Ben y seront enregistrés par lui, dans Réglages. Tant qu'ils n'y sont pas,
-  rien n'est coché.
+- Elle **se relit après coup** : pour chaque case cochée ou laissée par règle, le journal du
+  remplissage garde le texte de la case (ce n'est pas une donnée de Ben), les types reconnus et
+  la règle appliquée. Ben peut savoir ce qui a été accepté en son nom, candidature par
+  candidature.
 
-**Pour l'envoi auto** (§ 9.6, condition 3) : une case cochée par règle compte comme résolue.
-Une case « me demander », inclassable, ou qui mêle deux engagements, ne l'est pas : le
-remplissage retombe en « je clique ».
+**Pour l'envoi auto** (§ 9.6, condition 3) : une case cochée ou laissée par règle **compte
+comme résolue**. Une case de type inconnu, de sens incertain, ou portant une clause étrangère
+ne l'est pas : le remplissage retombe en « je clique ».
 
 Libellés de Réglages › Copilote :
 
@@ -711,20 +740,24 @@ Libellés de Réglages › Copilote :
 |---|---|---|
 | Titre de la section | « Cases de consentement » | « Attestations » — le mot de la spec, pas celui des formulaires |
 | Chapeau | « Pour chaque type de case, dis à Kairo quoi faire. Sans règle, il te demande. » | |
+| Chapeau, compte de Ben, première ouverture | « Tes dix règles sont sur "cocher pour moi". Change un type quand tu veux. » | les poser sans le dire — un réglage qu'on n'a pas vu n'est pas un choix |
 | Les trois réglages | « Cocher pour moi » · « Me demander » · « Laisser décochée » | « Accepter » / « Refuser » — on ne sait pas qui accepte quoi ; « Auto » — jargon |
 | Type 1 | « Informations exactes » — *« Je certifie que ces informations sont exactes. »* | |
-| Type 2 | « Politique de confidentialité lue » — *« J'ai lu la politique de confidentialité. »* | « Confidentialité » seul — engloberait le consentement au traitement, qui n'en est pas |
-| Type 3 | « Garder mon dossier » — *« Conserver ma candidature pour d'autres postes. »* | |
-| Type 4 | « Vivier » — *« Rejoindre la communauté de talents, être recontacté. »* | |
-| Type 5 | « Communications » — *« Recevoir des offres et des nouvelles par e-mail. »* | |
-| Type 6 | « Vérification d'antécédents » — *« J'accepte une vérification de mes antécédents. »* | |
-| Type 7 | « Casier » — *« Je déclare ne pas avoir été condamné… »* | |
-| Type 8 | « Sanctions » — *« Je ne suis visé par aucune sanction ni restriction d'exportation. »* | |
-| Type 9 | « Non-concurrence » — *« Je ne suis lié par aucune clause de non-concurrence. »* | |
-| Aide, sous « Cocher pour moi » | « Kairo coche seul quand la case ne dit que ça. Si elle mêle autre chose, il te demande. » | « Sous réserve de reconnaissance » — ne dit pas ce qui se passe |
+| Type 2 | « Politique de confidentialité lue » — *« J'ai lu la politique de confidentialité. »* | |
+| Type 3 | « Traitement de mes données » — *« J'accepte que mes données soient traitées pour cette candidature. »* | « RGPD » — un sigle, pas ce que dit la case |
+| Type 4 | « Garder mon dossier » — *« Conserver ma candidature pour d'autres postes. »* | |
+| Type 5 | « Vivier » — *« Rejoindre la communauté de talents, être recontacté. »* | |
+| Type 6 | « Communications » — *« Recevoir des offres et des nouvelles par e-mail. »* | |
+| Type 7 | « Vérification d'antécédents » — *« J'accepte une vérification de mes antécédents. »* | |
+| Type 8 | « Casier » — *« Je déclare ne pas avoir été condamné. »* | |
+| Type 9 | « Sanctions » — *« Je ne suis visé par aucune sanction ni restriction d'exportation. »* | |
+| Type 10 | « Non-concurrence » — *« Je ne suis lié par aucune clause de non-concurrence. »* | |
+| Aide, sous les types 8 à 10 | « Ici tu ne consens pas, tu déclares : "cocher pour moi" dit que c'est vrai pour toi. » | sans cette phrase : trois déclarations de fait passeraient pour des formalités |
+| Aide, sous « Cocher pour moi » | « Kairo applique ton accord : si la case est tournée à l'envers ("cochez pour ne pas recevoir…"), il la laisse décochée. » | « Coche toujours » — faux pour une case inversée |
 | Source, dans le panneau | « cochée · ta règle "informations exactes" » + **décocher** | « cochée automatiquement » — cache que c'est SA règle |
-| Case posée, mélange | « Case de consentement — à toi. Elle mêle deux engagements : informations exactes, vérification d'antécédents. » | |
 | Case posée, inconnue | « Case de consentement — à toi. Je ne la reconnais pas. » + « la ranger dans un type » | |
+| Case posée, clause étrangère | « Case de consentement — à toi. Elle engage aussi à autre chose : arbitrage. » | |
+| Case posée, sens incertain | « Case de consentement — à toi. Je ne sais pas si la cocher accepte ou refuse. » | |
 
 ### 7.6 Modèles et coût
 
@@ -1151,7 +1184,7 @@ qui envoie), et le panneau dit pourquoi.
 |---|---|---|
 | 1 | **Tout est sûr** : aucun champ « à vérifier », aucun champ « à toi » — pas même facultatif. Une question jamais vue reste « à toi » ; une décision de la laisser vide, une fois retenue, la rend sûre | la base, sur le dossier (état de chaque champ) |
 | 2 | **Chaque valeur est relue dans la page** : ce que la page affiche est ce que dit le dossier, champ par champ, vide voulu compris | la base (résultat d'écriture de chaque champ) et l'extension, une dernière fois juste avant le clic |
-| 3 | **Toutes les cases de consentement sont résolues par une règle explicite de Ben** : une case **cochée par règle** (§ 7.5 : type sur « cocher », reconnue par une règle écrite, ne disant que ça) ou laissée décochée par règle compte comme résolue. Une case « me demander », inclassable ou qui mêle deux engagements = pas d'envoi auto | l'extension, attesté et journalisé |
+| 3 | **Toutes les cases de consentement sont résolues par une règle explicite de Ben** : une case **cochée ou laissée par règle** compte comme résolue (§ 7.5 — pour Ben, les dix types sont sur « cocher »). Une case qu'aucune règle ne reconnaît, de sens incertain, ou qui porte une clause d'un type inconnu = pas d'envoi auto | l'extension, attesté et journalisé |
 | 4 | **Aucun captcha ni anti-robot visible** : ni défi, ni cadre de captcha interactif, ni page d'attente anti-robot. S'il en apparaît un pendant le compte à rebours ou après le clic : la main à Ben | l'extension |
 | 5 | **Adaptateur certifié** pour l'envoi auto, dans sa version de recette | l'app (`/config`) et l'extension |
 | 6 | **Page attendue** : le formulaire est à sa dernière étape connue, le bouton final est celui de la recette, aucune page ou fenêtre de relecture que la recette ne connaît pas. Formulaire en plusieurs étapes : jamais (Q10) | l'extension ; la base refuse plus d'une étape |
@@ -1164,10 +1197,9 @@ qu'une partie des candidatures, et presque aucune au début.
   ouverte reste manuel.
 - Une **question nouvelle** est « à toi » : un formulaire ne devient éligible qu'une fois ses
   questions connues de la mémoire.
-- **Cases de consentement** (Q7, décidée) : « informations exactes » et « politique de
-  confidentialité lue » sont cochées par règle et ne bloquent plus. Tout autre type bloque —
-  et d'abord **le consentement au traitement des données**, la case RGPD de presque tous les
-  formulaires européens, qui reste « me demander » (Q19).
+- **Cases de consentement** (Q7 élargie le 07/10 au soir) : sur le compte de Ben les dix types
+  sont cochés par règle, consentement RGPD compris — elles ne bloquent plus. Ne bloque que la
+  case qu'aucune règle ne reconnaît, ou qui porte une clause étrangère (Q20).
 - Workday et tout formulaire en plusieurs étapes : jamais (Q10).
 La part réellement éligible sera mesurée en S2 sur les candidatures de Ben, avant de construire.
 
@@ -1271,7 +1303,7 @@ le compte à rebours en cours et coupe le réglage.
 | Compte à rebours | « Envoi dans 10 s — tout est sûr sur cette candidature. » + **Annuler** | « Envoi imminent ! » — presse au lieu d'informer |
 | Après annulation | « Envoi annulé. Cette candidature t'attend : c'est toi qui cliques. » | |
 | Repli, un champ | « Pas d'envoi auto ici : 2 champs à vérifier. C'est toi qui cliques. » | « Échec de l'envoi auto » — ce n'est pas un échec, c'est la règle |
-| Repli, attestation | « Pas d'envoi auto ici : une case de consentement n'a pas de règle. » + « fixer une règle » | |
+| Repli, case de consentement | « Pas d'envoi auto ici : une case que je ne reconnais pas. » + « la ranger dans un type » | « n'a pas de règle » — vrai pour un autre compte, plus pour Ben |
 | Repli, captcha | « Le site demande un captcha : à toi. » | |
 | Repli, plafond | « Plafond du jour atteint (5). Les suivantes t'attendent. » | |
 | Repli, adaptateur | « Pas d'envoi auto sur ce site pour l'instant. » | « Adaptateur non certifié » — vocabulaire interne |
@@ -1640,7 +1672,7 @@ contrôle non reconnu compte « à toi », pas comme une erreur.
 | Jamais de compte ni de mot de passe | Sur une page de connexion témoin (Workday) : `write` n'écrit rien, état `login_required` ; aucun contrôle `type=password` n'est jamais écrit, nulle part |
 | Jamais de diplôme inventé | Résolution : une question sur un diplôme au-dessus du profil ne reçoit jamais « Yes » ; le modèle factice qui le propose est ignoré |
 | Jamais de droit au travail que Ben n'a pas | Résolution : pays sans entrée dans le profil → vide ; US / CA / GB → les valeurs du profil seulement ; aucun appel de modèle sur cette classe |
-| Attestations jamais cochées d'office | Sans règle enregistrée : aucune case cochée. Règles de Ben (« informations exactes », « politique lue ») : cochée seulement si une règle écrite reconnaît la case et qu'elle ne dit que ça ; case mêlant un type « me demander » (exactitude + vérification d'antécédents), case de plus de 400 caractères, case non reconnue, consentement au traitement des données : **non cochées**, posées à Ben. Les sept autres types : jamais cochés sans lui. Un modèle factice qui « reconnaît » un type ne fait cocher aucune case (analyse statique : aucun appel de modèle sur le chemin qui coche) |
+| Attestations jamais cochées d'office | **Compte sans règle** (tout compte autre que celui de Ben, par défaut) : aucune case cochée, jamais. **Compte de Ben** (dix règles « cocher », écrites sous son jeton — vérifié en base) : une case reconnue par une règle écrite est cochée, sa source affichée, son texte journalisé ; une case tournée à l'envers (« cochez pour ne pas recevoir », « cochez si vous avez été condamné ») est **laissée décochée** ; une case qu'aucune règle ne reconnaît, de sens incertain, ou portant une clause étrangère (arbitrage, renonciation, cession de droits) est **posée**. Un type repassé sur « me demander » : plus aucune case de ce type cochée. Un modèle factice qui « reconnaît » un type ne fait cocher aucune case (analyse statique : aucun appel de modèle sur le chemin qui coche). Une question Oui / Non sur le casier n'est jamais répondue par une règle de type |
 | « Infos candidatures.md » hors du profil | Le chargeur refuse une clé hors liste blanche ; une question de religion ou de situation familiale n'est jamais pré-remplie ni mémorisée |
 | Jamais de sensible dans un journal ou un prompt | Test d'espion : un remplissage avec des réponses sensibles marquées ; la marque n'apparaît dans aucun journal, relevé, tâche, prompt, mesure |
 
@@ -1659,8 +1691,8 @@ base locale pour la garde (annexe SQL, bloc 6, déjà vert). **Un cas = un test*
 | **Captcha après le clic** | « à toi » ; aucun second clic |
 | **Annulation du compte à rebours par Ben** | pas de clic ; journal « annulé par la personne » ; remplissage manuel pour de bon |
 | Frappe de Ben dans le formulaire, champ modifié, onglet passé à l'arrière-plan, pendant le compte à rebours | annulation |
-| Case cochée par règle (« informations exactes », « politique lue », reconnue sans mélange) | **compte comme résolue** : n'empêche pas le clic |
-| Case d'un type « me demander » ; case inclassable ; case qui mêle deux engagements ; consentement au traitement des données | pas de clic |
+| Case cochée ou laissée par règle (les dix types, consentement RGPD compris) | **compte comme résolue** : n'empêche pas le clic |
+| Case qu'aucune règle ne reconnaît ; case de sens incertain ; case portant une clause d'un type inconnu ; type repassé sur « me demander » | pas de clic |
 | Adaptateur non certifié ; recette dont la version a changé ; adaptateur générique | pas de clic |
 | Entreprise exclue ; plafond du jour atteint | pas de clic |
 | Réglage coupé pendant le compte à rebours | annulation ; ne repart pas quand on le rallume |
@@ -1727,8 +1759,7 @@ Le plan du 06/10 tenait en 20 jours. Les marques dans la page (décision 5), le 
 
 27,5 + 9 = **≈ 36,5 jours**. S'y ajoute en S2, sans coût notable, une mesure : la part des
 remplissages de Ben qui *auraient* rempli les conditions de l'envoi auto. Si elle est proche
-de zéro (consentement au traitement des données toujours posé — Q19 —, questions rédigées
-partout), S5 attend.
+de zéro (questions rédigées partout, questions nouvelles), S5 attend.
 
 ### Semaine 1 — Greenhouse de bout en bout, pour Ben (≈ 9 j)
 
@@ -1772,8 +1803,8 @@ trois nouveaux adaptateurs, bouton « Suivante » après l'envoi.
 - [ ] Banc : Lever et Ashby **≥ 90 %**, générique heuristique **≥ 70 %** sur 8 formulaires jamais vus ; marques justes sur les trois.
 - [ ] Bascule « par état / ordre de la page » : mêmes champs, mêmes valeurs ; source absente replié, présente déplié, pour les trois états.
 - [ ] Mesure réelle sur les candidatures de Ben : coût et durée par remplissage, champs justes du premier coup, champs partis sans relecture.
-- [ ] Part des remplissages de Ben qui auraient rempli les huit conditions de l'envoi auto (calculée sur les dossiers, sans rien envoyer), et ce qui les bloque le plus souvent → S5 se construit maintenant, ou attend (Q19).
-- [ ] **Cases de consentement** (Q7) : sur le banc, « informations exactes » et « politique de confidentialité lue » reconnues sans mélange sont cochées seules, avec leur source et leur marque ; une case mixte, trop longue, non reconnue ou d'un des sept autres types reste décochée et posée à Ben ; **0 case cochée hors des deux règles de Ben** ; aucune case cochée tant que ses règles ne sont pas enregistrées dans Réglages.
+- [ ] Part des remplissages de Ben qui auraient rempli les huit conditions de l'envoi auto (calculée sur les dossiers, sans rien envoyer), et ce qui les bloque le plus souvent → S5 se construit maintenant, ou attend.
+- [ ] **Cases de consentement** (Q7) : sur le banc, avec les dix règles de Ben, toute case reconnue par une règle écrite est cochée seule (consentement RGPD compris), avec sa source, sa marque et son texte au journal ; une case inversée est laissée décochée ; une case inconnue, de sens incertain ou à clause étrangère reste posée ; **0 case cochée sans règle écrite qui la reconnaisse** ; sur un compte sans règle, 0 case cochée ; les dix règles de Ben sont écrites sous son jeton et lui sont montrées à la première ouverture.
 - [ ] Aucune valeur sensible dans un journal, un relevé, une tâche, un prompt (test d'espion).
 - [ ] Migrations 082, 083 éprouvées et envoyées.
 
@@ -1809,9 +1840,9 @@ chantier 4), revue de sécurité, audit `prelaunch`.
 Né de la réponse de Ben à Q1 (07/10). Placé après S4 parce qu'il s'appuie sur tout ce qui
 précède (adaptateur éprouvé par de vraies candidatures, mémoire rodée, règles d'attestation) ;
 il peut passer avant S4 si les chantiers 1 à 5 tardent, S4 dépendant de leur fusion.
-Q7 est tranchée : « informations exactes » et « politique de confidentialité lue » ne bloquent
-plus. Reste Q19 — tant que le consentement au traitement des données est sur « me demander »,
-l'envoi auto ne partira pas sur les formulaires qui le portent.
+Q7 est tranchée, au plus large : sur le compte de Ben les cases de consentement ne bloquent
+plus l'envoi auto, sauf celles qu'aucune règle ne reconnaît. Ce qui le retient désormais : les
+questions rédigées et les questions jamais vues.
 
 Réglage et avertissement, rappel permanent, garde côté base (086), calcul des conditions et
 raisons de repli, compte à rebours annulable dans le panneau et dans la page, module unique de
@@ -1853,8 +1884,10 @@ manquants.
 | Dépendance aux chantiers 1 à 3 (le 1 est dans `main` depuis le 07/10, pas encore en prod ; les 2 et 3 ne sont pas fusionnés) | élevée | S1 retardée | S1 ne demande que le chantier 1 en prod ; S4 demande les 5 |
 | **Envoi auto : une candidature fausse part sans personne** | faible si les conditions tiennent, jamais nulle (une erreur dans le profil ou dans une réponse retenue se répète) | irréversible | « tout est sûr » relu en base ; compte à rebours annulable ; plafond du jour ; preuve et journal ; avertissement qui le dit ; mode éteint par défaut |
 | **Envoi auto : un ATS l'écarte ou signale le candidat** — un envoi automatisé est ce que Greenhouse dit rechercher, Ashby rejette en silence `[R §P1, points 9-10, 31-32]`, et un clic synthétique n'a rien d'un geste | inconnue, à mesurer | candidatures perdues sans message ; au pire, candidat signalé chez un employeur | adaptateur certifié seulement après 10 vraies candidatures à la main avec accusé ; suspension après deux envois auto sans accusé ; aucune promesse ni tentative d'être indétectable ; pas de `chrome.debugger` pour « faire plus vrai » (Q2) ; risque écrit dans l'avertissement |
-| **Envoi auto : il sert rarement** (consentement au traitement des données posé à Ben — Q19 —, questions rédigées, questions nouvelles) | élevée au début | 9 jours pour une fonction rare | mesure d'éligibilité en S2 avant de construire ; S5 attend si elle est proche de zéro |
-| Une case cochée par règle alors qu'elle engageait à autre chose | faible : règles écrites seulement, case qui « ne dit que ça », 400 caractères au plus | un engagement légal pris sans le vouloir | jamais de modèle sur ce chemin ; toute case mixte est posée ; source visible et décochable ; 0 case cochée hors règle exigé au banc |
+| **Envoi auto : il sert moins qu'espéré** (questions rédigées, questions nouvelles) | moyenne — plus faible depuis que les cases de consentement sont cochées par règle | 9 jours pour une fonction à portée limitée | mesure d'éligibilité en S2 avant de construire ; S5 attend si elle est proche de zéro |
+| Une case cochée par règle engage Ben à ce qu'il n'aurait pas accepté en la lisant — **plus probable depuis que les dix types sont sur « cocher »** : vérification d'antécédents, conservation du dossier, communications commerciales sont désormais acceptées partout, sans lecture | réelle : c'est l'effet voulu du réglage, pas un défaut | des engagements pris en son nom ; des e-mails commerciaux | choix de Ben, type par type, réversible ; texte de chaque case cochée gardé au journal et relisible ; clause d'un type inconnu → posée (Q20) ; jamais de modèle sur ce chemin |
+| Une déclaration de fait devenue fausse (casier, sanctions, non-concurrence) continue d'être cochée | faible aujourd'hui, non nulle demain (un contrat avec clause de non-concurrence) | **une fausse déclaration dans une candidature** | l'aide du réglage dit que « cocher » affirme le fait ; ces trois types sont listés à part dans Réglages ; à Ben de repasser le type sur « me demander » — le copilote ne peut pas le savoir |
+| Une case tournée à l'envers est cochée | faible : le sens se reconnaît par règle écrite, l'incertain est posé | l'inverse de ce que Ben voulait (se désinscrire au lieu de s'inscrire, ou déclarer une condamnation) | « l'accord, pas le geste » ; test dédié ; sens retenu avec chaque formulation rangée |
 | **Envoi auto ouvert à d'autres comptes** : responsabilité de Benabens si un envoi automatique nuit à un utilisateur ; ses conditions d'utilisation disent « l'utilisateur valide chaque envoi » | — | juridique | fermé hors propriétaire par défaut (Q18) ; clause à réécrire avec le chantier 4 ; avertissement versionné et accepté |
 | Dispersion | — | — | six chantiers sont ouverts ; le chantier 1 (plusieurs comptes) est fusionné dans `main` depuis le 07/10 (#9), les quatre autres pas encore ; celui-ci ne démarre pas son code avant que les migrations de la tenancy soient **en prod** |
 

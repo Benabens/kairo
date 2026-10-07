@@ -59,6 +59,7 @@ psql -q -v ON_ERROR_STOP=1 "$URL" -c "create schema if not exists kairo_test" \
 # fois, AVANT les migrations — rejoué après, il rendrait ce qu'elles ont retiré.
 if [[ "$(psql -Atq "$URL" -c 'select count(*) from kairo_test.applied')" == "0" ]]; then
   psql -q -v ON_ERROR_STOP=1 "$URL" -f "$HERE/auth_stub.sql"
+  psql -q -v ON_ERROR_STOP=1 "$URL" -f "$HERE/storage_stub.sql"
 fi
 for f in "$ROOT"/supabase/migrations/*.sql; do
   name="${f:t}"

@@ -1,0 +1,20 @@
+# Worker `sdk` de Kairo — note les offres des comptes non propriétaires (file `llm_job`).
+# Service Railway « kairo-llm-worker » : répertoire racine `scraper`, variable
+# RAILWAY_DOCKERFILE_PATH=Dockerfile.worker. Déploiement : docs/LLM-WORKER.md.
+# Aucun navigateur ici (Candidater a son propre service) : image Python seule.
+FROM python:3.12-slim
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
+
+COPY . .
+RUN useradd --create-home worker && chown -R worker /app
+USER worker
+
+# Forme exec : le worker est le processus 1, il reçoit lui-même le SIGTERM de Railway
+# (arrêt propre, job en cours remis en file).
+CMD ["/app/.venv/bin/python", "llm_worker.py", "--backend", "sdk", "--loop"]

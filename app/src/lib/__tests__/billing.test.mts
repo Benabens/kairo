@@ -84,13 +84,16 @@ describe("webhook Stripe : signature et mapping", () => {
 });
 
 describe("quotas par plan (docs/PRICING-DECISIONS.md)", () => {
-  it("free 10/5/3, pro 100/50/30, plafond 4 $ tous plans, metadata Stripe prioritaires", () => {
+  it("free 10/5/3, pro 150/50/30, plafond 0,50 $ gratuit et 4 $ Pro, metadata Stripe prioritaires", () => {
     assert.deepEqual(limitsFor("free"), { llm_scores_per_day: 10, deadline_extractions_per_day: 5, apply_dossiers_per_month: 3 });
-    assert.deepEqual(limitsFor("pro"), { llm_scores_per_day: 100, deadline_extractions_per_day: 50, apply_dossiers_per_month: 30 });
+    assert.deepEqual(limitsFor("pro"), { llm_scores_per_day: 150, deadline_extractions_per_day: 50, apply_dossiers_per_month: 30 });
     assert.equal(limitsFor("pro", { llm_scores_per_day: "120" }).llm_scores_per_day, 120);
-    assert.equal(spendCapUsd(null), 4);
-    const q = quotaStatus("free", { scoresToday: 10, deadlinesToday: 2, dossiersMonth: 0, spendMonthUsd: 4.2 });
+    assert.equal(spendCapUsd("pro", null), 4);
+    assert.equal(spendCapUsd("free", null), 0.5);
+    assert.equal(spendCapUsd("pro", { api_spend_cap_usd_per_month: "6" }), 6);
+    const q = quotaStatus("free", { scoresToday: 10, deadlinesToday: 2, dossiersMonth: 0, spendMonthUsd: 0.5 });
     assert.equal(q.capReached, true);
+    assert.equal(quotaStatus("pro", { scoresToday: 0, deadlinesToday: 0, dossiersMonth: 0, spendMonthUsd: 0.5 }).capReached, false);
     assert.deepEqual(q.exhausted, ["llm_scores_per_day"]);
     const ok = quotaStatus("pro", { scoresToday: 50, deadlinesToday: 0, dossiersMonth: 1, spendMonthUsd: 1 });
     assert.equal(ok.capReached, false);

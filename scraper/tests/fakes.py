@@ -39,13 +39,21 @@ class _FakeTable:
         self._filters.append((col + ">=", val))
         return self
 
-    def lte(self, *_a):
+    def lte(self, col, val):
+        self._filters.append((col + "<=", val))
         return self
+
+    def or_(self, *_a):
+        return self  # visibilité (catalogue / offres privées) : prouvée en SQL, pas ici
 
     def order(self, *_a, **_k):
         return self
 
     def limit(self, *_a):
+        return self
+
+    def range(self, start, end):
+        self._range = (start, end)
         return self
 
     def insert(self, row):
@@ -61,6 +69,9 @@ class _FakeTable:
         for c, v in self._filters:
             if c.endswith(">="):
                 if not str(r.get(c[:-2], "")) >= str(v):
+                    return False
+            elif c.endswith("<="):
+                if not str(r.get(c[:-2], "")) <= str(v):
                     return False
             elif c.endswith("!="):
                 if r.get(c[:-2]) == v:
@@ -87,7 +98,9 @@ class _FakeTable:
             for r in touched:
                 r.update(self._update)
             return mock.Mock(data=touched)
-        return mock.Mock(data=[r for r in rows if self._matches(r)])
+        found = [r for r in rows if self._matches(r)]
+        start, end = getattr(self, "_range", (0, len(found)))
+        return mock.Mock(data=found[start : end + 1])
 
 
 class FakeDb:

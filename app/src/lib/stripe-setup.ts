@@ -8,7 +8,7 @@
 import type Stripe from "stripe";
 import { HANDLED_EVENTS } from "./billing";
 import { LEGAL_PATHS } from "./legal";
-import { API_SPEND_CAP_USD_PER_MONTH, LIMITS, LOOKUP_KEYS, PRICES, STRIPE_PRODUCT_ID } from "./plans";
+import { LIMITS, LOOKUP_KEYS, PRICES, SPEND_CAP_USD_PER_MONTH, STRIPE_PRODUCT_ID } from "./plans";
 
 /** Étiquette de la configuration de portail de Kairo (le compte Stripe sert aussi Cortex). */
 export const PORTAL_APP_TAG = "kairo";
@@ -45,7 +45,7 @@ export function productMetadata(): Record<string, string> {
     llm_scores_per_day: String(LIMITS.pro.llm_scores_per_day),
     deadline_extractions_per_day: String(LIMITS.pro.deadline_extractions_per_day),
     apply_dossiers_per_month: String(LIMITS.pro.apply_dossiers_per_month),
-    api_spend_cap_usd_per_month: String(API_SPEND_CAP_USD_PER_MONTH),
+    api_spend_cap_usd_per_month: String(SPEND_CAP_USD_PER_MONTH.pro),
   };
 }
 

@@ -66,6 +66,7 @@ OPTIONAL_VARS=(
   STRIPE_SECRET_KEY             # paiement (src/lib/billing-server.ts) — Ben la colle ; en LIVE elle vient de scripts/setup-stripe-live.sh (voir STRIPE_VARS)
   STRIPE_WEBHOOK_SECRET         # signature du webhook /api/billing/webhook — idem
   BILLING_RPC_SECRET            # jeton interne webhook → RPC billing_apply (table billing_secret) — pas une clé Stripe
+  KAIRO_APPLY_PROFILE_KEY       # chiffre les réponses sensibles du profil candidat (docs/APPLY-CLOUD.md) — même valeur que sur Railway
   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY # clé publiable Stripe, publique par nature (aucun usage dans src aujourd'hui : Checkout hébergé)
   RESEND_API_KEY                # e-mail de confirmation de commande (src/lib/billing-mail.ts) — Ben la colle
   KAIRO_MAIL_FROM               # expéditeur de cet e-mail, sur le domaine vérifié chez Resend (ex. Kairo <bonjour@kairocareer.app>)
@@ -76,7 +77,7 @@ OPTIONAL_VARS=(
   LLM_API_KEY                   # Capture du Réseau : clé Gemini — serveur seul, jamais committée
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
-SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY RESEND_API_KEY)
+SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY)
 # Stripe LIVE : les clés live sont posées dans Vercel par scripts/setup-stripe-live.sh,
 # qui y laisse le marqueur KAIRO_STRIPE_LIVE. Dès qu'il existe, un déploiement ne
 # remplace plus ces variables par les clés de TEST de .env.local (il les pousse

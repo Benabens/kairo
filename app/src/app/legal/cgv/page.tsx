@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Todo } from "@/components/legal/todo";
 import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "@/lib/legal";
-import { API_SPEND_CAP_USD_PER_MONTH, LIMITS, PRICES } from "@/lib/plans";
+import { LIMITS, PRICES, SPEND_CAP_USD_PER_MONTH } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Conditions générales de vente" };
 
@@ -89,11 +89,13 @@ export default function CgvPage() {
       <section>
         <h2>7. Quotas et plafond d&apos;usage</h2>
         <p>
-          Les quotas du plan s&apos;appliquent par jour ou par mois. Un plafond de sécurité de{" "}
-          {API_SPEND_CAP_USD_PER_MONTH} $ de coût d&apos;intelligence artificielle par compte et par mois
-          s&apos;applique à tous les plans : au-delà, la notation repasse en « règles seules » (sans IA)
-          jusqu&apos;au mois suivant, et l&apos;application le signale. Aucun montant n&apos;est jamais facturé
-          au-delà du prix du plan.
+          Les quotas du plan s&apos;appliquent par jour ou par mois. Un plafond de sécurité limite en plus le coût
+          d&apos;intelligence artificielle de chaque compte :{" "}
+          {SPEND_CAP_USD_PER_MONTH.free.toLocaleString("fr-FR")} $ par mois en Free,{" "}
+          {SPEND_CAP_USD_PER_MONTH.pro.toLocaleString("fr-FR")} $ par mois en Pro. Au-delà, la notation repasse en
+          « règles seules » (sans IA) jusqu&apos;au mois suivant, et l&apos;application le signale. Un plafond
+          commun à tous les comptes peut aussi suspendre l&apos;IA quelques heures. Aucun montant n&apos;est
+          jamais facturé au-delà du prix du plan.
         </p>
       </section>
       <section>
