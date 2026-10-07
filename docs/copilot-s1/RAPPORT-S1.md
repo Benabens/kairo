@@ -1,14 +1,18 @@
 # Copilote — rapport du jalon S1 (07-08/10/2026)
 
 Branche `copilot-s1`. Spec : `docs/COPILOT-SPEC.md` § 15 « Semaine 1 ». Mode d'emploi des
-essais : `extension/README.md`. Rien n'est en prod, aucune migration n'est appliquée.
+essais : `extension/README.md`. Aucun code de la branche n'est en prod. Migrations 080, 081, 084 :
+appliquées en prod par Cowork (constaté le 08/10 : les quatre tables `copilot_*` y existent, vides).
+
+**Ce qui te sépare de tes 3 vraies candidatures : une seule chose, la connexion de l'extension**
+(l'e-mail de Supabase ne porte pas le code — trois voies plus bas, à toi de trancher).
 
 ## Où en sont les critères d'acceptation
 
 | Critère (§ 15) | État |
 |---|---|
-| 3 vraies candidatures Greenhouse par Ben | **à toi** — tout est prêt côté code ; prérequis dans `extension/README.md` |
-| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **13 formulaires React : 142 / 142 contrôles demandés justes (100 %), 0 sûr faux**, niveau 1 : 13 / 13. Jane Street : en cours (voir « Pas fait ») |
+| 3 vraies candidatures Greenhouse par Ben | **à toi** — le code est prêt, **mais la connexion de l'extension est bloquée** (voir plus bas) ; prérequis dans `extension/README.md` |
+| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **14 formulaires, Jane Street compris : 157 / 157 contrôles demandés justes (100 %), 0 sûr faux** ; niveau 1 : 13 / 13 (les 13 formulaires React) |
 | Les 8 tests de règles non négociables | passent (tableau plus bas) |
 | Marques à leur place, jamais sur invisible / bouton final / captcha, rien d'ajouté au formulaire | 27 tests du calque + les 13 témoins |
 | Invariant du choix 3 (jamais d'incertain sans marque) | tenu : agent (test dédié) et banc (0 sur 13 témoins) |
@@ -17,7 +21,7 @@ essais : `extension/README.md`. Rien n'est en prod, aucune migration n'est appli
 | Rapport synthétique vs `chrome.debugger`, `isTrusted`, Simplify → Q2 | ci-dessous : **Q2 reste « non »** |
 | Domaine d'arrivée des 200 meilleures offres LinkedIn / Indeed | **partiel** : 19 offres Indeed mesurées, LinkedIn à ta main (`mesure-linkedin.html`) |
 | Coût réel du calque | ci-dessous |
-| Migrations 080, 081, 084 éprouvées et envoyées | éprouvées (14 tests SQL), listées à Cowork ; **non appliquées** |
+| Migrations 080, 081, 084 éprouvées et envoyées | éprouvées (14 tests SQL) ; **appliquées en prod par Cowork** |
 
 ## Le banc (vrais formulaires, vraie extension, vrai cerveau)
 
@@ -26,6 +30,9 @@ hors ligne à leur vraie adresse (`extension/bench`, 21 Mo). `tests/e2e/witnesse
 la vraie extension, fait tourner le planificateur réel sur un profil fictif (« Ada Martin ») et
 relit la page par un lecteur indépendant des pilotes.
 
+- Les 14 formulaires : **157 contrôles demandés, 157 justes du premier coup**, 0 écriture ratée
+  (Jane Street : 15 / 15, sur son gabarit à lui — listes « chosen », listes maison, e-mail à
+  confirmer, bloc étudiant replié).
 - **297 questions** sur les 13 formulaires React ; le cerveau en a demandé **142** ; **142 justes
   du premier coup**. 155 restent « à toi » : c'est la couverture du cerveau (pas de mémoire ni de
   banque de réponses pour le profil fictif) — l'objet de S2, pas un défaut d'écriture.
@@ -33,10 +40,15 @@ relit la page par un lecteur indépendant des pilotes.
   sur le bouton final · 0 requête sortie · aucune valeur dans le relevé envoyé à Kairo.
 - Gabarit « classique » (non React) : introuvable, les 9 boards essayés redirigent vers React.
 
-Le banc a fait trouver quatre défauts que les fixtures ne montraient pas (corrigés, chacun gardé
+Le banc a fait trouver cinq défauts que les fixtures ne montraient pas (corrigés, chacun gardé
 par un test) : la liste de Greenhouse ne s'ouvre que sur un `click` ; relevé et écritures
 partaient pendant la sonde d'hydratation ; la sonde gardait un champ que la page avait remplacé
-en s'hydratant (Doctolib) ; une page qui remonte son formulaire efface ce qui y était écrit.
+en s'hydratant (Doctolib) ; une page qui remonte son formulaire efface ce qui y était écrit ; et,
+sur Jane Street, **un champ « sûr » qui répondait à une autre question que celle de la page** :
+l'API demande l'année de fin du lycée, la page pose sur le même contrôle « What year did you
+begin your undergraduate degree? ». Règle ajoutée : quand la page et l'API nomment deux faits
+différents du profil, c'est la question LUE qui reçoit sa réponse, sous son libellé, et elle
+n'est jamais « sûre » (mesuré sur ce formulaire : un seul champ concerné).
 
 ## Synthétique ou `chrome.debugger` — décision Q2
 
@@ -103,17 +115,32 @@ constat retenu (gravité moyenne), exact à la relecture :
   rattaché héritait du remplissage — CV compris. Un formulaire Greenhouse d'un tiers, embarqué
   dans une page hostile, pouvait ainsi recevoir le dossier. Et une adresse contenant
   `/confirmation` marquait la candidature « envoyée » sans aucun clic observé.
-- Corrigé côté worker (le board doit être le même ; l'adresse de l'onglet ne désigne jamais le
-  formulaire, elle le confirme). **Côté extension et API : en cours** — identité lue dans ce qui
-  choisit le formulaire servi seulement, rattachement par board + numéro tenu par le serveur et
-  vérifié document par document, cadre embarqué refusé hors du site du formulaire, confirmation
-  acceptée seulement après un clic observé.
+- **Corrigé** (commits `0a0c02e` worker, `a6a94d4` lecture de l'adresse, `8ca6936` extension
+  et API) :
+  - le serveur tient l'identité de l'annonce de chaque remplissage (`jobRef`, board + numéro) ;
+  - le service worker lit l'identité d'un document dans l'adresse que Chrome rapporte, jamais
+    dans ce que la page déclare, et seulement dans ce qui choisit le formulaire servi (jamais le
+    fragment, jamais `gh_jid` sur un hôte Greenhouse) ; board ET numéro doivent être ceux du
+    remplissage — côté worker aussi ;
+  - seul le **document principal** d'un onglet sert un remplissage : le script n'est plus posé
+    dans les cadres, un cadre n'est jamais admis, et API, CV et commandes du panneau ne vont
+    qu'au document admis (`documentId`) ;
+  - une confirmation ne vaut qu'**après un clic observé** : le clic laisse sa marque avant
+    toute attente ; une adresse « …/confirmation » ouverte par un lien ne marque rien ; une
+    confirmation vue sans clic observé passe par « As-tu bien envoyé ? ».
+- Éprouvé avec la vraie extension (`extension/tests/e2e/security.spec.ts`) : même numéro chez
+  une autre entreprise, adresse de la revue (fragment, `gh_jid`), formulaire embarqué chez un
+  tiers, cadre parasite dans l'onglet du remplissage, lien direct vers une confirmation. Chaque
+  règle a été retirée une fois : son essai rougit, et lui seul.
+- Conséquence assumée : un formulaire Greenhouse **embarqué dans la page carrière d'un
+  employeur** n'est pas rempli en S1 (le copilote ouvre l'adresse du formulaire lui-même).
 
 Examiné et écarté : exemption du middleware (chaque route vérifie le jeton), accès croisé entre
 comptes (identifiants vérifiés, RLS, file routée par la base), message externe (origine
 vérifiée), worker (ni shell, ni chemin, ni YAML bâtis sur un contenu de base ou de relevé ;
-journaux et résultats sans valeur). À durcir, sans chemin d'attaque depuis une page : filtre des
-chemins d'API du service worker, niveau d'accès du stockage local de l'extension.
+journaux et résultats sans valeur). Durci au passage, sans chemin d'attaque connu depuis une
+page : les cinq appels du script de page en liste blanche (méthode + chemin ; ni « \ » ni « .. »,
+même encodés), stockage local de l'extension fermé aux scripts de page.
 
 ## Connexion de l'extension : bloquée tant que l'e-mail ne porte pas le code
 
@@ -141,12 +168,21 @@ tableau : ce ne serait pas un jeton Supabase, donc il faudrait la clé de servic
 - La 080 élargit elle-même `application_event_source_check` (l'annexe le faisait en 085).
 - L'agent de page orchestre son remplissage ; le panneau est une vue (il interroge quand même
   toutes les 2 s tant qu'il est ouvert).
-- Permissions réellement demandées : `sidePanel`, `storage`, `*.greenhouse.io`, l'hôte de Kairo.
+- Permissions réellement demandées : `sidePanel`, `storage`, `*.greenhouse.io`, l'hôte de Kairo,
+  et — pour Jane Street — `activeTab` + `scripting` (aucun avertissement à l'installation, aucun
+  droit permanent sur un site d'employeur : c'est ton clic sur l'icône qui ouvre CET onglet).
+- Le build en ligne vise `https://kairo-career.vercel.app` : `kairocareer.app` sert la landing
+  (`/login` → 404, constaté le 08/10). Réglage du build (`KAIRO_API_BASE`), à changer à la bascule.
+- Quand la page pose un autre fait du profil que l'API sur le même contrôle, la page l'emporte
+  et le champ est « à vérifier » (la spec ne prévoyait pas le cas).
 
 ## Pas fait
 
-- **Jane Street** (formulaire maison sur `janestreet.com`) : demande la permission « site par
-  site », l'injection à la demande, le téléphone et la confirmation d'e-mail de ce gabarit.
+- **Jane Street, ce qui reste à voir sur ton essai** : l'arrivée par le clic sur l'icône
+  (`activeTab`) n'est pas rejouée par le banc, qui déclare le site d'office — premier point à
+  me confirmer ; sa confirmation (« Thank you for your application ») n'a jamais été vue ; les
+  pronoms (fausses cases) restent à toi.
+- **Autres employeurs qui hébergent leur formulaire** : une entrée de recette par employeur.
 - **Cases de consentement cochées par règle** (ta décision du 07/10 au soir, spec § 7.5) :
   migration 083, règles écrites par type, « accord, pas le geste ». `CLAUDE.md` dit encore
   « jamais cochées automatiquement ». Ce que les 14 témoins montrent, à prendre en compte dans
