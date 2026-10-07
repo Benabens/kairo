@@ -22,11 +22,13 @@ Les conditions d'utilisation de LinkedIn et d'Indeed interdisent la collecte aut
 | dont Indeed | 5 220 |
 | **Catalogue des autres comptes** | **4 091** (3 723 pages carrières + 368 sources maison) |
 
+Relu le 07/10/2026, avant l'application de la 070 : 22 105 offres au catalogue, dont 17 956 que le rattrapage réservera au propriétaire et 4 149 qui resteront ouvertes.
+
 Les autres comptes voient donc **19 % du catalogue**. C'est le vrai produit public tant que d'autres sources ouvertes ne sont pas branchées (le backlog en liste plusieurs).
 
 ## Comment c'est tenu
 
-- **Le drapeau** `opportunity.owner_only` (colonne du chantier 1, `docs/TENANCY.md` § 3) est posé **en base** par le déclencheur `opportunity_source_visibility` de la migration 070 : à l'insertion, une offre du catalogue dont la source n'est pas sur la liste est réservée au propriétaire ; si sa source change, le drapeau suit. L'ingestion ne peut ni l'oublier ni ouvrir une source fermée en écrivant le drapeau elle-même.
+- **Le drapeau** `opportunity.owner_only` (colonne du chantier 1, `docs/TENANCY.md` § 3) est posé **en base** par le déclencheur `opportunity_source_visibility` de la migration 070 : à l'insertion, une offre du catalogue dont la source n'est pas sur la liste est réservée au propriétaire ; si sa source change, le drapeau suit. L'ingestion ne peut pas l'oublier, et aucune écriture, même en service-role, ne peut ouvrir une source fermée. Quand une offre passe d'une source fermée à une source ouverte, le scraper ne garde pas la description reprise de la source fermée (`scraper/db.py`).
 - **Lectures par un compte** : la politique de lecture de `opportunity` (migration 033) applique le drapeau. Inbox, fiche, recherche, accès direct par identifiant : tout passe par elle.
 - **Workers en `service_role`** (notation `sdk`, Candidater cloud) : la RLS ne s'applique pas à eux. Ils lisent `owner_only` et n'y touchent pas pour un compte non propriétaire. Sinon une offre LinkedIn notée pour un client apparaîtrait dans ses tables personnelles (titre, raison de la note).
 - **Offres privées** (ajoutées à la main par un compte) : jamais concernées, elles ne sont visibles que de leur auteur.

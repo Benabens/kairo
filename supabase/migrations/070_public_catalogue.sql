@@ -49,7 +49,9 @@ comment on function public.kairo_source_is_public(text) is
 
 -- Offres du catalogue seulement (`added_by is null`) : une offre privée, ajoutée à la
 -- main par un compte, n'est de toute façon visible que de lui.
---   insertion          : fermée si la source n'est pas ouverte (un drapeau déjà posé reste posé)
+--   source fermée      : le drapeau est TOUJOURS posé, à l'insertion comme à toute mise à
+--                        jour — aucune écriture, même en service_role, ne l'ouvre
+--   source ouverte     : un drapeau posé à la main reste posé
 --   la source change   : le drapeau suit la nouvelle source (une offre retrouvée sur une
 --                        page carrière s'ouvre ; l'inverse la referme)
 create or replace function public.kairo_opportunity_owner_only()
@@ -61,10 +63,10 @@ begin
   if new.added_by is not null then
     return new;
   end if;
-  if tg_op = 'INSERT' then
-    new.owner_only := new.owner_only or not public.kairo_source_is_public(new.source);
-  elsif new.source is distinct from old.source or old.added_by is not null then
+  if tg_op = 'UPDATE' and (new.source is distinct from old.source or old.added_by is not null) then
     new.owner_only := not public.kairo_source_is_public(new.source);
+  else
+    new.owner_only := new.owner_only or not public.kairo_source_is_public(new.source);
   end if;
   return new;
 end $$;
@@ -75,7 +77,7 @@ revoke all on function public.kairo_opportunity_owner_only() from public, anon, 
 -- à son auteur une insertion faite par un compte.
 drop trigger if exists opportunity_source_visibility on public.opportunity;
 create trigger opportunity_source_visibility
-  before insert or update of source, added_by on public.opportunity
+  before insert or update on public.opportunity
   for each row execute function public.kairo_opportunity_owner_only();
 
 -- Rattrapage du catalogue existant (≈ 17 300 lignes fermées sur 21 400 le 06/10/2026).

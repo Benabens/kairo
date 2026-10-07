@@ -47,6 +47,7 @@ import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
 import type { Plan, QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
+import { rateLimit } from "./rate-limit";
 import { htmlToText } from "./html-text";
 import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
@@ -133,6 +134,8 @@ export async function saveProfile(profile: Profile): Promise<JobActionResult> {
     const stale = await persistProfile(sb, profile);
     if (!stale) return { ok: true, job: null };
     try {
+      // Cadence bornée (migration 071) : le profil est enregistré, la renotation attendra.
+      if (!(await rateLimit(sb, "llm_enqueue")).allowed) return { ok: true, job: null };
       const job = await enqueueViaRpc(sb, "rescore", { reason: "profile_changed", max_stale: 500 });
       return { ok: true, job };
     } catch (err) {
