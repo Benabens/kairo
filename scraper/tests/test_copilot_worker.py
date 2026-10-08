@@ -203,6 +203,94 @@ class ResolveTaskTests(unittest.TestCase):
             self.assertNotIn(sensitive, text)
 
 
+class _Queue:
+    """La file, vue du worker : `copilot_task_claim` rend une tâche à la fois, puis rien."""
+
+    def __init__(self, *tasks: dict) -> None:
+        self.waiting, self.claims, self.updates = list(tasks), [], []
+
+    def rpc(self, name: str, params: dict):
+        self.claims.append((name, params))
+        return self
+
+    def execute(self):
+        return mock.Mock(data=[self.waiting.pop(0)] if self.waiting else [])
+
+    def table(self, name: str):
+        queue = self
+
+        class _Update:
+            def update(self, values: dict):
+                self.values = values
+                return self
+
+            def eq(self, column: str, value: str):
+                queue.updates.append((name, column, value, self.values))
+                return mock.Mock(execute=lambda: None)
+
+        return _Update()
+
+
+class QueueLoopTests(unittest.TestCase):
+    """Une passe du worker sur la file : ce que la tâche garde de chaque issue."""
+
+    def one_pass(self, handle) -> tuple[_Queue, list[str], list]:
+        queue, logs, served = _Queue(dict(TASK)), [], []
+
+        def client_for(user):
+            served.append(user)
+            return queue if user is None else FakeDb(store())
+
+        with (
+            mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(PROFILE)),
+            mock.patch.object(worker, "handle", handle),
+        ):
+            done = worker.run_once(
+                client_for,
+                "claude-cli",
+                "mac:claude-cli",
+                bank=BANK,
+                llm_client=None,
+                log=logs.append,
+            )
+        self.assertEqual(done, 1)
+        return queue, logs, served
+
+    def test_a_task_is_claimed_for_this_backend_served_for_its_account_and_closed(self) -> None:
+        queue, _logs, served = self.one_pass(lambda *_a, **_k: {"fields": 3})
+        claim = ("copilot_task_claim", {"p_backend": "claude-cli", "p_worker": "mac:claude-cli"})
+        self.assertEqual(queue.claims[0], claim)
+        # Le client de la file, puis celui du COMPTE de la tâche — jamais un autre.
+        self.assertEqual(served, [None, USER])
+        ((table, column, value, fields),) = queue.updates
+        self.assertEqual((table, column, value), ("copilot_task", "id", TASK["id"]))
+        self.assertEqual(
+            (fields["status"], fields["result"], fields["message"]), ("done", {"fields": 3}, None)
+        )
+        self.assertTrue(fields["finished_at"])
+
+    def test_a_refusal_is_kept_with_its_code(self) -> None:
+        def refuse(*_a, **_k):
+            raise worker.TaskError(
+                "form_mismatch", "Le formulaire ouvert n'est pas celui du dossier."
+            )
+
+        queue, _logs, _served = self.one_pass(refuse)
+        fields = queue.updates[0][3]
+        self.assertEqual(fields["status"], "failed")
+        self.assertTrue(fields["message"].startswith("form_mismatch"))
+
+    def test_an_unexpected_error_never_carries_its_message(self) -> None:
+        # Le message d'une exception peut citer une réponse : ni dans la tâche, ni au journal.
+        def crash(*_a, **_k):
+            raise ValueError("Citizenship: marque-espionne")
+
+        queue, logs, _served = self.one_pass(crash)
+        fields = queue.updates[0][3]
+        self.assertEqual((fields["status"], fields["message"]), ("failed", "error : ValueError"))
+        self.assertNotIn("marque-espionne", json.dumps(fields) + " ".join(logs))
+
+
 class CommandLineTests(unittest.TestCase):
     """La commande elle-même, telle que la personne la lance (mode d'emploi, étapes 2 et 4) :
     aucun autre test n'entrait dans `main()` — elle plantait avant de lire ses options."""

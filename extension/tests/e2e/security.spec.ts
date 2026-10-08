@@ -7,12 +7,16 @@
 import type { Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { OFFLINE_ARGS } from "../../bench/replay";
 import { OUT, ROOT } from "../support/build";
 import { expect, FAKE_PORT, test, type Ext } from "./extension";
 import { startFakeKairo, type FakeKairo } from "./fake-kairo";
 
 const FORM = "https://boards.greenhouse.io/embed/job_app?for=acme&token=4012345";
 const CONFIRMATION = "https://boards.greenhouse.io/acme/jobs/4012345/confirmation";
+// Aucune requête ne sort : ce que les routes ne servent pas ne se résout pas (sauf le faux Kairo local).
+test.use({ extArgs: OFFLINE_ARGS.map((a) => `${a} , EXCLUDE 127.0.0.1`) });
+
 const THANKS = "<!doctype html><title>Acme</title><main><h1>Thank you for applying.</h1><p>Your application has been received.</p></main>";
 
 const DOSSIER = {
@@ -76,6 +80,17 @@ async function askFromEveryFrame(ext: Ext): Promise<{ top: boolean; ok: boolean;
   });
 }
 
+/**
+ * Témoin de chaque essai « rien ne se passe » : dans le même navigateur, face au même Kairo, le
+ * vrai formulaire de l'annonce, lui, est servi. Sans lui, un banc en panne passerait pour une défense.
+ */
+async function servesTheRealForm(ext: Ext): Promise<void> {
+  const page = await ext.context.newPage();
+  await page.goto(FORM);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  expect((await react(page)).first_name).toBe("Ada");
+}
+
 test("le même numéro d'annonce chez une autre entreprise n'est pas ce formulaire", async ({ ext }) => {
   for (const url of [
     "https://boards.greenhouse.io/embed/job_app?for=evil&token=4012345",
@@ -92,6 +107,7 @@ test("le même numéro d'annonce chez une autre entreprise n'est pas ce formulai
   }
   expect(kairo.state()).toBe("queued");
   expect(kairo.calls.filter((c) => !c.path.startsWith("/runs?"))).toEqual([]);
+  await servesTheRealForm(ext);
 });
 
 test("le formulaire de l'annonce, embarqué dans la page d'un tiers, ne reçoit rien", async ({ ext }) => {
@@ -105,6 +121,7 @@ test("le formulaire de l'annonce, embarqué dans la page d'un tiers, ne reçoit 
   expect(await react(frame)).toEqual({});
   expect(kairo.state()).toBe("queued");
   expect(kairo.calls.filter((c) => !c.path.startsWith("/runs?"))).toEqual([]);
+  await servesTheRealForm(ext);
 });
 
 test("dans l'onglet du remplissage, un cadre ne parle pas pour lui : ni CV, ni dossier", async ({ ext }) => {

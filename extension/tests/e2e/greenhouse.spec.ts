@@ -7,11 +7,15 @@
 import type { Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { OFFLINE_ARGS } from "../../bench/replay";
 import { OUT, ROOT } from "../support/build";
 import { expect, FAKE_PORT, test } from "./extension";
 import { startFakeKairo, type FakeKairo } from "./fake-kairo";
 
 const FORM = "https://boards.greenhouse.io/embed/job_app?for=acme&token=4012345";
+
+// Aucune requête ne sort : ce que les routes ne servent pas ne se résout pas (sauf le faux Kairo local).
+test.use({ extArgs: OFFLINE_ARGS.map((a) => `${a} , EXCLUDE 127.0.0.1`) });
 
 function raw(over: Record<string, unknown>): Record<string, unknown> {
   const key = String(over.key);
@@ -53,7 +57,8 @@ test.afterEach(async () => {
   await kairo.close();
 });
 
-async function openForm(ext: import("./extension").Ext): Promise<Page> {
+/** Le formulaire est servi à son adresse Greenhouse, et la personne a déjà choisi son CV. */
+async function serveForm(ext: import("./extension").Ext): Promise<void> {
   // Le CV, comme la personne l'a choisi une fois dans le panneau : gardé sur l'appareil.
   await ext.sw.evaluate(async () => {
     await chrome.storage.local.set({ "file:cv": { name: "ada-martin-cv.pdf", type: "application/pdf", data: btoa("%PDF-1.4 banc") } });
@@ -63,6 +68,10 @@ async function openForm(ext: import("./extension").Ext): Promise<Page> {
     const file = url.pathname === "/embed/job_app" ? path.join(ROOT, "tests/fixtures/react-form.html") : path.join(OUT, url.pathname.slice(1));
     return fs.existsSync(file) ? route.fulfill({ status: 200, contentType: file.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8", body: fs.readFileSync(file) }) : route.fulfill({ status: 404, body: "" });
   });
+}
+
+async function openForm(ext: import("./extension").Ext): Promise<Page> {
+  await serveForm(ext);
   const page = await ext.context.newPage();
   await page.goto(FORM);
   return page;
@@ -98,6 +107,34 @@ test("le formulaire est rempli, relu dans la page, marqué ; rien ne touche au b
   expect(await page.evaluate(() => document.querySelector("#application-form")!.outerHTML.includes("kairo"))).toBe(false);
   await page.locator("#question_1").click();
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("question_1");
+});
+
+test("« Ouvrir dans le copilote » : le site dit qu'un lot existe, l'extension ouvre le formulaire et le remplit", async ({ ext }) => {
+  await serveForm(ext);
+  // La fiche de l'app (même origine que l'API de Kairo : la seule que l'extension écoute).
+  const site = `http://127.0.0.1:${FAKE_PORT}/fiche`;
+  await ext.context.route(site, (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Kairo</title><h1>Fiche</h1>" }));
+  const fiche = await ext.context.newPage();
+  await fiche.goto(site);
+  const say = (message: unknown) => fiche.evaluate(([id, m]) => new Promise((done) => chrome.runtime.sendMessage(id as string, m, done)), [ext.id, message] as const);
+  expect(await say({ type: "kairo:ping" })).toMatchObject({ ok: true });
+  const opening = ext.context.waitForEvent("page");
+  expect(await say({ type: "kairo:batch", batchId: "33333333-3333-4333-8333-333333333333" })).toEqual({ ok: true, opened: 1 });
+  const page = await opening;
+  // L'onglet est rattaché au remplissage et à SON annonce dès l'ouverture, à aucun document encore.
+  const bound = await ext.sw.evaluate(async () => Object.entries(await chrome.storage.session.get(null)).filter(([key]) => key.startsWith("tab:")).map(([, value]) => value));
+  expect(bound).toEqual([{ runId: kairo.view().run.id, jobRef: "acme/4012345" }]);
+  // Playwright ne sert pas la PREMIÈRE navigation d'un onglet ouvert par l'extension (hors
+  // ligne : page d'erreur). On y charge l'adresse que l'extension a demandée.
+  await page.goto(FORM);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  expect(await react(page)).toMatchObject({ first_name: "Ada", resume: { name: "ada-martin-cv.pdf" } });
+  expect(await finalEvents(page)).toEqual([]);
+  // Un identifiant qui n'en est pas un : rien ne s'ouvre, rien ne répond.
+  const pages = ext.context.pages().length;
+  await fiche.evaluate(([id]) => void chrome.runtime.sendMessage(id, { type: "kairo:batch", batchId: "../../auth/verify" }), [ext.id] as const);
+  await fiche.waitForTimeout(800);
+  expect(ext.context.pages().length).toBe(pages);
 });
 
 test("le script de page posé une seconde fois (clic sur l'icône) ne crée pas un second agent", async ({ ext }) => {

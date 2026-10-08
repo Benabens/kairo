@@ -145,6 +145,11 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
     view,
     survey: () => survey,
     submitted: () => sent,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    // Une page restée ouverte sur cette origine garde sa connexion : on ne l'attend pas.
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
   };
 }
