@@ -32,7 +32,7 @@ function supabase(over: Partial<Record<"redeem" | "link" | "verify" | "bind" | "
     "/rest/v1/rpc/copilot_pairing_redeem": over.redeem ?? (() => json([{ pairing_id: PAIRING, user_id: BEN, email: "ben@example.com" }])),
     "/auth/v1/admin/generate_link": over.link ?? (() => json({ id: BEN, email: "ben@example.com", hashed_token: "empreinte-du-lien", verification_type: "magiclink", action_link: "https://x/verify?token=empreinte-du-lien" })),
     "/auth/v1/verify": over.verify ?? (() => json({ access_token: access, refresh_token: "rafraichissement-de-l-extension", expires_at: 1791500000, expires_in: 3600, token_type: "bearer", user: { id: BEN, email: "ben@example.com" } })),
-    "/rest/v1/rpc/copilot_pairing_bind": over.bind ?? (() => new Response(null, { status: 204 })),
+    "/rest/v1/rpc/copilot_pairing_bind": over.bind ?? (() => json(true)),
     "/auth/v1/logout": over.logout ?? (() => new Response(null, { status: 204 })),
   };
   const fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -168,11 +168,16 @@ describe("POST copilot-pair", () => {
   });
 
   it("la session ne peut pas être rattachée au code : elle n'est pas rendue, elle est fermée", async () => {
-    const sb = supabase({ bind: () => new Response("{}", { status: 500 }) });
-    const res = await handlePair(ask({ code: "K7QF-2M0W" }), sb.env);
-    assert.equal(res.status, 503);
-    assert.equal(JSON.stringify(await res.json()).includes("rafraichissement"), false);
-    assert.equal(sb.calls.at(-1)!.url, "/auth/v1/logout?scope=local");
+    // La base est en panne — ou elle répond « faux » : le code a été révoqué pendant que la
+    // session se créait (« Déconnecter » cliqué entre-temps). Une session sans appairage ne
+    // serait pas déconnectable depuis l'app : elle ne sort pas d'ici.
+    for (const bind of [() => new Response("{}", { status: 500 }), () => new Response("false", { status: 200 }), () => new Response(null, { status: 204 })]) {
+      const sb = supabase({ bind });
+      const res = await handlePair(ask({ code: "K7QF-2M0W" }), sb.env);
+      assert.equal(res.status, 503);
+      assert.equal(JSON.stringify(await res.json()).includes("rafraichissement"), false);
+      assert.equal(sb.calls.at(-1)!.url, "/auth/v1/logout?scope=local");
+    }
   });
 
   it("ni le code, ni l'adresse, ni un jeton, ni la clé ne vont au journal — même quand tout casse", async () => {

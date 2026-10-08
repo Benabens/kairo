@@ -201,6 +201,19 @@ en prod, vérifié en lecture seule). Premier essai réel = ton premier code. Si
 son journal (Supabase › Edge Functions › Logs) nomme l'étape — jamais un code, une adresse ou
 un jeton.
 
+**Revue de sécurité de l'appairage (09/10, relecture indépendante, lecture seule)** : aucune
+faille retenue — personne n'obtient la session d'un compte qu'il ne tient pas déjà (fonctions
+réservées, colonnes, usage unique sous verrou, essais comptés, session vérifiée contre le compte
+du code, relais borné, pas d'appel possible depuis une page). Deux défauts de robustesse
+corrigés : une session n'est plus rendue si le code est révoqué pendant qu'elle se crée (elle
+est fermée), et une extension n'est dite « connectée » qu'une fois sa session rattachée. Deux
+limites à connaître, qui ne viennent pas de l'appairage mais de toute session Supabase :
+- **un réglage à activer dans Supabase** (Auth › « Secure password change ») : sans lui, qui
+  tient un jeton volé peut poser un mot de passe sur le compte et s'ouvrir une session que
+  « Déconnecter » ne ferme pas ;
+- un jeton d'accès déjà émis reste valable jusqu'à une heure contre la base elle-même après
+  une déconnexion (les routes du copilote, elles, le refusent tout de suite).
+
 La connexion par code reçu par e-mail (spec § 12.1) reste dans le code, éteinte des deux côtés
 (`COPILOT_LOGIN.emailCode` côté serveur, `KAIRO_EMAIL_CODE=1` au build de l'extension).
 

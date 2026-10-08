@@ -15,7 +15,7 @@
 -- un seul usage, cinq essais faux le tuent : la chance de tomber juste sur un code vivant est
 -- bornée à 5 / 32^5 ≈ 1,5 × 10⁻⁷, quel que soit le débit de l'attaquant.
 --
--- Additive : une table, cinq fonctions. Rien de 080-086 n'est touché.
+-- Additive : une table, six fonctions. Rien de 080-086 n'est touché.
 
 create table if not exists public.copilot_pairing (
   id            uuid primary key default gen_random_uuid(),
@@ -26,8 +26,10 @@ create table if not exists public.copilot_pairing (
   expires_at    timestamptz not null,
   attempts      int not null default 0,
   redeemed_at   timestamptz,
-  -- La session Supabase de l'extension née de ce code (pour la fermer depuis l'app).
+  -- La session Supabase de l'extension née de ce code (pour la fermer depuis l'app), et quand
+  -- elle lui a été rattachée : c'est seulement alors que l'extension est « connectée ».
   session_id    uuid,
+  connected_at  timestamptz,
   revoked_at    timestamptz
 );
 
@@ -46,7 +48,7 @@ alter table public.copilot_pairing enable row level security;
 -- Le compte lit SES lignes, et seulement ce qui s'affiche (ni empreinte, ni début de code, ni
 -- session). Aucune écriture directe : tout passe par les fonctions ci-dessous.
 revoke all on public.copilot_pairing from public, anon, authenticated;
-grant select (id, created_at, expires_at, redeemed_at, revoked_at) on public.copilot_pairing to authenticated;
+grant select (id, created_at, expires_at, redeemed_at, connected_at, revoked_at) on public.copilot_pairing to authenticated;
 grant all on public.copilot_pairing to service_role;
 
 drop policy if exists copilot_pairing_own on public.copilot_pairing;
@@ -133,16 +135,22 @@ begin
 end;
 $$;
 
--- La session créée pour un code échangé (clé de service) : une fois, jamais sur un code en attente.
-create or replace function public.copilot_pairing_bind(p_pairing_id uuid, p_session_id uuid)
-returns void
-language sql
+-- La session créée pour un code échangé (clé de service) : une fois, jamais sur un code en
+-- attente ni révoqué entre-temps. Rend faux quand rien n'a été rattaché — la fonction ferme
+-- alors la session au lieu de la rendre (une session sans appairage ne serait pas déconnectable).
+drop function if exists public.copilot_pairing_bind(uuid, uuid);
+create function public.copilot_pairing_bind(p_pairing_id uuid, p_session_id uuid)
+returns boolean
+language plpgsql
 security definer
 set search_path = public
 as $$
-  update public.copilot_pairing p set session_id = p_session_id
+begin
+  update public.copilot_pairing p set session_id = p_session_id, connected_at = now()
    where p.id = p_pairing_id and p.redeemed_at is not null
      and p.session_id is null and p.revoked_at is null;
+  return found;
+end;
 $$;
 
 -- ---------------------------------------------------------------------------------------

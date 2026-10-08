@@ -87,7 +87,7 @@ const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
 const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing"];
 /** Droits par COLONNE (087) : le compte ne lit de ses appairages que ce qui s'affiche. */
-const COLUMNS: Record<string, string[]> = { copilot_pairing: ["id", "created_at", "expires_at", "redeemed_at", "revoked_at"] };
+const COLUMNS: Record<string, string[]> = { copilot_pairing: ["id", "created_at", "expires_at", "redeemed_at", "connected_at", "revoked_at"] };
 const PAIRING_SELECTOR = /^[0-9A-HJKMNP-TV-Z]{3}$/;
 /** Ce que le rôle `authenticated` a le droit de faire (grants des migrations). */
 const GRANTS: Record<string, string[]> = {
@@ -206,6 +206,7 @@ export class FakeDb {
     }
     row.redeemed_at = this.now();
     row.session_id = crypto.randomUUID();
+    row.connected_at = this.now();
     const email = this.emails.get(String(row.user_id)) ?? "";
     const { access_token, refresh_token, expires_at } = this.session(email, String(row.user_id), String(row.session_id));
     return { status: 200, body: { access_token, refresh_token, expires_at, email } };
@@ -231,7 +232,7 @@ export class FakeDb {
         if (pairings.filter((p) => p.user_id === sub).length >= 10) return { data: null, error: pgError("P0001", "copilot_pairing : trop de codes demandés, réessaie plus tard") };
         for (const p of pairings) if (!p.redeemed_at && !p.revoked_at && (p.user_id === sub || this.clock() >= new Date(String(p.expires_at)))) p.revoked_at = this.now();
         if (pairings.some((p) => p.selector === args.p_selector && !p.redeemed_at && !p.revoked_at)) return { data: null, error: pgError("23505", 'duplicate key value violates unique constraint "copilot_pairing_live_selector"') };
-        const row = { id: crypto.randomUUID(), user_id: sub, selector: args.p_selector, verifier_hash: args.p_verifier_hash, created_at: this.now(), expires_at: new Date(this.clock().getTime() + 300_000).toISOString(), attempts: 0, redeemed_at: null, session_id: null, revoked_at: null };
+        const row = { id: crypto.randomUUID(), user_id: sub, selector: args.p_selector, verifier_hash: args.p_verifier_hash, created_at: this.now(), expires_at: new Date(this.clock().getTime() + 300_000).toISOString(), attempts: 0, redeemed_at: null, session_id: null, connected_at: null, revoked_at: null };
         pairings.push(row);
         return { data: [{ id: row.id, expires_at: row.expires_at }], error: null };
       }

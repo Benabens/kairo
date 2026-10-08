@@ -830,10 +830,11 @@ export function authPair(request: Request): Promise<Response> {
 export function listPairings(request: Request): Promise<Response> {
   return respond("GET auth/pairings", async () => {
     const sb = await sessionOf(request);
-    const found = await rows<{ id: string; redeemed_at: string }>(
-      sb.from("copilot_pairing").select("id,redeemed_at").not("redeemed_at", "is", null).is("revoked_at", null).order("redeemed_at", { ascending: false }),
+    // Connectée = sa session lui a été rattachée (un code échangé dont la session n'a pas pu naître ne l'est pas).
+    const found = await rows<{ id: string; connected_at: string }>(
+      sb.from("copilot_pairing").select("id,connected_at").not("connected_at", "is", null).is("revoked_at", null).order("connected_at", { ascending: false }),
     );
-    return json({ extensions: found.map((r) => ({ id: r.id, connectedAt: r.redeemed_at }) satisfies PairedExtension) });
+    return json({ extensions: found.map((r) => ({ id: r.id, connectedAt: r.connected_at }) satisfies PairedExtension) });
   });
 }
 

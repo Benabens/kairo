@@ -1028,7 +1028,10 @@ describe("appairage de l'extension depuis l'app (décision du 09/10)", () => {
     await askCode();
     const [status, body] = await call(R.pairings.GET, "GET", "/auth/pairings");
     assert.equal(status, 200);
-    assert.deepEqual(body, { extensions: [{ id: mine.id, connectedAt: db.tables.copilot_pairing.find((r) => r.id === mine.id)!.redeemed_at }] });
+    assert.deepEqual(body, { extensions: [{ id: mine.id, connectedAt: db.tables.copilot_pairing.find((r) => r.id === mine.id)!.connected_at }] });
+    // Un code échangé dont la session n'a pas pu naître n'est PAS une extension connectée.
+    db.tables.copilot_pairing.push({ id: crypto.randomUUID(), user_id: BEN, selector: "ZZZ", verifier_hash: "0".repeat(64), created_at: db.now(), expires_at: db.now(), attempts: 0, redeemed_at: db.now(), session_id: null, connected_at: null, revoked_at: null });
+    assert.equal(((await call(R.pairings.GET, "GET", "/auth/pairings"))[1].extensions as Row[]).length, 1);
     assert.equal((await call(R.pairings.GET, "GET", "/auth/pairings", { token: null }))[0], 401);
   });
 

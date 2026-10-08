@@ -297,6 +297,7 @@ def connect(cur, user_id: str = OWNER_ID, selector: str = "K7Q") -> tuple[str, s
     cur.execute("insert into auth.sessions (id, user_id) values (%s, %s)", (session, user_id))
     as_service(cur)
     cur.execute("select public.copilot_pairing_bind(%s, %s)", (pairing, session))
+    assert cur.fetchone() == (True,)
     return pairing, session
 
 
@@ -327,11 +328,14 @@ def test_la_session_ne_se_rattache_qu_a_un_code_echange_et_une_fois(db):
     pending = start(cur)
     other = str(uuid.uuid4())
     as_service(cur)
+    # Un code encore en attente : rien à rattacher — et la fonction le SAIT (faux).
     cur.execute("select public.copilot_pairing_bind(%s, %s)", (pending, other))
+    assert cur.fetchone() == (False,)
     assert row(cur, pending)["session"] is None
     pairing, session = connect(cur, selector="BBB")
     as_service(cur)
     cur.execute("select public.copilot_pairing_bind(%s, %s)", (pairing, other))
+    assert cur.fetchone() == (False,)
     assert row(cur, pairing)["session"] == session
     as_owner(cur)
     refused(
@@ -340,6 +344,34 @@ def test_la_session_ne_se_rattache_qu_a_un_code_echange_et_une_fois(db):
         (pairing, other),
         why="permission denied",
     )
+
+
+def test_un_code_revoque_entre_l_echange_et_le_rattachement_ne_garde_pas_de_session(db):
+    # La personne clique « Déconnecter » pendant que la session se crée : le rattachement
+    # échoue, la fonction le voit et ferme la session au lieu de la rendre.
+    cur = db.cursor()
+    as_owner(cur)
+    pairing = start(cur)
+    assert redeem(cur)[0] == pairing
+    as_owner(cur)
+    cur.execute("select public.copilot_pairing_revoke(%s)", (pairing,))
+    as_service(cur)
+    cur.execute("select public.copilot_pairing_bind(%s, %s)", (pairing, str(uuid.uuid4())))
+    assert cur.fetchone() == (False,)
+
+
+def test_une_extension_n_est_dite_connectee_qu_une_fois_sa_session_rattachee(db):
+    cur = db.cursor()
+    as_owner(cur)
+    half = start(cur, "AAA", "11111")
+    assert redeem(cur, "AAA", "11111")[0] == half  # échangé, mais la session n'a pas pu naître
+    done, _ = connect(cur, selector="BBB")
+    as_owner(cur)
+    cur.execute(
+        "select id::text from public.copilot_pairing "
+        "where connected_at is not null and revoked_at is null"
+    )
+    assert cur.fetchall() == [(done,)]
 
 
 def test_deconnecter_ferme_la_session_de_l_extension_et_elle_seule(db):

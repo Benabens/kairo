@@ -143,8 +143,13 @@ export async function handlePair(request: Request, env: PairEnv): Promise<Respon
     trace("session", "autre compte");
     return close();
   }
+  // La base répond « vrai » quand la session est rattachée ; « faux » : le code a été révoqué
+  // entre-temps. Une session sans appairage ne serait pas déconnectable depuis l'app.
   const bound = await call("rattachement", "/rest/v1/rpc/copilot_pairing_bind", env.serviceKey, { p_pairing_id: row.pairing_id, p_session_id: claims.sessionId });
-  if (!bound || bound.status >= 300) return close();
+  if (bound?.status !== 200 || bound.data !== true) {
+    if (bound?.status === 200) trace("rattachement", "refusé");
+    return close();
+  }
 
   const expiresAt = typeof session.expires_at === "number" ? session.expires_at : typeof session.expires_in === "number" ? Math.floor(Date.now() / 1000) + session.expires_in : null;
   return reply(200, { access_token: session.access_token as string, refresh_token: session.refresh_token, expires_at: expiresAt, email: row.email } satisfies PairedSession);
