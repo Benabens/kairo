@@ -50,6 +50,19 @@ begin your undergraduate degree? ». Règle ajoutée : quand la page et l'API no
 différents du profil, c'est la question LUE qui reçoit sa réponse, sous son libellé, et elle
 n'est jamais « sûre » (mesuré sur ce formulaire : un seul champ concerné).
 
+## Les commandes du mode d'emploi, exécutées pour de bon
+
+En fusionnant main le 08/10, la commande du worker a été lancée telle que tu la lanceras :
+**elle plantait avant de lire ses options** (constante de routage mal nommée — tous les tests
+passaient, aucun n'entrait dans `main()`). Corrigé, et chaque point d'entrée du mode d'emploi
+est maintenant exécuté par un test : `--check`, une passe sur la file (tâche prise pour ce
+backend, servie pour son compte, close ; une erreur imprévue ne porte jamais son message),
+et « Ouvrir dans le copilote » de bout en bout (la fiche dit qu'un lot existe → l'extension
+ouvre l'onglet, le rattache à l'annonce, le formulaire se remplit).
+
+Reste non exécuté contre du réel, faute de pouvoir le faire sans toi : la connexion (Supabase
+Auth), l'app locale branchée sur ta base, et la page de confirmation d'un vrai envoi.
+
 ## Synthétique ou `chrome.debugger` — décision Q2
 
 `bench/input-modes.spec.ts`, sur les 13 formulaires React, les trois familles difficiles :
