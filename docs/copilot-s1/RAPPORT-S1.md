@@ -194,7 +194,9 @@ tableau : ce ne serait pas un jeton Supabase, donc il faudrait la clé de servic
 - **Jane Street, ce qui reste à voir sur ton essai** : l'arrivée par le clic sur l'icône
   (`activeTab`) n'est pas rejouée par le banc, qui déclare le site d'office — premier point à
   me confirmer ; sa confirmation (« Thank you for your application ») n'a jamais été vue ; les
-  pronoms (fausses cases) restent à toi.
+  pronoms (fausses cases) restent à toi. Le relevé attribue le bloc étudiant à la dernière
+  question écrite (`visitor_visa`) et non à celle qui l'a révélé (`student`) : sans effet en S1
+  (`dependsOn` est gardé, rien ne le lit encore), à corriger avant que S2 s'en serve.
 - **Autres employeurs qui hébergent leur formulaire** : une entrée de recette par employeur.
 - **Cases de consentement cochées par règle** (ta décision du 07/10 au soir, spec § 7.5) :
   migration 083, règles écrites par type, « accord, pas le geste ». `CLAUDE.md` dit encore
