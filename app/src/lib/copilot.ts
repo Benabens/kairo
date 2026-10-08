@@ -272,6 +272,55 @@ export interface SubmittedBody {
   confirmation: { url: string; text: string } | null;
 }
 
+/* ------------------------------------------------------------------ */
+/* Appairage de l'extension depuis l'app (migration 087)               */
+/* ------------------------------------------------------------------ */
+
+/** Base 32 de Crockford : ni I, ni L, ni O, ni U — rien qui se confonde à la lecture. */
+export const PAIRING_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const PAIRING_CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
+
+/** `POST /auth/pairing` : le code à taper dans le panneau, montré une fois. */
+export interface PairingCode {
+  /** `XXXX-XXXX`. */
+  code: string;
+  expiresAt: string;
+}
+
+/** `GET /auth/pairings` : une extension connectée à ce compte. */
+export interface PairedExtension {
+  id: string;
+  connectedAt: string;
+}
+
+/** `POST /auth/pair` : la session de l'extension. */
+export interface PairedSession {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number | null;
+  email: string;
+}
+
+/**
+ * Un code d'appairage neuf : 8 caractères (40 bits) tirés par `randomInt(32)`. Les 3 premiers
+ * retrouvent la ligne en base (pas secrets) ; les 5 suivants n'y sont gardés que hachés.
+ */
+export function newPairingCode(randomInt: (max: number) => number): { code: string; selector: string; verifier: string } {
+  const raw = Array.from({ length: 8 }, () => PAIRING_ALPHABET[randomInt(PAIRING_ALPHABET.length)]).join("");
+  return { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, selector: raw.slice(0, 3), verifier: raw.slice(3) };
+}
+
+/**
+ * Le code tel que la personne l'a tapé. Tolère la casse, les espaces, le tiret, et les lettres
+ * qu'on confond avec un chiffre (O → 0, I et L → 1). null : ce n'est pas un code. La fonction
+ * Supabase `copilot-pair` lit les codes de la même façon (un test tient les deux d'accord).
+ */
+export function parsePairingCode(typed: unknown): { selector: string; verifier: string } | null {
+  if (typeof typed !== "string" || typed.length > 32) return null;
+  const code = typed.toUpperCase().replace(/[\s\u2010-\u2015-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  return PAIRING_CODE.test(code) ? { selector: code.slice(0, 3), verifier: code.slice(3) } : null;
+}
+
 /** Codes d'erreur stables des routes ; `message` est en français, pour le panneau. */
 export type CopilotErrorCode =
   | "unauthenticated"

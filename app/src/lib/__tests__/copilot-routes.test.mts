@@ -4,6 +4,7 @@
  * Ce que chaque route répond vient de la spec (docs/COPILOT-SPEC.md § 6.3, § 9.5, § 10, § 12).
  * `npm test`. */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { FakeDb, rawDossier, type Row } from "./copilot-fixture.mts";
@@ -35,6 +36,11 @@ const R = {
   authStart: await import("../../app/api/copilot/auth/start/route"),
   authVerify: await import("../../app/api/copilot/auth/verify/route"),
   authRefresh: await import("../../app/api/copilot/auth/refresh/route"),
+  pairing: await import("../../app/api/copilot/auth/pairing/route"),
+  pair: await import("../../app/api/copilot/auth/pair/route"),
+  pairings: await import("../../app/api/copilot/auth/pairings/route"),
+  pairingOne: await import("../../app/api/copilot/auth/pairings/[id]/route"),
+  logout: await import("../../app/api/copilot/auth/logout/route"),
 };
 const { updateSession } = await import("../supabase-middleware");
 const { NextRequest } = await import("next/server");
@@ -85,8 +91,9 @@ const NOT_FOUND = [404, { error: { code: "not_found", message: "Remplissage intr
 beforeEach(() => {
   process.env.KAIRO_SIGNUP_OPEN = "1";
   db = new FakeDb();
-  db.tokens.set("tok-ben", { sub: BEN, email: "ben@example.com" });
-  db.tokens.set("tok-alice", { sub: ALICE, email: "alice@example.com" });
+  db.tokens.set("tok-ben", { sub: BEN, email: "ben@example.com", session: "51700000-0000-4000-8000-00000000be17" });
+  db.tokens.set("tok-alice", { sub: ALICE, email: "alice@example.com", session: "51700000-0000-4000-8000-0000000a11ce" });
+  db.emails.set(BEN, "ben@example.com").set(ALICE, "alice@example.com");
   db.tables.application.push(
     application(APP, BEN, OPP, rawDossier()),
     // Suivie au kanban, dossier pas encore préparé : ni adresse de formulaire, ni intitulé.
@@ -97,7 +104,7 @@ beforeEach(() => {
     { id: OPP, url: "https://www.pinterestcareers.com/jobs/7001", title: "Software Engineering Intern", company: "Pinterest", location: "Zurich" },
     { id: OPP_NO_FORM, url: "https://www.linkedin.com/jobs/view/42", title: "Quant Intern", company: "Optiver", location: "Amsterdam" },
   );
-  restore = S.setCopilotDeps({ client: (token) => db.client(token) as never, now: () => new Date(NOW) });
+  restore = S.setCopilotDeps({ client: (token) => db.client(token) as never, now: () => new Date(NOW), pair: (code) => db.pairFunction(code) });
 });
 afterEach(() => restore());
 
@@ -442,7 +449,8 @@ describe("POST /runs/:id/survey : le relevé d'une étape part au cerveau", () =
     assert.deepEqual(run.survey, surveyOf([question()])); // ni `value`, ni `answers`, ni l'identifiant d'option
     assert.deepEqual([run.state, run.step_index, run.step_count, run.heartbeat_at], ["resolving", 0, 2, NOW]);
     assert.deepEqual(db.tables.copilot_task.map((t) => [t.run_id, t.kind, t.status, t.input, t.user_id]), [[id, "resolve", "queued", { step: 0 }, BEN]]);
-    assert.equal(db.calls.filter((c) => c.startsWith("rpc")).join(), "rpc copilot_task_enqueue");
+    // (Chaque route demande d'abord à la base si le jeton est celui d'une extension déconnectée.)
+    assert.equal(db.calls.filter((c) => c.startsWith("rpc") && c !== "rpc copilot_session_revoked").join(), "rpc copilot_task_enqueue");
   });
 
   it("une résolution déjà ouverte n'est pas une erreur : 202, le relevé le plus récent est gardé, pas de seconde tâche", async () => {
@@ -787,12 +795,22 @@ describe("POST /runs/:id/abandon : fermé par la personne", () => {
   });
 });
 
-describe("connexion de l'extension : un code à 6 chiffres, par kairocareer.app seulement", () => {
+describe("connexion par code reçu par e-mail (gardée, éteinte depuis le 09/10 : l'extension s'appaire depuis l'app)", () => {
   const post = (handler: unknown, path: string, body: unknown) => call(handler, "POST", path, { body, token: null });
   let logged: string[];
   let consoles: [typeof console.error, typeof console.warn, typeof console.info];
 
+  it("éteinte : ni code envoyé, ni code accepté — rafraîchir une session reste permis", async () => {
+    S.COPILOT_LOGIN.emailCode = false;
+    const off = [404, { error: { code: "not_found", message: "La connexion par e-mail est désactivée : connecte l'extension depuis Kairo." } }];
+    assert.deepEqual(await post(R.authStart.POST, "/auth/start", { email: "ben@example.com" }), off);
+    assert.deepEqual(await post(R.authVerify.POST, "/auth/verify", { email: "ben@example.com", code: "424242" }), off);
+    assert.deepEqual(db.otpRequests, []);
+  });
+
+  afterEach(() => { S.COPILOT_LOGIN.emailCode = false; });
   beforeEach(() => {
+    S.COPILOT_LOGIN.emailCode = true;
     db.otps.set("ben@example.com", "424242");
     logged = [];
     consoles = [console.error, console.warn, console.info];
@@ -864,6 +882,215 @@ describe("connexion de l'extension : un code à 6 chiffres, par kairocareer.app 
     await post(R.authStart.POST, "/auth/start", { email: "inconnue@example.com" });
     await call(R.config.GET, "GET", "/config", { token: "jeton-inconnu" });
     assert.doesNotMatch(logged.join("\n"), new RegExp(`${session.access_token}|${session.refresh_token}|jeton-inconnu|424242|999999|example\\.com`));
+  });
+});
+
+describe("appairage de l'extension depuis l'app (décision du 09/10)", () => {
+  const CODE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
+  const REFUSED = [401, { error: { code: "unauthenticated", message: "Code invalide ou expiré. Demande-en un nouveau dans Kairo." } }];
+  const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
+  const pairingRow = (): Row => db.tables.copilot_pairing.at(-1)!;
+  const askCode = async (token = "tok-ben"): Promise<string> => {
+    const [status, body] = await call(R.pairing.POST, "POST", "/auth/pairing", { token });
+    assert.equal(status, 201);
+    return String(body.code);
+  };
+  const pair = (code: unknown) => call(R.pair.POST, "POST", "/auth/pair", { body: { code }, token: null });
+  /** L'extension connectée : son jeton d'accès, son jeton de rafraîchissement, son appairage. */
+  const connect = async (token = "tok-ben"): Promise<{ access: string; refresh: string; id: string }> => {
+    const [status, session] = await pair(await askCode(token));
+    assert.equal(status, 200);
+    return { access: String(session.access_token), refresh: String(session.refresh_token), id: String(pairingRow().id) };
+  };
+
+  it("demander un code : 8 caractères pour le compte connecté au site, cinq minutes — la base n'en garde que l'empreinte", async () => {
+    const [status, body] = await call(R.pairing.POST, "POST", "/auth/pairing");
+    assert.equal(status, 201);
+    assert.deepEqual(Object.keys(body).sort(), ["code", "expiresAt"]);
+    assert.match(String(body.code), CODE);
+    assert.equal(body.expiresAt, "2026-10-07T10:05:30.000Z");
+    const row = pairingRow();
+    const plain = String(body.code).replace("-", "");
+    assert.deepEqual([row.user_id, row.selector, row.verifier_hash], [BEN, plain.slice(0, 3), sha(plain.slice(3))]);
+    // Le code n'est écrit nulle part : ni dans la ligne, ni dans ce que la base a reçu.
+    assert.equal(JSON.stringify(db.tables.copilot_pairing).includes(plain.slice(3)), false);
+  });
+
+  it("sans session du site : pas de code ; chaque compte obtient le sien", async () => {
+    assert.equal((await call(R.pairing.POST, "POST", "/auth/pairing", { token: null }))[0], 401);
+    assert.equal((await call(R.pairing.POST, "POST", "/auth/pairing", { token: "tok-inconnu" }))[0], 401);
+    await askCode("tok-alice");
+    assert.equal(pairingRow().user_id, ALICE);
+  });
+
+  it("un nouveau code remplace le précédent, et ne lui ressemble pas", async () => {
+    const first = await askCode();
+    const second = await askCode();
+    assert.notEqual(first, second);
+    assert.deepEqual(await pair(first), REFUSED);
+    assert.equal((await pair(second))[0], 200);
+  });
+
+  it("le début du code est déjà pris par un code vivant : l'app en tire un autre, sans rien dire", async () => {
+    // Le tirage rend d'abord AAA… (pris par Alice), puis autre chose.
+    await askCode("tok-alice");
+    Object.assign(pairingRow(), { selector: "AAA" });
+    const draws = [...Array(8).fill(10), ...Array(8).fill(11)];
+    const undo = S.setCopilotDeps({ randomInt: () => draws.shift() ?? 12 });
+    try {
+      assert.equal(await askCode(), "BBBB-BBBB");
+    } finally {
+      undo();
+    }
+    assert.equal(db.calls.filter((c) => c === "rpc copilot_pairing_start").length, 3);
+  });
+
+  it("trop de codes demandés : 429, dit clairement", async () => {
+    for (let i = 0; i < 10; i += 1) await askCode();
+    assert.deepEqual(await call(R.pairing.POST, "POST", "/auth/pairing"), [429, { error: { code: "quota_exceeded", message: "Trop de codes demandés. Réessaie dans une heure." } }]);
+  });
+
+  it("échanger le code : la session de l'extension, pour CE compte — elle ouvre les routes du copilote", async () => {
+    const code = await askCode();
+    const [status, session] = await pair(code.toLowerCase().replace("-", " "));
+    assert.equal(status, 200);
+    assert.deepEqual(Object.keys(session).sort(), ["access_token", "email", "expires_at", "refresh_token"]);
+    assert.equal(session.email, "ben@example.com");
+    const [, live] = await call(R.runs.GET, "GET", "/runs?live=1", { token: String(session.access_token) });
+    assert.deepEqual(live, { runs: [] });
+    // Ce n'est pas la session du site : la sienne, avec ses propres jetons.
+    assert.notEqual(session.access_token, "tok-ben");
+    assert.equal((await call(R.authRefresh.POST, "POST", "/auth/refresh", { body: { refresh_token: session.refresh_token }, token: null }))[0], 200);
+  });
+
+  it("code réutilisé, faux, expiré, ou trop essayé : un seul refus", async () => {
+    const used = await askCode();
+    assert.equal((await pair(used))[0], 200);
+    assert.deepEqual(await pair(used), REFUSED);
+
+    const live = await askCode();
+    // Même début (la bonne ligne), fin fausse.
+    const wrong = live.slice(0, -1) + (live.endsWith("0") ? "1" : "0");
+    for (let i = 0; i < 5; i += 1) assert.deepEqual(await pair(wrong), REFUSED);
+    // Force brute : après cinq essais faux, même le bon code est mort.
+    assert.deepEqual(await pair(live), REFUSED);
+
+    const late = await askCode("tok-alice");
+    db.clock = () => new Date("2026-10-07T10:05:31.000Z");
+    assert.deepEqual(await pair(late), REFUSED);
+  });
+
+  it("le code d'un compte ne donne jamais la session d'un autre", async () => {
+    const hers = await askCode("tok-alice");
+    const [, session] = await pair(hers);
+    assert.equal(session.email, "alice@example.com");
+    const [, mine] = await call(R.runs.GET, "GET", "/runs?live=1", { token: String(session.access_token) });
+    await start([APP]);
+    assert.deepEqual(mine, { runs: [] });
+    assert.deepEqual((await call(R.runs.GET, "GET", "/runs?live=1", { token: String(session.access_token) }))[1], { runs: [] });
+  });
+
+  it("ce qui n'est pas un code n'atteint pas la fonction ; ce qu'elle rend d'inattendu n'est pas relayé", async () => {
+    for (const code of ["", "K7QF", "K7QF-2M0W-X", "K7QF_2M0W", 12345678, null, "x".repeat(200)]) assert.deepEqual(await pair(code), REFUSED, String(code));
+    assert.equal(db.calls.includes("function copilot-pair"), false);
+
+    const answers: ({ status: number; body: unknown } | null)[] = [
+      null,
+      { status: 500, body: { error: "service_role=cle-secrete" } },
+      { status: 200, body: { access_token: "a" } },
+      { status: 200, body: "<html>" },
+      { status: 404, body: { message: "Function not found" } },
+    ];
+    for (const answer of answers) {
+      const undo = S.setCopilotDeps({ pair: async () => answer });
+      try {
+        const [status, body] = await pair("K7QF-2M0W");
+        assert.deepEqual([status, (body.error as Row).code], [503, "server"]);
+        assert.equal(JSON.stringify(body).includes("cle-secrete"), false);
+      } finally {
+        undo();
+      }
+    }
+    // Ses deux refus prévus, eux, passent tels quels.
+    const lost = { status: 503, body: { error: { code: "server", message: "La connexion n'a pas abouti. Demande un nouveau code dans Kairo." } } };
+    const undo = S.setCopilotDeps({ pair: async () => lost });
+    try {
+      assert.deepEqual(await pair("K7QF-2M0W"), [503, lost.body]);
+    } finally {
+      undo();
+    }
+  });
+
+  it("les extensions connectées : celles de CE compte, sans les codes en attente", async () => {
+    assert.deepEqual(await call(R.pairings.GET, "GET", "/auth/pairings"), [200, { extensions: [] }]);
+    const mine = await connect();
+    await connect("tok-alice");
+    await askCode();
+    const [status, body] = await call(R.pairings.GET, "GET", "/auth/pairings");
+    assert.equal(status, 200);
+    assert.deepEqual(body, { extensions: [{ id: mine.id, connectedAt: db.tables.copilot_pairing.find((r) => r.id === mine.id)!.redeemed_at }] });
+    assert.equal((await call(R.pairings.GET, "GET", "/auth/pairings", { token: null }))[0], 401);
+  });
+
+  it("déconnecter depuis l'app : l'extension ne peut plus rien, tout de suite — même avec un jeton encore valide", async () => {
+    const ext = await connect();
+    assert.equal((await call(R.runs.GET, "GET", "/runs?live=1", { token: ext.access }))[0], 200);
+    assert.deepEqual(await call(R.pairingOne.DELETE, "DELETE", `/auth/pairings/${ext.id}`, { params: { id: ext.id } }), [200, { ok: true }]);
+    const gone = [401, { error: { code: "unauthenticated", message: "Cette extension a été déconnectée depuis Kairo. Reconnecte-la avec un nouveau code." } }];
+    assert.deepEqual(await call(R.runs.GET, "GET", "/runs?live=1", { token: ext.access }), gone);
+    assert.deepEqual(await call(R.config.GET, "GET", "/config", { token: ext.access }), gone);
+    // Sa session est fermée : plus de rafraîchissement.
+    assert.equal((await call(R.authRefresh.POST, "POST", "/auth/refresh", { body: { refresh_token: ext.refresh }, token: null }))[0], 401);
+    // Le site, lui, n'a rien perdu.
+    assert.equal((await call(R.runs.GET, "GET", "/runs?live=1"))[0], 200);
+    assert.deepEqual(await call(R.pairings.GET, "GET", "/auth/pairings"), [200, { extensions: [] }]);
+  });
+
+  it("on ne déconnecte que ses propres extensions", async () => {
+    const ext = await connect();
+    const missing = [404, { error: { code: "not_found", message: "Extension introuvable." } }];
+    assert.deepEqual(await call(R.pairingOne.DELETE, "DELETE", `/auth/pairings/${ext.id}`, { params: { id: ext.id }, token: "tok-alice" }), missing);
+    assert.deepEqual(await call(R.pairingOne.DELETE, "DELETE", "/auth/pairings/x", { params: { id: "pas-un-identifiant" } }), missing);
+    assert.equal((await call(R.pairingOne.DELETE, "DELETE", `/auth/pairings/${ext.id}`, { params: { id: ext.id }, token: null }))[0], 401);
+    assert.equal((await call(R.runs.GET, "GET", "/runs?live=1", { token: ext.access }))[0], 200);
+  });
+
+  it("une extension ne s'en fabrique pas une autre : un code se demande depuis le site", async () => {
+    const ext = await connect();
+    assert.deepEqual(await call(R.pairing.POST, "POST", "/auth/pairing", { token: ext.access }), [403, { error: { code: "invalid", message: "Un code se demande depuis Kairo, pas depuis l'extension." } }]);
+  });
+
+  it("« Se déconnecter » dans le panneau : l'extension ferme SA session ; le site n'est pas touché", async () => {
+    const ext = await connect();
+    assert.deepEqual(await call(R.logout.POST, "POST", "/auth/logout", { token: ext.access }), [200, { ok: true }]);
+    assert.equal((await call(R.runs.GET, "GET", "/runs?live=1", { token: ext.access }))[0], 401);
+    assert.equal((await call(R.authRefresh.POST, "POST", "/auth/refresh", { body: { refresh_token: ext.refresh }, token: null }))[0], 401);
+    // Demandé avec la session du site (rien à fermer), ou une seconde fois : sans effet, sans erreur.
+    assert.deepEqual(await call(R.logout.POST, "POST", "/auth/logout"), [200, { ok: true }]);
+    assert.equal((await call(R.runs.GET, "GET", "/runs?live=1"))[0], 200);
+  });
+
+  it("base d'avant la migration 087 : les routes du copilote marchent comme avant, seul l'appairage est indisponible", async () => {
+    db.without087 = true;
+    assert.equal((await call(R.runs.GET, "GET", "/runs?live=1"))[0], 200);
+    assert.deepEqual(await call(R.pairing.POST, "POST", "/auth/pairing"), [503, { error: { code: "server", message: "L'appairage n'est pas encore disponible sur ce serveur." } }]);
+  });
+
+  it("ni code ni jeton dans un journal", async () => {
+    const logged: string[] = [];
+    const consoles = [console.error, console.warn, console.info];
+    console.error = console.warn = console.info = (...args: unknown[]) => { logged.push(args.map(String).join(" ")); };
+    try {
+      const code = await askCode();
+      const [, session] = await pair(code);
+      await pair("ZZZZ-ZZZZ");
+      const undo = S.setCopilotDeps({ pair: async () => ({ status: 500, body: { error: `boum ${code}` } }) });
+      await pair(code);
+      undo();
+      assert.doesNotMatch(logged.join("\n"), new RegExp(`${code}|${code.replace("-", "")}|ZZZZ|${session.access_token}|${session.refresh_token}`));
+    } finally {
+      [console.error, console.warn, console.info] = consoles;
+    }
   });
 });
 

@@ -12,6 +12,7 @@
  *   détail (il peut contenir une ligne entière), une valeur de champ ou un jeton.
  */
 import "server-only";
+import { createHash, randomInt } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mayEnter, ownerEmail, signupOpen } from "./access";
 import { isClockSkewError, isTransientAuthError } from "./auth-guard";
@@ -21,8 +22,10 @@ import {
   formUrlOf,
   MAX_BATCH,
   MAX_SURVEY_BYTES,
+  newPairingCode,
   outcomeRows,
   panelFields,
+  parsePairingCode,
   parseRunPatch,
   parseSubmittedBody,
   runCounts,
@@ -38,6 +41,9 @@ import {
   type CopilotError,
   type CopilotErrorCode,
   type FieldValue,
+  type PairedExtension,
+  type PairedSession,
+  type PairingCode,
   type Provider,
   type RunCounts,
   type RunState,
@@ -64,6 +70,30 @@ export interface CopilotDeps {
   /** Client Supabase qui parle au nom du porteur du jeton (clé anon seule sans jeton). */
   client: (token: string | null) => SupabaseClient | null;
   now: () => Date;
+  /**
+   * La fonction Supabase `copilot-pair` : un code d'appairage contre la session de l'extension.
+   * Elle seule tient la clé de service (jamais Vercel). null : injoignable.
+   */
+  pair: (code: string) => Promise<{ status: number; body: unknown } | null>;
+  /** Entier au hasard dans [0, max[ — de qualité cryptographique (codes d'appairage). */
+  randomInt: (max: number) => number;
+}
+
+async function pairThroughSupabase(code: string): Promise<{ status: number; body: unknown } | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) return null;
+  try {
+    const res = await fetch(`${url}/functions/v1/copilot-pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json", apikey: anonKey, authorization: `Bearer ${anonKey}` },
+      body: JSON.stringify({ code }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  } catch {
+    return null;
+  }
 }
 
 function supabaseFor(token: string | null): SupabaseClient | null {
@@ -76,7 +106,7 @@ function supabaseFor(token: string | null): SupabaseClient | null {
   });
 }
 
-let deps: CopilotDeps = { client: supabaseFor, now: () => new Date() };
+let deps: CopilotDeps = { client: supabaseFor, now: () => new Date(), pair: pairThroughSupabase, randomInt: (max) => randomInt(max) };
 
 /** Remplace la base ou l'horloge (tests). Rend de quoi remettre ce qu'il y avait. */
 export function setCopilotDeps(over: Partial<CopilotDeps>): () => void {
@@ -121,6 +151,7 @@ function errorCode(err: unknown): string {
 }
 
 const SIGNED_OUT = "Connecte-toi à Kairo pour continuer.";
+const EXTENSION_REVOKED = "Cette extension a été déconnectée depuis Kairo. Reconnecte-la avec un nouveau code.";
 const UNREACHABLE = "Kairo est injoignable pour l'instant. Réessaie.";
 
 /**
@@ -181,7 +212,18 @@ async function sessionOf(request: Request): Promise<SupabaseClient> {
   const claims = (data?.claims ?? {}) as { sub?: unknown; email?: unknown };
   if (error || typeof claims.sub !== "string" || claims.sub === "") refuse(401, "unauthenticated", SIGNED_OUT);
   if (!mayUseCopilot(typeof claims.email === "string" ? claims.email : null)) refuse(401, "unauthenticated", SIGNED_OUT);
+  // Une extension déconnectée depuis l'app : sa session est fermée, mais un jeton d'accès déjà
+  // émis vit jusqu'à une heure. C'est la base qui dit (d'après le jeton présenté lui-même) s'il
+  // est celui d'un appairage révoqué. Base d'avant la migration 087 : rien n'a pu l'être.
+  const revoked = await sb.rpc("copilot_session_revoked");
+  if (revoked.error && !isMissingFunction(revoked.error)) throw revoked.error;
+  if (revoked.data === true) refuse(401, "unauthenticated", EXTENSION_REVOKED);
   return sb;
+}
+
+/** PostgREST ne connaît pas cette fonction (migration pas encore appliquée). */
+function isMissingFunction(error: unknown): boolean {
+  return ["PGRST202", "42883"].includes(errorCode(error));
 }
 
 /* ------------------------------------------------------------------ */
@@ -715,12 +757,110 @@ export function abandonRun(request: Request, id: string): Promise<Response> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Connexion de l'extension (spec § 12.1)                              */
-/* L'extension ne parle qu'à kairocareer.app : ces trois routes font   */
-/* le lien avec Supabase Auth. Aucune n'écrit un jeton, un code ou une */
-/* adresse dans un journal.                                            */
+/* Connexion de l'extension                                            */
+/* L'extension ne parle qu'à Kairo : ces routes font le lien avec      */
+/* Supabase. Aucune n'écrit un jeton, un code ou une adresse dans un   */
+/* journal.                                                            */
+/*                                                                     */
+/* Depuis le 09/10 (décision de Ben) : APPAIRAGE depuis l'app, où la   */
+/* personne est déjà connectée — un code à usage unique affiché dans   */
+/* Kairo, tapé dans le panneau (migration 087). La connexion par code  */
+/* reçu par e-mail (spec § 12.1) reste là, éteinte (`COPILOT_LOGIN`).  */
 /* ------------------------------------------------------------------ */
 
+/** Voies de connexion ouvertes. `emailCode` : le code à 6 chiffres par e-mail, gardé pour plus tard. */
+export const COPILOT_LOGIN = { emailCode: false };
+
+const PAIR_REFUSED = "Code invalide ou expiré. Demande-en un nouveau dans Kairo.";
+const PAIR_LOST = "La connexion n'a pas abouti. Demande un nouveau code dans Kairo.";
+
+/**
+ * `POST /auth/pairing` (session du site) : un code d'appairage pour ce compte. Tiré ici, montré
+ * une fois ; la base n'en reçoit que le début et l'empreinte de la partie secrète.
+ */
+export function pairingStart(request: Request): Promise<Response> {
+  return respond("POST auth/pairing", async () => {
+    const sb = await sessionOf(request);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const made = newPairingCode(deps.randomInt);
+      const { data, error } = await sb.rpc("copilot_pairing_start", {
+        p_selector: made.selector,
+        p_verifier_hash: createHash("sha256").update(made.verifier).digest("hex"),
+      });
+      if (!error) {
+        const row = (Array.isArray(data) ? data[0] : data) as { expires_at?: unknown } | null;
+        if (typeof row?.expires_at !== "string") throw new Error("copilot_pairing_start");
+        return json({ code: made.code, expiresAt: new Date(row.expires_at).toISOString() } satisfies PairingCode, 201);
+      }
+      // Le début du code est celui d'un autre code vivant : on en tire un autre.
+      if (pgCode(error) === "23505") continue;
+      if (pgCode(error) === "P0001") refuse(429, "quota_exceeded", "Trop de codes demandés. Réessaie dans une heure.");
+      if (pgCode(error) === "42501") refuse(403, "invalid", "Un code se demande depuis Kairo, pas depuis l'extension.");
+      if (isMissingFunction(error)) refuse(503, "server", "L'appairage n'est pas encore disponible sur ce serveur.");
+      throw error;
+    }
+    throw new Error("copilot_pairing_start : collisions");
+  });
+}
+
+/**
+ * `POST /auth/pair {code}` (sans session) : le code tapé dans le panneau contre la session de
+ * l'extension. La vérification du code et la création de la session sont faites par la fonction
+ * Supabase `copilot-pair` ; cette route ne relaie que ses réponses prévues.
+ */
+export function authPair(request: Request): Promise<Response> {
+  return respond("POST auth/pair", async () => {
+    const code = parsePairingCode((await bodyOf(request)).code);
+    if (!code) refuse(401, "unauthenticated", PAIR_REFUSED);
+    const answer = await deps.pair(`${code.selector}${code.verifier}`);
+    if (answer?.status === 200) {
+      const tokens = tokensOf(answer.body);
+      const email = (answer.body as { email?: unknown } | null)?.email;
+      if (tokens && typeof email === "string" && email !== "") return json({ ...tokens, email } satisfies PairedSession);
+    }
+    const error = (answer?.body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    if (answer?.status === 401 && error?.code === "unauthenticated") refuse(401, "unauthenticated", PAIR_REFUSED);
+    if (answer?.status === 503 && error?.message === PAIR_LOST) refuse(503, "server", PAIR_LOST);
+    if (answer && answer.status !== 503) console.warn(`[copilot] POST auth/pair : fonction ${answer.status}`);
+    refuse(503, "server", UNREACHABLE);
+  });
+}
+
+/** `GET /auth/pairings` (session du site) : les extensions connectées à ce compte. */
+export function listPairings(request: Request): Promise<Response> {
+  return respond("GET auth/pairings", async () => {
+    const sb = await sessionOf(request);
+    const found = await rows<{ id: string; redeemed_at: string }>(
+      sb.from("copilot_pairing").select("id,redeemed_at").not("redeemed_at", "is", null).is("revoked_at", null).order("redeemed_at", { ascending: false }),
+    );
+    return json({ extensions: found.map((r) => ({ id: r.id, connectedAt: r.redeemed_at }) satisfies PairedExtension) });
+  });
+}
+
+/** `DELETE /auth/pairings/:id` (session du site) : déconnecte cette extension — sa session est fermée. */
+export function revokePairing(request: Request, id: string): Promise<Response> {
+  return respond("DELETE auth/pairings", async () => {
+    const sb = await sessionOf(request);
+    const missing = () => refuse(404, "not_found", "Extension introuvable.");
+    if (!UUID.test(id)) missing();
+    const { data, error } = await sb.rpc("copilot_pairing_revoke", { p_id: id });
+    if (error) throw error;
+    if (data !== true) missing();
+    return json({ ok: true });
+  });
+}
+
+/** `POST /auth/logout` (session de l'extension) : « Se déconnecter » dans le panneau ferme SA session. */
+export function authLogout(request: Request): Promise<Response> {
+  return respond("POST auth/logout", async () => {
+    const sb = await sessionOf(request);
+    const { error } = await sb.rpc("copilot_pairing_close");
+    if (error && !isMissingFunction(error)) throw error;
+    return json({ ok: true });
+  });
+}
+
+const EMAIL_CODE_OFF = "La connexion par e-mail est désactivée : connecte l'extension depuis Kairo.";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const emailOf = (v: unknown): string => (typeof v === "string" && v.length <= 254 && EMAIL.test(v.trim()) ? v.trim().toLowerCase() : "");
@@ -738,6 +878,7 @@ function tokensOf(session: unknown): { access_token: string; refresh_token: stri
  */
 export function authStart(request: Request): Promise<Response> {
   return respond("POST auth/start", async () => {
+    if (!COPILOT_LOGIN.emailCode) refuse(404, "not_found", EMAIL_CODE_OFF);
     const email = emailOf((await bodyOf(request)).email);
     if (!email) refuse(400, "invalid", "Adresse e-mail invalide.");
     const sb = clientFor(null);
@@ -754,6 +895,7 @@ export function authStart(request: Request): Promise<Response> {
 /** `POST /auth/verify {email, code}` : le code reçu par e-mail contre une session. */
 export function authVerify(request: Request): Promise<Response> {
   return respond("POST auth/verify", async () => {
+    if (!COPILOT_LOGIN.emailCode) refuse(404, "not_found", EMAIL_CODE_OFF);
     const body = await bodyOf(request);
     const email = emailOf(body.email);
     const code = typeof body.code === "string" ? body.code.trim() : "";

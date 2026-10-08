@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Matière des tests du copilote : un dossier V2 (JSON tel qu'il est en base, clés snake_case)
  * où chaque champ illustre UNE règle d'état (docs/COPILOT-SPEC.md § 7.4), et une fausse base
@@ -84,7 +85,10 @@ type Result = { data: unknown; error: PgError | null };
 const pgError = (code: string, message: string): PgError => ({ code, message, details: null, hint: null });
 const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
-const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome"];
+const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing"];
+/** Droits par COLONNE (087) : le compte ne lit de ses appairages que ce qui s'affiche. */
+const COLUMNS: Record<string, string[]> = { copilot_pairing: ["id", "created_at", "expires_at", "redeemed_at", "revoked_at"] };
+const PAIRING_SELECTOR = /^[0-9A-HJKMNP-TV-Z]{3}$/;
 /** Ce que le rôle `authenticated` a le droit de faire (grants des migrations). */
 const GRANTS: Record<string, string[]> = {
   application: ["select", "insert", "update", "delete"],
@@ -93,18 +97,25 @@ const GRANTS: Record<string, string[]> = {
   copilot_run: ["select", "insert", "update", "delete"],
   copilot_task: ["select"],
   copilot_field_outcome: ["select", "insert"],
+  copilot_pairing: ["select"],
 };
 
 export class FakeDb {
   tables: Record<string, Row[]> = {
     application: [], my_opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
-    copilot_field_outcome: [], application_event: [], activity: [],
+    copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [],
   };
-  /** Jetons d'accès valides → compte. */
-  tokens = new Map<string, { sub: string; email: string }>();
+  /** Jetons d'accès valides → compte (et la session Supabase qui les porte, si on la suit). */
+  tokens = new Map<string, { sub: string; email: string; session?: string }>();
+  /** Adresse de chaque compte (`auth.users`). */
+  emails = new Map<string, string>();
+  /** L'heure de la base pour ce qui expire (un code d'appairage). */
+  clock: () => Date = () => new Date("2026-10-07T10:00:30.000Z");
+  /** Base d'avant la migration 087 : ses fonctions n'existent pas. */
+  without087 = false;
   /** Codes envoyés par e-mail (adresse → code) et jetons de rafraîchissement valides. */
   otps = new Map<string, string>();
-  refreshTokens = new Map<string, { sub: string; email: string }>();
+  refreshTokens = new Map<string, { sub: string; email: string; session?: string }>();
   otpRequests: { email: string; shouldCreateUser: unknown }[] = [];
   /** Journal des appels reçus (« select copilot_run », « rpc copilot_mark_submitted »…). */
   calls: string[] = [];
@@ -137,13 +148,13 @@ export class FakeDb {
     const down = { data: { user: null, session: null }, error: { name: "AuthRetryableFetchError", message: "fetch failed", status: 0 } };
     return {
       from: (table: string) => new FakeQuery(this, table, account?.sub ?? null),
-      rpc: (name: string, args: Row) => Promise.resolve(this.rpc(name, args, account?.sub ?? null)),
+      rpc: (name: string, args: Row = {}) => Promise.resolve(this.rpc(name, args, account?.sub ?? null, account?.session ?? null)),
       auth: {
         getClaims: async (jwt?: string) => {
           if (this.authDown) return { data: null, error: down.error };
           const who = jwt ? this.tokens.get(jwt) : null;
           return who
-            ? { data: { claims: { sub: who.sub, email: who.email, role: "authenticated" } }, error: null }
+            ? { data: { claims: { sub: who.sub, email: who.email, role: "authenticated", ...(who.session ? { session_id: who.session } : {}) } }, error: null }
             : { data: null, error: { name: "AuthApiError", message: "invalid JWT", status: 401 } };
         },
         signInWithOtp: async (p: { email: string; options?: { shouldCreateUser?: boolean } }) => {
@@ -165,23 +176,72 @@ export class FakeDb {
           const who = this.refreshTokens.get(p.refresh_token);
           if (!who) return { data: { session: null }, error: { name: "AuthApiError", message: "Invalid Refresh Token", status: 400 } };
           this.refreshTokens.delete(p.refresh_token); // un jeton de rafraîchissement ne sert qu'une fois
-          return { data: { session: this.session(who.email, who.sub) }, error: null };
+          return { data: { session: this.session(who.email, who.sub, who.session) }, error: null };
         },
       },
     };
   }
 
-  private session(email: string, sub = `sub-${email}`) {
+  private session(email: string, sub = `sub-${email}`, sessionId?: string) {
     this.serial += 1;
     const session = { access_token: `access-${this.serial}`, refresh_token: `refresh-${this.serial}`, expires_at: 1_791_370_800 + this.serial, token_type: "bearer" };
-    this.tokens.set(session.access_token, { sub, email });
-    this.refreshTokens.set(session.refresh_token, { sub, email });
+    this.tokens.set(session.access_token, { sub, email, ...(sessionId ? { session: sessionId } : {}) });
+    this.refreshTokens.set(session.refresh_token, { sub, email, ...(sessionId ? { session: sessionId } : {}) });
     return session;
   }
 
-  private rpc(name: string, args: Row, sub: string | null): Result {
+  /**
+   * La fonction Supabase `copilot-pair`, telle que la route la voit : le code contre la session
+   * de l'extension. Mêmes règles que la base (087) : un usage, cinq minutes, cinq essais.
+   */
+  pairFunction = async (typed: string): Promise<{ status: number; body: unknown }> => {
+    this.calls.push("function copilot-pair");
+    const refused = { status: 401, body: { error: { code: "unauthenticated", message: "Code invalide ou expiré. Demande-en un nouveau dans Kairo." } } };
+    const code = typed.toUpperCase().replace(/[\s-]/g, "");
+    const row = this.tables.copilot_pairing.find((r) => r.selector === code.slice(0, 3) && !r.redeemed_at && !r.revoked_at);
+    if (!row || this.clock() >= new Date(String(row.expires_at)) || Number(row.attempts) >= 5) return refused;
+    if (row.verifier_hash !== createHash("sha256").update(code.slice(3)).digest("hex")) {
+      row.attempts = Number(row.attempts) + 1;
+      return refused;
+    }
+    row.redeemed_at = this.now();
+    row.session_id = crypto.randomUUID();
+    const email = this.emails.get(String(row.user_id)) ?? "";
+    const { access_token, refresh_token, expires_at } = this.session(email, String(row.user_id), String(row.session_id));
+    return { status: 200, body: { access_token, refresh_token, expires_at, email } };
+  };
+
+  private rpc(name: string, args: Row, sub: string | null, session: string | null): Result {
     this.calls.push(`rpc ${name}`);
     const runs = this.tables.copilot_run;
+    const pairings = this.tables.copilot_pairing;
+    if (name.startsWith("copilot_pairing_") || name === "copilot_session_revoked") {
+      if (this.without087) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
+      if (!sub) return { data: null, error: pgError("42501", `permission denied for function ${name}`) };
+      const revoke = (row: Row): void => {
+        row.revoked_at = this.now();
+        // La session de l'extension est fermée : ses jetons de rafraîchissement tombent ; un jeton
+        // d'accès déjà émis, lui, reste valide jusqu'à son heure (c'est un JWT).
+        for (const [token, who] of this.refreshTokens) if (row.session_id && who.session === row.session_id) this.refreshTokens.delete(token);
+      };
+      if (name === "copilot_session_revoked") return { data: pairings.some((p) => p.revoked_at && session !== null && p.session_id === session), error: null };
+      if (name === "copilot_pairing_start") {
+        if (session && pairings.some((p) => p.session_id === session)) return { data: null, error: pgError("42501", "copilot_pairing : un code se demande depuis Kairo, pas depuis l'extension") };
+        if (!PAIRING_SELECTOR.test(String(args.p_selector)) || !/^[0-9a-f]{64}$/.test(String(args.p_verifier_hash))) return { data: null, error: pgError("22023", "copilot_pairing : code mal formé") };
+        if (pairings.filter((p) => p.user_id === sub).length >= 10) return { data: null, error: pgError("P0001", "copilot_pairing : trop de codes demandés, réessaie plus tard") };
+        for (const p of pairings) if (!p.redeemed_at && !p.revoked_at && (p.user_id === sub || this.clock() >= new Date(String(p.expires_at)))) p.revoked_at = this.now();
+        if (pairings.some((p) => p.selector === args.p_selector && !p.redeemed_at && !p.revoked_at)) return { data: null, error: pgError("23505", 'duplicate key value violates unique constraint "copilot_pairing_live_selector"') };
+        const row = { id: crypto.randomUUID(), user_id: sub, selector: args.p_selector, verifier_hash: args.p_verifier_hash, created_at: this.now(), expires_at: new Date(this.clock().getTime() + 300_000).toISOString(), attempts: 0, redeemed_at: null, session_id: null, revoked_at: null };
+        pairings.push(row);
+        return { data: [{ id: row.id, expires_at: row.expires_at }], error: null };
+      }
+      if (name === "copilot_pairing_revoke" || name === "copilot_pairing_close") {
+        const row = pairings.find((p) => p.user_id === sub && !p.revoked_at && (name === "copilot_pairing_revoke" ? p.id === args.p_id : session !== null && p.session_id === session));
+        if (row) revoke(row);
+        return { data: Boolean(row), error: null };
+      }
+      return { data: null, error: pgError("42501", `permission denied for function ${name}`) };
+    }
     if (name === "copilot_task_enqueue") {
       if (!sub) return { data: null, error: pgError("42501", "Session requise.") };
       if (!runs.some((r) => r.id === args.p_run && r.user_id === sub && !TERMINAL.includes(String(r.state)))) {
@@ -253,10 +313,14 @@ class FakeQuery implements PromiseLike<Result> {
   }
   update(patch: Row) { this.op = "update"; this.payload = [patch]; return this; }
   delete() { this.op = "delete"; return this; }
-  eq(col: string, v: unknown) { this.filters.push((r) => r[col] === v); return this; }
+  private used: string[] = [];
+  eq(col: string, v: unknown) { this.used.push(col); this.filters.push((r) => r[col] === v); return this; }
+  is(col: string, v: null) { this.used.push(col); this.filters.push((r) => (r[col] ?? null) === v); return this; }
   in(col: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[col])); return this; }
-  not(col: string, op: string, v: string) {
-    if (op !== "in") throw new Error(`fausse base : not(${op}) non géré`);
+  not(col: string, op: string, v: string | null) {
+    this.used.push(col);
+    if (op === "is" && v === null) { this.filters.push((r) => (r[col] ?? null) !== null); return this; }
+    if (op !== "in" || v === null) throw new Error(`fausse base : not(${op}) non géré`);
     const list = v.replace(/^\(|\)$/g, "").split(",");
     this.filters.push((r) => !list.includes(String(r[col])));
     return this;
@@ -281,6 +345,10 @@ class FakeQuery implements PromiseLike<Result> {
     if (!db.tables[table]) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
     const op = this.op === "upsert" ? "insert" : this.op;
     if (!sub || !(GRANTS[table] ?? []).includes(op)) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };
+    if (COLUMNS[table]) {
+      const asked = [...this.used, ...this.sorts.map((o) => o.col), ...(this.columns ?? "*").split(",").map((c) => c.split(":").pop()!.split("->")[0])];
+      if (asked.some((c) => !COLUMNS[table].includes(c))) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };
+    }
     const matching = () => db.visible(table, sub).filter((r) => this.filters.every((f) => f(r)));
     let rows: Row[];
     if (this.op === "select") {
