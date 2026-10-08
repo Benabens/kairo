@@ -21,6 +21,7 @@ import unittest
 from pathlib import Path
 
 import copilot_worker
+from apply import attestation as att
 from apply import copilot
 from apply import profile as prof
 from apply.planner import SENSITIVE_WORK_NOTE, Planner, is_closed_sensitive
@@ -92,7 +93,16 @@ class SpyLlm:
         return self.answer
 
 
-def resolve(survey=SURVEY, *, schema=SCHEMA, profile=PROFILE, previous=None, llm=None, bank=BANK):
+def resolve(
+    survey=SURVEY,
+    *,
+    schema=SCHEMA,
+    profile=PROFILE,
+    previous=None,
+    llm=None,
+    bank=BANK,
+    attestation=None,
+):
     return copilot.resolve(
         Planner(profile, bank, llm=llm),
         survey=survey,
@@ -101,7 +111,21 @@ def resolve(survey=SURVEY, *, schema=SCHEMA, profile=PROFILE, previous=None, llm
         job_id="7838577",
         previous=previous,
         url="https://job-boards.greenhouse.io/pinterest/jobs/7838577",
+        attestation=attestation,
     )
+
+
+# Les dix règles de Ben (« cocher pour moi » partout), et de quoi en changer une.
+ALL_CHECK = dict.fromkeys(att.TYPES, "check")
+
+
+def rules(choices: dict | None = None, wordings: dict | None = None) -> dict:
+    return {"choices": ALL_CHECK if choices is None else choices, "wordings": wordings or {}}
+
+
+def box(key: str, label: str, **over) -> dict:
+    """Une case à cocher de la page, comme la relève l'extension."""
+    return question(key, label, type="checkbox", widget="checkbox", options=None, **over)
 
 
 def jane(survey=JANE_STUDENT, *, profile=ADA, previous=None):
@@ -191,6 +215,168 @@ class EachQuestionFindsItsControlTests(unittest.TestCase):
 
     def test_the_city_carries_the_country_names_that_settle_homonyms(self) -> None:
         self.assertEqual(by_key(resolve())["location"]["hints"], {"country_names": ["Switzerland"]})
+
+
+class ConsentBoxRuleTests(unittest.TestCase):
+    """Cases de consentement : cochées seulement par la règle écrite de la personne, par type
+    (spec § 7.5, migration 083). Les formulations viennent des vrais formulaires du banc."""
+
+    RETAIN = (
+        "By checking this box, I agree to allow JetBrains to retain my data for future "
+        "opportunities for employment for up to 2190 days after the conclusion of consideration "
+        "of my current application for employment."
+    )
+
+    def one(self, q: dict, given=None, previous=None) -> dict:
+        dossier = resolve(page_only(q), schema=None, attestation=given, previous=previous)
+        fields = by_key(dossier)
+        # Une case rejoint le dossier par la page (« page:… ») ; une question, sous sa clé.
+        return fields.get(f"page:{q['key']}") or fields[q["key"]]
+
+    def test_bens_rule_ticks_the_box_and_the_dossier_says_which_rule(self) -> None:
+        consent = by_key(resolve(attestation=rules()))[CONSENT]
+        self.assertIs(consent["value"], True)
+        self.assertEqual((consent["kind"], consent["class"]), ("attestation", "attestation"))
+        self.assertEqual(
+            (consent["source"], consent["confidence"], consent["flag"]),
+            ("rule:data_processing", "high", None),
+        )
+        # Ce qui a été accepté en son nom se relit : le texte de la case, ses types, la règle.
+        self.assertEqual(
+            consent["attestation"],
+            {"types": ["data_processing"], "rule": "check", "sense": "accept"},
+        )
+        self.assertIn("I consent to Pinterest collecting", consent["label"])
+        self.assertNotIn("edited", consent)
+
+    def test_each_real_box_follows_its_own_type(self) -> None:
+        retain = self.one(box("gdpr_retention_consent_given", self.RETAIN), rules())
+        self.assertEqual((retain["value"], retain["source"]), (True, "rule:data_retention"))
+        # Un seul type repassé sur « me demander » : cette case-là est posée, les autres non.
+        asked = self.one(
+            box("gdpr_retention_consent_given", self.RETAIN),
+            rules({**ALL_CHECK, "data_retention": "ask"}),
+        )
+        self.assertIsNot(asked["value"], True)
+        self.assertEqual(
+            (asked["flag"], asked["attestation"]),
+            ("attestation", {"types": ["data_retention"], "ask": "no_rule"}),
+        )
+
+    def test_leave_applies_the_refusal_and_says_so(self) -> None:
+        left = self.one(
+            box("gdpr_retention_consent_given", self.RETAIN),
+            rules({**ALL_CHECK, "data_retention": "leave"}),
+        )
+        self.assertIs(left["value"], False)
+        self.assertEqual((left["source"], left["flag"]), ("rule:data_retention", None))
+        self.assertEqual(
+            left["attestation"], {"types": ["data_retention"], "rule": "leave", "sense": "accept"}
+        )
+
+    def test_the_agreement_not_the_gesture(self) -> None:
+        inverse = self.one(
+            box("no_news", "Tick this box if you do NOT want to receive our news", required=False),
+            rules(),
+        )
+        self.assertIs(inverse["value"], False)
+        self.assertEqual(
+            inverse["attestation"], {"types": ["marketing"], "rule": "check", "sense": "refuse"}
+        )
+
+    def test_unknown_foreign_or_unclear_boxes_are_asked_even_with_every_rule(self) -> None:
+        unknown = self.one(box("relocate", "I am willing to relocate to Zurich"), rules())
+        self.assertIsNot(unknown["value"], True)
+        self.assertEqual(unknown["attestation"], {"types": [], "ask": "unknown"})
+        foreign = self.one(
+            box("arb", "I certify the accuracy of my answers and I agree to binding arbitration"),
+            rules(),
+        )
+        self.assertIsNot(foreign["value"], True)
+        self.assertEqual(
+            foreign["attestation"],
+            {"types": ["truthfulness"], "ask": "foreign", "clause": "arbitrage"},
+        )
+
+    def test_a_marketing_box_that_is_not_required_is_still_a_consent_box(self) -> None:
+        wish = (
+            "Je souhaite recevoir des informations liées à des offres d'emplois de la part de "
+            "Doctolib par email"
+        )
+        news = self.one(box("news", wish, required=False), rules())
+        self.assertEqual(
+            (news["kind"], news["value"], news["source"]), ("attestation", True, "rule:marketing")
+        )
+        # Sans règle : à la personne, et pas requise — jamais cochée.
+        alone = self.one(box("news", wish, required=False))
+        self.assertIsNot(alone["value"], True)
+
+    def test_a_single_option_choice_is_a_box_that_looks_like_a_question(self) -> None:
+        # Cloudflare : « Please review and acknowledge … Privacy Policy » · une seule option.
+        ack = question(
+            "question_1",
+            "Please review and acknowledge Cloudflare's Candidate Privacy Policy.",
+            type="multi_value_multi_select",
+            widget="checkbox_group",
+            options=["Acknowledge/Confirm"],
+        )
+        ticked = self.one(ack, rules())
+        self.assertEqual(
+            (ticked["kind"], ticked["value"], ticked["source"]),
+            ("attestation", ["Acknowledge/Confirm"], "rule:privacy_notice"),
+        )
+        asked = self.one(ack, rules({}))
+        self.assertIn(asked["value"], ("", [], None))
+
+    def test_a_yes_no_question_or_a_declaration_with_several_options_is_not_a_box(self) -> None:
+        # Oui / Non (« I certify… ») : un fait, que la mémoire des réponses retiendra (S2) —
+        # jamais déduit d'une règle de type. Plusieurs options (sanctions) : pareil.
+        certify = self.one(
+            question("q_cert", "I certify that the information provided is true and correct."),
+            rules(),
+        )
+        self.assertIn(certify["value"], ("", None, []))
+        self.assertNotIn("attestation", certify)
+        sanctions = question(
+            "q_sanctions",
+            "Please confirm whether any of the below applies to you "
+            "(U.S. sanctions and export controls).",
+            type="multi_value_multi_select",
+            widget="checkbox_group",
+            options=["Citizen of Cuba, Iran, North Korea, or Syria", "None of the above"],
+        )
+        declared = self.one(sanctions, rules())
+        self.assertIn(declared["value"], ("", None, []))
+        self.assertNotIn("attestation", declared)
+
+    def test_what_the_person_ticked_or_unticked_herself_is_never_changed_by_a_rule(self) -> None:
+        q = box("gdpr_retention_consent_given", self.RETAIN)
+        first = resolve(page_only(q), schema=None, attestation=rules())
+        mine = by_key(first)["page:gdpr_retention_consent_given"]
+        self.assertIs(mine["value"], True)
+        # Elle la décoche (panneau ou page) : la règle ne la recoche pas au relevé suivant.
+        mine.update(value=False, edited=True, source="ben")
+        again = self.one(q, rules(), previous=first)
+        self.assertEqual((again["value"], again.get("edited")), (False, True))
+        # Elle la coche elle-même alors que sa règle dit « laisser » : son geste reste.
+        mine.update(value=True, edited=True, source="ben")
+        kept = self.one(q, rules({**ALL_CHECK, "data_retention": "leave"}), previous=first)
+        self.assertEqual((kept["value"], kept.get("edited")), (True, True))
+
+    def test_a_rule_changed_since_the_last_survey_is_followed(self) -> None:
+        q = box("gdpr_retention_consent_given", self.RETAIN)
+        first = resolve(page_only(q), schema=None, attestation=rules())
+        # Cochée par règle au premier relevé ; la règle repasse sur « me demander ».
+        again = self.one(q, rules({**ALL_CHECK, "data_retention": "ask"}), previous=first)
+        self.assertIsNot(again["value"], True)
+        self.assertEqual(again["attestation"]["ask"], "no_rule")
+
+    def test_a_wording_the_person_filed_is_followed(self) -> None:
+        label = "Yes — keep me posted about Acme life"
+        mine = {att.fingerprint(label): {"type": "marketing", "checked_means": "accept"}}
+        self.assertIsNot(self.one(box("posted", label, required=False), rules())["value"], True)
+        filed = self.one(box("posted", label, required=False), rules(wordings=mine))
+        self.assertEqual((filed["value"], filed["source"]), (True, "rule:marketing"))
 
 
 class EmployerHostedFormTests(unittest.TestCase):
@@ -333,6 +519,14 @@ class HonestyTests(unittest.TestCase):
         self.assertTrue(boxes)
         for box in boxes:
             self.assertIsNot(box["value"], True)
+
+    def test_no_written_rule_no_tick_whoever_the_account(self) -> None:
+        # Aucune règle (tout autre compte que Ben), ou la table vide : jamais une case cochée.
+        for given in (None, {}, rules({}), rules({"data_processing": "ask"})):
+            with self.subTest(given=given):
+                consent = by_key(resolve(attestation=given))[CONSENT]
+                self.assertIsNot(consent["value"], True)
+                self.assertEqual(consent["flag"], "attestation")
 
     def test_work_authorization_comes_from_the_profile_table_only(self) -> None:
         llm = SpyLlm("Yes")

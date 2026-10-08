@@ -12,7 +12,9 @@ réinventé ; ce module ajoute seulement :
 - les annotations du dossier version 2 (spec § 6.1) : `survey_key`, `widget`, `step`,
   `rank` (rang dans la page), `class`, `hints` (alias du profil pour une liste, pays pour
   une ville), `mirrors` (contrôles qui répètent la réponse : confirmation d'e-mail) ;
-- le report de `reviewed_at` tant que la valeur relue n'a pas changé (spec § 9.5).
+- le report de `reviewed_at` tant que la valeur relue n'a pas changé (spec § 9.5) ;
+- les cases de consentement (spec § 7.5, migration 083) : cochées ou laissées seulement par la
+  règle écrite de la personne pour LEUR type, posées sinon — voir `_apply_consent`.
 
 Sans API (annonce retirée, ATS sans API) : les questions viennent du relevé lui-même.
 Aucun appel de modèle ici ; le planificateur n'en fait que pour adapter un texte libre.
@@ -23,6 +25,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
+from apply import attestation as att
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 from apply.planner import (
@@ -231,6 +234,72 @@ def _answer_the_page(f: dict, q: dict, probe: Planner, job: dict) -> None:
     )
 
 
+def _consent_text(f: dict, q: dict) -> tuple[str, str | None] | None:
+    """Ce contrôle a-t-il la FORME d'une case de consentement ? Rend son texte et, pour un
+    choix multiple à une seule option (« Acknowledge/Confirm »), cette option. Une question
+    Oui / Non ou un choix à plusieurs options n'en est pas une : leur réponse est un fait, que
+    la personne donne (mémoire des réponses, S2) — jamais déduit d'une règle de type."""
+    if f.get("type") == "checkbox":
+        return str(f.get("label") or ""), None
+    options = [str(o) for o in (q.get("options") or f.get("options") or [])]
+    if f.get("type") == "multi_value_multi_select" and len(options) == 1:
+        return f"{f.get('label') or ''} — {options[0]}", options[0]
+    return None
+
+
+def _apply_consent(f: dict, q: dict, was: dict | None, rules: dict) -> None:
+    """Une case de consentement : cochée ou laissée par la règle de la personne pour SON type,
+    posée sinon (inconnue, clause étrangère, sens incertain, pas de règle). Le dossier garde
+    de quoi relire ce qui a été accepté en son nom : le texte de la case (`label`), ses types,
+    la règle appliquée (`attestation`). Ce qu'elle a coché ou décoché elle-même ne bouge pas."""
+    shape = _consent_text(f, q)
+    if shape is None:
+        return
+    text, option = shape
+    reading = att.read(text, rules.get("wordings"))
+    if not reading.types and f.get("kind") != "attestation":
+        return  # une case ordinaire (« Remote ») : pas un consentement
+    ticked: object = [option] if option is not None else True
+    unticked: object = [] if option is not None else False
+    if was and was.get("kind") == "attestation" and was.get("edited"):
+        mine = was.get("value") in (True, [option])
+        stamp = {"edited_at": was["edited_at"]} if was.get("edited_at") else {}
+        f.update(
+            kind="attestation",
+            value=ticked if mine else unticked,
+            source=was.get("source") or "ben",
+            confidence="high",
+            flag=None if mine else "attestation",
+            edited=True,
+            **stamp,
+        )
+        return
+    decision = att.decide(reading, rules.get("choices") or {})
+    f.pop("edited", None)
+    if decision.action == "ask":
+        clause = {"clause": decision.clause} if decision.clause else {}
+        f.update(
+            kind="attestation",
+            value=[] if option is not None else "",
+            confidence="high",
+            flag="attestation",
+            attestation={"types": list(decision.types), "ask": decision.why, **clause},
+        )
+        return
+    f.update(
+        kind="attestation",
+        value=ticked if decision.value else unticked,
+        source=f"rule:{decision.types[0]}",
+        confidence="high",
+        flag=None,
+        attestation={
+            "types": list(decision.types),
+            "rule": decision.action,
+            "sense": reading.sense,
+        },
+    )
+
+
 def resolve(
     planner: Planner,
     *,
@@ -242,10 +311,13 @@ def resolve(
     url: str | None = None,
     eligibility: dict | None = None,
     job_hint: dict | None = None,
+    attestation: dict | None = None,
 ) -> dict:
     """Le dossier de la candidature pour l'étape relevée. `schema` : la réponse de l'API
     Greenhouse, ou None (les questions viennent alors du relevé). `previous` : le dossier
-    actuel — ce que la personne y a mis n'est jamais perdu."""
+    actuel — ce que la personne y a mis n'est jamais perdu. `attestation` : les règles de
+    cases de consentement du compte (`{"choices": type → check | leave | ask, "wordings":
+    empreinte → {type, checked_means}}`) ; sans elles, aucune case n'est jamais cochée."""
     if schema is not None:
         job, qs = job_summary(schema), questions(schema)
     else:
@@ -275,8 +347,18 @@ def resolve(
     old = {str(f.get("key")): f for f in (previous or {}).get("fields") or []}
     step = (survey.get("step") or {}).get("index") or 0
     taken: set[str] = set()
+    rules = attestation or {}
     for f in dossier["fields"]:
-        for stale in ("survey_key", "widget", "step", "rank", "hints", "mirrors", "reviewed_at"):
+        for stale in (
+            "survey_key",
+            "widget",
+            "step",
+            "rank",
+            "hints",
+            "mirrors",
+            "reviewed_at",
+            "attestation",
+        ):
             f.pop(stale, None)
         own = f["key"][5:] if f["key"].startswith("page:") else None
         key = matches.get(f["key"]) or own
@@ -292,6 +374,7 @@ def resolve(
                 _fix_page_field(f, q)
             else:
                 _answer_the_page(f, q, probe, job)
+            _apply_consent(f, q, old.get(f["key"]), rules)
             # La page fait répéter cette réponse (confirmation d'e-mail) : même valeur, écrite avec.
             mirrors = [
                 m

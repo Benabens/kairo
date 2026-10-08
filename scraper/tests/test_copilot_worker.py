@@ -203,6 +203,110 @@ class ResolveTaskTests(unittest.TestCase):
             self.assertNotIn(sensitive, text)
 
 
+CONSENT = "page:gdpr_demographic_data_consent_given"
+TEN = [
+    "truthfulness",
+    "privacy_notice",
+    "data_processing",
+    "data_retention",
+    "talent_pool",
+    "marketing",
+    "background_check",
+    "criminal_record",
+    "sanctions",
+    "non_compete",
+]
+
+
+class ConsentRulesTests(unittest.TestCase):
+    """Le worker lit les règles de cases de consentement du COMPTE de la tâche (083), et
+    d'aucun autre ; sans règle — ou sans la table — il ne coche jamais rien."""
+
+    def with_rules(self, user: str, choice: str = "check") -> dict:
+        return store() | {
+            "attestation_choice": [{"user_id": user, "type": t, "choice": choice} for t in TEN],
+            "attestation_wording": [],
+        }
+
+    def test_the_rules_of_the_account_tick_its_consent_box(self) -> None:
+        db = FakeDb(self.with_rules(USER))
+        handle(db)
+        box = fields(db)[CONSENT]
+        self.assertIs(box["value"], True)
+        self.assertEqual(box["source"], "rule:data_processing")
+        self.assertEqual(box["attestation"]["rule"], "check")
+
+    def test_the_rules_of_another_account_are_never_used(self) -> None:
+        db = FakeDb(self.with_rules("user-alice"))
+        handle(db)
+        box = fields(db)[CONSENT]
+        self.assertIsNot(box["value"], True)
+        self.assertEqual(box["attestation"]["ask"], "no_rule")
+
+    def test_no_line_no_tick(self) -> None:
+        db = FakeDb(store() | {"attestation_choice": [], "attestation_wording": []})
+        handle(db)
+        self.assertIsNot(fields(db)[CONSENT]["value"], True)
+
+    def test_a_base_without_the_tables_never_ticks_and_never_crashes(self) -> None:
+        # Migration 083 pas encore appliquée : PostgREST ne connaît pas la table.
+        class Missing(Exception):
+            code = "PGRST205"
+
+        class Before083(FakeDb):
+            def table(self, name):
+                if name.startswith("attestation_"):
+                    raise Missing(name)
+                return super().table(name)
+
+        db = Before083(store())
+        handle(db)
+        self.assertIsNot(fields(db)[CONSENT]["value"], True)
+
+    def test_another_failure_reading_the_rules_is_not_swallowed(self) -> None:
+        # Une panne n'est pas « pas de règle » : la tâche échoue, elle sera rejouée.
+        class Down(FakeDb):
+            def table(self, name):
+                if name.startswith("attestation_"):
+                    raise RuntimeError("réseau")
+                return super().table(name)
+
+        with self.assertRaises(RuntimeError):
+            handle(Down(store()))
+
+    def test_a_wording_the_person_filed_reaches_the_brain(self) -> None:
+        from apply import attestation as att
+
+        label = next(
+            q["label"]
+            for q in SURVEY["questions"]
+            if q["key"] == "gdpr_demographic_data_consent_given"
+        )
+        rows = self.with_rules(USER)
+        # Elle a rangé CETTE formulation « à l'envers » : sa lecture passe avant la règle du code.
+        rows["attestation_wording"] = [
+            {
+                "user_id": USER,
+                "fingerprint": att.fingerprint(label),
+                "type": "data_processing",
+                "checked_means": "refuse",
+            },
+            {
+                "user_id": "user-alice",
+                "fingerprint": att.fingerprint(label),
+                "type": "marketing",
+                "checked_means": "accept",
+            },
+        ]
+        db = FakeDb(rows)
+        handle(db)
+        box = fields(db)[CONSENT]
+        self.assertIs(box["value"], False)
+        self.assertEqual(
+            box["attestation"], {"types": ["data_processing"], "rule": "check", "sense": "refuse"}
+        )
+
+
 class _Queue:
     """La file, vue du worker : `copilot_task_claim` rend une tâche à la fois, puis rien."""
 

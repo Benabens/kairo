@@ -39,6 +39,8 @@ def main() -> None:
         job_id=str(job["job_id"]),
         previous=job.get("previous"),
         url=job.get("url"),
+        # Les règles de cases de consentement du compte joué (aucune : aucune case cochée).
+        attestation=job.get("attestation"),
     )
     json.dump(dossier, sys.stdout, ensure_ascii=False)
 

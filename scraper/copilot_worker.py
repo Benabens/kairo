@@ -83,6 +83,39 @@ def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> tuple[st
     return token, job_id
 
 
+def _consent_rules(client, user: str) -> dict:
+    """Les règles de cases de consentement de CE compte (migration 083) : son choix par type,
+    et les formulations qu'il a rangées lui-même. Table absente (083 pas encore appliquée) :
+    aucune règle — donc aucune case cochée. Toute autre panne remonte : « pas de règle » ne se
+    déduit jamais d'une erreur."""
+    try:
+        choices = (
+            client.table("attestation_choice")
+            .select("type,choice")
+            .eq("user_id", user)
+            .execute()
+            .data
+        )
+        wordings = (
+            client.table("attestation_wording")
+            .select("fingerprint,type,checked_means")
+            .eq("user_id", user)
+            .execute()
+            .data
+        )
+    except Exception as e:
+        if getattr(e, "code", None) in ("PGRST205", "42P01"):
+            return {"choices": {}, "wordings": {}}
+        raise
+    return {
+        "choices": {r["type"]: r["choice"] for r in choices or []},
+        "wordings": {
+            r["fingerprint"]: {"type": r["type"], "checked_means": r["checked_means"]}
+            for r in wordings or []
+        },
+    }
+
+
 def handle(client, task: dict, *, profile: dict, bank: dict, llm, fetch=fetch_schema, log=print):
     """Une tâche `resolve` : relevé du remplissage → dossier de la candidature. Rend le
     résumé chiffré à garder dans la tâche. Tout est filtré sur le compte de la tâche."""
@@ -120,6 +153,7 @@ def handle(client, task: dict, *, profile: dict, bank: dict, llm, fetch=fetch_sc
     except Exception:  # noqa: BLE001 — annonce retirée, réseau coupé : la page suffit
         schema = None
     elig = apply_plan.eligibility(opp)
+    consent = _consent_rules(client, user)
     # Ouvrir le copilote sur une offre hors cible, c'est décider d'y candidater quand même.
     elig["forced"] = elig["verdict"] == fit.HORS_CIBLE
     drafts: dict[str, object] = {}
@@ -138,6 +172,7 @@ def handle(client, task: dict, *, profile: dict, bank: dict, llm, fetch=fetch_sc
             url=run.get("form_url") or opp.get("url"),
             eligibility=elig,
             job_hint={k: opp.get(k) for k in ("title", "company", "location")},
+            attestation=consent,
         )
         for f in dossier["fields"]:
             if f.get("kind") != "free_text" or f.get("edited"):
