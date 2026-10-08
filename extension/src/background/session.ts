@@ -38,16 +38,27 @@ export function createSession(store: TokenStore, refresh: Refresh, now: () => nu
     return next.access_token;
   }
 
+  function renew(refreshToken: string | undefined): Promise<string | null> {
+    if (!refreshToken) return Promise.resolve(null);
+    pending ??= exchange(refreshToken).finally(() => {
+      pending = null;
+    });
+    return pending;
+  }
+
   return {
     /** Jeton d'accès valide, ou null : il faut se connecter. */
     async accessToken(): Promise<string | null> {
       const t = await store.read();
       if (t.access_token && t.expires_at && t.expires_at - MARGIN_S > now() / 1000) return t.access_token;
-      if (!t.refresh_token) return null;
-      pending ??= exchange(t.refresh_token).finally(() => {
-        pending = null;
-      });
-      return pending;
+      return renew(t.refresh_token);
+    },
+    /**
+     * Kairo a refusé un jeton qui n'avait pas expiré : un échange, tout de suite. null : la
+     * session n'existe plus (fermée depuis l'app) — plus rien n'est gardé.
+     */
+    async forceRefresh(): Promise<string | null> {
+      return renew((await store.read()).refresh_token);
     },
     async signIn(tokens: Tokens, email: string): Promise<void> {
       await store.write(tokens, email);

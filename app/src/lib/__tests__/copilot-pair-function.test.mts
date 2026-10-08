@@ -21,7 +21,7 @@ const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toStr
 const jwt = (claims: Record<string, unknown>): string => `${b64({ alg: "ES256" })}.${b64(claims)}.signature`;
 const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-interface Call { url: string; method: string; headers: Record<string, string>; body: any }
+interface Call { url: string; method: string; headers: Record<string, string>; body: unknown }
 
 /** Le faux Supabase : ce que la base et l'auth répondent, et tout ce qui leur a été demandé. */
 function supabase(over: Partial<Record<"redeem" | "link" | "verify" | "bind" | "logout", () => Response | Promise<Response>>> = {}) {

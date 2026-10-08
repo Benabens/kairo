@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PanelField } from "@kairo/lib/copilot";
-import { counterLine, fieldNote, grouped, inPageOrder, sentReport, summaryLine, unreviewed } from "./view.ts";
+import { counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, pairingCodeReady, sentReport, summaryLine, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -65,4 +65,25 @@ test("pourquoi un champ n'est pas dans la page, en clair et sans jargon", () => 
 test("ordre de la page : les mêmes champs, dans l'ordre du relevé", () => {
   const fields = [field("c", "sure", { rank: 2 }), field("a", "you", { rank: 0 }), field("ailleurs", "sure", { surveyKey: null }), field("b", "check", { rank: 1 })];
   assert.deepEqual(inPageOrder(fields).map((f) => f.key), ["a", "b", "c"]);
+});
+
+test("le code d'appairage se met en forme pendant la saisie : majuscules, tiret au milieu, huit caractères", () => {
+  assert.equal(formatPairingCode("k7q"), "K7Q");
+  assert.equal(formatPairingCode("k7qf"), "K7QF");
+  assert.equal(formatPairingCode("k7qf2"), "K7QF-2");
+  assert.equal(formatPairingCode("k7qf2m0w"), "K7QF-2M0W");
+  assert.equal(formatPairingCode(" k7qf - 2m0w "), "K7QF-2M0W");
+  assert.equal(formatPairingCode("k7$q!f"), "K7QF");
+  // Rien au-delà de huit caractères, et la mise en forme ne change pas ce qui est déjà en forme.
+  assert.equal(formatPairingCode("K7QF-2M0W-EXTRA"), "K7QF-2M0W");
+  assert.equal(formatPairingCode(formatPairingCode("k7qf2m0w")), "K7QF-2M0W");
+});
+
+test("le bouton « Connecter » n'attend qu'un code complet et lisible", () => {
+  assert.equal(pairingCodeReady("K7QF-2M0W"), true);
+  assert.equal(pairingCodeReady("k7qf 2m0w"), true);
+  assert.equal(pairingCodeReady("K7QF-2M0"), false);
+  assert.equal(pairingCodeReady(""), false);
+  // U n'existe pas dans un code : inutile de déranger Kairo.
+  assert.equal(pairingCodeReady("K7QF-2M0U"), false);
 });

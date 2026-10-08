@@ -10,6 +10,7 @@ import {
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
+import { CopilotSection } from "./copilot-section";
 import { LlmJobsSection } from "./llm-jobs-section";
 import { SubscriptionSection } from "./subscription-section";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
@@ -204,6 +205,9 @@ export function SettingsForm() {
         )}
 
         <ApplyProfileSection />
+
+        {/* Copilote : au propriétaire seulement en S1 (le cerveau des autres comptes arrive au jalon S4). */}
+        {state.owner ? <CopilotSection /> : null}
 
         <LlmJobsSection />
 

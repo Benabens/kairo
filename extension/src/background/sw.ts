@@ -6,10 +6,10 @@
  *
  * Il ne clique rien, n'écrit dans aucune page : il relaie.
  */
-import type { RunSummary, RunView } from "@kairo/lib/copilot";
+import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
-import type { ExternalRequest, FileKind, PageCommand, PanelNotice, Reply, Request, StoredFile } from "../shared/messages";
+import type { ExternalRequest, FileKind, PageCommand, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
 import { keeps, pageOf, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
@@ -43,21 +43,38 @@ void chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).
 
 const fail = (code: string, message: string): Reply<never> => ({ ok: false, code, message });
 
-/** Appel de l'API de Kairo. Jamais d'attente d'un modèle ici : tout passe par la file. */
+/**
+ * Appel de l'API de Kairo. Jamais d'attente d'un modèle ici : tout passe par la file.
+ *
+ * Un jeton refusé (401) : soit il a expiré en route — un échange suffit, l'appel est rejoué une
+ * fois ; soit Kairo ne reconnaît plus cette session (déconnectée depuis l'app) — alors on ne
+ * garde pas un jeton refusé, et le panneau redemande un code.
+ */
 async function api<T>(method: string, path: string, body?: unknown, anonymous = false): Promise<Reply<T>> {
-  const token = anonymous ? null : await session.accessToken();
-  if (!anonymous && !token) return fail("unauthenticated", "Connecte-toi à Kairo dans le panneau.");
-  try {
-    const res = await fetch(`${API}${path}`, {
-      method,
-      headers: { "Content-Type": "application/json", "X-Kairo-Extension": VERSION, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+  let token = anonymous ? null : await session.accessToken();
+  if (!anonymous && !token) return fail("unauthenticated", "Connecte l'extension à Kairo dans le panneau.");
+  for (let attempt = 0; ; attempt += 1) {
+    let res: Response;
+    try {
+      res = await fetch(`${API}${path}`, {
+        method,
+        headers: { "Content-Type": "application/json", "X-Kairo-Extension": VERSION, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch {
+      return fail("offline", "Kairo est injoignable. Vérifie ta connexion.");
+    }
     const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
-    if (!res.ok) return fail(data?.error?.code ?? "server", data?.error?.message ?? "Kairo ne répond pas.");
-    return { ok: true, data: data as T };
-  } catch {
-    return fail("offline", "Kairo est injoignable. Vérifie ta connexion.");
+    if (res.ok) return { ok: true, data: data as T };
+    if (res.status === 401 && !anonymous) {
+      token = attempt === 0 ? await session.forceRefresh() : null;
+      if (token) continue;
+      const message = data?.error?.message ?? "Reconnecte l'extension à Kairo.";
+      await session.signOut();
+      void chrome.runtime.sendMessage({ type: "sw.signed_out", message } satisfies PanelSignedOut).catch(() => undefined);
+      return fail("unauthenticated", message);
+    }
+    return fail(data?.error?.code ?? "server", data?.error?.message ?? "Kairo ne répond pas.");
   }
 }
 
@@ -156,7 +173,16 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       await session.signIn(reply.data, req.email);
       return { ok: true, data: { email: req.email } };
     }
+    case "panel.login.pair": {
+      const reply = await api<PairedSession>("POST", "/auth/pair", { code: req.code }, true);
+      if (!reply.ok) return reply;
+      const { email, access_token, refresh_token, expires_at } = reply.data;
+      await session.signIn({ access_token, refresh_token, expires_at: expires_at ?? Math.floor(Date.now() / 1000) + 3000 }, email);
+      return { ok: true, data: { email } };
+    }
     case "panel.logout":
+      // La session est fermée côté Kairo (plus aucun jeton de cette extension ne vaut), puis oubliée ici.
+      if (await session.accessToken()) await api("POST", "/auth/logout");
       await session.signOut();
       return { ok: true, data: null };
     case "panel.run":

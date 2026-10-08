@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { OFFLINE_ARGS } from "../../bench/replay";
 import { OUT, ROOT } from "../support/build";
+import { unnamedControls, weakText } from "./a11y";
 import { expect, FAKE_PORT, test } from "./extension";
 import { startFakeKairo, type FakeKairo } from "./fake-kairo";
 
@@ -191,37 +192,9 @@ test("le panneau : états, « ok », correction écrite dans la page, compteur �
   expect(order).toEqual(["first_name", "question_1", "phone", "location", "question_state", "question_auth", "school--0", "question_teams", "resume", "page:gdpr_demographic_data_consent_given"]);
 
   // Lisible : chaque texte du panneau fait au moins 4,5:1 sur son fond, et au moins 11 px.
-  const weak = await panel.evaluate(() => {
-    const lum = (rgb: number[]) => {
-      const [r, g, b] = rgb.map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-    const rgba = (color: string): number[] => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data]; };
-    const over = (top: number[], under: number[]) => { const a = top[3] / 255; return [0, 1, 2].map((i) => top[i] * a + under[i] * (1 - a)); };
-    const background = (el: Element): number[] => {
-      const chain: Element[] = [];
-      for (let n: Element | null = el; n; n = n.parentElement) chain.unshift(n);
-      return chain.reduce((acc, n) => over(rgba(getComputedStyle(n).backgroundColor), acc), [0, 0, 0]);
-    };
-    const out: string[] = [];
-    for (const el of document.querySelectorAll("body *")) {
-      const text = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim()).map((n) => n.textContent!.trim()).join(" ");
-      if (!text || !(el as HTMLElement).offsetParent || el.closest(".sr")) continue;
-      const style = getComputedStyle(el);
-      const bg = background(el), fg = over(rgba(style.color), bg);
-      const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
-      const ratio = (hi + 0.05) / (lo + 0.05);
-      if (ratio < 4.5 || parseFloat(style.fontSize) < 11) out.push(`${text.slice(0, 30)} : ${ratio.toFixed(2)}:1, ${style.fontSize}`);
-    }
-    return out;
-  });
-  expect(weak).toEqual([]);
+  expect(await weakText(panel)).toEqual([]);
   // Tout contrôle du panneau a un nom accessible.
-  const unnamed = await panel.evaluate(() =>
-    [...document.querySelectorAll("button, select, textarea, input:not([type=file])")].filter((el) => !(el.getAttribute("aria-label") || (el as HTMLElement).innerText?.trim() || (el as HTMLInputElement).labels?.length)).length,
-  );
-  expect(unnamed).toBe(0);
+  expect(await unnamedControls(panel)).toBe(0);
   // Pas de défilement horizontal à 360 px.
   expect(await panel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

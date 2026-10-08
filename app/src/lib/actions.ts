@@ -17,6 +17,7 @@ export type ActionId =
   | "validate"
   | "copy_dry_run"
   | "open_copilot"
+  | "connect_copilot"
   | "cloud_dry_run"
   | "note_step"
   | "archive"
@@ -34,6 +35,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   validate: "Valider le dossier",
   copy_dry_run: "Copier la commande de l'essai",
   open_copilot: "Ouvrir dans le copilote",
+  connect_copilot: "Connecter l'extension",
   cloud_dry_run: "Lancer un essai à blanc",
   note_step: "Noter la suite",
   archive: "Archiver",
@@ -88,7 +90,7 @@ export function ficheActions(
   // Copilote (jalon S1) : l'extension remplit le formulaire Greenhouse dans le navigateur, la
   // personne relit et envoie. Proposé sans déplacer l'action principale de la fiche — et au
   // propriétaire seulement : le cerveau des autres comptes (worker sdk) arrive au jalon S4.
-  if (beforeSend && greenhouse && !cloud) more.push("open_copilot");
+  if (beforeSend && greenhouse && !cloud) more.push("open_copilot", "connect_copilot");
   if (beforeSend && primary !== "applied") more.push("applied");
   if (step === "wishlist" && greenhouse && primary !== "prepare" && !app.applyStatus) more.push("prepare");
   if (!CLOSED.includes(step)) more.push("archive");

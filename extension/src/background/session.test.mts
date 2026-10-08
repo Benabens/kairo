@@ -49,3 +49,27 @@ test("sans session : null, sans appel", async () => {
   const s = createSession(memory(), async () => { throw new Error("jamais appelé"); }, () => NOW);
   assert.equal(await s.accessToken(), null);
 });
+
+test("jeton refusé par Kairo alors qu'il n'a pas expiré : un échange forcé en donne un neuf", async () => {
+  const store = memory({ ...fresh(1), email: "ada@example.org" });
+  const s = createSession(store, async (r) => (r === "refresh-1" ? fresh(2) : null), () => NOW);
+  assert.equal(await s.forceRefresh(), "access-2");
+  assert.equal(await s.accessToken(), "access-2");
+  assert.equal(await s.email(), "ada@example.org");
+});
+
+test("session fermée côté Kairo : l'échange forcé échoue, et plus rien n'est gardé", async () => {
+  const store = memory(fresh(1));
+  const s = createSession(store, async () => null, () => NOW);
+  assert.equal(await s.forceRefresh(), null);
+  assert.deepEqual(store.state, {});
+  assert.equal(await s.accessToken(), null);
+});
+
+test("un échange forcé et un appel ordinaire en même temps ne consomment le jeton qu'une fois", async () => {
+  let calls = 0;
+  const store = memory({ ...fresh(1), expires_at: 0 });
+  const s = createSession(store, async () => { calls += 1; await new Promise((r) => setTimeout(r, 5)); return fresh(2); }, () => NOW);
+  assert.deepEqual(await Promise.all([s.forceRefresh(), s.accessToken()]), ["access-2", "access-2"]);
+  assert.equal(calls, 1);
+});

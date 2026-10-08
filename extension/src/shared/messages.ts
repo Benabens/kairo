@@ -35,6 +35,8 @@ export type PanelRequest =
   | { type: "panel.session" }
   | { type: "panel.login.start"; email: string }
   | { type: "panel.login.verify"; email: string; code: string }
+  /** Appairage : le code affiché dans Kairo contre la session de l'extension. */
+  | { type: "panel.login.pair"; code: string }
   | { type: "panel.logout" }
   /** Le remplissage de cet onglet, s'il y en a un. */
   | { type: "panel.run"; tabId: number }
@@ -61,6 +63,12 @@ export interface PanelNotice {
   type: "sw.notice";
   tabId: number;
   notice: AgentNotice;
+}
+
+/** Service worker → panneau : Kairo ne reconnaît plus cette session (déconnectée depuis l'app). */
+export interface PanelSignedOut {
+  type: "sw.signed_out";
+  message: string;
 }
 
 /** kairocareer.app → extension (`externally_connectable`). Rien d'autre ne passe par là. */

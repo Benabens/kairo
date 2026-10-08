@@ -12,9 +12,10 @@ import type { FieldValue, PanelField, RunSummary, RunView } from "@kairo/lib/cop
 import { TERMINAL_STATES } from "@kairo/lib/copilot";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { PanelNotice, PanelRequest, Reply, StoredFile } from "../shared/messages";
+import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
+import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
-import { counterLine, fieldNote, grouped, inPageOrder, sentReport, statusLine, summaryLine, unreviewed } from "./view";
+import { counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, pairingCodeReady, sentReport, statusLine, summaryLine, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -29,9 +30,55 @@ const api = <T,>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: 
 const syncPage = (): Promise<unknown> => ask({ type: "panel.command", tabId: TAB_ID, command: { type: "sync" } });
 
 /* ------------------------------------------------------------------ */
-/* Connexion : un code à 6 chiffres reçu par e-mail (spec § 12.1)      */
+/* Connexion : appairage depuis l'app (décision du 09/10). La personne */
+/* est déjà connectée à Kairo ; Kairo affiche un code à usage unique,  */
+/* elle le tape ici. Ni adresse ni mot de passe dans l'extension.      */
 /* ------------------------------------------------------------------ */
-function Login({ onDone }: { onDone: () => void }) {
+function Pairing({ notice, onDone }: { notice: string | null; onDone: () => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const codeId = useId(), hintId = useId();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!pairingCodeReady(code) || busy) return;
+    setBusy(true);
+    setError(null);
+    const reply = await ask({ type: "panel.login.pair", code });
+    setBusy(false);
+    if (reply.ok) return onDone();
+    setError(reply.code === "unauthenticated" ? "Ce code n'est pas le bon, ou il a expiré. Demande-en un nouveau dans Kairo." : reply.message);
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h1>Connecte l'extension à ton compte</h1>
+      {notice ? <p className="notice" role="status">{notice}</p> : null}
+      <ol className="steps">
+        <li>Ouvre <a href={`${API_BASE}/reglages#copilote`} target="_blank" rel="noreferrer">Kairo › Réglages › Copilote</a>.</li>
+        <li>Clique « Connecter l'extension » : un code s'affiche.</li>
+        <li>Tape-le ici.</li>
+      </ol>
+      <label htmlFor={codeId}>Code affiché dans Kairo</label>
+      <input
+        id={codeId} className="code" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={12} autoFocus
+        aria-describedby={hintId} value={code} onChange={(e) => { setCode(formatPairingCode(e.target.value)); setError(null); }}
+      />
+      <p id={hintId} className="hint">8 caractères. Il vaut 5 minutes et ne sert qu'une fois.</p>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      <div className="row">
+        <button className="btn primary" type="submit" disabled={busy || !pairingCodeReady(code)}>Connecter</button>
+      </div>
+    </form>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Connexion par code à 6 chiffres reçu par e-mail (spec § 12.1) :     */
+/* gardée pour plus tard, éteinte (`EMAIL_CODE_LOGIN`).                */
+/* ------------------------------------------------------------------ */
+function EmailCodeLogin({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -398,6 +445,8 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
 function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [runId, setRunId] = useState<string | null | undefined>(undefined);
+  /** Pourquoi le panneau redemande un code (extension déconnectée depuis Kairo). */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const findRun = useCallback(async () => {
     const reply = await ask<string | null>({ type: "panel.run", tabId: TAB_ID });
@@ -405,6 +454,15 @@ function App() {
   }, []);
   useEffect(() => {
     void ask<{ email: string } | null>({ type: "panel.session" }).then((r) => setSignedIn(r.ok && r.data !== null));
+    // Kairo ne reconnaît plus cette session : le service worker l'a oubliée, on redemande un code.
+    const onMessage = (message: PanelSignedOut): void => {
+      if (message?.type !== "sw.signed_out") return;
+      setNotice(message.message);
+      setRunId(undefined);
+      setSignedIn(false);
+    };
+    chrome.runtime.onMessage.addListener(onMessage);
+    return () => chrome.runtime.onMessage.removeListener(onMessage);
   }, []);
   useEffect(() => {
     if (!signedIn) return;
@@ -415,9 +473,10 @@ function App() {
   }, [signedIn, findRun]);
 
   if (signedIn === null) return <p className="status" role="status">Chargement…</p>;
-  if (!signedIn) return <Login onDone={() => setSignedIn(true)} />;
+  const connected = (): void => { setNotice(null); setSignedIn(true); };
+  if (!signedIn) return EMAIL_CODE_LOGIN ? <EmailCodeLogin onDone={connected} /> : <Pairing notice={notice} onDone={connected} />;
   if (runId === undefined) return <p className="status" role="status">Chargement…</p>;
-  const logout = (): void => void ask({ type: "panel.logout" }).then(() => setSignedIn(false));
+  const logout = (): void => void ask({ type: "panel.logout" }).then(() => { setRunId(undefined); setSignedIn(false); });
   if (runId === null) {
     return (
       <>

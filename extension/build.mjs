@@ -43,6 +43,7 @@ const common = {
   define: {
     __KAIRO_API_BASE__: JSON.stringify(apiBase),
     __KAIRO_VERSION__: JSON.stringify(pkg.version),
+    __KAIRO_EMAIL_CODE__: JSON.stringify(process.env.KAIRO_EMAIL_CODE === "1"),
     "process.env.NODE_ENV": '"production"',
   },
 };

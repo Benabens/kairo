@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { openInCopilot } = await import("../copilot-client");
+const { openInCopilot, requestPairingCode, connectedExtensions, disconnectExtension } = await import("../copilot-client");
 
 const BATCH = "33333333-3333-4333-8333-333333333333";
 type Sent = { id: string; message: unknown };
@@ -64,5 +64,53 @@ describe("ouvrir une candidature dans le copilote", () => {
     const result = await openInCopilot("app-1", d.deps);
     assert.equal(result.ok, false);
     assert.equal(d.requests.length, 0);
+  });
+});
+
+describe("extension pas encore connectée au compte", () => {
+  it("« Ouvrir dans le copilote » le dit, et le signale pour proposer de la connecter", async () => {
+    const d = deps({ send: async () => ({ ok: false, code: "unauthenticated" }) });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.deepEqual(result, { ok: false, signedOut: true, message: "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis rouvre la candidature dans le copilote." });
+    // Le remplissage, lui, est créé : il attend dans le panneau.
+    assert.equal(d.requests.length, 1);
+  });
+});
+
+describe("connecter l'extension depuis Kairo", () => {
+  const answering = (status: number, body: unknown) => {
+    const requests: { url: string; init: RequestInit }[] = [];
+    return { requests, deps: { token: async () => "jeton-du-site" as string | null, fetch: async (url: string, init: RequestInit) => { requests.push({ url, init }); return new Response(JSON.stringify(body), { status }); } } };
+  };
+
+  it("demande un code avec la session du site, et le rend tel quel", async () => {
+    const d = answering(201, { code: "K7QF-2M0W", expiresAt: "2026-10-09T12:05:00.000Z" });
+    assert.deepEqual(await requestPairingCode(d.deps), { ok: true, code: "K7QF-2M0W", expiresAt: "2026-10-09T12:05:00.000Z" });
+    assert.deepEqual([d.requests[0].url, d.requests[0].init.method, (d.requests[0].init.headers as Record<string, string>).Authorization], ["/api/copilot/auth/pairing", "POST", "Bearer jeton-du-site"]);
+  });
+
+  it("refus, panne ou session du site perdue : un message, jamais un faux code", async () => {
+    const quota = answering(429, { error: { code: "quota_exceeded", message: "Trop de codes demandés. Réessaie dans une heure." } });
+    assert.deepEqual(await requestPairingCode(quota.deps), { ok: false, message: "Trop de codes demandés. Réessaie dans une heure." });
+    assert.deepEqual(await requestPairingCode(answering(201, { code: 12 }).deps), { ok: false, message: "Le code n'a pas pu être créé. Réessaie dans un instant." });
+    assert.deepEqual(await requestPairingCode({ ...answering(201, {}).deps, token: async () => null }), { ok: false, message: "Reconnecte-toi à Kairo, puis réessaie." });
+    assert.deepEqual(await requestPairingCode({ token: async () => "jeton", fetch: async () => { throw new Error("réseau"); } }), { ok: false, message: "Kairo est injoignable. Vérifie ta connexion, puis réessaie." });
+  });
+
+  it("liste les extensions connectées ; null quand on ne sait pas (jamais « aucune » à tort)", async () => {
+    const d = answering(200, { extensions: [{ id: "p1", connectedAt: "2026-10-09T12:01:00+00:00" }, { id: 3 }] });
+    assert.deepEqual(await connectedExtensions(d.deps), [{ id: "p1", connectedAt: "2026-10-09T12:01:00+00:00" }]);
+    assert.deepEqual([d.requests[0].url, d.requests[0].init.method], ["/api/copilot/auth/pairings", "GET"]);
+    assert.equal(await connectedExtensions(answering(500, {}).deps), null);
+    assert.equal(await connectedExtensions({ ...d.deps, token: async () => null }), null);
+  });
+
+  it("déconnecte une extension par son identifiant", async () => {
+    const d = answering(200, { ok: true });
+    assert.deepEqual(await disconnectExtension("0d0c0b0a-0000-4000-8000-000000000087", d.deps), { ok: true });
+    assert.deepEqual([d.requests[0].url, d.requests[0].init.method], ["/api/copilot/auth/pairings/0d0c0b0a-0000-4000-8000-000000000087", "DELETE"]);
+    const gone = answering(404, { error: { code: "not_found", message: "Extension introuvable." } });
+    assert.deepEqual(await disconnectExtension("x/../y", gone.deps), { ok: false, message: "Extension introuvable." });
+    assert.equal(gone.requests[0].url, "/api/copilot/auth/pairings/x%2F..%2Fy");
   });
 });

@@ -10,6 +10,7 @@ import { TimelineSection } from "./timeline-section";
 import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
+import { PairExtension } from "@/components/copilot/pair-extension";
 import { openInCopilot } from "@/lib/copilot-client";
 import {
   isProvisionalScore,
@@ -79,6 +80,7 @@ export function DetailModal() {
   // Sélecteur d'étape du Parcours et liaison au Réseau : ouverts à la demande (actions).
   const [stepPicker, setStepPicker] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
   // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
   const [focusRequest, setFocusRequest] = useState(0);
   const [dryRunRequest, setDryRunRequest] = useState(0);
@@ -217,11 +219,18 @@ export function DetailModal() {
       }
       case "open_copilot": {
         if (!app) return;
-        void openInCopilot(app.id).then((r) =>
-          r.ok ? toast(`${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`) : toast(r.message),
-        );
+        void openInCopilot(app.id).then((r) => {
+          if (r.ok) return toast(`${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`);
+          // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
+          if (r.signedOut) setPairOpen(true);
+          toast(r.message);
+        });
         return;
       }
+      case "connect_copilot":
+        setPairOpen(true);
+        requestAnimationFrame(() => document.getElementById("copilote-fiche")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+        return;
       case "cloud_dry_run":
         // Le bloc « Essai et envoi » lance l'essai et vient à l'écran : c'est là que le résultat s'affiche.
         setDryRunRequest((n) => n + 1);
@@ -286,6 +295,13 @@ export function DetailModal() {
                 </div>
               )}
 
+              {pairOpen ? (
+                <div className="m-sect" id="copilote-fiche">
+                  <h3>Connecter l&apos;extension du copilote</h3>
+                  <PairExtension />
+                  <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
+                </div>
+              ) : null}
               <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
               {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} /> : null}

@@ -16,7 +16,14 @@ export interface Call {
   method: string;
   path: string;
   body: any;
+  /** Le jeton présenté (`Authorization`), s'il y en a un. */
+  token?: string;
 }
+
+/** Ce que rend `POST /auth/pair` pour le bon code : la session de l'extension. */
+export const PAIRED = { access_token: "jeton-apparie", refresh_token: "rafraichissement-apparie", email: "ada.martin@example.org" };
+/** Le code affiché par « Connecter l'extension » dans le faux Kairo. */
+export const PAIRING_CODE = "K7QF-2M0W";
 
 export interface FakeKairo {
   origin: string;
@@ -28,6 +35,10 @@ export interface FakeKairo {
   /** Dernier relevé reçu (assaini comme le ferait la route). */
   survey(): Survey | null;
   submitted(): SubmittedBody | null;
+  /** Appels aux routes de connexion (les autres sont dans `calls`). */
+  authCalls: Call[];
+  /** L'extension est déconnectée depuis l'app : son jeton est refusé partout. */
+  revoke(): void;
   close(): Promise<void>;
 }
 
@@ -46,6 +57,8 @@ const RUN = "11111111-1111-4111-8111-111111111111";
 
 export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   const calls: Call[] = [];
+  const authCalls: Call[] = [];
+  let revoked = false;
   let state: RunState = "queued";
   let dossier: Dossier | null = null;
   let survey: Survey | null = null;
@@ -67,6 +80,13 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
 
   async function route(method: string, path: string, body: any): Promise<[number, unknown]> {
     if (path === "/auth/refresh") return [200, { access_token: "jeton-banc", refresh_token: "rafraichissement-banc", expires_at: Math.floor(Date.now() / 1000) + 3600 }];
+    if (path === "/auth/pair") {
+      const typed = String(body?.code ?? "").toUpperCase().replace(/[\s-]/g, "");
+      return typed === PAIRING_CODE.replace("-", "")
+        ? [200, { ...PAIRED, expires_at: Math.floor(Date.now() / 1000) + 3600 }]
+        : [401, { error: { code: "unauthenticated", message: "Code invalide ou expiré. Demande-en un nouveau dans Kairo." } }];
+    }
+    if (path === "/auth/logout") return [200, { ok: true }];
     if (path.startsWith("/runs?")) return [200, { runs: state === "submitted" || state === "abandoned" ? [] : [summary()] }];
     const m = /^\/runs\/([0-9a-f-]+)(\/.*)?$/.exec(path.split("?")[0]);
     if (!m || m[1] !== RUN) return [404, { error: { code: "not_found", message: "Remplissage introuvable." } }];
@@ -126,10 +146,13 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
       const path = (req.url ?? "").replace(/^\/api\/copilot/, "");
       const text = Buffer.concat(chunks).toString("utf8");
       const body = text ? JSON.parse(text) : undefined;
-      if (!path.startsWith("/auth/")) calls.push({ method: req.method ?? "GET", path, body });
-      // Toute route sauf l'échange de jeton exige le jeton du banc : le service worker le présente-t-il ?
-      const authed = path.startsWith("/auth/") || req.headers.authorization === "Bearer jeton-banc";
-      const work = authed ? route(req.method ?? "GET", path, body) : Promise.resolve([401, { error: { code: "unauthenticated", message: "Connecte-toi." } }] as [number, unknown]);
+      const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
+      (path.startsWith("/auth/") ? authCalls : calls).push({ method: req.method ?? "GET", path, body, ...(token ? { token } : {}) });
+      // Toute route sauf la connexion exige un jeton que ce Kairo a émis : le service worker le présente-t-il ?
+      const anonymous = ["/auth/refresh", "/auth/pair"].includes(path);
+      const authed = anonymous || (!revoked && (token === "jeton-banc" || token === PAIRED.access_token));
+      const refusal = revoked ? "Cette extension a été déconnectée depuis Kairo. Reconnecte-la avec un nouveau code." : "Connecte-toi.";
+      const work = authed ? route(req.method ?? "GET", path, body) : Promise.resolve([401, { error: { code: "unauthenticated", message: refusal } }] as [number, unknown]);
       void work.then(([status, payload]) => {
         res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
         res.end(JSON.stringify(payload));
@@ -141,6 +164,8 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
     origin: `http://127.0.0.1:${options.port}`,
     runId: RUN,
     calls,
+    authCalls,
+    revoke: () => void (revoked = true),
     state: () => state,
     view,
     survey: () => survey,

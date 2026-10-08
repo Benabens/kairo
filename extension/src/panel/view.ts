@@ -4,6 +4,18 @@
  * de l'implémentation (« pilote », « widget »).
  */
 import type { BlockedReason, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
+import { parsePairingCode } from "@kairo/lib/copilot";
+
+/** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
+export function formatPairingCode(typed: string): string {
+  const raw = typed.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 8);
+  return raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
+}
+
+/** Un code complet et lisible : de quoi déranger Kairo. */
+export function pairingCodeReady(typed: string): boolean {
+  return parsePairingCode(typed) !== null;
+}
 
 export interface Groups {
   you: PanelField[];

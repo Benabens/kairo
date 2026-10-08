@@ -131,6 +131,15 @@ describe("copilote : « Ouvrir dans le copilote » (jalon S1, Greenhouse)", () =
     assert.equal(A.ACTION_LABELS.open_copilot, "Ouvrir dans le copilote");
   });
 
+  it("juste après : « Connecter l'extension » (le code à taper dans son panneau), là où le copilote est proposé — et seulement là", () => {
+    assert.deepEqual(more(app({})).slice(0, 2), ["open_copilot", "connect_copilot"]);
+    assert.equal(A.ACTION_LABELS.connect_copilot, "Connecter l'extension");
+    const linkedin = { source: "linkedin", url: "https://www.linkedin.com/jobs/view/1" };
+    assert.equal(more(app({}), linkedin).includes("connect_copilot"), false);
+    assert.equal(more(null).includes("connect_copilot"), false);
+    assert.equal(A.ficheActions(GH, app({}), [], { canLinkNetwork: false, cloud: true }).more.includes("connect_copilot"), false);
+  });
+
   it("jamais hors Greenhouse, sans candidature, ni une fois la candidature envoyée", () => {
     const linkedin = { source: "linkedin", url: "https://www.linkedin.com/jobs/view/1" };
     assert.equal(more(app({}), linkedin).includes("open_copilot"), false);
