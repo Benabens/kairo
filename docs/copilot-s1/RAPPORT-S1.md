@@ -4,14 +4,16 @@ Branche `copilot-s1`. Spec : `docs/COPILOT-SPEC.md` § 15 « Semaine 1 ». Mode 
 essais : `extension/README.md`. Aucun code de la branche n'est en prod. Migrations 080, 081, 084 :
 appliquées en prod par Cowork (constaté le 08/10 : les quatre tables `copilot_*` y existent, vides).
 
-**Ce qui te sépare de tes 3 vraies candidatures : une seule chose, la connexion de l'extension**
-(l'e-mail de Supabase ne porte pas le code — trois voies plus bas, à toi de trancher).
+**Ce qui te sépare de tes 3 vraies candidatures** : la connexion de l'extension est codée
+(appairage depuis l'app, ta décision du 09/10). Il reste à Cowork deux gestes en prod —
+appliquer la migration **087** et déployer la fonction Supabase **`copilot-pair`** — voir
+« Connexion de l'extension ».
 
 ## Où en sont les critères d'acceptation
 
 | Critère (§ 15) | État |
 |---|---|
-| 3 vraies candidatures Greenhouse par Ben | **à toi** — le code est prêt, **mais la connexion de l'extension est bloquée** (voir plus bas) ; prérequis dans `extension/README.md` |
+| 3 vraies candidatures Greenhouse par Ben | **à toi** — le code est prêt, connexion comprise ; prérequis dans `extension/README.md` (dont la 087 et la fonction `copilot-pair`, à Cowork) |
 | Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **14 formulaires, Jane Street compris : 157 / 157 contrôles demandés justes (100 %), 0 sûr faux** ; niveau 1 : 13 / 13 (les 13 formulaires React) |
 | Les 8 tests de règles non négociables | passent (tableau plus bas) |
 | Marques à leur place, jamais sur invisible / bouton final / captcha, rien d'ajouté au formulaire | 27 tests du calque + les 13 témoins |
@@ -155,22 +157,52 @@ journaux et résultats sans valeur). Durci au passage, sans chemin d'attaque con
 page : les cinq appels du script de page en liste blanche (méthode + chemin ; ni « \ » ni « .. »,
 même encodés), stockage local de l'extension fermé aux scripts de page.
 
-## Connexion de l'extension : bloquée tant que l'e-mail ne porte pas le code
+## Connexion de l'extension : appairage depuis l'app (décision du 09/10)
 
-La connexion par code est codée et testée par doublure, mais le modèle d'e-mail « Magic Link »
-ne peut pas recevoir `{{ .Token }}` sur l'offre gratuite de Supabase avec le fournisseur d'e-mail
-par défaut (constat de Cowork, 08/10). **Sans connexion, pas de vraie candidature.** Changer le
-mécanisme d'authentification est une décision de sécurité : elle est à Ben. Trois voies :
+Le modèle d'e-mail de Supabase ne peut pas porter le code à 6 chiffres sur l'offre gratuite ; tu
+as choisi la connexion depuis l'app. Dans Kairo, où tu es déjà connecté, **Réglages › Copilote ›
+« Connecter l'extension »** (ou « Plus » › « Connecter l'extension » dans la fiche) affiche un
+code de 8 caractères ; tu le tapes dans le panneau ; l'extension reçoit SA session.
 
-| Voie | Ce que c'est | Coût | Ce que ça change pour la sécurité |
-|---|---|---|---|
-| A. E-mail par un SMTP à soi (Resend, prévu par le chantier 5) | le modèle devient modifiable, le code arrive | réglage, aucun code | rien : c'est le mécanisme de la spec § 12.1 |
-| B. Coller dans le panneau le lien reçu par e-mail | le panneau en tire le jeton du lien et le fait vérifier par la route existante | petit (panneau + une route) | rien d'essentiel : même preuve (l'e-mail), autre support ; non éprouvé contre le vrai Supabase |
-| C. Session du site | l'extension appelle `/api/copilot/*` avec les cookies de Kairo, sous un en-tête qu'elle seule pose | petit | **change le modèle** : plus de session propre à l'extension ; la spec § 12.1 l'envisage « à éprouver », « non retenue par défaut : rien ne la documente » |
+Ce que garantit le code, test par test (`scraper/tests/test_copilot_pairing_db.py`, 20 tests
+sur Postgres ; routes et fonction côté app) :
 
-Un jeton d'appairage maison (émis par l'app, récupéré par l'extension) n'est pas dans le
-tableau : ce ne serait pas un jeton Supabase, donc il faudrait la clé de service sur Vercel
-(interdit par `CLAUDE.md`) ou réécrire en SQL tout ce que la RLS fait aujourd'hui.
+| Exigence | Comment |
+|---|---|
+| Usage unique | échangé une fois ; réutilisé → refus |
+| Durée courte | 5 minutes ; expiré → refus |
+| Stocké haché | la base garde les 3 premiers caractères (qui retrouvent la ligne) et l'empreinte sha256 des 5 autres ; le code n'est écrit nulle part |
+| Lié au compte | le code d'un compte ne donne jamais la session d'un autre ; chacun ne voit que ses extensions |
+| Limité en essais | 5 essais faux tuent le code, même pour le bon ; la chance de tomber juste est bornée à 5 / 32⁵ ≈ 1,5 × 10⁻⁷ par code, quel que soit le débit ; 10 codes par heure et par compte, un seul vivant |
+| Révocable | « Déconnecter » ferme la session Supabase de l'extension (ses jetons de rafraîchissement tombent) et chaque route refuse aussitôt son jeton d'accès ; un nouveau code tue le précédent |
+| Pas d'auto-propagation | une extension ne peut pas en appairer une autre : un code ne se demande que depuis le site |
+
+**Le point d'architecture à connaître.** Créer une session pour un compte demande la clé de
+service, et elle n'est jamais sur Vercel (`CLAUDE.md`). L'échange est donc fait par une
+**fonction Supabase, `copilot-pair`** (nouveau composant, ~150 lignes) : la clé ne quitte pas
+Supabase, et la fonction ne s'en sert qu'après que la base a reconnu le code. Vercel ne fait que
+relayer. La session rendue est une session Supabase ordinaire : la RLS reste la seule gardienne.
+Les autres voies ont été écartées : clé de service ou clé de signature sur Vercel (interdit),
+écrire dans les tables internes de l'auth (fragile : elles viennent de changer de format), jeton
+maison (il aurait fallu réécrire en SQL tout ce que fait la RLS).
+
+**À faire par Cowork, dans cet ordre** (rien d'autre ne bloque) :
+1. appliquer `supabase/migrations/087_copilot_pairing.sql` (additive : une table, six fonctions) ;
+2. déployer la fonction `copilot-pair` (`supabase/functions/copilot-pair/index.ts` + `pair.ts`),
+   `verify_jwt = false` — elle est publique par nature et ne fait rien sans un code valable ;
+3. vérifier : `select has_function_privilege('authenticated', 'public.copilot_pairing_redeem(text,text)', 'execute')`
+   doit rendre **false** ; un `POST` sur la fonction avec `{"code":"AAAA-AAAA"}` doit rendre 401.
+
+**Pas éprouvé contre le vrai Supabase** (je n'y ai pas accès en écriture) : l'appel
+`admin/generate_link` puis `verify` de la fonction — éprouvés devant une doublure, et la fonction
+lancée sous Deno ; la suppression de la ligne `auth.sessions` à la déconnexion (le droit existe
+en prod, vérifié en lecture seule). Premier essai réel = ton premier code. Si la fonction
+échoue, le panneau dit « La connexion n'a pas abouti. Demande un nouveau code dans Kairo. » et
+son journal (Supabase › Edge Functions › Logs) nomme l'étape — jamais un code, une adresse ou
+un jeton.
+
+La connexion par code reçu par e-mail (spec § 12.1) reste dans le code, éteinte des deux côtés
+(`COPILOT_LOGIN.emailCode` côté serveur, `KAIRO_EMAIL_CODE=1` au build de l'extension).
 
 ## Écarts avec la spec
 
@@ -181,6 +213,8 @@ tableau : ce ne serait pas un jeton Supabase, donc il faudrait la clé de servic
 - La 080 élargit elle-même `application_event_source_check` (l'annexe le faisait en 085).
 - L'agent de page orchestre son remplissage ; le panneau est une vue (il interroge quand même
   toutes les 2 s tant qu'il est ouvert).
+- Connexion : appairage depuis l'app au lieu du code par e-mail de la spec § 12.1 (décision du
+  09/10), et une fonction Supabase pour créer la session.
 - Permissions réellement demandées : `sidePanel`, `storage`, `*.greenhouse.io`, l'hôte de Kairo,
   et — pour Jane Street — `activeTab` + `scripting` (aucun avertissement à l'installation, aucun
   droit permanent sur un site d'employeur : c'est ton clic sur l'icône qui ouvre CET onglet).

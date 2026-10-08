@@ -34,9 +34,10 @@ node bench/hidden-tab.mjs             # essai « onglet caché » en CDP brut
 ## Essayer sur une vraie candidature (Ben, S1)
 
 Avant la première fois :
-1. **Base** : migrations `080`, `081`, `084` appliquées (Cowork).
-2. **E-mail de connexion** : le modèle « Magic Link » de Supabase (Auth › Email templates) doit
-   contenir `{{ .Token }}` — c'est le code que le panneau demande. Sans lui, pas de connexion.
+1. **Base** : migrations `080`, `081`, `084` (appliquées) et **`087`** (appairage — à appliquer, Cowork).
+2. **Fonction Supabase `copilot-pair`** déployée (Cowork ; `supabase/functions/copilot-pair/`,
+   deux fichiers, `verify_jwt = false`). C'est elle qui échange le code contre la session de
+   l'extension : la clé de service ne quitte pas Supabase, elle n'est jamais sur Vercel.
 3. **Fichiers locaux** dans ce worktree (gitignorés, à copier depuis ton dépôt principal) :
    `app/.env.local`, `scraper/.env`, `apply/profile.yaml`.
 4. **Profil admis ?** `cd scraper && uv run python copilot_worker.py --check` — il nomme toute
@@ -48,9 +49,11 @@ Avant la première fois :
 3. `cd extension && npm run build:dev`, puis `chrome://extensions` › mode développeur ›
    « Charger l'extension non empaquetée » › `extension/dist`. Son identifiant doit être
    `koempadekkdkmdmfikghfdomhmmfhjao` (sinon le bouton de la fiche ne la trouve pas).
-4. Clique l'icône Kairo : le panneau s'ouvre. Connecte-toi (adresse, puis code reçu par e-mail
-   — **bloqué aujourd'hui** : l'e-mail de Supabase ne porte pas de code, voir le rapport,
-   « Connexion de l'extension », trois voies à trancher).
+4. Clique l'icône Kairo : le panneau s'ouvre et demande un code (la première fois, ou après une
+   déconnexion). Dans l'app locale, où tu es connecté : **Réglages › Copilote › « Connecter
+   l'extension »** affiche un code de 8 caractères, valable 5 minutes, à usage unique ;
+   tape-le dans le panneau. (Même bouton dans la fiche : « Plus » › « Connecter l'extension ».)
+   Pour la déconnecter : Réglages › Copilote › « Déconnecter », ou « Se déconnecter » dans le panneau.
    Choisis ton CV une fois (« Choisir mon CV ») : il reste sur cet appareil.
 5. Dans l'app locale : fiche d'une offre **Greenhouse** suivie › **Plus** › « Ouvrir dans le
    copilote ». L'onglet du formulaire s'ouvre ; clique l'icône Kairo sur cet onglet.
