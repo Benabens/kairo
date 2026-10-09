@@ -1,13 +1,17 @@
 /**
  * POST /api/billing/checkout → { url }
  * Checkout Session Stripe (abonnement Pro mensuel, essai 7 j au premier abonnement, client réutilisé).
- * Refusé pour le propriétaire (abonnement Claude, jamais facturé) et sans clé Stripe.
+ * Refusé pour le propriétaire (abonnement Claude, jamais facturé), sans clé Stripe, et pour
+ * un compte qui a déjà un abonnement en cours (409 : il se gère dans le portail).
  */
 import { NextResponse } from "next/server";
 import { billingEnabled, createCheckoutSession } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createServerSupabase } from "@/lib/supabase-server";
+import { errorSummary, logEvent } from "@/lib/log";
+
+const SUBSCRIBED = new Set(["active", "trialing", "past_due", "unpaid", "paused", "incomplete"]);
 
 export async function POST(request: Request): Promise<Response> {
   if (!billingEnabled()) {
@@ -19,7 +23,17 @@ export async function POST(request: Request): Promise<Response> {
   if (me.owner) return NextResponse.json({ error: "Le propriétaire n'a pas d'abonnement Kairo." }, { status: 400 });
   const limit = await rateLimit(sb, "billing_checkout");
   if (!limit.allowed) return tooManyRequests(limit.retryAfter);
-  const sub = await subscriptionOf(sb, me.userId);
+  let sub;
+  try {
+    sub = await subscriptionOf(sb, me.userId, { strict: true });
+  } catch (err) {
+    logEvent("error", "billing_checkout_unreadable", { userId: me.userId, error: errorSummary(err) });
+    return NextResponse.json({ error: "Ton abonnement est illisible pour l'instant. Réessaie dans un moment." }, { status: 503 });
+  }
+  // Un abonnement en cours (même en retard de paiement) se gère dans le portail : pas de second.
+  if (SUBSCRIBED.has(sub.status)) {
+    return NextResponse.json({ error: "Tu as déjà un abonnement Kairo Pro. Gère-le depuis « Gérer l'abonnement »." }, { status: 409 });
+  }
   try {
     const url = await createCheckoutSession({
       userId: me.userId,

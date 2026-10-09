@@ -5,7 +5,14 @@
  */
 import type Stripe from "stripe";
 import { checkoutConsentText } from "./legal";
-import { PRICES, type Plan } from "./plans";
+import { PRICES, STRIPE_PRODUCT_ID, type Plan } from "./plans";
+
+/**
+ * Marque posée sur tout ce que Kairo crée chez Stripe (session, abonnement). Le compte
+ * Stripe sert aussi d'autres produits, et un webhook reçoit les événements de TOUT le
+ * compte : un événement qui ne porte ni cette marque ni le produit Kairo n'est pas à nous.
+ */
+export const STRIPE_APP_TAG = "kairo";
 
 export const HANDLED_EVENTS = [
   "checkout.session.completed",
@@ -20,8 +27,9 @@ export type HandledEvent = (typeof HANDLED_EVENTS)[number];
 export interface SubscriptionUpdate {
   eventId: string;
   eventType: string;
+  /** Compte Kairo, tel que Kairo l'a écrit chez Stripe — jamais déduit d'une adresse. */
   userId: string | null;
-  /** Email de secours quand l'événement ne porte pas l'id utilisateur. */
+  /** Adresse du payeur : sert à l'e-mail de confirmation, jamais à retrouver un compte. */
   email: string | null;
   customerId: string | null;
   subscriptionId: string | null;
@@ -55,7 +63,24 @@ function limitsOf(sub: Stripe.Subscription): Record<string, string> | null {
   return meta && Object.keys(meta).length ? { ...meta } : null;
 }
 
-/** Événement Stripe → mise à jour à appliquer (null = événement ignoré). */
+const tagged = (meta: Stripe.Metadata | null | undefined): boolean => meta?.app === STRIPE_APP_TAG;
+
+/** Un des articles porte-t-il le produit Kairo ? (abonnements créés avant la marque `app`) */
+function sellsKairo(products: (string | { id: string } | null | undefined)[]): boolean {
+  return products.some((p) => idOf(p) === STRIPE_PRODUCT_ID);
+}
+
+/**
+ * Événement Stripe → mise à jour à appliquer (null = événement ignoré).
+ *
+ * Trois règles, toutes nées du fait que le compte Stripe n'est pas à Kairo seul :
+ *  - un événement d'un autre produit est ignoré (marque `app` ou produit Kairo, sinon rien) ;
+ *  - le compte vient de ce que Kairo a écrit lui-même (client_reference_id, metadata.user_id) :
+ *    aucune adresse e-mail ne donne un abonnement à un compte ;
+ *  - seul l'ABONNEMENT dit le plan et le statut. La session de paiement et les factures ne
+ *    portent que des identifiants : arrivées en retard, elles ne peuvent ni rétrograder un
+ *    compte qui paie ni réactiver un abonnement résilié.
+ */
 export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null {
   if (!(HANDLED_EVENTS as readonly string[]).includes(event.type)) return null;
   const base = {
@@ -74,19 +99,20 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
   switch (event.type) {
     case "checkout.session.completed": {
       const s = event.data.object;
+      if (!tagged(s.metadata) || s.status !== "complete") return null;
       return {
         ...base,
         userId: s.client_reference_id ?? s.metadata?.user_id ?? null,
         email: s.customer_details?.email ?? s.customer_email ?? null,
         customerId: idOf(s.customer),
         subscriptionId: idOf(s.subscription),
-        status: s.status === "complete" ? "checkout_complete" : null,
       };
     }
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
       const sub = event.data.object;
+      if (!tagged(sub.metadata) && !sellsKairo((sub.items?.data ?? []).map((i) => i.price?.product))) return null;
       const status = event.type === "customer.subscription.deleted" ? "canceled" : sub.status;
       const periodEnd = sub.items?.data?.[0]?.current_period_end ?? null;
       return {
@@ -104,14 +130,16 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
     case "invoice.paid":
     case "invoice.payment_failed": {
       const inv = event.data.object;
-      const subRef = inv.parent?.subscription_details?.subscription ?? null;
+      const details = inv.parent?.subscription_details ?? null;
+      const products = (inv.lines?.data ?? []).map((l) => l.pricing?.price_details?.product);
+      if (!tagged(details?.metadata) && !sellsKairo(products)) return null;
+      // Journalisée et rattachée, sans toucher au plan : `customer.subscription.updated`
+      // porte déjà « active » / « past_due », dans l'ordre que Stripe garantit pour l'objet.
       return {
         ...base,
-        email: inv.customer_email ?? null,
+        userId: details?.metadata?.user_id ?? null,
         customerId: idOf(inv.customer),
-        subscriptionId: idOf(subRef),
-        plan: event.type === "invoice.paid" ? "pro" : null,
-        status: event.type === "invoice.paid" ? "active" : "past_due",
+        subscriptionId: idOf(details?.subscription ?? null),
       };
     }
     default:
@@ -140,7 +168,7 @@ export function checkoutParams(input: CheckoutInput, price: string, site: string
     ...(input.customerId ? { customer: input.customerId } : { customer_email: input.email }),
     subscription_data: {
       ...(input.trial ? { trial_period_days: PRICES.trialDays } : {}),
-      metadata: { user_id: input.userId },
+      metadata: { app: STRIPE_APP_TAG, user_id: input.userId },
     },
     payment_method_collection: "always",
     allow_promotion_codes: true,
@@ -152,6 +180,6 @@ export function checkoutParams(input: CheckoutInput, price: string, site: string
     success_url: `${input.origin}/reglages?billing=success`,
     cancel_url: `${input.origin}/reglages?billing=cancel`,
     // `trial` : lu par le webhook pour l'e-mail de confirmation (un total à 0 peut aussi venir d'un code promo).
-    metadata: { user_id: input.userId, trial: input.trial ? "1" : "0" },
+    metadata: { app: STRIPE_APP_TAG, user_id: input.userId, trial: input.trial ? "1" : "0" },
   };
 }

@@ -1,7 +1,8 @@
 /**
  * POST /api/billing/webhook — signature Stripe vérifiée (corps brut), événements
  * checkout.session.completed, customer.subscription.created/updated/deleted,
- * invoice.paid, invoice.payment_failed ; idempotent (billing_event) via la RPC
+ * invoice.paid, invoice.payment_failed — ceux de Kairo seulement (le compte Stripe sert
+ * d'autres produits : lib/billing.ts) ; idempotent (billing_event) via la RPC
  * `billing_apply` (jeton BILLING_RPC_SECRET, jamais la service-role sur Vercel).
  * Sans STRIPE_WEBHOOK_SECRET / BILLING_RPC_SECRET : 503, rien n'est appliqué.
  * À la première application d'un checkout réussi : e-mail de confirmation de
@@ -38,11 +39,9 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const secret = process.env.BILLING_RPC_SECRET ?? "";
   const sb = anonClient();
-  let userId = update.userId;
-  if (!userId && update.email) {
-    const { data } = await sb.rpc("billing_user_id", { p_secret: secret, p_email: update.email });
-    userId = (data as string | null) ?? null;
-  }
+  // Le compte est celui que Kairo a écrit chez Stripe en ouvrant le paiement. Pas de repli
+  // par adresse e-mail : payer AUTRE CHOSE avec l'adresse d'un compte ne donne pas Kairo Pro.
+  const userId = update.userId;
   const { data, error } = await sb.rpc("billing_apply", {
     p_secret: secret,
     p_event_id: update.eventId,

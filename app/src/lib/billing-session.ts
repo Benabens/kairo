@@ -33,12 +33,22 @@ export interface SubscriptionRow {
   limits: Record<string, unknown> | null;
 }
 
-export async function subscriptionOf(sb: SupabaseClient, userId: string): Promise<SubscriptionRow> {
-  const { data } = await sb
+/**
+ * Ligne `subscription` du compte. `strict` : une lecture en échec lève au lieu de valoir
+ * « jamais abonné » — indispensable avant d'ouvrir un paiement (sinon : second client
+ * Stripe, second essai gratuit, second abonnement).
+ */
+export async function subscriptionOf(
+  sb: SupabaseClient,
+  userId: string,
+  { strict = false }: { strict?: boolean } = {},
+): Promise<SubscriptionRow> {
+  const { data, error } = await sb
     .from("subscription")
     .select("plan,status,stripe_customer_id,current_period_end,trial_end,limits")
     .eq("user_id", userId)
     .maybeSingle();
+  if (error && strict) throw new Error(`abonnement illisible : ${error.message}`);
   const active = data?.status === "active" || data?.status === "trialing";
   return {
     plan: active && data?.plan === "pro" ? "pro" : "free",
