@@ -10,7 +10,7 @@ Source : vault Brain, `projet/Benabens/Création micro-entreprise.md`. Tout part
 | `/legal/mentions` | éditeur, SIREN, SIRET « en cours d'attribution », APE, TVA, hébergeurs, médiation, signalement |
 | `/legal/cgv` | Free / Pro 15 €/mois, essai 7 j (un seul), commande, résiliation, rétractation, garanties légales, médiation |
 | `/legal/cgu` | compte (16 ans), notes de l'IA indicatives, **Candidater** (validation de chaque envoi, responsabilité des réponses, attestations), Réseau, usages interdits |
-| `/legal/confidentialite` | RGPD + nLPD : données, bases légales, **contacts de tiers du Réseau**, IA, 7 sous-traitants, transferts, durées, droits (CNIL, PFPDT) |
+| `/legal/confidentialite` | RGPD + nLPD : données, bases légales, **contacts de tiers du Réseau**, IA, 9 sous-traitants (Sentry et GitHub ajoutés le 09/10 — adresses à relire), transferts, durées, droits (CNIL, PFPDT) |
 | `/legal/cookies` | cookies essentiels seulement (session Supabase, `kairo-space`), stockage local, tiers (Google, Stripe) |
 
 Au paiement : case obligatoire dans Stripe Checkout (CGV + CGU, exécution immédiate, renonciation à la
@@ -28,7 +28,7 @@ rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de 
    n'entraînent pas leurs modèles sur les données ; c'est faux pour l'offre gratuite de Gemini, et la Capture
    contient des données de tiers.
 5. **Signer / accepter les contrats de sous-traitance (DPA)** de Vercel, Supabase, Railway, Resend, Anthropic,
-   Google, Stripe (un clic dans chaque console) et vérifier leurs adresses dans `lib/legal.ts`.
+   Google, Stripe, Sentry, GitHub (un clic dans chaque console) et vérifier leurs adresses dans `lib/legal.ts`.
 6. **Relecture par un juriste, recommandée avant l'ouverture.** Points à lui montrer en priorité :
    - renonciation au droit de rétractation : Kairo est-il un « contenu numérique » (renonciation possible,
      L. 221-28 13°) ou un « service numérique » (rétractation possible 14 jours, paiement au prorata) ? Le texte
@@ -41,7 +41,7 @@ rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de 
 ## Engagements écrits dans les pages, à tenir par le code ou par Ben
 | Engagement | Où | Aujourd'hui |
 |---|---|---|
-| Suppression du compte sur demande, données effacées sous 30 jours | CGU § 2, confidentialité § 7 | à la main (e-mail) — pas de bouton |
+| Suppression du compte sur demande, données effacées sous 30 jours | CGU § 2, confidentialité § 7 | à la main (e-mail), procédure : `docs/ACCOUNT-DELETION.md` — pas de bouton |
 | Compte inactif 2 ans → avertissement puis effacement | confidentialité § 7 | rien d'automatique |
 | Captures d'écran des formulaires gardées 90 jours | confidentialité § 7 | à faire respecter par le chantier 3 (Storage) |
 | Journaux techniques ≤ 90 jours | confidentialité § 7 | à vérifier avec l'outil de suivi d'erreurs du chantier 5 |

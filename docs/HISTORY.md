@@ -403,3 +403,30 @@ Contrat : `docs/TENANCY.md` ; application des migrations : `docs/TENANCY-RUNBOOK
   autre session ; le stub rejoué après les migrations rend les droits retirés (d'où le registre
   `kairo_test.applied`). PostgREST : dans un lot, une colonne absente d'une ligne est écrite à NULL ; une colonne
   filtrée doit être dans la vue ; `||` lie plus fort que `like`.
+
+## 09/10/2026 — Audit d'ouverture des inscriptions (session kpub-tenancy, branche `opening`)
+
+Rien n'a été ouvert : `signup_open` faux, `KAIRO_SIGNUP_OPEN` absent. Livrables :
+`docs/OPENING-CHECKLIST.md` (bloquants, qui, clics de Ben, jour J), `PRELAUNCH-AUDIT-2026-10-09-ouverture.md`,
+`docs/ACCOUNT-DELETION.md`, migration **072** (écrite, testée en local, à appliquer par Cowork),
+`scripts/opening/` (simulation d'inscription de bout en bout, 77 constats).
+
+Trois défauts graves trouvés et corrigés : (1) le webhook Stripe appliquait les événements de
+tout le compte — partagé avec Cortex — et rattachait par e-mail : un paiement fait ailleurs
+donnait Kairo Pro ; (2) une réponse d'IA tronquée, refusée ou illisible était payée sans entrer
+dans l'usage, donc dans aucun plafond ; (3) un lot Message Batches déjà soumis pouvait être
+abandonné et re-soumis quand une offre sélectionnée disparaissait.
+
+Pièges rencontrés :
+- le client d'authentification (auth-js 2.110) traite un 500 comme une erreur réseau : le refus
+  de la base (trigger d'inscription) remonte avec le message « {} », jamais le texte de Supabase ;
+- depuis la 036, `select *` sur `opportunity` est permis à un compte (toutes les colonnes
+  restantes sont accordées) : c'est la RLS qui filtre les lignes, plus les droits de colonne ;
+- un cookie de session `sb-…-auth-token` est découpé en morceaux `.0`, `.1` et encodé en URL ;
+- `KAIRO_SIGNUP_OPEN` se lit à l'exécution : une même compilation sert « fermé » et « ouvert » ;
+- `ruff format` reformate des fichiers entiers du scraper (43 ne sont pas au format) : ne
+  formater que ses propres lignes ;
+- `subprocess.run(timeout=…)` tue en SIGKILL : aucun `finally` ne tourne, l'usage payé est perdu
+  — d'où l'alarme interne de la passe (`KAIRO_PASS_SOFT_TIMEOUT_S`) ;
+- refermer : `signup_open = false` n'arrête que les nouveaux comptes ; retirer
+  `KAIRO_SIGNUP_OPEN` ferme la porte à tous les comptes tiers, inscrits compris.
