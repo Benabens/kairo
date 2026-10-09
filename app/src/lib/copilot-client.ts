@@ -10,7 +10,8 @@ import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type A
 /** `signedOut` : l'extension est là, mais pas connectée à ce compte — proposer de la connecter. */
 export type OpenResult =
   /** `rulesSeeded` : ses dix règles de cases de consentement viennent d'être posées — à lui dire. */
-  | { ok: true; opened: number; rulesSeeded?: true }
+  /** `resumed` : un remplissage vivait encore pour cette candidature — il a été rouvert, rien n'a été créé. */
+  | { ok: true; opened: number; rulesSeeded?: true; resumed?: true }
   | { ok: false; message: string; signedOut?: true };
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
@@ -76,18 +77,27 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
   } catch {
     return { ok: false, message: UNREACHABLE };
   }
-  const body = (await res.json().catch(() => null)) as ({ batchId?: string; rulesSeeded?: unknown } & Partial<CopilotError>) | null;
-  if (!res.ok || !body?.batchId) {
+  const body = (await res.json().catch(() => null)) as
+    | ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown }[] } & Partial<CopilotError>)
+    | null;
+  // Un remplissage vit encore pour cette candidature : le serveur le rend, l'extension le rouvre.
+  const resumed = res.ok && body?.resumed === true && typeof body.runs?.[0]?.id === "string" ? body.runs[0].id : null;
+  if (!res.ok || (!body?.batchId && !resumed)) {
     const error = body?.error;
     if (error?.code === "already_running") return { ok: false, message: `${error.message} Reprends-le depuis le panneau du copilote.` };
     return { ok: false, message: error?.message ?? "Le remplissage n'a pas pu être créé. Réessaie dans un instant." };
   }
-  const reply = await deps.send(deps.extensionId, { type: "kairo:batch", batchId: body.batchId });
+  const reply = await deps.send(deps.extensionId, resumed ? { type: "kairo:run", runId: resumed } : { type: "kairo:batch", batchId: body!.batchId });
   if (reply?.code === "unauthenticated") {
     return { ok: false, signedOut: true, message: "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis rouvre la candidature dans le copilote." };
   }
   if (!reply?.ok) return { ok: false, message: NO_EXTENSION };
-  return { ok: true, opened: reply.opened ?? 0, ...(body.rulesSeeded === true ? { rulesSeeded: true as const } : {}) };
+  return {
+    ok: true,
+    opened: reply.opened ?? 0,
+    ...(body!.rulesSeeded === true ? { rulesSeeded: true as const } : {}),
+    ...(resumed ? { resumed: true as const } : {}),
+  };
 }
 
 /* ------------------------------------------------------------------ */

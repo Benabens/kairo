@@ -346,7 +346,7 @@ describe("vue du panneau", () => {
 
 describe("compteurs du remplissage (spec § 9.5)", () => {
   it("le dossier de référence : 11 champs, 4 sûrs, 2 à vérifier, 5 à toi, 2 écrits et pas encore relus", () => {
-    assert.deepEqual(C.runCounts(C.panelFields(dossier)), { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2 });
+    assert.deepEqual(C.runCounts(C.panelFields(dossier)), { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2, optional: 0 });
   });
 
   it("pas encore relu = à vérifier ET écrit dans la page ET sans relecture", () => {
@@ -358,6 +358,104 @@ describe("compteurs du remplissage (spec § 9.5)", () => {
     assert.equal(unreviewed({}, { write: "skipped" }), 0);
     assert.equal(unreviewed({ reviewed_at: "2026-10-07T09:00:00.000Z" }, { write: "ok" }), 0);
     assert.equal(unreviewed({ confidence: "high" }, { write: "ok" }), 0); // sûr : sans objet
+  });
+});
+
+describe("raison et solutions d'un champ (décision du 09/10 : « explique pourquoi c'est à vérifier et propose des solutions »)", () => {
+  const BANDS = ["< 3.0", "3.01 - 3.25", "3.26 - 3.50", "3.51 - 3.75", "4.26 - 4.50"];
+  const SCALES = ["0.0 - 4.0", "0.0 - 5.0", "UK Grading Scale"];
+  const gpa = (advice: unknown, over: Record<string, unknown> = {}): Record<string, unknown> =>
+    rawField({ key: "q_gpa", label: "GPA", type: "multi_value_single_select", kind: "choice", value: "4.26 - 4.50", options: BANDS, source: "profile:education.gpa", confidence: "medium", flag: "a_valider", survey_key: "q_gpa", advice, ...over });
+  const scale = rawField({ key: "q_scale", label: "GPA scale", type: "multi_value_single_select", kind: "choice", value: "0.0 - 5.0", options: SCALES, source: "profile:education.gpa", confidence: "medium", flag: "a_valider", survey_key: "q_scale" });
+  const view = (fields: Record<string, unknown>[]) => C.panelFields(toDossier(rawDossier({ fields, runner: null }))!);
+  const WHY = "Ton profil donne 5.4 / 6 ; ce formulaire demande une tranche sur 0.0 - 5.0. J'ai converti à la proportion : 4.5 sur 5 → « 4.26 - 4.50 ».";
+  const OTHER = { label: "Convertir sur 0.0 - 4.0 : 3.6, tranche « 3.51 - 3.75 »", value: "3.51 - 3.75", also: { q_scale: "0.0 - 4.0" } };
+
+  it("la raison écrite par le cerveau et ses autres réponses arrivent au panneau, telles quelles", () => {
+    const [f] = view([gpa({ why: WHY, choices: [OTHER] }), scale]);
+    assert.deepEqual([f.state, f.why, f.choices], ["check", WHY, [OTHER]]);
+  });
+
+  it("sans raison écrite, un champ à vérifier dit quand même pourquoi il l'est", () => {
+    assert.equal(view([gpa(undefined)])[0].why, "Tiré de ton profil, mais la question ne le demande pas mot pour mot : vérifie.");
+    const draft = view([rawField({ key: "q", type: "textarea", kind: "free_text", value: "Parce que…", source: "answers:why_company" })])[0];
+    assert.equal(draft.why, "Texte rédigé depuis ta banque de réponses : relis-le.");
+    const picked = view([gpa(undefined, { source: "llm:choice" })])[0];
+    assert.equal(picked.why, "Choisi par Kairo d'après ton profil et l'offre : vérifie.");
+    assert.equal(view([gpa(undefined, { source: "alias:school" })])[0].why, "Réponse déduite, pas reprise telle quelle de ton profil : vérifie.");
+  });
+
+  it("un champ sûr, ou devenu celui de la personne, n'a ni raison ni solutions", () => {
+    const sure = view([gpa({ why: WHY, choices: [OTHER] }, { confidence: "high", flag: null }), scale])[0];
+    assert.deepEqual([sure.state, "why" in sure, "choices" in sure], ["sure", false, false]);
+    const hers = view([gpa({ why: WHY, choices: [OTHER] }, { edited: true }), scale])[0];
+    assert.deepEqual([hers.state, "why" in hers, "choices" in hers], ["sure", false, false]);
+  });
+
+  it("une solution n'est proposée que si elle s'écrit : une option de la liste, un champ lié qui existe et l'accepte", () => {
+    const choices = (list: unknown[]) => view([gpa({ why: WHY, choices: list }), scale])[0].choices;
+    assert.equal(choices([{ label: "Sur 10", value: "9.0 - 10" }]), undefined); // pas une option
+    assert.equal(choices([{ ...OTHER, value: "4.26 - 4.50" }]), undefined); // c'est déjà la réponse
+    assert.deepEqual(choices([{ ...OTHER, also: { q_scale: "0.0 - 10.0" } }]), [{ label: OTHER.label, value: OTHER.value }]); // lien impossible : retiré
+    assert.deepEqual(choices([{ ...OTHER, also: { ailleurs: "0.0 - 4.0" } }]), [{ label: OTHER.label, value: OTHER.value }]);
+    assert.equal(choices([{ label: "", value: "3.51 - 3.75" }, { value: "< 3.0" }, "3.51 - 3.75", null]), undefined); // sans libellé, ou pas un objet
+    // Trois au plus ; pas deux fois la même.
+    const many = choices([OTHER, OTHER, { label: "Sous 3", value: "< 3.0" }, { label: "3.01", value: "3.01 - 3.25" }, { label: "3.26", value: "3.26 - 3.50" }]);
+    assert.deepEqual(many!.map((c) => c.value), ["3.51 - 3.75", "< 3.0", "3.01 - 3.25"]);
+  });
+
+  it("un lien ne touche jamais un champ sensible, une case de consentement ou un document", () => {
+    const visa = rawField({ key: "q_visa", label: "Sponsorship?", type: "multi_value_single_select", kind: "sensitive", value: "No", options: ["Yes", "No"], source: "profile:(local)", flag: "sensitive", answered: true, profile_key: "work_authorization.US.sponsorship_required" });
+    const agree = rawField({ key: "q_agree", label: "I certify", type: "checkbox", kind: "attestation", value: "", source: "page", flag: "attestation" });
+    const linked = { ...OTHER, also: { q_visa: "Yes", q_agree: "true" } };
+    assert.deepEqual(view([gpa({ why: WHY, choices: [linked] }), visa, agree])[0].choices, [{ label: OTHER.label, value: OTHER.value }]);
+  });
+
+  it("un texte rédigé ne se remplace pas d'un clic : la raison, pas de solutions", () => {
+    const draft = rawField({ key: "q", label: "Why us?", type: "textarea", kind: "free_text", value: "Parce que…", source: "answers:why_company", advice: { why: "Brouillon adapté à l'offre.", choices: [{ label: "Version courte", value: "Court." }] } });
+    const [f] = view([draft]);
+    assert.deepEqual([f.state, f.why, "choices" in f], ["check", "Brouillon adapté à l'offre.", false]);
+  });
+
+  it("un champ sensible n'a jamais de solutions, même si le dossier en porte", () => {
+    const visa = rawField({ key: "q", label: "Sponsorship?", type: "multi_value_single_select", kind: "sensitive", value: "", options: ["Yes", "No"], source: "profile:(local)", flag: "sensitive", answered: false, profile_key: "work_authorization.US.sponsorship_required", advice: { why: "Ce poste est dans plusieurs pays et ton profil ne donne pas la même réponse pour tous : réponds pour celui que tu vises.", choices: [{ label: "Yes", value: "Yes" }] } });
+    const [f] = view([visa]);
+    assert.deepEqual([f.state, "choices" in f, f.note], ["you", false, "Ce poste est dans plusieurs pays et ton profil ne donne pas la même réponse pour tous : réponds pour celui que tu vises."]);
+  });
+
+  it("une question laissée à la personne dit pourquoi, avec les mots du cerveau", () => {
+    const missing = rawField({ key: "q", label: "GPA", type: "multi_value_single_select", required: true, kind: "unknown", value: "", options: BANDS, source: "profile:education.gpa", confidence: "low", flag: "a_remplir", advice: { why: "Ta moyenne n'est pas dans ton profil : ajoute-la avec son échelle (ex. « 5.4 / 6 ») et je la convertirai pour ce formulaire." } });
+    const [f] = view([missing]);
+    assert.deepEqual([f.state, f.note, "why" in f], ["you", "Ta moyenne n'est pas dans ton profil : ajoute-la avec son échelle (ex. « 5.4 / 6 ») et je la convertirai pour ce formulaire.", false]);
+  });
+
+  it("une raison est un texte court : rien d'autre ne passe", () => {
+    const why = (raw: unknown) => view([gpa({ why: raw })])[0].why;
+    const fallback = "Tiré de ton profil, mais la question ne le demande pas mot pour mot : vérifie.";
+    assert.equal(why(42), fallback);
+    assert.equal(why("   "), fallback);
+    assert.equal(why("x".repeat(401)), fallback);
+    assert.equal(why("  Une raison.  "), "Une raison.");
+  });
+
+  it("un facultatif laissé vide n'est pas « à régler » : il sort du compte « à toi »", () => {
+    const optional = rawField({ key: "q_other", label: "If other, please specify", kind: "unknown", value: "", source: "(aucune source)", confidence: "low", flag: "optionnel", survey_key: "q_other" });
+    const required = rawField({ key: "q_school", label: "High school", required: true, kind: "unknown", value: "", source: "profile:education.high_school", confidence: "low", flag: "a_remplir", survey_key: "q_school" });
+    const eeo = rawField({ key: "q_gender", label: "Gender", type: "multi_value_single_select", kind: "sensitive", value: "", source: "profile:(local)", flag: "sensitive", options: ["Male", "Female"], answered: false, profile_key: "eeo.gender" });
+    const fields = view([optional, required, eeo]);
+    assert.deepEqual(fields.map((f) => [f.key, f.state, f.optional ?? false]), [["q_other", "you", true], ["q_school", "you", false], ["q_gender", "you", false]]);
+    assert.deepEqual(C.runCounts(fields), { fields: 3, sure: 0, check: 0, you: 2, unreviewed: 0, optional: 1 });
+    // Un facultatif REMPLI est un champ comme un autre.
+    assert.equal(view([{ ...optional, value: "x", kind: "known", confidence: "high" }])[0].optional, undefined);
+  });
+
+  it("la source se lit en clair : choix de Kairo, hypothèse, nouveaux faits du profil", () => {
+    const label = (source: string, over: Record<string, unknown> = {}) => view([gpa(undefined, { source, ...over })])[0].sourceLabel;
+    assert.equal(label("llm:choice"), "choisi par Kairo");
+    assert.equal(label("assumed:education.start_month"), "hypothèse");
+    assert.equal(label("profile:education.gpa"), "profil · moyenne");
+    assert.equal(label("profile:education.high_school"), "profil · lycée");
+    assert.equal(label("llm:none", { value: "", kind: "unknown" }), "aucune source");
   });
 });
 
@@ -571,6 +669,20 @@ describe("formulaire hébergé par l'employeur", () => {
     assert.equal(C.formUrlOf({ board: "pinterest", gh_id: "7001", apply_urls: [] }), null);
     assert.equal(C.formUrlOf({ board: "pinterest", gh_id: "7001", form_url: "javascript:alert(1)", apply_urls: ["ftp://x"] }), null);
     assert.equal(C.formUrlOf(null), null);
+  });
+
+  it("formulaire d'une annonce désignée par board/numéro : celui que greenhouse.io sert, ou celui de l'employeur", () => {
+    // L'offre renvoie vers le site de l'employeur (HRT, Databricks) : l'extension n'y tourne pas.
+    assert.equal(C.greenhouseFormUrl("wehrtyou/8257369"), "https://job-boards.greenhouse.io/embed/job_app?for=wehrtyou&token=8257369");
+    assert.equal(C.greenhouseFormUrl("databricks/6866531002"), "https://job-boards.greenhouse.io/embed/job_app?for=databricks&token=6866531002");
+    // Un employeur qui héberge son formulaire : `embed/job_app` y répond 404 — jamais elle.
+    assert.equal(C.greenhouseFormUrl("janestreet/8589868002"), JANE);
+    // L'adresse rendue désigne la même annonce (board ET numéro) : la page s'y rattachera.
+    assert.equal(C.runJobRef(null, { url: C.greenhouseFormUrl("wehrtyou/8257369") }), "wehrtyou/8257369");
+    // Rien d'autre qu'un board et un numéro n'entre dans une adresse.
+    for (const ref of [null, undefined, "", "wehrtyou", "wehrtyou/", "/8257369", "wehrtyou/abc", "wehrtyou/82 57", "a/b/1", "wehrtyou/1?x=2", "wehr&tyou/1", "wehrtyou/1#x", "../1", "wehrtyou/123456789012345678901"]) {
+      assert.equal(C.greenhouseFormUrl(ref), null, String(ref));
+    }
   });
 
   it("identité de l'annonce d'un remplissage (board/numéro) : celle du dossier, sinon celle de l'offre", () => {

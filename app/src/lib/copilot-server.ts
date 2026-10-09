@@ -498,7 +498,15 @@ export function postBatch(request: Request): Promise<Response> {
     if (created.error) {
       await sb.from("copilot_batch").delete().eq("id", batch.id);
       // 23505 : index « un seul remplissage vivant par candidature ». 42501 : garde de la 080.
-      if (pgCode(created.error) === "23505") refuse(409, "already_running", "Un remplissage est déjà en cours pour l'une de ces candidatures.");
+      if (pgCode(created.error) === "23505") {
+        // Une candidature seule : son remplissage vivant est REPRIS (onglet fermé, page rechargée
+        // ailleurs…) au lieu d'être une impasse. Sous la RLS du compte : jamais celui d'un autre.
+        const [alive] = ids.length === 1
+          ? await rows<RunRow>(sb.from("copilot_run").select(RUN_COLUMNS).eq("application_id", ids[0]).not("state", "in", "(submitted,abandoned)").limit(1))
+          : [];
+        if (alive) return json({ batchId: alive.batch_id, runs: await summariesOf(sb, [alive], apps), resumed: true });
+        refuse(409, "already_running", "Un remplissage est déjà en cours pour l'une de ces candidatures.");
+      }
       if (pgCode(created.error) === "42501") refuse(404, "not_found", "Candidature introuvable.");
       throw created.error;
     }

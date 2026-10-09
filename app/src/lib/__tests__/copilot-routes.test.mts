@@ -195,6 +195,56 @@ describe("POST /batches : un lot et ses remplissages", () => {
     assert.equal((body.runs as Row[])[0].jobRef, "optiver/42");
   });
 
+  it("adresse à ouvrir : le formulaire du dossier, sinon l'offre si greenhouse.io la sert, sinon le formulaire de Greenhouse, sinon l'offre", async () => {
+    const offer = db.tables.my_opportunity.find((o) => o.id === OPP_NO_FORM)!;
+    const open = async (): Promise<unknown> => {
+      db.tables.copilot_run.length = 0;
+      db.tables.copilot_batch.length = 0;
+      const [, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM] } });
+      return (body.runs as Row[])[0].openUrl;
+    };
+    // L'offre vit sur le site de l'employeur (constaté le 09/10 : HRT, Databricks) : l'extension
+    // n'y tourne pas — c'est le formulaire que Greenhouse sert pour ce board et ce numéro.
+    Object.assign(offer, { source: "ats:greenhouse:wehrtyou", url: "https://www.hudsonrivertrading.com/hrt-job/data-scientist-intern-2027/?gh_jid=8257369" });
+    assert.equal(await open(), "https://job-boards.greenhouse.io/embed/job_app?for=wehrtyou&token=8257369");
+    // L'offre est déjà servie par greenhouse.io (board US ou EU) : elle, telle quelle.
+    for (const url of ["https://job-boards.greenhouse.io/optiver/jobs/42", "https://job-boards.eu.greenhouse.io/imc/jobs/4567", "https://boards.greenhouse.io/optiver/jobs/42"]) {
+      Object.assign(offer, { source: "ats:greenhouse:optiver", url });
+      assert.equal(await open(), url);
+    }
+    // Un domaine qui RESSEMBLE à Greenhouse n'est pas Greenhouse : on ouvre le vrai formulaire.
+    for (const url of ["https://greenhouse.io.evil.test/optiver/jobs/42", "https://evilgreenhouse.io/optiver/jobs/42", "http://job-boards.greenhouse.io/optiver/jobs/42"]) {
+      Object.assign(offer, { source: "ats:greenhouse:optiver", url });
+      assert.equal(await open(), "https://job-boards.greenhouse.io/embed/job_app?for=optiver&token=42", url);
+    }
+    // Employeur qui héberge son formulaire, sans dossier : son adresse à lui.
+    Object.assign(offer, { source: "ats:greenhouse:janestreet", url: "https://www.janestreet.com/join-jane-street/position/8589868002/?gh_jid=8589868002" });
+    assert.equal(await open(), "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002");
+    // Aucune annonce Greenhouse identifiable : l'offre, si c'est une adresse web — sinon rien.
+    Object.assign(offer, { source: "jobspy:linkedin", url: "https://www.linkedin.com/jobs/view/42" });
+    assert.equal(await open(), "https://www.linkedin.com/jobs/view/42");
+    Object.assign(offer, { source: "jobspy:linkedin", url: "javascript:alert(1)" });
+    assert.equal(await open(), null);
+  });
+
+  it("le formulaire du dossier passe avant tout le reste", async () => {
+    // Le dossier a retenu SON formulaire : l'offre, même servie par greenhouse.io, ne le remplace pas.
+    const [, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal((body.runs as Row[])[0].openUrl, "https://job-boards.greenhouse.io/pinterest/jobs/7001");
+    const hrt = rawDossier();
+    hrt.job = { provider: "greenhouse", board: "wehrtyou", gh_id: "8257369", title: "Data Scientist Intern", company: "HRT", location: "London", url: null, employment_type: null, duration: null, form_url: "https://boards.greenhouse.io/embed/job_app?for=wehrtyou&token=8257369", apply_urls: [] };
+    appRow().dossier = hrt;
+    db.tables.copilot_run.length = 0;
+    const [, again] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal((again.runs as Row[])[0].openUrl, "https://boards.greenhouse.io/embed/job_app?for=wehrtyou&token=8257369");
+    // Même quand l'offre est relue (le dossier ne dit pas le lieu) et qu'elle est servie par greenhouse.io.
+    (hrt.job as Row).location = null;
+    Object.assign(db.tables.my_opportunity.find((o) => o.id === appRow().opportunity_id)!, { source: "ats:greenhouse:wehrtyou", url: "https://job-boards.greenhouse.io/wehrtyou/jobs/8257369", location: "London" });
+    db.tables.copilot_run.length = 0;
+    const [, third] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([(third.runs as Row[])[0].openUrl, ((third.runs as Row[])[0].job as Row).location], ["https://boards.greenhouse.io/embed/job_app?for=wehrtyou&token=8257369", "London"]);
+  });
+
   it("le libellé est facultatif", async () => {
     const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
     assert.deepEqual([status, db.tables.copilot_batch[0].label], [201, null]);
@@ -219,11 +269,29 @@ describe("POST /batches : un lot et ses remplissages", () => {
     assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [0, 0]);
   });
 
+  it("rouvrir une candidature dont le remplissage vit encore le REPREND : rien n'est créé (constat du 09/10 : onglet fermé, impasse)", async () => {
+    const [, first] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    const run = db.tables.copilot_run[0];
+    for (const state of ["interrupted", "review", "blocked", "unconfirmed", "queued"]) {
+      run.state = state;
+      const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+      assert.deepEqual([status, body.resumed, body.batchId, (body.runs as Row[]).map((r) => [r.id, r.state, r.openUrl])], [
+        200, true, first.batchId, [[run.id, state, "https://job-boards.greenhouse.io/pinterest/jobs/7001"]],
+      ], state);
+    }
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [1, 1]);
+    // Le remplissage d'un AUTRE compte sur sa propre candidature n'est jamais rendu.
+    const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] } });
+    assert.equal(status, 404);
+  });
+
   it("un seul remplissage vivant par candidature : 409, et le lot commencé est annulé", async () => {
     assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } }))[0], 201);
     assert.deepEqual(await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM, APP] } }), [409, {
       error: { code: "already_running", message: "Un remplissage est déjà en cours pour l'une de ces candidatures." },
     }]);
+    // Un lot de plusieurs n'est jamais une reprise, dans quelque ordre que les candidatures viennent.
+    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP, APP_NO_FORM] } }))[0], 409);
     assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [1, 1]);
     // Terminé (abandonné), le remplissage libère la candidature.
     db.tables.copilot_run[0].state = "abandoned";
@@ -266,7 +334,7 @@ describe("GET /runs/:id : ce que le panneau affiche", () => {
     const run = body.run as Row;
     assert.deepEqual([run.id, run.state, run.openUrl], [id, "queued", "https://job-boards.greenhouse.io/pinterest/jobs/7001"]);
     // Compteurs lus dans le dossier à l'instant (spec § 9.5), pas ceux gardés sur le remplissage.
-    assert.deepEqual(run.counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2 });
+    assert.deepEqual(run.counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2, optional: 0 });
     assert.deepEqual([body.version, body.brain], [appRow().updated_at, "idle"]);
     const fields = body.fields as Row[];
     assert.deepEqual(fields.map((f) => [f.key, f.state]), [
@@ -317,7 +385,7 @@ describe("PATCH /runs/:id : l'extension dit où elle en est", () => {
     assert.deepEqual([run.state, run.provider, run.formUrl, run.stepIndex, run.stepCount], ["reading", "greenhouse", "https://job-boards.greenhouse.io/pinterest/jobs/7001", 1, 3]);
     assert.deepEqual([runRow(id).state, runRow(id).heartbeat_at, runRow(id).step_index], ["reading", NOW, 1]);
     // Compteurs recalculés depuis le dossier et gardés sur le remplissage, pour la vue du lot.
-    assert.deepEqual(runRow(id).counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2 });
+    assert.deepEqual(runRow(id).counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2, optional: 0 });
     assert.deepEqual(run.counts, runRow(id).counts);
   });
 
@@ -364,8 +432,8 @@ describe("PATCH /runs/:id : l'extension dit où elle en est", () => {
     assert.deepEqual([runner().mode, runner().problems, "inconnue" in runner().fields], ["dry-run", 1, false]);
     assert.notEqual(appRow().updated_at, version);
     // Téléphone écrit : sûr. École dont l'écriture n'a pas pris : à toi. Reste « Why Pinterest? » à relire.
-    assert.deepEqual((body.run as Row).counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1 });
-    assert.deepEqual(runRow(id).counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1 });
+    assert.deepEqual((body.run as Row).counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1, optional: 0 });
+    assert.deepEqual(runRow(id).counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1, optional: 0 });
     // Rien d'autre du dossier n'a bougé : ni réponses, ni empreinte, ni statut de préparation.
     const fresh = rawDossier();
     assert.deepEqual((appRow().dossier as Row).fields, fresh.fields);
@@ -553,7 +621,7 @@ describe("PUT /runs/:id/fields/:key : une correction de la personne", () => {
     assert.deepEqual([f.value, f.edited, f.edited_at, f.reviewed_at, f.flag, f.kind], ["ETH Zurich", true, NOW, NOW, null, "choice"]);
     // L'ancienne écriture ne dit rien de la nouvelle valeur ; le rapport de l'essai à blanc reste.
     assert.deepEqual(reportOf("q_school"), { status: "filled", chosen: "Ecole Polytechnique Fédérale de Lausanne", corrected_in: "page" });
-    assert.deepEqual(body.counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1 }); // 2 non relus avant
+    assert.deepEqual(body.counts, { fields: 11, sure: 5, check: 1, you: 5, unreviewed: 1, optional: 0 }); // 2 non relus avant
     assert.deepEqual(runRow(id).counts, body.counts);
     const field = body.field as Row;
     assert.deepEqual([field.key, field.value, field.state, field.source, field.sourceLabel, field.reviewedAt], ["q_school", "ETH Zurich", "sure", "user", "toi", NOW]);
@@ -657,7 +725,7 @@ describe("POST /runs/:id/fields/:key/review : « ok »", () => {
     const [status, body] = await review(id, "q_why");
     assert.equal(status, 200);
     assert.deepEqual([rawFieldOf("q_why").reviewed_at, rawFieldOf("q_why").value, rawFieldOf("q_why").edited], [NOW, "Parce que la recherche visuelle me passionne.", undefined]);
-    assert.deepEqual(body.counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 1 }); // 2 non relus avant
+    assert.deepEqual(body.counts, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 1, optional: 0 }); // 2 non relus avant
     assert.deepEqual(runRow(id).counts, body.counts);
     assert.deepEqual([(body.field as Row).key, (body.field as Row).state, (body.field as Row).reviewedAt], ["q_why", "check", NOW]);
     assert.deepEqual([appRow().apply_status, (appRow().dossier as Row).hash], ["drafted", "0123456789abcdef01234567"]);

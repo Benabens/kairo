@@ -137,6 +137,18 @@ export type WriteReason =
 
 export type FieldValue = string | string[] | boolean;
 
+/**
+ * Une autre réponse possible, proposée d'un clic à côté de celle qu'un champ « à vérifier »
+ * porte (posée par le cerveau : `advice.choices` du dossier, scraper/apply/fill.py).
+ */
+export interface FieldChoice {
+  /** Ce que le bouton dit (« Convertir sur 0.0 - 4.0 : 3.6, tranche « 3.51 - 3.75 » »). */
+  label: string;
+  value: string;
+  /** Champs qui changent AVEC (l'échelle avec la tranche) : clé du dossier → valeur. */
+  also?: Record<string, string>;
+}
+
 /** Un champ tel que le panneau et le script de page le reçoivent (`GET /runs/:id`). */
 export interface PanelField {
   /** Clé du dossier. */
@@ -164,6 +176,12 @@ export interface PanelField {
   sourceLabel: string;
   /** Pourquoi le champ est « à toi », en clair ; null sinon. */
   note: string | null;
+  /** Pourquoi le champ est « à vérifier », en clair. Absent pour tout autre état. */
+  why?: string;
+  /** Autres réponses proposées d'un clic, pour un champ à vérifier (trois au plus). */
+  choices?: FieldChoice[];
+  /** Facultatif laissé vide : rien à régler — hors du compte « à toi ». */
+  optional?: true;
   /** Relu (« ok » ou correction) — ISO ; null : pas relu. Sans objet pour un champ sûr. */
   reviewedAt: string | null;
   write: WriteStatus | null;
@@ -190,9 +208,12 @@ export interface RunCounts {
   fields: number;
   sure: number;
   check: number;
+  /** Ce qui reste à la personne — sans les facultatifs laissés vides. */
   you: number;
   /** « à vérifier » écrits dans la page et pas encore relus (spec § 9.5). */
   unreviewed: number;
+  /** Facultatifs laissés vides : rien à régler. */
+  optional: number;
 }
 
 export interface RunSummary {
@@ -662,6 +683,11 @@ const PROFILE_FACTS: Record<string, string> = {
   "education.graduation_year": "année de fin d'études",
   "education.start_year": "année de début d'études",
   "education.high_school_year": "année du bac",
+  "education.high_school": "lycée",
+  "education.high_school_country": "pays du lycée",
+  "education.gpa": "moyenne",
+  "education.start_month": "mois de début d'études",
+  "education.graduation_month": "mois de fin d'études",
   "education.degree_timeline": "calendrier du diplôme",
   "employment.current": "employeur actuel",
   spoken_languages: "langues",
@@ -689,7 +715,11 @@ export function sourceLabel(f: DossierField): string {
   if (head === "answers") return tail && !tail.startsWith("(") ? `banque de réponses · ${tail}` : "aucune source";
   if (head === "alias") return "alias du profil";
   if (head === "memory") return "mémoire";
+  // Un choix du modèle dans une liste (vérifié par le cerveau), ou son refus de choisir.
+  if (f.source === "llm:choice") return "choisi par Kairo";
+  if (f.source === "llm:none") return "aucune source";
   if (head === "llm") return "brouillon";
+  if (head === "assumed") return "hypothèse";
   // Une question que seule la page pose, sans valeur : rien n'a été « déjà rempli ».
   if (head === "page") return f.kind === "attestation" || isEmptyValue(f.value) ? "aucune source" : "page · déjà rempli par le site";
   return "aucune source";
@@ -715,6 +745,60 @@ function panelValue(f: DossierField): FieldValue {
   if (f.kind === "sensitive") return isClosedSensitive(f) ? sensitiveAnswer(f) : "";
   if (f.kind === "file") return f.filename ?? (typeof f.value === "string" ? (f.value.split("/").pop() ?? "") : "");
   return f.value;
+}
+
+const MAX_WHY_CHARS = 400;
+const MAX_CHOICES = 3;
+
+/** La raison écrite par le cerveau pour ce champ (`advice.why`) : un texte court, ou rien. */
+function adviceWhy(f: DossierField): string | null {
+  const raw = (f.extras?.advice as Record<string, unknown> | undefined)?.why;
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return text !== "" && text.length <= MAX_WHY_CHARS ? text : null;
+}
+
+/** Pourquoi un champ est « à vérifier » : les mots du cerveau, sinon ce que sa source en dit. */
+function checkReason(f: DossierField): string {
+  const written = adviceWhy(f);
+  if (written) return written;
+  if (f.kind === "free_text") return "Texte rédigé depuis ta banque de réponses : relis-le.";
+  if (f.source === "llm:choice") return "Choisi par Kairo d'après ton profil et l'offre : vérifie.";
+  if (f.source.startsWith("profile:")) return "Tiré de ton profil, mais la question ne le demande pas mot pour mot : vérifie.";
+  return "Réponse déduite, pas reprise telle quelle de ton profil : vérifie.";
+}
+
+/** Un champ qu'une solution a le droit de changer d'un clic : ordinaire, jamais sensible ni case ni document. */
+const choosable = (f: DossierField | undefined): f is DossierField =>
+  !!f && (f.kind === "known" || f.kind === "choice" || f.kind === "unknown");
+
+/**
+ * Les autres réponses que le cerveau propose pour ce champ (`advice.choices`) — seulement
+ * celles qui s'écrivent : une option de la liste du champ, différente de la réponse en place.
+ * Un champ lié (`also`) qui n'existe pas, n'est pas ordinaire ou n'a pas cette option est
+ * retiré de la solution, qui reste proposée sans lui.
+ */
+function adviceChoices(d: Dossier, f: DossierField): FieldChoice[] {
+  const raw = (f.extras?.advice as Record<string, unknown> | undefined)?.choices;
+  if (!Array.isArray(raw) || !choosable(f)) return [];
+  const options = fieldOptions(d, f);
+  const byKey = new Map(d.fields.map((x) => [x.key, x]));
+  const out: FieldChoice[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { label, value, also } = item as Record<string, unknown>;
+    if (typeof label !== "string" || label.trim() === "" || label.length > 200) continue;
+    if (typeof value !== "string" || value === "" || value === f.value || out.some((c) => c.value === value)) continue;
+    if (options.length > 0 && !options.includes(value)) continue;
+    const linked = Object.entries(also && typeof also === "object" ? (also as Record<string, unknown>) : {}).filter(
+      (pair): pair is [string, string] => {
+        const other = byKey.get(pair[0]);
+        return typeof pair[1] === "string" && pair[0] !== f.key && choosable(other) && fieldOptions(d, other).includes(pair[1]);
+      },
+    );
+    out.push({ label: label.trim(), value, ...(linked.length ? { also: Object.fromEntries(linked) } : {}) });
+    if (out.length === MAX_CHOICES) break;
+  }
+  return out;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "").slice(0, 20) : []);
@@ -746,6 +830,10 @@ export function panelFields(d: Dossier): PanelField[] {
       const reason = youReason(d, f);
       const open = isOpenSensitive(f);
       const rank = f.extras?.rank;
+      const state = fieldState(d, f);
+      // Rien dans le profil : le cerveau dit QUOI manque (ou pourquoi il n'a pas choisi).
+      const unanswered = reason === "no_answer" ? adviceWhy(f) : null;
+      const choices = state === "check" ? adviceChoices(d, f) : [];
       return {
         key: f.key,
         surveyKey: f.surveyKey ?? null,
@@ -756,12 +844,15 @@ export function panelFields(d: Dossier): PanelField[] {
         widget: isOneOf(WIDGETS, f.widget) ? f.widget : null,
         required: f.required,
         step: f.step ?? 0,
-        state: fieldState(d, f),
+        state,
         value: panelValue(f),
         options: open ? [] : fieldOptions(d, f),
         source: f.edited ? "user" : f.source,
         sourceLabel: sourceLabel(f),
-        note: reason === "attestation" ? consentNote(f) : reason ? YOU_NOTES[reason] : null,
+        note: reason === "attestation" ? consentNote(f) : reason ? (unanswered ?? YOU_NOTES[reason]) : null,
+        ...(state === "check" ? { why: checkReason(f) } : {}),
+        ...(choices.length ? { choices } : {}),
+        ...(reason === "no_answer" && !f.required && f.kind !== "sensitive" ? { optional: true as const } : {}),
         reviewedAt: f.reviewedAt ?? null,
         write: report?.write ?? null,
         writeReason: report?.writeReason ?? null,
@@ -779,12 +870,14 @@ export function panelFields(d: Dossier): PanelField[] {
 /** Compteurs d'un remplissage. « Pas encore relu » : à vérifier, écrit dans la page, sans geste de la personne (§ 9.5). */
 export function runCounts(fields: PanelField[]): RunCounts {
   const count = (state: FieldState) => fields.filter((f) => f.state === state).length;
+  const optional = fields.filter((f) => f.optional).length;
   return {
     fields: fields.length,
     sure: count("sure"),
     check: count("check"),
-    you: count("you"),
+    you: count("you") - optional,
     unreviewed: fields.filter((f) => f.state === "check" && f.write === "ok" && f.reviewedAt === null).length,
+    optional,
   };
 }
 

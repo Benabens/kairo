@@ -221,7 +221,11 @@ export function DetailModal() {
         if (!app) return;
         void openInCopilot(app.id).then((r) => {
           if (r.ok) {
-            toast(`${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`);
+            toast(
+              r.resumed
+                ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
+                : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
+            );
             // Première ouverture : ses dix règles viennent d'être écrites — un réglage qu'on n'a pas vu n'est pas un choix.
             if (r.rulesSeeded) toast("Tes dix règles de cases de consentement sont sur « cocher pour moi ». Change un type dans Réglages › Copilote.");
             return;

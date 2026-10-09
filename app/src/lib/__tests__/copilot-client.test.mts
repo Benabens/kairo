@@ -52,6 +52,24 @@ describe("ouvrir une candidature dans le copilote", () => {
     assert.equal(d.requests.length, 1);
   });
 
+  it("un remplissage encore vivant pour cette candidature : il est repris, l'extension rouvre CE remplissage", async () => {
+    const run = "44444444-4444-4444-8444-444444444444";
+    const d = deps({ fetch: async () => new Response(JSON.stringify({ batchId: "b-1", resumed: true, runs: [{ id: run, state: "interrupted" }] }), { status: 200 }) });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.deepEqual(result, { ok: true, opened: 1, resumed: true });
+    assert.deepEqual(d.sent, [{ id: "ext-id", message: { type: "kairo:run", runId: run } }]);
+  });
+
+  it("une reprise que l'extension ne sait pas servir (version d'avant) : dit en clair, jamais « ouvert »", async () => {
+    const d = deps({
+      fetch: async () => new Response(JSON.stringify({ batchId: "b-1", resumed: true, runs: [{ id: "44444444-4444-4444-8444-444444444444" }] }), { status: 200 }),
+      send: async () => null,
+    });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.equal(result.ok, false);
+    assert.match(result.ok ? "" : result.message, /extension Kairo/);
+  });
+
   it("un remplissage déjà ouvert : dit en clair, l'extension n'est pas sollicitée", async () => {
     const d = deps({ fetch: async () => new Response(JSON.stringify({ error: { code: "already_running", message: "Un remplissage est déjà ouvert pour cette candidature." } }), { status: 409 }) });
     const result = await openInCopilot("app-1", d.deps);

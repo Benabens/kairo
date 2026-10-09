@@ -150,7 +150,7 @@ describe("routes du copilote devant un vrai PostgREST", { skip: REST && DB ? fal
   it("GET /runs/:id et GET /runs?live=1 : Ben voit son remplissage, Alice ne le voit pas", async () => {
     const [status, view] = await call(R.run.GET, "GET", `/runs/${runId}`, { params: { id: runId } });
     assert.equal(status, 200);
-    assert.deepEqual([(view.fields as Row[]).length, (view.run as Row).counts, view.brain], [11, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2 }, "idle"]);
+    assert.deepEqual([(view.fields as Row[]).length, (view.run as Row).counts, view.brain], [11, { fields: 11, sure: 4, check: 2, you: 5, unreviewed: 2, optional: 0 }, "idle"]);
     assert.equal(view.version, JSON.parse(one(`select to_json(updated_at) from public.application where id = '${app.ben}'`)));
     assert.equal((await call(R.run.GET, "GET", `/runs/${runId}`, { params: { id: runId }, as: "alice" }))[0], 404);
     assert.deepEqual(((await call(R.runs.GET, "GET", "/runs?live=1", { as: "alice" }))[1].runs as Row[]).length, 0);
@@ -163,7 +163,7 @@ describe("routes du copilote devant un vrai PostgREST", { skip: REST && DB ? fal
       body: { state: "filling", provider: "greenhouse", formUrl: "https://job-boards.greenhouse.io/pinterest/jobs/7001", writes: { q_phone: { write: "ok" } } },
     });
     assert.equal(status, 200);
-    assert.deepEqual((body.run as Row).counts, { fields: 11, sure: 5, check: 2, you: 4, unreviewed: 2 });
+    assert.deepEqual((body.run as Row).counts, { fields: 11, sure: 5, check: 2, you: 4, unreviewed: 2, optional: 0 });
     const runner = dossierOf(app.ben).runner as { mode: string; problems: number; fields: Record<string, Row> };
     assert.deepEqual([runner.fields.q_phone, runner.mode, runner.problems], [{ status: "filled", write: "ok" }, "dry-run", 1]);
     assert.equal(one(`select state || '/' || provider || '/' || (heartbeat_at is not null) || '/' || (counts->>'sure') from public.copilot_run where id = '${runId}'`), "filling/greenhouse/true/5");
