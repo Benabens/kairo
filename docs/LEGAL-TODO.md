@@ -20,14 +20,15 @@ rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de 
 1. **Médiateur de la consommation** (CM2C ou SMP, ~30-50 € pour 3 ans) : adhérer, puis remplir la
    constante `MEDIATOR` de `lib/legal.ts` (nom, adresse postale, site en `https://`). `/legal/cgv` § 10 et
    `/legal/mentions` l'affichent toutes deux (`<MediatorLine />`) ; tant qu'elle est vide elles montrent
-   `[À COMPLÉTER PAR BEN]`.
+   « adhésion en cours, coordonnées publiées ici dès réception ».
 2. **SIRET** : à réception, remplacer `siret: "en cours d'attribution"` dans `lib/legal.ts` (14 chiffres).
 
-   **Garde-fou (09/10)** : tant que l'un des deux manque, `sellingBlockers()` n'est pas vide — l'app
-   n'ouvre aucun paiement avec une clé live (`lib/billing.ts`, `checkoutClosed` dans `/api/billing/diag`)
-   et `scripts/setup-stripe-live.sh` refuse de poser les clés live. Décision de Ben du 09/10 : ouverture
-   directement avec le Pro — ces deux points bloquent donc l'ouverture elle-même
-   (`docs/OPENING-CHECKLIST.md`).
+   **Décision de Ben (09/10 au soir)** : la vente ouvre sans attendre ces deux pièces (« j'ai géré ça, ça
+   arrive bientôt »). Le garde-fou qui fermait le paiement en live est retiré. En attendant, les pages
+   écrivent « SIRET : en cours d'attribution » et « médiateur : adhésion en cours, coordonnées publiées ici
+   dès réception » (`MEDIATOR_PENDING`). À compléter dès réception — `/api/billing/diag` les rappelle
+   (`legalPending`). Risque connu de Ben : un professionnel qui vend à des particuliers doit leur indiquer
+   son médiateur ; tant que l'adhésion n'est pas effective, l'information publiée est incomplète.
 3. **Stripe live** au nom de l'EI (SIRET, pièce d'identité, IBAN) puis `scripts/setup-stripe-live.sh`
    (`docs/BILLING.md`). Dans le dashboard : URL des conditions = `/legal/cgv` (obligatoire pour la case du
    Checkout). Plus d'essai gratuit depuis le 09/10 : pas de rappel de fin d'essai à activer.

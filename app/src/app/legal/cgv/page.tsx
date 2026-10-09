@@ -30,8 +30,9 @@ export default function CgvPage() {
             réseau sans limite.
           </li>
           <li>
-            <b>Pro</b> — {PRICES.monthlyEur} € par mois : {LIMITS.pro.llm_scores_per_day} offres notées par
-            l&apos;IA par jour, {LIMITS.pro.apply_dossiers_per_month} dossiers de candidature par mois.
+            <b>Pro</b> — {PRICES.monthlyEur} € par mois, ou {PRICES.yearlyEur} € par an :{" "}
+            {LIMITS.pro.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
+            {LIMITS.pro.apply_dossiers_per_month} dossiers de candidature par mois.
           </li>
         </ul>
         <p>
@@ -53,9 +54,10 @@ export default function CgvPage() {
       <section>
         <h2>4. Prélèvement et renouvellement</h2>
         <p>
-          Le plan Pro est payant dès la souscription : votre moyen de paiement est débité de{" "}
-          {PRICES.monthlyEur} € le jour de la commande. L&apos;abonnement se renouvelle ensuite chaque mois, à
-          la même date, par tacite reconduction et au prix en vigueur, jusqu&apos;à sa résiliation. Il n&apos;y a
+          Le plan Pro est payant dès la souscription : votre moyen de paiement est débité le jour de la
+          commande de {PRICES.monthlyEur} € (formule mensuelle) ou de {PRICES.yearlyEur} € (formule annuelle).
+          L&apos;abonnement se renouvelle ensuite chaque mois ou chaque année, à la même date, par tacite
+          reconduction et au prix en vigueur, jusqu&apos;à sa résiliation. Il n&apos;y a
           pas de période d&apos;essai : le plan Free, gratuit et sans limite de durée, permet d&apos;essayer
           Kairo avant de s&apos;abonner.
         </p>

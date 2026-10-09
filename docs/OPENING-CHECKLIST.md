@@ -8,13 +8,17 @@ Vercel, un seul compte (Ben). Rien ne s'ouvre sans le feu vert explicite de Ben.
 
 **Décisions de Ben (09/10) : ouverture directement avec l'offre Pro, sans essai gratuit.** Le
 jour J, un inscrit peut s'abonner, et il paie le jour même. Tout ce qui conditionne la *vente*
-est donc bloquant, au même titre que le reste. **Le prix n'est pas arrêté** : l'audit des coûts
-et trois grilles sont dans `docs/PRICING-COSTS.md` ; le code reste à 15 €/mois en attendant.
+est donc bloquant, au même titre que le reste. **Prix arrêté le 09/10 au soir : 9 € par mois ou
+79 € par an** (grille A de `docs/PRICING-COSTS.md`), codé dans cette PR.
 
-**Verdict : pas prêt à ouvrir aujourd'hui.** Le code est prêt (cette PR), la migration 072 est
-en prod. Il reste trois décisions de Ben (prix, rétractation, contenu du Pro), deux pièces qui
-prennent des jours et ne dépendent pas de nous (SIRET, médiateur), et des réglages de console
-que seul Ben peut faire.
+**Décision de Ben (09/10 au soir) : on déploie et on ouvre sans attendre le SIRET ni le
+médiateur** (« j'ai géré ça, ça arrive bientôt »). Le verrou qui fermait la vente en live tant
+qu'ils manquaient est retiré ; les pages écrivent « en cours ». Reste le verrou « clé Stripe de
+test + inscriptions ouvertes ».
+
+**Verdict : le code est en prod, les inscriptions restent fermées.** Ce qui sépare encore un
+inconnu de l'app : les e-mails de connexion ou l'écran Google à publier, puis les deux verrous
+d'inscription (Cowork). Pour vendre : Stripe live.
 
 ## 1. Les bloquants
 
@@ -24,8 +28,8 @@ que seul Ben peut faire.
 
 | # | Bloquant | État | Qui |
 |---|---|---|---|
-| 1 | **SIRET** reçu (l'INSEE l'attribue ; « en cours d'attribution » dans les mentions) | ✗ | Ben |
-| 2 | **Médiateur de la consommation** : adhésion faite (obligatoire pour vendre à des particuliers) | ✗ | Ben |
+| 1 | **SIRET** reçu (l'INSEE l'attribue ; « en cours d'attribution » dans les mentions) | ✗ en cours — **ne bloque plus** (décision de Ben) | Ben |
+| 2 | **Médiateur de la consommation** : adhésion faite | ✗ en cours — **ne bloque plus** (décision de Ben ; les pages écrivent « adhésion en cours ») | Ben |
 | 3 | **Compte Stripe live activé** au nom de l'EI (identité, SIRET, IBAN) — Stripe vérifie, compter quelques jours | ✗ | Ben |
 
 ### Code et base
@@ -33,21 +37,21 @@ que seul Ben peut faire.
 | # | Bloquant | État | Qui |
 |---|---|---|---|
 | 4 | Migration **072** appliquée en prod | ✓ le 09/10 (contrôle relu en lecture seule : 7 verrous du copilote, 2 bornes, 0 exigence sur une offre ouverte, `anon` sans droit) | Cowork |
-| 5 | Fusion de la PR #20, déploiement, mise à jour du checkout du Mac | ✗ | Cowork (sur son signal) |
+| 5 | Fusion de la PR #20, déploiement | ✓ le 09/10 au soir, sur confirmation de Cowork ; reste la mise à jour du checkout du Mac | moi |
 | 6 | Bascule de l'app sur `app.kairocareer.app` (PR #16) — **avant** Stripe live : le script refuse une adresse `vercel.app` | ✓ le 09/10 (PR fusionnée, `app.kairocareer.app/login` répond) | kpub-ops |
-| 7 | SIRET et médiateur écrits dans `app/src/lib/legal.ts` (deux constantes), `LEGAL_UPDATED` daté | ✗ dès que Ben les donne | moi |
+| 7 | SIRET et médiateur écrits dans `app/src/lib/legal.ts` (deux constantes), `LEGAL_UPDATED` daté | ✗ dès que Ben les donne — ne bloque plus | moi |
 | 8 | Deux projets Railway « kairo » : n'en garder qu'un | ✓ le 09/10 : le doublon est supprimé, il reste `048a0378…` | Cowork |
 
 ### Vente
 
 | # | Bloquant | État | Qui |
 |---|---|---|---|
-| 9 | Stripe **live** : produit, prix 15 €/mois, portail, webhook (`scripts/setup-stripe-live.sh`) | ✗ | Ben |
+| 9 | Stripe **live** : produit, prix 9 €/mois et 79 €/an, portail, webhook (`scripts/setup-stripe-live.sh`) | ✗ | Ben, juste après le déploiement |
 | 10 | Stripe, réglages de console : URL des CGV, e-mails de facture et de paiement échoué, pied de facture (SIRET + mention de TVA) | ✗ | Ben |
 | 11 | E-mail de confirmation de commande (promis par les CGV § 3) : `RESEND_API_KEY` + `KAIRO_MAIL_FROM` dans Vercel | ✗ | Ben |
 | 12 | Vercel en offre payante (l'offre Hobby interdit l'usage commercial) | ✗ | Ben |
 | 13 | Un vrai paiement de bout en bout, puis résiliation et remboursement | ✗ le jour J | Ben |
-| 14 | Décisions d'offre : **le prix** (trois grilles, `docs/PRICING-COSTS.md` § 8), **la rétractation sans essai gratuit** (renonciation ou remboursement sous 14 jours, § 9 du même document), l'âge minimal de 16 ans | ✗ | Ben |
+| 14 | Décisions d'offre : le prix est tranché (9 € / 79 €) ; restent **la rétractation sans essai gratuit** (renonciation ou remboursement sous 14 jours, `docs/PRICING-COSTS.md` § 9) et l'âge minimal de 16 ans | ✗ | Ben |
 
 ### Inscription et exploitation
 
@@ -66,7 +70,7 @@ que seul Ben peut faire.
 |---|---|---|
 | 21 | Isolation entre comptes, plafonds d'IA, verrou d'inscription | ✓ prouvés par la simulation |
 | 22 | Copilote réservé au propriétaire jusqu'au jalon S4 | ✓ par la 072 (verrou en base) ; rien dans l'app sur main |
-| 23 | **Le paiement ne s'ouvre pas tant que la vente n'est pas en règle** : clé de test avec les inscriptions ouvertes, ou clé live sans SIRET ni médiateur → bouton « Pro — bientôt », route refusée, script live refusé | ✓ dans cette PR |
+| 23 | **Une clé Stripe de test ne vend jamais quand les inscriptions sont ouvertes** (la carte 4242 donnerait le Pro à tous) : bouton « Pro — bientôt », route refusée. Avec une clé live, la vente est ouverte | ✓ dans cette PR |
 | 24 | Mention « TVA non applicable, art. 293 B du CGI » dans les mentions légales et les CGV | ✓ (`EDITOR.vat`) |
 | 25 | L'offre décrite (CGV, Réglages) est celle qui est livrée | ✓ dans cette PR (§ 2) |
 
@@ -78,9 +82,11 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
 |---|---|---|
 | **Stripe** — webhook | Le compte Stripe sert aussi Cortex : une facture payée *ailleurs* avec l'adresse d'un compte Kairo le passait Pro, sans retour | Seuls les événements de Kairo sont appliqués (marque `app=kairo` ou produit `kairo_pro`) ; plus aucun rattachement par e-mail ; seul l'abonnement écrit plan et statut |
 | **Stripe** — paiement | Second abonnement possible ; au retour du paiement, l'écran affichait « Free » et reproposait l'essai | Refus (409) d'un compte déjà abonné ; l'écran attend l'activation |
-| **Vente** — garde-fou | Rien n'empêchait de vendre avec une clé de test (carte 4242 = Pro gratuit pour tous) ni sans SIRET ni médiateur | Paiement fermé dans ces deux cas (`lib/billing.ts`), visible du propriétaire dans `/api/billing/diag` (`checkoutClosed`) ; le script live refuse de poser les clés |
+| **Vente** — garde-fou | Rien n'empêchait de vendre avec une clé de test (carte 4242 = Pro gratuit pour tous) | Paiement fermé avec une clé de test quand les inscriptions sont ouvertes (`lib/billing.ts`), visible du propriétaire dans `/api/billing/diag` (`checkoutClosed`). La condition SIRET + médiateur, ajoutée le 09/10, a été retirée le soir même sur décision de Ben : `legalPending` les rappelle seulement |
 | **Vente** — offre | CGV et Réglages vendaient « 50 échéances par jour » en Pro : les échéances sont lues une fois pour tous, aucun compte n'en consomme ; « plafond API » affiché en dollars | Offre réduite à ce qui est livré : offres notées par jour, dossiers par mois |
-| **Vente** — médiateur | `[À COMPLÉTER PAR BEN]` en dur dans deux pages | Une constante (`MEDIATOR`), affichée par les deux pages |
+| **Vente** — médiateur | `[À COMPLÉTER PAR BEN]` en dur dans deux pages | Une constante (`MEDIATOR`), affichée par les deux pages ; en attendant : « adhésion en cours, coordonnées publiées ici dès réception » |
+| **Vente** — prix | 15 €/mois, mensuel seul | Grille A, décidée par Ben sur l'audit des coûts : 9 €/mois ou 79 €/an, deux boutons dans Réglages, deux prix Stripe |
+| **Vente** — file | Un abonné attendait sa notation derrière les comptes gratuits | Les jobs des abonnés passent devant (worker facturé) |
 | **Vente** — essai gratuit | Essai de 7 jours au premier abonnement (paiement Stripe, CGV, Réglages, e-mail de confirmation) | Retiré partout (décision de Ben) : payant dès la souscription ; la landing n'en parlait pas |
 | **IA** — coût non compté | Une réponse tronquée, refusée ou illisible était payée sans entrer dans l'usage : aucun plafond ne la voyait | Tout appel reçu est compté ; un lot déjà soumis n'est jamais re-soumis ; passes et tentatives bornées |
 | **IA** — taille des prompts | Profil et offres privées sans borne en base | Bornés dans le worker et en base (072), 500 offres privées au plus par compte |
@@ -123,7 +129,7 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
    garder `isOwner()` devant chaque écran et chaque route du copilote.
 6. **Quand Ben donne son SIRET et son médiateur** : me les passer (ou à n'importe quelle session) —
    deux constantes dans `app/src/lib/legal.ts` (`EDITOR.siret`, `MEDIATOR`), `LEGAL_UPDATED`, puis
-   déploiement. Tant qu'elles manquent, ni l'app ni le script live n'ouvrent la vente.
+   déploiement. Elles ne ferment plus la vente ; `/api/billing/diag` les rappelle (`legalPending`).
 7. **Le jour J**, sur feu vert de Ben : § 6.
 
 ## 4. Pour Ben — les clics, dans l'ordre
@@ -151,8 +157,8 @@ délais qui ne dépendent pas de toi : commence par eux.
 
 ### 4.3 Stripe live (activation : quelques jours ; le reste : 30 min)
 
-Prérequis : SIRET reçu, SIRET et médiateur écrits dans le code (§ 1, ligne 7) — sinon le
-script s'arrête de lui-même. La bascule sur `app.kairocareer.app` est faite.
+Prérequis : la bascule sur `app.kairocareer.app` (faite) et le déploiement de cette PR (fait).
+Le script rappelle le SIRET et le médiateur encore en cours, sans s'arrêter.
 
 1. **dashboard.stripe.com** → activer les paiements : entreprise individuelle, SIRET,
    identité, IBAN, libellé de relevé `KAIRO`, e-mail de support.
@@ -174,8 +180,8 @@ script s'arrête de lui-même. La bascule sur `app.kairocareer.app` est faite.
 8. Live, à blanc puis pour de vrai :
    `bash scripts/setup-stripe-live.sh --dry-run --site https://app.kairocareer.app`, puis la
    même commande sans `--dry-run`. Saisie masquée des deux clés. Le script crée le produit
-   `kairo_pro`, le prix (15 €/mois aujourd'hui — décider la grille avant, § 4.11), le portail,
-   le webhook, et pose les clés dans Vercel.
+   `kairo_pro`, les deux prix (9 €/mois sous `kairo_pro_monthly`, 79 €/an sous
+   `kairo_pro_yearly`), le portail, le webhook, et pose les clés dans Vercel.
 9. `./deploy.sh` depuis un worktree propre.
 10. Connecté à l'app, ouvrir `/api/billing/diag` : `"live": true`, `"checkoutClosed": null`,
     toutes les lignes `ok`. Si `checkoutClosed` porte un texte, il dit ce qui manque.
@@ -271,11 +277,7 @@ L'ordre compte : la clé dans l'app **d'abord**, Supabase **ensuite**. L'inverse
 
 ### 4.11 À décider avant de vendre (des réponses, pas des clics)
 
-1. **Le prix.** `docs/PRICING-COSTS.md` : un abonné Pro coûte moins de 0,25 $ par mois, les
-   frais fixes se couvrent avec une poignée d'abonnés quel que soit le prix. Trois grilles
-   argumentées : 9 € / 79 € par an, 15 € / 120 €, 19 € / 149 €. Ma recommandation : 9 € à
-   l'ouverture, parce que le Pro n'apporte aujourd'hui que du volume. Rien n'est changé dans le
-   code avant ta décision ; le script Stripe crée le prix qui s'y trouve.
+1. ~~Le prix~~ : tranché le 09/10 — 9 € par mois ou 79 € par an.
 2. **La rétractation.** Sans essai gratuit, le client paie le premier jour. Aujourd'hui les
    CGV lui font renoncer à son droit de rétractation de 14 jours ; l'autre mécanique est de le
    maintenir et de rembourser sur simple e-mail. Recommandation : le remboursement intégral
@@ -316,14 +318,14 @@ confirmer par l'URSSAF, le service des impôts ou un comptable : je ne suis pas 
 
 **Avant le jour J** (rien ne s'ouvre) :
 
-1. SIRET et adhésion au médiateur reçus → écrits dans le code → fusionnés et déployés.
+1. SIRET et adhésion au médiateur : en cours, ne bloquent plus (décision de Ben) ; à écrire dans
+   le code dès réception.
 2. PR #20 fusionnée et déployée (la 072 est déjà en prod, la bascule sur `app.kairocareer.app` est faite).
 3. Blocs 4.4 à 4.10, dans cet ordre de dépendance : Vercel payant → e-mails → Google →
    Turnstile → worker → sauvegardes → Sentry.
 4. Stripe live : bloc 4.3, étapes 1 à 10. À ce stade le paiement est ouvert côté Stripe, mais
    personne d'autre que toi n'entre dans l'app.
-5. Les trois décisions du § 4.11 (prix, rétractation, âge), prises **avant** l'étape 4 : le
-   script Stripe crée le prix qui est dans le code.
+5. Les décisions restantes du § 4.11 (rétractation, âge).
 
 **Le jour J**, sur feu vert explicite de Ben :
 

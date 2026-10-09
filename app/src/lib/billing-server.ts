@@ -9,8 +9,7 @@ import "server-only";
 import Stripe from "stripe";
 import { signupOpen } from "./access";
 import { billingClosedReason, checkoutParams, type CheckoutInput } from "./billing";
-import { sellingBlockers } from "./legal";
-import { LOOKUP_KEYS } from "./plans";
+import { LOOKUP_KEYS, type BillingInterval } from "./plans";
 import { findPortalConfiguration } from "./stripe-setup";
 import { siteUrl } from "./site-url";
 
@@ -33,7 +32,6 @@ export function checkoutClosedReason(): string | null {
     key: process.env.STRIPE_SECRET_KEY ?? "",
     signupOpen: signupOpen(),
     allowTestBilling: process.env.KAIRO_ALLOW_TEST_BILLING === "1",
-    missingLegal: sellingBlockers(),
   });
 }
 
@@ -45,9 +43,9 @@ export function stripe(): Stripe {
   return client;
 }
 
-/** Id du prix Pro par lookup_key (kairo_pro_monthly). */
-export async function proPriceId(): Promise<string> {
-  const lookupKey = LOOKUP_KEYS.monthly;
+/** Id du prix Pro par lookup_key (kairo_pro_monthly ou kairo_pro_yearly). */
+export async function proPriceId(interval: BillingInterval): Promise<string> {
+  const lookupKey = LOOKUP_KEYS[interval];
   const prices = await stripe().prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 });
   const price = prices.data[0];
   if (!price) throw new Error(`Prix Stripe introuvable pour ${lookupKey}.`);
@@ -55,7 +53,7 @@ export async function proPriceId(): Promise<string> {
 }
 
 export async function createCheckoutSession(input: CheckoutInput): Promise<string> {
-  const session = await stripe().checkout.sessions.create(checkoutParams(input, await proPriceId(), siteUrl()));
+  const session = await stripe().checkout.sessions.create(checkoutParams(input, await proPriceId(input.interval), siteUrl()));
   if (!session.url) throw new Error("Stripe n'a pas renvoyé d'URL de paiement.");
   return session.url;
 }

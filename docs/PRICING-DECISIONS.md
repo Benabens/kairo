@@ -1,9 +1,9 @@
 # Kairo — offre, quotas, coût de l'IA par compte (06/10/2026)
 
-Décision de Ben (06/10) : Kairo ouvert à tous, **Gratuit limité + Pro 15 €/mois**. Le 09/10 : **pas d'essai
-gratuit**, payant dès la souscription, et un audit des coûts pour décider du prix — `docs/PRICING-COSTS.md`
-(coût par compte, frais fixes, seuil de rentabilité, trois grilles). Le prix reste 15 € dans le code tant que
-Ben n'a pas tranché.
+Décision de Ben (06/10) : Kairo ouvert à tous, **Gratuit limité + Pro payant**. Le 09/10 : **pas d'essai
+gratuit**, payant dès la souscription ; puis, sur l'audit des coûts (`docs/PRICING-COSTS.md`), **grille A :
+Pro à 9 € par mois ou 79 € par an** (`app/src/lib/plans.ts`, lookup_keys `kairo_pro_monthly` et
+`kairo_pro_yearly`). Les montants à 15 € plus bas dans ce document sont ceux d'avant cette décision.
 Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code : `scraper/scoring/plans.py`
 (source), `app/src/lib/plans.ts` (miroir). Les metadata du produit Stripe priment quand elles existent.
 

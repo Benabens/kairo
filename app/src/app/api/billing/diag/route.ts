@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { billingEnabled, checkoutClosedReason, isLiveKey, stripe, webhookEnabled } from "@/lib/billing-server";
 import { billingIdentity } from "@/lib/billing-session";
+import { sellingBlockers } from "@/lib/legal";
 import { LOOKUP_KEYS, PRICES } from "@/lib/plans";
 import { createServerSupabase } from "@/lib/supabase-server";
 
@@ -35,6 +36,8 @@ export async function GET(request: Request): Promise<NextResponse> {
     live: isLiveKey(),
     // Pourquoi le paiement est fermé aux comptes, ou null s'il est ouvert.
     checkoutClosed: checkoutClosedReason(),
+    // Mentions encore à publier (SIRET, médiateur) : pour mémoire, elles ne ferment pas la vente.
+    legalPending: sellingBlockers(),
     keyKind: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("rk_") ? "restricted" : (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_") ? "secret" : "none",
   };
   if (!base.stripeEnabled) return NextResponse.json({ ...base, checks: [] });
@@ -52,6 +55,17 @@ export async function GET(request: Request): Promise<NextResponse> {
         throw new Error(`prix ${price.unit_amount} ${price.currency}, attendu ${PRICES.monthlyEur * 100} eur`);
       }
       return `${r.data.length} prix : ${r.data.map((p) => `${p.lookup_key}=${p.unit_amount}${p.currency}`).join(", ")}`;
+    }),
+  );
+  checks.push(
+    await probe(`prices.list (lookup_key ${LOOKUP_KEYS.yearly}, attendu ${PRICES.yearlyEur * 100} eur par an)`, async () => {
+      const r = await s.prices.list({ lookup_keys: [LOOKUP_KEYS.yearly], active: true });
+      const price = r.data.find((p) => p.lookup_key === LOOKUP_KEYS.yearly);
+      if (!price) throw new Error("prix annuel introuvable — lancer scripts/setup-stripe-live.sh");
+      if (price.unit_amount !== PRICES.yearlyEur * 100 || price.currency !== "eur" || price.recurring?.interval !== "year") {
+        throw new Error(`prix ${price.unit_amount} ${price.currency} / ${price.recurring?.interval}, attendu ${PRICES.yearlyEur * 100} eur / year`);
+      }
+      return `${price.lookup_key}=${price.unit_amount}${price.currency} / an`;
     }),
   );
   checks.push(await probe("customers.list (lecture)", async () => `${(await s.customers.list({ limit: 1 })).data.length} lu(s)`));

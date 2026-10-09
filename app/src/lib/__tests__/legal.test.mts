@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, SUBPROCESSORS, TODO_KEYS, checkoutConsentText, sellingBlockers } = await import("../legal");
+const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
 
 const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
 const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
@@ -54,19 +54,21 @@ describe("pages légales", () => {
     assert.match(page("cgu"), /seize ans/);
   });
 
-  it("le médiateur s'écrit à un seul endroit ; tant qu'il manque (ou le SIRET), la vente n'est pas en règle", () => {
-    assert.deepEqual(Object.keys(TODO_KEYS), ["mediator"]);
+  it("le médiateur s'écrit à un seul endroit ; en attendant, les pages disent « adhésion en cours »", () => {
     for (const slug of ["cgv", "mentions"]) assert.ok(page(slug).includes("<MediatorLine />"), slug);
-    const mediator = { name: "Médiateur X", address: "1 rue Y, 75000 Paris", url: "https://mediateur.example" };
-    // État du dépôt : rien n'est rempli, deux manques, nommés.
+    // État du dépôt : adhésion et SIRET en cours. Plus aucun « à compléter » visible d'un visiteur.
     assert.equal(MEDIATOR, null);
+    assert.match(MEDIATOR_PENDING, /adhésion en cours/);
+    const line = readFileSync(new URL("../../components/legal/mediator.tsx", import.meta.url), "utf8");
+    assert.ok(line.includes("MEDIATOR_PENDING") && !line.includes("Todo"));
+    assert.equal(EDITOR.siret, "en cours d'attribution");
+    assert.match(page("mentions"), /SIREN : \{EDITOR\.siren\}.*SIRET : \{EDITOR\.siret\}/);
+    // La liste de ce qui reste à publier existe toujours, pour mémoire (elle ne ferme plus la vente).
+    const mediator = { name: "Médiateur X", address: "1 rue Y, 75000 Paris", url: "https://mediateur.example" };
     assert.equal(sellingBlockers().length, 2);
-    assert.match(sellingBlockers().join(" "), /SIRET.*médiateur/);
     assert.deepEqual(sellingBlockers({ siret: "130 707 144 00012" }, mediator), []);
-    assert.equal(sellingBlockers({ siret: "en cours d'attribution" }, mediator).length, 1);
     assert.equal(sellingBlockers({ siret: "130 707 144" }, mediator).length, 1, "un SIREN n'est pas un SIRET");
     assert.equal(sellingBlockers({ siret: "13070714400012" }, { ...mediator, url: "mediateur.example" }).length, 1);
-    assert.equal(sellingBlockers({ siret: "13070714400012" }, { ...mediator, address: " " }).length, 1);
   });
 
   it("l'offre décrite dans les CGV et dans Réglages est celle qui est livrée : pas de quota d'échéances", () => {

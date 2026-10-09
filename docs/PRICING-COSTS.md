@@ -1,7 +1,11 @@
 # Ce que coûte Kairo, par compte et par mois — pour décider du prix (09/10/2026)
 
-Demande de Ben : « fait un audit de quoi coute cmb, pour decider du prix ». Ce document ne change
-aucun prix : le code reste à 15 €/mois tant que Ben n'a pas tranché (`app/src/lib/plans.ts`).
+Demande de Ben : « fait un audit de quoi coute cmb, pour decider du prix ».
+
+> **Décidé le 09/10 au soir par Ben : grille A — 9 € par mois, 79 € par an.** Codée dans
+> `app/src/lib/plans.ts` et le script Stripe. Du § 7, le point 5 (priorité des abonnés dans la
+> file) est fait ; le point 1 (rattrapage à l'abonnement) vient dans une PR suivante. La
+> mécanique de rétractation (§ 9) reste à trancher.
 
 **En une phrase : le coût n'est pas ce qui fixe le prix.** Un abonné Pro coûte moins de 0,25 $
 d'IA et de serveur le premier mois, moins de 0,10 $ ensuite. Ce qui pèse sur un abonnement, ce
@@ -216,7 +220,7 @@ procédure de remboursement à côté de `docs/ACCOUNT-DELETION.md`. Demi-journ�
 
 ## 10. Ce qui reste à décider (Ben)
 
-1. La grille : A (9 / 79 €), B (15 / 120 €) ou C (19 / 149 €) — et s'il y a un annuel.
+1. ~~La grille~~ : **A, 9 € par mois et 79 € par an** (décidé le 09/10).
 2. La rétractation : A (renonciation, texte actuel) ou B (remboursement sous 14 jours).
 3. Ce qui entre dans le Pro avant l'ouverture (§ 7) : au minimum les points 1 et 5 ?
 4. Supabase Pro dès l'ouverture (22 € par mois) ou seulement au premier seuil.

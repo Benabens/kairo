@@ -5,7 +5,7 @@
  */
 import type Stripe from "stripe";
 import { checkoutConsentText } from "./legal";
-import { STRIPE_PRODUCT_ID, type Plan } from "./plans";
+import { STRIPE_PRODUCT_ID, type BillingInterval, type Plan } from "./plans";
 
 /**
  * Marque posée sur tout ce que Kairo crée chez Stripe (session, abonnement). Le compte
@@ -151,33 +151,30 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
 
 /**
  * Pourquoi le paiement n'est PAS proposé aux comptes — `null` = il l'est.
- *  - clé de TEST alors que les inscriptions sont ouvertes : la carte 4242 donnerait le plan
- *    Pro à n'importe qui (banc d'essai local : `KAIRO_ALLOW_TEST_BILLING=1`) ;
- *  - clé LIVE alors qu'une mention obligatoire manque (SIRET, médiateur) : on ne vend pas.
+ * Un seul cas : une clé de TEST alors que les inscriptions sont ouvertes — la carte 4242
+ * donnerait le plan Pro à n'importe qui (banc d'essai local : `KAIRO_ALLOW_TEST_BILLING=1`).
+ * Avec une clé LIVE, la vente est ouverte : décision de Ben du 09/10/2026, le SIRET et le
+ * médiateur de la consommation, encore en cours, ne la conditionnent plus (ce qui reste à
+ * publier se lit dans `sellingBlockers`, lib/legal.ts, et dans /api/billing/diag).
  * Les abonnés existants gardent le portail dans tous les cas.
  */
-export function billingClosedReason(input: {
-  key: string;
-  signupOpen: boolean;
-  allowTestBilling: boolean;
-  missingLegal: readonly string[];
-}): string | null {
+export function billingClosedReason(input: { key: string; signupOpen: boolean; allowTestBilling: boolean }): string | null {
   if (!input.key) return "Stripe non configuré";
-  if (!/^(sk|rk)_live_/.test(input.key)) {
-    return input.signupOpen && !input.allowTestBilling ? "clé Stripe de test alors que les inscriptions sont ouvertes" : null;
-  }
-  return input.missingLegal.length ? `mentions obligatoires incomplètes : ${input.missingLegal.join(" ; ")}` : null;
+  if (/^(sk|rk)_live_/.test(input.key)) return null;
+  return input.signupOpen && !input.allowTestBilling ? "clé Stripe de test alors que les inscriptions sont ouvertes" : null;
 }
 
 export interface CheckoutInput {
   userId: string;
   email: string;
   customerId: string | null;
+  /** Périodicité choisie : un prélèvement par mois, ou par an. */
+  interval: BillingInterval;
   origin: string;
 }
 
 /**
- * Paramètres de la Checkout Session (pur, testé) : abonnement Pro mensuel, payant dès la
+ * Paramètres de la Checkout Session (pur, testé) : abonnement Pro mensuel ou annuel, payant dès la
  * souscription (pas d'essai gratuit), client réutilisé, case CGV obligatoire.
  */
 export function checkoutParams(input: CheckoutInput, price: string, site: string): Stripe.Checkout.SessionCreateParams {
@@ -197,6 +194,7 @@ export function checkoutParams(input: CheckoutInput, price: string, site: string
     locale: "fr",
     success_url: `${input.origin}/reglages?billing=success`,
     cancel_url: `${input.origin}/reglages?billing=cancel`,
-    metadata: { app: STRIPE_APP_TAG, user_id: input.userId },
+    // `interval` : relu par le webhook pour l'e-mail de confirmation (montant et rythme).
+    metadata: { app: STRIPE_APP_TAG, user_id: input.userId, interval: input.interval },
   };
 }

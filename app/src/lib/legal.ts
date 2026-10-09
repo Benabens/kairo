@@ -22,9 +22,10 @@ export const EDITOR = {
 } as const;
 
 /**
- * Médiateur de la consommation (art. L. 612-1 du Code de la consommation) : obligatoire pour
- * vendre à des particuliers. `null` tant que Ben n'a pas adhéré ; une fois rempli ici, les
- * mentions et les CGV l'affichent et la vente peut ouvrir.
+ * Médiateur de la consommation (art. L. 612-1 du Code de la consommation), exigé de qui vend
+ * à des particuliers. `null` tant que l'adhésion de Ben n'est pas confirmée : les mentions et
+ * les CGV écrivent alors `MEDIATOR_PENDING` ; une fois rempli ici, elles affichent ses
+ * coordonnées. Décision de Ben (09/10/2026) : la vente ouvre sans attendre.
  */
 export interface Mediator {
   name: string;
@@ -34,11 +35,14 @@ export interface Mediator {
   url: string;
 }
 export const MEDIATOR = null as Mediator | null;
+/** Ce que les pages écrivent en attendant (à retirer en remplissant `MEDIATOR`). */
+export const MEDIATOR_PENDING = "adhésion en cours, coordonnées publiées ici dès réception";
 
 /**
- * Ce qui manque encore pour VENDRE (plan Pro, clé Stripe live). Liste vide = en règle.
- * Lue par l'app (le paiement reste fermé tant qu'elle n'est pas vide) et par
- * scripts/setup-stripe-live.sh (qui refuse de poser les clés live).
+ * Les mentions de vente encore à publier (SIRET, médiateur). Liste vide = tout y est.
+ * Pour mémoire seulement — affichée par /api/billing/diag et rappelée par
+ * scripts/setup-stripe-live.sh : depuis la décision de Ben du 09/10/2026, elle ne ferme
+ * plus le paiement.
  */
 export function sellingBlockers(editor: { siret: string } = EDITOR, mediator: Mediator | null = MEDIATOR): string[] {
   const missing: string[] = [];

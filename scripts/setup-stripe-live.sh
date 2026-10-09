@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Met Stripe en place pour Kairo, en LIVE : produit « Kairo Pro », prix 15 €/mois
+# Met Stripe en place pour Kairo, en LIVE : produit « Kairo Pro », prix 9 €/mois et 79 €/an
 # (lookup_key kairo_pro_monthly), portail client, webhook — puis pose les clés dans
 # Vercel (production). À lancer par Ben, avec SES clés : saisie masquée, jamais
 # écrites sur disque, jamais affichées, jamais dans un chat.
@@ -9,7 +9,7 @@
 # Options :
 #   --dry-run          lectures seules : dit ce qui serait créé / modifié
 #   --test             même chose sur la sandbox (clés *_test_), sans toucher à Vercel
-#                      → recale la sandbox de 12 € à 15 €/mois
+#                      → recale la sandbox (12 €/mois, 96 €/an) à 9 €/mois et 79 €/an
 #   --rotate-webhook   supprime et recrée le webhook (nouveau secret de signature)
 #   --no-vercel        ne pousse rien dans Vercel
 #

@@ -13,6 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 import { applyStripeEvent } from "@/lib/billing";
 import { sendMail, subscriptionConfirmationMail } from "@/lib/billing-mail";
 import { constructWebhookEvent, webhookEnabled } from "@/lib/billing-server";
+import { isBillingInterval } from "@/lib/plans";
 import { siteUrl } from "@/lib/site-url";
 
 export const runtime = "nodejs";
@@ -59,7 +60,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   // `applied` n'est vrai qu'une fois par événement (billing_event) : un seul e-mail, même si Stripe rejoue.
   let mailed = false;
   if (data === true && event.type === "checkout.session.completed" && update.email) {
-    mailed = await sendMail(update.email, subscriptionConfirmationMail({ site: siteUrl() }));
+    const chosen = event.data.object.metadata?.interval;
+    mailed = await sendMail(update.email, subscriptionConfirmationMail({ site: siteUrl(), interval: isBillingInterval(chosen) ? chosen : "monthly" }));
   }
   return NextResponse.json({ received: true, applied: data === true, type: event.type, user: userId, mailed });
 }

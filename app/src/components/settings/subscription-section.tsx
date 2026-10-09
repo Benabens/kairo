@@ -39,6 +39,9 @@ function takeBillingReturn(): "success" | "cancel" | null {
 const CONFIRM_EVERY_MS = 2000;
 const CONFIRM_TRIES = 20;
 
+/** L'annuel ramené au mois, pour comparer (« 6,58 € par mois »). */
+const yearlyPerMonth = (PRICES.yearlyEur / 12).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function SubscriptionSection() {
   const [s, setS] = useState<BillingSummary | null>(null);
   const [failed, setFailed] = useState(false);
@@ -157,7 +160,7 @@ export function SubscriptionSection() {
             <div className="lab"><b>{s.plan === "pro" ? "Gérer" : "Passer en Pro"}</b><span>
               {s.plan === "pro" || s.hasCustomer
                 ? "Carte, factures et résiliation : tout se fait dans le portail Stripe. Résilier garde le Pro jusqu'à la fin du mois payé."
-                : `${PRICES.monthlyEur} € par mois, sans engagement. Premier prélèvement le jour de la souscription, puis chaque mois.`}
+                : `${PRICES.monthlyEur} € par mois, ou ${PRICES.yearlyEur} € par an (${yearlyPerMonth} € par mois). Sans engagement. Premier prélèvement le jour de la souscription.`}
             </span></div>
             <p className="set-static">
               {s.plan === "pro" || s.hasCustomer ? (
@@ -165,9 +168,16 @@ export function SubscriptionSection() {
                   {s.stripeEnabled ? "Gérer l'abonnement" : "Gérer — bientôt"}
                 </button>
               ) : (
-                <button className="btn btn-primary" disabled={!s.checkoutOpen || busy || confirming} onClick={act("/api/billing/checkout")} title={s.checkoutOpen ? "" : "bientôt"}>
-                  {!s.checkoutOpen ? "Pro — bientôt" : `Passer en Pro · ${PRICES.monthlyEur} €/mois`}
-                </button>
+                <>
+                  <button className="btn btn-primary" disabled={!s.checkoutOpen || busy || confirming} onClick={act("/api/billing/checkout", { interval: "monthly" })} title={s.checkoutOpen ? "" : "bientôt"}>
+                    {!s.checkoutOpen ? "Pro — bientôt" : `Pro · ${PRICES.monthlyEur} € par mois`}
+                  </button>
+                  {s.checkoutOpen ? (
+                    <button className="btn btn-ghost" disabled={busy || confirming} onClick={act("/api/billing/checkout", { interval: "yearly" })}>
+                      {`Pro · ${PRICES.yearlyEur} € par an`}
+                    </button>
+                  ) : null}
+                </>
               )}
             </p>
           </div>

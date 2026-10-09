@@ -136,15 +136,15 @@ describe("propriétaire", () => {
   });
 });
 
-describe("offre publique : Pro 15 €/mois, mensuel seul", () => {
-  it("un seul prix, retrouvé par lookup_key", () => {
-    assert.deepEqual(PRICES, { monthlyEur: 15 });
-    assert.deepEqual(LOOKUP_KEYS, { monthly: "kairo_pro_monthly" });
+describe("offre publique : Pro 9 €/mois ou 79 €/an (grille A, décision de Ben du 09/10)", () => {
+  it("deux prix, retrouvés par lookup_key", () => {
+    assert.deepEqual(PRICES, { monthlyEur: 9, yearlyEur: 79 });
+    assert.deepEqual(LOOKUP_KEYS, { monthly: "kairo_pro_monthly", yearly: "kairo_pro_yearly" });
   });
 });
 
 describe("checkout : consentement, pas d'essai", () => {
-  const input = { userId: "u-1", email: "a@b.c", customerId: null, origin: "https://app.test" };
+  const input = { userId: "u-1", email: "a@b.c", customerId: null, interval: "monthly" as const, origin: "https://app.test" };
   const site = "https://kairocareer.app";
 
   it("case CGV obligatoire, avec liens CGV + CGU, exécution immédiate et renonciation à la rétractation", () => {
@@ -169,6 +169,9 @@ describe("checkout : consentement, pas d'essai", () => {
     assert.equal(first.subscription_data?.metadata?.user_id, "u-1");
     // La marque du produit, sur la session ET sur l'abonnement : sans elle le webhook ignore l'événement.
     assert.deepEqual([first.metadata?.app, first.subscription_data?.metadata?.app], ["kairo", "kairo"]);
+    // La périodicité choisie suit la commande jusqu'au webhook (e-mail de confirmation).
+    assert.equal(first.metadata?.interval, "monthly");
+    assert.equal(checkoutParams({ ...input, interval: "yearly" }, "price_y", site).metadata?.interval, "yearly");
     const again = checkoutParams({ ...input, customerId: "cus_1" }, "price_1", site);
     assert.equal(again.customer, "cus_1");
     assert.equal("customer_email" in again, false);
@@ -176,8 +179,12 @@ describe("checkout : consentement, pas d'essai", () => {
 
   it("e-mail de confirmation : prix, débit immédiat, résiliation, renonciation, liens — aucun essai", () => {
     const mail = subscriptionConfirmationMail({ site });
-    assert.match(mail.text, /débitée de 15 € aujourd'hui, puis chaque mois/);
-    assert.match(mail.text, /15 € par mois/);
+    assert.match(mail.text, /débitée de 9 € aujourd'hui, puis chaque mois/);
+    assert.match(mail.text, /9 € par mois/);
+    const yearly = subscriptionConfirmationMail({ site, interval: "yearly" });
+    assert.match(yearly.text, /débitée de 79 € aujourd'hui, puis chaque année/);
+    assert.match(yearly.text, /Prix : 79 € par an/);
+    assert.doesNotMatch(yearly.text, /par mois/);
     assert.match(mail.text, /TVA non applicable, art\. 293 B du CGI/);
     assert.match(mail.text, /renoncer à ton droit de rétractation de 14 jours/);
     assert.ok(mail.text.includes(`${site}/legal/cgv`) && mail.text.includes(`${site}/reglages`));
@@ -186,8 +193,8 @@ describe("checkout : consentement, pas d'essai", () => {
   });
 });
 
-describe("le paiement n'est proposé que si la vente est en règle", () => {
-  const base = { signupOpen: true, allowTestBilling: false, missingLegal: [] as string[] };
+describe("quand le paiement est proposé aux comptes", () => {
+  const base = { signupOpen: true, allowTestBilling: false };
 
   it("clé de test : fermé dès que les inscriptions sont ouvertes (la carte 4242 donnerait le Pro à tous)", () => {
     assert.match(billingClosedReason({ ...base, key: "sk_test_x" }) ?? "", /clé Stripe de test/);
@@ -197,12 +204,9 @@ describe("le paiement n'est proposé que si la vente est en règle", () => {
     assert.equal(billingClosedReason({ ...base, key: "sk_test_x", allowTestBilling: true }), null);
   });
 
-  it("clé live : fermé tant que le SIRET ou le médiateur manquent", () => {
+  it("clé live : ouvert, même tant que le SIRET et le médiateur sont en cours (décision de Ben, 09/10)", () => {
     assert.equal(billingClosedReason({ ...base, key: "rk_live_x" }), null);
-    const closed = billingClosedReason({ ...base, key: "sk_live_x", missingLegal: ["SIRET", "médiateur"] });
-    assert.match(closed ?? "", /mentions obligatoires incomplètes : SIRET ; médiateur/);
-    // Le banc d'essai ne lève rien en live.
-    assert.notEqual(billingClosedReason({ ...base, key: "sk_live_x", allowTestBilling: true, missingLegal: ["SIRET"] }), null);
+    assert.equal(billingClosedReason({ ...base, key: "sk_live_x", signupOpen: false }), null);
   });
 
   it("sans clé : fermé", () => {

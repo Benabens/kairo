@@ -41,14 +41,10 @@ if (!test && /localhost|127\.0\.0\.1|vercel\.app/.test(site) && !flag("--allow-a
   die(`En live, le webhook doit viser le domaine définitif, pas « ${site} » (forcer : --allow-any-site).`);
 }
 
-// On ne branche pas la vente tant qu'une mention obligatoire manque : l'app refuserait de
-// toute façon d'ouvrir un paiement (lib/billing.ts), autant le dire avant de toucher à Stripe.
+// Rappel, sans bloquer (décision de Ben du 09/10/2026 : la vente ouvre sans attendre) : les
+// mentions de vente encore à publier dans app/src/lib/legal.ts.
 const missingLegal = sellingBlockers();
-if (!test && missingLegal.length) {
-  const what = `Vente pas en règle — à remplir dans app/src/lib/legal.ts : ${missingLegal.join(" ; ")}.`;
-  if (dryRun) console.warn(`⚠ ${what}`);
-  else die(`${what} Un essai à blanc reste possible : --dry-run.`);
-}
+if (!test && missingLegal.length) console.warn(`⚠ Mentions encore à publier : ${missingLegal.join(" ; ")}.`);
 
 // Les clés ne restent que dans ce processus : rien n'en hérite (la CLI Vercel reçoit la valeur sur stdin).
 delete process.env.STRIPE_SETUP_KEY;
