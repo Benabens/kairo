@@ -26,16 +26,60 @@ async function go(path: string, body?: unknown) {
   window.location.assign(json.url);
 }
 
+/** Retour de la page de paiement Stripe (`?billing=success|cancel`), lu une fois puis retiré de l'adresse. */
+function takeBillingReturn(): "success" | "cancel" | null {
+  const url = new URL(window.location.href);
+  const value = url.searchParams.get("billing");
+  if (value !== "success" && value !== "cancel") return null;
+  url.searchParams.delete("billing");
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return value;
+}
+
+const CONFIRM_EVERY_MS = 2000;
+const CONFIRM_TRIES = 20;
+
 export function SubscriptionSection() {
   const [s, setS] = useState<BillingSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Paiement fait, abonnement pas encore reçu de Stripe (le webhook met quelques secondes).
+  const [confirming, setConfirming] = useState(false);
 
   const load = () => {
     setFailed(false);
     void fetchBillingSummary().then(setS).catch(() => setFailed(true));
   };
   useEffect(load, []);
+
+  // Au retour du paiement : attendre que l'abonnement arrive au lieu d'afficher « Free » et
+  // de reproposer un essai (un second clic ouvrirait un second abonnement).
+  useEffect(() => {
+    const back = takeBillingReturn();
+    if (back === "cancel") toast("Paiement annulé : rien n'a été prélevé.");
+    if (back !== "success") return;
+    setConfirming(true);
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = () => {
+      tries += 1;
+      fetchBillingSummary()
+        .then((next) => {
+          setS(next);
+          if (next.plan === "pro") {
+            setConfirming(false);
+            toast("Kairo Pro est actif.");
+          } else if (tries < CONFIRM_TRIES) timer = setTimeout(poll, CONFIRM_EVERY_MS);
+          else setConfirming(false);
+        })
+        .catch(() => {
+          if (tries < CONFIRM_TRIES) timer = setTimeout(poll, CONFIRM_EVERY_MS);
+          else setConfirming(false);
+        });
+    };
+    timer = setTimeout(poll, CONFIRM_EVERY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Illisible : le dire, avec un chemin de récupération (la section ne disparaît plus en silence).
   if (failed) {
@@ -101,6 +145,11 @@ export function SubscriptionSection() {
               </p>
             </div>
           ) : null}
+          {confirming ? (
+            <p className="login-msg ok" role="status">
+              Paiement reçu. Ton abonnement s&apos;active, cela prend quelques secondes.
+            </p>
+          ) : null}
           {s.quota?.capReached || s.quota?.exhausted.length ? (
             <p className="login-msg error" role="status">
               Quota atteint — notation par les règles seules jusqu&apos;à demain (quotas du jour) ou jusqu&apos;au mois prochain (plafond API).
@@ -121,7 +170,7 @@ export function SubscriptionSection() {
                   {s.stripeEnabled ? "Gérer l'abonnement" : "Gérer — bientôt"}
                 </button>
               ) : (
-                <button className="btn btn-primary" disabled={!s.stripeEnabled || busy} onClick={act("/api/billing/checkout")} title={s.stripeEnabled ? "" : "bientôt"}>
+                <button className="btn btn-primary" disabled={!s.stripeEnabled || busy || confirming} onClick={act("/api/billing/checkout")} title={s.stripeEnabled ? "" : "bientôt"}>
                   {!s.stripeEnabled ? "Pro — bientôt" : s.status === "none" ? `Essayer Pro ${PRICES.trialDays} jours` : `Passer en Pro · ${PRICES.monthlyEur} €/mois`}
                 </button>
               )}
