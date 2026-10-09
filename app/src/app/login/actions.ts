@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
 import { googleProviderEnabled } from "@/lib/auth-providers";
+import { logEvent } from "@/lib/log";
+import { magicLinkErrorMessage, SIGNUP_CLOSED } from "@/lib/login-errors";
 import { siteUrl } from "@/lib/site-url";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
@@ -49,7 +51,7 @@ export async function sendMagicLink(
   const open = signupOpen();
   if (!open) {
     if (!ownerEmail()) return { error: NO_ALLOWLIST };
-    if (!mayEnter(email)) return { error: "Les inscriptions ne sont pas encore ouvertes." };
+    if (!mayEnter(email)) return { error: SIGNUP_CLOSED };
   }
 
   const origin = await requestOrigin();
@@ -61,7 +63,11 @@ export async function sendMagicLink(
       emailRedirectTo: `${origin}/auth/confirm`,
     },
   });
-  if (error) return { error: `Envoi impossible : ${error.message}` };
+  if (error) {
+    // Ni l'adresse ni le message de Supabase : le statut et le code suffisent au diagnostic.
+    logEvent("warn", "login.link_failed", { status: error.status, code: error.code, signupOpen: open });
+    return { error: magicLinkErrorMessage(error, open) };
+  }
 
   return { ok: "Lien envoyé. Ouvre ta boîte mail : il expire vite." };
 }

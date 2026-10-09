@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
 const { mayEnter, signupOpen } = await import("../access");
+const { magicLinkErrorMessage, SIGNUP_CLOSED } = await import("../login-errors");
 const { cleanTags, parseOnboarding, HEADLINE_MIN, TAGS_MAX } = await import("../onboarding");
 const { EMPTY_PROFILE, privateHash } = await import("../data");
 const { firstRead } = await import("../first-read");
@@ -139,5 +140,18 @@ describe("première lecture d'un compte", () => {
     assert.equal(firstRead({ relevant: 3, dropped: 0, unscored: 36 }, []), null);
     assert.equal(firstRead({ relevant: 0, dropped: 2, unscored: 36 }, []), null);
     assert.equal(firstRead({ relevant: 0, dropped: 0, unscored: 0 }, []), null);
+  });
+});
+
+describe("page de connexion : messages d'échec", () => {
+  it("ne montre jamais le texte brut du service d'authentification", () => {
+    // Refus de la base (inscriptions fermées) : le client d'authentification remonte « {} ».
+    const refused = magicLinkErrorMessage({ status: 500 }, true);
+    assert.match(refused, /inscriptions sont peut-être fermées/);
+    assert.doesNotMatch(refused, /[{}]|Database|error/i);
+    assert.match(magicLinkErrorMessage({ status: 500 }, false), /^Le lien n'a pas pu être envoyé\. Réessaie/);
+    assert.equal(magicLinkErrorMessage({ status: 422, code: "otp_disabled" }, false), SIGNUP_CLOSED);
+    assert.match(magicLinkErrorMessage({ status: 429, code: "over_email_send_rate_limit" }, true), /Attends une minute/);
+    assert.match(magicLinkErrorMessage({ status: 422, code: "validation_failed" }, true), /pas valide/);
   });
 });

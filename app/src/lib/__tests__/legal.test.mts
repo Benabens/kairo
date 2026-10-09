@@ -40,10 +40,18 @@ describe("pages légales", () => {
 
   it("listent tous les sous-traitants, la région de la base, et les hébergeurs", () => {
     const names = SUBPROCESSORS.map((s) => s.name).join(" | ");
-    for (const n of ["Vercel", "Supabase", "Railway", "Resend", "Anthropic", "Google", "Stripe"]) assert.ok(names.includes(n), n);
+    for (const n of ["Vercel", "Supabase", "Railway", "Resend", "Anthropic", "Google", "Stripe", "Sentry", "GitHub"]) assert.ok(names.includes(n), n);
     assert.ok(SUBPROCESSORS.some((s) => s.location.includes("eu-west-1")), "région Supabase indiquée");
     assert.deepEqual(HOSTS.map((h) => h.name), ["Vercel Inc.", "Supabase Inc."]);
     assert.ok(page("confidentialite").includes("SUBPROCESSORS.map"));
+  });
+
+  it("la page de connexion fait accepter les CGU et la confidentialité (pas les CGV), avec l'âge minimal", () => {
+    const login = readFileSync(new URL("../../app/login/page.tsx", import.meta.url), "utf8");
+    assert.ok(login.includes("LEGAL_PATHS.cgu") && login.includes("LEGAL_PATHS.privacy"));
+    assert.ok(!login.includes("/legal/cgv") && !login.includes("LEGAL_PATHS.cgv"), "les CGV se consentent au paiement");
+    assert.match(login, /16 ans/);
+    assert.match(page("cgu"), /seize ans/);
   });
 
   it("le médiateur reste un point à compléter par Ben, visible dans les CGV et les mentions", () => {

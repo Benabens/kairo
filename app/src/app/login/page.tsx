@@ -4,6 +4,7 @@ import { LegalFooter } from "@/components/legal/legal-footer";
 import { KairoLockup } from "@/components/shell/brand";
 import { signupOpen } from "@/lib/access";
 import { googleProviderEnabled } from "@/lib/auth-providers";
+import { LEGAL_PATHS } from "@/lib/legal";
 import { GoogleButton } from "./google-button";
 import { LoginForm } from "./login-form";
 
@@ -52,8 +53,9 @@ export default async function LoginPage({
         <LoginForm />
         {open ? (
           <p className="login-hint">
-            En continuant, tu acceptes les <Link href="/legal/cgv">conditions d&apos;utilisation</Link> et la{" "}
-            <Link href="/legal/confidentialite">politique de confidentialité</Link>.
+            En continuant, tu confirmes avoir 16 ans ou plus et tu acceptes les{" "}
+            <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link> et la{" "}
+            <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
           </p>
         ) : null}
         <LegalFooter />

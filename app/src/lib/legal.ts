@@ -4,7 +4,7 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-10-06";
+export const LEGAL_UPDATED = "2026-10-09";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
 
@@ -93,6 +93,22 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     location: "Irlande et États-Unis (clauses contractuelles types, Data Privacy Framework)",
     address: "1 Grand Canal Street Lower, Grand Canal Dock, Dublin, D02 H210, Irlande",
     url: "https://stripe.com/fr",
+  },
+  {
+    name: "Functional Software, Inc. (Sentry)",
+    role: "suivi des erreurs techniques de l'application",
+    data: "message et emplacement de l'erreur, page concernée sans ses paramètres, identifiant technique du compte — ni e-mail, ni adresse IP, ni contenu d'un dossier ou d'un profil",
+    location: "Union européenne (Francfort) ; société établie aux États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "45 Fremont Street, 8th Floor, San Francisco, CA 94105, États-Unis",
+    url: "https://sentry.io",
+  },
+  {
+    name: "GitHub, Inc.",
+    role: "conservation des sauvegardes nocturnes de la base de données, pendant 14 jours",
+    data: "copie complète de la base, chiffrée avant l'envoi avec une clé que seul l'éditeur détient — GitHub ne peut pas la lire",
+    location: "États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis",
+    url: "https://github.com",
   },
 ] as const;
 
