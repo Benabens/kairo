@@ -436,3 +436,12 @@ Suite du même jour — **décision de Ben : ouverture directement avec l'offre 
 pas en règle (`billingClosedReason` : clé de test avec les inscriptions ouvertes, clé live sans SIRET ni
 médiateur), médiateur en une constante (`MEDIATOR`), script live qui refuse sans ces mentions, offre des
 CGV ramenée à ce qui est livré (le quota d'« échéances » n'existait pour aucun compte). Simulation : 78 sur 78.
+
+Puis, toujours le 09/10 — **décisions de Ben : pas d'essai gratuit (« on passe direct en abonnement »), et
+un audit des coûts pour décider du prix**. L'essai de 7 jours est retiré du paiement Stripe, des CGV, de
+Réglages, de l'e-mail de confirmation et du diagnostic. `docs/PRICING-COSTS.md` : coût par compte (Gratuit
+≈ 0,02 $ par mois, Pro ≤ 0,23 $ le premier mois puis ≈ 0,07 $), frais fixes (≈ 21 € par mois au minimum),
+seuil de rentabilité (2 à 10 abonnés), trois grilles, ce que le Pro devrait contenir, mécanique de
+rétractation sans essai. Aucun prix changé dans le code. À savoir : les tables d'usage de prod sont vides
+(seul le propriétaire existe, et sa notation n'écrit pas d'usage) — les coûts unitaires viennent des mesures
+du 06/10 et des tarifs officiels du jour, à recaler sur `llm_usage` après la première semaine réelle.

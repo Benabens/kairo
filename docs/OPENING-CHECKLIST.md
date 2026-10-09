@@ -6,9 +6,10 @@ Audit complet : `PRELAUNCH-AUDIT-2026-10-09-ouverture.md`. Simulation : `docs/op
 **Rien n'est ouvert.** `kairo_config.signup_open = false` en prod, `KAIRO_SIGNUP_OPEN` absent de
 Vercel, un seul compte (Ben). Rien ne s'ouvre sans le feu vert explicite de Ben.
 
-**Décision de Ben (09/10) : ouverture directement avec l'offre Pro.** Pas d'ouverture gratuite
-d'abord : le jour J, un inscrit peut s'abonner à 15 €/mois. Tout ce qui conditionne la *vente*
-est donc bloquant, au même titre que le reste.
+**Décisions de Ben (09/10) : ouverture directement avec l'offre Pro, sans essai gratuit.** Le
+jour J, un inscrit peut s'abonner, et il paie le jour même. Tout ce qui conditionne la *vente*
+est donc bloquant, au même titre que le reste. **Le prix n'est pas arrêté** : l'audit des coûts
+et trois grilles sont dans `docs/PRICING-COSTS.md` ; le code reste à 15 €/mois en attendant.
 
 **Verdict : pas prêt à ouvrir aujourd'hui.** Le code est prêt (cette PR). Il reste une
 migration (Cowork), deux pièces qui prennent des jours et ne dépendent pas de nous (SIRET,
@@ -41,11 +42,11 @@ médiateur), et des réglages de console que seul Ben peut faire.
 | # | Bloquant | État | Qui |
 |---|---|---|---|
 | 9 | Stripe **live** : produit, prix 15 €/mois, portail, webhook (`scripts/setup-stripe-live.sh`) | ✗ | Ben |
-| 10 | Stripe, réglages de console : URL des CGV, rappel de fin d'essai, pied de facture (SIRET + mention de TVA) | ✗ | Ben |
+| 10 | Stripe, réglages de console : URL des CGV, e-mails de facture et de paiement échoué, pied de facture (SIRET + mention de TVA) | ✗ | Ben |
 | 11 | E-mail de confirmation de commande (promis par les CGV § 3) : `RESEND_API_KEY` + `KAIRO_MAIL_FROM` dans Vercel | ✗ | Ben |
 | 12 | Vercel en offre payante (l'offre Hobby interdit l'usage commercial) | ✗ | Ben |
 | 13 | Un vrai paiement de bout en bout, puis résiliation et remboursement | ✗ le jour J | Ben |
-| 14 | Décisions d'offre restées par défaut, à confirmer : essai de 7 jours, un seul essai par personne, 16 ans, renonciation au droit de rétractation | ✗ | Ben |
+| 14 | Décisions d'offre : **le prix** (trois grilles, `docs/PRICING-COSTS.md` § 8), **la rétractation sans essai gratuit** (renonciation ou remboursement sous 14 jours, § 9 du même document), l'âge minimal de 16 ans | ✗ | Ben |
 
 ### Inscription et exploitation
 
@@ -79,6 +80,7 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
 | **Vente** — garde-fou | Rien n'empêchait de vendre avec une clé de test (carte 4242 = Pro gratuit pour tous) ni sans SIRET ni médiateur | Paiement fermé dans ces deux cas (`lib/billing.ts`), visible du propriétaire dans `/api/billing/diag` (`checkoutClosed`) ; le script live refuse de poser les clés |
 | **Vente** — offre | CGV et Réglages vendaient « 50 échéances par jour » en Pro : les échéances sont lues une fois pour tous, aucun compte n'en consomme ; « plafond API » affiché en dollars | Offre réduite à ce qui est livré : offres notées par jour, dossiers par mois |
 | **Vente** — médiateur | `[À COMPLÉTER PAR BEN]` en dur dans deux pages | Une constante (`MEDIATOR`), affichée par les deux pages |
+| **Vente** — essai gratuit | Essai de 7 jours au premier abonnement (paiement Stripe, CGV, Réglages, e-mail de confirmation) | Retiré partout (décision de Ben) : payant dès la souscription ; la landing n'en parlait pas |
 | **IA** — coût non compté | Une réponse tronquée, refusée ou illisible était payée sans entrer dans l'usage : aucun plafond ne la voyait | Tout appel reçu est compté ; un lot déjà soumis n'est jamais re-soumis ; passes et tentatives bornées |
 | **IA** — taille des prompts | Profil et offres privées sans borne en base | Bornés dans le worker et en base (072), 500 offres privées au plus par compte |
 | **Catalogue** | Une offre passant de LinkedIn / Indeed à une page carrière gardait ses « exigences », citations de l'annonce fermée | La base les retire à l'ouverture de l'offre (072) |
@@ -158,9 +160,8 @@ médiateur écrits dans le code (ligne 7) — sinon le script s'arrête de lui-m
    `https://app.kairocareer.app/legal/cgv`, *Privacy policy*
    `https://app.kairocareer.app/legal/confidentialite`. Sans l'URL des conditions, la page de
    paiement renvoie une erreur.
-3. *Settings* → *Billing* → *Subscriptions and emails* : cocher « Send a reminder email 7 days
-   before a free trial ends », les e-mails de facture et de paiement échoué ; *Manage failed
-   payments* : 3 ou 4 relances puis annulation de l'abonnement.
+3. *Settings* → *Billing* → *Subscriptions and emails* : cocher les e-mails de facture et de
+   paiement échoué ; *Manage failed payments* : 3 ou 4 relances puis annulation de l'abonnement.
 4. *Settings* → *Billing* → modèle de facture → pied de page par défaut :
    `Benjamin Abensur EI — SIRET <tes 14 chiffres> — TVA non applicable, art. 293 B du CGI`.
 5. *Settings* → *Payment methods* : carte + Link. **Pas de Stripe Tax** (franchise en base).
@@ -173,7 +174,8 @@ médiateur écrits dans le code (ligne 7) — sinon le script s'arrête de lui-m
 8. Live, à blanc puis pour de vrai :
    `bash scripts/setup-stripe-live.sh --dry-run --site https://app.kairocareer.app`, puis la
    même commande sans `--dry-run`. Saisie masquée des deux clés. Le script crée le produit
-   `kairo_pro`, le prix à 15 €/mois, le portail, le webhook, et pose les clés dans Vercel.
+   `kairo_pro`, le prix (15 €/mois aujourd'hui — décider la grille avant, § 4.11), le portail,
+   le webhook, et pose les clés dans Vercel.
 9. `./deploy.sh` depuis un worktree propre.
 10. Connecté à l'app, ouvrir `/api/billing/diag` : `"live": true`, `"checkoutClosed": null`,
     toutes les lignes `ok`. Si `checkoutClosed` porte un texte, il dit ce qui manque.
@@ -266,13 +268,19 @@ L'ordre compte : la clé dans l'app **d'abord**, Supabase **ensuite**. L'inverse
 2. **uptimerobot.com** → *New monitor* → HTTP(s), `https://app.kairocareer.app/login`, toutes
    les 5 minutes, alerte par e-mail.
 
-### 4.11 À confirmer avant de vendre (des réponses, pas des clics)
+### 4.11 À décider avant de vendre (des réponses, pas des clics)
 
-Quatre choix écrits par défaut dans les CGV et les CGU, jamais confirmés par toi :
-essai gratuit de **7 jours** ; **un seul essai** par personne ; **16 ans** pour créer un compte
-(majeur ou autorisé pour s'abonner) ; **renonciation au droit de rétractation** de 14 jours à la
-souscription (le service démarre tout de suite). Sur le dernier, l'avis d'un juriste vaut la
-peine (`docs/LEGAL-TODO.md` § 6) ; l'essai de 7 jours limite l'enjeu.
+1. **Le prix.** `docs/PRICING-COSTS.md` : un abonné Pro coûte moins de 0,25 $ par mois, les
+   frais fixes se couvrent avec une poignée d'abonnés quel que soit le prix. Trois grilles
+   argumentées : 9 € / 79 € par an, 15 € / 120 €, 19 € / 149 €. Ma recommandation : 9 € à
+   l'ouverture, parce que le Pro n'apporte aujourd'hui que du volume. Rien n'est changé dans le
+   code avant ta décision ; le script Stripe crée le prix qui s'y trouve.
+2. **La rétractation.** Sans essai gratuit, le client paie le premier jour. Aujourd'hui les
+   CGV lui font renoncer à son droit de rétractation de 14 jours ; l'autre mécanique est de le
+   maintenir et de rembourser sur simple e-mail. Recommandation : le remboursement intégral
+   sous 14 jours (même document, § 9), à faire valider par un juriste.
+3. **L'âge minimal** : 16 ans pour créer un compte, majeur ou autorisé pour s'abonner (écrit
+   par défaut dans les CGU).
 
 Et, dans chaque console, accepter le contrat de sous-traitance (un clic) : Vercel, Supabase,
 Railway, Resend, Anthropic, Google, Stripe, Sentry, GitHub.
@@ -313,7 +321,8 @@ confirmer par l'URSSAF, le service des impôts ou un comptable : je ne suis pas 
    Turnstile → worker → sauvegardes → Sentry.
 4. Stripe live : bloc 4.3, étapes 1 à 10. À ce stade le paiement est ouvert côté Stripe, mais
    personne d'autre que toi n'entre dans l'app.
-5. Les quatre confirmations du § 4.11.
+5. Les trois décisions du § 4.11 (prix, rétractation, âge), prises **avant** l'étape 4 : le
+   script Stripe crée le prix qui est dans le code.
 
 **Le jour J**, sur feu vert explicite de Ben :
 
@@ -321,15 +330,14 @@ confirmer par l'URSSAF, le service des impôts ou un comptable : je ne suis pas 
 2. `KAIRO_SIGNUP_OPEN=1` dans `app/.env.local`, puis `./deploy.sh`.
 3. **Essai d'inscription** avec une adresse qui n'est pas celle de Ben : lien reçu →
    `/bienvenue` → profil → « Notation en cours » → notes dans l'Inbox en quelques minutes.
-4. **Essai d'achat** avec ce même compte et une vraie carte : Réglages → Abonnement → « Essayer
-   Pro 7 jours » → page Stripe (case des conditions, 0 € aujourd'hui) → retour dans l'app :
-   « Paiement reçu », puis « Pro ». Vérifier que l'e-mail de confirmation de commande est
-   arrivé et que, dans Stripe, l'abonnement est en période d'essai.
-5. **Essai de prélèvement** : dans Stripe, sur cet abonnement, mettre fin à l'essai tout de
-   suite → 15 € prélevés. Ouvrir la facture : ton nom suivi de « EI », le SIRET, « TVA non
-   applicable, art. 293 B du CGI ». Dans l'app : « renouvellement le … ».
-6. **Essai de résiliation** : Réglages → « Gérer l'abonnement » → portail → résilier. Puis
-   rembourser les 15 € depuis le dashboard.
+4. **Achat réel** avec ce même compte et une vraie carte : Réglages → Abonnement → « Passer en
+   Pro » → page Stripe (case des conditions, le prix prélevé aujourd'hui) → retour dans l'app :
+   « Paiement reçu », puis « Pro · renouvellement le … ». Vérifier que l'e-mail de
+   confirmation de commande est arrivé.
+5. **La facture** : dans Stripe, ouvrir celle de ce paiement — ton nom suivi de « EI », le
+   SIRET, « TVA non applicable, art. 293 B du CGI ».
+6. **Résiliation et remboursement** : Réglages → « Gérer l'abonnement » → portail → résilier.
+   Puis rembourser le paiement depuis le dashboard.
 7. Côté base, après ces essais :
    ```sql
    select u.email, p.onboarded_at is not null as accueil, s.plan, s.status, s.current_period_end,
@@ -407,10 +415,12 @@ faut en garder qu'un — celui où Ben collera ses secrets. Je n'ai touché à a
 ## 9. Connu, non bloquant
 
 - **Ce que le Pro apporte aujourd'hui** : du volume — 150 offres notées par jour au lieu de 10,
-  300 à la première notation au lieu de 40, 30 dossiers par mois au lieu de 3. La Capture par
-  l'IA, les alertes e-mail et l'envoi de candidatures par le cloud ne sont pas dans l'offre
-  (réservés au propriétaire ou fermés). À 15 €, c'est mince : ce n'est pas un bloquant
-  technique, c'est le premier sujet produit après l'ouverture.
+  30 dossiers par mois au lieu de 3 — et ce volume ne se remplit pas : le catalogue visible
+  apporte 27 offres nouvelles par jour. Sans essai gratuit, tout le monde commence en Gratuit,
+  et s'abonner ne déclenche rien d'immédiat (les 300 offres de la première notation Pro ne
+  servent qu'à qui s'abonne avant d'avoir été noté). La Capture par l'IA, les alertes e-mail et
+  le copilote ne sont pas dans l'offre. Ce n'est pas un bloquant technique ; c'est ce qui doit
+  décider du prix : `docs/PRICING-COSTS.md` § 7 et § 8.
 - **Un seul worker de notation, séquentiel** : au-delà d'une vingtaine de comptes avec un lot
   en cours, une première notation peut attendre plusieurs minutes — y compris celle d'un
   abonné qui vient de payer. À reprendre vite si l'ouverture marche.

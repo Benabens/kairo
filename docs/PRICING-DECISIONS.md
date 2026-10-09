@@ -1,6 +1,9 @@
 # Kairo — offre, quotas, coût de l'IA par compte (06/10/2026)
 
-Décision de Ben (06/10) : Kairo ouvert à tous, **Gratuit limité + Pro 15 €/mois**, essai 7 jours.
+Décision de Ben (06/10) : Kairo ouvert à tous, **Gratuit limité + Pro 15 €/mois**. Le 09/10 : **pas d'essai
+gratuit**, payant dès la souscription, et un audit des coûts pour décider du prix — `docs/PRICING-COSTS.md`
+(coût par compte, frais fixes, seuil de rentabilité, trois grilles). Le prix reste 15 € dans le code tant que
+Ben n'a pas tranché.
 Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code : `scraper/scoring/plans.py`
 (source), `app/src/lib/plans.ts` (miroir). Les metadata du produit Stripe priment quand elles existent.
 
@@ -12,14 +15,13 @@ Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code
 | Propriétaire (Ben) | abonnement Claude, 0 € d'API | illimité | | | `claude-cli`, jamais `sdk` |
 
 - Pipeline, relances, Réseau, sources, tri par règles : illimités sur les deux plans.
-- Essai Pro : 7 jours, carte demandée au Checkout. Un essai poussé au maximum coûte environ 0,15 $.
+- ~~Essai Pro de 7 jours~~ : retiré le 09/10 (décision de Ben). Le plan Gratuit sert d'essai.
 - Plafond par compte atteint : tri par règles seul jusqu'au mois suivant, bandeau dans l'app. Jamais de
   facturation au-delà du prix.
 - **Plafond global** `KAIRO_SPEND_CAP_USD` (tous comptes confondus, par mois ; 50 $ si la variable manque) :
   atteint → plus aucun appel payant pour personne, les jobs attendent et sont revérifiés toutes les 6 h.
   À poser par Ben là où tourne le worker `sdk`, **et** en limite de dépense dans la console Anthropic
   (seul garde-fou qui tient même si le code se trompe).
-- Un seul essai par compte.
 - Pro annuel : non décidé ; retiré du code et de l'offre au lancement (l'ancien 96 €/an correspondait à 12 €/mois).
 
 ## Coût par annonce (recalculé le 08/10/2026 pour Claude Haiku 5.5)

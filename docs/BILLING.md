@@ -1,7 +1,7 @@
 # Paiement Stripe et quotas — brancher, tester, passer en live
 
 Décisions : `docs/PRICING-DECISIONS.md` (Free 10 / 5 / 3, Pro 150 / 50 / 30, **15 €/mois, mensuel seul**,
-essai 7 jours carte demandée — un seul essai par compte —, plafond d'API par compte et par mois : 0,50 $ en Free, 4 $ en Pro). Le propriétaire n'est
+**pas d'essai gratuit** (décision de Ben, 09/10 : payant dès la souscription), plafond d'API par compte et par mois : 0,50 $ en Free, 4 $ en Pro). Le propriétaire n'est
 jamais facturé ni soumis aux quotas (routage `claude-cli`, docs/LLM-ROUTING.md). **Mode TEST
 uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 
@@ -53,7 +53,7 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 5. Vérifier : Réglages → Abonnement avec un compte **non propriétaire** (tests uniquement : les
    inscriptions restent fermées, donc via un utilisateur créé à la main en base de test) → Pro
    mensuel → carte de test `4242 4242 4242 4242` → retour `/reglages?billing=success`, ligne
-   `subscription` en `trialing`, `billing_event` rempli.
+   `subscription` en `active`, `billing_event` rempli.
 
 ## Quand le paiement est proposé (garde-fou du 09/10)
 
@@ -83,9 +83,9 @@ Le script fait tout ce qui passe par l'API ; le reste est du dashboard.
    - Settings → Business → Public details : nom « Kairo », e-mail de support, **Terms of service URL** =
      `https://<domaine>/legal/cgv`, Privacy policy = `/legal/confidentialite`. Sans l'URL des conditions,
      Stripe refuse la case obligatoire et le Checkout renvoie une erreur.
-   - Settings → Billing → Subscriptions and emails : activer « Send a reminder email 7 days before a free
-     trial ends » et les e-mails de facture / paiement échoué ; « Manage failed payments » : 3-4 relances puis
-     annulation de l'abonnement.
+   - Settings → Billing → Subscriptions and emails : activer les e-mails de facture / paiement échoué ;
+     « Manage failed payments » : 3-4 relances puis annulation de l'abonnement. (Pas de rappel de fin
+     d'essai : il n'y a plus d'essai.)
    - Settings → Payment methods : carte + Link (les moyens de paiement se règlent ici, jamais dans le code).
    - Pas de Stripe Tax : franchise en base, le prix est le prix total.
    - Settings → Billing → modèle de facture → pied de page par défaut :
