@@ -3,7 +3,7 @@
  * Vérifie, sans jamais exposer une clé, que la clé a les permissions
  * nécessaires : lecture des prix (lookup_key), Customers, Subscriptions,
  * Billing Portal (configuration), webhooks ; en mode TEST seulement, création
- * d'une Checkout Session d'essai jamais complétée. En LIVE : lectures seules,
+ * d'une Checkout Session de contrôle jamais complétée. En LIVE : lectures seules,
  * aucune écriture. Renvoie une ligne par capacité avec ok / erreur Stripe.
  */
 import { NextResponse } from "next/server";
@@ -57,13 +57,12 @@ export async function GET(request: Request): Promise<NextResponse> {
   checks.push(await probe("customers.list (lecture)", async () => `${(await s.customers.list({ limit: 1 })).data.length} lu(s)`));
   checks.push(await probe("subscriptions.list (lecture)", async () => `${(await s.subscriptions.list({ limit: 1 })).data.length} lu(s)`));
   if (!base.live) checks.push(
-    await probe("checkout.sessions.create (mode subscription, essai 7 j — session jamais complétée)", async () => {
+    await probe("checkout.sessions.create (mode subscription — session jamais complétée)", async () => {
       if (!priceId) throw new Error("prix kairo_pro_monthly introuvable");
       const session = await s.checkout.sessions.create({
         mode: "subscription",
         line_items: [{ price: priceId, quantity: 1 }],
         customer_email: "diag-kairo@example.com",
-        subscription_data: { trial_period_days: 7 },
         success_url: `${origin}/reglages?billing=diag`,
         cancel_url: `${origin}/reglages?billing=diag`,
         expires_at: Math.floor(Date.now() / 1000) + 30 * 60,

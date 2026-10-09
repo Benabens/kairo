@@ -19,7 +19,8 @@ export const LIMITS: Record<Plan, PlanLimits> = {
 /** Plafond de dépense API par compte et par mois : un compte gratuit ne coûte jamais plus de 0,50 $. */
 export const SPEND_CAP_USD_PER_MONTH: Record<Plan, number> = { free: 0.5, pro: 4 };
 /** Offre publique : mensuel seul (pas d'annuel au lancement, décision du 06/10/2026). */
-export const PRICES = { monthlyEur: 15, trialDays: 7 } as const;
+/** Pas d'essai gratuit (décision de Ben, 09/10/2026) : l'abonnement est payant dès la souscription. */
+export const PRICES = { monthlyEur: 15 } as const;
 export const LOOKUP_KEYS = { monthly: "kairo_pro_monthly" } as const;
 export const STRIPE_PRODUCT_ID = "kairo_pro";
 

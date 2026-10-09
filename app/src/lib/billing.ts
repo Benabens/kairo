@@ -5,7 +5,7 @@
  */
 import type Stripe from "stripe";
 import { checkoutConsentText } from "./legal";
-import { PRICES, STRIPE_PRODUCT_ID, type Plan } from "./plans";
+import { STRIPE_PRODUCT_ID, type Plan } from "./plans";
 
 /**
  * Marque posée sur tout ce que Kairo crée chez Stripe (session, abonnement). Le compte
@@ -173,14 +173,12 @@ export interface CheckoutInput {
   userId: string;
   email: string;
   customerId: string | null;
-  /** Faux dès qu'un abonnement a déjà existé : un seul essai par personne (CGV § 4). */
-  trial: boolean;
   origin: string;
 }
 
 /**
- * Paramètres de la Checkout Session (pur, testé) : abonnement Pro mensuel, essai
- * au premier abonnement seulement, client réutilisé, case CGV obligatoire.
+ * Paramètres de la Checkout Session (pur, testé) : abonnement Pro mensuel, payant dès la
+ * souscription (pas d'essai gratuit), client réutilisé, case CGV obligatoire.
  */
 export function checkoutParams(input: CheckoutInput, price: string, site: string): Stripe.Checkout.SessionCreateParams {
   return {
@@ -188,10 +186,8 @@ export function checkoutParams(input: CheckoutInput, price: string, site: string
     line_items: [{ price, quantity: 1 }],
     client_reference_id: input.userId,
     ...(input.customerId ? { customer: input.customerId } : { customer_email: input.email }),
-    subscription_data: {
-      ...(input.trial ? { trial_period_days: PRICES.trialDays } : {}),
-      metadata: { app: STRIPE_APP_TAG, user_id: input.userId },
-    },
+    // Pas de période d'essai : le premier prélèvement a lieu à la souscription.
+    subscription_data: { metadata: { app: STRIPE_APP_TAG, user_id: input.userId } },
     payment_method_collection: "always",
     allow_promotion_codes: true,
     // Case obligatoire : CGV + CGU, exécution immédiate, renonciation à la rétractation.
@@ -201,7 +197,6 @@ export function checkoutParams(input: CheckoutInput, price: string, site: string
     locale: "fr",
     success_url: `${input.origin}/reglages?billing=success`,
     cancel_url: `${input.origin}/reglages?billing=cancel`,
-    // `trial` : lu par le webhook pour l'e-mail de confirmation (un total à 0 peut aussi venir d'un code promo).
-    metadata: { app: STRIPE_APP_TAG, user_id: input.userId, trial: input.trial ? "1" : "0" },
+    metadata: { app: STRIPE_APP_TAG, user_id: input.userId },
   };
 }

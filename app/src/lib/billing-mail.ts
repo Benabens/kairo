@@ -12,11 +12,9 @@ export interface Mail {
   text: string;
 }
 
-export function subscriptionConfirmationMail(input: { site: string; trial: boolean }): Mail {
-  const { site, trial } = input;
-  const billing = trial
-    ? `Ton essai gratuit de ${PRICES.trialDays} jours commence aujourd'hui. Sans résiliation d'ici là, ta carte sera débitée de ${PRICES.monthlyEur} € à la fin de l'essai, puis chaque mois.`
-    : `Ta carte est débitée de ${PRICES.monthlyEur} € aujourd'hui, puis chaque mois.`;
+export function subscriptionConfirmationMail(input: { site: string }): Mail {
+  const { site } = input;
+  const billing = `Ta carte est débitée de ${PRICES.monthlyEur} € aujourd'hui, puis chaque mois à la même date.`;
   return {
     subject: "Kairo Pro — confirmation de ton abonnement",
     text: [

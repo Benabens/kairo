@@ -36,7 +36,7 @@ export interface SubscriptionRow {
 /**
  * Ligne `subscription` du compte. `strict` : une lecture en échec lève au lieu de valoir
  * « jamais abonné » — indispensable avant d'ouvrir un paiement (sinon : second client
- * Stripe, second essai gratuit, second abonnement).
+ * Stripe, second abonnement).
  */
 export async function subscriptionOf(
   sb: SupabaseClient,

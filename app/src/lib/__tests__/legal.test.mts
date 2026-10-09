@@ -80,7 +80,10 @@ describe("pages légales", () => {
   it("couvrent les points exigés : rétractation, Candidater, tiers du Réseau, nLPD, cookies essentiels", () => {
     assert.match(page("cgv"), /L\. 221-28/);
     assert.match(page("cgv"), /PRICES\.monthlyEur/);
-    assert.match(page("cgv"), /PRICES\.trialDays/);
+    // Pas d'essai gratuit (décision de Ben, 09/10) : ni dans les CGV, ni dans Réglages, ni au paiement.
+    const settings = readFileSync(new URL("../../components/settings/subscription-section.tsx", import.meta.url), "utf8");
+    for (const text of [page("cgv"), page("cgu"), settings]) assert.doesNotMatch(text, /trialDays|essai gratuit|Essayer Pro|jours d'essai/i);
+    assert.match(page("cgv"), /payant dès la souscription/);
     assert.match(page("cgu"), /Vous validez chaque envoi/);
     assert.match(page("cgu"), /seul responsable/);
     assert.match(page("confidentialite"), /nLPD/);

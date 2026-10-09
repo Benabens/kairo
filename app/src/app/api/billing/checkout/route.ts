@@ -1,6 +1,6 @@
 /**
  * POST /api/billing/checkout → { url }
- * Checkout Session Stripe (abonnement Pro mensuel, essai 7 j au premier abonnement, client réutilisé).
+ * Checkout Session Stripe (abonnement Pro mensuel, payant dès la souscription, client réutilisé).
  * Refusé pour le propriétaire (abonnement Claude, jamais facturé), sans clé Stripe, et pour
  * un compte qui a déjà un abonnement en cours (409 : il se gère dans le portail).
  */
@@ -46,7 +46,6 @@ export async function POST(request: Request): Promise<Response> {
       userId: me.userId,
       email: me.email,
       customerId: sub.stripeCustomerId,
-      trial: sub.status === "none" && !sub.stripeCustomerId,
       origin: new URL(request.url).origin,
     });
     return NextResponse.json({ url });

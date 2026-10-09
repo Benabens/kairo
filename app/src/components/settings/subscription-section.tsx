@@ -53,7 +53,7 @@ export function SubscriptionSection() {
   useEffect(load, []);
 
   // Au retour du paiement : attendre que l'abonnement arrive au lieu d'afficher « Free » et
-  // de reproposer un essai (un second clic ouvrirait un second abonnement).
+  // de reproposer l'abonnement (un second clic ouvrirait un second abonnement).
   useEffect(() => {
     const back = takeBillingReturn();
     if (back === "cancel") toast("Paiement annulé : rien n'a été prélevé.");
@@ -129,7 +129,6 @@ export function SubscriptionSection() {
             <div className="lab"><b>Plan</b><span>Free : {LIMITS.free.llm_scores_per_day} offres notées par jour, {LIMITS.free.apply_dossiers_per_month} dossiers par mois. Pro : {LIMITS.pro.llm_scores_per_day} offres notées par jour, {LIMITS.pro.apply_dossiers_per_month} dossiers par mois.</span></div>
             <p className="set-static">
               <b>{s.plan === "pro" ? "Pro" : "Free"}</b>
-              {s.status === "trialing" && s.trialEnd ? <span className="dim">· essai jusqu&apos;au {fmtDate(s.trialEnd)}</span> : null}
               {s.status === "active" && s.currentPeriodEnd ? <span className="dim">· renouvellement le {fmtDate(s.currentPeriodEnd)}</span> : null}
               {s.status === "past_due" ? <span className="dim">· paiement en attente</span> : null}
             </p>
@@ -158,9 +157,7 @@ export function SubscriptionSection() {
             <div className="lab"><b>{s.plan === "pro" ? "Gérer" : "Passer en Pro"}</b><span>
               {s.plan === "pro" || s.hasCustomer
                 ? "Carte, factures et résiliation : tout se fait dans le portail Stripe. Résilier garde le Pro jusqu'à la fin du mois payé."
-                : s.status === "none"
-                  ? `${PRICES.monthlyEur} € par mois, sans engagement. Essai gratuit de ${PRICES.trialDays} jours : carte demandée, premier prélèvement à la fin de l'essai.`
-                  : `${PRICES.monthlyEur} € par mois, sans engagement. Prélèvement dès la souscription (essai déjà utilisé).`}
+                : `${PRICES.monthlyEur} € par mois, sans engagement. Premier prélèvement le jour de la souscription, puis chaque mois.`}
             </span></div>
             <p className="set-static">
               {s.plan === "pro" || s.hasCustomer ? (
@@ -169,7 +166,7 @@ export function SubscriptionSection() {
                 </button>
               ) : (
                 <button className="btn btn-primary" disabled={!s.checkoutOpen || busy || confirming} onClick={act("/api/billing/checkout")} title={s.checkoutOpen ? "" : "bientôt"}>
-                  {!s.checkoutOpen ? "Pro — bientôt" : s.status === "none" ? `Essayer Pro ${PRICES.trialDays} jours` : `Passer en Pro · ${PRICES.monthlyEur} €/mois`}
+                  {!s.checkoutOpen ? "Pro — bientôt" : `Passer en Pro · ${PRICES.monthlyEur} €/mois`}
                 </button>
               )}
             </p>

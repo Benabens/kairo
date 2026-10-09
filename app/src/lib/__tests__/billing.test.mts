@@ -138,13 +138,13 @@ describe("propriétaire", () => {
 
 describe("offre publique : Pro 15 €/mois, mensuel seul", () => {
   it("un seul prix, retrouvé par lookup_key", () => {
-    assert.deepEqual(PRICES, { monthlyEur: 15, trialDays: 7 });
+    assert.deepEqual(PRICES, { monthlyEur: 15 });
     assert.deepEqual(LOOKUP_KEYS, { monthly: "kairo_pro_monthly" });
   });
 });
 
-describe("checkout : consentement et essai", () => {
-  const input = { userId: "u-1", email: "a@b.c", customerId: null, trial: true, origin: "https://app.test" };
+describe("checkout : consentement, pas d'essai", () => {
+  const input = { userId: "u-1", email: "a@b.c", customerId: null, origin: "https://app.test" };
   const site = "https://kairocareer.app";
 
   it("case CGV obligatoire, avec liens CGV + CGU, exécution immédiate et renonciation à la rétractation", () => {
@@ -160,33 +160,29 @@ describe("checkout : consentement et essai", () => {
     assert.equal("payment_method_types" in p, false, "moyens de paiement dynamiques (dashboard)");
   });
 
-  it("essai de 7 jours au premier abonnement seulement ; client Stripe réutilisé", () => {
+  it("pas d'essai gratuit : payant dès la souscription ; client Stripe réutilisé", () => {
     const first = checkoutParams(input, "price_1", site);
-    assert.equal(first.subscription_data?.trial_period_days, 7);
+    // Décision de Ben (09/10) : aucune période d'essai, sous aucune forme.
+    assert.equal(JSON.stringify(first).includes("trial"), false);
     assert.equal(first.customer_email, "a@b.c");
     assert.equal(first.client_reference_id, "u-1");
     assert.equal(first.subscription_data?.metadata?.user_id, "u-1");
     // La marque du produit, sur la session ET sur l'abonnement : sans elle le webhook ignore l'événement.
     assert.deepEqual([first.metadata?.app, first.subscription_data?.metadata?.app], ["kairo", "kairo"]);
-    assert.equal(first.metadata?.trial, "1");
-    assert.equal(checkoutParams({ ...input, trial: false }, "price_1", site).metadata?.trial, "0");
-    const again = checkoutParams({ ...input, customerId: "cus_1", trial: false }, "price_1", site);
-    assert.equal("trial_period_days" in (again.subscription_data ?? {}), false);
+    const again = checkoutParams({ ...input, customerId: "cus_1" }, "price_1", site);
     assert.equal(again.customer, "cus_1");
     assert.equal("customer_email" in again, false);
   });
 
-  it("e-mail de confirmation : prix, essai ou débit immédiat, résiliation, renonciation, liens", () => {
-    const trial = subscriptionConfirmationMail({ site, trial: true });
-    assert.match(trial.text, /essai gratuit de 7 jours/);
-    assert.match(trial.text, /15 € par mois/);
-    assert.match(trial.text, /TVA non applicable, art\. 293 B du CGI/);
-    assert.match(trial.text, /renoncer à ton droit de rétractation de 14 jours/);
-    assert.ok(trial.text.includes(`${site}/legal/cgv`) && trial.text.includes(`${site}/reglages`));
-    assert.match(trial.text, /SIREN 130 707 144/);
-    const paid = subscriptionConfirmationMail({ site, trial: false });
-    assert.match(paid.text, /débitée de 15 € aujourd'hui/);
-    assert.doesNotMatch(paid.text, /essai gratuit/);
+  it("e-mail de confirmation : prix, débit immédiat, résiliation, renonciation, liens — aucun essai", () => {
+    const mail = subscriptionConfirmationMail({ site });
+    assert.match(mail.text, /débitée de 15 € aujourd'hui, puis chaque mois/);
+    assert.match(mail.text, /15 € par mois/);
+    assert.match(mail.text, /TVA non applicable, art\. 293 B du CGI/);
+    assert.match(mail.text, /renoncer à ton droit de rétractation de 14 jours/);
+    assert.ok(mail.text.includes(`${site}/legal/cgv`) && mail.text.includes(`${site}/reglages`));
+    assert.match(mail.text, /SIREN 130 707 144/);
+    assert.doesNotMatch(mail.text, /essai/);
   });
 });
 
