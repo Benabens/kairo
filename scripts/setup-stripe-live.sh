@@ -4,7 +4,7 @@
 # Vercel (production). À lancer par Ben, avec SES clés : saisie masquée, jamais
 # écrites sur disque, jamais affichées, jamais dans un chat.
 #
-#   bash scripts/setup-stripe-live.sh --site https://kairocareer.app
+#   bash scripts/setup-stripe-live.sh --site https://app.kairocareer.app
 #
 # Options :
 #   --dry-run          lectures seules : dit ce qui serait créé / modifié
@@ -20,7 +20,7 @@ export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 
 MODE=live
 for arg in "$@"; do [[ "$arg" == "--test" ]] && MODE=test; done
-[[ " $* " == *" --site "* ]] || { echo "✗ --site manquant. Exemple : bash scripts/setup-stripe-live.sh --site https://kairocareer.app" >&2; exit 1; }
+[[ " $* " == *" --site "* ]] || { echo "✗ --site manquant. Exemple : bash scripts/setup-stripe-live.sh --site https://app.kairocareer.app" >&2; exit 1; }
 [[ -d "$ROOT/app/node_modules/stripe" ]] || { echo "✗ Dépendances absentes : cd app && npm ci" >&2; exit 1; }
 
 ask() { # $1 = variable, $2 = invite
