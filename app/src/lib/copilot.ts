@@ -369,6 +369,19 @@ export function hostedFormUrl(board: unknown, jobId: unknown): string | null {
 }
 
 /**
+ * Formulaire Greenhouse d'une annonce désignée par `board/id` (voir `runJobRef`) : l'adresse
+ * de l'employeur s'il héberge lui-même son formulaire, sinon le formulaire intégrable de
+ * Greenhouse — servi par greenhouse.io même quand le board renvoie vers le site de
+ * l'employeur (HRT, Databricks…), donc lisible par l'extension. Null : pas une annonce reconnue.
+ */
+export function greenhouseFormUrl(ref: string | null | undefined): string | null {
+  const m = typeof ref === "string" ? /^([a-z0-9][a-z0-9_-]{0,63})\/(\d{1,20})$/i.exec(ref) : null;
+  if (!m) return null;
+  const [, board, id] = m;
+  return hostedFormUrl(board, id) ?? `https://job-boards.greenhouse.io/embed/job_app?for=${board}&token=${id}`;
+}
+
+/**
  * Adresse du formulaire d'un poste (`dossier.job`, JSON de la base) : celle que le dossier a
  * retenue (`form_url`), sinon celle de l'employeur qui héberge son formulaire, sinon la
  * première du planificateur. Jamais autre chose qu'une adresse web.

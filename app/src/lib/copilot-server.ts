@@ -31,6 +31,7 @@ import {
   parseRunPatch,
   parseSubmittedBody,
   runCounts,
+  greenhouseFormUrl,
   runJobRef,
   sanitizeSurvey,
   TERMINAL_STATES,
@@ -303,6 +304,8 @@ const JOB_COLUMNS = "id,opportunity_id,job:dossier->job";
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
 const webUrl = (v: unknown): string | null => (typeof v === "string" && /^https?:\/\//i.test(v) ? v : null);
+/** L'adresse de l'offre quand Greenhouse la sert lui-même (board US ou EU) : le formulaire y est. */
+const onGreenhouse = (v: unknown): string | null => (typeof v === "string" && /^https:\/\/[a-z0-9.-]*\.greenhouse\.io\//i.test(v) ? v : null);
 
 /**
  * Résumés de remplissages. Le poste et l'adresse du formulaire viennent du dossier ; l'offre
@@ -327,7 +330,7 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
       state: run.state,
       blockedReason: run.blocked_reason,
       provider: run.provider,
-      openUrl: (app ? formUrl(app) : null) ?? webUrl(offer?.url),
+      openUrl: (app ? formUrl(app) : null) ?? onGreenhouse(offer?.url) ?? greenhouseFormUrl(runJobRef(app?.job, offer)) ?? webUrl(offer?.url),
       formUrl: run.form_url,
       jobRef: runJobRef(app?.job, offer),
       stepIndex: run.step_index,
