@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
 import { googleProviderEnabled } from "@/lib/auth-providers";
 import { logEvent } from "@/lib/log";
-import { magicLinkErrorMessage, SIGNUP_CLOSED } from "@/lib/login-errors";
+import { turnstileSiteKey } from "@/lib/captcha";
+import { CAPTCHA_PENDING, magicLinkErrorMessage, SIGNUP_CLOSED } from "@/lib/login-errors";
 import { siteUrl } from "@/lib/site-url";
 import { supabaseConfigured } from "@/lib/supabase";
 import { createServerSupabase } from "@/lib/supabase-server";
@@ -54,6 +55,10 @@ export async function sendMagicLink(
     if (!mayEnter(email)) return { error: SIGNUP_CLOSED };
   }
 
+  // Défi anti-robot (lib/captcha.ts) : s'il est en place, pas de jeton = pas d'envoi.
+  const captchaToken = String(formData.get("captchaToken") ?? "").trim();
+  if (turnstileSiteKey() && !captchaToken) return { error: CAPTCHA_PENDING };
+
   const origin = await requestOrigin();
   const supabase = await createServerSupabase();
   const { error } = await supabase.auth.signInWithOtp({
@@ -61,6 +66,7 @@ export async function sendMagicLink(
     options: {
       shouldCreateUser: open,
       emailRedirectTo: `${origin}/auth/confirm`,
+      ...(captchaToken ? { captchaToken } : {}),
     },
   });
   if (error) {
@@ -89,7 +95,7 @@ export async function signInWithGoogle(): Promise<LoginState> {
   if ((await googleProviderEnabled()) === false) {
     return {
       error:
-        "Google n'est pas encore activé sur ce Kairo (identifiants à coller dans Supabase — docs/AUTH-GOOGLE.md). Utilise le lien par email.",
+        "La connexion avec Google n'est pas disponible pour l'instant. Utilise le lien par email.",
     };
   }
 

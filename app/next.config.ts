@@ -2,7 +2,8 @@ import type { NextConfig } from "next";
 
 // Pas de nonce global tant que l'App Router injecte ses scripts inline. La CSP
 // autorise donc l'inline, mais refuse plugins, iframes et origines de script
-// tierces. Gemini est appelé côté serveur et n'a pas à figurer ici.
+// tierces — à une exception près, le défi anti-robot de la page de connexion.
+// Gemini est appelé côté serveur et n'a pas à figurer ici.
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -13,7 +14,10 @@ const contentSecurityPolicy = [
   // Chrome contrôle aussi les redirections — d'où ces deux origines.
   "form-action 'self' https://*.supabase.co https://accounts.google.com",
   // 'unsafe-eval' : seulement en développement (rechargement à chaud de Next).
-  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}`,
+  // challenges.cloudflare.com : défi anti-robot de /login (Turnstile, lib/captcha.ts) — son
+  // script et son cadre, rien d'autre. Sans clé de site, la page ne le charge pas.
+  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}`,
+  "frame-src 'self' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",

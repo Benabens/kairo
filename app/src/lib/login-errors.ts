@@ -10,12 +10,14 @@ export interface AuthFailure {
 }
 
 export const SIGNUP_CLOSED = "Les inscriptions ne sont pas encore ouvertes.";
+export const CAPTCHA_PENDING = "La vérification anti-robot n'est pas terminée. Attends un instant et réessaie.";
 
 export function magicLinkErrorMessage(error: AuthFailure, signupOpen: boolean): string {
   const code = error.code ?? "";
   if (error.status === 429 || code.includes("rate_limit")) {
     return "Trop de demandes. Attends une minute avant de redemander un lien.";
   }
+  if (code === "captcha_failed") return "La vérification anti-robot a échoué. Recharge la page et réessaie.";
   if (code === "otp_disabled" || code === "signup_disabled") return SIGNUP_CLOSED;
   if (code === "validation_failed" || code === "email_address_invalid") {
     return "Cette adresse e-mail n'est pas valide.";

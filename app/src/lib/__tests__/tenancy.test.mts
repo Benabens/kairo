@@ -4,6 +4,7 @@
  * privée. Les preuves contre la base sont dans `tenancy-rest.test.mts`. Lancer : `npm test`.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 
 const { mayEnter, signupOpen } = await import("../access");
@@ -153,5 +154,24 @@ describe("page de connexion : messages d'échec", () => {
     assert.equal(magicLinkErrorMessage({ status: 422, code: "otp_disabled" }, false), SIGNUP_CLOSED);
     assert.match(magicLinkErrorMessage({ status: 429, code: "over_email_send_rate_limit" }, true), /Attends une minute/);
     assert.match(magicLinkErrorMessage({ status: 422, code: "validation_failed" }, true), /pas valide/);
+    assert.match(magicLinkErrorMessage({ status: 400, code: "captcha_failed" }, true), /anti-robot a échoué/);
+  });
+
+  it("défi anti-robot : inerte sans clé de site, autorisé par la CSP, jeton transmis à Supabase", async () => {
+    const { turnstileSiteKey } = await import("../captcha");
+    const before = process.env.TURNSTILE_SITE_KEY;
+    delete process.env.TURNSTILE_SITE_KEY;
+    assert.equal(turnstileSiteKey(), null);
+    process.env.TURNSTILE_SITE_KEY = " 0x4AAA ";
+    assert.equal(turnstileSiteKey(), "0x4AAA");
+    if (before === undefined) delete process.env.TURNSTILE_SITE_KEY;
+    else process.env.TURNSTILE_SITE_KEY = before;
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    const csp = read("../../../next.config.ts");
+    assert.match(csp, /script-src 'self' 'unsafe-inline' https:\/\/challenges\.cloudflare\.com/);
+    assert.match(csp, /frame-src 'self' https:\/\/challenges\.cloudflare\.com/);
+    const action = read("../../app/login/actions.ts");
+    assert.match(action, /captchaToken \? \{ captchaToken \} : \{\}/);
+    assert.match(action, /turnstileSiteKey\(\) && !captchaToken/);
   });
 });
