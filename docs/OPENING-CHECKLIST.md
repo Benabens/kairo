@@ -11,9 +11,10 @@ jour J, un inscrit peut s'abonner, et il paie le jour même. Tout ce qui conditi
 est donc bloquant, au même titre que le reste. **Le prix n'est pas arrêté** : l'audit des coûts
 et trois grilles sont dans `docs/PRICING-COSTS.md` ; le code reste à 15 €/mois en attendant.
 
-**Verdict : pas prêt à ouvrir aujourd'hui.** Le code est prêt (cette PR). Il reste une
-migration (Cowork), deux pièces qui prennent des jours et ne dépendent pas de nous (SIRET,
-médiateur), et des réglages de console que seul Ben peut faire.
+**Verdict : pas prêt à ouvrir aujourd'hui.** Le code est prêt (cette PR), la migration 072 est
+en prod. Il reste trois décisions de Ben (prix, rétractation, contenu du Pro), deux pièces qui
+prennent des jours et ne dépendent pas de nous (SIRET, médiateur), et des réglages de console
+que seul Ben peut faire.
 
 ## 1. Les bloquants
 
@@ -31,11 +32,11 @@ médiateur), et des réglages de console que seul Ben peut faire.
 
 | # | Bloquant | État | Qui |
 |---|---|---|---|
-| 4 | Migration **072** appliquée en prod | ✗ | Cowork, après relecture |
+| 4 | Migration **072** appliquée en prod | ✓ le 09/10 (contrôle relu en lecture seule : 7 verrous du copilote, 2 bornes, 0 exigence sur une offre ouverte, `anon` sans droit) | Cowork |
 | 5 | Fusion de la PR #20, déploiement, mise à jour du checkout du Mac | ✗ | Cowork (sur son signal) |
 | 6 | Bascule de l'app sur `app.kairocareer.app` (PR #16) — **avant** Stripe live : le script refuse une adresse `vercel.app` | ✗ en cours | kpub-ops |
 | 7 | SIRET et médiateur écrits dans `app/src/lib/legal.ts` (deux constantes), `LEGAL_UPDATED` daté | ✗ dès que Ben les donne | moi |
-| 8 | Deux projets Railway « kairo » : n'en garder qu'un | ✗ | Cowork ou Ben |
+| 8 | Deux projets Railway « kairo » : n'en garder qu'un | ✓ le 09/10 : le doublon est supprimé, il reste `048a0378…` | Cowork |
 
 ### Vente
 
@@ -93,14 +94,14 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
 
 ## 3. Pour Cowork
 
-1. **Relire puis appliquer `supabase/migrations/072_opening_guards.sql`.** Additive pour le code
+1. **Migration `supabase/migrations/072_opening_guards.sql` : appliquée le 09/10.** Additive pour le code
    en service, rejouable, testée sur Postgres local (montée, descente, remontée :
    `scraper/tests/test_opening_guards_db.py`). À tout moment, avant l'ouverture. Une seule
    écriture de données : les exigences des offres *ouvertes* sont vidées (15 lignes en prod le
    09/10 ; donnée dérivée, la passe du propriétaire les recalcule). Retour arrière :
    `supabase/rollback/072_opening_guards_down.sql`.
 
-   Après application :
+   Requête de contrôle (résultat du 09/10 en prod : 7, 2, 0, false) :
    ```sql
    select (select count(*) from pg_trigger where tgname like '%\_owner\_only' and not tgisinternal) as verrous_copilote,   -- 7
           (select count(*) from pg_trigger where tgname in ('profile_bounds', 'opportunity_private_bounds')) as bornes,     -- 2
@@ -114,7 +115,7 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
    redéploie ses services depuis main tout seul. Après ce déploiement, tant que Stripe est en mode
    test, le bouton d'abonnement ne s'ouvrira à aucun compte tiers une fois les inscriptions
    ouvertes : c'est voulu.
-3. **Railway** : deux projets « kairo », § 8.
+3. **Railway** : un seul projet « kairo » depuis le 09/10 (§ 8).
 4. **À transmettre à kpub-ops (PR #16)** : ajouter `TURNSTILE_SITE_KEY` à `OPTIONAL_VARS` de
    `deploy.sh` (je n'y touche pas). La bascule sur `app.kairocareer.app` doit être faite avant
    Stripe live.
@@ -235,7 +236,7 @@ L'ordre compte : la clé dans l'app **d'abord**, Supabase **ensuite**. L'inverse
 
 ### 4.8 Worker de notation (10 min) — sans cela, un inscrit reste sur « Notation en cours »
 
-1. **railway.com** → le projet « kairo » gardé (§ 8) → service `kairo-llm-worker` → *Variables* :
+1. **railway.com** → projet « kairo » → service `kairo-llm-worker` → *Variables* :
    `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `ALLOWED_EMAIL` (ton
    adresse), `KAIRO_SPEND_CAP_USD=50`. Détail : `docs/LLM-WORKER.md`.
 2. **console.anthropic.com** → *Settings* → *Limits* → limite de dépense mensuelle à **60 $**.
@@ -316,7 +317,7 @@ confirmer par l'URSSAF, le service des impôts ou un comptable : je ne suis pas 
 **Avant le jour J** (rien ne s'ouvre) :
 
 1. SIRET et adhésion au médiateur reçus → écrits dans le code → fusionnés et déployés.
-2. Migration 072 appliquée, PR #20 fusionnée, bascule sur `app.kairocareer.app` faite.
+2. PR #20 fusionnée (la 072 est déjà en prod), bascule sur `app.kairocareer.app` faite.
 3. Blocs 4.4 à 4.10, dans cet ordre de dépendance : Vercel payant → e-mails → Google →
    Turnstile → worker → sauvegardes → Sentry.
 4. Stripe live : bloc 4.3, étapes 1 à 10. À ce stade le paiement est ouvert côté Stripe, mais
@@ -393,24 +394,17 @@ et l'envoi réel d'e-mails (réglages de console, § 4).
 
 Relancer : `POSTGREST_BIN=/chemin/postgrest scripts/opening/run.sh` (≈ 3 minutes).
 
-## 8. Railway : deux projets « kairo »
+## 8. Railway
 
-| Projet | Créé | État le 09/10 |
-|---|---|---|
-| `048a0378-e586-4674-bb07-f25b156f9c88` | 07/10, 15:43 UTC | `kairo-llm-worker` et `kairo-apply` déployés en succès le 07/10 à 23:42 UTC, sur main |
-| `5dc4a317-f349-445c-b036-5400f456bd7d` | 09/10, 10:39:10 UTC | `kairo-llm-worker` en succès, `kairo-apply` en échec (deux fois) |
+Un seul projet « kairo » depuis le 09/10 : `048a0378-e586-4674-bb07-f25b156f9c88` (créé le
+07/10), services `kairo-llm-worker` et `kairo-apply`, déployés depuis main. Au repos, chacun
+occupe 0,05 Go de mémoire : ≈ 1 $ par mois pour les deux (`docs/PRICING-COSTS.md`).
 
-Ce que je sais du second : il n'a été créé par aucune session Claude Code de ce Mac (aucun
-journal local ne porte son identifiant ni une création de projet ; le journal du pont ne
-montre rien sur Railway à cette heure). Ses deux services ont été déployés 7 et 9 secondes
-après la création du projet, puis redéployés 40 secondes plus tard : c'est le rythme d'un
-outil, pas d'une main. La note du vault « 🚂 Railway (09/10/2026) » décrit exactement cet état
-(« images construites OK, secrets à coller par Ben »). Le plus probable : une conversation
-Cowork, par le connecteur Railway, qui ne savait pas que le projet du 07/10 existait. Je ne
-peux pas le prouver d'ici.
-
-Deux workers sur la même file ne se marchent pas dessus (prise de job atomique), mais il ne
-faut en garder qu'un — celui où Ben collera ses secrets. Je n'ai touché à aucun des deux.
+Le doublon `5dc4a317…`, créé le 09/10 à 10:39 UTC, a été supprimé. Je n'ai pas pu prouver qui
+l'avait créé : aucune session Claude Code de ce Mac (aucun journal local ne porte son
+identifiant), un rythme d'outil (deux services déployés 7 et 9 secondes après le projet), et
+une note du vault datée du même jour qui décrivait exactement cet état — le plus probable
+était une conversation Cowork passée par le connecteur Railway.
 
 ## 9. Connu, non bloquant
 
