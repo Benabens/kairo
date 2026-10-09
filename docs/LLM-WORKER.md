@@ -15,6 +15,8 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
   aucun job `sdk` à ce jour — le worker tourne à vide.
 - Il se redéploie seul quand `scraper/**` change sur main ; une fusion qui ne touche que l'app est
   ignorée (*Watch Paths*).
+- Clés posées le 07/10. Changer la clé Claude : `bash scripts/setup-railway-secrets.sh` (Ben,
+  saisie masquée).
 
 ## Pourquoi Railway et pas GitHub Actions
 - **Délai** : une personne qui vient de s'inscrire attend sa première liste notée. Le worker passe

@@ -181,6 +181,11 @@ Les deux suivent `main` avec *Watch Paths* = `scraper/**` : la fusion du 09/10 (
 app seulement) a été ignorée par Railway, ils tournent sur `4f327cd` (07/10). C'est le seul
 endroit, avec les secrets GitHub et le Mac de Ben, où vit la clé `service_role`.
 
+Clés posées le 07/10. Pour les reposer ou changer la clé Claude du worker :
+`bash scripts/setup-railway-secrets.sh` (lancé par Ben ; lit les fichiers locaux gitignorés,
+demande la clé Claude en saisie masquée, n'affiche aucune valeur ; pose aussi la clé de profil
+candidat dans Vercel).
+
 ## (Re)déployer
 
 ```bash
