@@ -81,7 +81,9 @@ serve() {  # port, puis les variables serveur propres à l'instance
   PIDS+=($!)
 }
 serve "$CLOSED_PORT"                      # la prod d'aujourd'hui : KAIRO_SIGNUP_OPEN absent
-serve "$OPEN_PORT" KAIRO_SIGNUP_OPEN=1    # le jour de l'ouverture
+# Le jour de l'ouverture — avec une fausse clé Stripe de TEST : le paiement doit rester fermé
+# (une clé de test avec les inscriptions ouvertes donnerait le Pro à tous, carte 4242).
+serve "$OPEN_PORT" KAIRO_SIGNUP_OPEN=1 STRIPE_SECRET_KEY=sk_test_simulation_pas_une_cle
 for port in $CLOSED_PORT $OPEN_PORT; do
   for _ in $(seq 1 80); do
     curl -sf -o /dev/null "http://localhost:$port/login" && break

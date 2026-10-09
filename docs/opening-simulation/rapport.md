@@ -1,6 +1,6 @@
 # Simulation d'inscription — résultat
 
-77 constats sur 77 conformes.
+78 constats sur 78 conformes.
 Base locale, faux Supabase Auth, modèle factice : rien n'est sorti de la machine.
 
 
@@ -88,6 +88,7 @@ Base locale, faux Supabase Auth, modèle factice : rien n'est sorti de la machin
 - ✓ « Scanner maintenant » refusé côté serveur pour Alice — HTTP 403
 - ✓ écrans d'Alice (Aujourd'hui, Inbox, Pipeline, Réseau, Réglages) : rien de Ben
 - ✓ Réglages d'Alice : ni réglage sans effet, ni détail interne (fournisseur, tokens, coût, sortie du worker)
+- ✓ clé Stripe de test + inscriptions ouvertes : aucun paiement possible (la carte 4242 donnerait le Pro à tous) — HTTP 503 · bouton « Pro — bientôt »
 - ✓ aucune erreur JavaScript pendant le parcours d'Alice
 
 ## 6. Les données de Ben après tout cela

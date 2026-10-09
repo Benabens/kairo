@@ -403,6 +403,12 @@
   },
   {
     "section": "5. Isolation : Alice cherche les données de Ben",
+    "name": "clé Stripe de test + inscriptions ouvertes : aucun paiement possible (la carte 4242 donnerait le Pro à tous)",
+    "ok": true,
+    "detail": "HTTP 503 · bouton « Pro — bientôt »"
+  },
+  {
+    "section": "5. Isolation : Alice cherche les données de Ben",
     "name": "aucune erreur JavaScript pendant le parcours d'Alice",
     "ok": true,
     "detail": ""

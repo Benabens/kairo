@@ -486,6 +486,13 @@ def main() -> int:
         text = page.inner_text("body")
         internal = [w for w in ("abonnement Claude Code", "API Anthropic", "tokens", "Seuil d'alerte", "Traceback", "KAIRO_SPEND_CAP_USD", "profile.yaml", "LaunchAgent") if w in text]
         check("Réglages d'Alice : ni réglage sans effet, ni détail interne (fournisseur, tokens, coût, sortie du worker)", not internal and "quota du jour atteint" in text, ", ".join(internal))
+        page.wait_for_selector("text=Pro — bientôt", timeout=15000)
+        pay = page.evaluate("fetch('/api/billing/checkout', {method: 'POST', headers: {'content-type': 'application/json'}, body: '{}'}).then(async r => [r.status, await r.text()])")
+        check(
+            "clé Stripe de test + inscriptions ouvertes : aucun paiement possible (la carte 4242 donnerait le Pro à tous)",
+            pay[0] == 503 and "pas encore ouvert" in pay[1] and "échéances" not in text,
+            f"HTTP {pay[0]} · bouton « Pro — bientôt »",
+        )
         shot(page, "09-alice-reglages-file")
         check("aucune erreur JavaScript pendant le parcours d'Alice", not console, "; ".join(console[:3]))
 
