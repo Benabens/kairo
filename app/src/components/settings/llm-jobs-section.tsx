@@ -13,7 +13,7 @@ import type { LlmJob } from "@/lib/types";
  * « offre » pour l'objet noté ; « job » est réservé à l'espace des postes salariés.
  */
 export function LlmJobsSection() {
-  const { llmJobs } = useAppState();
+  const { llmJobs, owner } = useAppState();
   const featured = featuredJob(llmJobs);
   const others = llmJobs.filter((j) => j.id !== featured?.id).slice(0, 4);
 
@@ -21,9 +21,9 @@ export function LlmJobsSection() {
     <section className="set-sect">
       <h2>Notation par l&apos;IA</h2>
       <p className="set-intro">
-        Modifier l&apos;intitulé ou les mots-clés rend les notes obsolètes : une re-notation des
-        offres est mise en file (une seule à la fois) et tourne avec ton abonnement Claude Code,
-        jamais depuis l&apos;app. Ce qui suit est l&apos;état de cette file.
+        {owner
+          ? "Modifier l'intitulé ou les mots-clés rend les notes obsolètes : une re-notation des offres est mise en file (une seule à la fois) et tourne avec ton abonnement Claude Code, jamais depuis l'app. Ce qui suit est l'état de cette file."
+          : "Modifier ta recherche ou tes mots-clés rend les notes obsolètes : une re-notation de tes offres est mise en file (une seule à la fois), dans la limite de ton quota du jour. Ce qui suit est l'état de cette file."}
       </p>
       {featured === null ? (
         <p className="block-empty">Aucune re-notation en attente — les notes sont à jour.</p>
@@ -52,7 +52,7 @@ function JobRow({ job }: { job: LlmJob }) {
         {jobHeadline(job)} · {state.label}
       </span>
       <span className="trig">
-        {jobMeta(job)} · {formatRelative(when)}
+        {[jobMeta(job), formatRelative(when)].filter(Boolean).join(" · ")}
       </span>
     </div>
   );

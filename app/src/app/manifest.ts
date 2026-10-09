@@ -17,7 +17,7 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         name: "Noter une rencontre",
         short_name: "Capture",
-        description: "Une note en vrac, l'IA propose la fiche du contact.",
+        description: "Une note en vrac devient la fiche d'un contact.",
         url: "/capture",
         icons: [{ src: "/logo/icon-192.png", sizes: "192x192", type: "image/png" }],
       },
