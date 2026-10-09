@@ -102,6 +102,18 @@ _RX_NOT_RESIDENT = re.compile(
     r"\bn/?a\b|do not reside|don.?t reside|outside (of )?the (u\.?s|united)", re.I
 )
 _RX_PURSUING = re.compile(r"currently pursuing|are you pursuing", re.I)
+# Une précision que seule la réponse d'avant appelle (« If not listed, please specify ») :
+# jamais remplie d'office.
+_RX_FOLLOWUP = re.compile(
+    r"\bif\b[^.?!]{0,90}\b(not listed|(do not|don.?t|cannot|can.?t) (see|find)|"
+    r"(selected|chose|answered) (other|yes|no))\b|"
+    r"\bif (other|yes|no|so|applicable)\b|\bsi (autre|oui|non)\b",
+    re.I,
+)
+_RX_POSTGRADUATE = re.compile(r"post-?graduate|graduate (degree|school|program|studies)", re.I)
+_RX_TRANSCRIPT = re.compile(
+    r"transcript|academic record|relevé de notes|marksheet|statement of marks|grade report", re.I
+)
 _RX_BY_DATE = re.compile(
     r"\bby (?:(?:january|february|march|april|may|june|july|august|"
     r"september|october|november|december) )?(20\d\d)\b",
@@ -344,6 +356,21 @@ class Planner:
             return places[0], False
         return None, None not in answers
 
+    def _beyond_my_degree(self, label: str) -> str | None:
+        """La question porte-t-elle sur un diplôme AU-DESSUS de celui que prépare le profil
+        (« postgraduate discipline », « Master's thesis topic ») ? Rend ce niveau, en clair.
+        Jamais pour « prépares-tu / auras-tu… ? » : cette question-là a sa réponse (`_degree`)."""
+        if _RX_PURSUING.search(label) or _RX_BY_DATE.search(label):
+            return None
+        mine = _degree_levels(str(prof.get(self.profile, "education.degree")[0] or ""))
+        if not mine:
+            return None
+        asked = _degree_levels(label) | ({"master"} if _RX_POSTGRADUATE.search(label) else set())
+        top = max(mine, key=_LEVEL_ORDER.index)
+        if asked and all(_LEVEL_ORDER.index(a) > _LEVEL_ORDER.index(top) for a in asked):
+            return "postgraduate" if _RX_POSTGRADUATE.search(label) else " / ".join(sorted(asked))
+        return None
+
     # -- champs connus ------------------------------------------------------
     def _known(
         self, key: str, q: Question, dotted: str, confidence: str = "high", kind: str = "known"
@@ -542,10 +569,38 @@ class Planner:
             return _f(key, q, "hidden", "", "greenhouse", "high", None)
         if _RX_ATTESTATION.search(label) and q.type in _SELECT_TYPES:
             return _f(key, q, "attestation", "", "ben", "high", "attestation")
+        flag = "a_remplir" if q.required else "optionnel"
+        if q.type == "input_file" and name not in ("resume", "cover_letter"):
+            # Un champ de FICHIER ne reçoit jamais un texte du profil (constat du banc : le nom
+            # de l'école écrit dans « upload your academic record… University Transcript »).
+            if _RX["resume"].search(label):
+                return self._file(key, q, "documents.cv_general")
+            what = (
+                "ton relevé de notes"
+                if _RX_TRANSCRIPT.search(label)
+                else (
+                    "ta lettre de motivation"
+                    if _RX["cover_letter"].search(label)
+                    else "ce document"
+                )
+            )
+            why = f"Un document à joindre dans la page : {what}."
+            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+        if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
+            # Constat du banc : « If latest field of study is not listed, please specify »
+            # recevait la discipline alors qu'elle venait d'être choisie dans la liste.
+            why = "Une précision à donner seulement si la question d'avant l'appelle."
+            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         if q.type == "textarea" and _bank_for(label):
             # Un texte libre qui a son bloc de réponse passe AVANT les faits courts du profil
             # (« describe your PhD program… area of study » n'est pas la majeure).
             return self._free_text(key, q, job)
+        beyond = self._beyond_my_degree(label)
+        if beyond:
+            # Constat du banc : « postgraduate discipline(s) » recevait la discipline du bachelor.
+            why = f"D'après ton profil, tu ne prépares pas ce diplôme ({beyond}) : à laisser vide."
+            empty = [] if q.type == "multi_value_multi_select" else ""
+            return _f(key, q, "unknown", empty, "(aucune source)", "low", flag, advice={"why": why})
         if name in ("first_name",) or _RX["first_name"].search(label):
             return self._known(key, q, "identity.first_name")
         if name in ("last_name",) or _RX["last_name"].search(label):
