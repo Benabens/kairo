@@ -118,6 +118,17 @@ class Completion:
         return self.input_tokens + self.cache_read_tokens + self.cache_write_tokens
 
 
+class BilledFailure(RuntimeError):
+    """Réponse REÇUE — donc facturée — mais inutilisable : tronquée, refusée, hors schéma.
+    Elle porte ses compteurs : l'appelant les ajoute à l'usage du compte, sinon un compte
+    qui provoque ces échecs (profil démesuré, consigne glissée dans une offre) ferait
+    payer des appels qu'aucun plafond ne verrait."""
+
+    def __init__(self, message: str, completion: Completion) -> None:
+        super().__init__(message)
+        self.completion = completion
+
+
 class Backend(Protocol):
     name: str  # "claude-cli" | "sdk" | …
     real: bool  # consomme un slot du limiteur global
@@ -322,14 +333,7 @@ class SDKBackend:
         """Message de l'API → Completion ; `discount` = 0.5 pour un résultat de lot
         (Message Batches, moitié prix)."""
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
-        if getattr(resp, "stop_reason", None) == "max_tokens":
-            raise RuntimeError("réponse tronquée (max_tokens) — réduire --batch-size")
-        if getattr(resp, "stop_reason", None) == "refusal":
-            raise RuntimeError("refus du modèle (stop_reason = refusal) — lot laissé sans note")
-        structured = None
-        if schema is not None:
-            # Sous `output_config.format`, le premier bloc texte est du JSON valide.
-            structured = json.loads(text)
+        # Les compteurs D'ABORD : une réponse reçue est facturée, exploitable ou non.
         usage = getattr(resp, "usage", None)
         itok = int(getattr(usage, "input_tokens", 0) or 0)
         otok = int(getattr(usage, "output_tokens", 0) or 0)
@@ -342,12 +346,24 @@ class SDKBackend:
             cache_read_tokens=cread,
             cache_write_tokens=cwrite,
         )
-        return Completion(
+        comp = Completion(
             text=text,
             input_tokens=itok,
             output_tokens=otok,
             cache_read_tokens=cread,
             cache_write_tokens=cwrite,
             cost_usd=cost,
-            structured=structured,
         )
+        if getattr(resp, "stop_reason", None) == "max_tokens":
+            raise BilledFailure("réponse tronquée (max_tokens) — réduire --batch-size", comp)
+        if getattr(resp, "stop_reason", None) == "refusal":
+            raise BilledFailure(
+                "refus du modèle (stop_reason = refusal) — lot laissé sans note", comp
+            )
+        if schema is not None:
+            # Sous `output_config.format`, le premier bloc texte est du JSON valide.
+            try:
+                comp.structured = json.loads(text)
+            except ValueError as exc:
+                raise BilledFailure(f"réponse hors schéma (JSON invalide) : {exc}", comp) from exc
+        return comp
