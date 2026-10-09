@@ -78,7 +78,7 @@ réglages du projet (c'est le défaut). Elles ne servent plus que de repli :
 
 ## Changer d'adresse (domaine custom, nouveau sous-domaine)
 
-Passage à `kairocareer.app` : marche complète (DNS Spaceship, Resend, Supabase, Google, Stripe) dans `docs/DOMAIN.md`.
+Passage à `app.kairocareer.app` (l'app ; `kairocareer.app` tout court est la landing) : marche complète (DNS Spaceship, Resend, Supabase, Google, Stripe) dans `docs/DOMAIN.md`. `deploy.sh` porte déjà ces valeurs : ne pas le lancer avant que `scripts/domain/check.sh` soit vert sur le bloc « App ».
 
 Fait le 01/10/2026 pour `kairo-career.vercel.app` ; même marche pour un domaine custom.
 
