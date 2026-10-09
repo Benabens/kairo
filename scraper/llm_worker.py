@@ -280,6 +280,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     )
     if budget is not None:
         env.setdefault("KAIRO_BATCH_MAX_WAIT_S", BATCH_MAX_WAIT_S)
+        # La passe sort d'elle-même (usage journalisé) une minute avant d'être coupée.
+        env.setdefault("KAIRO_PASS_SOFT_TIMEOUT_S", str(max(60, ACCOUNT_PASS_TIMEOUT_S - 60)))
     env.pop("KAIRO_LLM_BACKEND", None)  # le backend découle de l'utilisateur, jamais de l'env
     progress = dict(job.get("progress") or {})
     usage_total = dict(job.get("usage") or {})
@@ -293,7 +295,11 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
             cmd = account_command(budget, usage_path)
         else:
             cmd = command_for(job["kind"], job.get("payload") or {}, usage_path)
-        log(f"  ▶ {job_id[:8]} {job['kind']} ({email}, {backend}) : {' '.join(cmd[1:])}")
+        # Le compte par son identifiant : jamais une adresse dans un journal hébergé.
+        log(
+            f"  ▶ {job_id[:8]} {job['kind']} (compte {str(job['user_id'])[:8]}, {backend}) : "
+            f"{' '.join(cmd[1:])}"
+        )
         try:
             res = subprocess.run(
                 cmd,
@@ -304,6 +310,17 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 timeout=ACCOUNT_PASS_TIMEOUT_S if budget is not None else 6 * 3600,
             )
         except subprocess.TimeoutExpired:
+            if attempts >= max_attempts:
+                # Une passe qui dépasse sa durée à chaque essai ne tourne pas indéfiniment.
+                _update(
+                    client,
+                    job_id,
+                    status="failed",
+                    finished_at=now().isoformat(),
+                    last_error=f"passe interrompue (durée maximale) {attempts} fois — abandon",
+                )
+                log(f"  ✗ {job_id[:8]} abandonné (durée maximale, {attempts} tentatives)")
+                return "failed"
             # Pas « failed » : le registre Message Batches (llm_job.batch) et le cumul
             # restent, la prochaine tentative REPREND là où la passe s'est arrêtée.
             _update(

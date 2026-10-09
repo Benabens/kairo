@@ -199,6 +199,33 @@ class PassesTests(unittest.TestCase):
         self.assertEqual(status, "waiting")
         self.assertEqual(job["batch"]["batch_id"], "msgbatch_9")  # registre conservé : reprise
 
+    def test_a_pass_that_always_times_out_is_given_up_and_never_logs_an_email(self) -> None:
+        job = self._job("job-ext")
+        job["attempts"] = llm_worker.MAX_ATTEMPTS - 1
+        sdk = mock.Mock(spec=llm.SDKClient)
+        sdk.billed = True
+        lines: list[str] = []
+        seen_env: list[dict] = []
+
+        def boom(cmd, **kw):
+            seen_env.append(kw["env"])
+            raise subprocess.TimeoutExpired(cmd, 1)
+
+        with (
+            mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test"}),
+            mock.patch.object(llm_worker.routing, "check_quota", return_value=None),
+            mock.patch.object(llm, "resolve_client", return_value=(sdk, [])),
+            mock.patch.object(llm_worker.subprocess, "run", side_effect=boom),
+        ):
+            status = llm_worker.run_job(self.db, job, "sdk", log=lines.append)
+        self.assertEqual(status, "failed")  # plus de reprise sans fin
+        self.assertIn("durée maximale", job["last_error"])
+        self.assertNotIn("ext@example.com", "\n".join(lines))  # journal hébergé : pas d'adresse
+        self.assertIn("compte u-ext", "\n".join(lines))
+        # La passe reçoit de quoi sortir d'elle-même (usage journalisé) avant d'être coupée.
+        soft = int(seen_env[0]["KAIRO_PASS_SOFT_TIMEOUT_S"])
+        self.assertLess(soft, llm_worker.ACCOUNT_PASS_TIMEOUT_S)
+
     def test_command_for_adds_usage_json_only_when_asked(self) -> None:
         self.assertNotIn("--usage-json", llm_worker.command_for("rescore", {}))
         cmd = llm_worker.command_for("rescore", {"space": "job"}, usage_path=Path("/tmp/u.json"))
