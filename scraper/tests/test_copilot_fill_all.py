@@ -1124,6 +1124,17 @@ class PageOnlySensitiveTests(unittest.TestCase):
         f = fill(llm=Model({"": ("Yes", "x", [])}), survey=self.survey())["page:hispanic_ethnicity"]
         self.assertEqual((f["kind"], f["value"], f["answered"]), ("sensitive", "", False))
 
+    def test_an_ordinary_page_only_question_is_not_answered_as_a_fact(self) -> None:
+        # Seule la protection des questions sensibles est reprise : « Which university… » posée
+        # par la page seule ne devient pas « EPFL », sûre, sans que la personne la relise.
+        extra = copy.deepcopy(SURVEY)
+        template = next(q for q in SURVEY["questions"] if q["key"] == "question_69651296")
+        extra["questions"].append(
+            {**template, "key": "x-uni", "label": "Which university do you attend?"}
+        )
+        f = fill(survey=extra)["page:x-uni"]
+        self.assertEqual((f["kind"], f["value"]), ("unknown", ""))
+
     def test_the_class_of_a_sensitive_question_follows_its_subject(self) -> None:
         for label, cls in (
             ("Military status", "eeo"),
@@ -1192,13 +1203,20 @@ class StabilityTests(unittest.TestCase):
             url=URL,
             education=LISTS,
         )
-        kinds = {x["key"]: x["kind"] for x in first["fields"]}
+        for x in first["fields"]:
+            if x["key"] == VISA:
+                x.update(value="No", edited=True)  # même corrigée par elle : jamais en mémoire
         rows = brain.remembered([first])
         labels = {label for label, _ in rows}
+        by_key = {x["key"]: x for x in first["fields"]}
         for x in first["fields"]:
-            if kinds[x["key"]] in ("sensitive", "attestation", "file", "free_text", "unknown"):
+            if x["kind"] in ("sensitive", "attestation", "file", "free_text", "unknown"):
                 self.assertNotIn(brain.Memo.key(x)[0], labels, x["label"])
-        self.assertTrue(rows)
+        # Un fait du profil n'est pas un « choix » à rejouer : il se relit dans le profil du jour.
+        degree = by_key["page:degree--0"]
+        self.assertEqual((degree["kind"], degree["source"]), ("choice", "profile:education.degree"))
+        self.assertNotIn(brain.Memo.key(degree), rows)
+        self.assertIn(brain.Memo.key(by_key[HOW_HEARD]), rows)
 
     def test_without_a_memory_given_the_same_question_gets_the_same_answer_in_the_process(
         self,

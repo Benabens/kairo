@@ -61,7 +61,9 @@ function readPage(keys: string[]): Record<string, string | string[] | boolean | 
   const text = (n: Element | null | undefined): string => (n ? (n as HTMLElement).innerText.replace(/\s+/g, " ").trim() : "");
   const out: Record<string, string | string[] | boolean | null> = {};
   for (const key of keys) {
-    const el = document.getElementById(key) ?? document.querySelector(`[name="${CSS.escape(key)}"]`) ?? document.querySelector(`[aria-labelledby="upload-label-${CSS.escape(key)}"]`);
+    let el = document.getElementById(key) ?? document.querySelector(`[name="${CSS.escape(key)}"]`) ?? document.querySelector(`[aria-labelledby="upload-label-${CSS.escape(key)}"]`);
+    // Choix multiple en cases : c'est le <fieldset> qui porte l'identifiant (Monzo) — on lit ses cases.
+    if (el instanceof HTMLFieldSetElement) el = el.querySelector(`input[type=checkbox][name="${CSS.escape(key)}"]`) ?? el;
     if (!el) { out[key] = null; continue; }
     const select = el.closest(".select__control");
     const zone = el.closest(".file-upload");

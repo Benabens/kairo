@@ -195,6 +195,9 @@ class WorkAuthorizationRulesTests(unittest.TestCase):
             "New York, NY": ["US"],
             "Seattle, WA • New York, NY": ["US"],
             "London, United Kingdom | Amsterdam, Netherlands": ["GB", "NL"],
+            # Une annonce écrit tous ses lieux de la même façon : « New York, NY » dit que
+            # « San Francisco, CA », à côté, est la Californie (Figma).
+            "San Francisco, CA • New York, NY": ["US"],
         }
         for location, expected in readable.items():
             self.assertEqual(job_countries({"location": location}), expected, location)
@@ -406,6 +409,19 @@ class StudiesAndResidenceRulesTests(unittest.TestCase):
             p=profile(degree="Diplôme d'État"),
         )
         self.assertIn(unknown["value"], ("", None))
+
+    def test_an_enrolled_question_that_is_not_yes_or_no_is_not_the_student_question(self) -> None:
+        # « es-tu étudiant ? » est une question Oui / Non ; une liste qui parle d'inscription
+        # sans en être une reste ouverte (profil, modèle, personne) — pas « choisie vide ».
+        f = ask(
+            "If you are enrolled in a program, which cohort are you part of?",
+            SELECT,
+            ["Cohort A", "Cohort B"],
+            required=True,
+        )
+        self.assertEqual((f["kind"], f["value"]), ("unknown", ""))
+        yes = ask("Are you currently a student?", SELECT, YES_NO, required=True)
+        self.assertEqual((yes["kind"], yes["value"]), ("choice", "Yes"))
 
     def test_where_she_lives(self) -> None:
         countries = ["United Kingdom", "United States", "Austria", "Switzerland", "Other"]

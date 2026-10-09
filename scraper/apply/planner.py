@@ -172,16 +172,17 @@ _US_STATES = frozenset(
 _PLACES = re.compile(r"\s*[;•|]\s*")
 
 
-def _place_country(place: str) -> str | None:
+def _place_country(place: str, states: bool = False) -> str | None:
     """Le pays d'UN lieu d'annonce. « City, XX » : un État américain si XX n'est que cela
     (« New York, NY ») ; un pays si XX n'est que cela (« Zurich, CH ») ; les deux à la fois
-    (« San Francisco, CA », « Berlin, DE ») : on ne sait pas — jamais deviné."""
+    (« San Francisco, CA », « Berlin, DE ») : on ne sait pas — sauf si l'annonce écrit ses
+    autres lieux « Ville, État » (`states`) : c'est alors sa façon de faire. Jamais deviné."""
     parts = [x.strip() for x in place.split(",") if x.strip()]
     if not parts:
         return None
     last = parts[-1]
     if len(parts) == 2 and last in _US_STATES:
-        return None if prof.country_code(last) else "US"
+        return "US" if states or not prof.country_code(last) else None
     return prof.country_code(last)
 
 
@@ -196,11 +197,17 @@ def job_country(job: dict) -> str | None:
 def job_countries(job: dict) -> list[str]:
     """Tous les pays du poste (ISO-2, sans doublon, dans l'ordre de l'annonce). Vide dès qu'un
     lieu ne dit pas son pays : jamais deviné."""
+    places = [x for x in _PLACES.split(str(job.get("location") or "")) if x.strip()]
+    # Un lieu « Ville, État » sans équivoque dit comment l'annonce écrit les autres.
+    states = any(
+        len(parts := [x.strip() for x in place.split(",") if x.strip()]) == 2
+        and parts[-1] in _US_STATES
+        and not prof.country_code(parts[-1])
+        for place in places
+    )
     found: list[str] = []
-    for place in _PLACES.split(str(job.get("location") or "")):
-        if not place.strip():
-            continue
-        code = _place_country(place)
+    for place in places:
+        code = _place_country(place, states)
         if code is None:
             return []
         if code not in found:
