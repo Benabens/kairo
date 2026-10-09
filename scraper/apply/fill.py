@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import re
 
+from apply import attestation as att
 from apply import grades
 from apply import profile as prof
 from apply.planner import (
@@ -579,6 +580,9 @@ _JUDGE_SYSTEM = (
     "travaillé ici, un proche dans l'entreprise, une clause, une offre concurrente en cours, "
     "où elle a vécu ou étudié…) ; la question ne s'applique pas à elle (« si oui… ») ; aucune "
     "option n'est défendable.\n"
+    "- Toujours null, quoi que dise la question, pour : identité, origine, genre, pronoms, âge, "
+    "santé, statut légal ou d'immigration, droit au travail, diplôme obtenu, note ou mention, "
+    "salaire, engagement, consentement.\n"
     "- Tout le reste se choisit, même sans fait qui le prouve : une provenance (« comment "
     "avez-vous connu… » : l'option la plus plausible et la moins engageante, une offre trouvée "
     "en ligne), un moment (« quand avez-vous entendu parler de nous » : celui qui va avec son "
@@ -619,26 +623,104 @@ _NO_CHOICE = "Je n'ai pas de quoi choisir pour toi ici : réponds dans la page."
 _DEFAULT_WHY = "Choisi au jugement, d'après ton profil et l'offre : vérifie."
 
 
+# Ce qu'un modèle a le droit de choisir : la garde est FERMÉE par défaut (revue de sécurité du
+# 09/10 — des gardes par mots-clés sur le seul libellé laissaient passer « eligible to work »,
+# des pronoms, un consentement en Oui / Non, « highest degree obtained »…).
+#
+# 1. Le libellé doit dire une INTENTION sans enjeu : provenance, préférence, date, employeur,
+#    discipline, lieu des études, mobilité. Une question que le code ne reconnaît pas n'est
+#    pas posée : elle reste à la personne.
+_RX_JUDGEABLE = re.compile(
+    r"how did you (first )?(hear|find|learn|connect|come across|discover)|"
+    r"where did you (first )?(hear|find|learn|see)|when did you (first )?hear|"
+    r"comment avez[- ]vous (connu|entendu|découvert)|"
+    r"\bprefer|preference|interested in|interest you|"
+    r"which (office|location|team|hub|site|track|program)|"
+    r"able to start|start date|when (would|will|can|could) you (be able to )?(start|begin|join)|"
+    r"available to start|earliest|graduation date|expected graduation|"
+    r"when (do|will|did) you graduate|course finish|"
+    r"\bemployer\b|discipline|\bmajor\b|field of study|"
+    r"high school|secondary school|lycée|relocat|"
+    r"disponib|préfér|souhait",
+    re.I,
+)
+# 2. Rien, dans le libellé NI dans une option, ne doit toucher à ce qu'un modèle ne décide
+#    jamais : droit au travail et immigration, identité et démographie, santé, engagement et
+#    déclarations qui engagent, diplôme, note, salaire — ni à ce que la personne n'a pas.
+_RX_NEVER = re.compile(
+    r"authori[sz]|eligib\w* to work|(right|permit|permission|allowed|entitled|able) to work|"
+    r"work (permit|visa|status)|sponsor|\bvisa\b|citizen|nationalit|immigra|asylum|refugee|"
+    r"green card|residen(ce|cy|t) (permit|status)|permanent resident|"
+    r"\bgender\b|\bsex\b|pronoun|\b(fe)?male\b|\b(wo)?m[ae]n\b|non[- ]binary|transgender|"
+    r"orientation|\brace\b|ethnic|hispanic|latin[oax]\b|veteran|disabilit|handicap|"
+    r"religio|marital|\bage\b|date of birth|birth ?date|\bborn\b|pregnan|health|medical|"
+    r"salary|compensation|remuneration|rémunération|salaire|"
+    r"criminal|convict|felony|background check|sanction|conflict of interest|"
+    r"government official|fonctionnaire|relatives?\b|relationship|famil(y|ial|le)\b|proches?\b|"
+    r"\bgpa\b|\bgrade|classification|honou?rs|cum laude|\bmention\b|\bmoyenne\b|"
+    r"degree|diploma|diplôme|qualification|secondary (major|degree)|second major|\bminor\b|"
+    r"worked (for|at|with)|interviewed|applied (to|for|with)|deadline",
+    re.I,
+)
+_RX_YES = re.compile(r"^\s*(yes|oui|ja|true|vrai)\b", re.I)
+_RX_NO = re.compile(r"^\s*(no|non|nein|false|faux)\b(?! preference)", re.I)
+# Une liste à une option est un accusé de lecture ; ses mots, dans une option, aussi.
+_RX_ACKNOWLEDGE = re.compile(
+    r"\bi (am aware|understand|acknowledge|confirm|agree|have read|accept|certify|consent)\b|"
+    r"\bj'ai (lu|compris)\b|\bje (confirme|comprends|reconnais|accepte|certifie)\b",
+    re.I,
+)
+
+
+def _guarded(text: str) -> bool:
+    """Ce texte (libellé ou option) touche-t-il à ce qu'un modèle ne décide jamais ?"""
+    return bool(
+        _RX_NEVER.search(text)
+        or _RX_SENSITIVE.search(text)
+        or _RX_ATTESTATION.search(text)
+        or _RX_ACKNOWLEDGE.search(text)
+        or prof._DECLINE_RX.search(text)
+        or _degree_levels(text)
+        or att.read(text).types
+    )
+
+
+def offered(f: dict) -> list[str]:
+    """Les options que le modèle a le droit de choisir : celles de la liste, moins toute option
+    qui touche à ce qu'il ne décide jamais (dans une liste de provenance : « Women in Tech »,
+    « Society of Hispanic Professional Engineers » — une appartenance ne se déduit pas d'un
+    profil ; dans une préférence : « I agree to… »). Elles ne lui sont pas montrées."""
+    return [o for o in (str(x) for x in f.get("options") or []) if not _guarded(o)]
+
+
 def judged(f: dict) -> bool:
     """Ce champ est-il une question de JUGEMENT : une liste ordinaire, sur la page, sans
-    réponse — ni sensible, ni attestation, ni diplôme, ni moyenne, ni liste à une option ?"""
+    réponse, d'une intention sans enjeu — ni sensible, ni attestation, ni diplôme, ni moyenne,
+    ni Oui / Non (un fait ou un accord : la personne répond), ni liste à une option ? (Dans le
+    bloc « Education », seule la discipline y arrive : « Degree » est gardé par son libellé.)"""
     label = str(f.get("label") or "")
-    options = f.get("options") or []
+    options = [str(o) for o in f.get("options") or []]
     key = str(f.get("survey_key") or "")
-    return (
-        not owned(f)
-        and f.get("kind") == "unknown"
-        and _empty(f)
-        and _listed(f)
-        and bool(key)
-        and 2 <= len(options) <= MAX_JUDGED_OPTIONS
-        and not _RX_SENSITIVE.search(label)
-        and not _RX_ATTESTATION.search(label)
-        and not _RX["gpa"].search(label)
-        and not f.get("degree_gate")
-        and not (_degree_levels(label) or _RX["education_level"].search(label))
-        and (_EDU_KEY.match(key) is None or key.startswith("discipline"))
-    )
+    if (
+        owned(f)
+        or f.get("kind") != "unknown"
+        or not _empty(f)
+        or not _listed(f)
+        or not key
+        or len(options) > MAX_JUDGED_OPTIONS
+        or f.get("degree_gate")
+    ):
+        return False
+    if not _RX_JUDGEABLE.search(label) or _RX["gpa"].search(label):
+        return False
+    if _guarded(label) or prof.sensitive_key(label):
+        return False
+    # Oui / Non : pas un choix à estimer.
+    if any(_RX_YES.search(o) for o in options) and any(_RX_NO.search(o) for o in options):
+        return False
+    # Il reste de quoi choisir, et la liste n'est pas faite surtout de ce qu'on lui cache.
+    free = len(offered(f))
+    return free >= 2 and 2 * free > len(options)
 
 
 def facts(profile: dict, job: dict, today: object = None) -> list[str]:
@@ -680,10 +762,17 @@ def _answers(payload: object) -> list[dict]:
     return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
 
+# Une raison écrite par le modèle s'affiche comme la parole de Kairo : rien qui envoie la
+# personne ailleurs (lien, domaine, adresse, numéro) — un formulaire hostile pourrait l'y pousser.
+_RX_ELSEWHERE = re.compile(
+    r"https?://|www\.|@|\b[a-z0-9-]+\.[a-z]{2,}\b(?!\.)|\d[\d .-]{7,}\d", re.I
+)
+
+
 def _clean_why(raw: object) -> str | None:
-    """La raison du modèle, affichable : une ligne, courte, sans lien."""
+    """La raison du modèle, affichable : une ligne, courte, qui n'envoie nulle part."""
     text = re.sub(r"\s+", " ", str(raw or "")).strip()
-    if not text or re.search(r"https?://|www\.", text, re.I):
+    if not text or _RX_ELSEWHERE.search(text):
         return None
     return text if len(text) <= MAX_WHY else text[: MAX_WHY - 1].rstrip() + "…"
 
@@ -702,9 +791,10 @@ class Memo:
 
 
 def _apply_row(f: dict, row: dict) -> None:
-    """La réponse du modèle à UNE question, vérifiée : une option de sa liste, mot pour mot,
-    sinon jetée ; un refus de choisir laisse la question à la personne, avec sa raison."""
-    options = [str(o) for o in f.get("options") or []]
+    """La réponse du modèle à UNE question, vérifiée : une des options qu'on lui a OFFERTES,
+    mot pour mot, sinon jetée ; un refus de choisir laisse la question à la personne, avec sa
+    raison. Les alternatives passent par la même porte."""
+    options = offered(f)
     option = row.get("option")
     option = option.strip() if isinstance(option, str) else None
     why = _clean_why(row.get("why"))
@@ -724,12 +814,15 @@ def _remembered(f: dict, old: dict | None) -> bool:
     repris tel quel, tant que la question et sa liste n'ont pas changé. Vrai si repris."""
     if not old or old.get("edited") or old.get("label") != f.get("label"):
         return False
-    source, options = old.get("source"), [str(o) for o in f.get("options") or []]
+    # (Revérifié avec les règles du jour : un choix d'hier que le modèle n'aurait plus le
+    # droit de faire n'est pas repris.)
+    source, options = old.get("source"), offered(f)
     value = old.get("value")
     picked = value[0] if isinstance(value, list) and len(value) == 1 else value
     if source == LLM_CHOICE and isinstance(picked, str) and picked in options:
         advice = old.get("advice") or {}
-        _answer(f, picked, LLM_CHOICE, why=advice.get("why"), choices=advice.get("choices") or ())
+        choices = [c for c in advice.get("choices") or () if c.get("value") in options]
+        _answer(f, picked, LLM_CHOICE, why=advice.get("why") or _DEFAULT_WHY, choices=choices)
         return True
     if source == LLM_NONE and old.get("options") == f.get("options"):
         _ask(f, (old.get("advice") or {}).get("why") or _NO_CHOICE, LLM_NONE)
@@ -771,7 +864,7 @@ def judge(
             "key": qid,
             "question": str(f.get("label") or ""),
             "required": bool(f.get("required")),
-            "options": [str(o) for o in f.get("options") or []],
+            "options": offered(f),
         }
         for qid, f in ids.items()
     ]

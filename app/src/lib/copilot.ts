@@ -773,7 +773,8 @@ const choosable = (f: DossierField | undefined): f is DossierField =>
 
 /**
  * Les autres réponses que le cerveau propose pour ce champ (`advice.choices`) — seulement
- * celles qui s'écrivent : une option de la liste du champ, différente de la réponse en place.
+ * celles qui s'écrivent : une option de la liste du champ (un champ sans liste n'en a aucune),
+ * différente de la réponse en place.
  * Un champ lié (`also`) qui n'existe pas, n'est pas ordinaire ou n'a pas cette option est
  * retiré de la solution, qui reste proposée sans lui.
  */
@@ -788,7 +789,7 @@ function adviceChoices(d: Dossier, f: DossierField): FieldChoice[] {
     const { label, value, also } = item as Record<string, unknown>;
     if (typeof label !== "string" || label.trim() === "" || label.length > 200) continue;
     if (typeof value !== "string" || value === "" || value === f.value || out.some((c) => c.value === value)) continue;
-    if (options.length > 0 && !options.includes(value)) continue;
+    if (!options.includes(value)) continue;
     const linked = Object.entries(also && typeof also === "object" ? (also as Record<string, unknown>) : {}).filter(
       (pair): pair is [string, string] => {
         const other = byKey.get(pair[0]);

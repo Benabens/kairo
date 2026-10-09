@@ -297,13 +297,16 @@ Ce qui a changé (`scraper/apply/fill.py`, `grades.py` ; rien de propre à toi, 
   par un modèle.
 - **Lycée** : l'année n'est plus écrite, « sûre », là où le formulaire demande le NOM (constaté
   sur ton essai) ; chaque question reçoit le fait qu'elle demande, ou reste à toi.
-- **Choix au jugement** (spec § 7.2, rang 5) : les listes ordinaires restantes vont au modèle,
-  en UN appel. Il ne lit que des faits d'études, d'emploi, de disponibilité et l'offre — ni
-  identité, ni droit au travail, ni EEO, ni moyenne. Le code ne garde sa réponse que si c'est,
-  mot pour mot, une option de la liste ; elle est toujours « à vérifier ». Jamais posées au
-  modèle : sensible, attestation, diplôme, moyenne, liste à une option (gardées aussi par leur
-  libellé quand seule la page les pose). Le modèle peut ne pas choisir (« si oui… », fait
-  personnel qui engage) : la question reste à la personne, avec sa raison. Le même code sert le
+- **Choix au jugement** (spec § 7.2, rang 5) : certaines listes restantes vont au modèle, en UN
+  appel. Il ne lit que des faits d'études, d'emploi, de disponibilité et l'offre — ni identité,
+  ni droit au travail, ni EEO, ni moyenne. Sa réponse n'est gardée que si c'est, mot pour mot,
+  une des options qu'on lui a OFFERTES ; elle est toujours « à vérifier ». **La garde est fermée
+  par défaut** (revue de sécurité du 09/10, voir plus bas) : une liste ne lui est posée que si
+  son libellé dit une intention sans enjeu (provenance, préférence, date, employeur,
+  discipline, lieu des études, mobilité) ET que rien, dans le libellé, ne touche à ce qu'il ne
+  décide jamais ; jamais un Oui / Non ; et les options qui y touchent (« I agree… », « Women in
+  Tech », « Prefer not to say », un niveau de diplôme) ne lui sont pas montrées. Le modèle peut
+  ne pas choisir : la question reste à la personne, avec sa raison. Le même code sert le
   worker `sdk` : seul le client du modèle change.
 - **Raison et solutions** (`advice` dans le dossier) : chaque champ « à vérifier » dit pourquoi,
   dans le panneau, sans rien déplier ; quand il y a d'autres réponses possibles : « Garder »,
@@ -318,9 +321,29 @@ Ce qui a changé (`scraper/apply/fill.py`, `grades.py` ; rien de propre à toi, 
   sur 6 vrais formulaires), corrigé : ce qui n'est pas affiché se cherche, et l'on attend les
   suggestions de CETTE recherche.
 
-Preuves : cerveau 61 tests sur les relevés réels de HRT (`test_copilot_fill_all.py`,
-`test_grades.py`, `test_greenhouse_education.py`) + 5 du worker ; 30 règles contre-éprouvées
-par mutation (16 côté cerveau, 14 côté app : retirée, chacune fait rougir un test) ; contrat
+**Revue de sécurité indépendante du lot (09/10)** — un constat de gravité haute, corrigé avant
+tout essai : la première garde du choix au jugement ne lisait que le LIBELLÉ, par mots-clés ;
+sur les vrais formulaires du banc, « Are you currently eligible to work in the United
+States? », « Pronouns », le statut d'immigration (choix multiple), les liens familiaux avec
+des employés, « Have you ever worked for… », les prétentions salariales et « Secondary Major »
+seraient partis au modèle, et une case de consentement d'un groupe de cases aurait pu être
+cochée par lui. Garde refaite, fermée par défaut (ci-dessus). Mesuré sur les 54 listes que le
+planificateur laisse vides dans 15 vrais formulaires : **22 posées au modèle** (provenance,
+préférences, dates, employeur, mobilité, lieu du lycée), **32 laissées à la personne** — dont
+toutes celles-là. Prix : une liste d'intention inconnue reste « à toi » (« most important
+factors », langages de programmation…) ; c'est voulu, la liste des intentions s'étend à la
+main. La raison écrite par le modèle ne peut plus porter ni lien, ni domaine, ni adresse, ni
+numéro (elle s'affiche comme la parole de Kairo). Vérifiés sans constat : `fetch_education`
+(hôte fixe, pas de SSRF), la reprise côté serveur (RLS), `kairo:run` (origine, compte, adresse),
+les solutions d'un clic (jamais un sensible, une case, un document, une valeur hors liste),
+aucune réponse dans les journaux. Résiduel dit : la garde reste un lexique + une structure ;
+une question sensible au libellé inattendu ET d'intention reconnue passerait — d'où le second
+barrage (consigne de refus au modèle) et l'état « à vérifier ».
+
+Preuves : cerveau 66 tests sur les relevés réels de HRT et les questions réelles du banc
+(`test_copilot_fill_all.py`, `test_grades.py`, `test_greenhouse_education.py`) + 5 du worker ;
+37 règles contre-éprouvées par mutation (22 côté cerveau, 15 côté app : retirée, chacune fait
+rougir un test) ; contrat
 et routes de l'app ; panneau de bout en bout avec la vraie extension (raison, solutions d'un
 clic au clavier, « Garder », reprise d'un remplissage) ; banc des 14 vrais formulaires :
 181 / 181. **Aucune migration** : `advice` vit dans le dossier.

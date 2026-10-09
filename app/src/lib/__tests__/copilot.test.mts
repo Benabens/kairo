@@ -399,6 +399,9 @@ describe("raison et solutions d'un champ (décision du 09/10 : « explique pourq
     assert.deepEqual(choices([{ ...OTHER, also: { q_scale: "0.0 - 10.0" } }]), [{ label: OTHER.label, value: OTHER.value }]); // lien impossible : retiré
     assert.deepEqual(choices([{ ...OTHER, also: { ailleurs: "0.0 - 4.0" } }]), [{ label: OTHER.label, value: OTHER.value }]);
     assert.equal(choices([{ label: "", value: "3.51 - 3.75" }, { value: "< 3.0" }, "3.51 - 3.75", null]), undefined); // sans libellé, ou pas un objet
+    // Un champ sans liste n'a pas de « solution » : rien ne dit qu'elle s'écrirait.
+    const free = rawField({ key: "q_free", label: "GPA (free text)", kind: "known", value: "5.4 / 6", source: "profile:education.gpa", confidence: "medium", flag: "a_valider", survey_key: "q_free", advice: { why: WHY, choices: [{ label: "Sur 4", value: "3.6 / 4" }] } });
+    assert.equal(view([free])[0].choices, undefined);
     // Trois au plus ; pas deux fois la même.
     const many = choices([OTHER, OTHER, { label: "Sous 3", value: "< 3.0" }, { label: "3.01", value: "3.01 - 3.25" }, { label: "3.26", value: "3.26 - 3.50" }]);
     assert.deepEqual(many!.map((c) => c.value), ["3.51 - 3.75", "< 3.0", "3.01 - 3.25"]);
@@ -412,7 +415,7 @@ describe("raison et solutions d'un champ (décision du 09/10 : « explique pourq
   });
 
   it("un texte rédigé ne se remplace pas d'un clic : la raison, pas de solutions", () => {
-    const draft = rawField({ key: "q", label: "Why us?", type: "textarea", kind: "free_text", value: "Parce que…", source: "answers:why_company", advice: { why: "Brouillon adapté à l'offre.", choices: [{ label: "Version courte", value: "Court." }] } });
+    const draft = rawField({ key: "q", label: "Why us?", type: "textarea", kind: "free_text", value: "Parce que…", source: "answers:why_company", options: ["Court.", "Long."], advice: { why: "Brouillon adapté à l'offre.", choices: [{ label: "Version courte", value: "Court." }] } });
     const [f] = view([draft]);
     assert.deepEqual([f.state, f.why, "choices" in f], ["check", "Brouillon adapté à l'offre.", false]);
   });
