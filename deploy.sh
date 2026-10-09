@@ -83,6 +83,7 @@ OPTIONAL_VARS=(
   LLM_API_KEY                   # Capture du Réseau : clé Gemini — serveur seul, jamais committée
   SENTRY_DSN                    # suivi des erreurs côté serveur (src/lib/error-tracking.ts, docs/OBSERVABILITY.md) — inerte si absente
   KAIRO_LEGACY_HOSTS            # anciennes adresses à rediriger vers la principale — défaut LEGACY_REDIRECT_HOSTS
+  TURNSTILE_SITE_KEY            # CAPTCHA de /login (clé de SITE Cloudflare Turnstile, publique par nature) — sans elle, pas de CAPTCHA ; va de pair avec le réglage Supabase (docs/ABUSE-LIMITS.md)
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
 SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY)
