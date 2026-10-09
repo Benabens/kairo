@@ -134,7 +134,9 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
       const products = (inv.lines?.data ?? []).map((l) => l.pricing?.price_details?.product);
       if (!tagged(details?.metadata) && !sellsKairo(products)) return null;
       // Journalisée et rattachée, sans toucher au plan : `customer.subscription.updated`
-      // porte déjà « active » / « past_due », dans l'ordre que Stripe garantit pour l'objet.
+      // porte déjà « active » / « past_due ». Stripe ne garantit PAS l'ordre de livraison :
+      // moins il y a d'événements qui écrivent le statut, moins un retardataire peut l'abîmer
+      // (deux événements d'abonnement croisés restent possibles : docs/OPENING-CHECKLIST.md § 7).
       return {
         ...base,
         userId: details?.metadata?.user_id ?? null,
