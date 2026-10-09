@@ -8,14 +8,14 @@
  * page » ; aucun signal sur un champ sûr ; source au dépliage ; « ok » = relu ; compteur
  * « pas encore relus » informatif, au-dessus de la consigne d'envoi.
  */
-import type { FieldValue, PanelField, RunSummary, RunView } from "@kairo/lib/copilot";
+import type { FieldChoice, FieldValue, PanelField, RunSummary, RunView } from "@kairo/lib/copilot";
 import { TERMINAL_STATES } from "@kairo/lib/copilot";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
-import { counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, pairingCodeReady, sentReport, statusLine, summaryLine, unreviewed } from "./view";
+import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -207,11 +207,17 @@ interface FieldRowProps {
   frozen: boolean;
   onSave: (key: string, value: FieldValue) => void;
   onReview: (key: string) => void;
+  /** Une autre réponse proposée par Kairo, choisie d'un clic (avec les champs qui vont avec). */
+  onChoose: (field: PanelField, choice: FieldChoice) => void;
 }
 
-function FieldRow({ field, showState, lit, frozen, onSave, onReview }: FieldRowProps) {
-  const [open, setOpen] = useState(field.state === "you");
+const short = (text: string, max = 80): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose }: FieldRowProps) {
+  // Un facultatif laissé vide n'appelle rien : il reste replié.
+  const [open, setOpen] = useState(field.state === "you" && !field.optional);
   const row = useRef<HTMLLIElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   useEffect(() => {
     if (lit) row.current?.scrollIntoView({ block: "center", behavior: "auto" });
@@ -220,6 +226,13 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview }: FieldRowP
   const shown = asText(field.value);
   const relu = field.state === "check" && field.reviewedAt !== null;
   const canEdit = field.editable && !frozen;
+  // À vérifier, pas encore relu : la raison se lit sans rien déplier, et les solutions avec.
+  const pending = field.state === "check" && !relu;
+  const solutions = pending && !frozen && canEdit ? (field.choices ?? []) : [];
+  const chooseMyself = (): void => {
+    setOpen(true);
+    requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("select, input, textarea")?.focus());
+  };
   // Case de consentement décidée par SA règle (ou décochée par elle) : on dit laquelle, pas « vrai ».
   const consent = field.kind === "attestation" && field.state === "sure";
   return (
@@ -230,12 +243,13 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview }: FieldRowP
           <span>
             {field.label}
             {field.required ? <span className="req" aria-label="requis"> *</span> : null}
-            {showState && field.state === "you" ? <> <span className="badge you">À TOI</span></> : null}
+            {showState && field.state === "you" && !field.optional ? <> <span className="badge you">À TOI</span></> : null}
+            {showState && field.optional ? <> <span className="badge opt">FACULTATIF</span></> : null}
             {showState && field.state === "check" && !relu ? <> <span className="badge check">À VÉRIFIER</span></> : null}
           </span>
         </button>
         {relu ? <span className="badge done">RELU</span> : null}
-        {field.state === "check" && !relu && !frozen ? (
+        {pending && !frozen && solutions.length === 0 ? (
           <button className="btn" type="button" aria-label={`Marquer « ${field.label} » comme relu`} onClick={() => onReview(field.key)}>ok</button>
         ) : null}
         {field.uncheck && !frozen ? (
@@ -244,8 +258,18 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview }: FieldRowP
       </div>
       {consent ? <p className="value">{field.sourceLabel}</p> : !open && shown ? <p className="value">{shown.length > 120 ? `${shown.slice(0, 120)}…` : shown}</p> : null}
       {field.shown ? <p className="note">Dans la page : « {field.shown} »</p> : null}
-      {note ? <p className="note">{note}</p> : null}
-      <div id={bodyId} hidden={!open}>
+      {note ? <p className="note">{typo(note)}</p> : null}
+      {pending && field.why ? <p className="why">{typo(field.why)}</p> : null}
+      {solutions.length > 0 ? (
+        <div className="choices" role="group" aria-label={`Réponses possibles pour « ${short(field.label)} »`}>
+          <button className="btn primary" type="button" aria-label={`Garder « ${short(shown, 60)} » pour « ${short(field.label)} »`} onClick={() => onReview(field.key)}>Garder</button>
+          {solutions.map((choice) => (
+            <button key={choice.value} className="btn" type="button" onClick={() => onChoose(field, choice)}>{typo(choice.label)}</button>
+          ))}
+          <button className="link" type="button" aria-label={`Choisir moi-même la réponse à « ${short(field.label)} »`} onClick={chooseMyself}>Choisir moi-même</button>
+        </div>
+      ) : null}
+      <div id={bodyId} ref={body} hidden={!open}>
         {canEdit ? <div className="edit"><Editor field={field} onSave={(v) => onSave(field.key, v)} /></div> : shown && !consent ? <p className="value">{shown}</p> : null}
         <p className="source">
           <span>{consent ? "Réglages › Copilote › Cases de consentement" : field.sourceLabel}</span>
@@ -298,6 +322,7 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [byState, setByState] = useState(() => localStorage.getItem(ORDER_KEY) !== "page");
   const [showSure, setShowSure] = useState(false);
+  const [showOptional, setShowOptional] = useState(false);
   const [lit, setLit] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
 
@@ -349,8 +374,23 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
     await refresh();
     await syncPage();
   };
+  // Une solution d'un clic : la réponse et ce qui va avec, puis UNE mise à jour de la page.
+  const choose = async (field: PanelField, choice: FieldChoice): Promise<void> => {
+    for (const [key, value] of choiceWrites(fields, field, choice)) {
+      const reply = await api("PUT", `/runs/${runId}/fields/${encodeURIComponent(key)}`, { value, where: "panel" });
+      if (!reply.ok) {
+        setError(reply.message);
+        break;
+      }
+    }
+    await refresh();
+    await syncPage();
+  };
   const rows = (list: PanelField[], showState: boolean): ReactNode =>
-    list.map((f) => <FieldRow key={f.key} field={f} showState={showState} lit={lit === f.key} frozen={frozen} onSave={(k, v) => void save(k, v)} onReview={(k) => void review(k)} />);
+    list.map((f) => (
+      <FieldRow key={f.key} field={f} showState={showState} lit={lit === f.key} frozen={frozen}
+        onSave={(k, v) => void save(k, v)} onReview={(k) => void review(k)} onChoose={(x, c) => void choose(x, c)} />
+    ));
   const toFirstUnreviewed = (): void => {
     if (!left.length) return;
     setLit(left[0].key);
@@ -400,6 +440,14 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
                 <section className="group" aria-labelledby="g-check">
                   <h2 id="g-check"><span className="badge check">À VÉRIFIER</span><span className="sr">{groups.check.length} champs</span></h2>
                   <ul className="fields">{rows(groups.check, false)}</ul>
+                </section>
+              ) : null}
+              {groups.optional.length > 0 ? (
+                <section aria-label="Facultatifs laissés vides">
+                  <button className="sure-toggle" type="button" aria-expanded={showOptional} onClick={() => setShowOptional(!showOptional)}>
+                    {showOptional ? "▾" : "▸"} {optionalLine(groups.optional.length)}
+                  </button>
+                  {showOptional ? <ul className="fields">{rows(groups.optional, false)}</ul> : null}
                 </section>
               ) : null}
               {groups.sure.length > 0 ? (

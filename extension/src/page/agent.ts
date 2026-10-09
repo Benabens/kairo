@@ -172,7 +172,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
   }
 
   async function hintsFor(f: PanelField): Promise<WriteHints | { missing: true }> {
-    const hints: WriteHints = { ...(f.hints ?? {}) };
+    const hints: WriteHints = { ...(f.hints ?? {}), ...(f.widget === "combobox_remote" ? { remote: true } : {}) };
     if (f.type === "input_file" || f.kind === "file") {
       const file = await transport.file(/cover/i.test(`${f.source} ${f.surveyKey}`) ? "cover_letter" : "cv");
       if (!file) return { missing: true };

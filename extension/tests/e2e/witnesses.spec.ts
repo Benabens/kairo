@@ -30,6 +30,33 @@ const RESULTS = path.join(ROOT, "test-results/bench");
 const norm = (s: unknown): string => String(s ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Ce que la page montre pour une question — lu dans le monde de la page, sans les pilotes. */
+/**
+ * Les listes du bloc « Education » du board, telles que l'archive du témoin les porte (ce que
+ * l'API rendait à l'enregistrement) : diplômes, disciplines, et les écoles trouvées par la
+ * recherche — ce que le worker lit par l'API publique avant de préparer le dossier.
+ */
+function educationLists(dir: string): { degrees: string[]; disciplines: string[]; schools: string[] } | null {
+  const har = JSON.parse(fs.readFileSync(path.join(dir, "form.har"), "utf8")) as { log: { entries: { request: { url: string }; response: { status: number; content: { text?: string; encoding?: string; _file?: string } } }[] } };
+  const texts = (match: (url: URL) => boolean): string[] => {
+    const out = new Set<string>();
+    for (const { request, response } of har.log.entries) {
+      const url = new URL(request.url);
+      if (response.status !== 200 || !match(url)) continue;
+      const { text, encoding, _file } = response.content;
+      const raw = _file ? fs.readFileSync(path.resolve(dir, _file), "utf8") : Buffer.from(text ?? "", encoding === "base64" ? "base64" : "utf8").toString("utf8");
+      try {
+        for (const item of (JSON.parse(raw) as { items?: { text?: string }[] }).items ?? []) if (item.text) out.add(item.text);
+      } catch {
+        // Réponse illisible : cette page de liste manque, c'est tout.
+      }
+    }
+    return [...out];
+  };
+  const list = (what: string, searched: boolean) => texts((url) => url.pathname.endsWith(`/education/${what}`) && url.searchParams.has("term") === searched);
+  const lists = { degrees: list("degrees", false), disciplines: list("disciplines", false), schools: list("schools", true) };
+  return lists.degrees.length || lists.disciplines.length || lists.schools.length ? lists : null;
+}
+
 function readPage(keys: string[]): Record<string, string | string[] | boolean | null> {
   const text = (n: Element | null | undefined): string => (n ? (n as HTMLElement).innerText.replace(/\s+/g, " ").trim() : "");
   const out: Record<string, string | string[] | boolean | null> = {};
@@ -109,6 +136,7 @@ for (const witness of all) {
               input: JSON.stringify({
                 survey, schema: fs.existsSync(schemaFile) ? JSON.parse(fs.readFileSync(schemaFile, "utf8")) : null,
                 token: witness.meta.board, job_id: witness.meta.jobId, url: witness.meta.url, profile: path.join(ADA, "profile.yaml"),
+                education: educationLists(witness.dir),
               }),
               encoding: "utf8",
               maxBuffer: 32 * 1024 * 1024,

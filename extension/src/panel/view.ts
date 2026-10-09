@@ -3,7 +3,7 @@
  * de la spec (§ 9.1, § 9.5) : factuels, tutoiement, jamais d'alerte ni de reproche, aucun mot
  * de l'implémentation (« pilote », « widget »).
  */
-import type { BlockedReason, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
+import type { BlockedReason, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
 import { parsePairingCode } from "@kairo/lib/copilot";
 
 /** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
@@ -21,6 +21,8 @@ export interface Groups {
   you: PanelField[];
   check: PanelField[];
   sure: PanelField[];
+  /** Facultatifs laissés vides : rien à régler, repliés. */
+  optional: PanelField[];
   /** Questions du dossier que cette page ne pose pas. */
   absent: PanelField[];
 }
@@ -28,7 +30,8 @@ export interface Groups {
 export function grouped(fields: PanelField[]): Groups {
   const here = fields.filter((f) => f.surveyKey !== null);
   return {
-    you: here.filter((f) => f.state === "you"),
+    you: here.filter((f) => f.state === "you" && !f.optional),
+    optional: here.filter((f) => f.state === "you" && f.optional),
     check: here.filter((f) => f.state === "check"),
     sure: here.filter((f) => f.state === "sure"),
     absent: fields.filter((f) => f.surveyKey === null),
@@ -45,6 +48,32 @@ const plural = (n: number, one: string, many: string): string => (n > 1 ? many :
 
 export function summaryLine(g: Groups): string {
   return `${g.you.length} à toi · ${g.check.length} à vérifier · ${g.sure.length} ${plural(g.sure.length, "sûr", "sûrs")}`;
+}
+
+/**
+ * Typographie française d'un texte montré : pas de retour à la ligne entre un guillemet et son
+ * mot, ni avant « : ; ? ! » (espaces insécables — U+00A0, que toute police porte).
+ */
+export function typo(text: string): string {
+  return text.replace(/« /g, "«\u00a0").replace(/ ([»:;?!])/g, "\u00a0$1");
+}
+
+export function optionalLine(n: number): string {
+  return `${n} ${plural(n, "facultatif laissé vide", "facultatifs laissés vides")}`;
+}
+
+/**
+ * Ce qu'un clic sur une solution écrit : la réponse du champ, puis les champs qui vont avec
+ * (l'échelle avec la tranche) — chacun dans la forme de sa question (un choix multiple reçoit
+ * une liste). Un champ lié que la vue ne porte pas n'est pas écrit.
+ */
+export function choiceWrites(fields: PanelField[], field: PanelField, choice: FieldChoice): [string, FieldValue][] {
+  const shaped = (f: PanelField, value: string): FieldValue => (f.type === "multi_value_multi_select" ? [value] : value);
+  const linked = Object.entries(choice.also ?? {}).flatMap(([key, value]): [string, FieldValue][] => {
+    const other = fields.find((f) => f.key === key && f.editable);
+    return other ? [[key, shaped(other, value)]] : [];
+  });
+  return [[field.key, shaped(field, choice.value)], ...linked];
 }
 
 /** « À vérifier » écrits dans la page et pas encore relus : ce que le compteur compte (spec § 9.5). */

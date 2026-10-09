@@ -72,4 +72,4 @@ export interface PanelSignedOut {
 }
 
 /** kairocareer.app → extension (`externally_connectable`). Rien d'autre ne passe par là. */
-export type ExternalRequest = { type: "kairo:ping" } | { type: "kairo:batch"; batchId: string };
+export type ExternalRequest = { type: "kairo:ping" } | { type: "kairo:batch"; batchId: string } | { type: "kairo:run"; runId: string };

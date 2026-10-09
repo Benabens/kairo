@@ -11,6 +11,8 @@ export interface WriteHints {
   variants?: string[];
   /** Noms du pays du profil : départage deux suggestions de ville homonymes. */
   countryNames?: string[];
+  /** Liste à suggestions du réseau (ville, école) : ce qui n'est pas affiché se CHERCHE. */
+  remote?: boolean;
   /** Document à déposer (pilote `file`). */
   file?: File;
 }

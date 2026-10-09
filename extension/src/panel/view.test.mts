@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PanelField } from "@kairo/lib/copilot";
-import { counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, pairingCodeReady, sentReport, summaryLine, unreviewed } from "./view.ts";
+import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, optionalLine, pairingCodeReady, sentReport, summaryLine, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -86,4 +86,36 @@ test("le bouton « Connecter » n'attend qu'un code complet et lisible", () => {
   assert.equal(pairingCodeReady(""), false);
   // U n'existe pas dans un code : inutile de déranger Kairo.
   assert.equal(pairingCodeReady("K7QF-2M0U"), false);
+});
+
+test("un facultatif laissé vide n'est pas « à toi » : un groupe à part, hors du résumé", () => {
+  const fields = [
+    field("Hear", "you"),
+    field("If other", "you", { required: false, optional: true }),
+    field("Second office", "you", { required: false, optional: true }),
+    field("First", "sure"),
+  ];
+  const g = grouped(fields);
+  assert.deepEqual([g.you.map((f) => f.key), g.optional.map((f) => f.key)], [["Hear"], ["If other", "Second office"]]);
+  assert.equal(summaryLine(g), "1 à toi · 0 à vérifier · 1 sûr");
+  assert.equal(optionalLine(2), "2 facultatifs laissés vides");
+  assert.equal(optionalLine(1), "1 facultatif laissé vide");
+});
+
+test("une solution d'un clic : la réponse, puis ce qui va avec — chacune dans la forme de son champ", () => {
+  const fields = [
+    field("GPA", "check", { type: "multi_value_single_select", options: ["3.51 - 3.75", "4.26 - 4.50"], value: "4.26 - 4.50" }),
+    field("Scale", "check", { type: "multi_value_single_select", options: ["0.0 - 4.0", "0.0 - 5.0"], value: "0.0 - 5.0" }),
+    field("Teams", "check", { type: "multi_value_multi_select", options: ["Web", "Backend"], value: ["Web"] }),
+  ];
+  const linked = { label: "Convertir sur 0.0 - 4.0", value: "3.51 - 3.75", also: { Scale: "0.0 - 4.0" } };
+  assert.deepEqual(choiceWrites(fields, fields[0], linked), [["GPA", "3.51 - 3.75"], ["Scale", "0.0 - 4.0"]]);
+  // Un choix multiple reçoit une liste ; un champ lié inconnu de la page n'est pas écrit.
+  assert.deepEqual(choiceWrites(fields, fields[2], { label: "Backend", value: "Backend", also: { Ailleurs: "x" } }), [["Teams", ["Backend"]]]);
+});
+
+test("un texte montré ne coupe ni après « ni avant » : ; ? !", () => {
+  assert.equal(typo("ce formulaire propose aussi « N/A » : vérifie"), "ce formulaire propose aussi «\u00a0N/A\u00a0»\u00a0: vérifie");
+  assert.equal(typo("Convertir sur 0.0 - 4.0 : 3.6, tranche « 3.51 - 3.75 »"), "Convertir sur 0.0 - 4.0\u00a0: 3.6, tranche «\u00a03.51 - 3.75\u00a0»");
+  assert.equal(typo("sans guillemets"), "sans guillemets");
 });

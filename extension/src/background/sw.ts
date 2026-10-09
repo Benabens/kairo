@@ -7,7 +7,7 @@
  * Il ne clique rien, n'écrit dans aucune page : il relaie.
  */
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
-import { runCounts } from "@kairo/lib/copilot";
+import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
 import type { ExternalRequest, FileKind, PageCommand, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
 import { keeps, pageOf, runForJob, type Binding } from "./binding";
@@ -228,12 +228,45 @@ chrome.runtime.onMessage.addListener((req: Request, sender, respond) => {
   return true;
 });
 
-// Le site ne peut dire qu'une chose : « ce lot existe » (spec § 12.1). L'identifiant est relu côté serveur.
+/** L'onglet encore ouvert qui sert ce remplissage, s'il y en a un. */
+async function tabOfRun(runId: string): Promise<number | null> {
+  const stored = await chrome.storage.session.get(null);
+  for (const [key, value] of Object.entries(stored)) {
+    const id = key.startsWith("tab:") && (value as Binding | undefined)?.runId === runId ? Number(key.slice(4)) : NaN;
+    if (Number.isInteger(id) && (await chrome.tabs.get(id).catch(() => null))) return id;
+  }
+  return null;
+}
+
+/**
+ * « Ouvrir dans le copilote » sur une candidature dont le remplissage vit encore (onglet fermé :
+ * `interrupted` ; ou resté ouvert ailleurs) : son onglet revient au premier plan, sinon le
+ * formulaire est rouvert et rattaché à CE remplissage. Rien n'est créé, rien n'est écrit ici.
+ */
+async function resumeRun(runId: string): Promise<{ ok: true; opened: number } | { ok: false; code: string }> {
+  const view = await api<RunView>("GET", `/runs/${runId}`);
+  if (!view.ok) return { ok: false, code: view.code };
+  if (TERMINAL_STATES.includes(view.data.run.state)) return { ok: true, opened: 0 };
+  const tabId = await tabOfRun(runId);
+  if (tabId !== null) {
+    const tab = await chrome.tabs.update(tabId, { active: true }).catch(() => null);
+    if (tab?.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+    return { ok: true, opened: 1 };
+  }
+  return { ok: true, opened: (await openRun(view.data.run)) !== null ? 1 : 0 };
+}
+
+// Le site ne peut dire que deux choses : « ce lot existe » (spec § 12.1) et « reprends ce
+// remplissage ». L'identifiant est relu côté serveur, sous la session de l'extension.
 chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, respond) => {
   if (!sender.url || new URL(sender.url).origin !== new URL(API_BASE).origin) return false;
   if (req.type === "kairo:ping") {
     respond({ ok: true, version: VERSION });
     return false;
+  }
+  if (req.type === "kairo:run" && typeof req.runId === "string" && /^[0-9a-f-]{36}$/i.test(req.runId)) {
+    void resumeRun(req.runId).then(respond, () => respond({ ok: false, code: "server" }));
+    return true;
   }
   if (req.type !== "kairo:batch" || !/^[0-9a-f-]{36}$/i.test(req.batchId)) return false;
   void (async () => {

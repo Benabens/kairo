@@ -138,6 +138,48 @@ test("« Ouvrir dans le copilote » : le site dit qu'un lot existe, l'extension 
   expect(ext.context.pages().length).toBe(pages);
 });
 
+test("« Ouvrir dans le copilote » sur un remplissage encore vivant : son onglet revient devant ; onglet fermé, le formulaire est rouvert et repris", async ({ ext }) => {
+  await serveForm(ext);
+  const site = `http://127.0.0.1:${FAKE_PORT}/fiche`;
+  await ext.context.route(site, (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Kairo</title><h1>Fiche</h1>" }));
+  const fiche = await ext.context.newPage();
+  await fiche.goto(site);
+  const say = (message: unknown) => fiche.evaluate(([id, m]) => new Promise((done) => chrome.runtime.sendMessage(id as string, m, done)), [ext.id, message] as const);
+  const opening = ext.context.waitForEvent("page");
+  expect(await say({ type: "kairo:batch", batchId: "33333333-3333-4333-8333-333333333333" })).toEqual({ ok: true, opened: 1 });
+  const page = await opening;
+  await page.goto(FORM);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+
+  // L'onglet du remplissage est encore ouvert : il revient au premier plan, aucun second onglet.
+  await fiche.bringToFront();
+  const before = ext.context.pages().length;
+  expect(await say({ type: "kairo:run", runId: kairo.runId })).toEqual({ ok: true, opened: 1 });
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("visible");
+  expect(ext.context.pages().length).toBe(before);
+  expect(kairo.state()).toBe("review");
+
+  // Onglet fermé en route (constat du 09/10) : interrompu — et plus aucune page pour le reprendre.
+  await page.close();
+  await expect.poll(() => kairo.state(), { timeout: 10_000 }).toBe("interrupted");
+  const reopening = ext.context.waitForEvent("page");
+  expect(await say({ type: "kairo:run", runId: kairo.runId })).toEqual({ ok: true, opened: 1 });
+  const again = await reopening;
+  const bound = await ext.sw.evaluate(async () => Object.entries(await chrome.storage.session.get(null)).filter(([key]) => key.startsWith("tab:")).map(([, value]) => value));
+  expect(bound).toEqual([{ runId: kairo.runId, jobRef: "acme/4012345" }]);
+  await again.goto(FORM);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  expect(await react(again)).toMatchObject({ first_name: "Ada" });
+  expect(await finalEvents(again)).toEqual([]);
+
+  // Un identifiant qui n'en est pas un : rien ne s'ouvre, rien ne répond. Un remplissage fermé : rien à rouvrir.
+  const pages = ext.context.pages().length;
+  await fiche.evaluate(([id]) => void chrome.runtime.sendMessage(id, { type: "kairo:run", runId: "../../auth/verify" }), [ext.id] as const);
+  await fiche.evaluate(([id]) => void chrome.runtime.sendMessage(id, { type: "kairo:run", runId: 42 }), [ext.id] as const);
+  await fiche.waitForTimeout(800);
+  expect(ext.context.pages().length).toBe(pages);
+});
+
 test("le script de page posé une seconde fois (clic sur l'icône) ne crée pas un second agent", async ({ ext }) => {
   const page = await openForm(ext);
   await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
@@ -163,7 +205,13 @@ test("le panneau : états, « ok », correction écrite dans la page, compteur �
   await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
   const panel = await ext.panel(page);
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Acme · Software Engineering Intern");
-  await expect(panel.locator(".summary")).toHaveText("2 à toi · 2 à vérifier · 6 sûrs");
+  // (Le choix multiple facultatif laissé vide n'est pas « à toi » : replié à part.)
+  await expect(panel.locator(".summary")).toHaveText("1 à toi · 2 à vérifier · 6 sûrs");
+  await expect(panel.getByRole("button", { name: "1 facultatif laissé vide" })).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByRole("button", { name: /Which teams interest you/ })).toHaveCount(0);
+  // Un champ à vérifier dit pourquoi il l'est, sans rien déplier.
+  await expect(panel.locator('li[data-key="school--0"] .why')).toHaveText("Tiré de ton profil, mais la question ne le demande pas mot pour mot : vérifie.");
+  await expect(panel.locator('li[data-key="question_1"] .why')).toHaveText("Texte rédigé depuis ta banque de réponses : relis-le.");
   await expect(panel.locator(".counter")).toHaveText("2 champs à vérifier, pas encore relus");
   await expect(panel.getByText("Relis, puis clique sur « Submit » dans la page. Le captcha est pour toi.")).toBeVisible();
   // Jamais de bouton qui envoie dans le panneau.
@@ -197,6 +245,80 @@ test("le panneau : états, « ok », correction écrite dans la page, compteur �
   expect(await unnamedControls(panel)).toBe(0);
   // Pas de défilement horizontal à 360 px.
   expect(await panel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("un champ à vérifier explique pourquoi et propose ses solutions : un clic écrit la réponse ET ce qui va avec dans la page", async ({ ext }) => {
+  // Le cerveau a choisi un État et dit pourquoi ; son autre proposition change aussi l'école
+  // (comme la tranche d'une moyenne va avec son échelle).
+  const WHY = "Ton profil dit Kansas ; ce formulaire propose aussi « N/A » pour qui n'y habite pas.";
+  const OTHER = { label: "N/A, et l'école ETH Zurich", value: "N/A - I do not reside in the above states", also: { "school--0": "ETH Zurich" } };
+  const advised = structuredClone(DOSSIER);
+  Object.assign(advised.fields.find((f) => f.key === "question_state")!, {
+    value: "Kansas", confidence: "medium", flag: "a_valider", source: "llm:choice",
+    advice: { why: WHY, choices: [OTHER, { label: "Hors liste", value: "Texas" }] },
+  });
+  Object.assign(advised.fields.find((f) => f.key === "school--0")!, { value: "Ecole Polytechnique Fédérale de Lausanne", options: ["Ecole Polytechnique", "Ecole Polytechnique Fédérale de Lausanne", "ETH Zurich"], hints: undefined });
+  await kairo.close();
+  kairo = await startFakeKairo({ port: FAKE_PORT, openUrl: FORM, jobRef: "acme/4012345", job: { title: "Software Engineering Intern", company: "Acme", location: "Zurich, CH" }, brain: () => structuredClone(advised) });
+
+  const page = await openForm(ext);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  expect((await react(page)).question_state.label).toBe("Kansas");
+  const panel = await ext.panel(page);
+  const row = panel.locator('li[data-key="question_state"]');
+  await expect(row.locator(".why")).toHaveText(WHY);
+  const group = panel.getByRole("group", { name: "Réponses possibles pour « Which U.S. state do you live in? »" });
+  // Les solutions : garder, l'autre proposition (jamais celle qui n'est pas une option), choisir soi-même.
+  await expect(group.getByRole("button")).toHaveText(["Garder", OTHER.label, "Choisir moi-même"]);
+  await expect(row.getByRole("button", { name: /comme relu/ })).toHaveCount(0);
+  expect(await weakText(panel)).toEqual([]);
+  expect(await unnamedControls(panel)).toBe(0);
+  expect(await panel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await panel.screenshot({ path: path.join(ROOT, "test-results", "panneau-raison-solutions.png"), fullPage: true });
+
+  // « Choisir moi-même » : la liste du champ s'ouvre sous la main, rien n'est écrit.
+  await group.getByRole("button", { name: /Choisir moi-même/ }).click();
+  await expect(panel.getByLabel("Réponse à « Which U.S. state do you live in? »", { exact: true })).toBeFocused();
+  expect(kairo.calls.filter((c) => c.method === "PUT")).toEqual([]);
+
+  // Un clic sur l'autre proposition, au clavier : la réponse et le champ lié sont écrits dans la page.
+  await group.getByRole("button", { name: OTHER.label }).focus();
+  await panel.keyboard.press("Enter");
+  await expect.poll(async () => (await react(page)).question_state.label).toBe(OTHER.value);
+  await expect.poll(async () => (await react(page))["school--0"].label).toBe("ETH Zurich");
+  expect(kairo.calls.filter((c) => c.method === "PUT").map((c) => [c.path.split("/").pop(), c.body])).toEqual([
+    ["question_state", { value: OTHER.value, where: "panel" }],
+    ["school--0", { value: "ETH Zurich", where: "panel" }],
+  ]);
+  // Les deux champs sont maintenant les siens : plus de raison, plus de solutions, plus rien à relire pour eux.
+  await expect(row).toHaveCount(0); // passé chez les sûrs, repliés
+  const view = kairo.view();
+  expect(view.fields.filter((f) => ["question_state", "school--0"].includes(f.key)).map((f) => [f.state, f.source, f.why ?? null, f.choices ?? null])).toEqual([
+    ["sure", "user", null, null], ["sure", "user", null, null],
+  ]);
+  expect(await finalEvents(page)).toEqual([]);
+});
+
+test("« Garder » marque le champ relu, sans rien réécrire", async ({ ext }) => {
+  const advised = structuredClone(DOSSIER);
+  Object.assign(advised.fields.find((f) => f.key === "question_state")!, {
+    value: "Kansas", confidence: "medium", flag: "a_valider", source: "llm:choice",
+    advice: { why: "Choisi d'après ton profil.", choices: [{ label: "Alaska", value: "Alaska" }] },
+  });
+  await kairo.close();
+  kairo = await startFakeKairo({ port: FAKE_PORT, openUrl: FORM, jobRef: "acme/4012345", job: { title: "Software Engineering Intern", company: "Acme", location: "Zurich, CH" }, brain: () => structuredClone(advised) });
+  const page = await openForm(ext);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  const panel = await ext.panel(page);
+  await expect(panel.locator(".counter")).toHaveText("3 champs à vérifier, pas encore relus");
+  await panel.getByRole("button", { name: "Garder « Kansas » pour « Which U.S. state do you live in? »" }).click();
+  await expect(panel.locator('li[data-key="question_state"] .badge.done')).toHaveText("RELU");
+  await expect(panel.locator(".counter")).toHaveText("2 champs à vérifier, pas encore relus");
+  // Relu : ni raison ni solutions affichées, et la page garde sa valeur.
+  await expect(panel.locator('li[data-key="question_state"] .why')).toHaveCount(0);
+  await expect(panel.locator('li[data-key="question_state"] .choices')).toHaveCount(0);
+  expect((await react(page)).question_state.label).toBe("Kansas");
+  expect(kairo.calls.filter((c) => c.method === "PUT")).toEqual([]);
 });
 
 test("Ben corrige dans la page, coche la case, clique sur le bouton final : la candidature est marquée envoyée", async ({ ext }) => {

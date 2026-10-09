@@ -103,12 +103,25 @@ function suggestion(options: string[], value: string, countryNames: readonly str
   return { hit: hits.length === 1 ? hits[0] : null, many: named.length > 1 && hits.length !== 1 };
 }
 
-/** Tape dans le champ de recherche (liste distante) et attend les suggestions. */
+const loading = (el: HTMLInputElement): boolean =>
+  controlOf(el)?.querySelector(".select__loading-indicator") != null || listbox(el)?.querySelector(".select__menu-notice--loading") != null;
+const noOptions = (el: HTMLInputElement): boolean => listbox(el)?.querySelector(".select__menu-notice--no-options") != null;
+
+/**
+ * Tape dans le champ de recherche (liste distante) et attend les suggestions DE CETTE recherche.
+ * Une liste d'écoles s'ouvre sur une première page d'options avant toute saisie (constaté sur
+ * six vrais formulaires, banc du 09/10) : « des options sont là » ne dit rien — on attend que
+ * le chargement soit fini et que la liste ait changé, ou que la page dise n'avoir rien trouvé.
+ */
 async function search(el: HTMLInputElement, query: string): Promise<string[]> {
+  const before = optionTexts(el).join("\n");
+  const fresh = (): boolean => optionNodes(el).length > 0 && optionTexts(el).join("\n") !== before;
   setNativeValue(el, query);
   fireInput(el, query);
-  await until(() => optionNodes(el).length > 0, REMOTE_MS, 100);
-  return optionTexts(el);
+  // Le temps que la page prenne la saisie (l'ancien état est encore à l'écran).
+  await until(() => loading(el) || fresh(), 400, 20);
+  await until(() => !loading(el) && (fresh() || noOptions(el)), REMOTE_MS, 100);
+  return fresh() ? optionTexts(el) : [];
 }
 
 async function pickOne(el: HTMLInputElement, value: string, hints: WriteHints): Promise<DriverRefusal | DriverChoice> {
@@ -116,8 +129,9 @@ async function pickOne(el: HTMLInputElement, value: string, hints: WriteHints): 
   let options = await openList(el);
   let target = bestOption(options, wanted);
   let many = false;
-  if (!options.length) {
-    // Liste distante : chaque variante est cherchée, jusqu'à trouver L'option.
+  if (!target && (!options.length || hints.remote)) {
+    // Liste distante : chaque variante est cherchée, jusqu'à trouver L'option — même quand la
+    // liste s'est ouverte sur une première page d'options où elle n'est pas.
     for (const query of wanted.slice(0, 4)) {
       options = await search(el, query);
       target = bestOption(options, wanted);
