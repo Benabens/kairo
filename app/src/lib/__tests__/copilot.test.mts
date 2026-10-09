@@ -592,6 +592,105 @@ describe("formulaire hébergé par l'employeur", () => {
   });
 });
 
+describe("cases de consentement : cochées par la règle écrite de la personne (spec § 7.5, migration 083)", () => {
+  const RETAIN = "By checking this box, I agree to allow JetBrains to retain my data for future opportunities.";
+  // Une case telle que le cerveau la rend : sa règle appliquée, ou posée avec sa raison.
+  const consent = (attestation: unknown, over: Record<string, unknown> = {}) =>
+    rawField({ key: "page:consent", label: RETAIN, type: "checkbox", required: true, kind: "attestation", class: "attestation", widget: "checkbox", survey_key: "consent", value: "", source: "page", confidence: "high", flag: "attestation", attestation, ...over });
+  const ticked = consent({ types: ["data_retention"], rule: "check", sense: "accept" }, { value: true, source: "rule:data_retention", flag: null });
+  const left = consent({ types: ["marketing"], rule: "leave", sense: "accept" }, { value: false, source: "rule:marketing", flag: null });
+  const inverse = consent({ types: ["marketing"], rule: "check", sense: "refuse" }, { value: false, source: "rule:marketing", flag: null });
+  const panel = (raw: Record<string, unknown>) => {
+    const d = toDossier(rawDossier({ fields: [raw], runner: null }))!;
+    return { d, f: d.fields[0], p: C.panelFields(d)[0] };
+  };
+
+  it("sa règle l'a cochée : champ sûr, à écrire, et la source dit QUELLE règle", () => {
+    const { p } = panel(ticked);
+    assert.deepEqual([p.state, p.value, p.note, p.cls], ["sure", true, null, "attestation"]);
+    assert.equal(p.sourceLabel, "cochée · ta règle « garder mon dossier »");
+    // Un clic pour la décocher, rien d'autre : ce n'est pas un champ qu'on édite.
+    assert.deepEqual([p.uncheck, p.editable], [true, false]);
+  });
+
+  it("plusieurs types : toutes les règles qui ont joué sont nommées", () => {
+    const both = consent({ types: ["truthfulness", "privacy_notice"], rule: "check", sense: "accept" }, { value: true, source: "rule:truthfulness", flag: null });
+    assert.equal(panel(both).p.sourceLabel, "cochée · tes règles « informations exactes » et « politique de confidentialité lue »");
+  });
+
+  it("sa règle la laisse décochée (refus, ou case tournée à l'envers) : sûre, rien à écrire, et c'est dit", () => {
+    const l = panel(left).p;
+    assert.deepEqual([l.state, l.value, l.uncheck, l.sourceLabel], ["sure", false, undefined, "laissée décochée · ta règle « communications »"]);
+    const i = panel(inverse).p;
+    assert.deepEqual([i.state, i.value, i.sourceLabel], ["sure", false, "laissée décochée · ta règle « communications » (la cocher refuserait)"]);
+  });
+
+  it("un choix multiple à une seule option se coche par sa règle comme une case", () => {
+    const ack = consent({ types: ["privacy_notice"], rule: "check", sense: "accept" }, { type: "multi_value_multi_select", options: ["Acknowledge/Confirm"], widget: "checkbox_group", value: ["Acknowledge/Confirm"], source: "rule:privacy_notice", flag: null });
+    const { p } = panel(ack);
+    assert.deepEqual([p.state, p.value, p.uncheck], ["sure", ["Acknowledge/Confirm"], true]);
+  });
+
+  it("posée : à toi, avec la raison — inconnue, clause étrangère, sens incertain, ou ta règle sur « me demander »", () => {
+    const note = (attestation: unknown) => panel(consent(attestation)).p;
+    assert.deepEqual([note({ types: [], ask: "unknown" }).state, note({ types: [], ask: "unknown" }).note], ["you", "Case de consentement — à toi. Je ne la reconnais pas."]);
+    assert.equal(note({ types: ["truthfulness"], ask: "foreign", clause: "arbitrage" }).note, "Case de consentement — à toi. Elle engage aussi à autre chose : arbitrage.");
+    assert.equal(note({ types: ["marketing"], ask: "unclear" }).note, "Case de consentement — à toi. Je ne sais pas si la cocher accepte ou refuse.");
+    assert.equal(note({ types: ["data_retention"], ask: "no_rule" }).note, "Case de consentement — à toi. Ta règle « garder mon dossier » est sur « me demander ».");
+    // Jamais de valeur à écrire pour une case posée, quoi que dise le dossier.
+    const forced = panel(consent({ types: [], ask: "unknown" }, { value: true })).p;
+    assert.deepEqual([forced.state, forced.value, forced.uncheck], ["you", false, undefined]);
+  });
+
+  it("sans trace d'une règle, une case cochée dans le dossier n'est JAMAIS sûre (dossiers d'avant, autre chemin)", () => {
+    for (const attestation of [undefined, null, {}, { types: ["data_retention"] }, { types: ["data_retention"], rule: "toujours" }, { rule: "check" }, "check"]) {
+      const { p } = panel(consent(attestation, { value: true, flag: null }));
+      assert.deepEqual([p.state, p.value], ["you", false], JSON.stringify(attestation));
+    }
+  });
+
+  it("elle la décoche d'un clic : c'est SA décision — la valeur est fausse, la règle ne dit plus rien", () => {
+    const { d } = panel(ticked);
+    assert.equal(C.correctionRefusal(d.fields[0], false), null);
+    const after = C.withCorrection(d, "page:consent", false, "panel", "2026-10-09T10:00:00.000Z");
+    const p = C.panelFields(after)[0];
+    assert.deepEqual([after.fields[0].value, after.fields[0].edited, p.state, p.value, p.uncheck], [false, true, "sure", false, undefined]);
+    assert.equal(p.sourceLabel, "décochée par toi");
+    assert.equal(C.runCounts(C.panelFields(after)).unreviewed, 0);
+    // Choix multiple à une option : décocher, c'est la liste vide.
+    const ack = panel(consent({ types: ["privacy_notice"], rule: "check", sense: "accept" }, { type: "multi_value_multi_select", options: ["Acknowledge/Confirm"], value: ["Acknowledge/Confirm"], source: "rule:privacy_notice", flag: null }));
+    assert.equal(C.correctionRefusal(ack.d.fields[0], []), null);
+  });
+
+  it("COCHER une case ne passe jamais par le panneau ni par l'API : seulement sa règle, ou son geste dans la page", () => {
+    const refused = "Cette case se coche dans la page, par toi.";
+    for (const raw of [ticked, left, consent({ types: [], ask: "unknown" })]) {
+      const { d } = panel(raw);
+      assert.equal(C.correctionRefusal(d.fields[0], true), refused);
+      assert.equal(C.correctionRefusal(d.fields[0], "true"), refused);
+    }
+    const ack = panel(consent({ types: ["privacy_notice"], ask: "no_rule" }, { type: "multi_value_multi_select", options: ["Acknowledge/Confirm"], value: [] }));
+    assert.equal(C.correctionRefusal(ack.d.fields[0], ["Acknowledge/Confirm"]), refused);
+    // Et décocher une case qui n'est pas cochée par règle n'a pas de sens : même refus.
+    assert.equal(C.correctionRefusal(panel(consent({ types: [], ask: "unknown" })).d.fields[0], false), refused);
+  });
+
+  it("le journal de la règle (texte de la case, types, règle appliquée) traverse le dossier sans perte", () => {
+    const { d } = panel(ticked);
+    const back = fromDossier(d).fields[0] as Record<string, unknown>;
+    assert.deepEqual(back.attestation, { types: ["data_retention"], rule: "check", sense: "accept" });
+    assert.equal(back.label, RETAIN);
+  });
+
+  it("les dix types ont un nom que la personne lit, dans l'ordre de la spec", () => {
+    assert.deepEqual(C.ATTESTATION_TYPES, ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete"]);
+    assert.deepEqual(C.ATTESTATION_TYPES.map((t) => C.ATTESTATION_LABELS[t].title), [
+      "Informations exactes", "Politique de confidentialité lue", "Traitement de mes données", "Garder mon dossier", "Vivier",
+      "Communications", "Vérification d'antécédents", "Casier", "Sanctions", "Non-concurrence",
+    ]);
+  });
+});
+
 describe("option retenue par alias", () => {
   const dossier = () =>
     toDossier(

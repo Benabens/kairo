@@ -98,6 +98,59 @@ test("ce qui ne quitte jamais la page : la case de consentement que Ben coche", 
   expect((await react(page)).consent).toBe(true);
 });
 
+// --- Cases de consentement : cochées par la règle écrite de la personne (spec § 7.5, 083) ---
+const CONSENT = "gdpr_demographic_data_consent_given";
+/** La case telle que le serveur la rend quand SA règle l'a cochée. */
+const ruled = (): PanelField[] =>
+  FIELDS().map((f) => (f.key === CONSENT ? { ...f, value: true, state: "sure", source: "rule:data_processing", sourceLabel: "cochée · ta règle « traitement de mes données »", uncheck: true } : f));
+
+test("sa règle a coché la case : le copilote la coche, la relit et la marque — sans toucher au bouton final", async ({ kit, page }) => {
+  await begin(kit, { fields: ruled() });
+  expect((await react(page)).consent).toBe(true);
+  const writes = Object.assign({}, ...(await calls(kit)).filter((c) => c.method === "PATCH").map((c) => c.body.writes ?? {}));
+  expect(writes[CONSENT]).toEqual({ write: "ok" });
+  expect((await kit.call<Record<string, string>>("agent.marks"))[CONSENT]).toBe("sure");
+  // Ses propres écritures ne sont pas des corrections ; rien n'a atteint le bouton final.
+  expect(await puts(kit)).toEqual([]);
+  expect(await finalEvents(page)).toEqual([]);
+});
+
+test("elle la décoche dans le panneau : la page suit, et rien ne la recoche", async ({ kit, page }) => {
+  await begin(kit, { fields: ruled() });
+  expect((await react(page)).consent).toBe(true);
+  await kit.call("agent.panelUnticks", CONSENT);
+  await expect.poll(async () => (await react(page)).consent).toBe(false);
+  // La page remonte son formulaire : ce qui était écrit revient, pas la case qu'elle a refusée.
+  await page.evaluate(() => (window as any).__remount());
+  await expect.poll(async () => (await react(page)).first_name, { timeout: 8000 }).toBe("Ada");
+  await page.waitForTimeout(600);
+  expect((await react(page)).consent).toBeFalsy();
+});
+
+test("elle la décoche dans la page : le dossier l'apprend, et rien ne la recoche", async ({ kit, page }) => {
+  await begin(kit, { fields: ruled() });
+  await page.locator(`#${CONSENT}`).uncheck();
+  await expect.poll(async () => (await puts(kit)).map((c) => [c.path, c.body])).toEqual([[`/fields/${CONSENT}`, { value: false, where: "page" }]]);
+  await page.evaluate(() => (window as any).__remount());
+  await expect.poll(async () => (await react(page)).first_name, { timeout: 8000 }).toBe("Ada");
+  await page.waitForTimeout(600);
+  expect((await react(page)).consent).toBeFalsy();
+  // Si elle la recoche elle-même ensuite, c'est son geste : il ne quitte pas la page.
+  await page.locator(`#${CONSENT}`).check();
+  await page.waitForTimeout(600);
+  expect((await puts(kit)).length).toBe(1);
+  expect((await react(page)).consent).toBe(true);
+});
+
+test("une case que sa règle laisse décochée n'est pas touchée — même si le site l'a cochée d'office", async ({ kit, page }) => {
+  await kit.open("react-form.html", FORM);
+  await page.locator(`#${CONSENT}`).check(); // le site (ici : avant que le copilote n'arrive)
+  const left = FIELDS().map((f) => (f.key === CONSENT ? { ...f, value: false, state: "sure" as const, source: "rule:data_processing" } : f));
+  await kit.call("agent.start", { fields: left, cv: { name: "ada-martin-cv.pdf", text: "%PDF-1.4" } });
+  expect((await react(page)).consent).toBe(true);
+  expect(await puts(kit)).toEqual([]);
+});
+
 test("ce que Ben tape pendant que le cerveau réfléchit n'est jamais écrasé", async ({ kit, page }) => {
   await kit.open("react-form.html", FORM);
   const started = kit.call("agent.start", { fields: FIELDS(), thinking: 8, cv: null });

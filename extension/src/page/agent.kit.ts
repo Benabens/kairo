@@ -78,6 +78,8 @@ function start(options: FakeOptions): Promise<void> {
       } else if (method === "PUT") {
         const f = view.fields.find((x) => `/fields/${encodeURIComponent(x.key)}` === path);
         if (f) Object.assign(f, { value: (body as { value: FieldValue }).value, state: "sure", reviewedAt: "2026-10-07T10:05:00Z" });
+        // Une case que la personne décoche n'est plus « cochée par sa règle ».
+        if (f) delete f.uncheck;
       } else if (method === "POST" && path === "/submitted") {
         view.run.state = "submitted";
       }
@@ -127,6 +129,15 @@ const agentKit = {
   panelCorrects: (key: string, value: FieldValue) => {
     const f = world.view?.fields.find((x) => x.key === key);
     if (f) Object.assign(f, { value, state: "sure", reviewedAt: "2026-10-07T10:06:00Z" });
+    world.command?.({ type: "sync" });
+  },
+  /** Le panneau décoche une case que la règle de la personne avait cochée, puis « sync ». */
+  panelUnticks: (key: string) => {
+    const f = world.view?.fields.find((x) => x.key === key);
+    if (f) {
+      Object.assign(f, { value: false, state: "sure", reviewedAt: "2026-10-07T10:06:00Z" });
+      delete f.uncheck;
+    }
     world.command?.({ type: "sync" });
   },
   /** « ok » dans le panneau : le champ est relu, puis « sync ». */

@@ -85,7 +85,8 @@ type Result = { data: unknown; error: PgError | null };
 const pgError = (code: string, message: string): PgError => ({ code, message, details: null, hint: null });
 const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
-const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing"];
+const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice"];
+const ATTESTATION_TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete"];
 /** Droits par COLONNE (087) : le compte ne lit de ses appairages que ce qui s'affiche. */
 const COLUMNS: Record<string, string[]> = { copilot_pairing: ["id", "created_at", "expires_at", "redeemed_at", "connected_at", "revoked_at"] };
 const PAIRING_SELECTOR = /^[0-9A-HJKMNP-TV-Z]{3}$/;
@@ -98,13 +99,18 @@ const GRANTS: Record<string, string[]> = {
   copilot_task: ["select"],
   copilot_field_outcome: ["select", "insert"],
   copilot_pairing: ["select"],
+  attestation_choice: ["select", "insert", "update", "delete"],
 };
 
 export class FakeDb {
   tables: Record<string, Row[]> = {
     application: [], my_opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
-    copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [],
+    copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [], attestation_choice: [],
   };
+  /** Le compte du propriétaire (`kairo_is_owner()`). */
+  owner = "18142fb3-2c50-439b-b672-07f75ea2f332";
+  /** Base d'avant la migration 083 : ni la table des règles, ni sa fonction. */
+  without083 = false;
   /** Jetons d'accès valides → compte (et la session Supabase qui les porte, si on la suit). */
   tokens = new Map<string, { sub: string; email: string; session?: string }>();
   /** Adresse de chaque compte (`auth.users`). */
@@ -216,6 +222,14 @@ export class FakeDb {
     this.calls.push(`rpc ${name}`);
     const runs = this.tables.copilot_run;
     const pairings = this.tables.copilot_pairing;
+    if (name === "attestation_owner_defaults") {
+      if (this.without083) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
+      if (!sub) return { data: null, error: pgError("42501", `permission denied for function ${name}`) };
+      // Les dix règles du propriétaire, une fois : déjà une ligne, ou un autre compte — rien.
+      if (sub !== this.owner || this.tables.attestation_choice.some((r) => r.user_id === sub)) return { data: false, error: null };
+      for (const type of ATTESTATION_TYPES) this.tables.attestation_choice.push({ user_id: sub, type, choice: "check", decided_at: this.now() });
+      return { data: true, error: null };
+    }
     if (name.startsWith("copilot_pairing_") || name === "copilot_session_revoked") {
       if (this.without087) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
       if (!sub) return { data: null, error: pgError("42501", `permission denied for function ${name}`) };
@@ -343,7 +357,7 @@ class FakeQuery implements PromiseLike<Result> {
       db.failNext = null;
       return { data: null, error };
     }
-    if (!db.tables[table]) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
+    if (!db.tables[table] || (table === "attestation_choice" && db.without083)) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
     const op = this.op === "upsert" ? "insert" : this.op;
     if (!sub || !(GRANTS[table] ?? []).includes(op)) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };
     if (COLUMNS[table]) {
@@ -409,6 +423,14 @@ class FakeQuery implements PromiseLike<Result> {
         if (twice) return pgError("23505", 'duplicate key value violates unique constraint "copilot_field_outcome_run_id_field_key_key"');
         if (!db.tables.copilot_run.some((r) => r.id === given.run_id && r.user_id === sub)) return pgError("23503", "insert or update on table violates foreign key constraint");
         made.push({ ...given, user_id: sub, created_at: at });
+      } else if (table === "attestation_choice") {
+        // 083 : dix types (jamais « other »), trois choix ; une ligne par compte et par type.
+        if (!ATTESTATION_TYPES.includes(String(given.type))) return pgError("23514", 'new row for relation "attestation_choice" violates check constraint "attestation_choice_type_check"');
+        if (!["check", "leave", "ask"].includes(String(given.choice))) return pgError("23514", 'new row for relation "attestation_choice" violates check constraint "attestation_choice_choice_check"');
+        const mine = db.tables.attestation_choice.find((r) => r.user_id === sub && r.type === given.type);
+        if (mine && this.op !== "upsert") return pgError("23505", 'duplicate key value violates unique constraint "attestation_choice_pkey"');
+        if (mine) Object.assign(mine, { choice: given.choice, decided_at: given.decided_at ?? at });
+        else made.push({ decided_at: at, ...given, user_id: sub });
       } else {
         return pgError("0A000", `fausse base : insertion dans ${table} non gérée`);
       }

@@ -168,8 +168,10 @@ export interface PanelField {
   reviewedAt: string | null;
   write: WriteStatus | null;
   writeReason: WriteReason | null;
-  /** Éditable dans le panneau (ni fichier, ni sensible ouvert). */
+  /** Éditable dans le panneau (ni fichier, ni sensible ouvert, ni case de consentement). */
   editable: boolean;
+  /** Case de consentement cochée par la règle de la personne : elle peut la décocher d'un clic. */
+  uncheck?: true;
   /** Sensible ouvert : la réponse ne quitte pas l'appareil. */
   local: boolean;
   /**
@@ -493,6 +495,98 @@ export function sanitizeSurvey(raw: unknown): Survey | null {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Cases de consentement (spec § 7.5, migration 083)                   */
+/* Une case n'est jamais cochée d'office : seulement par la règle que  */
+/* la personne a écrite pour SON type. Le cerveau l'applique et laisse */
+/* dans le dossier de quoi le relire (`attestation` : types, règle).   */
+/* ------------------------------------------------------------------ */
+
+/** Les dix types de case, dans l'ordre de la spec et des réglages. */
+export const ATTESTATION_TYPES = [
+  "truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool",
+  "marketing", "background_check", "criminal_record", "sanctions", "non_compete",
+] as const;
+export type AttestationType = (typeof ATTESTATION_TYPES)[number];
+/** Le choix de la personne pour un type. Pas de ligne en base = « ask ». */
+export type AttestationChoice = "check" | "leave" | "ask";
+export const ATTESTATION_CHOICES: readonly AttestationChoice[] = ["check", "ask", "leave"];
+
+/** Nom d'un type et la case qui l'illustre (Réglages › Copilote, libellés de la spec § 7.5). */
+export const ATTESTATION_LABELS: Record<AttestationType, { title: string; example: string }> = {
+  truthfulness: { title: "Informations exactes", example: "Je certifie que ces informations sont exactes." },
+  privacy_notice: { title: "Politique de confidentialité lue", example: "J'ai lu la politique de confidentialité." },
+  data_processing: { title: "Traitement de mes données", example: "J'accepte que mes données soient traitées pour cette candidature." },
+  data_retention: { title: "Garder mon dossier", example: "Conserver ma candidature pour d'autres postes." },
+  talent_pool: { title: "Vivier", example: "Rejoindre la communauté de talents, être recontacté." },
+  marketing: { title: "Communications", example: "Recevoir des offres et des nouvelles par e-mail." },
+  background_check: { title: "Vérification d'antécédents", example: "J'accepte une vérification de mes antécédents." },
+  criminal_record: { title: "Casier", example: "Je déclare ne pas avoir été condamné." },
+  sanctions: { title: "Sanctions", example: "Je ne suis visé par aucune sanction ni restriction d'exportation." },
+  non_compete: { title: "Non-concurrence", example: "Je ne suis lié par aucune clause de non-concurrence." },
+};
+
+/** Ce que le cerveau a noté d'une case (JSON `attestation` du champ). */
+interface ConsentJournal {
+  types: AttestationType[];
+  /** La règle appliquée : l'accord (« cocher ») ou le refus (« laisser »). */
+  rule?: "check" | "leave";
+  /** Cochée, la case vaut accord — ou refus (« cochez pour ne pas recevoir… »). */
+  sense?: "accept" | "refuse";
+  /** Pourquoi elle est posée à la personne. */
+  ask?: "unknown" | "foreign" | "unclear" | "no_rule";
+  clause?: string;
+}
+
+function consentJournal(f: DossierField): ConsentJournal | null {
+  const raw = f.extras?.attestation;
+  if (f.kind !== "attestation" || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const j = raw as Record<string, unknown>;
+  const types = Array.isArray(j.types) ? j.types.filter((t): t is AttestationType => isOneOf(ATTESTATION_TYPES, t)) : [];
+  return {
+    types,
+    ...(j.rule === "check" || j.rule === "leave" ? { rule: j.rule } : {}),
+    ...(j.sense === "refuse" ? { sense: "refuse" as const } : { sense: "accept" as const }),
+    ...(isOneOf(["unknown", "foreign", "unclear", "no_rule"] as const, j.ask) ? { ask: j.ask } : {}),
+    ...(typeof j.clause === "string" && /^[\p{L} '-]{1,40}$/u.test(j.clause) ? { clause: j.clause } : {}),
+  };
+}
+
+/** La case est-elle cochée, telle que le dossier la porte (case : vrai ; option unique : la liste) ? */
+const isTicked = (v: DossierField["value"]): boolean => v === true || (Array.isArray(v) && v.length > 0);
+
+/**
+ * La règle de la personne s'est appliquée à cette case : le cerveau en a laissé la trace
+ * (au moins un type reconnu, et « cocher » ou « laisser »), et elle n'y a pas touché depuis.
+ * Sans cette trace, une case cochée dans le dossier n'est JAMAIS écrite par le copilote.
+ */
+function ruledConsent(f: DossierField): (ConsentJournal & { rule: "check" | "leave" }) | null {
+  const j = consentJournal(f);
+  return j && j.rule && j.types.length > 0 && !f.edited ? (j as ConsentJournal & { rule: "check" | "leave" }) : null;
+}
+
+/** Elle a décoché la case elle-même (panneau ou page) : c'est sa décision, plus rien à lui demander. */
+const untickedByPerson = (f: DossierField): boolean => f.kind === "attestation" && f.edited === true && !isTicked(f.value);
+
+/** « ta règle « garder mon dossier » », « tes règles « a » et « b » ». */
+function rulesText(types: AttestationType[]): string {
+  const names = types.map((t) => `« ${ATTESTATION_LABELS[t].title.toLocaleLowerCase("fr")} »`);
+  if (names.length === 1) return `ta règle ${names[0]}`;
+  return `tes règles ${names.slice(0, -1).join(", ")} et ${names.at(-1)}`;
+}
+
+/** Pourquoi une case de consentement est posée à la personne, en clair. */
+function consentNote(f: DossierField): string {
+  const j = consentJournal(f);
+  const head = "Case de consentement — à toi.";
+  if (j?.ask === "unknown") return `${head} Je ne la reconnais pas.`;
+  if (j?.ask === "foreign") return `${head} Elle engage aussi à autre chose${j.clause ? ` : ${j.clause}` : ""}.`;
+  if (j?.ask === "unclear") return `${head} Je ne sais pas si la cocher accepte ou refuse.`;
+  if (j?.ask === "no_rule" && j.types.length === 1) return `${head} Ta règle ${rulesText(j.types).slice("ta règle ".length)} est sur « me demander ».`;
+  if (j?.ask === "no_rule" && j.types.length > 1) return `${head} Une de ${rulesText(j.types)} est sur « me demander ».`;
+  return "Case de consentement — à toi de la cocher dans la page.";
+}
+
 /** Sensible OUVERT : sa réponse ne vit pas en base (profil local, coffre de l'extension). */
 function isOpenSensitive(f: DossierField): boolean {
   return f.kind === "sensitive" && !isClosedSensitive(f);
@@ -504,8 +598,9 @@ type YouReason = "write_failed" | "attestation" | "local" | "no_answer" | "no_fi
 function youReason(d: Dossier, f: DossierField): YouReason | null {
   // Un champ dont l'écriture n'a pas pris est à la personne, quelle que soit sa source (§ 7.4).
   if (d.runner?.fields?.[f.key]?.write === "failed") return "write_failed";
-  // S1 : aucune règle d'attestation n'existe — le copilote ne coche jamais une case.
-  if (f.kind === "attestation") return "attestation";
+  // Une case de consentement est à la personne, sauf si SA règle s'y est appliquée (083) ou
+  // si elle l'a décochée elle-même.
+  if (f.kind === "attestation") return ruledConsent(f) || untickedByPerson(f) ? null : "attestation";
   if (isOpenSensitive(f)) return "local";
   if (f.kind === "sensitive") return sensitiveAnswer(f) === "" ? "no_answer" : null;
   if (f.kind === "file") return isEmptyValue(f.value) && !f.filename ? "no_file" : null;
@@ -520,7 +615,7 @@ function youReason(d: Dossier, f: DossierField): YouReason | null {
  */
 export function fieldState(d: Dossier, f: DossierField): FieldState {
   if (youReason(d, f)) return "you";
-  if (f.kind === "sensitive" || f.kind === "file" || f.edited) return "sure";
+  if (f.kind === "sensitive" || f.kind === "file" || f.kind === "attestation" || f.edited) return "sure";
   if (f.kind === "free_text") return "check";
   return f.confidence === "high" && f.flag !== "a_valider" ? "sure" : "check";
 }
@@ -563,6 +658,13 @@ const PROFILE_FACTS: Record<string, string> = {
 
 /** D'où vient la réponse d'un champ, en clair (dépliage du champ dans le panneau). */
 export function sourceLabel(f: DossierField): string {
+  // Une case de consentement dit QUELLE règle de la personne a joué, et dans quel sens.
+  const ruled = ruledConsent(f);
+  if (ruled) {
+    if (ruled.rule === "check" && isTicked(f.value)) return `cochée · ${rulesText(ruled.types)}`;
+    return `laissée décochée · ${rulesText(ruled.types)}${ruled.rule === "check" ? " (la cocher refuserait)" : ""}`;
+  }
+  if (untickedByPerson(f)) return "décochée par toi";
   // « ben » : la source que le planificateur donne à une case d'attestation.
   if (f.edited || f.source === "user" || f.source === "ben") return "toi";
   const [head, ...rest] = f.source.split(":");
@@ -595,7 +697,8 @@ const YOU_NOTES: Record<YouReason, string> = {
  * une case de consentement ne se coche pas à sa place. Un document voyage par son nom.
  */
 function panelValue(f: DossierField): FieldValue {
-  if (f.kind === "attestation") return false;
+  // Une case : ce que SA règle a décidé (ou son propre refus) — sinon rien, jamais « cochée ».
+  if (f.kind === "attestation") return ruledConsent(f) && (typeof f.value === "boolean" || Array.isArray(f.value)) ? f.value : false;
   if (f.kind === "sensitive") return isClosedSensitive(f) ? sensitiveAnswer(f) : "";
   if (f.kind === "file") return f.filename ?? (typeof f.value === "string" ? (f.value.split("/").pop() ?? "") : "");
   return f.value;
@@ -645,12 +748,13 @@ export function panelFields(d: Dossier): PanelField[] {
         options: open ? [] : fieldOptions(d, f),
         source: f.edited ? "user" : f.source,
         sourceLabel: sourceLabel(f),
-        note: reason ? YOU_NOTES[reason] : null,
+        note: reason === "attestation" ? consentNote(f) : reason ? YOU_NOTES[reason] : null,
         reviewedAt: f.reviewedAt ?? null,
         write: report?.write ?? null,
         writeReason: report?.writeReason ?? null,
         editable: !open && f.kind !== "file" && f.kind !== "attestation",
         local: open,
+        ...(ruledConsent(f)?.rule === "check" && isTicked(f.value) ? { uncheck: true as const } : {}),
         ...writeHints(f),
         ...writeMirrors(f),
         ...(wholeIn(rank, 0, MAX_SURVEY_QUESTIONS) ? { rank } : {}),
@@ -732,8 +836,12 @@ const MAX_ANSWER_ITEMS = 200;
 export function correctionRefusal(f: DossierField | undefined, value: unknown): string | null {
   if (!f) return "Ce champ n'est pas dans le dossier.";
   if (f.kind === "hidden") return "Ce champ ne se corrige pas.";
-  // S1 : une case de consentement se coche dans la page, par la personne — jamais par le copilote.
-  if (f.kind === "attestation") return "Cette case se coche dans la page, par toi.";
+  // Une case de consentement ne se COCHE jamais par ici : seulement par la règle de la personne
+  // (le cerveau), ou par son geste dans la page. La décocher quand sa règle l'a cochée, oui.
+  if (f.kind === "attestation") {
+    const unticks = value === false || (Array.isArray(value) && value.length === 0);
+    return unticks && ruledConsent(f)?.rule === "check" && isTicked(f.value) ? null : "Cette case se coche dans la page, par toi.";
+  }
   if (isOpenSensitive(f)) return "Cette réponse reste hors de Kairo : saisis-la dans la page.";
   if (f.kind === "file") return "Un document se joint dans la page.";
   const text = (v: unknown, max: number) => typeof v === "string" && v.length <= max;

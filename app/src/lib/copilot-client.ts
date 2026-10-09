@@ -5,10 +5,13 @@
  * relu côté serveur par l'extension : ni jeton ni réponse ne passent par ce message
  * (docs/COPILOT-SPEC.md § 12.1).
  */
-import { COPILOT_EXTENSION_ID, type CopilotError, type PairedExtension } from "./copilot";
+import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type AttestationType, type CopilotError, type PairedExtension } from "./copilot";
 
 /** `signedOut` : l'extension est là, mais pas connectée à ce compte — proposer de la connecter. */
-export type OpenResult = { ok: true; opened: number } | { ok: false; message: string; signedOut?: true };
+export type OpenResult =
+  /** `rulesSeeded` : ses dix règles de cases de consentement viennent d'être posées — à lui dire. */
+  | { ok: true; opened: number; rulesSeeded?: true }
+  | { ok: false; message: string; signedOut?: true };
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
 export interface ApiDeps {
@@ -73,7 +76,7 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
   } catch {
     return { ok: false, message: UNREACHABLE };
   }
-  const body = (await res.json().catch(() => null)) as ({ batchId?: string } & Partial<CopilotError>) | null;
+  const body = (await res.json().catch(() => null)) as ({ batchId?: string; rulesSeeded?: unknown } & Partial<CopilotError>) | null;
   if (!res.ok || !body?.batchId) {
     const error = body?.error;
     if (error?.code === "already_running") return { ok: false, message: `${error.message} Reprends-le depuis le panneau du copilote.` };
@@ -84,20 +87,24 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
     return { ok: false, signedOut: true, message: "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis rouvre la candidature dans le copilote." };
   }
   if (!reply?.ok) return { ok: false, message: NO_EXTENSION };
-  return { ok: true, opened: reply.opened ?? 0 };
+  return { ok: true, opened: reply.opened ?? 0, ...(body.rulesSeeded === true ? { rulesSeeded: true as const } : {}) };
 }
 
 /* ------------------------------------------------------------------ */
 /* Connecter l'extension depuis Kairo (appairage, migration 087)       */
 /* ------------------------------------------------------------------ */
 
-/** Un appel à `/api/copilot/auth/*` avec la session du site : le corps JSON, ou un message. */
-async function call(method: "GET" | "POST" | "DELETE", path: string, deps: ApiDeps, fallback: string): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; message: string }> {
+/** Un appel à `/api/copilot/*` avec la session du site : le corps JSON, ou un message. */
+async function call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, deps: ApiDeps, fallback: string, payload?: unknown): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; message: string }> {
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
   let res: Response;
   try {
-    res = await deps.fetch(`/api/copilot/auth/${path}`, { method, headers: { Authorization: `Bearer ${token}` } });
+    res = await deps.fetch(`/api/copilot/${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+    });
   } catch {
     return { ok: false, message: UNREACHABLE };
   }
@@ -111,7 +118,7 @@ export type CodeResult = { ok: true; code: string; expiresAt: string } | { ok: f
 /** « Connecter l'extension » : le code à taper dans son panneau (montré une fois, cinq minutes). */
 export async function requestPairingCode(deps: ApiDeps = browserDeps()): Promise<CodeResult> {
   const fallback = "Le code n'a pas pu être créé. Réessaie dans un instant.";
-  const reply = await call("POST", "pairing", deps, fallback);
+  const reply = await call("POST", "auth/pairing", deps, fallback);
   if (!reply.ok) return reply;
   const { code, expiresAt } = reply.body;
   return typeof code === "string" && typeof expiresAt === "string" ? { ok: true, code, expiresAt } : { ok: false, message: fallback };
@@ -119,13 +126,40 @@ export async function requestPairingCode(deps: ApiDeps = browserDeps()): Promise
 
 /** Les extensions connectées à ce compte ; null : on ne sait pas (panne, session perdue). */
 export async function connectedExtensions(deps: ApiDeps = browserDeps()): Promise<PairedExtension[] | null> {
-  const reply = await call("GET", "pairings", deps, "");
+  const reply = await call("GET", "auth/pairings", deps, "");
   if (!reply.ok || !Array.isArray(reply.body.extensions)) return null;
   return (reply.body.extensions as Partial<PairedExtension>[]).filter((e): e is PairedExtension => typeof e?.id === "string" && typeof e.connectedAt === "string");
 }
 
 /** Déconnecte une extension : sa session est fermée, elle redemandera un code. */
 export async function disconnectExtension(id: string, deps: ApiDeps = browserDeps()): Promise<{ ok: true } | { ok: false; message: string }> {
-  const reply = await call("DELETE", `pairings/${encodeURIComponent(id)}`, deps, "L'extension n'a pas pu être déconnectée. Réessaie dans un instant.");
+  const reply = await call("DELETE", `auth/pairings/${encodeURIComponent(id)}`, deps, "L'extension n'a pas pu être déconnectée. Réessaie dans un instant.");
+  return reply.ok ? { ok: true } : reply;
+}
+
+/* ------------------------------------------------------------------ */
+/* Cases de consentement : les règles de la personne (spec § 7.5, 083) */
+/* ------------------------------------------------------------------ */
+
+export type ConsentRules = { ok: true; choices: Record<AttestationType, AttestationChoice>; seeded: boolean } | { ok: false; message: string };
+
+/**
+ * Le choix de la personne pour chacun des dix types. `seeded` : ses règles viennent d'être
+ * posées (première ouverture du propriétaire) — à lui montrer. Ce qui manque ou ne se lit pas
+ * vaut « me demander » : jamais un accord.
+ */
+export async function consentRules(deps: ApiDeps = browserDeps()): Promise<ConsentRules> {
+  const reply = await call("GET", "attestations", deps, "Tes règles n'ont pas pu être lues. Recharge la page.");
+  if (!reply.ok) return reply;
+  const given = (reply.body.choices ?? {}) as Record<string, unknown>;
+  const choices = Object.fromEntries(
+    ATTESTATION_TYPES.map((type): [AttestationType, AttestationChoice] => [type, given[type] === "check" || given[type] === "leave" ? given[type] : "ask"]),
+  ) as Record<AttestationType, AttestationChoice>;
+  return { ok: true, choices, seeded: reply.body.seeded === true };
+}
+
+/** Change la règle d'un type : « cocher pour moi », « me demander » ou « laisser décochée ». */
+export async function setConsentRule(type: AttestationType, choice: AttestationChoice, deps: ApiDeps = browserDeps()): Promise<{ ok: true } | { ok: false; message: string }> {
+  const reply = await call("PUT", `attestations/${encodeURIComponent(type)}`, deps, "Ce réglage n'a pas pu être enregistré. Réessaie dans un instant.", { choice });
   return reply.ok ? { ok: true } : reply;
 }

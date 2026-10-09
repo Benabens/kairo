@@ -41,6 +41,8 @@ const R = {
   pairings: await import("../../app/api/copilot/auth/pairings/route"),
   pairingOne: await import("../../app/api/copilot/auth/pairings/[id]/route"),
   logout: await import("../../app/api/copilot/auth/logout/route"),
+  attestations: await import("../../app/api/copilot/attestations/route"),
+  attestation: await import("../../app/api/copilot/attestations/[type]/route"),
 };
 const { updateSession } = await import("../supabase-middleware");
 const { NextRequest } = await import("next/server");
@@ -449,8 +451,8 @@ describe("POST /runs/:id/survey : le relevé d'une étape part au cerveau", () =
     assert.deepEqual(run.survey, surveyOf([question()])); // ni `value`, ni `answers`, ni l'identifiant d'option
     assert.deepEqual([run.state, run.step_index, run.step_count, run.heartbeat_at], ["resolving", 0, 2, NOW]);
     assert.deepEqual(db.tables.copilot_task.map((t) => [t.run_id, t.kind, t.status, t.input, t.user_id]), [[id, "resolve", "queued", { step: 0 }, BEN]]);
-    // (Chaque route demande d'abord à la base si le jeton est celui d'une extension déconnectée.)
-    assert.equal(db.calls.filter((c) => c.startsWith("rpc") && c !== "rpc copilot_session_revoked").join(), "rpc copilot_task_enqueue");
+    // Une seule tâche déposée pour ce relevé (les autres appels : session, règles du propriétaire).
+    assert.equal(db.calls.filter((c) => c.startsWith("rpc copilot_task")).join(), "rpc copilot_task_enqueue");
   });
 
   it("une résolution déjà ouverte n'est pas une erreur : 202, le relevé le plus récent est gardé, pas de seconde tâche", async () => {
@@ -1094,6 +1096,72 @@ describe("appairage de l'extension depuis l'app (décision du 09/10)", () => {
     } finally {
       [console.error, console.warn, console.info] = consoles;
     }
+  });
+});
+
+describe("cases de consentement : les règles de la personne, par type (migration 083)", () => {
+  const TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete"];
+  const all = (choice: string) => Object.fromEntries(TYPES.map((t) => [t, choice]));
+  const read = (token = "tok-ben") => call(R.attestations.GET, "GET", "/attestations", { token });
+  const set = (type: string, choice: unknown, token = "tok-ben") => call(R.attestation.PUT, "PUT", `/attestations/${type}`, { params: { type }, body: { choice }, token });
+  const rules = (user: string) => Object.fromEntries(db.tables.attestation_choice.filter((r) => r.user_id === user).map((r) => [r.type, r.choice]));
+
+  it("première ouverture du propriétaire : ses dix règles sont écrites sous son jeton, sur « cocher », et annoncées", async () => {
+    assert.deepEqual(await read(), [200, { choices: all("check"), seeded: true }]);
+    assert.deepEqual(rules(BEN), all("check"));
+    // Une seule fois : ensuite, elles se lisent, c'est tout.
+    assert.deepEqual(await read(), [200, { choices: all("check"), seeded: false }]);
+    assert.equal(db.tables.attestation_choice.length, 10);
+  });
+
+  it("tout autre compte : rien n'est écrit — pas de ligne vaut « me demander »", async () => {
+    assert.deepEqual(await read("tok-alice"), [200, { choices: all("ask"), seeded: false }]);
+    assert.deepEqual(db.tables.attestation_choice, []);
+    assert.equal((await call(R.attestations.GET, "GET", "/attestations", { token: null }))[0], 401);
+  });
+
+  it("changer un type : le sien seulement ; et ce qu'il a repassé sur « me demander » le reste", async () => {
+    await read();
+    assert.deepEqual(await set("marketing", "leave"), [200, { ok: true }]);
+    assert.deepEqual(await set("criminal_record", "ask"), [200, { ok: true }]);
+    assert.deepEqual(await set("truthfulness", "check", "tok-alice"), [200, { ok: true }]);
+    const [, mine] = await read();
+    assert.deepEqual(mine, { choices: { ...all("check"), marketing: "leave", criminal_record: "ask" }, seeded: false });
+    assert.deepEqual((await read("tok-alice"))[1], { choices: { ...all("ask"), truthfulness: "check" }, seeded: false });
+    // Tout repassé sur « me demander » : rien n'est reposé sur « cocher » derrière son dos.
+    for (const type of TYPES) await set(type, "ask");
+    assert.deepEqual(await read(), [200, { choices: all("ask"), seeded: false }]);
+  });
+
+  it("pas de règle pour un type inconnu, ni de choix hors liste", async () => {
+    const invalid = [400, { error: { code: "invalid", message: "Ce réglage n'existe pas." } }];
+    assert.deepEqual(await set("other", "check"), invalid);
+    assert.deepEqual(await set("marketing", "toujours"), invalid);
+    assert.deepEqual(await set("marketing", true), invalid);
+    assert.deepEqual(await set("../auth", "check"), invalid);
+    assert.equal((await call(R.attestation.PUT, "PUT", "/attestations/marketing", { params: { type: "marketing" }, body: { choice: "check" }, token: null }))[0], 401);
+    assert.deepEqual(db.tables.attestation_choice, []);
+  });
+
+  it("« Ouvrir dans le copilote » pose aussi les règles du propriétaire — une fois, et le dit", async () => {
+    const [status, first] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, first.rulesSeeded], [201, true]);
+    assert.deepEqual(rules(BEN), all("check"));
+    runRow(String((first.runs as Row[])[0].id)).state = "abandoned";
+    const [, second] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal("rulesSeeded" in second, false);
+    const [, hers] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" });
+    assert.equal("rulesSeeded" in hers, false);
+    assert.deepEqual(rules(ALICE), {});
+  });
+
+  it("base d'avant la migration 083 : le copilote marche, aucune règle n'existe, les réglages le disent", async () => {
+    db.without083 = true;
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, "rulesSeeded" in body], [201, false]);
+    const off = [503, { error: { code: "server", message: "Les règles de cases de consentement ne sont pas encore disponibles sur ce serveur." } }];
+    assert.deepEqual(await read(), off);
+    assert.deepEqual(await set("marketing", "leave"), off);
   });
 });
 

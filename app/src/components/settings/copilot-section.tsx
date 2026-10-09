@@ -1,10 +1,12 @@
 "use client";
 
+import { ConsentRules } from "@/components/copilot/consent-rules";
 import { PairExtension } from "@/components/copilot/pair-extension";
 
 /**
  * Réglages → « Copilote » : connecter l'extension Chrome du copilote à ce compte, voir celles
- * qui le sont, les déconnecter. L'ancre `#copilote` est celle que le panneau de l'extension ouvre.
+ * qui le sont, les déconnecter ; et les règles de cases de consentement, type par type.
+ * L'ancre `#copilote` est celle que le panneau de l'extension ouvre.
  */
 export function CopilotSection() {
   return (
@@ -16,6 +18,8 @@ export function CopilotSection() {
         tapes dans son panneau.
       </p>
       <PairExtension />
+      <h3 className="consent-heading" id="cases-de-consentement">Cases de consentement</h3>
+      <ConsentRules />
     </section>
   );
 }

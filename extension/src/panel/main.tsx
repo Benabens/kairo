@@ -220,6 +220,8 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview }: FieldRowP
   const shown = asText(field.value);
   const relu = field.state === "check" && field.reviewedAt !== null;
   const canEdit = field.editable && !frozen;
+  // Case de consentement décidée par SA règle (ou décochée par elle) : on dit laquelle, pas « vrai ».
+  const consent = field.kind === "attestation" && field.state === "sure";
   return (
     <li ref={row} className={`field${lit ? " lit" : ""}`} data-key={field.key}>
       <div className="top">
@@ -236,14 +238,17 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview }: FieldRowP
         {field.state === "check" && !relu && !frozen ? (
           <button className="btn" type="button" aria-label={`Marquer « ${field.label} » comme relu`} onClick={() => onReview(field.key)}>ok</button>
         ) : null}
+        {field.uncheck && !frozen ? (
+          <button className="btn" type="button" aria-label={`Décocher « ${field.label.length > 80 ? `${field.label.slice(0, 80)}…` : field.label} »`} onClick={() => onSave(field.key, Array.isArray(field.value) ? [] : false)}>décocher</button>
+        ) : null}
       </div>
-      {!open && shown ? <p className="value">{shown.length > 120 ? `${shown.slice(0, 120)}…` : shown}</p> : null}
+      {consent ? <p className="value">{field.sourceLabel}</p> : !open && shown ? <p className="value">{shown.length > 120 ? `${shown.slice(0, 120)}…` : shown}</p> : null}
       {field.shown ? <p className="note">Dans la page : « {field.shown} »</p> : null}
       {note ? <p className="note">{note}</p> : null}
       <div id={bodyId} hidden={!open}>
-        {canEdit ? <div className="edit"><Editor field={field} onSave={(v) => onSave(field.key, v)} /></div> : shown ? <p className="value">{shown}</p> : null}
+        {canEdit ? <div className="edit"><Editor field={field} onSave={(v) => onSave(field.key, v)} /></div> : shown && !consent ? <p className="value">{shown}</p> : null}
         <p className="source">
-          <span>{field.sourceLabel}</span>
+          <span>{consent ? "Réglages › Copilote › Cases de consentement" : field.sourceLabel}</span>
           {field.surveyKey ? (
             <button className="link" type="button" onClick={() => void ask({ type: "panel.command", tabId: TAB_ID, command: { type: "show", key: field.key } })}>montrer dans la page</button>
           ) : null}

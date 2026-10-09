@@ -220,7 +220,12 @@ export function DetailModal() {
       case "open_copilot": {
         if (!app) return;
         void openInCopilot(app.id).then((r) => {
-          if (r.ok) return toast(`${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`);
+          if (r.ok) {
+            toast(`${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`);
+            // Première ouverture : ses dix règles viennent d'être écrites — un réglage qu'on n'a pas vu n'est pas un choix.
+            if (r.rulesSeeded) toast("Tes dix règles de cases de consentement sont sur « cocher pour moi ». Change un type dans Réglages › Copilote.");
+            return;
+          }
           // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
           if (r.signedOut) setPairOpen(true);
           toast(r.message);

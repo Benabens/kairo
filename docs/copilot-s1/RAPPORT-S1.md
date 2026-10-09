@@ -7,7 +7,8 @@ appliquées en prod par Cowork (constaté le 08/10 : les quatre tables `copilot_
 **Ce qui te sépare de tes 3 vraies candidatures** : la connexion de l'extension est codée
 (appairage depuis l'app, ta décision du 09/10). Il reste à Cowork deux gestes en prod —
 appliquer la migration **087** et déployer la fonction Supabase **`copilot-pair`** — voir
-« Connexion de l'extension ».
+« Connexion de l'extension ». Pour que le copilote coche tes cases de consentement tout seul :
+appliquer aussi la **083** (voir « Cases de consentement »).
 
 ## Où en sont les critères d'acceptation
 
@@ -99,7 +100,7 @@ Critère de la spec : synthétique ≥ 98 % → `chrome.debugger` n'est pas cons
 | Jamais de compte ni de mot de passe | `type=password` et champs de paiement jamais écrits, jamais relevés |
 | Jamais de diplôme inventé | `test_a_degree_above_the_profile_is_never_claimed` (modèle factice qui dit « Yes ») |
 | Jamais de droit au travail que tu n'as pas | table du profil seule ; pays absent → vide ; aucun prompt ne porte la question |
-| Attestations jamais cochées d'office | cerveau, agent, banc : aucune case cochée (voir « Pas fait ») |
+| Attestations cochées seulement par la règle écrite de la personne (083) | sans règle : aucune case cochée (cerveau, agent, 14 témoins) ; avec tes dix règles : les bonnes cases de 3 vrais formulaires, et aucune autre (`witnesses-consent.spec.ts`) |
 | « Infos candidatures » hors du profil | `prof.closed_profile` refuse toute clé hors `profile.example.yaml` ; religion, famille jamais pré-remplies |
 | Jamais de sensible dans un journal, un prompt, un relevé, une mesure | marque espionne côté cerveau ; relevé et mesure sans valeur côté extension |
 
@@ -217,6 +218,38 @@ limites à connaître, qui ne viennent pas de l'appairage mais de toute session 
 La connexion par code reçu par e-mail (spec § 12.1) reste dans le code, éteinte des deux côtés
 (`COPILOT_LOGIN.emailCode` côté serveur, `KAIRO_EMAIL_CODE=1` au build de l'extension).
 
+## Cases de consentement : cochées par ta règle, type par type (lot 083, 09/10)
+
+Ta décision (07/10, redite le 09/10) : le copilote coche tout seul. La règle de `CLAUDE.md`
+est changée en conséquence : une case n'est cochée **que par la règle que la personne a écrite
+pour son type** — sur ton compte, les dix types sont sur « cocher pour moi ».
+
+- **Tes dix règles** sont écrites une fois, sous ton jeton, à ta première ouverture du
+  copilote (« Ouvrir dans le copilote » ou Réglages › Copilote), et Kairo te le dit. Tu en
+  changes une quand tu veux : Réglages › Copilote › « Cases de consentement » (cocher pour moi ·
+  me demander · laisser décochée). Tout autre compte : aucune règle, donc rien n'est coché.
+  Repasser tes dix types sur « me demander » ne les fait jamais reposer sur « cocher ».
+- **Reconnaître une case** : par des règles écrites (français, anglais, allemand), jamais par
+  un modèle. Sur les 242 questions réelles du banc : 6 reconnues, toutes de vraies attestations.
+- **L'accord, pas le geste** : une case tournée à l'envers (« cochez pour ne pas recevoir… »)
+  reste décochée sur « cocher pour moi ».
+- **Toujours posée, même pour toi** : type inconnu, clause étrangère (arbitrage, renonciation,
+  cession de droits, conditions générales…), sens incertain. Le panneau dit pourquoi.
+- **Ça se voit et ça se défait** : dans le panneau, « cochée · ta règle « traitement de mes
+  données » » et un bouton « décocher » ; décochée (panneau ou page), elle n'est plus jamais
+  recochée. Le dossier garde le texte de la case, ses types et la règle appliquée.
+- **Ce qui compte comme une case** : la case à cocher, et le choix multiple à une seule option
+  (« Acknowledge / Confirm » chez Cloudflare, « Je souhaite recevoir… » chez Doctolib).
+
+Éprouvé : base (7 tests), reconnaissance (14, sur les vraies formulations), cerveau et worker
+(63), contrat et routes (app), agent de page (4), bout en bout avec la vraie extension, et
+**trois vrais formulaires** avec tes dix règles — Doctolib (conservation, données
+démographiques, communications), Cloudflare (politique de confidentialité), JetBrains
+(conservation) : les bonnes cases cochées, aucune autre, rien sur le bouton final.
+
+À faire par Cowork : appliquer `supabase/migrations/083_attestation.sql` (additive : deux
+tables, une fonction). Sans elle, tout marche comme avant : aucune case cochée.
+
 ## Écarts avec la spec
 
 - `dependsOn` d'un relevé ne porte que la clé de la question déclencheuse, pas sa réponse.
@@ -228,6 +261,8 @@ La connexion par code reçu par e-mail (spec § 12.1) reste dans le code, étein
   toutes les 2 s tant qu'il est ouvert).
 - Connexion : appairage depuis l'app au lieu du code par e-mail de la spec § 12.1 (décision du
   09/10), et une fonction Supabase pour créer la session.
+- 083 : le choix « me demander » s'écrit en base (l'annexe le disait par l'absence de ligne),
+  pour que tes règles ne soient posées qu'une fois ; pas de ligne vaut toujours « demander ».
 - Permissions réellement demandées : `sidePanel`, `storage`, `*.greenhouse.io`, l'hôte de Kairo,
   et — pour Jane Street — `activeTab` + `scripting` (aucun avertissement à l'installation, aucun
   droit permanent sur un site d'employeur : c'est ton clic sur l'icône qui ouvre CET onglet).
@@ -245,19 +280,12 @@ La connexion par code reçu par e-mail (spec § 12.1) reste dans le code, étein
   question écrite (`visitor_visa`) et non à celle qui l'a révélé (`student`) : sans effet en S1
   (`dependsOn` est gardé, rien ne le lit encore), à corriger avant que S2 s'en serve.
 - **Autres employeurs qui hébergent leur formulaire** : une entrée de recette par employeur.
-- **Cases de consentement cochées par règle** (ta décision du 07/10 au soir, spec § 7.5) :
-  migration 083, règles écrites par type, « accord, pas le geste ». `CLAUDE.md` dit encore
-  « jamais cochées automatiquement ». Ce que les 14 témoins montrent, à prendre en compte dans
-  ce lot — un engagement prend QUATRE formes sur de vrais formulaires, pas une :
-  1. la case isolée (consentement RGPD, conservation du dossier N jours, consentement
-     démographique — annoncés par `data_compliance` de l'API : Doctolib, JetBrains, GetYourGuide) ;
-  2. le choix multiple à UNE option (« Acknowledge/Confirm » chez Cloudflare, « Je souhaite
-     recevoir… » chez Doctolib) — une case qui a l'air d'une question ;
-  3. la liste Oui / Non (« I certify that the information… is true », « I understand my
-     application will be processed in accordance with… » chez Datadog, Monzo) — la spec § 7.5 la
-     range dans la mémoire des réponses, pas dans les règles de case ;
-  4. le choix multiple qui déclare (sanctions chez Databricks : « None of the above »).
-  Les règles par type ne couvrent que 1 et 2 ; 3 et 4 demandent la mémoire (S2).
+- **Cases de consentement, ce que les règles ne couvrent pas** (voir la section dédiée) :
+  la question Oui / Non (« I certify… », Datadog, Monzo) et la déclaration à plusieurs options
+  (sanctions chez Databricks) restent à toi — la spec les confie à la mémoire des réponses (S2) ;
+  « la ranger dans un type » pour une case inconnue n'a pas encore d'écran (la base et le
+  cerveau savent déjà lire une formulation rangée) ; une case que le site coche d'office et que
+  ta règle « laisse » n'est pas décochée par le copilote.
 - Relevés de niveau 1 : faits autrement que prévu — pas un `survey.json` relu à la main, mais le
   relevé du DOM figé de chaque témoin comparé à l'API publique du formulaire
   (`bench/level1.spec.ts`, 13 / 13). Il a fait trouver les choix multiples rendus en cases

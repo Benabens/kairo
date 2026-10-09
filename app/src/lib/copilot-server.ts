@@ -17,6 +17,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mayEnter, ownerEmail, signupOpen } from "./access";
 import { isClockSkewError, isTransientAuthError } from "./auth-guard";
 import {
+  ATTESTATION_CHOICES,
+  ATTESTATION_TYPES,
   brainStatus,
   correctionRefusal,
   formUrlOf,
@@ -35,6 +37,8 @@ import {
   withCorrection,
   withReview,
   withWrites,
+  type AttestationChoice,
+  type AttestationType,
   type BlockedReason,
   type BrainStatus,
   type CopilotConfig,
@@ -496,7 +500,70 @@ export function postBatch(request: Request): Promise<Response> {
       throw created.error;
     }
     const runs = ((created.data ?? []) as unknown as RunRow[]).sort((a, b) => a.position - b.position);
-    return json({ batchId: batch.id, runs: await summariesOf(sb, runs, apps) }, 201);
+    // Première ouverture du copilote par le propriétaire : ses dix règles de cases de consentement
+    // sont posées (sous son jeton), et la fiche le lui dit (spec § 7.5).
+    const rulesSeeded = await seedOwnerRules(sb);
+    return json({ batchId: batch.id, runs: await summariesOf(sb, runs, apps), ...(rulesSeeded ? { rulesSeeded: true } : {}) }, 201);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Cases de consentement : les règles de la personne (spec § 7.5, 083) */
+/* Une case n'est jamais cochée d'office : seulement selon le choix    */
+/* qu'elle a enregistré pour son type. Pas de ligne = « me demander ». */
+/* ------------------------------------------------------------------ */
+
+const RULES_UNAVAILABLE = "Les règles de cases de consentement ne sont pas encore disponibles sur ce serveur.";
+/** PostgREST ne connaît pas cette table (migration pas encore appliquée). */
+const isMissingTable = (error: unknown): boolean => ["PGRST205", "42P01"].includes(errorCode(error));
+
+/**
+ * Les dix règles du propriétaire, écrites UNE fois sous son jeton (« cocher pour moi », sa
+ * décision du 07/10). Rend vrai quand elles viennent de l'être : à lui montrer. Tout autre
+ * compte, ou déjà une ligne : rien. Base sans la 083 : rien non plus — et donc aucune règle.
+ */
+async function seedOwnerRules(sb: SupabaseClient): Promise<boolean> {
+  const { data, error } = await sb.rpc("attestation_owner_defaults");
+  if (error && !isMissingFunction(error)) throw error;
+  return data === true;
+}
+
+/** `GET /attestations` : le choix de la personne pour chacun des dix types. */
+export function listAttestationChoices(request: Request): Promise<Response> {
+  return respond("GET attestations", async () => {
+    const sb = await sessionOf(request);
+    const seeded = await seedOwnerRules(sb);
+    const found = await sb.from("attestation_choice").select("type,choice");
+    if (found.error) {
+      if (isMissingTable(found.error)) refuse(503, "server", RULES_UNAVAILABLE);
+      throw found.error;
+    }
+    const mine = new Map(((found.data ?? []) as { type: string; choice: string }[]).map((r) => [r.type, r.choice]));
+    const choices = Object.fromEntries(
+      ATTESTATION_TYPES.map((type): [AttestationType, AttestationChoice] => {
+        const choice = mine.get(type);
+        return [type, choice === "check" || choice === "leave" ? choice : "ask"];
+      }),
+    );
+    return json({ choices, seeded });
+  });
+}
+
+/** `PUT /attestations/:type {choice}` : « cocher pour moi », « me demander » ou « laisser décochée ». */
+export function setAttestationChoice(request: Request, type: string): Promise<Response> {
+  return respond("PUT attestations", async () => {
+    const sb = await sessionOf(request);
+    const choice = (await bodyOf(request)).choice;
+    if (!(ATTESTATION_TYPES as readonly string[]).includes(type) || !(ATTESTATION_CHOICES as readonly unknown[]).includes(choice)) {
+      refuse(400, "invalid", "Ce réglage n'existe pas.");
+    }
+    // « me demander » s'écrit aussi : une ligne dit que la personne a réglé ce type elle-même.
+    const { error } = await sb.from("attestation_choice").upsert({ type, choice, decided_at: deps.now().toISOString() }, { onConflict: "user_id,type" });
+    if (error) {
+      if (isMissingTable(error)) refuse(503, "server", RULES_UNAVAILABLE);
+      throw error;
+    }
+    return json({ ok: true });
   });
 }
 

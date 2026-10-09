@@ -34,7 +34,8 @@ node bench/hidden-tab.mjs             # essai « onglet caché » en CDP brut
 ## Essayer sur une vraie candidature (Ben, S1)
 
 Avant la première fois :
-1. **Base** : migrations `080`, `081`, `084` (appliquées) et **`087`** (appairage — à appliquer, Cowork).
+1. **Base** : migrations `080`, `081`, `084` (appliquées), **`087`** (appairage) et **`083`** (cases
+   de consentement par règle) — à appliquer, Cowork.
 2. **Fonction Supabase `copilot-pair`** déployée (Cowork ; `supabase/functions/copilot-pair/`,
    deux fichiers, `verify_jwt = false`). C'est elle qui échange le code contre la session de
    l'extension : la clé de service ne quitte pas Supabase, elle n'est jamais sur Vercel.
@@ -61,7 +62,8 @@ Avant la première fois :
    entreprise, même numéro) : un formulaire embarqué dans la page carrière d'un employeur, ou
    un lien vers une autre annonce, ne reçoit rien — ouvre toujours par ce bouton.
 6. Relis (« à toi » d'abord, puis « à vérifier » : **ok** ou corrige — dans le panneau ou dans la
-   page). Coche toi-même les cases de consentement. Clique **Submit** dans la page, fais le captcha.
+   page). Les cases de consentement que tes règles couvrent sont cochées (« cochée · ta règle … »,
+   un clic pour décocher) ; les autres sont « à toi ». Clique **Submit** dans la page, fais le captcha.
 7. La carte passe en « Candidaté ». Si le panneau demande « As-tu bien envoyé ? », réponds.
 
 **Jane Street** (formulaire sur `janestreet.com`) : même parcours, mais l'extension n'a aucun droit
@@ -82,7 +84,8 @@ le panneau a-t-il vu la confirmation tout seul ? combien de champs « à vérifi
 - Formulaire Greenhouse embarqué (cadre) dans la page carrière d'un employeur : jamais rempli.
   Seul le document principal d'un onglet sert un remplissage (revue de sécurité du 08/10) ;
   l'ouvrir pour ce cas demandera une recette par employeur, comme Jane Street.
-- Cases de consentement : jamais cochées par le copilote dans cette livraison (la règle « cocher
-  pour moi », décidée le 07/10 au soir, arrive avec la migration 083).
+- Cases de consentement : cochées par TA règle, type par type (migration 083 ; tes dix types sont
+  sur « cocher pour moi », réglables dans Réglages › Copilote). Restent à toi : une case que Kairo
+  ne reconnaît pas ou qui engage à autre chose, et les attestations en question Oui / Non.
 - Mémoire des réponses, question « retenir ? », lot de plusieurs onglets, envoi auto : S2 et S5.
 - Lever, Ashby, Workday, formulaires inconnus : S2-S3.

@@ -89,17 +89,30 @@ interface Track {
 
 const isEmpty = (v: FieldValue | null | undefined): boolean => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && v.length === 0);
 
-/** Ce champ peut-il recevoir une écriture du copilote ? */
+/** Une case de consentement (ou le choix à une seule option qui en tient lieu). */
+const isConsent = (f: PanelField): boolean => f.kind === "attestation" || f.cls === "attestation";
+
+/**
+ * Ce champ peut-il recevoir une écriture du copilote ? Une case de consentement : seulement
+ * quand la règle écrite de la personne l'a cochée (`uncheck`, posé par le serveur d'après le
+ * dossier — spec § 7.5). Toute autre case à cocher : jamais.
+ */
 function fillable(f: PanelField): boolean {
   if (!f.surveyKey || f.state === "you") return false;
-  if (f.kind === "attestation" || f.cls === "attestation" || f.type === "checkbox") return false;
   if (f.local || f.kind === "hidden") return false;
+  if (isConsent(f)) return f.uncheck === true && !isEmpty(f.value);
+  if (f.type === "checkbox") return false;
   return !isEmpty(f.value);
 }
 
-/** Ce que la personne met dans ce contrôle peut-il partir dans le dossier ? */
+/**
+ * Ce que la personne met dans ce contrôle peut-il partir dans le dossier ? Une case de
+ * consentement qu'elle coche elle-même ne quitte pas la page ; celle que SA règle a cochée, si
+ * elle la décoche, oui : le dossier doit l'apprendre, sinon rien n'empêcherait de la recocher.
+ */
 function reportable(f: PanelField): boolean {
-  return !f.local && f.kind !== "attestation" && f.kind !== "file" && f.kind !== "hidden" && f.type !== "input_file" && f.type !== "checkbox" && f.editable;
+  if (isConsent(f)) return f.uncheck === true;
+  return !f.local && f.kind !== "file" && f.kind !== "hidden" && f.type !== "input_file" && f.type !== "checkbox" && f.editable;
 }
 
 export interface Agent {
@@ -198,6 +211,22 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     for (const f of fields) {
       const t = track(f);
       if (stopped || frozen) return;
+      // Elle a décoché (dans le panneau) une case que sa règle avait cochée : la page suit.
+      if (isConsent(f) && isEmpty(f.value) && t.written && !isEmpty(t.last) && f.surveyKey) {
+        const el = adapter.locate(f.surveyKey);
+        if (el && !isEmpty(readControl(el))) {
+          const [res] = await adapter.write([{ key: f.surveyKey, value: Array.isArray(t.last) ? [] : false }]);
+          if (res.status !== "ok") {
+            refuse(f, res.status, res.reason);
+            continue;
+          }
+        }
+        t.last = Array.isArray(t.last) ? [] : false;
+        t.reported = true;
+        const anchor = el ? anchorOf(el) : null;
+        if (anchor) marks.mark(f.key, anchor, "reviewed");
+        continue;
+      }
       if (!fillable(f)) continue;
       const el = adapter.locate(f.surveyKey!);
       const anchor = el ? anchorOf(el) : null;
@@ -319,7 +348,9 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     if (!lost.length) return;
     rewrites += 1;
     for (const t of lost) t.written = false;
-    await fill(lastFields);
+    // Le dossier tel qu'il est MAINTENANT : ce que la personne a corrigé ou décoché entre-temps
+    // ne doit pas revenir sous sa valeur d'avant.
+    await fill((await api<RunView>("GET", "")).fields);
   }
 
   /** Le sort de chaque champ au moment du clic : des booléens, aucune valeur. */
