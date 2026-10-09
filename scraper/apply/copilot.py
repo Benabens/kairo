@@ -239,14 +239,6 @@ def _answer_the_page(f: dict, q: dict, probe: Planner, job: dict) -> None:
     )
 
 
-# Une liste à UNE option qui se lit comme un accusé de lecture (« I am aware… and I confirm… »).
-_RX_ACK = re.compile(
-    r"\bi (am aware|understand|acknowledge|confirm|agree|have read)\b|"
-    r"\bj'ai (lu|compris)\b|\bje (confirme|comprends|reconnais|accepte)\b",
-    re.I,
-)
-
-
 def _consent_text(f: dict, q: dict) -> tuple[str, str | None] | None:
     """Ce contrôle a-t-il la FORME d'une case de consentement ? Rend son texte et, pour une
     liste à une seule option (« Acknowledge/Confirm »), cette option. Une question Oui / Non ou
@@ -270,10 +262,11 @@ def _apply_consent(f: dict, q: dict, was: dict | None, rules: dict) -> None:
         return
     text, option = shape
     reading = att.read(text, rules.get("wordings"))
-    # Une liste à une option qui fait reconnaître quelque chose est un accusé de lecture, même
-    # d'aucun des dix types : jamais « choisie » par défaut ni par un modèle — posée.
-    acknowledges = option is not None and bool(_RX_ACK.search(option))
-    if not reading.types and f.get("kind") != "attestation" and not acknowledges:
+    if option is not None:
+        # Une liste à UNE option : par sa forme, un accusé de lecture (onzième type, 088) —
+        # jamais « choisie » par défaut ni par un modèle : la règle de la personne, ou posée.
+        reading = att.as_acknowledgment(reading)
+    if not reading.types and f.get("kind") != "attestation":
         return  # une case ordinaire (« Remote ») : pas un consentement
     many = f.get("type") != "multi_value_single_select"
     ticked: object = True if option is None else ([option] if many else option)

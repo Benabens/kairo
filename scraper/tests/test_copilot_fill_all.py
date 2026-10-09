@@ -486,28 +486,55 @@ class GradePairTests(unittest.TestCase):
 
 
 class ConsentShapedTests(unittest.TestCase):
-    def test_a_single_option_acknowledgement_is_a_consent_box_never_answered_by_default(
-        self,
-    ) -> None:
-        # « Reminder that you can only apply for one role » · une seule option : un accusé de
-        # lecture. Aucun des dix types : posée à la personne, même avec toutes ses règles.
-        from apply import attestation as att
+    """« Reminder that you can only apply for one role » · une seule option : un accusé de
+    lecture (onzième type de case, 088). Cochée par la règle de la personne pour ce type,
+    posée sinon — jamais choisie par défaut ni par un modèle."""
 
-        rules = {"choices": dict.fromkeys(att.TYPES, "check"), "wordings": {}}
+    OPTION = (
+        "I am aware that I can only apply to one position and I confirm that this is the role "
+        "I am most interested in."
+    )
+
+    def one_role(self, choices: dict, llm=None) -> dict:
         dossier = copilot.resolve(
-            Planner(profile(), {}, llm=None),
+            Planner(profile(), {}, llm=llm),
             survey=SURVEY,
             schema=SCHEMA,
             token="wehrtyou",
             job_id="8257369",
             url=URL,
             education=LISTS,
-            attestation=rules,
+            attestation={"choices": choices, "wordings": {}},
         )
-        f = {x["key"]: x for x in dossier["fields"]}[ONE_ROLE]
-        self.assertEqual(f["kind"], "attestation")
+        return {x["key"]: x for x in dossier["fields"]}[ONE_ROLE]
+
+    def test_her_rule_ticks_it(self) -> None:
+        from apply import attestation as att
+
+        f = self.one_role(dict.fromkeys(att.TYPES, "check"))
+        self.assertEqual(
+            (f["kind"], f["value"], f["source"], f["flag"]),
+            ("attestation", self.OPTION, "rule:acknowledgment", None),
+        )
+        self.assertEqual(
+            f["attestation"], {"types": ["acknowledgment"], "rule": "check", "sense": "accept"}
+        )
+
+    def test_without_her_rule_for_this_type_it_is_asked(self) -> None:
+        from apply import attestation as att
+
+        ten = {t: "check" for t in att.TYPES if t != "acknowledgment"}
+        for choices in (ten, {}, {**ten, "acknowledgment": "ask"}):
+            f = self.one_role(choices)
+            self.assertEqual(f["kind"], "attestation")
+            self.assertIn(f["value"], ("", None, []))
+            self.assertEqual(f["attestation"], {"types": ["acknowledgment"], "ask": "no_rule"})
+
+    def test_never_by_a_model(self) -> None:
+        loud = Model({"": ("I am aware", "x", [])})
+        f = self.one_role({}, llm=loud)
         self.assertIn(f["value"], ("", None, []))
-        self.assertEqual(f["attestation"], {"types": [], "ask": "unknown"})
+        self.assertNotIn(f["label"], {q["question"] for batch in loud.asked for q in batch})
 
 
 class JudgmentTests(unittest.TestCase):

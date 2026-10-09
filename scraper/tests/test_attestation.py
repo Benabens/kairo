@@ -106,7 +106,6 @@ class RecognizeTests(unittest.TestCase):
             "Remote",
             "I am 18 years of age or older",
             "Select all that apply",
-            "Acknowledge/Confirm",
             "",
         ):
             with self.subTest(label=label):
@@ -220,6 +219,70 @@ class DecideTests(unittest.TestCase):
     def test_a_choice_outside_the_list_is_not_an_agreement(self) -> None:
         d = self.decide("I have read the privacy policy.", {"privacy_notice": "toujours"})
         self.assertEqual(d.action, "ask")
+
+
+class AcknowledgmentTests(unittest.TestCase):
+    """Onzième type (migration 088, décision du 09/10) : l'accusé de lecture. Il est le type de
+    ce qui n'engage à rien d'autre ; une case qui a déjà un type ne dépend pas de lui."""
+
+    ROLE = (
+        "Reminder that you can only apply for one role. — I am aware that I can only apply to "
+        "one position and I confirm that this is the role I am most interested in."
+    )
+
+    def test_a_plain_acknowledgment_is_its_own_type(self) -> None:
+        for text in (
+            self.ROLE,
+            "I acknowledge that the role is on site",
+            "J'ai bien lu la description du poste",
+            "Acknowledge/Confirm",  # (avant la 088 : aucun type, donc toujours posée)
+        ):
+            self.assertEqual(att.read(text).types, ("acknowledgment",), text)
+        self.assertEqual(att.decide(att.read(self.ROLE), ALL_CHECK).action, "check")
+        self.assertEqual(att.decide(att.read(self.ROLE), ALL_CHECK).value, True)
+
+    def test_a_box_that_already_has_a_type_only_depends_on_that_type(self) -> None:
+        # Qui a ses dix règles d'avant la 088 (sans ligne pour le onzième) garde ses cases.
+        ten = {k: v for k, v in ALL_CHECK.items() if k != "acknowledgment"}
+        for text in (
+            "I have read the Privacy Policy",
+            "I acknowledge and certify that my answers are true and accurate",
+        ):
+            reading = att.read(text)
+            self.assertNotIn("acknowledgment", reading.types, text)
+            self.assertEqual(att.decide(reading, ten).action, "check", text)
+
+    def test_without_her_rule_or_with_a_foreign_clause_it_is_asked(self) -> None:
+        ten = {k: v for k, v in ALL_CHECK.items() if k != "acknowledgment"}
+        self.assertEqual(
+            (att.decide(att.read(self.ROLE), ten).action, att.decide(att.read(self.ROLE), ten).why),
+            ("ask", "no_rule"),
+        )
+        self.assertEqual(att.decide(att.read(self.ROLE), {}).action, "ask")
+        foreign = "I acknowledge that any dispute will be resolved by binding arbitration"
+        self.assertEqual(
+            (
+                att.decide(att.read(foreign), ALL_CHECK).action,
+                att.decide(att.read(foreign), ALL_CHECK).why,
+            ),
+            ("ask", "foreign"),
+        )
+        self.assertEqual(
+            att.decide(att.read(self.ROLE), {**ALL_CHECK, "acknowledgment": "leave"}).action,
+            "leave",
+        )
+
+    def test_a_single_option_list_is_an_acknowledgment_by_its_shape(self) -> None:
+        # « Acknowledge », « Confirmed » : aucun mot reconnu, mais rien à y choisir.
+        bare = att.as_acknowledgment(att.read("Travel requirement — Confirmed"))
+        self.assertEqual(bare.types, ("acknowledgment",))
+        # Un type déjà reconnu reste le sien ; une clause étrangère reste là.
+        self.assertEqual(
+            att.as_acknowledgment(att.read("I have read the Privacy Policy")).types,
+            ("privacy_notice",),
+        )
+        clause = att.as_acknowledgment(att.read("Agreement — I waive my right to a jury trial"))
+        self.assertEqual(att.decide(clause, ALL_CHECK).action, "ask")
 
 
 if __name__ == "__main__":

@@ -226,8 +226,8 @@ export function DetailModal() {
                 ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
                 : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
             );
-            // Première ouverture : ses dix règles viennent d'être écrites — un réglage qu'on n'a pas vu n'est pas un choix.
-            if (r.rulesSeeded) toast("Tes dix règles de cases de consentement sont sur « cocher pour moi ». Change un type dans Réglages › Copilote.");
+            // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
+            if (r.rulesSeeded) toast("Tes règles de cases de consentement sont sur « cocher pour moi », accusés de lecture compris. Change un type dans Réglages › Copilote.");
             return;
           }
           // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.

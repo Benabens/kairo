@@ -39,6 +39,7 @@ TYPES = [
     "criminal_record",
     "sanctions",
     "non_compete",
+    "acknowledgment",  # onzième type, migration 088
 ]
 
 
@@ -75,7 +76,7 @@ def choices(cur, user_id: str) -> dict[str, str]:
 # --------------------------------------------------------------------------- #
 # Les règles de Ben : écrites une fois, sous son jeton, et montrées
 # --------------------------------------------------------------------------- #
-def test_premiere_ouverture_du_proprietaire_ses_dix_types_sur_cocher(db):
+def test_premiere_ouverture_du_proprietaire_ses_onze_types_sur_cocher(db):
     cur = db.cursor()
     as_owner(cur)
     cur.execute("select public.attestation_owner_defaults()")
@@ -109,6 +110,44 @@ def test_les_regles_ne_sont_posees_qu_une_fois_ce_qu_il_change_reste(db):
     assert set(choices(cur, OWNER_ID).values()) == {"ask"}
 
 
+def test_le_onzieme_type_est_pose_une_fois_a_qui_avait_deja_ses_dix_regles(db):
+    """088 : un propriétaire d'avant (dix lignes, dont certaines changées) reçoit la ligne des
+    accusés de lecture UNE fois, annoncée ; rien d'autre ne bouge, et ce qu'il en fait reste."""
+    cur = db.cursor()
+    as_owner(cur)
+    cur.execute("select public.attestation_owner_defaults()")
+    cur.execute("update public.attestation_choice set choice = 'ask' where type = 'marketing'")
+    cur.execute(
+        "delete from public.attestation_choice where type = 'acknowledgment'"
+    )  # l'état d'avant la 088
+    cur.execute("select public.attestation_owner_defaults()")
+    assert cur.fetchone() == (True,)
+    mine = choices(cur, OWNER_ID)
+    assert (mine["acknowledgment"], mine["marketing"], len(mine)) == ("check", "ask", len(TYPES))
+    # Il la repasse sur « me demander » : elle n'est jamais remise sur « cocher ».
+    as_owner(cur)
+    cur.execute("update public.attestation_choice set choice = 'ask' where type = 'acknowledgment'")
+    cur.execute("select public.attestation_owner_defaults()")
+    assert cur.fetchone() == (False,)
+    assert choices(cur, OWNER_ID)["acknowledgment"] == "ask"
+
+
+def test_le_onzieme_type_se_regle_et_se_range_comme_les_autres(db, alice):
+    cur = db.cursor()
+    as_user(cur, alice)
+    cur.execute("select public.attestation_owner_defaults()")
+    assert cur.fetchone() == (False,)  # pas propriétaire : aucune ligne
+    cur.execute(
+        "insert into public.attestation_choice (type, choice) values ('acknowledgment', 'check')"
+    )
+    cur.execute(
+        "insert into public.attestation_wording (fingerprint, label, type) "
+        "values (%s, %s, 'acknowledgment')",
+        ("a" * 24, "I am aware that I can only apply to one role"),
+    )
+    assert choices(cur, alice) == {"acknowledgment": "check"}
+
+
 def test_un_autre_compte_n_a_aucune_regle_pas_de_ligne_vaut_demander(db, alice):
     cur = db.cursor()
     as_user(cur, alice, "alice@example.org")
@@ -131,7 +170,7 @@ def test_chacun_regle_ses_types_et_ne_voit_que_les_siens(db, alice):
     as_owner(cur)
     cur.execute("select public.attestation_owner_defaults()")
     cur.execute("select count(*) from public.attestation_choice")
-    assert cur.fetchone() == (10,)
+    assert cur.fetchone() == (len(TYPES),)
     cur.execute("update public.attestation_choice set choice = 'leave' where type = 'truthfulness'")
     assert choices(cur, alice) == {"truthfulness": "check"}
     # Écrire pour un autre compte : refusé.
@@ -168,7 +207,7 @@ def test_un_worker_lit_les_regles_et_n_en_ecrit_aucune(db):
     cur.execute("select public.attestation_owner_defaults()")
     as_service(cur)
     cur.execute("select count(*) from public.attestation_choice where user_id = %s", (OWNER_ID,))
-    assert cur.fetchone() == (10,)
+    assert cur.fetchone() == (len(TYPES),)
     refused(
         db,
         "insert into public.attestation_choice (user_id, type, choice) "

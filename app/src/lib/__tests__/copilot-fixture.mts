@@ -86,7 +86,7 @@ const pgError = (code: string, message: string): PgError => ({ code, message, de
 const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
 const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice"];
-const ATTESTATION_TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete"];
+const ATTESTATION_TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"];
 /** Droits par COLONNE (087) : le compte ne lit de ses appairages que ce qui s'affiche. */
 const COLUMNS: Record<string, string[]> = { copilot_pairing: ["id", "created_at", "expires_at", "redeemed_at", "connected_at", "revoked_at"] };
 const PAIRING_SELECTOR = /^[0-9A-HJKMNP-TV-Z]{3}$/;
@@ -225,10 +225,13 @@ export class FakeDb {
     if (name === "attestation_owner_defaults") {
       if (this.without083) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
       if (!sub) return { data: null, error: pgError("42501", `permission denied for function ${name}`) };
-      // Les dix règles du propriétaire, une fois : déjà une ligne, ou un autre compte — rien.
-      if (sub !== this.owner || this.tables.attestation_choice.some((r) => r.user_id === sub)) return { data: false, error: null };
-      for (const type of ATTESTATION_TYPES) this.tables.attestation_choice.push({ user_id: sub, type, choice: "check", decided_at: this.now() });
-      return { data: true, error: null };
+      // Les règles du propriétaire, une fois (083) ; qui les a déjà reçoit seulement, une fois, la
+      // ligne du onzième type si elle manque (088). Un autre compte : rien.
+      if (sub !== this.owner) return { data: false, error: null };
+      const mine = this.tables.attestation_choice.filter((r) => r.user_id === sub);
+      const missing = mine.length === 0 ? [...ATTESTATION_TYPES] : mine.some((r) => r.type === "acknowledgment") ? [] : ["acknowledgment"];
+      for (const type of missing) this.tables.attestation_choice.push({ user_id: sub, type, choice: "check", decided_at: this.now() });
+      return { data: missing.length > 0, error: null };
     }
     if (name.startsWith("copilot_pairing_") || name === "copilot_session_revoked") {
       if (this.without087) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };

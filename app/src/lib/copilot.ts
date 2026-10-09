@@ -536,10 +536,15 @@ export function sanitizeSurvey(raw: unknown): Survey | null {
 /* dans le dossier de quoi le relire (`attestation` : types, règle).   */
 /* ------------------------------------------------------------------ */
 
-/** Les dix types de case, dans l'ordre de la spec et des réglages. */
+/**
+ * Les types de case, dans l'ordre de la spec et des réglages : les dix de la 083, puis l'accusé
+ * de lecture (088, décision du 09/10) — « j'ai bien noté que… », presque toujours une liste à
+ * UNE option.
+ */
 export const ATTESTATION_TYPES = [
   "truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool",
   "marketing", "background_check", "criminal_record", "sanctions", "non_compete",
+  "acknowledgment",
 ] as const;
 export type AttestationType = (typeof ATTESTATION_TYPES)[number];
 /** Le choix de la personne pour un type. Pas de ligne en base = « ask ». */
@@ -558,6 +563,7 @@ export const ATTESTATION_LABELS: Record<AttestationType, { title: string; exampl
   criminal_record: { title: "Casier", example: "Je déclare ne pas avoir été condamné." },
   sanctions: { title: "Sanctions", example: "Je ne suis visé par aucune sanction ni restriction d'exportation." },
   non_compete: { title: "Non-concurrence", example: "Je ne suis lié par aucune clause de non-concurrence." },
+  acknowledgment: { title: "Accusés de lecture", example: "J'ai bien noté que je ne peux postuler qu'à un seul poste." },
 };
 
 /** Ce que le cerveau a noté d'une case (JSON `attestation` du champ). */
@@ -586,8 +592,11 @@ function consentJournal(f: DossierField): ConsentJournal | null {
   };
 }
 
-/** La case est-elle cochée, telle que le dossier la porte (case : vrai ; option unique : la liste) ? */
-const isTicked = (v: DossierField["value"]): boolean => v === true || (Array.isArray(v) && v.length > 0);
+/**
+ * La case est-elle cochée, telle que le dossier la porte ? Case : vrai. Liste à une option :
+ * cette option — dans une liste (choix multiple) ou telle quelle (choix unique).
+ */
+const isTicked = (v: DossierField["value"]): boolean => v === true || (Array.isArray(v) && v.length > 0) || (typeof v === "string" && v !== "");
 
 /**
  * La règle de la personne s'est appliquée à cette case : le cerveau en a laissé la trace
@@ -741,7 +750,7 @@ const YOU_NOTES: Record<YouReason, string> = {
  */
 function panelValue(f: DossierField): FieldValue {
   // Une case : ce que SA règle a décidé (ou son propre refus) — sinon rien, jamais « cochée ».
-  if (f.kind === "attestation") return ruledConsent(f) && (typeof f.value === "boolean" || Array.isArray(f.value)) ? f.value : false;
+  if (f.kind === "attestation") return ruledConsent(f) && (typeof f.value === "boolean" || Array.isArray(f.value) || typeof f.value === "string") ? f.value : false;
   if (f.kind === "sensitive") return isClosedSensitive(f) ? sensitiveAnswer(f) : "";
   if (f.kind === "file") return f.filename ?? (typeof f.value === "string" ? (f.value.split("/").pop() ?? "") : "");
   return f.value;
@@ -963,7 +972,7 @@ export function correctionRefusal(f: DossierField | undefined, value: unknown): 
   // Une case de consentement ne se COCHE jamais par ici : seulement par la règle de la personne
   // (le cerveau), ou par son geste dans la page. La décocher quand sa règle l'a cochée, oui.
   if (f.kind === "attestation") {
-    const unticks = value === false || (Array.isArray(value) && value.length === 0);
+    const unticks = value === false || value === "" || (Array.isArray(value) && value.length === 0);
     return unticks && ruledConsent(f)?.rule === "check" && isTicked(f.value) ? null : "Cette case se coche dans la page, par toi.";
   }
   if (isOpenSensitive(f)) return "Cette réponse reste hors de Kairo : saisis-la dans la page.";

@@ -37,7 +37,12 @@ TYPES = (
     "criminal_record",
     "sanctions",
     "non_compete",
+    # Onzième type (migration 088, décision du 09/10) : l'accusé de lecture — « j'ai bien noté
+    # que… », sans autre engagement. Presque toujours une liste à UNE option.
+    "acknowledgment",
 )
+
+ACKNOWLEDGMENT = "acknowledgment"
 
 # Règles de reconnaissance, sur le texte en minuscules et SANS accents (français, anglais,
 # allemand). Chaque motif vient d'une formulation réelle (banc du 07/10) ou de la spec.
@@ -91,6 +96,12 @@ _RULES: dict[str, re.Pattern[str]] = {
     "non_compete": re.compile(
         r"non-?compet|non-?concurrence|restrictive covenant|wettbewerbsverbot|"
         r"post-?employment restriction"
+    ),
+    "acknowledgment": re.compile(
+        r"\bi (am aware|understand|acknowledge|have read|have reviewed|confirm that i (am|have) "
+        r"(aware|read|understood))\b|\backnowledg(e|ed|ement)\b|"
+        r"j'ai (bien )?(lu|compris|note|pris connaissance)|je (reconnais|comprends) (que|avoir)|"
+        r"zur kenntnis genommen|ich habe .{0,40}(gelesen|verstanden)"
     ),
 }
 
@@ -185,13 +196,24 @@ def read(label: str, wordings: dict[str, dict] | None = None) -> Reading:
         sense = "refuse" if mine.get("checked_means") == "refuse" else "accept"
         return Reading((kind,) if kind in TYPES else (), sense, ())
     text = _plain(label)
-    types = tuple(t for t in TYPES if _RULES[t].search(text))
+    types = tuple(t for t in TYPES if t != ACKNOWLEDGMENT and _RULES[t].search(text))
+    # L'accusé de lecture est le type de ce qui n'engage à RIEN D'AUTRE : une case qui a déjà
+    # un type (« I have read the Privacy Policy ») ne dépend que de la règle de ce type.
+    if not types and _RULES[ACKNOWLEDGMENT].search(text):
+        types = (ACKNOWLEDGMENT,)
     foreign = tuple(name for name, rx in _FOREIGN if rx.search(text))
     if not _REFUSES.search(text):
         return Reading(types, "accept", foreign)
     # Tournée à l'envers — sauf si la même case affirme aussi une volonté : on ne tranche pas.
     rest = _REFUSES.sub(" ", text)
     return Reading(types, "unclear" if _WANTS.search(rest) else "refuse", foreign)
+
+
+def as_acknowledgment(reading: Reading) -> Reading:
+    """Une liste à UNE seule option qu'aucun type ne reconnaît est, par sa forme, un accusé de
+    lecture (« Acknowledge », « Confirmed ») : il n'y a rien à y choisir. Clause étrangère et
+    sens gardés : ils la laissent posée comme toute autre case."""
+    return reading if reading.types else Reading((ACKNOWLEDGMENT,), reading.sense, reading.foreign)
 
 
 def decide(reading: Reading, choices: dict[str, str]) -> Decision:

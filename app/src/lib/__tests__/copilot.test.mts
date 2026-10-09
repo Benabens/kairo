@@ -819,12 +819,27 @@ describe("cases de consentement : cochées par la règle écrite de la personne 
     assert.equal(back.label, RETAIN);
   });
 
-  it("les dix types ont un nom que la personne lit, dans l'ordre de la spec", () => {
-    assert.deepEqual(C.ATTESTATION_TYPES, ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete"]);
+  it("les types ont un nom que la personne lit, dans l'ordre de la spec — les dix de la 083, puis l'accusé de lecture (088)", () => {
+    assert.deepEqual(C.ATTESTATION_TYPES, ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"]);
     assert.deepEqual(C.ATTESTATION_TYPES.map((t) => C.ATTESTATION_LABELS[t].title), [
       "Informations exactes", "Politique de confidentialité lue", "Traitement de mes données", "Garder mon dossier", "Vivier",
-      "Communications", "Vérification d'antécédents", "Casier", "Sanctions", "Non-concurrence",
+      "Communications", "Vérification d'antécédents", "Casier", "Sanctions", "Non-concurrence", "Accusés de lecture",
     ]);
+  });
+
+  it("accusé de lecture en liste à UNE option (choix unique) : coché par sa règle, il porte l'option ; elle peut le décocher", () => {
+    const OPTION = "I am aware that I can only apply to one position.";
+    const ack = (over: Record<string, unknown> = {}) =>
+      rawField({ key: "q_one", label: "Reminder that you can only apply for one role.", type: "multi_value_single_select", required: true, kind: "attestation", value: OPTION, options: [OPTION], source: "rule:acknowledgment", flag: null, survey_key: "q_one", attestation: { types: ["acknowledgment"], rule: "check", sense: "accept" }, ...over });
+    const d = toDossier(rawDossier({ fields: [ack()], runner: null }))!;
+    const [f] = C.panelFields(d);
+    assert.deepEqual([f.state, f.value, f.sourceLabel, f.uncheck, f.note], ["sure", OPTION, "cochée · ta règle « accusés de lecture »", true, null]);
+    // La décocher : oui, d'un clic (valeur vide) ; la « cocher » ou y écrire autre chose : jamais par ici.
+    assert.equal(C.correctionRefusal(d.fields[0], ""), null);
+    assert.equal(C.correctionRefusal(d.fields[0], "Autre chose"), "Cette case se coche dans la page, par toi.");
+    // Sans sa règle pour ce type : posée, rien à écrire.
+    const asked = C.panelFields(toDossier(rawDossier({ fields: [ack({ value: "", source: "page", flag: "attestation", attestation: { types: ["acknowledgment"], ask: "no_rule" } })], runner: null }))!)[0];
+    assert.deepEqual([asked.state, asked.value, asked.uncheck ?? false, asked.note], ["you", false, false, "Case de consentement — à toi. Ta règle « accusés de lecture » est sur « me demander »."]);
   });
 });
 

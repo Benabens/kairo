@@ -27,7 +27,7 @@ export function ConsentRulesView({ choices, saving, onChange }: { choices: Choic
     <div className="consent">
       <p className="set-intro">
         {allChecked
-          ? "Tes dix règles sont sur « cocher pour moi ». Change un type quand tu veux."
+          ? "Tes règles sont toutes sur « cocher pour moi ». Change un type quand tu veux."
           : "Pour chaque type de case, dis à Kairo quoi faire. Sans règle, il te demande."}
       </p>
       <div className="consent-list">

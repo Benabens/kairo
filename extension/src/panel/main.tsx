@@ -253,7 +253,7 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose }:
           <button className="btn" type="button" aria-label={`Marquer « ${field.label} » comme relu`} onClick={() => onReview(field.key)}>ok</button>
         ) : null}
         {field.uncheck && !frozen ? (
-          <button className="btn" type="button" aria-label={`Décocher « ${field.label.length > 80 ? `${field.label.slice(0, 80)}…` : field.label} »`} onClick={() => onSave(field.key, Array.isArray(field.value) ? [] : false)}>décocher</button>
+          <button className="btn" type="button" aria-label={`Décocher « ${field.label.length > 80 ? `${field.label.slice(0, 80)}…` : field.label} »`} onClick={() => onSave(field.key, Array.isArray(field.value) ? [] : typeof field.value === "string" ? "" : false)}>décocher</button>
         ) : null}
       </div>
       {consent ? <p className="value">{field.sourceLabel}</p> : !open && shown ? <p className="value">{shown.length > 120 ? `${shown.slice(0, 120)}…` : shown}</p> : null}

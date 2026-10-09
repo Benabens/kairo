@@ -1168,18 +1168,30 @@ describe("appairage de l'extension depuis l'app (décision du 09/10)", () => {
 });
 
 describe("cases de consentement : les règles de la personne, par type (migration 083)", () => {
-  const TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete"];
+  const TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"];
   const all = (choice: string) => Object.fromEntries(TYPES.map((t) => [t, choice]));
   const read = (token = "tok-ben") => call(R.attestations.GET, "GET", "/attestations", { token });
   const set = (type: string, choice: unknown, token = "tok-ben") => call(R.attestation.PUT, "PUT", `/attestations/${type}`, { params: { type }, body: { choice }, token });
   const rules = (user: string) => Object.fromEntries(db.tables.attestation_choice.filter((r) => r.user_id === user).map((r) => [r.type, r.choice]));
 
-  it("première ouverture du propriétaire : ses dix règles sont écrites sous son jeton, sur « cocher », et annoncées", async () => {
+  it("première ouverture du propriétaire : ses règles (onze types) sont écrites sous son jeton, sur « cocher », et annoncées", async () => {
     assert.deepEqual(await read(), [200, { choices: all("check"), seeded: true }]);
     assert.deepEqual(rules(BEN), all("check"));
     // Une seule fois : ensuite, elles se lisent, c'est tout.
     assert.deepEqual(await read(), [200, { choices: all("check"), seeded: false }]);
-    assert.equal(db.tables.attestation_choice.length, 10);
+    assert.equal(db.tables.attestation_choice.length, TYPES.length);
+  });
+
+  it("088 : qui avait déjà ses dix règles reçoit celle des accusés de lecture, une fois, et annoncée", async () => {
+    await read();
+    await set("marketing", "ask");
+    // L'état d'avant la 088 : dix lignes, pas celle du onzième type.
+    db.tables.attestation_choice = db.tables.attestation_choice.filter((r) => r.type !== "acknowledgment");
+    assert.deepEqual(await read(), [200, { choices: { ...all("check"), marketing: "ask" }, seeded: true }]);
+    assert.deepEqual(await read(), [200, { choices: { ...all("check"), marketing: "ask" }, seeded: false }]);
+    // Repassée sur « me demander » : jamais remise sur « cocher » derrière son dos.
+    await set("acknowledgment", "ask");
+    assert.deepEqual(await read(), [200, { choices: { ...all("check"), marketing: "ask", acknowledgment: "ask" }, seeded: false }]);
   });
 
   it("tout autre compte : rien n'est écrit — pas de ligne vaut « me demander »", async () => {

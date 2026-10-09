@@ -147,9 +147,9 @@ describe("cases de consentement : lire et changer ses règles depuis Kairo", () 
     const requests: { url: string; init: RequestInit }[] = [];
     return { requests, deps: { token: async () => "jeton-du-site" as string | null, fetch: async (url: string, init: RequestInit) => { requests.push({ url, init }); return new Response(JSON.stringify(body), { status }); } } };
   };
-  const TEN = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete"];
+  const TEN = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"];
 
-  it("lit les dix choix, et si les règles viennent d'être posées", async () => {
+  it("lit le choix de chaque type (les dix de la 083 et l'accusé de lecture), et si les règles viennent d'être posées", async () => {
     const choices = Object.fromEntries(TEN.map((t) => [t, "check"]));
     const d = answering(200, { choices, seeded: true });
     assert.deepEqual(await consentRules(d.deps), { ok: true, choices, seeded: true });
