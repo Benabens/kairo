@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -92,6 +93,73 @@ def fetch_schema(token: str, job_id: str, timeout: float = 20.0) -> dict:
     )
     with _OPENER.open(req, timeout=timeout) as res:  # noqa: S310 — hôte fixe Greenhouse
         return json.loads(res.read().decode("utf-8"))
+
+
+EDUCATION_API = "https://boards-api.greenhouse.io/v1/boards/{token}/education/{what}"
+MAX_SCHOOL_SEARCHES = 8
+_MAX_PAGES = 5
+
+
+def _get_json(url: str, timeout: float = 10.0) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": "kairo"})
+    with _OPENER.open(req, timeout=timeout) as res:  # noqa: S310 — hôte fixe Greenhouse
+        return json.loads(res.read().decode("utf-8"))
+
+
+def _texts(get, url: str) -> list[str]:
+    """Les libellés d'une liste du board, page après page (borné)."""
+    out: list[str] = []
+    for page in range(1, _MAX_PAGES + 1):
+        sep = "&" if "?" in url else "?"
+        data = get(url if page == 1 else f"{url}{sep}page={page}")
+        items = data.get("items") if isinstance(data, dict) else None
+        out += [str(i["text"]) for i in items or [] if isinstance(i, dict) and i.get("text")]
+        meta = data.get("meta") if isinstance(data, dict) else None
+        total = (meta or {}).get("total_count") or 0
+        if not items or len(out) >= total:
+            break
+    return out
+
+
+def fetch_education(
+    token: str, school_names: list[str] | tuple[str, ...] = (), *, get=None
+) -> dict:
+    """Les listes du bloc « Education » d'un board : `degrees`, `disciplines`, et `schools` —
+    les écoles que la recherche du board trouve pour les noms donnés (ceux du profil). Cette
+    recherche est une sous-chaîne sensible aux accents : un sigle ou un nom accentué autrement
+    ne trouve rien, d'où l'essai des mots du nom, un par un. Hôte fixe, board validé ; une
+    liste qui ne répond pas est vide, les autres restent."""
+    if not _TOKEN_RX.fullmatch(str(token or "")):
+        raise ValueError("board Greenhouse invalide")
+    get = get or _get_json
+    base = EDUCATION_API.format(token=token, what="{what}")
+
+    def listed(what: str, term: str | None = None) -> list[str]:
+        url = base.format(what=what)
+        if term is not None:
+            url += "?" + urllib.parse.urlencode({"term": term})
+        try:
+            return _texts(get, url)
+        except Exception:  # noqa: BLE001 — réseau, 404, JSON : cette liste manque, c'est tout
+            return []
+
+    names = [str(n).strip() for n in school_names if str(n or "").strip()]
+    wanted = {" ".join(re.findall(r"\w+", n.lower())) for n in names}
+    words = sorted(
+        {w for n in names for w in re.findall(r"[^\W\d_]{5,}", n)},
+        key=lambda w: (not w.isascii(), -len(w)),
+    )
+    schools: list[str] = []
+    for term in list(dict.fromkeys([*names, *words]))[:MAX_SCHOOL_SEARCHES]:
+        found = listed("schools", term)
+        schools += [s for s in found if s not in schools]
+        if any(" ".join(re.findall(r"\w+", s.lower())) in wanted for s in found):
+            break  # un des noms EST une option : inutile de chercher plus loin
+    return {
+        "degrees": listed("degrees"),
+        "disciplines": listed("disciplines"),
+        "schools": schools[:200],
+    }
 
 
 def apply_urls(token: str, job_id: str) -> list[str]:

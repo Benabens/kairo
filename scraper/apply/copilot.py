@@ -14,10 +14,14 @@ réinventé ; ce module ajoute seulement :
   une ville), `mirrors` (contrôles qui répètent la réponse : confirmation d'e-mail) ;
 - le report de `reviewed_at` tant que la valeur relue n'a pas changé (spec § 9.5) ;
 - les cases de consentement (spec § 7.5, migration 083) : cochées ou laissées seulement par la
-  règle écrite de la personne pour LEUR type, posées sinon — voir `_apply_consent`.
+  règle écrite de la personne pour LEUR type, posées sinon — voir `_apply_consent` ;
+- « que ça remplisse tout » (décision du 09/10) : le bloc « Education », la moyenne et son
+  échelle, puis le choix au jugement des listes restantes — `apply/fill.py`. Tout ce qui n'est
+  pas un fait du profil y est « à vérifier », avec sa raison et ses alternatives (`advice`).
 
 Sans API (annonce retirée, ATS sans API) : les questions viennent du relevé lui-même.
-Aucun appel de modèle ici ; le planificateur n'en fait que pour adapter un texte libre.
+Le modèle ne sert qu'à deux choses : adapter un texte libre (planificateur) et choisir une
+option d'une liste ordinaire (`fill.judge`) — jamais un sensible, une attestation, un diplôme.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ import re
 from datetime import UTC, datetime
 
 from apply import attestation as att
+from apply import fill
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 from apply.planner import (
@@ -234,15 +239,23 @@ def _answer_the_page(f: dict, q: dict, probe: Planner, job: dict) -> None:
     )
 
 
+# Une liste à UNE option qui se lit comme un accusé de lecture (« I am aware… and I confirm… »).
+_RX_ACK = re.compile(
+    r"\bi (am aware|understand|acknowledge|confirm|agree|have read)\b|"
+    r"\bj'ai (lu|compris)\b|\bje (confirme|comprends|reconnais|accepte)\b",
+    re.I,
+)
+
+
 def _consent_text(f: dict, q: dict) -> tuple[str, str | None] | None:
-    """Ce contrôle a-t-il la FORME d'une case de consentement ? Rend son texte et, pour un
-    choix multiple à une seule option (« Acknowledge/Confirm »), cette option. Une question
-    Oui / Non ou un choix à plusieurs options n'en est pas une : leur réponse est un fait, que
-    la personne donne (mémoire des réponses, S2) — jamais déduit d'une règle de type."""
+    """Ce contrôle a-t-il la FORME d'une case de consentement ? Rend son texte et, pour une
+    liste à une seule option (« Acknowledge/Confirm »), cette option. Une question Oui / Non ou
+    un choix à plusieurs options n'en est pas une : leur réponse est un fait, que la personne
+    donne (mémoire des réponses, S2) — jamais déduit d'une règle de type."""
     if f.get("type") == "checkbox":
         return str(f.get("label") or ""), None
     options = [str(o) for o in (q.get("options") or f.get("options") or [])]
-    if f.get("type") == "multi_value_multi_select" and len(options) == 1:
+    if f.get("type") in _SELECT_TYPES and len(options) == 1:
         return f"{f.get('label') or ''} — {options[0]}", options[0]
     return None
 
@@ -257,12 +270,16 @@ def _apply_consent(f: dict, q: dict, was: dict | None, rules: dict) -> None:
         return
     text, option = shape
     reading = att.read(text, rules.get("wordings"))
-    if not reading.types and f.get("kind") != "attestation":
+    # Une liste à une option qui fait reconnaître quelque chose est un accusé de lecture, même
+    # d'aucun des dix types : jamais « choisie » par défaut ni par un modèle — posée.
+    acknowledges = option is not None and bool(_RX_ACK.search(option))
+    if not reading.types and f.get("kind") != "attestation" and not acknowledges:
         return  # une case ordinaire (« Remote ») : pas un consentement
-    ticked: object = [option] if option is not None else True
-    unticked: object = [] if option is not None else False
+    many = f.get("type") != "multi_value_single_select"
+    ticked: object = True if option is None else ([option] if many else option)
+    unticked: object = False if option is None else ([] if many else "")
     if was and was.get("kind") == "attestation" and was.get("edited"):
-        mine = was.get("value") in (True, [option])
+        mine = was.get("value") in (True, [option], option)
         stamp = {"edited_at": was["edited_at"]} if was.get("edited_at") else {}
         f.update(
             kind="attestation",
@@ -280,7 +297,7 @@ def _apply_consent(f: dict, q: dict, was: dict | None, rules: dict) -> None:
         clause = {"clause": decision.clause} if decision.clause else {}
         f.update(
             kind="attestation",
-            value=[] if option is not None else "",
+            value=unticked if option is not None else "",
             confidence="high",
             flag="attestation",
             attestation={"types": list(decision.types), "ask": decision.why, **clause},
@@ -312,12 +329,17 @@ def resolve(
     eligibility: dict | None = None,
     job_hint: dict | None = None,
     attestation: dict | None = None,
+    education: dict | None = None,
+    judge: object = fill,
 ) -> dict:
     """Le dossier de la candidature pour l'étape relevée. `schema` : la réponse de l'API
     Greenhouse, ou None (les questions viennent alors du relevé). `previous` : le dossier
     actuel — ce que la personne y a mis n'est jamais perdu. `attestation` : les règles de
     cases de consentement du compte (`{"choices": type → check | leave | ask, "wordings":
-    empreinte → {type, checked_means}}`) ; sans elles, aucune case n'est jamais cochée."""
+    empreinte → {type, checked_means}}`) ; sans elles, aucune case n'est jamais cochée.
+    `education` : les listes du board pour le bloc « Education » (`degrees`, `disciplines`,
+    `schools`). `judge` : le client du modèle pour le choix au jugement des listes restantes
+    (par défaut celui du planificateur ; None : aucun choix au jugement)."""
     if schema is not None:
         job, qs = job_summary(schema), questions(schema)
     else:
@@ -383,10 +405,25 @@ def resolve(
             ]
             if mirrors:
                 f["mirrors"] = mirrors
+    # « Que ça remplisse tout » : ce qu'une question seule ne tranche pas, puis le jugement.
+    fill.education_block(dossier["fields"], planner.profile, education)
+    fill.grades_block(dossier["fields"], planner.profile)
+    fill.explain_gaps(dossier["fields"], planner.profile)
+    fill.judge(
+        dossier["fields"],
+        job=job,
+        profile=planner.profile,
+        llm=planner.llm if judge is fill else judge,
+        previous=previous,
+        today=planner.today,
+    )
+    for f in dossier["fields"]:
         f["class"] = field_class(f)
-        hints = _hints(f, planner.profile)
+        hints = {**_hints(f, planner.profile), **(f.get("hints") or {})}
         if hints:
             f["hints"] = hints
+        if fill.owned(f) and f.get("kind") != "sensitive":
+            f.pop("advice", None)
         was = old.get(f["key"])
         if was and was.get("reviewed_at") and was.get("value") == f.get("value"):
             f["reviewed_at"] = was["reviewed_at"]

@@ -93,6 +93,8 @@ def handle(db: FakeDb, *, logs: list[str] | None = None, fetch=None, task=TASK, 
         bank=BANK,
         llm=None,
         fetch=fetch or (lambda _token, job_id: SCHEMAS[job_id]),
+        # Aucun test ne sort sur le réseau : les listes d'un board se passent à la main.
+        fetch_education=lambda _token, _names: None,
         log=(logs if logs is not None else []).append,
     )
 
@@ -305,6 +307,144 @@ class ConsentRulesTests(unittest.TestCase):
         self.assertEqual(
             box["attestation"], {"types": ["data_processing"], "rule": "check", "sense": "refuse"}
         )
+
+
+class FillAllTests(unittest.TestCase):
+    """« Que ça remplisse tout » (09/10), vu du worker : sur le vrai formulaire du premier
+    essai, il va chercher les listes du bloc « Education » du board et pose au modèle, une
+    fois, les listes que le profil ne tranche pas."""
+
+    def setUp(self) -> None:
+        from tests import test_copilot_fill_all as hrt
+
+        self.hrt = hrt
+        worker._EDUCATION.clear()
+        self.addCleanup(worker._EDUCATION.clear)
+        rows = store()
+        rows["copilot_run"][0].update(survey=copy.deepcopy(hrt.SURVEY), form_url=hrt.URL)
+        rows["my_opportunity"][0].update(
+            title="Data Scientist Intern - 2027",
+            company="Hudson River Trading",
+            location="London, United Kingdom; New York, NY, United States",
+            url="https://www.hudsonrivertrading.com/hrt-job/data-scientist-intern-2027/?gh_jid=8257369",
+            source="ats:greenhouse:wehrtyou",
+        )
+        self.rows = rows
+        self.asked: list[tuple] = []
+
+    def lists(self, token, names):
+        self.asked.append((token, list(names)))
+        return {**self.hrt.LISTS, "schools": ["Ecole Polytechnique Fédérale de Lausanne"]}
+
+    def run_task(self, db, *, llm=None, fetch=None, lists=None):
+        return worker.handle(
+            db,
+            TASK,
+            profile=self.hrt.profile(),
+            bank=BANK,
+            llm=llm,
+            fetch=fetch or (lambda _token, _job: self.hrt.SCHEMA),
+            fetch_education=lists or self.lists,
+            log=[].append,
+        )
+
+    def test_the_education_block_is_filled_from_the_lists_of_the_board(self) -> None:
+        db = FakeDb(self.rows)
+        self.run_task(db)
+        f = fields(db)
+        self.assertEqual(
+            self.asked, [("wehrtyou", ["EPFL", "Ecole Polytechnique Fédérale de Lausanne"])]
+        )
+        # L'école : le libellé exact de la liste du board ; son sigle reste une variante.
+        self.assertEqual(f["page:school--0"]["value"], "Ecole Polytechnique Fédérale de Lausanne")
+        self.assertIn("EPFL", f["page:school--0"]["hints"]["variants"])
+        self.assertEqual(f["page:degree--0"]["value"], "Bachelor's Degree")
+        self.assertEqual(
+            (f["page:start-year--0"]["value"], f["page:end-year--0"]["value"]), ("2024", "2028")
+        )
+
+    def test_the_lists_are_read_once_per_board_and_never_without_the_block(self) -> None:
+        db = FakeDb(self.rows)
+        self.run_task(db)
+        self.run_task(db)  # relevé suivant du même formulaire
+        self.assertEqual(len(self.asked), 1)
+        other = FakeDb(store())  # ce relevé de Pinterest ne porte pas de bloc « Education »
+        worker.handle(
+            other,
+            TASK,
+            profile=PROFILE,
+            bank=BANK,
+            llm=None,
+            fetch=lambda _token, job_id: SCHEMAS[job_id],
+            fetch_education=self.lists,
+            log=[].append,
+        )
+        self.assertEqual(len(self.asked), 1)
+
+    def test_lists_out_of_reach_never_stop_the_task(self) -> None:
+        def down(_token, _names):
+            raise OSError("réseau")
+
+        db = FakeDb(self.rows)
+        self.run_task(db, lists=down)
+        f = fields(db)
+        self.assertEqual(
+            (f["page:school--0"]["value"], f["page:degree--0"]["value"]),
+            ("EPFL", "Bachelor's Degree"),
+        )
+
+    def test_the_model_is_asked_once_even_when_the_dossier_moves_under_the_worker(self) -> None:
+        db = NetworkDb(self.rows)
+        model = self.hrt.Model(self.hrt.CANDIDATE)
+        row = db.store["application"][0]
+        moved = []
+
+        def someone_writes_meanwhile(_token, _job):
+            # Entre la lecture du dossier et son écriture, la ligne change (autre onglet).
+            if not moved:
+                moved.append(True)
+                row["updated_at"] = "2026-10-09T11:21:00+00:00"
+            return self.hrt.SCHEMA
+
+        self.run_task(db, llm=model, fetch=someone_writes_meanwhile)
+        self.assertEqual(len(model.prompts), 1)
+        f = fields(db)
+        self.assertEqual(
+            (f[self.hrt.HOW_HEARD]["value"], f[self.hrt.HOW_HEARD]["source"]),
+            ("HRT Job Board", "llm:choice"),
+        )
+        self.assertEqual(
+            f[self.hrt.OFFICE]["advice"]["choices"], [{"label": "New York", "value": "New York"}]
+        )
+
+    def test_the_journal_and_the_task_result_carry_no_answer(self) -> None:
+        logs: list[str] = []
+        db = FakeDb(self.rows)
+        result = worker.handle(
+            db,
+            TASK,
+            profile=self.hrt.profile(gpa="5.4", gpa_scale=6),
+            bank=BANK,
+            llm=self.hrt.Model(self.hrt.CANDIDATE),
+            fetch=lambda _t, _j: self.hrt.SCHEMA,
+            fetch_education=self.lists,
+            log=logs.append,
+        )
+        out = json.dumps(result) + " ".join(logs)
+        for answer in (
+            "HRT Job Board",
+            'London"',
+            "4.26",
+            "5.4",
+            "Bachelor",
+            "EPFL",
+            "Polytechnique",
+        ):
+            self.assertNotIn(answer, out, answer)
+        self.assertEqual(result["fields"], 36)
+        # 36 moins : CV et lettre (pas de document ici), GitHub, lycée et handicap (absents de ce
+        # profil de test), prénom d'usage, quatre facultatifs sans objet, l'accusé de lecture.
+        self.assertEqual(result["resolved"], 25)
 
 
 class _Queue:

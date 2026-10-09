@@ -41,6 +41,8 @@ def main() -> None:
         url=job.get("url"),
         # Les règles de cases de consentement du compte joué (aucune : aucune case cochée).
         attestation=job.get("attestation"),
+        # Les listes du bloc « Education » du board (le worker les lit par l'API publique).
+        education=job.get("education"),
     )
     json.dump(dossier, sys.stdout, ensure_ascii=False)
 

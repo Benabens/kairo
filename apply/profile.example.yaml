@@ -23,10 +23,23 @@ education:
   field: ""            # ex. Communication Systems
   field_aliases: []    # intitulés équivalents acceptés par les listes des formulaires
   start_year: null
+  start_month: null    # mois de début des études (1 à 12) ; sans lui : septembre, « à vérifier »
   graduation_year: null
+  graduation_month: null   # mois de fin des études (1 à 12) ; sans lui : juin, « à vérifier »
   current_year: ""     # ex. BA3 (3e année)
+  high_school: ""      # nom du lycée, tel que tu l'écrirais, ex. « Lycée X, Ville »
+  high_school_country: ""  # pays du lycée, ex. France
   high_school_year: null
   gpa: ""              # moyenne, telle que tu la donnes — avec son échelle, ex. « 5.4 / 6 »
+  gpa_scale: null      # maximum de l'échelle, si la moyenne ne le porte pas (ex. 6)
+  gpa_pass: null       # note de passage sur cette échelle (ex. 4) : écrite dans le champ libre des formulaires
+  gpa_best: ""         # tes meilleures notes, telles que tu les écrirais, ex. « 6 in Linear Algebra, 5.75 in Analysis »
+  # Tables de conversion RECONNUES pour ton échelle (facultatif). Sans table, la moyenne est
+  # convertie à la proportion — ce qui sous-estime une échelle exigeante ; avec, la table passe
+  # devant et la proportion reste proposée. Une table par échelle d'arrivée :
+  #   - { name: "barème de mon université", to: 4, points: [[6, 4.0], [5, 3.6], [4, 3.0]] }
+  # (points : [note d'origine, note convertie] ; entre deux points, la droite qui les relie.)
+  gpa_tables: []
   coursework: []       # cours suivis qui comptent pour les postes visés, ex. [Algorithms, Probability]
 employment:
   current: ""          # employeur / poste actuel, ex. « EPFL — Teaching Assistant »

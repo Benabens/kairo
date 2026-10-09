@@ -22,6 +22,7 @@ n'est jamais écrasé. Aucune réponse, sensible ou non, dans le journal.
 from __future__ import annotations
 
 import argparse
+import re
 import socket
 import time
 from datetime import UTC, datetime
@@ -32,9 +33,9 @@ import apply_plan
 import db
 import fit
 import personal
-from apply import copilot
+from apply import copilot, fill
 from apply import profile as prof
-from apply.greenhouse import board_and_id, fetch_schema
+from apply.greenhouse import board_and_id, fetch_education, fetch_schema
 from apply.planner import Planner
 from scoring import llm, routing
 
@@ -116,7 +117,40 @@ def _consent_rules(client, user: str) -> dict:
     }
 
 
-def handle(client, task: dict, *, profile: dict, bank: dict, llm, fetch=fetch_schema, log=print):
+# Listes du bloc « Education » déjà lues, par board et par école cherchée : un remplissage
+# relève son formulaire plusieurs fois, et les listes d'un board ne changent pas en une minute.
+_EDUCATION: dict[tuple, dict] = {}
+_EDUCATION_KEY = re.compile(r"^(school|degree|discipline)--\d+$")
+
+
+def _education_lists(survey: dict, token: str, profile: dict, fetch) -> dict | None:
+    """Les listes du board pour le bloc « Education », seulement si la page le pose. Hors
+    d'atteinte : None — le cerveau essaie alors la valeur du profil, rien ne s'arrête."""
+    keys = [str(q.get("key") or "") for q in survey.get("questions") or []]
+    if not any(_EDUCATION_KEY.match(k) for k in keys):
+        return None
+    school, _ = prof.get(profile, "education.school")
+    names = [str(school), *prof.aliases_for("school", profile)] if school is not None else []
+    known = (token.lower(), tuple(names))
+    if known not in _EDUCATION:
+        try:
+            _EDUCATION[known] = fetch(token, names)
+        except Exception:  # noqa: BLE001 — réseau, board sans bloc : pas de liste
+            return None
+    return _EDUCATION[known]
+
+
+def handle(
+    client,
+    task: dict,
+    *,
+    profile: dict,
+    bank: dict,
+    llm,
+    fetch=fetch_schema,
+    fetch_education=fetch_education,
+    log=print,
+):
     """Une tâche `resolve` : relevé du remplissage → dossier de la candidature. Rend le
     résumé chiffré à garder dans la tâche. Tout est filtré sur le compte de la tâche."""
     user = task["user_id"]
@@ -154,6 +188,10 @@ def handle(client, task: dict, *, profile: dict, bank: dict, llm, fetch=fetch_sc
         schema = None
     elig = apply_plan.eligibility(opp)
     consent = _consent_rules(client, user)
+    lists = _education_lists(survey, token, profile, fetch_education)
+    # Le choix au jugement des listes : posé au modèle une fois par tâche, quel que soit
+    # le nombre de passes (ses réponses sont gardées par question).
+    judge = fill.Memo(llm)
     # Ouvrir le copilote sur une offre hors cible, c'est décider d'y candidater quand même.
     elig["forced"] = elig["verdict"] == fit.HORS_CIBLE
     drafts: dict[str, object] = {}
@@ -173,6 +211,8 @@ def handle(client, task: dict, *, profile: dict, bank: dict, llm, fetch=fetch_sc
             eligibility=elig,
             job_hint={k: opp.get(k) for k in ("title", "company", "location")},
             attestation=consent,
+            education=lists,
+            judge=judge,
         )
         for f in dossier["fields"]:
             if f.get("kind") != "free_text" or f.get("edited"):

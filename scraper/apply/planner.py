@@ -70,7 +70,16 @@ _RX = {
     "full_time_year": re.compile(
         r"begin full[- ]?time|start(ing)? full[- ]?time|available (for )?full[- ]?time", re.I
     ),
-    "employer": re.compile(r"current employer|current position|employer/position", re.I),
+    "employer": re.compile(
+        r"current employer|current position|employer/position|"
+        r"(current|present) or (most recent|last|latest) employer|most recent employer",
+        re.I,
+    ),
+    "gpa": re.compile(
+        r"\bgpa\b|grade point average|grading (system|scale)|\bmoyenne (générale|pondérée)|"
+        r"\bta moyenne\b|\bvotre moyenne\b|notendurchschnitt",
+        re.I,
+    ),
     "languages": re.compile(r"languages? spoken|spoken languages?", re.I),
     "city": re.compile(r"^(city|location|current location)$", re.I),
     "country": re.compile(r"^country", re.I),
@@ -124,6 +133,22 @@ def job_country(job: dict) -> str | None:
         if last:
             found.add(prof.country_code(last))
     return found.pop() if len(found) == 1 else None
+
+
+def job_countries(job: dict) -> list[str]:
+    """Tous les pays du poste (ISO-2, sans doublon, dans l'ordre de l'annonce). Vide dès qu'un
+    lieu ne dit pas son pays : jamais deviné."""
+    found: list[str] = []
+    for place in str(job.get("location") or "").split(";"):
+        last = place.split(",")[-1].strip()
+        if not last:
+            continue
+        code = prof.country_code(last)
+        if code is None:
+            return []
+        if code not in found:
+            found.append(code)
+    return found
 
 
 _RX_SENSITIVE = re.compile(
@@ -205,6 +230,9 @@ _ROLE_BY_SOURCE = {
     "profile:education.graduation_year": "grad_year",
     "profile:education.start_year": "degree_start",
     "profile:education.high_school_year": "high_school_year",
+    "profile:education.high_school": "high_school",
+    "profile:education.high_school_country": "high_school_country",
+    "profile:education.gpa": "gpa",
     "profile:employment.current": "employer",
     "profile:spoken_languages": "languages",
     "profile:availability.earliest_start": "start_date",
@@ -300,6 +328,21 @@ class Planner:
         self.bank = bank
         self.llm = llm  # client avec .complete(system, user) ou None
         self.today = today or datetime.now(UTC).date()
+
+    def _country_for(self, label: str, job: dict) -> tuple[str | None, bool]:
+        """Le pays qui vaut pour une question de droit au travail : celui du poste. Un poste
+        dans PLUSIEURS pays (« London, United Kingdom; New York, NY, United States ») : l'un
+        d'eux seulement si le profil donne la même réponse pour tous — sinon aucun, et le
+        second terme dit que c'est ce désaccord qui laisse la question à la personne. Jamais
+        un pays supposé, jamais un modèle."""
+        country = job_country(job)
+        places = job_countries(job)
+        if country is not None or len(places) < 2:
+            return country, False
+        answers = {prof.sensitive_answer(label, self.profile, c) for c in places}
+        if len(answers) == 1 and None not in answers:
+            return places[0], False
+        return None, None not in answers
 
     # -- champs connus ------------------------------------------------------
     def _known(
@@ -449,9 +492,15 @@ class Planner:
         if q.block in ("compliance", "demographic") or _RX_SENSITIVE.search(label):
             # Droit au travail / sponsoring : le pays que nomme la question, sinon celui du
             # poste (« in the country in which you are applying »).
-            country = job_country(job)
+            country, split = self._country_for(label, job)
             answer = prof.sensitive_answer(label, self.profile, country)
             common = {"profile_key": prof.sensitive_key(label, self.profile, country)}
+            if split:
+                # Plusieurs pays, pas la même réponse pour tous : dit, sans la réponse.
+                common["advice"] = {
+                    "why": "Ce poste est dans plusieurs pays et ton profil ne donne pas la même "
+                    "réponse pour tous : réponds pour celui que tu vises."
+                }
             if q.type in _SELECT_TYPES and q.options:
                 # FERMÉE : le défaut du profil local, s'il est une option du formulaire
                 # (jamais forcé, jamais deviné) ; Ben le lit et le corrige dans la fiche.
@@ -527,6 +576,14 @@ class Planner:
             return self._known(key, q, "links.github")
         if _RX["website"].search(label):
             return self._known(key, q, "links.website")
+        if _RX["gpa"].search(label):
+            # La moyenne, telle que le profil la donne, dans un champ libre. Une tranche ou
+            # une échelle à choisir se décide avec l'autre question (apply/fill.py) : ici,
+            # elle reste à remplir. Avant « college / university », qui y lirait l'école.
+            if q.type in _SELECT_TYPES:
+                flag = "a_remplir" if q.required else "optionnel"
+                return _f(key, q, "unknown", "", "profile:education.gpa", "low", flag)
+            return self._known(key, q, "education.gpa", confidence="medium")
         if _RX["student"].search(label) and q.type in _SELECT_TYPES:
             enrolled = prof.get(self.profile, "education.school")[0] is not None
             chosen = _yes_no(q.options, enrolled)
@@ -563,7 +620,13 @@ class Planner:
                 None if chosen else "a_remplir",
             )
         if re.search(r"high school|lycée|secondary school", label, re.I):
-            return self._known(key, q, "education.high_school_year")
+            # Ce que la question demande du lycée : l'année, le lieu, ou — à défaut — son nom.
+            # (Constaté le 09/10 : l'année écrite, « sûre », là où le formulaire demande le nom.)
+            if re.search(r"\byear\b|\bwhen\b|graduat|\bdate\b|année|quand", label, re.I):
+                return self._known(key, q, "education.high_school_year")
+            if re.search(r"\bwhere\b|\bcountry\b|located|\boù\b|\bpays\b", label, re.I):
+                return self._known(key, q, "education.high_school_country")
+            return self._known(key, q, "education.high_school")
         if re.search(r"secondary|minor", label, re.I) and _RX["major"].search(label):
             return _f(
                 key,

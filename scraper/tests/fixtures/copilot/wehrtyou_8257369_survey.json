@@ -1,0 +1,622 @@
+{
+ "provider": "greenhouse",
+ "step": {
+  "index": 0,
+  "count": 1,
+  "title": null
+ },
+ "questions": [
+  {
+   "key": "first_name",
+   "label": "First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "last_name",
+   "label": "Last Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "preferred_name",
+   "label": "Preferred First Name",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "email",
+   "label": "Email",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "phone",
+   "label": "Phone",
+   "help": "",
+   "type": "input_text",
+   "widget": "phone_intl",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": "Phone",
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "candidate-location",
+   "label": "Location (City)",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "combobox_remote",
+   "options": null,
+   "optionsState": "remote",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "resume",
+   "label": "Resume/CV",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "cover_letter",
+   "label": "Cover Letter",
+   "help": "",
+   "type": "input_file",
+   "widget": "file",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "school--0",
+   "label": "School",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "combobox_remote",
+   "options": null,
+   "optionsState": "remote",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "degree--0",
+   "label": "Degree",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "discipline--0",
+   "label": "Discipline",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "start-month--0",
+   "label": "Start date month",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "start-year--0",
+   "label": "Start date year",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-month--0",
+   "label": "End date month",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "end-year--0",
+   "label": "End date year",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651287",
+   "label": "What is your overall college/university GPA?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651288",
+   "label": "Please select the corresponding GPA scale:",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651289",
+   "label": "We recognize that the options above may not cover all global grading systems. Please feel free to write in your GPA below without conversion, along with the corresponding scale and any other relevant details.",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651290",
+   "label": "Based on your expected graduation date, when is the earliest you are eligible to begin full-time employment (not internship employment) at HRT?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651291",
+   "label": "Please represent both completed and in-progress university degrees above. Please also write in your high school/secondary school below.",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651292",
+   "label": "Where did you attend high school/secondary school?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651293",
+   "label": "Please list your current or most recent employer.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651294",
+   "label": "GitHub Profile",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651295",
+   "label": "Do you have any upcoming offer deadlines?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651296",
+   "label": "If yes, what company (or companies) do you have an offer from?",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651297",
+   "label": "When did you first hear about HRT?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651298",
+   "label": "How did you hear about HRT?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651299",
+   "label": "If other, please specify",
+   "help": "",
+   "type": "input_text",
+   "widget": "text",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651300",
+   "label": "Please select your top preferred HRT office location. Return offers will be specific to the office that you complete the internship in, so please only apply if you have a genuine interest in that office as your future home location!",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651301",
+   "label": "If you equally prefer two office locations, please indicate the other below:",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": false,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651302",
+   "label": "Will you now, or in the future, require visa sponsorship to legally work in the country specified for this position?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "question_69651303",
+   "label": "Reminder that you can only apply for one role. The system will not allow you to apply for more than one. Please ensure that you are applying to the role you are most interested in.",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "245",
+   "label": "What is your gender?",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "248",
+   "label": "Are you a veteran?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "249",
+   "label": "Do you have a disability?",
+   "help": "",
+   "type": "multi_value_single_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  },
+  {
+   "key": "250",
+   "label": "What is your race/ethnicity?",
+   "help": "",
+   "type": "multi_value_multi_select",
+   "widget": "react_select",
+   "options": null,
+   "optionsState": "none",
+   "required": true,
+   "visible": true,
+   "group": null,
+   "dependsOn": null,
+   "prefilled": false,
+   "from": [
+    "dom"
+   ]
+  }
+ ]
+}
