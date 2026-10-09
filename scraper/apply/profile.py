@@ -239,6 +239,18 @@ def country_code(text: str | None) -> str | None:
     return None
 
 
+def named_country(text: str) -> str | None:
+    """Le pays qu'un libellé nomme en toutes lettres (« to work in Canada », « in Portugal ») ;
+    None s'il n'en nomme aucun, ou plusieurs."""
+    found = {
+        code
+        for code, names in COUNTRY_NAMES.items()
+        for name in names
+        if len(name) >= 5 and re.search(rf"\b{re.escape(name)}\b", text or "", re.I)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
 def _wa_entry(profile: dict | None, country: str) -> str:
     """Entrée de `work_authorization` qui vaut pour ce pays : la sienne, sinon celle de
     l'UE pour un État membre (jamais l'inverse, jamais un pays voisin)."""
@@ -262,13 +274,21 @@ def sensitive_key(
         return "work_authorization.visitor_visa_required"
     if _SUPPORT_RX.search(label) and re.search(r"sponsor|authori[sz]", label, re.I):
         return SUPPORT_KEY
-    named = next((c for c, rx in _COUNTRY_RX if rx.search(label)), None)
+    named = next((c for c, rx in _COUNTRY_RX if rx.search(label)), None) or named_country(label)
+    if named and named not in ("EU",):
+        named = _wa_entry(profile, named)
     where = named or (_wa_entry(profile, country) if country else None)
     if where is None:
         return None
-    if re.search(r"sponsor", label, re.I):
+    # La question posée est la PREMIÈRE chose que nomme le libellé : « you must have the right
+    # to work in the UK… (we do not offer sponsorship) » demande le droit au travail ; « require
+    # sponsorship for work authorization » demande le sponsoring (constat du banc : la première
+    # était lue comme la seconde, et « Yes » aurait été faux).
+    sponsor = re.search(r"sponsor", label, re.I)
+    right = re.search(r"authori[sz]|legally|eligib|right to work|permit|permission", label, re.I)
+    if sponsor and (right is None or sponsor.start() < right.start()):
         return f"work_authorization.{where}.sponsorship_required"
-    if re.search(r"authori[sz]ed|legally|eligible|right to work|permit", label, re.I):
+    if right:
         return f"work_authorization.{where}.authorized"
     return None
 
@@ -317,6 +337,11 @@ def sensitive_option(options: list[str], answer: str | None) -> str | None:
     if not answer:
         return None
     hit = best_option(options, [answer])
+    if hit is None and normalize(answer) in ("yes", "no"):
+        # Options en phrases (« Yes, I will require visa sponsorship… ») : celle qui commence
+        # par la réponse, si elle est seule à le faire — deux « Yes, … » : pas de pari.
+        starts = [o for o in options if re.match(rf"\s*{normalize(answer)}\b", str(o), re.I)]
+        hit = starts[0] if len(starts) == 1 else None
     if hit is not None or not _DECLINE_RX.search(answer):
         return hit
     declines = [o for o in options if _DECLINE_RX.search(o)]

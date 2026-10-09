@@ -670,7 +670,13 @@ class JudgmentTests(unittest.TestCase):
         asked = {q["question"] for q in loud.asked[0]}
         for key, label in guarded.items():
             self.assertNotIn(label, asked, key)
-            self.assertIn(f[f"page:{key}"]["value"], ("", None), key)
+            if key != "x-work":
+                self.assertIn(f[f"page:{key}"]["value"], ("", None), key)
+        # Le droit au travail que seule la page demande : la réponse du PROFIL (GB : non), sensible.
+        work = f["page:x-work"]
+        self.assertEqual(
+            (work["kind"], work["value"], work["source"]), ("sensitive", "No", "profile:(local)")
+        )
         # Témoin : une question ordinaire que seule la page pose, elle, est bien posée.
         self.assertIn("Which track do you prefer?", asked)
         self.assertEqual(f["page:x-plain"]["value"], "Research")
@@ -1081,6 +1087,51 @@ class JudgeableTests(unittest.TestCase):
             self.assertEqual(
                 why, "Choisi au jugement, d'après ton profil et l'offre : vérifie.", key
             )
+
+
+class PageOnlySensitiveTests(unittest.TestCase):
+    """Constat du banc (9 formulaires) : « Are you Hispanic/Latino? », posée seulement par la
+    page, arrivait comme une question ordinaire — ni protégée, ni servie par le profil."""
+
+    def survey(self, **over) -> dict:
+        extra = copy.deepcopy(SURVEY)
+        template = next(q for q in SURVEY["questions"] if q["key"] == "question_69651300")
+        extra["questions"].append(
+            {
+                **template,
+                "key": "hispanic_ethnicity",
+                "label": "Are you Hispanic/Latino?",
+                "options": None,
+                "optionsState": "none",
+                **over,
+            }
+        )
+        return extra
+
+    def test_it_is_a_sensitive_question_answered_by_her_own_rule_never_by_a_model(self) -> None:
+        p = profile()
+        p["eeo"]["hispanic"] = "Decline to self-identify"
+        loud = Model({"": ("Yes", "x", [])})
+        f = fill(p, llm=loud, survey=self.survey())["page:hispanic_ethnicity"]
+        self.assertEqual(
+            (f["kind"], f["class"], f["source"]), ("sensitive", "eeo", "profile:(local)")
+        )
+        # La liste standard de Greenhouse, que le relevé ne donne pas : sa réponse s'y trouve.
+        self.assertEqual((f["value"], f["answered"]), ("Decline To Self Identify", True))
+        self.assertNotIn("Hispanic", " ".join(loud.prompts))
+
+    def test_without_her_answer_it_stays_hers_and_protected(self) -> None:
+        f = fill(llm=Model({"": ("Yes", "x", [])}), survey=self.survey())["page:hispanic_ethnicity"]
+        self.assertEqual((f["kind"], f["value"], f["answered"]), ("sensitive", "", False))
+
+    def test_the_class_of_a_sensitive_question_follows_its_subject(self) -> None:
+        for label, cls in (
+            ("Military status", "eeo"),
+            ("Do you identify as LGBTQ+?", "eeo"),
+            ("Are you legally authorized to work in the United Kingdom?", "work_auth"),
+            ("Citizenship Status", "work_auth"),
+        ):
+            self.assertEqual(copilot.field_class({"kind": "sensitive", "label": label}), cls, label)
 
 
 class StabilityTests(unittest.TestCase):

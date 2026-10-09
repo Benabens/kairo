@@ -165,13 +165,30 @@ def survey_questions(survey: dict) -> list[Question]:
     ]
 
 
+_RX_WORK_AUTH = re.compile(
+    r"authori[sz]|sponsor|\bvisa\b|permit|permission|right to work|eligib\w* to work|citizen|"
+    r"immigra|nationalit",
+    re.I,
+)
+# Listes STANDARD de Greenhouse que le relevé d'un formulaire React ne donne pas (ses listes ne
+# s'ouvrent qu'au clic) : sans elles, une question fermée serait prise pour un texte libre.
+_STANDARD_OPTIONS = (
+    (re.compile(r"hispanic|latino", re.I), ["Yes", "No", "Decline To Self Identify"]),
+)
+
+
 def field_class(f: dict) -> str:
-    """Classe d'un champ : décide qui a le droit d'y répondre (spec § 6.1)."""
+    """Classe d'un champ : décide qui a le droit d'y répondre (spec § 6.1). Une question
+    sensible que le profil ne sait pas ranger suit son sujet : le droit au travail s'il en
+    parle, sinon la démographie (statut militaire, LGBTQ+…)."""
     if f.get("kind") == "attestation":
         return "attestation"
     if f.get("kind") == "sensitive":
-        key = f.get("profile_key") or prof.sensitive_key(f.get("label") or "") or ""
-        return "eeo" if key.startswith("eeo.") else "work_auth"
+        label = f.get("label") or ""
+        key = f.get("profile_key") or prof.sensitive_key(label) or ""
+        if key:
+            return "eeo" if key.startswith("eeo.") else "work_auth"
+        return "work_auth" if _RX_WORK_AUTH.search(label) else "eeo"
     return "free_text" if f.get("kind") == "free_text" else "plain"
 
 
@@ -191,6 +208,36 @@ def _hints(f: dict, profile: dict) -> dict:
         if names:
             out["country_names"] = list(names)
     return out
+
+
+def _protect_page_field(f: dict, q: dict, probe: Planner, job: dict) -> None:
+    """Une question que SEULE la page pose n'a pas été classée par le planificateur (constat du
+    banc : « Are you Hispanic/Latino? » sur 9 formulaires). Si c'est une question sensible, elle
+    le devient ici : servie par la réponse du profil, protégée comme les autres, jamais posée à
+    un modèle. Rien d'autre n'est repris de cette lecture — une question ordinaire reste telle."""
+    if f.get("kind") != "unknown" or f.get("edited") or hand_written(f):
+        return
+    label = str(q.get("label") or "")
+    options = list(q.get("options") or f.get("options") or [])
+    if not options and f.get("type") in _SELECT_TYPES:
+        options = next((list(o) for rx, o in _STANDARD_OPTIONS if rx.search(label)), [])
+    asked = probe.field_for(
+        Question(
+            label=label,
+            name=str(f.get("field_name") or ""),
+            type=str(f.get("type") or "input_text"),
+            required=bool(f.get("required")),
+            options=options,
+            description="",
+        ),
+        job,
+    )
+    if asked.get("kind") != "sensitive":
+        return
+    keep = ("kind", "value", "source", "confidence", "flag", "answered", "profile_key", "advice")
+    f.update({k: asked[k] for k in keep if k in asked})
+    if options:
+        f["options"] = options
 
 
 def _fix_page_field(f: dict, q: dict) -> None:
@@ -387,6 +434,7 @@ def resolve(
             )
             if own:
                 _fix_page_field(f, q)
+                _protect_page_field(f, q, probe, job)
             else:
                 _answer_the_page(f, q, probe, job)
             _apply_consent(f, q, old.get(f["key"]), rules)
