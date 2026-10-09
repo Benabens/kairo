@@ -15,7 +15,7 @@ appliquer aussi la **083** (voir « Cases de consentement »).
 | Critère (§ 15) | État |
 |---|---|
 | 3 vraies candidatures Greenhouse par Ben | **à toi** — le code est prêt, connexion comprise ; prérequis dans `extension/README.md` (dont la 087 et la fonction `copilot-pair`, à Cowork) |
-| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **14 formulaires, Jane Street compris : 181 / 181 contrôles demandés justes (100 %), 0 sûr faux, 0 écriture ratée** (157 avant le lot du 09/10 : le bloc « Education » est maintenant rempli) ; niveau 1 : 13 / 13 (les 13 formulaires React) |
+| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **14 formulaires, Jane Street compris : 196 / 196 contrôles demandés justes (100 %), 0 sûr faux, 0 écriture ratée** (157 avant les lots du 09/10 : le bloc « Education » et les règles écrites remplissent 39 contrôles de plus) ; niveau 1 : 13 / 13 (les 13 formulaires React) |
 | Les 8 tests de règles non négociables | passent (tableau plus bas) |
 | Marques à leur place, jamais sur invisible / bouton final / captcha, rien d'ajouté au formulaire | 27 tests du calque + les 13 témoins |
 | Invariant du choix 3 (jamais d'incertain sans marque) | tenu : agent (test dédié) et banc (0 sur 13 témoins) |
@@ -353,6 +353,127 @@ quoi que ce soit — deux passes (faits d'abord, jugement ensuite) seraient mieu
 worker ne prend ce code qu'une fois relancé ; les raisons du modèle sont en français mais de sa
 plume (une faute d'accord vue sur l'essai) ; la conversion par table attend que tu déclares la
 tienne.
+
+## Lot 2 (09/10, après-midi) : « tu peux tout donner à l'IA », valeurs fausses, onzième type, règles écrites
+
+Brief de Cowork `kcop-lot2`, d'après le banc des 30 formulaires de kbench (PR #19,
+`docs/COPILOT-BENCH.md`). Chiffres mesurés avec SON banc, lancé sur ce code : voir la fin.
+
+**La garde est rouverte (ta décision, après la revue de sécurité)** — « tu peux tout donner à
+l'IA parce que dans tous les cas c'est toi qui cliques sur submit, donc c'est libre à l'humain
+de vérifier avant ». Le modèle propose sur TOUTES les listes restantes (déclarations — salaire,
+agent public, aptitudes, passé avec l'entreprise —, Oui / Non, préférences, compétences,
+intentions inconnues), toujours « à vérifier », avec sa raison et ses alternatives. Une
+estimation sans fait à l'appui le dit en tête : « Ton profil ne le dit pas : … ». Ce qui reste
+hors de sa portée, et pourquoi :
+
+| Classe | Qui répond | Pourquoi pas le modèle |
+|---|---|---|
+| Droit au travail, immigration | le profil, par pays (règles écrites) | il ne lit ni nationalité ni réponse sensible : il ne pourrait que parier, au risque de contredire le profil — la règle « jamais contre un fait du profil » ne tiendrait pas |
+| Identité, démographie (EEO, pronoms) | tes réponses fermées | jamais dans un prompt (ta consigne) |
+| Notes, scores de tests | le profil + la conversion | une note ne s'estime pas ; sans elle, à toi |
+| Consentements, attestations, accusés de lecture | ta règle écrite par type (onze types) | règle non négociable du § 1 |
+| Diplôme et école du bloc Education | le profil | jamais un diplôme que le code ne sait pas situer |
+
+Deux points où je n'ai PAS suivi le brief à la lettre, à trancher par toi :
+1. « si le profil ne dit rien d'un fait, le modèle peut proposer » : fait pour tout (diplôme
+   compris, avec le garde « jamais au-dessus de celui du profil »), **sauf le droit au travail**.
+   Le modèle n'y aurait aucun fait (ta nationalité n'est pas dans le prompt, par règle) : sa
+   proposition serait un pari sur une déclaration légale. À la place, les règles écrites
+   couvrent maintenant bien plus de formulations (voir C) ; ce qui reste est à toi, avec la
+   raison. Dis « oui » et je l'ouvre : une ligne à changer (`_RX_NEVER`).
+2. Gardé de la revue de sécurité, comme demandé : options « gardées » jamais montrées au
+   modèle, réponse acceptée seulement parmi les options offertes, raison sans lien ni adresse,
+   ni identité ni sensible dans le prompt.
+
+**Envoi automatique** : `autoSubmitBlocker` (contrat) — un formulaire qui porte un choix du
+modèle pas encore relu ne part jamais tout seul. L'envoi auto n'existe pas en S1 ; la règle
+l'attend, testée.
+
+**A. Valeurs fausses dans un champ « sûr » : les trois sont corrigées**, plus les précisions
+remplies d'office. « postgraduate discipline(s) » (diplôme que le profil ne prépare pas) reste
+vide et le dit ; un champ de FICHIER ne reçoit jamais un texte ; « If … not listed, please
+specify » n'est plus rempli sans que la question d'avant l'appelle.
+
+**B. Onzième type de case : l'accusé de lecture** (migration **088**, écrite et éprouvée sur
+Postgres local, **à appliquer par Cowork**). Coché par la règle de la personne pour ce type,
+posé sinon ; une liste à UNE option sans type reconnu est un accusé de lecture par sa forme ;
+une case qui a déjà un type ne dépend pas de lui (tes cases déjà cochées le restent avant
+comme après la 088). Sur ton compte : la ligne est posée une fois à ta prochaine ouverture du
+copilote, et l'app te le dit.
+
+**C. Règles écrites pour ce que le profil sait déjà** (aucun appel de modèle) : droit au
+travail (options en phrases, « eligible / permission to work in… », pays nommé, question lue
+dans l'ordre du libellé, lieu « City, ST ») ; fin d'études dans les listes maison (années,
+mois, saisons, périodes — `apply/dates.py`) ; diplôme préparé ; pays de résidence, « located in
+the EU / the US / <ville> » ; prénom d'usage requis ; langues parlées ; « Are you
+Hispanic/Latino? » que seule la page pose. **Un défaut latent corrigé en passant** : « San
+Francisco, CA » en fin de lieu était lu comme le Canada.
+
+**E. Stabilité** : même question → même réponse pour un compte. Le worker lit ce que le compte
+a déjà répondu aux mêmes questions sur ses autres candidatures (sa propre réponse d'abord) —
+sans table nouvelle, sans migration ; source « mémoire », « à vérifier ».
+
+**Mesure avec le banc de kbench** (`copilot_forms_bench.py`, pris tel quel sur sa branche
+`copilot-bench` et lancé sur ce code ; 30 formulaires, 815 champs, profil fictif complet) :
+
+| Mesure | Champs remplis | dont sûrs | dont à vérifier | Requis remplis (sur 622) | Formulaires prêts |
+|---|---|---|---|---|---|
+| Premier essai (`bf90bd2`), sans modèle — mesure de kbench | 328 (40,2 %) | 310 | 18 | 254 (40,8 %) | 1 |
+| Après « tout remplir » (`f6e135f`), modèle + dix règles — mesure de kbench | 572 (70,2 %) | 427 | 145 | 480 (77,2 %) | 2 |
+| Lot 2, sans modèle | 479 (58,8 %) | 439 | 40 | 391 (62,9 %) | 1 |
+| Lot 2, sans modèle, onze règles | 503 (61,7 %) | 463 | 40 | 414 (66,6 %) | 1 |
+| **Lot 2, modèle + onze règles** (`run --llm --rules all`) | **638 (78,3 %)** | 463 | 175 | **542 (87,1 %)** | **6** |
+
+**HRT (wehrtyou/8257369) : 30 / 36, requis 27 / 27 — formulaire prêt** (12 / 36 à ton premier
+essai ; 29 / 36 et 26 / 27 après « tout remplir »). Les 6 vides sont tous facultatifs. Avec TON
+profil (mesure à blanc, vrai relevé, vrai modèle) : 30 / 36 aussi, un seul requis encore à toi —
+le nom de ton lycée, absent du profil.
+
+Prêts : HRT 8257369, Jane Street, Jump Crypto, Pinterest Dublin, Figma ×2. À UN requis près : six
+autres (HRT 8052083, Cloudflare, Scale AI ×2, Robinhood, Affirm). 36 appels au modèle, 0 erreur ;
+la même question reçoit la même réponse d'un formulaire à l'autre (les deux Optiver : « Search
+Engine » deux fois).
+
+Les 80 requis encore vides, par motif : droit au travail 13 (lieu du poste réduit à une ville —
+« London », « Chicago; New York », « In-Office » — ou trois options dont deux « Yes », ou statut
+de citoyenneté : à la personne), bloc Expérience 12 et employeur 4 (→ rubrique D), notes 11
+(barèmes « academic performance rating », SAT / ACT, GPA de SpaceX : pas encore convertis),
+consentements 10 (posés en Oui / Non, ou clause étrangère : hors des règles par conception),
+déclarations 6, identité 4 (pronoms, nom d'usage), textes 3, documents 3, disponibilité 3,
+divers 11.
+
+Ce que la relecture demande encore : 135 champs sont des choix du modèle (« à vérifier »). Je
+n'ai pas relu ces 135 valeurs une à une sur ce passage ; kbench l'avait fait sur 118 au passage
+précédent (justes sur les faits du profil, plausibles mais inventées ailleurs). Les 35 valeurs
+des règles écrites, elles, sont relues et justes.
+
+**D. Rubriques de profil manquantes — proposition (rien n'est codé : dis lesquelles tu veux).**
+Chaque rubrique est générique, facultative, et ferme un motif du banc :
+
+```yaml
+identity:
+  preferred_name: ""      # prénom d'usage (sinon : le prénom, « à vérifier ») — 6 champs requis
+  pronouns: ""            # servis tels quels, jamais déduits ; vide : à toi — 9 champs
+  postal_code: ""
+employment:               # → bloc « Experience » de Greenhouse (12) et « employer / job title » (8)
+  positions:
+    - { employer: "", title: "", start: "AAAA-MM", end: "AAAA-MM | present", location: "", kind: "internship | job | teaching | research" }
+skills:                   # « months of experience in C++ », « preferred language » (13)
+  programming:
+    - { name: "Python", since: "AAAA-MM" }   # la durée se CALCULE, elle ne s'estime plus
+  preferred_language: ""
+application:
+  source_default: ""      # « How did you hear about us? » (20) : l'option la plus proche, « à vérifier »
+  interests: []           # équipes / domaines, par ordre de préférence (18)
+  locations: []           # villes préférées, par ordre (6)
+tests: { sat: null, act: null, gre: null }   # absents : la question reste à toi (5)
+declarations:             # ce que les formulaires font déclarer (18) ; absent : le modèle propose, « ton profil ne le dit pas »
+  adult: ""               # yes | no
+  government_official: "" # yes | no
+  relatives_at_company: ""
+  salary_expectation: ""
+```
 
 ## Écarts avec la spec
 

@@ -34,8 +34,9 @@ node bench/hidden-tab.mjs             # essai « onglet caché » en CDP brut
 ## Essayer sur une vraie candidature (Ben, S1)
 
 Avant la première fois :
-1. **Base** : migrations `080`, `081`, `084` (appliquées), **`087`** (appairage) et **`083`** (cases
-   de consentement par règle) — à appliquer, Cowork.
+1. **Base** : migrations `080`, `081`, `083`, `084`, `087` (appliquées) ; **`088`** (onzième type
+   de case : les accusés de lecture) — à appliquer, Cowork. Sans elle rien ne casse : les
+   accusés de lecture restent « à toi », comme avant.
 2. **Fonction Supabase `copilot-pair`** déployée (Cowork ; `supabase/functions/copilot-pair/`,
    deux fichiers, `verify_jwt = false`). C'est elle qui échange le code contre la session de
    l'extension : la clé de service ne quitte pas Supabase, elle n'est jamais sur Vercel.
@@ -65,7 +66,7 @@ Avant la première fois :
    « à vérifier » dit pourquoi ; quand Kairo a d'autres réponses possibles, il les propose :
    **Garder**, l'alternative (un clic l'écrit dans la page, avec le champ qui va avec — l'échelle
    avec la tranche d'une moyenne), ou **Choisir moi-même**. Sinon : **ok** ou corrige. Les
-   facultatifs laissés vides sont repliés à part : rien à régler. Les cases de consentement que tes règles couvrent sont cochées (« cochée · ta règle … »,
+   facultatifs laissés vides sont repliés à part : rien à régler. Les cases de consentement que tes règles couvrent — accusés de lecture compris, une fois la 088 appliquée — sont cochées (« cochée · ta règle … »,
    un clic pour décocher) ; les autres sont « à toi ». Clique **Submit** dans la page, fais le captcha.
 7. La carte passe en « Candidaté ». Si le panneau demande « As-tu bien envoyé ? », réponds.
 
