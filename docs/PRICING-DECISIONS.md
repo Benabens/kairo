@@ -12,7 +12,7 @@ Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code
 | Propriétaire (Ben) | abonnement Claude, 0 € d'API | illimité | | | `claude-cli`, jamais `sdk` |
 
 - Pipeline, relances, Réseau, sources, tri par règles : illimités sur les deux plans.
-- Essai Pro : 7 jours, carte demandée au Checkout. Un essai poussé au maximum coûte environ 1 $.
+- Essai Pro : 7 jours, carte demandée au Checkout. Un essai poussé au maximum coûte environ 0,15 $.
 - Plafond par compte atteint : tri par règles seul jusqu'au mois suivant, bandeau dans l'app. Jamais de
   facturation au-delà du prix.
 - **Plafond global** `KAIRO_SPEND_CAP_USD` (tous comptes confondus, par mois ; 50 $ si la variable manque) :
@@ -22,48 +22,58 @@ Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code
 - Un seul essai par compte.
 - Pro annuel : non décidé ; retiré du code et de l'offre au lancement (l'ancien 96 €/an correspondait à 12 €/mois).
 
-## Coût mesuré (06/10/2026)
-Modèle des comptes externes : Claude Haiku 4.5 — 1 $ par million de tokens en entrée, 5 $ en sortie ;
-Message Batches : moitié prix. Mesure : vrais prompts sur 600 annonces récentes du catalogue, tokens de
-**sortie comptés** par le modèle, tokens d'**entrée estimés** à partir de la taille des prompts
-(3,3 caractères par token, + 300 tokens par appel pour le schéma de sortie). Aucun appel facturé n'a
-encore eu lieu : à recaler sur `llm_usage` après la première semaine réelle.
+## Coût par annonce (recalculé le 08/10/2026 pour Claude Haiku 5.5)
+Modèle de la notation : **Claude Haiku 5.5** (`claude-haiku-5-5`, sorti le 07/10/2026) — 0,10 $ par
+million de tokens en entrée, 0,50 $ en sortie, Message Batches à moitié prix. Table des prix et des
+limites : `scraper/scoring/models.py` ; relevé sourcé : `docs/MODELS-RESEARCH.md` ; suivi des nouveaux
+modèles : `docs/MODELS.md`.
 
-| Opération | Lot | Entrée / lot | Sortie / lot (mesurée) | Coût par annonce, appel direct | En Message Batches |
-|---|---|---|---|---|---|
-| Notation | 20 | ≈ 3 000 | 1 590 – 2 004 | ≈ 0,0006 $ | ≈ 0,0003 $ |
-| Échéance | 8 | ≈ 2 550 | 375 – 434 | ≈ 0,0006 $ | ≈ 0,0003 $ |
-| Exigences | 5 | ≈ 3 000 | 1 600 – 1 810 | ≈ 0,0023 $ | ≈ 0,0012 $ |
-| Dossier Candidater | 1 | — | — | ≈ 0,012 $ (**non mesuré**, ordre de grandeur) | — |
+Ce qui est **mesuré** : les tokens par opération, le 06/10 sur de vrais prompts (600 annonces récentes),
+avec Haiku 4.5 — sortie comptée par le modèle, entrée estimée d'après la taille des prompts.
+Ce qui est **calculé** : le coût sur Haiku 5.5 = ces tokens × 1,3 (son tokenizer compte environ 30 % de
+tokens en plus pour le même texte, d'après Anthropic) × sa grille, réflexion coupée. Aucun appel facturé
+n'a encore eu lieu : à recaler sur `llm_usage` après la première semaine réelle.
 
-- La sortie fait les trois quarts du coût : une annonce notée produit ≈ 90 tokens (l'ancienne hypothèse
-  était 60).
-- **Pas de cache de prompt** : le prompt de notation fait ≈ 1 300 tokens, sous le minimum cacheable de
-  Haiku 4.5 (4 096). L'ancienne hypothèse « −90 % grâce au cache » ne s'applique pas.
+| Opération | Tokens par annonce mesurés (entrée / sortie) | Haiku 4.5, direct | Haiku 5.5, direct | Haiku 5.5, Message Batches |
+|---|---|---|---|---|
+| Notation | 150 / 90 | 0,0006 $ | ≈ 0,00008 $ | ≈ 0,00004 $ |
+| Échéance | 320 / 50 | 0,0006 $ | ≈ 0,00007 $ | ≈ 0,00004 $ |
+| Exigences | 600 / 340 | 0,0023 $ | ≈ 0,0003 $ | ≈ 0,00015 $ |
+| Dossier Candidater (**non mesuré**) | 4 000 / 1 600 | 0,012 $ | ≈ 0,0016 $ | — |
+
+- Le gain réel est d'environ **7,7 fois**, pas 10 : le prix par token est divisé par dix, mais le même
+  texte fait ≈ 30 % de tokens en plus.
+- La sortie fait les trois quarts du coût. Haiku 5.5 réfléchit par défaut et la réflexion se paie en
+  tokens de sortie : le code la coupe pour la notation (`thinking: disabled`).
+- Le cache de prompt devient possible (minimum 512 tokens, contre 4 096) ; il n'est pas compté ici — il
+  porterait sur la moitié de l'entrée, soit un dixième du coût.
+- Au-delà de 100 000 tokens de prompt, Haiku 5.5 coûte cinq fois plus cher sur toute la requête. Les
+  prompts de Kairo font ≈ 4 000 tokens : le palier est codé, jamais atteint.
 - Trois annonces sur quatre n'ont aucune date dans leur texte : elles sont classées sans appel.
-- L'ancienne estimation (0,0015 $ par offre notée) était 5 fois trop haute en lot.
 
-## Coût par compte et par mois
+## Coût par compte et par mois (quotas inchangés)
 | | Gratuit, quotas au maximum | Pro, usage courant (un tiers des quotas) | Pro, quotas au maximum |
 |---|---|---|---|
-| Notation (lots) | 300 → 0,09 $ | 1 500 → 0,45 $ | 4 500 → 1,35 $ |
-| Échéances + exigences (au tarif exigences) | 150 → 0,17 $ | 500 → 0,58 $ | 1 500 → 1,73 $ |
-| Dossiers | 3 → 0,04 $ | 10 → 0,12 $ | 30 → 0,36 $ |
-| **Total** | **≈ 0,30 $** | **≈ 1,15 $** | **≈ 3,45 $** |
+| Notation (lots) | 300 → 0,012 $ | 1 500 → 0,06 $ | 4 500 → 0,18 $ |
+| Échéances + exigences (au tarif exigences) | 150 → 0,023 $ | 500 → 0,08 $ | 1 500 → 0,23 $ |
+| Dossiers | 3 → 0,005 $ | 10 → 0,016 $ | 30 → 0,05 $ |
+| **Total, Haiku 5.5** | **≈ 0,04 $** | **≈ 0,15 $** | **≈ 0,45 $** |
+| Rappel, Haiku 4.5 | ≈ 0,30 $ | ≈ 1,15 $ | ≈ 3,45 $ |
 
 - Recette d'un Pro : 15 € − frais Stripe (1,5 % + 0,25 € ≈ 0,48 €) = **14,5 €** (franchise de TVA).
-  Même au maximum de tous ses quotas, un Pro laisse plus de 10 € ; le plafond de 4 $ borne le pire cas.
-- Un compte gratuit coûte au plus 0,30 $ par mois (plafond dur 0,50 $) : un Pro finance environ
-  45 comptes gratuits au maximum de leurs quotas.
-- Le plafond global de 50 $ correspond à 14 Pro au maximum, ou 160 gratuits au maximum : à relever
-  quand les abonnements arrivent.
+  Un Pro au maximum de tous ses quotas coûte moins de 0,50 $.
+- Un Pro finance environ 350 comptes gratuits au maximum de leurs quotas (c'était 45).
+- Le plafond global de 50 $ couvre environ 110 Pro au maximum, ou 1 200 gratuits au maximum.
+- Les plafonds par compte (0,50 $ et 4 $) et les quotas n'ont **pas** été changés : ils sont maintenant
+  très au-dessus du coût réel. Ce que le nouveau prix permet est une décision de Ben (proposition dans
+  la PR du 08/10).
 
 ## Nouveaux comptes : jamais tout le catalogue
 Le catalogue compte 18 775 offres gardées et en reçoit ≈ 1 800 par semaine. Tout noter pour un compte
-coûterait ≈ 11 $ en direct : exclu. Règle (`scraper/account_score.py`, `docs/LLM-WORKER.md`) :
+coûterait ≈ 1,50 $ en direct avec Haiku 5.5 (≈ 11 $ avec Haiku 4.5). Règle (`scraper/account_score.py`, `docs/LLM-WORKER.md`) :
 1. les **règles du profil** du compte écartent et classent les offres visibles, gratuitement ;
 2. à la fin de l'accueil, l'IA note en appel direct (résultat en une à deux minutes) les **40
-   meilleures** (Gratuit) ou **300 meilleures** (Pro et essai) — 0,02 $ et 0,18 $, une seule fois ;
+   meilleures** (Gratuit) ou **300 meilleures** (Pro et essai) — 0,003 $ et 0,023 $, une seule fois ;
 3. chaque jour, le quota du plan va aux offres les mieux classées pas encore notées, en lots ;
    un compte gratuit endormi depuis 30 jours n'est plus noté.
 

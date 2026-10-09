@@ -89,9 +89,11 @@ class EngagedBatchTests(unittest.TestCase):
 
     def test_submitted_batches_count_against_the_global_cap(self) -> None:
         db = self._db()
-        self.assertAlmostEqual(routing.engaged_usd(db), 0.30)
+        with mock.patch.dict(os.environ, {"KAIRO_LLM_MODEL": "claude-haiku-4-5"}):
+            self.assertAlmostEqual(routing.engaged_usd(db), 0.30)
         self.assertEqual(routing.engaged_usd(db, exclude_job_id="j-pending"), 0.0)
-        with mock.patch.dict(os.environ, {"KAIRO_SPEND_CAP_USD": "10"}):
+        env = {"KAIRO_SPEND_CAP_USD": "10", "KAIRO_LLM_MODEL": "claude-haiku-4-5"}
+        with mock.patch.dict(os.environ, env):
             routing.check_quota(db, "u1", 0.9, NOW)  # 9.0 + 0.9 ≤ 10 sans le lot en cours
             with self.assertRaises(routing.GlobalCapReached):
                 routing.check_quota(db, "u1", 0.9, NOW, engaged=routing.engaged_usd(db))
