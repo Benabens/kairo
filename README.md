@@ -4,23 +4,39 @@
 [![Scrape quotidien](https://github.com/Benabens/kairo/actions/workflows/scrape.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/scrape.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-CRM personnel de détection d'opportunités de carrière : un scraper quotidien agrège
+CRM de détection d'opportunités de carrière : un scraper quotidien agrège
 stages, jobs, hackathons, conférences et programmes (crédits API, fellowships…),
-un scoring hybride règles + LLM note chaque offre 0-100 pour **mon** profil, et
-une app type Linear (inbox triée, kanban de candidatures, alertes email) sert de
-poste de pilotage. Mono-utilisateur et self-hosted ; infrastructure gratuite ou
-quasi gratuite, coût LLM variable et borné par quota.
+un scoring hybride règles + LLM note chaque offre 0-100 pour le profil de chaque
+compte, et une app type Linear (inbox triée, kanban de candidatures, réseau de
+contacts, dossiers de candidature) sert de poste de pilotage. Né mono-utilisateur ;
+prêt pour plusieurs comptes depuis le 07/10/2026, inscriptions encore fermées.
 
-**Stack** : Next.js 15 (App Router) · Supabase (Postgres + Auth magic link + RLS)
-· Python 3.12 (JobSpy + sources custom) · GitHub Actions (cron) · Resend ·
-Claude Haiku (scoring) · Vercel.
+**Stack** : Next.js 15 (App Router) · Supabase (Postgres + Auth magic link / Google
++ RLS par compte) · Python 3.12 (JobSpy + sources custom) · GitHub Actions (cron) ·
+Railway (workers) · Resend · Claude Haiku 5.5 (scoring) · Vercel.
+
+## État au 09/10/2026
+
+| Quoi | Où en est-on |
+|---|---|
+| App | en prod sur **https://app.kairocareer.app** (depuis le 09/10, main `9c60300`). Les anciennes adresses `kairo-career.vercel.app` et `app-liart-one-13.vercel.app` redirigent (308). |
+| Landing | **https://kairocareer.app** (v3, projet Vercel `kairo-stage`). Une v4 « on suit la bille » existe en local (branche `landing-v4`), rien en ligne. |
+| Comptes | plusieurs comptes possibles (catalogue partagé, lecture par compte). Inscriptions **fermées** : un seul compte. Décision de Ben : ouverture directement avec l'offre Pro (PR #20, `docs/OPENING-CHECKLIST.md` sur la branche `opening`). |
+| Base | Supabase, migrations en prod : 001-028, 030-036, 040, 041, 050, 051, 070, 071, 072, 080, 081, 083, 084, 087. Seule Cowork les applique. |
+| Workers | Railway, un seul projet `kairo` : `kairo-llm-worker` (IA des comptes non propriétaires, `claude-haiku-5-5`, plafond 50 $ / mois) et `kairo-apply` (essai à blanc d'une candidature, envoi réel fermé). |
+| Copilote de candidature | jalon S1 dans la PR #17 (extension Chrome + panneau), pas dans main. Banc de 30 vrais formulaires : PR #19. |
+| Reste côté consoles | DNS Resend (4 enregistrements), Google OAuth (origine + écran de consentement à publier), secrets de sauvegarde. |
+
+L'état qui fait foi pour les agents : [CLAUDE.md](CLAUDE.md). Historique : [docs/HISTORY.md](docs/HISTORY.md).
 
 ```
-app/           Next.js — inbox, kanban, vue détail, réglages (dark, raccourcis j/k/s/e) — voir app/README.md
-scraper/       Python — sources → dédoublonnage → règles → scoring LLM → Supabase → alertes
-supabase/      migrations SQL (source de vérité du schéma)
-.github/       ci.yml (ruff + pytest, tsc + eslint + build) · scrape.yml (cron 06:00 UTC + manuel)
-docs/prompts/  briefs successifs donnés aux agents de code (historique du projet)
+app/           Next.js — inbox, kanban, vue détail, réseau, réglages (dark, raccourcis j/k/s/e) — voir app/README.md
+scraper/       Python — sources → dédoublonnage → règles → scoring LLM → Supabase → alertes ; workers (llm_worker, apply_worker)
+apply/         profil candidat local du propriétaire (gitignoré) — voir apply/README.md
+supabase/      migrations SQL (source de vérité du schéma) + retours arrière
+scripts/       exploitation : domaine, sauvegarde, mesures de vitesse, Stripe
+.github/       ci.yml · scrape.yml (06:00 UTC) · backup.yml (02:40 UTC) · models-watch.yml (lundi)
+docs/          contrats et guides (TENANCY, DOMAIN, LLM-WORKER, APPLY-CLOUD, COPILOT-SPEC…) ; docs/prompts/ = briefs donnés aux agents
 ```
 
 | Aujourd'hui | Pipeline |
@@ -38,9 +54,11 @@ npm run dev          # http://localhost:3000
 Sans configuration, l'app tourne sur des données de démonstration (fixtures).
 Avec Supabase configuré, la connexion se fait par **Google** (« Continuer avec
 Google », à activer une fois par Ben : `docs/AUTH-GOOGLE.md`) ou par **magic
-link** (email) ; seule l'adresse `ALLOWED_EMAIL` est acceptée — verrou côté
-serveur (callback + middleware), trigger en base qui refuse tout autre signup,
-et RLS qui n'ouvre les tables qu'au JWT portant cette adresse (migration 014).
+link** (email). Tant que les inscriptions sont fermées (`KAIRO_SIGNUP_OPEN` côté
+app, `kairo_config.signup_open` en base), seule l'adresse `ALLOWED_EMAIL` entre —
+verrou côté serveur (callback + middleware) et trigger en base qui refuse tout
+autre signup. Chaque compte ne lit que ses lignes (RLS `user_id = auth.uid()`,
+migrations 030-036, `docs/TENANCY.md`).
 Les sessions durent des semaines : le middleware rafraîchit le jeton, et un
 401 PostgREST transitoire (« JWT issued at future », décalage d'horloge) est
 réessayé au lieu de déconnecter (`app/src/lib/auth-retry.ts`, `npm test`).
@@ -53,7 +71,7 @@ réessayé au lieu de déconnecter (`app/src/lib/auth-retry.ts`, `npm test`).
 | `SUPABASE_SERVICE_ROLE_KEY` | jamais utilisée par le front (sauf bypass dev local) — présente pour les scripts. **Jamais poussée sur Vercel** (`deploy.sh` l'exclut) |
 | `ALLOWED_EMAIL` | seule adresse autorisée à se connecter |
 | `GITHUB_TOKEN` / `GITHUB_REPO` | optionnel — bouton « Scanner maintenant » (dispatch du workflow) ; sans token le bouton l'explique au lieu d'échouer |
-| `NEXT_PUBLIC_SITE_URL` | optionnel en local — adresse principale : base des URLs absolues (Open Graph, lien magique). En production `deploy.sh` la pose (`https://kairo-career.vercel.app`) |
+| `NEXT_PUBLIC_SITE_URL` | optionnel en local — adresse principale : base des URLs absolues (Open Graph, lien magique). En production `deploy.sh` la pose (`https://app.kairocareer.app`) |
 | `DEV_SKIP_AUTH=true` | optionnel, dev local uniquement : saute le magic link. Inopérant en production (`NODE_ENV`) **et** dès que l'hôte de la requête n'est pas local (tunnel, IP LAN). **Jamais poussée sur Vercel** |
 
 ## Lancer le pipeline à la main
@@ -76,23 +94,27 @@ uv run python sync_profile_headline.py --apply   # headline de profile.yaml → 
 nohup ./rescore_all.sh > /dev/null 2>&1 &        # re-scoring COMPLET en fond (journal /tmp/kairo-rescore-all.log) ; score_diff.py pour le bilan
 uv run python requirements.py           # exigences des stages à deadline < 60 j (claude-cli, gratuit) — module à part
 uv run python requirements_report.py    # agrégat → docs/requirements-report.md : quoi coder ensuite, quoi mettre sur le CV
-uv run pytest -q                        # 98 tests
+uv run pytest -q                        # toute la suite (~4 min ; les tests SQL demandent tests/pg/embedded.sh)
 ```
 
 `scraper/.env` : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (écriture, bypass RLS),
 et en local `KAIRO_LLM_BACKEND=claude-cli` (voir ci-dessous).
 
-## Scoring : local gratuit (claude-cli) vs CI/prod (ANTHROPIC_API_KEY)
+## Scoring : le propriétaire sur son abonnement, les autres comptes sur la clé API
 
-Deux chemins, même code, choisis par l'environnement — jamais de score inventé
-dans les deux cas (un lot dont le LLM échoue reste sans score et sera retenté).
+Depuis le 26/09 le backend est **routé par compte** (`docs/LLM-ROUTING.md`) — jamais
+de score inventé (un lot dont le LLM échoue reste sans score et sera retenté).
+Modèle des nouvelles notes : `claude-haiku-5-5` (`scraper/scoring/models.py` fait
+foi, veille hebdomadaire `docs/MODELS.md`) ; changer de modèle ne renote pas
+l'existant.
 
-| | Local / démo quotidienne | CI / déploiement |
+| | Propriétaire (Mac de Ben) | Autres comptes |
 |---|---|---|
-| Backend | `claude-cli` : binaire Claude Code déjà connecté (`claude -p`), **abonnement, aucun appel facturé** | `sdk` : API Claude officielle via `ANTHROPIC_API_KEY` (secret Actions) |
-| Réglage | `KAIRO_LLM_BACKEND=claude-cli` dans `scraper/.env` (ou `--backend claude-cli`) | `gh secret set ANTHROPIC_API_KEY` — le workflow passe `--backend sdk` |
-| Rattrapage | `uv run python rescore.py --limit 300` | step « Rattrapage » de `scrape.yml`, plafonds `KAIRO_MAX_*` |
-| Sans backend | le script s'arrête (code 2), rien n'est écrit | run « règles seules », offres ingérées avec score vide |
+| Backend | `claude-cli` : binaire Claude Code déjà connecté (`claude -p`), **abonnement, aucun appel facturé** | `sdk` : API Claude, clé posée sur Railway seulement |
+| Qui note | file `llm_job` consommée par `llm_worker.py` (LaunchAgent, toutes les 30 min) et `nightly_update.sh` (08:30) | service Railway `kairo-llm-worker` (`docs/LLM-WORKER.md`), plafond global `KAIRO_SPEND_CAP_USD` |
+| Rattrapage | `uv run python rescore.py --limit 300` | notation quotidienne par compte (`account_score.py`), quota du plan |
+| Le cron GitHub | ingère avec les règles seules, puis enfile un `rescore` | — |
+| Vercel | n'appelle jamais un LLM (sauf la Capture du Réseau) | idem |
 
 `rescore.py` note d'abord les offres **sans score** (les plus récentes en
 premier, `--limit` par run, `0` = tout), puis jusqu'à `--max-stale` offres notées
@@ -225,19 +247,20 @@ nohup ./deadlines_all.sh > /dev/null 2>&1 &    # tout le backlog en fond, survit
 `workflow_dispatch` (bouton « Scanner maintenant » de l'app, ou
 `gh workflow run scrape.yml`).
 
-Secrets à poser sur le repo :
+Secrets à poser sur le repo (au 09/10 seuls les deux premiers le sont) :
 
 ```bash
 gh secret set SUPABASE_URL               # déjà posé
 gh secret set SUPABASE_SERVICE_ROLE_KEY  # déjà posé
-gh secret set ANTHROPIC_API_KEY          # optionnel : scoring LLM en CI
+gh secret set ANTHROPIC_API_KEY          # veille hebdomadaire des modèles (models-watch.yml)
+gh secret set SUPABASE_DB_URL            # sauvegarde nocturne (backup.yml, + variable BACKUP_AGE_RECIPIENT) — docs/BACKUP.md
 gh secret set JSEARCH_API_KEY            # optionnel : pilote JSearch, 4 appels/jour par défaut
 gh secret set RESEND_API_KEY             # optionnel : envoi réel des alertes email
 gh secret set KAIRO_ALERT_TO             # optionnel : destinataire des alertes
 ```
 
-Sans `ANTHROPIC_API_KEY`, le run **réussit quand même** : offres ingérées avec
-score vide + avertissement dans le récapitulatif. Sans `RESEND_API_KEY`, les
+Le scan ingère avec les **règles seules** : les nouvelles offres arrivent avec un
+score vide, la notation suit par la file `llm_job`. Sans `RESEND_API_KEY`, les
 alertes sont **simulées** dans les logs (`alerts_sent = 0`) et une offre n'est
 jamais alertée deux fois (`opportunity.alerted_at`).
 
@@ -246,20 +269,24 @@ Alertes réelles : créer un compte [resend.com](https://resend.com) (gratuit,
 domaine vérifié, l'expéditeur `onboarding@resend.dev` ne peut écrire qu'à
 l'adresse du compte Resend.
 
-## Déploiement (Vercel)
+## Déploiement (Vercel, Railway)
 
-Production : **https://kairo-career.vercel.app** (l'ancienne adresse
-https://app-liart-one-13.vercel.app répond toujours). Déploiement par la CLI
-uniquement (pas d'intégration Git) :
+Production : **https://app.kairocareer.app** (depuis le 09/10/2026 ; les anciennes
+adresses `kairo-career.vercel.app` et `app-liart-one-13.vercel.app` redirigent en
+308). La landing vit à part sur https://kairocareer.app. Déploiement de l'app par
+la CLI uniquement (pas d'intégration Git), depuis un worktree propre :
 
 ```bash
 vercel login      # une fois par machine
 ./deploy.sh       # liste blanche d'env vars → vercel deploy --prod → vérification /login
 ```
 
+Les deux workers (`kairo-llm-worker`, `kairo-apply`) tournent sur Railway, dans
+l'unique projet `kairo`, et se redéploient seuls quand `scraper/**` change sur main.
+
 Tout est dans [DEPLOY.md](DEPLOY.md) : variables poussées et exclues
-(`DEV_SKIP_AUTH`, service-role), domaine custom, secrets GitHub Actions,
-scoring local gratuit vs CI, dépannage.
+(`DEV_SKIP_AUTH`, service-role), adresses, Railway, secrets GitHub Actions,
+routage du scoring, dépannage.
 
 ## Sources
 
@@ -315,13 +342,23 @@ KAIRO_TEST_DB_URL=postgresql://… uv run pytest tests/test_reseau_db.py tests/t
 
 ## Schéma & sécurité
 
-- Migrations dans `supabase/migrations/` (appliquées via `supabase db push`) :
+- Migrations dans `supabase/migrations/`. En prod, **seule Cowork les applique**
+  (la session écrit et teste sur un Postgres local, `scraper/tests/pg/embedded.sh`).
   `001` tables + RLS, `002` accès anon transitoire (historique), `003` **révocation
   anon** + verrou signup, `004` `alerted_at`, `008` version de scoring,
   `009` métriques des fournisseurs, `010` **dates d'événement**, `011` relecture LLM des
   deadlines, `012` exigences / éligibilité / écarts de compétences (module à part),
-  `013` schéma des contacts (nommé `reseau` par la `024`), `014` **RLS = rôle `authenticated` ET adresse du
-  propriétaire** (`public.kairo_is_owner()`, défense en profondeur pour Google).
+  `013` schéma des contacts (nommé `reseau` par la `024`), `014` propriétaire reconnu
+  en base (`public.kairo_is_owner()`), `015` dossier de candidature, `016`, `018`,
+  `019` file `llm_job`, `017` facturation Stripe, `020`, `021`, `023`, `024` Réseau,
+  `022` chronologie des candidatures, `025`-`026` vue de l'Inbox et RLS évaluée une
+  fois par requête, `027` copie du dossier d'avant, `028` enregistrement atomique
+  d'une candidature, `030`-`036`
+  **plusieurs comptes** (catalogue partagé, lecture par compte, inscription à
+  drapeau), `040`-`041` coût de l'IA par compte, `050`-`051` Candidater dans le
+  cloud, `070` catalogue public, `071` limites d'abus. En prod mais pas encore dans
+  main : `072` garde-fous d'ouverture (PR #20), `080`, `081`, `083`, `084`, `087`
+  copilote de candidature (PR #17).
 - Sémantique des dates (`010`) : `deadline` = date limite de **candidature**
   uniquement (CFP…) ; `starts_at` / `ends_at` = fenêtre de l'**événement**
   (hackathon, conférence, soumissions). Jamais déduites l'une de l'autre, NULL
@@ -329,9 +366,11 @@ KAIRO_TEST_DB_URL=postgresql://… uv run pytest tests/test_reseau_db.py tests/t
   (d'après `ends_at`) sortent de l'inbox, sauf s'ils sont suivis au kanban.
 - Les quasi-doublons (même titre + société + **ville**) ne sont jamais fusionnés
   automatiquement : l'ingestion journalise, `dedupe_cleanup.py --apply` exécute.
-- Le front lit/écrit en rôle `authenticated` (session Google ou magic link, adresse
-  = propriétaire) ; le scraper écrit en `service_role` ; la clé anon seule ne peut ni
-  lire ni écrire.
+- Le front lit/écrit en rôle `authenticated` (session Google ou magic link) : chaque
+  compte ne voit que ses lignes, et un compte non propriétaire ne voit du catalogue
+  que les sources en liste blanche (`docs/CATALOGUE-PUBLIC.md`). Le scraper et les
+  workers écrivent en `service_role`, bornés au compte pour lequel ils agissent ; la
+  clé anon seule ne peut ni lire ni écrire.
 
 ## Licence
 

@@ -4,6 +4,18 @@ Le worker lit la file `llm_job` (backend `sdk`) et note, pour chaque compte, les
 du catalogue avec la clé API Claude. Le compte de Ben n'y passe jamais (Mac, `claude-cli`).
 Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-ROUTING.md`.
 
+## État au 09/10/2026
+- **En service** : service `kairo-llm-worker` du projet Railway `kairo`
+  (`048a0378-e586-4674-bb07-f25b156f9c88`, EU West), en succès depuis le 07/10 sur main `4f327cd`.
+  C'est le seul projet Railway de Kairo : **ne pas en créer un autre** (un doublon créé par erreur
+  le 09/10 a été supprimé par Ben). `kairo-apply` vit dans le même projet.
+- Journal de démarrage relevé : `worker sdk en continu (toutes les 30 s) · plafond global 50.00 $ / mois ·
+  modèle claude-haiku-5-5`.
+- Migrations 040 et 041 appliquées. Inscriptions fermées : aucun compte non propriétaire, donc
+  aucun job `sdk` à ce jour — le worker tourne à vide.
+- Il se redéploie seul quand `scraper/**` change sur main ; une fusion qui ne touche que l'app est
+  ignorée (*Watch Paths*).
+
 ## Pourquoi Railway et pas GitHub Actions
 - **Délai** : une personne qui vient de s'inscrire attend sa première liste notée. Le worker passe
   toutes les 30 secondes ; un cron GitHub passe au mieux toutes les 5 minutes, souvent avec retard.
@@ -14,8 +26,8 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
   GitHub resterait bloqué à attendre.
 - **Une seule place pour la clé** : Railway. Elle n'est plus un secret du dépôt GitHub, et jamais
   une variable Vercel.
-- Coût attendu : un processus Python au repos, ≈ 1 à 3 $ par mois, dans le projet Railway où tourne
-  Candidater.
+- Coût attendu : un processus Python au repos, ≈ 1 à 3 $ par mois, dans le projet Railway `kairo`,
+  où tourne aussi Candidater (`kairo-apply`).
 
 ## Ce que fait le worker
 1. **Première notation d'un compte** (job `rescore` — le seul type qu'un autre compte peut enfiler —
@@ -37,12 +49,14 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
    10 minutes. Un lot déjà soumis est repris, pas repayé, et pèse dans le plafond global dès sa
    soumission. Tout appel payé est journalisé, même si la passe casse ensuite.
 
-## Mise en place (Ben, une fois)
-Préalables : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; migrations **040** et
-**041** appliquées par Cowork.
+## Mise en place (FAITE le 07/10 — pour mémoire, ou pour reconstruire le service)
+Le service existe : ne rien recréer. Ces étapes ne servent que s'il faut le refaire, **dans le
+projet `kairo` existant**, jamais dans un nouveau projet.
+Préalables (remplis) : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; migrations
+**040** et **041** appliquées par Cowork.
 
-1. Railway → projet de Kairo → **New** → **GitHub Repo** → `Benabens/kairo`. Nommer le service
-   `kairo-llm-worker`.
+1. Railway → projet `kairo` (celui qui existe) → **New** → **GitHub Repo** → `Benabens/kairo`.
+   Nommer le service `kairo-llm-worker`.
 2. **Settings → Source** : *Root Directory* = `scraper` ; *Watch Paths* = `scraper/**` (un changement
    de l'app ne redéploie pas le worker).
 3. **Settings → Networking** : ne générer aucun domaine (le worker n'écoute rien).
@@ -74,8 +88,8 @@ Préalables : chantier 1 fusionné et ses migrations 030 → 036 appliquées ; m
   nouvelles notes viennent du nouveau modèle. Suivi des nouveaux modèles : `docs/MODELS.md`.
 
 ## Limites connues
-- L'image n'a pas été construite sur cette machine (pas de Docker) : le premier déploiement Railway
-  est le premier essai du `Dockerfile.worker`.
+- L'image n'a jamais été construite sur le Mac (pas de Docker) : c'est Railway qui la construit
+  (réussi le 07/10).
 - « Compte gratuit actif » se lit sur la dernière connexion (`last_sign_in_at`), qui ne bouge pas tant
   qu'une session reste ouverte : un compte gratuit jamais déconnecté cesse d'être noté après 30 jours.
   Remède propre : une date de dernière visite écrite par l'app.

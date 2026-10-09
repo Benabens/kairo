@@ -1,5 +1,12 @@
 # Activer « Continuer avec Google » — procédure pour Ben
 
+> **État au 09/10/2026.** Le fournisseur Google est activé (bouton actif sur `/login`). L'app a changé d'adresse le
+> 09/10 : **https://app.kairocareer.app**. Deux gestes restent à Ben dans la console Google
+> (`docs/DOMAIN.md` § 4) : ajouter l'origine `https://app.kairocareer.app` au client « Kairo », et
+> **publier l'écran de consentement** avant l'ouverture des inscriptions (en statut « Test », seul
+> un *Test user* peut se connecter). Kairo accepte plusieurs comptes depuis les migrations 030-036 ;
+> les inscriptions restent fermées, donc ce qui suit (un seul compte admis) décrit toujours la prod.
+
 Le code est déployé et prêt (bouton sur `/login`, callback `/auth/callback`,
 verrou `ALLOWED_EMAIL` côté serveur, RLS renforcée par la migration 014). Tant
 que le fournisseur n'est pas activé dans Supabase, le bouton est affiché
@@ -35,7 +42,7 @@ nouveau projet « Kairo »).
    - Type d'application : **Application Web**.
    - Nom : `Kairo (Supabase)`.
    - **Origines JavaScript autorisées** : rien d'obligatoire (le flux est
-     serveur → Supabase). Tu peux ajouter `https://kairo-career.vercel.app`.
+     serveur → Supabase). Ajouter `https://app.kairocareer.app` (adresse de l'app depuis le 09/10).
    - **URI de redirection autorisés** — EXACTEMENT cette valeur, une seule :
 
      ```
@@ -60,21 +67,22 @@ Dashboard : <https://supabase.com/dashboard/project/ealoldcwufvzytyhonpi/auth/pr
    lien magique) :
 
    ```
+   https://app.kairocareer.app/auth/callback
    https://kairo-career.vercel.app/auth/callback
    https://app-liart-one-13.vercel.app/auth/callback
    http://localhost:3005/auth/callback
    ```
 
    Sans cette liste, Supabase ignore le `redirectTo` de l'app et renvoie sur le
-   *Site URL*. Le *Site URL* est `https://kairo-career.vercel.app` (adresse principale
-   depuis le 01/10/2026 ; l'ancienne `app-liart-one-13` reste dans la liste).
+   *Site URL*. Le *Site URL* est `https://app.kairocareer.app` (adresse principale
+   depuis le 09/10/2026 ; les deux anciennes adresses `vercel.app` restent dans la liste).
 4. Rien d'autre : **ne pas** activer « Allow new users to sign up » pour
    d'autres adresses — le trigger refuse de toute façon, et le
    `ALLOWED_EMAIL` du serveur reste la référence.
 
 ## 3. Vérifier (2 minutes)
 
-1. `https://kairo-career.vercel.app/login` → le bouton « Continuer avec
+1. `https://app.kairocareer.app/login` → le bouton « Continuer avec
    Google » est actif (la page relit les réglages Supabase, cache 60 s).
 2. Clic → écran Google → choisir `abensur.benjamin@gmail.com` → retour sur `/`
    avec tes données. Dans la sidebar, l'email de session est le tien.
