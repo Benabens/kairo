@@ -6,13 +6,19 @@ Décision de Ben du 08/10/2026 :
 |---|---|---|
 | `https://app.kairocareer.app` | **l'application** (adresse principale) | `app` |
 | `https://kairocareer.app` (+ `www`) | **la landing** | `kairo-stage` |
-| `kairo-career.vercel.app`, `app-liart-one-13.vercel.app` | anciennes adresses de l'app : redirigent (308) vers `app.kairocareer.app` après la bascule | `app` |
+| `kairo-career.vercel.app`, `app-liart-one-13.vercel.app` | anciennes adresses de l'app : redirigent (308) vers `app.kairocareer.app` depuis la bascule du 09/10 | `app` |
 
 `kairocareer.app` n'est **jamais** une ancienne adresse de l'app : elle n'entre ni dans `LEGACY_SITE_URLS` ni dans `LEGACY_REDIRECT_HOSTS`.
 
 Domaine acheté chez **Spaceship**, DNS chez Spaceship. État à tout moment : `scripts/domain/check.sh` (lecture seule).
 
-**Où on en est (08/10/2026)** : `app.kairocareer.app` est ajouté au projet Vercel `app` et aux Redirect URLs de Supabase. Restent : le CNAME `app` dans Spaceship, Resend, Google, Stripe, la bascule (§ 5).
+**Où on en est (09/10/2026)** : **la bascule est faite** (PR #16, main `9c60300`, déployée le 09/10). `check.sh` est vert sur les blocs DNS, App et Landing : CNAME `app`, `/login` 200, certificat, les deux anciennes adresses en 308, landing en 200. Restent, côté consoles :
+- **Resend** (§ 1 et § 3) : domaine à créer, 4 enregistrements DNS absents (SPF, MX, DKIM, DMARC) — seuls points rouges de `check.sh` ;
+- **Google** (§ 4) : origine `https://app.kairocareer.app` sur le client « Kairo », écran de consentement à publier ;
+- **Supabase** (§ 4) : retirer des Redirect URLs les entrées `https://kairocareer.app/…` (la landing) ;
+- **Stripe live** (§ 4) : avec l'ouverture (`docs/OPENING-CHECKLIST.md`, PR #20) ;
+- **Ben** : se reconnecter une fois sur la nouvelle adresse, réinstaller le raccourci de l'iPhone ;
+- **Landing** : ses boutons et liens légaux visent encore `kairo-career.vercel.app` (ça marche, en 308) ; à passer à `app.kairocareer.app` à la prochaine publication (`APP_URL` dans `build.mjs`).
 
 ## 1. Enregistrements dans Spaceship (Advanced DNS)
 
@@ -20,7 +26,7 @@ Domaine acheté chez **Spaceship**, DNS chez Spaceship. État à tout moment : `
 
 | Type | Hôte | Valeur | TTL | État |
 |---|---|---|---|---|
-| CNAME | `app` | `cfd2528c51f4282e.vercel-dns-017.com` | 30 min | **à saisir** |
+| CNAME | `app` | `cfd2528c51f4282e.vercel-dns-017.com` | 30 min | en place (09/10) |
 
 ### Landing (déjà en place, pour mémoire)
 
@@ -63,7 +69,7 @@ Les e-mails partent de `…@kairocareer.app` : le domaine Resend est `kairocaree
 
 **Supabase → Authentication → URL Configuration**
 - Redirect URLs : celles de `app.kairocareer.app` sont posées (08/10). Garder celles des deux adresses `vercel.app` et de `http://localhost:3005` : un lien déjà envoyé doit aboutir là où il a été demandé. Celles de `kairocareer.app` (posées le 06/10, avant le changement de plan) ne servent plus : à retirer.
-- **Site URL : `https://app.kairocareer.app`, à basculer au moment du déploiement du § 5**, pas avant (tant que l'app annonce l'ancienne adresse, les deux doivent concorder).
+- **Site URL : `https://app.kairocareer.app`** — annoncé fait par Cowork avant la bascule du 09/10 ; ce réglage ne se relit pas par l'API publique, à contrôler dans la console en cas de lien de connexion qui retombe sur l'ancienne adresse.
 
 **Google Cloud → client OAuth « Kairo »**
 - Origines JavaScript autorisées : `https://app.kairocareer.app`. L'URI de redirection ne change pas (c'est celle de Supabase).
@@ -76,10 +82,12 @@ Les e-mails partent de `…@kairocareer.app` : le domaine Resend est `kairocaree
 - Paramètres publics et portail client : site `https://kairocareer.app`, CGV et confidentialité sous `https://app.kairocareer.app/legal/…`.
 
 **GitHub (dépôt Benabens/kairo)**
-- `KAIRO_APP_URL` (liens des e-mails d'alerte) : remise le 08/10 sur `https://kairo-career.vercel.app`, parce que `kairocareer.app` est devenue la landing et que `app.kairocareer.app` ne répond pas encore. À passer à `https://app.kairocareer.app` dès que le CNAME répond.
+- `KAIRO_APP_URL` (liens des e-mails d'alerte) : `https://app.kairocareer.app` depuis le 09/10.
 - `gh variable set KAIRO_ALERT_FROM --body "Kairo <alertes@kairocareer.app>"` une fois le domaine Resend vérifié.
 
-## 5. Bascule de l'app
+## 5. Bascule de l'app (faite le 09/10/2026)
+
+Gardé comme marche de référence (et pour le retour arrière). Seul écart le 09/10 : pas de `./deploy.sh` (la session n'avait pas `app/.env.local`) mais `vercel deploy --prod` depuis un worktree propre, `NEXT_PUBLIC_SITE_URL` et `KAIRO_LEGACY_HOSTS` posées à la main, contrôles du script refaits un par un.
 
 Les valeurs sont **déjà dans `deploy.sh`** : `PROD_SITE_URL="https://app.kairocareer.app"`, les deux adresses `vercel.app` en anciennes adresses redirigées. Le prochain `./deploy.sh` fait donc la bascule. Il refuse de déployer tant que `app.kairocareer.app` est absent du DNS (garde en tête de script) : sans cela, les anciennes adresses redirigeraient tout le monde vers un nom qui ne répond pas.
 

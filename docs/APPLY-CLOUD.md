@@ -5,6 +5,19 @@
 > **Rien n'est envoyé tant que `KAIRO_APPLY_SEND_ENABLED` ne vaut pas `1`** : le service
 > démarre en « essai à blanc seulement ».
 
+## État au 09/10/2026
+
+- **En service** : service `kairo-apply` du projet Railway `kairo`
+  (`048a0378-e586-4674-bb07-f25b156f9c88`, EU West), en succès depuis le 07/10 sur main `4f327cd`.
+  Journal relevé : `exécuteur … — envoi réel fermé`. Le worker d'IA `kairo-llm-worker` vit dans le
+  même projet (`docs/LLM-WORKER.md`).
+- **Un seul projet Railway pour Kairo.** Un second projet « kairo » a été créé par erreur le 09/10
+  (son `kairo-apply` échouait au déploiement) ; Ben l'a supprimé. Ne pas en recréer : les étapes 2
+  et 3 ci-dessous sont faites.
+- Migrations 050 et 051 appliquées ; la branche `apply-cloud` est dans main (PR #13, 07/10).
+- L'envoi réel reste fermé (§ 6). Inscriptions fermées : aucun compte non propriétaire ne s'en
+  sert encore. L'étape 4.2 (essai avec un deuxième compte) reste à faire à l'ouverture.
+
 ## Ce qu'on déploie
 
 UN conteneur (`scraper/Dockerfile.apply`) = le service
@@ -70,8 +83,10 @@ un processus par travail. À durcir si l'usage grandit : rôle Postgres dédié 
 
 ## 0. Avant de commencer
 
-- Les migrations **050** et **051** sont appliquées (par Cowork, après celles du chantier 1).
-- Le code de la branche `apply-cloud` est dans `main`.
+- Les migrations **050** et **051** sont appliquées (par Cowork, après celles du chantier 1). ✔ fait
+- Le code de la branche `apply-cloud` est dans `main`. ✔ fait (PR #13)
+- Le service existe déjà (voir « État » plus haut) : les étapes 2 et 3 sont gardées pour mémoire,
+  ou pour le reconstruire **dans le projet `kairo` existant**.
 
 ## 1. La clé du profil (une fois)
 
@@ -86,10 +101,10 @@ Elle va à **deux** endroits, à l'identique : Vercel (étape 5) et Railway (ét
 ⚠ La perdre = les réponses sensibles déjà saisies deviennent illisibles (les utilisateurs
 devront les ressaisir ; rien d'autre n'est perdu). Ne la change pas sans raison.
 
-## 2. Railway — le service
+## 2. Railway — le service (fait le 07/10)
 
-1. railway.com → ton espace (celui de Cortex) → **New Project** → **Deploy from GitHub
-   repo** → `Benabens/kairo` → branche `main`.
+1. railway.com → projet **`kairo`** (il existe : ne pas cliquer **New Project**) → **New** →
+   **GitHub Repo** → `Benabens/kairo` → branche `main`.
 2. Les réglages se font dans le service (Railway n'accepte plus de fichier `railway.json`
    pour un nouveau service — « Config as Code » est déprécié, fin le 01/12/2026). Onglet
    **Settings** :
@@ -188,5 +203,5 @@ uv run pytest tests/test_apply_cloud.py tests/test_apply_egress.py tests/test_ap
 uv run python apply_worker.py --once           # un travail de la vraie file (clé service dans .env)
 ```
 
-L'image n'a pas été construite en local (pas de Docker sur le Mac) : le premier build est
-celui de Railway. En cas d'échec de build, le journal Railway dit quelle étape.
+L'image ne se construit pas en local (pas de Docker sur le Mac) : c'est Railway qui la
+construit (réussi le 07/10). En cas d'échec de build, le journal Railway dit quelle étape.

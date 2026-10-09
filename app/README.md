@@ -19,8 +19,9 @@ lire, la trier et y consigner tes décisions.
 ## Stack
 
 - **Next.js 15** (App Router, React 19, TypeScript, Turbopack) · **Tailwind 4**
-- **Supabase** : Postgres + Auth **magic link** mono-utilisateur + RLS
-  (`authenticated` uniquement — la clé anon seule ne peut rien lire)
+- **Supabase** : Postgres + Auth (**magic link** et Google) + RLS par compte
+  (`authenticated` uniquement — la clé anon seule ne peut rien lire ;
+  inscriptions fermées au 09/10 : un seul compte, `docs/TENANCY.md`)
 - `sonner` (toasts), `cmdk` (palette ⌘K), `@dnd-kit` (kanban)
 - Déploiement **Vercel**
 
