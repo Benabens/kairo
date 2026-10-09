@@ -1,6 +1,6 @@
 # Ouverture des inscriptions — checklist
 
-État au **09/10/2026**, sur `origin/main` 4f327cd + la branche `opening` (PR #20, brouillon).
+État au **09/10/2026** au soir, sur `origin/main` a8372db + la branche `opening` (PR #20, brouillon).
 Audit complet : `PRELAUNCH-AUDIT-2026-10-09-ouverture.md`. Simulation : `docs/opening-simulation/rapport.md`.
 
 **Rien n'est ouvert.** `kairo_config.signup_open = false` en prod, `KAIRO_SIGNUP_OPEN` absent de
@@ -34,7 +34,7 @@ que seul Ben peut faire.
 |---|---|---|---|
 | 4 | Migration **072** appliquée en prod | ✓ le 09/10 (contrôle relu en lecture seule : 7 verrous du copilote, 2 bornes, 0 exigence sur une offre ouverte, `anon` sans droit) | Cowork |
 | 5 | Fusion de la PR #20, déploiement, mise à jour du checkout du Mac | ✗ | Cowork (sur son signal) |
-| 6 | Bascule de l'app sur `app.kairocareer.app` (PR #16) — **avant** Stripe live : le script refuse une adresse `vercel.app` | ✗ en cours | kpub-ops |
+| 6 | Bascule de l'app sur `app.kairocareer.app` (PR #16) — **avant** Stripe live : le script refuse une adresse `vercel.app` | ✓ le 09/10 (PR fusionnée, `app.kairocareer.app/login` répond) | kpub-ops |
 | 7 | SIRET et médiateur écrits dans `app/src/lib/legal.ts` (deux constantes), `LEGAL_UPDATED` daté | ✗ dès que Ben les donne | moi |
 | 8 | Deux projets Railway « kairo » : n'en garder qu'un | ✓ le 09/10 : le doublon est supprimé, il reste `048a0378…` | Cowork |
 
@@ -55,7 +55,7 @@ que seul Ben peut faire.
 |---|---|---|---|
 | 15 | E-mails de connexion : Resend branché sur Supabase Auth, DKIM vert, gabarits en français | ✗ | Ben |
 | 16 | Écran de consentement Google publié (« In production ») | ✗ | Ben |
-| 17 | Défi anti-robot : clé Turnstile dans Vercel, puis CAPTCHA activé dans Supabase | ✗ | Ben (+ kpub-ops : une ligne dans `deploy.sh`) |
+| 17 | Défi anti-robot : clé Turnstile dans Vercel, puis CAPTCHA activé dans Supabase (`TURNSTILE_SITE_KEY` est dans la liste de `deploy.sh` ; le formulaire qui la lit arrive avec cette PR) | ✗ | Ben |
 | 18 | Worker de notation : clé Anthropic, plafond de dépense posé chez Anthropic, `KAIRO_SPEND_CAP_USD` relevé (0 aujourd'hui d'après la note Railway du vault) | ✗ | Ben |
 | 19 | Sauvegardes nocturnes vertes (rouges les 08 et 09/10) + une restauration essayée | ✗ | Ben |
 | 20 | Suivi des erreurs (`SENTRY_DSN`) et sonde de disponibilité | ✗ | Ben |
@@ -116,9 +116,8 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
    test, le bouton d'abonnement ne s'ouvrira à aucun compte tiers une fois les inscriptions
    ouvertes : c'est voulu.
 3. **Railway** : un seul projet « kairo » depuis le 09/10 (§ 8).
-4. **À transmettre à kpub-ops (PR #16)** : ajouter `TURNSTILE_SITE_KEY` à `OPTIONAL_VARS` de
-   `deploy.sh` (je n'y touche pas). La bascule sur `app.kairocareer.app` doit être faite avant
-   Stripe live.
+4. **kpub-ops** : fait le 09/10 — `TURNSTILE_SITE_KEY` est dans `OPTIONAL_VARS` de `deploy.sh`
+   et l'app est sur `app.kairocareer.app` (PR #16 fusionnée). Rien à transmettre.
 5. **À transmettre à kcop-s1 (PR #17)** : la 072 réserve les tables du copilote au propriétaire
    par un trigger à l'insertion. Jalon S4 = section 3 du fichier de retour arrière. Côté app,
    garder `isOwner()` devant chaque écran et chaque route du copilote.
@@ -152,8 +151,8 @@ délais qui ne dépendent pas de toi : commence par eux.
 
 ### 4.3 Stripe live (activation : quelques jours ; le reste : 30 min)
 
-Prérequis : SIRET reçu, bascule sur `app.kairocareer.app` faite (§ 1, ligne 6), SIRET et
-médiateur écrits dans le code (ligne 7) — sinon le script s'arrête de lui-même.
+Prérequis : SIRET reçu, SIRET et médiateur écrits dans le code (§ 1, ligne 7) — sinon le
+script s'arrête de lui-même. La bascule sur `app.kairocareer.app` est faite.
 
 1. **dashboard.stripe.com** → activer les paiements : entreprise individuelle, SIRET,
    identité, IBAN, libellé de relevé `KAIRO`, e-mail de support.
@@ -227,8 +226,9 @@ L'ordre compte : la clé dans l'app **d'abord**, Supabase **ensuite**. L'inverse
 1. **dash.cloudflare.com** → *Turnstile* → *Add widget* : nom « Kairo », hôtes
    `app.kairocareer.app`, `kairocareer.app`, `kairo-career.vercel.app`, mode *Managed* → noter
    la *Site Key* et la *Secret Key*.
-2. `app/.env.local` : `TURNSTILE_SITE_KEY=<site key>` → déployer (une fois la ligne ajoutée à
-   `deploy.sh` par kpub-ops). Vérifier : la page `/login` affiche le défi sous le champ.
+2. `app/.env.local` : `TURNSTILE_SITE_KEY=<site key>` → déployer **après la fusion de cette
+   PR** (c'est elle qui apporte le défi dans le formulaire). Vérifier : la page `/login`
+   affiche le défi sous le champ.
 3. **Supabase** → *Authentication* → *Attack Protection* → *Enable CAPTCHA protection* →
    fournisseur *Turnstile* → coller la *Secret Key* → *Save*.
 4. Tout de suite après : te connecter par lien **et** par Google. Si l'un des deux échoue,
@@ -317,7 +317,7 @@ confirmer par l'URSSAF, le service des impôts ou un comptable : je ne suis pas 
 **Avant le jour J** (rien ne s'ouvre) :
 
 1. SIRET et adhésion au médiateur reçus → écrits dans le code → fusionnés et déployés.
-2. PR #20 fusionnée (la 072 est déjà en prod), bascule sur `app.kairocareer.app` faite.
+2. PR #20 fusionnée et déployée (la 072 est déjà en prod, la bascule sur `app.kairocareer.app` est faite).
 3. Blocs 4.4 à 4.10, dans cet ordre de dépendance : Vercel payant → e-mails → Google →
    Turnstile → worker → sauvegardes → Sentry.
 4. Stripe live : bloc 4.3, étapes 1 à 10. À ce stade le paiement est ouvert côté Stripe, mais
