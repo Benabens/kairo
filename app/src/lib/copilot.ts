@@ -763,6 +763,7 @@ function checkReason(f: DossierField): string {
   if (written) return written;
   if (f.kind === "free_text") return "Texte rédigé depuis ta banque de réponses : relis-le.";
   if (f.source === "llm:choice") return "Choisi par Kairo d'après ton profil et l'offre : vérifie.";
+  if (f.source === "memory") return "Même réponse que sur une autre de tes candidatures : vérifie.";
   if (f.source.startsWith("profile:")) return "Tiré de ton profil, mais la question ne le demande pas mot pour mot : vérifie.";
   return "Réponse déduite, pas reprise telle quelle de ton profil : vérifie.";
 }
@@ -880,6 +881,22 @@ export function runCounts(fields: PanelField[]): RunCounts {
     unreviewed: fields.filter((f) => f.state === "check" && f.write === "ok" && f.reviewedAt === null).length,
     optional,
   };
+}
+
+/**
+ * Envoi automatique (réglage du compte, éteint par défaut ; pas construit en S1) : un formulaire
+ * qui porte une réponse CHOISIE PAR LE MODÈLE et pas encore relue ne part jamais tout seul —
+ * c'est la relecture humaine qui justifie de laisser le modèle proposer sur tout (décision de
+ * Ben du 09/10). Rend la raison à montrer dans le panneau ; null : rien ne retient l'envoi ici.
+ */
+export function autoSubmitBlocker(fields: PanelField[]): string | null {
+  const waiting = fields.filter(
+    (f) => f.surveyKey !== null && f.state === "check" && f.reviewedAt === null && (f.source === "llm:choice" || f.source === "memory"),
+  ).length;
+  if (waiting === 0) return null;
+  return waiting === 1
+    ? "Envoi automatique suspendu : 1 réponse choisie par Kairo attend ta relecture."
+    : `Envoi automatique suspendu : ${waiting} réponses choisies par Kairo attendent ta relecture.`;
 }
 
 /** Tâche du cerveau, telle que la base la montre à la personne (`copilot_task`). */

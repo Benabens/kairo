@@ -417,6 +417,54 @@ class FillAllTests(unittest.TestCase):
             f[self.hrt.OFFICE]["advice"]["choices"], [{"label": "New York", "value": "New York"}]
         )
 
+    def test_what_the_account_answered_on_another_application_is_reused(self) -> None:
+        # Même question, même liste, sur une autre candidature du MÊME compte : même réponse,
+        # sans rappeler le modèle pour elle. Le dossier d'un autre compte n'est jamais lu.
+        from apply import copilot as brain
+        from apply.planner import Planner
+
+        elsewhere = brain.resolve(
+            Planner(self.hrt.profile(), {}, llm=self.hrt.Model(self.hrt.CANDIDATE)),
+            survey=self.hrt.SURVEY,
+            schema=self.hrt.SCHEMA,
+            token="wehrtyou",
+            job_id="8052083",
+            url=self.hrt.URL,
+            education=self.hrt.LISTS,
+        )
+        stranger = copy.deepcopy(elsewhere)
+        for f in stranger["fields"]:
+            if f["key"] == self.hrt.OFFICE:
+                f.update(value="Singapore", edited=True)
+        row = {"opportunity_id": "opp-x", "status": "saved", "apply_status": None}
+        self.rows["application"] += [
+            {
+                "id": "app-2",
+                "user_id": USER,
+                "dossier": elsewhere,
+                "updated_at": "2026-10-08",
+                **row,
+            },
+            {
+                "id": "app-3",
+                "user_id": "user-bob",
+                "dossier": stranger,
+                "updated_at": "2026-10-09",
+                **row,
+            },
+        ]
+        db = FakeDb(self.rows)
+        model = self.hrt.Model({"": ("Other", "x", [])})
+        self.run_task(db, llm=model)
+        f = fields(db)
+        self.assertEqual(
+            (f[self.hrt.HOW_HEARD]["value"], f[self.hrt.HOW_HEARD]["source"]),
+            ("HRT Job Board", "memory"),
+        )
+        self.assertEqual(f[self.hrt.OFFICE]["value"], "London")  # jamais « Singapore »
+        asked = {q["question"] for batch in model.asked for q in batch}
+        self.assertNotIn(f[self.hrt.HOW_HEARD]["label"], asked)
+
     def test_the_journal_and_the_task_result_carry_no_answer(self) -> None:
         logs: list[str] = []
         db = FakeDb(self.rows)

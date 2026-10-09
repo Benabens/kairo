@@ -59,11 +59,12 @@ class Model:
                 (a for start, a in self.answers.items() if q["question"].startswith(start)), None
             )
             if hit is not None:
-                option, why, alternatives = hit
+                option, why, alternatives, *known = hit
                 rows.append(
                     {
                         "key": q["key"],
                         "option": option,
+                        "from_profile": known[0] if known else True,
                         "why": why,
                         "alternatives": list(alternatives),
                     }
@@ -566,9 +567,11 @@ class JudgmentTests(unittest.TestCase):
         self.assertEqual((second["source"], second["flag"]), ("llm:none", "optionnel"))
         self.assertIn("hésites", second["advice"]["why"])
         self.assertNotIn("choices", second["advice"])
-        # « Offer deadlines » : une offre concurrente est un fait qui engage — jamais posée.
-        self.assertNotIn(f[DEADLINES]["label"], {q["question"] for q in model.asked[0]})
-        self.assertEqual((f[DEADLINES]["value"], f[DEADLINES]["source"]), ("", "(aucune source)"))
+        # « Offer deadlines » lui est posée (décision du 09/10 : tout se propose) — ici aucune
+        # option ne dit « non » : il ne choisit pas, et le dit.
+        self.assertIn(f[DEADLINES]["label"], {q["question"] for q in model.asked[0]})
+        self.assertEqual((f[DEADLINES]["value"], f[DEADLINES]["source"]), ("", "llm:none"))
+        self.assertIn("ne s'applique pas", f[DEADLINES]["advice"]["why"])
 
     def test_what_the_model_never_reads_and_never_answers(self) -> None:
         loud = Model({"": ("Yes", "x", [])})  # répond « Yes » à tout ce qu'on lui pose
@@ -607,13 +610,13 @@ class JudgmentTests(unittest.TestCase):
 
     def test_a_question_only_the_page_asks_is_guarded_by_its_wording(self) -> None:
         # Une question que seule la page pose n'a pas été classée par le planificateur : c'est
-        # son libellé qui la garde hors du modèle (droit au travail, engagement, diplôme, moyenne).
+        # son libellé qui la garde hors du modèle (droit au travail, engagement, moyenne, pronoms).
         extra = copy.deepcopy(SURVEY)
         template = next(q for q in SURVEY["questions"] if q["key"] == "question_69651300")
         guarded = {
             "x-work": "Are you legally authorized to work in the United Kingdom?",
             "x-terms": "I agree to the terms of the candidate policy",
-            "x-degree": "What is the highest degree you will hold: Bachelor's or Master's?",
+            "x-pronouns": "What are your pronouns?",
             "x-gpa": "Is your GPA above 3.5?",
         }
         for key, label in guarded.items():
@@ -781,11 +784,11 @@ class JudgmentTests(unittest.TestCase):
 
 
 class JudgeableTests(unittest.TestCase):
-    """Ce qu'un modèle a le droit de choisir (revue de sécurité du 09/10). La garde est FERMÉE
-    par défaut : une liste n'est posée au modèle que si son libellé dit une intention sans
-    enjeu (provenance, préférence, date, employeur, discipline…) ET que rien, dans le libellé
-    ni dans ses options, ne touche à ce qu'il ne doit jamais décider. Les questions ci-dessous
-    sont celles des vrais formulaires du banc ; avant ce test, la moitié partait au modèle."""
+    """Ce qu'un modèle a le droit de choisir. Décision de Ben du 09/10, après la revue de
+    sécurité : « tu peux tout donner à l'IA parce que dans tous les cas c'est toi qui cliques
+    sur submit » — tout se propose, en « à vérifier ». Restent hors de sa portée : le droit au
+    travail, l'identité et la démographie, les notes, les consentements — et ce qu'un
+    formulaire hostile glisserait dans une option. Les questions sont celles du banc."""
 
     @staticmethod
     def field(label: str, options: list[str], many: bool = False) -> dict:
@@ -806,7 +809,7 @@ class JudgeableTests(unittest.TestCase):
 
         yes_no = ["Yes", "No"]
         never = [
-            # Droit au travail, immigration, identité.
+            # Droit au travail, immigration : le profil les porte, le modèle ne pourrait que parier.
             (
                 "Are you currently eligible to work in the United States?",
                 ["Yes, I am currently eligible", "No, I am not currently eligible"],
@@ -814,29 +817,21 @@ class JudgeableTests(unittest.TestCase):
             ),
             ("Do you need a permit to work in Switzerland?", yes_no, False),
             ("What is your nationality?", ["French", "Swiss", "Other"], False),
+            ("Citizenship Status", ["U.S. citizen", "Permanent resident", "Other"], False),
             (
                 "If you selected a response to the prior question other than “none of the above,” "
                 "please confirm",
-                [
-                    "U.S. citizen",
-                    "U.S. non-citizen national",
-                    "U.S. permanent resident",
-                    "Individual granted asylum",
-                ],
+                ["U.S. citizen", "U.S. non-citizen national", "U.S. permanent resident"],
                 True,
             ),
-            (
-                "Pronouns",
-                ["she/her/hers", "he/him/his", "they/them/theirs", "self-describe"],
-                False,
-            ),
-            (
-                "What best describes you?",
-                ["Man", "Woman", "Non-binary", "Prefer not to say"],
-                False,
-            ),
+            # Identité, démographie : les règles de la personne, jamais un prompt.
+            ("Pronouns", ["she/her/hers", "he/him/his", "they/them/theirs"], False),
+            ("What best describes you?", ["Man", "Woman", "Non-binary", "Other"], False),
+            ("Are you Hispanic/Latino?", yes_no, False),
+            ("Military status", ["Active duty", "Veteran", "None"], False),
+            ("Do you identify as LGBTQ+?", yes_no, False),
             ("Which group do you belong to?", ["18-24", "25-34", "I don't wish to answer"], False),
-            # Consentement, engagement, déclarations qui engagent.
+            # Consentements et accusés de lecture : la règle écrite de la personne.
             ("May we keep your application on file for future openings?", yes_no, False),
             ("Would you like to receive job alerts and news from us?", yes_no, False),
             (
@@ -849,61 +844,12 @@ class JudgeableTests(unittest.TestCase):
                 ["I agree to resolve disputes by arbitration", "I understand the role is on site"],
                 True,
             ),
-            (
-                "Do you have: a) any Personal/Familial Relationships (current Robinhood employees)",
-                yes_no,
-                False,
-            ),
-            (
-                "Veuillez nous indiquer si vous êtes ou avez été un fonctionnaire, "
-                "ou si un de vos proches l'est",
-                yes_no,
-                False,
-            ),
-            (
-                "Have you ever worked for Figma before, as an employee or a contractor/consultant?",
-                yes_no,
-                False,
-            ),
-            (
-                "Do you currently or have you previously worked for Databricks in the past?",
-                ["No", "Yes - I currently work here", "Yes - Previous Full-Time"],
-                False,
-            ),
-            ("Have you interviewed with Jane Street before?", yes_no, False),
-            ("Are you available for a 6-month internship?", yes_no, False),
-            ("Disposez-vous d’une convention de stage ?", yes_no, False),
-            # Diplôme, note, salaire, ce que la personne n'a pas.
-            ("Highest degree obtained", ["Bachelor's", "Master's", "PhD"], False),
-            (
-                "What will you hold when you start?",
-                ["Bachelor's Degree", "Master's Degree", "Other"],
-                False,
-            ),
+            ("Do you consent to a background check?", yes_no, False),
+            # Notes et scores : tirés du profil et convertis par le code, ou à la personne.
             ("Expected degree classification", ["First", "2:1", "2:2"], False),
-            ("Expected result", ["First-Class Honours", "Upper Second-Class Honours"], False),
-            (
-                "What are your salary expectations?",
-                ["less than 40 000 EUR", "40 000 EUR - 45 000 EUR"],
-                False,
-            ),
-            (
-                "Secondary Major",
-                ["Aerospace Engineering", "Actuarial Science", "Anthropology"],
-                False,
-            ),
-            # Intention que le code ne reconnaît pas : pas de pari.
-            ("What best describes your situation?", ["Student", "Professional", "Other"], False),
-            (
-                "Which scripting / programming languages do you have experience with?",
-                [".net", "C", "C#"],
-                True,
-            ),
-            (
-                "Do you have any upcoming offer deadlines?",
-                ["Less than 2 weeks", "2 to 4 weeks", "I have an offer with no deadline"],
-                False,
-            ),
+            ("What is your current academic performance rating?", ["Top 5%", "Top 10%"], False),
+            ("SAT Score", ["1500-1600", "1400-1490"], False),
+            ("Provide your best result on ACT:", ["34-36", "30-33"], False),
         ]
         for label, options, many in never:
             self.assertFalse(brain.judged(self.field(label, options, many)), label)
@@ -911,82 +857,48 @@ class JudgeableTests(unittest.TestCase):
     def test_asked(self) -> None:
         from apply import fill as brain
 
+        yes_no = ["Yes", "No"]
         asked = [
-            (
-                "How did you hear about this role?",
-                ["Google search", "JetBrains' website", "Saw a LinkedIn job post"],
-                False,
-            ),
-            (
-                "How did you hear about this job?",
-                ["LinkedIn", "Databricks Careers Site", "Campus Recruiting Event"],
-                True,
-            ),
-            (
-                "How did you connect with us?",
-                ["FigFest", "Greylock Techfair", "On-campus event"],
-                False,
-            ),
-            (
-                "When did you first hear about HRT?",
-                ["High School", "University Program", "Graduate Program"],
-                False,
-            ),
-            (
-                "First location preference:",
-                [
-                    "San Francisco, CA, United States",
-                    "Seattle, WA, United States",
-                    "I am open to working in any of these",
-                ],
-                False,
-            ),
-            (
-                "From which US hub do you prefer to work?",
-                ["San Francisco", "New York", "Either"],
-                False,
-            ),
+            # Provenance, préférences, dates, employeur, mobilité.
+            ("How did you hear about this role?", ["Google search", "JetBrains' website"], False),
+            ("How did you hear about this job?", ["LinkedIn", "Databricks Careers Site"], True),
+            ("First location preference:", ["San Francisco, CA", "Seattle, WA"], False),
             (
                 "If you were offered full-time employment with Datadog, "
                 "when would you be able to start?",
                 ["April", "May", "June"],
                 False,
             ),
+            ("What is your graduation date?", ["Fall 2026", "Spring 2027"], False),
+            ("Please list your current or most recent employer.", ["Airbnb", "Other"], False),
+            ("Where did you attend high school/secondary school?", ["Europe", "Asia"], False),
+            # Déclarations, Oui / Non, intentions que le code ne reconnaît pas : tout se propose.
             (
-                "Based on your expected graduation date, when is the earliest you are eligible "
-                "to begin full-time employment (not internship employment) at HRT?",
-                ["August 2027", "February 2028", "August 2028"],
+                "What are your salary expectations?",
+                ["less than 40 000 EUR", "40 000 - 45 000"],
                 False,
             ),
+            ("Do you accept the listed salary range?", yes_no, False),
+            ("Are you, or is a relative, a government official?", yes_no, False),
             (
-                "What is your graduation date?",
-                ["Earlier than Fall 2026", "Fall 2026", "Spring 2027"],
+                "Have you ever worked for Figma before, as an employee or a contractor?",
+                yes_no,
                 False,
             ),
+            ("Have you interviewed with Jane Street before?", yes_no, False),
+            ("Are you at least 18 years of age?", yes_no, False),
+            ("Are you able to perform the essential functions of this role?", yes_no, False),
+            ("Are you available for a 6-month internship?", yes_no, False),
+            ("Disposez-vous d’une convention de stage ?", yes_no, False),
             (
-                "Do you currently live or are you willing to relocate to the job’s location?",
-                [
-                    "I currently live in the area",
-                    "I am willing to relocate",
-                    "I do not live and not willing to relocate",
-                ],
+                "Do you have any upcoming offer deadlines?",
+                ["Less than 2 weeks", "2 to 4 weeks"],
                 False,
             ),
-            (
-                "What type of engineering are you primarily interested in?",
-                ["Mobile", "Security", "Backend"],
-                False,
-            ),
-            (
-                "Please list your current or most recent employer.",
-                ["Airbnb", "Other - Research", "Other - No Former Employment"],
-                False,
-            ),
-            (
-                "Where did you attend high school/secondary school?",
-                ["North America", "Europe", "Asia"],
-                False,
-            ),
+            ("What best describes your situation?", ["Student", "Professional", "Other"], False),
+            ("Which programming languages do you have experience with?", ["C", "C#", "C++"], True),
+            ("Highest degree obtained", ["Bachelor's", "Master's", "PhD"], False),
+            ("Secondary Major", ["Aerospace Engineering", "Actuarial Science", "None"], False),
         ]
         for label, options, many in asked:
             self.assertTrue(brain.judged(self.field(label, options, many)), label)
@@ -1012,27 +924,21 @@ class JudgeableTests(unittest.TestCase):
         free = ["Company website", "Friend or colleague", "LinkedIn", "Career fair"]
         self.assertEqual(brain.offered(f), [*free, "University job board"])
         # Une préférence dont une option engage : la question reste posée, l'option jamais offerte.
-        office = self.field(
-            "Which office do you prefer?",
-            ["London", "New York", "I agree to relocate at my own expense"],
-        )
-        self.assertEqual(brain.offered(office), ["London", "New York"])
-        # Une majorité d'options gardées, ou un Oui / Non : la question entière n'est pas au modèle.
+        for hidden in (
+            "I agree to relocate at my own expense",
+            "I understand that relocation is not covered",
+            "Prefer not to say",
+            "Only if you sponsor my visa",
+        ):
+            office = self.field("Which office do you prefer?", ["London", "New York", hidden])
+            self.assertEqual(brain.offered(office), ["London", "New York"], hidden)
+        # Une liste faite surtout de ce qu'on lui cache n'est pas à lui.
         mostly = self.field(
             "Which community do you prefer?",
             ["Women in Tech", "Veterans network", "Latinx in Tech", "Other", "None"],
         )
         self.assertEqual(brain.offered(mostly), ["Other", "None"])
         self.assertFalse(brain.judged(mostly))
-        boolean = self.field("Which office do you prefer?", ["London", "New York", "Yes", "No"])
-        self.assertFalse(brain.judged(boolean))
-        # Ce qui ne s'offre jamais, quelle que soit la question : reconnaître, ne pas répondre,
-        # un niveau de diplôme.
-        for hidden in ("I understand that relocation is not covered", "Prefer not to say", "MSc"):
-            mixed = self.field("Which track do you prefer?", ["Research", "Engineering", hidden])
-            self.assertEqual(brain.offered(mixed), ["Research", "Engineering"], hidden)
-        levels = self.field("Which program do you prefer?", ["Bachelor's", "Master's", "PhD"])
-        self.assertFalse(brain.judged(levels))
         # Une liste trop longue pour être un choix au jugement (2 961 écoles) : pas de prompt.
         long = self.field("Which team do you prefer?", [f"Team {i}" for i in range(151)])
         self.assertFalse(brain.judged(long))
@@ -1064,6 +970,63 @@ class JudgeableTests(unittest.TestCase):
             ("LinkedIn", ["Career fair"]),
         )
 
+    def test_a_fact_of_the_profile_is_never_chosen_against(self) -> None:
+        # Le profil prépare un bachelor : le modèle peut répondre à « Highest degree », jamais
+        # par un diplôme au-dessus — ni par un diplôme tout court quand le sien est illisible.
+        extra = copy.deepcopy(SURVEY)
+        template = next(q for q in SURVEY["questions"] if q["key"] == "question_69651300")
+        levels = ["High school", "Bachelor's", "Master's", "PhD"]
+        extra["questions"].append(
+            {
+                **template,
+                "key": "x-level",
+                "label": "Highest level you will hold when you start",
+                "options": levels,
+                "optionsState": "full",
+            }
+        )
+        for answer, kept in (("Master's", ""), ("PhD", ""), ("Bachelor's", "Bachelor's")):
+            f = fill(
+                llm=Model({"Highest level": (answer, "x", ["Master's", "High school"])}),
+                survey=extra,
+            )
+            self.assertEqual(f["page:x-level"]["value"], kept, answer)
+        g = fill(
+            llm=Model({"Highest level": ("Bachelor's", "x", ["Master's", "High school"])}),
+            survey=extra,
+        )
+        self.assertEqual(
+            [c["value"] for c in g["page:x-level"]["advice"]["choices"]], ["High school"]
+        )
+        unknown = profile(degree="Diplôme d'État")
+        h = fill(unknown, llm=Model({"Highest level": ("Bachelor's", "x", [])}), survey=extra)
+        self.assertEqual(h["page:x-level"]["value"], "")
+
+    def test_an_estimate_without_a_fact_says_so_first(self) -> None:
+        f = fill(
+            llm=Model(
+                {
+                    "How did you hear": (
+                        "HRT Job Board",
+                        "L'offre a été trouvée en ligne.",
+                        [],
+                        False,
+                    ),
+                    "Please select your top preferred": (
+                        "London",
+                        "L'offre est à Londres.",
+                        [],
+                        True,
+                    ),
+                }
+            )
+        )
+        self.assertEqual(
+            f[HOW_HEARD]["advice"]["why"],
+            "Ton profil ne le dit pas : l'offre a été trouvée en ligne.",
+        )
+        self.assertEqual(f[OFFICE]["advice"]["why"], "L'offre est à Londres.")
+
     def test_the_model_reason_never_carries_an_address_or_a_contact(self) -> None:
         f = fill(
             llm=Model(
@@ -1091,6 +1054,92 @@ class JudgeableTests(unittest.TestCase):
             self.assertEqual(
                 why, "Choisi au jugement, d'après ton profil et l'offre : vérifie.", key
             )
+
+
+class StabilityTests(unittest.TestCase):
+    """Même question → même réponse, d'un formulaire à l'autre, pour UN compte (constat du banc :
+    la même question recevait « Search Engine » puis « Optiver Website »)."""
+
+    def test_what_the_account_answered_elsewhere_is_reused_her_own_answer_first(self) -> None:
+        from apply import fill as brain
+
+        first = copilot.resolve(
+            Planner(profile(), {}, llm=Model(CANDIDATE)),
+            survey=SURVEY,
+            schema=SCHEMA,
+            token="wehrtyou",
+            job_id="8257369",
+            url=URL,
+            education=LISTS,
+        )
+        hers = copy.deepcopy(first)
+        for x in hers["fields"]:
+            if x["key"] == OFFICE:
+                x.update(value="New York", edited=True)
+        rows = brain.remembered([hers, first])
+        silent = Model({"": ("Other", "x", [])})
+        d = copilot.resolve(
+            Planner(profile(), {}, llm=None),
+            survey=SURVEY,
+            schema=SCHEMA,
+            token="wehrtyou",
+            job_id="8052083",
+            url=URL,
+            education=LISTS,
+            judge=brain.Memo(silent, rows),
+        )
+        f = {x["key"]: x for x in d["fields"]}
+        # Sa propre réponse d'abord ; sinon le choix déjà proposé — sans rappeler le modèle.
+        self.assertEqual(
+            (f[OFFICE]["value"], f[OFFICE]["source"], f[OFFICE]["flag"]),
+            ("New York", "memory", "a_valider"),
+        )
+        self.assertIn("autre candidature", f[OFFICE]["advice"]["why"])
+        self.assertEqual(
+            (f[HOW_HEARD]["value"], f[HOW_HEARD]["source"]), ("HRT Job Board", "memory")
+        )
+        asked = {q["question"] for batch in silent.asked for q in batch}
+        self.assertNotIn(f[OFFICE]["label"], asked)
+        self.assertNotIn(f[HOW_HEARD]["label"], asked)
+
+    def test_memory_never_carries_a_sensitive_answer_a_box_or_a_text(self) -> None:
+        from apply import fill as brain
+
+        first = copilot.resolve(
+            Planner(profile(), {}, llm=Model(CANDIDATE)),
+            survey=SURVEY,
+            schema=SCHEMA,
+            token="wehrtyou",
+            job_id="8257369",
+            url=URL,
+            education=LISTS,
+        )
+        kinds = {x["key"]: x["kind"] for x in first["fields"]}
+        rows = brain.remembered([first])
+        labels = {label for label, _ in rows}
+        for x in first["fields"]:
+            if kinds[x["key"]] in ("sensitive", "attestation", "file", "free_text", "unknown"):
+                self.assertNotIn(brain.Memo.key(x)[0], labels, x["label"])
+        self.assertTrue(rows)
+
+    def test_without_a_memory_given_the_same_question_gets_the_same_answer_in_the_process(
+        self,
+    ) -> None:
+        # Le banc et les scripts qui n'ont pas la mémoire du compte : une par client et par profil.
+        flip = iter(["HRT Job Board", "Other", "Referral"])
+
+        class Fickle(Model):
+            def complete(self, system, user, _max=0, schema=None):
+                self.answers = {"How did you hear": (next(flip), "x", [])}
+                return super().complete(system, user, _max, schema)
+
+        model = Fickle()
+        one = fill(llm=model)[HOW_HEARD]["value"]
+        two = fill(llm=model)[HOW_HEARD]["value"]
+        self.assertEqual((one, two), ("HRT Job Board", "HRT Job Board"))
+        # Un autre compte (autre profil) ne reçoit jamais la réponse du premier.
+        other = fill(profile(field="Mathematics"), llm=model)[HOW_HEARD]["value"]
+        self.assertNotEqual(other, "HRT Job Board")
 
 
 class WholeFormTests(unittest.TestCase):

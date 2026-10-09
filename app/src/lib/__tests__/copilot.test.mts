@@ -462,6 +462,28 @@ describe("raison et solutions d'un champ (décision du 09/10 : « explique pourq
   });
 });
 
+describe("envoi automatique : jamais sur un choix du modèle pas encore relu (décision du 09/10)", () => {
+  const picked = (over: Record<string, unknown> = {}) =>
+    rawField({ key: "q_hear", label: "How did you hear about us?", type: "multi_value_single_select", kind: "choice", value: "Job board", options: ["Job board", "Other"], source: "llm:choice", confidence: "medium", flag: "a_valider", survey_key: "q_hear", ...over });
+  const sure = rawField({ key: "first_name", label: "First Name", value: "Ada", survey_key: "first_name" });
+  const blocker = (fields: Record<string, unknown>[]) => C.autoSubmitBlocker(C.panelFields(toDossier(rawDossier({ fields, runner: null }))!));
+
+  it("un formulaire qui porte un choix du modèle « à vérifier » ne part pas tout seul, et dit pourquoi", () => {
+    assert.equal(blocker([sure, picked()]), "Envoi automatique suspendu : 1 réponse choisie par Kairo attend ta relecture.");
+    assert.equal(blocker([sure, picked(), picked({ key: "q_office", survey_key: "q_office", source: "memory" })]), "Envoi automatique suspendu : 2 réponses choisies par Kairo attendent ta relecture.");
+  });
+
+  it("relu, corrigé par la personne, ou sans choix du modèle : rien ne le retient", () => {
+    assert.equal(blocker([sure]), null);
+    assert.equal(blocker([sure, picked({ reviewed_at: "2026-10-09T12:00:00.000Z" })]), null);
+    assert.equal(blocker([sure, picked({ edited: true })]), null);
+    // Un fait du profil « à vérifier » (alias, conversion) n'est pas un choix du modèle.
+    assert.equal(blocker([sure, picked({ source: "profile:education.gpa" })]), null);
+    // Une question du dossier que cette page ne pose pas ne retient pas l'envoi de cette page.
+    assert.equal(blocker([sure, picked({ survey_key: undefined })]), null);
+  });
+});
+
 describe("le cerveau, vu de l'extension", () => {
   const NOW = Date.parse("2026-10-07T10:00:30.000Z");
   const task = (status: string, ageS: number, startedAt: string | null = null) => ({ status, createdAt: new Date(NOW - ageS * 1000).toISOString(), startedAt });

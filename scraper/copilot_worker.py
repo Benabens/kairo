@@ -140,6 +140,30 @@ def _education_lists(survey: dict, token: str, profile: dict, fetch) -> dict | N
     return _EDUCATION[known]
 
 
+# Mémoire du compte : ses dossiers les plus récents suffisent (même question, même réponse).
+MEMORY_DOSSIERS = 30
+
+
+def _account_memory(client, user: str, application_id: str) -> dict:
+    """Ce que CE compte a déjà répondu aux mêmes questions sur ses autres candidatures
+    (`fill.remembered`). Filtré sur le compte ; une panne de lecture n'arrête rien : pas de
+    mémoire, c'est tout."""
+    try:
+        rows = (
+            client.table("application")
+            .select("id,dossier,updated_at")
+            .eq("user_id", user)
+            .neq("id", application_id)
+            .order("updated_at", desc=True)
+            .limit(MEMORY_DOSSIERS)
+            .execute()
+            .data
+        )
+    except Exception:  # noqa: BLE001
+        return {}
+    return fill.remembered([r["dossier"] for r in rows or [] if r.get("dossier")])
+
+
 def handle(
     client,
     task: dict,
@@ -189,9 +213,10 @@ def handle(
     elig = apply_plan.eligibility(opp)
     consent = _consent_rules(client, user)
     lists = _education_lists(survey, token, profile, fetch_education)
-    # Le choix au jugement des listes : posé au modèle une fois par tâche, quel que soit
-    # le nombre de passes (ses réponses sont gardées par question).
-    judge = fill.Memo(llm)
+    # Le choix au jugement des listes : la mémoire du compte d'abord (même question, même
+    # réponse d'un formulaire à l'autre), puis le modèle, une fois par tâche quel que soit le
+    # nombre de passes (ses réponses sont gardées par question).
+    judge = fill.Memo(llm, _account_memory(client, user, app["id"]))
     # Ouvrir le copilote sur une offre hors cible, c'est décider d'y candidater quand même.
     elig["forced"] = elig["verdict"] == fit.HORS_CIBLE
     drafts: dict[str, object] = {}
