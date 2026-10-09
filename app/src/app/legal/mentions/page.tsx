@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Todo } from "@/components/legal/todo";
+import { MediatorLine } from "@/components/legal/mediator";
 import { CONTACT_EMAIL, EDITOR, HOSTS, LEGAL_PATHS, PUBLISHER } from "@/lib/legal";
 import { siteUrl } from "@/lib/site-url";
 
@@ -41,7 +41,7 @@ export default function MentionsPage() {
         <h2>Médiation de la consommation</h2>
         <p>
           Après une réclamation écrite restée sans solution, le consommateur peut saisir gratuitement le médiateur
-          de la consommation dont relève l&apos;éditeur : <Todo k="mediator" />. Les modalités figurent dans les{" "}
+          de la consommation dont relève l&apos;éditeur : <MediatorLine />. Les modalités figurent dans les{" "}
           <Link href={LEGAL_PATHS.cgv}>conditions générales de vente</Link>.
         </p>
       </section>

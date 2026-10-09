@@ -1,6 +1,9 @@
 # Kairo — offre, quotas, coût de l'IA par compte (06/10/2026)
 
-Décision de Ben (06/10) : Kairo ouvert à tous, **Gratuit limité + Pro 15 €/mois**, essai 7 jours.
+Décision de Ben (06/10) : Kairo ouvert à tous, **Gratuit limité + Pro payant**. Le 09/10 : **pas d'essai
+gratuit**, payant dès la souscription ; puis, sur l'audit des coûts (`docs/PRICING-COSTS.md`), **grille A :
+Pro à 9 € par mois ou 79 € par an** (`app/src/lib/plans.ts`, lookup_keys `kairo_pro_monthly` et
+`kairo_pro_yearly`). Les montants à 15 € plus bas dans ce document sont ceux d'avant cette décision.
 Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code : `scraper/scoring/plans.py`
 (source), `app/src/lib/plans.ts` (miroir). Les metadata du produit Stripe priment quand elles existent.
 
@@ -12,14 +15,13 @@ Les chiffres ci-dessous sont fixés par le chantier 2 du lancement public ; code
 | Propriétaire (Ben) | abonnement Claude, 0 € d'API | illimité | | | `claude-cli`, jamais `sdk` |
 
 - Pipeline, relances, Réseau, sources, tri par règles : illimités sur les deux plans.
-- Essai Pro : 7 jours, carte demandée au Checkout. Un essai poussé au maximum coûte environ 0,15 $.
+- ~~Essai Pro de 7 jours~~ : retiré le 09/10 (décision de Ben). Le plan Gratuit sert d'essai.
 - Plafond par compte atteint : tri par règles seul jusqu'au mois suivant, bandeau dans l'app. Jamais de
   facturation au-delà du prix.
 - **Plafond global** `KAIRO_SPEND_CAP_USD` (tous comptes confondus, par mois ; 50 $ si la variable manque) :
   atteint → plus aucun appel payant pour personne, les jobs attendent et sont revérifiés toutes les 6 h.
   À poser par Ben là où tourne le worker `sdk`, **et** en limite de dépense dans la console Anthropic
   (seul garde-fou qui tient même si le code se trompe).
-- Un seul essai par compte.
 - Pro annuel : non décidé ; retiré du code et de l'offre au lancement (l'ancien 96 €/an correspondait à 12 €/mois).
 
 ## Coût par annonce (recalculé le 08/10/2026 pour Claude Haiku 5.5)
@@ -76,6 +78,10 @@ coûterait ≈ 1,50 $ en direct avec Haiku 5.5 (≈ 11 $ avec Haiku 4.5). Règle
    meilleures** (Gratuit) ou **300 meilleures** (Pro et essai) — 0,003 $ et 0,023 $, une seule fois ;
 3. chaque jour, le quota du plan va aux offres les mieux classées pas encore notées, en lots ;
    un compte gratuit endormi depuis 30 jours n'est plus noté.
+
+**Offre affichée (09/10)** : les CGV et Réglages → Abonnement ne citent plus que deux quotas — offres
+notées par jour, dossiers par mois. Le quota « échéances par jour » (5 / 50) reste dans les constantes et
+les metadata Stripe mais n'est plus vendu : aucun compte ne déclenche une lecture d'échéance.
 
 Échéances et exigences sont des faits de l'annonce, partagés (`docs/TENANCY.md`) : extraites une
 fois pour tous, elles ne sont pas un coût par compte. Les lignes « échéances + exigences » du

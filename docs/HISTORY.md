@@ -406,6 +406,48 @@ Contrat : `docs/TENANCY.md` ; application des migrations : `docs/TENANCY-RUNBOOK
   `kairo_test.applied`). PostgREST : dans un lot, une colonne absente d'une ligne est écrite à NULL ; une colonne
   filtrée doit être dans la vue ; `||` lie plus fort que `like`.
 
+## 09/10/2026 — Audit d'ouverture des inscriptions (session kpub-tenancy, branche `opening`)
+
+Rien n'a été ouvert : `signup_open` faux, `KAIRO_SIGNUP_OPEN` absent. Livrables :
+`docs/OPENING-CHECKLIST.md` (bloquants, qui, clics de Ben, jour J), `PRELAUNCH-AUDIT-2026-10-09-ouverture.md`,
+`docs/ACCOUNT-DELETION.md`, migration **072** (écrite, testée en local, à appliquer par Cowork),
+`scripts/opening/` (simulation d'inscription de bout en bout, 77 constats).
+
+Trois défauts graves trouvés et corrigés : (1) le webhook Stripe appliquait les événements de
+tout le compte — partagé avec Cortex — et rattachait par e-mail : un paiement fait ailleurs
+donnait Kairo Pro ; (2) une réponse d'IA tronquée, refusée ou illisible était payée sans entrer
+dans l'usage, donc dans aucun plafond ; (3) un lot Message Batches déjà soumis pouvait être
+abandonné et re-soumis quand une offre sélectionnée disparaissait.
+
+Pièges rencontrés :
+- le client d'authentification (auth-js 2.110) traite un 500 comme une erreur réseau : le refus
+  de la base (trigger d'inscription) remonte avec le message « {} », jamais le texte de Supabase ;
+- depuis la 036, `select *` sur `opportunity` est permis à un compte (toutes les colonnes
+  restantes sont accordées) : c'est la RLS qui filtre les lignes, plus les droits de colonne ;
+- un cookie de session `sb-…-auth-token` est découpé en morceaux `.0`, `.1` et encodé en URL ;
+- `KAIRO_SIGNUP_OPEN` se lit à l'exécution : une même compilation sert « fermé » et « ouvert » ;
+- `ruff format` reformate des fichiers entiers du scraper (43 ne sont pas au format) : ne
+  formater que ses propres lignes ;
+- `subprocess.run(timeout=…)` tue en SIGKILL : aucun `finally` ne tourne, l'usage payé est perdu
+  — d'où l'alarme interne de la passe (`KAIRO_PASS_SOFT_TIMEOUT_S`) ;
+- refermer : `signup_open = false` n'arrête que les nouveaux comptes ; retirer
+  `KAIRO_SIGNUP_OPEN` ferme la porte à tous les comptes tiers, inscrits compris.
+
+Suite du même jour — **décision de Ben : ouverture directement avec l'offre Pro**. Checklist réécrite
+(bloquants de vente, facturation et TVA, ordre du jour J). Code : paiement fermé tant que la vente n'est
+pas en règle (`billingClosedReason` : clé de test avec les inscriptions ouvertes, clé live sans SIRET ni
+médiateur), médiateur en une constante (`MEDIATOR`), script live qui refuse sans ces mentions, offre des
+CGV ramenée à ce qui est livré (le quota d'« échéances » n'existait pour aucun compte). Simulation : 78 sur 78.
+
+Puis, toujours le 09/10 — **décisions de Ben : pas d'essai gratuit (« on passe direct en abonnement »), et
+un audit des coûts pour décider du prix**. L'essai de 7 jours est retiré du paiement Stripe, des CGV, de
+Réglages, de l'e-mail de confirmation et du diagnostic. `docs/PRICING-COSTS.md` : coût par compte (Gratuit
+≈ 0,02 $ par mois, Pro ≤ 0,23 $ le premier mois puis ≈ 0,07 $), frais fixes (≈ 21 € par mois au minimum),
+seuil de rentabilité (2 à 10 abonnés), trois grilles, ce que le Pro devrait contenir, mécanique de
+rétractation sans essai. Aucun prix changé dans le code. À savoir : les tables d'usage de prod sont vides
+(seul le propriétaire existe, et sa notation n'écrit pas d'usage) — les coûts unitaires viennent des mesures
+du 06/10 et des tarifs officiels du jour, à recaler sur `llm_usage` après la première semaine réelle.
+
 ## 06 → 09/10/2026 — Lancement public : fusions, bascule d'adresse, Railway, copilote (résumé du 09/10 au soir)
 
 État vérifié le 09/10 au soir (CLI Supabase / Railway / Vercel, `gh`, `curl`, `scripts/domain/check.sh`).

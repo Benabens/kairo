@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, SUBPROCESSORS, TODO_KEYS, checkoutConsentText } = await import("../legal");
+const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
 
 const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
 const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
@@ -40,21 +40,52 @@ describe("pages légales", () => {
 
   it("listent tous les sous-traitants, la région de la base, et les hébergeurs", () => {
     const names = SUBPROCESSORS.map((s) => s.name).join(" | ");
-    for (const n of ["Vercel", "Supabase", "Railway", "Resend", "Anthropic", "Google", "Stripe"]) assert.ok(names.includes(n), n);
+    for (const n of ["Vercel", "Supabase", "Railway", "Resend", "Anthropic", "Google", "Stripe", "Sentry", "GitHub"]) assert.ok(names.includes(n), n);
     assert.ok(SUBPROCESSORS.some((s) => s.location.includes("eu-west-1")), "région Supabase indiquée");
     assert.deepEqual(HOSTS.map((h) => h.name), ["Vercel Inc.", "Supabase Inc."]);
     assert.ok(page("confidentialite").includes("SUBPROCESSORS.map"));
   });
 
-  it("le médiateur reste un point à compléter par Ben, visible dans les CGV et les mentions", () => {
-    assert.deepEqual(Object.keys(TODO_KEYS), ["mediator"]);
-    for (const slug of ["cgv", "mentions"]) assert.ok(page(slug).includes('<Todo k="mediator" />'), slug);
+  it("la page de connexion fait accepter les CGU et la confidentialité (pas les CGV), avec l'âge minimal", () => {
+    const login = readFileSync(new URL("../../app/login/page.tsx", import.meta.url), "utf8");
+    assert.ok(login.includes("LEGAL_PATHS.cgu") && login.includes("LEGAL_PATHS.privacy"));
+    assert.ok(!login.includes("/legal/cgv") && !login.includes("LEGAL_PATHS.cgv"), "les CGV se consentent au paiement");
+    assert.match(login, /16 ans/);
+    assert.match(page("cgu"), /seize ans/);
+  });
+
+  it("le médiateur s'écrit à un seul endroit ; en attendant, les pages disent « adhésion en cours »", () => {
+    for (const slug of ["cgv", "mentions"]) assert.ok(page(slug).includes("<MediatorLine />"), slug);
+    // État du dépôt : adhésion et SIRET en cours. Plus aucun « à compléter » visible d'un visiteur.
+    assert.equal(MEDIATOR, null);
+    assert.match(MEDIATOR_PENDING, /adhésion en cours/);
+    const line = readFileSync(new URL("../../components/legal/mediator.tsx", import.meta.url), "utf8");
+    assert.ok(line.includes("MEDIATOR_PENDING") && !line.includes("Todo"));
+    assert.equal(EDITOR.siret, "en cours d'attribution");
+    assert.match(page("mentions"), /SIREN : \{EDITOR\.siren\}.*SIRET : \{EDITOR\.siret\}/);
+    // La liste de ce qui reste à publier existe toujours, pour mémoire (elle ne ferme plus la vente).
+    const mediator = { name: "Médiateur X", address: "1 rue Y, 75000 Paris", url: "https://mediateur.example" };
+    assert.equal(sellingBlockers().length, 2);
+    assert.deepEqual(sellingBlockers({ siret: "130 707 144 00012" }, mediator), []);
+    assert.equal(sellingBlockers({ siret: "130 707 144" }, mediator).length, 1, "un SIREN n'est pas un SIRET");
+    assert.equal(sellingBlockers({ siret: "13070714400012" }, { ...mediator, url: "mediateur.example" }).length, 1);
+  });
+
+  it("l'offre décrite dans les CGV et dans Réglages est celle qui est livrée : pas de quota d'échéances", () => {
+    const settings = readFileSync(new URL("../../components/settings/subscription-section.tsx", import.meta.url), "utf8");
+    // Les échéances sont un fait de l'annonce, lu une fois pour tous : aucun compte n'en « consomme ».
+    for (const text of [page("cgv"), settings]) assert.doesNotMatch(text, /deadline_extractions_per_day|échéances/);
+    assert.match(page("cgv"), /TVA|EDITOR\.vat/);
+    assert.equal(EDITOR.vat, "TVA non applicable, art. 293 B du CGI");
   });
 
   it("couvrent les points exigés : rétractation, Candidater, tiers du Réseau, nLPD, cookies essentiels", () => {
     assert.match(page("cgv"), /L\. 221-28/);
     assert.match(page("cgv"), /PRICES\.monthlyEur/);
-    assert.match(page("cgv"), /PRICES\.trialDays/);
+    // Pas d'essai gratuit (décision de Ben, 09/10) : ni dans les CGV, ni dans Réglages, ni au paiement.
+    const settings = readFileSync(new URL("../../components/settings/subscription-section.tsx", import.meta.url), "utf8");
+    for (const text of [page("cgv"), page("cgu"), settings]) assert.doesNotMatch(text, /trialDays|essai gratuit|Essayer Pro|jours d'essai/i);
+    assert.match(page("cgv"), /payant dès la souscription/);
     assert.match(page("cgu"), /Vous validez chaque envoi/);
     assert.match(page("cgu"), /seul responsable/);
     assert.match(page("confidentialite"), /nLPD/);

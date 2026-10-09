@@ -136,25 +136,29 @@ export function SettingsForm() {
             </Field>
           ) : null}
 
-          <Field
-            label="Seuil d'alerte email"
-            effect="alerts"
-            help="Score minimum pour recevoir un email tout de suite."
-          >
-            <div className="thr">
-              <input
-                type="range"
-                min={50}
-                max={95}
-                step={1}
-                aria-label="Seuil d'alerte email"
-                aria-valuetext={`${profile.alertThreshold} sur 95`}
-                value={profile.alertThreshold}
-                onChange={(e) => patch({ alertThreshold: Number(e.target.value) })}
-              />
-              <span className="val">{profile.alertThreshold}</span>
-            </div>
-          </Field>
+          {/* Les alertes e-mail partent du scan du propriétaire, vers sa seule adresse : un
+              autre compte n'en reçoit pas encore, on ne lui montre pas un réglage sans effet. */}
+          {state.owner ? (
+            <Field
+              label="Seuil d'alerte email"
+              effect="alerts"
+              help="Score minimum pour recevoir un email tout de suite."
+            >
+              <div className="thr">
+                <input
+                  type="range"
+                  min={50}
+                  max={95}
+                  step={1}
+                  aria-label="Seuil d'alerte email"
+                  aria-valuetext={`${profile.alertThreshold} sur 95`}
+                  value={profile.alertThreshold}
+                  onChange={(e) => patch({ alertThreshold: Number(e.target.value) })}
+                />
+                <span className="val">{profile.alertThreshold}</span>
+              </div>
+            </Field>
+          ) : null}
         </section>
 
         {/* La situation de Ben vient de son fichier local (me.yaml) : rien à saisir ici pour lui. */}

@@ -15,10 +15,13 @@ import type { CaptureHistoryItem } from "@/lib/reseau/capture";
 import { shortDate } from "@/lib/reseau/dates";
 import { todayIso } from "@/lib/reseau/labels";
 import { selectContact, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
+import { useAppState } from "@/lib/store";
 import { CaptureFlow } from "./capture-flow";
 import { Avatar } from "./ui";
 
 export function CaptureWorkspace() {
+  // La lecture par l'IA de la Capture est réservée au propriétaire (api/reseau/extract).
+  const { owner } = useAppState();
   const params = useSearchParams();
   const store = useNetworkStore();
   const net = useNetworkState();
@@ -48,7 +51,10 @@ export function CaptureWorkspace() {
         <div className="inbox-head">
           <h1>Capture</h1>
           <p className="page-sum">
-            Une note en vrac : l&apos;IA propose la fiche, tu relis et tu valides. Depuis n&apos;importe quel écran, « n » ouvre une note.
+            {owner
+              ? "Une note en vrac : l'IA propose la fiche, tu relis et tu valides."
+              : "Une note en vrac devient une fiche : tu la complètes et tu la valides."}{" "}
+            Depuis n&apos;importe quel écran, « n » ouvre une note.
           </p>
         </div>
 

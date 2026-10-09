@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import Stripe from "stripe";
 
-const { applyStripeEvent, checkoutParams, HANDLED_EVENTS } = await import("../billing");
+const { applyStripeEvent, billingClosedReason, checkoutParams, HANDLED_EVENTS } = await import("../billing");
 const { subscriptionConfirmationMail } = await import("../billing-mail");
 const { PRICES, LOOKUP_KEYS } = await import("../plans");
 const { quotaStatus, limitsFor, spendCapUsd } = await import("../plans");
@@ -32,8 +32,8 @@ const subEvent = {
       customer: "cus_123",
       status: "trialing",
       trial_end: 1_800_000_000,
-      metadata: { user_id: "18142fb3-0000-4000-8000-000000000000" },
-      items: { data: [{ current_period_end: 1_801_000_000, price: { product: { id: "prod_kairo", metadata: { llm_scores_per_day: "100", api_spend_cap_usd_per_month: "4" } } } }] },
+      metadata: { app: "kairo", user_id: "18142fb3-0000-4000-8000-000000000000" },
+      items: { data: [{ current_period_end: 1_801_000_000, price: { product: { id: "kairo_pro", metadata: { llm_scores_per_day: "100", api_spend_cap_usd_per_month: "4" } } } }] },
     },
   },
 };
@@ -66,20 +66,46 @@ describe("webhook Stripe : signature et mapping", () => {
     assert.equal(del?.status, "canceled");
     const failed = applyStripeEvent({
       id: "evt_3", object: "event", type: "invoice.payment_failed",
-      data: { object: { object: "invoice", customer: "cus_123", customer_email: "x@y.z", parent: { subscription_details: { subscription: "sub_123" } } } },
+      data: { object: { object: "invoice", customer: "cus_123", customer_email: "x@y.z", parent: { subscription_details: { subscription: "sub_123", metadata: { app: "kairo", user_id: "u-1" } } } } },
     } as unknown as Stripe.Event);
-    assert.equal(failed?.status, "past_due");
-    assert.equal(failed?.email, "x@y.z");
+    // Une facture ne dit ni le plan ni le statut (l'abonnement s'en charge) et ne rattache rien par e-mail.
+    assert.deepEqual([failed?.userId, failed?.customerId, failed?.subscriptionId, failed?.plan, failed?.status, failed?.email], ["u-1", "cus_123", "sub_123", null, null, null]);
     assert.equal(applyStripeEvent({ id: "evt_4", object: "event", type: "charge.refunded", data: { object: {} } } as unknown as Stripe.Event), null);
     assert.equal(HANDLED_EVENTS.length, 6);
   });
 
-  it("checkout.session.completed porte l'utilisateur (client_reference_id) et le client", () => {
-    const up = applyStripeEvent({
-      id: "evt_5", object: "event", type: "checkout.session.completed",
-      data: { object: { object: "checkout.session", status: "complete", client_reference_id: "u-1", customer: "cus_9", subscription: "sub_9", customer_details: { email: "a@b.c" } } },
-    } as unknown as Stripe.Event);
-    assert.deepEqual([up?.userId, up?.customerId, up?.subscriptionId, up?.status], ["u-1", "cus_9", "sub_9", "checkout_complete"]);
+  it("checkout.session.completed porte l'utilisateur (client_reference_id) et le client, sans écrire de statut", () => {
+    const session = { object: "checkout.session", status: "complete", client_reference_id: "u-1", customer: "cus_9", subscription: "sub_9", customer_details: { email: "a@b.c" }, metadata: { app: "kairo", user_id: "u-1", trial: "1" } };
+    const up = applyStripeEvent({ id: "evt_5", object: "event", type: "checkout.session.completed", data: { object: session } } as unknown as Stripe.Event);
+    // Arrivée APRÈS customer.subscription.created, elle ne doit pas rétrograder un compte qui paie.
+    assert.deepEqual([up?.userId, up?.customerId, up?.subscriptionId, up?.plan, up?.status, up?.email], ["u-1", "cus_9", "sub_9", null, null, "a@b.c"]);
+  });
+});
+
+describe("webhook Stripe : le compte sert aussi d'autres produits", () => {
+  const ev = (type: string, object: object) => applyStripeEvent({ id: "evt_x", object: "event", type, data: { object } } as unknown as Stripe.Event);
+
+  it("une session de paiement d'un autre produit est ignorée, même avec l'adresse d'un compte Kairo", () => {
+    assert.equal(ev("checkout.session.completed", { object: "checkout.session", status: "complete", client_reference_id: "autre-app-42", customer: "cus_c", subscription: "sub_c", customer_details: { email: "alice@example.com" }, metadata: { user_id: "autre-app-42" } }), null);
+  });
+
+  it("un abonnement à un autre produit est ignoré ; un abonnement Kairo d'avant la marque est reconnu à son produit", () => {
+    const other = { id: "sub_c", object: "subscription", customer: "cus_c", status: "active", metadata: { user_id: "autre-app-42" }, items: { data: [{ price: { product: "prod_autre" } }] } };
+    assert.equal(ev("customer.subscription.created", other), null);
+    assert.equal(ev("customer.subscription.deleted", other), null);
+    const legacy = { ...other, metadata: { user_id: "u-1" }, items: { data: [{ current_period_end: 1_801_000_000, price: { product: "kairo_pro" } }] } };
+    assert.deepEqual([ev("customer.subscription.updated", legacy)?.userId, ev("customer.subscription.updated", legacy)?.plan], ["u-1", "pro"]);
+    const marked = { ...other, metadata: { app: "kairo", user_id: "u-2" } };
+    assert.equal(ev("customer.subscription.created", marked)?.userId, "u-2");
+  });
+
+  it("une facture payée ailleurs avec l'adresse d'un compte Kairo ne donne pas le Pro", () => {
+    const foreign = { object: "invoice", customer: "cus_c", customer_email: "alice@example.com", parent: { subscription_details: { subscription: "sub_c", metadata: { user_id: "autre-app-42" } } }, lines: { data: [{ pricing: { price_details: { product: "prod_autre", price: "price_c" } } }] } };
+    assert.equal(ev("invoice.paid", foreign), null);
+    assert.equal(ev("invoice.paid", { object: "invoice", customer: "cus_c", customer_email: "alice@example.com" }), null);
+    const ours = ev("invoice.paid", { ...foreign, parent: { subscription_details: { subscription: "sub_k", metadata: { user_id: "u-1" } } }, lines: { data: [{ pricing: { price_details: { product: "kairo_pro", price: "price_k" } } }] } });
+    // Reconnue à son produit, rattachée par l'identifiant écrit par Kairo, sans effet sur le plan.
+    assert.deepEqual([ours?.userId, ours?.subscriptionId, ours?.plan, ours?.status], ["u-1", "sub_k", null, null]);
   });
 });
 
@@ -110,15 +136,15 @@ describe("propriétaire", () => {
   });
 });
 
-describe("offre publique : Pro 15 €/mois, mensuel seul", () => {
-  it("un seul prix, retrouvé par lookup_key", () => {
-    assert.deepEqual(PRICES, { monthlyEur: 15, trialDays: 7 });
-    assert.deepEqual(LOOKUP_KEYS, { monthly: "kairo_pro_monthly" });
+describe("offre publique : Pro 9 €/mois ou 79 €/an (grille A, décision de Ben du 09/10)", () => {
+  it("deux prix, retrouvés par lookup_key", () => {
+    assert.deepEqual(PRICES, { monthlyEur: 9, yearlyEur: 79 });
+    assert.deepEqual(LOOKUP_KEYS, { monthly: "kairo_pro_monthly", yearly: "kairo_pro_yearly" });
   });
 });
 
-describe("checkout : consentement et essai", () => {
-  const input = { userId: "u-1", email: "a@b.c", customerId: null, trial: true, origin: "https://app.test" };
+describe("checkout : consentement, pas d'essai", () => {
+  const input = { userId: "u-1", email: "a@b.c", customerId: null, interval: "monthly" as const, origin: "https://app.test" };
   const site = "https://kairocareer.app";
 
   it("case CGV obligatoire, avec liens CGV + CGU, exécution immédiate et renonciation à la rétractation", () => {
@@ -134,30 +160,56 @@ describe("checkout : consentement et essai", () => {
     assert.equal("payment_method_types" in p, false, "moyens de paiement dynamiques (dashboard)");
   });
 
-  it("essai de 7 jours au premier abonnement seulement ; client Stripe réutilisé", () => {
+  it("pas d'essai gratuit : payant dès la souscription ; client Stripe réutilisé", () => {
     const first = checkoutParams(input, "price_1", site);
-    assert.equal(first.subscription_data?.trial_period_days, 7);
+    // Décision de Ben (09/10) : aucune période d'essai, sous aucune forme.
+    assert.equal(JSON.stringify(first).includes("trial"), false);
     assert.equal(first.customer_email, "a@b.c");
     assert.equal(first.client_reference_id, "u-1");
     assert.equal(first.subscription_data?.metadata?.user_id, "u-1");
-    assert.equal(first.metadata?.trial, "1");
-    assert.equal(checkoutParams({ ...input, trial: false }, "price_1", site).metadata?.trial, "0");
-    const again = checkoutParams({ ...input, customerId: "cus_1", trial: false }, "price_1", site);
-    assert.equal("trial_period_days" in (again.subscription_data ?? {}), false);
+    // La marque du produit, sur la session ET sur l'abonnement : sans elle le webhook ignore l'événement.
+    assert.deepEqual([first.metadata?.app, first.subscription_data?.metadata?.app], ["kairo", "kairo"]);
+    // La périodicité choisie suit la commande jusqu'au webhook (e-mail de confirmation).
+    assert.equal(first.metadata?.interval, "monthly");
+    assert.equal(checkoutParams({ ...input, interval: "yearly" }, "price_y", site).metadata?.interval, "yearly");
+    const again = checkoutParams({ ...input, customerId: "cus_1" }, "price_1", site);
     assert.equal(again.customer, "cus_1");
     assert.equal("customer_email" in again, false);
   });
 
-  it("e-mail de confirmation : prix, essai ou débit immédiat, résiliation, renonciation, liens", () => {
-    const trial = subscriptionConfirmationMail({ site, trial: true });
-    assert.match(trial.text, /essai gratuit de 7 jours/);
-    assert.match(trial.text, /15 € par mois/);
-    assert.match(trial.text, /TVA non applicable, art\. 293 B du CGI/);
-    assert.match(trial.text, /renoncer à ton droit de rétractation de 14 jours/);
-    assert.ok(trial.text.includes(`${site}/legal/cgv`) && trial.text.includes(`${site}/reglages`));
-    assert.match(trial.text, /SIREN 130 707 144/);
-    const paid = subscriptionConfirmationMail({ site, trial: false });
-    assert.match(paid.text, /débitée de 15 € aujourd'hui/);
-    assert.doesNotMatch(paid.text, /essai gratuit/);
+  it("e-mail de confirmation : prix, débit immédiat, résiliation, renonciation, liens — aucun essai", () => {
+    const mail = subscriptionConfirmationMail({ site });
+    assert.match(mail.text, /débitée de 9 € aujourd'hui, puis chaque mois/);
+    assert.match(mail.text, /9 € par mois/);
+    const yearly = subscriptionConfirmationMail({ site, interval: "yearly" });
+    assert.match(yearly.text, /débitée de 79 € aujourd'hui, puis chaque année/);
+    assert.match(yearly.text, /Prix : 79 € par an/);
+    assert.doesNotMatch(yearly.text, /par mois/);
+    assert.match(mail.text, /TVA non applicable, art\. 293 B du CGI/);
+    assert.match(mail.text, /renoncer à ton droit de rétractation de 14 jours/);
+    assert.ok(mail.text.includes(`${site}/legal/cgv`) && mail.text.includes(`${site}/reglages`));
+    assert.match(mail.text, /SIREN 130 707 144/);
+    assert.doesNotMatch(mail.text, /essai/);
+  });
+});
+
+describe("quand le paiement est proposé aux comptes", () => {
+  const base = { signupOpen: true, allowTestBilling: false };
+
+  it("clé de test : fermé dès que les inscriptions sont ouvertes (la carte 4242 donnerait le Pro à tous)", () => {
+    assert.match(billingClosedReason({ ...base, key: "sk_test_x" }) ?? "", /clé Stripe de test/);
+    assert.match(billingClosedReason({ ...base, key: "rk_test_x" }) ?? "", /clé Stripe de test/);
+    // Inscriptions fermées (seul le propriétaire entre) ou banc d'essai déclaré : ouvert.
+    assert.equal(billingClosedReason({ ...base, key: "sk_test_x", signupOpen: false }), null);
+    assert.equal(billingClosedReason({ ...base, key: "sk_test_x", allowTestBilling: true }), null);
+  });
+
+  it("clé live : ouvert, même tant que le SIRET et le médiateur sont en cours (décision de Ben, 09/10)", () => {
+    assert.equal(billingClosedReason({ ...base, key: "rk_live_x" }), null);
+    assert.equal(billingClosedReason({ ...base, key: "sk_live_x", signupOpen: false }), null);
+  });
+
+  it("sans clé : fermé", () => {
+    assert.equal(billingClosedReason({ ...base, key: "" }), "Stripe non configuré");
   });
 });

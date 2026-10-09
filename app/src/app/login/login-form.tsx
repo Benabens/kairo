@@ -2,10 +2,12 @@
 
 import { useActionState } from "react";
 import { sendMagicLink, type LoginState } from "./actions";
+import { Turnstile } from "./turnstile";
 
 const INITIAL: LoginState = {};
 
-export function LoginForm() {
+/** `captchaSiteKey` : clé Turnstile lue par le serveur (lib/captcha.ts) ; absente = pas de défi. */
+export function LoginForm({ captchaSiteKey }: { captchaSiteKey?: string | null }) {
   const [state, action, pending] = useActionState(sendMagicLink, INITIAL);
 
   return (
@@ -27,6 +29,7 @@ export function LoginForm() {
       />
       {state.error ? <p className="login-msg error" role="alert" id="login-err">{state.error}</p> : null}
       {state.ok ? <p className="login-msg ok" role="status">{state.ok}</p> : null}
+      {captchaSiteKey ? <Turnstile siteKey={captchaSiteKey} resetKey={state} /> : null}
       <button className="btn btn-primary btn-block" disabled={pending}>
         {pending ? "Envoi…" : "Recevoir le lien de connexion"}
       </button>

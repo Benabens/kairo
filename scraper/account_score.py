@@ -190,14 +190,23 @@ def run(
             f"  {report.candidates} offre(s) à lire après les règles du profil "
             f"({report.dropped_by_rules} écartée(s) sans appel) — l'IA en lit {len(selection)}"
         )
+    full = fetch_full(client, [s["id"] for s in selection]) if selection else {}
+    gone = {s["id"] for s in selection if s["id"] not in full}
+    if pending:
+        # Lot DÉJÀ soumis, donc payé : sa composition ne bouge plus, même si une offre a
+        # disparu depuis (offre privée supprimée par le compte, source refermée). Sinon les
+        # identifiants des requêtes changeraient et un SECOND lot partirait à la place du
+        # premier, jamais relu — autant de fois que le compte supprimerait une offre.
+        picked = [(s, full.get(s["id"]) or {"id": s["id"]}) for s in selection]
+    else:
+        selection = [s for s in selection if s["id"] not in gone]
+        picked = [(s, full[s["id"]]) for s in selection]
     report.selected = len(selection)
     if not selection:
         return report
     if ledger:
         ledger.selection, ledger.version = selection, version
 
-    full = fetch_full(client, [s["id"] for s in selection])
-    picked = [(s, full[s["id"]]) for s in selection if s["id"] in full]
     batches = [picked[i : i + _BATCH] for i in range(0, len(picked), _BATCH)]
     offers = [[o for _, o in b] for b in batches]
     flags = [[[] for _ in b] for b in batches]
@@ -223,7 +232,10 @@ def run(
             }
             for (sel, _), sc in zip(batch, scored, strict=True)
             # None : lot en échec. « [heuristique] » : repli mock — jamais écrit.
-            if sc is not None and not sc.reason.startswith("[heuristique]")
+            # `gone` : offre disparue pendant que le lot tournait — plus rien à noter.
+            if sc is not None
+            and not sc.reason.startswith("[heuristique]")
+            and sel["id"] not in gone
         ]
         if not rows:
             report.failed_batches += 1
@@ -279,6 +291,11 @@ def main() -> None:
     # Arrêt du worker (SIGTERM) : sortir par le chemin normal, pour que l'usage déjà payé
     # soit journalisé (`finally`) — sinon la première notation serait offerte deux fois.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    # Passe trop longue : même sortie, AVANT que le worker ne la tue (SIGKILL, sans `finally`).
+    soft = int(os.environ.get("KAIRO_PASS_SOFT_TIMEOUT_S") or 0)
+    if soft > 0 and hasattr(signal, "SIGALRM"):
+        signal.signal(signal.SIGALRM, lambda *_: sys.exit(143))
+        signal.alarm(soft)
     report = Report()
     try:
         run(client, route.client, user_id, args.limit, write, ledger=ledger, report=report)

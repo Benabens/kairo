@@ -40,6 +40,7 @@ from pathlib import Path
 from . import limiter, models
 from .backends import (
     Backend,
+    BilledFailure,
     ClaudeCLIBackend,
     Completion,
     SDKBackend,
@@ -470,9 +471,23 @@ class LLMClient:
         return self.backend.complete(system, user, max_out, schema)
 
     def record_error(self, exc: BaseException) -> None:
-        """Journalise une exception (dédoublonnée dans le compte-rendu) — thread-safe."""
+        """Journalise une exception (dédoublonnée dans le compte-rendu) — thread-safe.
+        Une réponse facturée mais inutilisable (`BilledFailure`) est aussi COMPTÉE."""
         with self._lock:
             self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+        if isinstance(exc, BilledFailure):
+            self._account_billed(exc.completion)
+
+    def _account_billed(self, comp: Completion) -> None:
+        """Appel payé sans résultat exploitable : son coût et ses tokens entrent dans
+        l'usage (donc dans les plafonds du compte), pas dans les lots réussis."""
+        with self._lock:
+            self.stats.calls += 1
+            self.stats.cost_usd += comp.cost_usd
+            self.stats.input_tokens += comp.total_input_tokens
+            self.stats.output_tokens += comp.output_tokens
+            self.stats.cache_read_tokens += comp.cache_read_tokens
+            self.stats.cache_write_tokens += comp.cache_write_tokens
 
     def _account(self, comp: Completion) -> None:
         with self._lock:
@@ -525,6 +540,9 @@ class LLMClient:
                     self.stats.errors.append(
                         f"BatchError: {getattr(res, 'kind', '?')} {getattr(res, 'message', '')}"
                     )
+                billed = getattr(res, "completion", None)
+                if billed is not None:  # réponse du lot reçue et payée, mais inutilisable
+                    self._account_billed(billed)
                 out.append(None)
         return out
 
@@ -549,7 +567,11 @@ class LLMClient:
         """Une complétion brute, comptabilisée dans `stats` ; `schema` contraint la
         réponse quand le backend le permet (`Completion.structured`). Aucune logique
         de repli — une exception remonte telle quelle à l'appelant."""
-        comp = self._call(system, user, max_out, schema)
+        try:
+            comp = self._call(system, user, max_out, schema)
+        except BilledFailure as exc:
+            self._account_billed(exc.completion)  # payée même si elle remonte en erreur
+            raise
         self._account(comp)
         return comp
 
@@ -582,6 +604,7 @@ class LLMClient:
         # Sans repli heuristique autorisé, une offre absente de la réponse reste None.
         on_missing = "none" if self.failure_mode == "none" else "mock"
         for attempt in range(self.retries + 1):
+            comp = None
             try:
                 comp = self._call(system, user, max_out, self.schema)
                 scored = parse_items(
@@ -589,8 +612,9 @@ class LLMClient:
                 )
                 break
             except Exception as exc:  # noqa: BLE001 — un lot qui plante ne bloque rien
-                with self._lock:
-                    self.stats.errors.append(f"{type(exc).__name__}: {exc}")
+                self.record_error(exc)
+                if comp is not None:  # reçue (payée), mais illisible une fois analysée
+                    self._account_billed(comp)
                 if attempt < self.retries:
                     time.sleep(1.5 * (attempt + 1))  # court répit : CLI/API parfois capricieuses
         else:

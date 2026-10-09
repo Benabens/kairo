@@ -49,6 +49,8 @@ class BatchError:
 
     kind: str
     message: str = ""
+    # `invalid` seulement : la réponse a été reçue (et facturée) — ses compteurs.
+    completion: Completion | None = None
 
 
 class Ledger(Protocol):
@@ -103,6 +105,15 @@ class MessageBatchRunner:
             batch_id = str(state["batch_id"])
             self.log(f"  · reprise du lot {batch_id} ({len(ids)} requêtes)")
         else:
+            if state and state.get("batch_id"):
+                # Un lot d'une AUTRE composition est encore au registre : il ne sera pas relu.
+                # L'annuler arrête au moins ce qu'il lui reste à traiter (et à facturer).
+                stale = str(state["batch_id"])
+                try:
+                    self._batches.cancel(stale)
+                    self.log(f"  ‼ lot {stale} abandonné (composition différente) — annulé")
+                except Exception as exc:  # noqa: BLE001 — déjà terminé, expiré, introuvable
+                    self.log(f"  ‼ lot {stale} abandonné, annulation impossible : {exc}")
             batch = self._batches.create(
                 requests=[
                     {
@@ -139,7 +150,11 @@ class MessageBatchRunner:
                         res.message, schema_by_id[cid], discount=BATCH_DISCOUNT
                     )
                 except Exception as exc:  # noqa: BLE001 — réponse inexploitable
-                    out[cid] = BatchError("invalid", f"{type(exc).__name__}: {exc}")
+                    out[cid] = BatchError(
+                        "invalid",
+                        f"{type(exc).__name__}: {exc}",
+                        completion=getattr(exc, "completion", None),
+                    )
             else:
                 err = getattr(res, "error", None)
                 out[cid] = BatchError(kind or "errored", str(getattr(err, "type", "") or ""))

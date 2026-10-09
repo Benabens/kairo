@@ -110,7 +110,12 @@ describe("suivi des erreurs", () => {
       extra: { dossier: { visa: "oui" } },
       server_name: "machine",
       breadcrumbs: [{ category: "fetch", message: "GET /api?email=a@b.c", data: { url: "x" }, timestamp: 1 }],
+      // Posé par Sentry.captureRequestError : le chemin de la requête, paramètres compris.
+      contexts: { nextjs: { request_path: "/capture?text=note%20secret%20sur%20un%20contact", router_path: "/capture", route_type: "render" } },
+      transaction: "GET /auth/confirm?token_hash=secret",
     });
+    assert.deepEqual(event.contexts?.nextjs, { request_path: "/capture", router_path: "/capture", route_type: "render" });
+    assert.equal(event.transaction, "GET /auth/confirm");
     assert.deepEqual(event.request, { method: "POST", url: "https://kairocareer.app/auth/confirm" });
     assert.deepEqual(event.user, { id: "18142fb3" });
     assert.equal(event.extra, undefined);

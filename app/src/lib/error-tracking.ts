@@ -24,6 +24,11 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     event.request = { method: event.request.method, ...(url ? { url } : {}) };
   }
   if (event.user) event.user = event.user.id ? { id: event.user.id } : undefined;
+  // Le SDK recopie le chemin COMPLET de la requête dans ce contexte (captureRequestError) :
+  // sans cela `/capture?text=…` ou `/auth/confirm?token_hash=…` partiraient tels quels.
+  const next = event.contexts?.nextjs;
+  if (next && typeof next.request_path === "string") next.request_path = next.request_path.split(/[?#]/)[0];
+  if (event.transaction) event.transaction = event.transaction.split(/[?#]/)[0];
   delete event.extra;
   delete event.server_name;
   event.breadcrumbs = event.breadcrumbs?.map(({ timestamp, category, level, type }) => ({ timestamp, category, level, type }));

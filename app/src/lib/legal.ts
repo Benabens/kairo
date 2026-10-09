@@ -4,7 +4,7 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-10-06";
+export const LEGAL_UPDATED = "2026-10-09";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
 
@@ -20,6 +20,38 @@ export const EDITOR = {
   vat: "TVA non applicable, art. 293 B du CGI",
   court: "Strasbourg",
 } as const;
+
+/**
+ * Médiateur de la consommation (art. L. 612-1 du Code de la consommation), exigé de qui vend
+ * à des particuliers. `null` tant que l'adhésion de Ben n'est pas confirmée : les mentions et
+ * les CGV écrivent alors `MEDIATOR_PENDING` ; une fois rempli ici, elles affichent ses
+ * coordonnées. Décision de Ben (09/10/2026) : la vente ouvre sans attendre.
+ */
+export interface Mediator {
+  name: string;
+  /** Adresse postale complète. */
+  address: string;
+  /** Site où le consommateur dépose sa demande (https://…). */
+  url: string;
+}
+export const MEDIATOR = null as Mediator | null;
+/** Ce que les pages écrivent en attendant (à retirer en remplissant `MEDIATOR`). */
+export const MEDIATOR_PENDING = "adhésion en cours, coordonnées publiées ici dès réception";
+
+/**
+ * Les mentions de vente encore à publier (SIRET, médiateur). Liste vide = tout y est.
+ * Pour mémoire seulement — affichée par /api/billing/diag et rappelée par
+ * scripts/setup-stripe-live.sh : depuis la décision de Ben du 09/10/2026, elle ne ferme
+ * plus le paiement.
+ */
+export function sellingBlockers(editor: { siret: string } = EDITOR, mediator: Mediator | null = MEDIATOR): string[] {
+  const missing: string[] = [];
+  if (!/^\d{14}$/.test(editor.siret.replace(/\s/g, ""))) missing.push("SIRET (EDITOR.siret, 14 chiffres)");
+  if (!mediator || !mediator.name.trim() || !mediator.address.trim() || !/^https:\/\//.test(mediator.url)) {
+    missing.push("médiateur de la consommation (MEDIATOR : nom, adresse, site)");
+  }
+  return missing;
+}
 
 export interface Subprocessor {
   name: string;
@@ -93,6 +125,22 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     location: "Irlande et États-Unis (clauses contractuelles types, Data Privacy Framework)",
     address: "1 Grand Canal Street Lower, Grand Canal Dock, Dublin, D02 H210, Irlande",
     url: "https://stripe.com/fr",
+  },
+  {
+    name: "Functional Software, Inc. (Sentry)",
+    role: "suivi des erreurs techniques de l'application",
+    data: "message et emplacement de l'erreur, page concernée sans ses paramètres, identifiant technique du compte — ni e-mail, ni adresse IP, ni contenu d'un dossier ou d'un profil",
+    location: "Union européenne (Francfort) ; société établie aux États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "45 Fremont Street, 8th Floor, San Francisco, CA 94105, États-Unis",
+    url: "https://sentry.io",
+  },
+  {
+    name: "GitHub, Inc.",
+    role: "conservation des sauvegardes nocturnes de la base de données, pendant 14 jours",
+    data: "copie complète de la base, chiffrée avant l'envoi avec une clé que seul l'éditeur détient — GitHub ne peut pas la lire",
+    location: "États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis",
+    url: "https://github.com",
   },
 ] as const;
 

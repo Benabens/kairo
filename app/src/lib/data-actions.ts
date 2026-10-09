@@ -43,7 +43,7 @@ import { isSpace, SCORE_TIERS, HIDDEN_TIERS } from "./constants";
 import { DUE_OPTIONS, isInboxSort } from "./inbox";
 import type { InboxQuery, InboxView, InboxWindow } from "./inbox-view";
 import { allowedEmail } from "./auth-guard";
-import { billingEnabled } from "./billing-server";
+import { billingEnabled, checkoutClosedReason } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
 import type { Plan, QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
@@ -457,13 +457,16 @@ export interface BillingSummary {
   currentPeriodEnd: string | null;
   trialEnd: string | null;
   quota: QuotaStatus | null;
+  /** Stripe branché : le portail de gestion marche pour un abonné. */
   stripeEnabled: boolean;
+  /** Un NOUVEL abonnement peut être souscrit (vente en règle : lib/billing.ts). */
+  checkoutOpen: boolean;
 }
 
 export async function fetchBillingSummary(): Promise<BillingSummary> {
   const empty: BillingSummary = {
     configured: false, owner: true, email: null, plan: "free", status: "none", hasCustomer: false,
-    currentPeriodEnd: null, trialEnd: null, quota: null, stripeEnabled: false,
+    currentPeriodEnd: null, trialEnd: null, quota: null, stripeEnabled: false, checkoutOpen: false,
   };
   if (!supabaseConfigured) return empty;
   if (devAuthEnabled((await headers()).get("host"))) return { ...empty, configured: true, email: allowedEmail() || null };
@@ -476,6 +479,6 @@ export async function fetchBillingSummary(): Promise<BillingSummary> {
   return {
     configured: true, owner: false, email: me.email, plan: sub.plan, status: sub.status,
     hasCustomer: Boolean(sub.stripeCustomerId), currentPeriodEnd: sub.currentPeriodEnd, trialEnd: sub.trialEnd,
-    quota, stripeEnabled: billingEnabled(),
+    quota, stripeEnabled: billingEnabled(), checkoutOpen: checkoutClosedReason() === null,
   };
 }

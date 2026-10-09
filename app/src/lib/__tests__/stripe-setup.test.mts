@@ -69,15 +69,17 @@ const sandbox = () => ({
 });
 
 describe("mise en place de Stripe", () => {
-  it("compte vide : crée produit kairo_pro, prix 1 500 eur mensuel, portail Kairo, webhook épinglé à l'API du SDK", async () => {
+  it("compte vide : crée produit kairo_pro, prix 900 eur mensuel et 7 900 eur annuel, portail Kairo, webhook épinglé à l'API du SDK", async () => {
     const f = fakeStripe();
     const r = await setupStripe(f.stripe, OPTS);
-    assert.deepEqual(r.steps.map((s) => `${s.what}:${s.action}`), ["produit:créé", "prix:créé", "portail:créé", "webhook:créé"]);
+    assert.deepEqual(r.steps.map((s) => `${s.what}:${s.action}`), ["produit:créé", "prix:créé", "prix:créé", "portail:créé", "webhook:créé"]);
     assert.equal(r.webhookSecret, "whsec_fake");
     assert.deepEqual(f.db.products.map((p) => [p.id, p.name, p.default_price]), [["kairo_pro", "Kairo Pro", "price_new_1"]]);
     assert.deepEqual(f.db.products[0].metadata, productMetadata());
     const price = f.db.prices[0];
-    assert.deepEqual([price.unit_amount, price.currency, price.lookup_key, (price.recurring as { interval: string }).interval], [1500, "eur", "kairo_pro_monthly", "month"]);
+    assert.deepEqual([price.unit_amount, price.currency, price.lookup_key, (price.recurring as { interval: string }).interval], [900, "eur", "kairo_pro_monthly", "month"]);
+    const yearly = f.db.prices[1];
+    assert.deepEqual([yearly.unit_amount, yearly.currency, yearly.lookup_key, (yearly.recurring as { interval: string }).interval], [7900, "eur", "kairo_pro_yearly", "year"]);
     const hook = f.db.webhooks[0];
     assert.equal(hook.url, `${SITE}/api/billing/webhook`);
     assert.deepEqual(hook.enabled_events, [...HANDLED_EVENTS]);
@@ -90,20 +92,20 @@ describe("mise en place de Stripe", () => {
     await setupStripe(f.stripe, OPTS);
     f.writes.length = 0;
     const r = await setupStripe(f.stripe, OPTS);
-    assert.deepEqual(r.steps.map((s) => `${s.what}:${s.action}`), ["produit:inchangé", "prix:inchangé", "portail:mis à jour", "webhook:inchangé"]);
+    assert.deepEqual(r.steps.map((s) => `${s.what}:${s.action}`), ["produit:inchangé", "prix:inchangé", "prix:inchangé", "portail:mis à jour", "webhook:inchangé"]);
     assert.equal(r.webhookSecret, null);
     assert.deepEqual(f.writes.filter((w) => !w.startsWith("portal.update")), []);
-    assert.equal(f.db.prices.length, 1);
+    assert.equal(f.db.prices.length, 2);
   });
 
-  it("sandbox à 12 € + annuel : nouveau prix à 15 € sous la même lookup_key, anciens prix désactivés, Cortex intact", async () => {
+  it("sandbox à 12 € + annuel à 96 € : nouveaux prix à 9 € et 79 € sous les mêmes lookup_keys, anciens prix désactivés, Cortex intact", async () => {
     const f = fakeStripe(sandbox());
     const r = await setupStripe(f.stripe, OPTS);
     assert.deepEqual(r.steps.map((s) => `${s.what}:${s.action}`), [
-      "produit:mis à jour", "prix:créé", "ancien prix:désactivé", "ancien prix:désactivé", "portail:créé", "webhook:créé",
+      "produit:mis à jour", "prix:créé", "ancien prix:désactivé", "prix:créé", "ancien prix:désactivé", "portail:créé", "webhook:créé",
     ]);
     const active = f.db.prices.filter((p) => p.active);
-    assert.deepEqual(active.map((p) => [p.product, p.unit_amount, p.lookup_key]), [["prod_Sandbox1", 1500, "kairo_pro_monthly"]]);
+    assert.deepEqual(active.map((p) => [p.product, p.unit_amount, p.lookup_key]), [["prod_Sandbox1", 900, "kairo_pro_monthly"], ["prod_Sandbox1", 7900, "kairo_pro_yearly"]]);
     assert.equal(f.db.products.length, 1, "pas de produit en double");
     assert.equal(f.db.products[0].default_price, active[0].id);
     assert.deepEqual(f.db.portals.find((p) => p.id === "bpc_cortex"), sandbox().portals[0], "portail de Cortex non modifié");
@@ -117,7 +119,7 @@ describe("mise en place de Stripe", () => {
     assert.deepEqual(f.writes, []);
     assert.deepEqual(f.db, sandbox());
     assert.equal(r.webhookSecret, null);
-    assert.deepEqual(r.steps.map((s) => s.action), ["à mettre à jour", "à créer", "à désactiver", "à désactiver", "à créer", "à créer"]);
+    assert.deepEqual(r.steps.map((s) => s.action), ["à mettre à jour", "à créer", "à désactiver", "à créer", "à désactiver", "à créer", "à créer"]);
   });
 
   it("webhook existant : événements recalés ; version d'API différente signalée ; --rotate-webhook redonne un secret", async () => {

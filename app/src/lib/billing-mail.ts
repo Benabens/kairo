@@ -5,18 +5,20 @@
  * RESEND_API_KEY / KAIRO_MAIL_FROM (posées par Ben, chantier exploitation).
  */
 import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "./legal";
-import { PRICES } from "./plans";
+import { PRICES, type BillingInterval } from "./plans";
 
 export interface Mail {
   subject: string;
   text: string;
 }
 
-export function subscriptionConfirmationMail(input: { site: string; trial: boolean }): Mail {
-  const { site, trial } = input;
-  const billing = trial
-    ? `Ton essai gratuit de ${PRICES.trialDays} jours commence aujourd'hui. Sans résiliation d'ici là, ta carte sera débitée de ${PRICES.monthlyEur} € à la fin de l'essai, puis chaque mois.`
-    : `Ta carte est débitée de ${PRICES.monthlyEur} € aujourd'hui, puis chaque mois.`;
+export function subscriptionConfirmationMail(input: { site: string; interval?: BillingInterval }): Mail {
+  const { site } = input;
+  const yearly = input.interval === "yearly";
+  const price = yearly ? `${PRICES.yearlyEur} € par an` : `${PRICES.monthlyEur} € par mois`;
+  const billing = yearly
+    ? `Ta carte est débitée de ${PRICES.yearlyEur} € aujourd'hui, puis chaque année à la même date.`
+    : `Ta carte est débitée de ${PRICES.monthlyEur} € aujourd'hui, puis chaque mois à la même date.`;
   return {
     subject: "Kairo Pro — confirmation de ton abonnement",
     text: [
@@ -25,7 +27,7 @@ export function subscriptionConfirmationMail(input: { site: string; trial: boole
       "Ton abonnement Kairo Pro est actif.",
       "",
       billing,
-      `Prix : ${PRICES.monthlyEur} € par mois. ${EDITOR.vat}.`,
+      `Prix : ${price}. ${EDITOR.vat}.`,
       "",
       `Résilier : à tout moment, depuis ${site}/reglages (Abonnement → Gérer l'abonnement). Le Pro reste ouvert jusqu'à la fin de la période payée.`,
       "",
