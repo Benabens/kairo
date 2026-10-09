@@ -149,6 +149,26 @@ export function applyStripeEvent(event: Stripe.Event): SubscriptionUpdate | null
   }
 }
 
+/**
+ * Pourquoi le paiement n'est PAS proposé aux comptes — `null` = il l'est.
+ *  - clé de TEST alors que les inscriptions sont ouvertes : la carte 4242 donnerait le plan
+ *    Pro à n'importe qui (banc d'essai local : `KAIRO_ALLOW_TEST_BILLING=1`) ;
+ *  - clé LIVE alors qu'une mention obligatoire manque (SIRET, médiateur) : on ne vend pas.
+ * Les abonnés existants gardent le portail dans tous les cas.
+ */
+export function billingClosedReason(input: {
+  key: string;
+  signupOpen: boolean;
+  allowTestBilling: boolean;
+  missingLegal: readonly string[];
+}): string | null {
+  if (!input.key) return "Stripe non configuré";
+  if (!/^(sk|rk)_live_/.test(input.key)) {
+    return input.signupOpen && !input.allowTestBilling ? "clé Stripe de test alors que les inscriptions sont ouvertes" : null;
+  }
+  return input.missingLegal.length ? `mentions obligatoires incomplètes : ${input.missingLegal.join(" ; ")}` : null;
+}
+
 export interface CheckoutInput {
   userId: string;
   email: string;

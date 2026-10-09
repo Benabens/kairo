@@ -7,7 +7,9 @@
  */
 import "server-only";
 import Stripe from "stripe";
-import { checkoutParams, type CheckoutInput } from "./billing";
+import { signupOpen } from "./access";
+import { billingClosedReason, checkoutParams, type CheckoutInput } from "./billing";
+import { sellingBlockers } from "./legal";
 import { LOOKUP_KEYS } from "./plans";
 import { findPortalConfiguration } from "./stripe-setup";
 import { siteUrl } from "./site-url";
@@ -23,6 +25,16 @@ export function webhookEnabled(): boolean {
 /** Clé secrète ou restreinte du mode live (sk_live_… / rk_live_…). */
 export function isLiveKey(): boolean {
   return /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? "");
+}
+
+/** Raison pour laquelle on n'ouvre pas de paiement à un compte, ou `null` (lib/billing.ts). */
+export function checkoutClosedReason(): string | null {
+  return billingClosedReason({
+    key: process.env.STRIPE_SECRET_KEY ?? "",
+    signupOpen: signupOpen(),
+    allowTestBilling: process.env.KAIRO_ALLOW_TEST_BILLING === "1",
+    missingLegal: sellingBlockers(),
+  });
 }
 
 let client: Stripe | null = null;

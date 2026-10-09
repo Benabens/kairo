@@ -8,7 +8,7 @@
  */
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
-import { billingEnabled, isLiveKey, stripe, webhookEnabled } from "@/lib/billing-server";
+import { billingEnabled, checkoutClosedReason, isLiveKey, stripe, webhookEnabled } from "@/lib/billing-server";
 import { billingIdentity } from "@/lib/billing-session";
 import { LOOKUP_KEYS, PRICES } from "@/lib/plans";
 import { createServerSupabase } from "@/lib/supabase-server";
@@ -33,6 +33,8 @@ export async function GET(request: Request): Promise<NextResponse> {
     stripeEnabled: billingEnabled(),
     webhookEnabled: webhookEnabled(),
     live: isLiveKey(),
+    // Pourquoi le paiement est fermé aux comptes, ou null s'il est ouvert.
+    checkoutClosed: checkoutClosedReason(),
     keyKind: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("rk_") ? "restricted" : (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_") ? "secret" : "none",
   };
   if (!base.stripeEnabled) return NextResponse.json({ ...base, checks: [] });

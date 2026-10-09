@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Todo } from "@/components/legal/todo";
+import { MediatorLine } from "@/components/legal/mediator";
 import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "@/lib/legal";
 import { LIMITS, PRICES, SPEND_CAP_USD_PER_MONTH } from "@/lib/plans";
 
@@ -25,15 +25,13 @@ export default function CgvPage() {
         <h2>2. Plans et prix</h2>
         <ul>
           <li>
-            <b>Free</b> — gratuit : {LIMITS.free.llm_scores_per_day} offres notées par l&apos;IA et{" "}
-            {LIMITS.free.deadline_extractions_per_day} échéances extraites par jour,{" "}
+            <b>Free</b> — gratuit : {LIMITS.free.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
             {LIMITS.free.apply_dossiers_per_month} dossiers de candidature par mois ; pipeline, relances et
             réseau sans limite.
           </li>
           <li>
-            <b>Pro</b> — {PRICES.monthlyEur} € par mois : {LIMITS.pro.llm_scores_per_day} offres notées et{" "}
-            {LIMITS.pro.deadline_extractions_per_day} échéances par jour, {LIMITS.pro.apply_dossiers_per_month}{" "}
-            dossiers par mois.
+            <b>Pro</b> — {PRICES.monthlyEur} € par mois : {LIMITS.pro.llm_scores_per_day} offres notées par
+            l&apos;IA par jour, {LIMITS.pro.apply_dossiers_per_month} dossiers de candidature par mois.
           </li>
         </ul>
         <p>
@@ -121,7 +119,7 @@ export default function CgvPage() {
           Toute réclamation s&apos;adresse d&apos;abord à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
           Si elle reste sans solution pendant plus de deux mois, le consommateur peut saisir gratuitement le
           médiateur de la consommation (articles L. 612-1 et suivants du Code de la consommation) :{" "}
-          <Todo k="mediator" />. Il peut aussi utiliser les voies de recours de son pays de résidence.
+          <MediatorLine />. Il peut aussi utiliser les voies de recours de son pays de résidence.
         </p>
         <p>
           Ces conditions sont soumises au droit français. Le consommateur qui réside dans un autre pays de

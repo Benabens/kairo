@@ -5,7 +5,7 @@
  * un compte qui a déjà un abonnement en cours (409 : il se gère dans le portail).
  */
 import { NextResponse } from "next/server";
-import { billingEnabled, createCheckoutSession } from "@/lib/billing-server";
+import { billingEnabled, checkoutClosedReason, createCheckoutSession } from "@/lib/billing-server";
 import { billingIdentity, subscriptionOf } from "@/lib/billing-session";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createServerSupabase } from "@/lib/supabase-server";
@@ -21,6 +21,13 @@ export async function POST(request: Request): Promise<Response> {
   const me = await billingIdentity(sb);
   if (!me) return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
   if (me.owner) return NextResponse.json({ error: "Le propriétaire n'a pas d'abonnement Kairo." }, { status: 400 });
+  // Vente pas en règle (clé de test avec les inscriptions ouvertes, SIRET ou médiateur manquant) :
+  // le bouton est déjà « bientôt », la route refuse aussi.
+  const closed = checkoutClosedReason();
+  if (closed) {
+    logEvent("warn", "billing_checkout_closed", { userId: me.userId, reason: closed });
+    return NextResponse.json({ error: "Le plan Pro n'est pas encore ouvert." }, { status: 503 });
+  }
   const limit = await rateLimit(sb, "billing_checkout");
   if (!limit.allowed) return tooManyRequests(limit.retryAfter);
   let sub;

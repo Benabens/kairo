@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, SUBPROCESSORS, TODO_KEYS, checkoutConsentText } = await import("../legal");
+const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, SUBPROCESSORS, TODO_KEYS, checkoutConsentText, sellingBlockers } = await import("../legal");
 
 const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
 const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
@@ -54,9 +54,27 @@ describe("pages légales", () => {
     assert.match(page("cgu"), /seize ans/);
   });
 
-  it("le médiateur reste un point à compléter par Ben, visible dans les CGV et les mentions", () => {
+  it("le médiateur s'écrit à un seul endroit ; tant qu'il manque (ou le SIRET), la vente n'est pas en règle", () => {
     assert.deepEqual(Object.keys(TODO_KEYS), ["mediator"]);
-    for (const slug of ["cgv", "mentions"]) assert.ok(page(slug).includes('<Todo k="mediator" />'), slug);
+    for (const slug of ["cgv", "mentions"]) assert.ok(page(slug).includes("<MediatorLine />"), slug);
+    const mediator = { name: "Médiateur X", address: "1 rue Y, 75000 Paris", url: "https://mediateur.example" };
+    // État du dépôt : rien n'est rempli, deux manques, nommés.
+    assert.equal(MEDIATOR, null);
+    assert.equal(sellingBlockers().length, 2);
+    assert.match(sellingBlockers().join(" "), /SIRET.*médiateur/);
+    assert.deepEqual(sellingBlockers({ siret: "130 707 144 00012" }, mediator), []);
+    assert.equal(sellingBlockers({ siret: "en cours d'attribution" }, mediator).length, 1);
+    assert.equal(sellingBlockers({ siret: "130 707 144" }, mediator).length, 1, "un SIREN n'est pas un SIRET");
+    assert.equal(sellingBlockers({ siret: "13070714400012" }, { ...mediator, url: "mediateur.example" }).length, 1);
+    assert.equal(sellingBlockers({ siret: "13070714400012" }, { ...mediator, address: " " }).length, 1);
+  });
+
+  it("l'offre décrite dans les CGV et dans Réglages est celle qui est livrée : pas de quota d'échéances", () => {
+    const settings = readFileSync(new URL("../../components/settings/subscription-section.tsx", import.meta.url), "utf8");
+    // Les échéances sont un fait de l'annonce, lu une fois pour tous : aucun compte n'en « consomme ».
+    for (const text of [page("cgv"), settings]) assert.doesNotMatch(text, /deadline_extractions_per_day|échéances/);
+    assert.match(page("cgv"), /TVA|EDITOR\.vat/);
+    assert.equal(EDITOR.vat, "TVA non applicable, art. 293 B du CGI");
   });
 
   it("couvrent les points exigés : rétractation, Candidater, tiers du Réseau, nLPD, cookies essentiels", () => {

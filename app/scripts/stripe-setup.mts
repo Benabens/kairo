@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Stripe from "stripe";
+import { sellingBlockers } from "../src/lib/legal";
 import { setupStripe } from "../src/lib/stripe-setup";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,6 +39,15 @@ if (!keyRe.test(setupKey)) die(`Clé de mise en place refusée : attendu une cl�
 if (runtimeKey && !keyRe.test(runtimeKey)) die(`Clé de l'app refusée : attendu une clé ${mode} (rk_${mode}_… de préférence).`);
 if (!test && /localhost|127\.0\.0\.1|vercel\.app/.test(site) && !flag("--allow-any-site")) {
   die(`En live, le webhook doit viser le domaine définitif, pas « ${site} » (forcer : --allow-any-site).`);
+}
+
+// On ne branche pas la vente tant qu'une mention obligatoire manque : l'app refuserait de
+// toute façon d'ouvrir un paiement (lib/billing.ts), autant le dire avant de toucher à Stripe.
+const missingLegal = sellingBlockers();
+if (!test && missingLegal.length) {
+  const what = `Vente pas en règle — à remplir dans app/src/lib/legal.ts : ${missingLegal.join(" ; ")}.`;
+  if (dryRun) console.warn(`⚠ ${what}`);
+  else die(`${what} Un essai à blanc reste possible : --dry-run.`);
 }
 
 // Les clés ne restent que dans ce processus : rien n'en hérite (la CLI Vercel reçoit la valeur sur stdin).

@@ -126,7 +126,7 @@ export function SubscriptionSection() {
       ) : (
         <>
           <div className="set-field">
-            <div className="lab"><b>Plan</b><span>Free : {LIMITS.free.llm_scores_per_day} offres notées, {LIMITS.free.deadline_extractions_per_day} échéances par jour, {LIMITS.free.apply_dossiers_per_month} dossiers par mois. Pro : {LIMITS.pro.llm_scores_per_day} / {LIMITS.pro.deadline_extractions_per_day} / {LIMITS.pro.apply_dossiers_per_month}.</span></div>
+            <div className="lab"><b>Plan</b><span>Free : {LIMITS.free.llm_scores_per_day} offres notées par jour, {LIMITS.free.apply_dossiers_per_month} dossiers par mois. Pro : {LIMITS.pro.llm_scores_per_day} offres notées par jour, {LIMITS.pro.apply_dossiers_per_month} dossiers par mois.</span></div>
             <p className="set-static">
               <b>{s.plan === "pro" ? "Pro" : "Free"}</b>
               {s.status === "trialing" && s.trialEnd ? <span className="dim">· essai jusqu&apos;au {fmtDate(s.trialEnd)}</span> : null}
@@ -139,9 +139,7 @@ export function SubscriptionSection() {
               <div className="lab"><b>Quotas</b><span>Consommé aujourd&apos;hui / ce mois-ci. La notation par l&apos;IA s&apos;arrête au plafond ; le reste de Kairo continue.</span></div>
               <p className="set-static sub-quotas">
                 <span>{s.quota.usage.scoresToday} / {s.quota.limits.llm_scores_per_day} offres notées <span className="dim">aujourd&apos;hui</span></span>
-                <span>{s.quota.usage.deadlinesToday} / {s.quota.limits.deadline_extractions_per_day} échéances <span className="dim">aujourd&apos;hui</span></span>
                 <span>{s.quota.usage.dossiersMonth} / {s.quota.limits.apply_dossiers_per_month} dossiers <span className="dim">ce mois-ci</span></span>
-                <span>{s.quota.usage.spendMonthUsd.toFixed(2)} $ / {s.quota.capUsd.toFixed(2)} $ <span className="dim">plafond API</span></span>
               </p>
             </div>
           ) : null}
@@ -152,8 +150,8 @@ export function SubscriptionSection() {
           ) : null}
           {s.quota?.capReached || s.quota?.exhausted.length ? (
             <p className="login-msg error" role="status">
-              Quota atteint — notation par les règles seules jusqu&apos;à demain (quotas du jour) ou jusqu&apos;au mois prochain (plafond API).
-              {s.plan === "free" ? " Passe en Pro pour 10× plus." : ""}
+              Quota atteint : la notation par l&apos;IA reprend demain (quota du jour) ou le mois prochain (plafond du mois). Le reste de Kairo continue.
+              {s.plan === "free" ? ` Le plan Pro note ${LIMITS.pro.llm_scores_per_day} offres par jour.` : ""}
             </p>
           ) : null}
           <div className="set-field">
@@ -170,8 +168,8 @@ export function SubscriptionSection() {
                   {s.stripeEnabled ? "Gérer l'abonnement" : "Gérer — bientôt"}
                 </button>
               ) : (
-                <button className="btn btn-primary" disabled={!s.stripeEnabled || busy || confirming} onClick={act("/api/billing/checkout")} title={s.stripeEnabled ? "" : "bientôt"}>
-                  {!s.stripeEnabled ? "Pro — bientôt" : s.status === "none" ? `Essayer Pro ${PRICES.trialDays} jours` : `Passer en Pro · ${PRICES.monthlyEur} €/mois`}
+                <button className="btn btn-primary" disabled={!s.checkoutOpen || busy || confirming} onClick={act("/api/billing/checkout")} title={s.checkoutOpen ? "" : "bientôt"}>
+                  {!s.checkoutOpen ? "Pro — bientôt" : s.status === "none" ? `Essayer Pro ${PRICES.trialDays} jours` : `Passer en Pro · ${PRICES.monthlyEur} €/mois`}
                 </button>
               )}
             </p>

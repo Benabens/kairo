@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import Stripe from "stripe";
 
-const { applyStripeEvent, checkoutParams, HANDLED_EVENTS } = await import("../billing");
+const { applyStripeEvent, billingClosedReason, checkoutParams, HANDLED_EVENTS } = await import("../billing");
 const { subscriptionConfirmationMail } = await import("../billing-mail");
 const { PRICES, LOOKUP_KEYS } = await import("../plans");
 const { quotaStatus, limitsFor, spendCapUsd } = await import("../plans");
@@ -187,5 +187,29 @@ describe("checkout : consentement et essai", () => {
     const paid = subscriptionConfirmationMail({ site, trial: false });
     assert.match(paid.text, /débitée de 15 € aujourd'hui/);
     assert.doesNotMatch(paid.text, /essai gratuit/);
+  });
+});
+
+describe("le paiement n'est proposé que si la vente est en règle", () => {
+  const base = { signupOpen: true, allowTestBilling: false, missingLegal: [] as string[] };
+
+  it("clé de test : fermé dès que les inscriptions sont ouvertes (la carte 4242 donnerait le Pro à tous)", () => {
+    assert.match(billingClosedReason({ ...base, key: "sk_test_x" }) ?? "", /clé Stripe de test/);
+    assert.match(billingClosedReason({ ...base, key: "rk_test_x" }) ?? "", /clé Stripe de test/);
+    // Inscriptions fermées (seul le propriétaire entre) ou banc d'essai déclaré : ouvert.
+    assert.equal(billingClosedReason({ ...base, key: "sk_test_x", signupOpen: false }), null);
+    assert.equal(billingClosedReason({ ...base, key: "sk_test_x", allowTestBilling: true }), null);
+  });
+
+  it("clé live : fermé tant que le SIRET ou le médiateur manquent", () => {
+    assert.equal(billingClosedReason({ ...base, key: "rk_live_x" }), null);
+    const closed = billingClosedReason({ ...base, key: "sk_live_x", missingLegal: ["SIRET", "médiateur"] });
+    assert.match(closed ?? "", /mentions obligatoires incomplètes : SIRET ; médiateur/);
+    // Le banc d'essai ne lève rien en live.
+    assert.notEqual(billingClosedReason({ ...base, key: "sk_live_x", allowTestBilling: true, missingLegal: ["SIRET"] }), null);
+  });
+
+  it("sans clé : fermé", () => {
+    assert.equal(billingClosedReason({ ...base, key: "" }), "Stripe non configuré");
   });
 });

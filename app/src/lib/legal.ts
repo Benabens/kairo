@@ -21,6 +21,34 @@ export const EDITOR = {
   court: "Strasbourg",
 } as const;
 
+/**
+ * Médiateur de la consommation (art. L. 612-1 du Code de la consommation) : obligatoire pour
+ * vendre à des particuliers. `null` tant que Ben n'a pas adhéré ; une fois rempli ici, les
+ * mentions et les CGV l'affichent et la vente peut ouvrir.
+ */
+export interface Mediator {
+  name: string;
+  /** Adresse postale complète. */
+  address: string;
+  /** Site où le consommateur dépose sa demande (https://…). */
+  url: string;
+}
+export const MEDIATOR = null as Mediator | null;
+
+/**
+ * Ce qui manque encore pour VENDRE (plan Pro, clé Stripe live). Liste vide = en règle.
+ * Lue par l'app (le paiement reste fermé tant qu'elle n'est pas vide) et par
+ * scripts/setup-stripe-live.sh (qui refuse de poser les clés live).
+ */
+export function sellingBlockers(editor: { siret: string } = EDITOR, mediator: Mediator | null = MEDIATOR): string[] {
+  const missing: string[] = [];
+  if (!/^\d{14}$/.test(editor.siret.replace(/\s/g, ""))) missing.push("SIRET (EDITOR.siret, 14 chiffres)");
+  if (!mediator || !mediator.name.trim() || !mediator.address.trim() || !/^https:\/\//.test(mediator.url)) {
+    missing.push("médiateur de la consommation (MEDIATOR : nom, adresse, site)");
+  }
+  return missing;
+}
+
 export interface Subprocessor {
   name: string;
   /** Ce que le prestataire fait pour Kairo. */
