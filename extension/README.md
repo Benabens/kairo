@@ -61,8 +61,11 @@ Avant la première fois :
    Le copilote ne sert que l'onglet dont l'adresse est CELLE du formulaire de l'annonce (même
    entreprise, même numéro) : un formulaire embarqué dans la page carrière d'un employeur, ou
    un lien vers une autre annonce, ne reçoit rien — ouvre toujours par ce bouton.
-6. Relis (« à toi » d'abord, puis « à vérifier » : **ok** ou corrige — dans le panneau ou dans la
-   page). Les cases de consentement que tes règles couvrent sont cochées (« cochée · ta règle … »,
+6. Relis (« à toi » d'abord, puis « à vérifier » — dans le panneau ou dans la page). Chaque champ
+   « à vérifier » dit pourquoi ; quand Kairo a d'autres réponses possibles, il les propose :
+   **Garder**, l'alternative (un clic l'écrit dans la page, avec le champ qui va avec — l'échelle
+   avec la tranche d'une moyenne), ou **Choisir moi-même**. Sinon : **ok** ou corrige. Les
+   facultatifs laissés vides sont repliés à part : rien à régler. Les cases de consentement que tes règles couvrent sont cochées (« cochée · ta règle … »,
    un clic pour décocher) ; les autres sont « à toi ». Clique **Submit** dans la page, fais le captcha.
 7. La carte passe en « Candidaté ». Si le panneau demande « As-tu bien envoyé ? », réponds.
 
@@ -72,6 +75,14 @@ le script (`activeTab`) : sans ce clic, rien ne se remplit. Ce chemin n'est pas 
 (il déclare le site d'office) : c'est le premier point à me confirmer. Recharge l'extension après
 `build:dev` (deux permissions de plus, sans avertissement : `activeTab`, `scripting`). Les pronoms
 restent à toi ; la confirmation (« Thank you for your application ») n'a jamais été vue.
+
+**Pour que tout se remplisse**, ton profil (`apply/profile.yaml`, structure dans
+`apply/profile.example.yaml`) porte, en plus de l'identité : `education.gpa` avec son échelle
+(« 4.61 / 6 »), et si tu veux `gpa_pass`, `gpa_best`, `gpa_tables` (ta table de conversion :
+elle passe devant la proportion) ; `education.high_school` et `high_school_country` ;
+`start_month` / `graduation_month` (sinon septembre / juin, « à vérifier »). Un remplissage
+interrompu (onglet fermé) se reprend par le même bouton « Ouvrir dans le copilote ». Après une
+mise à jour du code : relance le worker et recharge l'extension.
 
 À me dire après chaque essai : le captcha est-il apparu ? l'accusé de réception est-il arrivé ?
 le panneau a-t-il vu la confirmation tout seul ? combien de champs « à vérifier » partis non relus ?

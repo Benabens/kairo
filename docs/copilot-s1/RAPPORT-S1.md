@@ -15,7 +15,7 @@ appliquer aussi la **083** (voir « Cases de consentement »).
 | Critère (§ 15) | État |
 |---|---|
 | 3 vraies candidatures Greenhouse par Ben | **à toi** — le code est prêt, connexion comprise ; prérequis dans `extension/README.md` (dont la 087 et la fonction `copilot-pair`, à Cowork) |
-| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **14 formulaires, Jane Street compris : 157 / 157 contrôles demandés justes (100 %), 0 sûr faux** ; niveau 1 : 13 / 13 (les 13 formulaires React) |
+| Banc ≥ 12 témoins dont Pinterest et Jane Street, ≥ 95 %, 0 sûr faux | **14 formulaires, Jane Street compris : 181 / 181 contrôles demandés justes (100 %), 0 sûr faux, 0 écriture ratée** (157 avant le lot du 09/10 : le bloc « Education » est maintenant rempli) ; niveau 1 : 13 / 13 (les 13 formulaires React) |
 | Les 8 tests de règles non négociables | passent (tableau plus bas) |
 | Marques à leur place, jamais sur invisible / bouton final / captcha, rien d'ajouté au formulaire | 27 tests du calque + les 13 témoins |
 | Invariant du choix 3 (jamais d'incertain sans marque) | tenu : agent (test dédié) et banc (0 sur 13 témoins) |
@@ -255,6 +255,81 @@ démographiques, communications), Cloudflare (politique de confidentialité), Je
 
 À faire par Cowork : appliquer `supabase/migrations/083_attestation.sql` (additive : deux
 tables, une fonction). Sans elle, tout marche comme avant : aucune case cochée.
+
+## « Que ça remplisse tout » (premier vrai essai, 09/10)
+
+Ton premier essai (HRT, Data Scientist Intern 2027, `wehrtyou/8257369`) : 36 champs, 12 remplis.
+Ta décision : « jveux que ça remplisse tout », puis « faudra que le copilote explique pourquoi
+c'est à vérifier et propose des solutions à choisir », pour tous les comptes, pas pour le tien.
+
+**Mesure sur le même formulaire** (vrai relevé de ton run, ton profil local, API publique de
+Greenhouse, vrai modèle par `claude-cli`, rien d'écrit en base) : **27 champs sur 36** ont une
+réponse (12 avant), dont 16 sûrs et 11 à vérifier ; un seul appel au modèle, ~20 s au premier
+relevé, 0 appel aux relevés suivants. Les 9 restants :
+
+| Reste | Combien | Pourquoi |
+|---|---|---|
+| Facultatifs laissés vides | 6 | prénom d'usage, lettre de motivation, « offer deadlines » (aucune option ne dit « non »), « If yes… », « If other… », second bureau — **plus comptés « à toi »** |
+| À toi : nom du lycée, continent du lycée | 2 | absents de ton profil (`education.high_school`, `education.high_school_country`) — remplis dès qu'ils y sont |
+| À toi : « Reminder that you can only apply for one role » | 1 | liste à UNE option = accusé de lecture, d'aucun des dix types : posée (règle des cases) — **à trancher** : un onzième type ? |
+
+Avec ton CV choisi dans le panneau et les deux faits du lycée dans le profil : 2 gestes restent
+(l'accusé de lecture, et relire les « à vérifier »).
+
+Ce qui a changé (`scraper/apply/fill.py`, `grades.py` ; rien de propre à toi, à HRT ou à l'EPFL) :
+
+- **Bloc « Education » de Greenhouse** (école, diplôme, discipline, dates) : rempli depuis
+  `profile.education`, sans modèle. Le worker lit les listes du board par l'API publique
+  (`education/degrees`, `disciplines`, `schools`). L'école reçoit le **libellé exact** de la
+  liste : la recherche de Greenhouse est une sous-chaîne sensible aux accents — « EPFL » et
+  « École Polytechnique… » n'y trouvent rien, « Ecole Polytechnique Fédérale de Lausanne » oui
+  (constaté le 09/10). Le diplôme : le niveau du profil dans les mots de la liste, jamais un
+  niveau au-dessus, jamais un diplôme que le code ne sait pas situer. Mois de début / fin absents
+  du profil : septembre / juin, « à vérifier », avec les mois voisins en alternative.
+- **Moyenne** : la tranche ET son échelle ensemble, toujours « à vérifier ». Conversion générale
+  (échelle déclarée dans le profil → échelles du formulaire) ; la table de conversion que la
+  personne déclare (`education.gpa_tables`) passe devant la proportion, qui reste proposée ; le
+  champ libre « sans conversion » reçoit la moyenne telle quelle, avec la note de passage et les
+  meilleures notes si le profil les donne (`gpa_pass`, `gpa_best`). Sans moyenne : à la personne,
+  en le disant.
+- **Droit au travail sur un poste dans plusieurs pays** (Londres ; New York) : répondu quand le
+  profil donne la même réponse pour tous, sinon laissé à la personne en disant pourquoi. Jamais
+  par un modèle.
+- **Lycée** : l'année n'est plus écrite, « sûre », là où le formulaire demande le NOM (constaté
+  sur ton essai) ; chaque question reçoit le fait qu'elle demande, ou reste à toi.
+- **Choix au jugement** (spec § 7.2, rang 5) : les listes ordinaires restantes vont au modèle,
+  en UN appel. Il ne lit que des faits d'études, d'emploi, de disponibilité et l'offre — ni
+  identité, ni droit au travail, ni EEO, ni moyenne. Le code ne garde sa réponse que si c'est,
+  mot pour mot, une option de la liste ; elle est toujours « à vérifier ». Jamais posées au
+  modèle : sensible, attestation, diplôme, moyenne, liste à une option (gardées aussi par leur
+  libellé quand seule la page les pose). Le modèle peut ne pas choisir (« si oui… », fait
+  personnel qui engage) : la question reste à la personne, avec sa raison. Le même code sert le
+  worker `sdk` : seul le client du modèle change.
+- **Raison et solutions** (`advice` dans le dossier) : chaque champ « à vérifier » dit pourquoi,
+  dans le panneau, sans rien déplier ; quand il y a d'autres réponses possibles : « Garder »,
+  les alternatives (trois au plus), « Choisir moi-même ». Un clic écrit la réponse dans la page —
+  et le champ qui va avec (l'échelle avec la tranche) — et le champ devient le tien. Une solution
+  n'est proposée que si elle s'écrit : option de la liste, champ lié ordinaire qui l'accepte.
+- **Remplissage interrompu** (onglet fermé) : « Ouvrir dans le copilote » ne refuse plus — il
+  REPREND le remplissage vivant (son onglet revient devant ; sinon le formulaire est rouvert et
+  rattaché au même remplissage). Rien n'est créé.
+- **Pilote des listes à suggestions** : une liste d'écoles s'ouvre sur 100 options avant toute
+  saisie ; le pilote n'y cherchait donc jamais l'école. Trouvé par le banc (6 écritures ratées
+  sur 6 vrais formulaires), corrigé : ce qui n'est pas affiché se cherche, et l'on attend les
+  suggestions de CETTE recherche.
+
+Preuves : cerveau 61 tests sur les relevés réels de HRT (`test_copilot_fill_all.py`,
+`test_grades.py`, `test_greenhouse_education.py`) + 5 du worker ; 30 règles contre-éprouvées
+par mutation (16 côté cerveau, 14 côté app : retirée, chacune fait rougir un test) ; contrat
+et routes de l'app ; panneau de bout en bout avec la vraie extension (raison, solutions d'un
+clic au clavier, « Garder », reprise d'un remplissage) ; banc des 14 vrais formulaires :
+181 / 181. **Aucune migration** : `advice` vit dans le dossier.
+
+Limites dites : le premier relevé d'un formulaire attend le modèle (~20 s ici) avant d'écrire
+quoi que ce soit — deux passes (faits d'abord, jugement ensuite) seraient mieux, pas fait ; le
+worker ne prend ce code qu'une fois relancé ; les raisons du modèle sont en français mais de sa
+plume (une faute d'accord vue sur l'essai) ; la conversion par table attend que tu déclares la
+tienne.
 
 ## Écarts avec la spec
 
