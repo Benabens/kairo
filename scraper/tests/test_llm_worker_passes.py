@@ -226,6 +226,35 @@ class PassesTests(unittest.TestCase):
         soft = int(seen_env[0]["KAIRO_PASS_SOFT_TIMEOUT_S"])
         self.assertLess(soft, llm_worker.ACCOUNT_PASS_TIMEOUT_S)
 
+    def test_subscribers_jobs_are_served_first_on_the_billed_backend(self) -> None:
+        def job(jid: str, uid: str, created: str) -> dict:
+            return {"id": jid, "user_id": uid, "kind": "rescore", "payload": {}, "backend": "sdk",
+                    "status": "queued", "attempts": 0, "created_at": created,
+                    "run_after": "2026-01-01T00:00:00+00:00"}
+
+        db = FakeDb({
+            "llm_job": [
+                job("free-1", "u-free-1", "2026-10-09T08:00:00+00:00"),
+                job("free-2", "u-free-2", "2026-10-09T08:01:00+00:00"),
+                job("pro-1", "u-pro", "2026-10-09T08:02:00+00:00"),
+                job("past-1", "u-past", "2026-10-09T08:03:00+00:00"),
+            ],
+            "subscription": [
+                {"user_id": "u-pro", "plan": "pro", "status": "active"},
+                # Résilié : plus de priorité.
+                {"user_id": "u-past", "plan": "pro", "status": "canceled"},
+                {"user_id": "u-free-1", "plan": "free", "status": "none"},
+            ],
+        })
+        picked = [j["id"] for j in llm_worker.pick_jobs(db, "sdk", 3)]
+        # L'abonné devant, puis l'ordre d'arrivée.
+        self.assertEqual(picked, ["pro-1", "free-1", "free-2"])
+        # Le backend du propriétaire garde l'ordre d'arrivée, sans regarder les abonnements.
+        for row in db.store["llm_job"]:
+            row["backend"] = "claude-cli"
+        owner_side = [j["id"] for j in llm_worker.pick_jobs(db, "claude-cli", 2)]
+        self.assertEqual(owner_side, ["free-1", "free-2"])
+
     def test_command_for_adds_usage_json_only_when_asked(self) -> None:
         self.assertNotIn("--usage-json", llm_worker.command_for("rescore", {}))
         cmd = llm_worker.command_for("rescore", {"space": "job"}, usage_path=Path("/tmp/u.json"))

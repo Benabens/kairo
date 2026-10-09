@@ -54,6 +54,8 @@ MAX_ATTEMPTS = 6
 GLOBAL_CAP_RETRY_H = 6
 # Passes d'un job rescore avant de le remettre en attente (backlog immense, limite d'usage…).
 MAX_PASSES = 40
+# Jobs dus relus avant d'en choisir `limit` : assez large pour qu'un abonné passe devant.
+PICK_POOL = 100
 # Scripts qui écrivent un JSON d'usage (--usage-json) ; score.py / apply_plan.py non.
 USAGE_KINDS: tuple[str, ...] = ("rescore", "deadlines", "requirements")
 
@@ -143,18 +145,43 @@ def _read_usage(path: Path | None) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def subscribers(client, user_ids: set[str]) -> set[str]:
+    """Parmi ces comptes, ceux qui ont un abonnement Pro en cours."""
+    if not user_ids:
+        return set()
+    rows = (
+        client.table("subscription")
+        .select("user_id,plan,status")
+        .in_("user_id", sorted(user_ids))
+        .execute()
+        .data
+    )
+    return {
+        r["user_id"]
+        for r in rows
+        if r.get("plan") == plans.PRO and r.get("status") in ("active", "trialing")
+    }
+
+
 def pick_jobs(client, backend: str, limit: int) -> list[dict]:
-    return (
+    """Les jobs dus, les plus anciens d'abord. Pour le backend facturé, ceux des abonnés
+    passent devant (à plan égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
+    pas derrière la file des comptes gratuits."""
+    rows = (
         client.table("llm_job")
         .select("id,user_id,kind,payload,backend,status,attempts,progress,usage")
         .eq("backend", backend)
         .in_("status", ["queued", "waiting"])
         .lte("run_after", now().isoformat())
         .order("created_at")
-        .limit(limit)
+        .limit(max(limit, PICK_POOL))
         .execute()
         .data
     )
+    if backend == routing.SDK and len(rows) > 1:
+        pro = subscribers(client, {r["user_id"] for r in rows})
+        rows = sorted(rows, key=lambda r: r["user_id"] not in pro)  # tri stable
+    return rows[:limit]
 
 
 def email_of(client, user_id: str) -> str | None:
