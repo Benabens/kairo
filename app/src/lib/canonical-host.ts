@@ -1,6 +1,6 @@
 /**
  * Adresse principale : quand Kairo change de domaine (kairo-career.vercel.app →
- * kairocareer.app), les anciennes adresses REDIRIGENT (308) vers la nouvelle au lieu de
+ * app.kairocareer.app), les anciennes adresses REDIRIGENT (308) vers la nouvelle au lieu de
  * servir une deuxième copie du site (sessions séparées, liens partagés qui divergent).
  *
  * Ne redirige que les hôtes listés dans `KAIRO_LEGACY_HOSTS` : une preview Vercel ou

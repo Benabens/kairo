@@ -39,18 +39,17 @@ cd "$(dirname "$0")/app"
 ENV_FILE=".env.local"
 TARGET="production"
 
-# Adresse principale de production (domaine du projet Vercel `app`, 01/10/2026).
+# Adresse principale de production : l'APP vit sur app.kairocareer.app (décision de
+# Ben du 08/10/2026). kairocareer.app tout court est la LANDING, sur un autre projet
+# Vercel (kairo-stage) : ce script ne la touche pas et ne la redirige jamais.
 # Versionnée ici : NEXT_PUBLIC_SITE_URL part en production avec cette valeur
 # même si app/.env.local ne la porte pas (une valeur locale non vide l'emporte).
-PROD_SITE_URL="https://kairo-career.vercel.app"
+PROD_SITE_URL="https://app.kairocareer.app"
 # Anciennes adresses, toujours portées par le même déploiement (liens et favoris).
-LEGACY_SITE_URLS=("https://app-liart-one-13.vercel.app")
+LEGACY_SITE_URLS=("https://kairo-career.vercel.app" "https://app-liart-one-13.vercel.app")
 # Hôtes qui REDIRIGENT (308) vers l'adresse principale au lieu de servir une copie
-# (src/lib/canonical-host.ts). Vide aujourd'hui. Bascule vers kairocareer.app
-# (docs/DOMAIN.md, étape 5) : PROD_SITE_URL="https://kairocareer.app",
-# LEGACY_SITE_URLS=("https://kairo-career.vercel.app" "https://app-liart-one-13.vercel.app"),
-# LEGACY_REDIRECT_HOSTS="kairo-career.vercel.app,app-liart-one-13.vercel.app".
-LEGACY_REDIRECT_HOSTS=""
+# (src/lib/canonical-host.ts) : les deux adresses vercel.app, et rien d'autre.
+LEGACY_REDIRECT_HOSTS="kairo-career.vercel.app,app-liart-one-13.vercel.app"
 # Région des fonctions (app/vercel.json) : celle de Supabase (eu-west-1, Irlande).
 FUNCTION_REGION="dub1"
 
@@ -84,6 +83,7 @@ OPTIONAL_VARS=(
   LLM_API_KEY                   # Capture du Réseau : clé Gemini — serveur seul, jamais committée
   SENTRY_DSN                    # suivi des erreurs côté serveur (src/lib/error-tracking.ts, docs/OBSERVABILITY.md) — inerte si absente
   KAIRO_LEGACY_HOSTS            # anciennes adresses à rediriger vers la principale — défaut LEGACY_REDIRECT_HOSTS
+  TURNSTILE_SITE_KEY            # CAPTCHA de /login (clé de SITE Cloudflare Turnstile, publique par nature) — sans elle, pas de CAPTCHA ; va de pair avec le réglage Supabase (docs/ABUSE-LIMITS.md)
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
 SENSITIVE_VARS=(GITHUB_TOKEN STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET BILLING_RPC_SECRET ANTHROPIC_API_KEY LLM_API_KEY KAIRO_APPLY_PROFILE_KEY RESEND_API_KEY)
@@ -134,6 +134,17 @@ done
 for key in "${REQUIRED_VARS[@]}"; do
   [[ -n "$(env_value "$key")" ]] || { echo "✗ $key manquante dans $ENV_FILE — déploiement refusé." >&2; exit 1; }
 done
+
+# L'adresse principale doit exister dans le DNS AVANT de déployer : le déploiement fait
+# rediriger les anciennes adresses vers elle. Sans cela, on enverrait tout le monde
+# (Ben compris) vers un nom qui ne répond pas. Résolveur public : le cache local peut mentir.
+SITE_HOST=$(env_value NEXT_PUBLIC_SITE_URL); SITE_HOST="${SITE_HOST:-$PROD_SITE_URL}"
+SITE_HOST="${SITE_HOST#https://}"; SITE_HOST="${SITE_HOST%%/*}"
+if [[ -z "$(dig +short @1.1.1.1 "$SITE_HOST" 2>/dev/null)" ]]; then
+  echo "✗ $SITE_HOST ne répond pas dans le DNS — déploiement refusé (docs/DOMAIN.md, scripts/domain/check.sh)." >&2
+  (( DRY_RUN )) || exit 1
+  echo "  [dry-run] un vrai déploiement s'arrêterait ici."
+fi
 
 if (( DRY_RUN )); then
   echo "▶ Mode --dry-run : aucun appel Vercel."

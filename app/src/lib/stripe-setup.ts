@@ -18,7 +18,7 @@ const PRODUCT_NAME = "Kairo Pro";
 const PRODUCT_DESCRIPTION = "Abonnement mensuel à Kairo Pro : notation des offres par l'IA, échéances et dossiers de candidature étendus.";
 
 export interface SetupOptions {
-  /** Adresse publique de l'app, sans barre finale (https://kairocareer.app). */
+  /** Adresse publique de l'app, sans barre finale (https://app.kairocareer.app). */
   site: string;
   /** Lectures seules : dit ce qui serait fait. */
   dryRun: boolean;

@@ -9,7 +9,7 @@ const { canonicalRedirect, legacyHosts } = await import("../canonical-host");
 const { rateLimit, retryDelayLabel, tooManyRequests } = await import("../rate-limit");
 const { logLine, errorSummary } = await import("../log");
 
-const SITE = "https://kairocareer.app";
+const SITE = "https://app.kairocareer.app";
 const LEGACY = legacyHosts("kairo-career.vercel.app, App-Liart-One-13.vercel.app ,");
 const nav = (over: Partial<Parameters<typeof canonicalRedirect>[0]> = {}) =>
   canonicalRedirect({
@@ -24,11 +24,12 @@ const nav = (over: Partial<Parameters<typeof canonicalRedirect>[0]> = {}) =>
 
 describe("anciennes adresses → adresse principale", () => {
   it("garde le chemin et la recherche", () => {
-    assert.equal(nav(), "https://kairocareer.app/inbox?tri=score");
-    assert.equal(nav({ host: "APP-LIART-ONE-13.vercel.app", pathname: "/", search: "" }), "https://kairocareer.app/");
+    assert.equal(nav(), "https://app.kairocareer.app/inbox?tri=score");
+    assert.equal(nav({ host: "APP-LIART-ONE-13.vercel.app", pathname: "/", search: "" }), "https://app.kairocareer.app/");
   });
   it("laisse l'adresse principale, les previews et localhost tranquilles", () => {
-    assert.equal(nav({ host: "kairocareer.app" }), null);
+    assert.equal(nav({ host: "app.kairocareer.app" }), null);
+    assert.equal(nav({ host: "kairocareer.app" }), null); // la landing : jamais redirigée par l'app
     assert.equal(nav({ host: "app-abc123-benabens.vercel.app" }), null);
     assert.equal(nav({ host: "localhost:3005" }), null);
     assert.equal(nav({ host: null }), null);
@@ -38,11 +39,11 @@ describe("anciennes adresses → adresse principale", () => {
     assert.equal(nav({ pathname: "/api/scan" }), null);
     assert.equal(nav({ pathname: "/auth/confirm", search: "?token_hash=x" }), null);
     assert.equal(nav({ method: "POST" }), null);
-    assert.equal(nav({ pathname: "/authentique" }), "https://kairocareer.app/authentique?tri=score");
+    assert.equal(nav({ pathname: "/authentique" }), "https://app.kairocareer.app/authentique?tri=score");
   });
   it("ne boucle pas et ne rétrograde pas en http", () => {
     assert.equal(nav({ siteUrl: "https://kairo-career.vercel.app" }), null);
-    assert.equal(nav({ siteUrl: "http://kairocareer.app" }), null);
+    assert.equal(nav({ siteUrl: "http://app.kairocareer.app" }), null);
     assert.equal(nav({ siteUrl: "pas une url" }), null);
     assert.equal(nav({ legacy: legacyHosts(undefined) }), null);
   });

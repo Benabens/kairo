@@ -1,6 +1,8 @@
 # Historique de Kairo (journal détaillé)
 
 > Ancien contenu de CLAUDE.md, déplacé le 04/10/2026 pour alléger le contexte des agents. Référence : chercher ici (grep) le détail d'un chantier ; CLAUDE.md ne garde que les règles et l'état.
+>
+> L'état courant est dans `CLAUDE.md`. Le bloc « ⚡ État » ci-dessous date du 03/10 ; les entrées récentes sont en fin de fichier (dernier résumé : « 06 → 09/10/2026 »).
 
 # KAIRO — Career CRM
 
@@ -445,3 +447,61 @@ seuil de rentabilité (2 à 10 abonnés), trois grilles, ce que le Pro devrait c
 rétractation sans essai. Aucun prix changé dans le code. À savoir : les tables d'usage de prod sont vides
 (seul le propriétaire existe, et sa notation n'écrit pas d'usage) — les coûts unitaires viennent des mesures
 du 06/10 et des tarifs officiels du jour, à recaler sur `llm_usage` après la première semaine réelle.
+
+## 06 → 09/10/2026 — Lancement public : fusions, bascule d'adresse, Railway, copilote (résumé du 09/10 au soir)
+
+État vérifié le 09/10 au soir (CLI Supabase / Railway / Vercel, `gh`, `curl`, `scripts/domain/check.sh`).
+Le détail de chaque chantier est dans sa PR et dans les sections datées de ce fichier.
+
+**Fusionné dans main (07/10)** : #9 plusieurs comptes (`69917fb`), #10 spec du copilote, #11 UI (Réglages dans le
+pied de sidebar), #13 Candidater dans le cloud (`59b716f`), #14 IA pour tous (`2efaf87`), #15 copilote : cases de
+consentement cochées par règle (docs), #12 juridique + Stripe réel (`084c031`), #7 exploitation (`59d8f9b` :
+catalogue public 070, limites d'abus 071, sauvegardes, Sentry, domaine), #18 modèles (`4f327cd`).
+**09/10** : #16 adresses (`9c60300`).
+
+**Base de prod** (appliqué par Cowork, entre le 07 et le 09/10) : 030-036, 040, 041, 050, 051, 070, 071, puis
+072 (garde-fous d'ouverture, le 09/10), 080, 081, 083, 084, 087 (copilote) et la fonction Supabase `copilot-pair`.
+Liste complète en prod : 001-028, 030-036, 040, 041, 050, 051, 070, 071, 072, 080, 081, 083, 084, 087.
+La prod est en avance sur main : les fichiers 072 (branche `opening`) et 080-087 (branche `copilot-s1`) ne sont
+pas encore fusionnés. `signup_open` = false, un seul compte.
+
+**Adresses (09/10)** : l'app est en prod sur https://app.kairocareer.app ; https://kairocareer.app est la landing
+(v3, en ligne depuis le 08/10) ; `kairo-career.vercel.app` et `app-liart-one-13.vercel.app` → 308, sauf `/api` et
+`/auth`. Déployé sans `./deploy.sh` (pas de `.env.local` dans la session) : `vercel deploy --prod` depuis un
+worktree propre + deux variables non secrètes posées à la main. `KAIRO_APP_URL` (GitHub) suit. Restent : les 4
+enregistrements DNS de Resend, l'origine Google OAuth et l'écran de consentement à publier, la reconnexion de Ben.
+
+**Railway** : un seul projet `kairo` (`048a0378-e586-4674-bb07-f25b156f9c88`, créé le 07/10, EU West).
+`kairo-llm-worker` : `claude-haiku-5-5`, plafond 50 $ / mois. `kairo-apply` : envoi réel fermé. Les deux en succès
+depuis le 07/10 sur `4f327cd` ; la fusion du 09/10 ne les a pas redéployés (*Watch Paths* `scraper/**`).
+Le 09/10 à 10:39 UTC un second projet « kairo » (`5dc4a317…`) a été créé, très probablement par une conversation
+Cowork (connecteur Railway) qui ignorait le premier ; il faisait tourner un worker en double. Ben l'a supprimé.
+**Règle ajoutée à `CLAUDE.md`** : avant de créer une ressource d'infra, lister l'existant et lire « Stack et infra ».
+
+**Modèle (08/10)** : `claude-haiku-5-5` pour les nouvelles notes, table unique `scraper/scoring/models.py`,
+veille hebdomadaire (`models-watch.yml`, lundi). Décision de Ben : un changement de modèle ne périme aucune note,
+on ne renote pas l'existant. Le secret GitHub `ANTHROPIC_API_KEY` manque encore à la veille.
+
+**Copilote de candidature, jalon S1** (PR #17, brouillon, rien en prod côté code) : extension Chrome + panneau,
+appairage par code (087), cases de consentement cochées par la règle écrite du compte (083, dix types),
+« que ça remplisse tout » (HRT : 12 → 27 champs sur 36), chaque « à vérifier » dit pourquoi et propose ses
+solutions d'un clic, rien de codé pour une personne, une école ou un employeur. Décision de Ben du 09/10
+après-midi : l'IA peut répondre à tout, toujours en « à vérifier », puisque l'humain relit et clique Submit ;
+l'envoi automatique ne part pas si un choix de l'IA reste à vérifier (lot 2, en cours sur la branche).
+Banc de 30 vrais formulaires Greenhouse (PR #19, `docs/COPILOT-BENCH.md`) : 40 % → 69 % des champs remplis,
+150 requis encore vides (accusés de lecture, droit au travail, déclarations), 3 valeurs fausses en « sûr ».
+
+**Ouverture des inscriptions** (PR #20, brouillon, `docs/OPENING-CHECKLIST.md`) : rien d'ouvert. Décision de Ben
+du 09/10 : ouverture directement AVEC le Pro, donc SIRET, médiateur de la consommation et Stripe live bloquent
+l'ouverture elle-même. Fusion sur signal de Cowork.
+
+**Landing v4 « on suit la bille »** (09/10) : branche `landing-v4`, en local, rien en ligne ; 3 choix de labo
+attendent Ben.
+
+**Sauvegardes** : `backup.yml` échoue chaque nuit depuis le 08/10 (secret `SUPABASE_DB_URL` et variable
+`BACKUP_AGE_RECIPIENT` absents). Il n'y a pas de sauvegarde tant que le premier run n'est pas vert.
+
+**Leçons** : (1) une conversation sans mémoire du dépôt recrée ce qui existe — d'où la règle d'infra ;
+(2) quand la prod est en avance sur main, la référence est `supabase migration list --linked`, pas le dossier
+`supabase/migrations/` de main ; (3) GitHub a fusionné #16 pendant que le dernier job tournait encore : attendre
+la fin de la CI du dernier commit avant de fusionner.
