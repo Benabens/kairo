@@ -423,6 +423,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("Profil admis", out)
         self.assertEqual(passes, [])
 
+    def test_check_admits_a_profile_with_grades_coursework_and_availability_limit(self) -> None:
+        richer = copy.deepcopy(PROFILE)
+        richer.setdefault("education", {}).update(gpa="5.4 / 6", coursework=["Algorithms"])
+        richer.setdefault("availability", {})["max_full_time_months"] = 6
+        out, _passes = self.run_main("--check", profile=richer)
+        self.assertIn("Profil admis", out)
+        # Le journal nomme des clés, jamais une valeur.
+        self.assertNotIn("5.4", out)
+
     def test_one_pass_serves_the_owner_backend_by_default(self) -> None:
         out, passes = self.run_main("--once", "--no-llm")
         self.assertEqual([(b, llm) for b, _bank, llm in passes], [("claude-cli", None)])

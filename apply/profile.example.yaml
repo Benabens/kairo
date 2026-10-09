@@ -26,6 +26,8 @@ education:
   graduation_year: null
   current_year: ""     # ex. BA3 (3e année)
   high_school_year: null
+  gpa: ""              # moyenne, telle que tu la donnes — avec son échelle, ex. « 5.4 / 6 »
+  coursework: []       # cours suivis qui comptent pour les postes visés, ex. [Algorithms, Probability]
 employment:
   current: ""          # employeur / poste actuel, ex. « EPFL — Teaching Assistant »
 spoken_languages: []   # ex. [French, English]
@@ -47,6 +49,7 @@ work_authorization:    # défaut pré-rempli des questions sensibles fermées, m
   sponsorship_support: "À REMPLIR"
 availability:
   earliest_start: ""   # AAAA-MM
+  max_full_time_months: null   # durée maximale d'un stage à plein temps, en mois (ex. 6)
   windows:
     - { from: "", to: "", note: "" }
   relocation: "À REMPLIR"   # yes | no | depends

@@ -63,6 +63,12 @@ backend, servie pour son compte, close ; une erreur imprévue ne porte jamais so
 et « Ouvrir dans le copilote » de bout en bout (la fiche dit qu'un lot existe → l'extension
 ouvre l'onglet, le rattache à l'annonce, le formulaire se remplit).
 
+Le 09/10, au premier lancement sur ta machine, `--check` a refusé ton vrai profil : trois clés
+ordinaires (`education.gpa`, `education.coursework`, `availability.max_full_time_months`)
+n'étaient pas dans la structure documentée. Elles y sont ; la liste reste fermée (une clé
+voisine est toujours refusée). La moyenne n'est pas encore utilisée pour répondre : une
+question « GPA » reste « à toi » (voir « Pas fait »).
+
 Reste non exécuté contre du réel, faute de pouvoir le faire sans toi : la connexion (Supabase
 Auth), l'app locale branchée sur ta base, et la page de confirmation d'un vrai envoi.
 
@@ -286,6 +292,9 @@ tables, une fonction). Sans elle, tout marche comme avant : aucune case cochée.
   « la ranger dans un type » pour une case inconnue n'a pas encore d'écran (la base et le
   cerveau savent déjà lire une formulation rangée) ; une case que le site coche d'office et que
   ta règle « laisse » n'est pas décochée par le copilote.
+- **Moyenne (GPA)** : admise dans le profil, pas encore écrite par le copilote. La brancher
+  demande de décider quoi faire de l'échelle (ta moyenne sur 6 face à un champ « out of 4.0 ») :
+  proposée « à vérifier », jamais « sûre ».
 - Relevés de niveau 1 : faits autrement que prévu — pas un `survey.json` relu à la main, mais le
   relevé du DOM figé de chaque témoin comparé à l'API publique du formulaire
   (`bench/level1.spec.ts`, 13 / 13). Il a fait trouver les choix multiples rendus en cases

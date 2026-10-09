@@ -571,6 +571,31 @@ class HonestyTests(unittest.TestCase):
                 prof.closed_profile(intruder)
             self.assertNotIn("x", str(caught.exception).split(":")[-1].strip().split())
 
+    def test_grades_coursework_and_availability_limit_are_ordinary_profile_facts(self) -> None:
+        # Le vrai profil de Ben les porte (constaté le 09/10 : le worker le refusait). Ce sont
+        # des faits que les formulaires demandent, pas ce que la liste blanche doit tenir dehors.
+        richer = {
+            **PROFILE,
+            "education": {
+                **PROFILE.get("education", {}),
+                "gpa": "5.4 / 6",
+                "coursework": ["Algorithms", "Probability"],
+            },
+            "availability": {**PROFILE.get("availability", {}), "max_full_time_months": 6},
+        }
+        self.assertIs(prof.closed_profile(richer), richer)
+        # La liste reste fermée : une clé voisine, hors structure documentée, est refusée.
+        for path, intruder in (
+            ("education.ranking", {**richer, "education": {**richer["education"], "ranking": 3}}),
+            (
+                "availability.notice",
+                {**richer, "availability": {**richer["availability"], "notice": 1}},
+            ),
+        ):
+            with self.subTest(path=path), self.assertRaises(prof.ProfileNotAllowed) as caught:
+                prof.closed_profile(intruder)
+            self.assertIn(path, str(caught.exception))
+
     def test_no_sensitive_answer_leaves_the_dossier(self) -> None:
         mark = "MARQUE-SENSIBLE-OUVERTE"
         profile = copy.deepcopy(PROFILE)

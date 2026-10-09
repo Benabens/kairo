@@ -63,7 +63,9 @@ def closed_profile(profile: dict, example_path: Path = EXAMPLE_PATH) -> dict:
 
     La liste blanche est `apply/profile.example.yaml` (la structure documentée, dans le
     dépôt) : une clé qui n'y figure pas n'est lue par aucun code, elle n'a rien à faire
-    dans le profil. Seule souplesse : un pays de plus sous `work_authorization` (code
+    dans le profil. Y entrent les faits ordinaires d'une candidature (identité, études —
+    moyenne et cours compris —, disponibilité), jamais ce que les formulaires n'ont pas à
+    recevoir de Kairo. Seule souplesse : un pays de plus sous `work_authorization` (code
     ISO-2, mêmes deux réponses que les autres). C'est ce qui garantit qu'une information de
     famille ou de religion n'y entre pas, même par erreur (spec du copilote § 7.2)."""
     example = yaml.safe_load(example_path.read_text(encoding="utf-8")) or {}
