@@ -35,12 +35,30 @@ _PROFILE_KEYS = (
 )
 
 
+# Bornes de ce qu'un compte fait entrer dans un prompt — donc de ce qu'il fait payer. Ce sont
+# celles du formulaire (app/src/lib/onboarding.ts) et de la base (migration 072) ; reprises
+# ici parce que le profil s'écrit aussi sans passer par le formulaire.
+HEADLINE_MAX = 600
+TAG_MAX = 60
+TAGS_MAX = 40
+# Champs d'une offre dans le prompt : une offre PRIVÉE est écrite par le compte lui-même.
+TITLE_MAX, COMPANY_MAX, LOCATION_MAX = 200, 120, 120
+
+
 class ProfileIncomplete(ValueError):
     """Accueil non terminé (`onboarded_at` null) ou profil vide : ce compte ne se note pas."""
 
 
+def _data(text: object, limit: int) -> str:
+    """Texte saisi par un compte, prêt à être CITÉ dans un prompt : une ligne, borné, sans
+    chevrons (il ne peut ni fermer la balise <profil> ni en ouvrir une autre)."""
+    flat = " ".join(str(text or "").split()).replace("<", "‹").replace(">", "›")
+    return flat[:limit]
+
+
 def _texts(value: object) -> list[str]:
-    return [str(v).strip() for v in (value or []) if str(v).strip()]
+    out = [_data(v, TAG_MAX) for v in (value or [])]
+    return [t for t in out if t][:TAGS_MAX]
 
 
 def profile_from_row(row: dict | None) -> dict:
@@ -49,7 +67,7 @@ def profile_from_row(row: dict | None) -> dict:
     if not row or not row.get("onboarded_at"):
         raise ProfileIncomplete("accueil du compte non terminé (onboarded_at vide)")
     profile = {
-        "headline": " ".join(str(row.get("headline") or "").split()),
+        "headline": _data(row.get("headline"), HEADLINE_MAX),
         "keywords": _texts(row.get("keywords")),
         "exclude_keywords": _texts(row.get("exclude_keywords")),
         "locations": _texts(row.get("locations")),
@@ -168,10 +186,10 @@ def build_prompt(profile: dict, offers: list[dict]) -> tuple[str, str]:
     )
     lines = [
         f"Offre {i}\n"
-        f"Titre: {(o.get('title') or '').strip()}\n"
-        f"Société: {(o.get('company') or '').strip() or '(inconnue)'}\n"
-        f"Lieu: {(o.get('location') or '').strip() or '(inconnu)'}\n"
-        f"Type annoncé: {(o.get('kind') or 'job').strip()}\n"
+        f"Titre: {_data(o.get('title'), TITLE_MAX)}\n"
+        f"Société: {_data(o.get('company'), COMPANY_MAX) or '(inconnue)'}\n"
+        f"Lieu: {_data(o.get('location'), LOCATION_MAX) or '(inconnu)'}\n"
+        f"Type annoncé: {_data(o.get('kind') or 'job', 20)}\n"
         f"Description: {_clip(o.get('description'))}"
         for i, o in enumerate(offers, start=1)
     ]
