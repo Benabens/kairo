@@ -77,6 +77,10 @@ coûterait ≈ 1,50 $ en direct avec Haiku 5.5 (≈ 11 $ avec Haiku 4.5). Règle
 3. chaque jour, le quota du plan va aux offres les mieux classées pas encore notées, en lots ;
    un compte gratuit endormi depuis 30 jours n'est plus noté.
 
+**Offre affichée (09/10)** : les CGV et Réglages → Abonnement ne citent plus que deux quotas — offres
+notées par jour, dossiers par mois. Le quota « échéances par jour » (5 / 50) reste dans les constantes et
+les metadata Stripe mais n'est plus vendu : aucun compte ne déclenche une lecture d'échéance.
+
 Échéances et exigences sont des faits de l'annonce, partagés (`docs/TENANCY.md`) : extraites une
 fois pour tous, elles ne sont pas un coût par compte. Les lignes « échéances + exigences » du
 tableau ci-dessus sont donc un **majorant** ; qui paie leur extraction pour le catalogue public

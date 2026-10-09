@@ -430,3 +430,9 @@ Pièges rencontrés :
   — d'où l'alarme interne de la passe (`KAIRO_PASS_SOFT_TIMEOUT_S`) ;
 - refermer : `signup_open = false` n'arrête que les nouveaux comptes ; retirer
   `KAIRO_SIGNUP_OPEN` ferme la porte à tous les comptes tiers, inscrits compris.
+
+Suite du même jour — **décision de Ben : ouverture directement avec l'offre Pro**. Checklist réécrite
+(bloquants de vente, facturation et TVA, ordre du jour J). Code : paiement fermé tant que la vente n'est
+pas en règle (`billingClosedReason` : clé de test avec les inscriptions ouvertes, clé live sans SIRET ni
+médiateur), médiateur en une constante (`MEDIATOR`), script live qui refuse sans ces mentions, offre des
+CGV ramenée à ce qui est livré (le quota d'« échéances » n'existait pour aucun compte). Simulation : 78 sur 78.

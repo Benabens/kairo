@@ -55,6 +55,26 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
    mensuel → carte de test `4242 4242 4242 4242` → retour `/reglages?billing=success`, ligne
    `subscription` en `trialing`, `billing_event` rempli.
 
+## Quand le paiement est proposé (garde-fou du 09/10)
+
+`billingClosedReason` (`app/src/lib/billing.ts`) ferme le paiement aux comptes dans deux cas :
+
+| Clé posée | Inscriptions | Mentions (SIRET, médiateur) | Paiement |
+|---|---|---|---|
+| test | fermées | — | ouvert (seul le propriétaire entre, et il ne s'abonne pas) |
+| test | **ouvertes** | — | **fermé** : la carte 4242 donnerait le Pro à tous. Banc d'essai local : `KAIRO_ALLOW_TEST_BILLING=1` |
+| live | — | **incomplètes** | **fermé** : on ne vend pas sans SIRET ni médiateur |
+| live | — | complètes | ouvert |
+
+Fermé = bouton « Pro — bientôt » (`checkoutOpen` du résumé d'abonnement) et `POST /api/billing/checkout`
+en 503. Les abonnés gardent le portail. Le propriétaire lit la raison dans `/api/billing/diag`
+(`checkoutClosed`, `null` quand c'est ouvert). `scripts/setup-stripe-live.sh` refuse aussi de poser des
+clés live tant que `sellingBlockers()` (`lib/legal.ts`) n'est pas vide (`--dry-run` reste possible).
+
+Le webhook n'applique que les événements de Kairo (marque `app=kairo` posée sur la session et
+l'abonnement, ou produit `kairo_pro`) : le compte Stripe sert aussi Cortex. Un compte n'est jamais
+retrouvé par l'adresse e-mail du payeur.
+
 ## Passer en live (Ben seul, avec ses clés)
 
 Le script fait tout ce qui passe par l'API ; le reste est du dashboard.
@@ -68,6 +88,9 @@ Le script fait tout ce qui passe par l'API ; le reste est du dashboard.
      annulation de l'abonnement.
    - Settings → Payment methods : carte + Link (les moyens de paiement se règlent ici, jamais dans le code).
    - Pas de Stripe Tax : franchise en base, le prix est le prix total.
+   - Settings → Billing → modèle de facture → pied de page par défaut :
+     `Benjamin Abensur EI — SIRET … — TVA non applicable, art. 293 B du CGI` (mention obligatoire sur
+     chaque facture en franchise en base ; à contrôler sur la première facture réelle).
    - Developers → API keys : créer deux clés restreintes — **mise en place** (Products, Prices, Customer
      portal, Webhook endpoints en écriture ; à révoquer ensuite) et **app** (Checkout Sessions, Customer
      portal, Customers en écriture ; Prices, Products, Subscriptions, Webhook endpoints en lecture).

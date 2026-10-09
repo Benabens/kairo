@@ -8,7 +8,7 @@ Source : vault Brain, `projet/Benabens/Création micro-entreprise.md`. Tout part
 | Page | Contenu |
 |---|---|
 | `/legal/mentions` | éditeur, SIREN, SIRET « en cours d'attribution », APE, TVA, hébergeurs, médiation, signalement |
-| `/legal/cgv` | Free / Pro 15 €/mois, essai 7 j (un seul), commande, résiliation, rétractation, garanties légales, médiation |
+| `/legal/cgv` | Free / Pro 15 €/mois (offres notées par jour, dossiers par mois — plus de quota d'« échéances » depuis le 09/10 : elles sont lues une fois pour tous), essai 7 j (un seul), commande, résiliation, rétractation, garanties légales, médiation |
 | `/legal/cgu` | compte (16 ans), notes de l'IA indicatives, **Candidater** (validation de chaque envoi, responsabilité des réponses, attestations), Réseau, usages interdits |
 | `/legal/confidentialite` | RGPD + nLPD : données, bases légales, **contacts de tiers du Réseau**, IA, 9 sous-traitants (Sentry et GitHub ajoutés le 09/10 — adresses à relire), transferts, durées, droits (CNIL, PFPDT) |
 | `/legal/cookies` | cookies essentiels seulement (session Supabase, `kairo-space`), stockage local, tiers (Google, Stripe) |
@@ -17,10 +17,17 @@ Au paiement : case obligatoire dans Stripe Checkout (CGV + CGU, exécution immé
 rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de commande (si Resend est branché).
 
 ## À faire par Ben avant d'encaisser
-1. **Médiateur de la consommation** (CM2C ou SMP, ~30-50 € pour 3 ans) : adhérer, puis remplacer
-   `[À COMPLÉTER PAR BEN]` — un seul endroit, le composant `<Todo k="mediator" />` affiché dans `/legal/cgv`
-   § 10 et `/legal/mentions` (mettre nom, adresse postale et site dans `lib/legal.ts`).
-2. **SIRET** : à réception, remplacer `siret: "en cours d'attribution"` dans `lib/legal.ts`.
+1. **Médiateur de la consommation** (CM2C ou SMP, ~30-50 € pour 3 ans) : adhérer, puis remplir la
+   constante `MEDIATOR` de `lib/legal.ts` (nom, adresse postale, site en `https://`). `/legal/cgv` § 10 et
+   `/legal/mentions` l'affichent toutes deux (`<MediatorLine />`) ; tant qu'elle est vide elles montrent
+   `[À COMPLÉTER PAR BEN]`.
+2. **SIRET** : à réception, remplacer `siret: "en cours d'attribution"` dans `lib/legal.ts` (14 chiffres).
+
+   **Garde-fou (09/10)** : tant que l'un des deux manque, `sellingBlockers()` n'est pas vide — l'app
+   n'ouvre aucun paiement avec une clé live (`lib/billing.ts`, `checkoutClosed` dans `/api/billing/diag`)
+   et `scripts/setup-stripe-live.sh` refuse de poser les clés live. Décision de Ben du 09/10 : ouverture
+   directement avec le Pro — ces deux points bloquent donc l'ouverture elle-même
+   (`docs/OPENING-CHECKLIST.md`).
 3. **Stripe live** au nom de l'EI (SIRET, pièce d'identité, IBAN) puis `scripts/setup-stripe-live.sh`
    (`docs/BILLING.md`). Dans le dashboard : URL des conditions = `/legal/cgv` (obligatoire pour la case du
    Checkout), e-mail de rappel de fin d'essai activé.

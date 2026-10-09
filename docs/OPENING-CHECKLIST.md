@@ -1,40 +1,72 @@
 # Ouverture des inscriptions — checklist
 
-État au **09/10/2026**, sur `origin/main` 4f327cd + la branche `opening` (PR en brouillon).
+État au **09/10/2026**, sur `origin/main` 4f327cd + la branche `opening` (PR #20, brouillon).
 Audit complet : `PRELAUNCH-AUDIT-2026-10-09-ouverture.md`. Simulation : `docs/opening-simulation/rapport.md`.
 
 **Rien n'est ouvert.** `kairo_config.signup_open = false` en prod, `KAIRO_SIGNUP_OPEN` absent de
 Vercel, un seul compte (Ben). Rien ne s'ouvre sans le feu vert explicite de Ben.
 
-**Verdict : pas prêt à ouvrir aujourd'hui, prêt à un clic une fois les lignes ✗ ci-dessous
-passées.** Le code est prêt (cette PR) ; ce qui reste est une migration à appliquer (Cowork)
-et des réglages dans des consoles que seul Ben peut faire.
+**Décision de Ben (09/10) : ouverture directement avec l'offre Pro.** Pas d'ouverture gratuite
+d'abord : le jour J, un inscrit peut s'abonner à 15 €/mois. Tout ce qui conditionne la *vente*
+est donc bloquant, au même titre que le reste.
 
-Deux façons d'ouvrir, à choisir par Ben :
-- **Ouverture gratuite d'abord** (recommandée) : comptes Free seulement, bouton « Pro — bientôt ».
-  Demande les blocs 1 à 5. Ni SIRET, ni médiateur, ni Stripe live.
-- **Ouverture avec le plan Pro** : tout, bloc 6 compris.
+**Verdict : pas prêt à ouvrir aujourd'hui.** Le code est prêt (cette PR). Il reste une
+migration (Cowork), deux pièces qui prennent des jours et ne dépendent pas de nous (SIRET,
+médiateur), et des réglages de console que seul Ben peut faire.
 
 ## 1. Les bloquants
 
-✓ fait · ✗ à faire · « moi » = cette session (kpub-tenancy).
+✓ fait · ✗ à faire · « moi » = la session kpub-tenancy.
+
+### Ce qui prend des jours — à lancer tout de suite
 
 | # | Bloquant | État | Qui |
 |---|---|---|---|
-| 1 | Fusion de cette PR, déploiement de l'app, mise à jour du checkout du Mac | ✗ | Cowork (fusion) puis qui déploie d'habitude |
-| 2 | Migration **072** appliquée en prod | ✗ | Cowork |
-| 3 | Deux projets Railway « kairo », chacun avec ses deux services : n'en garder qu'un | ✗ | Ben ou Cowork |
-| 4 | E-mails : Resend branché sur Supabase Auth, DKIM vert, gabarits en français | ✗ | Ben |
-| 5 | Écran de consentement Google publié (« In production ») | ✗ | Ben |
-| 6 | Défi anti-robot : clé Turnstile dans Vercel, puis CAPTCHA activé dans Supabase | ✗ | Ben (+ kpub-ops : une ligne dans `deploy.sh`) |
-| 7 | Worker de notation : clé Anthropic collée, plafond de dépense posé chez Anthropic, `KAIRO_SPEND_CAP_USD` relevé (0 aujourd'hui d'après la note Railway du vault : aucun appel payant) | ✗ | Ben |
-| 8 | Stripe en prod : soit en live, soit retiré — **jamais en mode test, inscriptions ouvertes** (mode test d'après la note du vault du 08/10) | ✗ | Ben |
-| 9 | Sauvegardes nocturnes vertes (rouges les 08 et 09/10) + une restauration essayée | ✗ | Ben |
-| 10 | Suivi des erreurs (`SENTRY_DSN`) et sonde de disponibilité | ✗ | Ben |
-| 11 | Bascule de l'app sur `app.kairocareer.app` (PR #16) | ✗ en cours | kpub-ops |
-| 12 | Plan Pro seulement : SIRET, médiateur, Stripe live, plan Vercel payant | ✗ | Ben |
-| 13 | Copilote réservé au propriétaire jusqu'au jalon S4 | ✓ par la 072 (verrou en base) ; rien dans l'app sur main | moi → Cowork applique |
-| 14 | Isolation entre comptes, plafonds d'IA, verrou d'inscription | ✓ prouvés par la simulation (77 constats) | moi |
+| 1 | **SIRET** reçu (l'INSEE l'attribue ; « en cours d'attribution » dans les mentions) | ✗ | Ben |
+| 2 | **Médiateur de la consommation** : adhésion faite (obligatoire pour vendre à des particuliers) | ✗ | Ben |
+| 3 | **Compte Stripe live activé** au nom de l'EI (identité, SIRET, IBAN) — Stripe vérifie, compter quelques jours | ✗ | Ben |
+
+### Code et base
+
+| # | Bloquant | État | Qui |
+|---|---|---|---|
+| 4 | Migration **072** appliquée en prod | ✗ | Cowork, après relecture |
+| 5 | Fusion de la PR #20, déploiement, mise à jour du checkout du Mac | ✗ | Cowork (sur son signal) |
+| 6 | Bascule de l'app sur `app.kairocareer.app` (PR #16) — **avant** Stripe live : le script refuse une adresse `vercel.app` | ✗ en cours | kpub-ops |
+| 7 | SIRET et médiateur écrits dans `app/src/lib/legal.ts` (deux constantes), `LEGAL_UPDATED` daté | ✗ dès que Ben les donne | moi |
+| 8 | Deux projets Railway « kairo » : n'en garder qu'un | ✗ | Cowork ou Ben |
+
+### Vente
+
+| # | Bloquant | État | Qui |
+|---|---|---|---|
+| 9 | Stripe **live** : produit, prix 15 €/mois, portail, webhook (`scripts/setup-stripe-live.sh`) | ✗ | Ben |
+| 10 | Stripe, réglages de console : URL des CGV, rappel de fin d'essai, pied de facture (SIRET + mention de TVA) | ✗ | Ben |
+| 11 | E-mail de confirmation de commande (promis par les CGV § 3) : `RESEND_API_KEY` + `KAIRO_MAIL_FROM` dans Vercel | ✗ | Ben |
+| 12 | Vercel en offre payante (l'offre Hobby interdit l'usage commercial) | ✗ | Ben |
+| 13 | Un vrai paiement de bout en bout, puis résiliation et remboursement | ✗ le jour J | Ben |
+| 14 | Décisions d'offre restées par défaut, à confirmer : essai de 7 jours, un seul essai par personne, 16 ans, renonciation au droit de rétractation | ✗ | Ben |
+
+### Inscription et exploitation
+
+| # | Bloquant | État | Qui |
+|---|---|---|---|
+| 15 | E-mails de connexion : Resend branché sur Supabase Auth, DKIM vert, gabarits en français | ✗ | Ben |
+| 16 | Écran de consentement Google publié (« In production ») | ✗ | Ben |
+| 17 | Défi anti-robot : clé Turnstile dans Vercel, puis CAPTCHA activé dans Supabase | ✗ | Ben (+ kpub-ops : une ligne dans `deploy.sh`) |
+| 18 | Worker de notation : clé Anthropic, plafond de dépense posé chez Anthropic, `KAIRO_SPEND_CAP_USD` relevé (0 aujourd'hui d'après la note Railway du vault) | ✗ | Ben |
+| 19 | Sauvegardes nocturnes vertes (rouges les 08 et 09/10) + une restauration essayée | ✗ | Ben |
+| 20 | Suivi des erreurs (`SENTRY_DSN`) et sonde de disponibilité | ✗ | Ben |
+
+### Déjà tenu
+
+| # | Point | État |
+|---|---|---|
+| 21 | Isolation entre comptes, plafonds d'IA, verrou d'inscription | ✓ prouvés par la simulation |
+| 22 | Copilote réservé au propriétaire jusqu'au jalon S4 | ✓ par la 072 (verrou en base) ; rien dans l'app sur main |
+| 23 | **Le paiement ne s'ouvre pas tant que la vente n'est pas en règle** : clé de test avec les inscriptions ouvertes, ou clé live sans SIRET ni médiateur → bouton « Pro — bientôt », route refusée, script live refusé | ✓ dans cette PR |
+| 24 | Mention « TVA non applicable, art. 293 B du CGI » dans les mentions légales et les CGV | ✓ (`EDITOR.vat`) |
+| 25 | L'offre décrite (CGV, Réglages) est celle qui est livrée | ✓ dans cette PR (§ 2) |
 
 ## 2. Ce que cette PR corrige (fait)
 
@@ -44,14 +76,17 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
 |---|---|---|
 | **Stripe** — webhook | Le compte Stripe sert aussi Cortex : une facture payée *ailleurs* avec l'adresse d'un compte Kairo le passait Pro, sans retour | Seuls les événements de Kairo sont appliqués (marque `app=kairo` ou produit `kairo_pro`) ; plus aucun rattachement par e-mail ; seul l'abonnement écrit plan et statut |
 | **Stripe** — paiement | Second abonnement possible ; au retour du paiement, l'écran affichait « Free » et reproposait l'essai | Refus (409) d'un compte déjà abonné ; l'écran attend l'activation |
-| **IA** — coût non compté | Une réponse tronquée, refusée ou illisible était payée sans entrer dans l'usage : ni plafond du compte, ni plafond global ne la voyaient | Tout appel reçu est compté ; un lot déjà soumis n'est jamais re-soumis ; passes et tentatives bornées |
-| **IA** — taille des prompts | Profil et offres privées sans borne en base (le formulaire bornait, pas l'API) | Bornés dans le worker et en base (072), 500 offres privées au plus par compte |
-| **Catalogue** | Une offre passant de LinkedIn / Indeed à une page carrière gardait ses « exigences », citations mot pour mot de l'annonce fermée | La base les retire à l'ouverture de l'offre (072) |
+| **Vente** — garde-fou | Rien n'empêchait de vendre avec une clé de test (carte 4242 = Pro gratuit pour tous) ni sans SIRET ni médiateur | Paiement fermé dans ces deux cas (`lib/billing.ts`), visible du propriétaire dans `/api/billing/diag` (`checkoutClosed`) ; le script live refuse de poser les clés |
+| **Vente** — offre | CGV et Réglages vendaient « 50 échéances par jour » en Pro : les échéances sont lues une fois pour tous, aucun compte n'en consomme ; « plafond API » affiché en dollars | Offre réduite à ce qui est livré : offres notées par jour, dossiers par mois |
+| **Vente** — médiateur | `[À COMPLÉTER PAR BEN]` en dur dans deux pages | Une constante (`MEDIATOR`), affichée par les deux pages |
+| **IA** — coût non compté | Une réponse tronquée, refusée ou illisible était payée sans entrer dans l'usage : aucun plafond ne la voyait | Tout appel reçu est compté ; un lot déjà soumis n'est jamais re-soumis ; passes et tentatives bornées |
+| **IA** — taille des prompts | Profil et offres privées sans borne en base | Bornés dans le worker et en base (072), 500 offres privées au plus par compte |
+| **Catalogue** | Une offre passant de LinkedIn / Indeed à une page carrière gardait ses « exigences », citations de l'annonce fermée | La base les retire à l'ouverture de l'offre (072) |
 | **Connexion** | « conditions d'utilisation » ouvrait les CGV ; un refus de la base affichait « Envoi impossible : {} » ; pas de défi anti-robot | Lien vers les CGU + âge minimal ; messages fixes ; Turnstile prêt (inerte sans clé) |
-| **Confidentialité** | Sentry et GitHub (sauvegardes) absents des sous-traitants | Ajoutés (à relire par Ben : adresses) |
-| **Sentry** | Les paramètres d'URL partaient dans le contexte (`/capture?text=…`, jeton du lien) | Retirés, testé |
-| **Compte tiers** | Réglage « Seuil d'alerte e-mail » sans effet, « ton abonnement Claude Code », fournisseur / tokens / coût / sortie du worker affichés | Masqués ou reformulés ; la Capture ne promet plus l'IA à qui ne l'a pas |
-| **Divers** | Pas de `robots.txt` (redirigé vers la connexion) ; adresse e-mail dans les journaux du worker | `robots.txt` ; identifiant court à la place |
+| **Confidentialité** | Sentry et GitHub (sauvegardes) absents des sous-traitants | Ajoutés (adresses à relire par Ben) |
+| **Sentry** | Les paramètres d'URL partaient dans le contexte | Retirés, testé |
+| **Compte tiers** | Réglage « Seuil d'alerte e-mail » sans effet, « ton abonnement Claude Code », fournisseur / tokens / coût / sortie du worker | Masqués ou reformulés |
+| **Divers** | Pas de `robots.txt` ; adresse e-mail dans les journaux du worker | `robots.txt` ; identifiant court |
 | **Procédure** | Suppression / export d'un compte : promis dans les CGU, écrit nulle part | `docs/ACCOUNT-DELETION.md` |
 
 ## 3. Pour Cowork
@@ -72,25 +107,85 @@ Trouvé par l'audit, vérifié dans le code, corrigé, testé. Un commit par suj
    ```
    Puis ouvrir l'app en tant que Ben : Inbox, une fiche, Réglages (enregistrer le profil),
    le copilote — rien ne doit avoir changé pour lui.
-2. **Fusionner la PR** (main n'a pas bougé depuis 4f327cd), **déployer l'app**, puis mettre à
-   jour le checkout du Mac (`~/Projects/kairo` : le worker `claude-cli` de Ben change aussi).
-   Railway redéploie les deux services depuis main tout seul.
-3. **Railway** : deux projets « kairo ». Celui du 07/10 (`048a0378…`) tourne sur main, ses deux
-   services en succès. Celui du 09/10 10:39 UTC (`5dc4a317…`) a un `kairo-llm-worker` déployé
-   et un `kairo-apply` en échec. Deux workers sur la même file ne se marchent pas dessus (prise
-   de job atomique) mais l'un des deux projets est en trop — je n'y ai pas touché.
+2. **Fusion de la PR #20 : sur ton signal seulement.** Ensuite déploiement de l'app et mise à jour
+   du checkout du Mac (`~/Projects/kairo` : le worker `claude-cli` de Ben change aussi). Railway
+   redéploie ses services depuis main tout seul. Après ce déploiement, tant que Stripe est en mode
+   test, le bouton d'abonnement ne s'ouvrira à aucun compte tiers une fois les inscriptions
+   ouvertes : c'est voulu.
+3. **Railway** : deux projets « kairo », § 8.
 4. **À transmettre à kpub-ops (PR #16)** : ajouter `TURNSTILE_SITE_KEY` à `OPTIONAL_VARS` de
-   `deploy.sh` (je n'y touche pas).
+   `deploy.sh` (je n'y touche pas). La bascule sur `app.kairocareer.app` doit être faite avant
+   Stripe live.
 5. **À transmettre à kcop-s1 (PR #17)** : la 072 réserve les tables du copilote au propriétaire
    par un trigger à l'insertion. Jalon S4 = section 3 du fichier de retour arrière. Côté app,
    garder `isOwner()` devant chaque écran et chaque route du copilote.
-6. **Le jour J**, sur feu vert de Ben : § 5.
+6. **Quand Ben donne son SIRET et son médiateur** : me les passer (ou à n'importe quelle session) —
+   deux constantes dans `app/src/lib/legal.ts` (`EDITOR.siret`, `MEDIATOR`), `LEGAL_UPDATED`, puis
+   déploiement. Tant qu'elles manquent, ni l'app ni le script live n'ouvrent la vente.
+7. **Le jour J**, sur feu vert de Ben : § 6.
 
 ## 4. Pour Ben — les clics, dans l'ordre
 
-Aucune clé ne passe par une session : tu les colles toi-même.
+Aucune clé ne passe par une session : tu les colles toi-même. Les trois premiers blocs ont des
+délais qui ne dépendent pas de toi : commence par eux.
 
-### 4.1 E-mails (15 min) — sans cela, personne d'autre que toi ne reçoit de lien
+### 4.1 SIRET (délai : INSEE)
+
+1. **annuaire-entreprises.data.gouv.fr** → chercher `130 707 144` (ton SIREN). Dès que
+   l'établissement apparaît, son SIRET (14 chiffres : le SIREN + 5) est attribué.
+2. Sinon : **formalites.entreprises.gouv.fr** → ton espace → suivi de la formalité de création
+   du 28/09.
+3. Me donner les 14 chiffres. Garder l'avis de situation SIRENE (PDF) : Stripe peut le demander.
+
+### 4.2 Médiateur de la consommation (quelques dizaines d'euros, quelques jours)
+
+1. Choisir un médiateur agréé dans la liste officielle (**economie.gouv.fr/mediation-conso**,
+   médiateurs référencés). `docs/LEGAL-TODO.md` en cite deux qui prennent les petites
+   entreprises en ligne : **CM2C** et la **Société Médiation Professionnelle (SMP)**.
+2. Sur son site : adhésion des professionnels → formulaire (SIREN, activité « édition de
+   logiciels, abonnements en ligne vendus à des particuliers ») → paiement → convention.
+3. Me donner : le nom exact, l'adresse postale et l'adresse du site où un client dépose sa
+   demande. Ils s'afficheront dans les mentions légales et les CGV § 10.
+
+### 4.3 Stripe live (activation : quelques jours ; le reste : 30 min)
+
+Prérequis : SIRET reçu, bascule sur `app.kairocareer.app` faite (§ 1, ligne 6), SIRET et
+médiateur écrits dans le code (ligne 7) — sinon le script s'arrête de lui-même.
+
+1. **dashboard.stripe.com** → activer les paiements : entreprise individuelle, SIRET,
+   identité, IBAN, libellé de relevé `KAIRO`, e-mail de support.
+2. *Settings* → *Business* → *Public details* : nom « Kairo », **Terms of service URL**
+   `https://app.kairocareer.app/legal/cgv`, *Privacy policy*
+   `https://app.kairocareer.app/legal/confidentialite`. Sans l'URL des conditions, la page de
+   paiement renvoie une erreur.
+3. *Settings* → *Billing* → *Subscriptions and emails* : cocher « Send a reminder email 7 days
+   before a free trial ends », les e-mails de facture et de paiement échoué ; *Manage failed
+   payments* : 3 ou 4 relances puis annulation de l'abonnement.
+4. *Settings* → *Billing* → modèle de facture → pied de page par défaut :
+   `Benjamin Abensur EI — SIRET <tes 14 chiffres> — TVA non applicable, art. 293 B du CGI`.
+5. *Settings* → *Payment methods* : carte + Link. **Pas de Stripe Tax** (franchise en base).
+6. *Developers* → *API keys* → deux clés restreintes : **mise en place** (Products, Prices,
+   Customer portal, Webhook endpoints en écriture — à révoquer après) et **app** (Checkout
+   Sessions, Customer portal, Customers en écriture ; Prices, Products, Subscriptions, Webhook
+   endpoints en lecture).
+7. Répétition sur la sandbox :
+   `bash scripts/setup-stripe-live.sh --test --site https://app.kairocareer.app`
+8. Live, à blanc puis pour de vrai :
+   `bash scripts/setup-stripe-live.sh --dry-run --site https://app.kairocareer.app`, puis la
+   même commande sans `--dry-run`. Saisie masquée des deux clés. Le script crée le produit
+   `kairo_pro`, le prix à 15 €/mois, le portail, le webhook, et pose les clés dans Vercel.
+9. `./deploy.sh` depuis un worktree propre.
+10. Connecté à l'app, ouvrir `/api/billing/diag` : `"live": true`, `"checkoutClosed": null`,
+    toutes les lignes `ok`. Si `checkoutClosed` porte un texte, il dit ce qui manque.
+
+Détail et pièges : `docs/BILLING.md` § « Passer en live ».
+
+### 4.4 Vercel payant (2 min)
+
+**vercel.com** → ton compte → *Settings* → *Billing* → passer à l'offre Pro (20 $/mois). À faire
+avant le premier euro encaissé.
+
+### 4.5 E-mails (15 min) — sans cela, personne d'autre que toi ne reçoit de lien
 
 1. **resend.com** → *Domains* → *Add Domain* → `kairocareer.app`, région *eu-west-1* → Resend
    affiche trois enregistrements (MX, TXT SPF, TXT DKIM `resend._domainkey`).
@@ -104,25 +199,25 @@ Aucune clé ne passe par une session : tu les colles toi-même.
 5. Même écran → *Templates* → *Magic Link* puis *Confirm signup* : coller l'objet et le corps de
    `docs/EMAIL.md`.
 6. *Authentication* → *Rate Limits* → « Emails sent » : **90** par heure.
-7. Vérifier : `scripts/domain/check.sh` tout vert, puis demander un lien depuis `/login` avec
-   une adresse qui n'est pas la tienne *après l'ouverture* (avant, seul ton compte en reçoit).
-8. Pour l'e-mail de confirmation de commande et les alertes : dans `app/.env.local`,
-   `RESEND_API_KEY=…` et `KAIRO_MAIL_FROM=Kairo <bonjour@kairocareer.app>` ; côté GitHub,
-   `gh secret set RESEND_API_KEY`, `gh secret set KAIRO_ALERT_TO`,
+7. **Confirmation de commande** (bloquant de vente) : dans `app/.env.local`, `RESEND_API_KEY=…`
+   et `KAIRO_MAIL_FROM=Kairo <bonjour@kairocareer.app>`, puis déployer.
+8. Alertes : `gh secret set RESEND_API_KEY`, `gh secret set KAIRO_ALERT_TO`,
    `gh variable set KAIRO_ALERT_FROM --body "Kairo <alertes@kairocareer.app>"`.
+9. Vérifier : `scripts/domain/check.sh` tout vert. À plus de ~60 connexions par jour, passer
+   Resend à l'offre payante (100 e-mails par jour sur la gratuite).
 
-### 4.2 Google (5 min) — sans cela, « Continuer avec Google » ne marche que pour toi
+### 4.6 Google (5 min) — sans cela, « Continuer avec Google » ne marche que pour toi
 
 1. **console.cloud.google.com** → projet du client « Kairo » → *APIs & Services* → *OAuth
    consent screen* (ou *Google Auth Platform* → *Audience*).
-2. Vérifier *Branding* : nom « Kairo », domaine autorisé `kairocareer.app`, lien vers la
-   politique de confidentialité `https://app.kairocareer.app/legal/confidentialite`, conditions
-   `https://app.kairocareer.app/legal/cgu` (les adresses d'après la bascule du § 11).
+2. Vérifier *Branding* : nom « Kairo », domaine autorisé `kairocareer.app`, politique de
+   confidentialité `https://app.kairocareer.app/legal/confidentialite`, conditions
+   `https://app.kairocareer.app/legal/cgu`.
 3. *Publishing status* → **Publish app** → confirmer. Les seuls droits demandés sont l'adresse
    et le profil : pas d'examen des droits à attendre (Google peut demander de valider le logo ;
    sans logo, rien).
 
-### 4.3 Défi anti-robot (10 min) — sans cela, une boucle vide ton quota d'e-mails
+### 4.7 Défi anti-robot (10 min) — sans cela, une boucle vide ton quota d'e-mails
 
 L'ordre compte : la clé dans l'app **d'abord**, Supabase **ensuite**. L'inverse casse la connexion.
 
@@ -136,29 +231,22 @@ L'ordre compte : la clé dans l'app **d'abord**, Supabase **ensuite**. L'inverse
 4. Tout de suite après : te connecter par lien **et** par Google. Si l'un des deux échoue,
    désactiver le CAPTCHA dans Supabase (retour immédiat à l'état d'avant) et me le dire.
 
-### 4.4 Worker de notation (10 min) — sans cela, un inscrit reste sur « Notation en cours »
+### 4.8 Worker de notation (10 min) — sans cela, un inscrit reste sur « Notation en cours »
 
-1. **railway.com** → garder UN projet « kairo » (§ 3.3) → service `kairo-llm-worker` →
-   *Variables* : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`,
-   `ALLOWED_EMAIL` (ton adresse), `KAIRO_SPEND_CAP_USD=50`. Détail : `docs/LLM-WORKER.md`.
-2. **console.anthropic.com** → *Settings* → *Limits* → *Spend limits* → limite mensuelle à
-   **60 $**. C'est le seul plafond que le code ne peut pas contourner par un bug.
-3. Service `kairo-apply` : laisser `KAIRO_APPLY_SEND_ENABLED` absent (aucun envoi de
+1. **railway.com** → le projet « kairo » gardé (§ 8) → service `kairo-llm-worker` → *Variables* :
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `ALLOWED_EMAIL` (ton
+   adresse), `KAIRO_SPEND_CAP_USD=50`. Détail : `docs/LLM-WORKER.md`.
+2. **console.anthropic.com** → *Settings* → *Limits* → limite de dépense mensuelle à **60 $**.
+   C'est le seul plafond que le code ne peut pas contourner par un bug.
+3. Dimensionner : un abonné Pro coûte au plus 4 $ par mois, un compte gratuit 0,50 $. À
+   50 $, douze abonnés Pro au maximum de leurs quotas suffisent à arrêter la notation de tout
+   le monde jusqu'au mois suivant : relever les deux plafonds ensemble dès qu'il y a des abonnés.
+4. Service `kairo-apply` : laisser `KAIRO_APPLY_SEND_ENABLED` absent (aucun envoi de
    candidature par le cloud à l'ouverture).
-4. Vérifier : *Deployments* → dernier en *Success*, *Logs* → une ligne « plafond global
+5. Vérifier : *Deployments* → dernier en *Success*, *Logs* → une ligne « plafond global
    50.00 $ / mois ».
 
-### 4.5 Stripe — choisir AVANT d'ouvrir
-
-En mode test, la carte `4242 4242 4242 4242` donne le plan Pro à n'importe qui, gratuitement.
-
-1. Connecté à l'app, ouvrir `/api/billing/diag` : la ligne `"live"` dit le mode de la clé posée.
-2. **Ouverture gratuite** : si `live` est `false`, retirer `STRIPE_SECRET_KEY`,
-   `STRIPE_WEBHOOK_SECRET` et `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` de `app/.env.local` et de
-   Vercel (*Settings* → *Environment Variables*), redéployer. Le bouton devient « Pro — bientôt ».
-3. **Ouverture avec le Pro** : § 4.8.
-
-### 4.6 Sauvegardes (10 min) — rouges depuis le 08/10
+### 4.9 Sauvegardes (10 min) — rouges depuis le 08/10
 
 1. `age-keygen -o ~/kairo-backup.key` → garder ce fichier hors du Mac aussi (gestionnaire de
    mots de passe) : sans lui, aucune sauvegarde ne se relit.
@@ -166,10 +254,11 @@ En mode test, la carte `4242 4242 4242 4242` donne le plan Pro à n'importe qui,
 3. Supabase → *Project Settings* → *Database* → *Connection string* → *URI* (*Session pooler*)
    → copier, remplacer le mot de passe → `gh secret set SUPABASE_DB_URL` puis coller.
 4. `gh workflow run backup.yml` → `gh run watch` : vert.
-5. Une fois : la restauration de `docs/BACKUP.md` dans un projet Supabase jetable.
-6. `gh secret set ANTHROPIC_API_KEY` : pour la veille hebdomadaire des modèles (pas pour l'ouverture).
+5. Une fois : la restauration de `docs/BACKUP.md` dans un projet Supabase jetable. Avec des
+   clients qui paient, une base jamais restaurée n'est pas une sauvegarde.
+6. `gh secret set ANTHROPIC_API_KEY` : pour la veille hebdomadaire des modèles.
 
-### 4.7 Voir quand ça casse (10 min)
+### 4.10 Voir quand ça casse (10 min)
 
 1. **sentry.io** → compte, *Data Storage Location : European Union* → projet « kairo »
    (Next.js) → copier le DSN → `SENTRY_DSN=…` dans `app/.env.local` → déployer. Alertes : « à la
@@ -177,56 +266,104 @@ En mode test, la carte `4242 4242 4242 4242` donne le plan Pro à n'importe qui,
 2. **uptimerobot.com** → *New monitor* → HTTP(s), `https://app.kairocareer.app/login`, toutes
    les 5 minutes, alerte par e-mail.
 
-### 4.8 Plan Pro seulement
+### 4.11 À confirmer avant de vendre (des réponses, pas des clics)
 
-1. **SIRET** : dès réception, me le donner (une ligne dans `app/src/lib/legal.ts`).
-2. **Médiateur de la consommation** : adhérer (CM2C ou SMP, 30 à 50 € pour trois ans), me donner
-   nom, adresse et site : les mentions et les CGV affichent encore « [À COMPLÉTER PAR BEN] ».
-3. **Stripe** : activer le compte live au nom de l'EI, puis
-   `bash scripts/setup-stripe-live.sh --site https://app.kairocareer.app`. Dans le dashboard :
-   *Settings* → *Public details* → URL des conditions = `…/legal/cgv` ; *Billing* → e-mail de
-   rappel de fin d'essai activé.
-4. **Vercel** : *Settings* → *Billing* → passer en **Pro** (20 $/mois). L'offre Hobby interdit
-   l'usage commercial.
-5. Accepter les contrats de sous-traitance (un clic par console) : Vercel, Supabase, Railway,
-   Resend, Anthropic, Google, Stripe, Sentry, GitHub.
-6. Relecture des pages légales par un juriste (`docs/LEGAL-TODO.md` § 6), recommandée.
+Quatre choix écrits par défaut dans les CGV et les CGU, jamais confirmés par toi :
+essai gratuit de **7 jours** ; **un seul essai** par personne ; **16 ans** pour créer un compte
+(majeur ou autorisé pour s'abonner) ; **renonciation au droit de rétractation** de 14 jours à la
+souscription (le service démarre tout de suite). Sur le dernier, l'avis d'un juriste vaut la
+peine (`docs/LEGAL-TODO.md` § 6) ; l'essai de 7 jours limite l'enjeu.
 
-## 5. Le jour J
+Et, dans chaque console, accepter le contrat de sous-traitance (un clic) : Vercel, Supabase,
+Railway, Resend, Anthropic, Google, Stripe, Sentry, GitHub.
 
-Sur feu vert explicite de Ben, toutes les lignes ✗ du § 1 passées.
+## 5. Facturation et TVA de la micro-entreprise
+
+Ce que le code et les réglages couvrent. Pour tout ce qui touche au régime lui-même, fais
+confirmer par l'URSSAF, le service des impôts ou un comptable : je ne suis pas juriste.
+
+| Point | État |
+|---|---|
+| Régime retenu : franchise en base de TVA → le prix affiché (15 €) est le prix payé, aucune TVA facturée | ✓ écrit dans les CGV § 2 |
+| Mention « TVA non applicable, art. 293 B du CGI » sur les mentions légales et les CGV | ✓ (`EDITOR.vat`, `app/src/lib/legal.ts`) |
+| Même mention **sur chaque facture**, avec ton nom suivi de « EI » et le SIRET | ✗ pied de facture Stripe (§ 4.3, étape 4) — à contrôler sur la première facture réelle (§ 6) |
+| Pas de Stripe Tax, pas de taxe calculée à la commande | ✓ (`checkoutParams` n'active aucune taxe) ; ne pas l'activer dans le dashboard |
+| Factures accessibles au client | ✓ portail Stripe (CGV § 3) |
+| SIRET affiché dans les mentions légales | ✗ jusqu'à la ligne 7 du § 1 |
+
+À savoir, hors du code :
+- **Chiffre d'affaires à déclarer** : ce que les clients paient (15 €), pas ce que Stripe te
+  verse après sa commission — en micro-entreprise les frais ne se déduisent pas.
+- **Seuil de la franchise en base** : à vérifier sur impots.gouv.fr (il a été rediscuté en
+  2025). Au-delà, la TVA devient due : la mention disparaît des factures et des pages (une
+  ligne dans `legal.ts`) et le prix est à repenser.
+- **Clients d'autres pays de l'Union européenne** : un abonnement en ligne vendu à un
+  particulier est en principe taxé dans le pays du client. En dessous de 10 000 € par an de
+  telles ventes, les règles françaises (donc ta franchise) continuent de s'appliquer ; au-delà,
+  il faut passer par le guichet unique de TVA. À surveiller si Kairo sort de France et de Suisse.
+- **Remboursements** : depuis le dashboard Stripe ; garder une trace (date, motif).
+
+## 6. Le jour J — l'ordre
+
+**Avant le jour J** (rien ne s'ouvre) :
+
+1. SIRET et adhésion au médiateur reçus → écrits dans le code → fusionnés et déployés.
+2. Migration 072 appliquée, PR #20 fusionnée, bascule sur `app.kairocareer.app` faite.
+3. Blocs 4.4 à 4.10, dans cet ordre de dépendance : Vercel payant → e-mails → Google →
+   Turnstile → worker → sauvegardes → Sentry.
+4. Stripe live : bloc 4.3, étapes 1 à 10. À ce stade le paiement est ouvert côté Stripe, mais
+   personne d'autre que toi n'entre dans l'app.
+5. Les quatre confirmations du § 4.11.
+
+**Le jour J**, sur feu vert explicite de Ben :
 
 1. Cowork : `update public.kairo_config set signup_open = true;` — la base d'abord.
-2. `KAIRO_SIGNUP_OPEN=1` dans `app/.env.local`, puis `./deploy.sh` (la variable n'est lue qu'au
-   déploiement).
-3. Essai réel avec une adresse qui n'est pas celle de Ben : lien reçu → `/bienvenue` → profil →
-   « Notation en cours » → notes dans l'Inbox en quelques minutes. Puis, côté base :
+2. `KAIRO_SIGNUP_OPEN=1` dans `app/.env.local`, puis `./deploy.sh`.
+3. **Essai d'inscription** avec une adresse qui n'est pas celle de Ben : lien reçu →
+   `/bienvenue` → profil → « Notation en cours » → notes dans l'Inbox en quelques minutes.
+4. **Essai d'achat** avec ce même compte et une vraie carte : Réglages → Abonnement → « Essayer
+   Pro 7 jours » → page Stripe (case des conditions, 0 € aujourd'hui) → retour dans l'app :
+   « Paiement reçu », puis « Pro ». Vérifier que l'e-mail de confirmation de commande est
+   arrivé et que, dans Stripe, l'abonnement est en période d'essai.
+5. **Essai de prélèvement** : dans Stripe, sur cet abonnement, mettre fin à l'essai tout de
+   suite → 15 € prélevés. Ouvrir la facture : ton nom suivi de « EI », le SIRET, « TVA non
+   applicable, art. 293 B du CGI ». Dans l'app : « renouvellement le … ».
+6. **Essai de résiliation** : Réglages → « Gérer l'abonnement » → portail → résilier. Puis
+   rembourser les 15 € depuis le dashboard.
+7. Côté base, après ces essais :
    ```sql
-   select u.email, p.onboarded_at is not null as accueil, j.status, j.last_error,
+   select u.email, p.onboarded_at is not null as accueil, s.plan, s.status, s.current_period_end,
           (select count(*) from public.opportunity_user ou where ou.user_id = u.id and ou.score is not null) as notes,
           (select coalesce(sum(cost_usd), 0) from public.llm_usage lu where lu.user_id = u.id) as cout_usd
      from auth.users u
      left join public.profile p on p.user_id = u.id
-     left join public.llm_job j on j.user_id = u.id
+     left join public.subscription s on s.user_id = u.id
     where u.id <> public.kairo_owner_id();
+   select type, count(*) from public.billing_event group by 1 order by 1;
    ```
-4. Surveiller la première semaine : Sentry, Resend → *Emails* (100 par jour sur l'offre
-   gratuite), et la dépense du mois, tous comptes confondus : `select public.llm_spend_usd(date_trunc('month', now()), null);`.
+8. Seulement alors : annoncer.
 
-**Refermer** — deux gestes qui ne font pas la même chose (vérifié par la simulation) :
+**La première semaine** : Sentry ; Resend → *Emails* ; Stripe → paiements et litiges ; la
+dépense d'IA du mois, tous comptes confondus :
+`select public.llm_spend_usd(date_trunc('month', now()), null);`.
+
+**Refermer** — des gestes qui ne font pas la même chose :
 - `update public.kairo_config set signup_open = false;` : plus de nouveaux comptes ; les
-  inscrits continuent d'entrer.
-- retirer `KAIRO_SIGNUP_OPEN` et redéployer : plus personne n'entre sauf Ben, inscrits compris
-  (leurs données restent).
+  inscrits, abonnés compris, continuent d'entrer. C'est le geste normal.
+- retirer `KAIRO_SIGNUP_OPEN` et redéployer : plus personne n'entre sauf Ben, **abonnés
+  compris** — leurs données restent mais leur abonnement continue de courir. À réserver à un
+  incident, en mettant les abonnements en pause dans Stripe.
+- arrêter de vendre sans fermer : archiver le prix dans Stripe (*Products* → Kairo Pro). Les
+  abonnés gardent leur abonnement et le portail.
 
-## 6. La simulation d'inscription
+## 7. La simulation d'inscription
 
 `scripts/opening/run.sh` monte tout en local — Postgres + toutes les migrations, PostgREST, un
 faux Supabase Auth qui crée les comptes à travers le vrai verrou d'inscription, l'app compilée
 servie deux fois (inscriptions fermées / ouvertes), le vrai worker `sdk` devant un modèle
 factice — puis déroule le parcours d'un compte tiers au navigateur. Rien ne sort de la machine.
 
-Résultat du 09/10 sur le code de cette PR : **77 constats sur 77 conformes**
+Résultat du 09/10 sur le code de cette PR : **78 constats sur 78 conformes**
 (`docs/opening-simulation/rapport.md`, captures à côté).
 
 | Étape | Ce qui est prouvé |
@@ -237,31 +374,54 @@ Résultat du 09/10 sur le code de cette PR : **77 constats sur 77 conformes**
 | Premier scan | 40 offres lues au plus, usage journalisé (0,0011 $), aucune offre réservée à Ben ; le prompt porte le profil du compte, rien de Ben |
 | Plafonds d'IA | plafond global à 0 $ : aucun appel ; ensuite 10 offres par jour, en lot ; quota épuisé : le job attend demain ; redemander en boucle ne crée rien |
 | Abus | Pro en base, job `claude-cli`, usage effacé ou négatif, limite de débit relevée, profil de 50 000 caractères, 500 mots-clés : tout refusé |
+| Vente | clé Stripe de test + inscriptions ouvertes : bouton « Pro — bientôt », route de paiement refusée |
 | Isolation | 32 tables et vues et 32 fonctions balayées avec le jeton du compte : rien de Ben ; 11 écritures sur ses données sans effet ; son empreinte identique avant et après |
 | Offre qui s'ouvre | elle devient visible sans les exigences ni la description lues sur la source fermée |
-| Refermer | les deux gestes du § 5 |
+| Refermer | base refermée : plus de nouveau compte, l'inscrit entre ; app refermée : l'inscrit n'entre plus |
 
 Non couvert par la simulation, vérifié autrement : Storage (politiques de la 050, tests SQL),
-Stripe (tests unitaires du webhook), Google OAuth et l'envoi réel d'e-mails (réglages de
-console, § 4).
+le paiement lui-même (tests unitaires du webhook ; essais réels du jour J, § 6), Google OAuth
+et l'envoi réel d'e-mails (réglages de console, § 4).
 
 Relancer : `POSTGREST_BIN=/chemin/postgrest scripts/opening/run.sh` (≈ 3 minutes).
 
-## 7. Connu, non bloquant
+## 8. Railway : deux projets « kairo »
 
+| Projet | Créé | État le 09/10 |
+|---|---|---|
+| `048a0378-e586-4674-bb07-f25b156f9c88` | 07/10, 15:43 UTC | `kairo-llm-worker` et `kairo-apply` déployés en succès le 07/10 à 23:42 UTC, sur main |
+| `5dc4a317-f349-445c-b036-5400f456bd7d` | 09/10, 10:39:10 UTC | `kairo-llm-worker` en succès, `kairo-apply` en échec (deux fois) |
+
+Ce que je sais du second : il n'a été créé par aucune session Claude Code de ce Mac (aucun
+journal local ne porte son identifiant ni une création de projet ; le journal du pont ne
+montre rien sur Railway à cette heure). Ses deux services ont été déployés 7 et 9 secondes
+après la création du projet, puis redéployés 40 secondes plus tard : c'est le rythme d'un
+outil, pas d'une main. La note du vault « 🚂 Railway (09/10/2026) » décrit exactement cet état
+(« images construites OK, secrets à coller par Ben »). Le plus probable : une conversation
+Cowork, par le connecteur Railway, qui ne savait pas que le projet du 07/10 existait. Je ne
+peux pas le prouver d'ici.
+
+Deux workers sur la même file ne se marchent pas dessus (prise de job atomique), mais il ne
+faut en garder qu'un — celui où Ben collera ses secrets. Je n'ai touché à aucun des deux.
+
+## 9. Connu, non bloquant
+
+- **Ce que le Pro apporte aujourd'hui** : du volume — 150 offres notées par jour au lieu de 10,
+  300 à la première notation au lieu de 40, 30 dossiers par mois au lieu de 3. La Capture par
+  l'IA, les alertes e-mail et l'envoi de candidatures par le cloud ne sont pas dans l'offre
+  (réservés au propriétaire ou fermés). À 15 €, c'est mince : ce n'est pas un bloquant
+  technique, c'est le premier sujet produit après l'ouverture.
 - **Un seul worker de notation, séquentiel** : au-delà d'une vingtaine de comptes avec un lot
-  en cours, une première notation peut attendre plusieurs minutes derrière les autres. À
-  reprendre si l'ouverture marche (servir d'abord les premières notations).
+  en cours, une première notation peut attendre plusieurs minutes — y compris celle d'un
+  abonné qui vient de payer. À reprendre vite si l'ouverture marche.
 - **Ordre des événements Stripe** : deux événements d'abonnement arrivés dans le désordre
   laissent le dernier écrit. Rare ; le remède est de relire l'abonnement chez Stripe à chaque
   événement.
-- **Pas de plafond de volume par compte** hors offres privées (candidatures, contacts, journal) :
-  surveiller la taille de la base.
-- **`profile_save`, `apply_job`, `account_export`** : règles de débit définies, non branchées
-  (`docs/ABUSE-LIMITS.md`). La dépense est tenue autrement (un job ouvert par compte, budget
-  décidé par le worker, 40 essais par jour en base).
-- **Alertes e-mail** : au seul propriétaire ; le réglage est masqué aux autres comptes.
-- **Capture du Réseau** : la lecture par l'IA (Gemini) reste réservée au propriétaire ; un autre
-  compte obtient une fiche minimale, et c'est dit. L'ouvrir = une décision (quota, clé payante).
-- **Suppression de compte** : à la main (`docs/ACCOUNT-DELETION.md`), pas de bouton.
+- **Pas de plafond de volume par compte** hors offres privées (candidatures, contacts, journal).
+- **`profile_save`, `apply_job`, `account_export`** : règles de débit définies, non branchées.
+- **Suppression de compte** : à la main (`docs/ACCOUNT-DELETION.md`), pas de bouton ; pour un
+  abonné, résilier et supprimer le client Stripe d'abord.
+- **Compte inactif deux ans → effacement** (promis dans la politique de confidentialité) : rien
+  d'automatique.
+- **`npm audit`** : 5 alertes (chaîne de compilation, et Next série 15) ; `npm audit fix` à relancer.
 - **Contrastes** : annoncés ≥ 4,5 dans `DESIGN.md`, non remesurés par cet audit.
