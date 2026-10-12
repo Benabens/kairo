@@ -18,6 +18,9 @@ _PAGES = {
     "/vacancies/page/2/": "gresearch/vacancies_page2.html",
     "/vacancies/hr-placement-year/": "gresearch/hr-placement-year.html",
     "/vacancies/liquidity-program-manager/": "gresearch/liquidity-program-manager.html",
+    "/vacancies/graduate-machine-learning-engineer/": (
+        "gresearch/graduate-machine-learning-engineer.html"
+    ),
 }
 
 
@@ -78,6 +81,23 @@ class GResearchDetailTests(unittest.TestCase):
 
         self.assertIsNone(gresearch.detail(http, GRESEARCH, first).posted_at)
         self.assertIsNone(gresearch.detail(http, GRESEARCH, second).posted_at)
+
+    def test_bloc_que_le_site_sert_en_json_invalide(self) -> None:
+        """Trois annonces sur 45, le 13/10/2026 : la description du bloc porte des guillemets
+        non échappés (`<li style="color:black">`). L'annonce est lue quand même."""
+        http, _ = replay(gresearch_site)
+        stub = next(
+            s for s in gresearch.listing(http, GRESEARCH)
+            if s.id == "graduate-machine-learning-engineer"
+        )
+        offer = gresearch.detail(http, GRESEARCH, stub)
+
+        self.assertEqual(offer.title, "Graduate Machine Learning Engineer")
+        self.assertEqual(offer.location, "London")
+        self.assertIn("The ideal candidate will have the following skills", offer.description)
+        self.assertNotIn('style="', offer.description)
+        self.assertNotIn('"identifier"', offer.description)  # la description s'arrête à sa fin
+        self.assertGreater(len(offer.description), 1500)
 
     def test_page_sans_annonce_lisible(self) -> None:
         def bare(request: httpx.Request) -> httpx.Response | None:

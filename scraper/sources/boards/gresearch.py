@@ -3,7 +3,8 @@
 - liste `GET https://www.gresearch.com/vacancies/` : toutes les annonces ouvertes, titre et
   lieu (67 le 12/10/2026). La page annonce une suite (`/vacancies/page/2/`) qui rend la même
   liste : on la lit tant qu'elle apporte une annonce nouvelle, donc une fois ;
-- annonce `GET https://www.gresearch.com/vacancies/<nom>/` : le bloc `JobPosting` de la page.
+- annonce `GET https://www.gresearch.com/vacancies/<nom>/` : le bloc `JobPosting` de la page
+  (que le site sert parfois en JSON invalide : il est alors lu à même le texte).
 
 Le robots.txt du site interdit toute adresse à paramètres (`/*?`) : aucune n'est demandée.
 Une annonce n'a pas de numéro dans son adresse : son nom de page l'identifie. La date du bloc
@@ -34,6 +35,8 @@ _ROW_RE = re.compile(
     re.S,
 )
 _LD_RE = re.compile(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', re.S)
+_RAW_TITLE_RE = re.compile(r'"title":\s*"(.*?)",\s*"description":', re.S)
+_RAW_TEXT_RE = re.compile(r'"description":\s*"(.*)",\s*"identifier":', re.S)
 _JOB_RE = re.compile(r"^/vacancies/([a-z0-9-]+)/?$")
 _SPACE_RE = re.compile(r"\s+")
 
@@ -59,9 +62,17 @@ def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
 
 def _posting(page: str) -> dict[str, Any] | None:
     for block in _LD_RE.findall(page):
+        if '"JobPosting"' not in block:
+            continue
         try:
             data = json.loads(block)
         except ValueError:
+            # Le site écrit ce bloc à la main : une description qui porte des guillemets
+            # (`<li style="color:black">`) n'est plus du JSON valide — 3 annonces sur 45 le
+            # 13/10/2026. Titre et texte sont alors lus à même le bloc, entre leurs voisins.
+            title, text = _RAW_TITLE_RE.search(block), _RAW_TEXT_RE.search(block)
+            if title and text:
+                return {"title": title.group(1), "description": text.group(1)}
             continue
         if isinstance(data, dict) and data.get("@type") == "JobPosting":
             return data
