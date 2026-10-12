@@ -9,8 +9,8 @@
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
-import type { ExternalRequest, FileKind, PageCommand, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
-import { keeps, pageOf, runForJob, type Binding } from "./binding";
+import type { ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
+import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
 import { createSession, type Tokens } from "./session";
@@ -125,6 +125,12 @@ async function getFile(kind: FileKind): Promise<StoredFile | null> {
 async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: number, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const bound = await bindingOf(tabId);
   if (req.type === "page.hello") {
+    // Mode générique : la personne a dit oui à CE site pour ce remplissage (qui n'a pas d'annonce
+    // reconnue) — document principal, https, même origine. Toutes les règles : binding.ts.
+    if (bound && admits(bound, sender)) {
+      await bind(tabId, { ...bound, documentId: sender.documentId });
+      return { ok: true, data: { runId: bound.runId } };
+    }
     // Qui est ce document ? Son adresse RÉELLE le dit (celle que Chrome rapporte), pas lui.
     const page = pageOf(sender);
     if (!page) return { ok: true, data: null };
@@ -201,6 +207,24 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
     case "panel.file.get": {
       const f = await getFile(req.kind);
       return { ok: true, data: f ? { name: f.name } : null };
+    }
+    case "panel.site": {
+      // L'adresse de l'onglet n'est lisible qu'après le clic sur l'icône (ou sur un hôte déclaré).
+      const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      const site = pendingSite(await bindingOf(req.tabId), tab?.url);
+      // Un agrégateur ne se confirme jamais : le panneau dit d'aller d'abord chez l'employeur.
+      return { ok: true, data: site ? { site, aggregator: isAggregator(tab?.url) } : null };
+    }
+    case "panel.site.confirm": {
+      const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      const next = confirmSite(await bindingOf(req.tabId), tab?.url);
+      if (!next) return fail("invalid", "Kairo ne peut pas remplir cette page.");
+      await bind(req.tabId, next);
+      // Le script de page est peut-être déjà là (hôte déclaré, ou posé au clic sur l'icône) : il
+      // se représente. Sinon on le pose — dans le document principal seulement.
+      await injectOnDemand(req.tabId, tab?.url);
+      await chrome.tabs.sendMessage(req.tabId, { type: "sw.retry" } satisfies PageRetry, { frameId: 0 }).catch(() => undefined);
+      return { ok: true, data: { site: next.site } };
     }
     case "panel.open": {
       const reply = await api<RunView>("GET", `/runs/${req.runId}`);
@@ -311,6 +335,8 @@ chrome.action.onClicked.addListener((tab) => {
   void chrome.sidePanel.open({ tabId: tab.id });
   void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
   void injectOnDemand(tab.id, tab.url);
+  // Ce clic rend l'adresse de l'onglet lisible : le panneau redemande si ce site attend un oui.
+  void chrome.runtime.sendMessage({ type: "sw.notice", tabId: tab.id, notice: { type: "changed" } } satisfies PanelNotice).catch(() => undefined);
 });
 
 // Onglet fermé en route : le remplissage est « interrompu », reprenable. Jamais après le clic de la personne.

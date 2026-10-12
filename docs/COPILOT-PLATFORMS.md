@@ -41,7 +41,7 @@ Ce que ça dit :
 | Eightfold | oui (hôte `eightfold.ai`) | non | 0 | les domaines d'employeurs (`campusjobs.mlp.com`) ne se reconnaissent pas à l'hôte : c'est le registre de la session « sources » qui le sait |
 | SmartRecruiters | oui | non | 0 | composants à DOM fantôme, formulaire derrière DataDome (constat de la spec) |
 | iCIMS, Oracle, SuccessFactors, Teamtailor, Workable, Personio | oui | non | 0 | volume mesuré nul en adresse directe ; à faire après le mode générique |
-| Formulaire inconnu (portail maison) | — | non | 0 | mode générique : voir « Suite » |
+| Formulaire inconnu (portail maison, ou la page où mène le « Postuler » d'un agrégateur) | — | **oui, périmètre réduit** (12/10) | un formulaire fictif, de bout en bout ; aucun vrai portail enregistré | mesure sur de vrais portails (objectif de la spec : ≥ 60 % sur 10) ; plusieurs étapes |
 
 « Reconnue » = `platformOf(url)` (`app/src/lib/ats.ts`) sait nommer la plateforme. « Remplie » =
 `postingOf(url)` sait rattacher l'adresse à UNE annonce (hôte exact, chemin entier) et un
@@ -91,14 +91,60 @@ aussi par le worker. La session « sources » tient de son côté la clé d'anno
 (`kairo_url_key`, migration 096) et un registre entreprise → plateforme : **trois lectures d'une
 adresse, à réunir en une** quand les deux branches seront dans main. Rien n'a été copié de la sienne.
 
+## Mode générique : qui a le droit de recevoir un dossier (12/10, fait)
+
+Sur une plateforme connue, l'adresse désigne l'annonce : un document ne sert que le remplissage
+de SON annonce. Sur un site inconnu — ou après un « Postuler » de LinkedIn qui mène n'importe où —
+aucune adresse ne prouve rien. Ce qui est à protéger : les réponses du dossier et le CV, qu'une page
+qui n'est pas le formulaire ne doit jamais recevoir.
+
+Règles (toutes dans `extension/src/background/binding.ts`, module pur, et éprouvées là) :
+
+1. **Seulement pour une candidature dont Kairo ne connaît pas la plateforme** (référence d'annonce
+   nulle côté serveur). Une candidature Greenhouse ou Lever ne se remplit jamais ailleurs que sur
+   son annonce : le mode générique ne lui ouvre rien.
+2. **Seulement dans l'onglet que Kairo a ouvert pour CE remplissage** (clic sur « Candidater avec
+   le copilote »). Un autre onglet, même sur le même site : rien.
+3. **Seulement après un oui de la personne pour CE site** : elle clique l'icône (c'est ce clic qui
+   donne à l'extension l'accès à l'onglet — elle n'a aucun droit permanent hors des plateformes
+   déclarées), le panneau nomme le site et la candidature, elle confirme. Le oui vaut pour ce site
+   (même origine), dans cet onglet, pour ce remplissage ; un autre site redemande.
+4. **Document principal seulement**, en https. Jamais un cadre.
+5. **Périmètre réduit** : identité, coordonnées, études, CV, liens — rien d'autre. Le droit au
+   travail, les questions démographiques, les consentements, les réponses rédigées et les choix
+   au jugement restent à la personne, et le modèle n'est pas appelé. Tout ce qui est écrit est
+   « à vérifier » : sur un formulaire inconnu, un libellé peut tromper (« Name » d'un contact
+   d'urgence).
+6. Les interdits de toujours tiennent : jamais le bouton final, jamais un mot de passe, un champ
+   de paiement, un captcha ; jamais une valeur inventée.
+
+7. **Jamais sur LinkedIn ni Indeed** : le copilote n'y pose aucun script, n'y lit et n'y écrit rien
+   (leurs conditions interdisent d'y automatiser quoi que ce soit). Le panneau dit d'aller d'abord
+   sur le site de l'employeur.
+
+Éprouvé de bout en bout (`extension/tests/e2e/generic.spec.ts` : vraie extension, vrai cerveau, un
+portail fictif) : avant le oui, aucun champ écrit et aucun relevé parti ; après, prénom, nom, e-mail,
+école, LinkedIn et CV écrits, tous « à vérifier » ; droit au travail, liste au jugement, réponse
+rédigée, case de consentement et « Emergency contact name » laissés à la personne avec leur
+raison ; aucun événement sur le bouton final ; un autre site dans le même onglet redemande.
+Contre-épreuve : la règle du oui retirée, les deux essais rougissent.
+
+Dans l'app : « Candidater avec le copilote » est proposé sur toute offre qui a une adresse https ;
+pour une plateforme inconnue, la fiche dit quoi faire (« va jusqu'au formulaire, puis clique
+l'icône Kairo »). Si la page confirmée est un formulaire Greenhouse ou Lever (cas d'un « Postuler »
+de LinkedIn), c'est l'adaptateur de cette plateforme qui sert, périmètre entier, et le dossier
+est désormais celui de CETTE annonce.
+
+Ce que ça n'empêche pas, et qui est assumé : la personne peut confirmer un site qui n'est pas celui
+de l'employeur (hameçonnage). Elle y verrait écrits son nom, ses coordonnées et son CV — ce
+qu'elle y aurait tapé elle-même —, jamais ses réponses sensibles.
+
 ## Suite du chantier 2 (pas fait)
 
-1. **Mode générique** (formulaire inconnu) : relever les libellés, remplir ce qui se reconnaît avec
-   certitude (identité, contact, études, CV, liens), laisser le reste « à toi ». Le cerveau sait déjà
-   travailler sur un relevé seul (c'est ce que fait Lever). Reste le point de sécurité : sur un site
-   inconnu, aucune adresse ne prouve que la page est le formulaire de CETTE candidature. Proposition :
-   le clic de la personne sur l'icône, dans l'onglet ouvert par Kairo pour ce remplissage, vaut
-   rattachement de CE document — à passer en revue de sécurité avant d'écrire une ligne.
+1. **Mesurer le mode générique sur de vrais portails** : aucun n'est enregistré au banc (ils sont
+   presque tous des applications qui chargent leur formulaire par des appels que le banc ne rejoue
+   pas). Limites connues : un champ sans `name` ni `id` n'est pas relevé ; pas de pilote pour les
+   listes « maison » d'un site inconnu (elles restent « à toi »).
 2. **Plusieurs étapes** (Workday, Oracle) : `advance()` existe dans l'interface des adaptateurs et
    répond toujours « final » aujourd'hui. À écrire avec le mode générique : suivre « Next », s'arrêter
    avant le bouton final, un relevé par étape (le serveur le prévoit : `step_index`).

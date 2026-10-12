@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, summaryLine, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -166,5 +166,19 @@ describe("ce que le cerveau a à dire (copilote pour tous)", () => {
     assert.doesNotMatch(cloud, /Mac/);
     assert.match(cloud, /Tes réponses arriveront ici/);
     assert.equal(statusLine({ ...waiting, brain: "pending" }), "Kairo prépare tes réponses…");
+  });
+});
+
+describe("mode générique : la carte « Remplir cette page ? »", () => {
+  it("nomme le site tel qu'on le lit dans la barre d'adresse, et la candidature", () => {
+    assert.equal(confirmSiteLine("https://careers.example.org", "Acme · Software Engineering Intern"), "Kairo ne connaît pas ce site : careers.example.org. Ta candidature : Acme · Software Engineering Intern.");
+    assert.equal(confirmSiteLine("https://careers.example.org:8443", null), "Kairo ne connaît pas ce site : careers.example.org:8443.");
+    assert.equal(siteName("pas une adresse"), "pas une adresse");
+  });
+
+  it("dit ce qui sera rempli, ce qui ne le sera pas, et ce que la personne doit vérifier", () => {
+    assert.match(SITE_SCOPE, /identité, tes coordonnées, tes études, ton CV et tes liens/);
+    assert.match(SITE_SCOPE, /Le reste est à toi/);
+    assert.match(SITE_CHECK, /formulaire de l'employeur/);
   });
 });

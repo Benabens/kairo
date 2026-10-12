@@ -226,9 +226,12 @@ export function DetailModal() {
         void openInCopilot(target, undefined, { fresh }).then((r) => {
           if (r.ok) {
             toast(
-              r.resumed
-                ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
-                : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
+              r.generic
+                ? // Plateforme que Kairo ne connaît pas : c'est la personne qui mène l'onglet jusqu'au formulaire.
+                  `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
+                : r.resumed
+                  ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
+                  : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
             );
             // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
             if (r.rulesSeeded) toast("Tes règles de cases de consentement sont sur « cocher pour moi », accusés de lecture compris. Change un type dans Réglages › Copilote.");

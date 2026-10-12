@@ -24,6 +24,11 @@ export interface Binding {
   jobRef: string | null;
   /** Le document admis à parler pour ce remplissage ; absent tant qu'aucun ne s'est présenté. */
   documentId?: string;
+  /**
+   * Mode générique : l'origine que la personne a confirmée pour ce remplissage, dans cet onglet
+   * (`confirmSite`). Sans effet pour un remplissage rattaché à son annonce.
+   */
+  site?: string;
 }
 
 /** Ce que Chrome dit de l'émetteur d'un message (`chrome.runtime.MessageSender`). */
@@ -76,4 +81,69 @@ export function runForJob(runs: RunSummary[], jobRef: string): RunSummary | null
 export function keeps(bound: Binding, page: PageIdentity, clicked: boolean): boolean {
   if (page.jobRef !== null) return sameJob(page.jobRef, bound.jobRef);
   return page.confirmation && clicked;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mode générique : un formulaire que Kairo ne connaît pas             */
+/* (docs/COPILOT-PLATFORMS.md, « qui a le droit de recevoir un dossier ») */
+/* ------------------------------------------------------------------ */
+
+/** L'origine https d'une adresse ; null : pas une page web sûre. */
+function originOf(url: string | undefined): string | null {
+  try {
+    const u = new URL(url ?? "");
+    return u.protocol === "https:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Les agrégateurs d'annonces : le copilote n'y lit ni n'y écrit jamais (leurs conditions
+ * d'utilisation interdisent d'y automatiser quoi que ce soit — spec Q3). La personne clique leur
+ * « Postuler », arrive chez l'employeur, et c'est là que le copilote peut servir.
+ */
+const AGGREGATORS = /(^|\.)(linkedin\.com|licdn\.com|indeed\.[a-z]{2,3}(\.[a-z]{2})?)$/i;
+
+export function isAggregator(url: string | undefined): boolean {
+  try {
+    return AGGREGATORS.test(new URL(url ?? "").hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ce remplissage peut-il se faire ailleurs que sur une annonce reconnue ? Seulement si le SERVEUR
+ * ne lui connaît aucune plateforme (offre d'un agrégateur, portail maison). Un remplissage
+ * Greenhouse ou Lever, lui, ne sert que SON annonce — quoi que dise son rattachement.
+ */
+export function mayGoAnywhere(bound: Binding | null): boolean {
+  return bound !== null && bound.jobRef === null;
+}
+
+/**
+ * Le site que la personne doit confirmer avant que rien ne s'écrive dans cet onglet ; null : rien
+ * à confirmer (remplissage rattaché à son annonce, site déjà confirmé, page qui n'est pas en https).
+ */
+export function pendingSite(bound: Binding | null, tabUrl: string | undefined): string | null {
+  const origin = originOf(tabUrl);
+  return mayGoAnywhere(bound) && origin !== null && bound!.site !== origin ? origin : null;
+}
+
+/**
+ * Le oui de la personne : ce site, pour ce remplissage, dans cet onglet. Rend le rattachement à
+ * garder — sans document admis : celui qui se présentera devra être de ce site. null : refusé.
+ */
+export function confirmSite(bound: Binding | null, tabUrl: string | undefined): Binding | null {
+  const origin = originOf(tabUrl);
+  if (!mayGoAnywhere(bound) || origin === null || isAggregator(tabUrl)) return null;
+  return { runId: bound!.runId, jobRef: null, site: origin };
+}
+
+/** Ce document est-il admis par le oui de la personne ? Document principal, https, même origine. */
+export function admits(bound: Binding | null, sender: Sender): boolean {
+  if (!mayGoAnywhere(bound) || !bound!.site) return false;
+  if (sender.frameId !== 0 || !sender.documentId || isAggregator(sender.url)) return false;
+  return originOf(sender.url) === bound!.site;
 }

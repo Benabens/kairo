@@ -36,6 +36,7 @@ import socket
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -55,7 +56,7 @@ LIVE_WINDOW = timedelta(minutes=15)
 # cloud ne dort jamais longtemps — la personne attend devant son onglet.
 IDLE_SECONDS = {routing.CLI: (2, 10), routing.SDK: (1, 3)}
 _APP = "id,opportunity_id,status,apply_status,dossier,dossier_hash,approved_at,updated_at"
-_RUN = "id,user_id,application_id,survey,form_url,state"
+_RUN = "id,user_id,application_id,survey,form_url,state,provider"
 # Tentatives d'écriture quand le dossier change sous le worker (correction en cours).
 WRITE_ATTEMPTS = 3
 
@@ -92,7 +93,34 @@ class Form:
         return self.provider == "greenhouse"
 
 
-def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> Form:
+def _confirmed_form(opp: dict, form_url: str | None, run_provider: str | None) -> Form:
+    """L'offre n'est d'aucune plateforme connue (agrégateur, portail maison) : le formulaire
+    est la page que la personne a confirmée dans l'extension — la seule à pouvoir le faire
+    (son clic sur l'icône, dans l'onglet ouvert pour ce remplissage). Ici on ne peut que
+    lire son adresse : https, et la plateforme qu'elle désigne quand c'en est une."""
+    try:
+        parts = urlsplit(str(form_url or ""))
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        host, parts = "", None
+    if parts is None or parts.scheme != "https" or not host:
+        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire reconnu.")
+    posting = ats.posting_of(form_url)
+    if posting is not None:  # « Postuler » a mené à un formulaire Lever
+        return Form(posting.provider, posting.company, posting.job_id, (posting.form_url,))
+    if host == "greenhouse.io" or host.endswith(".greenhouse.io"):
+        token, job_id = board_and_id(None, form_url)
+        if token and job_id:
+            return Form("greenhouse", token, job_id)
+    if run_provider != copilot.GENERIC:
+        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire reconnu.")
+    # Formulaire inconnu : une candidature = un dossier, quel que soit le site.
+    return Form(copilot.GENERIC, host, str(opp.get("id") or ""), (str(form_url),))
+
+
+def _form_of(
+    opp: dict, previous: dict | None, form_url: str | None, run_provider: str | None = None
+) -> Form:
     """Le formulaire à préparer : celui du dossier s'il existe (il ne change jamais sous les
     réponses de la personne — incident du 01/10), sinon celui de l'offre. L'onglet ouvert doit
     être CE formulaire. L'adresse de l'onglet est dite par la page — donc par qui la publie :
@@ -105,6 +133,10 @@ def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> Form:
     la même annonce — même société, même identifiant, sur l'hôte de la plateforme."""
     own = (previous or {}).get("job") or {}
     posting = None
+    if own.get("provider") == copilot.GENERIC:
+        # Le dossier d'un formulaire inconnu suit sa candidature : la page confirmée fait foi.
+        form = _confirmed_form(opp, form_url, copilot.GENERIC)
+        return Form(form.provider, str(own.get("board") or form.board), form.job_id, form.urls)
     if own.get("provider") not in (None, "", "greenhouse"):
         ref = f"{own.get('provider')}:{str(own.get('board') or '').lower()}/{own.get('gh_id')}"
         posting = ats.posting_from_ref(ref)
@@ -124,7 +156,7 @@ def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> Form:
     if own.get("board") and own.get("gh_id"):
         token, job_id = own["board"], str(own["gh_id"])
     if not token or not job_id:
-        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire reconnu.")
+        return _confirmed_form(opp, form_url, run_provider)
     page_token, page_id = board_and_id(None, form_url)
     if (page_id and page_id != job_id) or (page_token and page_token.lower() != token.lower()):
         raise TaskError(
@@ -254,7 +286,9 @@ def handle(
         "not_found",
         "Offre",
     )
-    form = _form_of(opp, app.get("dossier"), run.get("form_url"))
+    form = _form_of(opp, app.get("dossier"), run.get("form_url"), run.get("provider"))
+    if form.provider == copilot.GENERIC:
+        llm = None  # formulaire inconnu : ni choix au jugement, ni brouillon, aucun appel
     token, job_id = form.board, form.job_id
     schema = None
     if form.has_api:

@@ -27,3 +27,11 @@ test("jamais ailleurs que sur une page https : pages du navigateur, de l'extensi
     assert.equal(needsInjection(url, DECLARED), false, String(url));
   }
 });
+
+test("jamais de script posé sur un agrégateur, même au clic sur l'icône", () => {
+  const declared = ["https://*.greenhouse.io/*"];
+  assert.equal(needsInjection("https://www.linkedin.com/jobs/view/123", declared), false);
+  assert.equal(needsInjection("https://ch.indeed.com/viewjob?jk=1", declared), false);
+  // Un portail maison, lui, reçoit le script au clic (c'est ce clic qui donne l'accès à l'onglet).
+  assert.equal(needsInjection("https://careers.example.org/apply/42", declared), true);
+});

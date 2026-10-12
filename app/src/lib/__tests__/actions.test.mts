@@ -148,21 +148,26 @@ describe("copilote : « Candidater avec le copilote », pour tous les comptes (d
     assert.equal(of(null).more.includes("connect_copilot"), true);
     assert.equal(of(app({}), GH, true).more.includes("connect_copilot"), true);
     assert.equal(A.ACTION_LABELS.connect_copilot, "Connecter l'extension");
-    assert.equal(of(app({}), linkedin).more.includes("connect_copilot"), false);
+    assert.equal(of(app({}), linkedin).more.includes("connect_copilot"), true);
   });
 
-  it("Lever aussi (chantier 2) ; une plateforme reconnue mais pas encore remplie (Ashby) : pas de bouton", () => {
+  it("Lever aussi (chantier 2), et toute annonce qui a une adresse web : le copilote y va en mode générique", () => {
     const lever = { source: "ats:lever:palantir", url: "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c" };
     assert.deepEqual([of(app({}), lever).copilot, of(null, lever, true).copilot], [true, true]);
     // « Préparer » (le dossier du cloud) reste une affaire Greenhouse : il lit l'API de Greenhouse.
     assert.equal(of(null, lever).more.includes("prepare"), false);
-    const ashby = { source: "ats:ashby:cohere", url: "https://jobs.ashbyhq.com/cohere/8c035d3d-081d-4c8a-914a-72f4efaad254" };
-    assert.equal(of(app({}), ashby).copilot, false);
+    // Plateforme reconnue sans adaptateur (Ashby), agrégateur (LinkedIn), portail maison : le bouton est là.
+    for (const url of ["https://jobs.ashbyhq.com/cohere/8c035d3d-081d-4c8a-914a-72f4efaad254", "https://www.linkedin.com/jobs/view/1", "https://careers.example.org/apply/42"]) {
+      const offer = { source: "x", url };
+      assert.deepEqual([of(app({}), offer).copilot, of(null, offer, true).copilot, of(app({}), offer).more[0]], [true, true, "connect_copilot"], url);
+    }
   });
 
-  it("jamais sur une plateforme que le copilote ne sait pas remplir, ni une fois la candidature envoyée", () => {
-    assert.equal(of(app({}), linkedin).copilot, false);
-    assert.equal(of(null, linkedin).copilot, false);
+  it("jamais sans adresse web sûre, ni une fois la candidature envoyée ou close", () => {
+    for (const url of ["", "http://careers.example.org/apply/42", "mailto:jobs@example.org", "javascript:alert(1)"]) {
+      assert.equal(of(app({}), { source: "manual", url }).copilot, false, url);
+      assert.equal(of(null, { source: "manual", url }).more.includes("connect_copilot"), false, url);
+    }
     const sent = of(app({ status: "applied", applyStatus: "submitted", currentStep: "sent" }));
     assert.deepEqual([sent.copilot, sent.more.includes("connect_copilot")], [false, false]);
     assert.equal(of(app({ status: "rejected" })).copilot, false);

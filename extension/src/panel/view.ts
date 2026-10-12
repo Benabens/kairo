@@ -171,3 +171,24 @@ const NOTICES: Record<BrainNotice, Notice> = {
 export function noticeOf(view: RunView): Notice | null {
   return view.notice ? (NOTICES[view.notice] ?? null) : null;
 }
+
+/* Mode générique : la carte « Remplir cette page ? » — ce qui va se passer, sur quel site, pour quelle candidature. */
+
+/** Le site, tel qu'on le lit dans la barre d'adresse (sans « https:// »). */
+export function siteName(origin: string): string {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return origin;
+  }
+}
+
+export function confirmSiteLine(origin: string, job: string | null): string {
+  const where = `Kairo ne connaît pas ce site : ${siteName(origin)}.`;
+  return job ? `${where} Ta candidature : ${job}.` : where;
+}
+
+export const SITE_SCOPE = "Il n'y remplira que ton identité, tes coordonnées, tes études, ton CV et tes liens. Le reste est à toi.";
+export const SITE_CHECK = "Vérifie que c'est bien le formulaire de l'employeur avant de continuer.";
+/** Sur LinkedIn ou Indeed : Kairo n'y fait rien, et dit où aller. */
+export const AGGREGATOR_NOTE = "Kairo ne lit ni ne remplit rien sur LinkedIn et Indeed. Clique leur bouton « Postuler » pour arriver sur le site de l'employeur, puis clique l'icône Kairo.";

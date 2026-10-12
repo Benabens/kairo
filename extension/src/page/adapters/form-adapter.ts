@@ -18,10 +18,10 @@ import type { Adapter, Match, PageEvent, PageInfo, Stage } from "./types";
 export interface FormSpec {
   id: Provider;
   recipe: SurveyRecipe;
-  /** Le formulaire de candidature. */
-  form: string;
-  /** Bouton FINAL : jamais cliqué, survolé, ciblé ni marqué. */
-  finalButton: string;
+  /** Le formulaire de candidature : un sélecteur, ou de quoi le trouver quand aucun ne le désigne. */
+  form: string | ((doc: Document) => Element | null);
+  /** Bouton FINAL : jamais cliqué, survolé, ciblé ni marqué. Un sélecteur, ou « cet élément en est-il (dans) un ? ». */
+  finalButton: string | ((el: Element) => boolean);
   /** Messages d'erreur de validation que la page affiche après un envoi refusé. */
   errors: string;
   /** L'annonce de cette adresse et ce qu'elle affiche ; null : pas une page de cette plateforme. */
@@ -30,6 +30,8 @@ export interface FormSpec {
   thanks: RegExp;
   /** L'annonce est fermée. */
   closed: RegExp;
+  /** Sans formulaire, la page n'est PAS de cette plateforme (mode générique : aucune adresse ne le dit). */
+  formRequired?: boolean;
 }
 
 /** Gestes que seul un humain peut produire « de confiance » (un script n'en fabrique pas). */
@@ -38,7 +40,8 @@ const GESTURES = ["keydown", "pointerdown", "paste", "cut", "drop"] as const;
 export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
   const { doc } = page;
   let last: FormSurvey | null = null;
-  const form = (): Element | null => doc.querySelector(spec.form);
+  const form = (): Element | null => (typeof spec.form === "string" ? doc.querySelector(spec.form) : spec.form(doc));
+  const isFinal = (el: Element): boolean => (typeof spec.finalButton === "string" ? el.closest(spec.finalButton) !== null : spec.finalButton(el));
   const here = (): URL => new URL(doc.location?.href ?? page.url.href);
 
   /**
@@ -61,6 +64,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       if (!at) return null;
       if (at.stage === "confirmation") return { jobRef: at.jobRef, stage: "confirmation" };
       if (form()) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "form" };
+      if (spec.formRequired) return null;
       if (spec.closed.test(textOf(doc.body).slice(0, 4000))) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "closed" };
       return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "posting" };
     },
@@ -87,7 +91,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       for (const fill of fills) {
         const el = last?.locate(fill.key) ?? null;
         // Jamais le bouton final, quoi que désigne la clé (défense en profondeur).
-        if (el && el.closest(spec.finalButton)) out.push({ key: fill.key, status: "skipped" as const, reason: "forbidden" as const });
+        if (el && isFinal(el)) out.push({ key: fill.key, status: "skipped" as const, reason: "forbidden" as const });
         else if (!el) out.push({ key: fill.key, status: "failed" as const, reason: "not_found" as const });
         else if (spec.recipe.manual?.(el)) out.push({ key: fill.key, status: "skipped" as const, reason: "no_driver" as const });
         else out.push({ key: fill.key, ...(await writeControl(el, fill.value, fill.hints)) });
@@ -126,7 +130,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
         }, 2500);
       };
       listen("click", (e) => {
-        if (e.isTrusted && e.target instanceof Element && e.target.closest(spec.finalButton)) final();
+        if (e.isTrusted && e.target instanceof Element && isFinal(e.target)) final();
       });
       listen("submit", (e) => {
         if (e.isTrusted && !clicked && inForm(e)) final();

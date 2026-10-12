@@ -86,6 +86,15 @@ describe("ouvrir une candidature dans le copilote", () => {
   });
 });
 
+describe("offre dont Kairo ne connaît pas la plateforme (mode générique)", () => {
+  it("le remplissage n'a pas d'annonce reconnue : la fiche le sait, pour dire quoi faire dans l'onglet", async () => {
+    const d = deps({ fetch: async () => new Response(JSON.stringify({ batchId: BATCH, runs: [{ id: "r1", jobRef: null }] }), { status: 201 }) });
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1, generic: true });
+    const known = deps({ fetch: async () => new Response(JSON.stringify({ batchId: BATCH, runs: [{ id: "r1", jobRef: "pinterest/7001" }] }), { status: 201 }) });
+    assert.deepEqual(await openInCopilot("app-1", known.deps), { ok: true, opened: 1 });
+  });
+});
+
 describe("l'extension du Web Store et celle chargée à la main n'ont pas le même identifiant", () => {
   it("celle qui est installée répond : les identifiants connus sont essayés dans l'ordre, le premier qui répond suffit", async () => {
     const asked: string[] = [];

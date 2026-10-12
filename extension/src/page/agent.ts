@@ -116,8 +116,11 @@ function reportable(f: PanelField): boolean {
 }
 
 export interface Agent {
-  /** Démarre le remplissage ; se résout quand la page attend la personne (ou n'a rien à faire). */
-  start(): Promise<void>;
+  /**
+   * Démarre le remplissage ; se résout quand la page attend la personne (ou n'a rien à faire).
+   * Faux : ce document ne sert aucun remplissage (pas un formulaire reconnu, ou pas admis).
+   */
+  start(): Promise<boolean>;
   /** L'élément à marquer pour un champ du dossier, retrouvé à l'instant (re-rendu du formulaire). */
   anchor(key: string): Element | null;
   stop(): void;
@@ -454,11 +457,17 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     cleanups.splice(0).forEach((f) => f());
   }
 
-  async function start(): Promise<void> {
+  /** Rend faux quand ce document ne sert aucun remplissage (pas un formulaire, ou pas admis). */
+  async function start(): Promise<boolean> {
     const match = adapter.match();
-    if (!match) return;
+    if (!match) return false;
     const hello = await transport.hello();
-    if (!hello) return;
+    if (!hello) return false;
+    await attached(match);
+    return true;
+  }
+
+  async function attached(match: NonNullable<ReturnType<Adapter["match"]>>): Promise<void> {
     const view = await api<RunView>("GET", "");
     if (TERMINAL_STATES.includes(view.run.state)) return;
     if (match.stage === "confirmation") {

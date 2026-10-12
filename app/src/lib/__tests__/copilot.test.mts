@@ -929,3 +929,15 @@ describe("identité d'une annonce hors Greenhouse (chantier 2 : Lever)", () => {
     for (const bad of ["lever:palantir/123", "workday:x", "", null]) assert.equal(C.formUrlOfRef(bad), null);
   });
 });
+
+describe("formulaire inconnu : même le CV est « à vérifier »", () => {
+  const file = (over: Record<string, unknown>) =>
+    toDossier({ version: 2, job: { provider: "generic", board: "careers.example.org", gh_id: "o1", title: "Intern", company: "Example", location: null, url: null, employment_type: null, duration: null, apply_urls: [] }, eligibility: { verdict: null, reasons: [], forced: false }, fields: [{ key: "cv", label: "Resume", field_name: "cv", type: "input_file", required: true, kind: "file", value: "cv.pdf", filename: "cv.pdf", source: "profile:documents.cv_general", confidence: "high", flag: null, survey_key: "cv", ...over }], empty: [], profile_missing: [], generated_at: "2026-10-12T10:00:00+00:00", hash: "0".repeat(24) })!;
+
+  it("un document que le cerveau dit « à valider » n'est pas sûr ; ailleurs, il le reste", () => {
+    const unknown = file({ confidence: "medium", flag: "a_valider", advice: { why: "Kairo ne connaît pas ce formulaire : relis ce champ, un libellé peut tromper.", choices: [] } });
+    assert.equal(C.fieldState(unknown, unknown.fields[0]), "check");
+    const known = file({});
+    assert.equal(C.fieldState(known, known.fields[0]), "sure");
+  });
+});

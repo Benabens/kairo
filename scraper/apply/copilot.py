@@ -435,7 +435,10 @@ def resolve(
     old = {str(f.get("key")): f for f in (previous or {}).get("fields") or []}
     step = (survey.get("step") or {}).get("index") or 0
     taken: set[str] = set()
-    rules = attestation or {}
+    generic = provider == GENERIC
+    # Formulaire inconnu : aucune case n'est cochée par règle (les consentements restent à la
+    # personne).
+    rules = {} if generic else (attestation or {})
     for f in dossier["fields"]:
         for stale in (
             "survey_key",
@@ -480,14 +483,15 @@ def resolve(
     fill.education_block(dossier["fields"], planner.profile, education)
     fill.grades_block(dossier["fields"], planner.profile)
     fill.explain_gaps(dossier["fields"], planner.profile)
-    fill.judge(
-        dossier["fields"],
-        job=job,
-        profile=planner.profile,
-        llm=planner.llm if judge is fill else judge,
-        previous=previous,
-        today=planner.today,
-    )
+    if not generic:
+        fill.judge(
+            dossier["fields"],
+            job=job,
+            profile=planner.profile,
+            llm=planner.llm if judge is fill else judge,
+            previous=previous,
+            today=planner.today,
+        )
     for f in dossier["fields"]:
         f["class"] = field_class(f)
         hints = {**_hints(f, planner.profile), **(f.get("hints") or {})}
@@ -498,6 +502,8 @@ def resolve(
         was = old.get(f["key"])
         if was and was.get("reviewed_at") and was.get("value") == f.get("value"):
             f["reviewed_at"] = was["reviewed_at"]
+    if generic:
+        _generic_scope(dossier["fields"])
     dossier["version"] = DOSSIER_VERSION
     dossier["empty"] = [
         f["key"]
@@ -506,6 +512,49 @@ def resolve(
     ]
     dossier["hash"] = dossier_hash(dossier)
     return dossier
+
+
+GENERIC = "generic"
+# Ce que le copilote écrit sur un formulaire qu'il ne connaît pas : des faits du profil, de ces
+# rubriques seulement (docs/COPILOT-PLATFORMS.md, « Mode générique »).
+_GENERIC_SOURCES = (
+    "profile:identity.",
+    "profile:links.",
+    "profile:education.",
+    "profile:documents.",
+)
+WHY_UNKNOWN_FORM = (
+    "Kairo ne connaît pas ce formulaire : il n'y remplit que ton identité, tes coordonnées, "
+    "tes études, ton CV et tes liens. Cette question est à toi."
+)
+WHY_UNKNOWN_CHECK = "Kairo ne connaît pas ce formulaire : relis ce champ, un libellé peut tromper."
+
+
+def _generic_scope(fields: list[dict]) -> None:
+    """Formulaire inconnu : périmètre réduit, et rien de « sûr ». Ce que la personne a mis
+    elle-même n'est jamais touché ; ce qui sort du périmètre est rendu vide, avec sa raison —
+    y compris une réponse sensible ou un brouillon que le profil aurait su donner."""
+    for f in fields:
+        if f.get("kind") == "hidden" or f.get("edited") or hand_written(f):
+            continue
+        value = f.get("value")
+        filled = value not in ("", None, [], False)
+        in_scope = (
+            filled
+            and f.get("kind") in ("known", "choice", "file")
+            and str(f.get("source") or "").startswith(_GENERIC_SOURCES)
+        )
+        if in_scope:
+            choices = (f.get("advice") or {}).get("choices") or []
+            f.update(confidence="medium", flag="a_valider")
+            f["advice"] = {"why": WHY_UNKNOWN_CHECK, "choices": choices}
+            continue
+        if f.get("kind") == "attestation":
+            continue  # une case : jamais cochée ici, elle dit déjà qu'elle est à la personne
+        f["value"] = [] if isinstance(value, list) else ""
+        f.update(confidence="low", flag="a_remplir" if f.get("required") else "optionnel")
+        f["advice"] = {"why": WHY_UNKNOWN_FORM, "choices": []}
+        f.pop("answered", None)
 
 
 def summary(dossier: dict) -> dict:

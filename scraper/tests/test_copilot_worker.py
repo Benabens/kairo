@@ -10,6 +10,7 @@ import contextlib
 import copy
 import io
 import json
+import tempfile
 import unittest
 from unittest import mock
 
@@ -823,12 +824,145 @@ class OtherPlatformTests(unittest.TestCase):
         self.solve(db)
         self.assertEqual(db.store["application"][0]["dossier"]["job"]["gh_id"], LEVER_ID)
 
-    def test_a_page_that_is_neither_greenhouse_nor_a_known_platform_stays_unsupported(self) -> None:
-        db = self.lever()
-        db.store["my_opportunity"][0].update(url="https://careers.example.com/apply/1", source="x")
+
+GENERIC_FORM = "https://careers.example.org/apply/42"
+
+
+class UnknownFormTests(unittest.TestCase):
+    """Mode générique : un formulaire que Kairo ne connaît pas (portail maison, ou la page où
+    mène le « Postuler » d'un agrégateur). Périmètre réduit, rien de sûr, jamais le modèle."""
+
+    def unknown(self, *, form_url: str = GENERIC_FORM, offer: str | None = None) -> FakeDb:
+        rows = store()
+        questions = [
+            lever_question("fname", "First name"),
+            lever_question("mail", "Email"),
+            lever_question("cv", "Resume", type="input_file", widget="file"),
+            lever_question("school", "University"),
+            lever_question("li", "LinkedIn profile", required=False),
+            lever_question(
+                "auth",
+                "Are you legally authorized to work in the United States?",
+                type="multi_value_single_select",
+                widget="radio_group",
+                options=["Yes", "No"],
+                optionsState="complete",
+            ),
+            lever_question(
+                "source",
+                "How did you hear about us?",
+                type="multi_value_single_select",
+                widget="native_select",
+                options=["LinkedIn", "Friend", "Other"],
+                optionsState="complete",
+            ),
+            lever_question(
+                "why", "Why do you want to join us?", type="textarea", widget="textarea"
+            ),
+            lever_question("emergency", "Emergency contact name", required=False),
+        ]
+        survey = {
+            "provider": "generic",
+            "step": {"index": 0, "count": 1, "title": None},
+            "questions": questions,
+        }
+        rows["copilot_run"][0].update(survey=survey, form_url=form_url, provider="generic")
+        rows["my_opportunity"][0].update(
+            company="Example Corp",
+            url=offer or "https://www.linkedin.com/jobs/view/123",
+            source="linkedin",
+        )
+        return NetworkDb(rows)
+
+    def solve(self, db: FakeDb, llm=None):
+        def never(*_a):
+            raise AssertionError("un formulaire inconnu n'interroge aucune API de plateforme")
+
+        profile = copy.deepcopy(PROFILE)
+        profile.setdefault("documents", {})["cv_general"] = self.cv.name
+        return worker.handle(
+            db,
+            TASK,
+            profile=profile,
+            bank=BANK,
+            llm=llm,
+            fetch=never,
+            fetch_education=never,
+            log=[].append,
+        )
+
+    def setUp(self) -> None:
+        # Un CV qui existe : le planificateur ne joint jamais un fichier absent.
+        self.cv = tempfile.NamedTemporaryFile(suffix=".pdf")  # noqa: SIM115 — fermé au nettoyage
+        self.addCleanup(self.cv.close)
+
+    def test_only_identity_contact_studies_cv_and_links_are_filled(self) -> None:
+        db = self.unknown()
+        self.solve(db)
+        f = fields(db)
+        self.assertEqual(f["fname"]["value"], PROFILE["identity"]["first_name"])
+        self.assertEqual(f["mail"]["value"], PROFILE["identity"]["email"])
+        self.assertTrue(f["cv"]["value"])
+        self.assertEqual(f["school"]["value"], PROFILE["education"]["school"])
+        # Hors périmètre : rien n'est écrit, et la personne sait pourquoi.
+        for key in ("auth", "source", "why"):
+            self.assertIn(f[key]["value"], ("", None, []), key)
+            self.assertIn("ne connaît pas ce formulaire", f[key]["advice"]["why"], key)
+        job = db.store["application"][0]["dossier"]["job"]
+        self.assertEqual((job["provider"], job["apply_urls"]), ("generic", [GENERIC_FORM]))
+
+    def test_nothing_is_sure_on_a_form_kairo_does_not_know(self) -> None:
+        db = self.unknown()
+        self.solve(db)
+        for key, f in fields(db).items():
+            if f["value"] not in ("", None, []):
+                self.assertEqual((f["confidence"], f["flag"]), ("medium", "a_valider"), key)
+                self.assertIn("formulaire", f["advice"]["why"], key)
+
+    def test_the_model_is_never_called(self) -> None:
+        from tests.test_copilot_fill_all import Model
+
+        model = Model({})
+        self.solve(self.unknown(), llm=model)
+        self.assertEqual(model.prompts, [])
+
+    def test_a_field_the_person_filled_keeps_its_value(self) -> None:
+        db = self.unknown()
+        self.solve(db)
+        row = db.store["application"][0]
+        mine = next(x for x in row["dossier"]["fields"] if x["key"] == "source")
+        mine.update(value="Friend", edited=True)
+        self.solve(db)
+        self.assertEqual(fields(db)["source"]["value"], "Friend")
+
+    def test_the_page_must_be_https_and_the_run_must_say_generic(self) -> None:
+        with self.assertRaises(worker.TaskError) as refused:
+            self.solve(self.unknown(form_url="http://careers.example.org/apply/42"))
+        self.assertEqual(refused.exception.code, "unsupported")
+        db = self.unknown()
+        db.store["copilot_run"][0]["provider"] = None
+        db.store["copilot_run"][0]["survey"]["provider"] = "greenhouse"
         with self.assertRaises(worker.TaskError) as refused:
             self.solve(db)
         self.assertEqual(refused.exception.code, "unsupported")
+
+    def test_an_offer_of_a_known_platform_never_goes_generic(self) -> None:
+        # Une candidature Greenhouse ne se prépare pas pour une autre page, même « confirmée ».
+        db = self.unknown(offer="https://job-boards.greenhouse.io/pinterest/jobs/7838577")
+        db.store["my_opportunity"][0]["source"] = "ats:greenhouse:pinterest"
+        with self.assertRaises(worker.TaskError) as refused:
+            self.solve(db)
+        self.assertEqual(refused.exception.code, "form_mismatch")
+
+    def test_the_aggregator_led_to_a_known_platform_its_rules_apply(self) -> None:
+        # « Postuler » sur LinkedIn a mené à un formulaire Lever : le dossier est celui de CETTE
+        # annonce Lever, préparé comme tout formulaire Lever (périmètre entier).
+        db = self.unknown(form_url=LEVER_FORM)
+        db.store["copilot_run"][0]["survey"]["provider"] = "lever"
+        db.store["copilot_run"][0]["provider"] = "lever"
+        self.solve(db)
+        job = db.store["application"][0]["dossier"]["job"]
+        self.assertEqual((job["provider"], job["board"], job["gh_id"]), ("lever", "acme", LEVER_ID))
 
 
 if __name__ == "__main__":

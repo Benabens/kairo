@@ -71,7 +71,9 @@ export function ficheActions(
   // Copilote (décision de Ben du 12/10) : pour TOUT compte, sur toute offre qu'il sait
   // remplir, tant que rien n'est envoyé. L'extension remplit le formulaire dans le navigateur
   // de la personne, qui relit et envoie. Un bouton à part : l'action principale ne bouge pas.
-  const fillable = greenhouse || postingOf(opp.url) !== null;
+  // Une plateforme que le copilote remplit (Greenhouse, Lever) — ou, en mode générique, toute
+  // annonce qui a une adresse web sûre : la personne y va, confirme le site, il remplit ce qu'il reconnaît.
+  const fillable = greenhouse || postingOf(opp.url) !== null || /^https:\/\//i.test(opp.url ?? "");
   if (!app) {
     return {
       primary: "wishlist",

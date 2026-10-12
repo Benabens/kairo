@@ -12,7 +12,8 @@ import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type A
 export type OpenResult =
   /** `rulesSeeded` : ses dix règles de cases de consentement viennent d'être posées — à lui dire. */
   /** `resumed` : un remplissage vivait encore pour cette candidature — il a été rouvert, rien n'a été créé. */
-  | { ok: true; opened: number; rulesSeeded?: true; resumed?: true }
+  /** `generic` : Kairo ne connaît pas la plateforme de cette offre — la personne va jusqu'au formulaire et clique l'icône. */
+  | { ok: true; opened: number; rulesSeeded?: true; resumed?: true; generic?: true }
   | { ok: false; message: string; signedOut?: true; missing?: true; installUrl?: string };
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
@@ -95,7 +96,7 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
   let res: Response;
-  let body: ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown }[] } & Partial<CopilotError>) | null;
+  let body: ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown; jobRef?: unknown }[] } & Partial<CopilotError>) | null;
   for (let attempt = 1; ; attempt++) {
     try {
       res = await deps.fetch("/api/copilot/batches", {
@@ -133,6 +134,7 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
     opened: reply.opened ?? 0,
     ...(body!.rulesSeeded === true ? { rulesSeeded: true as const } : {}),
     ...(resumed ? { resumed: true as const } : {}),
+    ...(body!.runs?.[0] && body!.runs[0].jobRef === null ? { generic: true as const } : {}),
   };
 }
 

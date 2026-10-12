@@ -45,7 +45,11 @@ export type PanelRequest =
   | { type: "panel.file.set"; kind: FileKind; file: StoredFile }
   | { type: "panel.file.get"; kind: FileKind }
   /** Rouvre l'onglet d'un remplissage vivant (reprise). */
-  | { type: "panel.open"; runId: string };
+  | { type: "panel.open"; runId: string }
+  /** Mode générique : le site de cet onglet attend-il le oui de la personne ? */
+  | { type: "panel.site"; tabId: number }
+  /** Son oui : ce site, pour ce remplissage, dans cet onglet. */
+  | { type: "panel.site.confirm"; tabId: number };
 
 export type Request = PageRequest | PanelRequest;
 
@@ -56,6 +60,11 @@ export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; code: stri
 export interface PageCommand {
   type: "sw.command";
   command: AgentCommand;
+}
+
+/** Service worker → script de page : « représente-toi » (la personne vient de confirmer ce site). */
+export interface PageRetry {
+  type: "sw.retry";
 }
 
 /** Service worker → panneau (diffusé à toutes les pages de l'extension). */

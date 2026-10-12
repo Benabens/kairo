@@ -684,6 +684,9 @@ function youReason(d: Dossier, f: DossierField): YouReason | null {
  */
 export function fieldState(d: Dossier, f: DossierField): FieldState {
   if (youReason(d, f)) return "you";
+  // Un document est sûr (c'est le sien, dans le champ qui le demande) — sauf quand le cerveau le
+  // dit « à valider » : sur un formulaire inconnu, rien de ce qui s'écrit n'est tenu pour sûr.
+  if (f.kind === "file" && f.flag === "a_valider" && !f.edited) return "check";
   if (f.kind === "sensitive" || f.kind === "file" || f.kind === "attestation" || f.edited) return "sure";
   if (f.kind === "free_text") return "check";
   return f.confidence === "high" && f.flag !== "a_valider" ? "sure" : "check";
