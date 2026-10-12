@@ -18,6 +18,11 @@
  * (`fixtures/ats-vectors.json`). La session « sources » tient de son côté la clé d'annonce du
  * catalogue (`kairo_url_key`, migration 096) : à réunir en une seule table quand les deux
  * branches seront dans main.
+ *
+ * L'étiquette d'une OFFRE se lit par `platformOfOffer` : sa source d'abord (le collecteur sait
+ * quelle plateforme il a lue, même sur le domaine de l'employeur — Eightfold sur
+ * `campusjobs.mlp.com`), son adresse ensuite. Comme `platformOf`, elle n'ouvre aucun droit :
+ * ce que le copilote remplit se décide sur la PAGE.
  */
 import type { Provider } from "./copilot";
 
@@ -164,4 +169,33 @@ export function platformOf(url: string | URL): Platform | null {
   if (!u || !/^https?:$/.test(u.protocol)) return null;
   const host = u.hostname.toLowerCase();
   return PLATFORMS.find((p) => p.host.test(host) && (!p.path || p.path.test(u.pathname)))?.platform ?? null;
+}
+
+/** Les plateformes qu'une source de collecte peut nommer (`ats:<plateforme>:<board>`, `scraper/registry.yaml`). */
+const SOURCE_PLATFORMS: ReadonlySet<string> = new Set(Object.keys(PLATFORM_LABELS).filter((p) => p !== "generic"));
+
+/**
+ * La plateforme que dit la SOURCE d'une offre : `ats:eightfold:campusjobs.mlp.com` → Eightfold.
+ * null : la source n'en nomme aucune (reprise LinkedIn, ajout à la main, site lu par un
+ * connecteur maison) — rien n'est deviné.
+ */
+export function platformOfSource(source: string | null | undefined): Platform | null {
+  const [family, platform, board] = (source ?? "").split(":");
+  return family === "ats" && board && SOURCE_PLATFORMS.has(platform) ? (platform as Platform) : null;
+}
+
+/** LA règle pour une offre : ce que dit sa source quand elle le sait, sinon la signature de son adresse. */
+export function platformOfOffer(offer: { source?: string | null; url?: string | null }): Platform | null {
+  return platformOfSource(offer.source) ?? (offer.url ? platformOf(offer.url) : null);
+}
+
+/**
+ * Les plateformes qui demandent un compte candidat AVANT d'afficher le formulaire. La personne
+ * s'y connecte elle-même : le copilote ne crée jamais de compte et ne tape jamais de mot de
+ * passe. Eightfold : constaté le 13/10 (Millennium) ; Workday, Oracle : `docs/COPILOT-PLATFORMS.md`.
+ */
+const LOGIN_FIRST: readonly Platform[] = ["workday", "oracle", "eightfold"];
+
+export function loginFirst(platform: Platform | null | undefined): boolean {
+  return platform != null && LOGIN_FIRST.includes(platform);
 }

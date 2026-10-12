@@ -1097,6 +1097,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .sendq-row .note[data-coverage="full"] { color: var(--ink-2); }
 .sendq-row .mono { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .sendq-row .score { justify-self: end; }
+.sendq-held .sendq-row .t, .sendq-held .sendq-row .score { opacity: .62; }
 .sendq-pair { padding: 12px 16px; border-top: 1px solid var(--line); }
 .sendq-more { padding: 9px 16px; border-top: 1px solid var(--line); font-size: 1.2rem; color: var(--ink-3); }
 .sendq-pair h3 { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; }
