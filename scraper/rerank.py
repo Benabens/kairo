@@ -4,6 +4,7 @@
     uv run python rerank.py --all               # le fait
     uv run python rerank.py                     # le compte du client (défaut : le propriétaire)
     uv run python rerank.py --user a@b.c        # un compte précis
+    uv run python rerank.py --user-id <uuid> --skip-facts   # le job `rerank` du worker
     uv run python rerank.py --all --report 25   # + répartition des notes et tête du classement
     uv run python rerank.py --all --scheduled   # planifié : rien avant le premier recalcul
 
@@ -49,6 +50,7 @@ _FACTS_PAGE = 300  # avec description : pages courtes
 _PROGRESS_EVERY = 3000  # une ligne de journal toutes les N annonces lues
 _PAGE = 1000
 _WRITE = 500
+_MAX_ACCOUNT_PASSES = 3  # profil modifié pendant la passe : rejouée, sans boucler sans fin
 _FACTS_SELECT = "id,title,company,location,space,description,requirements"
 _CLUSTER_SELECT = "id,cluster_key,source,owner_only,scraped_at,location,duplicate_of"
 _READING_SELECT = (
@@ -318,17 +320,26 @@ def rerank_account(
     top: int = 0,
     log: Callable[[str], None] = print,
 ) -> int:
-    """Passe 3 pour UN compte (`client` agit pour lui). Rend le nombre de lectures écrites."""
-    ranker = ranking.load(client, user_id)
-    rows = fetch_readings(client)
-    if pending is not None:
-        rows = pending.apply(rows, "signals", "duplicate_of")
-    writes = plan_readings(rows, ranker, fetch_tracked(client, user_id))
-    if not dry_run:
-        personal.write(client, writes, user_id=user_id)
+    """Passe 3 pour UN compte (`client` agit pour lui). Rend le nombre de lectures écrites.
+
+    Le compte peut modifier son profil pendant que la passe écrit (plusieurs secondes sur un
+    gros compte) : elle est rejouée tant que le profil relu à la fin n'est plus celui du
+    début, pour ne jamais laisser un classement calculé sur un profil déjà remplacé."""
+    written = 0
+    for _ in range(_MAX_ACCOUNT_PASSES):
+        ranker = ranking.load(client, user_id)
+        rows = fetch_readings(client)
+        if pending is not None:
+            rows = pending.apply(rows, "signals", "duplicate_of")
+        writes = plan_readings(rows, ranker, fetch_tracked(client, user_id))
+        if not dry_run:
+            personal.write(client, writes, user_id=user_id)
+        written += len(writes)
+        if dry_run or ranking.load(client, user_id).version == ranker.version:
+            break
     if top:
         print_report(rows, writes, top, log)
-    return len(writes)
+    return written
 
 
 # --------------------------------------------------------------------------- #
@@ -431,6 +442,11 @@ def main() -> None:
     who = ap.add_mutually_exclusive_group()
     who.add_argument("--all", action="store_true", help="tous les comptes qui ont un profil")
     who.add_argument("--user", default=None, help="email d'un compte précis")
+    who.add_argument(
+        "--user-id",
+        default=None,
+        help="identifiant d'un compte précis (le worker : aucune adresse dans un journal)",
+    )
     ap.add_argument("--dry-run", action="store_true", help="dit ce qui changerait, n'écrit rien")
     ap.add_argument(
         "--skip-facts", action="store_true", help="ne relit ni les annonces ni les doublons"
@@ -464,6 +480,8 @@ def main() -> None:
         if not user_id:
             raise SystemExit(f"compte inconnu : {args.user}")
         user_ids = [user_id]
+    elif args.user_id:
+        user_ids = [args.user_id.strip()]
     else:
         user_ids = [personal.user_of(client)]
 

@@ -23,7 +23,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 AMAZON = "2027 Software Dev Engineer Intern - Germany"
-TEXT = "Join the team. You will build services with Python and ship them to production."
+STAGE = ("Stage de fin d'études - Data Scientist H/F", "Sagemcom")
+TEXT ="Join the team. You will build services with Python and ship them to production."
 # (titre, société, lieu, source, description, note d'avant de Ben, note d'avant d'Alice)
 OFFERS = [
     (AMAZON, "Amazon", "Berlin, Berlin, Germany", "linkedin", None, 90, None),
@@ -279,6 +280,50 @@ def test_a_changed_profile_recomputes_without_any_model_call(admin, clients):
     assert report.accounts == {OWNER_ID: 0, ALICE_ID: 2}  # sa version change, pas celle de Ben
     stage = readings(admin, ALICE_ID)[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]
     assert (stage["base"], stage["score"], stage["llm_version"]) == (86, 86, "llm-v1")
+
+
+def test_a_profile_changed_during_the_pass_is_not_left_behind(admin, clients):
+    import personal
+    from scoring import ranking
+
+    _client, client_for = clients
+    real_write, changed = personal.write, []
+
+    def write_then_change_her_mind(client, writes, **kw):
+        real_write(client, writes, **kw)
+        # Elle revient à « master » pendant que le recalcul écrit SES lectures.
+        if kw.get("user_id") == ALICE_ID and not changed:
+            changed.append(True)
+            admin.execute(
+                "update public.profile set study_level = 'msc' where user_id = %s", (ALICE_ID,)
+            )
+
+    admin.execute("update public.profile set study_level = 'bsc' where user_id = %s", (ALICE_ID,))
+    with mock.patch.object(personal, "write", side_effect=write_then_change_her_mind):
+        report = run(clients, dry_run=False, facts=False)
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert (stage["base"], stage["score"], stage["flags"]) == (86, 86, [])  # lu en master
+    assert stage["version"] == ranking.load(client_for(ALICE_ID), ALICE_ID).version
+    assert report.accounts[ALICE_ID] == 4  # deux lectures, écrites en bachelor puis en master
+
+
+def test_the_job_of_one_account_recomputes_it_by_its_id_and_nothing_else(admin, clients, capsys):
+    import rerank
+
+    before = readings(admin, OWNER_ID)
+    admin.execute("update public.profile set languages = '{en}' where user_id = %s", (ALICE_ID,))
+    with mock.patch("sys.argv", ["rerank.py", "--user-id", ALICE_ID, "--skip-facts"]):
+        rerank.main()
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert any(flag.startswith("langue:") for flag in stage["flags"])  # annonce en français
+    assert stage["score"] < stage["base"]
+    assert readings(admin, OWNER_ID) == before
+    assert "sur 1 compte(s)" in capsys.readouterr().out
+
+    admin.execute("update public.profile set languages = '{fr,en}' where user_id = %s", (ALICE_ID,))
+    with mock.patch("sys.argv", ["rerank.py", "--user-id", ALICE_ID, "--skip-facts"]):
+        rerank.main()
+    assert readings(admin, ALICE_ID)[STAGE]["flags"] == []
 
 
 def test_a_hidden_copy_is_never_sent_to_the_model(admin, clients):
