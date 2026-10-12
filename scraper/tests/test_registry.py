@@ -55,25 +55,40 @@ class RegistryFileTests(unittest.TestCase):
         self.assertEqual((main.name, main.params["domain"]), ("Millennium", "mlp.com"))
         self.assertFalse(main.all_titles)
 
-    def test_les_sources_de_l_etape_b(self) -> None:
-        by_key = {(t.provider, t.slug): t for t in registry.load_file()}
-        sig = by_key[("jibe", "careers.sig.com")]
-        self.assertEqual(sig.name, "Susquehanna International Group")
+    def test_les_sources_de_l_etape_b_sont_pretes_et_eteintes(self) -> None:
+        """Huit sources écrites le 13/10, livrées éteintes : leurs conditions d'utilisation
+        ont été lues, les ouvrir à tous les comptes est une décision de Ben. Éteinte = hors de
+        la liste que le collecteur parcourt."""
+        collected = {(t.provider, t.slug) for t in registry.load_file()}
+        ready = {
+            (row["provider"], row["slug"]): row
+            for row in registry.rows()
+            if not row.get("enabled", True)
+        }
         self.assertEqual(
-            by_key[("avature", "careers.twosigma.com")].params["listing_path"], "/careers/OpenRoles"
+            set(ready),
+            {
+                ("jibe", "careers.sig.com"),
+                ("avature", "careers.twosigma.com"),
+                ("amazon", "amazon.jobs"),
+                ("deshaw", "deshaw.com"),
+                ("gresearch", "gresearch.com"),
+                ("google", "google.com/careers"),
+                ("apple", "jobs.apple.com"),
+                ("socgen", "careers.societegenerale.com"),
+            },
         )
-        self.assertEqual(by_key[("amazon", "amazon.jobs")].name, "Amazon")
+        self.assertEqual(set(ready) & collected, set())
+        # Prêtes : chacune a son connecteur, et le nom que le catalogue connaît.
+        self.assertTrue(all(provider in registry.providers() for provider, _ in ready))
+        self.assertEqual(ready[("deshaw", "deshaw.com")]["company"], "The D. E. Shaw Group")
+        self.assertEqual(
+            ready[("avature", "careers.twosigma.com")]["params"]["listing_path"],
+            "/careers/OpenRoles",
+        )
         # Le site campus de Morgan Stanley (tal.net) sert un défi anti-robot depuis le 13/10 :
-        # il n'est plus au registre (un défi ne se contourne pas et ne se resonde pas).
-        self.assertNotIn(("talnet", "morganstanley.tal.net/1"), by_key)
-        # Le nom du catalogue, pour que la reprise LinkedIn et la page carrière se rejoignent.
-        self.assertEqual(by_key[("deshaw", "deshaw.com")].name, "The D. E. Shaw Group")
-        self.assertEqual(by_key[("gresearch", "gresearch.com")].name, "G-Research")
-        self.assertEqual(
-            by_key[("socgen", "careers.societegenerale.com")].name, "Société Générale"
-        )
-        self.assertEqual(by_key[("google", "google.com/careers")].name, "Google")
-        self.assertEqual(by_key[("apple", "jobs.apple.com")].name, "Apple")
+        # il n'est plus au registre du tout (un défi ne se contourne pas et ne se resonde pas).
+        self.assertFalse(any(row["provider"] == "talnet" for row in registry.rows()))
 
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}

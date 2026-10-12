@@ -5,6 +5,8 @@
 # minuscules, jamais de rapprochement flou — même règle que le Réseau).
 # `uncovered` : pourquoi l'entreprise n'a pas de source directe (affiché dans le rapport).
 # `partial` : ce que la source directe ne voit pas, quand elle ne voit pas tout (affiché aussi).
+# Une entreprise dont la ligne du registre est éteinte (`enabled: false`) n'a pas de source :
+# l'audit ne lit pas son site, et affiche son `uncovered`.
 # Les sources d'une entreprise sont les lignes de `registry.yaml` qui portent un de ses noms.
 companies:
   # ── Quant / trading ────────────────────────────────────────────────────────────
@@ -31,6 +33,7 @@ companies:
   - name: Susquehanna (SIG)
     aliases: [Susquehanna International Group, Susquehanna, SIG]
     careers_url: "https://careers.sig.com/jobs"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: Hudson River Trading
     aliases: [Hudson River Trading, HRT]
     careers_url: "https://www.hudsonrivertrading.com/careers/"
@@ -43,9 +46,11 @@ companies:
   - name: Two Sigma
     aliases: [Two Sigma]
     careers_url: "https://careers.twosigma.com/careers/OpenRoles"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: D. E. Shaw
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
     careers_url: "https://www.deshaw.com/careers/choose-your-path"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: Point72
     aliases: [Point72]
     careers_url: "https://careers.point72.com/"
@@ -62,6 +67,7 @@ companies:
   - name: G-Research
     aliases: [G-Research]
     careers_url: "https://www.gresearch.com/vacancies/"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: XTX Markets
     aliases: [XTX Markets]
     careers_url: "https://www.xtxmarkets.com/careers/"
@@ -84,6 +90,7 @@ companies:
   - name: Google
     aliases: [Google, Google DeepMind]
     careers_url: "https://www.google.com/about/careers/applications/jobs/results"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
     partial: "le robots.txt de Google interdit les pages suivantes des résultats : seuls les 20 stages les plus récents sont lus à chaque passage (76 ouverts le 12/10/2026)"
   - name: Meta
     aliases: [Meta]
@@ -92,12 +99,14 @@ companies:
   - name: Apple
     aliases: [Apple]
     careers_url: "https://jobs.apple.com/en-us/search"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: Microsoft
     aliases: [Microsoft]
     careers_url: "https://apply.careers.microsoft.com/careers"
   - name: Amazon
     aliases: [Amazon, Amazon Web Services (AWS), Amazon Science, Amazon Business, Amazon Music]
     careers_url: "https://www.amazon.jobs/en/"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: NVIDIA
     aliases: [NVIDIA, NVIDIA AI]
     careers_url: "https://www.nvidia.com/en-us/about-nvidia/careers/"
@@ -125,6 +134,7 @@ companies:
     aliases: [Société Générale, Societe Generale,
               "Societe Generale Corporate and Investment Banking - SGCIB"]
     careers_url: "https://careers.societegenerale.com/rechercher"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
     partial: "le sitemap ne donne pas le contrat : une offre étudiante dont le nom de page ne le dit pas n'est pas vue (193 vues sur 257 comptées par le site le 12/10/2026)"
   - name: Natixis
     aliases: [Natixis, Natixis Corporate & Investment Banking]
