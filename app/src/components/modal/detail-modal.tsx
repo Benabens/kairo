@@ -218,8 +218,12 @@ export function DetailModal() {
         return;
       }
       case "open_copilot": {
-        if (!app) return;
-        void openInCopilot(app.id).then((r) => {
+        // Offre pas encore suivie : la candidature se crée au clic (Wishlist), puis s'ouvre.
+        const fresh = !app;
+        if (fresh) store.follow(oppId);
+        const target = app?.id ?? store.getState().applications[oppId]?.id;
+        if (!target) return;
+        void openInCopilot(target, undefined, { fresh }).then((r) => {
           if (r.ok) {
             toast(
               r.resumed
@@ -232,7 +236,9 @@ export function DetailModal() {
           }
           // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
           if (r.signedOut) setPairOpen(true);
-          toast(r.message);
+          // Pas d'extension dans ce navigateur : le lien pour l'installer, quand elle est publiée.
+          const install = r.missing ? r.installUrl : undefined;
+          toast(r.message, install ? { action: { label: "Installer l'extension", onClick: () => window.open(install, "_blank", "noopener,noreferrer") } } : undefined);
         });
         return;
       }
@@ -447,6 +453,11 @@ export function DetailModal() {
                 {actions.primary ? (
                   <button className="btn btn-primary" onClick={() => run(actions.primary!)}>
                     {ACTION_LABELS[actions.primary]}
+                  </button>
+                ) : null}
+                {actions.copilot ? (
+                  <button className="btn btn-ghost" onClick={() => run("open_copilot")}>
+                    {ACTION_LABELS.open_copilot}
                   </button>
                 ) : null}
                 <div className="m-actions-row">

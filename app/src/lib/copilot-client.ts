@@ -8,11 +8,12 @@
 import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type AttestationType, type CopilotError, type PairedExtension } from "./copilot";
 
 /** `signedOut` : l'extension est là, mais pas connectée à ce compte — proposer de la connecter. */
+/** `missing` : aucune extension Kairo ne répond dans ce navigateur — proposer de l'installer (`installUrl`). */
 export type OpenResult =
   /** `rulesSeeded` : ses dix règles de cases de consentement viennent d'être posées — à lui dire. */
   /** `resumed` : un remplissage vivait encore pour cette candidature — il a été rouvert, rien n'a été créé. */
   | { ok: true; opened: number; rulesSeeded?: true; resumed?: true }
-  | { ok: false; message: string; signedOut?: true };
+  | { ok: false; message: string; signedOut?: true; missing?: true; installUrl?: string };
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
 export interface ApiDeps {
@@ -24,14 +25,34 @@ export interface ApiDeps {
 export interface OpenDeps extends ApiDeps {
   /** Message à l'extension ; null : absente, ou elle ne répond pas. */
   send: (extensionId: string, message: unknown) => Promise<{ ok?: boolean; opened?: number; code?: string } | null>;
-  extensionId: string;
+  /** Les identifiants sous lesquels l'extension peut être installée, du plus probable au moins. */
+  extensionIds: string[];
+  /** Où l'installer (fiche du Chrome Web Store) ; absent : pas encore publiée. */
+  installUrl?: string;
+  wait: (ms: number) => Promise<void>;
 }
 
 const SIGNED_OUT_SITE = "Reconnecte-toi à Kairo, puis réessaie.";
 const UNREACHABLE = "Kairo est injoignable. Vérifie ta connexion, puis réessaie.";
 
-const NO_EXTENSION =
-  "Le remplissage est prêt, mais l'extension Kairo ne répond pas. Installe-la ou recharge-la, puis ouvre son panneau : il propose de le reprendre.";
+const NO_EXTENSION = "Ta candidature est prête, il manque l'extension Kairo dans ce navigateur. Installe-la, connecte-la, puis clique à nouveau.";
+/** Une candidature créée à l'instant s'écrit en base en arrière-plan : essais, puis attente entre deux. */
+const FRESH_TRIES = 4;
+const FRESH_WAIT_MS = 500;
+
+/**
+ * Les identifiants de l'extension : ceux de `NEXT_PUBLIC_KAIRO_EXTENSION_ID` (version du Chrome
+ * Web Store ; plusieurs séparés par une virgule), puis celui de la version chargée à la main.
+ */
+export function extensionIds(configured: string | undefined = process.env.NEXT_PUBLIC_KAIRO_EXTENSION_ID): string[] {
+  const listed = (configured ?? "").split(",").map((id) => id.trim()).filter((id) => /^[a-p]{32}$/.test(id));
+  return [...new Set([...listed, COPILOT_EXTENSION_ID])];
+}
+
+/** La fiche du Chrome Web Store, si elle est configurée et que c'en est bien une. */
+export function installUrl(configured: string | undefined = process.env.NEXT_PUBLIC_KAIRO_EXTENSION_URL): string | undefined {
+  return configured && /^https:\/\/chromewebstore\.google\.com\/detail\/[\w./-]+$/.test(configured.trim()) ? configured.trim() : undefined;
+}
 
 function browserDeps(): OpenDeps {
   return {
@@ -60,26 +81,35 @@ function browserDeps(): OpenDeps {
           resolve(null);
         }
       }),
-    extensionId: process.env.NEXT_PUBLIC_KAIRO_EXTENSION_ID || COPILOT_EXTENSION_ID,
+    extensionIds: extensionIds(),
+    installUrl: installUrl(),
+    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
 }
 
-export async function openInCopilot(applicationId: string, deps: OpenDeps = browserDeps()): Promise<OpenResult> {
+/**
+ * `fresh` : la candidature vient d'être créée par ce clic (offre pas encore suivie) ; son
+ * écriture en base peut ne pas être finie — « introuvable » est alors redemandé quelques fois.
+ */
+export async function openInCopilot(applicationId: string, deps: OpenDeps = browserDeps(), { fresh = false }: { fresh?: boolean } = {}): Promise<OpenResult> {
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
   let res: Response;
-  try {
-    res = await deps.fetch("/api/copilot/batches", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ application_ids: [applicationId] }),
-    });
-  } catch {
-    return { ok: false, message: UNREACHABLE };
+  let body: ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown }[] } & Partial<CopilotError>) | null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      res = await deps.fetch("/api/copilot/batches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ application_ids: [applicationId] }),
+      });
+    } catch {
+      return { ok: false, message: UNREACHABLE };
+    }
+    body = (await res.json().catch(() => null)) as typeof body;
+    if (!(fresh && res.status === 404 && attempt < FRESH_TRIES)) break;
+    await deps.wait(FRESH_WAIT_MS);
   }
-  const body = (await res.json().catch(() => null)) as
-    | ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown }[] } & Partial<CopilotError>)
-    | null;
   // Un remplissage vit encore pour cette candidature : le serveur le rend, l'extension le rouvre.
   const resumed = res.ok && body?.resumed === true && typeof body.runs?.[0]?.id === "string" ? body.runs[0].id : null;
   if (!res.ok || (!body?.batchId && !resumed)) {
@@ -87,11 +117,17 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
     if (error?.code === "already_running") return { ok: false, message: `${error.message} Reprends-le depuis le panneau du copilote.` };
     return { ok: false, message: error?.message ?? "Le remplissage n'a pas pu être créé. Réessaie dans un instant." };
   }
-  const reply = await deps.send(deps.extensionId, resumed ? { type: "kairo:run", runId: resumed } : { type: "kairo:batch", batchId: body!.batchId });
+  const message = resumed ? { type: "kairo:run", runId: resumed } : { type: "kairo:batch", batchId: body!.batchId };
+  // L'extension installée répond sous SON identifiant (Web Store ou chargée à la main) : le premier qui répond.
+  let reply: Awaited<ReturnType<OpenDeps["send"]>> = null;
+  for (const id of deps.extensionIds) {
+    reply = await deps.send(id, message);
+    if (reply) break;
+  }
   if (reply?.code === "unauthenticated") {
     return { ok: false, signedOut: true, message: "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis rouvre la candidature dans le copilote." };
   }
-  if (!reply?.ok) return { ok: false, message: NO_EXTENSION };
+  if (!reply?.ok) return { ok: false, missing: true, message: NO_EXTENSION, ...(deps.installUrl ? { installUrl: deps.installUrl } : {}) };
   return {
     ok: true,
     opened: reply.opened ?? 0,

@@ -1628,6 +1628,10 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .cloud-actions .btn { min-height: 44px; }
 }
 .set-intro { font-size: 1.2rem; line-height: 1.55; color: var(--ink-3); max-width: 72ch; margin: 0 0 10px; }
+/* Réglages › Copilote : les trois étapes (installer, connecter, candidater). */
+.set-steps { font-size: 1.2rem; line-height: 1.55; color: var(--ink-2); max-width: 72ch; margin: 0 0 12px; padding-left: 1.4em; list-style: decimal; }
+.set-steps li { padding-left: 2px; }
+.set-steps .tlink { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 2px; }
 /* Copilote : connecter l'extension (Réglages et fiche). Le code se lit de loin, en mono. */
 .pair { display: grid; gap: 10px; justify-items: start; }
 .pair .runs { width: 100%; }

@@ -285,17 +285,36 @@ describe("POST /batches : un lot et ses remplissages", () => {
     assert.equal(status, 404);
   });
 
-  it("un seul remplissage vivant par candidature : 409, et le lot commencé est annulé", async () => {
+  it("un remplissage interrompu ne bloque plus un nouveau lot : il le rejoint, les autres naissent (bug signalé : 409 pour tout le lot)", async () => {
     assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } }))[0], 201);
-    assert.deepEqual(await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM, APP] } }), [409, {
-      error: { code: "already_running", message: "Un remplissage est déjà en cours pour l'une de ces candidatures." },
-    }]);
-    // Un lot de plusieurs n'est jamais une reprise, dans quelque ordre que les candidatures viennent.
-    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP, APP_NO_FORM] } }))[0], 409);
-    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [1, 1]);
-    // Terminé (abandonné), le remplissage libère la candidature.
-    db.tables.copilot_run[0].state = "abandoned";
+    const old = db.tables.copilot_run[0];
+    old.state = "interrupted";
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM, APP] } });
+    assert.equal(status, 201);
+    const runs = body.runs as Row[];
+    // Dans l'ordre demandé ; celui d'APP est le MÊME remplissage, avec son état — rien n'est recréé pour lui.
+    assert.deepEqual(runs.map((r) => [r.applicationId, r.position, r.state, r.batchId]), [
+      [APP_NO_FORM, 0, "queued", body.batchId],
+      [APP, 1, "interrupted", body.batchId],
+    ]);
+    assert.equal(runs[1].id, old.id);
+    assert.equal(body.resumed, undefined);
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [2, 2]);
+    // Rejoué dans l'autre ordre : tout vit déjà, rien ne naît, personne n'est bloqué.
+    const [again, second] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP, APP_NO_FORM] } });
+    assert.equal(again, 201);
+    assert.deepEqual((second.runs as Row[]).map((r) => [r.applicationId, r.position]), [[APP, 0], [APP_NO_FORM, 1]]);
+    assert.equal(db.tables.copilot_run.length, 2);
+    // Terminé (abandonné), le remplissage libère la candidature : un neuf naît.
+    old.state = "abandoned";
     assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } }))[0], 201);
+    assert.equal(db.tables.copilot_run.length, 3);
+  });
+
+  it("le remplissage vivant d'un AUTRE compte n'entre jamais dans mon lot", async () => {
+    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" }))[0], 201);
+    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP, APP_ALICE] } }))[0], 404);
+    assert.deepEqual(db.tables.copilot_run.map((r) => r.user_id), [ALICE]);
   });
 });
 
@@ -370,6 +389,35 @@ describe("GET /runs/:id : ce que le panneau affiche", () => {
     assert.equal(await brain(), "pending");
     task.status = "done";
     assert.equal(await brain(), "idle");
+  });
+
+  it("la tâche qui attend est celle du Mac du propriétaire : la vue le dit ; celle d'un autre compte attend le service de Kairo", async () => {
+    const [id] = await start();
+    const view = async () => (await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } }))[1];
+    const task = { id: "t1", user_id: BEN, run_id: id, kind: "resolve", backend: "claude-cli", status: "queued", created_at: "2026-10-07T10:00:05.000Z", started_at: null };
+    db.tables.copilot_task.push(task);
+    assert.deepEqual([(await view()).brain, (await view()).brainOnMac], ["waiting", true]);
+    task.backend = "sdk";
+    assert.deepEqual([(await view()).brain, (await view()).brainOnMac], ["waiting", undefined]);
+  });
+
+  it("la dernière tâche dit ce qu'il reste à savoir : un code, jamais son message ni une réponse", async () => {
+    const [id] = await start();
+    const view = async () => (await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } }))[1];
+    assert.equal((await view()).notice, undefined);
+    const task: Row = { id: "t1", user_id: BEN, run_id: id, kind: "resolve", backend: "sdk", status: "done", created_at: "2026-10-07T10:00:05.000Z", started_at: "2026-10-07T10:00:06.000Z", message: null, result: { resolved: 9, budget: "quota" } };
+    db.tables.copilot_task.push(task);
+    assert.equal((await view()).notice, "quota");
+    Object.assign(task, { status: "failed", result: null, message: "no_profile : Remplis d'abord ton profil candidat dans Réglages." });
+    const body = await view();
+    assert.equal(body.notice, "no_profile");
+    assert.equal(JSON.stringify(body).includes("Remplis d'abord"), false);
+    // Une tâche plus récente est en route : plus rien à annoncer tant qu'elle n'a pas fini.
+    db.tables.copilot_task.push({ ...task, id: "t2", status: "running", message: null, created_at: "2026-10-07T10:00:28.000Z" });
+    assert.deepEqual([(await view()).brain, (await view()).notice], ["pending", undefined]);
+    // Dans le budget : rien à dire.
+    db.tables.copilot_task[1] = { ...task, id: "t2", status: "done", message: null, result: { resolved: 9, budget: "ok" }, created_at: "2026-10-07T10:00:28.000Z" };
+    assert.equal((await view()).notice, undefined);
   });
 });
 

@@ -210,8 +210,8 @@ export function SettingsForm() {
 
         <ApplyProfileSection />
 
-        {/* Copilote : au propriétaire seulement en S1 (le cerveau des autres comptes arrive au jalon S4). */}
-        {state.owner ? <CopilotSection /> : null}
+        {/* Copilote : pour tous les comptes (décision de Ben du 12/10) — extension, règles de cases. */}
+        <CopilotSection />
 
         <LlmJobsSection />
 

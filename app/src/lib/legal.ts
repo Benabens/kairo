@@ -4,7 +4,7 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-10-09";
+export const LEGAL_UPDATED = "2026-10-12";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
 
@@ -158,6 +158,8 @@ export const LEGAL_PATHS = {
   cgu: "/legal/cgu",
   privacy: "/legal/confidentialite",
   cookies: "/legal/cookies",
+  /** Confidentialité de l'extension Chrome du copilote (lien de sa fiche du Chrome Web Store). */
+  extension: "/legal/extension",
 } as const;
 
 export const LEGAL_LINKS = [
@@ -166,6 +168,7 @@ export const LEGAL_LINKS = [
   { href: LEGAL_PATHS.cgv, label: "CGV" },
   { href: LEGAL_PATHS.privacy, label: "Confidentialité" },
   { href: LEGAL_PATHS.cookies, label: "Cookies" },
+  { href: LEGAL_PATHS.extension, label: "Extension Chrome" },
 ] as const;
 
 /**

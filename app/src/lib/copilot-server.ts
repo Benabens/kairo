@@ -19,6 +19,7 @@ import { isClockSkewError, isTransientAuthError } from "./auth-guard";
 import {
   ATTESTATION_CHOICES,
   ATTESTATION_TYPES,
+  brainNotice,
   brainStatus,
   correctionRefusal,
   formUrlOf,
@@ -443,15 +444,26 @@ async function updateRun(sb: SupabaseClient, run: RunRow, update: Record<string,
   return updated;
 }
 
-/** Où en est le cerveau pour ce remplissage : ses tâches encore ouvertes le disent. */
-async function brainOf(sb: SupabaseClient, runId: string): Promise<BrainStatus> {
-  const tasks = await rows<{ status: string; created_at: string; started_at: string | null }>(
-    sb.from("copilot_task").select("status,created_at,started_at").eq("run_id", runId).in("status", ["queued", "running", "waiting"]),
+/**
+ * Où en est le cerveau pour ce remplissage : ses tâches encore ouvertes le disent ; quand il
+ * n'y en a plus, la dernière dit ce qu'il reste à savoir (`brainNotice`) — un code, jamais
+ * son message ni une réponse.
+ */
+async function brainOf(sb: SupabaseClient, runId: string): Promise<Pick<RunView, "brain" | "notice" | "brainOnMac">> {
+  const tasks = await rows<{ status: string; backend: string | null; created_at: string; started_at: string | null; message: string | null; result: unknown }>(
+    sb.from("copilot_task").select("status,backend,created_at,started_at,message,result").eq("run_id", runId).order("created_at", { ascending: false }).limit(10),
   );
-  return brainStatus(
-    tasks.map((t) => ({ status: t.status, createdAt: t.created_at, startedAt: t.started_at })),
+  const open = tasks.filter((t) => ["queued", "running", "waiting"].includes(t.status));
+  const brain = brainStatus(
+    open.map((t) => ({ status: t.status, createdAt: t.created_at, startedAt: t.started_at })),
     deps.now().getTime(),
   );
+  const notice = open.length === 0 ? brainNotice(tasks[0] ?? null) : null;
+  return {
+    brain,
+    ...(notice ? { notice } : {}),
+    ...(brain === "waiting" && open.some((t) => t.backend === "claude-cli") ? { brainOnMac: true } : {}),
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -468,8 +480,10 @@ export function getConfig(request: Request): Promise<Response> {
 
 /**
  * `POST /batches {application_ids, label?}` : un lot et un remplissage par candidature, dans
- * l'ordre donné. Tout ou rien : les remplissages partent en un seul ordre, et le lot est retiré
- * si la base les refuse (un remplissage vivant existe déjà, candidature d'un autre compte).
+ * l'ordre donné. Une candidature dont le remplissage vit encore (onglet fermé, page rechargée
+ * ailleurs, bloqué…) ne bloque rien : ce remplissage est REPRIS — seul, il est rendu tel quel
+ * (`resumed`) ; parmi d'autres, il rejoint le nouveau lot. Tout ou rien pour ce qui naît : le
+ * lot est retiré si la base refuse (candidature d'un autre compte).
  */
 export function postBatch(request: Request): Promise<Response> {
   return respond("POST batches", async () => {
@@ -490,28 +504,43 @@ export function postBatch(request: Request): Promise<Response> {
     const apps = await rows<JobRow>(sb.from("application").select(JOB_COLUMNS).in("id", ids));
     if (apps.length !== ids.length) refuse(404, "not_found", "Candidature introuvable.");
 
+    // Les remplissages encore vivants de ces candidatures. Sous la RLS du compte : jamais celui d'un autre.
+    const living = () => rows<RunRow>(sb.from("copilot_run").select(RUN_COLUMNS).in("application_id", ids).not("state", "in", "(submitted,abandoned)"));
+    const resume = async (run: RunRow) => json({ batchId: run.batch_id, runs: await summariesOf(sb, [run], apps), resumed: true });
+    let alive = await living();
+    if (ids.length === 1 && alive[0]) return resume(alive[0]);
+
     const [batch] = await rows<{ id: string }>(sb.from("copilot_batch").insert({ label }).select("id"));
-    const created = await sb
-      .from("copilot_run")
-      .insert(ids.map((application_id, position) => ({ batch_id: batch.id, application_id, position })))
-      .select(RUN_COLUMNS);
-    if (created.error) {
-      await sb.from("copilot_batch").delete().eq("id", batch.id);
-      // 23505 : index « un seul remplissage vivant par candidature ». 42501 : garde de la 080.
-      if (pgCode(created.error) === "23505") {
-        // Une candidature seule : son remplissage vivant est REPRIS (onglet fermé, page rechargée
-        // ailleurs…) au lieu d'être une impasse. Sous la RLS du compte : jamais celui d'un autre.
-        const [alive] = ids.length === 1
-          ? await rows<RunRow>(sb.from("copilot_run").select(RUN_COLUMNS).eq("application_id", ids[0]).not("state", "in", "(submitted,abandoned)").limit(1))
-          : [];
-        if (alive) return json({ batchId: alive.batch_id, runs: await summariesOf(sb, [alive], apps), resumed: true });
-        refuse(409, "already_running", "Un remplissage est déjà en cours pour l'une de ces candidatures.");
+    const taken = new Set(alive.map((r) => r.application_id));
+    const fresh = ids.map((application_id, position) => ({ batch_id: batch.id, application_id, position })).filter((r) => !taken.has(r.application_id));
+    let born: RunRow[] = [];
+    if (fresh.length > 0) {
+      const created = await sb.from("copilot_run").insert(fresh).select(RUN_COLUMNS);
+      if (created.error) {
+        await sb.from("copilot_batch").delete().eq("id", batch.id);
+        // 23505 : index « un seul remplissage vivant par candidature » — un autre onglet vient
+        // d'en ouvrir un entre la lecture et l'écriture. 42501 : garde de la 080.
+        if (pgCode(created.error) === "23505") {
+          alive = await living();
+          if (ids.length === 1 && alive[0]) return resume(alive[0]);
+          refuse(409, "already_running", "Un remplissage vient d'être ouvert ailleurs pour l'une de ces candidatures. Réessaie.");
+        }
+        if (pgCode(created.error) === "42501") refuse(404, "not_found", "Candidature introuvable.");
+        throw created.error;
       }
-      if (pgCode(created.error) === "42501") refuse(404, "not_found", "Candidature introuvable.");
-      throw created.error;
+      born = (created.data ?? []) as unknown as RunRow[];
     }
-    const runs = ((created.data ?? []) as unknown as RunRow[]).sort((a, b) => a.position - b.position);
-    // Première ouverture du copilote par le propriétaire : ses dix règles de cases de consentement
+    // Les vivants rejoignent le lot, à la place que la demande leur donne : l'extension ouvre
+    // (ou ramène devant) chaque remplissage du lot, sans rien recréer pour eux.
+    const adopted: RunRow[] = [];
+    for (const run of alive) {
+      const [moved] = await rows<RunRow>(
+        sb.from("copilot_run").update({ batch_id: batch.id, position: ids.indexOf(run.application_id) }).eq("id", run.id).select(RUN_COLUMNS),
+      );
+      if (moved) adopted.push(moved);
+    }
+    const runs = [...born, ...adopted].sort((a, b) => a.position - b.position);
+    // Première ouverture du copilote par le propriétaire : ses règles de cases de consentement
     // sont posées (sous son jeton), et la fiche le lui dit (spec § 7.5).
     const rulesSeeded = await seedOwnerRules(sb);
     return json({ batchId: batch.id, runs: await summariesOf(sb, runs, apps), ...(rulesSeeded ? { rulesSeeded: true } : {}) }, 201);
@@ -604,7 +633,7 @@ export function getRun(request: Request, id: string): Promise<Response> {
     const view: RunView = {
       run: await summaryOf(sb, run, app, dossier),
       version: app.updated_at,
-      brain: await brainOf(sb, run.id),
+      ...(await brainOf(sb, run.id)),
       fields: dossier ? panelFields(dossier) : [],
     };
     return json(view);
@@ -704,7 +733,7 @@ export function getFields(request: Request, id: string): Promise<Response> {
     const after = new URL(request.url).searchParams.get("after");
     const same = after !== null && (after === app.updated_at || after.replace(/ /g, "+") === app.updated_at);
     const dossier = same ? null : toDossier(app.dossier);
-    return json({ version: app.updated_at, brain: await brainOf(sb, run.id), fields: dossier ? panelFields(dossier) : [] });
+    return json({ version: app.updated_at, brain: (await brainOf(sb, run.id)).brain, fields: dossier ? panelFields(dossier) : [] });
   });
 }
 

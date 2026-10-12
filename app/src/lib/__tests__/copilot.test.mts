@@ -872,3 +872,33 @@ describe("option retenue par alias", () => {
     assert.equal(C.panelFields(d)[0].sourceLabel, "aucune source");
   });
 });
+
+describe("ce que la dernière tâche du cerveau dit à la personne (copilote pour tous)", () => {
+  const notice = (status: string, message: string | null = null, result: unknown = null) => C.brainNotice({ status, message, result });
+
+  it("rien à dire : pas de tâche, tâche encore ouverte, tâche aboutie dans son budget", () => {
+    assert.equal(C.brainNotice(null), null);
+    assert.equal(notice("queued"), null);
+    assert.equal(notice("running"), null);
+    assert.equal(notice("done", null, { resolved: 12, budget: "ok" }), null);
+    // Le propriétaire (abonnement) : pas de budget dans le résultat.
+    assert.equal(notice("done", null, { resolved: 12 }), null);
+  });
+
+  it("hors budget : le formulaire est rempli par les règles, et la personne sait pourquoi", () => {
+    for (const budget of ["quota", "spend_cap", "global_cap", "unavailable"]) {
+      assert.equal(notice("done", null, { budget }), budget);
+    }
+    assert.equal(notice("done", null, { budget: "autre chose" }), null);
+  });
+
+  it("tâche refusée : le code stable, jamais le message (il n'est pas écrit pour elle)", () => {
+    assert.equal(notice("failed", "no_profile : Remplis d'abord ton profil candidat dans Réglages."), "no_profile");
+    assert.equal(notice("failed", "unsupported : Ce formulaire n'est pas un formulaire Greenhouse reconnu."), "unsupported");
+    assert.equal(notice("failed", "form_mismatch : Le formulaire ouvert dans l'onglet n'est pas celui du dossier."), "form_mismatch");
+    assert.equal(notice("failed", "error : ValueError"), "failed");
+    assert.equal(notice("failed", null), "failed");
+    // Le dossier changeait sous le worker : le prochain relevé reprend, rien à annoncer.
+    assert.equal(notice("failed", "busy : Le dossier change trop vite : nouvelle tentative au prochain relevé."), null);
+  });
+});

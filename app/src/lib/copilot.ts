@@ -243,11 +243,23 @@ export interface RunSummary {
 /** Le cerveau, vu de l'extension : rien en cours, une tâche ouverte, ou le worker ne répond pas. */
 export type BrainStatus = "idle" | "pending" | "waiting";
 
+/**
+ * Ce que la dernière tâche du cerveau a à dire à la personne — un code stable, jamais une
+ * réponse. `no_profile` : rien à écrire, son profil candidat est vide. Les quatre suivants :
+ * le formulaire est rempli par les règles seules (quota du plan, plafond du compte, plafond
+ * de Kairo, modèle indisponible). Les autres : la préparation n'a pas abouti.
+ */
+export type BrainNotice = "no_profile" | "quota" | "spend_cap" | "global_cap" | "unavailable" | "unsupported" | "form_mismatch" | "failed";
+
 export interface RunView {
   run: RunSummary;
   /** Change à chaque écriture du dossier : `GET /runs/:id/fields?after=<version>`. */
   version: string;
   brain: BrainStatus;
+  /** Absent : rien à dire. */
+  notice?: BrainNotice | null;
+  /** La tâche qui attend est servie par le Mac du propriétaire (son abonnement) : le dire tel quel. */
+  brainOnMac?: boolean;
   fields: PanelField[];
 }
 
@@ -925,6 +937,32 @@ export function brainStatus(tasks: BrainTask[], now: number): BrainStatus {
   const open = tasks.filter((t) => t.status === "queued" || t.status === "running" || t.status === "waiting");
   if (open.some((t) => !stalled(t))) return "pending";
   return open.length > 0 ? "waiting" : "idle";
+}
+
+/** La dernière tâche d'un remplissage, telle que la base la garde (`copilot_task`). */
+export interface BrainOutcome {
+  status: string;
+  /** `<code> : <phrase>` pour une tâche refusée (scraper/copilot_worker.py). */
+  message: string | null;
+  /** Résumé chiffré d'une tâche aboutie ; `budget` y dit si le modèle a pu servir. */
+  result: unknown;
+}
+
+const BUDGET_NOTICES: readonly BrainNotice[] = ["quota", "spend_cap", "global_cap", "unavailable"];
+const FAILURE_NOTICES: readonly BrainNotice[] = ["no_profile", "unsupported", "form_mismatch"];
+
+/** Ce que la dernière tâche dit à la personne ; null : rien (en cours, aboutie dans son budget, à reprendre). */
+export function brainNotice(last: BrainOutcome | null): BrainNotice | null {
+  if (!last) return null;
+  if (last.status === "failed") {
+    const code = /^([a-z_]+) :/.exec(last.message ?? "")?.[1] ?? "";
+    // Le dossier changeait sous le worker : le relevé suivant reprend, rien à annoncer.
+    if (code === "busy") return null;
+    return FAILURE_NOTICES.find((n) => n === code) ?? "failed";
+  }
+  if (last.status !== "done") return null;
+  const budget = (last.result as { budget?: unknown } | null)?.budget;
+  return BUDGET_NOTICES.find((n) => n === budget) ?? null;
 }
 
 /** Rapport où le copilote note ses écritures : celui de l'essai à blanc s'il existe, sinon le sien. */

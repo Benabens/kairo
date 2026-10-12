@@ -26,7 +26,8 @@ function deps(over: Partial<Parameters<typeof openInCopilot>[1]> = {}) {
         sent.push({ id, message });
         return { ok: true, opened: 1 };
       },
-      extensionId: "ext-id",
+      extensionIds: ["ext-id"],
+      wait: async () => undefined,
       ...over,
     },
   };
@@ -82,6 +83,76 @@ describe("ouvrir une candidature dans le copilote", () => {
     const result = await openInCopilot("app-1", d.deps);
     assert.equal(result.ok, false);
     assert.equal(d.requests.length, 0);
+  });
+});
+
+describe("l'extension du Web Store et celle chargée à la main n'ont pas le même identifiant", () => {
+  it("celle qui est installée répond : les identifiants connus sont essayés dans l'ordre, le premier qui répond suffit", async () => {
+    const asked: string[] = [];
+    const d = deps({
+      extensionIds: ["id-du-store", "id-non-empaquete", "jamais-essaye"],
+      send: async (id: string) => {
+        asked.push(id);
+        return id === "id-non-empaquete" ? { ok: true, opened: 1 } : null;
+      },
+    });
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1 });
+    assert.deepEqual(asked, ["id-du-store", "id-non-empaquete"]);
+    // Le lot n'est créé qu'une fois, quel que soit le nombre d'identifiants essayés.
+    assert.equal(d.requests.length, 1);
+  });
+
+  it("aucune ne répond : la personne sait quoi installer, et où", async () => {
+    const d = deps({ extensionIds: ["a", "b"], send: async () => null, installUrl: "https://chromewebstore.google.com/detail/kairo/abc" });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.deepEqual(result, {
+      ok: false,
+      missing: true,
+      installUrl: "https://chromewebstore.google.com/detail/kairo/abc",
+      message: "Ta candidature est prête, il manque l'extension Kairo dans ce navigateur. Installe-la, connecte-la, puis clique à nouveau.",
+    });
+  });
+
+  it("une extension qui répond « pas connectée » : on ne va pas voir plus loin, c'est elle", async () => {
+    const asked: string[] = [];
+    const d = deps({
+      extensionIds: ["a", "b"],
+      send: async (id: string) => {
+        asked.push(id);
+        return { ok: false, code: "unauthenticated" };
+      },
+    });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.equal(!result.ok && result.signedOut, true);
+    assert.deepEqual(asked, ["a"]);
+  });
+});
+
+describe("« Candidater avec le copilote » sur une offre pas encore suivie", () => {
+  const notYet = () => new Response(JSON.stringify({ error: { code: "not_found", message: "Candidature introuvable." } }), { status: 404 });
+  const created = () => new Response(JSON.stringify({ batchId: BATCH, runs: [{ id: "r1" }] }), { status: 201 });
+
+  it("la candidature vient d'être créée et n'est pas encore en base : le lot est redemandé, sans rien montrer", async () => {
+    const answers = [notYet(), notYet(), created()];
+    const waits: number[] = [];
+    const d = deps({ fetch: async () => answers.shift()!, wait: async (ms: number) => void waits.push(ms) });
+    assert.deepEqual(await openInCopilot("app-1", d.deps, { fresh: true }), { ok: true, opened: 1 });
+    assert.equal(waits.length, 2);
+  });
+
+  it("elle n'arrive jamais : dit en clair, après un nombre borné d'essais", async () => {
+    let calls = 0;
+    const d = deps({ fetch: async () => (calls++, notYet()) });
+    const result = await openInCopilot("app-1", d.deps, { fresh: true });
+    assert.deepEqual([result.ok, calls], [false, 4]);
+    assert.equal(d.sent.length, 0);
+  });
+
+  it("une candidature qui existait déjà : « introuvable » n'est pas redemandé", async () => {
+    let calls = 0;
+    const d = deps({ fetch: async () => (calls++, notYet()) });
+    assert.equal((await openInCopilot("app-1", d.deps)).ok, false);
+    assert.equal(calls, 1);
   });
 });
 
