@@ -193,6 +193,30 @@ def reconcile(cur, *, apply: bool, user: str | None = None) -> list[tuple]:
         ("https://example.com/careers/job/42", "example.com/careers/job/42"),
         ("https://example.com/jobs?id=42", "example.com/jobs?id=42"),
         ("example.com/jobs/42", "example.com/jobs/42"),
+        # 105 — Amazon : ni la langue du site ni le titre en clair.
+        ("https://www.amazon.jobs/en/jobs/10575291/supply-chain-manager-intern-summer-2027", "amazon.jobs/jobs/10575291"),
+        ("https://www.amazon.jobs/fr/jobs/10575291/supply-chain?cmpid=x", "amazon.jobs/jobs/10575291"),
+        ("https://amazon.jobs/en-gb/jobs/10575291", "amazon.jobs/jobs/10575291"),
+        # 105 — tal.net : sans le jeton de visite.
+        (
+            "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/xf-a699564fc6be/candidate"
+            "/so/pm/1/pl/1/opp/21771-2027-Investment-Management-Off-Cycle-Internship/en-GB",
+            "morganstanley.tal.net/opp/21771",
+        ),
+        (
+            "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/candidate/so/pm/1/pl/1"
+            "/opp/21771-2027-Investment-Management-Off-Cycle-Internship/en-GB",
+            "morganstanley.tal.net/opp/21771",
+        ),
+        # 105 — Avature : sans le titre en clair.
+        (
+            "https://careers.twosigma.com/careers/JobDetail/New-York-AI-Research-Scientist-Intern/14096",
+            "careers.twosigma.com/JobDetail/14096",
+        ),
+        ("https://careers.twosigma.com/careers/JobDetail/Autre-titre/14096?source=x", "careers.twosigma.com/JobDetail/14096"),
+        # 105 — Jibe et autres : la langue de la page ne fait pas l'annonce.
+        ("https://careers.sig.com/jobs/11620?lang=en-us", "careers.sig.com/jobs/11620"),
+        ("https://careers.sig.com/jobs/11620", "careers.sig.com/jobs/11620"),
     ],
 )
 def test_the_same_posting_has_the_same_key_under_all_its_addresses(cur, url, key) -> None:
@@ -216,6 +240,47 @@ def test_two_different_postings_never_share_a_key(cur) -> None:
     for one, other in pairs:
         cur.execute("select public.kairo_url_key(%s) <> public.kairo_url_key(%s)", (one, other))
         assert cur.fetchone()[0] is True, (one, other)
+
+
+def catalogue_by_url(cur, urls: list[str]) -> dict[str, str]:
+    as_service(cur)
+    cur.execute("select url, id::text from public.kairo_catalogue_by_url(%s)", (urls,))
+    return dict(cur.fetchall())
+
+
+def test_ingestion_finds_a_catalogue_offer_under_another_address_form(cur) -> None:
+    """105 : l'ingestion retrouve une offre par sa clé d'annonce quand ni l'empreinte ni
+    l'adresse exacte ne la retrouvent (board Greenhouse → site de l'entreprise)."""
+    alice = make_user(cur, ALICE)
+    old_form = catalogue_offer(
+        cur, source="ats:greenhouse:janestreet", url="https://job-boards.greenhouse.io/janestreet/jobs/8632723002"
+    )
+    add_private(cur, alice, "https://www.janestreet.com/join-jane-street/position/8632723002/")
+    new_form = "https://www.janestreet.com/join-jane-street/apply/8632723002?gh_jid=8632723002"
+    unknown = "https://www.janestreet.com/join-jane-street/apply/1111111111?gh_jid=1111111111"
+
+    # L'offre du catalogue, jamais l'offre privée d'un compte ; rien pour une annonce inconnue.
+    assert catalogue_by_url(cur, [new_form, unknown]) == {new_form: old_form}
+
+
+def test_ingestion_lookup_prefers_the_visible_career_page_row(cur) -> None:
+    key_url = "https://boards.greenhouse.io/acme/jobs/7000000002"
+    copy = catalogue_offer(cur, source="linkedin", url=key_url)
+    direct = catalogue_offer(cur, source="ats:greenhouse:acme", url="https://job-boards.greenhouse.io/acme/jobs/7000000002")
+    hidden = catalogue_offer(cur, source="ats:greenhouse:acme", url="https://www.acme.com/jobs?gh_jid=7000000002")
+    as_admin(cur)
+    cur.execute("update public.opportunity set duplicate_of = %s where id = %s", (direct, hidden))
+    cur.execute("update public.opportunity set scraped_at = now() + interval '1 day' where id in (%s, %s)", (copy, hidden))
+
+    assert catalogue_by_url(cur, [key_url]) == {key_url: direct}
+
+
+def test_only_the_ingestion_looks_offers_up_by_url(cur) -> None:
+    alice = make_user(cur, ALICE)
+    as_user(cur, alice)
+    assert refused(cur, "select * from public.kairo_catalogue_by_url(array['https://a.example/x'])")
+    as_anon(cur)
+    assert refused(cur, "select * from public.kairo_catalogue_by_url(array['https://a.example/x'])")
 
 
 def test_an_offer_without_address_has_no_key(cur) -> None:
