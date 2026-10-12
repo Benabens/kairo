@@ -69,11 +69,14 @@ class JibeTests(unittest.TestCase):
 
     def test_un_programme_decouverte_et_un_premier_poste(self) -> None:
         http, _ = replay(sig)
-        offers = {o.title: o for o in collect(jibe, http, SIG, wanted=lambda _t: False, errors=[])}
+        collected = collect(jibe, http, SIG, wanted=lambda _title: False, errors=[])
+        offers = {offer.title: offer for offer in collected}
 
         self.assertEqual(offers["Discovery Program: Capital Markets (On-site)"].kind, "program")
         self.assertEqual(offers["Trading Operations Analyst Graduate: 2027"].kind, "job")
-        self.assertEqual(len(offers), 9)  # rangées chez les étudiants par le site : aucun filtre
+        # Rangées chez les étudiants par le site : aucune n'est écartée par le filtre de titres
+        # (deux stages homonymes, à Hong Kong et à Bala Cynwyd, restent deux offres).
+        self.assertEqual(len(collected), 9)
 
     def test_detection_et_identifiant(self) -> None:
         page = '<html data-jibe-search-version="4.11.223" class="no-js rms-node">'
