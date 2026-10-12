@@ -13,12 +13,14 @@ change, sur les vraies données.
   `rerank.py --all` écrira. La même chaîne est prouvée de bout en bout sur une base locale à
   travers PostgREST (`tests/test_rerank_rest.py`).
 - **Fenêtre** : offres ouvertes (échéance absente ou à venir) vues depuis 45 jours, soit 17 307.
-- **Profil de test**, celui du brief : travail sans visa dans l'UE / EEE et en Suisse ; visa
+- **Profil simulé**, celui du brief : travail sans visa dans l'UE / EEE et en Suisse ; visa
   nécessaire aux États-Unis, au Canada et au Royaume-Uni ; ailleurs hors zone ; bachelor en cours ;
-  français et anglais.
+  français et anglais. Le profil en base ne porte encore aucun de ces champs : le « après » de ce
+  rapport est celui d'un profil renseigné ainsi. Sans cela, seuls les doublons changent.
 
-Ce qui reste à confirmer en prod : `rerank.py --all --dry-run --report 25` doit redonner ces
-chiffres, à l'écart près des offres entrées depuis l'export.
+Ce qui reste à confirmer en prod, une fois le profil renseigné :
+`rerank.py --all --dry-run --report 25` doit redonner ces chiffres, à l'écart près des offres
+entrées depuis l'export.
 
 ## Pourquoi le score ne discriminait plus
 
@@ -41,18 +43,18 @@ plus il y en avait 1 897.
 | Note | Avant | Après |
 |---|---:|---:|
 | 90-100 | 108 | 21 |
-| 80-89 | 1 789 | 347 |
-| 70-79 | 2 505 | 585 |
-| 60-69 | 1 111 | 256 |
-| 50-59 | 631 | 187 |
-| 1-49 | 9 154 | 13 482 |
+| 80-89 | 1 789 | 349 |
+| 70-79 | 2 505 | 598 |
+| 60-69 | 1 111 | 337 |
+| 50-59 | 631 | 234 |
+| 1-49 | 9 154 | 13 339 |
 | 0 (écartées, doublons) | 2 009 | 2 429 |
 
 | Seuil | Avant | Après | Cible du brief |
 |---|---:|---:|---|
-| 80 et plus | 1 897, soit 11,0 % | 368, soit 2,1 % | 5 % au plus |
-| 70 et plus | 4 402, soit 25,4 % | 953, soit 5,5 % | |
-| 80 et plus, espace Stages seul (8 044 offres non écartées) | 1 880, soit 23,4 % | 364, soit 4,5 % | |
+| 80 et plus | 1 897, soit 11,0 % | 370, soit 2,1 % | 5 % au plus |
+| 70 et plus | 4 402, soit 25,4 % | 968, soit 5,6 % | |
+| 80 et plus, espace Stages seul (8 044 offres non écartées) | 1 880, soit 23,4 % | 366, soit 4,5 % | |
 
 Ce que le calcul a relevé dans la fenêtre :
 
@@ -60,18 +62,20 @@ Ce que le calcul a relevé dans la fenêtre :
 |---|---:|
 | pays hors zone | 6 141 |
 | pays avec visa | 4 617 |
-| … dont l'annonce dit ne pas sponsoriser | 448 |
-| … dont l'annonce dit sponsoriser | 69 |
-| annonce dans une langue non parlée | 1 842 |
-| niveau demandé trop haut | 526 |
-| niveau à vérifier | 45 |
+| l'annonce dit ne pas sponsoriser | 457 |
+| l'annonce dit sponsoriser | 64 |
+| annonce dans une langue non parlée (écriture ou texte) | 1 385 |
+| langue à vérifier (suggérée par le seul titre) | 457 |
+| niveau demandé trop haut | 519 |
+| niveau à vérifier | 46 |
 | lieu non précisé | 133 |
 | doublon caché | 424 |
 
 ## Doublons
 
-460 lignes sont cachées derrière la même annonce d'une autre source, dans 447 groupes ; 424 sont
-dans la fenêtre, et 172 d'entre elles étaient à 80 ou plus. Rien n'est supprimé.
+461 lignes sont la copie d'une annonce gardée sous une autre source, dans 448 groupes ; 425 sont
+dans la fenêtre, et 173 d'entre elles étaient à 80 ou plus. Rien n'est supprimé. Pour le compte
+de test, 424 sont cachées : la dernière est suivie à son kanban et garde sa note.
 
 - Amazon « 2027 Software Dev Engineer Intern - Germany », Berlin : 4 lignes (Amazon, Amazon.com,
   Amazon Web Services, Amazon Web Services (AWS)) → 1 visible.
@@ -81,7 +85,7 @@ dans la fenêtre, et 172 d'entre elles étaient à 80 ou plus. Rien n'est suppri
 - 22 groupes contiennent deux annonces de la même page carrières : elles restent deux offres.
 
 Qui s'efface devant qui : LinkedIn devant Indeed, 355 ; LinkedIn devant une autre ligne LinkedIn
-(société écrite autrement), 53 ; LinkedIn ou Indeed devant la page carrières, 41 ; Indeed devant
+(société écrite autrement), 53 ; LinkedIn ou Indeed devant la page carrières, 42 ; Indeed devant
 Indeed, 7 ; Indeed devant LinkedIn, 4.
 
 ## Les 25 premières offres
@@ -117,8 +121,8 @@ Indeed, 7 ; Indeed devant LinkedIn, 4.
 | 25 | 92 | Student Researcher, 2027 | Google | Tel-Aviv |
 
 Une seule de ces 25 offres est dans un pays où le compte travaille sans visa (Stellantis), deux
-en comptant Microsoft à Dublin, qui est ici la copie LinkedIn d'une annonce Indeed. Six lignes
-sur 25 sont la copie d'une annonce présente par une autre source (13, 14, 15, 19, 21, 22).
+en comptant Microsoft à Dublin, qui est ici la copie LinkedIn d'une annonce Indeed. Sept lignes
+sur 25 sont la copie d'une annonce présente par une autre source (6, 13, 14, 15, 19, 21, 22).
 
 ### Après
 
@@ -191,14 +195,14 @@ ce chantier.
 ## Limites
 
 - Une annonce LinkedIn n'a pas de texte : « Stage … » chez un industriel français garde sa note
-  d'intérêt même si le poste est en réalité un stage de fin d'études. Sur les 526 niveaux trop
-  hauts relevés, 207 viennent du seul titre d'une annonce LinkedIn, 319 du texte d'une annonce
+  d'intérêt même si le poste est en réalité un stage de fin d'études. Sur les 519 niveaux trop
+  hauts relevés, 207 viennent du seul titre d'une annonce LinkedIn, 312 du texte d'une annonce
   Indeed ou d'une page carrières.
 - Deux copies de la même annonce n'ont pas la même note d'intérêt (Murex : 79 et 89). L'IA varie
   d'une dizaine de points selon ce qu'elle a sous les yeux. La ligne gardée est celle qui a son
   texte, avec sa note.
 - Le lieu n'est pas lu pour 133 offres de la fenêtre (« Hybrid », « In-Office », salles de
   hackathon) : elles sont signalées et perdent 10 %.
-- Les 368 offres à 80 ou plus se tassent sur quelques valeurs : 83 sont à 82, 66 à 85, 54 à 81,
+- Les 370 offres à 80 ou plus se tassent sur quelques valeurs : 84 sont à 82, 67 à 85, 54 à 81,
   38 à 88. L'IA note par paliers. Départager davantage demanderait de refaire les notes d'intérêt
   avec un barème plus fin ; ce n'est pas fait ici.

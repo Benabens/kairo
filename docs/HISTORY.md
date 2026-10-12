@@ -520,11 +520,19 @@ une fois dans `opportunity.signals` ; doublons par société canonique + titre +
 (`duplicate_of`). Job `rerank.py`, idempotent, lancé après chaque ingestion et chaque nuit. Migrations 090-092.
 `requirements.py --top 50` : l'éligibilité se calcule d'abord sur la tête du classement.
 
-**Mesure hors ligne** (`docs/ranking-1210.md`) : 80 et plus 1 897 → 368 (2,1 %), 460 doublons cachés, les 25
-premières offres toutes dans l'UE ou en Suisse.
+**Mesure hors ligne** (`docs/ranking-1210.md`, profil simulé du brief) : 80 et plus 1 897 → 370 (2,1 %),
+461 doublons, les 25 premières offres toutes dans l'UE ou en Suisse. Aucun profil en prod ne porte encore les
+champs de mobilité : tant qu'ils ne sont pas renseignés, seuls les doublons changent.
 
 **Choix** : `score_version` n'est pas incrémenté (il ferait renoter 23 000 offres par l'IA) ; le recalibrage a
-sa propre version, `rank_version`. `dedupe_hash` ne change pas.
+sa propre version, `rank_version`. `dedupe_hash` ne change pas. Le premier recalcul se lance à la main ; les
+lancements planifiés (`--scheduled`) l'attendent.
+
+**Relecture avant la PR** (deux sous-agents, standards et conformité au brief) : elle a trouvé ce que les
+tests ne couvraient pas — le scan du jour ré-affichait les copies cachées (la mémoire de scoring reprenait
+leur note), « Walldorf, DE » lu comme le Delaware, un refus de sponsoring lu dans une phrase qui en propose,
+un doctorat « exigé » par une phrase sur les collègues, une langue déduite d'un « (m/w/d) ». Corrigé test
+d'abord ; règle retenue : une pénalité forte demande une preuve lue dans l'annonce, un indice est signalé.
 
 **Leçons** : (1) deux des exemples « réalistes » attendus ne l'étaient pas d'après le texte de l'annonce
 (Pinterest ML Zurich demande un master) — la règle lit ce que l'œil saute ; (2) une annonce sans texte ne peut
