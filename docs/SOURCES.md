@@ -20,10 +20,12 @@ Chantier du 12/10/2026 (branche `sources-1210`). Point de départ : Millennium p
 
 - **Une requête par seconde et par hôte**, jamais plus.
 - **Identité** : `KairoBot/1.0 (+https://kairocareer.app)`. Aucun connecteur ne se fait passer pour un navigateur. Le brief disait qu'Eightfold l'exigeait : mesuré le 12/10, `campusjobs.mlp.com` répond 200 à KairoBot (liste, détail, sitemap). Le 403 rencontré vient d'ailleurs : les sites Eightfold récents refusent l'ancienne API (« Not authorized for PCSX »), le connecteur bascule alors sur la nouvelle.
-- **robots.txt** lu une fois par hôte et appliqué selon la RFC 9309 : la règle la plus précise gagne (`Disallow: /` + `Allow: /careers` permet `/careers`), un robots.txt en erreur 5xx vaut interdiction, absent (4xx) vaut permission.
+- **robots.txt** lu une fois par hôte et appliqué selon la RFC 9309 : la règle la plus précise gagne (`Disallow: /` + `Allow: /careers` permet `/careers`), un robots.txt en erreur 5xx vaut interdiction, absent (4xx) vaut permission. Les paramètres de l'adresse comptent, et chaque saut d'une redirection est une requête comme une autre (robots.txt et débit de l'hôte d'arrivée).
 - **Aucun contournement** : un défi anti-robot (Cloudflare, CAPTCHA, « Quick check needed ») lève `Blocked`. On ne réessaie pas, on ne change pas d'identité ; la source va en « non couvert ».
 - **Données de personnes** : le détail Eightfold porte le recruteur et le manager, celui d'Oracle un contact. Jamais lus, jamais enregistrés, absents des fixtures.
-- Les quatre plateformes historiques gardent leur client d'avant : ce sont des API prévues pour la collecte (`boards-api.greenhouse.io`, `api.lever.co`…).
+- **Greenhouse, Lever et Ashby** passent par le même client depuis ce chantier (leurs robots.txt le permettent ; Lever demande d'ailleurs un délai d'une seconde).
+- **SmartRecruiters** : le robots.txt de son API (`api.smartrecruiters.com`) interdit les robots, hors LinkedInBot (relevé du 12/10). Le seul board collecté (Ubisoft, 44 offres) l'était déjà avant ce chantier et reste lu par l'ancien client, en attendant une décision de Ben ; aucun nouveau board SmartRecruiters n'est accepté.
+- **Ce qui vient d'un compte** (l'adresse qu'il colle, un board qu'il a fait ajouter) est lu par `public_client()` : chaque connexion sort par le relais de `scraper/apply/egress.py` — HTTPS seulement, nom résolu par le relais, adresse publique vérifiée là où la connexion s'ouvre. Ni une redirection ni un nom qui change d'adresse ne mènent à un hôte interne. Le scan quotidien lit tout le registre par ce relais.
 
 ## 3. Écrire un connecteur
 
@@ -59,28 +61,32 @@ Le nom d'entreprise du registre est celui sous lequel le catalogue la connaît d
 
 ## 5. Suivre une entreprise (côté compte)
 
-Réglages → « Entreprises suivies ». Le compte colle l'adresse d'une page carrière (et, s'il veut, le nom de l'entreprise). L'app **dépose** la demande dans `source_request` ; Vercel ne lit jamais l'adresse. `registry_jobs.py requests` (lancé avant chaque scan) :
+Réglages → « Entreprises suivies ». Le compte colle l'adresse d'une page carrière. L'app **dépose** la demande dans `source_request` ; Vercel ne lit jamais l'adresse. `registry_jobs.py requests` (lancé avant chaque scan) :
 
-1. contrôle l'adresse : https, hôte public — jamais une adresse IP, un port exotique ou un nom qui résout vers un réseau interne ; le contrôle vaut aussi pour chaque redirection ;
-2. reconnaît la plateforme, par l'adresse seule quand elle suffit (Greenhouse, Workday, Oracle…), sinon en lisant la page une fois (Eightfold sur un domaine maison, board embarqué) ;
-3. **valide** : la source répond et rend au moins une offre ;
-4. l'ajoute au registre pour tous les comptes, et inscrit le suivi du compte.
+1. contrôle l'adresse : https, hôte public — jamais une adresse IP, un port exotique ou un nom dont une adresse est interne ; la lecture passe par le relais de sortie (§ 2) ;
+2. reconnaît la plateforme, par l'adresse seule quand elle suffit (Greenhouse, Workday, Oracle…), sinon en lisant la page une fois (board embarqué) ;
+3. si le board est déjà au registre : inscrit le suivi, rien d'autre ;
+4. sinon **valide** — la source répond et rend au moins une offre — puis l'ajoute au registre pour tous les comptes et inscrit le suivi.
 
-Sinon la demande est refusée avec sa raison, affichée telle quelle : plateforme non reconnue, robots.txt, défi anti-robot, aucune offre, page injoignable. Bornes : dix demandes en attente par compte (base), dix par heure (cadence `source_request`), cinq traitées par passe.
+**Seule une source servie par le fournisseur lui-même entre sans relecture** : un board Greenhouse / Lever / Ashby (lu par l'API du fournisseur), un site `*.myworkdayjobs.com`, `*.oraclecloud.com`, `*.eightfold.ai`. Une plateforme sur un domaine maison (Eightfold sur `campusjobs.exemple.com`) attend une vérification à la main (`status = 'review'`) : n'importe qui peut monter un serveur qui imite l'API d'une plateforme, et ses « offres » entreraient au catalogue de tous sous le nom qu'il choisit. Pour la faire aboutir : ajouter le board à `registry.yaml` ; la demande passe à la passe suivante.
 
-Nom de l'entreprise d'une source ajoutée par un compte : celui que dit la plateforme (API Greenhouse) ou le site (`og:site_name`), sinon celui qu'a saisi le compte, sinon tiré de l'hôte. Il vaut pour tous les comptes : à corriger à la main si besoin (`update source_registry set company = … where origin = 'user'`), ou reprendre la ligne dans le fichier.
+Pour la même raison, **le nom de l'entreprise ne vient jamais du compte** : c'est celui que donne la plateforme (API Greenhouse), sinon il est tiré du locataire chez le fournisseur (`nvidia.wd5…` → « Nvidia »). Il est donc parfois mal mis en forme : le corriger à la main (`update source_registry set company = … where origin = 'user'`) ou reprendre la ligne dans le fichier. Le nom saisi reste sur la demande du compte.
 
-Une source ajoutée par un compte qui échoue cinq scans de suite passe à `broken` et sort de la collecte.
+Refus dits en clair : plateforme non reconnue, robots.txt, défi anti-robot, aucune offre, page injoignable, adresse non publique. Bornes : dix demandes ouvertes par compte (base), dix par heure (cadence `source_request`), vingt traitées par passe, une passe par scan quotidien — une demande aboutit donc le lendemain matin au plus tard.
+
+Une source ajoutée par un compte qui échoue cinq scans de suite passe à `broken` et sort de la collecte. Un board retiré du fichier (ou `enabled: false`) est mis en pause dans la table à la synchronisation suivante.
 
 ## 6. Clé d'annonce et réconciliation
 
-La même annonce a plusieurs adresses : avec ou sans titre dans le chemin (Eightfold), sur le board Greenhouse ou sur le site de l'entreprise, dans une langue ou une autre (Workday, Oracle), avec des paramètres de suivi. `kairo_url_key(url)` (096) rend l'identifiant de l'annonce quand la plateforme en a un (`greenhouse:<id>`, `<hôte>/careers/job/<id>`…), sinon l'adresse normalisée. La règle n'est écrite qu'**en SQL** ; `opportunity.url_key` est une colonne calculée, l'app la demande à la base (`kairo_find_offer_by_url`).
+La même annonce a plusieurs adresses : avec ou sans titre dans le chemin (Eightfold), sur le board Greenhouse ou sur le site de l'entreprise, dans une langue ou une autre (Workday, Oracle), avec des paramètres de suivi. `kairo_url_key(url)` (096) rend l'identifiant de l'annonce quand la plateforme en a un (`greenhouse:<id>`, `<hôte>/careers/job/<id>`…), sinon l'adresse normalisée. La règle n'est écrite qu'**en SQL** ; `opportunity.url_key` est une colonne calculée, l'app la demande à la base (`kairo_find_offer_by_url`). Elle est volontairement étroite : une clé trop large confondrait deux annonces et la réconciliation relierait une offre privée à la mauvaise. Hors des plateformes connues, seuls les paramètres de suivi sans ambiguïté (`utm_*`, `fbclid`…) sont retirés ; `ref`, `source`, `id` restent. La colonne est stockée : changer la règle demande une migration qui recalcule (`update opportunity set url = url`).
+
+L'audit et l'enrichissement, eux, lisent l'identifiant d'annonce par `posting_id` des connecteurs : c'est un appariement de lecture, jamais une clé écrite au catalogue.
 
 Trois usages :
 
 - **Ajout à la main** : l'app retrouve l'offre que le compte voit déjà pour l'adresse collée, même si l'adresse diffère caractère pour caractère, et la réutilise au lieu de créer une offre privée sans description.
 - **Réconciliation** (`kairo_reconcile_private_offers`, 097) : une offre ajoutée à la main dont la clé est celle d'une offre du catalogue que ce compte voit lui est reliée. La candidature change d'offre et garde son identifiant, donc son journal, ses étapes, ses notes et son dossier ; la lecture du compte suit (sauf s'il en a déjà une sur l'offre du catalogue, faite sur le texte complet) ; une ligne du journal le dit ; l'offre privée est copiée dans `opportunity_merge_log` puis supprimée. Jamais reliée : une offre que le compte suit déjà des deux côtés, une offre du catalogue qu'il ne voit pas (reprise LinkedIn pour un compte non propriétaire). Essai à blanc par défaut, partout : l'ingestion compte après chaque scan ce qui serait relié, et ne relie que si `KAIRO_RECONCILE_APPLY=1` (variable de repo) ; à la main, `registry_jobs.py reconcile --apply`.
-- **Description d'un ajout à la main** (`registry_jobs.py enrich`) : une offre privée sans description dont l'adresse est celle d'un site du registre reçoit le texte de l'annonce. Titre, société et lieu saisis par le compte ne sont jamais écrasés ; rien n'est lu hors des sites du registre.
+- **Description d'un ajout à la main** (`registry_jobs.py enrich`) : une offre privée sans description reçoit le texte de l'annonce quand son adresse est celle d'un site du registre, ou une annonce Greenhouse / Lever (`boards.greenhouse.io/<board>/jobs/<id>`, `jobs.lever.co/<board>/<id>`, lues par l'API du fournisseur). Titre, société et lieu saisis par le compte ne sont jamais écrasés ; aucune autre adresse n'est lue. Non couvert : une annonce Greenhouse affichée sur le site de l'entreprise (`?gh_jid=`, le board n'est pas dans l'adresse), Ashby, SmartRecruiters — mais si l'annonce est déjà au catalogue, l'ajout à la main la réutilise.
 
 ### Directe contre reprise
 
@@ -120,7 +126,7 @@ Tout est en lecture : un SELECT sur le catalogue (aucun identifiant de compte n'
 | Jane Street (JSON du site) | 230 | 123 | 2 | 1 s |
 | **Six boards des connecteurs** | | **657** | **628** | **≈ 11 min 30** |
 
-Soit ≈ 12 minutes pour une collecte complète (le lundi) et, les autres jours, les seules listes : ≈ 95 requêtes, moins de 2 minutes, plus une requête par annonce nouvelle. Les 44 boards Greenhouse / Lever / Ashby / SmartRecruiters (dont les dix ajoutés) restent à une requête par board et par jour. Le débit est d'une requête par seconde et par hôte : aucun site ne reçoit plus de 236 requêtes un lundi, ni plus de 35 un autre jour. Coût en argent : nul (GitHub Actions, API publiques).
+Soit ≈ 12 minutes pour une collecte complète (le lundi) et, les autres jours, les seules listes : ≈ 95 requêtes, moins de 2 minutes, plus une requête par annonce nouvelle. Les 43 boards Greenhouse / Lever / Ashby (dont les dix ajoutés) restent à une requête par board et par jour, désormais espacées d'une seconde par hôte : ≈ 45 secondes de plus. Aucun site d'entreprise ne reçoit plus de 236 requêtes un lundi, ni plus de 35 un autre jour. Coût en argent : nul (GitHub Actions, API publiques).
 
 **Coût de notation** : la première collecte ajoute environ 1 080 offres au catalogue pour les entreprises de référence. Le compte de Ben est noté sur son abonnement (0 $), 500 nouvelles offres par passe (`KAIRO_MAX_NEW_SCORES`). Pour un compte public, 0,000078 $ par offre notée (`docs/PRICING-COSTS.md`, Haiku 5.5) : les noter toutes coûterait ≈ 0,08 $ par compte, dans la limite de son quota. Le filtre de titres (étudiants + termes de la configuration) tient ce volume : NVIDIA publie 2 000 annonces, 215 entrent.
 
@@ -183,6 +189,14 @@ Mesuré le 12/10/2026 (`docs/audits/`). « Non sondé plus loin » veut dire que
 | Natixis | application du groupe BPCE | page vide sans navigateur ; non sondée plus loin |
 | UBS | `jobs.ubs.com` | erreur 500 à l'adresse essayée ; plateforme non établie |
 | Morgan Stanley (campus) | tal.net | seul le site Eightfold (postes confirmés, 5 offres étudiantes) est collecté |
+| SmartRecruiters (tout nouveau board) | `api.smartrecruiters.com` | son robots.txt interdit les robots : aucun board n'est ajouté ; Ubisoft, déjà collecté, attend une décision |
 | Millennium (postes confirmés) | Eightfold (`mlp.eightfold.ai`, 220 annonces) | hors du périmètre étudiant : une ligne de registre suffirait |
 
 Limite connue, hors de ce chantier : deux annonces distinctes de même titre, même société et même lieu partagent une empreinte (`dedupe_hash`) et n'en font qu'une au catalogue. Mesuré à la répétition : 13 annonces NVIDIA sur 215 et 5 Microsoft sur 71. `url_key` les distingue ; la nouvelle clé de déduplication devrait ne jamais fusionner deux offres `ats:*` de clés d'annonce différentes.
+
+## 11. Ce qui n'a pas été fait
+
+- **Conditions d'utilisation des plateformes** : `docs/CATALOGUE-PUBLIC.md` demande de lire celles d'une source avant de l'ouvrir aux autres comptes. Celles d'Eightfold, de Workday, d'Oracle et du site de Jane Street n'ont pas été lues dans ce chantier (seuls leurs robots.txt l'ont été, et respectés). À faire avant la première collecte en prod, ou marquer ces sources réservées au propriétaire en attendant.
+- **Rapprochement d'une offre directe et de sa reprise LinkedIn au titre reformulé** : attendu de la nouvelle clé de déduplication (§ 6).
+- **Test de bout en bout à travers PostgREST** (`docs/TENANCY.md` § 10) pour l'écran « Entreprises suivies » : les droits sont prouvés en SQL à deux comptes, l'écran contre un faux client ; le binaire PostgREST n'était pas disponible en local.
+- **Délai d'une demande de suivi** : une passe par scan quotidien. La brancher sur le worker de 30 minutes la ferait aboutir dans l'heure.

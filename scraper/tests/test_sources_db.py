@@ -182,9 +182,15 @@ def reconcile(cur, *, apply: bool, user: str | None = None) -> list[tuple]:
         ("https://www.linkedin.com/jobs/view/4312345678/?trk=x", "linkedin:4312345678"),
         # Ailleurs : l'adresse, sans ce qui ne sert qu'à suivre le visiteur.
         (
-            "https://WWW.Example.com/Careers/Job-42/?utm_source=x&team=quant&ref=abc#apply",
+            "https://WWW.Example.com/Careers/Job-42/?utm_source=x&team=quant&fbclid=abc#apply",
             "example.com/Careers/Job-42?team=quant",
         ),
+        # Un paramètre qui peut désigner l'annonce reste dans la clé.
+        ("https://example.com/jobs?ref=1234&utm_medium=x", "example.com/jobs?ref=1234"),
+        ("https://example.com/apply?source=linkedin&id=7", "example.com/apply?source=linkedin&id=7"),
+        # Un chemin qui ressemble à Eightfold sans en être un garde toute son adresse.
+        ("https://example.com/careers/job/2026/quant-intern", "example.com/careers/job/2026/quant-intern"),
+        ("https://example.com/careers/job/42", "example.com/careers/job/42"),
         ("https://example.com/jobs?id=42", "example.com/jobs?id=42"),
         ("example.com/jobs/42", "example.com/jobs/42"),
     ],
@@ -192,6 +198,24 @@ def reconcile(cur, *, apply: bool, user: str | None = None) -> list[tuple]:
 def test_the_same_posting_has_the_same_key_under_all_its_addresses(cur, url, key) -> None:
     cur.execute("select public.kairo_url_key(%s)", (url,))
     assert cur.fetchone()[0] == key
+
+
+def test_two_different_postings_never_share_a_key(cur) -> None:
+    """Une clé trop large relierait une offre privée à la mauvaise offre du catalogue."""
+    pairs = [
+        ("https://example.com/careers/job/2026/a", "https://example.com/careers/job/2026/b"),
+        ("https://example.com/jobs?ref=1", "https://example.com/jobs?ref=2"),
+        ("https://example.com/job?id=1&src=a", "https://example.com/job?id=2&src=a"),
+        (mlp_url("755957778850"), mlp_url("755957962398")),
+        (mlp_url("755957778850"), "https://jobs.other.com/careers/job/755957778850"),
+        (
+            "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/A/X_JR1",
+            "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/A/X_JR2",
+        ),
+    ]
+    for one, other in pairs:
+        cur.execute("select public.kairo_url_key(%s) <> public.kairo_url_key(%s)", (one, other))
+        assert cur.fetchone()[0] is True, (one, other)
 
 
 def test_an_offer_without_address_has_no_key(cur) -> None:
@@ -247,6 +271,21 @@ def test_find_offer_by_url_sees_what_the_account_sees(cur) -> None:
 
     as_anon(cur)
     assert refused(cur, "select public.kairo_find_offer_by_url(%s)", (url,))
+
+
+def test_find_offer_by_url_prefers_the_career_page_over_a_copy(cur) -> None:
+    """Le propriétaire voit les deux : c'est l'offre de la page carrière qu'il retrouve."""
+    copy = catalogue_offer(cur, source="linkedin", url="https://boards.greenhouse.io/acme/jobs/7000000001")
+    direct = catalogue_offer(
+        cur, source="ats:greenhouse:acme", url="https://job-boards.greenhouse.io/acme/jobs/7000000001"
+    )
+    as_admin(cur)
+    cur.execute("update public.opportunity set scraped_at = now() + interval '1 day' where id = %s", (copy,))
+    as_owner(cur)
+    cur.execute(
+        "select public.kairo_find_offer_by_url('https://www.acme.com/jobs?gh_jid=7000000001')::text"
+    )
+    assert cur.fetchone()[0] == direct
 
 
 def test_find_offer_by_url_never_reveals_an_owner_only_offer(cur) -> None:
@@ -438,6 +477,7 @@ def test_any_account_reads_the_registry_and_none_writes_it(cur) -> None:
     # Le détail technique et l'erreur brute d'un scan ne sortent pas.
     assert refused(cur, "select params from public.source_registry")
     assert refused(cur, "select last_error from public.source_registry")
+    assert refused(cur, "select careers_url from public.source_registry")  # l'adresse collée par un autre
     assert refused(
         cur,
         "insert into public.source_registry (provider, slug, company) values ('workday', 'x/y', 'X')",
@@ -501,10 +541,33 @@ def test_an_account_files_a_request_and_cannot_decide_it(cur) -> None:
         (bob,),
     )
     assert refused(cur, "update public.source_request set status = 'accepted' where id = %s", (request,))
+    # Ni date choisie : la file est traitée par ancienneté, une demande antidatée passerait devant.
+    assert refused(
+        cur,
+        "insert into public.source_request (url, created_at) values ('https://a.example/jobs', '2020-01-01')",
+    )
 
     as_user(cur, bob)
     cur.execute("select count(*) from public.source_request")
     assert cur.fetchone()[0] == 0  # les demandes d'Alice ne se lisent pas
+
+
+def test_a_request_awaiting_manual_review_stays_readable_and_frees_its_slot(cur) -> None:
+    alice = make_user(cur, ALICE)
+    as_user(cur, alice)
+    cur.execute(
+        "insert into public.source_request (url) values ('https://careers.example.com/jobs') returning id::text"
+    )
+    request = cur.fetchone()[0]
+    assert refused(cur, "update public.source_request set status = 'review' where id = %s", (request,))
+    as_service(cur)
+    cur.execute(
+        "update public.source_request set status = 'review', reason = 'à vérifier à la main' where id = %s",
+        (request,),
+    )
+    as_user(cur, alice)
+    cur.execute("select status, reason from public.source_request where id = %s", (request,))
+    assert cur.fetchone() == ("review", "à vérifier à la main")
 
 
 def test_ten_pending_requests_at_most_per_account(cur) -> None:
@@ -519,7 +582,14 @@ def test_ten_pending_requests_at_most_per_account(cur) -> None:
     cur.execute("insert into public.source_request (url) values ('https://b.example/jobs')")
     assert cur.rowcount == 1
 
-    # Une demande traitée libère une place.
+    # Une demande en vérification à la main occupe toujours sa place ; refusée, elle la libère.
+    as_service(cur)
+    cur.execute(
+        "update public.source_request set status = 'review' where user_id = %s and url like %s",
+        (alice, "%/0"),
+    )
+    as_user(cur, alice)
+    assert refused(cur, "insert into public.source_request (url) values ('https://a.example/jobs/12')")
     as_service(cur)
     cur.execute(
         "update public.source_request set status = 'rejected', reason = 'plateforme non reconnue' "

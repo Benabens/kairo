@@ -19,6 +19,12 @@
 --
 -- ADDITIVE. La colonne calculée réécrit la table une fois (≈ 22 000 lignes le 12/10/2026 :
 -- quelques secondes sous verrou). Aucun code en service ne la lit avant son déploiement.
+--
+-- CHANGER LA RÈGLE plus tard : la colonne est STOCKÉE, une clé n'est recalculée que quand sa
+-- ligne est écrite. Une migration qui modifie `kairo_url_key` doit donc aussi recalculer :
+--     update public.opportunity set url = url where url is not null;
+-- Prudence sur la règle : une clé trop large confond deux annonces, et la réconciliation
+-- (097) relie alors une offre privée à la mauvaise. Dans le doute, la clé reste l'adresse.
 -- Retour arrière : supabase/rollback/096_opportunity_url_key_down.sql.
 -- =============================================================================
 
@@ -66,13 +72,15 @@ begin
     end if;
   end if;
 
-  -- Eightfold : /careers/job/<id>[-titre-en-clair] et /careers?pid=<id>.
-  v_m := regexp_match(v_path, '^/careers/job/(\d+)');
+  -- Eightfold : /careers/job/<id>[-titre-en-clair] et /careers?pid=<id>. Un identifiant
+  -- Eightfold a douze chiffres : on en exige neuf, pour ne pas prendre « /careers/job/2026/… »
+  -- d'un autre site pour une annonce.
+  v_m := regexp_match(v_path, '^/careers/job/(\d{9,})(?:-[^/]*)?$');
   if v_m is not null then
     return v_host || '/careers/job/' || v_m[1];
   end if;
   if v_path = '/careers' then
-    v_m := regexp_match(v_query, '(?:^|&)pid=(\d+)');
+    v_m := regexp_match(v_query, '(?:^|&)pid=(\d{9,})(?:&|$)');
     if v_m is not null then
       return v_host || '/careers/job/' || v_m[1];
     end if;
@@ -102,10 +110,12 @@ begin
     end if;
   end if;
 
-  -- Partout ailleurs : l'adresse, sans ce qui ne sert qu'à suivre le visiteur.
+  -- Partout ailleurs : l'adresse, sans les paramètres qui ne servent QU'À suivre le visiteur.
+  -- Liste courte et sans ambiguïté : `ref`, `source`, `src`, `id` peuvent désigner l'annonce
+  -- sur un site qu'on ne connaît pas — ils restent dans la clé.
   v_query := regexp_replace(
     v_query,
-    '(?:^|&)(?:utm_[^=&]*|source|src|ref|referrer|refid|trk|trackingid|gh_src|lever-source|jobboardsource|fbclid|gclid|mc_[^=&]*)=[^&]*',
+    '(?:^|&)(?:utm_[^=&]*|gh_src|lever-source|fbclid|gclid|mc_[^=&]*)=[^&]*',
     '', 'gi');
   v_query := regexp_replace(v_query, '^&+|&+$', '', 'g');
   return v_host || v_path || case when v_query <> '' then '?' || v_query else '' end;
@@ -129,8 +139,8 @@ create index if not exists opportunity_url_key_idx
 -- Colonne du catalogue lue par un compte (règle de la 035 : droit explicite).
 grant select (url_key) on public.opportunity to authenticated;
 
--- L'offre que le compte voit DÉJÀ pour cette adresse : celle du catalogue d'abord, sinon
--- la sienne. SECURITY INVOKER : la politique de lecture de `opportunity` (033) décide —
+-- L'offre que le compte voit DÉJÀ pour cette adresse : celle du catalogue d'abord (une page
+-- carrière avant une reprise, comme la 097), sinon la sienne. SECURITY INVOKER : la politique de lecture de `opportunity` (033) décide —
 -- jamais l'offre privée d'un autre, jamais une offre réservée au propriétaire.
 create or replace function public.kairo_find_offer_by_url(p_url text)
 returns uuid
@@ -142,7 +152,7 @@ as $$
   select o.id
   from public.opportunity o
   where o.url_key = public.kairo_url_key(p_url)
-  order by (o.added_by is not null), o.scraped_at desc, o.id
+  order by (o.added_by is not null), o.owner_only, o.scraped_at desc, o.id
   limit 1
 $$;
 

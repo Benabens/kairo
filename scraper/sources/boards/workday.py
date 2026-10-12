@@ -36,10 +36,15 @@ _SITE_RE = re.compile(
     r"([\w-]+\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([A-Za-z0-9_-]+)", re.IGNORECASE
 )
 _LOCALE_RE = re.compile(r"^[a-z]{2}-[A-Z]{2}$")
+# Libellé d'une valeur de facette que le site range chez les étudiants. Mots entiers :
+# « Internal Audit » et « International Sales » ne sont pas des stages.
 _STUDENT_FACET_RE = re.compile(
-    r"(?i)\bintern|\bgraduate|\bstudent|\buniv|\bcampus|\bapprenti|\btrainee|\bearly career|"
-    r"\bco-?op\b|\bnew college|\bstagiaire|\balternan"
+    r"(?i)\binterns?\b|\binternships?\b|\bgraduates?\b|\bstudents?\b|\buniv(?:ersity)?\b|"
+    r"\bcampus\b|\bapprentice(?:s|ship)?\b|\btrainees?\b|\bearly careers?\b|\bco-?op\b|"
+    r"\bnew college\b|\bstagiaires?\b|\balternan(?:t|ts|ce)\b"
 )
+# Une facette de LIEU n'est jamais étudiante (« University Park », « Campus Paris »).
+_PLACE_FACET_RE = re.compile(r"(?i)location|country|city|site|region|office")
 _VAGUE_FACET_RE = re.compile(r"(?i)\buniv|\bcampus|\bstudent|\bearly career")
 
 
@@ -106,6 +111,8 @@ def _student_facets(first: dict[str, Any]) -> list[tuple[str, str, str]]:
     """Valeurs de facette que le site range chez les étudiants : (paramètre, id, libellé)."""
     found = []
     for facet in first.get("facets") or []:
+        if _PLACE_FACET_RE.search(str(facet.get("facetParameter") or "")):
+            continue
         for value in facet.get("values") or []:
             label = str(value.get("descriptor") or "")
             if value.get("id") and _STUDENT_FACET_RE.search(label):

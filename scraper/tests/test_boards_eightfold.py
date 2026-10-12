@@ -8,7 +8,7 @@ import unittest
 import httpx
 
 from sources.boards import eightfold
-from sources.boards.core import BoardTarget, collect
+from sources.boards.core import BoardTarget, Stub, collect
 from tests.boards_fixtures import load, load_json, replay
 
 MLP = BoardTarget(
@@ -51,7 +51,7 @@ def morgan_stanley(request: httpx.Request) -> httpx.Response | None:
     if request.url.host != "morganstanley.eightfold.ai":
         return None
     path = request.url.path
-    if path == "/api/apply/v2/jobs":
+    if path.startswith("/api/apply/v2/jobs"):
         return httpx.Response(403, json={"message": "Not authorized for PCSX"})
     if path == "/api/pcsx/search":
         start = int(request.url.params.get("start", "0"))
@@ -192,6 +192,19 @@ class EightfoldDetailTests(unittest.TestCase):
         self.assertEqual(offer.location, "Mumbai, Maharashtra, India")
         self.assertIn("Morgan Stanley is an industry leader", offer.description)
         self.assertEqual(offer.source, "ats:eightfold:morganstanley.eightfold.ai")
+
+
+    def test_detail_d_une_annonce_connue_par_sa_seule_adresse_sur_un_site_pcsx(self) -> None:
+        """Ajout à la main : pas de liste avant le détail, donc pas d'API connue d'avance."""
+        http, seen = replay(morgan_stanley)
+        stub = Stub(id="549800110625", title="", location="",
+                    url="https://morganstanley.eightfold.ai/careers/job/549800110625")
+        offer = eightfold.detail(http, MORGAN_STANLEY, stub)
+
+        self.assertIn("Morgan Stanley is an industry leader", offer.description)
+        self.assertEqual([r.url.path for r in seen], [
+            "/api/apply/v2/jobs/549800110625", "/api/pcsx/position_details",
+        ])
 
 
 class EightfoldCollectTests(unittest.TestCase):

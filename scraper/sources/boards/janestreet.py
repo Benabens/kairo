@@ -76,5 +76,6 @@ def posting_id(url: str) -> str | None:
 
 
 def detect(url: str, html: str) -> dict[str, Any] | None:
-    host = urlsplit(url).netloc.lower()
-    return {"slug": "open-roles", "params": {}} if host.endswith("janestreet.com") else None
+    host = (urlsplit(url).hostname or "").lower()
+    ours = host == "janestreet.com" or host.endswith(".janestreet.com")
+    return {"slug": "open-roles", "params": {}} if ours else None

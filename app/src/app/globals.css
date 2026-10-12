@@ -838,10 +838,12 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .run-row.src-row .trig { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 640px) {
   .src-form { grid-template-columns: 1fr; }
-  .src-form .btn { min-height: 44px; }
   .run-row.src-row { grid-template-columns: 1fr; gap: 2px; }
   .run-row.src-row .trig { justify-content: space-between; }
-  .run-row.src-row .tlink-btn { min-height: 44px; }
+}
+/* Écrans tactiles : cibles ≥ 44 px, sans changer le rendu souris (DESIGN.md). */
+@media (pointer: coarse) {
+  .src-form .btn, .run-row.src-row .tlink-btn { min-height: 44px; }
 }
 
 /* ============================================================

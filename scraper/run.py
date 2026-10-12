@@ -14,6 +14,7 @@ validation de la QUALITÉ des données brutes.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import os
@@ -29,6 +30,7 @@ from dedupe import content_hash, fuzzy_key, norm, variant_note
 from sources import registry
 from sources.ats import ATSBoardsSource
 from sources.base import RawOpportunity, Source
+from sources.boards.http import public_client
 from sources.confs_tech import ConfsTechSource
 from sources.devpost import DevpostSource
 from sources.jobspy_source import JobSpySource
@@ -240,7 +242,12 @@ def main() -> None:
     known = set() if boards_refresh_due() else registry.known_urls(client)
     print(f"Registre : {len(targets)} boards · {len(known)} annonce(s) déjà collectée(s) "
           "dont le détail n'est pas redemandé")
-    boards = ATSBoardsSource(config, targets=targets, known_urls=known)
+    # Le registre contient aussi des boards ajoutés par des comptes : les pages carrières
+    # sont lues par le relais de sortie (HTTPS, hôtes publics seulement).
+    relay = contextlib.ExitStack()
+    boards = ATSBoardsSource(
+        config, targets=targets, known_urls=known, http=relay.enter_context(public_client())
+    )
 
     sources: list[Source] = [boards] if args.only == "boards" else [
         boards,
@@ -265,6 +272,7 @@ def main() -> None:
             items = []
         raw.extend(items)
         errors.extend(source.errors)
+    relay.close()
 
     # --- Compte-rendu ---
     per_source = Counter(o.source for o in raw)

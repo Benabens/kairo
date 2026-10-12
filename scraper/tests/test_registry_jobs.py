@@ -9,19 +9,23 @@ import httpx
 
 import registry_jobs as jobs
 from sources.boards.core import BoardTarget
-from sources.boards.http import Blocked
-from tests.boards_fixtures import load, replay
+from tests.boards_fixtures import load, load_json, replay
 from tests.fakes import FakeDb
-from tests.test_boards_eightfold import millennium
+from tests.test_boards_eightfold import millennium, morgan_stanley
+from tests.test_boards_workday import nvidia
 
 ALICE = "user-alice"
 MLP_JOB = "https://campusjobs.mlp.com/careers/job/755957962398"
-PUBLIC = [(2, 1, 6, "", ("93.184.216.34", 443))]
-PRIVATE = [(2, 1, 6, "", ("10.0.0.5", 443))]
+NVIDIA_JOB = (
+    "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite"
+    "/job/UK-Cambridge/CPU-Compiler-Intern---2027_JR2027251?source=jobboardlinkedin"
+)
+PUBLIC = ["93.184.216.34"]
+PRIVATE = ["10.0.0.5"]
 
 
 def resolver(answer):
-    return lambda host, port, *args, **kwargs: answer
+    return lambda _host: answer
 
 
 def request(url: str = MLP_JOB, **cols) -> dict:
@@ -43,25 +47,51 @@ def run(db: FakeDb, *routes, resolve=PUBLIC, robots: str | None = None, **kwargs
 
 
 class FollowRequestTests(unittest.TestCase):
-    def test_une_page_carriere_eightfold_entre_au_registre_et_le_compte_la_suit(self) -> None:
-        db = FakeDb({"source_request": [request(company="Millennium")]})
-        verdicts = run(db, millennium_site)
+    def test_un_site_workday_entre_au_registre_et_le_compte_le_suit(self) -> None:
+        db = FakeDb({"source_request": [request(NVIDIA_JOB, company="Un nom saisi par le compte")]})
+        verdicts = run(db, nvidia)
 
         self.assertEqual([v["status"] for v in verdicts], ["accepted"])
         (board,) = db.store["source_registry"]
         self.assertEqual(
-            (board["provider"], board["slug"], board["company"], board["origin"], board["status"]),
-            ("eightfold", "campusjobs.mlp.com", "Millennium", "user", "active"),
+            (board["provider"], board["slug"], board["origin"], board["status"]),
+            ("workday", "nvidia/NVIDIAExternalCareerSite", "user", "active"),
         )
-        self.assertEqual(board["params"], {"host": "campusjobs.mlp.com", "domain": "mlp.com"})
-        self.assertEqual(board["last_count"], 45)  # validée : la source répond et rend des offres
+        self.assertEqual(board["params"]["host"], "nvidia.wd5.myworkdayjobs.com")
+        self.assertEqual(board["last_count"], 80)  # validée : la source répond et rend des offres
         self.assertIsNotNone(board["validated_at"])
+        # Le nom vaut pour TOUS les comptes : jamais celui qu'un compte a saisi.
+        self.assertEqual(board["company"], "Nvidia")
         self.assertEqual(
             db.store["company_follow"], [{"user_id": ALICE, "registry_id": board["id"]}]
         )
         done = db.store["source_request"][0]
         self.assertEqual((done["status"], done["registry_id"]), ("accepted", board["id"]))
         self.assertIsNotNone(done["processed_at"])
+
+    def test_un_site_eightfold_heberge_par_eightfold_est_accepte(self) -> None:
+        url = "https://morganstanley.eightfold.ai/careers?domain=morganstanley.com"
+        db = FakeDb({"source_request": [request(url)]})
+        verdicts = run(db, morgan_stanley)
+
+        self.assertEqual(verdicts[0]["status"], "accepted")
+        (board,) = db.store["source_registry"]
+        self.assertEqual(
+            (board["provider"], board["slug"]), ("eightfold", "morganstanley.eightfold.ai")
+        )
+
+    def test_une_plateforme_sur_un_domaine_maison_attend_une_verification_a_la_main(self) -> None:
+        """N'importe qui peut monter un serveur qui imite l'API d'une plateforme : un domaine
+        qui n'est pas celui du fournisseur n'entre jamais seul dans le catalogue de tous."""
+        db = FakeDb({"source_request": [request(company="Millennium")]})
+        verdicts = run(db, millennium_site)
+
+        self.assertEqual(verdicts[0]["status"], "review")
+        self.assertIn("à la main", db.store["source_request"][0]["reason"])
+        self.assertNotIn("source_registry", db.store)
+        self.assertNotIn("company_follow", db.store)
+        # La page a été lue pour reconnaître la plateforme ; son API n'a pas été interrogée.
+        self.assertFalse(any("/api/" in r.url.path for r in run.seen))
 
     def test_une_source_deja_au_registre_n_est_pas_doublee(self) -> None:
         known = {"id": "reg-1", "provider": "eightfold", "slug": "campusjobs.mlp.com",
@@ -75,6 +105,17 @@ class FollowRequestTests(unittest.TestCase):
         # Déjà connue : on ne redemande pas ses 45 annonces au site pour la valider.
         self.assertFalse(any("/api/apply" in r.url.path for r in run.seen))
 
+    def test_une_demande_en_verification_passe_quand_le_board_entre_au_registre(self) -> None:
+        """Ben ajoute le board au fichier du registre : la demande en attente aboutit seule."""
+        known = {"id": "reg-1", "provider": "eightfold", "slug": "campusjobs.mlp.com",
+                 "company": "Millennium", "status": "active"}
+        db = FakeDb({"source_request": [request(status="review", reason="à la main")],
+                     "source_registry": [known]})
+        verdicts = run(db, millennium_site)
+
+        self.assertEqual(verdicts[0]["status"], "accepted")
+        self.assertEqual(db.store["company_follow"], [{"user_id": ALICE, "registry_id": "reg-1"}])
+
     def test_plateforme_non_reconnue(self) -> None:
         def plain(req: httpx.Request) -> httpx.Response:
             return httpx.Response(200, text="<html><title>Jobs</title>rien ici</html>")
@@ -87,14 +128,10 @@ class FollowRequestTests(unittest.TestCase):
         self.assertNotIn("source_registry", db.store)
 
     def test_une_source_sans_offre_n_entre_pas(self) -> None:
-        def empty(req: httpx.Request) -> httpx.Response | None:
-            if req.url.path == "/api/apply/v2/jobs":
-                return httpx.Response(200, json={"count": 0, "positions": []})
-            if req.url.path.startswith("/careers"):
-                return httpx.Response(200, text=load("eightfold/mlp_job_page_excerpt.html"))
-            return None
+        def empty(req: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"total": 0, "jobPostings": [], "facets": []})
 
-        db = FakeDb({"source_request": [request()]})
+        db = FakeDb({"source_request": [request(NVIDIA_JOB)]})
         verdicts = run(db, empty)
         self.assertEqual(verdicts[0]["status"], "rejected")
         self.assertIn("aucune offre", db.store["source_request"][0]["reason"])
@@ -131,51 +168,54 @@ class FollowRequestTests(unittest.TestCase):
 
         self.assertEqual(verdicts[0]["status"], "accepted")
         (board,) = db.store["source_registry"]
-        # Le nom que donne la plateforme passe devant celui qu'a saisi le compte.
+        # Le nom que donne la plateforme, pas celui qu'a saisi le compte.
         self.assertEqual((board["provider"], board["slug"], board["company"]),
                          ("greenhouse", "drweng", "DRW"))
 
-    def test_cinq_demandes_au_plus_par_passe(self) -> None:
-        pending = [request(f"https://careers.example.com/jobs/{i}", id=f"r{i}") for i in range(8)]
+    def test_vingt_demandes_au_plus_par_passe(self) -> None:
+        pending = [request(f"https://careers.example.com/jobs/{i}", id=f"r{i}") for i in range(23)]
         db = FakeDb({"source_request": pending})
-        verdicts = run(db, lambda req: httpx.Response(200, text="<html></html>"), limit=5)
-        self.assertEqual(len(verdicts), 5)
+        verdicts = run(db, lambda req: httpx.Response(200, text="<html></html>"))
+        self.assertEqual(len(verdicts), 20)
         self.assertEqual(sum(r["status"] == "pending" for r in db.store["source_request"]), 3)
 
 
-class PublicAddressTests(unittest.TestCase):
-    def check(self, url: str, answer=PUBLIC) -> None:
-        jobs.public_address(url, resolve=resolver(answer))
+class LegacyBoardTests(unittest.TestCase):
+    """Les boards Greenhouse, Lever, Ashby se reconnaissent à leur adresse."""
 
-    def test_https_public(self) -> None:
-        self.check("https://campusjobs.mlp.com/careers")
+    def test_un_board_lever_europeen_garde_sa_region(self) -> None:
+        self.assertEqual(
+            jobs._legacy("https://jobs.eu.lever.co/acme/abc-123/apply"),
+            {"provider": "lever", "slug": "acme", "params": {"region": "eu"}},
+        )
+        self.assertEqual(
+            jobs._legacy('<a href="https://jobs.lever.co/acme">Jobs</a> https://x.eu.example/'),
+            {"provider": "lever", "slug": "acme", "params": {}},
+        )
 
-    def test_tout_le_reste_est_refuse(self) -> None:
-        for url in (
-            "http://campusjobs.mlp.com/careers",  # pas https
-            "https://user:secret@campusjobs.mlp.com/",  # identifiants dans l'adresse
-            "https://campusjobs.mlp.com:8443/careers",  # port exotique
-            "https://127.0.0.1/careers",  # adresse IP en clair
-            "https://[::1]/careers",
-            "https://localhost/careers",
+    def test_greenhouse_sous_ses_formes(self) -> None:
+        for text in (
+            "https://job-boards.greenhouse.io/drweng/jobs/1",
+            "https://boards.eu.greenhouse.io/drweng",
+            '<script src="https://boards.greenhouse.io/embed/job_board/js?for=drweng"></script>',
         ):
-            with self.assertRaises(Blocked, msg=url):
-                self.check(url)
-
-    def test_un_nom_qui_resout_vers_un_reseau_interne(self) -> None:
-        for answer in (PRIVATE, [(2, 1, 6, "", ("169.254.169.254", 443))],
-                       [(2, 1, 6, "", ("127.0.0.1", 443))], []):
-            with self.assertRaises(Blocked):
-                self.check("https://metadata.example/careers", answer)
+            self.assertEqual(jobs._legacy(text)["slug"], "drweng", text)
+        self.assertIsNone(jobs._legacy("https://example.com/careers"))
 
 
 class CompanyNameTests(unittest.TestCase):
-    def test_ordre_de_confiance(self) -> None:
-        html = '<meta property="og:site_name" content="Millennium Careers">'
-        self.assertEqual(jobs.company_name("campusjobs.mlp.com", html, "saisi"), "Millennium")
-        self.assertEqual(jobs.company_name("campusjobs.mlp.com", "", "Millennium "), "Millennium")
-        self.assertEqual(jobs.company_name("campusjobs.mlp.com", "", None), "Mlp")
-        self.assertEqual(jobs.company_name("nvidia.wd5.myworkdayjobs.com", "", None), "Nvidia")
+    """Le nom d'une source ajoutée par un compte vient du fournisseur, jamais du compte."""
+
+    def test_tire_du_locataire_ou_du_board(self) -> None:
+        self.assertEqual(
+            jobs.derived_company("workday", "nvidia/NVIDIAExternalCareerSite"), "Nvidia"
+        )
+        self.assertEqual(
+            jobs.derived_company("eightfold", "morganstanley.eightfold.ai"), "Morganstanley"
+        )
+        self.assertEqual(jobs.derived_company("oracle", "jpmc/CX_1001"), "Jpmc")
+        self.assertEqual(jobs.derived_company("lever", "spotify"), "Spotify")
+        self.assertEqual(jobs.derived_company("ashby", "mistral.ai"), "Mistral.ai")
 
 
 class RegistrySyncTests(unittest.TestCase):
@@ -196,7 +236,7 @@ class RegistrySyncTests(unittest.TestCase):
         ]})
         report = jobs.sync_registry(db, rows=self.FILE)
 
-        self.assertEqual(report, {"inserted": 1, "updated": 1, "unchanged": 0})
+        self.assertEqual(report, {"inserted": 1, "updated": 1, "unchanged": 0, "paused": 0})
         by_slug = {row["slug"]: row for row in db.store["source_registry"]}
         self.assertEqual(by_slug["campusjobs.mlp.com"]["origin"], "audit")
         self.assertTrue(by_slug["campusjobs.mlp.com"]["all_titles"])
@@ -205,6 +245,17 @@ class RegistrySyncTests(unittest.TestCase):
         self.assertEqual((drw["company"], drw["origin"], drw["status"]), ("DRW", "audit", "active"))
         self.assertEqual(by_slug["globex/Careers"]["company"], "Globex")
         self.assertEqual(jobs.sync_registry(db, rows=self.FILE)["unchanged"], 2)  # rejouable
+
+    def test_une_ligne_retiree_ou_desactivee_du_fichier_sort_de_la_collecte(self) -> None:
+        db = FakeDb({"source_registry": []})
+        jobs.sync_registry(db, rows=self.FILE)
+        report = jobs.sync_registry(db, rows=[{**self.FILE[0], "enabled": False}])
+
+        self.assertEqual(report["paused"], 2)  # la ligne désactivée, et celle qui a disparu
+        self.assertEqual({row["status"] for row in db.store["source_registry"]}, {"paused"})
+        # Elle revient dans le fichier : elle repart.
+        jobs.sync_registry(db, rows=self.FILE)
+        self.assertEqual({row["status"] for row in db.store["source_registry"]}, {"active"})
 
 
 class HealthTests(unittest.TestCase):
@@ -281,6 +332,32 @@ class EnrichTests(unittest.TestCase):
         self.assertIn("you may submit a maximum of 2 applications", row["description"])
         self.assertEqual(row["posted_at"], "2026-08-07")
         self.assertEqual(row["title"], "QR Intern (saisi à la main)")  # la saisie du compte reste
+
+    def test_une_annonce_greenhouse_ou_lever_se_lit_par_l_api_du_fournisseur(self) -> None:
+        def vendors(req: httpx.Request) -> httpx.Response | None:
+            if req.url.host == "boards-api.greenhouse.io":
+                assert req.url.path == "/v1/boards/janestreet/jobs/8589868002"
+                return httpx.Response(
+                    200, json=load_json("../greenhouse_janestreet_8589868002.json")
+                )
+            if req.url.host == "api.lever.co":
+                assert req.url.path == "/v0/postings/spotify/abc-123"
+                return httpx.Response(200, json={
+                    "descriptionPlain": "Build the product.", "createdAt": 1_784_678_400_000,
+                })
+            return None
+
+        db = FakeDb({"opportunity": [
+            self.offer(id="g", url="https://job-boards.greenhouse.io/janestreet/jobs/8589868002?gh_src=x"),
+            self.offer(id="l", url="https://jobs.lever.co/spotify/abc-123/apply"),
+        ]})
+        http, _ = replay(vendors)
+        self.assertEqual(jobs.enrich_private_offers(db, http, [self.MLP]), 2)
+
+        by_id = {row["id"]: row for row in db.store["opportunity"]}
+        self.assertGreater(len(by_id["g"]["description"]), 500)
+        self.assertEqual(by_id["l"]["description"], "Build the product.")
+        self.assertEqual(by_id["l"]["posted_at"], "2026-07-22")
 
     def test_rien_n_est_lu_hors_des_sites_du_registre(self) -> None:
         elsewhere = self.offer(url="https://careers.example.com/careers/job/755957962398")

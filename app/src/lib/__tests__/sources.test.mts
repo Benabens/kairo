@@ -95,6 +95,17 @@ describe("sourceRows : ce que l'écran montre", () => {
   });
 });
 
+describe("sourceRows : une demande en vérification manuelle", () => {
+  it("n'est ni refusée ni présentée comme en cours de traitement automatique", () => {
+    const [row] = sourceRows({
+      follows: [],
+      requests: [{ id: "q3", url: "https://campusjobs.example.com/careers", status: "review", reason: "Ce site utilise sa plateforme de recrutement sur son propre domaine : Kairo le vérifie à la main.", createdAt: "2026-10-13T07:00:00Z" }],
+    }, NOW);
+    assert.equal(row.tone, "idle");
+    assert.match(row.detail, /à la main/);
+  });
+});
+
 describe("accès aux données", () => {
   it("loadSources lit les suivis du compte et ses demandes non abouties", async () => {
     const { sb, calls } = fakeSb({

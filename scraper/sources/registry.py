@@ -4,7 +4,7 @@ Deux origines, une seule liste :
 
 - `scraper/registry.yaml` — les boards audités, versionnés avec le code ;
 - la table `source_registry` (migration 095) — les sources que les comptes ont fait ajouter
-  depuis l'app, validées avant d'y entrer (`follow_requests.py`).
+  depuis l'app, validées avant d'y entrer (`registry_jobs.py requests`).
 
 Sur un doublon (même fournisseur, même slug) le fichier fait foi. Table absente ou base
 injoignable : le fichier suffit, la collecte ne dépend jamais d'une migration.
@@ -59,11 +59,13 @@ def load_file(path: Path = REGISTRY_PATH) -> list[BoardTarget]:
 
 
 def load_db(client: Any) -> list[BoardTarget]:
-    """Sources actives de la table. Lève si la table manque : `targets` rattrape."""
+    """Sources actives que les COMPTES ont fait ajouter (les boards audités viennent du
+    fichier, qui fait foi). Lève si la table manque : `targets` rattrape."""
     data = (
         client.table(TABLE)
-        .select("provider,slug,company,params,all_titles,status")
+        .select("provider,slug,company,params,all_titles,status,origin")
         .eq("status", "active")
+        .eq("origin", "user")
         .execute()
         .data
     )

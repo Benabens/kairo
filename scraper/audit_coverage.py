@@ -19,6 +19,10 @@ Ce que fait une passe, pour chaque entreprise de `audit/reference.yaml` :
 3. les apparie au catalogue par l'identifiant d'annonce contenu dans l'adresse (les
    reprises LinkedIn / Indeed et les ajouts à la main d'un compte ne comptent pas).
 
+Limite : le dénominateur est ce que LISTE la source par le connecteur. Une annonce que la
+liste ne rend pas échappe à l'audit comme à la collecte (d'où le croisement avec le sitemap
+chez Eightfold) ; et « étudiante », sans indication de la source, se lit sur le titre.
+
 Lecture seule partout : rien n'est écrit en base, ni chez personne. Débit et robots.txt :
 ceux du client poli (`sources/boards/http.py`). Rapport : `docs/audits/coverage-<date>-<label>.md`.
 """
@@ -167,6 +171,17 @@ def fingerprints(http: PoliteHttp, url: str) -> tuple[list[str], str]:
     return seen, ""
 
 
+def platform_label(proven: list[str], seen: list[str], page_note: str) -> str:
+    """Ce que l'audit sait de la plateforme : prouvée par son API, vue sur la page, ou
+    inconnue. Une page qu'on n'a pas pu lire ne dit rien : la plateforme reste « non établie »."""
+    if proven:
+        on_page = ", empreinte sur la page" if set(proven) & set(seen) else ""
+        return f"{' + '.join(proven)} (API vérifiée{on_page})"
+    if seen:
+        return f"{' / '.join(seen)} (empreinte sur la page)"
+    return "non établie (page non lue)" if page_note else "site maison (aucune empreinte)"
+
+
 def _greenhouse_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     data = http.json(f"https://boards-api.greenhouse.io/v1/boards/{target.slug}/jobs")
     return [
@@ -184,6 +199,8 @@ def source_listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     """Les annonces ouvertes d'un board (la liste, sans les détails)."""
     if target.provider == "greenhouse":
         return _greenhouse_listing(http, target)
+    if target.provider not in CONNECTORS:
+        raise NotImplementedError(f"l'audit ne sait pas lister un board {target.provider}")
     return CONNECTORS[target.provider].listing(http, target)
 
 
@@ -196,8 +213,9 @@ def reference(path: Path = REFERENCE_PATH) -> list[dict[str, Any]]:
 
 
 def catalogue_sql(companies: list[dict[str, Any]]) -> str:
-    """La requête de lecture du catalogue pour les entreprises de référence. Aucun
-    identifiant de compte n'en sort : une offre privée n'est qu'un drapeau."""
+    """La requête de lecture du catalogue pour les entreprises de référence. D'une offre
+    privée (ajoutée à la main par un compte) rien ne sort — ni compte, ni titre, ni adresse :
+    seulement le fait qu'elle existe, pour le compteur du rapport."""
     pairs = sorted(
         {(company["name"], alias.lower()) for company in companies for alias in company["aliases"]}
     )
@@ -209,9 +227,14 @@ def catalogue_sql(companies: list[dict[str, Any]]) -> str:
         "-- Audit de couverture : offres du catalogue des entreprises de référence.\n"
         "-- Lecture seule.\n"
         "with ref(name, alias) as (values\n  " + values + "\n)\n"
-        "select r.name, o.source, o.title, o.kind, o.url, (o.added_by is not null) as private\n"
+        "select r.name,\n"
+        "       case when o.added_by is null then o.source else 'custom:manual' end as source,\n"
+        "       case when o.added_by is null then o.title end as title,\n"
+        "       case when o.added_by is null then o.kind end as kind,\n"
+        "       case when o.added_by is null then o.url end as url,\n"
+        "       (o.added_by is not null) as private\n"
         "from ref r join public.opportunity o on lower(o.company) = r.alias\n"
-        "order by r.name, o.source;\n"
+        "order by r.name, 2;\n"
     )
 
 
@@ -249,7 +272,9 @@ def catalogue_from_db(companies: list[dict[str, Any]]) -> dict[str, list[dict[st
                     break
                 page += 1
         grouped[company["name"]] = [
-            {**row, "private": row.get("added_by") is not None}
+            {"source": "custom:manual", "title": None, "kind": None, "url": None, "private": True}
+            if row.get("added_by") is not None  # offre privée : seul le fait qu'elle existe
+            else {**row, "private": False}
             for row in rows
             if str(row.get("company") or "").lower() in wanted
         ]
@@ -288,16 +313,10 @@ def audit_company(
         stubs = list(unique.values())
     row = coverage(company["name"], stubs, catalogue, campus=False)
     proven = list(dict.fromkeys(verified))
+    row.platform = platform_label(proven, seen, page_note)
     on_page = [name for name in seen if name not in proven]
-    row.platform = " + ".join(proven) if proven else (" / ".join(seen) or "site maison")
-    if proven:
-        row.platform += " (API vérifiée" + (
-            ", empreinte sur la page)" if set(proven) & set(seen) else ")"
-        )
-        if on_page:
-            notes.append(f"aussi vu sur la page : {', '.join(on_page)}")
-    elif seen:
-        row.platform += " (empreinte sur la page)"
+    if proven and on_page:
+        notes.append(f"aussi vu sur la page : {', '.join(on_page)}")
     if not targets:
         notes.insert(0, f"NON COUVERT — {company.get('uncovered') or 'aucune source au registre'}")
     if page_note:

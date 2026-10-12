@@ -6,7 +6,7 @@ import unittest
 
 import httpx
 
-from sources.boards.http import USER_AGENT, Blocked, PoliteHttp
+from sources.boards.http import USER_AGENT, Blocked, NotPublic, PoliteHttp, public_url
 
 ROBOTS_MLP = """User-agent: *
 Disallow: /
@@ -83,6 +83,62 @@ class PoliteHttpTests(unittest.TestCase):
         self.assertNotIn("/admin", fetched)
         self.assertEqual(fetched.count("/robots.txt"), 1)
 
+    def test_robots_avec_marque_d_ordre_d_octets(self) -> None:
+        """Un robots.txt qui commence par un BOM garde sa première ligne `User-agent`."""
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="\ufeffUser-agent: *\nDisallow: /\n")
+            return httpx.Response(200, text="page")
+
+        with self.assertRaises(Blocked):
+            polite(handler).get("https://a.example/jobs")
+
+    def test_robots_seul_notre_nom_ou_l_etoile_nous_concerne(self) -> None:
+        """Un groupe `bot`, `ai` ou vide n'est pas le nôtre ; `KairoBot` l'est, et prime."""
+        def site(robots: str):
+            def handler(request: httpx.Request) -> httpx.Response:
+                if request.url.path == "/robots.txt":
+                    return httpx.Response(200, text=robots)
+                return httpx.Response(200, text="page")
+            return handler
+
+        others = "User-agent: bot\nDisallow: /\n\nUser-agent: ai\nDisallow: /\n"
+        self.assertEqual(polite(site(others)).get("https://a.example/jobs").text, "page")
+        ours = "User-agent: *\nAllow: /\n\nUser-agent: KairoBot\nDisallow: /jobs\n"
+        with self.assertRaises(Blocked):
+            polite(site(ours)).get("https://a.example/jobs")
+
+    def test_robots_s_applique_aussi_aux_parametres_de_l_adresse(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nDisallow: /search?private=\n")
+            return httpx.Response(200, text="page")
+
+        http = polite(handler)
+        self.assertEqual(http.get("https://a.example/search", params={"q": "x"}).text, "page")
+        with self.assertRaises(Blocked):
+            http.get("https://a.example/search", params={"private": "1"})
+
+    def test_un_refus_dit_sa_nature(self) -> None:
+        def closed(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nDisallow: /\n")
+            return httpx.Response(200, text="page")
+
+        def broken(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(503 if request.url.path == "/robots.txt" else 200, text="x")
+
+        def challenge(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(404)
+            return httpx.Response(403, text="<title>Just a moment...</title>")
+
+        cases = ((closed, "robots"), (broken, "unreachable"), (challenge, "challenge"))
+        for handler, kind in cases:
+            with self.assertRaises(Blocked) as caught:
+                polite(handler, retries=0).get("https://a.example/jobs")
+            self.assertEqual(caught.exception.kind, kind)
+
     def test_robots_illisible_cote_serveur_vaut_interdiction(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(503 if request.url.path == "/robots.txt" else 200, text="x")
@@ -144,11 +200,91 @@ class PoliteHttpTests(unittest.TestCase):
             http.get("https://public.example/careers")
         self.assertNotIn("intranet.example", asked)
 
+    def test_le_refus_de_la_garde_garde_sa_nature(self) -> None:
+        """Une adresse interne est « non publique », pas un robots.txt illisible."""
+        def guard(url: str) -> None:
+            raise NotPublic("hôte interne")
+
+        fake = FakeTime()
+        http = PoliteHttp(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+            clock=fake.clock, sleep=fake.sleep, guard=guard,
+        )
+        with self.assertRaises(NotPublic):
+            http.get("https://intranet.example/careers")
+
+    def test_une_redirection_respecte_le_robots_et_le_debit_de_l_hote_d_arrivee(self) -> None:
+        asked: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            asked.append(f"{request.url.host}{request.url.path}")
+            if request.url.path == "/robots.txt":
+                closed = request.url.host == "closed.example"
+                return httpx.Response(200, text="User-agent: *\nDisallow: /\n" if closed else "")
+            if request.url.host == "a.example" and request.url.path == "/to-closed":
+                return httpx.Response(302, headers={"location": "https://closed.example/jobs"})
+            if request.url.host == "a.example":
+                return httpx.Response(301, headers={"location": "https://b.example/jobs"})
+            return httpx.Response(200, text="arrivé")
+
+        http = polite(handler)
+        self.assertEqual(http.get("https://a.example/careers").text, "arrivé")
+        self.assertEqual(http.requests["b.example"], 2)  # son robots.txt, puis la page
+        with self.assertRaises(Blocked):
+            http.get("https://a.example/to-closed")
+        self.assertNotIn("closed.example/jobs", asked)
+
+    def test_une_boucle_de_redirections_s_arrete(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(404)
+            return httpx.Response(302, headers={"location": "https://a.example/again"})
+
+        with self.assertRaises(RuntimeError):
+            polite(handler).get("https://a.example/start")
+
     def test_compte_les_requetes_par_hote(self) -> None:
         http = polite(lambda request: httpx.Response(200, text="ok"))
         http.get("https://a.example/1")
         http.get("https://a.example/2")
         self.assertEqual(http.requests["a.example"], 3)  # robots.txt + 2 pages
+
+
+class PublicUrlTests(unittest.TestCase):
+    """Une adresse donnée par un compte : https, hôte public, rien d'autre."""
+
+    PUBLIC = ["93.184.216.34"]
+
+    def check(self, url: str, addresses: list[str] | None = None) -> None:
+        answer = self.PUBLIC if addresses is None else addresses
+        public_url(url, resolve=lambda _host: answer)
+
+    def test_https_public(self) -> None:
+        self.check("https://campusjobs.mlp.com/careers")
+
+    def test_tout_le_reste_est_refuse(self) -> None:
+        for url in (
+            "http://campusjobs.mlp.com/careers",  # pas https
+            "https://user:secret@campusjobs.mlp.com/",  # identifiants dans l'adresse
+            "https://campusjobs.mlp.com:8443/careers",  # port exotique
+            "https://127.0.0.1/careers",  # adresse IP en clair
+            "https://[::1]/careers",
+            "https://localhost/careers",
+        ):
+            with self.assertRaises(NotPublic, msg=url):
+                self.check(url)
+
+    def test_un_nom_qui_resout_vers_un_reseau_interne(self) -> None:
+        for addresses in (["10.0.0.5"], ["169.254.169.254"], ["127.0.0.1"], [],
+                          ["93.184.216.34", "192.168.1.4"],  # un nom à deux visages
+                          ["::ffff:10.0.0.5"], ["64:ff9b::a00:5"]):  # IPv4 interne traduite
+            with self.assertRaises(NotPublic, msg=str(addresses)):
+                self.check("https://metadata.example/careers", addresses)
+
+    def test_un_refus_est_un_blocage_d_une_nature_a_part(self) -> None:
+        with self.assertRaises(Blocked) as caught:
+            self.check("http://a.example/")
+        self.assertEqual(caught.exception.kind, "not_public")
 
 
 if __name__ == "__main__":

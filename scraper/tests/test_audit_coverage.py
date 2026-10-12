@@ -98,6 +98,40 @@ class CoverageTests(unittest.TestCase):
         self.assertIsNone(row.percent)
 
 
+class CatalogueSqlTests(unittest.TestCase):
+    def test_rien_d_une_offre_privee_ne_sort_de_la_base(self) -> None:
+        sql = audit.catalogue_sql([{"name": "Millennium", "aliases": ["Millennium"]}])
+        for column in ("title", "url", "kind"):
+            self.assertIn(f"case when o.added_by is null then o.{column} end", sql)
+        self.assertNotIn("user_id", sql)
+        self.assertNotIn("o.added_by,", sql)
+        self.assertIn("('Millennium', 'millennium')", sql)
+
+
+class PlatformLabelTests(unittest.TestCase):
+    """La plateforme n'est jamais supposée : ce qui n'a pas été vu est dit tel quel."""
+
+    def test_source_qui_repond(self) -> None:
+        self.assertEqual(
+            audit.platform_label(["eightfold"], ["eightfold"], ""),
+            "eightfold (API vérifiée, empreinte sur la page)",
+        )
+        self.assertEqual(audit.platform_label(["greenhouse"], [], ""), "greenhouse (API vérifiée)")
+
+    def test_empreinte_seule(self) -> None:
+        self.assertEqual(
+            audit.platform_label([], ["avature"], ""), "avature (empreinte sur la page)"
+        )
+
+    def test_page_lue_sans_empreinte(self) -> None:
+        self.assertEqual(audit.platform_label([], [], ""), "site maison (aucune empreinte)")
+
+    def test_page_illisible_la_plateforme_reste_inconnue(self) -> None:
+        self.assertEqual(
+            audit.platform_label([], [], "page carrière : HTTP 403"), "non établie (page non lue)"
+        )
+
+
 class ReportTests(unittest.TestCase):
     def test_tableau(self) -> None:
         rows = [

@@ -4,9 +4,14 @@ Cette source ne scrape pas les interfaces LinkedIn/Indeed. Elle interroge, pour 
 board du registre (`registry.yaml` + table `source_registry`), l'API publique de sa
 plateforme :
 
-- Greenhouse, Lever, Ashby, SmartRecruiters — lus ici même (API prévues pour la collecte) ;
+- Greenhouse, Lever, Ashby, SmartRecruiters — lus ici même, par leur API de job board ;
 - Eightfold, Workday, Oracle Recruiting Cloud, sites maison — un connecteur par plateforme
-  dans `sources/boards/`, derrière un client poli (1 requête/s par hôte, robots.txt).
+  dans `sources/boards/`.
+
+Tout passe par le client poli (1 requête/s par hôte, robots.txt, identité KairoBot), sauf
+SmartRecruiters : le robots.txt de son API interdit les robots (`Disallow: /`, relevé du
+12/10/2026) et le board déjà collecté (Ubisoft) reste lu comme avant — à trancher par Ben
+(docs/SOURCES.md § 10). Aucun nouveau board SmartRecruiters n'est accepté.
 
 Le filtrage des titres se fait avant le scoring afin de garder le volume et le coût LLM
 sous contrôle ; un board réservé aux étudiants (`all_titles`) est collecté en entier.
@@ -22,17 +27,15 @@ import httpx
 
 from .base import RawOpportunity, Source
 from .boards import CONNECTORS
-from .boards.core import BoardTarget, collect, is_student
+from .boards.core import BoardTarget, classify, collect, is_student
 from .boards.core import iso_date as _iso_date
 from .boards.core import plain_text as _plain_text
 from .boards.http import PoliteHttp
 
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+# Lus par le client poli, comme les connecteurs. SmartRecruiters : voir l'en-tête.
+_POLITE_PROVIDERS = frozenset({"greenhouse", "lever", "ashby"})
 _SPACE_RE = re.compile(r"\s+")
-_INTERN_RE = re.compile(
-    r"(?i)(?:\bintern(?:ship)?\b|\bstagiaire\b|\bworking student\b|"
-    r"\bco[ -]?op\b|\bapprenti(?:ce|ceship)?\b)"
-)
 
 __all__ = ["ATSBoardsSource", "BoardTarget"]
 
@@ -123,7 +126,10 @@ class ATSBoardsSource(Source):
                     handler = getattr(self, f"_fetch_{target.provider}", None)
                     connector = CONNECTORS.get(target.provider)
                     if handler is not None:
-                        items = handler(client, target)[: self.max_results_per_board]
+                        via = polite if target.provider in _POLITE_PROVIDERS else client
+                        items = handler(via, target)[: self.max_results_per_board]
+                        if via is polite:
+                            board["requests"] = sum(polite.requests.values()) - requests_before
                     elif connector is not None:
                         items = collect(
                             connector,
@@ -166,7 +172,8 @@ class ATSBoardsSource(Source):
 
     @staticmethod
     def _kind(title: str, employment_type: str = "") -> str:
-        return "internship" if _INTERN_RE.search(f"{title} {employment_type}") else "job"
+        """Le même classement que les connecteurs (`core.classify`) : stage, programme, emploi."""
+        return classify(title, employment_type)
 
     @staticmethod
     def _remote(location: str, workplace_type: str = "") -> bool:
@@ -175,10 +182,12 @@ class ATSBoardsSource(Source):
 
     def _json(
         self,
-        client: httpx.Client,
+        client: httpx.Client | PoliteHttp,
         url: str,
         params: dict[str, Any] | None = None,
     ) -> Any:
+        if isinstance(client, PoliteHttp):  # il réessaie et espace lui-même
+            return client.json(url, params=params)
         last_error: Exception | None = None
         for attempt in range(self.retries + 1):
             try:

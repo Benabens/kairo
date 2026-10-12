@@ -151,17 +151,23 @@ def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
 
 
 def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
-    if stub.raw.get("_api") == "pcsx":
+    api = str(stub.raw.get("_api") or target.params.get("api") or "")
+    data: dict[str, Any] = {}
+    if api != "pcsx":
+        response = http.get(f"{_base(target)}/api/apply/v2/jobs/{stub.id}", params=_query(target))
+        # Annonce connue par sa seule adresse (ajout à la main) : l'API du site ne l'est pas.
+        if response.status_code == 403 and "PCSX" in response.text and not api:
+            api = "pcsx"
+        else:
+            response.raise_for_status()
+            data = response.json()
+    if api == "pcsx":
         data = http.json(
             f"{_base(target)}/api/pcsx/position_details",
             params=_query(target, position_id=stub.id, hl="en"),
         ).get("data") or {}
-        description = data.get("jobDescription")
-        workplace = str(data.get("workLocationOption") or "")
-    else:
-        data = http.json(f"{_base(target)}/api/apply/v2/jobs/{stub.id}", params=_query(target))
-        description = data.get("job_description")
-        workplace = str(data.get("work_location_option") or "")
+    description = data.get("job_description") or data.get("jobDescription")
+    workplace = str(data.get("work_location_option") or data.get("workLocationOption") or "")
     locations = [str(loc).strip() for loc in (data.get("locations") or []) if str(loc).strip()]
     location = str(data.get("location") or (locations[0] if locations else stub.location))
     return offer(

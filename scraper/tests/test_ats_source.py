@@ -45,6 +45,12 @@ class ATSBoardsSourceTests(unittest.TestCase):
         self.assertFalse(self.source._matches("Campus Recruiter"))
         self.assertFalse(self.source._matches("Finance Director"))
 
+    def test_a_title_has_the_same_kind_on_every_platform(self) -> None:
+        self.assertEqual(ATSBoardsSource._kind("2027 Summer Analyst, Global Markets"), "internship")
+        self.assertEqual(ATSBoardsSource._kind("Spring Insights: Trading"), "program")
+        self.assertEqual(ATSBoardsSource._kind("Software Engineer", "Intern"), "internship")
+        self.assertEqual(ATSBoardsSource._kind("Graduate Software Engineer"), "job")
+
     def test_text_and_date_normalization(self) -> None:
         self.assertEqual(_plain_text("<p>Hello&nbsp;<strong>world</strong></p>"), "Hello world")
         self.assertEqual(_iso_date("2026-07-22T14:00:00Z"), "2026-07-22")

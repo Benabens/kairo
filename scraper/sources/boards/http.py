@@ -9,14 +9,21 @@ Trois règles, tenues ici pour qu'aucun connecteur n'ait à y penser :
 
 Un défi anti-robot (Cloudflare, CAPTCHA) lève `Blocked` : on ne réessaie pas, on ne change
 pas d'identité. La source va alors dans « non couvert, pourquoi ».
+
+Adresse donnée par un compte, ou board ajouté par un compte : `public_client()` — le même
+client, dont chaque connexion sort par le relais de `apply/egress.py` (HTTPS seulement, nom
+résolu par le relais, adresse publique vérifiée là où la connexion s'ouvre : ni redirection
+ni changement d'adresse d'un nom ne mènent à un hôte interne).
 """
 
 from __future__ import annotations
 
+import contextlib
+import ipaddress
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -25,13 +32,62 @@ import httpx
 USER_AGENT = "KairoBot/1.0 (+https://kairocareer.app)"
 _ROBOTS_TOKEN = "kairobot"
 _RETRYABLE = frozenset({429, 500, 502, 503, 504})
+_MAX_REDIRECTS = 5
 _CHALLENGE_RE = re.compile(
     r"(?i)cf-chl|just a moment|challenge-platform|captcha|quick check needed"
 )
 
 
 class Blocked(RuntimeError):
-    """La source refuse la collecte (robots.txt ou défi anti-robot) : on s'arrête là."""
+    """La source ne se collecte pas : on s'arrête là. `kind` dit pourquoi —
+    `robots` (robots.txt l'interdit), `unreachable` (robots.txt illisible), `challenge`
+    (défi anti-robot), `not_public` (adresse qui n'est pas une page publique en https)."""
+
+    def __init__(self, message: str, kind: str = "robots") -> None:
+        super().__init__(message)
+        self.kind = kind
+
+
+class NotPublic(Blocked):
+    """L'adresse n'est pas une page publique en https."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, "not_public")
+
+
+def public_url(url: str, *, resolve: Callable[[str], list[str]] | None = None) -> None:
+    """Lève `NotPublic` si l'adresse n'est pas une page publique en https : schéma, port,
+    identifiants, adresse IP en clair, ou nom dont UNE adresse est interne.
+
+    Contrôle d'entrée, pour refuser tôt et dire pourquoi. La garantie tient au relais de
+    sortie (`public_client`), qui refait la résolution là où la connexion s'ouvre."""
+    from apply import egress  # import tardif : `apply` vit à la racine du scraper
+
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host or parts.username or parts.password:
+        raise NotPublic(f"adresse non publique : {url[:80]}")
+    try:
+        if parts.port not in (None, 443):
+            raise NotPublic(f"port refusé : {host}")
+    except ValueError as exc:
+        raise NotPublic(f"port illisible : {host}") from exc
+    if host == "localhost" or "." not in host:
+        raise NotPublic(f"hôte local : {host}")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise NotPublic(f"adresse IP en clair : {host}")
+    try:
+        addresses = (resolve or egress.resolve)(host)
+    except OSError as exc:
+        raise NotPublic(f"hôte introuvable : {host}") from exc
+    if not addresses or not all(egress.public_address(address) for address in addresses):
+        raise NotPublic(f"hôte interne : {host}")
+
+
 
 
 def _robots_rules(text: str) -> list[tuple[str, bool]]:
@@ -40,7 +96,7 @@ def _robots_rules(text: str) -> list[tuple[str, bool]]:
     agents: list[str] = []
     rules: list[tuple[str, bool]] = []
     in_rules = False
-    for raw in text.splitlines():
+    for raw in text.lstrip("\ufeff").splitlines():
         line = raw.split("#", 1)[0].strip()
         if ":" not in line:
             continue
@@ -56,7 +112,7 @@ def _robots_rules(text: str) -> list[tuple[str, bool]]:
             if value:
                 rules.append((value, key == "allow"))
     groups.append((agents, rules))
-    ours = [g for g in groups if any(a != "*" and a in _ROBOTS_TOKEN for a in g[0])]
+    ours = [g for g in groups if _ROBOTS_TOKEN in g[0]]
     chosen = ours or [g for g in groups if "*" in g[0]]
     return [rule for _, group_rules in chosen for rule in group_rules]
 
@@ -87,6 +143,7 @@ class PoliteHttp:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         guard: Callable[[str], None] | None = None,
+        proxy: str | None = None,
     ) -> None:
         """`guard` : appelé avec l'adresse de CHAQUE requête envoyée, redirections comprises ;
         il lève `Blocked` pour l'interdire (adresse donnée par un compte : jamais un hôte
@@ -98,8 +155,9 @@ class PoliteHttp:
 
         self._client = httpx.Client(
             transport=transport,
+            proxy=proxy,
             timeout=timeout,
-            follow_redirects=True,
+            follow_redirects=False,  # suivies ici, saut par saut (`_request`)
             event_hooks={"request": [check]},
             headers={
                 "User-Agent": USER_AGENT,
@@ -125,7 +183,8 @@ class PoliteHttp:
 
     # -- interface ---------------------------------------------------------------------
     def get(self, url: str, *, params: dict[str, Any] | None = None) -> httpx.Response:
-        return self._request("GET", url, params=params)
+        # Les paramètres font partie de l'adresse que robots.txt juge.
+        return self._request("GET", str(httpx.URL(url, params=params)) if params else url)
 
     def post(self, url: str, *, json: Any) -> httpx.Response:
         return self._request("POST", url, json=json)
@@ -174,6 +233,8 @@ class PoliteHttp:
         if host not in self._robots:
             try:
                 response = self._send("GET", f"{scheme}://{host}/robots.txt")
+            except Blocked:
+                raise  # la garde de l'appelant a refusé l'hôte : ce n'est pas une panne
             except RuntimeError:
                 self._robots[host] = None
             else:
@@ -186,14 +247,36 @@ class PoliteHttp:
         return self._robots[host]
 
     def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
-        parts = urlsplit(url)
-        rules = self._rules(parts.scheme, parts.netloc)
-        path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-        if rules is None:
-            raise Blocked(f"{parts.netloc} : robots.txt illisible, collecte suspendue")
-        if not _robots_allows(rules, path):
-            raise Blocked(f"{parts.netloc} : robots.txt interdit {parts.path or '/'}")
-        response = self._send(method, url, **kwargs)
-        if response.status_code in (401, 403) and _CHALLENGE_RE.search(response.text[:4000]):
-            raise Blocked(f"{parts.netloc} : défi anti-robot (HTTP {response.status_code})")
-        return response
+        """Une requête et ses redirections. Chaque saut est une requête comme une autre :
+        robots.txt et débit de SON hôte, garde de l'appelant. Un saut redevient un GET."""
+        for _ in range(_MAX_REDIRECTS + 1):
+            parts = urlsplit(url)
+            rules = self._rules(parts.scheme, parts.netloc)
+            path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+            if rules is None:
+                raise Blocked(
+                    f"{parts.netloc} : robots.txt illisible, collecte suspendue", "unreachable"
+                )
+            if not _robots_allows(rules, path):
+                raise Blocked(f"{parts.netloc} : robots.txt interdit {parts.path or '/'}")
+            response = self._send(method, url, **kwargs)
+            if response.status_code in (401, 403) and _CHALLENGE_RE.search(response.text[:4000]):
+                raise Blocked(
+                    f"{parts.netloc} : défi anti-robot (HTTP {response.status_code})", "challenge"
+                )
+            if not response.is_redirect or "location" not in response.headers:
+                return response
+            url = str(response.url.join(response.headers["location"]))
+            method, kwargs = "GET", {}
+        raise RuntimeError(f"{urlsplit(url).netloc} : trop de redirections")
+
+
+@contextlib.contextmanager
+def public_client(**kwargs: Any) -> Iterator[PoliteHttp]:
+    """Client poli pour une adresse ou un board venus d'un COMPTE : chaque connexion sort par
+    le relais de `apply/egress.py` (HTTPS seulement, adresse publique vérifiée à l'ouverture),
+    et l'adresse de chaque requête est contrôlée d'abord (`public_url`)."""
+    from apply.egress import EgressProxy  # import tardif : `apply` vit à la racine du scraper
+
+    with EgressProxy() as relay, PoliteHttp(guard=public_url, proxy=relay.url, **kwargs) as http:
+        yield http

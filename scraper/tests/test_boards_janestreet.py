@@ -79,6 +79,7 @@ class JaneStreetTests(unittest.TestCase):
             {"slug": "open-roles", "params": {}},
         )
         self.assertIsNone(janestreet.detect("https://example.com/janestreet", ""))
+        self.assertIsNone(janestreet.detect("https://notjanestreet.com/join-jane-street/", ""))
         for url in (
             "https://www.janestreet.com/join-jane-street/position/8632723002/",
             "https://www.janestreet.com/join-jane-street/apply/8632723002?gh_jid=8632723002",

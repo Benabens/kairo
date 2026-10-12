@@ -101,6 +101,38 @@ class WorkdayListingTests(unittest.TestCase):
         self.assertIn("graduate", searched)
 
 
+class WorkdayStudentFacetTests(unittest.TestCase):
+    """Quelles valeurs de facette un site range chez les étudiants — et lesquelles non."""
+
+    def facets(self, *values: tuple[str, str]) -> list[tuple[str, str, str]]:
+        first = {"facets": [
+            {"facetParameter": parameter, "values": [{"descriptor": label, "id": f"id-{label}"}]}
+            for parameter, label in values
+        ]}
+        return workday._student_facets(first)
+
+    def test_libelles_etudiants(self) -> None:
+        found = self.facets(
+            ("workerSubType", "Intern (Fixed Term)"), ("workerSubType", "New College Graduate"),
+            ("jobFamilyGroup", "Univ Employment"), ("jobFamilyGroup", "Students & Graduates"),
+            ("workerSubType", "Apprentice"), ("timeType", "Internship"),
+        )
+        self.assertEqual(len(found), 6)
+
+    def test_ni_l_audit_interne_ni_l_international(self) -> None:
+        self.assertEqual(self.facets(
+            ("jobFamilyGroup", "Internal Audit"), ("jobFamilyGroup", "International Sales"),
+            ("jobFamilyGroup", "Internal Communications"), ("workerSubType", "Regular Employee"),
+        ), [])
+
+    def test_une_facette_de_lieu_n_est_jamais_etudiante(self) -> None:
+        """« University Park », « Campus Paris » sont des lieux, pas des contrats."""
+        self.assertEqual(self.facets(
+            ("locations", "University Park Campus"), ("locationCountry", "Student City"),
+            ("locationHierarchy1", "Campus Paris"), ("primaryLocation", "Graduate Tower"),
+        ), [])
+
+
 class WorkdayDetailTests(unittest.TestCase):
     def test_annonce_complete(self) -> None:
         http, _ = replay(nvidia)

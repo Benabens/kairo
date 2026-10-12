@@ -71,11 +71,15 @@ class RegistryMergeTests(unittest.TestCase):
         db = FakeRegistryTable([
             {"provider": "workday", "slug": "globex/Careers", "company": "Globex",
              "params": {"host": "globex.wd1.myworkdayjobs.com", "tenant": "globex",
-                        "site": "Careers"}, "all_titles": False, "status": "active"},
+                        "site": "Careers"}, "all_titles": False, "status": "active",
+             "origin": "user"},
             {"provider": "greenhouse", "slug": "acme", "company": "Acme (doublon)",
-             "params": {}, "all_titles": False, "status": "active"},
+             "params": {}, "all_titles": False, "status": "active", "origin": "user"},
             {"provider": "lever", "slug": "initech", "company": "Initech",
              "params": {}, "all_titles": False, "status": "paused"},
+            # Board audité retiré du fichier mais encore dans la table : le fichier fait foi.
+            {"provider": "ashby", "slug": "hooli", "company": "Hooli", "origin": "audit",
+             "params": {}, "all_titles": False, "status": "active"},
         ])
         targets = registry.targets(db, file_targets=self.FILE)
 
@@ -159,19 +163,45 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(source.fetch(), [])
         self.assertIn("fournisseur inconnu: taleo", source.errors[0])
 
-    def test_les_boards_historiques_gardent_leur_client(self) -> None:
-        """Greenhouse, Lever, Ashby, SmartRecruiters : API prévues pour la collecte."""
+    def test_greenhouse_lever_et_ashby_passent_aussi_par_le_client_poli(self) -> None:
+        """Même débit, même identité, même robots.txt que les connecteurs."""
         payload = {"jobs": [{"id": 1, "title": "Quantitative Researcher",
                              "location": {"name": "London"},
                              "absolute_url": "https://boards.greenhouse.io/acme/jobs/1"}]}
+        agents: list[str] = []
+
+        def greenhouse(request: httpx.Request) -> httpx.Response:
+            agents.append(request.headers["user-agent"])
+            return httpx.Response(200, json=payload)
+
+        http, seen = replay(greenhouse)
         source = ATSBoardsSource(
             {"ats": {"include_title_terms": ["quantitative researcher"]}},
-            targets=[BoardTarget("greenhouse", "Acme", "acme")],
-            transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload)),
+            targets=[BoardTarget("greenhouse", "Acme", "acme"),
+                     BoardTarget("greenhouse", "Globex", "globex")],
+            http=http,
         )
         offers = source.fetch()
-        self.assertEqual([o.source for o in offers], ["ats:greenhouse:acme"])
+
+        self.assertEqual(
+            [o.source for o in offers], ["ats:greenhouse:acme", "ats:greenhouse:globex"]
+        )
         self.assertEqual(source.stats["boards"]["ats:greenhouse:acme"]["kept"], 1)
+        self.assertEqual(len(seen), 2)
+        self.assertTrue(all("KairoBot/1.0" in agent for agent in agents))
+        # Deux boards, un seul hôte : la seconde requête a attendu son tour.
+        self.assertEqual(http.requests["boards-api.greenhouse.io"], 3)  # robots.txt + 2 boards
+
+    def test_un_board_refuse_par_le_robots_txt_de_son_api_est_note_pas_force(self) -> None:
+        http, seen = replay(
+            lambda request: httpx.Response(200, json={"jobs": []}),
+            robots="User-agent: *\nDisallow: /\n",
+        )
+        source = ATSBoardsSource({"ats": {}}, targets=[BoardTarget("lever", "Acme", "acme")],
+                                 http=http)
+        self.assertEqual(source.fetch(), [])
+        self.assertEqual(seen, [])
+        self.assertIn("robots.txt", source.stats["boards"]["ats:lever:acme"]["error"])
 
 
 if __name__ == "__main__":

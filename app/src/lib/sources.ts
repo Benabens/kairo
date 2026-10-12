@@ -26,7 +26,8 @@ export interface FollowedSource {
 export interface SourceRequest {
   id: string;
   url: string;
-  status: "pending" | "accepted" | "rejected";
+  /** `review` : plateforme reconnue sur un domaine maison, vérifiée à la main avant d'entrer. */
+  status: "pending" | "accepted" | "rejected" | "review";
   reason: string | null;
   createdAt: string;
 }
@@ -108,9 +109,12 @@ export function sourceRows(state: Pick<SourcesState, "follows" | "requests">, no
       key: `request:${request.id}`,
       kind: "request",
       title: hostOf(request.url),
-      detail: request.status === "pending" ? "Vérification en cours : au prochain scan" : (request.reason ?? "Demande refusée."),
+      detail:
+        request.status === "pending"
+          ? "Vérification en cours : au prochain scan"
+          : (request.reason ?? (request.status === "review" ? "Vérification à la main par Kairo." : "Demande refusée.")),
       meta: `demandée ${formatRelative(request.createdAt, nowMs)}`,
-      tone: request.status === "pending" ? "active" : "error",
+      tone: request.status === "pending" ? "active" : request.status === "review" ? "idle" : "error",
     }));
   return [...follows, ...requests];
 }
