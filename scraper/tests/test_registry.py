@@ -48,6 +48,13 @@ class RegistryFileTests(unittest.TestCase):
         self.assertTrue(mlp.all_titles)  # site campus : tout est collecté
         self.assertEqual(mlp.source, "ats:eightfold:campusjobs.mlp.com")
 
+    def test_millennium_postes_confirmes_est_un_board_general(self) -> None:
+        """Le second site de Millennium : filtré par titre, jamais « tout collecter »."""
+        by_key = {(t.provider, t.slug): t for t in registry.load_file()}
+        main = by_key[("eightfold", "mlp.eightfold.ai")]
+        self.assertEqual((main.name, main.params["domain"]), ("Millennium", "mlp.com"))
+        self.assertFalse(main.all_titles)
+
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}
         for key in (("greenhouse", "stripe"), ("ashby", "openai"), ("lever", "spotify"),

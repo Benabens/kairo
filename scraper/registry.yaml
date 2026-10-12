@@ -15,11 +15,15 @@
 # `uv run python audit_coverage.py --only "<Entreprise>"` pour prouver qu'elle répond.
 sources:
   # ── Eightfold ────────────────────────────────────────────────────────────────
-  # Le site campus de Millennium (45 annonces le 12/10/2026). Son site principal
-  # (mlp.eightfold.ai, 220 annonces de postes confirmés) n'est pas collecté.
+  # Millennium a deux sites, sans annonce en commun (relevé du 12/10/2026) : le site campus
+  # (45 annonces, toutes collectées) et le site des postes confirmés (220 annonces, filtrées
+  # par titre comme tout board général — décision de Ben du 12/10).
   - {company: Millennium, provider: eightfold, slug: campusjobs.mlp.com, all_titles: true,
      params: {host: campusjobs.mlp.com, domain: mlp.com},
      careers_url: "https://campusjobs.mlp.com/careers"}
+  - {company: Millennium, provider: eightfold, slug: mlp.eightfold.ai,
+     params: {host: mlp.eightfold.ai, domain: mlp.com},
+     careers_url: "https://www.mlp.com/careers/"}
   - {company: Morgan Stanley, provider: eightfold, slug: morganstanley.eightfold.ai,
      params: {host: morganstanley.eightfold.ai, domain: morganstanley.com},
      careers_url: "https://www.morganstanley.com/careers/career-opportunities-search"}
