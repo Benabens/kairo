@@ -562,7 +562,8 @@ suivies, demandes), 096 (clé d'annonce `url_key`), 097 (réconciliation des off
 « Entreprises suivies » ; l'ajout à la main retrouve l'offre du catalogue par sa clé d'annonce.
 
 **Répétition** (première collecte complète à blanc, sans base) : 628 requêtes, ≈ 12 minutes, aucun incident ;
-Millennium 45 sur 45 ; catalogue projeté : 96 % des offres étudiantes des entreprises mesurables.
+Millennium 45 sur 45 ; catalogue projeté : 803 offres étudiantes retrouvées sur 821 (98 %) pour les entreprises
+mesurables (`docs/audits/coverage-2026-10-12-apres-repetition.md`).
 
 **Leçons** : (1) la liste paginée d'Eightfold saute des annonces (44 distinctes sur 45, celle de Paris manquait) :
 croiser avec le sitemap ; (2) le « 403 » d'Eightfold n'est pas une question d'identité de navigateur mais d'API
