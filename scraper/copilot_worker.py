@@ -513,6 +513,94 @@ def cloud_account(*, key: bytes | None, client=None, now=None):
     return account
 
 
+# --------------------------------------------------------------------------- #
+# Le Mac du propriétaire ne répond pas (décision de Ben du 12/10)
+# --------------------------------------------------------------------------- #
+# Son compte reste servi par son abonnement, sur son Mac (backend claude-cli), jamais par l'API
+# payante. Mais un Mac endormi ne doit pas laisser un formulaire vide : passé ce délai, le worker
+# du cloud remplit par les RÈGLES SEULES — aucun modèle, aucun appel payant — et la tâche le dit.
+# Même délai que celui où le panneau dit « ton Mac ne répond pas » (`BRAIN_WAIT_MS`, app).
+MAC_WAIT_SECONDS = 20
+MAC_WAIT_ENV = "KAIRO_COPILOT_MAC_WAIT_SECONDS"
+MAC_BUSY = timedelta(minutes=2)  # une tâche du Mac en cours depuis moins : il est réveillé
+MAC_RETRY = timedelta(seconds=60)  # une tâche qu'on ne peut pas servir n'est pas relue en boucle
+BUDGET_MAC = "mac_unreachable"  # ce que `result.budget` dit au panneau
+
+
+def mac_fallback(*, key: bytes | None, wait: int | None = None, now=None):
+    """Rend la prise des tâches que le Mac du propriétaire a laissées en attente : (file,
+    client_for, worker) → (tâche, compte sans modèle), ou None.
+
+    Une tâche n'est prise que si : elle attend depuis `wait` secondes ; le Mac ne travaille pas
+    (aucune de ses tâches en cours depuis peu) ; le compte a un profil candidat EN BASE (sinon il
+    ne vit que sur le Mac : la tâche l'attend, rien n'est refusé). La prise est conditionnelle
+    (`status = queued`) : si le Mac se réveille entre-temps, c'est lui qui sert."""
+    clock = now or (lambda: datetime.now(UTC))
+    seconds = wait if wait is not None else int(os.environ.get(MAC_WAIT_ENV) or MAC_WAIT_SECONDS)
+    skipped: dict[str, datetime] = {}
+
+    def claim(queue, client_for, worker: str) -> tuple[dict, Account] | None:
+        at = clock()
+        stamp = at.isoformat(timespec="seconds")
+        waiting = (
+            queue.table("copilot_task")
+            .select("*")
+            .eq("backend", routing.CLI)
+            .eq("status", "queued")
+            .lte("created_at", (at - timedelta(seconds=seconds)).isoformat(timespec="seconds"))
+            .order("created_at")
+            .limit(5)
+            .execute()
+            .data
+            or []
+        )
+        for task in waiting:
+            if skipped.get(task["id"], at) > at:
+                continue
+            user = task["user_id"]
+            busy = (
+                queue.table("copilot_task")
+                .select("id")
+                .eq("backend", routing.CLI)
+                .eq("user_id", user)
+                .eq("status", "running")
+                .gte("heartbeat_at", (at - MAC_BUSY).isoformat(timespec="seconds"))
+                .limit(1)
+                .execute()
+                .data
+            )
+            if busy:
+                continue
+            try:
+                profile, bank = _base_profile(client_for(user), user, key)
+            except cloud.ProfileMissing:
+                skipped[task["id"]] = at + MAC_RETRY
+                continue
+            taken = (
+                queue.table("copilot_task")
+                .update(
+                    {
+                        "status": "running",
+                        "worker": worker,
+                        "attempts": int(task.get("attempts") or 0) + 1,
+                        "started_at": stamp,
+                        "heartbeat_at": stamp,
+                    }
+                )
+                .eq("id", task["id"])
+                .eq("status", "queued")
+                .execute()
+                .data
+            )
+            if not taken:
+                continue  # le Mac vient de la prendre : elle est à lui
+            # `counted` : rien à compter — ni dépense, ni unité du quota (aucun appel).
+            return taken[0], Account(profile, bank, None, BUDGET_MAC, counted=True)
+        return None
+
+    return claim
+
+
 def _settle(client, task: dict, account: Account, log) -> dict:
     """Après une tâche facturable : la dépense est écrite (payée même si la tâche a échoué),
     et la candidature entre au registre du mois à son premier appel. Rend ce que la tâche en
@@ -544,9 +632,11 @@ def _settle(client, task: dict, account: Account, log) -> dict:
     return {"budget": account.budget, "llm": {"calls": calls, "cost_usd": cost}}
 
 
-def run_once(client_for, backend: str, worker: str, *, account, log=print) -> int:
+def run_once(client_for, backend: str, worker: str, *, account, stranded=None, log=print) -> int:
     """Prend et traite les tâches en attente pour ce backend ; rend leur nombre. `account` :
-    (client, tâche) → le compte de la tâche (`local_account` ou `cloud_account`)."""
+    (client, tâche) → le compte de la tâche (`local_account` ou `cloud_account`). `stranded`
+    (worker du cloud seulement, `mac_fallback`) : quand sa file est vide, les tâches que le Mac
+    du propriétaire a laissées en attente — remplies par les règles seules."""
     queue = client_for(None)
     done = 0
     while True:
@@ -555,16 +645,22 @@ def run_once(client_for, backend: str, worker: str, *, account, log=print) -> in
             .execute()
             .data
         )
-        if not tasks:
-            return done
-        task = tasks[0]
+        ready: Account | None = None
+        if tasks:
+            task = tasks[0]
+        else:
+            found = stranded(queue, client_for, worker) if stranded else None
+            if not found:
+                return done
+            task, ready = found
+            log(f"  · tâche {task['id'][:8]} : le Mac ne répond pas, règles seules")
         done += 1
         served: Account | None = None
         client = None
         started = time.monotonic()
         try:
             client = client_for(task["user_id"])
-            served = account(client, task)
+            served = ready or account(client, task)
             result = handle(
                 client,
                 task,
@@ -628,6 +724,7 @@ def main() -> None:
     ap.add_argument("--check", action="store_true", help="vérifie le profil local, puis sort")
     args = ap.parse_args()
     worker = f"{socket.gethostname()}:{args.backend}"
+    stranded = None
     if args.backend == routing.SDK:
         # Railway : tous les comptes sauf le propriétaire. Aucun fichier local n'est lu.
         try:
@@ -640,6 +737,8 @@ def main() -> None:
             )
         paid = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_BASE_URL"))
         account = cloud_account(key=key, client=(lambda: None) if args.no_llm else None)
+        # Le Mac du propriétaire endormi : ses tâches en attente sont remplies par les règles.
+        stranded = mac_fallback(key=key)
         said = llm.default_model() if paid and not args.no_llm else "règles seules (pas de clé)"
         print(f"▸ worker du copilote (sdk) — modèle : {said}", flush=True)
     else:
@@ -666,7 +765,7 @@ def main() -> None:
         drafts = "claude-cli" if llm_client else "banque brute"
         print(f"▸ worker du copilote ({args.backend}) — textes libres : {drafts}")
     if not args.once:
-        signal.signal(signal.SIGTERM, _request_stop)  # arrêt propre demandé par Railway
+        signal.signal(signal.SIGTERM, _request_stop)  # arrêt propre (Railway, launchd)
     queue = db.get_client()  # la file : un seul client pour toutes les passes
 
     def client_for(user: str | None):
@@ -674,7 +773,7 @@ def main() -> None:
 
     busy, idle = IDLE_SECONDS[args.backend]
     while not _stop:
-        done = run_once(client_for, args.backend, worker, account=account)
+        done = run_once(client_for, args.backend, worker, account=account, stranded=stranded)
         if args.once:
             break
         # Interrogation serrée tant qu'un remplissage est vivant, sinon repos (spec § 7.1).

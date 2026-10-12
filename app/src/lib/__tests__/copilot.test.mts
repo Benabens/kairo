@@ -892,6 +892,10 @@ describe("ce que la dernière tâche du cerveau dit à la personne (copilote pou
     assert.equal(notice("done", null, { budget: "autre chose" }), null);
   });
 
+  it("le Mac du propriétaire n'a pas répondu : rempli par les règles seules, et la personne le sait", () => {
+    assert.equal(notice("done", null, { budget: "mac_unreachable", llm: { calls: 0, cost_usd: 0 } }), "mac_unreachable");
+  });
+
   it("tâche refusée : le code stable, jamais le message (il n'est pas écrit pour elle)", () => {
     assert.equal(notice("failed", "no_profile : Remplis d'abord ton profil candidat dans Réglages."), "no_profile");
     assert.equal(notice("failed", "unsupported : Ce formulaire n'est pas un formulaire Greenhouse reconnu."), "unsupported");

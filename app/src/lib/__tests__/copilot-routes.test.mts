@@ -417,6 +417,21 @@ describe("GET /runs/:id : ce que le panneau affiche", () => {
     assert.deepEqual([(await view()).brain, (await view()).brainOnMac], ["waiting", undefined]);
   });
 
+  it("dès la mise en file, la vue dit que le remplissage attend le Mac — plus dès qu'il a pris la tâche", async () => {
+    const [id] = await start();
+    const view = async () => (await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } }))[1];
+    // En file depuis 5 s, pas encore prise : « ton remplissage attend ton Mac ».
+    const task = { id: "t1", user_id: BEN, run_id: id, kind: "resolve", backend: "claude-cli", status: "queued", created_at: "2026-10-07T10:00:25.000Z", started_at: null as string | null };
+    db.tables.copilot_task.push(task);
+    assert.deepEqual([(await view()).brain, (await view()).brainOnMac], ["pending", true]);
+    // Le Mac l'a prise : il travaille, rien à signaler.
+    Object.assign(task, { status: "running", started_at: "2026-10-07T10:00:27.000Z" });
+    assert.deepEqual([(await view()).brain, (await view()).brainOnMac], ["pending", undefined]);
+    // La même attente côté service de Kairo ne parle jamais d'un Mac.
+    Object.assign(task, { status: "queued", started_at: null, backend: "sdk" });
+    assert.deepEqual([(await view()).brain, (await view()).brainOnMac], ["pending", undefined]);
+  });
+
   it("la dernière tâche dit ce qu'il reste à savoir : un code, jamais son message ni une réponse", async () => {
     const [id] = await start();
     const view = async () => (await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } }))[1];

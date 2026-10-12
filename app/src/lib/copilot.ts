@@ -247,9 +247,11 @@ export type BrainStatus = "idle" | "pending" | "waiting";
  * Ce que la dernière tâche du cerveau a à dire à la personne — un code stable, jamais une
  * réponse. `no_profile` : rien à écrire, son profil candidat est vide. Les quatre suivants :
  * le formulaire est rempli par les règles seules (quota du plan, plafond du compte, plafond
- * de Kairo, modèle indisponible). Les autres : la préparation n'a pas abouti.
+ * de Kairo, modèle indisponible). `mac_unreachable` : le compte est servi par le Mac de son
+ * propriétaire, qui n'a pas répondu — règles seules aussi, sans aucun appel payant (décision de
+ * Ben du 12/10). Les autres : la préparation n'a pas abouti.
  */
-export type BrainNotice = "no_profile" | "quota" | "spend_cap" | "global_cap" | "unavailable" | "unsupported" | "form_mismatch" | "failed";
+export type BrainNotice = "no_profile" | "quota" | "spend_cap" | "global_cap" | "unavailable" | "mac_unreachable" | "unsupported" | "form_mismatch" | "failed";
 
 export interface RunView {
   run: RunSummary;
@@ -258,7 +260,7 @@ export interface RunView {
   brain: BrainStatus;
   /** Absent : rien à dire. */
   notice?: BrainNotice | null;
-  /** La tâche qui attend est servie par le Mac du propriétaire (son abonnement) : le dire tel quel. */
+  /** La tâche en file, pas encore prise, est pour le Mac du propriétaire (son abonnement) : le dire tel quel. */
   brainOnMac?: boolean;
   fields: PanelField[];
 }
@@ -965,7 +967,7 @@ export interface BrainOutcome {
   result: unknown;
 }
 
-const BUDGET_NOTICES: readonly BrainNotice[] = ["quota", "spend_cap", "global_cap", "unavailable"];
+const BUDGET_NOTICES: readonly BrainNotice[] = ["quota", "spend_cap", "global_cap", "unavailable", "mac_unreachable"];
 const FAILURE_NOTICES: readonly BrainNotice[] = ["no_profile", "unsupported", "form_mismatch"];
 
 /** Ce que la dernière tâche dit à la personne ; null : rien (en cours, aboutie dans son budget, à reprendre). */

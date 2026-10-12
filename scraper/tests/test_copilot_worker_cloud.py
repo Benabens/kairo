@@ -333,7 +333,10 @@ class CommandLineTests(unittest.TestCase):
     def run_main(self, *argv: str, env: dict | None = None) -> tuple[str, list]:
         passes: list = []
 
-        def run_once(_client_for, backend, _worker, *, account, log=print):
+        def run_once(_client_for, backend, _worker, *, account, stranded=None, log=print):
+            # Le worker du cloud sait reprendre, par les règles seules, ce que le Mac du
+            # propriétaire laisse en attente (`mac_fallback`).
+            self.assertTrue(callable(stranded))
             passes.append((backend, account))
             return 0
 
@@ -383,3 +386,192 @@ class WakefulnessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- #
+# Le Mac du propriétaire ne répond pas (décision de Ben du 12/10)
+# --------------------------------------------------------------------------- #
+# Son compte est servi par son abonnement, sur son Mac (backend claude-cli) — jamais par l'API
+# payante. Mac endormi : au bout de MAC_WAIT_SECONDS le worker du cloud remplit par les règles
+# seules, SANS modèle ; la tâche le dit (`budget = mac_unreachable`).
+BEN = "user-ben"
+LATER = datetime(2026, 10, 12, 9, 0, 30, tzinfo=UTC)  # 30 s après la mise en file
+
+
+def mac_task(**over) -> dict:
+    return {
+        "id": "task-mac",
+        "user_id": BEN,
+        "run_id": RUN,
+        "kind": "resolve",
+        "input": {"step": 0},
+        "backend": "claude-cli",
+        "status": "queued",
+        "attempts": 0,
+        "created_at": "2026-10-12T09:00:00+00:00",
+        "started_at": None,
+        "heartbeat_at": None,
+        **over,
+    }
+
+
+def ben_rows(*tasks: dict, profile: bool = True) -> dict:
+    """La base du propriétaire : le même formulaire, SON profil candidat en base (ou non)."""
+    base = rows()
+    base["copilot_run"][0]["user_id"] = BEN
+    base["application"][0]["user_id"] = BEN
+    base["apply_profile"] = (
+        [{"user_id": BEN, "data": copy.deepcopy(BASE_PROFILE), "answers": []}] if profile else []
+    )
+    base["copilot_task"] = [dict(t) for t in tasks]
+    return base
+
+
+class MacUnreachableTests(unittest.TestCase):
+    def setUp(self) -> None:
+        worker._EDUCATION.clear()
+        self.addCleanup(worker._EDUCATION.clear)
+        self.logs: list[str] = []
+
+    def cloud_pass(self, db: FakeDb, *, now=LATER, wait=20) -> int:
+        """Une passe du worker du cloud : aucune tâche `sdk` en file, seules celles du Mac."""
+
+        def never_a_model():
+            raise AssertionError("le compte du propriétaire n'est jamais servi par l'API payante")
+
+        def no_local_profile():
+            raise AssertionError("le cloud ne lit jamais un fichier du Mac")
+
+        db.rpc = lambda _name, _params: mock.Mock(execute=lambda: mock.Mock(data=[]))
+        account = worker.cloud_account(key=None, client=never_a_model, now=lambda: now)
+        stranded = worker.mac_fallback(key=None, wait=wait, now=lambda: now)
+        with (
+            mock.patch.object(worker.prof, "load_profile", no_local_profile),
+            mock.patch.object(worker, "fetch_schema", lambda _t, _j: hrt.SCHEMA),
+            mock.patch.object(worker, "fetch_education", lambda _t, _n: hrt.LISTS),
+        ):
+            return worker.run_once(
+                lambda _user: db,
+                "sdk",
+                "railway:sdk",
+                account=account,
+                stranded=stranded,
+                log=self.logs.append,
+            )
+
+    def test_a_task_the_mac_left_waiting_is_filled_by_rules_alone_and_says_so(self) -> None:
+        db = NetworkDb(ben_rows(mac_task()))
+        self.assertEqual(self.cloud_pass(db), 1)
+        (task,) = db.store["copilot_task"]
+        self.assertEqual(task["status"], "done")
+        self.assertEqual(task["worker"], "railway:sdk")
+        # Le panneau saura pourquoi il n'y a pas d'IA : un code, jamais une réponse.
+        self.assertEqual(task["result"]["budget"], "mac_unreachable")
+        self.assertEqual(task["result"]["llm"], {"calls": 0, "cost_usd": 0.0})
+        f = fields(db)
+        self.assertEqual(f["first_name"]["value"], "Alice")
+        self.assertEqual(f["email"]["value"], "alice@example.org")
+        # Rien de compté : ni dépense, ni unité du quota.
+        self.assertEqual(db.store.get("llm_usage", []), [])
+        self.assertEqual(db.store.get("copilot_dossier", []), [])
+
+    def test_a_fresh_task_is_left_to_the_mac(self) -> None:
+        db = NetworkDb(ben_rows(mac_task(created_at="2026-10-12T09:00:20+00:00")))  # 10 s
+        self.assertEqual(self.cloud_pass(db), 0)
+        self.assertEqual(db.store["copilot_task"][0]["status"], "queued")
+        self.assertIsNone(db.store["application"][0]["dossier"])
+
+    def test_a_mac_at_work_keeps_its_queue(self) -> None:
+        # Une de ses tâches tourne depuis peu : il est réveillé, il prendra la suivante.
+        running = mac_task(
+            id="task-en-cours", status="running", heartbeat_at="2026-10-12T09:00:05+00:00"
+        )
+        db = NetworkDb(ben_rows(running, mac_task()))
+        self.assertEqual(self.cloud_pass(db), 0)
+        self.assertEqual([t["status"] for t in db.store["copilot_task"]], ["running", "queued"])
+
+    def test_without_a_profile_in_the_base_the_task_waits_for_the_mac(self) -> None:
+        # Son profil ne vit que sur son Mac : rien à écrire sans lui — et rien n'est refusé.
+        db = NetworkDb(ben_rows(mac_task(), profile=False))
+        self.assertEqual(self.cloud_pass(db), 0)
+        (task,) = db.store["copilot_task"]
+        self.assertEqual((task["status"], task.get("message")), ("queued", None))
+
+    def test_a_task_the_mac_takes_first_is_not_served_twice(self) -> None:
+        db = NetworkDb(ben_rows(mac_task()))
+        table = db.table
+
+        def racing(name):
+            t = table(name)
+            if name != "copilot_task":
+                return t
+            execute = t.execute
+
+            def raced():
+                result = execute()
+                # Juste après que le cloud a vérifié « le Mac ne travaille pas » : il se réveille
+                # et prend la tâche. La prise du cloud, conditionnelle, ne doit plus rien toucher.
+                if t._update is None and ("status", "running") in t._filters:
+                    db.store["copilot_task"][0].update(status="running", worker="mac:claude-cli")
+                return result
+
+            t.execute = raced
+            return t
+
+        db.table = racing
+        self.assertEqual(self.cloud_pass(db), 0)
+        self.assertEqual(db.store["copilot_task"][0]["worker"], "mac:claude-cli")
+        self.assertIsNone(db.store["application"][0]["dossier"])
+
+    def test_the_wait_is_twenty_seconds_unless_the_service_says_otherwise(self) -> None:
+        self.assertEqual(worker.MAC_WAIT_SECONDS, 20)
+        with mock.patch.dict(os.environ, {"KAIRO_COPILOT_MAC_WAIT_SECONDS": "45"}):
+            db = NetworkDb(ben_rows(mac_task()))
+            db.rpc = lambda _n, _p: mock.Mock(execute=lambda: mock.Mock(data=[]))
+            claim = worker.mac_fallback(key=None, now=lambda: LATER)
+            # 30 s d'attente : pas encore, à 45 s.
+            self.assertIsNone(claim(db, lambda _u: db, "railway:sdk"))
+
+    def test_when_the_mac_is_back_a_new_survey_brings_the_model_on_what_rules_left(self) -> None:
+        """Ce que le panneau promet (« recharge cette page : l'IA complètera le reste »)."""
+        db = NetworkDb(ben_rows(mac_task()))
+        self.cloud_pass(db)
+        by_rules = fields(db)
+        left = [k for k, f in by_rules.items() if f.get("kind") == "unknown"]
+        self.assertTrue(left, "le formulaire de référence doit laisser des questions aux règles")
+        # La page est rechargée, Mac réveillé : un nouveau relevé, une tâche pour lui.
+        db.store["copilot_task"].append(
+            mac_task(id="task-retour", created_at="2026-10-12T09:05:00+00:00")
+        )
+        model = Model(hrt.CANDIDATE)
+
+        def claim(_name, params):
+            waiting = [
+                t
+                for t in db.store["copilot_task"]
+                if t["backend"] == params["p_backend"] and t["status"] == "queued"
+            ]
+            for t in waiting[:1]:
+                t["status"] = "running"
+            return mock.Mock(execute=lambda: mock.Mock(data=copy.deepcopy(waiting[:1])))
+
+        db.rpc = claim
+        with (
+            mock.patch.object(worker.prof, "load_profile", lambda: hrt.profile()),
+            mock.patch.object(worker, "fetch_schema", lambda _t, _j: hrt.SCHEMA),
+            mock.patch.object(worker, "fetch_education", lambda _t, _n: hrt.LISTS),
+        ):
+            done = worker.run_once(
+                lambda _user: db,
+                "claude-cli",
+                "mac:claude-cli",
+                account=worker.local_account({}, model),
+                log=self.logs.append,
+            )
+        self.assertEqual(done, 1)
+        self.assertTrue(model.prompts, "le modèle de l'abonnement est consulté au retour du Mac")
+        after = fields(db)
+        gained = [k for k in left if after[k].get("kind") != "unknown"]
+        self.assertTrue(
+            gained, "au moins une question laissée par les règles reçoit une proposition"
+        )

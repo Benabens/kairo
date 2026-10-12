@@ -131,10 +131,11 @@ export function statusLine(view: RunView): string | null {
   if (state === "queued" || state === "opening") return "Ouverture du formulaire…";
   if (state === "reading") return "Lecture du formulaire…";
   if (state === "resolving" || view.brain !== "idle") {
-    if (view.brain !== "waiting") return "Kairo prépare tes réponses…";
     // Le compte du propriétaire est servi par son Mac ; tous les autres par le service de Kairo.
+    if (view.brain !== "waiting") return view.brainOnMac ? "Ton remplissage attend ton Mac…" : "Kairo prépare tes réponses…";
+    // Vingt secondes sans lui : Kairo remplit alors par les règles seules — s'il a le profil candidat.
     return view.brainOnMac
-      ? "Ton Mac ne répond pas : tes réponses attendent. Elles arriveront dès qu'il sera réveillé."
+      ? "Ton Mac ne répond pas : ton remplissage l'attend. Sans lui, Kairo remplit par les règles seules ce que ton profil candidat (Réglages) sait."
       : "Kairo met plus de temps que prévu. Tes réponses arriveront ici dès qu'elles seront prêtes.";
   }
   if (state === "filling") return "Écriture dans la page…";
@@ -162,6 +163,8 @@ const NOTICES: Record<BrainNotice, Notice> = {
   spend_cap: { text: `L'aide de l'IA est en pause pour ton compte jusqu'au mois prochain. ${RULES_ONLY}` },
   global_cap: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
   unavailable: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
+  // Compte servi par le Mac de son propriétaire : rien de payant ne le remplace, les règles si.
+  mac_unreachable: { text: "Ton Mac n'a pas répondu : Kairo a rempli par les règles seules, sans IA. Quand il est allumé, recharge cette page : l'IA complètera le reste." },
   unsupported: { text: "Kairo ne sait pas encore préparer ce formulaire. Remplis-le dans la page : ta candidature reste suivie." },
   form_mismatch: { text: "Cet onglet n'affiche pas le formulaire de cette candidature. Rouvre-la depuis Kairo." },
   failed: { text: "La préparation de tes réponses n'a pas abouti. Recharge la page pour réessayer." },

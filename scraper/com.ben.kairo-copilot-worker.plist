@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Worker du copilote de candidature, backend claude-cli (abonnement de Ben, jamais l'API
+       payante) : il tourne EN CONTINU et sert les remplissages du compte du propriétaire.
+       launchd le relance s'il s'arrête (KeepAlive), au plus toutes les 15 s (ThrottleInterval).
+       Le Mac endormi ne répond pas : passé 20 s, le service du cloud remplit par les règles
+       seules (scraper/copilot_worker.py, mac_fallback) et le panneau le dit.
+       Installer (une fois, docs/COPILOT.md § « Le worker du Mac ») :
+         mkdir -p ~/Library/Logs/kairo
+         cp scraper/com.ben.kairo-copilot-worker.plist ~/Library/LaunchAgents/
+         launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-copilot-worker.plist
+       Arrêter : launchctl bootout gui/$(id -u)/com.ben.kairo-copilot-worker -->
+  <key>Label</key>
+  <string>com.ben.kairo-copilot-worker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/uv</string>
+    <string>run</string>
+    <string>python</string>
+    <string>copilot_worker.py</string>
+    <string>--backend</string>
+    <string>claude-cli</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/copilot-worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/copilot-worker.err</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/Users/abensurbenjamin/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/Users/abensurbenjamin</string>
+    <!-- Le journal s'écrit ligne à ligne (sinon il reste dans le tampon de Python). -->
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+</dict>
+</plist>

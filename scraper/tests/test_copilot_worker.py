@@ -590,7 +590,10 @@ class CommandLineTests(unittest.TestCase):
     def run_main(self, *argv: str, profile=PROFILE) -> tuple[str, list]:
         passes: list = []
 
-        def run_once(_client_for, backend, _worker, *, account, log=print):
+        def run_once(_client_for, backend, _worker, *, account, stranded=None, log=print):
+            # Le Mac du propriétaire ne reprend JAMAIS les tâches d'un autre worker : la bascule
+            # « règles seules » (`mac_fallback`) n'existe que sur le worker du cloud.
+            self.assertIsNone(stranded)
             served = account(None, {})  # le compte que la passe donnerait à une tâche
             passes.append((backend, served.bank, served.llm))
             return 0
