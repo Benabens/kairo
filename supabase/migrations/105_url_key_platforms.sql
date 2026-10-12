@@ -5,7 +5,8 @@
 --
 --   1. `kairo_url_key` apprend les adresses des connecteurs ajoutés : Amazon (langue du site
 --      et titre en clair), tal.net (jeton de visite `xf-…`), Avature (`/JobDetail/<titre>/<n°>`),
---      et les paramètres de langue (`lang`, `locale`) cessent de distinguer deux adresses.
+--      D. E. Shaw (titre en clair), Société Générale (titre en clair, deux langues), et les
+--      paramètres de langue (`lang`, `locale`) cessent de distinguer deux adresses.
 --      La colonne `opportunity.url_key` est STOCKÉE : les lignes concernées sont recalculées
 --      ici (une réécriture à l'identique de `url` suffit).
 --
@@ -122,6 +123,23 @@ begin
     return v_host || '/JobDetail/' || v_m[1];
   end if;
 
+  -- D. E. Shaw : /careers/<titre en clair>-<numéro> ; le numéro fait l'annonce.
+  if v_host = 'deshaw.com' then
+    v_m := regexp_match(v_path, '^/careers/[^/]*-(\d+)$');
+    if v_m is not null then
+      return 'deshaw.com/careers/' || v_m[1];
+    end if;
+  end if;
+
+  -- Société Générale : …/<titre en clair>-<référence>-<langue> ; la même offre existe en
+  -- français et en anglais sous deux adresses.
+  if v_host = 'careers.societegenerale.com' then
+    v_m := regexp_match(v_path, '-([0-9A-Z]{8})-(?:en|fr)$');
+    if v_m is not null then
+      return 'careers.societegenerale.com/offer/' || v_m[1];
+    end if;
+  end if;
+
   -- LinkedIn : le numéro de l'annonce, quel que soit le sous-domaine de pays.
   if v_host ~ '(^|\.)linkedin\.com$' then
     v_m := regexp_match(v_path, '^/jobs/view/(?:[^/]*-)?(\d+)$');
@@ -148,7 +166,7 @@ end $$;
 update public.opportunity
    set url = url
  where url is not null
-   and (url ~* 'amazon\.jobs/|\.tal\.net/|/JobDetail/|[?&](lang|locale)=')
+   and (url ~* 'amazon\.jobs/|\.tal\.net/|/JobDetail/|deshaw\.com/careers/|careers\.societegenerale\.com/|[?&](lang|locale)=')
    and url_key is distinct from public.kairo_url_key(url);
 
 -- L'offre du CATALOGUE qui porte la clé d'annonce de chaque adresse donnée. S'il y en a

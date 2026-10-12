@@ -320,6 +320,7 @@ export function sourceLabel(source: string): string {
       amazon: "Amazon",
       deshaw: "D. E. Shaw",
       gresearch: "G-Research",
+      socgen: "Société Générale",
     };
     return ATS[provider] ?? (provider ? provider[0].toUpperCase() + provider.slice(1) : source);
   }

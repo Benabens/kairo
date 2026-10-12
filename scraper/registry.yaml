@@ -72,6 +72,9 @@ sources:
   # G-Research : liste HTML du site, une page par annonce.
   - {company: G-Research, provider: gresearch, slug: gresearch.com,
      careers_url: "https://www.gresearch.com/vacancies/"}
+  # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
+  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com,
+     careers_url: "https://careers.societegenerale.com/rechercher"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles,

@@ -69,6 +69,9 @@ class RegistryFileTests(unittest.TestCase):
         # Le nom du catalogue, pour que la reprise LinkedIn et la page carrière se rejoignent.
         self.assertEqual(by_key[("deshaw", "deshaw.com")].name, "The D. E. Shaw Group")
         self.assertEqual(by_key[("gresearch", "gresearch.com")].name, "G-Research")
+        self.assertEqual(
+            by_key[("socgen", "careers.societegenerale.com")].name, "Société Générale"
+        )
 
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}

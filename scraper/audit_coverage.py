@@ -312,6 +312,8 @@ def audit_company(
         notes.append(f"aussi vu sur la page : {', '.join(on_page)}")
     if not targets:
         notes.insert(0, f"NON COUVERT — {company.get('uncovered') or 'aucune source au registre'}")
+    elif company.get("partial"):
+        notes.insert(0, f"COUVERTURE PARTIELLE — {company['partial']}")
     if page_note:
         notes.append(page_note)
     row.note = " ; ".join(notes)

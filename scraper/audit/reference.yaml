@@ -4,6 +4,7 @@
 # `aliases` : les noms EXACTS sous lesquels l'entreprise apparaît au catalogue (comparés en
 # minuscules, jamais de rapprochement flou — même règle que le Réseau).
 # `uncovered` : pourquoi l'entreprise n'a pas de source directe (affiché dans le rapport).
+# `partial` : ce que la source directe ne voit pas, quand elle ne voit pas tout (affiché aussi).
 # Les sources d'une entreprise sont les lignes de `registry.yaml` qui portent un de ses noms.
 companies:
   # ── Quant / trading ────────────────────────────────────────────────────────────
@@ -124,7 +125,7 @@ companies:
     aliases: [Société Générale, Societe Generale,
               "Societe Generale Corporate and Investment Banking - SGCIB"]
     careers_url: "https://careers.societegenerale.com/rechercher"
-    uncovered: "site maison au-dessus de Taleo (socgen.taleo.net) — pas de connecteur Taleo"
+    partial: "le sitemap ne donne pas le contrat : une offre étudiante dont le nom de page ne le dit pas n'est pas vue (193 vues sur 257 comptées par le site le 12/10/2026)"
   - name: Natixis
     aliases: [Natixis, Natixis Corporate & Investment Banking]
     careers_url: "https://recrutement.natixis.com/"

@@ -18,6 +18,7 @@ from . import (
     janestreet,
     jibe,
     oracle,
+    socgen,
     talnet,
     workday,
 )
@@ -36,6 +37,7 @@ CONNECTORS: dict[str, Connector] = {
         talnet,
         deshaw,
         gresearch,
+        socgen,
     )
 }
 

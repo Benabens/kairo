@@ -214,6 +214,25 @@ def reconcile(cur, *, apply: bool, user: str | None = None) -> list[tuple]:
             "careers.twosigma.com/JobDetail/14096",
         ),
         ("https://careers.twosigma.com/careers/JobDetail/Autre-titre/14096?source=x", "careers.twosigma.com/JobDetail/14096"),
+        # 105 — D. E. Shaw : le numéro, pas le titre en clair ni sa casse.
+        (
+            "https://www.deshaw.com/careers/quantitative-analyst-intern-new-york-summer-2027-5890",
+            "deshaw.com/careers/5890",
+        ),
+        ("https://www.deshaw.com/careers/Quantitative-Analyst-Intern-5890/", "deshaw.com/careers/5890"),
+        ("https://www.deshaw.com/careers/choose-your-path", "deshaw.com/careers/choose-your-path"),
+        # 105 — Société Générale : la même offre en français et en anglais.
+        (
+            "https://careers.societegenerale.com/offres-d-emploi/analyste-support-aux-operations-de-trading-2600032A-fr",
+            "careers.societegenerale.com/offer/2600032A",
+        ),
+        (
+            "https://careers.societegenerale.com/en/job-offers/trade-support-analyst-2600032A-en?utm_source=x",
+            "careers.societegenerale.com/offer/2600032A",
+        ),
+        ("https://careers.societegenerale.com/stages", "careers.societegenerale.com/stages"),
+        # G-Research : pas de numéro, le nom de page fait l'annonce (règle générale).
+        ("https://www.gresearch.com/vacancies/hr-placement-year/", "gresearch.com/vacancies/hr-placement-year"),
         # 105 — Jibe et autres : la langue de la page ne fait pas l'annonce.
         ("https://careers.sig.com/jobs/11620?lang=en-us", "careers.sig.com/jobs/11620"),
         ("https://careers.sig.com/jobs/11620", "careers.sig.com/jobs/11620"),
