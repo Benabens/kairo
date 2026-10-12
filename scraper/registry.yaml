@@ -1,0 +1,124 @@
+# Registre entreprise → plateforme de recrutement (docs/SOURCES.md).
+#
+# Le collecteur (`sources/ats.py`) parcourt cette liste à chaque scan, PUIS les sources que
+# les comptes ont fait ajouter depuis l'app (table `source_registry`, migration 095). Sur un
+# doublon (même fournisseur, même slug), ce fichier fait foi.
+#
+# Une ligne = un board : `provider` (le connecteur), `slug` (la clé du board chez le
+# fournisseur : elle entre dans la source des offres, `ats:<provider>:<slug>`, et ne change
+# plus une fois des offres collectées), `company` (le nom affiché), et selon la plateforme
+# `params` (hôte, domaine, site…). `all_titles: true` = board réservé aux étudiants, collecté
+# sans filtre de titres.
+#
+# Chaque plateforme a été VÉRIFIÉE sur la page carrière de l'entreprise puis sur son API
+# (`audit_coverage.py`, relevé du 12/10/2026). Ajouter une entreprise : une ligne ici, puis
+# `uv run python audit_coverage.py --only "<Entreprise>"` pour prouver qu'elle répond.
+sources:
+  # ── Eightfold ────────────────────────────────────────────────────────────────
+  # Le site campus d'abord : sur une annonce présente aux deux sites, c'est lui qui gagne.
+  - {company: Millennium, provider: eightfold, slug: campusjobs.mlp.com, all_titles: true,
+     params: {host: campusjobs.mlp.com, domain: mlp.com},
+     careers_url: "https://campusjobs.mlp.com/careers"}
+  - {company: Millennium, provider: eightfold, slug: mlp.eightfold.ai,
+     params: {host: mlp.eightfold.ai, domain: mlp.com},
+     careers_url: "https://www.mlp.com/careers/"}
+  - {company: Morgan Stanley, provider: eightfold, slug: morganstanley.eightfold.ai,
+     params: {host: morganstanley.eightfold.ai, domain: morganstanley.com},
+     careers_url: "https://www.morganstanley.com/careers/career-opportunities-search"}
+  - {company: Microsoft, provider: eightfold, slug: apply.careers.microsoft.com,
+     params: {host: apply.careers.microsoft.com, domain: microsoft.com},
+     careers_url: "https://apply.careers.microsoft.com/careers"}
+
+  # ── Workday ──────────────────────────────────────────────────────────────────
+  - {company: NVIDIA, provider: workday, slug: nvidia/NVIDIAExternalCareerSite,
+     params: {host: nvidia.wd5.myworkdayjobs.com, tenant: nvidia, site: NVIDIAExternalCareerSite},
+     careers_url: "https://www.nvidia.com/en-us/about-nvidia/careers/"}
+
+  # ── Oracle Recruiting Cloud ──────────────────────────────────────────────────
+  # student_facets : catégorie « Seasonal Employee » (stages, spring insights) ;
+  # facets : famille « Program Analysts & Associate », triée ensuite par titre.
+  - {company: JPMorganChase, provider: oracle, slug: jpmc/CX_1001,
+     params: {host: jpmc.fa.oraclecloud.com, site: CX_1001,
+              student_facets: ["selectedCategoriesFacet=300000086144116"],
+              facets: ["selectedTitlesFacet=PAA"]},
+     careers_url: "https://www.jpmorganchase.com/careers"}
+
+  # ── Sites maison ─────────────────────────────────────────────────────────────
+  # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
+  # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
+  - {company: Jane Street, provider: janestreet, slug: open-roles,
+     careers_url: "https://www.janestreet.com/join-jane-street/open-roles/"}
+
+  # ── Greenhouse ───────────────────────────────────────────────────────────────
+  - {company: Stripe, provider: greenhouse, slug: stripe}
+  - {company: Cloudflare, provider: greenhouse, slug: cloudflare}
+  - {company: Datadog, provider: greenhouse, slug: datadog}
+  - {company: Figma, provider: greenhouse, slug: figma}
+  # Quant / trading
+  - {company: Hudson River Trading, provider: greenhouse, slug: wehrtyou,
+     careers_url: "https://www.hudsonrivertrading.com/careers/"}
+  - {company: IMC Trading, provider: greenhouse, slug: imc,
+     careers_url: "https://www.imc.com/eu/search-careers"}
+  - {company: Optiver, provider: greenhouse, slug: optiverus,
+     careers_url: "https://www.optiver.com/join-us/jobs/"}
+  - {company: Jump Trading, provider: greenhouse, slug: jumptrading,
+     careers_url: "https://www.jumptrading.com/careers"}
+  - {company: Jump Crypto, provider: greenhouse, slug: jumpcrypto}
+  - {company: DRW, provider: greenhouse, slug: drweng,
+     careers_url: "https://www.drw.com/work-at-drw/listings"}
+  - {company: Point72, provider: greenhouse, slug: point72,
+     careers_url: "https://careers.point72.com/"}
+  - {company: Squarepoint Capital, provider: greenhouse, slug: squarepointcapital,
+     careers_url: "https://www.squarepoint-capital.com/open-opportunities"}
+  - {company: Qube Research & Technologies, provider: greenhouse,
+     slug: quberesearchandtechnologies, careers_url: "https://www.qube-rt.com/careers/"}
+  - {company: XTX Markets, provider: greenhouse, slug: xtxmarketstechnologies,
+     careers_url: "https://www.xtxmarkets.com/careers/"}
+  - {company: Flow Traders, provider: greenhouse, slug: flowtraders,
+     careers_url: "https://www.flowtraders.com/careers"}
+  - {company: Da Vinci, provider: greenhouse, slug: davinciderivatives,
+     careers_url: "https://www.davincitrading.com/"}
+  - {company: Maven Securities, provider: greenhouse, slug: mavensecuritiesholdingltd,
+     careers_url: "https://www.mavensecurities.com/"}
+  - {company: Tower Research Capital, provider: greenhouse, slug: towerresearchcapital,
+     careers_url: "https://tower-research.com/open-positions/"}
+  - {company: Virtu Financial, provider: greenhouse, slug: virtu,
+     careers_url: "https://www.virtu.com/careers/"}
+  # Fintech / crypto
+  - {company: Robinhood, provider: greenhouse, slug: robinhood}
+  - {company: Coinbase, provider: greenhouse, slug: coinbase}
+  - {company: Affirm, provider: greenhouse, slug: affirm}
+  - {company: Brex, provider: greenhouse, slug: brex}
+  # AI / data / developer infrastructure
+  - {company: Databricks, provider: greenhouse, slug: databricks}
+  - {company: Scale AI, provider: greenhouse, slug: scaleai}
+  # Cybersecurity
+  - {company: Wiz, provider: greenhouse, slug: wizinc}
+  - {company: Okta, provider: greenhouse, slug: okta}
+  # Frontier AI / recherche
+  - {company: Anthropic, provider: greenhouse, slug: anthropic}
+  # Deep tech / infrastructure
+  - {company: SpaceX, provider: greenhouse, slug: spacex}
+  - {company: Neuralink, provider: greenhouse, slug: neuralink}
+  - {company: Samsara, provider: greenhouse, slug: samsara}
+
+  # ── Ashby ────────────────────────────────────────────────────────────────────
+  - {company: OpenAI, provider: ashby, slug: openai}
+  - {company: Linear, provider: ashby, slug: linear}
+  - {company: Ramp, provider: ashby, slug: ramp}
+  - {company: Perplexity, provider: ashby, slug: perplexity}
+  - {company: Cursor, provider: ashby, slug: cursor}
+  - {company: Semgrep, provider: ashby, slug: semgrep}
+  - {company: 1Password, provider: ashby, slug: 1password}
+  # Google DeepMind n'a plus de board Greenhouse (404 à chaque run) : ses offres passent
+  # par Google Careers, hors API publique (docs/SOURCES.md § Non couvert).
+  - {company: Mistral AI, provider: ashby, slug: mistral.ai}
+  - {company: Cohere, provider: ashby, slug: cohere}
+  - {company: Modal, provider: ashby, slug: modal}
+
+  # ── Lever ────────────────────────────────────────────────────────────────────
+  - {company: Spotify, provider: lever, slug: spotify}
+  - {company: Palantir, provider: lever, slug: palantir}
+
+  # ── SmartRecruiters ──────────────────────────────────────────────────────────
+  - {company: Ubisoft, provider: smartrecruiters, slug: Ubisoft2}

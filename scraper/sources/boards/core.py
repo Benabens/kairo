@@ -120,6 +120,8 @@ def collect(
     wanted: Callable[[str], bool],
     errors: list[str],
     limit: int = 1000,
+    known: frozenset[str] | set[str] = frozenset(),
+    counts: dict[str, Any] | None = None,
 ) -> list[RawOpportunity]:
     """Liste puis détail des annonces voulues d'un board.
 
@@ -127,11 +129,19 @@ def collect(
     titre dans la liste est lue, puis filtrée sur son vrai titre ; une annonce que la source
     range elle-même chez les étudiants passe sans filtre. Un détail qui échoue est
     noté dans `errors` et n'arrête pas le board ; une liste qui échoue lève : c'est à
-    l'appelant de décider (le collecteur le note et passe au board suivant)."""
+    l'appelant de décider (le collecteur le note et passe au board suivant).
+
+    `known` : adresses d'annonces déjà au catalogue — leur détail n'est pas redemandé.
+    `counts` reçoit ce que la liste a rendu (`listed`) et ce qui était connu (`known`)."""
     offers: list[RawOpportunity] = []
-    for stub in connector.listing(http, target):
+    stubs = connector.listing(http, target)
+    skipped = 0
+    for stub in stubs:
         if len(offers) >= limit:
             break
+        if stub.url in known:
+            skipped += 1
+            continue
         if not stub.student and stub.title and not wanted(stub.title):
             continue
         try:
@@ -141,6 +151,8 @@ def collect(
             continue
         if stub.student or stub.title or wanted(offer.title):
             offers.append(offer)
+    if counts is not None:
+        counts.update(listed=len(stubs), known=skipped)
     return offers
 
 

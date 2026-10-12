@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -23,6 +24,7 @@ from dotenv import load_dotenv
 
 from deadlines import fill_missing_deadlines
 from dedupe import content_hash, fuzzy_key, norm, variant_note
+from sources import registry
 from sources.ats import ATSBoardsSource
 from sources.base import RawOpportunity, Source
 from sources.confs_tech import ConfsTechSource
@@ -172,6 +174,29 @@ def _collapse_fuzzy(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], 
     return kept, removed
 
 
+def catalogue_client():
+    """Client de LECTURE du catalogue, ou None sans base (essai local, tests).
+
+    Le scan n'écrit rien en base (c'est le rôle d'`ingest.py`) : il y lit seulement les
+    sources que les comptes ont fait ajouter au registre et les annonces déjà collectées."""
+    if not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        return None
+    try:
+        import db
+
+        return db.get_client()
+    except (Exception, SystemExit):  # noqa: BLE001 — sans base, le fichier du registre suffit
+        return None
+
+
+def boards_refresh_due(today: date | None = None) -> bool:
+    """Le lundi (ou sur demande, `KAIRO_BOARDS_REFRESH=1`), les connecteurs relisent aussi
+    les annonces déjà connues : un texte ou une date limite modifiés sont rattrapés."""
+    if os.environ.get("KAIRO_BOARDS_REFRESH") == "1":
+        return True
+    return (today or date.today()).weekday() == 0
+
+
 def write_csv(items: list[RawOpportunity], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     columns = RawOpportunity.csv_columns()
@@ -200,8 +225,15 @@ def main() -> None:
           f"hours_old={config.get('hours_old')}")
     print("=" * 64)
 
+    client = catalogue_client()
+    targets = registry.targets(client)
+    known = set() if boards_refresh_due() else registry.known_urls(client)
+    print(f"Registre : {len(targets)} boards · {len(known)} annonce(s) déjà collectée(s) "
+          "dont le détail n'est pas redemandé")
+    boards = ATSBoardsSource(config, targets=targets, known_urls=known)
+
     sources: list[Source] = [
-        ATSBoardsSource(config),
+        boards,
         JobSpySource(config),
         # Après JobSpy : sa contribution nette se mesure contre ATS + JobSpy.
         JSearchSource(config),
@@ -277,7 +309,8 @@ def main() -> None:
     meta = {
         "errors": errors[:50],
         "per_source": dict(per_source),
-        "source_metrics": {"jsearch": jsearch_metrics},
+        # Par board du registre : annonces listées, gardées, déjà connues, requêtes, durée.
+        "source_metrics": {"jsearch": jsearch_metrics, "boards": boards.stats.get("boards", {})},
         "raw_total": len(raw),
         "kept": len(deduped),
     }

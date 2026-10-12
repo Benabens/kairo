@@ -71,3 +71,49 @@ def test_a_known_text_is_kept_when_the_source_stays_on_the_same_side() -> None:
             {"source": before, "description": "connu"}, {"source": after, "description": None}
         )
         assert merged["description"] == "connu"
+
+
+def test_a_copy_never_takes_over_an_offer_held_from_a_career_page() -> None:
+    """Page carrière → reprise LinkedIn de la même annonce : la version directe reste la
+    référence (source, adresse de candidature, description, dates) ; seule la lecture du
+    compte (note, verdict des règles) suit le scan."""
+    prev = {
+        "source": "ats:eightfold:campusjobs.mlp.com",
+        "url": "https://campusjobs.mlp.com/careers/job/755957778850",
+        "description": "le texte complet de la page carrière",
+        "posted_at": "2026-08-07",
+        "deadline": None,
+        "kind": "internship",
+        "space": "internship",
+        "score": 82,
+        "score_reason": "bon profil",
+        "score_version": "v3",
+    }
+    copy = {
+        "source": "linkedin",
+        "url": "https://www.linkedin.com/jobs/view/42",
+        "description": "résumé LinkedIn",
+        "posted_at": "2026-10-11",
+        "deadline": None,
+        "kind": "internship",
+        "space": "internship",
+        "score": None,
+        "rule_action": "keep",
+        "rule_flags": ["priority_company"],
+    }
+    merged = _merge(prev, dict(copy))
+
+    assert merged["source"] == "ats:eightfold:campusjobs.mlp.com"
+    assert merged["url"] == "https://campusjobs.mlp.com/careers/job/755957778850"
+    assert merged["description"] == "le texte complet de la page carrière"
+    assert merged["posted_at"] == "2026-08-07"
+    assert merged["score"] == 82  # la note déjà posée n'est pas dégradée
+    assert merged["rule_action"] == "keep"  # le verdict des règles du jour, lui, suit
+    assert merged["rule_flags"] == ["priority_company"]
+
+
+def test_a_career_page_still_refreshes_its_own_offer() -> None:
+    prev = {"source": "ats:workday:acme/Careers", "url": "https://a/1", "description": "avant"}
+    merged = _merge(prev, {"source": "ats:workday:acme/Careers", "url": "https://a/1",
+                           "description": "après"})
+    assert merged["description"] == "après"

@@ -9,7 +9,11 @@ Deux générations d'API publiques, la même adresse d'annonce :
 
 Paramètres du registre : `host` (l'hôte du site : c'est lui qui choisit le microsite, un
 site campus ne rend que ses offres) et `domain` (le domaine du client chez Eightfold).
-Optionnels : `microsite`, `api` (`v2` ou `pcsx`, sinon détecté), `query`.
+Optionnels : `microsite`, `api` (`v2` ou `pcsx`, sinon détecté), `query` (une recherche
+imposée), `search_terms`.
+
+Un site de 500 annonces au plus est lu en entier. Au-delà (Morgan Stanley, Microsoft), on
+y cherche les mots étudiants, sauf s'il est réservé aux étudiants (`all_titles`).
 
 La liste rend 10 annonces par page quel que soit `num`, et son ordre BOUGE entre deux
 pages : le 12/10/2026, les cinq pages de Millennium donnaient 44 annonces distinctes et
@@ -23,12 +27,13 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from ..base import RawOpportunity
-from .core import BoardTarget, Stub, epoch_date, offer
+from .core import STUDENT_TERMS, BoardTarget, Stub, epoch_date, offer
 from .http import PoliteHttp
 
 PROVIDER = "eightfold"
 _PAGE = 10
 _MAX_PAGES = 150
+_FULL_LISTING_MAX = 500
 _JOB_PATH_RE = re.compile(r"/careers/job/(\d+)")
 _DOMAIN_RE = re.compile(r"[?&;]domain=([a-z0-9.-]+\.[a-z]{2,})", re.IGNORECASE)
 
@@ -63,10 +68,18 @@ def _stub(target: BoardTarget, position: dict[str, Any]) -> Stub:
     )
 
 
-def _pages(http: PoliteHttp, target: BoardTarget) -> tuple[dict[str, dict], int | None, str]:
-    """Toutes les pages de la liste : annonces par identifiant, total annoncé, API utilisée."""
-    api = str(target.params.get("api") or "")
-    query = str(target.params.get("query") or "")
+def _pages(
+    http: PoliteHttp,
+    target: BoardTarget,
+    *,
+    query: str = "",
+    api: str = "",
+    full_max: int | None = None,
+) -> tuple[dict[str, dict], int | None, str]:
+    """Les pages d'une liste : annonces par identifiant, total annoncé, API utilisée.
+
+    `full_max` : si le total annoncé le dépasse, on s'arrête après la première page (le
+    site est trop grand pour être lu en entier — l'appelant cherchera par mots)."""
     found: dict[str, dict] = {}
     count: int | None = None
     start = 0
@@ -96,6 +109,8 @@ def _pages(http: PoliteHttp, target: BoardTarget) -> tuple[dict[str, dict], int 
         start += len(batch)
         if not batch or (count is not None and start >= count):
             break
+        if full_max is not None and count is not None and count > full_max:
+            break
     return found, count, api
 
 
@@ -107,11 +122,25 @@ def _sitemap_ids(http: PoliteHttp, target: BoardTarget) -> list[str]:
 
 
 def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
-    found, count, api = _pages(http, target)
+    params = target.params
+    api = str(params.get("api") or "")
+    pinned = str(params.get("query") or "")
+    found, count, api = _pages(
+        http, target, query=pinned, api=api,
+        full_max=None if target.all_titles or pinned else _FULL_LISTING_MAX,
+    )
+    searched = bool(pinned)
+    if not searched and not target.all_titles and (count or 0) > _FULL_LISTING_MAX:
+        # Trop grand pour être lu en entier : on y cherche les mots étudiants.
+        searched, found = True, {}
+        for term in params.get("search_terms") or STUDENT_TERMS:
+            hits, _, api = _pages(http, target, query=str(term), api=api)
+            for posting, position in hits.items():
+                found.setdefault(posting, position)
     stubs = [_stub(target, position) for position in found.values()]
     # La liste est-elle complète ? Sinon le sitemap nomme les annonces qu'elle a sautées
-    # (sans titre : le détail le donnera). Une recherche (`query`) n'a pas de sitemap.
-    if count is not None and len(found) < count and not target.params.get("query"):
+    # (sans titre : le détail le donnera). Une recherche n'a pas de sitemap.
+    if not searched and count is not None and len(found) < count:
         for posting in _sitemap_ids(http, target):
             if posting not in found:
                 found[posting] = {"id": posting}

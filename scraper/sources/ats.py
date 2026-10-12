@@ -1,63 +1,40 @@
-"""Connecteurs directs vers les job boards publics des principaux ATS.
+"""Collecteur des pages carrières : il parcourt le registre entreprise → plateforme.
 
-Cette source ne scrape pas les interfaces LinkedIn/Indeed. Elle interroge les
-endpoints publics exposés par Greenhouse, Lever, Ashby et SmartRecruiters pour
-les entreprises déclarées dans ``config.yaml``. Le filtrage des titres se fait
-avant le scoring afin de garder le volume et le coût LLM sous contrôle.
+Cette source ne scrape pas les interfaces LinkedIn/Indeed. Elle interroge, pour chaque
+board du registre (`registry.yaml` + table `source_registry`), l'API publique de sa
+plateforme :
+
+- Greenhouse, Lever, Ashby, SmartRecruiters — lus ici même (API prévues pour la collecte) ;
+- Eightfold, Workday, Oracle Recruiting Cloud, sites maison — un connecteur par plateforme
+  dans `sources/boards/`, derrière un client poli (1 requête/s par hôte, robots.txt).
+
+Le filtrage des titres se fait avant le scoring afin de garder le volume et le coût LLM
+sous contrôle ; un board réservé aux étudiants (`all_titles`) est collecté en entier.
 """
 
 from __future__ import annotations
 
-import html
 import re
 import time
-from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
 from .base import RawOpportunity, Source
+from .boards import CONNECTORS
+from .boards.core import BoardTarget, collect, is_student
+from .boards.core import iso_date as _iso_date
+from .boards.core import plain_text as _plain_text
+from .boards.http import PoliteHttp
 
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
-_BLOCK_TAG_RE = re.compile(r"(?i)</?(?:br|p|div|li|ul|ol|h[1-6])\b[^>]*>")
-_TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
 _INTERN_RE = re.compile(
     r"(?i)(?:\bintern(?:ship)?\b|\bstagiaire\b|\bworking student\b|"
     r"\bco[ -]?op\b|\bapprenti(?:ce|ceship)?\b)"
 )
 
-
-@dataclass(frozen=True, slots=True)
-class BoardTarget:
-    """Une entreprise et son identifiant public chez un fournisseur ATS."""
-
-    provider: str
-    name: str
-    slug: str
-    region: str = "global"
-
-
-def _plain_text(value: Any) -> str:
-    """HTML ou texte brut -> texte compact, stable pour le CSV et le LLM."""
-    raw = str(value or "")
-    raw = _BLOCK_TAG_RE.sub("\n", raw)
-    raw = _TAG_RE.sub(" ", raw)
-    return _SPACE_RE.sub(" ", html.unescape(raw)).strip()
-
-
-def _iso_date(value: Any) -> str | None:
-    raw = str(value or "").strip()
-    if not raw:
-        return None
-    if raw.isdigit():
-        try:
-            return datetime.fromtimestamp(int(raw) / 1000, tz=UTC).date().isoformat()
-        except (OverflowError, OSError, ValueError):
-            return None
-    match = re.match(r"\d{4}-\d{2}-\d{2}", raw)
-    return match.group(0) if match else None
+__all__ = ["ATSBoardsSource", "BoardTarget"]
 
 
 def _amount(value: Any) -> int | None:
@@ -84,7 +61,18 @@ class ATSBoardsSource(Source):
 
     name = "ats"
 
-    def __init__(self, config: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        config: dict[str, Any],
+        *,
+        targets: list[BoardTarget] | None = None,
+        http: PoliteHttp | None = None,
+        transport: httpx.BaseTransport | None = None,
+        known_urls: set[str] | frozenset[str] = frozenset(),
+    ) -> None:
+        """`targets` : les boards à parcourir (le registre) ; défaut, la clé `ats.boards`
+        de la configuration. `known_urls` : annonces déjà au catalogue, dont le détail
+        n'est pas redemandé (une requête par annonce chez les connecteurs)."""
         super().__init__()
         ats = config.get("ats") or {}
         self.enabled = bool(ats.get("enabled", True))
@@ -95,7 +83,7 @@ class ATSBoardsSource(Source):
             term for term in (_normalized(str(v)) for v in ats.get("include_title_terms", []))
             if term
         )
-        self.targets = [
+        self.targets = targets if targets is not None else [
             BoardTarget(
                 provider=str(row.get("provider", "")).strip().lower(),
                 name=str(row.get("name", "")).strip(),
@@ -105,33 +93,68 @@ class ATSBoardsSource(Source):
             for row in ats.get("boards", [])
             if row.get("enabled", True) and row.get("provider") and row.get("slug")
         ]
+        self._http = http
+        self._transport = transport
+        self._known_urls = frozenset(known_urls)
 
     def fetch(self) -> list[RawOpportunity]:
         if not self.enabled or not self.targets:
             return []
 
         out: list[RawOpportunity] = []
+        boards: dict[str, dict[str, Any]] = {}
         headers = {
             "Accept": "application/json",
             "User-Agent": "KairoOpportunityCrawler/0.1 (+https://github.com/Benabens/kairo)",
         }
+        polite = self._http or PoliteHttp(timeout=self.timeout_seconds, retries=self.retries)
         with httpx.Client(
             headers=headers,
             timeout=self.timeout_seconds,
             follow_redirects=True,
+            transport=self._transport,
         ) as client:
             for target in self.targets:
+                started = time.monotonic()
+                requests_before = sum(polite.requests.values())
+                errors_before = len(self.errors)
+                board: dict[str, Any] = {"kept": 0}
                 try:
                     handler = getattr(self, f"_fetch_{target.provider}", None)
-                    if handler is None:
+                    connector = CONNECTORS.get(target.provider)
+                    if handler is not None:
+                        items = handler(client, target)[: self.max_results_per_board]
+                    elif connector is not None:
+                        items = collect(
+                            connector,
+                            polite,
+                            target,
+                            wanted=lambda title, t=target: self._wanted(t, title),
+                            errors=self.errors,
+                            limit=self.max_results_per_board,
+                            known=self._known_urls,
+                            counts=board,
+                        )
+                        board["requests"] = sum(polite.requests.values()) - requests_before
+                    else:
                         raise ValueError(f"fournisseur inconnu: {target.provider}")
-                    items = handler(client, target)
-                    out.extend(items[: self.max_results_per_board])
+                    out.extend(items)
+                    board["kept"] = len(items)
                 except Exception as exc:  # noqa: BLE001 - une entreprise ne bloque jamais les autres
-                    self.errors.append(
-                        f"ats:{target.provider}:{target.slug} — {type(exc).__name__}: {exc}"
-                    )
+                    board["error"] = f"{type(exc).__name__}: {exc}"[:300]
+                    self.errors.append(f"{target.source} — {type(exc).__name__}: {exc}")
+                board["errors"] = len(self.errors) - errors_before
+                board["seconds"] = round(time.monotonic() - started, 1)
+                boards[target.source] = board
+        if self._http is None:
+            polite.close()
+        self.stats["boards"] = boards
         return out
+
+    def _wanted(self, target: BoardTarget, title: str) -> bool:
+        """Une annonce d'un connecteur est gardée si son board est réservé aux étudiants,
+        si son titre est celui d'un étudiant, ou s'il est sur la liste de la configuration."""
+        return target.all_titles or is_student(title) or self._matches(title)
 
     def _matches(self, title: str) -> bool:
         if not self.title_terms:

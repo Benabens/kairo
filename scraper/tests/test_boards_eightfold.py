@@ -109,6 +109,48 @@ class EightfoldListingTests(unittest.TestCase):
         self.assertTrue(all(r.url.path == "/api/pcsx/search" for r in seen[1:]))
 
 
+class EightfoldBigBoardTests(unittest.TestCase):
+    """Un site de plus de 500 annonces n'est pas lu en entier : on y cherche les mots
+    étudiants (Morgan Stanley en comptait 1 279 le 12/10/2026)."""
+
+    BIG = BoardTarget(
+        provider="eightfold",
+        name="Morgan Stanley",
+        slug="morganstanley.eightfold.ai",
+        params={"host": "morganstanley.eightfold.ai", "domain": "morganstanley.com"},
+    )
+
+    @staticmethod
+    def big_site(request: httpx.Request) -> httpx.Response | None:
+        if request.url.host != "morganstanley.eightfold.ai":
+            return None
+        if request.url.path == "/api/apply/v2/jobs":
+            return httpx.Response(403, json={"message": "Not authorized for PCSX"})
+        if request.url.path != "/api/pcsx/search":
+            return None
+        page = load_json("eightfold/ms_pcsx_search_start0.json")
+        query = request.url.params.get("query", "")
+        start = int(request.url.params.get("start", "0"))
+        if not query:  # la page d'ouverture annonce le vrai total du site
+            page["data"]["count"] = 1279
+        elif query != "intern" or start:
+            page = {"status": 200, "data": {"positions": [], "count": 0}}
+        return httpx.Response(200, json=page)
+
+    def test_recherche_par_mots_au_lieu_de_tout_lire(self) -> None:
+        http, seen = replay(self.big_site)
+        stubs = eightfold.listing(http, self.BIG)
+
+        searches = [r.url.params.get("query", "") for r in seen if "pcsx" in r.url.path]
+        self.assertEqual(searches[0], "")  # une page pour connaître la taille du site
+        self.assertEqual(set(searches[1:]), {
+            "intern", "graduate", "student", "apprentice", "trainee", "new grad",
+        })
+        self.assertEqual(len(stubs), 10)
+        self.assertLess(len(seen), 12)  # et non les 128 pages du site
+        self.assertFalse(any("sitemap" in r.url.path for r in seen))
+
+
 class EightfoldDetailTests(unittest.TestCase):
     def test_annonce_complete(self) -> None:
         http, _ = replay(millennium)
