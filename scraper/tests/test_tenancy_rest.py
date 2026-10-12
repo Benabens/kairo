@@ -214,11 +214,20 @@ def test_each_account_rescoring_sees_its_own_backlog_and_its_own_private_offers(
 
     row = next(r for r in rescore.fetch_candidates(clients["alice"], versions, 50, 50, False)[0]
                if r["title"] == "Data Intern")
-    rescore.make_writer(clients["alice"], "v2")(row, llm.Scored(55, "moyen pour elle", "job"))
+    # Le classement de chaque compte, lu dans SON profil (aucun champ déclaré ici : la note
+    # d'intérêt est écrite telle quelle).
+    from scoring import ranking
+
+    alice_rank = ranking.load(clients["alice"], ALICE_ID)
+    rescore.make_writer(clients["alice"], "v2", alice_rank)(
+        row, llm.Scored(55, "moyen pour elle", "job")
+    )
     assert reading(admin, ALICE_ID, "Data Intern") == (55, "moyen pour elle", None)
     admin.execute("select kind, space from public.opportunity where title = 'Data Intern'")
     assert admin.fetchone() == ("internship", "internship")  # sa notation ne corrige pas le catalogue
-    rescore.make_writer(clients["ben"], "v2")(row, llm.Scored(71, "correct", "job"))
+    rescore.make_writer(clients["ben"], "v2", ranking.load(clients["ben"], OWNER_ID))(
+        row, llm.Scored(71, "correct", "job")
+    )
     assert reading(admin, OWNER_ID, "Data Intern") == (71, "correct", "keep")
     admin.execute("select kind, space from public.opportunity where title = 'Data Intern'")
     assert admin.fetchone() == ("job", "job")  # celle du propriétaire, si

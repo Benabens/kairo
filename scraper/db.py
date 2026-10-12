@@ -24,6 +24,7 @@ from supabase import Client, ClientOptions, create_client
 
 import personal
 from dedupe import fuzzy_key, variant_note
+from scoring.ranking import RANK_COLUMNS
 
 ROOT = Path(__file__).resolve().parent
 
@@ -53,6 +54,10 @@ OPPORTUNITY_COLUMNS = [
     "score_version",
     "rule_action",
     "rule_flags",
+    "base_score",
+    "base_reason",
+    "rank_version",
+    "rank_flags",
 ]
 
 # Les mêmes, par destination : faits de l'annonce (catalogue) / lecture du compte.
@@ -177,7 +182,9 @@ def _fetch_score_rows(client: Client, column: str, values: list[str]) -> list[di
     """
     out: list[dict] = []
     unique_values = list(dict.fromkeys(v for v in values if v))
-    cols = "dedupe_hash,url,score,score_reason,score_version,kind,rule_action"
+    cols = (
+        "dedupe_hash,url,score,score_reason,base_score,base_reason,score_version,kind,rule_action"
+    )
     for chunk in _chunks(unique_values, _SELECT_CHUNK):
         res = (
             client.table(personal.VIEW)
@@ -233,7 +240,10 @@ def fetch_scored_opportunities(
 
 
 def _changed(prev: dict, new: dict, columns: list[str] = OPPORTUNITY_COLUMNS) -> bool:
-    return any(prev.get(c) != new.get(c) for c in columns)
+    """Vrai si une colonne FOURNIE diffère de la base : une colonne absente de la nouvelle
+    ligne n'est pas écrite, donc pas comparée (une ligne sans classement ne « change » pas
+    la note d'intérêt gardée en base)."""
+    return any(prev.get(c) != new[c] for c in columns if c in new)
 
 
 def _reading(row: dict) -> dict:
@@ -277,6 +287,11 @@ def _merge(prev: dict, new: dict) -> dict:
     if new.get("score") is None or redropped:
         for c in ("score", "score_reason", "score_version", "kind", "space"):
             if prev.get(c) is not None:
+                merged[c] = prev[c]
+        # La note gardée reste entière : sa note d'intérêt et son classement la suivent
+        # (sans eux, `personal.write` la prendrait pour une note brute à recalculer).
+        for c in RANK_COLUMNS:
+            if c in prev:
                 merged[c] = prev[c]
     return merged
 

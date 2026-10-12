@@ -47,7 +47,7 @@ from dotenv import load_dotenv
 import db
 import personal
 from ingest import KIND_ALIASES, NON_CORRECTABLE_KINDS, SPACE_BY_KIND, load_profile
-from scoring import jobs, limiter, llm, plans, routing
+from scoring import jobs, limiter, llm, plans, ranking, routing
 from scoring.version import SPACES, score_versions, still_valid_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -57,7 +57,12 @@ _PAGE = 200
 # Écriture d'un score : tentatives et répit entre deux (réseau/PostgREST capricieux).
 _WRITE_RETRIES = 3
 _WRITE_BACKOFF = 2.0
-_SELECT = "id,title,company,location,kind,space,description,score,score_reason,score_version"
+# `signals` : les faits de l'annonce, pour corriger la note dès son écriture ; `base_score` :
+# la note d'intérêt d'avant, pour dire comment elle a bougé.
+_SELECT = (
+    "id,title,company,location,kind,space,description,score,score_reason,score_version,"
+    "signals,base_score,base_reason"
+)
 # Titres de la famille « Stage / intern » (même regex que score_diff.py) : avec
 # --exclude-intern-titles, ces lignes ne sont jamais renotées — un rescore
 # limité aux postes salariés laisse cette famille identique à l'unité près.
@@ -160,7 +165,13 @@ def fetch_candidates(
     """
 
     def base(*order: str):
-        q = client.table(personal.VIEW).select(_SELECT).or_(personal.NOT_DROPPED)
+        # Une ligne cachée derrière la même annonce d'une autre source ne se note pas.
+        q = (
+            client.table(personal.VIEW)
+            .select(_SELECT)
+            .or_(personal.NOT_DROPPED)
+            .is_("duplicate_of", "null")
+        )
         if space:
             q = q.eq("space", space)
         if exclude_intern_titles:
@@ -201,6 +212,7 @@ def count_stale(
             client.table(personal.VIEW)
             .select("id", count="exact", head=True)
             .or_(personal.NOT_DROPPED)
+            .is_("duplicate_of", "null")
             .not_.is_("score", "null")
             .or_(stale_filter(versions, space, also_valid))
         )
@@ -340,8 +352,11 @@ def score_rows(
     return report
 
 
-def make_writer(client, score_version: str | dict[str, str]) -> Callable[[dict, llm.Scored], None]:
-    """Écrit un score en base (score, raison, version, kind corrigé, espace).
+def make_writer(
+    client, score_version: str | dict[str, str], ranker: ranking.Ranker
+) -> Callable[[dict, llm.Scored], None]:
+    """Écrit une note en base : la note d'intérêt de l'IA et sa correction par la
+    faisabilité (`ranker`, le classement du compte), la version, le kind corrigé, l'espace.
 
     `score_version` : une version unique, ou la version PAR ESPACE (`space` →
     version) — la ligne reçoit alors celle de son espace (déduit du kind corrigé).
@@ -358,8 +373,7 @@ def make_writer(client, score_version: str | dict[str, str]) -> Callable[[dict, 
         space = SPACE_BY_KIND.get(kind, "program")
         version = score_version[space] if isinstance(score_version, dict) else score_version
         payload = {
-            "score": sc.score,
-            "score_reason": sc.reason,
+            **ranker.reading(sc.score, sc.reason, row),
             "score_version": version,
             "kind": kind,
             "space": space,
@@ -412,11 +426,14 @@ def summarize_movement(examples: list[tuple[dict, llm.Scored]]) -> str | None:
     anciens 90+ (combien le LLM confirme). Les anciens scores heuristiques
     sont comptés à part : c'est le repli qui gonflait le haut du classement.
     """
+    # Note d'intérêt contre note d'intérêt : `score` porte en plus la correction de faisabilité.
     moved = [
         (
-            int(row["score"]),
+            int(row["base_score"] if row.get("base_score") is not None else row["score"]),
             sc.score,
-            (row.get("score_reason") or "").startswith(llm.HEURISTIC_PREFIX),
+            (row.get("base_reason") or row.get("score_reason") or "").startswith(
+                llm.HEURISTIC_PREFIX
+            ),
         )
         for row, sc in examples
         if row.get("score") is not None
@@ -583,7 +600,7 @@ def main() -> None:
         rows,
         profile,
         llm_client,
-        make_writer(client, versions),
+        make_writer(client, versions, ranking.load(client, personal.user_of(client))),
         workers=workers,
         max_failures=args.max_failures,
     )

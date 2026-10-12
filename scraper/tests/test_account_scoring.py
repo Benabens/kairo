@@ -187,6 +187,10 @@ class RunTests(unittest.TestCase):
                 "score_version",
                 "rule_action",
                 "rule_flags",
+                "base_score",
+                "base_reason",
+                "rank_version",
+                "rank_flags",
             },
         )
 

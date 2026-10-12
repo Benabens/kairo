@@ -29,7 +29,7 @@ from dotenv import load_dotenv
 
 import db
 import personal
-from scoring import account, jobs, llm, plans, routing
+from scoring import account, jobs, llm, plans, ranking, routing
 from scoring.batches import BatchPending
 from scoring.jobs import EX_PENDING
 
@@ -37,8 +37,12 @@ ROOT = Path(__file__).resolve().parent
 WINDOW_DAYS = 60
 _PAGE = 1000
 _BATCH = 20
-_LIGHT = "id,title,company,location,kind,space,scraped_at,deadline,score_version"
-_FULL = "id,title,company,location,kind,space,description"
+# `signals` : les faits de l'annonce (pays, langue, niveau), pour ne pas faire lire à l'IA
+# une offre infaisable et pour corriger la note dès son écriture.
+_LIGHT = (
+    "id,title,company,location,kind,space,scraped_at,deadline,score_version,signals,duplicate_of"
+)
+_FULL = "id,title,company,location,kind,space,description,signals"
 
 Writer = Callable[[str, list[dict]], None]
 
@@ -46,6 +50,7 @@ Writer = Callable[[str, list[dict]], None]
 @dataclass(slots=True)
 class Report:
     candidates: int = 0
+    # Non lues par l'IA : écartées par les règles du profil, ou infaisables pour le compte.
     dropped_by_rules: int = 0
     selected: int = 0
     scored: int = 0
@@ -86,7 +91,8 @@ def fetch_unread(
 ) -> list[dict]:
     """Offres visibles du compte qui valent d'être lues : vues depuis `window_days`,
     échéance non passée, sans note encore valable (`valid` : versions de son profil ACTUEL,
-    quel que soit le modèle qui a noté)."""
+    quel que soit le modèle qui a noté), et pas cachées derrière la même annonce d'une autre
+    source."""
     since = datetime.combine(today, datetime.min.time(), UTC) - timedelta(days=window_days)
     rows = _pages(
         lambda: (
@@ -100,6 +106,7 @@ def fetch_unread(
         r
         for r in rows
         if r.get("score_version") not in valid
+        and not r.get("duplicate_of")
         and (not r.get("deadline") or str(r["deadline"])[:10] >= str(today))
     ]
 
@@ -146,9 +153,9 @@ class SelectionLedger:
 # --------------------------------------------------------------------------- #
 # Run
 # --------------------------------------------------------------------------- #
-def select(client, profile: dict, valid: set[str], limit: int, today: date, report):
+def select(client, profile: dict, valid: set[str], limit: int, today: date, report, seeker=None):
     """[{id, rule_action, rule_flags}] : la tête du classement des règles, hors déjà notées."""
-    kept, dropped = account.rank(fetch_unread(client, valid, today), profile)
+    kept, dropped = account.rank(fetch_unread(client, valid, today), profile, seeker)
     report.candidates = len(kept)
     report.dropped_by_rules = len(dropped)
     return [
@@ -178,6 +185,8 @@ def run(
     version = account.score_version(profile, llm_client.model)
     llm_client.prompt_builder = account.build_prompt
     llm_client.postprocess = lambda sc: sc  # le plafond « poste salarié » est celui de Ben
+    # Le classement du compte : la note de l'IA part avec sa correction par la faisabilité.
+    ranker = ranking.load(client, user_id)
 
     pending = ledger.pending() if ledger else None
     if pending:
@@ -185,10 +194,11 @@ def run(
         log(f"  · reprise du lot en cours ({len(selection)} offres déjà sélectionnées)")
     else:
         valid = account.valid_versions(profile, llm_client.model)
-        selection = select(client, profile, valid, limit, today, report)
+        selection = select(client, profile, valid, limit, today, report, ranker.seeker)
         log(
             f"  {report.candidates} offre(s) à lire après les règles du profil "
-            f"({report.dropped_by_rules} écartée(s) sans appel) — l'IA en lit {len(selection)}"
+            f"({report.dropped_by_rules} écartée(s) ou infaisable(s), sans appel) — "
+            f"l'IA en lit {len(selection)}"
         )
     full = fetch_full(client, [s["id"] for s in selection]) if selection else {}
     gone = {s["id"] for s in selection if s["id"] not in full}
@@ -224,13 +234,12 @@ def run(
         rows = [
             {
                 "opportunity_id": sel["id"],
-                "score": sc.score,
-                "score_reason": sc.reason,
+                **ranker.reading(sc.score, sc.reason, offer),
                 "score_version": version,
                 "rule_action": sel["rule_action"],
                 "rule_flags": sel["rule_flags"],
             }
-            for (sel, _), sc in zip(batch, scored, strict=True)
+            for (sel, offer), sc in zip(batch, scored, strict=True)
             # None : lot en échec. « [heuristique] » : repli mock — jamais écrit.
             # `gone` : offre disparue pendant que le lot tournait — plus rien à noter.
             if sc is not None

@@ -6,8 +6,11 @@ import unittest
 
 import rescore
 from rescore import WriteError, make_writer, plan_rescore, score_rows
-from scoring import llm
+from scoring import llm, ranking
 from scoring.llm import Scored, parse_batch
+
+# Profil sans rien de déclaré : la note d'intérêt est écrite telle quelle.
+NEUTRAL = ranking.Ranker.from_profile(None)
 
 
 def _rows(prefix: str, n: int) -> list[dict]:
@@ -128,7 +131,8 @@ class WriterTests(unittest.TestCase):
 
     def test_transient_failure_is_retried(self) -> None:
         client = self._Client(fails=2)
-        make_writer(client, "v1")({"id": "x", "kind": "job"}, Scored(70, "ok", "internship"))
+        write = make_writer(client, "v1", NEUTRAL)
+        write({"id": "x", "kind": "job"}, Scored(70, "ok", "internship"))
         self.assertEqual(client.calls, 4)  # 2 échecs, puis le catalogue et la lecture
         # Le kind corrigé et son espace : des faits de l'annonce, au catalogue.
         self.assertEqual(
@@ -138,19 +142,21 @@ class WriterTests(unittest.TestCase):
         self.assertEqual(
             client.written["opportunity_user"][-1],
             {"user_id": "ben", "opportunity_id": "x", "score": 70, "score_reason": "ok",
-             "score_version": "v1"},
+             "base_score": 70, "base_reason": "ok", "rank_version": NEUTRAL.version,
+             "rank_flags": [], "score_version": "v1"},
         )
 
     def test_another_account_scoring_never_corrects_the_shared_catalogue(self) -> None:
         client = self._Client(fails=0, owner=False)
-        make_writer(client, "v1")({"id": "x", "kind": "job"}, Scored(70, "ok", "internship"))
+        write = make_writer(client, "v1", NEUTRAL)
+        write({"id": "x", "kind": "job"}, Scored(70, "ok", "internship"))
         self.assertNotIn("opportunity", client.written)
         self.assertEqual(client.written["opportunity_user"][-1]["score"], 70)
 
     def test_persistent_failure_raises_write_error(self) -> None:
         client = self._Client(fails=99)
         with self.assertRaises(WriteError):
-            make_writer(client, "v1")({"id": "x", "kind": "job"}, Scored(70, "ok", "job"))
+            make_writer(client, "v1", NEUTRAL)({"id": "x", "kind": "job"}, Scored(70, "ok", "job"))
         self.assertEqual(client.calls, rescore._WRITE_RETRIES)
 
     def test_loop_survives_write_errors_and_stops_when_db_is_down(self) -> None:
