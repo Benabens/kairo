@@ -322,7 +322,7 @@ export function DetailModal() {
               ) : null}
               <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
-              {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} /> : null}
+              {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} onCopilot={actions.copilot ? () => run("open_copilot") : undefined} /> : null}
 
               {!tracked && (
                 <div className="m-sect">

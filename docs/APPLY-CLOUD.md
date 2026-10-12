@@ -69,7 +69,7 @@ possible, au prix de ne plus pouvoir les corriger dans la fiche : décision de B
 
 **Limite à connaître** : presque tous les formulaires Greenhouse portent un reCAPTCHA. Dans
 le cloud il n'y a pas de fenêtre à rendre à l'utilisateur : un envoi bloqué finit en « à toi
-de finir » (il ouvre la page de l'annonce et recopie son dossier). L'essai à blanc, lui,
+de finir » — depuis le 12/10, **« à finir avec le copilote »** : la fiche propose le bouton, le copilote rouvre l'annonce dans le navigateur de la personne et y écrit le dossier préparé (`apply_job.result.reason`, `handover` dans `app/src/lib/apply-cloud.ts`). L'essai à blanc, lui,
 marche partout. C'est la raison de l'interrupteur d'envoi fermé par défaut.
 
 **Risque résiduel** : Chromium tourne sans bac à sable noyau (Railway refuse les espaces de
