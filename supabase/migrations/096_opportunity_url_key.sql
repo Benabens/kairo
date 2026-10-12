@@ -17,6 +17,7 @@
 --   kairo_find_offer_by_url(url)  l'offre que le compte voit déjà pour cette adresse :
 --                        celle du catalogue d'abord, sinon la sienne. Sous sa RLS.
 --
+-- PRÉREQUIS : 091 (`opportunity.duplicate_of`, la clé de doublons du classement).
 -- ADDITIVE. La colonne calculée réécrit la table une fois (≈ 22 000 lignes le 12/10/2026 :
 -- quelques secondes sous verrou). Aucun code en service ne la lit avant son déploiement.
 --
@@ -140,7 +141,9 @@ create index if not exists opportunity_url_key_idx
 grant select (url_key) on public.opportunity to authenticated;
 
 -- L'offre que le compte voit DÉJÀ pour cette adresse : celle du catalogue d'abord (une page
--- carrière avant une reprise, comme la 097), sinon la sienne. SECURITY INVOKER : la politique de lecture de `opportunity` (033) décide —
+-- carrière avant une reprise, comme la 097), sinon la sienne. Les deux clés cohabitent :
+-- `url_key` reconnaît l'annonce, `duplicate_of` (091) mène à la ligne GARDÉE de son groupe
+-- de doublons — c'est elle qui est rendue, pas la copie cachée. SECURITY INVOKER : la politique de lecture de `opportunity` (033) décide —
 -- jamais l'offre privée d'un autre, jamais une offre réservée au propriétaire.
 create or replace function public.kairo_find_offer_by_url(p_url text)
 returns uuid
@@ -149,10 +152,11 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select o.id
+  select coalesce(o.duplicate_of, o.id)
   from public.opportunity o
   where o.url_key = public.kairo_url_key(p_url)
-  order by (o.added_by is not null), o.owner_only, o.scraped_at desc, o.id
+  order by (o.added_by is not null), (o.duplicate_of is not null), o.owner_only,
+           o.scraped_at desc, o.id
   limit 1
 $$;
 

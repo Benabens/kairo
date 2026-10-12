@@ -456,6 +456,36 @@ def test_an_offer_the_account_cannot_see_is_never_linked(cur) -> None:
     assert [(row[2], row[3]) for row in rows] == [(OWNER_ID, "reliée")]
 
 
+def test_a_hidden_copy_leads_to_the_row_kept_by_the_duplicate_key(cur) -> None:
+    """Les deux clés cohabitent : `url_key` reconnaît l'annonce, `duplicate_of` (091, la clé
+    de doublons du classement) mène à la ligne gardée. Un compte qui a collé l'adresse
+    LinkedIn retrouve sa candidature sur l'offre de la page carrière."""
+    alice = make_user(cur, ALICE)
+    linkedin = "https://www.linkedin.com/jobs/view/4312345678"
+    _, alice_app = add_private(cur, alice, linkedin)
+    _, owner_app = add_private(cur, OWNER_ID, "https://fr.linkedin.com/jobs/view/4312345678")
+    direct = catalogue_offer(cur, source="ats:eightfold:campusjobs.mlp.com", url=mlp_url("755957778850"))
+    copy = catalogue_offer(cur, source="linkedin", url=linkedin)
+    as_admin(cur)
+    cur.execute("update public.opportunity set duplicate_of = %s where id = %s", (direct, copy))
+
+    rows = reconcile(cur, apply=True)
+    assert sorted((row[2], row[1], row[3]) for row in rows) == sorted(
+        [(alice, direct, "reliée"), (OWNER_ID, direct, "reliée")]
+    )
+    as_admin(cur)
+    cur.execute(
+        "select opportunity_id::text from public.application where id in (%s, %s)",
+        (alice_app, owner_app),
+    )
+    assert {row[0] for row in cur.fetchall()} == {direct}
+
+    # Et l'ajout à la main du propriétaire retrouve la ligne gardée, pas la copie cachée.
+    as_owner(cur)
+    cur.execute("select public.kairo_find_offer_by_url(%s)::text", (linkedin,))
+    assert cur.fetchone()[0] == direct
+
+
 def test_only_the_service_role_reconciles(cur) -> None:
     alice = make_user(cur, ALICE)
     as_user(cur, alice)

@@ -18,7 +18,7 @@ Chantier du 12/10/2026 (branche `sources-1210`). Point de départ : Millennium p
 
 ## 2. Règles de collecte (tenues par le client poli)
 
-- **Une requête par seconde et par hôte**, jamais plus.
+- **Une requête par seconde et par hôte**, jamais plus — et moins encore quand le robots.txt du site le demande (`Crawl-delay` : 10 s chez Citadel et tal.net, 5 s chez Susquehanna). Au-delà d'une minute demandée, la source est considérée fermée à la collecte.
 - **Identité** : `KairoBot/1.0 (+https://kairocareer.app)`. Aucun connecteur ne se fait passer pour un navigateur. Le brief disait qu'Eightfold l'exigeait : mesuré le 12/10, `campusjobs.mlp.com` répond 200 à KairoBot (liste, détail, sitemap). Le 403 rencontré vient d'ailleurs : les sites Eightfold récents refusent l'ancienne API (« Not authorized for PCSX »), le connecteur bascule alors sur la nouvelle.
 - **robots.txt** lu une fois par hôte et appliqué selon la RFC 9309 : la règle la plus précise gagne (`Disallow: /` + `Allow: /careers` permet `/careers`), un robots.txt en erreur 5xx vaut interdiction, absent (4xx) vaut permission. Les paramètres de l'adresse comptent, et chaque saut d'une redirection est une requête comme une autre (robots.txt et débit de l'hôte d'arrivée).
 - **Aucun contournement** : un défi anti-robot (Cloudflare, CAPTCHA, « Quick check needed ») lève `Blocked`. On ne réessaie pas, on ne change pas d'identité ; la source va en « non couvert ».
@@ -92,7 +92,16 @@ Trois usages :
 
 `db._merge` : quand une reprise LinkedIn ou Indeed retombe sur une offre tenue d'une page carrière, la version directe reste la référence (source, adresse de candidature, texte, dates) ; seule la lecture du compte suit le scan. Avant, la source repassait à LinkedIn et l'offre se refermait aux autres comptes.
 
-Ce chantier ne touche pas à `dedupe_hash` (il appartient au chantier classement / déduplication). Une offre directe et sa reprise ne se rapprochent donc que si leur titre, leur société et leur ville sont identiques une fois normalisés — ce qui est rare : le titre direct porte l'année et la ville (« 2027 Quantitative Researcher Intern, London »). Le rapprochement des titres reformulés est attendu de la nouvelle clé de déduplication ; `url_key` lui donne une identité exacte de l'annonce, et la règle de `_merge` s'applique dès que deux lignes se rejoignent.
+Deux clés cohabitent, chacune pour sa question (aucune ne remplace l'autre, `dedupe_hash` reste la clé d'upsert de l'ingestion) :
+
+| Clé | Question | Écrite par |
+|---|---|---|
+| `url_key` (096) | est-ce LA MÊME annonce, d'après son adresse ? | la base (colonne calculée) |
+| `cluster_key` + `duplicate_of` (091, `docs/RANKING.md`) | est-ce la même annonce vue par une AUTRE source, d'après société, titre, ville ? | `rerank.py` |
+
+`url_key` reconnaît l'annonce ; `duplicate_of` mène à la ligne gardée de son groupe de doublons, qui est une ligne ouverte à tous les comptes quand il y en a une — donc la version directe. `kairo_find_offer_by_url` et la réconciliation suivent ce lien : un compte qui a collé l'adresse LinkedIn d'une annonce retrouve sa candidature sur l'offre de la page carrière. L'élection de la ligne gardée ne cache jamais deux lignes d'une même page carrière (deux lignes = deux postes).
+
+Reste hors de portée : une offre directe et sa reprise dont le TITRE diffère (« 2027 Quantitative Researcher Intern, London » contre « Quantitative Researcher Intern ») ne partagent ni `dedupe_hash` ni `cluster_key`, l'année restant dans la clé de titre. Elles restent deux lignes.
 
 ## 7. L'audit de couverture
 
@@ -192,11 +201,11 @@ Mesuré le 12/10/2026 (`docs/audits/`). « Non sondé plus loin » veut dire que
 | SmartRecruiters (tout nouveau board) | `api.smartrecruiters.com` | son robots.txt interdit les robots : aucun board n'est ajouté ; Ubisoft, déjà collecté, attend une décision |
 | Millennium (postes confirmés) | Eightfold (`mlp.eightfold.ai`, 220 annonces) | hors du périmètre étudiant : une ligne de registre suffirait |
 
-Limite connue, hors de ce chantier : deux annonces distinctes de même titre, même société et même lieu partagent une empreinte (`dedupe_hash`) et n'en font qu'une au catalogue. Mesuré à la répétition : 13 annonces NVIDIA sur 215 et 5 Microsoft sur 71. `url_key` les distingue ; la nouvelle clé de déduplication devrait ne jamais fusionner deux offres `ats:*` de clés d'annonce différentes.
+Limite connue : deux annonces distinctes de même titre, même société et même lieu partagent l'empreinte d'upsert (`dedupe_hash`) et n'en font qu'une au catalogue — la seconde n'y entre jamais. Mesuré à la répétition : 13 annonces NVIDIA sur 215 et 5 Microsoft sur 72. La clé de doublons du classement (091) ne les cacherait pas (deux lignes d'une même page carrière restent visibles) ; il faut que l'identifiant d'annonce entre dans l'empreinte des sources directes. Prévu à l'étape suivante (branche `sources-2`).
 
 ## 11. Ce qui n'a pas été fait
 
 - **Conditions d'utilisation des plateformes** : `docs/CATALOGUE-PUBLIC.md` demande de lire celles d'une source avant de l'ouvrir aux autres comptes. Celles d'Eightfold, de Workday, d'Oracle et du site de Jane Street n'ont pas été lues dans ce chantier (seuls leurs robots.txt l'ont été, et respectés). À faire avant la première collecte en prod, ou marquer ces sources réservées au propriétaire en attendant.
-- **Rapprochement d'une offre directe et de sa reprise LinkedIn au titre reformulé** : attendu de la nouvelle clé de déduplication (§ 6).
+- **Rapprochement d'une offre directe et de sa reprise LinkedIn au titre reformulé** : ni l'empreinte ni la clé de doublons du classement ne les réunissent (§ 6).
 - **Test de bout en bout à travers PostgREST** (`docs/TENANCY.md` § 10) pour l'écran « Entreprises suivies » : les droits sont prouvés en SQL à deux comptes, l'écran contre un faux client ; le binaire PostgREST n'était pas disponible en local.
 - **Délai d'une demande de suivi** : une passe par scan quotidien. La brancher sur le worker de 30 minutes la ferait aboutir dans l'heure.

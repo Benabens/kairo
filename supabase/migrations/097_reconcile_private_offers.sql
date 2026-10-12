@@ -22,7 +22,7 @@
 -- service_role seulement (l'ingestion l'appelle après chaque scan). Rien n'est perdu :
 -- `opportunity_merge_log` garde l'offre privée telle qu'elle était.
 --
--- PRÉREQUIS : 096. ADDITIVE. Retour arrière : supabase/rollback/097_reconcile_private_offers_down.sql.
+-- PRÉREQUIS : 091 (`duplicate_of`) et 096 (`url_key`). ADDITIVE. Retour arrière : supabase/rollback/097_reconcile_private_offers_down.sql.
 -- =============================================================================
 
 do $$
@@ -69,14 +69,19 @@ begin
     select p.id as private_id, p.added_by as account, p.url_key, c.id as catalogue_id
     from public.opportunity p
     cross join lateral (
-      -- L'offre du catalogue que ce compte voit pour cette annonce ; s'il y en a plusieurs,
-      -- celle d'une page carrière d'abord, puis la plus récemment vue.
-      select o.id
+      -- L'offre du catalogue que ce compte voit pour cette annonce. `url_key` reconnaît
+      -- l'annonce ; si la ligne trouvée est une copie cachée (`duplicate_of`, 091), c'est la
+      -- ligne GARDÉE de son groupe qui reçoit la candidature — la version directe quand il y
+      -- en a une. La visibilité se juge sur cette ligne-là. S'il y en a plusieurs : une ligne
+      -- visible d'abord, une page carrière avant une reprise, puis la plus récemment vue.
+      select k.id
       from public.opportunity o
+      join public.opportunity k on k.id = coalesce(o.duplicate_of, o.id)
       where o.added_by is null
+        and k.added_by is null
         and o.url_key = p.url_key
-        and (not o.owner_only or p.added_by = v_owner)
-      order by o.owner_only, o.scraped_at desc, o.id
+        and (not k.owner_only or p.added_by = v_owner)
+      order by (o.duplicate_of is not null), k.owner_only, o.scraped_at desc, o.id
       limit 1
     ) c
     where p.added_by is not null
