@@ -571,3 +571,41 @@ croiser avec le sitemap ; (2) le « 403 » d'Eightfold n'est pas une question d'
 il interdisait `/careers` chez Millennium à tort ; (4) le filtre de titres par mots laissait tomber « Analyst
 Program », « Summer Analyst », « Off-Cycle » ; (5) le tri étudiant le plus sûr est celui de la source elle-même
 (facettes Workday, disponibilité chez Jane Street).
+
+## 13/10/2026 — Sources directes, étape B : neuf connecteurs, annonces homonymes (session sources, branche `sources-2`)
+
+**Mise en service de l'étape A** (Cowork, 12/10 au soir) : 095-097 appliquées, registre synchronisé (51 boards),
+première collecte (776 requêtes, 833 s, 1 066 nouvelles offres), les 4 ajouts Millennium reliés. **Audit APRÈS réel**
+(`docs/audits/coverage-2026-10-13-apres.md`) : 794 offres étudiantes retrouvées sur 824 (138 sur 823 avant),
+Millennium 45 sur 45.
+
+**Les 30 annonces manquantes** (22 NVIDIA, 8 Microsoft) avaient deux causes, mesurées sur les vraies listes :
+17 étaient des homonymes (même titre, même ville, autre numéro) que l'empreinte d'upsert ou le dédoublonnage du
+scan confondaient ; 13 n'étaient pas dans la liste que le site a rendue pendant la collecte (206 annonces lues
+pour 215 annoncées chez NVIDIA, 176 pour 180 chez Microsoft : pages décalées par une publication en cours de lecture).
+
+**Livré** (rien en prod) : connecteurs Jibe / iCIMS (Susquehanna), Avature (Two Sigma), tal.net (campus de Morgan
+Stanley), Amazon, D. E. Shaw, G-Research, Société Générale, Google Careers, Apple ; `dedupe.offer_hash`
+(l'identifiant d'annonce entre dans l'empreinte des pages carrières) ; relecture d'une liste Workday / Eightfold
+incomplète ; un défi anti-robot servi en HTTP 200 est reconnu ; migration 105 (clés d'annonce, Workday par numéro
+de réquisition, `kairo_catalogue_by_url`) ; l'ajout à la main de l'app retrouve une offre directe par ses trois
+champs ; l'audit dit une couverture partielle. Mise en service : `docs/SOURCES.md` § 9 (la 105 avant le code).
+
+**Huit sources livrées éteintes.** Les conditions d'utilisation des sites ont été lues APRÈS la répétition : Apple
+et Two Sigma interdisent tout accès automatisé, Société Générale, G-Research et D. E. Shaw la reprise de leur
+contenu. La procédure du catalogue public demande cette lecture avant d'ouvrir une source : les lignes du registre
+sont à `enabled: false`, la décision revient à Ben (`docs/CATALOGUE-PUBLIC.md`). Le site campus de Morgan Stanley
+(tal.net, 111 annonces lues le 12/10) s'est mis à servir un défi anti-robot le 13/10 : sorti du registre.
+
+**Non couvert, sondé et documenté** (`docs/SOURCES.md` § 10) : Citadel ×2, Jefferies, BNP Paribas (défi ou pare-feu
+anti-robot), Goldman Sachs et Natixis (robots.txt), UBS et Balyasny (pas d'adresse publique), Meta (sitemap sans
+titres : demande une mémoire des annonces déjà lues).
+
+**Leçons** : (1) lire les conditions d'utilisation d'un site AVANT d'écrire son connecteur et de le répéter, pas
+après ; (2) une liste paginée se décale pendant qu'on la lit : comparer au total annoncé et relire ; (3) un bloc
+`JobPosting` n'est pas toujours du JSON valide (G-Research l'écrit à la main) ni sa date une date de publication ;
+(4) un défi anti-robot peut arriver en 200 à la place de la page : sans contrôle, un board paraît vide, sans
+erreur ; (5) changer l'empreinte d'upsert touche tout ce qui cherchait une offre par elle — l'app aussi (ajout à
+la main) : la relecture indépendante l'a vu, pas les tests du scraper ; (6) une recherche derrière un jeton de
+session (Société Générale, UBS) n'est pas une adresse publique, le sitemap du site l'est ; (7) répéter une collecte
+board par board en écrivant au fil de l'eau.
