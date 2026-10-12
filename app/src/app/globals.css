@@ -1068,6 +1068,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .sendq-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding-right: 12px; }
 .sendq-head .arch-head { width: auto; flex: none; }
 .sendq-sum { flex: 1 1 260px; min-width: 0; font-size: 1.2rem; color: var(--ink-3); line-height: 1.45; }
+.sendq-ai { display: block; margin-top: 2px; color: var(--ink-2); }
 .sendq-list { list-style: none; margin: 0; padding: 0; }
 .sendq-row { display: grid; grid-template-columns: 18px var(--tile-sm) minmax(0, 1fr) minmax(0, auto) 64px 42px; gap: 12px; align-items: center; width: 100%; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 1.2rem; text-align: left; }
 .sendq-row:hover { background: color-mix(in oklab, var(--bg-card) 55%, transparent); }
