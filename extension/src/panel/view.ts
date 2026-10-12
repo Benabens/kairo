@@ -3,7 +3,7 @@
  * de la spec (§ 9.1, § 9.5) : factuels, tutoiement, jamais d'alerte ni de reproche, aucun mot
  * de l'implémentation (« pilote », « widget »).
  */
-import type { BlockedReason, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
+import type { BlockedReason, BrainNotice, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
 import { parsePairingCode } from "@kairo/lib/copilot";
 
 /** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
@@ -131,10 +131,43 @@ export function statusLine(view: RunView): string | null {
   if (state === "queued" || state === "opening") return "Ouverture du formulaire…";
   if (state === "reading") return "Lecture du formulaire…";
   if (state === "resolving" || view.brain !== "idle") {
-    return view.brain === "waiting" ? "Ton Mac ne répond pas : tes réponses attendent. Elles arriveront dès qu'il sera réveillé." : "Kairo prépare tes réponses…";
+    if (view.brain !== "waiting") return "Kairo prépare tes réponses…";
+    // Le compte du propriétaire est servi par son Mac ; tous les autres par le service de Kairo.
+    return view.brainOnMac
+      ? "Ton Mac ne répond pas : tes réponses attendent. Elles arriveront dès qu'il sera réveillé."
+      : "Kairo met plus de temps que prévu. Tes réponses arriveront ici dès qu'elles seront prêtes.";
   }
   if (state === "filling") return "Écriture dans la page…";
   if (state === "interrupted") return "Remplissage interrompu. Recharge la page du formulaire pour le reprendre.";
   if (state === "abandoned") return "Remplissage fermé.";
   return null;
+}
+
+/** Une phrase pour la personne, et au besoin où aller dans Kairo (chemin de l'app). */
+export interface Notice {
+  text: string;
+  link?: { label: string; path: string };
+}
+
+const RULES_ONLY = "Kairo a rempli ce que ton profil sait ; le reste est à toi.";
+const NOTICES: Record<BrainNotice, Notice> = {
+  no_profile: {
+    text: "Ton profil candidat est vide : Kairo n'a rien à écrire. Remplis-le, puis recharge cette page.",
+    link: { label: "Remplir mon profil candidat", path: "/reglages#ap-title" },
+  },
+  quota: {
+    text: `Tu as utilisé les candidatures aidées par l'IA de ton abonnement ce mois-ci. ${RULES_ONLY}`,
+    link: { label: "Voir mon abonnement", path: "/reglages#sub-title" },
+  },
+  spend_cap: { text: `L'aide de l'IA est en pause pour ton compte jusqu'au mois prochain. ${RULES_ONLY}` },
+  global_cap: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
+  unavailable: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
+  unsupported: { text: "Kairo ne sait pas encore préparer ce formulaire. Remplis-le dans la page : ta candidature reste suivie." },
+  form_mismatch: { text: "Cet onglet n'affiche pas le formulaire de cette candidature. Rouvre-la depuis Kairo." },
+  failed: { text: "La préparation de tes réponses n'a pas abouti. Recharge la page pour réessayer." },
+};
+
+/** Ce que la dernière préparation a à dire ; null : rien. Jamais d'impasse : chaque phrase dit quoi faire. */
+export function noticeOf(view: RunView): Notice | null {
+  return view.notice ? (NOTICES[view.notice] ?? null) : null;
 }

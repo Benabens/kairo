@@ -15,5 +15,7 @@ export default defineConfig({
     { name: "e2e", testDir: "tests/e2e", fullyParallel: false, workers: 1 },
     // Banc de formulaires témoins : de vrais formulaires enregistrés, rejoués hors ligne (bench/README.md).
     { name: "bench", testDir: "bench", testMatch: /.*\.spec\.ts$/ },
+    // Captures de la fiche du Chrome Web Store (ignorées sans KAIRO_STORE_SHOTS : `npm run store:shots`).
+    { name: "store", testDir: "store", fullyParallel: false, workers: 1 },
   ],
 });

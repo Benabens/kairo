@@ -1,8 +1,8 @@
 /** Logique d'affichage du panneau. Les textes attendus sont ceux de la spec (§ 9.1, § 9.5). */
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import type { PanelField } from "@kairo/lib/copilot";
-import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, optionalLine, pairingCodeReady, sentReport, summaryLine, typo, unreviewed } from "./view.ts";
+import { describe, it, test } from "node:test";
+import type { PanelField, RunView } from "@kairo/lib/copilot";
+import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -118,4 +118,53 @@ test("un texte montré ne coupe ni après « ni avant » : ; ? !", () => {
   assert.equal(typo("ce formulaire propose aussi « N/A » : vérifie"), "ce formulaire propose aussi «\u00a0N/A\u00a0»\u00a0: vérifie");
   assert.equal(typo("Convertir sur 0.0 - 4.0 : 3.6, tranche « 3.51 - 3.75 »"), "Convertir sur 0.0 - 4.0\u00a0: 3.6, tranche «\u00a03.51 - 3.75\u00a0»");
   assert.equal(typo("sans guillemets"), "sans guillemets");
+});
+
+describe("ce que le cerveau a à dire (copilote pour tous)", () => {
+  const view = (over: Partial<RunView>): RunView =>
+    ({ run: { state: "review", blockedReason: null } as RunView["run"], version: "v", brain: "idle", fields: [], ...over });
+
+  it("rien à dire : aucune ligne", () => {
+    assert.equal(noticeOf(view({})), null);
+    assert.equal(noticeOf(view({ notice: null })), null);
+  });
+
+  it("profil candidat vide : dit pourquoi rien n'est écrit, et où le remplir", () => {
+    assert.deepEqual(noticeOf(view({ notice: "no_profile" })), {
+      text: "Ton profil candidat est vide : Kairo n'a rien à écrire. Remplis-le, puis recharge cette page.",
+      link: { label: "Remplir mon profil candidat", path: "/reglages#ap-title" },
+    });
+  });
+
+  it("quota du plan : ce qui a été fait, ce qui reste à la personne, où changer d'abonnement", () => {
+    const quota = noticeOf(view({ notice: "quota" }));
+    assert.match(quota!.text, /ce mois-ci/);
+    assert.match(quota!.text, /le reste est à toi/);
+    assert.deepEqual(quota!.link, { label: "Voir mon abonnement", path: "/reglages#sub-title" });
+  });
+
+  it("IA en pause ou indisponible : jamais une impasse, le formulaire est rempli par les règles", () => {
+    for (const notice of ["spend_cap", "global_cap", "unavailable"] as const) {
+      const said = noticeOf(view({ notice }))!;
+      assert.match(said.text, /le reste est à toi/, notice);
+      assert.equal(said.link, undefined);
+    }
+  });
+
+  it("préparation qui n'aboutit pas : quoi faire, sans un mot de l'implémentation", () => {
+    for (const notice of ["unsupported", "form_mismatch", "failed"] as const) {
+      const said = noticeOf(view({ notice }))!;
+      assert.doesNotMatch(said.text, /worker|tâche|backend|sdk|modèle/i, notice);
+      assert.ok(said.text.length <= 140, notice);
+    }
+  });
+
+  it("le cerveau tarde : « ton Mac » seulement quand c'est bien lui qui sert la tâche", () => {
+    const waiting = view({ run: { state: "resolving", blockedReason: null } as RunView["run"], brain: "waiting" });
+    assert.match(statusLine({ ...waiting, brainOnMac: true })!, /Ton Mac ne répond pas/);
+    const cloud = statusLine(waiting)!;
+    assert.doesNotMatch(cloud, /Mac/);
+    assert.match(cloud, /Tes réponses arriveront ici/);
+    assert.equal(statusLine({ ...waiting, brain: "pending" }), "Kairo prépare tes réponses…");
+  });
 });

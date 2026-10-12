@@ -247,13 +247,19 @@ async function resumeRun(runId: string): Promise<{ ok: true; opened: number } | 
   const view = await api<RunView>("GET", `/runs/${runId}`);
   if (!view.ok) return { ok: false, code: view.code };
   if (TERMINAL_STATES.includes(view.data.run.state)) return { ok: true, opened: 0 };
-  const tabId = await tabOfRun(runId);
-  if (tabId !== null) {
-    const tab = await chrome.tabs.update(tabId, { active: true }).catch(() => null);
-    if (tab?.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
-    return { ok: true, opened: 1 };
-  }
-  return { ok: true, opened: (await openRun(view.data.run)) !== null ? 1 : 0 };
+  return { ok: true, opened: (await showRun(view.data.run)) ? 1 : 0 };
+}
+
+/**
+ * Le formulaire d'un remplissage, devant la personne : son onglet s'il est encore ouvert
+ * (jamais un second onglet sur le même formulaire), sinon un onglet neuf rattaché à lui.
+ */
+async function showRun(run: RunSummary): Promise<boolean> {
+  const tabId = await tabOfRun(run.id);
+  if (tabId === null) return (await openRun(run)) !== null;
+  const tab = await chrome.tabs.update(tabId, { active: true }).catch(() => null);
+  if (tab?.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+  return true;
 }
 
 // Le site ne peut dire que deux choses : « ce lot existe » (spec § 12.1) et « reprends ce
@@ -273,7 +279,8 @@ chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, resp
     const live = await api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${req.batchId}`);
     if (!live.ok) return respond({ ok: false, code: live.code });
     let opened = 0;
-    for (const run of live.data.runs) if ((await openRun(run)) !== null) opened += 1;
+    // Un lot peut reprendre un remplissage déjà ouvert (il l'a rejoint côté Kairo) : son onglet revient devant.
+    for (const run of live.data.runs) if (await showRun(run)) opened += 1;
     respond({ ok: true, opened });
   })();
   return true;

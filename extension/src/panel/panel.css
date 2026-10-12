@@ -97,3 +97,6 @@ button.counter { cursor: pointer; text-decoration: underline; text-underline-off
 /* Rangée mise en évidence (fond accent-soft) : le texte secondaire remonte à ink-2 (règle de contraste des tokens). */
 .field.lit .note, .field.lit .why, .field.lit .source, .field.lit .value, .field.lit .toggle .caret, .field.lit .toggle .req { color: var(--ink-2); }
 .status.error { color: var(--danger); }
+/* Ce que la dernière préparation a à dire (quota, profil vide…) : une phrase, au besoin un lien vers Kairo. */
+.status.notice { line-height: 1.45; overflow-wrap: anywhere; }
+.status.notice a { color: var(--accent-bright); text-underline-offset: 2px; white-space: nowrap; }

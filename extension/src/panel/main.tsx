@@ -15,7 +15,7 @@ import { createRoot } from "react-dom/client";
 import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
-import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
+import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -362,6 +362,7 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
   const groups = grouped(fields);
   const left = unreviewed(fields);
   const status = statusLine(view);
+  const notice = noticeOf(view);
   const save = async (key: string, value: FieldValue): Promise<void> => {
     const reply = await api("PUT", `/runs/${runId}/fields/${encodeURIComponent(key)}`, { value, where: "panel" });
     if (!reply.ok) setError(reply.message);
@@ -407,6 +408,12 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
       <div aria-live="polite">
         {error ? <p className="status error" role="alert">{error}</p> : null}
         {status ? <p className="status">{status}</p> : null}
+        {notice ? (
+          <p className="status notice">
+            {typo(notice.text)}
+            {notice.link ? <>{" "}<a href={`${API_BASE}${notice.link.path}`} target="_blank" rel="noreferrer">{notice.link.label}</a></> : null}
+          </p>
+        ) : null}
         {run.state === "submitted" ? <p className="status">{sentReport(fields)}</p> : null}
         {run.state === "unconfirmed" ? (
           <div className="status">

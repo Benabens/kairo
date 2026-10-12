@@ -2,3 +2,5 @@ dist-test/
 dist-bench/
 test-results/
 playwright-report/
+dist-store/
+release/

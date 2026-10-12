@@ -159,6 +159,15 @@ test("« Ouvrir dans le copilote » sur un remplissage encore vivant : son ongle
   expect(ext.context.pages().length).toBe(before);
   expect(kairo.state()).toBe("review");
 
+  // Un lot qui reprend ce remplissage parmi d'autres (il a rejoint le nouveau lot côté Kairo) :
+  // le même onglet revient devant — jamais un second onglet sur le même formulaire.
+  await fiche.bringToFront();
+  expect(await say({ type: "kairo:batch", batchId: "33333333-3333-4333-8333-333333333333" })).toEqual({ ok: true, opened: 1 });
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("visible");
+  await fiche.waitForTimeout(600); // un onglet ouvert à tort aurait le temps d'apparaître
+  expect(ext.context.pages().length).toBe(before);
+  expect(kairo.state()).toBe("review");
+
   // Onglet fermé en route (constat du 09/10) : interrompu — et plus aucune page pour le reprendre.
   await page.close();
   await expect.poll(() => kairo.state(), { timeout: 10_000 }).toBe("interrupted");
