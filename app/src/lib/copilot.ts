@@ -247,9 +247,11 @@ export type BrainStatus = "idle" | "pending" | "waiting";
  * Ce que la dernière tâche du cerveau a à dire à la personne — un code stable, jamais une
  * réponse. `no_profile` : rien à écrire, son profil candidat est vide. Les quatre suivants :
  * le formulaire est rempli par les règles seules (quota du plan, plafond du compte, plafond
- * de Kairo, modèle indisponible). Les autres : la préparation n'a pas abouti.
+ * de Kairo, modèle indisponible). `mac_unreachable` : le compte est servi par le Mac de son
+ * propriétaire, qui n'a pas répondu — règles seules aussi, sans aucun appel payant (décision de
+ * Ben du 12/10). Les autres : la préparation n'a pas abouti.
  */
-export type BrainNotice = "no_profile" | "quota" | "spend_cap" | "global_cap" | "unavailable" | "unsupported" | "form_mismatch" | "failed";
+export type BrainNotice = "no_profile" | "quota" | "spend_cap" | "global_cap" | "unavailable" | "mac_unreachable" | "unsupported" | "form_mismatch" | "failed";
 
 export interface RunView {
   run: RunSummary;
@@ -258,7 +260,7 @@ export interface RunView {
   brain: BrainStatus;
   /** Absent : rien à dire. */
   notice?: BrainNotice | null;
-  /** La tâche qui attend est servie par le Mac du propriétaire (son abonnement) : le dire tel quel. */
+  /** La tâche en file, pas encore prise, est pour le Mac du propriétaire (son abonnement) : le dire tel quel. */
   brainOnMac?: boolean;
   fields: PanelField[];
 }
@@ -662,11 +664,14 @@ function isOpenSensitive(f: DossierField): boolean {
 }
 
 /** Pourquoi un champ est « à toi » — la première raison qui vaut, dans l'ordre de la spec. */
-type YouReason = "write_failed" | "attestation" | "local" | "no_answer" | "no_file";
+type YouReason = "write_failed" | "no_driver" | "attestation" | "local" | "no_answer" | "no_file";
 
 function youReason(d: Dossier, f: DossierField): YouReason | null {
   // Un champ dont l'écriture n'a pas pris est à la personne, quelle que soit sa source (§ 7.4).
   if (d.runner?.fields?.[f.key]?.write === "failed") return "write_failed";
+  // Un contrôle que le copilote ne sait pas piloter (lieu à suggestions, sélecteur de date) : rien
+  // n'y est écrit, la question est à la personne — jamais comptée comme remplie.
+  if (d.runner?.fields?.[f.key]?.write === "skipped" && d.runner.fields[f.key]?.writeReason === "no_driver") return "no_driver";
   // Une case de consentement est à la personne, sauf si SA règle s'y est appliquée (083) ou
   // si elle l'a décochée elle-même.
   if (f.kind === "attestation") return ruledConsent(f) || untickedByPerson(f) ? null : "attestation";
@@ -766,6 +771,7 @@ export function sourceLabel(f: DossierField): string {
 /** Ce qu'il reste à faire sur un champ « à toi » : factuel, sans alerte ni reproche. */
 const YOU_NOTES: Record<YouReason, string> = {
   write_failed: "Écriture ratée — à toi.",
+  no_driver: "Kairo ne sait pas encore écrire dans ce champ — à toi, dans la page.",
   attestation: "Case de consentement — à toi de la cocher dans la page.",
   local: "Réponse gardée hors de Kairo : saisis-la dans la page.",
   no_answer: "Pas de réponse dans ton profil.",
@@ -965,7 +971,7 @@ export interface BrainOutcome {
   result: unknown;
 }
 
-const BUDGET_NOTICES: readonly BrainNotice[] = ["quota", "spend_cap", "global_cap", "unavailable"];
+const BUDGET_NOTICES: readonly BrainNotice[] = ["quota", "spend_cap", "global_cap", "unavailable", "mac_unreachable"];
 const FAILURE_NOTICES: readonly BrainNotice[] = ["no_profile", "unsupported", "form_mismatch"];
 
 /** Ce que la dernière tâche dit à la personne ; null : rien (en cours, aboutie dans son budget, à reprendre). */

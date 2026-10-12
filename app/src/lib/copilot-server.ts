@@ -473,7 +473,8 @@ async function brainOf(sb: SupabaseClient, runId: string): Promise<Pick<RunView,
   return {
     brain,
     ...(notice ? { notice } : {}),
-    ...(brain === "waiting" && open.some((t) => t.backend === "claude-cli") ? { brainOnMac: true } : {}),
+    // Dès la mise en file : « ton remplissage attend ton Mac ». Plus dès qu'il a pris la tâche.
+    ...(open.some((t) => t.backend === "claude-cli" && t.status === "queued" && t.started_at === null) ? { brainOnMac: true } : {}),
   };
 }
 

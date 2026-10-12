@@ -6,7 +6,8 @@ import { PairExtension } from "@/components/copilot/pair-extension";
 import { Tile } from "@/components/ui/atoms";
 import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import { formatDateShort } from "@/lib/format";
-import { queuePlan, queueRowNote, queueSummary, sendQueue } from "@/lib/send-queue";
+import { fetchCopilotQuota } from "@/lib/data-actions";
+import { aiLine, aiPlan, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota } from "@/lib/send-queue";
 import { useAppState, useAppStore } from "@/lib/store";
 import type { OpportunityWithApplication } from "@/lib/types";
 
@@ -22,6 +23,13 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   const [busy, setBusy] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
   const bodyId = useId();
+  /** Le quota « candidatures aidées par l'IA » du mois ; null : pas (encore) lu — la file n'en dit rien. */
+  const [quota, setQuota] = useState<AiQuota | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchCopilotQuota().then((q) => { if (live) setQuota(q); }, () => undefined);
+    return () => { live = false; };
+  }, []);
   /** Les offres de la file en cours : relues en base quand la personne revient sur Kairo. */
   const running = useRef<string[]>([]);
 
@@ -38,6 +46,9 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   const rows = sendQueue(tracked, state.events);
   if (rows.length === 0) return null;
   const plan = queuePlan(rows);
+  // Qui aura l'IA ce mois-ci, dit AVANT de partir : hors quota = règles seules, jamais de refus.
+  const ai = aiPlan(rows, quota);
+  const aiNote = quota ? aiLine(ai, quota.limit) : null;
 
   async function start(): Promise<void> {
     if (busy) return;
@@ -73,6 +84,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
         <p className="sendq-sum">
           {queueSummary(rows)}
           {plan.later > 0 ? ` Les ${plan.now.length} premières maintenant, ${plan.later} ensuite.` : ""}
+          {aiNote ? <span className="sendq-ai">{aiNote}</span> : null}
         </p>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => void start()} disabled={busy}>
           {busy ? "Ouverture…" : "Enchaîner avec le copilote"}
@@ -88,13 +100,13 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
         ) : null}
         <ol className="sendq-list">
           {/* Ce qui part maintenant ; le reste se compte, il viendra au tour suivant. */}
-          {rows.slice(0, plan.now.length).map((r, i) => (
+          {ai.rows.map((r, i) => (
             <li key={r.id}>
               <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
                 <span className="mono rank" aria-hidden="true">{i + 1}</span>
                 <Tile company={r.company} size={24} />
                 <span className="t">{r.title} — {r.company}</span>
-                <span className="note" data-coverage={r.coverage}>{queueRowNote(r)}</span>
+                <span className="note" data-coverage={r.coverage} data-ai={r.ai}>{queueRowNote(r)}</span>
                 <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
                 <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
               </button>

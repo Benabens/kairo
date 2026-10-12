@@ -1,0 +1,26 @@
+{
+ "url": "https://jobs.ashbyhq.com/perplexity/9cec9b33-06f2-4ba1-8c9e-20a598361ca2/application",
+ "recordedAt": "2026-10-12T22:02:49.462Z",
+ "board": "perplexity",
+ "jobId": "9cec9b33-06f2-4ba1-8c9e-20a598361ca2",
+ "variant": "react",
+ "title": "Member of Technical Staff (Machine Learning Engineer, Search & Agents)",
+ "company": "perplexity",
+ "notes": [
+  "1 groupe(s) de cases",
+  "2 dépôts de fichier"
+ ],
+ "controls": {
+  "total": 10,
+  "text": 5,
+  "textarea": 2,
+  "select": 0,
+  "react_select": 0,
+  "react_select_multi": 0,
+  "combobox_remote": 0,
+  "dropdown_custom": 0,
+  "file": 2,
+  "checkbox": 1,
+  "radio": 0
+ }
+}

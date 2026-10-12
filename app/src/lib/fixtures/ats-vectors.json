@@ -35,6 +35,34 @@
       "ref": "lever:qonto/ebed5dab-630c-48ea-be8f-9e018797c193",
       "formUrl": "https://jobs.eu.lever.co/qonto/ebed5dab-630c-48ea-be8f-9e018797c193/apply",
       "stage": "form"
+    },
+    {
+      "url": "https://jobs.ashbyhq.com/mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9",
+      "provider": "ashby",
+      "ref": "ashby:mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9",
+      "formUrl": "https://jobs.ashbyhq.com/mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+      "stage": "posting"
+    },
+    {
+      "url": "https://jobs.ashbyhq.com/mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+      "provider": "ashby",
+      "ref": "ashby:mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9",
+      "formUrl": "https://jobs.ashbyhq.com/mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+      "stage": "form"
+    },
+    {
+      "url": "https://jobs.ashbyhq.com/mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9/application?utm_source=x#top",
+      "provider": "ashby",
+      "ref": "ashby:mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9",
+      "formUrl": "https://jobs.ashbyhq.com/mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+      "stage": "form"
+    },
+    {
+      "url": "https://jobs.ashbyhq.com/OpenAI/FF382D26-285E-499D-973F-3D789D995FF9/application/",
+      "provider": "ashby",
+      "ref": "ashby:openai/ff382d26-285e-499d-973f-3d789d995ff9",
+      "formUrl": "https://jobs.ashbyhq.com/OpenAI/ff382d26-285e-499d-973f-3d789d995ff9/application",
+      "stage": "form"
     }
   ],
   "none": [
@@ -52,13 +80,16 @@
     "https://user:pw@jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
     "https://jobs.lever.co./palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
     "https://jobs.lever.co:8443/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
-    "https://jobs.lever.co/palantirſ/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply"
+    "https://jobs.lever.co/palantirſ/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+    "https://jobs.ashbyhq.com/openai",
+    "https://jobs.ashbyhq.com/openai/not-an-id/application",
+    "https://app.ashbyhq.com/openai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+    "https://jobs.ashbyhq.com.evil.example/openai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+    "http://jobs.ashbyhq.com/openai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+    "https://jobs.ashbyhq.com/openai/ff382d26-285e-499d-973f-3d789d995ff9/application/extra",
+    "https://jobs.ashbyhq.com/open%20ai/ff382d26-285e-499d-973f-3d789d995ff9/application"
   ],
   "recognized": [
-    {
-      "url": "https://jobs.ashbyhq.com/cohere/8c035d3d-081d-4c8a-914a-72f4efaad254/application",
-      "provider": "ashby"
-    },
     {
       "url": "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Intern_JR1999999",
       "provider": "workday"
@@ -98,6 +129,10 @@
     {
       "url": "https://job-boards.greenhouse.io/pinterest/jobs/7838577",
       "provider": "greenhouse"
+    },
+    {
+      "url": "https://jobs.smartrecruiters.com/Acme/744000012345678-software-engineer-intern",
+      "provider": "smartrecruiters"
     }
   ]
 }

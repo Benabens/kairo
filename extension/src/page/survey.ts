@@ -31,6 +31,8 @@ export interface SurveyRecipe {
   remote(el: Element): boolean;
   /** Contrôle relevé mais SANS pilote : la question est à la personne (fausses cases en `div`…). */
   manual?(el: Element): boolean;
+  /** Clé d'un contrôle qui n'a ni nom ni identifiant (Ashby : celle que porte son bloc). */
+  key?(el: Element): string | null;
 }
 
 export interface FormSurvey {
@@ -75,14 +77,15 @@ function ownLabel(block: Element | null, recipe: SurveyRecipe): Element | null {
 
 function isMarked(label: Element | null, recipe: SurveyRecipe): boolean {
   if (!label) return false;
-  return label.querySelector(recipe.requiredMarks) !== null || /[*✱]\s*$/.test(textOf(label));
+  // La marque est DANS le libellé (astérisque de Greenhouse, de Lever) ou SUR lui (classe d'Ashby).
+  return label.matches(recipe.requiredMarks) || label.querySelector(recipe.requiredMarks) !== null || /[*✱]\s*$/.test(textOf(label));
 }
 
 /** Clé d'un contrôle : son nom, sinon son id (le formulaire React de Greenhouse ne nomme pas ses champs). */
-function controlKey(el: Element): string {
+function controlKey(el: Element, recipe?: SurveyRecipe): string {
   const named = (el as HTMLInputElement).name || (el as HTMLElement).id;
   if (named) return named;
-  return (el.getAttribute("aria-labelledby") ?? "").replace(/^upload-label-/, "");
+  return (el.getAttribute("aria-labelledby") ?? "").replace(/^upload-label-/, "") || (recipe?.key?.(el) ?? "");
 }
 
 function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key" | "dependsOn" | "from"> {
@@ -122,7 +125,7 @@ function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key"
   const many = Array.isArray(driver?.read(el));
   const type: QuestionType = TYPE_OF[widget] ?? (many ? "multi_value_multi_select" : widget === "unknown" ? "input_text" : "multi_value_single_select");
   const named = boxLabel ? cleanLabel(textOf(boxLabel)) : inherit ? [cleanLabel(textOf(l2)), cleanLabel(textOf(l1))].filter(Boolean).join(" — ") : cleanLabel(textOf(l1)) || cleanLabel(textOf(l2));
-  const label = named || cleanLabel(computeAccessibleName(el)) || controlKey(el);
+  const label = named || cleanLabel(computeAccessibleName(el)) || controlKey(el, recipe);
   const help = (el.getAttribute("aria-describedby") ?? "")
     .split(/\s+/)
     .filter((id) => /-(description|help)$/.test(id))
@@ -156,7 +159,7 @@ function controls(root: Element, recipe: SurveyRecipe): Element[] {
     if (type === "file" && el.closest(".file-upload")) continue;
     if (el.getAttribute("aria-hidden") === "true" || (el as HTMLElement).title === "hidden") continue;
     if (isForbidden(el) || isPhoneCountry(el) || recipe.ignore(el)) continue;
-    const key = controlKey(el);
+    const key = controlKey(el, recipe);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(el);
@@ -166,14 +169,14 @@ function controls(root: Element, recipe: SurveyRecipe): Element[] {
 
 export function surveyForm(root: Element, recipe: SurveyRecipe): FormSurvey {
   const questions: SurveyQuestion[] = controls(root, recipe).map((el) => ({
-    key: controlKey(el),
+    key: controlKey(el, recipe),
     ...describe(el, recipe),
     dependsOn: null,
     from: ["dom"],
   }));
   return {
     survey: { provider: recipe.provider, step: { index: 0, count: 1, title: null }, questions },
-    locate: (key) => controls(root, recipe).find((el) => controlKey(el) === key) ?? null,
+    locate: (key) => controls(root, recipe).find((el) => controlKey(el, recipe) === key) ?? null,
   };
 }
 

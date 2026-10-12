@@ -11,7 +11,8 @@
  *    « qui ressemble » (revue de sécurité du 08/10, `extension/src/page/adapters/job-ref.ts`).
  *
  * Greenhouse garde sa lecture d'origine (`runJobRef`, `job-ref.ts` : référence `<board>/<id>`,
- * sans préfixe). Les autres plateformes ont une référence préfixée : `lever:<société>/<id>`.
+ * sans préfixe). Les autres plateformes ont une référence préfixée : `lever:<société>/<id>`,
+ * `ashby:<organisation>/<id>`.
  *
  * Miroir Python : `scraper/apply/ats.py`. Les deux lisent les mêmes cas
  * (`fixtures/ats-vectors.json`). La session « sources » tient de son côté la clé d'annonce du
@@ -42,7 +43,7 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
 export const AGGREGATOR_LABELS = { linkedin: "LinkedIn", indeed: "Indeed" } as const;
 
 /** Les plateformes dont le copilote sait remplir le formulaire aujourd'hui. */
-export const FILLED_BY_COPILOT: readonly Provider[] = ["greenhouse", "lever"];
+export const FILLED_BY_COPILOT: readonly Provider[] = ["greenhouse", "lever", "ashby"];
 
 export type PostingStage = "posting" | "form" | "confirmation";
 
@@ -62,6 +63,14 @@ const SLUG = "[a-z0-9][a-z0-9_-]{0,63}";
 const LEVER_HOSTS = ["jobs.lever.co", "jobs.eu.lever.co"];
 const LEVER_PATH = new RegExp(`^/(${SLUG})/(${UUID})(?:/(apply|thanks))?/?$`, "i");
 const LEVER_REF = new RegExp(`^lever:(${SLUG})/(${UUID})$`);
+
+// Ashby : `jobs.ashbyhq.com/<organisation>/<identifiant>[/application]`. L'organisation peut porter
+// un point (`mistral.ai`) et des majuscules : sa casse est gardée dans l'adresse du formulaire,
+// l'identité de l'annonce est en minuscules.
+const ASHBY_HOST = "jobs.ashbyhq.com";
+const ASHBY_ORG = "[a-z0-9][a-z0-9._-]{0,63}";
+const ASHBY_PATH = new RegExp(`^/(${ASHBY_ORG})/(${UUID})(?:/(application))?/?$`, "i");
+const ASHBY_REF = new RegExp(`^ashby:(${ASHBY_ORG})/(${UUID})$`);
 
 function parse(url: string | URL): URL | null {
   try {
@@ -89,6 +98,18 @@ export function postingOf(url: string | URL): Posting | null {
       stage: tail === "apply" ? "form" : tail === "thanks" ? "confirmation" : "posting",
     };
   }
+  if (host === ASHBY_HOST) {
+    const m = ASHBY_PATH.exec(u.pathname);
+    if (!m) return null;
+    const id = m[2].toLowerCase();
+    return {
+      provider: "ashby",
+      ref: `ashby:${m[1].toLowerCase()}/${id}`,
+      formUrl: `https://${ASHBY_HOST}/${m[1]}/${id}/application`,
+      // Ashby confirme dans la page, sans changer d'adresse : pas d'étape « confirmation » ici.
+      stage: m[3] ? "form" : "posting",
+    };
+  }
   return null;
 }
 
@@ -97,8 +118,11 @@ export function postingOf(url: string | URL): Posting | null {
  * par défaut de la plateforme. Une référence mal formée ne désigne rien.
  */
 export function postingFromRef(ref: unknown): Posting | null {
-  const m = typeof ref === "string" ? LEVER_REF.exec(ref) : null;
-  return m ? { provider: "lever", ref: ref as string, formUrl: `https://${LEVER_HOSTS[0]}/${m[1]}/${m[2]}/apply`, stage: "form" } : null;
+  if (typeof ref !== "string") return null;
+  const lever = LEVER_REF.exec(ref);
+  if (lever) return { provider: "lever", ref, formUrl: `https://${LEVER_HOSTS[0]}/${lever[1]}/${lever[2]}/apply`, stage: "form" };
+  const ashby = ASHBY_REF.exec(ref);
+  return ashby ? { provider: "ashby", ref, formUrl: `https://${ASHBY_HOST}/${ashby[1]}/${ashby[2]}/application`, stage: "form" } : null;
 }
 
 /**

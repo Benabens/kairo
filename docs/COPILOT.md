@@ -39,11 +39,54 @@ fiche de l'offre (app.kairocareer.app) ── « Candidater avec le copilote »
 | App + routes `/api/copilot/*` | Vercel `app` (app.kairocareer.app) | tous |
 | Fonction `copilot-pair` (code → session de l'extension) | Supabase | tous |
 | `copilot_worker.py --backend sdk` | Railway, service **`kairo-copilot`** (projet `kairo`, `048a0378-…`) | tous les comptes sauf le propriétaire |
-| `copilot_worker.py --backend claude-cli` | Mac de Ben (LaunchAgent ou terminal) | le propriétaire |
+| `copilot_worker.py --backend claude-cli` | Mac de Ben, LaunchAgent `com.ben.kairo-copilot-worker` | le propriétaire |
 
 Le Mac de Ben n'est nécessaire qu'à SON compte : c'est la règle « le propriétaire ne passe jamais
 par un backend facturé » (`docs/LLM-ROUTING.md`, garde `copilot_task_backend_guard` de la 081).
-La lever pour le seul copilote est une décision de Ben (voir « Ouvert »).
+**Décision de Ben du 12/10, verrouillée** : son compte reste servi par son abonnement Claude Max,
+par le CLI `claude` sur son Mac — jamais par l'API payante. Ce n'est pas provisoire.
+
+## Le worker du Mac (compte du propriétaire)
+
+Il doit tourner en continu : un LaunchAgent dédié, `scraper/com.ben.kairo-copilot-worker.plist`
+(même modèle que `com.ben.kairo-llm-worker`). launchd le lance à l'ouverture de session et le
+relance s'il s'arrête (au plus toutes les 15 s) ; journal dans `~/Library/Logs/kairo/copilot-worker.log`
+(erreurs : `copilot-worker.err`). Il lit le `.env` et `apply/profile.yaml` du checkout principal
+`~/Projects/kairo`, comme les deux autres agents. Aucun secret dans le fichier.
+
+Installation (Cowork, une fois — le checkout principal doit être à jour de main) :
+
+```bash
+cd ~/Projects/kairo/scraper && uv run python copilot_worker.py --check   # « Profil admis »
+mkdir -p ~/Library/Logs/kairo
+cp ~/Projects/kairo/scraper/com.ben.kairo-copilot-worker.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-copilot-worker.plist
+launchctl print gui/$(id -u)/com.ben.kairo-copilot-worker | grep -E "state|last exit"   # state = running
+tail -3 ~/Library/Logs/kairo/copilot-worker.log                                        # « ▸ worker du copilote (claude-cli) »
+```
+
+Arrêter : `launchctl bootout gui/$(id -u)/com.ben.kairo-copilot-worker`. Après une mise à jour de
+main : `launchctl kickstart -k gui/$(id -u)/com.ben.kairo-copilot-worker` (il repart sur le code neuf).
+Un worker lancé à la main dans un terminal fait doublon : le fermer (les deux se partagent la file
+sans se marcher dessus, mais un seul suffit).
+
+**Quand le Mac ne répond pas** (endormi, éteint, hors ligne) — N = **20 secondes**, le même délai des
+deux côtés (`BRAIN_WAIT_MS` dans l'app, `MAC_WAIT_SECONDS` dans le worker ; réglable sur Railway
+par `KAIRO_COPILOT_MAC_WAIT_SECONDS`) :
+
+1. Dès la mise en file, le panneau dit « Ton remplissage attend ton Mac… ».
+2. À 20 s sans que le Mac ait pris la tâche : « Ton Mac ne répond pas : ton remplissage l'attend.
+   Sans lui, Kairo remplit par les règles seules ce que ton profil candidat (Réglages) sait. »
+3. Le service du cloud (`kairo-copilot`) prend alors la tâche et remplit par les **règles seules** :
+   aucun modèle, aucun appel payant, rien de compté (ni dépense, ni quota). Le panneau le dit :
+   « Ton Mac n'a pas répondu : Kairo a rempli par les règles seules, sans IA. Quand il est allumé,
+   recharge cette page : l'IA complètera le reste. »
+
+Ce que la bascule ne fait pas : elle ne sert pas une tâche si le Mac travaille (une de ses tâches
+tourne depuis moins de 2 minutes), ni si le compte n'a pas de **profil candidat en base** (Réglages) —
+le profil du fichier `apply/profile.yaml` ne vit que sur le Mac, le cloud ne le lit jamais ; la tâche
+attend alors le Mac, rien n'est refusé. La prise est conditionnelle : si le Mac se réveille au même
+instant, c'est lui qui sert (`mac_fallback`, `scraper/copilot_worker.py`).
 
 ## Mise en prod — gestes de Cowork, dans l'ordre
 
@@ -125,6 +168,12 @@ Budget décidé AVANT tout appel payant (`copilot_worker._budget`), dans cet ord
 | Quota du plan (`apply_dossiers_per_month`) | 3 candidatures aidées par l'IA / mois en gratuit, 30 en Pro (Q13) | règles seules pour les candidatures suivantes (`quota`) ; une candidature déjà comptée garde son modèle |
 | Anti-abus de la file (081) | 300 tâches / 24 h / compte | refus de la tâche |
 | Cadence d'ouverture (089, `rate_limit_rule`) | 60 ouvertures / heure / compte | 429 « Trop d'ouvertures en peu de temps » |
+
+**Hors quota : règles seules, jamais de refus** (décision de Ben du 12/10, verrouillée). La file
+« À envoyer » le dit AVANT de partir : combien de candidatures auront l'IA ce mois-ci, lesquelles
+(chaque ligne hors quota porte « règles seules, sans IA »), et que rien n'est refusé
+(`app/src/lib/send-queue.ts`, `aiPlan` — même règle que `_budget` : une candidature déjà aidée ce
+mois-ci garde l'IA sans rien consommer ; un formulaire inconnu n'appelle jamais l'IA).
 
 Hors budget, le formulaire est **quand même rempli** par les règles et la mémoire du compte, et le
 panneau dit pourquoi : jamais d'impasse. Réglages › Abonnement montre le compteur du mois
@@ -223,8 +272,9 @@ est mesuré : l'enchaînement lui-même, de bout en bout avec la vraie extension
 
 ## Ouvert
 
-- **Compte du propriétaire servi par le cloud** : aujourd'hui non (règle de routage). Coût s'il
-  l'était : celui d'un compte public (≈ 0,001 à 0,003 $ par candidature). Décision de Ben.
+- ~~Compte du propriétaire servi par le cloud~~ : tranché le 12/10 — non, jamais par l'API payante
+  (voir « Le worker du Mac »). ~~Hors quota = règles seules ou refus~~ : tranché le 12/10 — règles
+  seules, jamais de refus, et la file « À envoyer » le dit avant de partir.
 - **Profil candidat public** : il ne porte pas encore la moyenne, le lycée, les mois de début et de
   fin d'études, les expériences ; ces questions sont « à toi » pour un compte public, puis
   retenues par la mémoire du compte. Rubriques proposées : `docs/copilot-s1/RAPPORT-S1.md`, lot 2 § D.

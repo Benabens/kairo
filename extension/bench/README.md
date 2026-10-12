@@ -13,6 +13,7 @@ Adresse à donner : `https://job-boards.greenhouse.io/embed/job_app?for=<board>&
 **Règles** (dans le code de `record.mjs`, pas seulement ici)
 - Formulaires publics, sans cookie ni connexion, enregistrés VIDES. Seul profil : le fictif (« Ada Martin », EPFL, Lausanne, Suisse) ; seules saisies : ses requêtes dans les listes à recherche distante (ville, école), préfixe par préfixe, puis effacées.
 - Jamais d'envoi : aucun clic sur un bouton, aucune touche Entrée ; toute requête autre que GET est coupée à l'enregistrement.
+  Seule exception, par décision explicite de Ben du 12/10 : les deux lectures `POST` par lesquelles la page publique d'Ashby affiche son formulaire (chemin que son `robots.txt` interdit). Conditions tenues dans le code — navigateur identifié, rien de tapé ni cliqué, aucun autre appel non-GET, corps des requêtes jamais gardé : en-tête de `record.mjs`, et `docs/COPILOT-PLATFORMS.md` § Ashby.
 - Captcha et mesure d'audience coupés à l'enregistrement et au rejeu (`blocked.json`) ; ni cookie ni jeton d'envoi de fichier dans l'archive (caviardé). Restent les identifiants publics que la page sert à tout visiteur (clé du géocodeur, de Google Picker, de site reCAPTCHA).
 - Rythme humain : 3 s entre deux chargements, 40 par 24 h (`.loads.log`). Rien sur LinkedIn ni Indeed. Budget : 30 Mo pour `fixtures/` (`du -sh`).
 

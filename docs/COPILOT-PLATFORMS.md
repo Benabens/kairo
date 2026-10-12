@@ -23,7 +23,7 @@ Base de prod, offres notées par au moins un compte, adresse de l'annonce (`oppo
 Candidatures existantes (25) : Greenhouse 16 (dont Pinterest 12), Eightfold 4 (Millennium), Indeed 3, LinkedIn 2.
 
 Ce que ça dit :
-- **Hors agrégateurs, Greenhouse puis Lever puis Ashby** portent presque tout. Lever est fait (ci-dessous).
+- **Hors agrégateurs, Greenhouse puis Lever puis Ashby** portent presque tout. Lever et Ashby sont faits (ci-dessous).
 - **93 % des offres bien notées sont des pages LinkedIn ou Indeed** : la plateforme d'arrivée ne se lit
   pas dans leur adresse. Mesure du 07/10 sur 19 offres Indeed (`docs/copilot-s1/mesure-linkedin-indeed.md`) :
   13 portails maison (Amazon, Apple, Google, Meta…), 3 Workday, 1 Oracle, 1 Lever. LinkedIn : non
@@ -36,7 +36,7 @@ Ce que ça dit :
 |---|---|---|---|---|
 | Greenhouse (+ pages d'employeurs, Jane Street) | oui | **oui** | 14 formulaires, 196 / 196 contrôles justes | — |
 | **Lever** | oui | **oui** (12/10) | **3 formulaires, 34 / 34 contrôles justes**, 0 écriture ratée | voir « Lever » |
-| Ashby | oui | non | 0 | son formulaire se charge par un appel `POST` à une adresse que son `robots.txt` interdit (`/api/`) : le banc, qui ne fait que des `GET` et respecte les robots, ne peut pas l'enregistrer. Décision de Ben : autoriser cet appel de lecture dans l'enregistreur, ou enregistrer 3 formulaires à la main |
+| **Ashby** | oui | **oui** (13/10) | **3 formulaires, 18 / 18 contrôles justes**, 0 écriture ratée | lieu à suggestions, sélecteur de date et choix multiples en cases : relevés, laissés à la personne — voir « Ashby » |
 | Workday | oui | non | 0 | plusieurs étapes derrière un compte par employeur. Jamais de création de compte à la place de la personne : elle se connecte, le copilote suit les étapes. Aucun formulaire public à enregistrer au-delà de la première page |
 | Eightfold | oui (hôte `eightfold.ai`) | non | 0 | les domaines d'employeurs (`campusjobs.mlp.com`) ne se reconnaissent pas à l'hôte : c'est le registre de la session « sources » qui le sait |
 | SmartRecruiters | oui | non | 0 | composants à DOM fantôme, formulaire derrière DataDome (constat de la spec) |
@@ -84,6 +84,71 @@ Ce qui a été appris sur de vrais formulaires, et corrigé pour toutes les plat
   aux vraies suggestions : premier essai réel à faire par Ben.
 - Le CV déposé part aussitôt à l'analyse de Lever, qui peut pré-remplir des champs : le copilote
   n'écrase pas ce que la page montre déjà (règle existante).
+
+## Ashby (13/10)
+
+**Décision de Ben du 12/10 (explicite, verrouillée)** : enregistrer les formulaires publics d'Ashby
+pour le banc, MALGRÉ son `robots.txt`. La page publique de candidature d'Ashby n'a pas de formulaire
+dans son HTML : elle le lit par deux appels `POST` à `/api/non-user-graphql`
+(`ApiOrganizationFromHostedJobsPageName`, `ApiJobPosting`), chemin que le `robots.txt` d'Ashby
+interdit aux robots. Conditions posées par Ben, tenues DANS le code de l'enregistreur
+(`extension/bench/record.mjs`, en-tête) et éprouvées (`bench/smoke.spec.ts`) :
+
+- formulaires publics seulement (la page que tout visiteur ouvre, sans compte) ;
+- ces deux lectures et rien d'autre : tout autre appel non-GET reste coupé — y compris les
+  suggestions de lieu que la page demande dès l'affichage ; le corps des requêtes n'est pas gardé ;
+- navigateur identifié (`kairo-bench/1.0 (+https://kairocareer.app; banc de tests, lecture seule)`),
+  jamais déguisé ; un défi anti-robot arrête l'enregistrement, il n'est jamais contourné ;
+- débit faible : rien n'est tapé ni cliqué, 3 s entre deux pages, 40 par 24 h. Le 13/10 : 5 pages
+  d'Ashby chargées en tout (1 de reconnaissance, 4 enregistrements pour 3 formulaires).
+
+Cette exception ne vaut que pour Ashby. Partout ailleurs le banc ne fait que des `GET` et
+respecte les `robots.txt`.
+
+Règles du banc, tenues sur les trois formulaires (Mistral AI, OpenAI, Perplexity — enregistrés
+vides, rejoués hors ligne avec la vraie extension et le vrai cerveau, profil fictif « Ada Martin ») :
+
+| | Résultat |
+|---|---|
+| Contrôles demandés par le dossier, justes du premier coup | **18 / 18** |
+| Valeur fausse dans un champ « sûr » | 0 |
+| Écriture ratée | 0 |
+| Événement sur le bouton final (`Submit Application`) | 0 |
+| Case cochée par le copilote | 0 |
+| Questions relevées / laissées à la personne | 35 / 17 |
+
+Ce que le copilote y remplit : le nom (UN champ « Name » : prénom et nom), l'e-mail, le téléphone,
+le CV, les liens (LinkedIn, GitHub…), les textes courts que le profil connaît, les boutons radio,
+et les **Oui / Non** d'Ashby. Ceux-ci ne sont pas des boutons radio mais deux boutons bascule
+(`aria-pressed`) : c'est la SEULE forme où le copilote actionne un bouton, et la reconnaissance est
+étroite (`extension/src/page/drivers/toggle_pair.ts`) — exactement deux bascules, hors de tout
+formulaire qu'elles pourraient envoyer ; trois boutons, des boutons ordinaires ou une paire dans un
+`<form>` ne sont jamais cliqués (`tests/page/toggle.spec.ts`).
+
+Ce qu'il laisse à la personne, en le disant (« Kairo ne sait pas encore écrire dans ce champ ») :
+le **lieu à suggestions**, le **sélecteur de date**, les **choix multiples en cases** (chaque case
+y est lue comme une case isolée), les textes libres sans bloc de réponse, et le dépôt « Autofill
+from resume » en tête de page, jamais touché (ce n'est pas le champ CV : il envoie le fichier à
+l'analyse d'Ashby).
+
+**À savoir avant de l'ouvrir à tous** :
+
+- **Ashby enregistre chaque réponse côté serveur dès la saisie** (`ApiSetFormValue`), avant tout
+  clic sur « Submit ». C'est la page qui le fait — pareil quand la personne tape elle-même — mais
+  cela veut dire qu'une réponse « à vérifier » écrite par le copilote part chez Ashby comme
+  brouillon avant d'être relue. Je ne sais pas si un employeur voit un brouillon non envoyé. Si
+  Ben préfère qu'aucun incertain ne s'écrive sur Ashby avant relecture, le coupe-circuit existe :
+  `marksDisabled: ["ashby"]` dans `COPILOT_CONFIG` (`app/src/lib/copilot-server.ts` ; les incertains
+  restent proposés dans le panneau, écrits au clic). Décision de Ben.
+- Ashby est une application à page unique : Kairo ouvre directement `…/application`. Si la personne
+  arrive sur l'onglet « Overview » d'une annonce et clique « Application » sans recharger, le
+  copilote ne voit pas le formulaire arriver — recharger la page suffit. À corriger.
+- La casse de l'organisation est gardée dans l'adresse (`OpenAI`), l'identité de l'annonce est en
+  minuscules ; une adresse reconstruite depuis la seule référence est donc en minuscules — non
+  vérifié qu'Ashby l'accepte dans tous les cas.
+- Le banc ne fabrique aucune réponse d'Ashby : ce que la page envoie pendant le remplissage
+  (brouillon, demande de dépôt du fichier) est coupé, rien ne sort. Le dépôt réel du CV n'est donc
+  éprouvé que jusqu'au champ, pas jusqu'au serveur.
 
 ## Une seule table des plateformes
 
@@ -165,7 +230,7 @@ qu'elle y aurait tapé elle-même —, jamais ses réponses sensibles.
 La file du Pipeline (chantier 3, `docs/COPILOT.md`) range chaque candidature d'après ce tableau :
 « rempli en entier » pour une plateforme de `FILLED_BY_COPILOT` (Greenhouse, Lever), « l'essentiel
 seulement » pour tout autre formulaire (mode générique), « passe par le site de l'employeur » pour
-LinkedIn et Indeed. Une plateforme reconnue mais pas encore remplie en entier (Ashby, Workday…)
+LinkedIn et Indeed. Une plateforme reconnue mais pas encore remplie en entier (Workday, SmartRecruiters…)
 est nommée, sans rien promettre de plus que le mode générique. La table des agrégateurs est
 désormais unique (`aggregatorOf`, `app/src/lib/ats.ts`), partagée par l'app et l'extension.
 
@@ -182,7 +247,7 @@ désormais unique (`aggregatorOf`, `app/src/lib/ats.ts`), partagée par l'app et
    (`tests/e2e/generic.spec.ts`). **Workday et Oracle** : derrière un compte par employeur, donc
    aucun vrai formulaire enregistré ; ils passent aujourd'hui par le mode générique, périmètre
    réduit, non mesurés.
-3. **Ashby** dès que la question de l'enregistrement est tranchée, puis **Eightfold** avec le registre
-   de « sources », puis le reste par volume.
+3. **Ashby** : fait le 13/10 (voir « Ashby »). Ensuite **Eightfold** avec le registre de « sources »,
+   puis le reste par volume.
 4. Migration à prévoir quand une plateforme hors de la liste sera remplie : la contrainte
    `copilot_run.provider` (080) n'admet que greenhouse, lever, ashby, workday, smartrecruiters, generic.

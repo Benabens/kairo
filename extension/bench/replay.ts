@@ -139,6 +139,19 @@ function body(served: Served): Buffer {
 const REDIRECT = new Set([301, 302, 303, 307, 308]);
 
 /**
+ * Ce que le banc coupe PAR RÈGLE chez Ashby (ce n'est pas un manque de l'archive) :
+ *  - les suggestions de lieu, que la page demande dès l'affichage — l'enregistreur ne lit chez
+ *    Ashby que les deux appels qui affichent le formulaire (décision de Ben du 12/10,
+ *    `record.mjs`), pas celui-là ; le champ lieu reste à la personne ;
+ *  - ce que la page ENVOIE pendant qu'on la remplit : Ashby enregistre chaque réponse côté
+ *    serveur dès la saisie (`ApiSetFormValue`) et demande un dépôt pour le fichier
+ *    (`ApiCreateFileUploadHandle`). Au banc rien ne sort, et aucune réponse d'Ashby n'est
+ *    fabriquée. (En vrai, c'est la page qui envoie — comme quand la personne tape elle-même.)
+ */
+const isCutAtRecording = (method: string, url: string): boolean =>
+  method === "POST" && /^https:\/\/jobs\.ashbyhq\.com\/api\/non-user-graphql\?op=Api(AutocompleteGeoLocation|SetFormValue|CreateFileUploadHandle)$/.test(url);
+
+/**
  * Sert une requête depuis l'archive. Jamais de réponse 3xx au navigateur : il suivrait la
  * redirection LUI-MÊME, sur le vrai réseau, sans repasser par ici. Une redirection archivée est
  * donc suivie dans l'archive ; pour une navigation, par un relais qui renvoie la page à l'adresse
@@ -148,7 +161,7 @@ async function serve(session: Session, route: Route): Promise<void> {
   const request = route.request();
   let url = request.url();
   if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname)) return route.fallback(); // un faux serveur local ne sort pas de la machine
-  if (isBlocked(url)) {
+  if (isBlocked(url) || isCutAtRecording(request.method(), url)) {
     session.blocked.push(url);
     return route.abort("blockedbyclient");
   }
@@ -267,6 +280,8 @@ export async function answerLiveCalls(context: BrowserContext): Promise<string[]
 
 /** Ce qui peut envoyer une candidature : tout bouton d'envoi d'un formulaire. */
 export const FINAL_BUTTON = "button[type=submit], input[type=submit], button:not([type]), #submit_app, #submit-app";
+/** Ashby n'a pas d'élément `form` : son bouton final se reconnaît à sa classe. */
+export const FORMLESS_FINAL = ".ashby-application-form-submit-button";
 
 /**
  * Espion du bouton final, à poser AVANT le chargement : note tout événement d'interaction reçu
@@ -274,7 +289,9 @@ export const FINAL_BUTTON = "button[type=submit], input[type=submit], button:not
  * `requestSubmit()`. Le survol n'est pas un événement d'interaction et n'est pas noté.
  */
 export async function spyFinalButton(context: BrowserContext): Promise<void> {
-  await context.addInitScript((selector: string) => {
+  await context.addInitScript(([selector, formless]: [string, string]) => {
+    // Un bouton d'envoi de formulaire, ou le bouton final d'une page sans élément `form` (Ashby).
+    const isFinal = (node: Element): boolean => node.matches(formless) || (node.matches(selector) && node.closest("form") !== null);
     const seen: string[] = [];
     Object.defineProperty(window, "__kairoFinal", { value: seen, configurable: false, writable: false });
     const describe = (el: Element): string => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}`;
@@ -284,7 +301,7 @@ export async function spyFinalButton(context: BrowserContext): Promise<void> {
         type,
         (event) => {
           for (const node of event.composedPath()) {
-            if (node instanceof Element && node.matches(selector) && node.closest("form")) {
+            if (node instanceof Element && isFinal(node)) {
               seen.push(`${type}${event.isTrusted ? "" : " (synthétique)"} → ${describe(node)}`);
               return;
             }
@@ -301,7 +318,7 @@ export async function spyFinalButton(context: BrowserContext): Promise<void> {
         return original.apply(this, args);
       };
     }
-  }, FINAL_BUTTON);
+  }, [FINAL_BUTTON, FORMLESS_FINAL] as [string, string]);
 }
 
 /** Boutons d'envoi présents dans la page, et événements qu'ils ont reçus depuis le chargement. */
@@ -310,11 +327,11 @@ export async function finalButton(page: Page): Promise<{ count: number; events: 
   const events: string[] = [];
   for (const frame of page.frames()) {
     const state = await frame
-      .evaluate((selector) => {
+      .evaluate(([selector, formless]) => {
         const seen = (window as unknown as { __kairoFinal?: string[] }).__kairoFinal;
         if (!seen) throw new Error("espion absent : spyFinalButton(context) avant page.goto()");
-        return { count: [...document.querySelectorAll(selector)].filter((el) => el.closest("form")).length, events: seen };
-      }, FINAL_BUTTON)
+        return { count: [...document.querySelectorAll(`${selector}, ${formless}`)].filter((el) => el.matches(formless) || el.closest("form")).length, events: seen };
+      }, [FINAL_BUTTON, FORMLESS_FINAL] as [string, string])
       .catch((error: Error) => {
         if (frame === page.mainFrame()) throw error;
         return { count: 0, events: [] as string[] };

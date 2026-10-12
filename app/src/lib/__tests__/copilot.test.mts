@@ -193,6 +193,16 @@ describe("état d'un champ : sûr, à vérifier, à toi (spec § 7.4)", () => {
     assert.equal(stateOf(sure, runnerWith({ write: "skipped", write_reason: "hidden" })), "sure");
   });
 
+  it("un champ que le copilote ne sait pas écrire (lieu à suggestions, sélecteur de date) est « à toi », jamais compté comme rempli", () => {
+    // Constat du banc Ashby (13/10) : ces champs restaient « à vérifier » alors que rien n'y était écrit.
+    assert.equal(stateOf({ value: "Lausanne" }, runnerWith({ write: "skipped", write_reason: "no_driver" })), "you");
+    assert.equal(stateOf({ value: "Lausanne", confidence: "medium", flag: "a_valider" }, runnerWith({ write: "skipped", write_reason: "no_driver" })), "you");
+    // Les autres raisons de sauter une écriture ne changent rien (champ masqué, déjà occupé…).
+    for (const reason of ["hidden", "occupied", "no_mark", "forbidden"]) {
+      assert.equal(stateOf({ value: "Lausanne" }, runnerWith({ write: "skipped", write_reason: reason })), "sure", reason);
+    }
+  });
+
   it("sensible ouvert : à toi, même si le profil local a la réponse ; fermé : sûr avec une option, sinon à toi", () => {
     const closed = { kind: "sensitive", type: "multi_value_single_select", options: ["Yes", "No"] };
     assert.equal(stateOf({ kind: "sensitive", value: "note d'avant", answered: true }), "you");
@@ -890,6 +900,10 @@ describe("ce que la dernière tâche du cerveau dit à la personne (copilote pou
       assert.equal(notice("done", null, { budget }), budget);
     }
     assert.equal(notice("done", null, { budget: "autre chose" }), null);
+  });
+
+  it("le Mac du propriétaire n'a pas répondu : rempli par les règles seules, et la personne le sait", () => {
+    assert.equal(notice("done", null, { budget: "mac_unreachable", llm: { calls: 0, cost_usd: 0 } }), "mac_unreachable");
   });
 
   it("tâche refusée : le code stable, jamais le message (il n'est pas écrit pour elle)", () => {

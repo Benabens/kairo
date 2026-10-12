@@ -26,8 +26,10 @@ describe("l'annonce que désigne une adresse (ce qui CHOISIT le formulaire servi
   });
 
   it("une référence rend son formulaire, et seulement si elle est bien formée", () => {
-    for (const v of vectors.postings) assert.equal(postingFromRef(v.ref)?.formUrl.replace("jobs.eu.", "jobs."), v.formUrl.replace("jobs.eu.", "jobs."));
-    for (const ref of ["lever:palantir", "lever:../x/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "lever:a/b", "workday:x/y", "", null]) assert.equal(postingFromRef(ref), null, String(ref));
+    // Une référence est en minuscules : l'adresse qu'elle rend aussi (Ashby garde la casse de
+    // l'organisation quand il lit une ADRESSE, pas quand il ne lui reste que la référence).
+    for (const v of vectors.postings) assert.equal(postingFromRef(v.ref)?.formUrl.replace("jobs.eu.", "jobs."), v.formUrl.replace("jobs.eu.", "jobs.").replace(/^https:\/\/jobs\.ashbyhq\.com\/[^/]+/, (m) => m.toLowerCase()));
+    for (const ref of ["lever:palantir", "lever:../x/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "lever:a/b", "workday:x/y", "ashby:openai", "ashby:Open AI/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "ashby:../x/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "", null]) assert.equal(postingFromRef(ref), null, String(ref));
   });
 });
 
@@ -40,7 +42,7 @@ describe("la plateforme d'une adresse, même quand le copilote ne la remplit pas
     for (const url of ["https://www.linkedin.com/jobs/view/123", "https://careers.example.com/apply/1", "nope"]) assert.equal(platformOf(url), null);
   });
 
-  it("le copilote remplit Greenhouse et Lever ; le reste est reconnu, pas encore rempli", () => {
-    assert.deepEqual([...FILLED_BY_COPILOT].sort(), ["greenhouse", "lever"]);
+  it("le copilote remplit Greenhouse, Lever et Ashby (chacun a son banc) ; le reste est reconnu, pas encore rempli", () => {
+    assert.deepEqual([...FILLED_BY_COPILOT].sort(), ["ashby", "greenhouse", "lever"]);
   });
 });

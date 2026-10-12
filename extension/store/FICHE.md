@@ -49,7 +49,7 @@ CE QUE L'EXTENSION NE FAIT PAS
 POUR COMMENCER
 Il te faut un compte Kairo (gratuit) et ton profil candidat rempli dans Réglages. Connecte l'extension une fois : Kairo affiche un code, tu le tapes dans le panneau.
 
-Sites de candidature pris en charge aujourd'hui : Greenhouse et Lever. D'autres arrivent.
+Sites de candidature pris en charge aujourd'hui : Greenhouse, Lever et Ashby. D'autres arrivent.
 Confidentialité : https://app.kairocareer.app/legal/extension
 ```
 
@@ -87,6 +87,6 @@ WHAT THE EXTENSION DOES NOT DO
 GETTING STARTED
 You need a Kairo account (free) and your candidate profile filled in under Settings. Connect the extension once: Kairo shows a code, you type it into the panel.
 
-The interface is in French for now. Application sites supported today: Greenhouse and Lever. More are coming.
+The interface is in French for now. Application sites supported today: Greenhouse, Lever and Ashby. More are coming.
 Privacy: https://app.kairocareer.app/legal/extension
 ```

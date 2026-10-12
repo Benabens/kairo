@@ -7,6 +7,7 @@
  */
 import type { FieldOutcome } from "@kairo/lib/copilot";
 import type { PageCommand, PageRequest, PageRetry, Reply, StoredFile } from "../shared/messages";
+import { createAshbyAdapter } from "./adapters/ashby";
 import { createGenericAdapter } from "./adapters/generic";
 import { createGreenhouseAdapter } from "./adapters/greenhouse";
 import { createLeverAdapter } from "./adapters/lever";
@@ -53,7 +54,7 @@ async function attach(): Promise<void> {
   // Une page est d'UNE plateforme au plus : le premier adaptateur qui la reconnaît la sert. Le
   // générique passe en dernier, et ne reconnaît qu'un formulaire qui a l'allure d'une candidature.
   const here = { url: new URL(location.href), doc: document };
-  const adapter = [createGreenhouseAdapter(here), createLeverAdapter(here), createGenericAdapter(here)].find((a) => a.match() !== null);
+  const adapter = [createGreenhouseAdapter(here), createLeverAdapter(here), createAshbyAdapter(here), createGenericAdapter(here)].find((a) => a.match() !== null);
   if (!adapter) return;
   world.__kairoAgent = true;
   let agent: Agent | null = null;

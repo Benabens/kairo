@@ -35,7 +35,7 @@ class PostingTests(unittest.TestCase):
                 self.assertIsNone(ats.posting_of(url))
 
     def test_a_platform_only_recognized_by_the_app_is_not_a_posting_here(self) -> None:
-        # Ashby, Workday… : reconnus pour l'étiquette, pas encore rattachables à un remplissage.
+        # Workday, SmartRecruiters… : reconnus pour l'étiquette, pas encore rattachables.
         for v in VECTORS["recognized"]:
             with self.subTest(v["url"]):
                 self.assertIsNone(ats.posting_of(v["url"]))

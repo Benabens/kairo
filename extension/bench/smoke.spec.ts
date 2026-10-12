@@ -14,12 +14,13 @@ import { FIXTURES, OFFLINE_ARGS, answerLiveCalls, finalButton, isBlocked, replay
 
 test.use({ launchOptions: { args: OFFLINE_ARGS }, serviceWorkers: "block" });
 
-const BUDGET_MB = 30;
+const BUDGET_MB = 40; // 30 → 40 le 13/10/2026 : troisième plateforme au banc (Ashby)
 const all = witnesses();
 /** Le premier champ du formulaire de chaque plateforme : la preuve qu'il est là. */
 const FIRST_FIELD: Record<string, string> = {
   greenhouse: "form #first_name, form [name*='first_name']",
   lever: "form#application-form input[name=name]",
+  ashby: "#form #_systemfield_name",
 };
 
 /** Requêtes parties vers le vrai réseau malgré l'archive : elles meurent à la résolution du nom. */
@@ -38,13 +39,15 @@ async function open(page: Page, witness: Witness): Promise<{ missed: string[]; e
   const live = await replay(page.context(), witness.name);
   await page.goto(live.url);
   expect(page.url().split("#")[0]).toBe(witness.meta.url);
-  await expect(page.locator(FIRST_FIELD[witness.ats] ?? FIRST_FIELD.greenhouse).first()).toBeVisible();
+  const first = FIRST_FIELD[witness.ats] ?? FIRST_FIELD.greenhouse;
+  await expect(page.locator(first).first()).toBeVisible();
   if (witness.meta.variant === "react") {
-    // Hydraté : React a posé ses props sur les nœuds rendus par le serveur.
-    await page.waitForFunction(() => {
-      const input = document.querySelector("#application-form input:not([type=hidden])");
+    // Hydraté : React a posé ses props sur les nœuds rendus par le serveur. Le champ sondé est
+    // celui de la plateforme (Greenhouse : dans `#application-form` ; Ashby n'a pas de `form`).
+    await page.waitForFunction((selector) => {
+      const input = document.querySelector(selector === "ashby" ? "#form #_systemfield_name" : "#application-form input:not([type=hidden])");
       return !!input && Object.keys(input).some((k) => k.startsWith("__reactProps$"));
-    });
+    }, witness.ats);
   }
   return { missed: live.missed, escaped };
 }
@@ -133,7 +136,8 @@ test.describe("recherche distante, hors ligne", () => {
 });
 
 test.describe("saisie du profil fictif, hors ligne", () => {
-  const witness = all.find((w) => w.meta.variant === "react");
+  // Propre au gabarit React de Greenhouse (validation de l'e-mail, dépôt du fichier dans son stockage).
+  const witness = all.find((w) => w.ats === "greenhouse" && w.meta.variant === "react");
 
   test("l'e-mail et le fichier déposé ne sortent pas : la page reçoit ses réponses, le nom du fichier s'affiche", async ({ page }) => {
     test.skip(!witness, "aucun témoin React");
@@ -161,7 +165,12 @@ test.describe("les archives respectent les règles du banc", () => {
       for (const entry of har.log.entries) {
         const where = `${witness.name} : ${entry.request.url}`;
         expect(isBlocked(entry.request.url), where).toBe(false);
-        expect(entry.request.method, where).toBe("GET");
+        // Ashby : les deux lectures qui affichent son formulaire public, et elles seules
+        // (décision de Ben du 12/10, en-tête de record.mjs). Partout ailleurs : GET.
+        const ashbyRead = witness.ats === "ashby" && /^https:\/\/jobs\.ashbyhq\.com\/api\/non-user-graphql\?op=Api(OrganizationFromHostedJobsPageName|JobPosting)$/.test(entry.request.url);
+        expect(entry.request.method, where).toBe(ashbyRead ? "POST" : "GET");
+        // Jamais le corps d'une requête dans l'archive.
+        expect((entry.request as { postData?: unknown }).postData, where).toBeUndefined();
         expect([...entry.request.headers, ...entry.response.headers].filter((h) => /^(set-)?cookie$/i.test(h.name)), where).toEqual([]);
         if (entry.response.content._file) expect(fs.existsSync(path.resolve(witness.dir, entry.response.content._file)), where).toBe(true);
       }
@@ -174,7 +183,8 @@ test.describe("les archives respectent les règles du banc", () => {
       expect(dom, witness.name).not.toMatch(/<script\b|<link\b|<iframe\b/i);
       expect(dom, witness.name).not.toMatch(/url\(\s*["']?https?:/i);
       expect(dom, witness.name).toContain('http-equiv="Content-Security-Policy"');
-      expect(dom, witness.name).toContain("<form");
+      // Le formulaire est là : un élément `form`, ou chez Ashby (qui n'en a pas) son conteneur de champs.
+      expect(dom, witness.name).toContain(witness.ats === "ashby" ? "ashby-application-form-container" : "<form");
     }
   });
 
@@ -206,5 +216,8 @@ test.describe("les archives respectent les règles du banc", () => {
     const lever = all.filter((w) => w.ats === "lever");
     expect(lever.length).toBeGreaterThanOrEqual(3);
     expect(new Set(lever.map((w) => w.meta.board)).size).toBeGreaterThanOrEqual(3);
+    const ashby = all.filter((w) => w.ats === "ashby");
+    expect(ashby.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(ashby.map((w) => w.meta.board)).size).toBeGreaterThanOrEqual(3);
   });
 });

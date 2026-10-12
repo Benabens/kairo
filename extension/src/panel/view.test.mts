@@ -167,6 +167,28 @@ describe("ce que le cerveau a à dire (copilote pour tous)", () => {
     assert.match(cloud, /Tes réponses arriveront ici/);
     assert.equal(statusLine({ ...waiting, brain: "pending" }), "Kairo prépare tes réponses…");
   });
+
+  it("compte servi par le Mac : « ton remplissage attend ton Mac », puis ce qui se passe s'il ne répond pas", () => {
+    const run = { state: "resolving", blockedReason: null } as RunView["run"];
+    // La tâche est en file pour le Mac, pas encore prise.
+    assert.equal(statusLine(view({ run, brain: "pending", brainOnMac: true })), "Ton remplissage attend ton Mac…");
+    // Vingt secondes sans lui : ce qui attend, et ce que Kairo fait sans lui.
+    const late = statusLine(view({ run, brain: "waiting", brainOnMac: true }))!;
+    assert.match(late, /^Ton Mac ne répond pas/);
+    assert.match(late, /règles seules/);
+    assert.match(late, /profil candidat/);
+    assert.doesNotMatch(late, /worker|tâche|backend|claude|launch/i);
+  });
+
+  it("le Mac n'a pas répondu : rempli sans IA, et le geste pour la retrouver", () => {
+    const said = noticeOf(view({ notice: "mac_unreachable" }))!;
+    assert.match(said.text, /^Ton Mac n'a pas répondu/);
+    assert.match(said.text, /règles seules, sans IA/);
+    // Le geste : recharger la page quand le Mac est allumé (éprouvé côté worker).
+    assert.match(said.text, /recharge cette page/);
+    assert.doesNotMatch(said.text, /worker|tâche|backend|claude|launch/i);
+    assert.ok(said.text.length <= 160, String(said.text.length));
+  });
 });
 
 describe("mode générique : la carte « Remplir cette page ? »", () => {

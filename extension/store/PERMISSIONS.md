@@ -20,6 +20,7 @@ Kairo fills in job application forms on supported applicant tracking sites with 
 | `scripting` | `Used together with activeTab: injects the extension's own bundled content script into the tab the user clicked on, to read the form's questions and write the user's answers. No remote code is injected.` |
 | Host `https://*.greenhouse.io/*` | `Greenhouse hosts the application forms the extension fills. The content script reads the form's questions (labels, field types, options) and writes the user's answers into it. It never clicks the submit button.` |
 | Hosts `https://jobs.lever.co/*`, `https://jobs.eu.lever.co/*` | `Lever hosts the application forms the extension fills. The content script reads the form's questions (labels, field types, options) and writes the user's answers into it. It never clicks the submit button and never touches the hCaptcha.` |
+| Host `https://jobs.ashbyhq.com/*` | `Ashby hosts the application forms the extension fills. The content script reads the form's questions (labels, field types, options) and writes the user's answers into it, including Ashby's Yes/No toggle buttons, which are form controls. It never clicks the submit button, never uses the "Autofill from resume" uploader and never touches the reCAPTCHA.` |
 | Host `https://app.kairocareer.app/*` | `The extension's only backend: the user's Kairo account. It sends the form's questions and the result of each write, and receives the answers prepared for that application.` |
 
 **Remote code** : `No, I am not using remote code` (tout le JavaScript est dans le paquet ; aucun

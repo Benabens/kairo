@@ -45,7 +45,7 @@ import type { InboxQuery, InboxView, InboxWindow } from "./inbox-view";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled, checkoutClosedReason } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
-import type { Plan, QuotaStatus } from "./plans";
+import { limitsFor, type Plan, type QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
@@ -55,6 +55,7 @@ import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } 
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
+import type { AiQuota } from "./send-queue";
 import { MOCK_APPLY_STATS } from "./mock-data";
 import { isOwner } from "./owner";
 import { createDevOwnerSupabase } from "./supabase-dev";
@@ -498,6 +499,36 @@ export interface BillingSummary {
   stripeEnabled: boolean;
   /** Un NOUVEL abonnement peut être souscrit (vente en règle : lib/billing.ts). */
   checkoutOpen: boolean;
+}
+
+/**
+ * Le quota « candidatures aidées par l'IA » du compte pour le mois en cours — ce que la file
+ * « À envoyer » dit AVANT de partir (décision de Ben du 12/10 : hors quota, le formulaire est
+ * rempli par les règles seules, jamais refusé). Même lecture que le worker
+ * (`scraper/copilot_worker.py`, `_budget`) : le registre `copilot_dossier` du mois, sous la RLS
+ * du compte, et la limite de son plan. null : illisible — la file ne dit alors rien de l'IA.
+ */
+export async function fetchCopilotQuota(): Promise<AiQuota | null> {
+  const sb = await serverSupabase();
+  if (!sb) return null;
+  try {
+    // Le propriétaire est servi par son abonnement (claude-cli) : pas de quota.
+    if (await isOwner(sb)) return { unlimited: true, limit: 0, aided: [] };
+    const me = await billingIdentity(sb);
+    if (!me) return null;
+    const sub = await subscriptionOf(sb, me.userId);
+    const now = new Date();
+    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
+    const { data, error } = await sb.from("copilot_dossier").select("application_id").eq("user_id", me.userId).eq("month", month);
+    if (error) return null;
+    return {
+      unlimited: false,
+      limit: limitsFor(sub.plan, sub.limits).apply_dossiers_per_month,
+      aided: ((data ?? []) as { application_id: string }[]).map((r) => r.application_id),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type ApplyStatsResult =

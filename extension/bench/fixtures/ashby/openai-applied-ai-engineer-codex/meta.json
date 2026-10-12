@@ -1,0 +1,26 @@
+{
+ "url": "https://jobs.ashbyhq.com/openai/02ec1893-17df-420c-8d19-48eca8edd884/application",
+ "recordedAt": "2026-10-12T22:02:45.254Z",
+ "board": "openai",
+ "jobId": "02ec1893-17df-420c-8d19-48eca8edd884",
+ "variant": "react",
+ "title": "Applied AI Engineer, Codex",
+ "company": "openai",
+ "notes": [
+  "1 groupe(s) de cases",
+  "2 dépôts de fichier"
+ ],
+ "controls": {
+  "total": 10,
+  "text": 6,
+  "textarea": 1,
+  "select": 0,
+  "react_select": 0,
+  "react_select_multi": 0,
+  "combobox_remote": 0,
+  "dropdown_custom": 0,
+  "file": 2,
+  "checkbox": 1,
+  "radio": 0
+ }
+}

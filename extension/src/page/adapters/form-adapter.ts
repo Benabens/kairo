@@ -32,6 +32,12 @@ export interface FormSpec {
   closed: RegExp;
   /** Sans formulaire, la page n'est PAS de cette plateforme (mode générique : aucune adresse ne le dit). */
   formRequired?: boolean;
+  /**
+   * Application à page unique (Ashby) : le formulaire arrive APRÈS le chargement. Quand
+   * l'adresse dit « formulaire », elle fait foi — `ready()` l'attend ; s'il ne vient pas, la
+   * personne l'apprend (« pas de formulaire sur la page »).
+   */
+  lateForm?: boolean;
 }
 
 /** Gestes que seul un humain peut produire « de confiance » (un script n'en fabrique pas). */
@@ -63,7 +69,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       const at = spec.posting(page.url);
       if (!at) return null;
       if (at.stage === "confirmation") return { jobRef: at.jobRef, stage: "confirmation" };
-      if (form()) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "form" };
+      if (form() || (spec.lateForm && at.stage === "form")) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "form" };
       if (spec.formRequired) return null;
       if (spec.closed.test(textOf(doc.body).slice(0, 4000))) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "closed" };
       return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "posting" };
@@ -111,7 +117,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       const inForm = (e: Event): boolean => e.target instanceof Element && (form()?.contains(e.target) ?? false);
       for (const type of GESTURES) {
         listen(type, (e) => {
-          if (e.isTrusted && inForm(e)) on({ type: "user_gesture" });
+          if (e.isTrusted && inForm(e)) on({ type: "user_gesture", target: e.target as Element });
         });
       }
       // Saisie sans touche ni clic (remplissage automatique de Chrome, dictée) : un `input` de
@@ -119,7 +125,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       listen("input", (e) => {
         const t = e.target;
         const textual = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "file"].includes(t.type));
-        if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture" });
+        if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture", target: t as Element });
       });
       let clicked = false;
       /** Les champs visibles du formulaire à l'instant de SON clic : s'ils changent, c'était une étape. */

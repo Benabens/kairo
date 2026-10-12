@@ -105,4 +105,4 @@ le panneau a-t-il vu la confirmation tout seul ? combien de champs « à vérifi
   sur « cocher pour moi », réglables dans Réglages › Copilote). Restent à toi : une case que Kairo
   ne reconnaît pas ou qui engage à autre chose, et les attestations en question Oui / Non.
 - Mémoire des réponses, question « retenir ? », lot de plusieurs onglets, envoi auto : S2 et S5.
-- Lever, Ashby, Workday, formulaires inconnus : S2-S3.
+- Lever, Ashby et formulaires inconnus : faits (docs/COPILOT-PLATFORMS.md). Workday : pas encore.

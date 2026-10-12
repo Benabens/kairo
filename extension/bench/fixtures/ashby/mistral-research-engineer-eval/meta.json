@@ -1,0 +1,29 @@
+{
+ "url": "https://jobs.ashbyhq.com/mistral.ai/ff382d26-285e-499d-973f-3d789d995ff9/application",
+ "recordedAt": "2026-10-12T22:02:28.860Z",
+ "board": "mistral.ai",
+ "jobId": "ff382d26-285e-499d-973f-3d789d995ff9",
+ "variant": "react",
+ "title": "Research Engineer - Eval Platform",
+ "company": "mistral.ai",
+ "notes": [
+  "1 groupe(s) de boutons radio",
+  "2 dépôts de fichier",
+  "organisation dont le nom porte un point (mistral.ai)",
+  "un seul champ Nom (pas prénom / nom)",
+  "dépôt « Autofill from resume » en tête : ce n'est pas le champ CV"
+ ],
+ "controls": {
+  "total": 13,
+  "text": 9,
+  "textarea": 1,
+  "select": 0,
+  "react_select": 0,
+  "react_select_multi": 0,
+  "combobox_remote": 0,
+  "dropdown_custom": 0,
+  "file": 2,
+  "checkbox": 0,
+  "radio": 1
+ }
+}

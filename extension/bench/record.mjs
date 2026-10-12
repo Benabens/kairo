@@ -23,6 +23,19 @@
  *    jeton d'envoi de fichier dans l'archive ;
  *  - rythme humain : 3 s entre deux chargements de page, 40 par 24 h (`.loads.log`) ; une adresse
  *    que le robots.txt de son hôte interdit n'est pas ouverte.
+ *
+ * Ashby (`jobs.ashbyhq.com`) — DÉCISION EXPLICITE DE BEN DU 12/10/2026, et elle seule : la page
+ * publique de candidature d'Ashby n'a pas de formulaire dans son HTML, elle le lit par deux
+ * appels POST à `/api/non-user-graphql` (`ApiOrganizationFromHostedJobsPageName`,
+ * `ApiJobPosting`), chemin que le robots.txt d'Ashby interdit aux robots. Ben a décidé de les
+ * enregistrer quand même pour le banc, à ces conditions, tenues ici dans le code :
+ *  - formulaires PUBLICS seulement (la page que tout visiteur ouvre, sans compte) ;
+ *  - ces deux LECTURES et rien d'autre : tout autre appel non-GET reste coupé (un envoi, un
+ *    dépôt de fichier, une recherche ne peuvent pas partir) ;
+ *  - navigateur IDENTIFIÉ (`kairo-bench/1.0`, avec l'adresse de Kairo) : jamais déguisé ;
+ *  - débit faible : le même rythme que les autres (3 s entre deux pages, 40 par 24 h), et
+ *    rien n'est tapé ni cliqué dans la page ;
+ *  - un défi anti-robot arrête l'enregistrement : il n'est jamais contourné.
  */
 import { chromium } from "@playwright/test";
 import { createHash } from "node:crypto";
@@ -35,7 +48,8 @@ const FIXTURES = path.join(HERE, "fixtures");
 const LEDGER = path.join(HERE, ".loads.log");
 const PACE_MS = 3000;
 const DAILY_CAP = 40;
-const BUDGET_MB = 30;
+// 30 → 40 le 13/10/2026 : troisième plateforme au banc (Ashby, ~5 Mo, son paquet de 3,9 Mo n'est gardé qu'une fois).
+const BUDGET_MB = 40;
 const VIEWPORT = { width: 1280, height: 900 };
 
 /** Le seul profil du banc : fictif (« Ada Martin », EPFL, Lausanne, Suisse). */
@@ -54,6 +68,17 @@ const isBlocked = (url) => {
 /** En-têtes de réponse gardés dans l'archive : ce qui change le comportement de la page, rien d'autre. */
 const KEPT_HEADERS = /^(content-type|location|content-security-policy|access-control-.*|cross-origin-.*|x-frame-options|referrer-policy|content-disposition)$/i;
 
+/** Ashby : les deux lectures que sa page publique fait pour s'afficher (voir l'en-tête). */
+const ASHBY_READS = /^Api(OrganizationFromHostedJobsPageName|JobPosting)$/;
+const isAshbyRead = (request) => {
+  const u = new URL(request.url());
+  return request.method() === "POST" && u.hostname === "jobs.ashbyhq.com" && u.pathname === "/api/non-user-graphql" && ASHBY_READS.test(u.searchParams.get("op") ?? "");
+};
+/** Ce que le banc ajoute à la signature du navigateur quand il lit Ashby : qui il est, où le joindre. */
+const IDENTIFIED = "kairo-bench/1.0 (+https://kairocareer.app; banc de tests, lecture seule)";
+/** Le conteneur des champs : un `form`, sauf chez Ashby (un panneau `#form`, sans élément `form`). */
+const rootOf = (ats) => (ats === "ashby" ? "#form" : "form");
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (...args) => console.log("[record]", ...args);
 
@@ -64,6 +89,8 @@ function atsOf(url, declared) {
   if (/(^|\.)greenhouse\.io$/.test(host)) return "greenhouse";
   // Lever : formulaire rendu par le serveur, robots.txt ouvert (« Allow: / », constaté le 12/10/2026).
   if (/^jobs\.(eu\.)?lever\.co$/.test(host)) return "lever";
+  // Ashby : application à page unique ; ses deux lectures sont admises par décision de Ben (en-tête).
+  if (host === "jobs.ashbyhq.com") return "ashby";
   if (declared && /^[a-z0-9]+$/.test(declared)) return declared;
   throw new Error(`${host} n'est pas un ATS connu du banc : si c'est le formulaire maison d'un employeur, précise --ats <ats> --board <board>`);
 }
@@ -75,6 +102,9 @@ function target(declaredBoard, ...urls) {
     // Lever : `/<société>/<identifiant>[/apply]`.
     const lever = /^jobs\.(eu\.)?lever\.co$/.test(u.hostname) ? u.pathname.match(/^\/([a-z0-9_-]+)\/([0-9a-f-]{36})(?:\/apply)?\/?$/i) : null;
     if (lever) return { board: lever[1].toLowerCase(), jobId: lever[2].toLowerCase() };
+    // Ashby : `/<organisation>/<identifiant>[/application]` (l'organisation peut porter un point : `mistral.ai`).
+    const ashby = u.hostname === "jobs.ashbyhq.com" ? u.pathname.match(/^\/([a-z0-9][a-z0-9._-]*)\/([0-9a-f-]{36})(?:\/application)?\/?$/i) : null;
+    if (ashby) return { board: ashby[1].toLowerCase(), jobId: ashby[2].toLowerCase() };
     const board = u.searchParams.get("for");
     const token = u.searchParams.get("token");
     if (board && token) return { board, jobId: token };
@@ -132,8 +162,8 @@ async function pace(url) {
 // ───────────────────────────── fonctions évaluées DANS la page ─────────────────────────────
 
 /** Gabarit du formulaire, et s'il est prêt (React : hydraté — les nœuds portent leurs props). */
-function probe() {
-  const forms = [...document.forms].sort((a, b) => b.elements.length - a.elements.length);
+function probe(root = "form") {
+  const forms = root === "form" ? [...document.forms].sort((a, b) => b.elements.length - a.elements.length) : [document.querySelector(root)].filter(Boolean);
   const form = forms.find((f) => f.querySelector("#first_name, [name*='first_name']")) || forms[0];
   const fields = form ? [...form.querySelectorAll("input:not([type=hidden]), textarea, select")] : [];
   const reacted = (el) => Object.keys(el).some((k) => k.startsWith("__reactProps$") || k.startsWith("__reactFiber$"));
@@ -144,8 +174,8 @@ function probe() {
 }
 
 /** Contrôles visibles du formulaire, par nature. */
-function census() {
-  const forms = [...document.forms].sort((a, b) => b.elements.length - a.elements.length);
+function census(root = "form") {
+  const forms = root === "form" ? [...document.forms].sort((a, b) => b.elements.length - a.elements.length) : [document.querySelector(root)].filter(Boolean);
   const form = forms.find((f) => f.querySelector("#first_name, [name*='first_name']")) || forms[0];
   // Visible pour de bon : une boîte, ni transparente ni masquée, pas dans un conteneur replié.
   const shown = (n) => {
@@ -314,15 +344,15 @@ function serialize(assets) {
 // ───────────────────────────────────── pilotage de la page ─────────────────────────────────────
 
 /** Attend le formulaire et son hydratation ; rend le gabarit reconnu. */
-async function ready(page) {
-  await page.waitForSelector("form input:not([type=hidden])", { state: "attached", timeout: 30000 });
+async function ready(page, root = "form") {
+  await page.waitForSelector(`${root} input:not([type=hidden])`, { state: "attached", timeout: 30000 });
   await page.waitForLoadState("load");
   await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  let state = await page.evaluate(probe);
-  for (const deadline = Date.now() + 15000; !state.ready && Date.now() < deadline; state = await page.evaluate(probe)) await sleep(300);
+  let state = await page.evaluate(probe, root);
+  for (const deadline = Date.now() + 15000; !state.ready && Date.now() < deadline; state = await page.evaluate(probe, root)) await sleep(300);
   if (!state.ready) throw new Error(`formulaire introuvable ou jamais prêt : ${JSON.stringify(state)}`);
   // Un formulaire React rendu côté serveur ressemble à un « classique » tant qu'il n'est pas hydraté.
-  for (const grace = Date.now() + 6000; state.variant === "classic" && Date.now() < grace; state = await page.evaluate(probe)) await sleep(300);
+  for (const grace = Date.now() + 6000; state.variant === "classic" && Date.now() < grace; state = await page.evaluate(probe, root)) await sleep(300);
   return state;
 }
 
@@ -481,9 +511,9 @@ async function exerciseRemote(page, info) {
 }
 
 /** Rien ne doit rester saisi : ni texte, ni valeur de liste, ni case cochée. */
-function leftovers() {
+function leftovers(root = "form") {
   const out = [];
-  for (const el of document.querySelectorAll("form input, form textarea")) {
+  for (const el of document.querySelectorAll(`${root} input, ${root} textarea`)) {
     const type = (el.getAttribute("type") || "text").toLowerCase();
     if (["hidden", "submit", "button", "file"].includes(type)) continue;
     if (type === "checkbox" || type === "radio") {
@@ -571,7 +601,10 @@ function prune(tmp, resources) {
   const lost = [];
   for (const entry of har.log.entries) {
     const { method, url } = entry.request;
-    if (!/^https?:/.test(url) || isBlocked(url) || method !== "GET") continue;
+    // Tout sauf GET est écarté — sauf les deux lectures d'Ashby (décision de Ben, en-tête) ; leur
+    // corps de requête n'est pas gardé : le rejeu les reconnaît à leur adresse.
+    const ashbyRead = method === "POST" && /^https:\/\/jobs\.ashbyhq\.com\/api\/non-user-graphql\?op=Api(OrganizationFromHostedJobsPageName|JobPosting)$/.test(url);
+    if (!/^https?:/.test(url) || isBlocked(url) || (method !== "GET" && !ashbyRead)) continue;
     if (entry.response.status <= 0) {
       lost.push(url);
       continue;
@@ -659,11 +692,17 @@ async function record(url, name, { notes: manualNotes, headed, ats: declaredAts,
   fs.mkdirSync(tmp, { recursive: true });
 
   const browser = await chromium.launch({ headless: !headed });
-  const context = await browser.newContext({ locale: "en-US", viewport: VIEWPORT, serviceWorkers: "block", recordHar: { path: path.join(tmp, "form.har"), content: "attach" } });
+  const fieldsRoot = rootOf(ats);
+  // Ashby : le navigateur dit qui il est (signature ordinaire de Chrome + celle du banc).
+  const major = browser.version().split(".")[0];
+  const identified = ats === "ashby" ? { userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36 ${IDENTIFIED}` } : {};
+  const context = await browser.newContext({ locale: "en-US", viewport: VIEWPORT, serviceWorkers: "block", ...identified, recordHar: { path: path.join(tmp, "form.har"), content: "attach" } });
   const cut = [];
   await context.route(/^https?:\/\//, (route) => {
     const request = route.request();
     if (isBlocked(request.url())) return route.abort("blockedbyclient");
+    // Ashby : ses deux lectures passent (décision de Ben, en-tête) ; tout autre non-GET reste coupé.
+    if (ats === "ashby" && isAshbyRead(request)) return route.continue();
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) {
       cut.push(`${request.method()} ${request.url()}`);
       return route.abort("blockedbyclient"); // rien ne s'envoie depuis le banc
@@ -678,22 +717,27 @@ async function record(url, name, { notes: manualNotes, headed, ats: declaredAts,
     await pace(url);
     const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
     if (!response || response.status() >= 400) throw new Error(`réponse ${response ? response.status() : "absente"} pour ${url}`);
-    const state = await ready(page);
+    const state = await ready(page, fieldsRoot);
     const finalUrl = page.url().split("#")[0];
     atsOf(finalUrl, declaredAts);
     log(`gabarit ${state.variant}, ${state.fields} champs, adresse finale ${finalUrl}`);
+    // Un défi anti-robot à la place du formulaire : on s'arrête, on ne le contourne jamais.
+    if (await page.evaluate(() => /verify (that )?you are (a )?human|checking your browser|attention required/i.test(document.body.innerText.slice(0, 2000)))) {
+      throw new Error("la page affiche un défi anti-robot : enregistrement arrêté");
+    }
 
-    const info = await page.evaluate(census);
+    const info = await page.evaluate(census, fieldsRoot);
     const dom = await snapshot(page, watched); // avant toute interaction : la page telle qu'elle arrive
     log(`contrôles : ${JSON.stringify(info.controls)} ; bouton(s) final(aux) : ${JSON.stringify(info.submits)}`);
-    const answer = await responds(page, state, info);
+    // Ashby : rien n'est tapé ni cliqué (en-tête) — l'hydratation se lit dans les props React.
+    const answer = ats === "ashby" ? { text: "Ashby : aucun contrôle touché, hydratation lue dans les props React", lazy: [] } : await responds(page, state, info);
     log(`les contrôles répondent — ${answer.text}`);
-    const remote = state.variant === "react" ? await exerciseRemote(page, info) : {};
+    const remote = state.variant === "react" && ats !== "ashby" ? await exerciseRemote(page, info) : {};
     log(`polices déclarées et pas encore demandées : ${await page.evaluate(loadDeclaredFonts)} chargées`);
     await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
     await sleep(1000);
 
-    const left = await page.evaluate(leftovers);
+    const left = await page.evaluate(leftovers, fieldsRoot);
     if (left.length) throw new Error(`le formulaire n'est pas resté vide : ${left.join(" ; ")}`);
     if (page.url().split("#")[0] !== finalUrl) throw new Error(`la page a changé d'adresse : ${page.url()}`);
     if (cut.length) log(`requêtes coupées par la garde (autres que GET) : ${cut.join(" ; ")}`);
@@ -787,8 +831,8 @@ async function redom(name) {
     const page = await context.newPage();
     const watched = watch(page);
     await page.goto(live.url, { waitUntil: "domcontentloaded" });
-    const state = await ready(page);
-    const info = await page.evaluate(census);
+    const state = await ready(page, rootOf(witness.ats));
+    const info = await page.evaluate(census, rootOf(witness.ats));
     const dom = await snapshot(page, watched);
     const dir = witness.dir;
     const meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8"));
