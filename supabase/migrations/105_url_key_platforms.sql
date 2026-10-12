@@ -5,6 +5,8 @@
 --
 --   1. `kairo_url_key` apprend les adresses des connecteurs ajoutés : Amazon (langue du site
 --      et titre en clair), tal.net (jeton de visite `xf-…`), Avature (`/JobDetail/<titre>/<n°>`),
+--      Workday (le numéro de réquisition remplace le chemin : un titre retouché ne change
+--      plus la clé),
 --      D. E. Shaw (titre en clair), Société Générale (titre en clair, deux langues), Google
 --      Careers et Apple (titre en clair, filtres de la recherche), et les
 --      paramètres de langue (`lang`, `locale`) cessent de distinguer deux adresses.
@@ -17,8 +19,12 @@
 --      d'annonce y entre désormais) ou dont l'adresse a changé de forme est mise à jour EN
 --      PLACE au lieu d'être doublée.
 --
--- PRÉREQUIS : 096. ADDITIVE. Le code tient sans elle (l'ingestion saute ce rapprochement).
--- Retour arrière : supabase/rollback/105_url_key_platforms_down.sql.
+-- PRÉREQUIS : 096. Rien n'est retiré (ni colonne, ni fonction, ni droit) : le code en prod
+-- tient avec ou sans elle. Mais ce n'est pas un simple ajout : elle REMPLACE la règle de
+-- `kairo_url_key` et réécrit la clé stockée des lignes concernées (Workday, Amazon, tal.net,
+-- Avature, D. E. Shaw, Société Générale, Google, Apple, adresses à `lang` / `locale`).
+-- Retour arrière : supabase/rollback/105_url_key_platforms_down.sql (rétablit la règle 096
+-- et recalcule).
 -- =============================================================================
 
 do $$
@@ -86,9 +92,17 @@ begin
     end if;
   end if;
 
-  -- Workday : la langue en tête de chemin et les paramètres ne font pas l'annonce.
+  -- Workday : l'annonce est son numéro de réquisition, ce qui suit le dernier « _ » du chemin
+  -- (`/<site>/job/<lieu>/<titre en clair>_JR2027251`) — la règle de `workday.posting_id`. Ni la
+  -- langue en tête de chemin, ni le lieu, ni le titre (qu'un recruteur retouche) ne la font.
+  -- Une adresse Workday sans numéro garde son chemin, comme en 096.
   if v_host ~ '\.myworkdayjobs\.com$' then
-    return v_host || regexp_replace(v_path, '^/[a-z]{2}-[A-Z]{2}(?=/)', '');
+    v_path := regexp_replace(v_path, '^/[a-z]{2}-[A-Z]{2}(?=/)', '');
+    v_m := regexp_match(v_path, '^/([^/]+)/job/(?:[^/]+/)*[^/_]*(?:_[^/_]*)*_([A-Za-z0-9-]+)$');
+    if v_m is not null then
+      return v_host || '/' || v_m[1] || '/job/' || v_m[2];
+    end if;
+    return v_host || v_path;
   end if;
 
   -- Oracle Recruiting Cloud : la langue du site ne fait pas l'annonce.
@@ -184,7 +198,7 @@ end $$;
 update public.opportunity
    set url = url
  where url is not null
-   and (url ~* 'amazon\.jobs/|\.tal\.net/|/JobDetail/|deshaw\.com/careers/|careers\.societegenerale\.com/|/jobs/results/|jobs\.apple\.com/|[?&](lang|locale)=')
+   and (url ~* 'myworkdayjobs\.com/|amazon\.jobs/|\.tal\.net/|/JobDetail/|deshaw\.com/careers/|careers\.societegenerale\.com/|/jobs/results/|jobs\.apple\.com/|[?&](lang|locale)=')
    and url_key is distinct from public.kairo_url_key(url);
 
 -- L'offre du CATALOGUE qui porte la clé d'annonce de chaque adresse donnée. S'il y en a

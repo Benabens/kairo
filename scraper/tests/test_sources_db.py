@@ -28,6 +28,7 @@ from tests.pgtenancy import (
     make_user,
     note,
 )
+from tests.url_key_cases import URL_KEY_CASES
 
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
@@ -128,133 +129,7 @@ def reconcile(cur, *, apply: bool, user: str | None = None) -> list[tuple]:
 # --------------------------------------------------------------------------- #
 # 096 — clé d'annonce
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize(
-    ("url", "key"),
-    [
-        # Eightfold : titre en clair et paramètres ne font pas l'annonce.
-        (mlp_url("755957778850"), "campusjobs.mlp.com/careers/job/755957778850"),
-        (
-            "https://campusjobs.mlp.com/careers/job/755957778850-2027-quantitative-researcher"
-            "-intern-paris-paris-france?domain=mlp.com",
-            "campusjobs.mlp.com/careers/job/755957778850",
-        ),
-        (
-            "https://campusjobs.mlp.com/careers?pid=755957778850&domain=mlp.com&sort_by=relevance",
-            "campusjobs.mlp.com/careers/job/755957778850",
-        ),
-        # Greenhouse : le même identifiant, où que l'annonce soit affichée.
-        ("https://job-boards.greenhouse.io/janestreet/jobs/8589868002", "greenhouse:8589868002"),
-        ("https://boards.greenhouse.io/spacex/jobs/8589868002?gh_jid=8589868002", "greenhouse:8589868002"),
-        (
-            "https://www.janestreet.com/join-jane-street/apply/8589868002?gh_jid=8589868002",
-            "greenhouse:8589868002",
-        ),
-        ("https://www.janestreet.com/join-jane-street/position/8589868002/", "greenhouse:8589868002"),
-        ("https://www.optiver.com/join-us/jobs/8589868002/?gh_jid=8589868002", "greenhouse:8589868002"),
-        # Workday : sans la langue ni la provenance.
-        (
-            "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251?source=jobboardlinkedin",
-            "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251",
-        ),
-        (
-            "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251",
-            "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251",
-        ),
-        # Oracle : sans la langue du site.
-        (
-            "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/fr/sites/CX_1001/job/210765547/"
-            "?utm_medium=jobshare",
-            "jpmc.fa.oraclecloud.com/sites/CX_1001/job/210765547",
-        ),
-        (
-            "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210765547",
-            "jpmc.fa.oraclecloud.com/sites/CX_1001/job/210765547",
-        ),
-        # Lever, Ashby : l'annonce et son formulaire.
-        ("https://jobs.lever.co/spotify/abc-123/apply", "jobs.lever.co/spotify/abc-123"),
-        ("https://jobs.ashbyhq.com/openai/abc-123/application", "jobs.ashbyhq.com/openai/abc-123"),
-        # LinkedIn : le numéro, quel que soit le pays.
-        ("https://fr.linkedin.com/jobs/view/quant-intern-at-acme-4312345678", "linkedin:4312345678"),
-        ("https://www.linkedin.com/jobs/view/4312345678/?trk=x", "linkedin:4312345678"),
-        # Ailleurs : l'adresse, sans ce qui ne sert qu'à suivre le visiteur.
-        (
-            "https://WWW.Example.com/Careers/Job-42/?utm_source=x&team=quant&fbclid=abc#apply",
-            "example.com/Careers/Job-42?team=quant",
-        ),
-        # Un paramètre qui peut désigner l'annonce reste dans la clé.
-        ("https://example.com/jobs?ref=1234&utm_medium=x", "example.com/jobs?ref=1234"),
-        ("https://example.com/apply?source=linkedin&id=7", "example.com/apply?source=linkedin&id=7"),
-        # Un chemin qui ressemble à Eightfold sans en être un garde toute son adresse.
-        ("https://example.com/careers/job/2026/quant-intern", "example.com/careers/job/2026/quant-intern"),
-        ("https://example.com/careers/job/42", "example.com/careers/job/42"),
-        ("https://example.com/jobs?id=42", "example.com/jobs?id=42"),
-        ("example.com/jobs/42", "example.com/jobs/42"),
-        # 105 — Amazon : ni la langue du site ni le titre en clair.
-        ("https://www.amazon.jobs/en/jobs/10575291/supply-chain-manager-intern-summer-2027", "amazon.jobs/jobs/10575291"),
-        ("https://www.amazon.jobs/fr/jobs/10575291/supply-chain?cmpid=x", "amazon.jobs/jobs/10575291"),
-        ("https://amazon.jobs/en-gb/jobs/10575291", "amazon.jobs/jobs/10575291"),
-        # 105 — tal.net : sans le jeton de visite.
-        (
-            "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/xf-a699564fc6be/candidate"
-            "/so/pm/1/pl/1/opp/21771-2027-Investment-Management-Off-Cycle-Internship/en-GB",
-            "morganstanley.tal.net/opp/21771",
-        ),
-        (
-            "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/candidate/so/pm/1/pl/1"
-            "/opp/21771-2027-Investment-Management-Off-Cycle-Internship/en-GB",
-            "morganstanley.tal.net/opp/21771",
-        ),
-        # 105 — Avature : sans le titre en clair.
-        (
-            "https://careers.twosigma.com/careers/JobDetail/New-York-AI-Research-Scientist-Intern/14096",
-            "careers.twosigma.com/JobDetail/14096",
-        ),
-        ("https://careers.twosigma.com/careers/JobDetail/Autre-titre/14096?source=x", "careers.twosigma.com/JobDetail/14096"),
-        # 105 — D. E. Shaw : le numéro, pas le titre en clair ni sa casse.
-        (
-            "https://www.deshaw.com/careers/quantitative-analyst-intern-new-york-summer-2027-5890",
-            "deshaw.com/careers/5890",
-        ),
-        ("https://www.deshaw.com/careers/Quantitative-Analyst-Intern-5890/", "deshaw.com/careers/5890"),
-        ("https://www.deshaw.com/careers/choose-your-path", "deshaw.com/careers/choose-your-path"),
-        # 105 — Société Générale : la même offre en français et en anglais.
-        (
-            "https://careers.societegenerale.com/offres-d-emploi/analyste-support-aux-operations-de-trading-2600032A-fr",
-            "careers.societegenerale.com/offer/2600032A",
-        ),
-        (
-            "https://careers.societegenerale.com/en/job-offers/trade-support-analyst-2600032A-en?utm_source=x",
-            "careers.societegenerale.com/offer/2600032A",
-        ),
-        ("https://careers.societegenerale.com/stages", "careers.societegenerale.com/stages"),
-        # 105 — Google Careers : le numéro, pas le titre ni les filtres de la recherche.
-        (
-            "https://www.google.com/about/careers/applications/jobs/results/"
-            "121103710599160518-mba-intern-summer-2027?target_level=INTERN_AND_APPRENTICE&sort_by=date",
-            "google.com/careers/121103710599160518",
-        ),
-        (
-            "https://careers.google.com/jobs/results/121103710599160518/",
-            "google.com/careers/121103710599160518",
-        ),
-        ("https://www.google.com/maps/place/x", "google.com/maps/place/x"),
-        # 105 — Apple : ni la langue du site ni l'équipe filtrée.
-        (
-            "https://jobs.apple.com/en-us/details/200688136/internship-modem-functional-test?team=SFTWR",
-            "jobs.apple.com/details/200688136",
-        ),
-        ("https://jobs.apple.com/fr-fr/details/200688136", "jobs.apple.com/details/200688136"),
-        # G-Research : pas de numéro, le nom de page fait l'annonce (règle générale).
-        ("https://www.gresearch.com/vacancies/hr-placement-year/", "gresearch.com/vacancies/hr-placement-year"),
-        # 105 — Jibe et autres : la langue de la page ne fait pas l'annonce.
-        ("https://careers.sig.com/jobs/11620?lang=en-us", "careers.sig.com/jobs/11620"),
-        ("https://careers.sig.com/jobs/11620", "careers.sig.com/jobs/11620"),
-    ],
-)
+@pytest.mark.parametrize(("url", "key"), URL_KEY_CASES)
 def test_the_same_posting_has_the_same_key_under_all_its_addresses(cur, url, key) -> None:
     cur.execute("select public.kairo_url_key(%s)", (url,))
     assert cur.fetchone()[0] == key
