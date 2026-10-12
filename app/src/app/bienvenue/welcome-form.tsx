@@ -1,6 +1,17 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { ChoiceTags } from "@/components/ui/choice-tags";
+import {
+  COUNTRIES_MAX,
+  LANGUAGE_GROUPS,
+  LANGUAGES_MAX,
+  PLACE_GROUPS,
+  languageLabel,
+  placeLabel,
+  withPlace,
+  type Places,
+} from "@/lib/feasibility";
 import { cleanTags, HEADLINE_MAX, STUDY_LEVEL_LABELS, TAGS_MAX, type OnboardingField } from "@/lib/onboarding";
 import { STUDY_LEVELS } from "@/lib/types";
 import { completeOnboarding, type WelcomeState } from "./actions";
@@ -12,6 +23,9 @@ const ORDER: OnboardingField[] = ["headline", "keywords", "locations", "studyLev
 export function WelcomeForm() {
   const [state, action, pending] = useActionState(completeOnboarding, INITIAL);
   const form = useRef<HTMLFormElement>(null);
+  // Listes fermées, tenues ici : un pays ajouté d'un côté quitte l'autre (`withPlace`).
+  const [places, setPlaces] = useState<Places>({ workCountries: [], visaCountries: [] });
+  const [languages, setLanguages] = useState<string[]>([]);
   // Une erreur vaut pour la réponse qui l'a produite : dès que son champ est modifié, elle
   // s'efface (le serveur revalide à l'envoi suivant).
   const [touched, setTouched] = useState<{ after: WelcomeState; fields: Set<string> }>({ after: state, fields: new Set() });
@@ -78,7 +92,7 @@ export function WelcomeForm() {
       <Field
         name="studyLevel"
         label="Niveau d'études"
-        help="Pour te signaler les offres réservées à un autre niveau."
+        help="Une offre qui demande un niveau au-dessus du tien descend dans le classement."
         error={errors.studyLevel}
       >
         {(ids) => (
@@ -92,6 +106,76 @@ export function WelcomeForm() {
               </option>
             ))}
           </select>
+        )}
+      </Field>
+
+      {/* Faisabilité : facultatif. Vide, aucune offre n'est pénalisée pour son lieu ou sa langue. */}
+      <Field
+        name="workCountries"
+        label="Pays sans visa"
+        optional
+        help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse ; aucune offre n'est écartée."
+      >
+        {(ids) => (
+          <ChoiceTags
+            id={ids.id}
+            describedBy={ids["aria-describedby"]}
+            name="workCountries"
+            value={places.workCountries}
+            groups={PLACE_GROUPS}
+            labelOf={placeLabel}
+            max={COUNTRIES_MAX}
+            placeholder="Ajouter un pays…"
+            ariaLabel="Ajouter un pays sans visa"
+            onAdd={(code) => setPlaces(withPlace(places, "workCountries", code))}
+            onRemove={(code) => setPlaces({ ...places, workCountries: places.workCountries.filter((c) => c !== code) })}
+          />
+        )}
+      </Field>
+
+      <Field
+        name="visaCountries"
+        label="Pays avec visa"
+        optional
+        help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs."
+      >
+        {(ids) => (
+          <ChoiceTags
+            id={ids.id}
+            describedBy={ids["aria-describedby"]}
+            name="visaCountries"
+            value={places.visaCountries}
+            groups={PLACE_GROUPS}
+            labelOf={placeLabel}
+            max={COUNTRIES_MAX}
+            placeholder="Ajouter un pays…"
+            ariaLabel="Ajouter un pays avec visa"
+            onAdd={(code) => setPlaces(withPlace(places, "visaCountries", code))}
+            onRemove={(code) => setPlaces({ ...places, visaCountries: places.visaCountries.filter((c) => c !== code) })}
+          />
+        )}
+      </Field>
+
+      <Field
+        name="languages"
+        label="Langues de travail"
+        optional
+        help="Une annonce écrite dans une autre langue descend."
+      >
+        {(ids) => (
+          <ChoiceTags
+            id={ids.id}
+            describedBy={ids["aria-describedby"]}
+            name="languages"
+            value={languages}
+            groups={LANGUAGE_GROUPS}
+            labelOf={languageLabel}
+            max={LANGUAGES_MAX}
+            placeholder="Ajouter une langue…"
+            ariaLabel="Ajouter une langue de travail"
+            onAdd={(code) => setLanguages([...languages, code])}
+            onRemove={(code) => setLanguages(languages.filter((c) => c !== code))}
+          />
         )}
       </Field>
 
@@ -149,7 +233,8 @@ function Field({
   optional = false,
   children,
 }: {
-  name: OnboardingField;
+  /** Les listes fermées (pays, langues) ne peuvent pas être refusées : pas d'erreur pour elles. */
+  name: OnboardingField | "workCountries" | "visaCountries" | "languages";
   label: string;
   help: string;
   error?: string;

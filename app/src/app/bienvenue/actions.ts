@@ -23,6 +23,9 @@ export async function completeOnboarding(_prev: WelcomeState, formData: FormData
     studyLevel: String(formData.get("studyLevel") ?? ""),
     earliestStart: String(formData.get("earliestStart") ?? ""),
     maxFullTimeMonths: String(formData.get("maxFullTimeMonths") ?? ""),
+    workCountries: formData.getAll("workCountries").map(String),
+    visaCountries: formData.getAll("visaCountries").map(String),
+    languages: formData.getAll("languages").map(String),
   };
   const result = await finishOnboarding(input);
   if (!result.ok) return "errors" in result ? { errors: result.errors } : { failure: result.error };

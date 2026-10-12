@@ -6,6 +6,7 @@
  * offres réservées à un autre niveau). Le reste affine et se complète dans Réglages.
  * Fonctions pures : mêmes règles côté formulaire et côté action serveur.
  */
+import { cleanLanguages, cleanPlaces } from "./feasibility";
 import { isStudyLevel, type Profile, type StudyLevel } from "./types";
 
 export const STUDY_LEVEL_LABELS: Record<StudyLevel, string> = {
@@ -30,6 +31,10 @@ export interface OnboardingInput {
   earliestStart: string;
   /** Nombre de mois, en texte (champ numérique) ou vide. */
   maxFullTimeMonths: string;
+  /** Pays sans visa, pays avec visa, langues de travail : codes, tous facultatifs. */
+  workCountries: string[];
+  visaCountries: string[];
+  languages: string[];
 }
 
 export type OnboardingField = "headline" | "keywords" | "locations" | "studyLevel" | "earliestStart" | "maxFullTimeMonths";
@@ -75,6 +80,9 @@ export function parseOnboarding(
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
+  // Facultatifs et jamais en erreur : la saisie vient de listes fermées. Vides, ils
+  // n'éteignent rien d'autre que leur propre règle (docs/RANKING.md § 2).
+  const workCountries = cleanPlaces(input.workCountries);
   return {
     ok: true,
     profile: {
@@ -85,6 +93,9 @@ export function parseOnboarding(
       studyLevel: input.studyLevel as StudyLevel,
       earliestStart: start === "" ? null : start,
       maxFullTimeMonths: months,
+      workCountries,
+      visaCountries: cleanPlaces(input.visaCountries).filter((code) => !workCountries.includes(code)),
+      languages: cleanLanguages(input.languages),
       onboarded: true,
     },
   };

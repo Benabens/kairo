@@ -24,7 +24,7 @@ pytestmark = pytest.mark.skipif(
 
 AMAZON = "2027 Software Dev Engineer Intern - Germany"
 STAGE = ("Stage de fin d'études - Data Scientist H/F", "Sagemcom")
-TEXT ="Join the team. You will build services with Python and ship them to production."
+TEXT = "Join the team. You will build services with Python and ship them to production."
 # (titre, société, lieu, source, description, note d'avant de Ben, note d'avant d'Alice)
 OFFERS = [
     (AMAZON, "Amazon", "Berlin, Berlin, Germany", "linkedin", None, 90, None),
@@ -324,6 +324,38 @@ def test_the_job_of_one_account_recomputes_it_by_its_id_and_nothing_else(admin, 
     with mock.patch("sys.argv", ["rerank.py", "--user-id", ALICE_ID, "--skip-facts"]):
         rerank.main()
     assert readings(admin, ALICE_ID)[STAGE]["flags"] == []
+
+
+def test_what_an_account_asks_from_the_app_is_done_by_the_worker_without_any_ai(admin, clients):
+    """La chaîne entière : l'app enregistre le profil et enfile (RPC, session du compte), le
+    worker toujours allumé prend le job et lance le vrai `rerank.py` en sous-processus."""
+    from supabase import create_client
+
+    import llm_worker
+    from scoring import routing
+
+    client, _client_for = clients
+    session = {"role": "authenticated", "aud": "authenticated", "sub": ALICE_ID}
+    hers = create_client(REST_URL, jwt({"role": "anon"}))
+    hers.postgrest.auth(jwt({**session, "email": ALICE_EMAIL}))
+    admin.execute("delete from public.llm_job")
+    admin.execute("update public.profile set study_level = 'bsc' where user_id = %s", (ALICE_ID,))
+    asked = hers.rpc("llm_job_enqueue", {"p_kind": "rerank", "p_payload": {}}).execute().data
+    assert (asked["backend"], asked["status"]) == ("none", "queued")
+
+    # Aucune clé d'IA, plafond de dépense à zéro : rien de payant n'est possible, il tourne.
+    with mock.patch.dict(os.environ, {"KAIRO_SPEND_CAP_USD": "0", "ANTHROPIC_API_KEY": ""}):
+        picked = llm_worker.pick_jobs(client, routing.SDK, 20)
+        assert [job["id"] for job in picked] == [asked["id"]]
+        assert llm_worker.run_job(client, picked[0], routing.SDK, log=lambda _m: None) == "done"
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert (stage["base"], stage["score"], stage["flags"]) == (86, 34, ["niveau:trop-haut"])
+    done = hers.table("llm_job").select("status,last_error").eq("id", asked["id"]).execute().data
+    assert done == [{"status": "done", "last_error": None}]  # ce que Réglages relit
+
+    admin.execute("update public.profile set study_level = 'msc' where user_id = %s", (ALICE_ID,))
+    run(clients, dry_run=False, facts=False)  # état d'avant, pour les tests qui suivent
+    admin.execute("delete from public.llm_job")
 
 
 def test_a_hidden_copy_is_never_sent_to_the_model(admin, clients):

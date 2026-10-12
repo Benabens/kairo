@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { profileMakesScoresStale, jobHeadline, jobState, jobMeta, formatTokens, featuredJob } =
+const { profileMakesScoresStale, jobHeadline, jobState, jobMeta, formatTokens, featuredJob, aiJobs, rankStatus } =
   await import("../llm-jobs");
 
 const base = { headline: "BA3 EPFL", keywords: ["ml", "quant"], excludeKeywords: ["senior"] };
@@ -88,5 +88,52 @@ describe("texte de Réglages", () => {
     assert.equal(featuredJob([recent, open])?.id, "b");
     assert.equal(featuredJob([recent])?.id, "a");
     assert.equal(featuredJob([]), null);
+  });
+});
+
+describe("recalcul du classement (job rerank, sans IA)", () => {
+  const rerank = (over: Record<string, unknown> = {}) =>
+    job({ id: "r1", kind: "rerank", backend: "none", estimated: null, ...over });
+
+  it("n'est pas une notation par l'IA : absent de cette liste, ni backend ni tokens", () => {
+    const rescore = job({ id: "a", status: "done" });
+    assert.deepEqual(aiJobs([rerank(), rescore]).map((j) => j.id), ["a"]);
+    assert.equal(jobMeta(rerank({ status: "done" })), "");
+    assert.equal(jobHeadline(rerank()), "Classement");
+  });
+
+  it("rankStatus : ce que Réglages dit du dernier recalcul demandé", () => {
+    assert.equal(rankStatus([]), null);
+    assert.equal(rankStatus([job({ id: "a" })]), null); // une notation n'est pas un recalcul
+    const asked = "2026-09-27T08:30:00Z";
+    assert.deepEqual(rankStatus([rerank()]), { label: "Recalcul du classement en attente", tone: "muted", settled: false, at: asked });
+    assert.deepEqual(rankStatus([rerank({ status: "waiting" })]), { label: "Recalcul du classement en attente", tone: "muted", settled: false, at: asked });
+    assert.deepEqual(rankStatus([rerank({ status: "running", startedAt: "2026-09-27T08:30:04Z" })]), {
+      label: "Recalcul du classement en cours",
+      tone: "active",
+      settled: false,
+      at: "2026-09-27T08:30:04Z",
+    });
+    assert.deepEqual(rankStatus([rerank({ status: "done", startedAt: "2026-09-27T08:30:04Z", finishedAt: "2026-09-27T08:30:09Z" })]), {
+      label: "Classement à jour",
+      tone: "ok",
+      settled: true,
+      at: "2026-09-27T08:30:09Z",
+    });
+  });
+
+  it("un recalcul en échec ne montre jamais la sortie du worker, et dit ce qui va se passer", () => {
+    const failed = rerank({ status: "failed", lastError: "exit 1 après 6 tentatives : Traceback…" });
+    assert.deepEqual(rankStatus([failed]), {
+      label: "Le recalcul n'a pas abouti. Le prochain scan mettra le classement à jour.",
+      tone: "error",
+      settled: true,
+      at: "2026-09-27T08:30:00Z",
+    });
+  });
+
+  it("le plus récent des recalculs fait foi (la file est rendue du plus récent au plus ancien)", () => {
+    const older = rerank({ id: "old", status: "failed" });
+    assert.equal(rankStatus([rerank({ id: "new", status: "running" }), older])?.tone, "active");
   });
 });

@@ -1263,6 +1263,23 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
 /* ------------------------------------------------------------------ */
 
 export const MOCK_LLM_JOBS: LlmJob[] = [
+  // Recalcul du classement après un changement de pays : sans IA, terminé en quelques secondes.
+  {
+    id: "job-000",
+    kind: "rerank",
+    backend: "none",
+    status: "done",
+    attempts: 1,
+    createdAt: isoDateTime(0, 9, 12),
+    startedAt: isoDateTime(0, 9, 12),
+    finishedAt: isoDateTime(0, 9, 12),
+    runAfter: null,
+    lastError: null,
+    estimated: null,
+    reason: "profile_changed",
+    progress: null,
+    usage: null,
+  },
   {
     id: "job-001",
     kind: "rescore",
@@ -1320,6 +1337,9 @@ export const MOCK_PROFILE: Profile = {
   studyLevel: "msc",
   earliestStart: null,
   maxFullTimeMonths: null,
+  workCountries: ["EU", "CH"],
+  visaCountries: ["GB"],
+  languages: ["fr", "en"],
   onboarded: true,
 };
 

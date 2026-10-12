@@ -61,6 +61,7 @@ import type {
   Space,
 } from "./types";
 import { profileMakesScoresStale } from "./llm-jobs";
+import { cleanLanguages, cleanPlaces, feasibilityChanged } from "./feasibility";
 
 /* ------------------------------------------------------------------ */
 /* Correspondance colonnes Postgres (snake_case) → domaine (camelCase) */
@@ -226,6 +227,13 @@ function num(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
+/** Un job du compte tel qu'il est en base (RLS : les siens seulement) — relu pour suivre son état. */
+export async function readLlmJob(sb: SupabaseClient, jobId: string): Promise<LlmJob | null> {
+  const { data, error } = await sb.from("llm_job").select(LLM_JOB_COLUMNS).eq("id", jobId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toLlmJob(data as unknown as LlmJobRow) : null;
+}
+
 export function toLlmJob(row: LlmJobRow): LlmJob {
   const payload = row.payload ?? {};
   const progress = row.progress;
@@ -270,6 +278,10 @@ interface ProfileRow {
   earliest_start?: string | null;
   max_full_time_months?: number | null;
   onboarded_at?: string | null;
+  // Migration 090 (faisabilité).
+  work_countries?: string[] | null;
+  visa_countries?: string[] | null;
+  languages?: string[] | null;
 }
 
 export function toOpportunity(row: OpportunityRow): Opportunity {
@@ -567,6 +579,9 @@ function toProfile(row: ProfileRow): Profile {
     studyLevel: isStudyLevel(row.study_level) ? row.study_level : null,
     earliestStart: row.earliest_start ?? null,
     maxFullTimeMonths: row.max_full_time_months ?? null,
+    workCountries: row.work_countries ?? [],
+    visaCountries: row.visa_countries ?? [],
+    languages: row.languages ?? [],
     // Colonne absente (avant la 030) : le seul profil existant est celui de Ben, complet.
     onboarded: row.onboarded_at === undefined ? true : row.onboarded_at !== null,
   };
@@ -794,6 +809,9 @@ export const EMPTY_PROFILE: Profile = {
   studyLevel: null,
   earliestStart: null,
   maxFullTimeMonths: null,
+  workCountries: [],
+  visaCountries: [],
+  languages: [],
   onboarded: false,
 };
 
@@ -1182,26 +1200,35 @@ async function sessionUserId(sb: SupabaseClient): Promise<string> {
   return sub;
 }
 
+/** Ce qu'un enregistrement du profil périme (voir `persistProfile`). */
+export interface ProfileEffects {
+  rescore: boolean;
+  rerank: boolean;
+}
+
 /**
  * Écrit le profil DU COMPTE connecté (une ligne par compte, RLS) ; la crée s'il n'en a pas
  * encore — c'est l'accueil d'un nouveau compte. `onboarding` marque l'accueil terminé.
- * Renvoie `true` si le changement rend les notes obsolètes (intitulé, mots-clés recherchés
- * ou exclus — l'empreinte de scoring du scraper) : l'action `saveProfile` enfile alors un
- * job `rescore` (jamais d'appel LLM ici).
+ * Renvoie ce que le changement périme, pour que l'action enfile le job correspondant
+ * (jamais de calcul ni d'appel LLM ici) :
+ * - `rescore` : intitulé, mots-clés recherchés ou exclus — l'empreinte de scoring du
+ *   scraper. Les notes de l'IA sont à refaire ;
+ * - `rerank` : pays, langues ou niveau d'études — l'empreinte du barème de faisabilité.
+ *   Le classement est à recalculer, sans IA.
  */
 export async function persistProfile(
   sb: SupabaseClient,
   profile: Profile,
   opts: { onboarding?: boolean } = {},
-): Promise<boolean> {
+): Promise<ProfileEffects> {
   const { data, error } = await sb
     .from("profile")
-    .select("id,headline,keywords,exclude_keywords")
+    .select("id,headline,keywords,exclude_keywords,study_level,work_countries,visa_countries,languages")
     .limit(1);
   if (error) throw new Error(error.message);
-  const prev = (data as
-    | { id: string; headline: string; keywords: string[]; exclude_keywords: string[] }[]
-    | null)?.[0];
+  const prev = (data as (Pick<ProfileRow, "headline" | "keywords" | "exclude_keywords" | "study_level" | "work_countries" | "visa_countries" | "languages"> & { id: string })[] | null)?.[0];
+  const places = { workCountries: cleanPlaces(profile.workCountries), visaCountries: cleanPlaces(profile.visaCountries) };
+  const languages = cleanLanguages(profile.languages);
   const fields = {
     headline: profile.headline,
     keywords: profile.keywords,
@@ -1211,6 +1238,10 @@ export async function persistProfile(
     study_level: profile.studyLevel,
     earliest_start: profile.earliestStart,
     max_full_time_months: profile.maxFullTimeMonths,
+    // Codes du barème seulement (la base refuse le reste, migration 090).
+    work_countries: places.workCountries,
+    visa_countries: places.visaCountries,
+    languages,
     ...(opts.onboarding ? { onboarded_at: new Date().toISOString() } : {}),
   };
   if (!prev) {
@@ -1218,15 +1249,25 @@ export async function persistProfile(
     // rend l'intention lisible — la RLS refuse toute autre valeur.
     const { error: insertError } = await sb.from("profile").insert({ user_id: await sessionUserId(sb), ...fields });
     if (insertError) throw new Error(insertError.message);
-    return true;
+    // Tout est à faire : première notation, et classement (copies d'une même annonce).
+    return { rescore: true, rerank: true };
   }
-  const stale = profileMakesScoresStale(
+  const rescore = profileMakesScoresStale(
     { headline: prev.headline ?? "", keywords: prev.keywords ?? [], excludeKeywords: prev.exclude_keywords ?? [] },
     profile,
   );
+  const rerank = feasibilityChanged(
+    {
+      workCountries: prev.work_countries ?? [],
+      visaCountries: prev.visa_countries ?? [],
+      languages: prev.languages ?? [],
+      studyLevel: isStudyLevel(prev.study_level) ? prev.study_level : null,
+    },
+    { ...places, languages, studyLevel: profile.studyLevel },
+  );
   const { error: updateError } = await sb.from("profile").update(fields).eq("id", prev.id);
   if (updateError) throw new Error(updateError.message);
-  return stale;
+  return { rescore, rerank };
 }
 
 /* ------------------------------------------------------------------ */
