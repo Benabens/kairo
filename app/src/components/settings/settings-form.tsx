@@ -13,6 +13,7 @@ import { ApplyProfileSection } from "./apply-profile-section";
 import { ApplyStatsSection } from "./apply-stats-section";
 import { CopilotSection } from "./copilot-section";
 import { LlmJobsSection } from "./llm-jobs-section";
+import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
 import { isStudyLevel, STUDY_LEVELS, type Profile } from "@/lib/types";
@@ -208,6 +209,8 @@ export function SettingsForm() {
             </Field>
           </section>
         )}
+
+        <SourcesSection />
 
         <ApplyProfileSection />
 

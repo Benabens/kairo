@@ -1386,10 +1386,30 @@ async function findOpportunity(
 }
 
 /**
+ * L'offre que le compte voit déjà pour cette ADRESSE, par sa clé d'annonce (migration 096) :
+ * la même annonce a plusieurs adresses — titre dans le chemin, paramètres de suivi, langue —
+ * et celle que le compte colle n'est presque jamais, caractère pour caractère, celle du
+ * catalogue. La base décide (`kairo_find_offer_by_url`, sous la RLS du compte : l'offre du
+ * catalogue d'abord, sinon la sienne). Sans la 096 : l'adresse exacte, comme avant.
+ */
+export async function findOpportunityByUrl(sb: SupabaseClient, url: string): Promise<OpportunityRow | null> {
+  const { data: id, error } = await sb.rpc("kairo_find_offer_by_url", { p_url: url });
+  if (error) return findOpportunity(sb, "url", [url]);
+  if (typeof id !== "string" || !id) return null;
+  const { data, error: readError } = await sb
+    .from(OPPORTUNITY_VIEW)
+    .select(OPPORTUNITY_COLUMNS)
+    .eq("id", id)
+    .limit(1);
+  if (readError) throw new Error(readError.message);
+  return ((data ?? []) as OpportunityRow[])[0] ?? null;
+}
+
+/**
  * Crée l'offre et sa candidature dans la colonne choisie. L'offre est PRIVÉE : visible
  * du seul compte qui l'ajoute (`added_by`, forcé par la base — un compte n'écrit jamais
  * dans le catalogue partagé). Si le compte voit déjà l'annonce (catalogue ou ajout
- * précédent : même empreinte titre + société + lieu, sinon même URL), on la réutilise
+ * précédent : même empreinte titre + société + lieu, sinon même annonce d'après son adresse), on la réutilise
  * plutôt que de la dupliquer ; si elle est déjà suivie, on refuse — la carte est déjà
  * dans le pipeline.
  */
@@ -1406,7 +1426,7 @@ export async function persistManualOpportunity(
   const url = normalizeUrl(input.url);
 
   let existing = await findOpportunity(sb, "dedupe_hash", [hash, mine]);
-  if (!existing && url) existing = await findOpportunity(sb, "url", [url]);
+  if (!existing && url) existing = await findOpportunityByUrl(sb, url);
 
   let opportunity: Opportunity;
   if (existing) {

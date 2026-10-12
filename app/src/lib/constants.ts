@@ -311,6 +311,9 @@ export function sourceLabel(source: string): string {
       lever: "Lever",
       smartrecruiters: "SmartRecruiters",
       workday: "Workday",
+      eightfold: "Eightfold",
+      oracle: "Oracle Recruiting",
+      janestreet: "Jane Street",
     };
     return ATS[provider] ?? (provider ? provider[0].toUpperCase() + provider.slice(1) : source);
   }

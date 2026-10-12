@@ -828,6 +828,22 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .run-row[data-tone="error"] .what { color: var(--danger); }
 .run-row[data-tone="ok"] .when { color: var(--ok); }
 
+/* Réglages → Entreprises suivies (docs/SOURCES.md) : mêmes lignes que l'historique des scans,
+   la première colonne porte un nom d'entreprise au lieu d'une date. */
+.src-form { display: grid; grid-template-columns: minmax(140px, 220px) minmax(200px, 1fr) auto; gap: 10px 12px; align-items: end; margin-bottom: 12px; }
+.src-form .btn { height: 34px; }
+.src-form + .login-msg { margin-bottom: 12px; }
+.run-row.src-row { grid-template-columns: minmax(120px, 220px) 1fr auto; }
+.run-row.src-row .when { font-family: inherit; font-size: 1.2rem; font-weight: 550; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-row.src-row .trig { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 640px) {
+  .src-form { grid-template-columns: 1fr; }
+  .src-form .btn { min-height: 44px; }
+  .run-row.src-row { grid-template-columns: 1fr; gap: 2px; }
+  .run-row.src-row .trig { justify-content: space-between; }
+  .run-row.src-row .tlink-btn { min-height: 44px; }
+}
+
 /* ============================================================
    MOTION — entrées de page & de listes. transform/opacity only.
    ============================================================ */
