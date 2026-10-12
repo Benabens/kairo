@@ -100,3 +100,88 @@ uv run python audit_coverage.py --db-json /tmp/audit-db.json --label apres
 Pour chaque entreprise de `audit/reference.yaml` : la page carrière officielle est lue et l'empreinte d'une plateforme y est cherchée (jamais supposée) ; chaque source du registre est interrogée (la liste, pas les détails) ; les offres étudiantes sont appariées au catalogue par l'identifiant d'annonce contenu dans l'adresse. « Étudiante » = ce que la source range elle-même chez les étudiants (facette, disponibilité, board campus), sinon le titre (`core.is_student`). Les reprises LinkedIn / Indeed et les ajouts à la main ne comptent pas. Le rapport va dans `docs/audits/`.
 
 Tout est en lecture : un SELECT sur le catalogue (aucun identifiant de compte n'en sort), des GET et des POST de recherche sur les sites.
+
+## 8. Fréquence et coût
+
+**Fréquence** : les nouvelles sources suivent le scan quotidien (GitHub Actions, 06:00 UTC), comme les autres boards. Deux régimes, pour ne pas redemander chaque jour aux sites ce qu'on sait déjà :
+
+- **chaque jour** : les listes seulement, puis le détail des annonces **nouvelles** (une annonce déjà au catalogue n'est pas relue) ;
+- **le lundi** (ou `KAIRO_BOARDS_REFRESH=1`) : tout est relu, pour rattraper un texte ou une date limite modifiés.
+
+**Coût réseau**, mesuré le 12/10/2026 par une première collecte complète à blanc (`run.py --only boards`, sans base, aucun incident) :
+
+| Board | Annonces listées | Gardées | Requêtes | Durée |
+|---|---:|---:|---:|---:|
+| Millennium campus (Eightfold) | 45 | 45 | 51 | 56 s |
+| Morgan Stanley (Eightfold PCSX) | 274 | 6 | 41 | 43 s |
+| Microsoft (Eightfold PCSX) | 179 | 83 | 109 | 117 s |
+| NVIDIA (Workday) | 215 | 215 | 236 | 273 s |
+| JPMorganChase (Oracle) | 417 | 185 | 189 | 205 s |
+| Jane Street (JSON du site) | 230 | 123 | 2 | 1 s |
+| **Six boards des connecteurs** | | **657** | **628** | **≈ 11 min 30** |
+
+Soit ≈ 12 minutes pour une collecte complète (le lundi) et, les autres jours, les seules listes : ≈ 95 requêtes, moins de 2 minutes, plus une requête par annonce nouvelle. Les 44 boards Greenhouse / Lever / Ashby / SmartRecruiters (dont les dix ajoutés) restent à une requête par board et par jour. Le débit est d'une requête par seconde et par hôte : aucun site ne reçoit plus de 236 requêtes un lundi, ni plus de 35 un autre jour. Coût en argent : nul (GitHub Actions, API publiques).
+
+**Coût de notation** : la première collecte ajoute environ 1 080 offres au catalogue pour les entreprises de référence. Le compte de Ben est noté sur son abonnement (0 $), 500 nouvelles offres par passe (`KAIRO_MAX_NEW_SCORES`). Pour un compte public, 0,000078 $ par offre notée (`docs/PRICING-COSTS.md`, Haiku 5.5) : les noter toutes coûterait ≈ 0,08 $ par compte, dans la limite de son quota. Le filtre de titres (étudiants + termes de la configuration) tient ce volume : NVIDIA publie 2 000 annonces, 215 entrent.
+
+## 9. Mise en service (Cowork)
+
+Rien de ce chantier n'est appliqué ni écrit en prod. Dans l'ordre :
+
+```bash
+# 1. Migrations (additives ; la 096 réécrit `opportunity` une fois, quelques secondes sous verrou)
+#    095_source_registry.sql → 096_opportunity_url_key.sql → 097_reconcile_private_offers.sql
+
+# 2. Le registre du fichier dans la table (rejouable)
+cd scraper && uv run python registry_jobs.py sync
+
+# 3. Première collecte : les pages carrières du registre seules, tout relu
+KAIRO_BOARDS_REFRESH=1 uv run python run.py --only boards
+uv run python score.py --backend none
+uv run python ingest.py --trigger manual     # écrit le catalogue, puis santé des boards + réconciliation
+
+# 4. Les 4 offres Millennium ajoutées à la main : ce que l'ingestion vient de relier
+uv run python registry_jobs.py reconcile            # essai à blanc : ne doit plus rien lister
+#    (avant l'ingestion, la même commande liste les 4 « à relier » ; --apply les relie)
+
+# 5. Audit APRÈS
+uv run python audit_coverage.py --print-sql > /tmp/audit.sql
+supabase db query --linked -f /tmp/audit.sql --output-format json > /tmp/audit-db.json
+uv run python audit_coverage.py --db-json /tmp/audit-db.json --label apres
+```
+
+Requête de contrôle de la réconciliation, en SQL (essai à blanc, ne change rien ; aucun e-mail n'en sort) :
+
+```sql
+select action, count(*) from public.kairo_reconcile_private_offers(null, false) group by 1;
+-- pour relier :  select action, count(*) from public.kairo_reconcile_private_offers(null, true) group by 1;
+-- trace :        select merged_at, url_key from public.opportunity_merge_log order by merged_at desc limit 10;
+```
+
+Le code peut être fusionné avant ou après les migrations : sans elles, le collecteur lit le fichier, la section « Entreprises suivies » ne s'affiche pas, l'ajout à la main retombe sur l'adresse exacte, et les passes du registre se sautent d'elles-mêmes. La skill `prelaunch` reste à passer avant le déploiement de l'app (la section accepte une adresse saisie par un compte).
+
+Répétition locale du 12/10 (Postgres de test, offres réellement collectées) : 45 lignes Millennium, 45 clés distinctes, aucune réservée au propriétaire, toutes avec leur description ; les 4 ajouts à la main reliés, statut, notes et journal conservés, plus aucune offre privée.
+
+## 10. Non couvert, et pourquoi
+
+Mesuré le 12/10/2026 (`docs/audits/`). « Non sondé plus loin » veut dire que seule la page carrière a été lue.
+
+| Entreprise | Plateforme constatée | Pourquoi |
+|---|---|---|
+| Citadel, Citadel Securities | site maison | annonces dans le HTML, pas d'API vue : un connecteur de lecture de pages reste à écrire |
+| Susquehanna (SIG) | iCIMS / Jibe (`careers.sig.com`) | connecteur à écrire (l'empreinte Jibe suggère une API JSON, non sondée) |
+| Two Sigma | Avature | liste en HTML, connecteur à écrire |
+| Amazon | site maison | `amazon.jobs/search.json` répond : connecteur simple à écrire |
+| D. E. Shaw, G-Research, Google | site maison | aucune empreinte de plateforme sur la page ; non sondés plus loin |
+| Meta, Apple | site maison | pas d'API publique connue ; non sondés plus loin |
+| Balyasny | portail Salesforce | pas d'API publique |
+| Goldman Sachs | site maison (`higher.gs.com`) | son robots.txt interdit `/roles` : respecté |
+| Jefferies | tal.net | défi anti-robot : non contourné |
+| BNP Paribas | site maison | 403 pour un robot déclaré : non contourné |
+| Société Générale | Taleo (`socgen.taleo.net`) | pas de connecteur Taleo |
+| Natixis | application du groupe BPCE | page vide sans navigateur ; non sondée plus loin |
+| UBS | `jobs.ubs.com` | erreur 500 à l'adresse essayée ; plateforme non établie |
+| Morgan Stanley (campus) | tal.net | seul le site Eightfold (postes confirmés, 5 offres étudiantes) est collecté |
+| Millennium (postes confirmés) | Eightfold (`mlp.eightfold.ai`, 220 annonces) | hors du périmètre étudiant : une ligne de registre suffirait |
+
+Limite connue, hors de ce chantier : deux annonces distinctes de même titre, même société et même lieu partagent une empreinte (`dedupe_hash`) et n'en font qu'une au catalogue. Mesuré à la répétition : 13 annonces NVIDIA sur 215 et 5 Microsoft sur 71. `url_key` les distingue ; la nouvelle clé de déduplication devrait ne jamais fusionner deux offres `ats:*` de clés d'annonce différentes.

@@ -152,12 +152,14 @@ class ATSBoardsSource(Source):
         return out
 
     def _wanted(self, target: BoardTarget, title: str) -> bool:
-        """Une annonce d'un connecteur est gardée si son board est réservé aux étudiants,
-        si son titre est celui d'un étudiant, ou s'il est sur la liste de la configuration."""
-        return target.all_titles or is_student(title) or self._matches(title)
+        """Une annonce d'un connecteur est gardée si son board est réservé aux étudiants ou
+        si son titre passe le filtre commun (`_matches`)."""
+        return target.all_titles or self._matches(title)
 
     def _matches(self, title: str) -> bool:
-        if not self.title_terms:
+        """Titre gardé : celui d'un étudiant (stage, programme, premier poste), ou un des
+        termes de la configuration."""
+        if not self.title_terms or is_student(title):
             return True
         normalized = f" {_normalized(title)} "
         return any(f" {term} " in normalized for term in self.title_terms)
