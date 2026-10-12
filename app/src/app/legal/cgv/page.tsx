@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Todo } from "@/components/legal/todo";
+import { MediatorLine } from "@/components/legal/mediator";
 import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS } from "@/lib/legal";
 import { LIMITS, PRICES, SPEND_CAP_USD_PER_MONTH } from "@/lib/plans";
 
@@ -25,15 +25,14 @@ export default function CgvPage() {
         <h2>2. Plans et prix</h2>
         <ul>
           <li>
-            <b>Free</b> — gratuit : {LIMITS.free.llm_scores_per_day} offres notées par l&apos;IA et{" "}
-            {LIMITS.free.deadline_extractions_per_day} échéances extraites par jour,{" "}
+            <b>Free</b> — gratuit : {LIMITS.free.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
             {LIMITS.free.apply_dossiers_per_month} dossiers de candidature par mois ; pipeline, relances et
             réseau sans limite.
           </li>
           <li>
-            <b>Pro</b> — {PRICES.monthlyEur} € par mois : {LIMITS.pro.llm_scores_per_day} offres notées et{" "}
-            {LIMITS.pro.deadline_extractions_per_day} échéances par jour, {LIMITS.pro.apply_dossiers_per_month}{" "}
-            dossiers par mois.
+            <b>Pro</b> — {PRICES.monthlyEur} € par mois, ou {PRICES.yearlyEur} € par an :{" "}
+            {LIMITS.pro.llm_scores_per_day} offres notées par l&apos;IA par jour,{" "}
+            {LIMITS.pro.apply_dossiers_per_month} dossiers de candidature par mois.
           </li>
         </ul>
         <p>
@@ -45,7 +44,7 @@ export default function CgvPage() {
         <h2>3. Commande et paiement</h2>
         <p>
           La souscription se fait depuis Réglages → Abonnement, sur une page de paiement hébergée par Stripe. Elle
-          récapitule le prix, la durée de l&apos;essai et la date du premier prélèvement ; la commande est conclue
+          récapitule le prix et le montant prélevé le jour même ; la commande est conclue
           quand vous validez cette page après avoir coché la case d&apos;acceptation. Vous recevez ensuite par
           e-mail la confirmation de la commande, avec un lien vers ces conditions ; vos factures restent
           disponibles dans le portail de gestion de l&apos;abonnement. L&apos;éditeur ne reçoit ni ne conserve
@@ -53,12 +52,14 @@ export default function CgvPage() {
         </p>
       </section>
       <section>
-        <h2>4. Essai gratuit et renouvellement</h2>
+        <h2>4. Prélèvement et renouvellement</h2>
         <p>
-          Le plan Pro commence par un essai gratuit de {PRICES.trialDays} jours. Un moyen de paiement est demandé
-          à la souscription ; il est débité de {PRICES.monthlyEur} € à la fin de l&apos;essai, sauf résiliation avant
-          cette date. L&apos;abonnement se renouvelle ensuite chaque mois, par tacite reconduction, au prix en
-          vigueur. Un seul essai par personne.
+          Le plan Pro est payant dès la souscription : votre moyen de paiement est débité le jour de la
+          commande de {PRICES.monthlyEur} € (formule mensuelle) ou de {PRICES.yearlyEur} € (formule annuelle).
+          L&apos;abonnement se renouvelle ensuite chaque mois ou chaque année, à la même date, par tacite
+          reconduction et au prix en vigueur, jusqu&apos;à sa résiliation. Il n&apos;y a
+          pas de période d&apos;essai : le plan Free, gratuit et sans limite de durée, permet d&apos;essayer
+          Kairo avant de s&apos;abonner.
         </p>
       </section>
       <section>
@@ -80,10 +81,6 @@ export default function CgvPage() {
           expressément cette exécution immédiate et vous reconnaissez renoncer à votre droit de rétractation
           (article L. 221-28 du Code de la consommation). Cette renonciation vous est confirmée par e-mail avec
           la commande.
-        </p>
-        <p>
-          L&apos;essai gratuit de {PRICES.trialDays} jours reste entièrement libre : une résiliation pendant
-          l&apos;essai n&apos;entraîne aucun prélèvement.
         </p>
       </section>
       <section>
@@ -121,7 +118,7 @@ export default function CgvPage() {
           Toute réclamation s&apos;adresse d&apos;abord à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
           Si elle reste sans solution pendant plus de deux mois, le consommateur peut saisir gratuitement le
           médiateur de la consommation (articles L. 612-1 et suivants du Code de la consommation) :{" "}
-          <Todo k="mediator" />. Il peut aussi utiliser les voies de recours de son pays de résidence.
+          <MediatorLine />. Il peut aussi utiliser les voies de recours de son pays de résidence.
         </p>
         <p>
           Ces conditions sont soumises au droit français. Le consommateur qui réside dans un autre pays de

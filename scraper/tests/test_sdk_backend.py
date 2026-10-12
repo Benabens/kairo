@@ -7,10 +7,13 @@ faux client."""
 from __future__ import annotations
 
 import unittest
+import unittest.mock
 from types import SimpleNamespace
 
+from scoring import llm
 from scoring.backends import (
     CACHE_MIN_TOKENS,
+    BilledFailure,
     SDKBackend,
     cache_min_tokens,
     estimate_tokens,
@@ -67,6 +70,47 @@ class StructuredOutputTests(unittest.TestCase):
         fake = FakeMessages("{", stop_reason="max_tokens")
         with self.assertRaises(RuntimeError):
             _backend(fake).complete("S", "U", 512, SCHEMA)
+
+
+class BilledFailureTests(unittest.TestCase):
+    """Une réponse reçue est facturée, exploitable ou non : ses compteurs doivent entrer
+    dans l'usage du compte — sinon un compte qui provoque des réponses tronquées ou des
+    refus ferait payer des appels que ni son plafond ni le plafond global ne verraient."""
+
+    def test_truncated_refused_and_invalid_answers_carry_their_cost(self) -> None:
+        cases = (
+            FakeMessages("{", stop_reason="max_tokens", input_tokens=9000, output_tokens=3000),
+            FakeMessages("", stop_reason="refusal", input_tokens=9000, output_tokens=5),
+            FakeMessages("pas du JSON", input_tokens=9000, output_tokens=40),
+        )
+        for fake in cases:
+            with self.assertRaises(BilledFailure) as ctx:
+                _backend(fake).complete("S", "U", 512, SCHEMA)
+            comp = ctx.exception.completion
+            self.assertEqual(comp.input_tokens, 9000)
+            self.assertGreater(comp.cost_usd, 0)
+
+    def test_a_scoring_call_that_fails_after_being_billed_is_counted(self) -> None:
+        fake = FakeMessages("{", stop_reason="max_tokens", input_tokens=9000, output_tokens=3000)
+        client = llm.SDKClient("claude-haiku-4-5", client=SimpleNamespace(messages=fake))
+        client.failure_mode = "none"
+        client.retries = 1
+        with unittest.mock.patch.object(llm.time, "sleep"):
+            scored = client.score_batch({"keywords": []}, [{"id": "o1", "title": "T"}], [[]])
+        self.assertEqual(scored, [None])  # rien d'inventé
+        self.assertEqual(len(fake.calls), 2)  # l'essai et sa reprise
+        self.assertEqual(client.stats.calls, 2)  # … tous deux comptés
+        self.assertEqual(client.stats.input_tokens, 18000)
+        self.assertGreater(client.stats.cost_usd, 0)
+
+    def test_an_answer_that_parses_but_cannot_be_read_is_counted_once(self) -> None:
+        fake = FakeMessages('{"items": "pas une liste"}', input_tokens=500, output_tokens=10)
+        client = llm.SDKClient("claude-haiku-4-5", client=SimpleNamespace(messages=fake))
+        client.failure_mode = "none"
+        client.retries = 0
+        client.score_batch({"keywords": []}, [{"id": "o1", "title": "T"}], [[]])
+        self.assertEqual(client.stats.calls, 1)
+        self.assertEqual(client.stats.input_tokens, 500)
 
 
 class CachingTests(unittest.TestCase):

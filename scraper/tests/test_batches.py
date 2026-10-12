@@ -22,6 +22,7 @@ class FakeBatches:
 
     def __init__(self, ended_after: int = 2, results: list | None = None) -> None:
         self.created: list[dict] = []
+        self.cancelled: list[str] = []
         self.retrieves = 0
         self.ended_after = ended_after
         self._results = results or []
@@ -29,6 +30,9 @@ class FakeBatches:
     def create(self, requests):
         self.created.append({"requests": list(requests)})
         return SimpleNamespace(id=f"msgbatch_{len(self.created)}", processing_status="in_progress")
+
+    def cancel(self, batch_id):
+        self.cancelled.append(batch_id)
 
     def retrieve(self, batch_id):
         self.retrieves += 1
@@ -132,6 +136,28 @@ class LifecycleTests(unittest.TestCase):
         runner, _ = _runner(batches, ledger)
         runner.run(_items(1))
         self.assertEqual(len(batches.created), 1)
+        # Le lot abandonné ne sera jamais relu : il est annulé (ce qu'il reste à traiter
+        # n'est plus facturé) au lieu de tourner dans le vide.
+        self.assertEqual(batches.cancelled, ["msgbatch_old"])
+
+    def test_an_unusable_batch_answer_still_carries_what_it_cost(self) -> None:
+        truncated = SimpleNamespace(
+            custom_id="it-0",
+            result=SimpleNamespace(
+                type="succeeded",
+                message=SimpleNamespace(
+                    content=[SimpleNamespace(type="text", text="{")],
+                    stop_reason="max_tokens",
+                    usage=SimpleNamespace(input_tokens=8000, output_tokens=2000),
+                ),
+            ),
+        )
+        batches = FakeBatches(ended_after=1, results=[truncated])
+        runner, _ = _runner(batches)
+        out = runner.run(_items(1))
+        self.assertEqual(out["it-0"].kind, "invalid")
+        self.assertEqual(out["it-0"].completion.input_tokens, 8000)
+        self.assertGreater(out["it-0"].completion.cost_usd, 0)
 
     def test_errored_expired_and_missing_items(self) -> None:
         batches = FakeBatches(

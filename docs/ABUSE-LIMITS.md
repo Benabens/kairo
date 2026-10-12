@@ -8,7 +8,7 @@ Rien de tout cela n'est dans le code : ce sont des réglages.
 
 **Supabase → Authentication**
 - *Rate Limits* : e-mails envoyés par heure (voir `docs/EMAIL.md`), un lien par adresse toutes les 60 s (défaut), inscriptions et connexions par IP (défaut 30 par 5 min).
-- *Attack Protection → CAPTCHA* : **Cloudflare Turnstile**, à activer à l'ouverture. Gratuit, sans puzzle dans la plupart des cas. Demande un jeton posé par le formulaire de `/login` : le champ est à ajouter par le chantier 1 dans son formulaire d'inscription (`options.captchaToken`), et `challenges.cloudflare.com` à autoriser dans la CSP (`script-src`, `frame-src`). Sans cela, un script peut faire envoyer des liens de connexion à des adresses arbitraires et épuiser les 100 e-mails par jour de Resend.
+- *Attack Protection → CAPTCHA* : **Cloudflare Turnstile**, à activer à l'ouverture. Gratuit, sans puzzle dans la plupart des cas. Le formulaire de `/login` pose le jeton dès que `TURNSTILE_SITE_KEY` est définie (`app/src/lib/captcha.ts`) : la clé dans l'app **d'abord**, le CAPTCHA de Supabase **ensuite** — l'inverse casse la connexion (`docs/OPENING-CHECKLIST.md` § 4.3).
 - *Email* : « Confirm email » activé ; fournisseurs d'adresses jetables non bloqués au départ (à revoir si l'abus apparaît).
 
 **Vercel → Firewall**
@@ -25,7 +25,7 @@ Rien de tout cela n'est dans le code : ce sont des réglages.
 | `scan` | 4 par heure | `/api/scan` (réservée au propriétaire) |
 | `billing_checkout` | 10 par heure | `/api/billing/checkout` |
 | `billing_portal` | 20 par heure | `/api/billing/portal` |
-| `llm_enqueue` | 30 par heure | à brancher par le chantier 2 (mise en file d'un job) |
+| `llm_enqueue` | 30 par heure | `saveProfile` (`app/src/lib/data-actions.ts`) ; l'appel direct de la RPC ne passe pas par elle — un seul job ouvert par compte, budget décidé par le worker |
 | `apply_job` | 20 par heure | à brancher par le chantier 3 (essai, envoi) |
 | `profile_save` | 60 par heure | à brancher par les chantiers 1 et 3 |
 | `account_export` | 3 par jour | à brancher par le chantier 4 (export, suppression) |

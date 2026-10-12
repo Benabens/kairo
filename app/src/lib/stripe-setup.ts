@@ -12,8 +12,12 @@ import { LIMITS, LOOKUP_KEYS, PRICES, SPEND_CAP_USD_PER_MONTH, STRIPE_PRODUCT_ID
 
 /** Étiquette de la configuration de portail de Kairo (le compte Stripe sert aussi Cortex). */
 export const PORTAL_APP_TAG = "kairo";
-/** Ancien prix annuel (96 €), retiré de l'offre le 06/10/2026. */
-const LEGACY_LOOKUP_KEYS = ["kairo_pro_yearly"];
+/** Les deux prix du plan Pro (décision de Ben, 09/10/2026) : chacun sous sa lookup_key. */
+export const PRO_PRICES = [
+  { key: LOOKUP_KEYS.monthly, amount: PRICES.monthlyEur * 100, interval: "month", per: "mois", nickname: `Pro mensuel ${PRICES.monthlyEur} €` },
+  { key: LOOKUP_KEYS.yearly, amount: PRICES.yearlyEur * 100, interval: "year", per: "an", nickname: `Pro annuel ${PRICES.yearlyEur} €` },
+] as const;
+type ProPrice = (typeof PRO_PRICES)[number];
 const PRODUCT_NAME = "Kairo Pro";
 const PRODUCT_DESCRIPTION = "Abonnement mensuel à Kairo Pro : notation des offres par l'IA, échéances et dossiers de candidature étendus.";
 
@@ -78,11 +82,11 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && [...a].sort().join() === [...b].sort().join();
 }
 
-function priceMatches(p: Stripe.Price): boolean {
+function priceMatches(p: Stripe.Price, want: ProPrice): boolean {
   return (
-    p.unit_amount === PRICES.monthlyEur * 100 &&
+    p.unit_amount === want.amount &&
     p.currency === "eur" &&
-    p.recurring?.interval === "month" &&
+    p.recurring?.interval === want.interval &&
     p.recurring.interval_count === 1
   );
 }
@@ -120,33 +124,35 @@ export async function setupStripe(s: Stripe, o: SetupOptions): Promise<SetupRepo
     }
   }
 
-  // --- Prix : 15 €/mois sous la lookup_key, l'ancien montant est désactivé ------
-  const wanted = `${PRICES.monthlyEur * 100} eur / mois, lookup_key ${LOOKUP_KEYS.monthly}`;
-  if (current && priceMatches(current)) {
-    steps.push({ what: "prix", action: "inchangé", detail: `${current.id} (${wanted})` });
-  } else {
+  // --- Prix : mensuel et annuel, chacun sous sa lookup_key ; un ancien montant est désactivé ---
+  for (const want of PRO_PRICES) {
+    const existing = want.key === LOOKUP_KEYS.monthly
+      ? current
+      : ((await s.prices.list({ lookup_keys: [want.key], active: true, limit: 1 })).data[0] ?? null);
+    const wanted = `${want.amount} eur / ${want.per}, lookup_key ${want.key}`;
+    if (existing && priceMatches(existing, want)) {
+      steps.push({ what: "prix", action: "inchangé", detail: `${existing.id} (${wanted})` });
+      continue;
+    }
     let created: Stripe.Price | null = null;
     if (!o.dryRun) {
       created = await s.prices.create({
         product: product?.id ?? STRIPE_PRODUCT_ID,
         currency: "eur",
-        unit_amount: PRICES.monthlyEur * 100,
-        recurring: { interval: "month" },
-        lookup_key: LOOKUP_KEYS.monthly,
+        unit_amount: want.amount,
+        recurring: { interval: want.interval },
+        lookup_key: want.key,
         transfer_lookup_key: true,
-        nickname: `Pro mensuel ${PRICES.monthlyEur} €`,
+        nickname: want.nickname,
       });
-      await s.products.update(created.product as string, { default_price: created.id });
+      // Le mensuel reste le prix affiché par défaut du produit.
+      if (want.key === LOOKUP_KEYS.monthly) await s.products.update(created.product as string, { default_price: created.id });
     }
     say("prix", "créé", "à créer", `${created?.id ?? "nouveau prix"} (${wanted})`);
-    if (current) {
-      if (!o.dryRun) await s.prices.update(current.id, { active: false });
-      say("ancien prix", "désactivé", "à désactiver", `${current.id} (${current.unit_amount} ${current.currency}) — les abonnements déjà ouverts dessus continuent`);
+    if (existing) {
+      if (!o.dryRun) await s.prices.update(existing.id, { active: false });
+      say("ancien prix", "désactivé", "à désactiver", `${existing.id} (${existing.unit_amount} ${existing.currency}) — les abonnements déjà ouverts dessus continuent`);
     }
-  }
-  for (const p of (await s.prices.list({ lookup_keys: LEGACY_LOOKUP_KEYS, active: true })).data) {
-    if (!o.dryRun) await s.prices.update(p.id, { active: false });
-    say("ancien prix", "désactivé", "à désactiver", `${p.id} (${p.lookup_key}, ${p.unit_amount} ${p.currency})`);
   }
 
   // --- Portail client : configuration propre à Kairo ----------------------------

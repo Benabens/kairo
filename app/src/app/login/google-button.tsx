@@ -39,8 +39,7 @@ export function GoogleButton({ enabled }: { enabled: boolean | null }) {
       </button>
       {off ? (
         <p id="google-off" className="login-hint">
-          Pas encore activé sur ce Kairo — identifiants Google à coller dans Supabase
-          (voir docs/AUTH-GOOGLE.md). Le lien par email fonctionne.
+          La connexion avec Google n&apos;est pas disponible pour l&apos;instant. Le lien par email fonctionne.
         </p>
       ) : null}
       {state.error ? <p className="login-msg error" role="alert">{state.error}</p> : null}

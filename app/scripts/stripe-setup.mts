@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Stripe from "stripe";
+import { sellingBlockers } from "../src/lib/legal";
 import { setupStripe } from "../src/lib/stripe-setup";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,6 +40,11 @@ if (runtimeKey && !keyRe.test(runtimeKey)) die(`Clé de l'app refusée : attendu
 if (!test && /localhost|127\.0\.0\.1|vercel\.app/.test(site) && !flag("--allow-any-site")) {
   die(`En live, le webhook doit viser le domaine définitif, pas « ${site} » (forcer : --allow-any-site).`);
 }
+
+// Rappel, sans bloquer (décision de Ben du 09/10/2026 : la vente ouvre sans attendre) : les
+// mentions de vente encore à publier dans app/src/lib/legal.ts.
+const missingLegal = sellingBlockers();
+if (!test && missingLegal.length) console.warn(`⚠ Mentions encore à publier : ${missingLegal.join(" ; ")}.`);
 
 // Les clés ne restent que dans ce processus : rien n'en hérite (la CLI Vercel reçoit la valeur sur stdin).
 delete process.env.STRIPE_SETUP_KEY;

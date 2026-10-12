@@ -68,25 +68,45 @@ export function jobHeadline(job: LlmJob): string {
 
 export type JobTone = "muted" | "active" | "ok" | "error";
 
+/**
+ * Ce qu'un compte du cloud (backend `sdk`) lit de la raison d'une attente : son quota ou son
+ * plafond, en clair. Le texte du worker (sortie d'un script, montants, plafond de tout le
+ * service) est fait pour le propriétaire — il ne s'affiche pas à un autre compte.
+ */
+function cloudReason(lastError: string | null | undefined): string | null {
+  if (!lastError) return null;
+  if (/^quota /.test(lastError)) return "quota du jour atteint, reprise demain";
+  if (/^plafond mensuel/.test(lastError)) return "plafond du mois atteint, reprise le mois prochain";
+  return null;
+}
+
 /** Deuxième partie : l'état (« en attente », « en cours (612 notées) », « terminé », « en échec »). */
 export function jobState(job: LlmJob): { label: string; tone: JobTone } {
   const scored = job.progress?.scored ?? 0;
+  const cloud = job.backend === "sdk";
+  const reason = cloud ? cloudReason(job.lastError) : (job.lastError ?? null);
   switch (job.status) {
     case "queued":
       return { label: "en attente", tone: "muted" };
     case "waiting":
-      return { label: job.lastError ? `en attente (reprise prévue) — ${job.lastError}` : "en attente (reprise prévue)", tone: "muted" };
+      if (cloud) return { label: reason ? `en attente — ${reason}` : "en attente (reprise prévue)", tone: "muted" };
+      return { label: reason ? `en attente (reprise prévue) — ${reason}` : "en attente (reprise prévue)", tone: "muted" };
     case "running":
       return { label: scored > 0 ? `en cours (${formatCount(scored)} notées)` : "en cours", tone: "active" };
     case "done":
       return { label: "terminé", tone: "ok" };
     case "failed":
-      return { label: job.lastError ? `en échec — ${job.lastError}` : "en échec", tone: "error" };
+      return { label: reason ? `en échec — ${reason}` : "en échec", tone: "error" };
   }
 }
 
-/** Troisième partie : backend et tokens (« abonnement Claude Code · 812 k tokens »). */
+/**
+ * Troisième partie : backend et tokens (« abonnement Claude Code · 812 k tokens »). Pour un
+ * compte du cloud : rien — ni fournisseur, ni tokens, ni coût (le sien se lit dans
+ * « Abonnement », en quotas).
+ */
 export function jobMeta(job: LlmJob): string {
+  if (job.backend === "sdk") return "";
   const parts = [BACKEND_LABEL[job.backend]];
   const tokens = (job.usage?.inputTokens ?? 0) + (job.usage?.outputTokens ?? 0);
   if (tokens > 0) parts.push(formatTokens(tokens));

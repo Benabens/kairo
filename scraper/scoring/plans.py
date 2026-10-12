@@ -1,4 +1,4 @@
-"""Offre et quotas — docs/PRICING-DECISIONS.md (06/10/2026 : Pro 15 €/mois). Source unique
+"""Offre et quotas — docs/PRICING-DECISIONS.md (09/10/2026 : Pro 9 €/mois ou 79 €/an). Source unique
 côté Python ; miroir app/src/lib/plans.ts. Les metadata du produit Stripe `kairo_pro` (reçues
 par webhook dans subscription.limits) priment sur ces constantes quand elles existent.
 

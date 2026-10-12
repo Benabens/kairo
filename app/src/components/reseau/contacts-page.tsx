@@ -36,7 +36,7 @@ import {
   useNetworkStore,
 } from "@/lib/reseau/store";
 import type { Contact, Group } from "@/lib/reseau/types";
-import { useAppStore } from "@/lib/store";
+import { useAppState, useAppStore } from "@/lib/store";
 import { Avatar, DropMenu, Icon, useClickOutside } from "./ui";
 
 const SORTS: ContactSort[] = ["recent", "cold", "name"];
@@ -44,6 +44,7 @@ const ALL = "__all";
 
 export function ContactsPage() {
   const net = useNetworkState();
+  const { owner } = useAppState();
   const store = useNetworkStore();
   const app = useAppStore();
   const router = useRouter();
@@ -238,7 +239,9 @@ export function ContactsPage() {
               <b>{net.contacts.length === 0 ? "Aucun contact pour l'instant." : "Personne avec ces filtres."}</b>
               <p>
                 {net.contacts.length === 0
-                  ? "Note ta prochaine rencontre : l'IA en tire une fiche que tu valides."
+                  ? owner
+                    ? "Note ta prochaine rencontre : l'IA en tire une fiche que tu valides."
+                    : "Note ta prochaine rencontre : elle devient une fiche que tu complètes."
                   : group && group.memberIds.length === 0
                     ? "Ce groupe est vide : « Ajouter des contacts » ci-dessus."
                     : "Élargis la recherche ou efface les filtres."}

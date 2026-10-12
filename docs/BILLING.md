@@ -1,7 +1,7 @@
 # Paiement Stripe et quotas — brancher, tester, passer en live
 
-Décisions : `docs/PRICING-DECISIONS.md` (Free 10 / 5 / 3, Pro 150 / 50 / 30, **15 €/mois, mensuel seul**,
-essai 7 jours carte demandée — un seul essai par compte —, plafond d'API par compte et par mois : 0,50 $ en Free, 4 $ en Pro). Le propriétaire n'est
+Décisions : `docs/PRICING-DECISIONS.md` (Free 10 / 5 / 3, Pro 150 / 50 / 30, **9 €/mois ou 79 €/an** — grille A, 09/10 —,
+**pas d'essai gratuit** (décision de Ben, 09/10 : payant dès la souscription), plafond d'API par compte et par mois : 0,50 $ en Free, 4 $ en Pro). Le propriétaire n'est
 jamais facturé ni soumis aux quotas (routage `claude-cli`, docs/LLM-ROUTING.md). **Mode TEST
 uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 
@@ -54,7 +54,31 @@ uniquement aujourd'hui** ; aucune inscription publique (RLS 014 conservée).
 5. Vérifier : Réglages → Abonnement avec un compte **non propriétaire** (tests uniquement : les
    inscriptions restent fermées, donc via un utilisateur créé à la main en base de test) → Pro
    mensuel → carte de test `4242 4242 4242 4242` → retour `/reglages?billing=success`, ligne
-   `subscription` en `trialing`, `billing_event` rempli.
+   `subscription` en `active`, `billing_event` rempli.
+
+## Quand le paiement est proposé (garde-fou du 09/10)
+
+`billingClosedReason` (`app/src/lib/billing.ts`) ferme le paiement aux comptes dans un seul cas :
+
+| Clé posée | Inscriptions | Paiement |
+|---|---|---|
+| test | fermées | ouvert (seul le propriétaire entre, et il ne s'abonne pas) |
+| test | **ouvertes** | **fermé** : la carte 4242 donnerait le Pro à tous. Banc d'essai local : `KAIRO_ALLOW_TEST_BILLING=1` |
+| live | — | ouvert |
+
+Fermé = bouton « Pro — bientôt » (`checkoutOpen` du résumé d'abonnement) et `POST /api/billing/checkout`
+en 503. Les abonnés gardent le portail. Le propriétaire lit la raison dans `/api/billing/diag`
+(`checkoutClosed`, `null` quand c'est ouvert).
+
+**SIRET et médiateur** : le 09/10 au soir, Ben a fait retirer la condition qui fermait la vente en live tant
+qu'ils manquaient (« j'ai géré ça, ça arrive bientôt »). Les mentions et les CGV écrivent « SIRET : en cours
+d'attribution » et « médiateur : adhésion en cours, coordonnées publiées ici dès réception ». Ce qui reste à
+publier se lit dans `/api/billing/diag` (`legalPending`) et se complète dans `lib/legal.ts` (`EDITOR.siret`,
+`MEDIATOR`) ; `scripts/setup-stripe-live.sh` le rappelle sans s'arrêter.
+
+Le webhook n'applique que les événements de Kairo (marque `app=kairo` posée sur la session et
+l'abonnement, ou produit `kairo_pro`) : le compte Stripe sert aussi Cortex. Un compte n'est jamais
+retrouvé par l'adresse e-mail du payeur.
 
 ## Passer en live (Ben seul, avec ses clés)
 
@@ -64,26 +88,29 @@ Le script fait tout ce qui passe par l'API ; le reste est du dashboard.
    - Settings → Business → Public details : nom « Kairo », e-mail de support, **Terms of service URL** =
      `https://<domaine>/legal/cgv`, Privacy policy = `/legal/confidentialite`. Sans l'URL des conditions,
      Stripe refuse la case obligatoire et le Checkout renvoie une erreur.
-   - Settings → Billing → Subscriptions and emails : activer « Send a reminder email 7 days before a free
-     trial ends » et les e-mails de facture / paiement échoué ; « Manage failed payments » : 3-4 relances puis
-     annulation de l'abonnement.
+   - Settings → Billing → Subscriptions and emails : activer les e-mails de facture / paiement échoué ;
+     « Manage failed payments » : 3-4 relances puis annulation de l'abonnement. (Pas de rappel de fin
+     d'essai : il n'y a plus d'essai.)
    - Settings → Payment methods : carte + Link (les moyens de paiement se règlent ici, jamais dans le code).
    - Pas de Stripe Tax : franchise en base, le prix est le prix total.
+   - Settings → Billing → modèle de facture → pied de page par défaut :
+     `Benjamin Abensur EI — SIRET … — TVA non applicable, art. 293 B du CGI` (mention obligatoire sur
+     chaque facture en franchise en base ; à contrôler sur la première facture réelle).
    - Developers → API keys : créer deux clés restreintes — **mise en place** (Products, Prices, Customer
      portal, Webhook endpoints en écriture ; à révoquer ensuite) et **app** (Checkout Sessions, Customer
      portal, Customers en écriture ; Prices, Products, Subscriptions, Webhook endpoints en lecture).
-2. **Répétition sur la sandbox** (recale aussi le prix de test de 12 € à 15 €, retire l'annuel) :
+2. **Répétition sur la sandbox** (recale aussi les prix de test à 9 €/mois et 79 €/an) :
    `bash scripts/setup-stripe-live.sh --test --dry-run --site https://<domaine>` puis sans `--dry-run`.
 3. **Live** : `bash scripts/setup-stripe-live.sh --dry-run --site https://<domaine>` (lecture seule), puis la
    même commande sans `--dry-run`. Saisie masquée des deux clés ; le script crée le produit `kairo_pro`
-   « Kairo Pro », le prix 15 €/mois (`kairo_pro_monthly`), la configuration de portail de Kairo (metadata
+   « Kairo Pro », les prix 9 €/mois (`kairo_pro_monthly`) et 79 €/an (`kairo_pro_yearly`), la configuration de portail de Kairo (metadata
    `app=kairo`, résiliation en fin de période — celle de Cortex n'est pas touchée), le webhook
    `https://<domaine>/api/billing/webhook` (6 événements, version d'API du SDK), puis pose dans Vercel
    (production) `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` et le marqueur `KAIRO_STRIPE_LIVE`. Idempotent ;
    `--rotate-webhook` pour un nouveau secret de signature.
 4. `./deploy.sh` depuis un worktree propre : avec le marqueur, il **ne remplace plus** les clés live par les
    clés de test de `.env.local`, et il vérifie les 5 pages `/legal/*` (200) et le webhook (400 sans signature).
-5. `GET /api/billing/diag` connecté en propriétaire : en live, lectures seules (prix à 1 500 eur, portail,
+5. `GET /api/billing/diag` connecté en propriétaire : en live, lectures seules (prix à 900 eur par mois et 7 900 eur par an, portail,
    webhook) ; `live: true`.
 6. Un vrai paiement de bout en bout avec un compte non propriétaire, puis résiliation depuis le portail ;
    vérifier `subscription`, `billing_event`, et l'e-mail de confirmation.

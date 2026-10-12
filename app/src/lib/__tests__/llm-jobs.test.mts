@@ -66,7 +66,16 @@ describe("texte de Réglages", () => {
     const sdk = job({ backend: "sdk", kind: "requirements", status: "done", progress: { scored: 40 },
       usage: { inputTokens: 20_000, outputTokens: 4_000, costUsd: 0.031, billed: true } });
     assert.equal(jobHeadline(sdk), "Exigences des annonces · 40 annonces traitées");
-    assert.equal(norm(jobMeta(sdk)), "API Anthropic (crédits) · 24 k tokens · 0,031 $");
+    // Un compte du cloud ne lit ni le fournisseur, ni les tokens, ni le coût de son job.
+    assert.equal(jobMeta(sdk), "");
+  });
+  it("compte du cloud : la raison d'une attente en clair, jamais la sortie du worker", () => {
+    const wait = (lastError: string) => jobState(job({ backend: "sdk", status: "waiting", lastError })).label;
+    assert.equal(wait("quota free atteint : 10 offre(s) notée(s) aujourd'hui sur 10"), "en attente — quota du jour atteint, reprise demain");
+    assert.equal(wait("plafond mensuel atteint : 0.50 $ dépensés + 0.01 $ estimés > 0.50 $ — règles seules jusqu'au mois prochain"), "en attente — plafond du mois atteint, reprise le mois prochain");
+    assert.equal(wait("plafond global atteint : 50.00 $ dépensés ou engagés ce mois-ci + 0.01 $ estimés > 50.00 $ (KAIRO_SPEND_CAP_USD)"), "en attente (reprise prévue)");
+    assert.equal(wait("exit 1 : Traceback (most recent call last): File \"/app/account_score.py\""), "en attente (reprise prévue)");
+    assert.equal(jobState(job({ backend: "sdk", status: "failed", lastError: "exit 1 après 6 tentatives : Traceback…" })).label, "en échec");
   });
   it("formatTokens", () => {
     assert.equal(norm(formatTokens(3200)), "3 200 tokens");
