@@ -174,6 +174,24 @@ def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]
     return out
 
 
+def _fetch_by_posting(client: Client, urls: list[str]) -> dict[str, dict]:
+    """Offres du catalogue de même CLÉ D'ANNONCE que ces adresses, indexées par l'adresse
+    donnée (`kairo_catalogue_by_url`, migration 105 : la règle de clé n'est écrite qu'en SQL).
+
+    Dernier recours du rapprochement, après l'empreinte et l'adresse exacte : la même annonce
+    sous une autre forme d'adresse (board Greenhouse → site de l'entreprise) ou dont
+    l'empreinte a changé. Sans la migration, ou si l'appel échoue : rien, comme avant."""
+    try:
+        matches: list[dict] = []
+        for chunk in _chunks(list(dict.fromkeys(urls)), _WRITE_CHUNK):
+            found = client.rpc("kairo_catalogue_by_url", {"p_urls": chunk}).execute().data
+            matches.extend(found or [])
+    except Exception:  # noqa: BLE001 — fonction absente (105 non appliquée) : pas de rapprochement
+        return {}
+    by_id = _fetch_by(client, "id", [m["id"] for m in matches]) if matches else {}
+    return {m["url"]: by_id[m["id"]] for m in matches if m["id"] in by_id}
+
+
 def _fetch_score_rows(client: Client, column: str, values: list[str]) -> list[dict]:
     """Charge uniquement les champs nécessaires pour réutiliser un scoring.
 
@@ -387,7 +405,8 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
     Une même annonce peut revenir avec un titre ou un lieu reformulés (donc un
     hash différent) mais la même URL : ces lignes sont rapprochées par URL et
     mises à jour par leur `id` — sans ça, l'insert violerait l'unicité de l'url
-    dans le catalogue à chaque run.
+    dans le catalogue à chaque run. En dernier recours, par leur clé d'annonce
+    (`_fetch_by_posting`) : la même annonce sous une autre forme d'adresse.
 
     Les faits de l'annonce vont au catalogue ; la note, sa raison et le verdict
     des règles vont à la lecture du compte du client (`personal`). Chaque moitié
@@ -401,6 +420,8 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
         r["url"] for r in rows if r["dedupe_hash"] not in existing and r.get("url")
     ]
     by_url = _fetch_by(client, "url", unmatched_urls) if unmatched_urls else {}
+    still_unmatched = [url for url in unmatched_urls if url not in by_url]
+    by_posting = _fetch_by_posting(client, still_unmatched) if still_unmatched else {}
 
     new_rows: list[dict] = []
     changed_rows: list[dict] = []
@@ -411,7 +432,7 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
         prev = existing.get(row["dedupe_hash"])
         by_hash = prev is not None
         if prev is None:
-            prev = by_url.get(row.get("url"))
+            prev = by_url.get(row.get("url")) or by_posting.get(row.get("url"))
         if prev is None:
             new_rows.append(row)
             continue
@@ -576,11 +597,21 @@ class DedupeReport:
     examples: list[str] = field(default_factory=list)
 
 
+def _is_posting(row: dict) -> bool:
+    """Annonce d'une page carrière identifiée par son numéro : un ATS liste chaque poste une
+    fois, deux identifiants sont deux postes — elle n'est jamais fusionnée dans une autre."""
+    from sources.boards import posting_id_of  # import tardif : sources importe dedupe
+
+    return str(row.get("source") or "").startswith("ats:") and bool(posting_id_of(row.get("url")))
+
+
 def _rank(row: dict, tracked: set[str]) -> tuple:
-    """Meilleure occurrence : suivie d'abord, puis meilleur score, description la
-    plus complète, présence d'une deadline réelle (départage stable par id)."""
+    """Meilleure occurrence : suivie d'abord, puis l'annonce d'une page carrière (la version
+    directe est la référence), puis meilleur score, description la plus complète, présence
+    d'une deadline réelle (départage stable par id)."""
     return (
         row["id"] in tracked,
+        _is_posting(row),
         row["score"] if row["score"] is not None else -1,
         len(row.get("description") or ""),
         row.get("deadline") is not None,
@@ -594,13 +625,14 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
     Garde la meilleure occurrence, y appose une trace des libellés de lieu
     fusionnés, et supprime les autres — SAUF celles suivies au kanban par un
     compte, quel qu'il soit (une `application` entraînerait la carte en cascade),
-    jamais supprimées. Les offres privées d'un compte ne sont jamais concernées.
+    et SAUF les annonces d'une page carrière identifiées par leur numéro (deux
+    numéros = deux postes). Les offres privées d'un compte ne sont jamais concernées.
 
     `dry_run=True` (défaut de l'ingestion) : rien n'est écrit ni supprimé, le
     rapport dit ce qui fusionnerait. La suppression n'a lieu que sur demande
     explicite (`dedupe_cleanup.py --apply`).
     """
-    cols = "id,title,company,location,description,score,deadline"
+    cols = "id,title,company,location,description,score,deadline,source,url"
     rows: list[dict] = []
     page = 0
     while True:
@@ -630,8 +662,10 @@ def collapse_fuzzy_duplicates(client: Client, dry_run: bool = False) -> DedupeRe
             continue
         winner = max(members, key=lambda r: _rank(r, tracked))
         losers = [m for m in members if m["id"] != winner["id"]]
-        deletable = [m for m in losers if m["id"] not in tracked]
-        report.kept_tracked += len(losers) - len(deletable)
+        # Jamais supprimées : une offre suivie au kanban, et une AUTRE annonce d'une page
+        # carrière (même titre, même ville, autre numéro : c'est un autre poste).
+        deletable = [m for m in losers if m["id"] not in tracked and not _is_posting(m)]
+        report.kept_tracked += sum(m["id"] in tracked for m in losers)
         if not deletable:
             continue  # tous les autres sont suivis → on n'y touche pas
 

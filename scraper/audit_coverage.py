@@ -40,7 +40,7 @@ from typing import Any
 import yaml
 
 from sources import registry
-from sources.boards import CONNECTORS
+from sources.boards import CONNECTORS, posting_id_of
 from sources.boards.core import BoardTarget, Stub, is_student
 from sources.boards.http import Blocked, PoliteHttp
 
@@ -48,7 +48,6 @@ ROOT = Path(__file__).resolve().parent
 REFERENCE_PATH = ROOT / "audit" / "reference.yaml"
 REPORT_DIR = ROOT.parent / "docs" / "audits"
 
-_GREENHOUSE_ID_RE = re.compile(r"[?&]gh_jid=(\d+)|greenhouse\.io/[\w-]+/jobs/(\d+)")
 # Empreintes de plateformes dans le HTML d'une page carrière. Ordre = priorité d'affichage.
 _FINGERPRINTS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (name, re.compile(pattern, re.IGNORECASE))
@@ -94,15 +93,9 @@ class Row:
 
 def posting_key(url: str) -> str:
     """L'identifiant d'annonce contenu dans une adresse — la même annonce a plusieurs
-    adresses (board Greenhouse, site de l'entreprise, langue, paramètres de suivi)."""
-    match = _GREENHOUSE_ID_RE.search(url)
-    if match:
-        return match.group(1) or match.group(2)
-    for connector in CONNECTORS.values():
-        found = connector.posting_id(url)
-        if found:
-            return found
-    return url
+    adresses (board Greenhouse, site de l'entreprise, langue, paramètres de suivi). Sans
+    identifiant reconnu : l'adresse elle-même."""
+    return posting_id_of(url) or url
 
 
 def _is_direct(row: dict[str, Any]) -> bool:

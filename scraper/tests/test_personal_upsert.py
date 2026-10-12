@@ -8,6 +8,7 @@ Le faux client ci-dessous tient les deux tables et la vue `my_opportunity` (le c
 from __future__ import annotations
 
 import itertools
+import re
 import unittest
 from types import SimpleNamespace
 
@@ -265,6 +266,75 @@ class UpsertSplitsFactsAndReadingTests(unittest.TestCase):
         self.assertEqual(
             (base.offers[0]["company"], base.offers[0]["deadline"]), ("Acme bis", "2026-12-01")
         )
+
+
+class KeyedBase(FakeBase):
+    """Une base qui a la migration 105 : `kairo_catalogue_by_url` retrouve l'offre du
+    catalogue de même clé d'annonce (ici : le numéro en fin d'adresse)."""
+
+    @staticmethod
+    def _key(url: str) -> str:
+        match = re.search(r"(\d+)\D*$", url)
+        return match.group(1) if match else url
+
+    def rpc(self, name: str, params: dict) -> SimpleNamespace:
+        assert name == "kairo_catalogue_by_url", name
+        self.calls.append((name, "read"))
+        found = []
+        for url in params["p_urls"]:
+            match = next(
+                (o for o in self.offers
+                 if o.get("added_by") is None and o.get("url")
+                 and self._key(o["url"]) == self._key(url)),
+                None,
+            )
+            if match:
+                found.append({"url": url, "id": match["id"]})
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=found))
+
+
+class UpsertFindsAPostingUnderAnotherAddressTests(unittest.TestCase):
+    """L'empreinte d'une annonce directe change (son identifiant y entre) et son adresse peut
+    avoir changé de forme : l'offre déjà au catalogue est mise à jour EN PLACE, pas doublée."""
+
+    OLD = dict(dedupe_hash="h-contenu", url="https://job-boards.greenhouse.io/acme/jobs/700",
+               source="ats:greenhouse:acme")
+    NEW = dict(dedupe_hash="h-annonce-700", url="https://www.acme.com/jobs?gh_jid=700",
+               source="ats:greenhouse:acme")
+
+    def test_retrouvee_par_sa_cle_d_annonce(self) -> None:
+        base = KeyedBase(BEN)
+        db.upsert_opportunities(base, [offer("Quant Intern", **self.OLD)])
+        report = db.upsert_opportunities(base, [offer("Quant Intern", **self.NEW, score=90)])
+
+        self.assertEqual((report.inserted, report.updated, report.errors), (0, 1, []))
+        (row,) = base.offers
+        self.assertEqual((row["dedupe_hash"], row["url"]), ("h-annonce-700", self.NEW["url"]))
+        self.assertEqual(base.reading("Quant Intern")["score"], 90)  # la note suit l'offre
+
+    def test_une_autre_annonce_reste_une_nouvelle_offre(self) -> None:
+        base = KeyedBase(BEN)
+        db.upsert_opportunities(base, [offer("Quant Intern", **self.OLD)])
+        other = dict(dedupe_hash="h-annonce-701", url="https://www.acme.com/jobs?gh_jid=701",
+                     source="ats:greenhouse:acme")
+        report = db.upsert_opportunities(base, [offer("Quant Intern", **other)])
+        self.assertEqual((report.inserted, report.updated), (1, 0))
+        self.assertEqual(len(base.offers), 2)  # deux annonces homonymes : deux offres
+
+    def test_sans_la_migration_105_l_ingestion_fait_comme_avant(self) -> None:
+        base = FakeBase(BEN)  # pas de `rpc` : fonction absente
+        db.upsert_opportunities(base, [offer("Quant Intern", **self.OLD)])
+        report = db.upsert_opportunities(base, [offer("Quant Intern", **self.NEW)])
+        self.assertEqual((report.inserted, report.errors), (1, []))
+
+    def test_l_offre_privee_d_un_compte_n_est_jamais_rapprochee(self) -> None:
+        base = KeyedBase(BEN)
+        base.offers.append({"id": "priv", "added_by": ALICE, "title": "Quant Intern",
+                            "dedupe_hash": "manual:alice:x", "url": self.OLD["url"]})
+        report = db.upsert_opportunities(base, [offer("Quant Intern", **self.NEW)])
+        self.assertEqual(report.inserted, 1)
+        self.assertEqual(next(o for o in base.offers if o["id"] == "priv")["dedupe_hash"],
+                         "manual:alice:x")
 
 
 class ProfileBaseTests(unittest.TestCase):

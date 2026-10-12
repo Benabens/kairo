@@ -41,6 +41,26 @@ def posting_hash(source: str, posting_id: str, title: str, company: str, locatio
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
+def offer_hash(title: str, company: str, location: str, source: str, url: str | None) -> str:
+    """L'empreinte d'upsert d'une offre (`opportunity.dedupe_hash`).
+
+    Une annonce d'une page carrière (`ats:*`) dont l'adresse porte son identifiant est
+    identifiée PAR LUI (`posting_hash`) : deux annonces distinctes de même titre, même société
+    et même lieu sont deux offres — un ATS liste chaque poste une fois. Sans identifiant, et
+    pour toute autre source (reprise LinkedIn / Indeed, événement), l'empreinte reste celle du
+    contenu : la même offre vue deux fois n'en fait qu'une.
+
+    Une offre directe et sa reprise n'ont donc plus la même empreinte : c'est la clé de
+    doublons (`cluster_key`, plus bas) qui les rapproche, et garde la ligne ouverte."""
+    if source.startswith("ats:"):
+        from sources.boards import posting_id_of  # import tardif : sources importe dedupe
+
+        posting = posting_id_of(url)
+        if posting:
+            return posting_hash(source, posting, title, company, location)
+    return content_hash(title, company, location)
+
+
 # Libellés « sans lieu » (télétravail / en ligne) → une seule clé, quel que soit le mot.
 _REMOTE_WORDS = frozenset(
     {"remote", "online", "worldwide", "anywhere", "virtual", "teletravail", "télétravail"}
