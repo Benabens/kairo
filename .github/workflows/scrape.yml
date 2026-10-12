@@ -90,6 +90,13 @@ jobs:
             ${{ inputs.mass_rescore == true && '--max-stale 100000' || '' }} \
             2>&1 | tee enqueue.log
 
+      # Classement de tous les comptes (docs/RANKING.md) : faits des nouvelles annonces,
+      # doublons entre sources, notes corrigées par la faisabilité. Déterministe, aucun
+      # appel à une IA, idempotent. Placé en dernier : un échec rougit le run sans rien
+      # empêcher de ce qui précède.
+      - name: Classement — faisabilité et doublons (sans IA)
+        run: uv run python rerank.py --all 2>&1 | tee rerank.log
+
 
       - name: Récapitulatif
         if: always()
@@ -108,5 +115,9 @@ jobs:
             echo "### Ingestion"
             echo '```'
             tail -n 45 ingest.log 2>/dev/null || echo "(non exécutée)"
+            echo '```'
+            echo "### Classement (sans IA)"
+            echo '```'
+            tail -n 12 rerank.log 2>/dev/null || echo "(non exécuté)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
