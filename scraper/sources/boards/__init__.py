@@ -7,11 +7,12 @@ plateformes historiques (Greenhouse, Lever, Ashby, SmartRecruiters) restent dans
 
 from __future__ import annotations
 
-from . import eightfold, janestreet, jibe, oracle, workday
+from . import amazon, eightfold, janestreet, jibe, oracle, workday
 from .core import Connector
 
 CONNECTORS: dict[str, Connector] = {
-    module.PROVIDER: module for module in (eightfold, workday, oracle, janestreet, jibe)
+    module.PROVIDER: module
+    for module in (eightfold, workday, oracle, janestreet, jibe, amazon)
 }
 
 __all__ = ["CONNECTORS"]
