@@ -1,0 +1,116 @@
+"""Audit de couverture : appariement source ↔ catalogue et mise en tableau."""
+
+from __future__ import annotations
+
+import unittest
+
+import audit_coverage as audit
+from sources.boards.core import Stub
+
+
+def stub(posting: str, title: str, **extra) -> Stub:
+    url = f"https://campusjobs.mlp.com/careers/job/{posting}"
+    return Stub(id=posting, title=title, location="Paris, France", url=url, **extra)
+
+
+class PostingKeyTests(unittest.TestCase):
+    """Une annonce se reconnaît à son identifiant, quelle que soit la forme de l'adresse."""
+
+    def test_greenhouse_sous_toutes_ses_formes(self) -> None:
+        for url in (
+            "https://job-boards.greenhouse.io/janestreet/jobs/8589868002",
+            "https://boards.greenhouse.io/spacex/jobs/8589868002?gh_jid=8589868002",
+            "https://www.janestreet.com/join-jane-street/apply/8589868002?gh_jid=8589868002",
+            "https://www.optiver.com/join-us/jobs/8589868002/?gh_jid=8589868002",
+        ):
+            self.assertEqual(audit.posting_key(url), "8589868002", url)
+
+    def test_connecteurs(self) -> None:
+        self.assertEqual(
+            audit.posting_key("https://campusjobs.mlp.com/careers/job/755957778850?domain=mlp.com"),
+            "755957778850",
+        )
+        self.assertEqual(
+            audit.posting_key(
+                "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite"
+                "/job/UK-Cambridge/CPU-Compiler-Intern---2027_JR2027251"
+            ),
+            "JR2027251",
+        )
+        self.assertEqual(
+            audit.posting_key(
+                "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210765547"
+            ),
+            "210765547",
+        )
+
+    def test_adresse_sans_identifiant_connu(self) -> None:
+        url = "https://www.linkedin.com/jobs/view/4312345678"
+        self.assertEqual(audit.posting_key(url), url)
+
+
+class CoverageTests(unittest.TestCase):
+    SOURCE = [
+        stub("755957778850", "2027 Quantitative Researcher Intern, Paris"),
+        stub("755957962398", "2027 Quantitative Researcher Intern, Zug"),
+        stub("755945162198", "Compliance Analyst"),
+    ]
+
+    def test_avant_la_collecte_rien_n_est_couvert(self) -> None:
+        """Les reprises LinkedIn et les ajouts à la main d'un compte ne comptent pas."""
+        catalogue = [
+            {"source": "linkedin", "title": "Quantitative Researcher", "kind": "job",
+             "url": "https://www.linkedin.com/jobs/view/1", "private": False},
+            {"source": "custom:manual", "title": "2027 Quantitative Researcher Intern, Paris",
+             "kind": "internship", "private": True,
+             "url": "https://campusjobs.mlp.com/careers/job/755957778850"},
+        ]
+        row = audit.coverage("Millennium", self.SOURCE, catalogue, campus=True)
+
+        self.assertEqual(row.at_source, 3)  # board campus : tout est compté
+        self.assertEqual(row.direct, 0)
+        self.assertEqual(row.matched, 0)
+        self.assertEqual(row.percent, 0)
+        self.assertEqual(row.copies, 1)
+        self.assertEqual(row.private, 1)
+
+    def test_apres_la_collecte(self) -> None:
+        catalogue = [
+            {"source": "ats:eightfold:campusjobs.mlp.com", "title": s.title, "kind": "internship",
+             "url": s.url, "private": False}
+            for s in self.SOURCE
+        ]
+        row = audit.coverage("Millennium", self.SOURCE, catalogue, campus=True)
+        self.assertEqual((row.at_source, row.matched, row.percent), (3, 3, 100))
+
+    def test_sur_un_board_general_seules_les_offres_etudiantes_comptent(self) -> None:
+        source = [
+            stub("1", "Software Engineer Intern"),
+            stub("2", "Staff Software Engineer"),
+            stub("3", "Software QA Engineer", student=True),  # « New College Graduate »
+        ]
+        row = audit.coverage("Acme", source, [], campus=False)
+        self.assertEqual(row.at_source, 2)
+
+    def test_source_non_mesuree(self) -> None:
+        row = audit.coverage("Citadel", None, [], campus=False)
+        self.assertIsNone(row.at_source)
+        self.assertIsNone(row.percent)
+
+
+class ReportTests(unittest.TestCase):
+    def test_tableau(self) -> None:
+        rows = [
+            audit.Row("Millennium", platform="eightfold", at_source=45, direct=45, matched=45,
+                      copies=56, private=4),
+            audit.Row("Citadel", platform="site maison", at_source=None, direct=0, matched=0,
+                      copies=12, private=0, note="pas d'API"),
+        ]
+        table = audit.render(rows)
+        self.assertIn("| Millennium | eightfold | 45 | 45 | 45 | 100 % | 56 |", table)
+        self.assertIn("| Citadel | site maison | n/d | 0 | 0 | — | 12 |", table)
+        self.assertIn("pas d'API", table)
+
+
+if __name__ == "__main__":
+    unittest.main()
