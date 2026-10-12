@@ -8,6 +8,7 @@ import httpx
 
 from sources.boards import google
 from sources.boards.core import BoardTarget
+from sources.boards.http import Blocked
 from tests.boards_fixtures import load, replay
 
 GOOGLE = BoardTarget(provider="google", name="Google", slug="google.com/careers")
@@ -37,6 +38,18 @@ class GoogleListingTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         params = dict(seen[0].url.params)
         self.assertEqual(params, {"target_level": "INTERN_AND_APPRENTICE", "sort_by": "date"})
+
+    def test_sous_le_vrai_robots_txt_de_google(self) -> None:
+        """Les règles réelles du site : la première page des résultats est permise, toute page
+        suivante interdite. Le client refuse la seconde ; le connecteur ne la demande pas."""
+        http, seen = replay(google_careers, robots=load("google/robots.txt"))
+        self.assertEqual(len(google.listing(http, GOOGLE)), 2)
+        self.assertEqual(len(seen), 1)
+
+        for params in ({"page": 2}, {"target_level": "INTERN_AND_APPRENTICE", "page": 2}):
+            with self.assertRaises(Blocked) as refused:
+                http.get(f"https://www.google.com{_RESULTS}", params=params)
+            self.assertEqual(refused.exception.kind, "robots")
 
     def test_titre_lieux_adresse_et_date(self) -> None:
         http, _ = replay(google_careers)

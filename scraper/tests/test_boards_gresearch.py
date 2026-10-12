@@ -8,6 +8,7 @@ import httpx
 
 from sources.boards import gresearch
 from sources.boards.core import BoardTarget
+from sources.boards.http import Blocked
 from tests.boards_fixtures import load, replay
 
 GRESEARCH = BoardTarget(provider="gresearch", name="G-Research", slug="gresearch.com")
@@ -59,6 +60,18 @@ class GResearchListingTests(unittest.TestCase):
             http, _ = replay(route)
             with self.assertRaises((httpx.HTTPStatusError, ValueError)):
                 gresearch.listing(http, GRESEARCH)
+
+    def test_sous_le_vrai_robots_txt_du_site(self) -> None:
+        """`Disallow: /*?` : aucune adresse à paramètres. La liste et les annonces n'en ont
+        pas ; le client refuserait une adresse qui en porte."""
+        http, seen = replay(gresearch_site, robots=load("gresearch/robots.txt"))
+        stubs = gresearch.listing(http, GRESEARCH)
+        self.assertEqual(len(stubs), 4)
+        self.assertEqual(gresearch.detail(http, GRESEARCH, stubs[0]).title, "HR Placement Year")
+        self.assertTrue(all(not r.url.query for r in seen))
+
+        with self.assertRaises(Blocked):
+            http.get("https://www.gresearch.com/vacancies/", params={"page": 2})
 
     def test_titre_lieu_et_adresse(self) -> None:
         http, _ = replay(gresearch_site)
