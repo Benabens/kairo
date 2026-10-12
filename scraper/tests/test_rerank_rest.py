@@ -446,3 +446,101 @@ def test_a_copy_on_the_account_kanban_keeps_its_score(admin, clients):
     assert "aussi sur" not in mine[("Software Engineer Intern", "Acme")]["reason"]
     # Le catalogue, lui, ne sait rien du kanban d'un compte : la ligne y reste une copie.
     assert catalogue(admin)[("Software Engineer Intern", "Acme Inc.")]["kept"] == "Acme"
+
+
+def test_the_job_of_an_account_reads_again_what_the_catalogue_marks_stale(admin, clients, capsys):
+    """Le job `rerank` du worker (`--stale-facts`) : une annonce dont le texte a changé depuis
+    le dernier passage est relue AVANT le classement du compte ; sinon sa lecture attendrait
+    le scan du lendemain. Rien à relire : rien de lu."""
+    import rerank
+
+    job = ["rerank.py", "--user-id", ALICE_ID, "--stale-facts"]
+    with mock.patch("sys.argv", job):
+        rerank.main()
+    assert "0 annonce(s) lue(s)" in capsys.readouterr().out
+
+    admin.execute(
+        "update public.opportunity set location = 'New York, NY, US' where company = 'Sagemcom'"
+    )
+    with mock.patch("sys.argv", job):
+        rerank.main()
+    assert "1 annonce(s) lue(s)" in capsys.readouterr().out
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert "geo:hors-zone" in stage["flags"] and stage["score"] < stage["base"]
+
+    admin.execute(
+        "update public.opportunity set location = 'Paris, France' where company = 'Sagemcom'"
+    )
+    with mock.patch("sys.argv", job):
+        rerank.main()
+    assert readings(admin, ALICE_ID)[STAGE]["flags"] == []
+
+
+def fit_of(admin, user_id: str, company: str) -> tuple | None:
+    admin.execute(
+        "select ou.fit_verdict, ou.fit_checked_at is not null from public.opportunity_user ou "
+        "join public.opportunity o on o.id = ou.opportunity_id "
+        "where ou.user_id = %s and o.company = %s",
+        (user_id, company),
+    )
+    return admin.fetchone()
+
+
+def test_eligibility_is_judged_with_the_profile_of_the_account_not_the_owner_file(admin, clients):
+    """Éligibilité d'un autre compte (docs/RANKING.md § 8) : son profil vient de ce qu'il a
+    déclaré dans l'app ; une annonce déjà lue (les exigences sont un fait du catalogue) lui
+    donne un verdict sans rien payer ; ce qui reste à lire tient dans le budget du worker."""
+    import fit
+    import requirements
+
+    client, client_for = clients
+    hers = client_for(ALICE_ID)
+    me = requirements.profile_for(hers)
+    assert me["declared_in_app"] is True
+    assert (me["identity"]["study_level"], me["work_rights"]) == ("msc", ["EU", "CH"])
+    assert [lang["name"] for lang in me["spoken_languages"]] == ["français", "anglais"]
+    assert requirements.profile_for(client) == fit.load_me()  # le propriétaire : son fichier
+
+    # Sagemcom a déjà été lue (par la passe du propriétaire) : master demandé.
+    admin.execute(
+        "update public.opportunity set requirements = %s, requirements_checked_at = now() "
+        "where company = 'Sagemcom'",
+        ('{"study_level": {"min": "msc", "quote": "niveau Bac+5"}}',),
+    )
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == (None, False)
+    owner_before = fit_of(admin, OWNER_ID, "Sagemcom")
+    assert requirements.judge_head(hers, me, kinds=(), top=10) == 1
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == ("ok", True)  # elle est en master
+    assert fit_of(admin, OWNER_ID, "Sagemcom") == owner_before  # le verdict de Ben : le sien
+    assert requirements.judge_head(hers, me, kinds=(), top=10) == 0  # déjà jugée
+
+    # Ce qui reste à lire dans SA tête de classement, borné par le budget du worker.
+    rows, head = requirements.fetch_top(hers, kinds=(), top=10)
+    assert head == 2 and [r["company"] for r in rows] == ["Acme"]  # Sagemcom est lue
+    assert requirements.fetch_top(hers, kinds=(), top=10, limit=0)[0] == rows
+    admin.execute(
+        "update public.opportunity set requirements_checked_at = null where company = 'Sagemcom'"
+    )
+    rows, head = requirements.fetch_top(hers, kinds=(), top=10, limit=1)
+    assert (head, len(rows)) == (2, 1)
+
+    admin.execute(
+        "update public.opportunity set requirements = null, requirements_checked_at = null "
+        "where company = 'Sagemcom'"
+    )
+    run(clients, dry_run=False)  # l'annonce a changé : ses faits et les lectures suivent
+
+
+def test_the_scheduled_run_covers_every_account_not_only_the_owner(admin, clients, capsys):
+    """Ce que lance le scan quotidien (GitHub Actions, hors du Mac) : `--all --scheduled`.
+    Un profil modifié en base sans passer par l'app (aucun job enfilé) est rattrapé là."""
+    import rerank
+
+    client, _client_for = clients
+    assert set(rerank.accounts_to_rerank(client)) == {OWNER_ID, ALICE_ID}
+    admin.execute("update public.profile set study_level = 'bsc' where user_id = %s", (ALICE_ID,))
+    with mock.patch("sys.argv", ["rerank.py", "--all", "--scheduled"]):
+        rerank.main()
+    assert "sur 2 compte(s)" in capsys.readouterr().out
+    assert readings(admin, ALICE_ID)[STAGE]["flags"] == ["niveau:trop-haut"]
+    assert "niveau:trop-haut" in readings(admin, OWNER_ID)[STAGE]["flags"]  # lui aussi bachelor

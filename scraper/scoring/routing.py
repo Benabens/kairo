@@ -285,6 +285,25 @@ def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudg
     return ScoreBudget(plan, "score", limit - used)
 
 
+def extraction_budget(client, user_id: str, now: datetime | None = None) -> int:
+    """Annonces dont les exigences peuvent être lues MAINTENANT pour ce compte : le reste de
+    son quota du jour d'extractions (5 en gratuit, 50 en Pro), au plus la tête de son
+    classement. Décidé ICI, jamais par le payload du job. Quota épuisé → QuotaExceeded,
+    reprise demain."""
+    sub = subscription_for(client, user_id)
+    plan = sub["plan"] or plans.FREE
+    quota_key, period = plans.QUOTA_BY_KIND["requirements"]
+    limit = plans.limits_for(plan, sub["limits"])[quota_key]
+    siblings = tuple(k for k, (q, _) in plans.QUOTA_BY_KIND.items() if q == quota_key)
+    used = items_used(client, user_id, siblings, period, now)
+    if used >= limit:
+        raise QuotaExceeded(
+            f"quota {plan} atteint : {used} annonce(s) analysée(s) aujourd'hui sur {limit}",
+            next_period_start(period, now),
+        )
+    return min(limit - used, plans.ELIGIBILITY_TOP)
+
+
 def engaged_usd(client, exclude_job_id: str | None = None) -> float:
     """Coût estimé des lots Message Batches DÉJÀ soumis et pas encore comptés : leur usage
     n'entre dans `llm_usage` qu'à leur fin. Sans cela, N comptes soumettraient chacun un lot

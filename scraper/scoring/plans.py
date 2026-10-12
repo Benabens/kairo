@@ -33,6 +33,9 @@ LIMITS: dict[str, dict[str, int]] = {
 # des règles de son profil, en appel direct pour répondre dans la minute.
 ONBOARDING_SCORES: dict[str, int] = {FREE: 40, PRO: 300}
 ONBOARDING_KIND = "onboarding"
+# Éligibilité d'un compte public (docs/RANKING.md § 8) : les exigences ne sont lues que pour
+# la tête de SON classement, dans le reste de son quota du jour d'extractions.
+ELIGIBILITY_TOP = 50
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais

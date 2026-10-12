@@ -231,6 +231,46 @@ def load_me(path: Path = ME_PATH) -> dict:
         return yaml.safe_load(fh) or {}
 
 
+# Codes ISO 639-1 du profil d'un compte → nom canonique de `_SPOKEN`.
+_SPOKEN_BY_CODE = {
+    "ar": "arabe",
+    "de": "allemand",
+    "en": "anglais",
+    "es": "espagnol",
+    "fr": "français",
+    "he": "hébreu",
+    "it": "italien",
+    "ja": "japonais",
+    "nl": "néerlandais",
+    "pt": "portugais",
+    "zh": "mandarin",
+}
+
+
+def me_from_profile(row: dict | None) -> dict:
+    """Profil d'éligibilité d'UN COMPTE, d'après ce qu'il a déclaré dans l'app (sa ligne
+    `profile`) — le fichier `me.yaml` est celui du propriétaire, jamais celui d'un autre.
+
+    Ce que le compte n'a pas déclaré est INCONNU, jamais supposé : sans niveau d'études la
+    règle du niveau ne joue pas, sans durée maximale aucune durée n'est trop longue, et ses
+    compétences, ses documents et son pays d'inscription ne sont jugés contre rien."""
+    row = row or {}
+    spoken = [
+        {"name": _SPOKEN_BY_CODE.get(str(code), str(code)), "level": "courant"}
+        for code in row.get("languages") or []
+    ]
+    return {
+        "declared_in_app": True,
+        "identity": {"study_level": row.get("study_level") or None},
+        "availability": {
+            "earliest_start": row.get("earliest_start") or None,
+            "max_full_time_months": row.get("max_full_time_months") or None,
+        },
+        "work_rights": [str(c) for c in row.get("work_countries") or []],
+        "spoken_languages": spoken,
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Profil
 # --------------------------------------------------------------------------- #
@@ -268,13 +308,17 @@ def _overlaps(a: tuple, b: tuple) -> bool:
 
 
 class Profile:
-    """Vue typée de me.yaml (tolérante : une clé absente = valeur neutre)."""
+    """Vue typée de me.yaml (tolérante : une clé absente = valeur neutre), ou du profil qu'un
+    compte a déclaré dans l'app (`me_from_profile`) : là, une valeur absente est INCONNUE."""
 
     def __init__(self, me: dict) -> None:
         ident = me.get("identity") or {}
         avail = me.get("availability") or {}
         skills = me.get("skills") or {}
-        self.level: str = str(ident.get("study_level") or "bsc")
+        # Profil déclaré dans l'app : rien de ce qui manque n'est supposé, et les notes ne
+        # parlent ni d'un fichier ni du calendrier d'un autre.
+        self.declared: bool = bool(me.get("declared_in_app"))
+        self.level: str = str(ident.get("study_level") or ("" if self.declared else "bsc"))
         self.level_now: str = str(ident.get("level_now") or "")
         self.final_year_from = _ym(ident.get("final_year_from"))
         self.enrolled: bool = bool(ident.get("enrolled", True))
@@ -286,7 +330,9 @@ class Profile:
         self.work_rights: set[str] = {
             str(c).strip().upper() for c in (me.get("work_rights") or []) if str(c).strip()
         }
-        self.max_full_time_months: float = float(avail.get("max_full_time_months") or 6)
+        self.max_full_time_months: float = float(
+            avail.get("max_full_time_months") or (float("inf") if self.declared else 6)
+        )
         self.part_time: bool = bool(avail.get("part_time", True))
         self.earliest_start = _ym(avail.get("earliest_start"))
         self.commitments: list[tuple[tuple, tuple, str]] = []
@@ -441,22 +487,25 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
     soon_level = HORS_CIBLE if too_soon and window[1] < (today.year, today.month) else A_RISQUE
     too_long = months is not None and months > prof.max_full_time_months
     hits = [what for lo, hi, what in prof.commitments if window and _overlaps(window, (lo, hi))]
+    negotiable = (
+        " — un peu tôt, à négocier"
+        if prof.declared
+        else " — un peu tôt, à négocier (décalage d'un semestre)"
+    )
     why_soon = (
         f"début {_fmt_window(window)} avant {earliest_txt}"
         + (f" ({hits[0]})" if hits else "")
-        + (
-            " — objectivement impossible"
-            if soon_level == HORS_CIBLE
-            else " — un peu tôt, à négocier (décalage d'un semestre)"
-        )
+        + (" — objectivement impossible" if soon_level == HORS_CIBLE else negotiable)
         if window is not None
         else ""
     )
+    limit = "ta durée maximale" if prof.declared else "un semestre libérable"
     why_long = (
-        f"{months:g} mois > {prof.max_full_time_months:g} (un semestre libérable) : à vérifier"
+        f"{months:g} mois > {prof.max_full_time_months:g} ({limit}) : à vérifier"
         if months is not None
         else ""
     )
+    feasible = "faisable" if prof.declared else "faisable en libérant un semestre"
 
     if commitment == "part_time":
         if prof.part_time:
@@ -480,7 +529,7 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
                 quotes,
                 note="temps plein : durée et début non précisés",
             )
-        return Gap("engagement", exigence, ACQUIS, quotes, note="faisable en libérant un semestre")
+        return Gap("engagement", exigence, ACQUIS, quotes, note=feasible)
 
     notes: list[str] = []
     if too_soon:
@@ -510,7 +559,8 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
     # 1) Niveau d'études — au-dessus du sien = bloquant (rien ne le rattrape à temps).
     lvl = req.get("study_level") or {}
     mn = lvl.get("min")
-    if mn in LEVELS:
+    # Niveau du compte inconnu (profil de l'app sans niveau) : rien à comparer.
+    if mn in LEVELS and (prof.level in LEVELS or not prof.declared):
         need, have = LEVELS[mn], LEVELS.get(prof.level, 1)
         if (
             mn == "bsc_final"
@@ -564,18 +614,22 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
     country = str(dc.get("value") or "").strip().upper()
     if country and degree_country_cited(str(dc.get("quote") or "")):
         same = bool(prof.enrollment_country) and country == prof.enrollment_country
+        # Un compte de l'app ne déclare pas son pays d'inscription : à vérifier, pas tranché.
+        unknown = prof.declared and not prof.enrollment_country
         fit_gaps.append(
             Gap(
                 "pays",
                 f"Inscrit dans un programme : {COUNTRY_LABEL.get(country, country)}",
-                ACQUIS if same else MANQUANT,
+                ACQUIS if same else PARTIEL if unknown else MANQUANT,
                 dc.get("quote") or "",
-                niveau=OK if same else HORS_CIBLE,  # non négociable, même en « preferred »
+                # Non négociable, même en « preferred » — quand on sait où il est inscrit.
+                niveau=OK if same else A_RISQUE if unknown else HORS_CIBLE,
                 note=(
                     "toi : inscrit "
                     + COUNTRY_LABEL_IN.get(prof.enrollment_country, prof.enrollment_country)
                     if prof.enrollment_country
-                    else "toi : pays d'inscription non renseigné (me.yaml)"
+                    else "toi : pays d'inscription non renseigné"
+                    + ("" if prof.declared else " (me.yaml)")
                 ),
             )
         )
@@ -641,6 +695,8 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
                     )
                 )
                 continue
+            if prof.declared:
+                continue  # compétences jamais déclarées dans l'app : aucun écart inventé
             statut, note = prof.domain_status(name, phrase=categorie == "domaine")
             skill_gaps.append(
                 Gap(
@@ -674,7 +730,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
         )
     for doc in req.get("documents") or []:
         label = " ".join(str(doc or "").split())
-        if not label:
+        if not label or prof.declared:  # documents : pas déclarés dans l'app non plus
             continue
         statut, note = prof.document_status(doc_kind(label))
         skill_gaps.append(Gap("document", label, statut, note=note))

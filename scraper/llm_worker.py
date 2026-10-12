@@ -91,7 +91,12 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
 # catalogue, pas pour le compte du job. `score` écrit le fichier que l'ingestion lit ensuite
 # au nom de Ben : exécuté pour un autre compte, il réécrirait SES notes avec le profil de ce
 # compte. Même règle que la RPC llm_job_enqueue (032) — ici pour un job écrit autrement.
-OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "requirements", "apply_plan")
+#
+# `requirements` n'en est plus (13/10, docs/RANKING.md § 8) : pour un autre compte, le
+# worker lit les exigences des annonces en tête de SON classement, avec SON profil
+# (`requirements.py --top`), dans un budget que le worker décide. Le compte ne peut toujours
+# pas enfiler ce job lui-même (RPC `llm_job_enqueue`) : c'est le worker qui le crée.
+OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "apply_plan")
 
 
 # Jobs SANS IA (migration 100, backend `none`) : le recalcul du classement d'un compte après
@@ -147,14 +152,70 @@ def account_command(budget: routing.ScoreBudget, usage_path: Path | None) -> lis
     return cmd
 
 
-def rerank_command(job: dict) -> list[str]:
-    """Recalcul du classement du compte du job. Les faits du catalogue ne sont relus que si
-    le job le dit (`facts`) : seul le worker l'écrit, après avoir lu des exigences — la RPC
-    jette ce qu'un compte met dans le payload (migration 100)."""
-    cmd = [sys.executable, "rerank.py", "--user-id", str(job["user_id"])]
-    if (job.get("payload") or {}).get("facts") is not True:
-        cmd.append("--skip-facts")
+def eligibility_command(limit: int, usage_path: Path | None) -> list[str]:
+    """Exigences des annonces en tête du classement d'un compte : au plus `limit` nouvelles
+    lectures (le reste de son quota du jour), décidé par le worker, jamais par le payload."""
+    cmd = [sys.executable, "requirements.py", "--top", str(plans.ELIGIBILITY_TOP)]
+    cmd += ["--limit", str(limit), "--kind", "all"]
+    if usage_path is not None:
+        cmd += ["--usage-json", str(usage_path)]
     return cmd
+
+
+def enqueue_for(client, user_id: str, kind: str, backend: str, reason: str) -> bool:
+    """Le worker enfile lui-même la suite d'un job pour un compte. Idempotent : un job du
+    même type déjà ouvert pour ce compte suffit (index unique de la 018)."""
+    open_jobs = (
+        client.table("llm_job")
+        .select("id")
+        .eq("user_id", user_id)
+        .eq("kind", kind)
+        .in_("status", ["queued", "waiting", "running"])
+        .execute()
+        .data
+    )
+    if open_jobs:
+        return False
+    try:
+        client.table("llm_job").insert(
+            {
+                "user_id": user_id,
+                "kind": kind,
+                "backend": backend,
+                "status": "queued",
+                "payload": {"reason": reason},
+            }
+        ).execute()
+    except Exception as exc:  # noqa: BLE001
+        if "23505" in str(exc) or "duplicate key" in str(exc):
+            return False  # enfilé entre la lecture et l'écriture : c'est fait
+        raise
+    return True
+
+
+def follow_up(client, job: dict, *, log=print) -> None:
+    """Ce qui suit le job réussi d'un compte PUBLIC : sa notation → les exigences de la tête
+    de son classement ; ces exigences → le recalcul de son classement (elles y repartent :
+    niveau demandé, sponsoring). Un enfilement raté ne défait pas le job : le lendemain, la
+    notation du jour relance la chaîne, et le scan recalcule tous les classements."""
+    nxt = {"rescore": ("requirements", routing.SDK), "requirements": ("rerank", NO_LLM)}.get(
+        job["kind"]
+    )
+    if nxt is None:
+        return
+    try:
+        if enqueue_for(client, job["user_id"], nxt[0], nxt[1], f"after_{job['kind']}"):
+            log(f"  · {job['id'][:8]} → {nxt[0]} enfilé pour le compte")
+    except Exception as exc:  # noqa: BLE001 — la suite n'est pas le job
+        log(f"  ⚠ {job['id'][:8]} suite non enfilée ({type(exc).__name__}: {exc})")
+
+
+def rerank_command(job: dict) -> list[str]:
+    """Recalcul du classement du compte du job — rien ne vient de son payload. Les annonces
+    que la base marque « à relire » (texte ou exigences changés, lecture d'une version
+    d'avant) le sont d'abord : sans leurs faits à jour, leur lecture attendrait. Une file à
+    jour ne coûte qu'une requête."""
+    return [sys.executable, "rerank.py", "--user-id", str(job["user_id"]), "--stale-facts"]
 
 
 def _read_usage(path: Path | None) -> dict | None:
@@ -273,9 +334,22 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
     budget: routing.ScoreBudget | None = None
+    head: int | None = None  # exigences d'un compte public : annonces à lire ce passage
     try:
         route = routing.resolve_for_user(email, failure_mode="none")
-        if route.backend == routing.SDK:
+        if route.backend == routing.SDK and job["kind"] == "requirements":
+            # Le reste du quota du jour d'extractions, puis les plafonds de dépense — global
+            # et du compte — sur le coût de ces lectures. Tout AVANT le premier appel.
+            head = routing.extraction_budget(client, job["user_id"])
+            routing.check_quota(
+                client,
+                job["user_id"],
+                estimated_usd=plans.estimate_usd("requirements", head),
+                kind="requirements",
+                items=head,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+            )
+        elif route.backend == routing.SDK:
             # Budget de CE passage (première notation, ou reste du quota du jour), puis
             # plafonds de dépense — global et du compte — sur son coût estimé.
             budget = routing.score_budget(client, job["user_id"])
@@ -332,7 +406,10 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         # notation d'un compte, en appels directs pour répondre dans la minute ; CLI : directs.
         KAIRO_LLM_BATCH_MODE="1" if budget is not None and not budget.onboarding else "0",
     )
-    if budget is not None:
+    # La passe d'un compte public (notation, ou exigences de la tête de son classement) :
+    # courte, bornée par le worker, jamais des heures comme celles du Mac.
+    public = budget is not None or head is not None
+    if public:
         env.setdefault("KAIRO_BATCH_MAX_WAIT_S", BATCH_MAX_WAIT_S)
         # La passe sort d'elle-même (usage journalisé) une minute avant d'être coupée.
         env.setdefault("KAIRO_PASS_SOFT_TIMEOUT_S", str(max(60, ACCOUNT_PASS_TIMEOUT_S - 60)))
@@ -342,11 +419,13 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     passes = 0
     while True:
         usage_path: Path | None = None
-        if job["kind"] in USAGE_KINDS or budget is not None:
+        if job["kind"] in USAGE_KINDS or public:
             USAGE_DIR.mkdir(parents=True, exist_ok=True)
             usage_path = USAGE_DIR / f"{job_id}-{attempts}-{passes}.json"
         if budget is not None:
             cmd = account_command(budget, usage_path)
+        elif head is not None:
+            cmd = eligibility_command(head, usage_path)
         else:
             cmd = command_for(job["kind"], job.get("payload") or {}, usage_path)
         # Le compte par son identifiant : jamais une adresse dans un journal hébergé.
@@ -361,7 +440,7 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=ACCOUNT_PASS_TIMEOUT_S if budget is not None else 6 * 3600,
+                timeout=ACCOUNT_PASS_TIMEOUT_S if public else 6 * 3600,
             )
         except subprocess.TimeoutExpired:
             if attempts >= max_attempts:
@@ -443,6 +522,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     if res.returncode == 0:
         _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
         log(f"  ✓ {job_id[:8]} terminé — {progress.get('scored', 0)} traitée(s)")
+        if public:
+            follow_up(client, job, log=log)
         return "done"
     return _settle_failure(client, job_id, res, attempts, max_attempts, log)
 

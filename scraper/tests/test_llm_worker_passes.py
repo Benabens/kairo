@@ -103,8 +103,9 @@ class PassesTests(unittest.TestCase):
 
     def test_a_scan_or_catalogue_job_never_runs_for_another_account(self) -> None:
         # `score` écrit le fichier que l'ingestion lit au nom de Ben : exécuté pour un autre
-        # compte, il réécrirait SES notes avec le profil de ce compte.
-        for kind in ("score", "deadlines", "requirements", "apply_plan"):
+        # compte, il réécrirait SES notes avec le profil de ce compte. (Les exigences de la
+        # tête du classement d'un compte : tests/test_llm_worker_eligibility.py.)
+        for kind in ("score", "deadlines", "apply_plan"):
             job = {"id": f"job-{kind}", "user_id": "u-ext", "kind": kind, "payload": {},
                    "backend": "sdk", "status": "queued", "attempts": 0}
             self.db.store["llm_job"].append(job)

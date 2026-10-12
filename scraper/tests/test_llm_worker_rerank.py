@@ -88,19 +88,19 @@ class RerankJobTests(unittest.TestCase):
         status, calls = self._run(job)
         cmd, _env = calls[0]
         self.assertEqual((status, job["status"]), ("done", "done"))
-        self.assertEqual(cmd[1:], ["rerank.py", "--user-id", "u1", "--skip-facts"])
+        self.assertEqual(cmd[1:], ["rerank.py", "--user-id", "u1", "--stale-facts"])
         self.assertFalse(self.routed)  # aucun backend d'IA n'est même résolu
 
     def test_the_owner_rerank_runs_on_the_always_on_worker_not_on_his_mac(self) -> None:
         job = self._job(user_id="u0")
         status, calls = self._run(job)
         self.assertEqual(status, "done")
-        self.assertEqual(calls[0][0][1:], ["rerank.py", "--user-id", "u0", "--skip-facts"])
+        self.assertEqual(calls[0][0][1:], ["rerank.py", "--user-id", "u0", "--stale-facts"])
 
-    def test_the_catalogue_facts_are_reread_only_when_the_job_says_so(self) -> None:
-        job = self._job(payload={"reason": "requirements", "facts": True, "report": 50})
+    def test_nothing_the_account_wrote_in_the_job_changes_what_runs(self) -> None:
+        job = self._job(payload={"reason": "x", "all": True, "user_id": "u0", "report": 50})
         _status, calls = self._run(job)
-        self.assertEqual(calls[0][0][1:], ["rerank.py", "--user-id", "u1"])
+        self.assertEqual(calls[0][0][1:], ["rerank.py", "--user-id", "u1", "--stale-facts"])
 
     def test_a_failed_rerank_is_retried_then_given_up(self) -> None:
         job = self._job()
