@@ -154,6 +154,21 @@ laissée telle quelle), et sans `--dry-run` remet à 0 avec la raison
 « [écarté par règles] … · ancien score N remis à 0 le <date> ». `rescore.py` et
 `deadlines_llm.py` ignorent les écartées.
 
+### Classement : faisabilité et doublons (`rerank.py`) — sans IA
+
+La note de l'IA est une note d'INTÉRÊT (`base_score`). `score` = cette note corrigée par le
+lieu / visa, le niveau et la langue d'après le profil du compte ; une annonce vue par deux
+sources n'est montrée qu'une fois. Calcul, barème et exploitation : `docs/RANKING.md`.
+
+```bash
+uv run python rerank.py --all --dry-run --report 25  # ce qui changerait, tête du classement, rien d'écrit
+uv run python rerank.py --all                        # tous les comptes ; relancer n'écrit rien de plus
+```
+
+Le premier recalcul se lance à la main. Ensuite il tourne après chaque ingestion (`scrape.yml`)
+et chaque nuit (`nightly_update.sh`), avec `--scheduled` : rien tant que ce premier recalcul
+n'a pas eu lieu. Aucune note d'IA n'est refaite : `score_version` ne bouge pas.
+
 ### Relecture LLM des deadlines (`deadlines_llm.py`) — local, gratuit
 
 ```bash
@@ -210,6 +225,7 @@ Relancer le script reprend là où il s'est arrêté.
 uv run python requirements.py --dry-run             # plan : stages à deadline < 60 j jamais analysés
 uv run python requirements.py                       # extraction (claude-cli, gratuit), 3 appels en parallèle, reprise
 uv run python requirements.py --days 90 --kind all  # élargir le périmètre
+uv run python requirements.py --top 50              # les 50 offres en tête du classement, toute échéance
 uv run python requirements.py --refit               # me.yaml a changé : verdicts recalculés, sans LLM
 uv run python requirements_report.py                # → docs/requirements-report.md (l'agrégat, le vrai livrable)
 ```

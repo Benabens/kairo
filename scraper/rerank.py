@@ -1,0 +1,483 @@
+"""Recalcul du classement — déterministe, sans LLM, idempotent, relançable.
+
+    uv run python rerank.py --all --dry-run     # tous les comptes : ce qui changerait, rien d'écrit
+    uv run python rerank.py --all               # le fait
+    uv run python rerank.py                     # le compte du client (défaut : le propriétaire)
+    uv run python rerank.py --user a@b.c        # un compte précis
+    uv run python rerank.py --all --report 25   # + répartition des notes et tête du classement
+    uv run python rerank.py --all --scheduled   # planifié : rien avant le premier recalcul
+
+Trois passes, chacune ne réécrit que ce qui diffère (une seconde exécution n'écrit rien) :
+
+1. **faits du catalogue** — les annonces jamais lues, ou dont le texte a changé depuis (la
+   base remet alors `signals` / `cluster_key` à NULL, migration 091) : pays, langue, niveau
+   demandé, sponsoring (`scoring/signals.py`) et clé de doublon (`dedupe.py`) ;
+2. **doublons** — par clé, la ligne gardée et celles qui pointent vers elle
+   (`opportunity.duplicate_of`). Rien n'est supprimé ;
+3. **lectures de chaque compte** — `score` = la note d'intérêt (`base_score`) corrigée par
+   la faisabilité pour CE profil (`scoring/feasibility.py`) ; une ligne cachée derrière la
+   même annonce d'une autre source passe à 0 avec la raison « [doublon] … ». Une lecture
+   d'avant ce chantier (sans `base_score`) : sa note devient sa note d'intérêt, une fois.
+
+Aucune note d'IA n'est refaite, aucune n'est recopiée d'une ligne à l'autre, aucun appel
+n'est payé : `score_version` n'est pas touché.
+
+Le PREMIER recalcul se lance à la main : il réécrit toutes les lectures. Les lancements
+planifiés — après l'ingestion du jour, à la fin de la nuit du Mac — passent `--scheduled` et
+ne font rien tant que ce premier recalcul n'a pas eu lieu.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+import db
+import personal
+from dedupe import cluster_key, elect
+from scoring import ranking, routing, signals
+
+ROOT = Path(__file__).resolve().parent
+
+_FACTS_PAGE = 300  # avec description : pages courtes
+_PROGRESS_EVERY = 3000  # une ligne de journal toutes les N annonces lues
+_PAGE = 1000
+_WRITE = 500
+_FACTS_SELECT = "id,title,company,location,space,description,requirements"
+_CLUSTER_SELECT = "id,cluster_key,source,owner_only,scraped_at,location,duplicate_of"
+_READING_SELECT = (
+    "id,title,company,location,space,source,scraped_at,deadline,added_by,signals,duplicate_of,"
+    "score,score_reason,base_score,base_reason,rank_version,rank_flags"
+)
+_PRIVATE_SELECT = "id,title,location,description,requirements"
+_READING_KEYS = ("score", "score_reason", *ranking.RANK_COLUMNS)
+
+
+# --------------------------------------------------------------------------- #
+# Plans — purs : ce qu'il faut écrire, d'après ce qui est en base
+# --------------------------------------------------------------------------- #
+def plan_facts(rows: list[dict]) -> list[dict]:
+    """Annonces à (re)lire → [{id, signals, cluster_key}]."""
+    return [
+        {
+            "id": row["id"],
+            "signals": signals.read(row),
+            "cluster_key": cluster_key(
+                row.get("title"), row.get("company"), row.get("location"), row.get("space") or ""
+            ),
+        }
+        for row in rows
+    ]
+
+
+def plan_duplicates(rows: list[dict], described: set[str]) -> list[dict]:
+    """Lignes du catalogue → [{id, duplicate_of}] pour celles dont le verdict change.
+
+    `described` : ids des lignes qui ont leur texte. Une ligne sans clé (rien à comparer)
+    n'est jamais un doublon. Un fait du catalogue : ce qu'un compte suit à son kanban n'y
+    entre pas (`plan_readings`)."""
+    groups: dict[str, list[dict]] = defaultdict(list)
+    verdict: dict[str, str | None] = {}
+    for row in rows:
+        key = row.get("cluster_key")
+        if key:
+            groups[key].append({**row, "has_description": row["id"] in described})
+        else:
+            verdict[row["id"]] = None
+    for members in groups.values():
+        verdict.update(elect(members))
+    return [
+        {"id": row["id"], "duplicate_of": verdict[row["id"]]}
+        for row in rows
+        if verdict[row["id"]] != row.get("duplicate_of")
+    ]
+
+
+def _hidden_copies(rows: list[dict], tracked: frozenset[str] | set[str]) -> dict[str, str]:
+    """{copie cachée pour ce compte: ligne gardée}.
+
+    Une copie n'est cachée que si le compte VOIT la ligne gardée. Deux exceptions : une offre
+    qu'il suit à son kanban (sa carte garde sa note) ; et, quand la ligne gardée n'a pas
+    encore de note, la mieux notée de ses copies — elle en tient lieu avec SA note, pour que
+    l'annonce ne disparaisse pas de la liste en attendant que l'IA lise la ligne gardée."""
+    by_id = {row["id"]: row for row in rows}
+    copies: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        if row.get("duplicate_of") in by_id and row["id"] not in tracked:
+            copies[row["duplicate_of"]].append(row)
+    hidden: dict[str, str] = {}
+    for kept_id, group in copies.items():
+        noted = [c for c in group if (ranking.interest(c)[0] or 0) > 0]
+        stand_in = None
+        if noted and ranking.interest(by_id[kept_id])[0] is None:
+            stand_in = min(noted, key=lambda c: (-ranking.interest(c)[0], str(c["id"])))["id"]
+        hidden.update({c["id"]: kept_id for c in group if c["id"] != stand_in})
+    return hidden
+
+
+def plan_readings(
+    rows: list[dict], ranker: ranking.Ranker, tracked: frozenset[str] | set[str] = frozenset()
+) -> list[dict]:
+    """Offres visibles d'un compte, avec sa lecture → lectures à écrire (celles qui diffèrent).
+
+    `rows` : une ligne par offre visible (`_READING_SELECT`), notée ou non. `tracked` : les
+    offres que CE compte suit à son kanban."""
+    by_id = {row["id"]: row for row in rows}
+    hidden = _hidden_copies(rows, tracked)
+    also_on: dict[str, set[str]] = defaultdict(set)  # ligne gardée → sources de ses copies
+    for copy_id, kept_id in hidden.items():
+        also_on[kept_id].add(ranking.source_label(by_id[copy_id].get("source")))
+
+    writes: list[dict] = []
+    for row in rows:
+        base_score, base_reason = ranking.interest(row)
+        if row["id"] in hidden:
+            expected = ranker.duplicate(by_id[hidden[row["id"]]])
+        elif ranking.stored_facts(row) is None:
+            # Annonce pas encore lue (ou relue) par la passe 1 : sa lecture attend. Sans le
+            # texte sous la main, on ne corrige pas une note à moitié.
+            continue
+        elif base_score is None:
+            if ranking.DUPLICATE_FLAG not in (row.get("rank_flags") or []):
+                continue  # jamais notée : rien à corriger, aucune ligne à créer
+            # N'est plus cachée et n'a jamais été notée : redevient « non notée ».
+            expected = {
+                "score": None,
+                "score_reason": None,
+                "rank_version": ranker.version,
+                "rank_flags": [],
+            }
+        else:
+            expected = ranker.reading(base_score, base_reason, row)
+            if also_on[row["id"]] and base_score > 0:
+                expected["score_reason"] += f" (aussi sur {', '.join(sorted(also_on[row['id']]))})"
+        expected = {"base_score": base_score, "base_reason": base_reason, **expected}
+        current = {k: row.get(k) for k in _READING_KEYS} | {
+            "rank_flags": row.get("rank_flags") or []
+        }
+        if expected != current:
+            writes.append({"opportunity_id": row["id"], **expected})
+    return writes
+
+
+# --------------------------------------------------------------------------- #
+# Base
+# --------------------------------------------------------------------------- #
+def _iter_pages(build: Callable[[], object], page: int = _PAGE) -> Iterator[list[dict]]:
+    """Les pages d'une requête triée par id (pagination par clé : rien n'est sauté quand des
+    lignes sortent du filtre entre deux pages)."""
+    last: str | None = None
+    while True:
+        query = build()
+        if last is not None:
+            query = query.gt("id", last)
+        batch = query.order("id").limit(page).execute().data
+        if batch:
+            yield batch
+        if len(batch) < page:
+            return
+        last = batch[-1]["id"]
+
+
+def _pages(build: Callable[[], object], page: int = _PAGE) -> list[dict]:
+    return [row for batch in _iter_pages(build, page) for row in batch]
+
+
+def _set_facts(client, rows: list[dict]) -> None:
+    for i in range(0, len(rows), _WRITE):
+        client.rpc("kairo_catalogue_facts_set", {"p_rows": rows[i : i + _WRITE]}).execute()
+
+
+def started(client) -> bool:
+    """Vrai dès qu'un premier recalcul a eu lieu : une annonce du catalogue a ses faits."""
+    rows = (
+        client.table("opportunity")
+        .select("id")
+        .is_("added_by", "null")
+        .not_.is_("signals", "null")
+        .limit(1)
+        .execute()
+        .data
+    )
+    return bool(rows)
+
+
+@dataclass(slots=True)
+class Report:
+    facts: int = 0
+    duplicates_set: int = 0
+    duplicates_cleared: int = 0
+    accounts: dict[str, int] = field(default_factory=dict)  # compte → lectures écrites
+
+
+@dataclass(slots=True)
+class Pending:
+    """Essai à blanc : ce que les passes 1 et 2 AURAIENT écrit au catalogue, gardé en mémoire
+    pour que la passe 3 annonce les mêmes lectures que l'exécution réelle."""
+
+    facts: dict[str, dict] = field(default_factory=dict)  # id → {signals, cluster_key}
+    duplicate_of: dict[str, str | None] = field(default_factory=dict)
+
+    def apply(self, rows: list[dict], *keys: str) -> list[dict]:
+        out = []
+        for row in rows:
+            patch = {k: v for k, v in self.facts.get(row["id"], {}).items() if k in keys}
+            if "duplicate_of" in keys and row["id"] in self.duplicate_of:
+                patch["duplicate_of"] = self.duplicate_of[row["id"]]
+            out.append({**row, **patch} if patch else row)
+        return out
+
+
+def refresh_facts(
+    client, *, dry_run: bool, pending: Pending | None = None, log: Callable[[str], None] = print
+) -> int:
+    """Passe 1. Lit les annonces sans faits à jour, par pages : en `dry_run` rien n'est écrit."""
+    stale = f"signals.is.null,cluster_key.is.null,signals->>v.neq.{signals.VERSION}"
+    done = 0
+    pages = _iter_pages(
+        lambda: (
+            client.table("opportunity").select(_FACTS_SELECT).is_("added_by", "null").or_(stale)
+        ),
+        _FACTS_PAGE,
+    )
+    for batch in pages:
+        planned = plan_facts(batch)
+        if not dry_run:
+            _set_facts(client, planned)
+        elif pending is not None:
+            pending.facts.update({p["id"]: p for p in planned})
+        done += len(batch)
+        if done // _PROGRESS_EVERY > (done - len(batch)) // _PROGRESS_EVERY:
+            log(f"  … {done} annonce(s) lue(s)")
+    return done
+
+
+def refresh_duplicates(client, *, dry_run: bool, pending: Pending | None = None) -> tuple[int, int]:
+    """Passe 2. (lignes nouvellement cachées, lignes rendues visibles)."""
+    rows = _pages(
+        lambda: client.table("opportunity").select(_CLUSTER_SELECT).is_("added_by", "null")
+    )
+    if pending is not None:
+        rows = pending.apply(rows, "cluster_key")
+    described = {
+        r["id"]
+        for r in _pages(
+            lambda: (
+                client.table("opportunity")
+                .select("id")
+                .is_("added_by", "null")
+                .not_.is_("description", "null")
+            )
+        )
+    }
+    changes = plan_duplicates(rows, described)
+    if not dry_run:
+        _set_facts(client, changes)
+    elif pending is not None:
+        pending.duplicate_of.update({c["id"]: c["duplicate_of"] for c in changes})
+    hidden = sum(1 for c in changes if c["duplicate_of"])
+    return hidden, len(changes) - hidden
+
+
+def fetch_readings(client) -> list[dict]:
+    """Les offres visibles du compte pour lequel `client` agit, avec sa lecture.
+
+    Ses offres PRIVÉES (ajoutées à la main) n'ont pas de faits au catalogue : ils sont lus
+    ici, dans leur texte."""
+    rows = _pages(lambda: client.table(personal.VIEW).select(_READING_SELECT))
+    if any(r.get("added_by") for r in rows):
+        texts = _pages(
+            lambda: client.table(personal.VIEW).select(_PRIVATE_SELECT).not_.is_("added_by", "null")
+        )
+        own = {t["id"]: signals.read(t) for t in texts}
+        rows = [{**r, "signals": own[r["id"]]} if r["id"] in own else r for r in rows]
+    return rows
+
+
+def fetch_tracked(client, user_id: str) -> set[str]:
+    """Les offres que CE compte suit à son kanban (client en service_role : on filtre sur le
+    compte pour lequel il agit)."""
+    rows = _pages(
+        lambda: client.table("application").select("id,opportunity_id").eq("user_id", user_id)
+    )
+    return {r["opportunity_id"] for r in rows}
+
+
+def rerank_account(
+    client,
+    user_id: str,
+    *,
+    dry_run: bool,
+    pending: Pending | None = None,
+    top: int = 0,
+    log: Callable[[str], None] = print,
+) -> int:
+    """Passe 3 pour UN compte (`client` agit pour lui). Rend le nombre de lectures écrites."""
+    ranker = ranking.load(client, user_id)
+    rows = fetch_readings(client)
+    if pending is not None:
+        rows = pending.apply(rows, "signals", "duplicate_of")
+    writes = plan_readings(rows, ranker, fetch_tracked(client, user_id))
+    if not dry_run:
+        personal.write(client, writes, user_id=user_id)
+    if top:
+        print_report(rows, writes, top, log)
+    return len(writes)
+
+
+# --------------------------------------------------------------------------- #
+# Compte-rendu
+# --------------------------------------------------------------------------- #
+_BUCKETS = ((90, "90-100"), (80, "80-89"), (70, "70-79"), (60, "60-69"), (50, "50-59"), (1, "1-49"))
+
+
+def _bucket(score: int | None) -> str:
+    if score is None:
+        return "sans note"
+    return next((label for floor, label in _BUCKETS if score >= floor), "0")
+
+
+def print_report(
+    rows: list[dict], writes: list[dict], top: int, log: Callable[[str], None]
+) -> None:
+    """Répartition avant → après et tête du classement, d'après le plan (écrit ou non)."""
+    after = {w["opportunity_id"]: w for w in writes}
+    before_counts: Counter[str] = Counter()
+    after_counts: Counter[str] = Counter()
+    ranked: list[tuple[int, dict]] = []
+    for row in rows:
+        new = after.get(row["id"], row)
+        before_counts[_bucket(row.get("score"))] += 1
+        after_counts[_bucket(new.get("score"))] += 1
+        if new.get("score"):
+            ranked.append((new["score"], row))
+    log(f"  {'note':>9} {'avant':>7} {'après':>7}")
+    for label in [label for _, label in _BUCKETS] + ["0", "sans note"]:
+        log(f"  {label:>9} {before_counts[label]:>7} {after_counts[label]:>7}")
+    flags = Counter(f for w in writes for f in w.get("rank_flags") or [])
+    if flags:
+        log("  relevés : " + ", ".join(f"{name} × {n}" for name, n in flags.most_common()))
+    # Comme l'Inbox : meilleure note d'abord, la plus récente à note égale.
+    ranked.sort(
+        key=lambda item: (str(item[1].get("scraped_at") or ""), str(item[1]["id"])), reverse=True
+    )
+    ranked.sort(key=lambda item: -item[0])
+    log(f"  tête du classement ({min(top, len(ranked))}) :")
+    for score, row in ranked[:top]:
+        log(
+            f"  {score:>3} (était {str(row.get('score')):>4})  {str(row.get('title'))[:54]:<54}  "
+            f"{str(row.get('company'))[:20]:<20}  {str(row.get('location'))[:26]}"
+        )
+
+
+# --------------------------------------------------------------------------- #
+# Run
+# --------------------------------------------------------------------------- #
+def accounts_to_rerank(client) -> list[str]:
+    """Tous les comptes qui ont un profil, plus le propriétaire (identifiants)."""
+    ids = [r["user_id"] for r in _pages(lambda: client.table("profile").select("id,user_id"))]
+    owner = db.owner_id(client)
+    return list(dict.fromkeys([*([owner] if owner else []), *[i for i in ids if i]]))
+
+
+def run(
+    client,
+    user_ids: list[str],
+    *,
+    dry_run: bool,
+    facts: bool = True,
+    top: int = 0,
+    client_for: Callable[[str], object] | None = None,
+    log: Callable[[str], None] = print,
+) -> Report:
+    """Les trois passes. `client_for(user_id)` rend le client qui agit pour un compte."""
+    report = Report()
+    pending = Pending() if dry_run else None
+    if facts:
+        report.facts = refresh_facts(client, dry_run=dry_run, pending=pending, log=log)
+        log(f"▸ faits du catalogue : {report.facts} annonce(s) (re)lue(s)")
+        report.duplicates_set, report.duplicates_cleared = refresh_duplicates(
+            client, dry_run=dry_run, pending=pending
+        )
+        log(
+            f"▸ doublons : {report.duplicates_set} ligne(s) cachée(s) derrière une autre source, "
+            f"{report.duplicates_cleared} rendue(s) visible(s)"
+        )
+    client_for = client_for or (lambda user_id: db.get_client(acting_for=user_id))
+    owner = db.owner_id(client)
+    verb = "à écrire" if dry_run else "écrite(s)"
+    for user_id in user_ids:
+        log(f"▸ compte {'propriétaire' if user_id == owner else user_id[:8] + '…'}")
+        written = rerank_account(
+            client_for(user_id), user_id, dry_run=dry_run, pending=pending, top=top, log=log
+        )
+        report.accounts[user_id] = written
+        log(f"  {written} lecture(s) {verb}")
+    return report
+
+
+def main() -> None:
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
+    load_dotenv(ROOT / ".env")
+    ap = argparse.ArgumentParser(
+        description="Recalcule le classement (faisabilité, doublons) sans appeler d'IA."
+    )
+    who = ap.add_mutually_exclusive_group()
+    who.add_argument("--all", action="store_true", help="tous les comptes qui ont un profil")
+    who.add_argument("--user", default=None, help="email d'un compte précis")
+    ap.add_argument("--dry-run", action="store_true", help="dit ce qui changerait, n'écrit rien")
+    ap.add_argument(
+        "--skip-facts", action="store_true", help="ne relit ni les annonces ni les doublons"
+    )
+    ap.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="lancement planifié : ne fait rien tant que le premier recalcul n'a pas été "
+        "lancé à la main",
+    )
+    ap.add_argument(
+        "--report",
+        type=int,
+        default=0,
+        metavar="N",
+        help="répartition des notes et N premières offres de chaque compte",
+    )
+    args = ap.parse_args()
+
+    client = db.get_client()
+    if args.scheduled and not started(client):
+        print(
+            "Premier recalcul pas encore lancé (aucune annonce n'a ses faits) : rien fait. "
+            "À lancer à la main : uv run python rerank.py --all"
+        )
+        return
+    if args.all:
+        user_ids = accounts_to_rerank(client)
+    elif args.user:
+        user_id = routing.user_id_for(client, args.user.strip().lower())
+        if not user_id:
+            raise SystemExit(f"compte inconnu : {args.user}")
+        user_ids = [user_id]
+    else:
+        user_ids = [personal.user_of(client)]
+
+    if args.dry_run:
+        print("--dry-run : rien n'est écrit ; les trois passes sont calculées en mémoire.")
+    report = run(client, user_ids, dry_run=args.dry_run, facts=not args.skip_facts, top=args.report)
+    total = sum(report.accounts.values())
+    print(
+        f"Terminé : {report.facts} annonce(s) lue(s), "
+        f"{report.duplicates_set + report.duplicates_cleared} changement(s) de doublon, "
+        f"{total} lecture(s) {'à écrire' if args.dry_run else 'écrite(s)'} "
+        f"sur {len(report.accounts)} compte(s). Aucun appel à une IA."
+    )
+
+
+if __name__ == "__main__":
+    main()

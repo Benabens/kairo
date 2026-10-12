@@ -28,6 +28,7 @@ import db
 import personal
 from alerts import send_alerts
 from dedupe import content_hash
+from scoring import ranking
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = ROOT / "output"
@@ -105,6 +106,14 @@ def to_payload(row: dict) -> dict:
     }
 
 
+def rank_readings(payloads: list[dict], ranker: ranking.Ranker) -> None:
+    """Chaque note du CSV est une note d'INTÉRÊT : elle part avec sa correction par la
+    faisabilité du compte (scoring/ranking.py). Une offre sans note reste sans note."""
+    for payload in payloads:
+        if payload["score"] is not None:
+            payload.update(ranker.reading(payload["score"], payload["score_reason"], payload))
+
+
 def _read_meta_file(path: Path) -> dict:
     """Lit un `.meta.json` (erreurs de scrape, coût LLM…), tolérant."""
     try:
@@ -156,11 +165,6 @@ def main() -> None:
         1 for p in payloads if p["rule_action"] != "drop" and p["score"] is None
     )
     per_space = Counter(p["space"] for p in payloads)
-    buckets: Counter[str] = Counter()
-    for p in payloads:
-        if p["score"] is None:
-            continue
-        buckets[next(label for floor, label in SCORE_BUCKETS if p["score"] >= floor)] += 1
 
     print("=" * 64)
     print(f"Kairo ingestion — run {started:%Y-%m-%d %H:%M} UTC")
@@ -178,6 +182,8 @@ def main() -> None:
 
         profile_state = db.upsert_profile(client, load_profile())
         print(f"\n▸ profile : {profile_state}")
+
+        rank_readings(payloads, ranking.load(client, personal.user_of(client)))
 
         print(f"▸ opportunity : upsert de {len(payloads)} offres…")
         report = db.upsert_opportunities(client, payloads)
@@ -266,6 +272,11 @@ def main() -> None:
     for space in ("internship", "job", "program"):
         print(f"  {SPACE_LABELS[space]:<11} : {per_space.get(space, 0):>4}")
 
+    # Compté ICI : après la correction par la faisabilité, ce sont les notes écrites en base.
+    buckets: Counter[str] = Counter()
+    for p in payloads:
+        if p["score"] is not None:
+            buckets[next(label for floor, label in SCORE_BUCKETS if p["score"] >= floor)] += 1
     print("\nPar palier de score :")
     total = max(1, len(payloads))
     for _, label in SCORE_BUCKETS:

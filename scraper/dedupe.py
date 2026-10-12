@@ -2,12 +2,21 @@
 
 Le hash (titre + société + lieu normalisés) identifie une offre indépendamment
 de sa source et de son URL : c'est la clé d'upsert `dedupe_hash` en base.
+
+Deux sources écrivent rarement la même annonce avec les mêmes chaînes (« Amazon » /
+« Amazon.com », « Berlin, BE, DE » / « Berlin, Berlin, Germany ») : le hash les garde en
+deux lignes. `cluster_key` les rapproche — société canonique, titre, ville, espace — et
+`elect` choisit laquelle reste visible. Rien n'est supprimé : les autres lignes pointent
+vers elle (`opportunity.duplicate_of`) et gardent leur URL.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
+
+from scoring.geo import city_key, countries_of
 
 
 def norm(s: str) -> str:
@@ -80,3 +89,157 @@ def variant_note(base: str | None, locations: list[str]) -> str:
         return clean
     note = f"Aussi : {', '.join(locations)}"
     return f"{clean}{VARIANT_MARK}{note}" if clean else note
+
+
+# --------------------------------------------------------------------------- #
+# Doublons entre sources : la même annonce sous des chaînes différentes
+# --------------------------------------------------------------------------- #
+# Formes juridiques et mots génériques en FIN de nom (« Palantir Technologies », « Intel
+# Corporation ») : ils ne distinguent pas deux entreprises.
+_COMPANY_TAIL = frozenset(
+    {
+        "inc",
+        "llc",
+        "ltd",
+        "limited",
+        "gmbh",
+        "ag",
+        "sa",
+        "sas",
+        "sarl",
+        "bv",
+        "nv",
+        "plc",
+        "corp",
+        "corporation",
+        "co",
+        "company",
+        "group",
+        "groupe",
+        "holding",
+        "holdings",
+        "technologies",
+        "technology",
+        "srl",
+        "spa",
+        "se",
+        "kg",
+        "oy",
+        "ab",
+        "pte",
+        "pty",
+        "lp",
+        "llp",
+    }
+)
+# Noms sous lesquels une même entreprise publie — liste EXPLICITE, jamais de ressemblance.
+# Ajouter une ligne quand deux sources nomment différemment le même employeur.
+_COMPANY_ALIASES: dict[str, str] = {
+    "amazon web services": "amazon",
+    "aws": "amazon",
+    "amazon science": "amazon",
+    "nvidia ai": "nvidia",
+    "mistral ai": "mistral",
+    "meta platforms": "meta",
+    "imc financial markets": "imc",
+    "imc trading": "imc",
+    "susquehanna international": "susquehanna",
+    "jpmorgan chase": "jpmorgan",
+    "jpmorganchase": "jpmorgan",
+    "jp morgan": "jpmorgan",
+    "j p morgan": "jpmorgan",
+    "bmo financial": "bmo",
+    "td securities": "td",
+    "quadreal property": "quadreal",
+    "talos global": "talos",
+    "forvis mazars en france": "forvis mazars",
+}
+_NO_COMPANY = frozenset({"inconnu", "unknown", "confidential", "confidentiel", "n a", "na"})
+_PARENS_RE = re.compile(r"\([^)]*\)")
+_DOMAIN_RE = re.compile(r"\.(?:com|io|ai|co|net|org|fr|de)\b")
+# Mentions de genre des titres (« H/F », « m/w/d », « all genders ») : absentes d'une source
+# à l'autre.
+_GENDER_RE = re.compile(r"\(?\b(?:[hfmwdxn](?:/[hfmwdxn]){1,2}|all genders?)\b\)?", re.IGNORECASE)
+
+
+def _unaccent(text: str) -> str:
+    """Sans accents, mais les autres écritures (« 上海 ») restent telles quelles."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def company_key(company: str | None) -> str:
+    """Nom canonique d'un employeur : sans accents, sans forme juridique, alias listés."""
+    name = _DOMAIN_RE.sub("", _PARENS_RE.sub(" ", _unaccent(company or "").lower()))
+    tokens = norm(name).split()
+    while len(tokens) > 1 and tokens[-1] in _COMPANY_TAIL:
+        tokens.pop()
+    key = " ".join(tokens)
+    if key in _NO_COMPANY:
+        return ""
+    return _COMPANY_ALIASES.get(key, key)
+
+
+def title_key(title: str | None) -> str:
+    """Titre comparable d'une source à l'autre : sans accents ni mention de genre. L'année,
+    la saison et l'équipe restent : elles distinguent deux annonces."""
+    return norm(_GENDER_RE.sub(" ", _unaccent(title or "")))
+
+
+def cluster_key(title: str | None, company: str | None, location: str | None, space: str) -> str:
+    """Clé d'une annonce à travers les sources ; vide = pas assez pour comparer."""
+    company_part, title_part = company_key(company), title_key(title)
+    if not company_part or not title_part:
+        return ""
+    return f"{company_part}|{title_part}|{city_key(location)}|{space}"
+
+
+def _keep_order(member: dict) -> tuple:
+    """La ligne gardée : une ligne ouverte à tous les comptes d'abord (`owner_only` faux —
+    le drapeau de la base fait foi, jamais le nom de la source : sinon un autre compte ne
+    verrait plus l'annonce), puis celle qui a son texte, puis la plus ancienne (elle ne
+    change pas quand une nouvelle copie arrive), l'identifiant en départage."""
+    return (
+        bool(member.get("owner_only")),
+        not member.get("has_description"),
+        str(member.get("scraped_at") or ""),
+        str(member["id"]),
+    )
+
+
+def _elect_one_place(members: list[dict]) -> dict[str, str | None]:
+    kept = min(members, key=_keep_order)
+    source = str(kept.get("source") or "")
+    verdict: dict[str, str | None] = {}
+    for member in members:
+        # Jamais cachée : la ligne gardée, et une AUTRE annonce de la même page carrières
+        # (un ATS liste chaque poste une fois : deux lignes = deux postes).
+        same_board = source.startswith("ats:") and member.get("source") == source
+        verdict[str(member["id"])] = None if member is kept or same_board else str(kept["id"])
+    return verdict
+
+
+def elect(members: list[dict]) -> dict[str, str | None]:
+    """Pour les lignes d'une même clé : {id: None si elle reste visible, sinon l'id de la
+    ligne gardée}. Lignes : `id`, `source`, `owner_only`, `has_description`, `scraped_at`,
+    `location`.
+
+    Un fait du catalogue, le même pour tous les comptes : ce qu'un compte suit à son kanban
+    n'y entre pas (`rerank.plan_readings` s'en charge, compte par compte).
+
+    Deux lignes dont le pays se lit et diffère (« Cambridge, UK » / « Cambridge, MA ») ne
+    sont pas la même annonce ; une ligne sans pays lisible rejoint le groupe le plus nombreux.
+    """
+    by_country: dict[str, list[dict]] = {}
+    unplaced: list[dict] = []
+    for member in members:
+        countries = countries_of(str(member.get("location") or ""))
+        (by_country.setdefault(countries[0], []) if countries else unplaced).append(member)
+    if not by_country:
+        return _elect_one_place(unplaced) if unplaced else {}
+    largest = min(by_country, key=lambda c: (-len(by_country[c]), c))
+    by_country[largest] += unplaced
+    verdict: dict[str, str | None] = {}
+    for group in by_country.values():
+        verdict.update(_elect_one_place(group))
+    return verdict

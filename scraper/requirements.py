@@ -3,6 +3,7 @@
     uv run python requirements.py --dry-run            # plan : combien d'annonces, aucun appel
     uv run python requirements.py                      # stages à deadline < 60 j, jamais analysés
     uv run python requirements.py --days 90 --kind all # élargir le périmètre
+    uv run python requirements.py --top 50             # la tête du classement, toute échéance
     uv run python requirements.py --ids <uuid>,<uuid>  # annonces précises
     uv run python requirements.py --refit              # me.yaml a changé : verdicts recalculés
     uv run python requirements.py --batch-size 1       # une annonce par appel (ancien mode)
@@ -687,7 +688,7 @@ def check_rows(
 # Base
 # --------------------------------------------------------------------------- #
 def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date, recheck: bool = False):
-    q = q.or_(personal.NOT_DROPPED).not_.is_("description", "null")
+    q = personal.without_copies(q.or_(personal.NOT_DROPPED).not_.is_("description", "null"))
     if not recheck:
         q = q.is_("requirements_checked_at", "null")
     if days is not None:
@@ -736,6 +737,30 @@ def fetch_candidates(
         if len(page) < _PAGE:
             break
     return rows
+
+
+def fetch_top(
+    client, *, kinds: tuple[str, ...], top: int, today: date | None = None
+) -> tuple[list[dict], int]:
+    """La tête du classement du compte — les `top` offres ouvertes les mieux notées (note
+    corrigée par la faisabilité) qui ont leur texte, quelle que soit leur échéance — et,
+    parmi elles, celles jamais analysées. Rend (à analyser, taille de la tête).
+
+    C'est ce que le compte regarde en premier : l'éligibilité y est calculée d'abord. À
+    chaque passe, seules les offres ENTRÉES dans la tête depuis la dernière coûtent un appel."""
+    today = today or date.today()
+    q = (
+        personal.without_copies(
+            client.table(personal.VIEW).select(_SELECT + ",requirements_checked_at")
+        )
+        .gt("score", 0)
+        .not_.is_("description", "null")
+        .or_(f"deadline.is.null,deadline.gte.{today.isoformat()}")
+    )
+    if kinds:
+        q = q.in_("kind", list(kinds))
+    head = q.order("score", desc=True).order("id").limit(max(0, top)).execute().data
+    return [r for r in head if not r.get("requirements_checked_at")], len(head)
 
 
 def count_candidates(
@@ -896,6 +921,14 @@ def main() -> None:
         help="type d'annonce (répétable ; défaut internship ; « all » = tous)",
     )
     ap.add_argument("--limit", type=int, default=0, help="annonces par run (0 = tout le périmètre)")
+    ap.add_argument(
+        "--top",
+        type=int,
+        default=0,
+        metavar="N",
+        help="la tête du classement : les N offres ouvertes les mieux notées, sans condition "
+        "d'échéance (remplace --days / --limit)",
+    )
     ap.add_argument("--ids", default=None, help="ids précis, séparés par des virgules")
     ap.add_argument(
         "--batch-size",
@@ -951,12 +984,18 @@ def main() -> None:
         # Jamais un appel facturé pour le propriétaire ; un externe est servi par sdk.
         raise SystemExit("Backend facturé refusé pour le propriétaire (abonnement seulement).")
 
-    total = count_candidates(client, days=days, kinds=kinds, recheck=args.recheck)
-    rows = fetch_candidates(
-        client, days=days, kinds=kinds, limit=args.limit, ids=ids, recheck=args.recheck
-    )
-    horizon = f"< {days} j" if days else "sans borne"
-    scope = f"{'/'.join(kinds) or 'tous types'}, deadline {horizon}"
+    if args.top > 0 and not ids:
+        rows, head = fetch_top(client, kinds=kinds, top=args.top)
+        total = len(rows)
+        kinds_label = "/".join(kinds) or "tous types"
+        scope = f"{kinds_label}, tête du classement ({head} offre(s) avec texte)"
+    else:
+        total = count_candidates(client, days=days, kinds=kinds, recheck=args.recheck)
+        rows = fetch_candidates(
+            client, days=days, kinds=kinds, limit=args.limit, ids=ids, recheck=args.recheck
+        )
+        horizon = f"< {days} j" if days else "sans borne"
+        scope = f"{'/'.join(kinds) or 'tous types'}, deadline {horizon}"
     print(
         f"▸ exigences : {total if total is not None else '?'} annonce(s) "
         f"{'à ré-analyser' if args.recheck else 'jamais analysée(s)'} "

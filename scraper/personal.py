@@ -10,6 +10,11 @@ colonnes d'avant (`score`, `rule_action`…). Ce compte est celui pour lequel le
 
 Écrire : `write()` pour une lecture complète ou partielle, `mark()` pour poser les mêmes
 champs sur plusieurs offres. Jamais d'écriture directe de la table ailleurs.
+
+Deux notes par lecture (docs/RANKING.md) : `base_score` = la note d'intérêt, `score` = cette
+note corrigée par la faisabilité. Elles s'écrivent ensemble (`scoring/ranking.py`). Une note
+écrite seule — un script qui ne connaît pas le classement — est gardée comme note d'intérêt
+et la lecture marquée « à recalculer » (`rank_version` vide) : `rerank.py` la reprend.
 """
 
 from __future__ import annotations
@@ -32,11 +37,24 @@ PERSONAL_COLUMNS = (
     "skill_gaps",
     "fit_checked_at",
     "alerted_at",
+    "base_score",
+    "base_reason",
+    "rank_version",
+    "rank_flags",
 )
 
 # « Pas écartée par les règles du compte » : une offre jamais lue (aucune ligne, donc
 # rule_action NULL — un ajout manuel, par exemple) n'est pas écartée.
 NOT_DROPPED = "rule_action.is.null,rule_action.neq.drop"
+
+
+
+def without_copies(query: Any) -> Any:
+    """Restreint une requête sur la vue aux lignes qui ne sont PAS la copie d'une annonce
+    gardée sous une autre source (`opportunity.duplicate_of`, migration 091) : une copie ne se
+    note pas, ne s'analyse pas — la ligne gardée le fait pour elle."""
+    return query.is_("duplicate_of", "null")
+
 
 _CHUNK = 200
 
@@ -63,6 +81,16 @@ def split(row: dict) -> tuple[dict, dict]:
     return catalogue, mine
 
 
+def _with_base(fields: dict) -> dict:
+    """Une note écrite sans rien dire du classement : c'est une note d'intérêt brute."""
+    if "score" not in fields or "rank_version" in fields:
+        return fields
+    captured = {**fields, "base_score": fields["score"], "rank_version": None}
+    if "score_reason" in fields:
+        captured["base_reason"] = fields["score_reason"]
+    return captured
+
+
 def write(client: Any, rows: list[dict], user_id: str | None = None) -> None:
     """Écrit des lectures personnelles : `rows` = [{"opportunity_id": …, <colonnes>}].
 
@@ -73,7 +101,7 @@ def write(client: Any, rows: list[dict], user_id: str | None = None) -> None:
     uid = user_id
     groups: dict[tuple[str, ...], list[dict]] = {}
     for row in rows:
-        fields = {k: v for k, v in row.items() if k in PERSONAL_COLUMNS}
+        fields = _with_base({k: v for k, v in row.items() if k in PERSONAL_COLUMNS})
         if not fields:
             continue  # rien de personnel dans cette ligne : aucun compte requis
         uid = uid or user_of(client)

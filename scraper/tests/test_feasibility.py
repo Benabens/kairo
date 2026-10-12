@@ -1,0 +1,229 @@
+"""Faisabilité d'une offre pour UN compte : sa note d'intérêt, corrigée par le lieu, le
+niveau et la langue (`scoring/feasibility.py`).
+
+Le compte de test est celui du brief du 12/10 : autorisé à travailler dans l'UE / EEE et en
+Suisse, visa nécessaire aux États-Unis, au Canada et au Royaume-Uni, bachelor en cours.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from scoring.feasibility import Seeker, rerank, version
+
+PROFILE = {
+    "work_countries": ["EU", "CH"],
+    "visa_countries": ["US", "CA", "GB"],
+    "languages": ["fr", "en"],
+    "study_level": "bsc",
+}
+SEEKER = Seeker.from_profile(PROFILE)
+BASE = "Stage ML chez une firme prioritaire."
+
+
+def facts(*countries: str, **extra) -> dict:
+    return {"v": 1, **({"countries": list(countries)} if countries else {}), **extra}
+
+
+class PlaceTests(unittest.TestCase):
+    def test_a_country_where_the_account_may_work_costs_nothing(self) -> None:
+        got = rerank(90, BASE, facts("DE"), SEEKER)
+        self.assertEqual(got.score, 90)
+        self.assertEqual(got.flags, ())
+        self.assertIn("Allemagne", got.reason)
+        self.assertIn("sans visa", got.reason)
+        self.assertTrue(got.reason.endswith(BASE))
+
+    def test_eea_and_switzerland_count(self) -> None:
+        for country in ("FR", "NL", "IE", "NO", "CH"):
+            self.assertEqual(rerank(80, BASE, facts(country), SEEKER).score, 80, country)
+
+    def test_a_visa_country_is_heavily_penalised(self) -> None:
+        got = rerank(96, BASE, facts("US"), SEEKER)  # Meta, New York
+        self.assertEqual(got.score, 53)
+        self.assertEqual(got.flags, ("geo:visa",))
+        self.assertIn("États-Unis", got.reason)
+        self.assertIn("visa", got.reason)
+
+    def test_an_unrealistic_country_is_all_but_excluded(self) -> None:
+        got = rerank(92, BASE, facts("TW"), SEEKER)  # NVIDIA, Taipei
+        self.assertEqual(got.score, 18)
+        self.assertEqual(got.flags, ("geo:hors-zone",))
+        self.assertIn("Taïwan", got.reason)
+        self.assertLess(rerank(92, BASE, facts("CN"), SEEKER).score, 20)  # NVIDIA, Shanghai
+        self.assertLess(rerank(93, BASE, facts("HK"), SEEKER).score, 20)  # SIG, Hong Kong
+        self.assertLess(rerank(92, BASE, facts("IL"), SEEKER).score, 20)  # Google, Tel-Aviv
+
+    def test_explicit_sponsorship_lifts_most_of_the_penalty(self) -> None:
+        visa = rerank(96, BASE, facts("US", sponsor="offered"), SEEKER)
+        self.assertEqual(visa.score, 82)
+        self.assertEqual(visa.flags, ("geo:visa", "visa:sponsorisé"))
+        self.assertIn("sponsorisé", visa.reason)
+        far = rerank(92, BASE, facts("TW", sponsor="offered"), SEEKER)
+        self.assertEqual(far.score, 51)
+
+    def test_explicit_refusal_closes_the_door(self) -> None:
+        got = rerank(96, BASE, facts("US", sponsor="refused"), SEEKER)
+        self.assertEqual(got.score, 19)
+        self.assertEqual(got.flags, ("geo:visa", "visa:refusé"))
+        # Dans un pays où le compte travaille déjà, la phrase ne change rien.
+        self.assertEqual(rerank(90, BASE, facts("DE", sponsor="refused"), SEEKER).score, 90)
+
+    def test_the_best_of_several_places_counts(self) -> None:
+        got = rerank(
+            95, BASE, facts("GB", "US", "NL"), SEEKER
+        )  # HRT : Londres, New York, Amsterdam
+        self.assertEqual(got.score, 95)
+        self.assertIn("Pays-Bas", got.reason)
+        self.assertEqual(rerank(95, BASE, facts("TW", "US"), SEEKER).flags, ("geo:visa",))
+
+    def test_a_place_the_posting_does_not_give_is_flagged_and_barely_moves(self) -> None:
+        got = rerank(92, BASE, facts(), SEEKER)  # Cloudflare : « In-Office »
+        self.assertEqual((got.score, got.flags), (83, ("geo:inconnu",)))
+        self.assertIn("lieu non précisé", got.reason)
+        # Sans pays déclaré par le compte, le lieu ne compte pas du tout.
+        self.assertEqual(
+            rerank(92, BASE, facts(), Seeker.from_profile({"languages": ["en"]})).score, 92
+        )
+
+
+class LevelTests(unittest.TestCase):
+    def test_a_master_asked_from_a_bachelor_student(self) -> None:
+        got = rerank(
+            88, BASE, facts("FR", level="msc", level_sure=True, level_quote="fin d’études"), SEEKER
+        )
+        self.assertEqual(got.score, 35)
+        self.assertEqual(got.flags, ("niveau:trop-haut",))
+        self.assertIn("master", got.reason)
+        self.assertIn("fin d’études", got.reason)
+
+    def test_a_doctorate_asked_from_a_bachelor_student(self) -> None:
+        got = rerank(85, BASE, facts("CH", level="phd", level_sure=True), SEEKER)
+        self.assertEqual(got.score, 17)
+        self.assertIn("doctorat", got.reason)
+
+    def test_an_ambiguous_level_is_flagged_and_barely_moves(self) -> None:
+        got = rerank(
+            92,
+            BASE,
+            facts("CH", level="msc", level_sure=False, level_quote="Student Researcher"),
+            SEEKER,
+        )
+        self.assertEqual(got.score, 78)
+        self.assertEqual(got.flags, ("niveau:à-vérifier",))
+        self.assertIn("à vérifier", got.reason)
+        self.assertIn("Student Researcher", got.reason)
+
+    def test_a_level_the_account_has_costs_nothing(self) -> None:
+        master = Seeker.from_profile({**PROFILE, "study_level": "msc"})
+        got = rerank(88, BASE, facts("FR", level="msc", level_sure=True), master)
+        self.assertEqual((got.score, got.flags), (88, ()))
+        doctor = Seeker.from_profile({**PROFILE, "study_level": "phd"})
+        self.assertEqual(
+            rerank(85, BASE, facts("CH", level="phd", level_sure=True), doctor).score, 85
+        )
+
+    def test_one_step_above_costs_less_than_two(self) -> None:
+        final_year = Seeker.from_profile({**PROFILE, "study_level": "bsc_final"})
+        one = rerank(90, BASE, facts("FR", level="msc", level_sure=True), final_year).score
+        two = rerank(90, BASE, facts("FR", level="msc", level_sure=True), SEEKER).score
+        self.assertEqual((one, two), (63, 36))
+
+
+class LanguageTests(unittest.TestCase):
+    def test_a_posting_in_a_language_the_account_does_not_speak(self) -> None:
+        got = rerank(80, BASE, facts("DE", lang="de"), SEEKER)
+        self.assertEqual(got.score, 24)
+        self.assertEqual(got.flags, ("langue:non-parlée",))
+        self.assertIn("allemand", got.reason)
+
+    def test_a_language_only_hinted_by_the_title_is_flagged_and_barely_moves(self) -> None:
+        # « Software Engineer Intern (m/w/d) » à Berlin, sans texte : peut-être en anglais.
+        got = rerank(90, BASE, facts("DE", lang="de", lang_sure=False), SEEKER)
+        self.assertEqual((got.score, got.flags), (77, ("langue:à-vérifier",)))
+        self.assertIn("langue à vérifier", got.reason)
+        self.assertIn("allemand", got.reason)
+
+    def test_a_spoken_language_costs_nothing(self) -> None:
+        self.assertEqual(rerank(80, BASE, facts("FR", lang="fr"), SEEKER).score, 80)
+        self.assertEqual(rerank(80, BASE, facts("IE", lang="en"), SEEKER).score, 80)
+
+    def test_naver_cloud_seoul_in_korean(self) -> None:
+        got = rerank(92, BASE, facts("KR", lang="ko"), SEEKER)
+        self.assertEqual(got.score, 6)
+        self.assertEqual(got.flags, ("geo:hors-zone", "langue:non-parlée"))
+        self.assertIn("Corée du Sud", got.reason)
+        self.assertIn("coréen", got.reason)
+
+
+class NeutralProfileTests(unittest.TestCase):
+    def test_nothing_declared_changes_nothing(self) -> None:
+        blank = Seeker.from_profile({})
+        got = rerank(92, BASE, facts("KR", lang="ko", level="phd", level_sure=True), blank)
+        self.assertEqual((got.score, got.reason, got.flags), (92, BASE, ()))
+        self.assertEqual(Seeker.from_profile(None), blank)
+
+    def test_each_rule_needs_its_own_field(self) -> None:
+        only_level = Seeker.from_profile({"study_level": "bsc"})
+        got = rerank(92, BASE, facts("KR", lang="ko", level="msc", level_sure=True), only_level)
+        self.assertEqual(got.flags, ("niveau:trop-haut",))
+        only_lang = Seeker.from_profile({"languages": ["en"]})
+        self.assertEqual(
+            rerank(92, BASE, facts("KR", lang="ko"), only_lang).flags, ("langue:non-parlée",)
+        )
+
+    def test_codes_are_cleaned(self) -> None:
+        loose = Seeker.from_profile(
+            {"work_countries": [" eu ", "ch"], "visa_countries": ["us"], "languages": ["FR", "En "]}
+        )
+        self.assertEqual(rerank(90, BASE, facts("IE", lang="en"), loose).score, 90)
+        self.assertEqual(rerank(90, BASE, facts("US"), loose).flags, ("geo:visa",))
+
+
+class ScoreBoundsTests(unittest.TestCase):
+    def test_a_zero_stays_a_zero(self) -> None:
+        got = rerank(0, "[écarté par règles] métier hors-sujet", facts("KR"), SEEKER)
+        self.assertEqual((got.score, got.reason), (0, "[écarté par règles] métier hors-sujet"))
+
+    def test_a_scored_offer_never_falls_to_zero(self) -> None:
+        got = rerank(3, BASE, facts("KR", lang="ko", sponsor="refused"), SEEKER)
+        self.assertEqual(got.score, 1)
+
+    def test_the_interest_note_is_shown_when_the_score_moved(self) -> None:
+        self.assertIn("intérêt 96", rerank(96, BASE, facts("US"), SEEKER).reason)
+        self.assertNotIn("intérêt", rerank(90, BASE, facts("DE"), SEEKER).reason)
+
+    def test_a_leading_marker_stays_in_front(self) -> None:
+        # L'app et l'Inbox reconnaissent une note provisoire à ce préfixe.
+        got = rerank(70, "[heuristique] stage confirmé", facts("US"), SEEKER)
+        self.assertTrue(got.reason.startswith("[heuristique] États-Unis"), got.reason)
+        self.assertTrue(got.reason.endswith("stage confirmé"))
+        same = rerank(70, "[heuristique] stage confirmé", facts(), Seeker.from_profile({}))
+        self.assertEqual(same.reason, "[heuristique] stage confirmé")
+
+    def test_same_inputs_same_output(self) -> None:
+        first = rerank(96, BASE, facts("US", lang="en"), SEEKER)
+        self.assertEqual(first, rerank(96, BASE, facts("US", lang="en"), SEEKER))
+
+
+class VersionTests(unittest.TestCase):
+    def test_changes_with_what_the_rules_read(self) -> None:
+        self.assertNotEqual(version(SEEKER), version(Seeker.from_profile({})))
+        moved = Seeker.from_profile({**PROFILE, "visa_countries": ["US"]})
+        self.assertNotEqual(version(SEEKER), version(moved))
+
+    def test_does_not_depend_on_order_or_case(self) -> None:
+        same = Seeker.from_profile(
+            {
+                "work_countries": ["ch", "EU"],
+                "visa_countries": ["GB", "CA", "US"],
+                "languages": ["EN", "fr"],
+                "study_level": "bsc",
+            }
+        )
+        self.assertEqual(version(SEEKER), version(same))
+        self.assertTrue(version(SEEKER).startswith("rank-v1-"))
+
+
+if __name__ == "__main__":
+    unittest.main()

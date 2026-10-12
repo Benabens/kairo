@@ -505,3 +505,42 @@ attendent Ben.
 (2) quand la prod est en avance sur main, la référence est `supabase migration list --linked`, pas le dossier
 `supabase/migrations/` de main ; (3) GitHub a fusionné #16 pendant que le dernier job tournait encore : attendre
 la fin de la CI du dernier commit avant de fusionner.
+
+## 12/10/2026 — Classement : la faisabilité entre dans la note (PR #22, branche `ranking-1210`)
+
+**Constat** (compte propriétaire, 17 307 offres ouvertes vues depuis 45 jours) : 1 897 offres à 80 ou plus,
+4 402 à 70 ou plus ; tête du classement à New York, Vancouver, Hong Kong, Taipei, Shanghai, Séoul. Causes :
+la note de l'IA mesure l'intérêt du rôle (tout stage tech vaut 80+, pays neutralisé par consigne) ; l'IA ne voit
+que 240 caractères de description et LinkedIn n'en donne aucune (10 360 offres) ; l'éligibilité ne couvrait que
+63 annonces et n'entrait pas dans la note ; les doublons entre sources n'étaient pas rapprochés.
+
+**Fait** : la note de l'IA devient la note d'intérêt (`base_score`), `score` = cette note corrigée sans IA par
+le lieu / visa, le niveau et la langue, d'après le profil du compte (`docs/RANKING.md`). Faits de l'annonce lus
+une fois dans `opportunity.signals` ; doublons par société canonique + titre + ville + espace, jamais supprimés
+(`duplicate_of`). Job `rerank.py`, idempotent, lancé après chaque ingestion et chaque nuit. Migrations 090-092.
+`requirements.py --top 50` : l'éligibilité se calcule d'abord sur la tête du classement.
+
+**Mesure hors ligne** (`docs/ranking-1210.md`, profil simulé du brief) : 80 et plus 1 897 → 370 (2,1 %),
+461 doublons, les 25 premières offres toutes dans l'UE ou en Suisse. Aucun profil en prod ne porte encore les
+champs de mobilité : tant qu'ils ne sont pas renseignés, seuls les doublons changent.
+
+**Choix** : `score_version` n'est pas incrémenté (il ferait renoter 23 000 offres par l'IA) ; le recalibrage a
+sa propre version, `rank_version`. `dedupe_hash` ne change pas. Le premier recalcul se lance à la main ; les
+lancements planifiés (`--scheduled`) l'attendent.
+
+**Relecture avant la PR** (deux sous-agents, standards et conformité au brief) : elle a trouvé ce que les
+tests ne couvraient pas — le scan du jour ré-affichait les copies cachées (la mémoire de scoring reprenait
+leur note), « Walldorf, DE » lu comme le Delaware, un refus de sponsoring lu dans une phrase qui en propose,
+un doctorat « exigé » par une phrase sur les collègues, une langue déduite d'un « (m/w/d) ». Corrigé test
+d'abord ; règle retenue : une pénalité forte demande une preuve lue dans l'annonce, un indice est signalé.
+
+**Leçons** : (1) deux des exemples « réalistes » attendus ne l'étaient pas d'après le texte de l'annonce
+(Pinterest ML Zurich demande un master) — la règle lit ce que l'œil saute ; (2) une annonce sans texte ne peut
+pas être jugée sur son niveau : la source compte autant que la règle ; (3) deux copies de la même annonce
+reçoivent de l'IA des notes à dix points d'écart.
+
+**12/10 au soir** : migrations 090-092 appliquées en prod par Cowork, profil du propriétaire renseigné.
+Décisions de Ben : `rank_version` plutôt que `score_version` ; éligibilité des 50 premières offres chaque nuit
+(`NIGHTLY_FIT_TOP=50`). Le premier `rerank.py --all` reste à lancer après la fusion. Suite demandée, branche
+`ranking-2` : écran de saisie du profil (Réglages et accueil), recalcul à chaque changement de profil, recalcul
+planifié hors du Mac, éligibilité de la tête du classement pour les comptes publics.

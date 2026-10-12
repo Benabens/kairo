@@ -24,6 +24,8 @@ from supabase import Client, ClientOptions, create_client
 
 import personal
 from dedupe import fuzzy_key, variant_note
+from scoring import ranking
+from scoring.ranking import RANK_COLUMNS
 
 ROOT = Path(__file__).resolve().parent
 
@@ -53,6 +55,10 @@ OPPORTUNITY_COLUMNS = [
     "score_version",
     "rule_action",
     "rule_flags",
+    "base_score",
+    "base_reason",
+    "rank_version",
+    "rank_flags",
 ]
 
 # Les mêmes, par destination : faits de l'annonce (catalogue) / lecture du compte.
@@ -91,9 +97,9 @@ def get_client(acting_for: str | None = None) -> Client:
     from scoring import routing  # import tardif : routing importe db
 
     client = create_client(url, key)
-    owner_id = _owner_id(client)
+    owner = owner_id(client)
     named = (os.environ.get("KAIRO_USER_EMAIL") or "").strip().lower()
-    user_id = acting_for or (routing.user_id_for(client, named) if named else owner_id)
+    user_id = acting_for or (routing.user_id_for(client, named) if named else owner)
     if user_id:
         client = create_client(
             url, key, options=ClientOptions(headers={"x-kairo-user": user_id})
@@ -101,19 +107,19 @@ def get_client(acting_for: str | None = None) -> Client:
     client.kairo_user_id = user_id
     # Seules les passes du propriétaire corrigent un fait du catalogue (kind, espace)
     # d'après un LLM : la notation d'un autre compte n'écrit que SA lecture.
-    client.kairo_is_owner = bool(user_id) and user_id == owner_id
+    client.kairo_is_owner = bool(user_id) and user_id == owner
     return client
 
 
-def _owner_id(client: Client) -> str | None:
+def owner_id(client: Client) -> str | None:
     """Identifiant du compte du propriétaire, demandé à la base ; avant la migration 030
     (fonction absente), celui de l'adresse ALLOWED_EMAIL. None si aucun des deux."""
     from scoring import routing  # import tardif : routing importe db
 
     try:
-        owner_id = client.rpc("kairo_owner_id").execute().data
-        if isinstance(owner_id, str) and owner_id:
-            return owner_id
+        found = client.rpc("kairo_owner_id").execute().data
+        if isinstance(found, str) and found:
+            return found
     except Exception:  # noqa: BLE001 — fonction absente (030 non appliquée) : repli ci-dessous
         pass
     email = routing.owner_email()
@@ -177,7 +183,10 @@ def _fetch_score_rows(client: Client, column: str, values: list[str]) -> list[di
     """
     out: list[dict] = []
     unique_values = list(dict.fromkeys(v for v in values if v))
-    cols = "dedupe_hash,url,score,score_reason,score_version,kind,rule_action"
+    cols = (
+        "dedupe_hash,url,score,score_reason,base_score,base_reason,rank_version,score_version,"
+        "kind,rule_action"
+    )
     for chunk in _chunks(unique_values, _SELECT_CHUNK):
         res = (
             client.table(personal.VIEW)
@@ -191,12 +200,13 @@ def _fetch_score_rows(client: Client, column: str, values: list[str]) -> list[di
 
 
 def _has_reusable_score(row: dict, accepted_versions: set[str]) -> bool:
-    """Un 0 produit par les règles n'est pas un vrai scoring LLM réutilisable."""
-    reason = str(row.get("score_reason") or "")
+    """Vrai si la lecture porte une note d'INTÉRÊT de l'IA encore valable. Un 0 produit par
+    les règles n'en est pas une, le 0 d'une copie cachée jamais notée non plus."""
+    note, reason = ranking.interest(row)
     return (
-        row.get("score") is not None
+        note is not None
         and row.get("score_version") in accepted_versions
-        and not reason.startswith("[écarté par règles]")
+        and not str(reason or "").startswith("[écarté par règles]")
     )
 
 
@@ -233,7 +243,10 @@ def fetch_scored_opportunities(
 
 
 def _changed(prev: dict, new: dict, columns: list[str] = OPPORTUNITY_COLUMNS) -> bool:
-    return any(prev.get(c) != new.get(c) for c in columns)
+    """Vrai si une colonne FOURNIE diffère de la base : une colonne absente de la nouvelle
+    ligne n'est pas écrite, donc pas comparée (une ligne sans classement ne « change » pas
+    la note d'intérêt gardée en base)."""
+    return any(prev.get(c) != new[c] for c in columns if c in new)
 
 
 def _reading(row: dict) -> dict:
@@ -277,6 +290,21 @@ def _merge(prev: dict, new: dict) -> dict:
     if new.get("score") is None or redropped:
         for c in ("score", "score_reason", "score_version", "kind", "space"):
             if prev.get(c) is not None:
+                merged[c] = prev[c]
+        # La note gardée reste entière : sa note d'intérêt et son classement la suivent
+        # (sans eux, `personal.write` la prendrait pour une note brute à recalculer).
+        for c in RANK_COLUMNS:
+            if c in prev:
+                merged[c] = prev[c]
+    elif prev.get("base_score") is not None and (
+        merged.get("base_score"),
+        merged.get("base_reason"),
+    ) == (prev["base_score"], prev.get("base_reason")):
+        # Le scan rapporte la MÊME note d'intérêt (mémoire de scoring) : le classement en
+        # base reste. Il a été calculé par `rerank.py` avec ce que le scan ne sait pas — les
+        # doublons, les exigences lues depuis — et une copie cachée doit le rester.
+        for c in ("score", "score_reason", "rank_version", "rank_flags"):
+            if c in prev:
                 merged[c] = prev[c]
     return merged
 

@@ -1,0 +1,371 @@
+"""Bout en bout — `rerank.py` à travers un VRAI PostgREST, deux comptes.
+
+Le vrai `rerank.run`, les vrais clients de `db.get_client`, la vraie vue `my_opportunity`,
+la vraie fonction `kairo_catalogue_facts_set` et le vrai déclencheur de la migration 091.
+Prouve ce que les plans purs ne peuvent pas : les filtres tels que PostgREST les lit, ce que
+chaque compte voit, l'idempotence en base, et qu'un essai à blanc n'écrit rien.
+
+Mêmes variables et même base de répétition que tests/test_tenancy_rest.py (voir son
+en-tête) ; sauté sans elles. Jamais la prod.
+"""
+
+from __future__ import annotations
+
+import os
+from unittest import mock
+
+import pytest
+
+from tests.test_tenancy_rest import ALICE_EMAIL, ALICE_ID, DB_URL, OWNER_ID, REST_URL, jwt
+
+pytestmark = pytest.mark.skipif(
+    not (REST_URL and DB_URL), reason="KAIRO_TEST_REST_URL / KAIRO_TEST_REST_DB_URL non définis"
+)
+
+AMAZON = "2027 Software Dev Engineer Intern - Germany"
+TEXT = "Join the team. You will build services with Python and ship them to production."
+# (titre, société, lieu, source, description, note d'avant de Ben, note d'avant d'Alice)
+OFFERS = [
+    (AMAZON, "Amazon", "Berlin, Berlin, Germany", "linkedin", None, 90, None),
+    (AMAZON, "Amazon Web Services (AWS)", "Berlin, Berlin, Germany", "linkedin", None, 88, None),
+    (AMAZON, "Amazon.com", "Berlin, BE, DE", "indeed", TEXT, 90, None),
+    (AMAZON, "Amazon Web Services", "Berlin, BE, DE", "indeed", TEXT, 89, None),
+    (
+        "Software Engineer Intern",
+        "Acme",
+        "Zurich, Switzerland",
+        "ats:greenhouse:acme",
+        TEXT,
+        85,
+        80,
+    ),
+    ("Software Engineer Intern", "Acme Inc.", "Zürich, ZH, CH", "linkedin", None, 84, None),
+    (
+        "[NAVER Cloud] 월드 모델 ML 엔지니어 (체험형 인턴)",
+        "네이버클라우드",
+        "13, KR",
+        "indeed",
+        None,
+        92,
+        None,
+    ),
+    ("Software Engineering Intern", "Meta", "New York, NY, US", "indeed", TEXT, 96, None),
+    (
+        "Stage de fin d'études - Data Scientist H/F",
+        "Sagemcom",
+        "Paris, France",
+        "custom:rest-test",
+        "Vous préparez un diplôme de niveau Bac+5.",
+        88,
+        86,
+    ),
+    ("Data Intern", "Beta", "Hybrid", "custom:rest-test", TEXT, None, None),
+]
+OWNER_PROFILE = (["EU", "CH"], ["US", "CA", "GB"], ["fr", "en"], "bsc")
+ALICE_PROFILE = (["EU", "CH"], [], ["fr", "en"], "bsc")
+
+
+@pytest.fixture(scope="module")
+def admin():
+    psycopg = pytest.importorskip("psycopg")
+    assert "127.0.0.1" in REST_URL or "localhost" in REST_URL, "passerelle locale seulement"
+    conn = psycopg.connect(DB_URL, autocommit=True)
+    cur = conn.cursor()
+    cur.execute("select to_regclass('kairo_test.applied') is not null")
+    assert cur.fetchone()[0], "base non créée par tests/pg/rest.sh : refus"
+    cur.execute("select to_regprocedure('public.kairo_catalogue_facts_set(jsonb)') is not null")
+    if not cur.fetchone()[0]:
+        pytest.skip("migrations 090-092 non appliquées à cette base")
+
+    def clean() -> None:
+        cur.execute("truncate public.opportunity cascade")
+        cur.execute("delete from public.profile")
+        cur.execute("delete from auth.users where id = %s", (ALICE_ID,))
+
+    clean()
+    cur.execute("update public.kairo_config set signup_open = true")
+    cur.execute("insert into auth.users (id, email) values (%s, %s)", (ALICE_ID, ALICE_EMAIL))
+    cur.execute("update public.kairo_config set signup_open = false")
+    for uid, (work, visa, langs, level) in ((OWNER_ID, OWNER_PROFILE), (ALICE_ID, ALICE_PROFILE)):
+        cur.execute(
+            "insert into public.profile (user_id, headline, keywords, onboarded_at, "
+            "work_countries, visa_countries, languages, study_level) "
+            "values (%s, 'Stage en informatique', %s, now(), %s, %s, %s, %s)",
+            (uid, ["software"], work, visa, langs, level),
+        )
+    for n, (title, company, location, source, text, ben, alice) in enumerate(OFFERS):
+        cur.execute(
+            "insert into public.opportunity (space, kind, title, company, location, url, "
+            "dedupe_hash, description, source, scraped_at) values ('internship', 'internship', "
+            "%s, %s, %s, %s, %s, %s, %s, %s) returning id",
+            (
+                title,
+                company,
+                location,
+                f"https://jobs.example/rk-{n}",
+                f"rk-rest-{n}",
+                text,
+                source,
+                f"2026-10-{n + 1:02d}T06:00:00+00:00",
+            ),
+        )
+        offer_id = cur.fetchone()[0]
+        for uid, note in ((OWNER_ID, ben), (ALICE_ID, alice)):
+            if note is not None:
+                cur.execute(
+                    "insert into public.opportunity_user (user_id, opportunity_id, score, "
+                    "score_reason, score_version) values (%s, %s, %s, %s, 'llm-v1')",
+                    (uid, offer_id, note, f"note d'intérêt {note}"),
+                )
+    yield cur
+    clean()
+    conn.close()
+
+
+@pytest.fixture(scope="module")
+def clients():
+    env = {
+        "SUPABASE_URL": REST_URL,
+        "SUPABASE_SERVICE_ROLE_KEY": jwt({"role": "service_role"}),
+        "ALLOWED_EMAIL": "",
+        "OWNER_EMAIL": "",
+        "KAIRO_OWNER_EMAIL": "",
+        "KAIRO_USER_EMAIL": "",
+    }
+    with mock.patch.dict(os.environ, env):
+        import db
+
+        yield db.get_client(), (lambda user_id: db.get_client(acting_for=user_id))
+
+
+def run(clients, **kw):
+    import rerank
+
+    client, client_for = clients
+    return rerank.run(
+        client, [OWNER_ID, ALICE_ID], client_for=client_for, log=lambda _m: None, **kw
+    )
+
+
+def readings(admin, user_id: str) -> dict[tuple[str, str], dict]:
+    admin.execute(
+        "select o.title, o.company, ou.score, ou.score_reason, ou.base_score, ou.rank_version, "
+        "ou.rank_flags, ou.score_version from public.opportunity_user ou "
+        "join public.opportunity o on o.id = ou.opportunity_id where ou.user_id = %s",
+        (user_id,),
+    )
+    keys = ("score", "reason", "base", "version", "flags", "llm_version")
+    return {(r[0], r[1]): dict(zip(keys, r[2:], strict=True)) for r in admin.fetchall()}
+
+
+def catalogue(admin) -> dict[tuple[str, str], dict]:
+    admin.execute(
+        "select o.title, o.company, o.signals, o.cluster_key, k.company "
+        "from public.opportunity o left join public.opportunity k on k.id = o.duplicate_of"
+    )
+    return {(r[0], r[1]): {"signals": r[2], "key": r[3], "kept": r[4]} for r in admin.fetchall()}
+
+
+def test_a_scheduled_run_waits_for_the_first_manual_one(admin, clients):
+    import rerank
+
+    client, _client_for = clients
+    assert rerank.started(client) is False  # aucune annonce n'a encore ses faits
+
+
+def test_a_dry_run_announces_the_real_run_and_writes_nothing(admin, clients):
+    before = (catalogue(admin), readings(admin, OWNER_ID), readings(admin, ALICE_ID))
+    planned = run(clients, dry_run=True)
+    assert (catalogue(admin), readings(admin, OWNER_ID), readings(admin, ALICE_ID)) == before
+    assert planned.facts == len(OFFERS)
+    assert planned.duplicates_set == 4  # trois copies Amazon, une copie Acme
+
+    done = run(clients, dry_run=False)
+    assert (done.facts, done.duplicates_set, done.accounts) == (
+        planned.facts,
+        planned.duplicates_set,
+        planned.accounts,
+    )
+    import rerank
+
+    assert rerank.started(clients[0]) is True
+
+
+def test_the_catalogue_knows_what_each_posting_says_and_which_copies_are_the_same(admin):
+    rows = catalogue(admin)
+    assert rows[(AMAZON, "Amazon.com")]["signals"]["countries"] == ["DE"]
+    assert rows[("Software Engineering Intern", "Meta")]["signals"]["countries"] == ["US"]
+    naver = next(v for (title, _), v in rows.items() if "NAVER" in title)
+    assert (naver["signals"]["lang"], naver["signals"]["countries"]) == ("ko", ["KR"])
+    stage = rows[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]["signals"]
+    assert (stage["level"], stage["lang"]) == ("msc", "fr")
+    # Amazon : la plus ancienne des lignes qui ont leur texte reste, les trois autres pointent
+    # vers elle.
+    assert rows[(AMAZON, "Amazon.com")]["kept"] is None
+    for company in ("Amazon", "Amazon Web Services (AWS)", "Amazon Web Services"):
+        assert rows[(AMAZON, company)]["kept"] == "Amazon.com", company
+    # Acme : la page carrières reste, la copie LinkedIn pointe vers elle.
+    assert rows[("Software Engineer Intern", "Acme")]["kept"] is None
+    assert rows[("Software Engineer Intern", "Acme Inc.")]["kept"] == "Acme"
+
+
+def test_the_owner_reading_is_the_interest_score_corrected_for_him(admin):
+    mine = readings(admin, OWNER_ID)
+    meta = mine[("Software Engineering Intern", "Meta")]
+    assert (meta["base"], meta["score"], meta["flags"]) == (96, 53, ["geo:visa"])
+    assert meta["reason"].startswith("États-Unis : visa à obtenir")
+    assert meta["llm_version"] == "llm-v1"  # la note d'IA n'est ni refaite ni périmée
+    naver = next(v for (title, _), v in mine.items() if "NAVER" in title)
+    assert (naver["base"], naver["score"]) == (92, 6)
+    assert naver["flags"] == ["geo:hors-zone", "langue:non-parlée"]
+    stage = mine[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]
+    assert (stage["base"], stage["score"], stage["flags"]) == (88, 35, ["niveau:trop-haut"])
+    kept = mine[(AMAZON, "Amazon.com")]
+    assert (kept["base"], kept["score"]) == (90, 90)
+    assert kept["reason"].endswith("(aussi sur Indeed, LinkedIn)")
+    for company, base in (
+        ("Amazon", 90),
+        ("Amazon Web Services (AWS)", 88),
+        ("Amazon Web Services", 89),
+    ):
+        copy = mine[(AMAZON, company)]
+        assert (copy["score"], copy["base"], copy["flags"]) == (0, base, ["doublon"]), company
+        assert copy["reason"].startswith("[doublon] même annonce que")
+    assert len({v["version"] for v in mine.values()}) == 1
+
+
+def test_another_account_reads_only_what_it_may_see(admin):
+    hers = readings(admin, ALICE_ID)
+    # Elle ne voit ni LinkedIn ni Indeed : aucune lecture créée, aucune source fermée nommée.
+    assert set(hers) == {
+        ("Software Engineer Intern", "Acme"),
+        ("Stage de fin d'études - Data Scientist H/F", "Sagemcom"),
+    }
+    acme = hers[("Software Engineer Intern", "Acme")]
+    assert (acme["base"], acme["score"]) == (80, 80)
+    assert "LinkedIn" not in acme["reason"] and "aussi sur" not in acme["reason"]
+    assert hers[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]["score"] == 34
+    assert (
+        next(iter(hers.values()))["version"]
+        != readings(admin, OWNER_ID)[("Software Engineering Intern", "Meta")]["version"]
+    )
+
+
+def test_running_again_writes_nothing(admin, clients):
+    before = (catalogue(admin), readings(admin, OWNER_ID), readings(admin, ALICE_ID))
+    again = run(clients, dry_run=False)
+    assert (again.facts, again.duplicates_set, again.duplicates_cleared) == (0, 0, 0)
+    assert again.accounts == {OWNER_ID: 0, ALICE_ID: 0}
+    assert (catalogue(admin), readings(admin, OWNER_ID), readings(admin, ALICE_ID)) == before
+
+
+def test_a_changed_posting_is_read_again(admin, clients):
+    admin.execute(
+        "update public.opportunity set location = 'Dublin, County Dublin, Ireland' "
+        "where company = 'Meta'"
+    )
+    admin.execute("select signals, cluster_key from public.opportunity where company = 'Meta'")
+    assert admin.fetchone() == (None, None)  # la base a remis les faits à zéro
+    report = run(clients, dry_run=False)
+    assert (report.facts, report.accounts[OWNER_ID]) == (1, 1)
+    meta = readings(admin, OWNER_ID)[("Software Engineering Intern", "Meta")]
+    assert (meta["base"], meta["score"], meta["flags"]) == (96, 96, [])
+    assert meta["reason"].startswith("Irlande : sans visa")
+
+
+def test_a_changed_profile_recomputes_without_any_model_call(admin, clients):
+    admin.execute("update public.profile set study_level = 'msc' where user_id = %s", (ALICE_ID,))
+    report = run(clients, dry_run=False, facts=False)
+    assert report.accounts == {OWNER_ID: 0, ALICE_ID: 2}  # sa version change, pas celle de Ben
+    stage = readings(admin, ALICE_ID)[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]
+    assert (stage["base"], stage["score"], stage["llm_version"]) == (86, 86, "llm-v1")
+
+
+def test_a_hidden_copy_is_never_sent_to_the_model(admin, clients):
+    import rescore
+
+    client, _client_for = clients
+    versions = dict.fromkeys(("internship", "job", "program"), "autre-version")
+    unscored, stale = rescore.fetch_candidates(client, versions, 50, 50, False)
+    titles = {(r["title"], r["company"]) for r in unscored + stale}
+    assert (AMAZON, "Amazon.com") in titles
+    assert not titles & {
+        (AMAZON, "Amazon"),
+        (AMAZON, "Amazon Web Services"),
+        ("Software Engineer Intern", "Acme Inc."),
+    }
+    assert rescore.count_stale(client, versions) == len(stale)
+
+
+def test_the_daily_scan_does_not_bring_a_hidden_copy_back(admin, clients):
+    """Le scan du jour revoit la copie LinkedIn d'Amazon, cachée par le recalcul. Sa note
+    d'intérêt est reprise de la mémoire de scoring : elle doit RESTER cachée, sans attendre le
+    recalcul suivant (sinon elle réapparaît chaque matin et peut partir en alerte)."""
+    import db
+    import ingest
+    import score
+    from scoring import ranking
+
+    client, _client_for = clients
+    row = {
+        "title": AMAZON,
+        "company": "Amazon",
+        "location": "Berlin, Berlin, Germany",
+        "url": "https://jobs.example/rk-0",
+        "kind": "internship",
+        "source": "linkedin",
+        "rule_action": "keep",
+        "rule_flags": "",
+    }
+    by_hash, by_url = db.fetch_scored_opportunities(client, [score._identity(row)], {"llm-v1"})
+    reused, to_score, _flags = score.reuse_existing_scores([(row, [])], by_hash, by_url)
+    assert to_score == []
+    assert (reused[0]["score"], reused[0]["reason"]) == (90, "note d'intérêt 90")  # pas 0
+
+    payload = ingest.to_payload(reused[0])
+    ingest.rank_readings([payload], ranking.load(client, OWNER_ID))
+    assert payload["score"] == 90  # le scan, seul, la croirait visible
+    report = db.upsert_opportunities(client, [payload])
+    assert report.errors == []
+    copy = readings(admin, OWNER_ID)[(AMAZON, "Amazon")]
+    assert (copy["score"], copy["base"], copy["flags"]) == (0, 90, ["doublon"])
+    assert copy["reason"].startswith("[doublon]")
+
+
+def test_eligibility_reads_the_top_of_the_ranking_first(admin, clients):
+    import requirements
+
+    client, _client_for = clients
+    rows, head = requirements.fetch_top(client, kinds=("internship",), top=3)
+    # Les mieux notées qui ont leur texte, toute échéance — jamais une copie, jamais LinkedIn
+    # sans description.
+    assert head == 3
+    assert [(r["company"], r["score"]) for r in rows] == [
+        ("Meta", 96),
+        ("Amazon.com", 90),
+        ("Acme", 85),
+    ]
+    admin.execute(
+        "update public.opportunity set requirements_checked_at = now() where company = 'Meta'"
+    )
+    rows, head = requirements.fetch_top(client, kinds=("internship",), top=3)
+    assert (head, [r["company"] for r in rows]) == (3, ["Amazon.com", "Acme"])  # déjà analysée
+    admin.execute(
+        "update public.opportunity set requirements_checked_at = null where company = 'Meta'"
+    )
+
+
+def test_a_copy_on_the_account_kanban_keeps_its_score(admin, clients):
+    admin.execute(
+        "insert into public.application (user_id, opportunity_id) "
+        "select %s, id from public.opportunity where company = 'Acme Inc.'",
+        (OWNER_ID,),
+    )
+    report = run(clients, dry_run=False, facts=False)
+    assert report.accounts[OWNER_ID] == 2  # la carte reprend sa note, la ligne gardée son libellé
+    mine = readings(admin, OWNER_ID)
+    card = mine[("Software Engineer Intern", "Acme Inc.")]
+    assert (card["base"], card["score"], card["flags"]) == (84, 84, [])
+    assert "aussi sur" not in mine[("Software Engineer Intern", "Acme")]["reason"]
+    # Le catalogue, lui, ne sait rien du kanban d'un compte : la ligne y reste une copie.
+    assert catalogue(admin)[("Software Engineer Intern", "Acme Inc.")]["kept"] == "Acme"
