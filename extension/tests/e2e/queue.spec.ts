@@ -6,6 +6,7 @@
  */
 import type { Page } from "@playwright/test";
 import { OFFLINE_ARGS } from "../../bench/replay";
+import { unnamedControls, weakText } from "./a11y";
 import { expect, FAKE_PORT, test, type Ext } from "./extension";
 import { BATCH, startFakeKairo, type FakeKairo } from "./fake-kairo";
 
@@ -72,6 +73,9 @@ test("la file n'ouvre qu'une candidature à la fois ; la suivante vient sur le g
   const panel = await ext.panel(first);
   await expect(panel.getByText("File · 1 sur 3")).toBeVisible();
   await expect(panel.getByText("Ensuite : Acme · Data Intern")).toBeVisible();
+  // La barre de file se lit comme le reste du panneau : ≥ 4,5:1, ≥ 11 px, chaque bouton nommé.
+  expect(await weakText(panel)).toEqual([]);
+  expect(await unnamedControls(panel)).toBe(0);
   // Rien n'est envoyé : la suivante se demande en « passant » celle-ci, qui reste à faire.
   await expect(panel.getByRole("button", { name: "Ouvrir la suivante" })).toHaveCount(0);
   const second = await opened(ext, () => panel.getByRole("button", { name: "Passer celle-ci" }).click(), form("acme", "4012346"));
