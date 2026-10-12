@@ -15,6 +15,7 @@ import "server-only";
 import { createHash, randomInt } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mayEnter, ownerEmail, signupOpen } from "./access";
+import { postingOf } from "./ats";
 import { rateLimit } from "./rate-limit";
 import { isClockSkewError, isTransientAuthError } from "./auth-guard";
 import {
@@ -33,7 +34,7 @@ import {
   parseRunPatch,
   parseSubmittedBody,
   runCounts,
-  greenhouseFormUrl,
+  formUrlOfRef,
   runJobRef,
   sanitizeSurvey,
   TERMINAL_STATES,
@@ -313,6 +314,15 @@ const onGreenhouse = (v: unknown): string | null => (typeof v === "string" && /^
  * Résumés de remplissages. Le poste et l'adresse du formulaire viennent du dossier ; l'offre
  * (vue `my_opportunity` : ce que CE compte lit) ne sert que là où le dossier ne dit pas tout.
  */
+/**
+ * Le formulaire de l'annonce d'un remplissage : sur l'hôte de l'offre quand c'est bien la même
+ * annonce (une plateforme a plusieurs hôtes : Lever Europe), sinon sur l'hôte par défaut.
+ */
+function formOf(ref: string | null, offerUrl: string | null | undefined): string | null {
+  const fromOffer = postingOf(offerUrl ?? "");
+  return fromOffer && fromOffer.ref === ref ? fromOffer.formUrl : formUrlOfRef(ref);
+}
+
 async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[]): Promise<RunSummary[]> {
   if (runs.length === 0) return [];
   const apps = known ?? (await rows<JobRow>(sb.from("application").select(JOB_COLUMNS).in("id", [...new Set(runs.map((r) => r.application_id))])));
@@ -332,7 +342,7 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
       state: run.state,
       blockedReason: run.blocked_reason,
       provider: run.provider,
-      openUrl: (app ? formUrl(app) : null) ?? onGreenhouse(offer?.url) ?? greenhouseFormUrl(runJobRef(app?.job, offer)) ?? webUrl(offer?.url),
+      openUrl: (app ? formUrl(app) : null) ?? onGreenhouse(offer?.url) ?? formOf(runJobRef(app?.job, offer), offer?.url) ?? webUrl(offer?.url),
       formUrl: run.form_url,
       jobRef: runJobRef(app?.job, offer),
       stepIndex: run.step_index,

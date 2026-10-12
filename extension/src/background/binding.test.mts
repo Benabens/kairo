@@ -58,3 +58,25 @@ test("une page de confirmation qui ne nomme plus l'annonce ne vaut qu'après le 
   assert.equal(keeps(bound, { jobRef: null, confirmation: true }, false), false);
   assert.equal(keeps(bound, { jobRef: null, confirmation: false }, true), false);
 });
+
+test("Lever (chantier 2) : l'annonce se lit dans l'adresse exacte ; un hôte qui ressemble ou un cadre ne sert rien", () => {
+  const ID = "e27af7ab-41fc-40c9-b31d-02c6cb1c505c";
+  const REF = `lever:palantir/${ID}`;
+  const doc = (url: string, frameId = 0) => pageOf({ url, frameId, documentId: "d1" });
+  assert.deepEqual(doc(`https://jobs.lever.co/palantir/${ID}/apply`), { jobRef: REF, confirmation: false });
+  assert.deepEqual(doc(`https://jobs.eu.lever.co/palantir/${ID}/apply`), { jobRef: REF, confirmation: false });
+  // La page d'après l'envoi nomme encore l'annonce : elle ne vaut que pour CE remplissage.
+  assert.deepEqual(doc(`https://jobs.lever.co/palantir/${ID}/thanks`), { jobRef: REF, confirmation: true });
+  for (const url of [
+    `https://jobs.lever.co.evil.example/palantir/${ID}/apply`,
+    `https://evil.example/jobs.lever.co/palantir/${ID}/apply`,
+    `https://evil.example/#https://jobs.lever.co/palantir/${ID}/apply`,
+    `http://jobs.lever.co/palantir/${ID}/apply`,
+  ]) assert.equal(doc(url), null, url);
+  // Un cadre embarqué dans la page d'un tiers : jamais.
+  assert.equal(doc(`https://jobs.lever.co/palantir/${ID}/apply`, 3), null);
+  // Le remplissage d'une AUTRE annonce de la même société ne s'y rattache pas.
+  const bound = { runId: "r1", jobRef: "lever:palantir/00000000-0000-4000-8000-000000000000" };
+  assert.equal(keeps(bound, doc(`https://jobs.lever.co/palantir/${ID}/apply`)!, false), false);
+  assert.equal(keeps({ runId: "r1", jobRef: REF }, doc(`https://jobs.lever.co/palantir/${ID}/apply`)!, false), true);
+});

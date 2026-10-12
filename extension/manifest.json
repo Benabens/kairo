@@ -32,12 +32,16 @@
     "scripting"
   ],
   "host_permissions": [
-    "https://*.greenhouse.io/*"
+    "https://*.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.eu.lever.co/*"
   ],
   "content_scripts": [
     {
       "matches": [
-        "https://*.greenhouse.io/*"
+        "https://*.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.eu.lever.co/*"
       ],
       "js": [
         "content.js"

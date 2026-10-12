@@ -10,6 +10,7 @@
  */
 import { fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveAnswer, withBenValue } from "./dossier";
 import type { Dossier, DossierField, DossierFieldKind, RunnerFieldReport, RunnerReport } from "./types";
+import { postingFromRef, postingOf } from "./ats";
 
 export type Provider = "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "generic";
 
@@ -19,8 +20,7 @@ export type Provider = "greenhouse" | "lever" | "ashby" | "workday" | "smartrecr
  */
 export const COPILOT_EXTENSION_ID = "koempadekkdkmdmfikghfdomhmmfhjao";
 
-/** Adaptateurs livrés au jalon S1 : les autres ATS répondent `unsupported`. */
-export const S1_PROVIDERS: readonly Provider[] = ["greenhouse"];
+// Les plateformes que le copilote remplit aujourd'hui : `FILLED_BY_COPILOT` (lib/ats.ts).
 
 export type RunState =
   | "queued"
@@ -414,6 +414,11 @@ export function greenhouseFormUrl(ref: string | null | undefined): string | null
   return hostedFormUrl(board, id) ?? `https://job-boards.greenhouse.io/embed/job_app?for=${board}&token=${id}`;
 }
 
+/** Le formulaire d'une annonce désignée par sa référence, quelle que soit sa plateforme ; null : référence inconnue. */
+export function formUrlOfRef(ref: string | null | undefined): string | null {
+  return greenhouseFormUrl(ref) ?? postingFromRef(ref)?.formUrl ?? null;
+}
+
 /**
  * Adresse du formulaire d'un poste (`dossier.job`, JSON de la base) : celle que le dossier a
  * retenue (`form_url`), sinon celle de l'employeur qui héberge son formulaire, sinon la
@@ -445,6 +450,15 @@ export function runJobRef(
   const first = (list: RegExp[], text: string): string | null => list.map((rx) => rx.exec(text)?.[1]).find(Boolean) ?? null;
   let board: unknown = job?.board;
   let id: unknown = job?.gh_id;
+  // Hors Greenhouse : la référence porte sa plateforme (`lever:<société>/<identifiant>`, lib/ats.ts).
+  // Le dossier d'abord ; un dossier d'une autre plateforme ne se relit jamais comme du Greenhouse.
+  if (typeof job?.provider === "string" && job.provider !== "greenhouse" && board && id) {
+    return postingFromRef(`${job.provider}:${String(board).toLowerCase()}/${String(id).toLowerCase()}`)?.ref ?? null;
+  }
+  if (!board || !id) {
+    const elsewhere = postingOf(offer?.url ?? "");
+    if (elsewhere) return elsewhere.ref;
+  }
   if (!board || !id) {
     const url = offer?.url ?? "";
     const source = offer?.source ?? "";

@@ -12,6 +12,7 @@
  *  - le remplissage est celui dont le SERVEUR dit que c'est cette annonce : même board, même
  *    numéro (`RunSummary.jobRef`).
  */
+import { postingOf } from "@kairo/lib/ats";
 import type { RunSummary } from "@kairo/lib/copilot";
 import { CONFIRMATION_PATH, GREENHOUSE_HOST } from "../page/adapters/greenhouse-recipe";
 import { hostedRecipeFor, jobRefOf } from "../page/adapters/job-ref";
@@ -50,8 +51,12 @@ export function pageOf(sender: Sender): PageIdentity | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || !(GREENHOUSE_HOST.test(url.hostname) || hostedRecipeFor(url))) return null;
-  return { jobRef: jobRefOf(url), confirmation: CONFIRMATION_PATH.test(url.pathname) };
+  if (url.protocol !== "https:") return null;
+  if (GREENHOUSE_HOST.test(url.hostname) || hostedRecipeFor(url)) return { jobRef: jobRefOf(url), confirmation: CONFIRMATION_PATH.test(url.pathname) };
+  // Les autres plateformes (Lever…) : l'annonce et la page d'après l'envoi se lisent dans
+  // l'adresse, hôte exact et chemin entier (`lib/ats.ts`). Tout autre site : aucun remplissage.
+  const posting = postingOf(url);
+  return posting ? { jobRef: posting.ref, confirmation: posting.stage === "confirmation" } : null;
 }
 
 /**

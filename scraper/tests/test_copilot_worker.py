@@ -656,5 +656,180 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("Profil local refusé", str(stop.exception))
 
 
+LEVER_ID = "e27af7ab-41fc-40c9-b31d-02c6cb1c505c"
+LEVER_FORM = f"https://jobs.lever.co/acme/{LEVER_ID}/apply"
+
+
+def lever_question(key: str, label: str, **more) -> dict:
+    return {
+        "key": key,
+        "label": label,
+        "help": "",
+        "type": "input_text",
+        "widget": "text",
+        "options": None,
+        "optionsState": "none",
+        "required": True,
+        "visible": True,
+        "group": None,
+        "dependsOn": None,
+        "prefilled": False,
+        "from": ["dom"],
+        **more,
+    }
+
+
+LEVER_SURVEY = {
+    "provider": "lever",
+    "step": {"index": 0, "count": 1, "title": None},
+    "questions": [
+        lever_question("resume", "Resume/CV", type="input_file", widget="file"),
+        lever_question("name", "Full name"),
+        lever_question("email", "Email"),
+        lever_question("urls[LinkedIn]", "LinkedIn URL", required=False),
+        lever_question(
+            "cards[1][field0]",
+            "Do you have any upcoming offer deadlines?",
+            type="multi_value_single_select",
+            widget="radio_group",
+            options=["Yes", "No"],
+            optionsState="complete",
+        ),
+    ],
+}
+
+
+class OtherPlatformTests(unittest.TestCase):
+    """Chantier 2 : un formulaire Lever. Pas d'API publique du formulaire — les questions
+    viennent du relevé de la page ; l'annonce se reconnaît à son adresse exacte."""
+
+    def lever(self, *, form_url: str = LEVER_FORM, **application) -> FakeDb:
+        rows = store(**application)
+        rows["copilot_run"][0].update(survey=copy.deepcopy(LEVER_SURVEY), form_url=form_url)
+        rows["my_opportunity"][0].update(
+            company="Acme",
+            url=f"https://jobs.lever.co/acme/{LEVER_ID}",
+            source="ats:lever:acme",
+        )
+        return NetworkDb(rows)
+
+    def solve(self, db: FakeDb):
+        def no_greenhouse(*_a):
+            raise AssertionError("un formulaire Lever n'interroge jamais l'API de Greenhouse")
+
+        return worker.handle(
+            db,
+            TASK,
+            profile=copy.deepcopy(PROFILE),
+            bank=BANK,
+            llm=None,
+            fetch=no_greenhouse,
+            fetch_education=no_greenhouse,
+            log=[].append,
+        )
+
+    def test_the_dossier_is_built_from_the_page_alone(self) -> None:
+        db = self.lever()
+        result = self.solve(db)
+        dossier = db.store["application"][0]["dossier"]
+        self.assertEqual(
+            {k: dossier["job"][k] for k in ("provider", "board", "gh_id", "apply_urls")},
+            {"provider": "lever", "board": "acme", "gh_id": LEVER_ID, "apply_urls": [LEVER_FORM]},
+        )
+        f = fields(db)
+        self.assertEqual(f["email"]["value"], PROFILE["identity"]["email"])
+        self.assertEqual(f["email"]["source"], "profile:identity.email")
+        # Le nom complet se compose du prénom et du nom du profil.
+        first, last = PROFILE["identity"]["first_name"], PROFILE["identity"]["last_name"]
+        self.assertEqual(f["name"]["value"], f"{first} {last}")
+        self.assertFalse(result["api"])
+
+    def test_each_question_of_the_page_keeps_its_own_control(self) -> None:
+        # Constat du banc Lever (Palantir) : une question de l'employeur (`cards[…][field1]`)
+        # était rattachée à la zone « Additional information » (`comments`) — une réponse y
+        # aurait été écrite au mauvais endroit — et revenait en double dans le panneau.
+        db = self.lever()
+        survey = db.store["copilot_run"][0]["survey"]
+        survey["questions"] += [
+            lever_question(
+                "cards[9][field1]",
+                "Insert other preferred location(s) and/or further context",
+                type="textarea",
+                widget="textarea",
+                required=False,
+            ),
+            lever_question(
+                "cards[9][field10]", "Anything else?", type="textarea", widget="textarea"
+            ),
+            lever_question(
+                "comments", "ADDITIONAL INFORMATION", type="textarea", widget="textarea"
+            ),
+        ]
+        self.solve(db)
+        dossier = db.store["application"][0]["dossier"]
+        placed = {f["key"]: f.get("survey_key") for f in dossier["fields"]}
+        for q in survey["questions"]:
+            self.assertEqual(placed.get(q["key"]), q["key"], q["key"])
+        self.assertEqual([k for k in placed if k.startswith("page:")], [])
+
+    def test_a_text_field_with_suggestions_is_written_and_left_to_check(self) -> None:
+        # Lever : « Current location » est un champ texte qui propose des villes. Le copilote
+        # n'a pas de pilote pour CETTE liste : il écrit la ville du profil, et le dit.
+        db = self.lever()
+        db.store["copilot_run"][0]["survey"]["questions"].append(
+            lever_question(
+                "location",
+                "Current location",
+                type="multi_value_single_select",
+                widget="combobox_remote",
+                optionsState="remote",
+            )
+        )
+        self.solve(db)
+        f = fields(db)["location"]
+        self.assertEqual(f["value"], PROFILE["identity"]["city"])
+        self.assertEqual((f["confidence"], f["flag"]), ("medium", "a_valider"))
+        self.assertIn("liste", f["advice"]["why"])
+        # La personne l'a relu ou corrigé : sa valeur n'est plus touchée, ni re-marquée.
+        row = db.store["application"][0]
+        mine = next(x for x in row["dossier"]["fields"] if x["key"] == "location")
+        mine.update(value="Zurich", edited=True)
+        self.solve(db)
+        self.assertEqual(fields(db)["location"]["value"], "Zurich")
+
+    def test_another_posting_or_a_look_alike_host_is_not_this_form(self) -> None:
+        other = "00000000-0000-4000-8000-000000000000"
+        for url in (
+            f"https://jobs.lever.co/acme/{other}/apply",
+            f"https://jobs.lever.co/evil/{LEVER_ID}/apply",
+            f"https://jobs.lever.co.evil.example/acme/{LEVER_ID}/apply",
+            f"https://evil.example/#https://jobs.lever.co/acme/{LEVER_ID}/apply",
+            "https://boards.greenhouse.io/embed/job_app?for=acme&token=1",
+        ):
+            with self.subTest(url):
+                db = self.lever(form_url=url)
+                with self.assertRaises(worker.TaskError) as refused:
+                    self.solve(db)
+                self.assertEqual(refused.exception.code, "form_mismatch")
+                self.assertIsNone(db.store["application"][0]["dossier"])
+
+    def test_the_form_of_a_dossier_never_changes_under_its_answers(self) -> None:
+        # Le dossier est celui d'une annonce Lever ; l'offre du catalogue, elle, a changé d'adresse.
+        db = self.lever()
+        self.solve(db)
+        db.store["my_opportunity"][0]["url"] = (
+            "https://jobs.lever.co/acme/" + "1" * 8 + LEVER_ID[8:]
+        )
+        self.solve(db)
+        self.assertEqual(db.store["application"][0]["dossier"]["job"]["gh_id"], LEVER_ID)
+
+    def test_a_page_that_is_neither_greenhouse_nor_a_known_platform_stays_unsupported(self) -> None:
+        db = self.lever()
+        db.store["my_opportunity"][0].update(url="https://careers.example.com/apply/1", source="x")
+        with self.assertRaises(worker.TaskError) as refused:
+            self.solve(db)
+        self.assertEqual(refused.exception.code, "unsupported")
+
+
 if __name__ == "__main__":
     unittest.main()

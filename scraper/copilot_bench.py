@@ -43,6 +43,9 @@ def main() -> None:
         attestation=job.get("attestation"),
         # Les listes du bloc « Education » du board (le worker les lit par l'API publique).
         education=job.get("education"),
+        # Hors Greenhouse (Lever…) : la plateforme et l'adresse du formulaire, dites par le banc.
+        provider=job.get("provider"),
+        form_urls=job.get("form_urls"),
     )
     json.dump(dossier, sys.stdout, ensure_ascii=False)
 

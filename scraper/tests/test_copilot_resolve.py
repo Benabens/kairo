@@ -502,8 +502,9 @@ class EmployerHostedFormTests(unittest.TestCase):
         # L'adresse de l'employeur ne porte pas de board : le worker la compare par le numéro.
         offer = {"source": "ats:greenhouse:janestreet", "url": None}
         dossier = jane()
+        form = copilot_worker._form_of(offer, dossier, JANE_URL)
         self.assertEqual(
-            copilot_worker._form_of(offer, dossier, JANE_URL), ("janestreet", "8589868002")
+            (form.provider, form.board, form.job_id), ("greenhouse", "janestreet", "8589868002")
         )
         with self.assertRaises(copilot_worker.TaskError) as caught:
             copilot_worker._form_of(offer, dossier, JANE_URL.replace("8589868002", "111"))

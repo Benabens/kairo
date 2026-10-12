@@ -2,6 +2,7 @@
  * Actions de la fiche (épure du 28/09) : UNE action principale déduite de l'étape de la
  * timeline (#61), au plus une secondaire visible, le reste dans « Plus ». Logique pure.
  */
+import { postingOf } from "./ats";
 import { dossierSummary, dossierTarget, isGreenhouse } from "./dossier";
 import { currentStepOf, type Step } from "./timeline";
 import type { Application, ApplicationEvent, Opportunity } from "./types";
@@ -70,7 +71,7 @@ export function ficheActions(
   // Copilote (décision de Ben du 12/10) : pour TOUT compte, sur toute offre qu'il sait
   // remplir, tant que rien n'est envoyé. L'extension remplit le formulaire dans le navigateur
   // de la personne, qui relit et envoie. Un bouton à part : l'action principale ne bouge pas.
-  const fillable = greenhouse;
+  const fillable = greenhouse || postingOf(opp.url) !== null;
   if (!app) {
     return {
       primary: "wishlist",

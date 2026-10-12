@@ -43,7 +43,7 @@ import apply_plan
 import db
 import fit
 import personal
-from apply import cloud, copilot, fill, sealed
+from apply import ats, cloud, copilot, fill, sealed
 from apply import profile as prof
 from apply.greenhouse import board_and_id, fetch_education, fetch_schema
 from apply.planner import Planner
@@ -76,26 +76,61 @@ def _one(query, code: str, what: str) -> dict:
     return rows[0]
 
 
-def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> tuple[str, str]:
+@dataclass(frozen=True, slots=True)
+class Form:
+    """Le formulaire qu'un remplissage prépare : sa plateforme, sa société (`board`) et son
+    identifiant d'annonce. `urls` : ses adresses, quand la plateforme n'a pas d'API (None :
+    Greenhouse, qui les calcule)."""
+
+    provider: str
+    board: str
+    job_id: str
+    urls: tuple[str, ...] | None = None
+
+    @property
+    def has_api(self) -> bool:
+        return self.provider == "greenhouse"
+
+
+def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> Form:
     """Le formulaire à préparer : celui du dossier s'il existe (il ne change jamais sous les
     réponses de la personne — incident du 01/10), sinon celui de l'offre. L'onglet ouvert doit
-    être CE formulaire : même numéro d'annonce ET même board. L'adresse de l'onglet est dite
-    par la page — donc par qui la publie : elle ne désigne jamais le formulaire, elle ne peut
-    que le confirmer. Un formulaire d'une autre entreprise portant le même numéro (revue de
-    sécurité du 08/10) ne reçoit pas le dossier ; hébergé par l'employeur (pas de board dans
-    l'adresse), seul le numéro se compare."""
-    token, job_id = board_and_id(opp.get("source"), opp.get("url"))
+    être CE formulaire. L'adresse de l'onglet est dite par la page — donc par qui la publie :
+    elle ne désigne jamais le formulaire, elle ne peut que le confirmer.
+
+    Greenhouse : même numéro d'annonce ET même board ; un formulaire d'une autre entreprise
+    portant le même numéro (revue de sécurité du 08/10) ne reçoit pas le dossier ; hébergé par
+    l'employeur (pas de board dans l'adresse), seul le numéro se compare.
+    Autres plateformes (`apply/ats.py`, Lever) : l'adresse de l'onglet doit désigner exactement
+    la même annonce — même société, même identifiant, sur l'hôte de la plateforme."""
     own = (previous or {}).get("job") or {}
+    posting = None
+    if own.get("provider") not in (None, "", "greenhouse"):
+        ref = f"{own.get('provider')}:{str(own.get('board') or '').lower()}/{own.get('gh_id')}"
+        posting = ats.posting_from_ref(ref)
+        if posting is None:
+            raise TaskError("unsupported", "Le formulaire de ce dossier n'est pas reconnu.")
+    elif not (own.get("board") and own.get("gh_id")):
+        posting = ats.posting_of(opp.get("url"))
+    if posting is not None:
+        page = ats.posting_of(form_url)
+        if page is None or page.ref != posting.ref:
+            raise TaskError(
+                "form_mismatch", "Le formulaire ouvert dans l'onglet n'est pas celui du dossier."
+            )
+        # L'hôte est celui de l'onglet (Lever Europe et Lever ne servent pas les mêmes annonces).
+        return Form(posting.provider, posting.company, posting.job_id, (page.form_url,))
+    token, job_id = board_and_id(opp.get("source"), opp.get("url"))
     if own.get("board") and own.get("gh_id"):
         token, job_id = own["board"], str(own["gh_id"])
     if not token or not job_id:
-        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire Greenhouse reconnu.")
+        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire reconnu.")
     page_token, page_id = board_and_id(None, form_url)
     if (page_id and page_id != job_id) or (page_token and page_token.lower() != token.lower()):
         raise TaskError(
             "form_mismatch", "Le formulaire ouvert dans l'onglet n'est pas celui du dossier."
         )
-    return token, job_id
+    return Form("greenhouse", token, job_id)
 
 
 def _consent_rules(client, user: str) -> dict:
@@ -219,14 +254,19 @@ def handle(
         "not_found",
         "Offre",
     )
-    token, job_id = _form_of(opp, app.get("dossier"), run.get("form_url"))
-    try:
-        schema = fetch(token, job_id)
-    except Exception:  # noqa: BLE001 — annonce retirée, réseau coupé : la page suffit
-        schema = None
+    form = _form_of(opp, app.get("dossier"), run.get("form_url"))
+    token, job_id = form.board, form.job_id
+    schema = None
+    if form.has_api:
+        try:
+            schema = fetch(token, job_id)
+        except Exception:  # noqa: BLE001 — annonce retirée, réseau coupé : la page suffit
+            schema = None
     elig = apply_plan.eligibility(opp)
     consent = _consent_rules(client, user)
-    lists = _education_lists(survey, token, profile, fetch_education)
+    # Les listes du bloc « Education » sont celles d'un board Greenhouse ; ailleurs, la page
+    # porte ses options elle-même.
+    lists = _education_lists(survey, token, profile, fetch_education) if form.has_api else None
     # Le choix au jugement des listes : la mémoire du compte d'abord (même question, même
     # réponse d'un formulaire à l'autre), puis le modèle, une fois par tâche quel que soit le
     # nombre de passes (ses réponses sont gardées par question).
@@ -252,6 +292,8 @@ def handle(
             attestation=consent,
             education=lists,
             judge=judge,
+            provider=form.provider,
+            form_urls=list(form.urls) if form.urls else None,
         )
         for f in dossier["fields"]:
             if f.get("kind") != "free_text" or f.get("edited"):

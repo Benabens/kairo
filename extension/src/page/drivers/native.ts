@@ -129,7 +129,17 @@ const GROUP = "fieldset.checkbox, fieldset[role=group], [role=group]";
 
 function groupOf(el: Element): Element | null {
   const set = el.closest(GROUP);
-  return set && set.querySelector("legend, .checkbox__description") ? set : null;
+  if (set && set.querySelector("legend, .checkbox__description")) return set;
+  // Sans `fieldset` (Lever) : plusieurs cases du MÊME nom dans le même formulaire sont une seule
+  // question à choix multiple ; leur groupe est le plus petit bloc qui les contient toutes.
+  const box = el as HTMLInputElement;
+  if (!box.name) return null;
+  const root: ParentNode = box.form ?? box.ownerDocument;
+  const same = [...root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].filter((b) => b.name === box.name);
+  if (same.length < 2) return null;
+  let node: Element | null = box.parentElement;
+  while (node && !same.every((b) => node!.contains(b))) node = node.parentElement;
+  return node;
 }
 
 function boxes(el: Element): HTMLInputElement[] {

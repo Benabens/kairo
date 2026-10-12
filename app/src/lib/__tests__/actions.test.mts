@@ -151,6 +151,15 @@ describe("copilote : « Candidater avec le copilote », pour tous les comptes (d
     assert.equal(of(app({}), linkedin).more.includes("connect_copilot"), false);
   });
 
+  it("Lever aussi (chantier 2) ; une plateforme reconnue mais pas encore remplie (Ashby) : pas de bouton", () => {
+    const lever = { source: "ats:lever:palantir", url: "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c" };
+    assert.deepEqual([of(app({}), lever).copilot, of(null, lever, true).copilot], [true, true]);
+    // « Préparer » (le dossier du cloud) reste une affaire Greenhouse : il lit l'API de Greenhouse.
+    assert.equal(of(null, lever).more.includes("prepare"), false);
+    const ashby = { source: "ats:ashby:cohere", url: "https://jobs.ashbyhq.com/cohere/8c035d3d-081d-4c8a-914a-72f4efaad254" };
+    assert.equal(of(app({}), ashby).copilot, false);
+  });
+
   it("jamais sur une plateforme que le copilote ne sait pas remplir, ni une fois la candidature envoyée", () => {
     assert.equal(of(app({}), linkedin).copilot, false);
     assert.equal(of(null, linkedin).copilot, false);

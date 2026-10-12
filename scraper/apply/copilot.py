@@ -72,8 +72,13 @@ def _role_aliases() -> dict[str, tuple[str, ...]]:
 
 def _candidates(f: dict) -> list[str]:
     """Clés de relevé possibles pour une question du dossier, de la plus sûre à la moins sûre."""
-    base = str(f.get("field_name") or "").rstrip("[]")
-    out = [base, f"job_application[{base}]"] if base else []
+    # Le nom EXACT d'abord : quand les questions viennent du relevé lui-même (formulaire sans
+    # API), chaque question est son propre contrôle. Puis le nom sans le « [] » final d'un
+    # choix multiple de Greenhouse (`question_1[]`) — ce suffixe-là seulement : `rstrip("[]")`
+    # rognait aussi le crochet de `cards[…][field1]` (Lever).
+    name = str(f.get("field_name") or "")
+    base = name.removesuffix("[]")
+    out = [name, base, f"job_application[{base}]"] if base else []
     if base.startswith("demographic_"):
         # Formulaire React de Greenhouse : l'id du champ est le numéro de la question.
         out.insert(0, base.split("_", 1)[1])
@@ -97,7 +102,7 @@ def match_questions(fields: list[dict], survey: dict) -> dict[str, str]:
             continue
         hit = next((c for c in _candidates(f) if c in known), None)
         if hit is None:
-            base = str(f.get("field_name") or "").rstrip("[]")
+            base = str(f.get("field_name") or "").removesuffix("[]")
             starts = [k for k in keys if base and k.startswith(base)]
             hit = starts[0] if len(starts) == 1 else None
         if hit is None and label and labels.count(label) == 1 and len(by_label.get(label, [])) == 1:
@@ -155,7 +160,9 @@ def survey_questions(survey: dict) -> list[Question]:
         Question(
             label=q.get("label") or q["key"],
             name=q["key"],
-            type=q["type"] if q.get("type") in _PLANNER_TYPES else "input_text",
+            type=q["type"]
+            if q.get("type") in _PLANNER_TYPES and not _suggests(q)
+            else "input_text",
             required=bool(q.get("required")),
             options=list(q.get("options") or []),
             description=q.get("help") or "",
@@ -163,6 +170,20 @@ def survey_questions(survey: dict) -> list[Question]:
         for q in survey.get("questions") or []
         if q.get("visible") and q.get("type") != "checkbox"
     ]
+
+
+def _suggests(q: dict) -> bool:
+    """Un champ TEXTE qui propose des suggestions venues du réseau (la ville chez Lever) : pas
+    de liste d'options dans la page, donc rien à choisir d'ici — la réponse s'écrit comme un
+    texte. (La ville et l'école de Greenhouse, elles, ont leur pilote : leur relevé vient avec
+    le schéma de l'API, jamais par ici.)"""
+    return q.get("optionsState") == "remote" and not q.get("options")
+
+
+WHY_SUGGESTED = (
+    "Kairo choisit dans la liste de la page la première ville qui porte ce nom. "
+    "Vérifie que c'est bien la tienne."
+)
 
 
 _RX_WORK_AUTH = re.compile(
@@ -371,6 +392,8 @@ def resolve(
     attestation: dict | None = None,
     education: dict | None = None,
     judge: object = fill,
+    provider: str | None = None,
+    form_urls: list[str] | None = None,
 ) -> dict:
     """Le dossier de la candidature pour l'étape relevée. `schema` : la réponse de l'API
     Greenhouse, ou None (les questions viennent alors du relevé). `previous` : le dossier
@@ -386,11 +409,14 @@ def resolve(
         blank = ("title", "company", "location", "employment_type", "duration", "deadline")
         job = {**dict.fromkeys(blank), "url": url, **(job_hint or {})}
         qs = survey_questions(survey)
+    # `board` / `gh_id` : la société et l'identifiant de l'annonce chez SA plateforme (les noms
+    # datent de Greenhouse). `provider` et `form_urls` : dits par l'appelant, qui a reconnu
+    # l'annonce à son adresse — jamais par le relevé, qui vient de la page.
     job |= {
-        "provider": survey.get("provider") or "greenhouse",
+        "provider": provider or "greenhouse",
         "board": token,
         "gh_id": str(job_id),
-        "apply_urls": apply_urls(token, str(job_id)),
+        "apply_urls": form_urls or apply_urls(token, str(job_id)),
     }
     # Passe sans modèle : elle ne sert qu'à relier chaque question à son contrôle.
     probe = Planner(planner.profile, planner.bank, llm=None, today=planner.today)
@@ -437,6 +463,10 @@ def resolve(
                 _protect_page_field(f, q, probe, job)
             else:
                 _answer_the_page(f, q, probe, job)
+            if schema is None and _suggests(q) and f.get("value") and not fill.owned(f):
+                # La page choisira parmi SES suggestions (pilote du champ) : juste, mais à relire.
+                f.update(confidence="medium", flag="a_valider")
+                f.setdefault("advice", {"why": WHY_SUGGESTED, "choices": []})
             _apply_consent(f, q, old.get(f["key"]), rules)
             # La page fait répéter cette réponse (confirmation d'e-mail) : même valeur, écrite avec.
             mirrors = [

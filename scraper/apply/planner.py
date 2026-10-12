@@ -42,6 +42,13 @@ _RX = {
     "first_name": re.compile(r"^(first|given)\s*name|prénom", re.I),
     "last_name": re.compile(r"^(last|family|sur)\s*name|nom de famille", re.I),
     "preferred_name": re.compile(r"preferred (first )?name", re.I),
+    # Un seul champ pour le nom entier (Lever et la plupart des formulaires hors Greenhouse) :
+    # le libellé EST ce nom — pas « Company name », « Name of your school », « Preferred name ».
+    "full_name": re.compile(
+        r"^((your|my) )?((full|legal|complete) )?name$|^nom( complet| et pr[ée]nom)?$|"
+        r"^pr[ée]nom et nom$",
+        re.I,
+    ),
     "email": re.compile(r"^e-?mail( address)?$", re.I),
     "university_email": re.compile(
         r"(university|school|academic|\.edu).*e-?mail|e-?mail.*(university|school)", re.I
@@ -72,7 +79,7 @@ _RX = {
         r"begin full[- ]?time|start(ing)? full[- ]?time|available (for )?full[- ]?time", re.I
     ),
     "employer": re.compile(
-        r"current employer|current position|employer/position|"
+        r"current (employer|company)|^(company|employer)$|current position|employer/position|"
         r"(current|present) or (most recent|last|latest) employer|most recent employer",
         re.I,
     ),
@@ -471,6 +478,16 @@ class Planner:
             return _f(key, q, "choice", chosen, source, confidence, None)
         return _f(key, q, kind, str(value), source, confidence, None)
 
+    def _full_name(self, key: str, q: Question) -> dict:
+        """Le nom entier dans UN champ : prénom puis nom, tels que le profil les donne. Une
+        partie manque : rien n'est écrit à moitié."""
+        first, source = prof.get(self.profile, "identity.first_name")
+        last, _ = prof.get(self.profile, "identity.last_name")
+        if first is None or last is None:
+            flag = "a_remplir" if q.required else "optionnel"
+            return _f(key, q, "unknown", "", source, "low", flag)
+        return _f(key, q, "known", f"{first} {last}", source, "high", None)
+
     def _choice(self, key: str, q: Question, chosen: str | None, source: str) -> dict:
         """Question à liste dont la réponse se DÉDUIT du profil : l'option, ou vide à remplir."""
         if chosen is None:
@@ -776,6 +793,8 @@ class Planner:
             why = f"D'après ton profil, tu ne prépares pas ce diplôme ({beyond}) : à laisser vide."
             empty = [] if q.type == "multi_value_multi_select" else ""
             return _f(key, q, "unknown", empty, "(aucune source)", "low", flag, advice={"why": why})
+        if _RX["full_name"].search(label) and q.type == "input_text":
+            return self._full_name(key, q)
         if name in ("first_name",) or _RX["first_name"].search(label):
             return self._known(key, q, "identity.first_name")
         if name in ("last_name",) or _RX["last_name"].search(label):
