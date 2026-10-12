@@ -1,0 +1,17 @@
+{
+  "errors": {
+    "generic": "Uh oh, something went wrong...",
+    "page_not_found": "Page not found",
+    "job_board_inactive": "The job board you were viewing is no longer active.",
+    "job_post_inactive": "The job you are looking for is no longer open."
+  },
+  "labels": {
+    "greenhouse_logo": "Greenhouse logo",
+    "logo": "Logo",
+    "banner": "Banner"
+  },
+  "tags": {
+    "new": "New",
+    "featured": "Featured"
+  }
+}

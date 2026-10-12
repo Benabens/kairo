@@ -1,0 +1,173 @@
+/**
+ * Logique d'affichage du panneau (pure) : groupes, compteur, textes. Les libellés sont ceux
+ * de la spec (§ 9.1, § 9.5) : factuels, tutoiement, jamais d'alerte ni de reproche, aucun mot
+ * de l'implémentation (« pilote », « widget »).
+ */
+import type { BlockedReason, BrainNotice, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
+import { parsePairingCode } from "@kairo/lib/copilot";
+
+/** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
+export function formatPairingCode(typed: string): string {
+  const raw = typed.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 8);
+  return raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
+}
+
+/** Un code complet et lisible : de quoi déranger Kairo. */
+export function pairingCodeReady(typed: string): boolean {
+  return parsePairingCode(typed) !== null;
+}
+
+export interface Groups {
+  you: PanelField[];
+  check: PanelField[];
+  sure: PanelField[];
+  /** Facultatifs laissés vides : rien à régler, repliés. */
+  optional: PanelField[];
+  /** Questions du dossier que cette page ne pose pas. */
+  absent: PanelField[];
+}
+
+export function grouped(fields: PanelField[]): Groups {
+  const here = fields.filter((f) => f.surveyKey !== null);
+  return {
+    you: here.filter((f) => f.state === "you" && !f.optional),
+    optional: here.filter((f) => f.state === "you" && f.optional),
+    check: here.filter((f) => f.state === "check"),
+    sure: here.filter((f) => f.state === "sure"),
+    absent: fields.filter((f) => f.surveyKey === null),
+  };
+}
+
+/** Les champs de la page, dans l'ordre du relevé (bascule « ordre de la page », spec § 9.1). */
+export function inPageOrder(fields: PanelField[]): PanelField[] {
+  const rank = (f: PanelField): number => f.rank ?? Number.MAX_SAFE_INTEGER;
+  return fields.filter((f) => f.surveyKey !== null).sort((a, b) => rank(a) - rank(b));
+}
+
+const plural = (n: number, one: string, many: string): string => (n > 1 ? many : one);
+
+export function summaryLine(g: Groups): string {
+  return `${g.you.length} à toi · ${g.check.length} à vérifier · ${g.sure.length} ${plural(g.sure.length, "sûr", "sûrs")}`;
+}
+
+/**
+ * Typographie française d'un texte montré : pas de retour à la ligne entre un guillemet et son
+ * mot, ni avant « : ; ? ! » (espaces insécables — U+00A0, que toute police porte).
+ */
+export function typo(text: string): string {
+  return text.replace(/« /g, "«\u00a0").replace(/ ([»:;?!])/g, "\u00a0$1");
+}
+
+export function optionalLine(n: number): string {
+  return `${n} ${plural(n, "facultatif laissé vide", "facultatifs laissés vides")}`;
+}
+
+/**
+ * Ce qu'un clic sur une solution écrit : la réponse du champ, puis les champs qui vont avec
+ * (l'échelle avec la tranche) — chacun dans la forme de sa question (un choix multiple reçoit
+ * une liste). Un champ lié que la vue ne porte pas n'est pas écrit.
+ */
+export function choiceWrites(fields: PanelField[], field: PanelField, choice: FieldChoice): [string, FieldValue][] {
+  const shaped = (f: PanelField, value: string): FieldValue => (f.type === "multi_value_multi_select" ? [value] : value);
+  const linked = Object.entries(choice.also ?? {}).flatMap(([key, value]): [string, FieldValue][] => {
+    const other = fields.find((f) => f.key === key && f.editable);
+    return other ? [[key, shaped(other, value)]] : [];
+  });
+  return [[field.key, shaped(field, choice.value)], ...linked];
+}
+
+/** « À vérifier » écrits dans la page et pas encore relus : ce que le compteur compte (spec § 9.5). */
+export function unreviewed(fields: PanelField[]): PanelField[] {
+  return fields.filter((f) => f.surveyKey !== null && f.state === "check" && f.write === "ok" && f.reviewedAt === null);
+}
+
+export function counterLine(n: number): string {
+  if (n === 0) return "Tout est relu";
+  return `${n} ${plural(n, "champ", "champs")} à vérifier, pas encore ${plural(n, "relu", "relus")}`;
+}
+
+export function sentReport(fields: PanelField[]): string {
+  const left = unreviewed(fields);
+  if (left.length === 0) return "Envoyée — carte passée en Candidaté.";
+  const names = left.map((f) => f.label).join(", ");
+  return left.length === 1
+    ? `Envoyée. 1 champ à vérifier est parti sans relecture : ${names} — rien n'a été retenu pour lui.`
+    : `Envoyée. ${left.length} champs à vérifier sont partis sans relecture : ${names} — rien n'a été retenu pour eux.`;
+}
+
+/** Pourquoi une réponse n'est pas (ou pas telle quelle) dans la page. */
+const WRITE_NOTES: Record<string, string> = {
+  no_mark: "Proposé ici, pas écrit dans la page.",
+  occupied: "La page contient déjà une autre valeur : vérifie-la.",
+  no_option: "Cette réponse n'est pas dans la liste du formulaire : choisis dans la page.",
+  ambiguous: "Plusieurs choix possibles dans la page : choisis toi-même.",
+  not_found: "Cette question n'est plus dans la page.",
+  hidden: "Cette question n'est pas affichée dans la page.",
+  no_driver: "Kairo ne sait pas remplir ce champ : à toi, dans la page.",
+  forbidden: "Kairo n'écrit jamais dans ce champ : à toi, dans la page.",
+  verify_failed: "Écriture ratée — à toi, dans la page.",
+  error: "Écriture ratée — à toi, dans la page.",
+};
+
+export function fieldNote(f: PanelField): string | null {
+  if (f.writeReason === "no_file") return "Ce document n'est pas sur cet appareil : choisis-le plus bas.";
+  if (f.write === "skipped" || f.write === "failed") return WRITE_NOTES[f.writeReason as WriteReason] ?? WRITE_NOTES.error;
+  return f.note;
+}
+
+const BLOCKED: Record<BlockedReason, string> = {
+  login_required: "Connecte-toi sur le site, je reprends ensuite.",
+  posting_closed: "Cette annonce est fermée.",
+  no_form: "Formulaire introuvable sur cette page.",
+  needs_permission: "Kairo n'a pas accès à ce site.",
+  unsupported: "Ce site n'est pas encore géré par le copilote.",
+  error: "Le remplissage s'est arrêté. Recharge la page pour le reprendre.",
+};
+
+/** L'état du remplissage, en une phrase ; null : la liste des champs parle d'elle-même. */
+export function statusLine(view: RunView): string | null {
+  const { state, blockedReason } = view.run;
+  if (state === "blocked") return BLOCKED[blockedReason ?? "error"];
+  if (state === "queued" || state === "opening") return "Ouverture du formulaire…";
+  if (state === "reading") return "Lecture du formulaire…";
+  if (state === "resolving" || view.brain !== "idle") {
+    if (view.brain !== "waiting") return "Kairo prépare tes réponses…";
+    // Le compte du propriétaire est servi par son Mac ; tous les autres par le service de Kairo.
+    return view.brainOnMac
+      ? "Ton Mac ne répond pas : tes réponses attendent. Elles arriveront dès qu'il sera réveillé."
+      : "Kairo met plus de temps que prévu. Tes réponses arriveront ici dès qu'elles seront prêtes.";
+  }
+  if (state === "filling") return "Écriture dans la page…";
+  if (state === "interrupted") return "Remplissage interrompu. Recharge la page du formulaire pour le reprendre.";
+  if (state === "abandoned") return "Remplissage fermé.";
+  return null;
+}
+
+/** Une phrase pour la personne, et au besoin où aller dans Kairo (chemin de l'app). */
+export interface Notice {
+  text: string;
+  link?: { label: string; path: string };
+}
+
+const RULES_ONLY = "Kairo a rempli ce que ton profil sait ; le reste est à toi.";
+const NOTICES: Record<BrainNotice, Notice> = {
+  no_profile: {
+    text: "Ton profil candidat est vide : Kairo n'a rien à écrire. Remplis-le, puis recharge cette page.",
+    link: { label: "Remplir mon profil candidat", path: "/reglages#ap-title" },
+  },
+  quota: {
+    text: `Tu as utilisé les candidatures aidées par l'IA de ton abonnement ce mois-ci. ${RULES_ONLY}`,
+    link: { label: "Voir mon abonnement", path: "/reglages#sub-title" },
+  },
+  spend_cap: { text: `L'aide de l'IA est en pause pour ton compte jusqu'au mois prochain. ${RULES_ONLY}` },
+  global_cap: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
+  unavailable: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
+  unsupported: { text: "Kairo ne sait pas encore préparer ce formulaire. Remplis-le dans la page : ta candidature reste suivie." },
+  form_mismatch: { text: "Cet onglet n'affiche pas le formulaire de cette candidature. Rouvre-la depuis Kairo." },
+  failed: { text: "La préparation de tes réponses n'a pas abouti. Recharge la page pour réessayer." },
+};
+
+/** Ce que la dernière préparation a à dire ; null : rien. Jamais d'impasse : chaque phrase dit quoi faire. */
+export function noticeOf(view: RunView): Notice | null {
+  return view.notice ? (NOTICES[view.notice] ?? null) : null;
+}

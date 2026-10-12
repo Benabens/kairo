@@ -118,3 +118,44 @@ describe("réponse sensible OUVERTE ajoutée au profil local, puis dossier re-pr
     assert.equal(primaryOf(a), "show_local");
   });
 });
+
+describe("copilote : « Candidater avec le copilote », pour tous les comptes (décision de Ben du 12/10)", () => {
+  const of = (a: App | null, opp = GH, cloud = false) => A.ficheActions(opp, a, [], { canLinkNetwork: false, cloud });
+  const linkedin = { source: "linkedin", url: "https://www.linkedin.com/jobs/view/1" };
+
+  it("un bouton à part sur toute offre que le copilote sait remplir, tant que rien n'est envoyé ; l'action principale ne change pas", () => {
+    assert.equal(of(app({})).copilot, true);
+    const ready = app({ applyStatus: "ready", dossier: dossier([F.name, F.open(true), F.visa("No"), F.hear("LinkedIn")]) });
+    assert.equal(primaryOf(ready), "validate");
+    assert.equal(of(ready).copilot, true);
+    assert.equal(A.ACTION_LABELS.open_copilot, "Candidater avec le copilote");
+    // Un bouton, pas une ligne de menu en double.
+    assert.equal(of(app({})).more.includes("open_copilot"), false);
+  });
+
+  it("dès la fiche d'une offre pas encore suivie : la candidature se crée au clic", () => {
+    const fresh = of(null);
+    assert.deepEqual([fresh.copilot, fresh.primary, fresh.secondary], [true, "wishlist", "ignore"]);
+  });
+
+  it("pour tout compte, pas seulement le propriétaire — son cerveau tourne dans le cloud", () => {
+    assert.equal(of(app({}), GH, true).copilot, true);
+    assert.equal(of(null, GH, true).copilot, true);
+  });
+
+  it("« Connecter l'extension » (le code à taper dans son panneau) : dans « Plus », là où le copilote est proposé — et seulement là", () => {
+    assert.equal(of(app({})).more[0], "connect_copilot");
+    assert.equal(of(null).more.includes("connect_copilot"), true);
+    assert.equal(of(app({}), GH, true).more.includes("connect_copilot"), true);
+    assert.equal(A.ACTION_LABELS.connect_copilot, "Connecter l'extension");
+    assert.equal(of(app({}), linkedin).more.includes("connect_copilot"), false);
+  });
+
+  it("jamais sur une plateforme que le copilote ne sait pas remplir, ni une fois la candidature envoyée", () => {
+    assert.equal(of(app({}), linkedin).copilot, false);
+    assert.equal(of(null, linkedin).copilot, false);
+    const sent = of(app({ status: "applied", applyStatus: "submitted", currentStep: "sent" }));
+    assert.deepEqual([sent.copilot, sent.more.includes("connect_copilot")], [false, false]);
+    assert.equal(of(app({ status: "rejected" })).copilot, false);
+  });
+});

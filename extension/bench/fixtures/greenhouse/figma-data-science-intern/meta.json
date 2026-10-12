@@ -1,0 +1,47 @@
+{
+ "url": "https://job-boards.greenhouse.io/embed/job_app?for=figma&token=6178857004",
+ "recordedAt": "2026-10-07T16:10:22.680Z",
+ "board": "figma",
+ "jobId": "6178857004",
+ "variant": "react",
+ "title": "Data Science Intern (2027)",
+ "company": "Figma",
+ "notes": [
+  "téléphone à indicatif séparé (liste des pays)",
+  "ville : liste à recherche distante (géocodeur) ; une recherche qui échoue désactive le champ",
+  "questions EEO (4 bloc(s))"
+ ],
+ "requestedUrl": "https://boards.greenhouse.io/embed/job_app?for=figma&token=6178857004",
+ "controls": {
+  "total": 20,
+  "text": 7,
+  "textarea": 1,
+  "select": 0,
+  "react_select": 10,
+  "react_select_multi": 0,
+  "combobox_remote": 1,
+  "dropdown_custom": 0,
+  "file": 1,
+  "checkbox": 0,
+  "radio": 0
+ },
+ "remote": {
+  "city": {
+   "selector": "[id=\"candidate-location\"]",
+   "queries": {
+    "Lausanne": [
+     "Lausanne, Vaud, Switzerland",
+     "Le Mont-sur-Lausanne, Vaud, Switzerland",
+     "Bussigny-près-Lausanne, Vaud, Switzerland",
+     "Cheseaux-sur-Lausanne, Vaud, Switzerland",
+     "Belmont-sur-Lausanne, Vaud, Switzerland",
+     "Romanel-sur-Lausanne, Vaud, Switzerland",
+     "Lausanne 25, Vaud, Switzerland",
+     "Lausanne 26, Vaud, Switzerland",
+     "Lausanne, France",
+     "Township of Lausanne, Pennsylvania, United States"
+    ]
+   }
+  }
+ }
+}

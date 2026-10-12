@@ -14,7 +14,7 @@ import { POST_SEND_STEPS, STEP_LABELS, currentStepOf, fmtDay, nextActionFor, ste
 import type { Application, Opportunity } from "@/lib/types";
 import { formatRelative } from "@/lib/format";
 
-const SOURCE_LABEL = { manual: "", runner: "par Kairo", email: "email" } as const;
+const SOURCE_LABEL = { manual: "", runner: "par Kairo", email: "email", copilot: "avec le copilote" } as const;
 
 export function TimelineSection({
   opp,

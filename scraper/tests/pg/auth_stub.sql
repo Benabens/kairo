@@ -29,6 +29,14 @@ create table if not exists auth.users (
 );
 alter table auth.users add column if not exists last_sign_in_at timestamptz;
 
+-- Les sessions de Supabase Auth, réduites à ce que la migration 087 en touche : fermer la
+-- session d'une extension déconnectée depuis l'app (`delete from auth.sessions`).
+create table if not exists auth.sessions (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
 -- Les claims du JWT sont posés par les tests via set_config('request.jwt.claims', …, true).
 create or replace function auth.jwt() returns jsonb
 language sql stable as $$

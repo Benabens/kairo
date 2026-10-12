@@ -10,6 +10,7 @@ import {
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
+import { CopilotSection } from "./copilot-section";
 import { LlmJobsSection } from "./llm-jobs-section";
 import { SubscriptionSection } from "./subscription-section";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
@@ -208,6 +209,9 @@ export function SettingsForm() {
         )}
 
         <ApplyProfileSection />
+
+        {/* Copilote : pour tous les comptes (décision de Ben du 12/10) — extension, règles de cases. */}
+        <CopilotSection />
 
         <LlmJobsSection />
 

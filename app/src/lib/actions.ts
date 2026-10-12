@@ -16,6 +16,8 @@ export type ActionId =
   | "show_local"
   | "validate"
   | "copy_dry_run"
+  | "open_copilot"
+  | "connect_copilot"
   | "cloud_dry_run"
   | "note_step"
   | "archive"
@@ -32,6 +34,8 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   show_local: "Voir ce qui manque",
   validate: "Valider le dossier",
   copy_dry_run: "Copier la commande de l'essai",
+  open_copilot: "Candidater avec le copilote",
+  connect_copilot: "Connecter l'extension",
   cloud_dry_run: "Lancer un essai à blanc",
   note_step: "Noter la suite",
   archive: "Archiver",
@@ -47,6 +51,8 @@ export function dryRunCommand(applicationId: string): string {
 export interface FicheActions {
   primary: ActionId | null;
   secondary: ActionId | null;
+  /** « Candidater avec le copilote » : un bouton à part, sous l'action principale. */
+  copilot: boolean;
   more: ActionId[];
 }
 
@@ -61,11 +67,16 @@ export function ficheActions(
 ): FicheActions {
   const link: ActionId[] = canLinkNetwork ? ["link_network"] : [];
   const greenhouse = isGreenhouse(opp);
+  // Copilote (décision de Ben du 12/10) : pour TOUT compte, sur toute offre qu'il sait
+  // remplir, tant que rien n'est envoyé. L'extension remplit le formulaire dans le navigateur
+  // de la personne, qui relit et envoie. Un bouton à part : l'action principale ne bouge pas.
+  const fillable = greenhouse;
   if (!app) {
     return {
       primary: "wishlist",
       secondary: "ignore",
-      more: [...(greenhouse ? (["prepare"] as ActionId[]) : []), "applied_elsewhere", ...link],
+      copilot: fillable,
+      more: [...(fillable ? (["connect_copilot"] as ActionId[]) : []), ...(greenhouse ? (["prepare"] as ActionId[]) : []), "applied_elsewhere", ...link],
     };
   }
   const step = currentStepOf(app, events);
@@ -83,10 +94,12 @@ export function ficheActions(
   else if (AFTER_SEND.includes(step)) primary = "note_step";
   const more: ActionId[] = [];
   const beforeSend = step === "wishlist" || step.startsWith("prep_");
+  const copilot = beforeSend && fillable;
+  if (copilot) more.push("connect_copilot");
   if (beforeSend && primary !== "applied") more.push("applied");
   if (step === "wishlist" && greenhouse && primary !== "prepare" && !app.applyStatus) more.push("prepare");
   if (!CLOSED.includes(step)) more.push("archive");
   if (app.applyStatus && app.applyStatus !== "submitted") more.push("abandon_dossier");
   more.push(...link);
-  return { primary, secondary: null, more };
+  return { primary, secondary: null, copilot, more };
 }

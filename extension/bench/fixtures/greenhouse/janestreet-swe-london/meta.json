@@ -1,0 +1,35 @@
+{
+ "url": "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002",
+ "recordedAt": "2026-10-07T16:02:38.707Z",
+ "board": "janestreet",
+ "jobId": "8589868002",
+ "variant": "custom",
+ "title": "Software Engineer",
+ "company": "Jane Street",
+ "notes": [
+  "téléphone à indicatif séparé (liste des pays)",
+  "2 liste(s) « maison »",
+  "4 groupe(s) de boutons radio",
+  "formulaire maison hébergé par l'employeur (janestreet.com) : l'adresse embed/job_app de Greenhouse répond 404",
+  "bandeau de cookies fixé en bas de fenêtre (ACCEPT ALL / REJECT ALL) : il couvre des champs",
+  "« Are you currently a student? » = Yes révèle un bloc (école, majeure, année, 3 listes natives habillées par chosen) ; replié, le bloc reste dans le DOM avec une hauteur nulle",
+  "pronoms : fausses cases (div cliquables, aucun input) qui écrivent dans un champ texte caché",
+  "boutons radio masqués : c'est le libellé qui se clique",
+  "cases cachées pré-cochées (position, city) : à ne pas toucher",
+  "la page ne suit pas la description de l'API (ni « Languages Spoken » ni lettre de motivation)"
+ ],
+ "requestedUrl": "https://www.janestreet.com/join-jane-street/apply/8589868002?gh_jid=8589868002",
+ "controls": {
+  "total": 17,
+  "text": 9,
+  "textarea": 1,
+  "select": 0,
+  "react_select": 0,
+  "react_select_multi": 0,
+  "combobox_remote": 0,
+  "dropdown_custom": 2,
+  "file": 1,
+  "checkbox": 0,
+  "radio": 4
+ }
+}

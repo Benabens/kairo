@@ -1,0 +1,327 @@
+/**
+ * Service worker de l'extension. Seul à tenir la session et à parler à kairocareer.app ;
+ * ne garde RIEN en mémoire entre deux réveils (Chrome l'arrête après 30 s d'inactivité) :
+ * tout ce qu'il sait est en base, dans `chrome.storage.session` (onglet ↔ remplissage) ou
+ * `chrome.storage.local` (jeton de rafraîchissement, documents de la personne).
+ *
+ * Il ne clique rien, n'écrit dans aucune page : il relaie.
+ */
+import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
+import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
+import { API_BASE, VERSION } from "../shared/config";
+import type { ExternalRequest, FileKind, PageCommand, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
+import { keeps, pageOf, runForJob, type Binding } from "./binding";
+import { pageCall, panelPath } from "./calls";
+import { needsInjection } from "./inject";
+import { createSession, type Tokens } from "./session";
+
+const API = `${API_BASE}/api/copilot`;
+
+const session = createSession(
+  {
+    read: async () => ({
+      ...(await chrome.storage.session.get(["access_token", "expires_at"])),
+      ...(await chrome.storage.local.get(["refresh_token", "email"])),
+    }),
+    write: async (t, email) => {
+      await chrome.storage.session.set({ access_token: t.access_token, expires_at: t.expires_at });
+      await chrome.storage.local.set({ refresh_token: t.refresh_token, ...(email ? { email } : {}) });
+    },
+    clear: async () => {
+      await chrome.storage.session.remove(["access_token", "expires_at"]);
+      await chrome.storage.local.remove(["refresh_token", "email"]);
+    },
+  },
+  async (refresh_token) => {
+    const res = await fetch(`${API}/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token }) });
+    return res.ok ? ((await res.json()) as Tokens) : null;
+  },
+);
+
+// Jetons et documents de la personne : jamais lisibles d'un script de page, même le nôtre.
+void chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => undefined);
+
+const fail = (code: string, message: string): Reply<never> => ({ ok: false, code, message });
+
+/**
+ * Appel de l'API de Kairo. Jamais d'attente d'un modèle ici : tout passe par la file.
+ *
+ * Un jeton refusé (401) : soit il a expiré en route — un échange suffit, l'appel est rejoué une
+ * fois ; soit Kairo ne reconnaît plus cette session (déconnectée depuis l'app) — alors on ne
+ * garde pas un jeton refusé, et le panneau redemande un code.
+ */
+async function api<T>(method: string, path: string, body?: unknown, anonymous = false): Promise<Reply<T>> {
+  let token = anonymous ? null : await session.accessToken();
+  if (!anonymous && !token) return fail("unauthenticated", "Connecte l'extension à Kairo dans le panneau.");
+  for (let attempt = 0; ; attempt += 1) {
+    let res: Response;
+    try {
+      res = await fetch(`${API}${path}`, {
+        method,
+        headers: { "Content-Type": "application/json", "X-Kairo-Extension": VERSION, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch {
+      return fail("offline", "Kairo est injoignable. Vérifie ta connexion.");
+    }
+    const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
+    if (res.ok) return { ok: true, data: data as T };
+    if (res.status === 401 && !anonymous) {
+      token = attempt === 0 ? await session.forceRefresh() : null;
+      if (token) continue;
+      const message = data?.error?.message ?? "Reconnecte l'extension à Kairo.";
+      await session.signOut();
+      void chrome.runtime.sendMessage({ type: "sw.signed_out", message } satisfies PanelSignedOut).catch(() => undefined);
+      return fail("unauthenticated", message);
+    }
+    return fail(data?.error?.code ?? "server", data?.error?.message ?? "Kairo ne répond pas.");
+  }
+}
+
+// --- onglet ↔ remplissage -------------------------------------------------------------
+const tabKey = (tabId: number): string => `tab:${tabId}`;
+const stashKey = (runId: string): string => `stash:${runId}`;
+
+async function bindingOf(tabId: number): Promise<Binding | null> {
+  const stored = (await chrome.storage.session.get(tabKey(tabId)))[tabKey(tabId)] as Binding | undefined;
+  return stored && typeof stored === "object" && typeof stored.runId === "string" ? stored : null;
+}
+
+async function bind(tabId: number, binding: Binding): Promise<void> {
+  await chrome.storage.session.set({ [tabKey(tabId)]: binding });
+  // Un onglet déchargé par Chrome (Memory Saver) perdrait tout ce qui y est écrit.
+  await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => undefined);
+}
+
+/** La personne a cliqué le bouton final de ce remplissage : l'agent en a gardé le relevé. */
+async function clicked(runId: string): Promise<boolean> {
+  return ((await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null) !== null;
+}
+
+async function badge(tabId: number, view: RunView | undefined): Promise<void> {
+  if (!view?.fields) return;
+  const n = runCounts(view.fields).unreviewed;
+  await chrome.action.setBadgeText({ tabId, text: n ? String(n) : "" }).catch(() => undefined);
+  await chrome.action.setBadgeBackgroundColor({ tabId, color: "#3b3f4a" }).catch(() => undefined);
+}
+
+async function openRun(run: RunSummary): Promise<number | null> {
+  if (!run.openUrl || !/^https:\/\//.test(run.openUrl)) return null;
+  const tab = await chrome.tabs.create({ url: run.openUrl, active: true });
+  if (tab.id === undefined) return null;
+  // Rattaché à l'onglet, pas encore à un document : celui qui s'y présentera devra être cette annonce.
+  await bind(tab.id, { runId: run.id, jobRef: run.jobRef });
+  return tab.id;
+}
+
+// --- documents gardés sur l'appareil ---------------------------------------------------
+const fileKey = (kind: FileKind): string => `file:${kind}`;
+
+async function getFile(kind: FileKind): Promise<StoredFile | null> {
+  return ((await chrome.storage.local.get(fileKey(kind)))[fileKey(kind)] as StoredFile | undefined) ?? null;
+}
+
+// --- messages ---------------------------------------------------------------------------
+async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: number, sender: chrome.runtime.MessageSender): Promise<Reply> {
+  const bound = await bindingOf(tabId);
+  if (req.type === "page.hello") {
+    // Qui est ce document ? Son adresse RÉELLE le dit (celle que Chrome rapporte), pas lui.
+    const page = pageOf(sender);
+    if (!page) return { ok: true, data: null };
+    let next = bound && keeps(bound, page, await clicked(bound.runId)) ? bound : null;
+    if (!next && page.jobRef) {
+      // Onglet ouvert par la personne elle-même, ou reprise : un remplissage vivant vise-t-il CETTE annonce ?
+      const live = await api<{ runs: RunSummary[] }>("GET", "/runs?live=1");
+      const run = live.ok ? runForJob(live.data.runs, page.jobRef) : null;
+      if (run) next = { runId: run.id, jobRef: run.jobRef };
+    }
+    if (!next) return { ok: true, data: null };
+    await bind(tabId, { ...next, documentId: sender.documentId });
+    return { ok: true, data: { runId: next.runId } };
+  }
+  // Seul le document admis par « hello » parle pour le remplissage : ni un cadre de l'onglet,
+  // ni la page suivante tant qu'elle ne s'est pas présentée.
+  if (!bound?.documentId || bound.documentId !== sender.documentId) return fail("not_found", "Aucun remplissage pour ce document.");
+  const runId = bound.runId;
+  if (req.type === "page.api") {
+    // Le script de page ne peut viser QUE son propre remplissage, par ses cinq appels.
+    if (!pageCall(req.method, req.path)) return fail("invalid", "Appel refusé.");
+    const reply = await api<RunView>(req.method, `/runs/${runId}${req.path}`, req.body);
+    if (reply.ok) await badge(tabId, reply.data);
+    return reply;
+  }
+  if (req.type === "page.file") return { ok: true, data: await getFile(req.kind) };
+  if (req.type === "page.stash") {
+    if (req.value === null) await chrome.storage.session.remove(stashKey(runId));
+    else if (req.value !== undefined) await chrome.storage.session.set({ [stashKey(runId)]: req.value });
+    return { ok: true, data: (await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null };
+  }
+  // page.notice : relayé au panneau (toute page de l'extension qui écoute).
+  void chrome.runtime.sendMessage({ type: "sw.notice", tabId, notice: req.notice } satisfies PanelNotice).catch(() => undefined);
+  return { ok: true, data: null };
+}
+
+async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Promise<Reply> {
+  switch (req.type) {
+    case "panel.session":
+      return { ok: true, data: (await session.accessToken()) ? { email: await session.email() } : null };
+    case "panel.login.start":
+      return api("POST", "/auth/start", { email: req.email }, true);
+    case "panel.login.verify": {
+      const reply = await api<Tokens>("POST", "/auth/verify", { email: req.email, code: req.code }, true);
+      if (!reply.ok) return reply;
+      await session.signIn(reply.data, req.email);
+      return { ok: true, data: { email: req.email } };
+    }
+    case "panel.login.pair": {
+      const reply = await api<PairedSession>("POST", "/auth/pair", { code: req.code }, true);
+      if (!reply.ok) return reply;
+      const { email, access_token, refresh_token, expires_at } = reply.data;
+      await session.signIn({ access_token, refresh_token, expires_at: expires_at ?? Math.floor(Date.now() / 1000) + 3000 }, email);
+      return { ok: true, data: { email } };
+    }
+    case "panel.logout":
+      // La session est fermée côté Kairo (plus aucun jeton de cette extension ne vaut), puis oubliée ici.
+      if (await session.accessToken()) await api("POST", "/auth/logout");
+      await session.signOut();
+      return { ok: true, data: null };
+    case "panel.run":
+      return { ok: true, data: (await bindingOf(req.tabId))?.runId ?? null };
+    case "panel.api":
+      return panelPath(req.path) ? api(req.method, req.path, req.body) : fail("invalid", "Appel refusé.");
+    case "panel.command": {
+      // Au document du remplissage, pas aux autres cadres de l'onglet.
+      const documentId = (await bindingOf(req.tabId))?.documentId;
+      if (documentId) await chrome.tabs.sendMessage(req.tabId, { type: "sw.command", command: req.command } satisfies PageCommand, { documentId }).catch(() => undefined);
+      return { ok: true, data: null };
+    }
+    case "panel.file.set":
+      await chrome.storage.local.set({ [fileKey(req.kind)]: req.file });
+      return { ok: true, data: { name: req.file.name } };
+    case "panel.file.get": {
+      const f = await getFile(req.kind);
+      return { ok: true, data: f ? { name: f.name } : null };
+    }
+    case "panel.open": {
+      const reply = await api<RunView>("GET", `/runs/${req.runId}`);
+      if (!reply.ok) return reply;
+      return { ok: true, data: { tabId: await openRun(reply.data.run) } };
+    }
+  }
+}
+
+chrome.runtime.onMessage.addListener((req: Request, sender, respond) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  // Une page de l'extension (panneau) se reconnaît à son adresse, que Chrome pose lui-même : un
+  // script de page ne peut pas la contrefaire. Lui ne peut envoyer que des messages « page. ».
+  const fromPanel = sender.url?.startsWith(chrome.runtime.getURL("")) ?? false;
+  const tabId = sender.tab?.id;
+  let work: Promise<Reply>;
+  if (req.type.startsWith("panel.")) {
+    work = fromPanel ? onPanel(req as Extract<Request, { type: `panel.${string}` }>) : Promise.resolve(fail("invalid", "Appel refusé."));
+  } else if (fromPanel || tabId === undefined) {
+    work = Promise.resolve(fail("invalid", "Message sans onglet."));
+  } else {
+    work = onPage(req as Extract<Request, { type: `page.${string}` }>, tabId, sender);
+  }
+  work.then(respond, () => respond(fail("server", "Erreur interne.")));
+  return true;
+});
+
+/** L'onglet encore ouvert qui sert ce remplissage, s'il y en a un. */
+async function tabOfRun(runId: string): Promise<number | null> {
+  const stored = await chrome.storage.session.get(null);
+  for (const [key, value] of Object.entries(stored)) {
+    const id = key.startsWith("tab:") && (value as Binding | undefined)?.runId === runId ? Number(key.slice(4)) : NaN;
+    if (Number.isInteger(id) && (await chrome.tabs.get(id).catch(() => null))) return id;
+  }
+  return null;
+}
+
+/**
+ * « Ouvrir dans le copilote » sur une candidature dont le remplissage vit encore (onglet fermé :
+ * `interrupted` ; ou resté ouvert ailleurs) : son onglet revient au premier plan, sinon le
+ * formulaire est rouvert et rattaché à CE remplissage. Rien n'est créé, rien n'est écrit ici.
+ */
+async function resumeRun(runId: string): Promise<{ ok: true; opened: number } | { ok: false; code: string }> {
+  const view = await api<RunView>("GET", `/runs/${runId}`);
+  if (!view.ok) return { ok: false, code: view.code };
+  if (TERMINAL_STATES.includes(view.data.run.state)) return { ok: true, opened: 0 };
+  return { ok: true, opened: (await showRun(view.data.run)) ? 1 : 0 };
+}
+
+/**
+ * Le formulaire d'un remplissage, devant la personne : son onglet s'il est encore ouvert
+ * (jamais un second onglet sur le même formulaire), sinon un onglet neuf rattaché à lui.
+ */
+async function showRun(run: RunSummary): Promise<boolean> {
+  const tabId = await tabOfRun(run.id);
+  if (tabId === null) return (await openRun(run)) !== null;
+  const tab = await chrome.tabs.update(tabId, { active: true }).catch(() => null);
+  if (tab?.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+  return true;
+}
+
+// Le site ne peut dire que deux choses : « ce lot existe » (spec § 12.1) et « reprends ce
+// remplissage ». L'identifiant est relu côté serveur, sous la session de l'extension.
+chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, respond) => {
+  if (!sender.url || new URL(sender.url).origin !== new URL(API_BASE).origin) return false;
+  if (req.type === "kairo:ping") {
+    respond({ ok: true, version: VERSION });
+    return false;
+  }
+  if (req.type === "kairo:run" && typeof req.runId === "string" && /^[0-9a-f-]{36}$/i.test(req.runId)) {
+    void resumeRun(req.runId).then(respond, () => respond({ ok: false, code: "server" }));
+    return true;
+  }
+  if (req.type !== "kairo:batch" || !/^[0-9a-f-]{36}$/i.test(req.batchId)) return false;
+  void (async () => {
+    const live = await api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${req.batchId}`);
+    if (!live.ok) return respond({ ok: false, code: live.code });
+    let opened = 0;
+    // Un lot peut reprendre un remplissage déjà ouvert (il l'a rejoint côté Kairo) : son onglet revient devant.
+    for (const run of live.data.runs) if (await showRun(run)) opened += 1;
+    respond({ ok: true, opened });
+  })();
+  return true;
+});
+
+/**
+ * Formulaire hébergé hors des domaines déclarés (le site d'un employeur) : le clic sur l'icône
+ * donne accès à CET onglet, le temps d'y poser le script de page (`activeTab` + `scripting`,
+ * spec § 12.4 — ni `<all_urls>` ni `tabs`). Une page déjà servie par le script du manifeste
+ * n'en reçoit pas un second, et le script refuse de toute façon de tourner deux fois. Un échec
+ * (page que Chrome ferme aux extensions, accès non accordé) ne dit rien : le panneau montre
+ * « aucune candidature sur cette page ».
+ */
+async function injectOnDemand(tabId: number, url: string | undefined): Promise<void> {
+  const declared = (chrome.runtime.getManifest().content_scripts ?? []).flatMap((script) => script.matches ?? []);
+  if (!needsInjection(url, declared)) return;
+  try {
+    // Le document principal seulement : c'est le seul qui puisse servir un remplissage.
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+  } catch {
+    // Volontairement muet.
+  }
+}
+
+// Le panneau s'ouvre sur un geste (clic sur l'icône) — jamais tout seul (spec § 9.1).
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id === undefined) return;
+  void chrome.sidePanel.open({ tabId: tab.id });
+  void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
+  void injectOnDemand(tab.id, tab.url);
+});
+
+// Onglet fermé en route : le remplissage est « interrompu », reprenable. Jamais après le clic de la personne.
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void (async () => {
+    const runId = (await bindingOf(tabId))?.runId;
+    if (!runId) return;
+    await chrome.storage.session.remove(tabKey(tabId));
+    const view = await api<RunView>("GET", `/runs/${runId}`);
+    if (view.ok && !["submitted", "abandoned", "unconfirmed", "blocked"].includes(view.data.run.state)) {
+      await api("PATCH", `/runs/${runId}`, { state: "interrupted" });
+    }
+  })();
+});

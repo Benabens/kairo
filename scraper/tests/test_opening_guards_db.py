@@ -212,7 +212,8 @@ def test_private_offers_are_bounded_in_size_and_number(db, cur) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 3. Copilote : propriétaire seulement jusqu'au jalon S4
+# 3. Copilote : propriétaire seulement jusqu'au jalon S4 — verrou levé par la migration 089
+#    (tests/test_copilot_public_db.py) ; ce test garde la 072 telle qu'elle a été appliquée.
 # --------------------------------------------------------------------------- #
 def test_copilot_tables_refuse_any_account_but_the_owner(db, cur) -> None:
     alice = make_user(cur, "alice@example.com")
@@ -239,7 +240,22 @@ def test_copilot_tables_refuse_any_account_but_the_owner(db, cur) -> None:
         cur.execute(MIGRATION.read_text())
         definer = "select public.copilot_task_enqueue_test()"
     else:
-        definer = None
+        # 080 → 087 présentes : comme en prod, la 072 est passée APRÈS elles. Le verrou tient
+        # alors sur les vraies tables — chacune a son trigger, et un compte qui n'est pas le
+        # propriétaire ne pose pas sa règle de consentement (une écriture par ailleurs permise).
+        cur.execute(MIGRATION.read_text())
+        cur.execute(
+            "select tgrelid::regclass::text from pg_trigger "
+            "where tgfoid = 'public.kairo_copilot_owner_only()'::regprocedure")
+        locked = {r[0].removeprefix("public.") for r in cur.fetchall()}
+        assert locked == {
+            "copilot_run", "copilot_batch", "copilot_task", "copilot_pairing",
+            "copilot_field_outcome", "attestation_choice", "attestation_wording"}, locked
+        as_user(cur, alice)
+        assert "pas encore ouvert" in refused(
+            db, cur,
+            "insert into public.attestation_choice (type, choice) values ('marketing', 'leave')")
+        return
 
     as_user(cur, alice)
     for table in ("copilot_run", "copilot_task", "copilot_pairing", "attestation_choice"):

@@ -1628,3 +1628,31 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .cloud-actions .btn { min-height: 44px; }
 }
 .set-intro { font-size: 1.2rem; line-height: 1.55; color: var(--ink-3); max-width: 72ch; margin: 0 0 10px; }
+/* Réglages › Copilote : les trois étapes (installer, connecter, candidater). */
+.set-steps { font-size: 1.2rem; line-height: 1.55; color: var(--ink-2); max-width: 72ch; margin: 0 0 12px; padding-left: 1.4em; list-style: decimal; }
+.set-steps li { padding-left: 2px; }
+.set-steps .tlink { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 2px; }
+/* Copilote : connecter l'extension (Réglages et fiche). Le code se lit de loin, en mono. */
+.pair { display: grid; gap: 10px; justify-items: start; }
+.pair .runs { width: 100%; }
+.pair-code { display: grid; gap: 6px; justify-items: start; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-2); background: var(--bg-card); }
+.pair-lab { font-size: 1.2rem; color: var(--ink-2); margin: 0; }
+.pair-digits { font-family: var(--font-mono); font-size: 2.6rem; font-weight: 600; letter-spacing: 0.14em; color: var(--ink); line-height: 1.2; user-select: all; }
+.pair-note { font-size: 1.2rem; color: var(--ink-3); margin: 0 0 4px; }
+/* Copilote : cases de consentement — dix types, trois choix chacun (dense, lisible au clavier). */
+.consent-heading { font-size: 1.25rem; font-weight: 600; color: var(--ink-2); margin: 22px 0 8px; }
+.consent-list { border-top: 1px solid var(--line-soft); }
+.consent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 18px; align-items: center; padding: 9px 0; border: 0; border-bottom: 1px solid var(--line-soft); margin: 0; min-width: 0; }
+.consent-row:disabled { opacity: 0.6; }
+.consent-type { display: contents; }
+.consent-title { grid-column: 1; font-size: 1.25rem; font-weight: 550; color: var(--ink); }
+.consent-example { grid-column: 1; font-size: 1.15rem; color: var(--ink-3); }
+.consent-choices { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; gap: 4px 14px; padding-inline-end: 4px; }
+.consent-choice { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: 1.2rem; color: var(--ink-2); cursor: pointer; }
+.consent-choice input { accent-color: var(--accent-solid); margin: 0; }
+.consent-choice:has(input:checked) { color: var(--ink); }
+.consent-help { font-size: 1.15rem; line-height: 1.5; color: var(--ink-3); max-width: 72ch; margin: 10px 0 6px; }
+@media (max-width: 640px) {
+  .consent-row { grid-template-columns: minmax(0, 1fr); }
+  .consent-choices { grid-column: 1; grid-row: auto; }
+}

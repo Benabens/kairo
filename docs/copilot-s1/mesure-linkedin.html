@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mesure LinkedIn — copilote S1</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg-app:   oklch(15% 0.007 264);
+    --bg-side:  oklch(17% 0.008 264);
+    --bg-panel: oklch(20.2% 0.009 264);
+    --bg-card:  oklch(23% 0.011 264);
+    --bg-raised:oklch(26.5% 0.013 264);
+    --line:        oklch(28% 0.011 264);
+    --line-soft:   oklch(24% 0.010 264);
+    --line-strong: oklch(35% 0.013 264);
+    --ink:   oklch(95% 0.005 264);
+    --ink-2: oklch(78.5% 0.009 264);
+    --ink-3: oklch(64.5% 0.011 264);
+    --ink-4: oklch(60% 0.011 264);
+    --accent:        oklch(66% 0.155 274);
+    --accent-bright: oklch(74% 0.14 274);
+    --accent-solid:  oklch(51% 0.18 274);
+    --accent-ink:    oklch(99% 0.01 274);
+    --accent-soft:   color-mix(in oklab, var(--accent) 15%, transparent);
+    --ok:     oklch(72% 0.13 165);
+    --warn:   oklch(79% 0.125 72);
+    --danger: oklch(66% 0.17 22);
+    --r-1: 6px; --r-2: 8px; --r-3: 10px;
+    --font-ui: -apple-system, "SF Pro Text", system-ui, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { font-size: 62.5%; }
+  body {
+    margin: 0;
+    background: var(--bg-app);
+    color: var(--ink);
+    font: 1.35rem/1.5 var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--bg-side);
+    border-bottom: 1px solid var(--line);
+    padding: 16px 26px;
+    display: flex;
+    align-items: baseline;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  header h1 {
+    font-size: 1.6rem;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  header .sub {
+    color: var(--ink-3);
+    font-size: 1.2rem;
+  }
+  header .spacer { flex: 1; }
+
+  .progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.2rem;
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+  }
+  .progress-bar {
+    width: 140px;
+    height: 4px;
+    background: var(--line);
+    border-radius: var(--r-1);
+    overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 160ms ease;
+  }
+
+  button {
+    font: inherit;
+    font-size: 1.2rem;
+    border-radius: var(--r-2);
+    border: 1px solid var(--line-strong);
+    background: var(--bg-card);
+    color: var(--ink-2);
+    padding: 7px 13px;
+    cursor: pointer;
+  }
+  button:hover { background: var(--bg-raised); color: var(--ink); }
+  button.primary {
+    background: var(--accent-solid);
+    border-color: var(--accent-solid);
+    color: var(--accent-ink);
+  }
+  button.primary:hover { background: var(--accent); }
+
+  main {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 20px 26px 60px;
+  }
+
+  .tally {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    font-size: 1.15rem;
+  }
+  .tally .chip {
+    border: 1px solid var(--line);
+    border-radius: var(--r-1);
+    padding: 4px 9px;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+  }
+  .tally .chip b { color: var(--ink); font-weight: 600; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 1.25rem;
+  }
+  thead th {
+    text-align: left;
+    font-size: 1.05rem;
+    font-weight: 500;
+    color: var(--ink-4);
+    border-bottom: 1px solid var(--line);
+    padding: 8px 10px;
+    position: sticky;
+    top: 57px;
+    background: var(--bg-app);
+  }
+  tbody tr {
+    border-bottom: 1px solid var(--line-soft);
+  }
+  tbody tr:hover { background: color-mix(in oklab, var(--bg-card) 55%, transparent); }
+  tbody tr.done { background: color-mix(in oklab, var(--ok) 6%, transparent); }
+  td {
+    padding: 8px 10px;
+    vertical-align: top;
+  }
+  td.rank { color: var(--ink-4); font-family: var(--font-mono); width: 32px; }
+  td.score { color: var(--ink-3); font-family: var(--font-mono); width: 40px; }
+  td.company { width: 190px; color: var(--ink-2); }
+  td.title { color: var(--ink); }
+  td.link a {
+    color: var(--accent-bright);
+    text-decoration: none;
+    font-size: 1.15rem;
+    white-space: nowrap;
+  }
+  td.link a:hover { text-decoration: underline; }
+  td.input { width: 260px; }
+  td.domain { width: 150px; font-family: var(--font-mono); font-size: 1.1rem; }
+
+  input[type="text"] {
+    width: 100%;
+    font: inherit;
+    font-size: 1.15rem;
+    font-family: var(--font-mono);
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-1);
+    color: var(--ink);
+    padding: 5px 8px;
+  }
+  input[type="text"]:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+    border-color: var(--accent);
+  }
+  input[type="text"]::placeholder { color: var(--ink-4); }
+
+  .tag {
+    display: inline-block;
+    border-radius: var(--r-1);
+    padding: 1px 7px;
+    font-size: 1.05rem;
+  }
+  .tag.known   { background: color-mix(in oklab, var(--ok) 18%, transparent); color: var(--ok); }
+  .tag.unknown { background: color-mix(in oklab, var(--warn) 16%, transparent); color: var(--warn); }
+  .tag.empty   { color: var(--ink-4); }
+
+  footer {
+    color: var(--ink-4);
+    font-size: 1.1rem;
+    padding: 20px 26px 60px;
+    max-width: 1120px;
+    margin: 0 auto;
+    border-top: 1px solid var(--line);
+  }
+  footer code {
+    font-family: var(--font-mono);
+    background: var(--bg-card);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Mesure LinkedIn — où mènent les offres</h1>
+  <span class="sub">top 200 offres notées, sous-ensemble LinkedIn — copilote de candidature, S1</span>
+  <span class="spacer"></span>
+  <div class="progress">
+    <span id="progress-label">0 / 0</span>
+    <div class="progress-bar"><div class="progress-bar-fill" id="progress-fill" style="width:0%"></div></div>
+  </div>
+  <button id="export-btn">Exporter (CSV)</button>
+</header>
+
+<main>
+  <p style="color:var(--ink-3); max-width: 760px; margin: 4px 0 18px;">
+    Pour chaque offre : clique le lien (nouvel onglet), clique toi-même « Postuler » sur LinkedIn,
+    colle ici l'adresse où tu arrives une fois sur le vrai formulaire. Rien n'est envoyé nulle part —
+    tout reste dans ce navigateur (<code>localStorage</code>). Exporte en CSV quand tu veux.
+  </p>
+
+  <div class="tally" id="tally"></div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>entreprise</th>
+        <th>intitulé</th>
+        <th>annonce</th>
+        <th>adresse d'arrivée</th>
+        <th>domaine</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+
+<footer>
+  Mode d'emploi : 1) ouvre le lien d'une ligne, clique « Postuler » toi-même sur LinkedIn —
+  l'extension n'automatise rien sur ce site (Q3 de <code>COPILOT-SPEC.md</code>) ;
+  2) copie l'adresse de l'onglet qui s'ouvre (le vrai formulaire, pas LinkedIn) dans le champ de la ligne ;
+  3) le domaine se classe seul — vérifie-le, corrige à la main si besoin, et exporte en CSV
+  quand une bonne partie des 137 lignes est remplie.
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // Données : top-137 LinkedIn du top-200, triées par note décroissante.
+  // Source : docs/copilot-s1/mesure-linkedin-indeed.md (requête SQL + date).
+  var OFFERS = [{"id":"ad82c618-334c-4308-9e45-7c288ad407a2","company":"Stellantis","title":"Stage : Distillation de modèles de conduite autonome vision-langage-action (VLA)","url":"https://www.linkedin.com/jobs/view/4473641285"},{"id":"ecf9db14-bbcf-4d9d-b27e-19e9c345fa13","company":"Pinterest","title":"Machine Learning Intern 2027 (Toronto)","url":"https://www.linkedin.com/jobs/view/4474353776"},{"id":"402c9c87-6f5d-40d4-9567-c4a76b17983b","company":"Pinterest","title":"Machine Learning Intern 2027 (Dublin)","url":"https://www.linkedin.com/jobs/view/4475832754"},{"id":"f99a292e-c1eb-4bc0-ba1f-5ada8472c6c9","company":"Google","title":"Student Researcher, 2027","url":"https://www.linkedin.com/jobs/view/4474602338"},{"id":"a26dea40-c40c-463c-b4ab-160d2a25d8bf","company":"Apple","title":"Software Engineering Student","url":"https://www.linkedin.com/jobs/view/4474660084"},{"id":"f6e40390-d1f8-41b9-b65c-f116f157ff4a","company":"Principal Financial Group","title":"Intern - Quantitative Research, Principal Asset Allocation (Undergrad or Graduate - Summer 2027)","url":"https://www.linkedin.com/jobs/view/4474566081"},{"id":"4bfd245d-346c-4c46-a764-6b1a55709ef0","company":"Google","title":"Data Scientist Product MS Intern, 2027","url":"https://www.linkedin.com/jobs/view/4472880377"},{"id":"6daf04ff-8328-471e-8297-dc140472d38e","company":"MBDA","title":"Stage Simulation Numériques : Développement d'algorithmes de Machine Learning pour logiciel F/H","url":"https://www.linkedin.com/jobs/view/4473787673"},{"id":"4e13efa5-bc1c-4c8a-a911-9d34cef1125b","company":"Apple","title":"Internship Computer Vision & Machine Learning Research","url":"https://www.linkedin.com/jobs/view/4471979448"},{"id":"b37d3c02-3492-470b-863c-061d88ca6f70","company":"NVIDIA","title":"AI Infrastructure and Frameworks Intern, Cosmos Lab - 2027","url":"https://www.linkedin.com/jobs/view/4468020864"},{"id":"42459b6b-f671-4a87-af01-11f9dcf0adc9","company":"Balyasny Asset Management L.P.","title":"Quantitative Researcher - Quantitative Strategies (Summer Internship)","url":"https://www.linkedin.com/jobs/view/4471728269"},{"id":"fff191f9-2c63-4cb8-bfce-932bde4ac76f","company":"Genia","title":"Generative AI Engineer (Intern) - SG","url":"https://www.linkedin.com/jobs/view/4467783238"},{"id":"3e0db20c-0d5f-4449-8953-24922ec4e460","company":"Figma","title":"Data Engineer Intern (2027)","url":"https://www.linkedin.com/jobs/view/4469491855"},{"id":"9761de00-6990-484e-94f5-5584c3081fc4","company":"Susquehanna International Group","title":"Quantitative Systematic Trading Internship: Summer 2027","url":"https://www.linkedin.com/jobs/view/4438419109"},{"id":"246d1e13-6cf5-4cce-a8fa-3bb195006027","company":"Amazon","title":"2027 Software Dev Engineer Intern - United Kingdom","url":"https://www.linkedin.com/jobs/view/4468141400"},{"id":"7f2b6f90-22fb-4bce-9bb4-a161dfcddfc5","company":"Anthropic","title":"Research Engineer, Cybersecurity RL (Reinforcement Learning)","url":"https://www.linkedin.com/jobs/view/4462983256"},{"id":"82de38aa-37c8-4310-bb04-603df35e75eb","company":"Susquehanna International Group","title":"Quantitative Systematic Trading Internship: Summer 2027","url":"https://www.linkedin.com/jobs/view/4438410723"},{"id":"b43bc6f7-8834-46b1-a12a-510e43ae1005","company":"Amazon","title":"2026 Software Dev Engineer Intern - UK","url":"https://www.linkedin.com/jobs/view/4461526242"},{"id":"0fc26771-590e-4831-9aaa-93f08bbf4d9c","company":"Tower Research Capital","title":"Quantitative Researcher Intern, Bachelor's or Master's","url":"https://www.linkedin.com/jobs/view/4461711074"},{"id":"dd156677-3321-4f2f-9770-c47d009fcaf8","company":"Blackstone","title":"2027 Blackstone Technology & Innovations - Software Engineer Summer Analyst","url":"https://www.linkedin.com/jobs/view/4462951837"},{"id":"a12ffecf-79a2-42e4-8f6f-6cbe7bae65e3","company":"Citadel Securities","title":"Quantitative Research Analyst – Intern (US)","url":"https://www.linkedin.com/jobs/view/4448459276"},{"id":"059af159-b03c-4cc4-acce-cb92d1078493","company":"Trexquant Investment LP","title":"Quantitative Researcher - Futures (USA)","url":"https://www.linkedin.com/jobs/view/4330846428"},{"id":"7d938785-6155-4eea-a35d-e473e7d88eb7","company":"Palantir Technologies","title":"Year at Palantir - Forward Deployed Software Engineer, Internship - USG","url":"https://www.linkedin.com/jobs/view/4414769839"},{"id":"4ede4a22-ad0a-418b-8c60-8cb117bd72c7","company":"Google","title":"Student Researcher, 2027","url":"https://www.linkedin.com/jobs/view/4474608036"},{"id":"a53df6be-3d71-4343-9baa-6798f5016afc","company":"Electronic Arts (EA)","title":"AI Software Engineer Intern","url":"https://www.linkedin.com/jobs/view/4474036582"},{"id":"be6b6080-e7e3-4e00-be82-8ecc1bb902c4","company":"Balyasny Asset Management L.P.","title":"Quantitative Analyst - Macro & Commodities Investment Teams (Summer Internship)","url":"https://www.linkedin.com/jobs/view/4471591810"},{"id":"49c56b38-e1d6-46eb-879a-1166fdf66904","company":"Airbus Aircraft","title":"STAGE 2027 - Scientific Machine Learning pour le calcul des structures aéronautiques (f/h)","url":"https://www.linkedin.com/jobs/view/4470530778"},{"id":"d93697b3-a6d2-43a9-85b6-7cfa865360eb","company":"Amazon","title":"2027 Software Dev Engineer Intern - United Kingdom","url":"https://www.linkedin.com/jobs/view/4468131661"},{"id":"91dc2ad2-97e4-4f74-8457-bd86c5b58ccc","company":"CEA","title":"Stage - Bac+4/+5 - Analyse de signaux de vélocimétrie par Intelligence Artificielle - H/F","url":"https://www.linkedin.com/jobs/view/4466878169"},{"id":"4a2bc1da-b691-4ac0-be2e-16573eedacec","company":"Theodo","title":"Software Engineer Fullstack - Stage de fin d'études Paris - Theodo FinTech","url":"https://www.linkedin.com/jobs/view/4461575934"},{"id":"0a159f51-ecdc-4024-9fd3-9ba2b9dc7387","company":"Anthelion Capital","title":"Quant Developer / Quant Research Intern - 2026/2027","url":"https://www.linkedin.com/jobs/view/4444768852"},{"id":"05cadca8-8e1f-46ed-a507-48f654bdf198","company":"Amazon","title":"2026 Software Dev Engineer Intern (Location : Sydney)","url":"https://www.linkedin.com/jobs/view/4443030800"},{"id":"126eec51-9bfa-45e0-9bd4-cb1852d4b817","company":"Amazon Web Services (AWS)","title":"2026 Software Dev Engineer Intern - Germany","url":"https://www.linkedin.com/jobs/view/4455912440"},{"id":"37a560a7-8f70-4d0c-a644-6770b9ee9414","company":"Mistral","title":"Applied AI, Forward Deployed Machine Learning Engineer - (Internship)","url":"https://www.linkedin.com/jobs/view/4439090317"},{"id":"bf50ea26-78f3-43ea-a4e4-051a6ccb336d","company":"Natixis Corporate & Investment Banking","title":"Stage - 6 mois - Quantitative Algo Trading – Rates F/H","url":"https://www.linkedin.com/jobs/view/4473177269"},{"id":"400744ff-e703-4fc2-b0f5-9e0541242e28","company":"M Science","title":"Data Engineer Intern","url":"https://www.linkedin.com/jobs/view/4472567557"},{"id":"318881f3-d672-4749-945b-f2c52c8314f9","company":"Amazon Web Services (AWS)","title":"Software Development Student , Machine Learning Israel (MLIL) — Integration Validation","url":"https://www.linkedin.com/jobs/view/4456416465"},{"id":"52b66b57-9a9b-4849-9e43-124cdc55e4a3","company":"Capital Fund Management (CFM)","title":"Data Scientist","url":"https://www.linkedin.com/jobs/view/4449830575"},{"id":"3ad530b4-ca42-4091-9663-061e0c4883bb","company":"Cohere","title":"Machine Learning Intern/Co-op  (Winter 2027)","url":"https://www.linkedin.com/jobs/view/4414175997"},{"id":"14dea2a1-3f09-4a95-a50f-15013aea327f","company":"Tower Research Capital","title":"Quantitative Research Internship - 6 Months, Central Execution Research","url":"https://www.linkedin.com/jobs/view/4453146059"},{"id":"baa1f392-552f-492a-88d2-293c2c511368","company":"targetjobs UK","title":"Cyber Security Researcher Internship - Summer 2027","url":"https://www.linkedin.com/jobs/view/4469672236"},{"id":"466f427e-63cd-4212-a50c-8e837a47bf0c","company":"Pinterest","title":"Machine Learning Intern 2027 (Zurich)","url":"https://www.linkedin.com/jobs/view/4474358649"},{"id":"72399f15-35f6-447d-8636-2d4eea48b873","company":"Thales","title":"STAGE - Optimisation d’algorithmes de deep learning - F/H","url":"https://www.linkedin.com/jobs/view/4473251036"},{"id":"cfdb20a0-3cb5-4f07-9634-0c6459957ffb","company":"Spotify","title":"RecSys 2026 — Intern","url":"https://www.linkedin.com/jobs/view/4471691658"},{"id":"5e3c440b-c9af-49b5-bc5d-9ac68f174757","company":"MBDA","title":"Stage Logiciel : Optimisation d'une plateforme d'apprentissage machine et d'IA de confiance F/H","url":"https://www.linkedin.com/jobs/view/4473055836"},{"id":"140adc83-85b1-49f7-ad1d-74327efe48df","company":"Amazon Web Services (AWS)","title":"Software Engineer Student, Virtual Platforms, Annapurna Labs","url":"https://www.linkedin.com/jobs/view/4470637944"},{"id":"e26e716a-ab78-48c7-b27f-8cc863e598c4","company":"Morgan Stanley","title":"2027 Japan Summer Analyst Program (Tokyo)","url":"https://www.linkedin.com/jobs/view/4465724278"},{"id":"a75d7940-1817-4c80-9892-99c4362087da","company":"Murex","title":"INTERNSHIP 2027 – Software Engineer C++","url":"https://www.linkedin.com/jobs/view/4470418196"},{"id":"261a05a2-3f09-46d2-a29b-6128d9f06750","company":"Amazon","title":"ML Systems Software Development Engineer Intern, Annapurna Labs - 2027","url":"https://www.linkedin.com/jobs/view/4466482930"},{"id":"a355f3ca-7373-464f-b308-5170435ff65b","company":"NVIDIA AI","title":"Software Engineer, Simulation and Virtualization (RDSS Intern)","url":"https://www.linkedin.com/jobs/view/4467356845"},{"id":"ec4eac95-9a8a-4302-b22e-14559825d9fb","company":"BehaviorAI","title":"Machine Learning Engineering Internship — Generative Modeling","url":"https://www.linkedin.com/jobs/view/4468427071"},{"id":"78e3ba8a-c07e-45b2-b9f1-209bb36deac1","company":"Apple","title":"Information Security Internship Program (FY27 Summer Intake)","url":"https://www.linkedin.com/jobs/view/4468051361"},{"id":"1524001c-c3bb-46c9-8bc9-90481892b257","company":"Susquehanna International Group","title":"Trading Production Engineer University Co - Op Placement 2027","url":"https://www.linkedin.com/jobs/view/4463977412"},{"id":"7c5ed3b0-ff3a-42ee-8794-8bc76e5b6ff6","company":"Shopee","title":"Backend Engineer Intern, Data Infrastructure - OLAP (Fall 2026/ Spring 2027)","url":"https://www.linkedin.com/jobs/view/4466645478"},{"id":"1a9fa735-573f-4175-965c-545a6827500f","company":"Duolingo","title":"Software Engineer, Intern","url":"https://www.linkedin.com/jobs/view/4472732837"},{"id":"e1a2610b-f630-4a13-b0e1-91525265213e","company":"万家基金管理有限公司","title":"量化研究实习生","url":"https://www.linkedin.com/jobs/view/4467496234"},{"id":"004789cf-e266-40a2-824e-3d96d39f9694","company":"江苏优美投资管理有限公司","title":"Python量化开发实习","url":"https://www.linkedin.com/jobs/view/4472666414"},{"id":"07631953-fff7-4b2c-907a-6f363f870d02","company":"Susquehanna International Group","title":"Quantitative Strategy Developer Internship: Summer 2027 (Dublin)","url":"https://www.linkedin.com/jobs/view/4454667074"},{"id":"80d20573-b327-4bb6-9dfd-7a02c41e3b21","company":"Cohere","title":"Research Internship (Winter 2027)","url":"https://www.linkedin.com/jobs/view/4407962781"},{"id":"96960a7a-9549-4ab9-88fe-1517604d62af","company":"TikTok","title":"Machine Learning Engineer, Multimodal - Intelligent Integrity","url":"https://www.linkedin.com/jobs/view/4461998556"},{"id":"1433f896-2d16-4fb8-8e64-0f43f324d745","company":"Ideogram","title":"Applied Machine Learning","url":"https://www.linkedin.com/jobs/view/4437475265"},{"id":"4f6cd8f1-c8e6-46e2-8336-4c55e4741daf","company":"Deutsche Bank","title":"Deutsche Bank Internship Program – Quant – GSA – New York – 2027","url":"https://www.linkedin.com/jobs/view/4460424386"},{"id":"67df649e-c31c-42ce-bc66-97944d866bb5","company":"IMC Trading","title":"Machine Learning Engineer","url":"https://www.linkedin.com/jobs/view/4425812999"},{"id":"9a43fb61-ede7-49ef-865b-b6f23b4c01de","company":"Cohere","title":"Software Engineer Intern (Winter 2027)","url":"https://www.linkedin.com/jobs/view/4459440168"},{"id":"0a0d53fb-f620-4026-a1bc-de8174786d39","company":"Amazon","title":"2026 Software Dev Engineer Intern - UK","url":"https://www.linkedin.com/jobs/view/4461517408"},{"id":"5f0e574a-9f6a-4955-a2fd-cdee250db526","company":"Google","title":"Software Engineering, Site Reliability Engineering BS/MS Intern, 2027","url":"https://www.linkedin.com/jobs/view/4461652391"},{"id":"08ee8175-8686-497d-aa05-7988729b030f","company":"ERGO NEXT Insurance","title":"Graduate Backend Software Engineer- UpNEXT Program","url":"https://www.linkedin.com/jobs/view/4458650584"},{"id":"b29ab1fc-300c-4e47-b8e7-655f2e9f9a9a","company":"Point72","title":"Quantitative Software Developer Intern","url":"https://www.linkedin.com/jobs/view/4459904209"},{"id":"98bbc964-dc72-4002-be96-7416511338e7","company":"Alan","title":"Software Engineer Internship (6 months from feb/march 2027)","url":"https://www.linkedin.com/jobs/view/4407438606"},{"id":"6f3630c3-8587-46ba-9831-b6533ac11ca2","company":"Susquehanna International Group","title":"Trading Systems Engineering Internship: Summer 2027 (London)","url":"https://www.linkedin.com/jobs/view/4454655120"},{"id":"d65222d5-fe6b-4b57-a3d6-b86bdc44c642","company":"Apple","title":"GPU Internship - Platform Architecture","url":"https://www.linkedin.com/jobs/view/4449314919"},{"id":"daea5acf-0ddb-42a1-bc3a-bc201daac5a5","company":"ChapsVision","title":"Stage Data Scientist IA – LLM & Agentic RAG","url":"https://www.linkedin.com/jobs/view/4444004526"},{"id":"9d932c33-67d7-4d02-80af-1847666b2084","company":"Amazon","title":"Software Development Engineer – 2026","url":"https://www.linkedin.com/jobs/view/4455782803"},{"id":"a2ecd99f-7e71-40ae-bbdb-3c46e8b4b55d","company":"Snowflake","title":"Software Engineer Intern - Zurich (2026)","url":"https://www.linkedin.com/jobs/view/4414230417"},{"id":"33edc53c-54d0-458c-92a8-e3ee5af834d3","company":"Polymer Capital","title":"Quant Researcher / Trader, Trading & Execution","url":"https://www.linkedin.com/jobs/view/4438580031"},{"id":"debc70b2-4a5a-4380-932a-8aa39048f178","company":"Palantir Technologies","title":"Software Engineer, Internship - Infrastructure","url":"https://www.linkedin.com/jobs/view/4434137561"},{"id":"3f202fff-b428-49e0-a405-bcfa2ad86202","company":"Mistral","title":"Research Engineer, Machine Learning","url":"https://www.linkedin.com/jobs/view/4439084538"},{"id":"110945ad-fa9b-495a-a7c1-5f76833a916b","company":"SAGEMCOM","title":"Stage de fin d'études - Ingénieur.e Data Scientist H/F","url":"https://www.linkedin.com/jobs/view/4474289002"},{"id":"a686dce6-46c5-4fa4-aee3-a9ea67796663","company":"Airbus","title":"Stage 2027- Ingénieur en SW développement embarqué Android (h/f)","url":"https://www.linkedin.com/jobs/view/4473686953"},{"id":"6deed5a3-fe98-4bcb-a4c2-d90c55edb82d","company":"Laelaps AI","title":"Software Engineer, Robot Autonomy (Actuator Control & Locomotion), Intern","url":"https://www.linkedin.com/jobs/view/4475872197"},{"id":"079ee95c-c8cf-4124-bd85-f3a1f73be701","company":"Apple","title":"Software Engineering Student","url":"https://www.linkedin.com/jobs/view/4474654426"},{"id":"e8786bf7-4bc7-470b-b818-5f1268ec9e24","company":"Google","title":"Student Researcher, 2027","url":"https://www.linkedin.com/jobs/view/4474609029"},{"id":"230f95b9-4274-4d7d-9726-62b6722892e5","company":"IBM","title":"Research Intern - AI","url":"https://www.linkedin.com/jobs/view/4472189488"},{"id":"983c9e70-bcdf-4d76-8f2d-562dd559b375","company":"Pangram Labs","title":"AI Research Intern","url":"https://www.linkedin.com/jobs/view/4476189538"},{"id":"3f9d4f20-9458-430d-95bc-23ef35c1c8ea","company":"Qonto","title":"Data Engineering Intern","url":"https://www.linkedin.com/jobs/view/4476191240"},{"id":"9ec9b2c3-fcfd-4682-8cee-107e8eeaa900","company":"Centre for Strategic Infocomm Technologies (CSIT)","title":"Cybersecurity Software Researcher Intern","url":"https://www.linkedin.com/jobs/view/4475578926"},{"id":"cd8ec313-a61c-4ca1-957b-19ba4992ae70","company":"Centre for Strategic Infocomm Technologies (CSIT)","title":"Data Engineer Intern","url":"https://www.linkedin.com/jobs/view/4475588367"},{"id":"e97697b9-6c17-41b1-b1d8-f0bbf126f0d2","company":"PPT Consulting","title":"Final year internship - Data Scientist & AI Consultant","url":"https://www.linkedin.com/jobs/view/4474278638"},{"id":"d44f1562-154d-49a6-aa27-5fcec6a6f253","company":"UCI-OC Alliance","title":"Fall 2026 Robotics Software Intern at Yondu","url":"https://www.linkedin.com/jobs/view/4475375225"},{"id":"f912e8e5-8573-44cc-b8a4-a5eceaa34e8d","company":"Lyft","title":"Software Engineer Intern, Machine Learning (Summer 2027 - Toronto)","url":"https://www.linkedin.com/jobs/view/4466425159"},{"id":"9b6dc80f-f0bd-48fd-afb2-ad747efb96e4","company":"Lyft","title":"Data Science Intern, Algorithms (Summer 2027 - Toronto)","url":"https://www.linkedin.com/jobs/view/4466360400"},{"id":"408f4768-350d-4b47-978d-30b27e99adf1","company":"NVIDIA","title":"AI Developer Technology Engineering Intern - 2027","url":"https://www.linkedin.com/jobs/view/4462342323"},{"id":"77b0dfc7-bf1c-468b-9469-017ccf4d0ccb","company":"CEA","title":"STAGE – Deep learning pour la simulation de scénarios électronucléaires H/F","url":"https://www.linkedin.com/jobs/view/4472568311"},{"id":"16eec1d0-c7e6-406a-beea-eb9ad025a430","company":"BNP Paribas","title":"London – Quant Long Term Internship 2027 - Cash Equity Electronic Equities","url":"https://www.linkedin.com/jobs/view/4474531851"},{"id":"3c33215c-f319-4b8d-a775-492b9de0ce1d","company":"Pinterest","title":"Software Engineering Intern 2027 (Toronto)","url":"https://www.linkedin.com/jobs/view/4474351882"},{"id":"6c09d7f9-c5cc-445b-a807-809871121217","company":"Amazon","title":"Embedded Software Engineer, Annapurna","url":"https://www.linkedin.com/jobs/view/4474557200"},{"id":"15816f3e-d942-45a7-a7c8-390ac59b5a60","company":"Humanoid","title":"Internship, Robot Learning Research","url":"https://www.linkedin.com/jobs/view/4472892451"},{"id":"b9a101c3-560c-466a-815d-b8c0b1984f78","company":"Pinterest","title":"Software Engineering Intern 2027 (Dublin)","url":"https://www.linkedin.com/jobs/view/4474353774"},{"id":"2735fdc5-d0c2-4ee5-91cd-d3b72bbe6b86","company":"Airbus Aircraft","title":"STAGE 2027 - Quantification d'incertitudes appliquée aux modèles d'apprentissage scientifique (F/H)","url":"https://www.linkedin.com/jobs/view/4472696244"},{"id":"56555d94-2440-4bad-9be7-7223f1a59d5f","company":"Monzo","title":"Associate Data Scientist - Intern","url":"https://www.linkedin.com/jobs/view/4471509101"},{"id":"4fa94877-f444-4e55-9ba4-1e1d604326c5","company":"Electronic Arts (EA)","title":"Software Engineer Intern","url":"https://www.linkedin.com/jobs/view/4472633651"},{"id":"160552e0-dcea-4a33-a69c-71823223f5f7","company":"NVIDIA","title":"Software Engineer Intern, AI and DL Kernel Libraries - 2027","url":"https://www.linkedin.com/jobs/view/4472373319"},{"id":"329faf57-58e7-4d7d-9f2e-11d6af24df75","company":"Coinbase","title":"Analytics Engineer Intern","url":"https://www.linkedin.com/jobs/view/4473950964"},{"id":"2055cf9a-8320-4c04-9d85-a8cf29a6791b","company":"Apple","title":"Internship Computer Vision & Machine Learning Research - LLM Efficiency","url":"https://www.linkedin.com/jobs/view/4472368917"},{"id":"6c4e7c8a-f7a0-48ec-993d-60d14dd8f1d8","company":"G-Research","title":"Software Engineer Intern","url":"https://www.linkedin.com/jobs/view/4467629835"},{"id":"f17f46ad-f3da-4daf-bed9-ca6f44702748","company":"JPMorganChase","title":"2027 Quantitative Research - Markets - Summer Internship - Analyst - United States","url":"https://www.linkedin.com/jobs/view/4449434828"},{"id":"247957c1-3612-47fe-a2ea-5be2cdbd7bea","company":"NVIDIA","title":"Image and Data Processing Libraries Intern","url":"https://www.linkedin.com/jobs/view/4471967747"},{"id":"865cfa16-f585-4e52-a90d-e0dadbef5c8d","company":"NVIDIA","title":"AI Computing Software Development Intern - 2027","url":"https://www.linkedin.com/jobs/view/4471977304"},{"id":"48cfd30b-5249-45ba-b098-74587b7e23ef","company":"Schonfeld","title":"2027 Quantitative Research Intern","url":"https://www.linkedin.com/jobs/view/4473525747"},{"id":"fcb24e2b-be52-42a4-8d46-86ec9e8360df","company":"Schonfeld","title":"2027 Quantitative C++ Developer Intern","url":"https://www.linkedin.com/jobs/view/4473541381"},{"id":"e09fc877-63c8-4422-956c-d532f42f29c9","company":"Castleton Commodities International","title":"Data Science Machine Learning Internship (Summer 2027)","url":"https://www.linkedin.com/jobs/view/4471759877"},{"id":"53a2852e-bdb4-4fba-a67b-4ccf0159c6c3","company":"Patsnap","title":"AI & Data Engineering Intern (Materials Data Extraction)","url":"https://www.linkedin.com/jobs/view/4471700865"},{"id":"f906f19d-f1ad-4e39-a8f8-d95de214ca9e","company":"EDF","title":"Stage – Ingénieur R&D Deep Learning et Machine Learning F/H","url":"https://www.linkedin.com/jobs/view/4473059852"},{"id":"93993250-eebb-440d-b5fd-6d0a54f32e37","company":"Palantir Technologies","title":"Software Engineer, Internship","url":"https://www.linkedin.com/jobs/view/4469617599"},{"id":"c4973cad-afc1-4012-8604-13423c48846c","company":"The Voleon Group","title":"Software Engineer Intern - (Summer 2027)","url":"https://www.linkedin.com/jobs/view/4459040052"},{"id":"8d266903-3999-4785-87e8-8ad58a80960b","company":"CEA","title":"Stage Pruning de tokens quantization-aware pour Vision Transformers embarqués -Saclay-H/F","url":"https://www.linkedin.com/jobs/view/4471338419"},{"id":"55affcdd-1867-4330-8086-689c22613399","company":"PERSOL APAC","title":"Interns, LLM-based Algorithm Engineer","url":"https://www.linkedin.com/jobs/view/4471352068"},{"id":"c06e2ffb-93bd-4f81-b095-f8eca3023c47","company":"MBDA","title":"Stage Traitement d'Images : Recalage d'images multimodales par Deep Learning F/H","url":"https://www.linkedin.com/jobs/view/4472091355"},{"id":"3f2325d3-f20d-4d2c-9555-2b093a4ab5a7","company":"Boehringer Ingelheim","title":"IT Co-Op - MLOps","url":"https://www.linkedin.com/jobs/view/4472211417"},{"id":"51a91136-8545-4a0b-8ff2-588def3e7f42","company":"OMNIVISION","title":"Algorithm Engineer (CV) Intern","url":"https://www.linkedin.com/jobs/view/4443806097"},{"id":"f9534ca1-fc3c-431b-808c-f4515a746251","company":"Spotify","title":"RecSys 2026 — Intern","url":"https://www.linkedin.com/jobs/view/4471803022"},{"id":"b819a823-17ff-43a0-934d-a31faf317c57","company":"Kinaxis","title":"Co-op/Intern Developer, Machine Learning","url":"https://www.linkedin.com/jobs/view/4462889467"},{"id":"24a45d66-bd42-42d0-9bf9-806bb06528a1","company":"Binance","title":"Binance Accelerator Program - Data Scientist, Analytics","url":"https://www.linkedin.com/jobs/view/4469674146"},{"id":"fbf3e9ce-2ae9-44a3-a0b7-05d30751499b","company":"EXIFY+","title":"Frontend Engineer Intern — React / TypeScript / Next.js","url":"https://www.linkedin.com/jobs/view/4469653851"},{"id":"c0f8f730-94d5-4fc7-9e86-a7ca8dab3031","company":"Google","title":"Software Engineering, Site Reliability Engineering BS/MS Intern, 2027","url":"https://www.linkedin.com/jobs/view/4461656367"},{"id":"762f5850-48b8-4d23-8f85-9846741f27f4","company":"Amazon Web Services (AWS)","title":"Software Dev Engineer Internship - Embedded Development (Linux)","url":"https://www.linkedin.com/jobs/view/4469211575"},{"id":"76899319-2d36-4b0a-99a2-e25ae649e12f","company":"DV Trading LLC","title":"Security Engineer Intern - Summer 2027","url":"https://www.linkedin.com/jobs/view/4469020513"},{"id":"57a57f02-af1c-4d35-b200-69b4b7af844e","company":"Sun Life","title":"Student, Data Engineer (Winter and Summer 2027)","url":"https://www.linkedin.com/jobs/view/4468318485"},{"id":"a6d7645b-42ee-4dcb-9ed2-e6f8f15bf627","company":"Apple","title":"Internship - Machine Learning (Foundation Models)","url":"https://www.linkedin.com/jobs/view/4469073745"},{"id":"7ea3a762-32c0-4e4c-8b2e-f308b78e6160","company":"NVIDIA","title":"Software Engineer, Simulation and Virtualization (RDSS Intern)","url":"https://www.linkedin.com/jobs/view/4469090062"},{"id":"b642cd24-43cf-4c47-b1d9-dd24aa649ced","company":"Deutsche Bank","title":"Deutsche Bank Quantitative FIC Internship Programme - London - 2027","url":"https://www.linkedin.com/jobs/view/4459515673"},{"id":"71473cb3-a921-42c9-a26b-7148cc451a1a","company":"NVIDIA","title":"Software Engineer, Simulation and Virtualization (RDSS Intern)","url":"https://www.linkedin.com/jobs/view/4469090061"},{"id":"dc754796-3988-4c69-92c3-326c1273797d","company":"JPMorganChase","title":"2027 Commercial & Investment Bank - Markets Program - Trading - Summer Analyst - Tokyo","url":"https://www.linkedin.com/jobs/view/4447733644"},{"id":"e83223d8-e099-4b05-aab1-2c737a2ea8a4","company":"TikTok","title":"Data Warehouse Engineer Intern (Data Platform, TikTok LIVE) - 2027 Start","url":"https://www.linkedin.com/jobs/view/4447914185"},{"id":"330d6700-1853-4572-a3f8-3ea15e82cec0","company":"TikTok","title":"AI Security Analysis Intern (TikTok Shop-Security)- 2027 Start","url":"https://www.linkedin.com/jobs/view/4448544019"},{"id":"250e714c-9512-4c6f-9baf-afa40ee9f498","company":"Criteo","title":"Machine Learning Engineer Intern","url":"https://www.linkedin.com/jobs/view/4470404407"},{"id":"bba35b1d-33db-4303-9015-ea9a217377c7","company":"NVIDIA","title":"Software Engineering Intern, DLFW Comms - 2027","url":"https://www.linkedin.com/jobs/view/4468481603"}];
+
+  var STORAGE_KEY = "kairo-copilot-s1-mesure-linkedin-v1";
+
+  // Même table de classement que le volet Indeed (docs/copilot-s1/mesure-linkedin-indeed.md).
+  var DOMAIN_RULES = [
+    { key: "workday",        label: "Workday",         test: /myworkdayjobs\.com|myworkdaysite\.com/i },
+    { key: "greenhouse",     label: "Greenhouse",       test: /greenhouse\.io/i },
+    { key: "lever",          label: "Lever",            test: /jobs\.lever\.co/i },
+    { key: "ashby",          label: "Ashby",            test: /jobs\.ashbyhq\.com/i },
+    { key: "smartrecruiters",label: "SmartRecruiters",  test: /smartrecruiters\.com/i },
+    { key: "icims",          label: "iCIMS",            test: /icims\.com/i },
+    { key: "successfactors", label: "SuccessFactors",   test: /successfactors\.(com|eu)|jobs\.sap\.com/i },
+    { key: "taleo",          label: "Taleo / Oracle",   test: /taleo\.net|oraclecloud\.com/i },
+    { key: "workable",       label: "Workable",         test: /\.workable\.com|apply\.workable\.com/i },
+    { key: "teamtailor",     label: "Teamtailor",       test: /teamtailor\.com/i },
+    { key: "personio",       label: "Personio",         test: /personio\.(com|de)/i },
+    { key: "bamboohr",       label: "BambooHR",         test: /bamboohr\.com/i },
+    { key: "jobvite",        label: "Jobvite",          test: /jobvite\.com/i },
+    { key: "recruitee",      label: "Recruitee",        test: /recruitee\.com/i },
+    { key: "linkedin_apply", label: "Indeed/LinkedIn Apply (reste sur le site)", test: /linkedin\.com/i },
+  ];
+
+  function classify(url) {
+    if (!url) return { key: "empty", label: "", known: false };
+    var trimmed = url.trim();
+    if (!trimmed) return { key: "empty", label: "", known: false };
+    for (var i = 0; i < DOMAIN_RULES.length; i++) {
+      if (DOMAIN_RULES[i].test.test(trimmed)) {
+        return { key: DOMAIN_RULES[i].key, label: DOMAIN_RULES[i].label, known: true };
+      }
+    }
+    var host = "";
+    try { host = new URL(trimmed).hostname.replace(/^www\./, ""); } catch (e) { host = trimmed; }
+    return { key: "autre:" + host, label: host || "domaine illisible", known: false };
+  }
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) { return {}; }
+  }
+  function saveState(state) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* navigation privée : tant pis */ }
+  }
+
+  var state = loadState();
+  var rowsEl = document.getElementById("rows");
+  var tallyEl = document.getElementById("tally");
+  var progLabel = document.getElementById("progress-label");
+  var progFill = document.getElementById("progress-fill");
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function render() {
+    var rowsHtml = "";
+    var filled = 0;
+    var tallyCounts = {};
+
+    for (var i = 0; i < OFFERS.length; i++) {
+      var o = OFFERS[i];
+      var url = state[o.id] || "";
+      var cls = classify(url);
+      if (url.trim()) {
+        filled++;
+        var bucketLabel = cls.known ? cls.label : "autre";
+        tallyCounts[bucketLabel] = (tallyCounts[bucketLabel] || 0) + 1;
+      }
+      rowsHtml +=
+        '<tr class="' + (url.trim() ? "done" : "") + '" data-id="' + o.id + '">' +
+        '<td class="rank">' + (i + 1) + "</td>" +
+        '<td class="company">' + escapeHtml(o.company) + "</td>" +
+        '<td class="title">' + escapeHtml(o.title) + "</td>" +
+        '<td class="link"><a href="' + escapeHtml(o.url) + '" target="_blank" rel="noopener">ouvrir →</a></td>' +
+        '<td class="input"><input type="text" placeholder="colle l’adresse d’arrivée…" value="' + escapeHtml(url) + '" data-id="' + o.id + '" /></td>' +
+        '<td class="domain">' + domainTagHtml(cls) + "</td>" +
+        "</tr>";
+    }
+    rowsEl.innerHTML = rowsHtml;
+
+    progLabel.textContent = filled + " / " + OFFERS.length;
+    progFill.style.width = (OFFERS.length ? (100 * filled / OFFERS.length) : 0) + "%";
+
+    var tallyHtml = "";
+    var sortedBuckets = Object.keys(tallyCounts).sort(function (a, b) { return tallyCounts[b] - tallyCounts[a]; });
+    for (var j = 0; j < sortedBuckets.length; j++) {
+      var b = sortedBuckets[j];
+      tallyHtml += '<span class="chip"><b>' + tallyCounts[b] + "</b> " + escapeHtml(b) + "</span>";
+    }
+    tallyEl.innerHTML = tallyHtml || '<span class="chip">aucune ligne remplie encore</span>';
+
+    Array.prototype.forEach.call(rowsEl.querySelectorAll("input[type=text]"), function (input) {
+      input.addEventListener("input", onInput);
+    });
+  }
+
+  function domainTagHtml(cls) {
+    if (cls.key === "empty") return '<span class="tag empty">—</span>';
+    if (cls.known) return '<span class="tag known">' + escapeHtml(cls.label) + "</span>";
+    return '<span class="tag unknown">' + escapeHtml(cls.label) + "</span>";
+  }
+
+  function onInput(e) {
+    var id = e.target.getAttribute("data-id");
+    state[id] = e.target.value;
+    saveState(state);
+    // Re-rendre seulement la cellule domaine + les compteurs, sans perdre le focus.
+    var cls = classify(e.target.value);
+    var row = e.target.closest("tr");
+    row.classList.toggle("done", !!e.target.value.trim());
+    row.querySelector("td.domain").innerHTML = domainTagHtml(cls);
+    updateTallyAndProgress();
+  }
+
+  function updateTallyAndProgress() {
+    var filled = 0;
+    var tallyCounts = {};
+    for (var i = 0; i < OFFERS.length; i++) {
+      var url = state[OFFERS[i].id] || "";
+      if (url.trim()) {
+        filled++;
+        var cls = classify(url);
+        var label = cls.known ? cls.label : "autre";
+        tallyCounts[label] = (tallyCounts[label] || 0) + 1;
+      }
+    }
+    progLabel.textContent = filled + " / " + OFFERS.length;
+    progFill.style.width = (OFFERS.length ? (100 * filled / OFFERS.length) : 0) + "%";
+    var tallyHtml = "";
+    var sortedBuckets = Object.keys(tallyCounts).sort(function (a, b) { return tallyCounts[b] - tallyCounts[a]; });
+    for (var j = 0; j < sortedBuckets.length; j++) {
+      var b = sortedBuckets[j];
+      tallyHtml += '<span class="chip"><b>' + tallyCounts[b] + "</b> " + escapeHtml(b) + "</span>";
+    }
+    tallyEl.innerHTML = tallyHtml || '<span class="chip">aucune ligne remplie encore</span>';
+  }
+
+  function csvField(v) {
+    v = v == null ? "" : String(v);
+    if (/[",\n]/.test(v)) return '"' + v.replace(/"/g, '""') + '"';
+    return v;
+  }
+
+  function exportCsv() {
+    var lines = ["rang,id,entreprise,intitule,url_linkedin,url_arrivee,domaine"];
+    for (var i = 0; i < OFFERS.length; i++) {
+      var o = OFFERS[i];
+      var url = state[o.id] || "";
+      var cls = classify(url);
+      lines.push([
+        csvField(i + 1), csvField(o.id), csvField(o.company), csvField(o.title),
+        csvField(o.url), csvField(url), csvField(cls.known ? cls.label : (url.trim() ? cls.label : ""))
+      ].join(","));
+    }
+    var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "mesure-linkedin-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  }
+
+  document.getElementById("export-btn").addEventListener("click", exportCsv);
+
+  render();
+})();
+</script>
+</body>
+</html>

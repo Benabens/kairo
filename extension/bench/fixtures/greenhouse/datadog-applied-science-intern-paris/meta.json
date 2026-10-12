@@ -1,0 +1,49 @@
+{
+ "url": "https://job-boards.greenhouse.io/embed/job_app?for=datadog&token=8181440",
+ "recordedAt": "2026-10-07T16:09:22.404Z",
+ "board": "datadog",
+ "jobId": "8181440",
+ "variant": "react",
+ "title": "Applied Science Intern",
+ "company": "Datadog",
+ "notes": [
+  "téléphone à indicatif séparé (liste des pays)",
+  "école : liste à recherche distante, propre au board (« Ecole Polytechnique Fédérale de Lausanne » → rien ; « EPFL » → « EPFL »)",
+  "options chargées du réseau à la première ouverture : degree--0 (y taper lance une recherche absente de l'archive)",
+  "3 liste(s) multiple(s)",
+  "2 groupe(s) de cases",
+  "2 dépôts de fichier",
+  "lettre de motivation (second fichier)",
+  "questions démographiques (1, 1 avec réponse libre conditionnelle)",
+  "choix multiples sous deux formes dans le même formulaire : un groupe de cases et trois listes multiples react-select",
+  "pas de champ ville"
+ ],
+ "requestedUrl": "https://boards.greenhouse.io/embed/job_app?for=datadog&token=8181440",
+ "controls": {
+  "total": 35,
+  "text": 11,
+  "textarea": 1,
+  "select": 0,
+  "react_select": 15,
+  "react_select_multi": 3,
+  "combobox_remote": 1,
+  "dropdown_custom": 0,
+  "file": 2,
+  "checkbox": 2,
+  "radio": 0
+ },
+ "remote": {
+  "school": {
+   "selector": "[id=\"school--0\"]",
+   "queries": {
+    "Ecole Polytechnique Fédérale de Lausanne": [],
+    "EPFL": [
+     "EPFL"
+    ]
+   }
+  }
+ },
+ "lazy": [
+  "degree--0"
+ ]
+}

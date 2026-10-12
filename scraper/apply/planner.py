@@ -26,6 +26,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from apply import dates
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 
@@ -70,8 +71,21 @@ _RX = {
     "full_time_year": re.compile(
         r"begin full[- ]?time|start(ing)? full[- ]?time|available (for )?full[- ]?time", re.I
     ),
-    "employer": re.compile(r"current employer|current position|employer/position", re.I),
-    "languages": re.compile(r"languages? spoken|spoken languages?", re.I),
+    "employer": re.compile(
+        r"current employer|current position|employer/position|"
+        r"(current|present) or (most recent|last|latest) employer|most recent employer",
+        re.I,
+    ),
+    "gpa": re.compile(
+        r"\bgpa\b|grade point average|grading (system|scale)|\bmoyenne (générale|pondérée)|"
+        r"\bta moyenne\b|\bvotre moyenne\b|notendurchschnitt",
+        re.I,
+    ),
+    "languages": re.compile(
+        r"languages? spoken|spoken languages?|languages? (you|do you) speak|speak fluently|"
+        r"langues? parlées",
+        re.I,
+    ),
     "city": re.compile(r"^(city|location|current location)$", re.I),
     "country": re.compile(r"^country", re.I),
     "start_date": re.compile(
@@ -87,12 +101,45 @@ _RX["us_state"] = re.compile(
     r"\bU\.?S\.? state\b|which state do you (currently )?(live|reside)", re.I
 )
 _RX["residence"] = re.compile(
-    r"country of residence|country (do|where) you (currently )?(live|reside)", re.I
+    r"country of residence|country (do|where) you (currently )?(live|reside)|"
+    r"country .{0,25}resid|resid\w* .{0,25}country",
+    re.I,
 )
+# « Are you currently located in the European Union / the US / London? » — la question
+# entière, rien d'autre (« …or willing to relocate / able to commute » est une autre question).
+_RX["located"] = re.compile(
+    r"^\s*are you (?:currently )?(?:located|based|living|residing|situated) "
+    r"in (?:the )?(?P<place>[^?.,()]{2,40})\??\s*$",
+    re.I,
+)
+_RX["degree_pursued"] = re.compile(
+    r"degree (are you|you are) (currently )?(pursuing|studying)|pursuing .{0,20}degree|"
+    r"degree .{0,30}(currently )?(enrolled|pursuing)",
+    re.I,
+)
+_RX["graduation"] = re.compile(
+    r"graduat|course finish|complete your (program|studies|degree|education)|"
+    r"fin de (tes|vos) études|diplôm",
+    re.I,
+)
+_RX_HIGH_SCHOOL = re.compile(r"high school|lycée|secondary school", re.I)
+_RX_SEASON_OPTION = re.compile(r"spring|summer|fall|autumn|winter|printemps|automne|hiver", re.I)
 _RX_NOT_RESIDENT = re.compile(
     r"\bn/?a\b|do not reside|don.?t reside|outside (of )?the (u\.?s|united)", re.I
 )
 _RX_PURSUING = re.compile(r"currently pursuing|are you pursuing", re.I)
+# Une précision que seule la réponse d'avant appelle (« If not listed, please specify ») :
+# jamais remplie d'office.
+_RX_FOLLOWUP = re.compile(
+    r"\bif\b[^.?!]{0,90}\b(not listed|(do not|don.?t|cannot|can.?t) (see|find)|"
+    r"(selected|chose|answered) (other|yes|no))\b|"
+    r"\bif (other|yes|no|so|applicable)\b|\bsi (autre|oui|non)\b",
+    re.I,
+)
+_RX_POSTGRADUATE = re.compile(r"post-?graduate|graduate (degree|school|program|studies)", re.I)
+_RX_TRANSCRIPT = re.compile(
+    r"transcript|academic record|relevé de notes|marksheet|statement of marks|grade report", re.I
+)
 _RX_BY_DATE = re.compile(
     r"\bby (?:(?:january|february|march|april|may|june|july|august|"
     r"september|october|november|december) )?(20\d\d)\b",
@@ -114,21 +161,95 @@ def _degree_levels(text: str) -> set[str]:
 _COUNTRY_TAIL = re.compile(r"[,\s]+")
 
 
+_US_STATES = frozenset(
+    {
+        "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA",
+        "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ",
+        "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT",
+        "VA", "WA", "WV", "WI", "WY", "DC",
+    }
+)  # fmt: skip
+_PLACES = re.compile(r"\s*[;•|]\s*")
+
+
+def _place_country(place: str, states: bool = False) -> str | None:
+    """Le pays d'UN lieu d'annonce. « City, XX » : un État américain si XX n'est que cela
+    (« New York, NY ») ; un pays si XX n'est que cela (« Zurich, CH ») ; les deux à la fois
+    (« San Francisco, CA », « Berlin, DE ») : on ne sait pas — sauf si l'annonce écrit ses
+    autres lieux « Ville, État » (`states`) : c'est alors sa façon de faire. Jamais deviné."""
+    parts = [x.strip() for x in place.split(",") if x.strip()]
+    if not parts:
+        return None
+    last = parts[-1]
+    if len(parts) == 2 and last in _US_STATES:
+        return "US" if states or not prof.country_code(last) else None
+    return prof.country_code(last)
+
+
 def job_country(job: dict) -> str | None:
     """Pays du poste (ISO-2) d'après le lieu de l'annonce : « Zurich, CH », « Toronto, ON,
     CA », « London, England, United Kingdom », « San Francisco, CA, US; Remote, US ».
     Plusieurs lieux : seulement s'ils sont tous dans le même pays. Jamais deviné."""
-    found: set[str | None] = set()
-    for place in str(job.get("location") or "").split(";"):
-        last = place.split(",")[-1].strip()
-        if last:
-            found.add(prof.country_code(last))
-    return found.pop() if len(found) == 1 else None
+    found = job_countries(job)
+    return found[0] if len(found) == 1 else None
+
+
+def job_countries(job: dict) -> list[str]:
+    """Tous les pays du poste (ISO-2, sans doublon, dans l'ordre de l'annonce). Vide dès qu'un
+    lieu ne dit pas son pays : jamais deviné."""
+    places = [x for x in _PLACES.split(str(job.get("location") or "")) if x.strip()]
+    # Un lieu « Ville, État » sans équivoque dit comment l'annonce écrit les autres.
+    states = any(
+        len(parts := [x.strip() for x in place.split(",") if x.strip()]) == 2
+        and parts[-1] in _US_STATES
+        and not prof.country_code(parts[-1])
+        for place in places
+    )
+    found: list[str] = []
+    for place in places:
+        code = _place_country(place, states)
+        if code is None:
+            return []
+        if code not in found:
+            found.append(code)
+    return found
+
+
+def degree_option(options: list[str], mine: str) -> str | None:
+    """L'option d'une liste de diplômes pour le diplôme du profil : le sien mot pour mot ;
+    sinon l'option de SON niveau — la seule, ou son nom générique (« Bachelors », « Bachelor's
+    Degree » : deux façons de dire la même chose). Jamais un niveau au-dessus, jamais un
+    diplôme précis qui n'est pas le sien, jamais un diplôme que le code ne sait pas situer."""
+    exact = prof.best_option(options, [mine]) if mine else None
+    if exact:
+        return exact
+    levels = _degree_levels(mine)
+    if not levels:
+        return None
+    level = max(levels, key=_LEVEL_ORDER.index)
+    same = [o for o in options if _degree_levels(o) == {level}]
+    generic = [o for o in same if _GENERIC_DEGREE.fullmatch(o.strip())]
+    usual = next((o for o in generic if o.strip() == DEGREE_NAMES[level]), None)
+    return same[0] if len(same) == 1 else (usual or (generic[0] if generic else None))
+
+
+# Le nom que Greenhouse donne à chaque niveau, et les façons génériques de le dire.
+DEGREE_NAMES = {
+    "bachelor": "Bachelor's Degree",
+    "master": "Master's Degree",
+    "phd": "Doctor of Philosophy (Ph.D.)",
+}
+_GENERIC_DEGREE = re.compile(
+    r"(bachelor|master|doctor)(['’]?s)?( degree)?|undergraduate( degree)?|"
+    r"ph\.?\s?d\.?|doctorate|doctor of philosophy( \(ph\.?d\.?\))?",
+    re.I,
+)
 
 
 _RX_SENSITIVE = re.compile(
     r"authori[sz]ed to work|work authori|sponsor|visa|work permit|legally (able|eligible|entitled)|"
-    r"right to work|citizen|immigration|eeo|ethnic|race|gender|veteran|disabilit|hispanic|latino|"
+    r"eligib\w* to work|permission to work|right to work|citizen|immigration|eeo|ethnic|race|"
+    r"gender|veteran|disabilit|hispanic|latino|"
     r"sexual orientation|religion|date of birth|birth date|national id|social security|passport",
     re.I,
 )
@@ -205,6 +326,9 @@ _ROLE_BY_SOURCE = {
     "profile:education.graduation_year": "grad_year",
     "profile:education.start_year": "degree_start",
     "profile:education.high_school_year": "high_school_year",
+    "profile:education.high_school": "high_school",
+    "profile:education.high_school_country": "high_school_country",
+    "profile:education.gpa": "gpa",
     "profile:employment.current": "employer",
     "profile:spoken_languages": "languages",
     "profile:availability.earliest_start": "start_date",
@@ -301,6 +425,36 @@ class Planner:
         self.llm = llm  # client avec .complete(system, user) ou None
         self.today = today or datetime.now(UTC).date()
 
+    def _country_for(self, label: str, job: dict) -> tuple[str | None, bool]:
+        """Le pays qui vaut pour une question de droit au travail : celui du poste. Un poste
+        dans PLUSIEURS pays (« London, United Kingdom; New York, NY, United States ») : l'un
+        d'eux seulement si le profil donne la même réponse pour tous — sinon aucun, et le
+        second terme dit que c'est ce désaccord qui laisse la question à la personne. Jamais
+        un pays supposé, jamais un modèle."""
+        country = job_country(job)
+        places = job_countries(job)
+        if country is not None or len(places) < 2:
+            return country, False
+        answers = {prof.sensitive_answer(label, self.profile, c) for c in places}
+        if len(answers) == 1 and None not in answers:
+            return places[0], False
+        return None, None not in answers
+
+    def _beyond_my_degree(self, label: str) -> str | None:
+        """La question porte-t-elle sur un diplôme AU-DESSUS de celui que prépare le profil
+        (« postgraduate discipline », « Master's thesis topic ») ? Rend ce niveau, en clair.
+        Jamais pour « prépares-tu / auras-tu… ? » : cette question-là a sa réponse (`_degree`)."""
+        if _RX_PURSUING.search(label) or _RX_BY_DATE.search(label):
+            return None
+        mine = _degree_levels(str(prof.get(self.profile, "education.degree")[0] or ""))
+        if not mine:
+            return None
+        asked = _degree_levels(label) | ({"master"} if _RX_POSTGRADUATE.search(label) else set())
+        top = max(mine, key=_LEVEL_ORDER.index)
+        if asked and all(_LEVEL_ORDER.index(a) > _LEVEL_ORDER.index(top) for a in asked):
+            return "postgraduate" if _RX_POSTGRADUATE.search(label) else " / ".join(sorted(asked))
+        return None
+
     # -- champs connus ------------------------------------------------------
     def _known(
         self, key: str, q: Question, dotted: str, confidence: str = "high", kind: str = "known"
@@ -324,6 +478,97 @@ class Planner:
                 key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
             )
         return _f(key, q, "choice", chosen, source, "high", None)
+
+    def _picked(self, key: str, q: Question, option: str, source: str, **more) -> dict:
+        """Une option d'une liste, dans la forme de la question (un choix multiple : une liste)."""
+        value = [option] if q.type == "multi_value_multi_select" else option
+        sure = "advice" not in more
+        flag = None if sure else "a_valider"
+        return _f(key, q, "choice", value, source, "high" if sure else "medium", flag, **more)
+
+    def _degree_pursued(self, key: str, q: Question) -> dict:
+        """« What degree are you currently pursuing? » : le niveau du diplôme du profil, dans
+        les mots de la liste (`degree_option`). Illisible : à la personne."""
+        source = "profile:education.degree"
+        mine = str(prof.get(self.profile, "education.degree")[0] or "")
+        option = degree_option(q.options, mine) if mine else None
+        if option is None:
+            flag = "a_remplir" if q.required else "optionnel"
+            empty = [] if q.type == "multi_value_multi_select" else ""
+            return _f(key, q, "unknown", empty, source, "low", flag)
+        return self._picked(key, q, option, source)
+
+    def _graduation(self, key: str, q: Question) -> dict | None:
+        """La fin d'études du profil dans une liste MAISON de dates (années, mois, saisons,
+        périodes). L'année seule suffit quand une option la contient en entier : un fait. Avec
+        des mois ou des saisons, il faut le mois du profil — sans lui, juin est supposé et dit,
+        les autres options de l'année en alternative. « Le plus tôt où tu peux commencer à
+        plein temps » : la première option après la fin d'études. None : pas une liste de dates,
+        ou aucune option ne dit cette date."""
+        if len(dates.periods(q.options)) < 2:
+            return None
+        year, _ = prof.get(self.profile, "education.graduation_year")
+        if year is None or not str(year).isdigit():
+            return None
+        year, source = int(year), "profile:education.graduation_year"
+        month = dates.month_number(prof.get(self.profile, "education.graduation_month")[0])
+        when = f"{dates.MONTH_NAMES_FR[(month or 6) - 1]} {year}"
+        assumed = "" if month else " Ton profil ne dit pas le mois : j'ai supposé juin."
+
+        def choices(found: list) -> list[dict]:
+            return [{"label": p.option, "value": p.option} for p in found[:2]]
+
+        if _RX["full_time_year"].search(q.label) or re.search(
+            r"full[- ]?time.{0,60}(earliest|begin|start)|"
+            r"(earliest|begin|start).{0,60}full[- ]?time",
+            q.label,
+            re.I,
+        ):
+            after = dates.from_(q.options, year, month or 6)
+            if not after:
+                return None
+            why = f"La première date après la fin de tes études ({when}).{assumed}"
+            advice = {"why": why, "choices": choices(after[1:])}
+            return self._picked(key, q, after[0].option, source, advice=advice)
+        whole = dates.holding(q.options, year, None)
+        if whole and month is None:
+            return self._picked(key, q, whole[0].option, source)
+        found = dates.holding(q.options, year, month or 6)
+        if not found:
+            return None
+        option = found[0].option
+        if month and not _RX_SEASON_OPTION.search(option):
+            return self._picked(key, q, option, source)
+        others = [p for p in dates.within(q.options, year) if p.option != option]
+        why = f"La fin de tes études ({when}) tombe dans « {option} ».{assumed}"
+        return self._picked(key, q, option, source, advice={"why": why, "choices": choices(others)})
+
+    def _located(self, key: str, q: Question, job: dict) -> dict | None:
+        """« Are you currently located in the European Union / the US / London? » (Oui / Non) :
+        le pays et la ville du profil. Un pays ou l'UE : toujours ; une ville : « oui » si c'est
+        la sienne, « non » si c'est celle du poste et que le poste est dans un autre pays que le
+        sien. Tout autre lieu (« the Bay Area ») : None, jamais deviné."""
+        m = _RX["located"].search(q.label)
+        if m is None or _yes_no(q.options, True) is None or _RX_SENSITIVE.search(q.label):
+            return None
+        place = m.group("place").strip()
+        country, _ = prof.get(self.profile, "identity.country")
+        mine = prof.country_code(str(country)) if country is not None else None
+        named = next((c for c, rx in prof._COUNTRY_RX if rx.search(place)), None)
+        named = named or prof.named_country(place) or prof.country_code(place)
+        if named and mine:
+            here = mine in prof.EU_MEMBERS if named == "EU" else mine == named
+            return self._picked(key, q, _yes_no(q.options, here), "profile:identity.country")
+        city, _ = prof.get(self.profile, "identity.city")
+        if city is None or named:
+            return None
+        if prof.normalize(place) == prof.normalize(str(city)):
+            return self._picked(key, q, _yes_no(q.options, True), "profile:identity.city")
+        theirs = job_country(job)
+        in_posting = re.search(rf"\b{re.escape(place)}\b", str(job.get("location") or ""), re.I)
+        if in_posting and mine and theirs and mine != theirs:
+            return self._picked(key, q, _yes_no(q.options, False), "profile:identity.city")
+        return None
 
     def _degree(self, key: str, q: Question) -> dict:
         """« Are you currently pursuing… ? », « By June 2029, will you have… ? » : déduit du
@@ -449,9 +694,15 @@ class Planner:
         if q.block in ("compliance", "demographic") or _RX_SENSITIVE.search(label):
             # Droit au travail / sponsoring : le pays que nomme la question, sinon celui du
             # poste (« in the country in which you are applying »).
-            country = job_country(job)
+            country, split = self._country_for(label, job)
             answer = prof.sensitive_answer(label, self.profile, country)
             common = {"profile_key": prof.sensitive_key(label, self.profile, country)}
+            if split:
+                # Plusieurs pays, pas la même réponse pour tous : dit, sans la réponse.
+                common["advice"] = {
+                    "why": "Ce poste est dans plusieurs pays et ton profil ne donne pas la même "
+                    "réponse pour tous : réponds pour celui que tu vises."
+                }
             if q.type in _SELECT_TYPES and q.options:
                 # FERMÉE : le défaut du profil local, s'il est une option du formulaire
                 # (jamais forcé, jamais deviné) ; Ben le lit et le corrige dans la fiche.
@@ -493,15 +744,50 @@ class Planner:
             return _f(key, q, "hidden", "", "greenhouse", "high", None)
         if _RX_ATTESTATION.search(label) and q.type in _SELECT_TYPES:
             return _f(key, q, "attestation", "", "ben", "high", "attestation")
+        flag = "a_remplir" if q.required else "optionnel"
+        if q.type == "input_file" and name not in ("resume", "cover_letter"):
+            # Un champ de FICHIER ne reçoit jamais un texte du profil (constat du banc : le nom
+            # de l'école écrit dans « upload your academic record… University Transcript »).
+            if _RX["resume"].search(label):
+                return self._file(key, q, "documents.cv_general")
+            what = (
+                "ton relevé de notes"
+                if _RX_TRANSCRIPT.search(label)
+                else (
+                    "ta lettre de motivation"
+                    if _RX["cover_letter"].search(label)
+                    else "ce document"
+                )
+            )
+            why = f"Un document à joindre dans la page : {what}."
+            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+        if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
+            # Constat du banc : « If latest field of study is not listed, please specify »
+            # recevait la discipline alors qu'elle venait d'être choisie dans la liste.
+            why = "Une précision à donner seulement si la question d'avant l'appelle."
+            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         if q.type == "textarea" and _bank_for(label):
             # Un texte libre qui a son bloc de réponse passe AVANT les faits courts du profil
             # (« describe your PhD program… area of study » n'est pas la majeure).
             return self._free_text(key, q, job)
+        beyond = self._beyond_my_degree(label)
+        if beyond:
+            # Constat du banc : « postgraduate discipline(s) » recevait la discipline du bachelor.
+            why = f"D'après ton profil, tu ne prépares pas ce diplôme ({beyond}) : à laisser vide."
+            empty = [] if q.type == "multi_value_multi_select" else ""
+            return _f(key, q, "unknown", empty, "(aucune source)", "low", flag, advice={"why": why})
         if name in ("first_name",) or _RX["first_name"].search(label):
             return self._known(key, q, "identity.first_name")
         if name in ("last_name",) or _RX["last_name"].search(label):
             return self._known(key, q, "identity.last_name")
         if name == "preferred_name" or _RX["preferred_name"].search(label):
+            first, source = prof.get(self.profile, "identity.first_name")
+            if q.required and first is not None:
+                # Le formulaire l'exige (constat du banc, 6 champs) : son prénom, dit comme tel.
+                why = "Ton prénom, faute d'un prénom d'usage dans ton profil."
+                return _f(
+                    key, q, "known", str(first), source, "medium", "a_valider", advice={"why": why}
+                )
             return _f(key, q, "known", "", "profile:identity.first_name", "high", None)
         if _RX["university_email"].search(label):
             return self._known(key, q, "identity.university_email")
@@ -527,7 +813,33 @@ class Planner:
             return self._known(key, q, "links.github")
         if _RX["website"].search(label):
             return self._known(key, q, "links.website")
-        if _RX["student"].search(label) and q.type in _SELECT_TYPES:
+        if _RX["gpa"].search(label):
+            # La moyenne, telle que le profil la donne, dans un champ libre. Une tranche ou
+            # une échelle à choisir se décide avec l'autre question (apply/fill.py) : ici,
+            # elle reste à remplir. Avant « college / university », qui y lirait l'école.
+            if q.type in _SELECT_TYPES:
+                flag = "a_remplir" if q.required else "optionnel"
+                return _f(key, q, "unknown", "", "profile:education.gpa", "low", flag)
+            return self._known(key, q, "education.gpa", confidence="medium")
+        if q.type in _SELECT_TYPES and not _RX_HIGH_SCHOOL.search(label):
+            # (« Are you currently pursuing a Masters Degree? » nomme un niveau : c'est une
+            # question Oui / Non, elle a sa règle — `_degree`.)
+            if _RX["degree_pursued"].search(label) and not _degree_levels(label):
+                return self._degree_pursued(key, q)
+            if _RX["graduation"].search(label) or _RX["full_time_year"].search(label):
+                dated = self._graduation(key, q)
+                if dated is not None:
+                    return dated
+            located = self._located(key, q, job)
+            if located is not None:
+                return located
+        if (
+            _RX["student"].search(label)
+            and q.type in _SELECT_TYPES
+            and _yes_no(q.options, True) is not None
+        ):
+            # (Une vraie question Oui / Non. Constat du banc : « If you are currently enrolled…,
+            # what is your expected graduation date? » était prise pour elle.)
             enrolled = prof.get(self.profile, "education.school")[0] is not None
             chosen = _yes_no(q.options, enrolled)
             return _f(
@@ -563,7 +875,13 @@ class Planner:
                 None if chosen else "a_remplir",
             )
         if re.search(r"high school|lycée|secondary school", label, re.I):
-            return self._known(key, q, "education.high_school_year")
+            # Ce que la question demande du lycée : l'année, le lieu, ou — à défaut — son nom.
+            # (Constaté le 09/10 : l'année écrite, « sûre », là où le formulaire demande le nom.)
+            if re.search(r"\byear\b|\bwhen\b|graduat|\bdate\b|année|quand", label, re.I):
+                return self._known(key, q, "education.high_school_year")
+            if re.search(r"\bwhere\b|\bcountry\b|located|\boù\b|\bpays\b", label, re.I):
+                return self._known(key, q, "education.high_school_country")
+            return self._known(key, q, "education.high_school")
         if re.search(r"secondary|minor", label, re.I) and _RX["major"].search(label):
             return _f(
                 key,
@@ -658,7 +976,31 @@ class Planner:
             "gh_id": str(job_id),
             "apply_urls": apply_urls(token, str(job_id)),
         }
-        fields = [self.field_for(q, job) for q in questions(schema)]
+        return self.build_from(job, questions(schema), eligibility=eligibility, previous=previous)
+
+    def build_from(
+        self,
+        job: dict,
+        qs: list[Question],
+        *,
+        eligibility: dict | None = None,
+        previous: dict | None = None,
+    ) -> dict:
+        """Dossier à partir de questions, d'où qu'elles viennent (API d'un ATS, relevé d'une
+        page par le copilote). Un brouillon de texte libre déjà dans le dossier précédent
+        est repris tel quel (`_carry`) : le modèle n'est pas rappelé pour cette question."""
+        drafted = {
+            str(o.get("key"))
+            for o in (previous or {}).get("fields") or []
+            if o.get("kind") == "free_text" and o.get("value")
+        }
+        llm, fields = self.llm, []
+        try:
+            for q in qs:
+                self.llm = None if q.name in drafted else llm
+                fields.append(self.field_for(q, job))
+        finally:
+            self.llm = llm
         unplaced: list[dict] = []
         same_form = previous and (previous.get("job") or {}).get("gh_id") == job["gh_id"]
         # Le dernier relevé de LA page de ce formulaire (requis, types, questions réels)

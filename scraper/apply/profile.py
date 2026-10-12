@@ -32,6 +32,60 @@ def load_profile(path: Path = PROFILE_PATH) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
+EXAMPLE_PATH = ROOT / "apply" / "profile.example.yaml"
+# Ce qui n'entre JAMAIS dans le profil (règle non négociable : « Infos candidatures.md »,
+# famille, religion), quel que soit l'endroit où la clé se glisse.
+_FORBIDDEN_KEY = re.compile(
+    r"relig|marital|famil|spouse|conjoint|enfant|child|parent|birth|naissance|"
+    r"social.?security|passport|national.?id",
+    re.I,
+)
+
+
+class ProfileNotAllowed(ValueError):
+    """Le profil porte une clé hors de la liste blanche (le message nomme la clé, jamais
+    sa valeur)."""
+
+
+def _key_paths(node: object, prefix: str = "") -> set[str]:
+    if not isinstance(node, dict):
+        return set()
+    out: set[str] = set()
+    for k, v in node.items():
+        path = f"{prefix}.{k}" if prefix else str(k)
+        out.add(path)
+        out |= _key_paths(v, path)
+    return out
+
+
+def closed_profile(profile: dict, example_path: Path = EXAMPLE_PATH) -> dict:
+    """Le profil, s'il ne porte QUE des clés de la liste blanche — sinon `ProfileNotAllowed`.
+
+    La liste blanche est `apply/profile.example.yaml` (la structure documentée, dans le
+    dépôt) : une clé qui n'y figure pas n'est lue par aucun code, elle n'a rien à faire
+    dans le profil. Y entrent les faits ordinaires d'une candidature (identité, études —
+    moyenne et cours compris —, disponibilité), jamais ce que les formulaires n'ont pas à
+    recevoir de Kairo. Seule souplesse : un pays de plus sous `work_authorization` (code
+    ISO-2, mêmes deux réponses que les autres). C'est ce qui garantit qu'une information de
+    famille ou de religion n'y entre pas, même par erreur (spec du copilote § 7.2)."""
+    example = yaml.safe_load(example_path.read_text(encoding="utf-8")) or {}
+    allowed = _key_paths(example)
+    country_keys = {
+        p.rsplit(".", 1)[1] for p in allowed if re.fullmatch(r"work_authorization\.[A-Z]{2}\..+", p)
+    }
+    for path in sorted(_key_paths(profile)):
+        if _FORBIDDEN_KEY.search(path):
+            raise ProfileNotAllowed(f"clé interdite dans le profil : {path}")
+        if path in allowed:
+            continue
+        parts = path.split(".")
+        country = parts[0] == "work_authorization" and re.fullmatch(r"[A-Z]{2}", parts[1])
+        if country and (len(parts) == 2 or (len(parts) == 3 and parts[2] in country_keys)):
+            continue
+        raise ProfileNotAllowed(f"clé hors liste blanche (apply/profile.example.yaml) : {path}")
+    return profile
+
+
 PLACEHOLDERS = ("À REMPLIR", "À CONFIRMER", "A REMPLIR", "A CONFIRMER")
 
 
@@ -185,6 +239,18 @@ def country_code(text: str | None) -> str | None:
     return None
 
 
+def named_country(text: str) -> str | None:
+    """Le pays qu'un libellé nomme en toutes lettres (« to work in Canada », « in Portugal ») ;
+    None s'il n'en nomme aucun, ou plusieurs."""
+    found = {
+        code
+        for code, names in COUNTRY_NAMES.items()
+        for name in names
+        if len(name) >= 5 and re.search(rf"\b{re.escape(name)}\b", text or "", re.I)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
 def _wa_entry(profile: dict | None, country: str) -> str:
     """Entrée de `work_authorization` qui vaut pour ce pays : la sienne, sinon celle de
     l'UE pour un État membre (jamais l'inverse, jamais un pays voisin)."""
@@ -208,13 +274,21 @@ def sensitive_key(
         return "work_authorization.visitor_visa_required"
     if _SUPPORT_RX.search(label) and re.search(r"sponsor|authori[sz]", label, re.I):
         return SUPPORT_KEY
-    named = next((c for c, rx in _COUNTRY_RX if rx.search(label)), None)
+    named = next((c for c, rx in _COUNTRY_RX if rx.search(label)), None) or named_country(label)
+    if named and named not in ("EU",):
+        named = _wa_entry(profile, named)
     where = named or (_wa_entry(profile, country) if country else None)
     if where is None:
         return None
-    if re.search(r"sponsor", label, re.I):
+    # La question posée est la PREMIÈRE chose que nomme le libellé : « you must have the right
+    # to work in the UK… (we do not offer sponsorship) » demande le droit au travail ; « require
+    # sponsorship for work authorization » demande le sponsoring (constat du banc : la première
+    # était lue comme la seconde, et « Yes » aurait été faux).
+    sponsor = re.search(r"sponsor", label, re.I)
+    right = re.search(r"authori[sz]|legally|eligib|right to work|permit|permission", label, re.I)
+    if sponsor and (right is None or sponsor.start() < right.start()):
         return f"work_authorization.{where}.sponsorship_required"
-    if re.search(r"authori[sz]ed|legally|eligible|right to work|permit", label, re.I):
+    if right:
         return f"work_authorization.{where}.authorized"
     return None
 
@@ -263,6 +337,11 @@ def sensitive_option(options: list[str], answer: str | None) -> str | None:
     if not answer:
         return None
     hit = best_option(options, [answer])
+    if hit is None and normalize(answer) in ("yes", "no"):
+        # Options en phrases (« Yes, I will require visa sponsorship… ») : celle qui commence
+        # par la réponse, si elle est seule à le faire — deux « Yes, … » : pas de pari.
+        starts = [o for o in options if re.match(rf"\s*{normalize(answer)}\b", str(o), re.I)]
+        hit = starts[0] if len(starts) == 1 else None
     if hit is not None or not _DECLINE_RX.search(answer):
         return hit
     declines = [o for o in options if _DECLINE_RX.search(o)]

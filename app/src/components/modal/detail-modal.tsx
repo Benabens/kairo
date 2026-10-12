@@ -10,6 +10,8 @@ import { TimelineSection } from "./timeline-section";
 import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
+import { PairExtension } from "@/components/copilot/pair-extension";
+import { openInCopilot } from "@/lib/copilot-client";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
@@ -78,6 +80,7 @@ export function DetailModal() {
   // Sélecteur d'étape du Parcours et liaison au Réseau : ouverts à la demande (actions).
   const [stepPicker, setStepPicker] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
   // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
   const [focusRequest, setFocusRequest] = useState(0);
   const [dryRunRequest, setDryRunRequest] = useState(0);
@@ -214,6 +217,35 @@ export function DetailModal() {
         );
         return;
       }
+      case "open_copilot": {
+        // Offre pas encore suivie : la candidature se crée au clic (Wishlist), puis s'ouvre.
+        const fresh = !app;
+        if (fresh) store.follow(oppId);
+        const target = app?.id ?? store.getState().applications[oppId]?.id;
+        if (!target) return;
+        void openInCopilot(target, undefined, { fresh }).then((r) => {
+          if (r.ok) {
+            toast(
+              r.resumed
+                ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
+                : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
+            );
+            // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
+            if (r.rulesSeeded) toast("Tes règles de cases de consentement sont sur « cocher pour moi », accusés de lecture compris. Change un type dans Réglages › Copilote.");
+            return;
+          }
+          // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
+          if (r.signedOut) setPairOpen(true);
+          // Pas d'extension dans ce navigateur : le lien pour l'installer, quand elle est publiée.
+          const install = r.missing ? r.installUrl : undefined;
+          toast(r.message, install ? { action: { label: "Installer l'extension", onClick: () => window.open(install, "_blank", "noopener,noreferrer") } } : undefined);
+        });
+        return;
+      }
+      case "connect_copilot":
+        setPairOpen(true);
+        requestAnimationFrame(() => document.getElementById("copilote-fiche")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+        return;
       case "cloud_dry_run":
         // Le bloc « Essai et envoi » lance l'essai et vient à l'écran : c'est là que le résultat s'affiche.
         setDryRunRequest((n) => n + 1);
@@ -278,6 +310,13 @@ export function DetailModal() {
                 </div>
               )}
 
+              {pairOpen ? (
+                <div className="m-sect" id="copilote-fiche">
+                  <h3>Connecter l&apos;extension du copilote</h3>
+                  <PairExtension />
+                  <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
+                </div>
+              ) : null}
               <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
               {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} /> : null}
@@ -414,6 +453,11 @@ export function DetailModal() {
                 {actions.primary ? (
                   <button className="btn btn-primary" onClick={() => run(actions.primary!)}>
                     {ACTION_LABELS[actions.primary]}
+                  </button>
+                ) : null}
+                {actions.copilot ? (
+                  <button className="btn btn-ghost" onClick={() => run("open_copilot")}>
+                    {ACTION_LABELS.open_copilot}
                   </button>
                 ) : null}
                 <div className="m-actions-row">

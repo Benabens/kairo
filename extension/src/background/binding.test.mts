@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { RunSummary } from "@kairo/lib/copilot";
+import { keeps, pageOf, runForJob } from "./binding.ts";
+
+const run = (id: string, jobRef: string | null): RunSummary => ({
+  id, applicationId: `app-${id}`, batchId: null, position: 0, state: "queued", blockedReason: null, provider: null,
+  openUrl: null, formUrl: null, jobRef, stepIndex: 0, stepCount: null, counts: null, job: { title: null, company: null, location: null }, createdAt: "2026-10-07T10:00:00Z",
+});
+const top = (url: string) => ({ url, frameId: 0, documentId: "doc-1" });
+
+test("le remplissage est celui dont le SERVEUR dit que c'est cette annonce : même board, même numéro", () => {
+  const runs = [run("a", "pinterest/7838577"), run("b", "acme/4012345"), run("c", null)];
+  assert.equal(runForJob(runs, "pinterest/7838577")?.id, "a");
+  assert.equal(runForJob(runs, "Acme/4012345")?.id, "b");
+  // Même numéro chez une autre entreprise (revue de sécurité du 08/10) : ce n'est pas ce formulaire.
+  assert.equal(runForJob(runs, "evil/7838577"), null);
+  assert.equal(runForJob(runs, "acme/999"), null);
+});
+
+test("deux remplissages pour la même annonce : aucun n'est choisi", () => {
+  assert.equal(runForJob([run("a", "acme/4012345"), run("b", "acme/4012345")], "acme/4012345"), null);
+});
+
+test("l'identité d'un document se lit dans l'adresse que Chrome rapporte, pour le document principal d'un site de formulaire", () => {
+  assert.deepEqual(pageOf(top("https://job-boards.greenhouse.io/pinterest/jobs/7838577")), { jobRef: "pinterest/7838577", confirmation: false });
+  assert.deepEqual(pageOf(top("https://boards.greenhouse.io/embed/job_app?for=acme&token=12")), { jobRef: "acme/12", confirmation: false });
+  assert.deepEqual(pageOf(top("https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002")), { jobRef: "janestreet/8589868002", confirmation: false });
+  assert.deepEqual(pageOf(top("https://job-boards.greenhouse.io/pinterest/jobs/7838577/confirmation")), { jobRef: "pinterest/7838577", confirmation: true });
+  assert.deepEqual(pageOf(top("https://boards.greenhouse.io/embed/job_app/confirmation?for=acme&token=12")), { jobRef: null, confirmation: true });
+  // Le fragment et `gh_jid` ne choisissent pas le formulaire servi : ils ne désignent rien.
+  assert.deepEqual(pageOf(top("https://boards.greenhouse.io/embed/job_app?for=evil&token=1#&gh_jid=7838577")), { jobRef: "evil/1", confirmation: false });
+});
+
+test("un cadre embarqué, un document sans identité, un autre site ou une adresse illisible ne servent aucun remplissage", () => {
+  const form = "https://boards.greenhouse.io/embed/job_app?for=pinterest&token=7838577";
+  assert.equal(pageOf({ url: form, frameId: 3, documentId: "doc-1" }), null);
+  assert.equal(pageOf({ url: form, frameId: undefined, documentId: "doc-1" }), null);
+  assert.equal(pageOf({ url: form, frameId: 0, documentId: undefined }), null);
+  assert.equal(pageOf(top("https://evil.example/jobs/7838577?gh_jid=7838577")), null);
+  assert.equal(pageOf(top("http://boards.greenhouse.io/embed/job_app?for=pinterest&token=7838577")), null);
+  assert.equal(pageOf(top("")), null);
+  assert.equal(pageOf({ frameId: 0, documentId: "doc-1" }), null);
+});
+
+test("l'onglet d'un remplissage ne le garde que pour un document de CETTE annonce", () => {
+  const bound = { runId: "a", jobRef: "pinterest/7838577" };
+  assert.equal(keeps(bound, { jobRef: "Pinterest/7838577", confirmation: false }, false), true);
+  assert.equal(keeps(bound, { jobRef: "evil/7838577", confirmation: false }, false), false);
+  assert.equal(keeps(bound, { jobRef: "pinterest/7838577", confirmation: true }, false), true);
+  // Un remplissage dont le serveur ne connaît pas l'annonce : aucun document.
+  assert.equal(keeps({ runId: "a", jobRef: null }, { jobRef: "pinterest/7838577", confirmation: false }, true), false);
+});
+
+test("une page de confirmation qui ne nomme plus l'annonce ne vaut qu'après le clic de la personne", () => {
+  const bound = { runId: "a", jobRef: "acme/12" };
+  assert.equal(keeps(bound, { jobRef: null, confirmation: true }, true), true);
+  assert.equal(keeps(bound, { jobRef: null, confirmation: true }, false), false);
+  assert.equal(keeps(bound, { jobRef: null, confirmation: false }, true), false);
+});

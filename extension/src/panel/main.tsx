@@ -1,0 +1,551 @@
+/**
+ * Panneau latéral du copilote (un par onglet) : une VUE du remplissage de l'onglet — il lit
+ * le dossier par le service worker, émet des corrections et des « ok », demande à la page de
+ * montrer un champ. Il ne contient jamais de bouton qui envoie (spec § 9.1), ni valeur
+ * sensible ouverte, ni message technique.
+ *
+ * Décisions du 07/10 appliquées (spec § 9) : champs par état avec bascule « ordre de la
+ * page » ; aucun signal sur un champ sûr ; source au dépliage ; « ok » = relu ; compteur
+ * « pas encore relus » informatif, au-dessus de la consigne d'envoi.
+ */
+import type { FieldChoice, FieldValue, PanelField, RunSummary, RunView } from "@kairo/lib/copilot";
+import { TERMINAL_STATES } from "@kairo/lib/copilot";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
+import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
+import "./panel.css";
+import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
+
+const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
+const POLL_MS = 2000;
+
+function ask<T>(request: PanelRequest): Promise<Reply<T>> {
+  return chrome.runtime.sendMessage(request).catch(() => ({ ok: false, code: "offline", message: "L'extension ne répond pas. Recharge le panneau." }) as Reply<T>);
+}
+
+const api = <T,>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown): Promise<Reply<T>> =>
+  ask<T>({ type: "panel.api", method, path, ...(body === undefined ? {} : { body }) });
+
+const syncPage = (): Promise<unknown> => ask({ type: "panel.command", tabId: TAB_ID, command: { type: "sync" } });
+
+/* ------------------------------------------------------------------ */
+/* Connexion : appairage depuis l'app (décision du 09/10). La personne */
+/* est déjà connectée à Kairo ; Kairo affiche un code à usage unique,  */
+/* elle le tape ici. Ni adresse ni mot de passe dans l'extension.      */
+/* ------------------------------------------------------------------ */
+function Pairing({ notice, onDone }: { notice: string | null; onDone: () => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const codeId = useId(), hintId = useId();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!pairingCodeReady(code) || busy) return;
+    setBusy(true);
+    setError(null);
+    const reply = await ask({ type: "panel.login.pair", code });
+    setBusy(false);
+    if (reply.ok) return onDone();
+    setError(reply.code === "unauthenticated" ? "Ce code n'est pas le bon, ou il a expiré. Demande-en un nouveau dans Kairo." : reply.message);
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h1>Connecte l'extension à ton compte</h1>
+      {notice ? <p className="notice" role="status">{notice}</p> : null}
+      <ol className="steps">
+        <li>Ouvre <a href={`${API_BASE}/reglages#copilote`} target="_blank" rel="noreferrer">Kairo › Réglages › Copilote</a>.</li>
+        <li>Clique « Connecter l'extension » : un code s'affiche.</li>
+        <li>Tape-le ici.</li>
+      </ol>
+      <label htmlFor={codeId}>Code affiché dans Kairo</label>
+      <input
+        id={codeId} className="code" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={12} autoFocus
+        aria-describedby={hintId} value={code} onChange={(e) => { setCode(formatPairingCode(e.target.value)); setError(null); }}
+      />
+      <p id={hintId} className="hint">8 caractères. Il vaut 5 minutes et ne sert qu'une fois.</p>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      <div className="row">
+        <button className="btn primary" type="submit" disabled={busy || !pairingCodeReady(code)}>Connecter</button>
+      </div>
+    </form>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Connexion par code à 6 chiffres reçu par e-mail (spec § 12.1) :     */
+/* gardée pour plus tard, éteinte (`EMAIL_CODE_LOGIN`).                */
+/* ------------------------------------------------------------------ */
+function EmailCodeLogin({ onDone }: { onDone: () => void }) {
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const emailId = useId(), codeId = useId();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const reply = sent
+      ? await ask({ type: "panel.login.verify", email: email.trim(), code: code.trim() })
+      : await ask({ type: "panel.login.start", email: email.trim() });
+    setBusy(false);
+    if (!reply.ok) {
+      setError(sent && reply.code !== "offline" ? "Ce code n'est pas le bon, ou il a expiré. Demande-en un nouveau." : reply.message);
+      return;
+    }
+    if (sent) onDone();
+    else setSent(true);
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h1>Connecte-toi à Kairo</h1>
+      {sent ? (
+        <>
+          <p>Code envoyé à {email.trim()}. Il arrive en moins d'une minute.</p>
+          <label htmlFor={codeId}>Code reçu par e-mail</label>
+          <input id={codeId} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" maxLength={10} required autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
+        </>
+      ) : (
+        <>
+          <p>Entre l'adresse de ton compte Kairo : tu reçois un code par e-mail.</p>
+          <label htmlFor={emailId}>Adresse e-mail</label>
+          <input id={emailId} type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+        </>
+      )}
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      <div className="row">
+        <button className="btn primary" type="submit" disabled={busy}>{sent ? "Me connecter" : "Recevoir le code"}</button>
+        {sent ? <button className="link" type="button" onClick={() => { setSent(false); setCode(""); setError(null); }}>Changer d'adresse</button> : null}
+      </div>
+    </form>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Aucun remplissage sur cet onglet                                    */
+/* ------------------------------------------------------------------ */
+function NoRun() {
+  const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  useEffect(() => {
+    void api<{ runs: RunSummary[] }>("GET", "/runs?live=1").then((r) => setRuns(r.ok ? r.data.runs : []));
+  }, []);
+  return (
+    <div className="card">
+      <h1>Aucune candidature Kairo sur cette page</h1>
+      <p>Ouvre une offre dans Kairo, puis « Ouvrir dans le copilote » : le formulaire s'ouvre ici, déjà rempli.</p>
+      {runs && runs.length > 0 ? (
+        <>
+          <p>À reprendre :</p>
+          <ul className="resume">
+            {runs.map((r) => (
+              <li key={r.id}>
+                <span>{[r.job.company, r.job.title].filter(Boolean).join(" · ") || "Candidature"}</span>
+                <button className="btn" type="button" onClick={() => void ask({ type: "panel.open", runId: r.id })}>Reprendre</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Un champ                                                            */
+/* ------------------------------------------------------------------ */
+const asText = (v: FieldValue): string => (Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? "" : v);
+
+function Editor({ field, onSave }: { field: PanelField; onSave: (value: FieldValue) => void }) {
+  const id = useId();
+  const [draft, setDraft] = useState(asText(field.value));
+  useEffect(() => setDraft(asText(field.value)), [field.value]);
+  const label = `Réponse à « ${field.label} »`;
+  const commit = (): void => {
+    if (draft !== asText(field.value)) onSave(draft);
+  };
+  if (field.type === "multi_value_multi_select" && field.options.length > 0) {
+    const chosen = new Set(Array.isArray(field.value) ? field.value : field.value ? [String(field.value)] : []);
+    return (
+      <fieldset aria-label={label}>
+        {field.options.map((o) => (
+          <label key={o}>
+            <input type="checkbox" checked={chosen.has(o)} onChange={(e) => onSave(field.options.filter((x) => (x === o ? e.target.checked : chosen.has(x))))} />
+            {o}
+          </label>
+        ))}
+      </fieldset>
+    );
+  }
+  if (field.options.length > 0) {
+    return (
+      <select id={id} aria-label={label} value={asText(field.value)} onChange={(e) => onSave(e.target.value)}>
+        <option value="">choisir…</option>
+        {field.options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    );
+  }
+  if (field.type === "textarea") {
+    return <textarea id={id} aria-label={label} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} />;
+  }
+  return (
+    <input id={id} type="text" aria-label={label} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") commit(); else if (e.key === "Escape") setDraft(asText(field.value)); }} />
+  );
+}
+
+interface FieldRowProps {
+  field: PanelField;
+  /** Vue « ordre de la page » : l'état se lit sur chaque champ (hors sûrs). */
+  showState: boolean;
+  lit: boolean;
+  frozen: boolean;
+  onSave: (key: string, value: FieldValue) => void;
+  onReview: (key: string) => void;
+  /** Une autre réponse proposée par Kairo, choisie d'un clic (avec les champs qui vont avec). */
+  onChoose: (field: PanelField, choice: FieldChoice) => void;
+}
+
+const short = (text: string, max = 80): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose }: FieldRowProps) {
+  // Un facultatif laissé vide n'appelle rien : il reste replié.
+  const [open, setOpen] = useState(field.state === "you" && !field.optional);
+  const row = useRef<HTMLLIElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  useEffect(() => {
+    if (lit) row.current?.scrollIntoView({ block: "center", behavior: "auto" });
+  }, [lit]);
+  const note = fieldNote(field);
+  const shown = asText(field.value);
+  const relu = field.state === "check" && field.reviewedAt !== null;
+  const canEdit = field.editable && !frozen;
+  // À vérifier, pas encore relu : la raison se lit sans rien déplier, et les solutions avec.
+  const pending = field.state === "check" && !relu;
+  const solutions = pending && !frozen && canEdit ? (field.choices ?? []) : [];
+  const chooseMyself = (): void => {
+    setOpen(true);
+    requestAnimationFrame(() => body.current?.querySelector<HTMLElement>("select, input, textarea")?.focus());
+  };
+  // Case de consentement décidée par SA règle (ou décochée par elle) : on dit laquelle, pas « vrai ».
+  const consent = field.kind === "attestation" && field.state === "sure";
+  return (
+    <li ref={row} className={`field${lit ? " lit" : ""}`} data-key={field.key}>
+      <div className="top">
+        <button className="toggle" type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+          <span className="caret" aria-hidden="true">{open ? "▾" : "▸"}</span>
+          <span>
+            {field.label}
+            {field.required ? <span className="req" aria-label="requis"> *</span> : null}
+            {showState && field.state === "you" && !field.optional ? <> <span className="badge you">À TOI</span></> : null}
+            {showState && field.optional ? <> <span className="badge opt">FACULTATIF</span></> : null}
+            {showState && field.state === "check" && !relu ? <> <span className="badge check">À VÉRIFIER</span></> : null}
+          </span>
+        </button>
+        {relu ? <span className="badge done">RELU</span> : null}
+        {pending && !frozen && solutions.length === 0 ? (
+          <button className="btn" type="button" aria-label={`Marquer « ${field.label} » comme relu`} onClick={() => onReview(field.key)}>ok</button>
+        ) : null}
+        {field.uncheck && !frozen ? (
+          <button className="btn" type="button" aria-label={`Décocher « ${field.label.length > 80 ? `${field.label.slice(0, 80)}…` : field.label} »`} onClick={() => onSave(field.key, Array.isArray(field.value) ? [] : typeof field.value === "string" ? "" : false)}>décocher</button>
+        ) : null}
+      </div>
+      {consent ? <p className="value">{field.sourceLabel}</p> : !open && shown ? <p className="value">{shown.length > 120 ? `${shown.slice(0, 120)}…` : shown}</p> : null}
+      {field.shown ? <p className="note">Dans la page : « {field.shown} »</p> : null}
+      {note ? <p className="note">{typo(note)}</p> : null}
+      {pending && field.why ? <p className="why">{typo(field.why)}</p> : null}
+      {solutions.length > 0 ? (
+        <div className="choices" role="group" aria-label={`Réponses possibles pour « ${short(field.label)} »`}>
+          <button className="btn primary" type="button" aria-label={`Garder « ${short(shown, 60)} » pour « ${short(field.label)} »`} onClick={() => onReview(field.key)}>Garder</button>
+          {solutions.map((choice) => (
+            <button key={choice.value} className="btn" type="button" onClick={() => onChoose(field, choice)}>{typo(choice.label)}</button>
+          ))}
+          <button className="link" type="button" aria-label={`Choisir moi-même la réponse à « ${short(field.label)} »`} onClick={chooseMyself}>Choisir moi-même</button>
+        </div>
+      ) : null}
+      <div id={bodyId} ref={body} hidden={!open}>
+        {canEdit ? <div className="edit"><Editor field={field} onSave={(v) => onSave(field.key, v)} /></div> : shown && !consent ? <p className="value">{shown}</p> : null}
+        <p className="source">
+          <span>{consent ? "Réglages › Copilote › Cases de consentement" : field.sourceLabel}</span>
+          {field.surveyKey ? (
+            <button className="link" type="button" onClick={() => void ask({ type: "panel.command", tabId: TAB_ID, command: { type: "show", key: field.key } })}>montrer dans la page</button>
+          ) : null}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Le CV, gardé sur l'appareil (S1)                                    */
+/* ------------------------------------------------------------------ */
+function Documents({ onChange }: { onChange: () => void }) {
+  const [name, setName] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    void ask<{ name: string } | null>({ type: "panel.file.get", kind: "cv" }).then((r) => setName(r.ok && r.data ? r.data.name : null));
+  }, []);
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const stored: StoredFile = { name: file.name, type: file.type || "application/pdf", data: btoa(binary) };
+    const reply = await ask({ type: "panel.file.set", kind: "cv", file: stored });
+    if (reply.ok) {
+      setName(file.name);
+      onChange();
+    }
+  }
+  return (
+    <div className="docs">
+      <span>{name ? `CV : ${name} · gardé sur cet appareil` : "Aucun CV sur cet appareil."}</span>
+      <button className="btn" type="button" onClick={() => input.current?.click()}>{name ? "Remplacer" : "Choisir mon CV"}</button>
+      <input ref={input} className="sr" type="file" tabIndex={-1} aria-hidden="true" accept=".pdf,.doc,.docx,.txt,.rtf" onChange={(e) => void pick(e.target.files?.[0])} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Un remplissage                                                      */
+/* ------------------------------------------------------------------ */
+const ORDER_KEY = "kairo.panel.order";
+
+function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
+  const [view, setView] = useState<RunView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [byState, setByState] = useState(() => localStorage.getItem(ORDER_KEY) !== "page");
+  const [showSure, setShowSure] = useState(false);
+  const [showOptional, setShowOptional] = useState(false);
+  const [lit, setLit] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const reply = await api<RunView>("GET", `/runs/${runId}`);
+    if (reply.ok) {
+      setView(reply.data);
+      setError(null);
+    } else setError(reply.message);
+  }, [runId]);
+
+  const terminal = view ? TERMINAL_STATES.includes(view.run.state) : false;
+  useEffect(() => {
+    void refresh();
+    if (terminal) return;
+    // L'interrogation vit ici, pas dans le service worker (il s'endort) ; rien quand le panneau est masqué.
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [refresh, terminal]);
+
+  useEffect(() => {
+    const listener = (message: PanelNotice): void => {
+      if (message?.type !== "sw.notice" || message.tabId !== TAB_ID) return;
+      if (message.notice.type === "chosen") setLit(message.notice.key);
+      else void refresh();
+    };
+    chrome.runtime.onMessage.addListener(listener);
+    return () => chrome.runtime.onMessage.removeListener(listener);
+  }, [refresh]);
+
+  if (!view) return <p className="status" role="status">{error ?? "Chargement…"}</p>;
+
+  const { run, fields } = view;
+  const frozen = run.state === "unconfirmed" || terminal;
+  const groups = grouped(fields);
+  const left = unreviewed(fields);
+  const status = statusLine(view);
+  const notice = noticeOf(view);
+  const save = async (key: string, value: FieldValue): Promise<void> => {
+    const reply = await api("PUT", `/runs/${runId}/fields/${encodeURIComponent(key)}`, { value, where: "panel" });
+    if (!reply.ok) setError(reply.message);
+    await refresh();
+    await syncPage();
+  };
+  const review = async (key: string): Promise<void> => {
+    const reply = await api("POST", `/runs/${runId}/fields/${encodeURIComponent(key)}/review`);
+    if (!reply.ok) setError(reply.message);
+    await refresh();
+    await syncPage();
+  };
+  // Une solution d'un clic : la réponse et ce qui va avec, puis UNE mise à jour de la page.
+  const choose = async (field: PanelField, choice: FieldChoice): Promise<void> => {
+    for (const [key, value] of choiceWrites(fields, field, choice)) {
+      const reply = await api("PUT", `/runs/${runId}/fields/${encodeURIComponent(key)}`, { value, where: "panel" });
+      if (!reply.ok) {
+        setError(reply.message);
+        break;
+      }
+    }
+    await refresh();
+    await syncPage();
+  };
+  const rows = (list: PanelField[], showState: boolean): ReactNode =>
+    list.map((f) => (
+      <FieldRow key={f.key} field={f} showState={showState} lit={lit === f.key} frozen={frozen}
+        onSave={(k, v) => void save(k, v)} onReview={(k) => void review(k)} onChoose={(x, c) => void choose(x, c)} />
+    ));
+  const toFirstUnreviewed = (): void => {
+    if (!left.length) return;
+    setLit(left[0].key);
+    void ask({ type: "panel.command", tabId: TAB_ID, command: { type: "show", key: left[0].key } });
+  };
+
+  return (
+    <main className="panel">
+      <header className="head">
+        <h1>{[run.job.company, run.job.title].filter(Boolean).join(" · ") || "Candidature"}</h1>
+        <p>{[run.job.location, run.provider === "greenhouse" ? "Greenhouse" : null].filter(Boolean).join(" · ")}</p>
+      </header>
+
+      <div aria-live="polite">
+        {error ? <p className="status error" role="alert">{error}</p> : null}
+        {status ? <p className="status">{status}</p> : null}
+        {notice ? (
+          <p className="status notice">
+            {typo(notice.text)}
+            {notice.link ? <>{" "}<a href={`${API_BASE}${notice.link.path}`} target="_blank" rel="noreferrer">{notice.link.label}</a></> : null}
+          </p>
+        ) : null}
+        {run.state === "submitted" ? <p className="status">{sentReport(fields)}</p> : null}
+        {run.state === "unconfirmed" ? (
+          <div className="status">
+            <p style={{ margin: "0 0 8px" }}>As-tu bien envoyé ? La page n'a pas encore confirmé. Si un captcha ou une erreur s'affiche, règle-le dans la page.</p>
+            <div className="row" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn" type="button" onClick={() => void api("POST", `/runs/${runId}/submitted`, { outcomes: [], confirmation: null }).then(refresh)}>Oui, c'est envoyé</button>
+              <button className="btn" type="button" onClick={() => void api("PATCH", `/runs/${runId}`, { state: "review" }).then(refresh).then(syncPage)}>Non, pas encore</button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {fields.length > 0 ? (
+        <>
+          <div className="bar">
+            <span className="summary">{summaryLine(groups)}</span>
+            <button className="link" type="button" aria-pressed={!byState}
+              onClick={() => { localStorage.setItem(ORDER_KEY, byState ? "page" : "state"); setByState(!byState); }}>
+              {byState ? "ordre de la page" : "par état"}
+            </button>
+          </div>
+          {byState ? (
+            <>
+              {groups.you.length > 0 ? (
+                <section className="group" aria-labelledby="g-you">
+                  <h2 id="g-you"><span className="badge you">À TOI</span><span className="sr">{groups.you.length} champs</span></h2>
+                  <ul className="fields">{rows(groups.you, false)}</ul>
+                </section>
+              ) : null}
+              {groups.check.length > 0 ? (
+                <section className="group" aria-labelledby="g-check">
+                  <h2 id="g-check"><span className="badge check">À VÉRIFIER</span><span className="sr">{groups.check.length} champs</span></h2>
+                  <ul className="fields">{rows(groups.check, false)}</ul>
+                </section>
+              ) : null}
+              {groups.optional.length > 0 ? (
+                <section aria-label="Facultatifs laissés vides">
+                  <button className="sure-toggle" type="button" aria-expanded={showOptional} onClick={() => setShowOptional(!showOptional)}>
+                    {showOptional ? "▾" : "▸"} {optionalLine(groups.optional.length)}
+                  </button>
+                  {showOptional ? <ul className="fields">{rows(groups.optional, false)}</ul> : null}
+                </section>
+              ) : null}
+              {groups.sure.length > 0 ? (
+                <section aria-label="Champs sûrs">
+                  <button className="sure-toggle" type="button" aria-expanded={showSure} onClick={() => setShowSure(!showSure)}>
+                    {showSure ? "▾" : "▸"} {groups.sure.length} {groups.sure.length > 1 ? "champs sûrs" : "champ sûr"}
+                  </button>
+                  {showSure ? <ul className="fields">{rows(groups.sure, false)}</ul> : null}
+                </section>
+              ) : null}
+            </>
+          ) : (
+            <ul className="fields" aria-label="Champs, dans l'ordre de la page">{rows(inPageOrder(fields), true)}</ul>
+          )}
+          {groups.absent.length > 0 ? <p className="note" style={{ margin: "8px 14px" }}>{groups.absent.length} {groups.absent.length > 1 ? "questions du dossier ne sont pas" : "question du dossier n'est pas"} sur cette page.</p> : null}
+        </>
+      ) : null}
+
+      {!terminal ? <Documents onChange={() => void syncPage()} /> : null}
+
+      <div className="menu">
+        {!terminal && !closing ? <button className="link" type="button" onClick={() => setClosing(true)}>Fermer ce remplissage</button> : null}
+        {closing ? (
+          <span role="group" aria-label="Fermer ce remplissage ?">
+            Fermer ce remplissage ? Tes réponses restent dans le dossier.{" "}
+            <button className="link" type="button" onClick={() => void api("POST", `/runs/${runId}/abandon`).then(refresh).then(() => setClosing(false))}>Fermer</button>{" "}
+            <button className="link" type="button" onClick={() => setClosing(false)}>Garder</button>
+          </span>
+        ) : null}
+        <button className="link" type="button" onClick={onLogout}>Se déconnecter</button>
+      </div>
+
+      {run.state === "review" ? (
+        <footer className="foot" aria-live="polite">
+          {left.length > 0 ? (
+            <button className="counter" type="button" onClick={toFirstUnreviewed}>{counterLine(left.length)}</button>
+          ) : (
+            <span className="counter">{counterLine(0)}</span>
+          )}
+          <p>Relis, puis clique sur « Submit » dans la page. Le captcha est pour toi.</p>
+        </footer>
+      ) : null}
+    </main>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+function App() {
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [runId, setRunId] = useState<string | null | undefined>(undefined);
+  /** Pourquoi le panneau redemande un code (extension déconnectée depuis Kairo). */
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const findRun = useCallback(async () => {
+    const reply = await ask<string | null>({ type: "panel.run", tabId: TAB_ID });
+    setRunId(reply.ok ? reply.data : null);
+  }, []);
+  useEffect(() => {
+    void ask<{ email: string } | null>({ type: "panel.session" }).then((r) => setSignedIn(r.ok && r.data !== null));
+    // Kairo ne reconnaît plus cette session : le service worker l'a oubliée, on redemande un code.
+    const onMessage = (message: PanelSignedOut): void => {
+      if (message?.type !== "sw.signed_out") return;
+      setNotice(message.message);
+      setRunId(undefined);
+      setSignedIn(false);
+    };
+    chrome.runtime.onMessage.addListener(onMessage);
+    return () => chrome.runtime.onMessage.removeListener(onMessage);
+  }, []);
+  useEffect(() => {
+    if (!signedIn) return;
+    void findRun();
+    // La page de l'onglet peut reconnaître son formulaire après l'ouverture du panneau.
+    const timer = setInterval(() => void findRun(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [signedIn, findRun]);
+
+  if (signedIn === null) return <p className="status" role="status">Chargement…</p>;
+  const connected = (): void => { setNotice(null); setSignedIn(true); };
+  if (!signedIn) return EMAIL_CODE_LOGIN ? <EmailCodeLogin onDone={connected} /> : <Pairing notice={notice} onDone={connected} />;
+  if (runId === undefined) return <p className="status" role="status">Chargement…</p>;
+  const logout = (): void => void ask({ type: "panel.logout" }).then(() => { setRunId(undefined); setSignedIn(false); });
+  if (runId === null) {
+    return (
+      <>
+        <NoRun />
+        <div className="menu"><button className="link" type="button" onClick={logout}>Se déconnecter</button></div>
+      </>
+    );
+  }
+  return <Run key={runId} runId={runId} onLogout={logout} />;
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

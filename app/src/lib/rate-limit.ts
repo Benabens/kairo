@@ -21,7 +21,9 @@ export type RateScope =
   | "llm_enqueue"
   | "apply_job"
   | "profile_save"
-  | "account_export";
+  | "account_export"
+  /** Ouverture d'un remplissage du copilote (migration 089). */
+  | "copilot_batch";
 
 export interface RateDecision {
   allowed: boolean;

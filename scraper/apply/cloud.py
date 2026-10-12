@@ -108,15 +108,18 @@ def profile_from_rows(
 
 
 def load_profile(
-    client, user_id: str, key: bytes | None
+    client, user_id: str, key: bytes | None, *, sealed_part: bool = True
 ) -> tuple[dict, dict[str, dict], dict[str, str]]:
+    """Le profil candidat d'UN compte. `sealed_part=False` : sans ses réponses sensibles
+    (elles restent inconnues), pour qui préfère un formulaire à moitié rempli à rien."""
+
     def one(table: str, columns: str) -> dict | None:
         rows = client.table(table).select(columns).eq("user_id", user_id).limit(1).execute().data
         return rows[0] if rows else None
 
     return profile_from_rows(
         one("apply_profile", "data,answers"),
-        one("apply_profile_secret", "sealed"),
+        one("apply_profile_secret", "sealed") if sealed_part else None,
         user_id=user_id,
         key=key,
     )

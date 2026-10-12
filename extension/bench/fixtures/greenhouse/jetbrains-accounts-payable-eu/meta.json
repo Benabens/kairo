@@ -1,0 +1,32 @@
+{
+ "url": "https://job-boards.eu.greenhouse.io/jetbrains/jobs/4932739101",
+ "recordedAt": "2026-10-07T16:08:14.790Z",
+ "board": "jetbrains",
+ "jobId": "4932739101",
+ "variant": "react",
+ "title": "Accounts Payable Specialist",
+ "company": "JetBrains",
+ "notes": [
+  "téléphone à indicatif séparé (liste des pays)",
+  "1 groupe(s) de cases",
+  "2 dépôts de fichier",
+  "lettre de motivation (second fichier)",
+  "consentement RGPD à cocher (consent, retention consent)",
+  "hébergé en Europe (job-boards.eu.greenhouse.io) ; page complète de l'annonce",
+  "services européens : validation d'e-mail et stockage de fichiers sur des hôtes « eu »",
+  "ni ville ni section Education"
+ ],
+ "controls": {
+  "total": 13,
+  "text": 7,
+  "textarea": 0,
+  "select": 0,
+  "react_select": 3,
+  "react_select_multi": 0,
+  "combobox_remote": 0,
+  "dropdown_custom": 0,
+  "file": 2,
+  "checkbox": 1,
+  "radio": 0
+ }
+}

@@ -1,0 +1,170 @@
+/** Logique d'affichage du panneau. Les textes attendus sont ceux de la spec (§ 9.1, § 9.5). */
+import assert from "node:assert/strict";
+import { describe, it, test } from "node:test";
+import type { PanelField, RunView } from "@kairo/lib/copilot";
+import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view.ts";
+
+function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
+  return {
+    key, surveyKey: key, label: key, type: "input_text", kind: "known", cls: "plain", widget: "text", required: true, step: 0,
+    state, value: state === "you" ? "" : "x", options: [], source: "profile:x", sourceLabel: "profil", note: null,
+    reviewedAt: null, write: state === "you" ? null : "ok", writeReason: null, editable: true, local: false, ...over,
+  };
+}
+
+const FIELDS = [
+  field("School", "check"),
+  field("Why Pinterest?", "check"),
+  field("Start", "check", { reviewedAt: "2026-10-07T10:00:00Z" }),
+  field("Hear", "you"),
+  field("First", "sure"),
+  field("Last", "sure"),
+  // Incertain que la marque n'a pas pu accompagner : proposé ici, PAS dans la page.
+  field("Major", "check", { write: "skipped", writeReason: "no_mark" }),
+  // Question du dossier absente de cette page : hors des groupes.
+  field("Elsewhere", "sure", { surveyKey: null, write: null }),
+];
+
+test("trois groupes, dans l'ordre : à toi, à vérifier, sûrs — sans ce qui n'est pas sur la page", () => {
+  const g = grouped(FIELDS);
+  assert.deepEqual(g.you.map((f) => f.key), ["Hear"]);
+  assert.deepEqual(g.check.map((f) => f.key), ["School", "Why Pinterest?", "Start", "Major"]);
+  assert.deepEqual(g.sure.map((f) => f.key), ["First", "Last"]);
+  assert.deepEqual(g.absent.map((f) => f.key), ["Elsewhere"]);
+  assert.equal(summaryLine(g), "1 à toi · 4 à vérifier · 2 sûrs");
+});
+
+test("le compteur ne compte que les incertains ÉCRITS dans la page et pas encore relus", () => {
+  assert.deepEqual(unreviewed(FIELDS).map((f) => f.key), ["School", "Why Pinterest?"]);
+  assert.equal(counterLine(2), "2 champs à vérifier, pas encore relus");
+  assert.equal(counterLine(1), "1 champ à vérifier, pas encore relu");
+  assert.equal(counterLine(0), "Tout est relu");
+});
+
+test("après un envoi avec des champs non relus : dit lesquels, sans reproche", () => {
+  assert.equal(
+    sentReport(FIELDS),
+    "Envoyée. 2 champs à vérifier sont partis sans relecture : School, Why Pinterest? — rien n'a été retenu pour eux.",
+  );
+  assert.equal(sentReport(FIELDS.filter((f) => f.key !== "Why Pinterest?")), "Envoyée. 1 champ à vérifier est parti sans relecture : School — rien n'a été retenu pour lui.");
+  assert.equal(sentReport([field("First", "sure")]), "Envoyée — carte passée en Candidaté.");
+});
+
+test("pourquoi un champ n'est pas dans la page, en clair et sans jargon", () => {
+  assert.equal(fieldNote(field("a", "check", { write: "skipped", writeReason: "no_mark" })), "Proposé ici, pas écrit dans la page.");
+  assert.equal(fieldNote(field("a", "sure", { write: "skipped", writeReason: "occupied" })), "La page contient déjà une autre valeur : vérifie-la.");
+  assert.equal(fieldNote(field("a", "sure", { write: "failed", writeReason: "no_file", type: "input_file" })), "Ce document n'est pas sur cet appareil : choisis-le plus bas.");
+  assert.equal(fieldNote(field("a", "you", { note: "Case de consentement — à toi de la cocher dans la page." })), "Case de consentement — à toi de la cocher dans la page.");
+  assert.equal(fieldNote(field("a", "sure")), null);
+  for (const reason of ["no_option", "ambiguous", "verify_failed", "not_found", "hidden", "no_driver", "error"] as const) {
+    const note = fieldNote(field("a", "you", { write: "failed", writeReason: reason }));
+    assert.ok(note && !/pilote|widget|driver|exception|null/i.test(note), reason);
+  }
+});
+
+test("ordre de la page : les mêmes champs, dans l'ordre du relevé", () => {
+  const fields = [field("c", "sure", { rank: 2 }), field("a", "you", { rank: 0 }), field("ailleurs", "sure", { surveyKey: null }), field("b", "check", { rank: 1 })];
+  assert.deepEqual(inPageOrder(fields).map((f) => f.key), ["a", "b", "c"]);
+});
+
+test("le code d'appairage se met en forme pendant la saisie : majuscules, tiret au milieu, huit caractères", () => {
+  assert.equal(formatPairingCode("k7q"), "K7Q");
+  assert.equal(formatPairingCode("k7qf"), "K7QF");
+  assert.equal(formatPairingCode("k7qf2"), "K7QF-2");
+  assert.equal(formatPairingCode("k7qf2m0w"), "K7QF-2M0W");
+  assert.equal(formatPairingCode(" k7qf - 2m0w "), "K7QF-2M0W");
+  assert.equal(formatPairingCode("k7$q!f"), "K7QF");
+  // Rien au-delà de huit caractères, et la mise en forme ne change pas ce qui est déjà en forme.
+  assert.equal(formatPairingCode("K7QF-2M0W-EXTRA"), "K7QF-2M0W");
+  assert.equal(formatPairingCode(formatPairingCode("k7qf2m0w")), "K7QF-2M0W");
+});
+
+test("le bouton « Connecter » n'attend qu'un code complet et lisible", () => {
+  assert.equal(pairingCodeReady("K7QF-2M0W"), true);
+  assert.equal(pairingCodeReady("k7qf 2m0w"), true);
+  assert.equal(pairingCodeReady("K7QF-2M0"), false);
+  assert.equal(pairingCodeReady(""), false);
+  // U n'existe pas dans un code : inutile de déranger Kairo.
+  assert.equal(pairingCodeReady("K7QF-2M0U"), false);
+});
+
+test("un facultatif laissé vide n'est pas « à toi » : un groupe à part, hors du résumé", () => {
+  const fields = [
+    field("Hear", "you"),
+    field("If other", "you", { required: false, optional: true }),
+    field("Second office", "you", { required: false, optional: true }),
+    field("First", "sure"),
+  ];
+  const g = grouped(fields);
+  assert.deepEqual([g.you.map((f) => f.key), g.optional.map((f) => f.key)], [["Hear"], ["If other", "Second office"]]);
+  assert.equal(summaryLine(g), "1 à toi · 0 à vérifier · 1 sûr");
+  assert.equal(optionalLine(2), "2 facultatifs laissés vides");
+  assert.equal(optionalLine(1), "1 facultatif laissé vide");
+});
+
+test("une solution d'un clic : la réponse, puis ce qui va avec — chacune dans la forme de son champ", () => {
+  const fields = [
+    field("GPA", "check", { type: "multi_value_single_select", options: ["3.51 - 3.75", "4.26 - 4.50"], value: "4.26 - 4.50" }),
+    field("Scale", "check", { type: "multi_value_single_select", options: ["0.0 - 4.0", "0.0 - 5.0"], value: "0.0 - 5.0" }),
+    field("Teams", "check", { type: "multi_value_multi_select", options: ["Web", "Backend"], value: ["Web"] }),
+  ];
+  const linked = { label: "Convertir sur 0.0 - 4.0", value: "3.51 - 3.75", also: { Scale: "0.0 - 4.0" } };
+  assert.deepEqual(choiceWrites(fields, fields[0], linked), [["GPA", "3.51 - 3.75"], ["Scale", "0.0 - 4.0"]]);
+  // Un choix multiple reçoit une liste ; un champ lié inconnu de la page n'est pas écrit.
+  assert.deepEqual(choiceWrites(fields, fields[2], { label: "Backend", value: "Backend", also: { Ailleurs: "x" } }), [["Teams", ["Backend"]]]);
+});
+
+test("un texte montré ne coupe ni après « ni avant » : ; ? !", () => {
+  assert.equal(typo("ce formulaire propose aussi « N/A » : vérifie"), "ce formulaire propose aussi «\u00a0N/A\u00a0»\u00a0: vérifie");
+  assert.equal(typo("Convertir sur 0.0 - 4.0 : 3.6, tranche « 3.51 - 3.75 »"), "Convertir sur 0.0 - 4.0\u00a0: 3.6, tranche «\u00a03.51 - 3.75\u00a0»");
+  assert.equal(typo("sans guillemets"), "sans guillemets");
+});
+
+describe("ce que le cerveau a à dire (copilote pour tous)", () => {
+  const view = (over: Partial<RunView>): RunView =>
+    ({ run: { state: "review", blockedReason: null } as RunView["run"], version: "v", brain: "idle", fields: [], ...over });
+
+  it("rien à dire : aucune ligne", () => {
+    assert.equal(noticeOf(view({})), null);
+    assert.equal(noticeOf(view({ notice: null })), null);
+  });
+
+  it("profil candidat vide : dit pourquoi rien n'est écrit, et où le remplir", () => {
+    assert.deepEqual(noticeOf(view({ notice: "no_profile" })), {
+      text: "Ton profil candidat est vide : Kairo n'a rien à écrire. Remplis-le, puis recharge cette page.",
+      link: { label: "Remplir mon profil candidat", path: "/reglages#ap-title" },
+    });
+  });
+
+  it("quota du plan : ce qui a été fait, ce qui reste à la personne, où changer d'abonnement", () => {
+    const quota = noticeOf(view({ notice: "quota" }));
+    assert.match(quota!.text, /ce mois-ci/);
+    assert.match(quota!.text, /le reste est à toi/);
+    assert.deepEqual(quota!.link, { label: "Voir mon abonnement", path: "/reglages#sub-title" });
+  });
+
+  it("IA en pause ou indisponible : jamais une impasse, le formulaire est rempli par les règles", () => {
+    for (const notice of ["spend_cap", "global_cap", "unavailable"] as const) {
+      const said = noticeOf(view({ notice }))!;
+      assert.match(said.text, /le reste est à toi/, notice);
+      assert.equal(said.link, undefined);
+    }
+  });
+
+  it("préparation qui n'aboutit pas : quoi faire, sans un mot de l'implémentation", () => {
+    for (const notice of ["unsupported", "form_mismatch", "failed"] as const) {
+      const said = noticeOf(view({ notice }))!;
+      assert.doesNotMatch(said.text, /worker|tâche|backend|sdk|modèle/i, notice);
+      assert.ok(said.text.length <= 140, notice);
+    }
+  });
+
+  it("le cerveau tarde : « ton Mac » seulement quand c'est bien lui qui sert la tâche", () => {
+    const waiting = view({ run: { state: "resolving", blockedReason: null } as RunView["run"], brain: "waiting" });
+    assert.match(statusLine({ ...waiting, brainOnMac: true })!, /Ton Mac ne répond pas/);
+    const cloud = statusLine(waiting)!;
+    assert.doesNotMatch(cloud, /Mac/);
+    assert.match(cloud, /Tes réponses arriveront ici/);
+    assert.equal(statusLine({ ...waiting, brain: "pending" }), "Kairo prépare tes réponses…");
+  });
+});

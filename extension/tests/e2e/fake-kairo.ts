@@ -1,0 +1,180 @@
+/**
+ * Faux Kairo pour le banc de bout en bout : un serveur HTTP local qui tient UN remplissage
+ * en mémoire et répond comme `/api/copilot/*` — avec les VRAIES fonctions pures de l'app
+ * (`app/src/lib/copilot.ts` : vue du panneau, état d'un champ, écritures, « ok », correction),
+ * pas une copie. Le « cerveau » est une fonction passée par le test : relevé → dossier (JSON
+ * tel qu'en base). Ce qui n'est pas rejoué ici : Supabase (RLS, jetons) — prouvé ailleurs
+ * (app/src/lib/__tests__/copilot-rest.test.mts, scraper/tests/test_copilot_db.py).
+ */
+import type { FieldValue, RunPatch, RunState, RunSummary, RunView, SubmittedBody, Survey } from "@kairo/lib/copilot";
+import { panelFields, parseRunPatch, runCounts, sanitizeSurvey, withCorrection, withReview, withWrites } from "@kairo/lib/copilot";
+import { toDossier } from "@kairo/lib/data";
+import type { Dossier } from "@kairo/lib/types";
+import http from "node:http";
+
+export interface Call {
+  method: string;
+  path: string;
+  body: any;
+  /** Le jeton présenté (`Authorization`), s'il y en a un. */
+  token?: string;
+}
+
+/** Ce que rend `POST /auth/pair` pour le bon code : la session de l'extension. */
+export const PAIRED = { access_token: "jeton-apparie", refresh_token: "rafraichissement-apparie", email: "ada.martin@example.org" };
+/** Le code affiché par « Connecter l'extension » dans le faux Kairo. */
+export const PAIRING_CODE = "K7QF-2M0W";
+
+export interface FakeKairo {
+  origin: string;
+  runId: string;
+  calls: Call[];
+  /** L'état du remplissage tel que la base le porterait. */
+  state(): RunState;
+  view(): RunView;
+  /** Dernier relevé reçu (assaini comme le ferait la route). */
+  survey(): Survey | null;
+  submitted(): SubmittedBody | null;
+  /** Appels aux routes de connexion (les autres sont dans `calls`). */
+  authCalls: Call[];
+  /** L'extension est déconnectée depuis l'app : son jeton est refusé partout. */
+  revoke(): void;
+  close(): Promise<void>;
+}
+
+export interface FakeOptions {
+  port: number;
+  /** Adresse que le service worker ouvrirait pour ce remplissage. */
+  openUrl: string;
+  /** L'annonce du remplissage, telle que le serveur la tient (`<board>/<numéro>`). */
+  jobRef: string | null;
+  job: RunSummary["job"];
+  /** Le cerveau : relevé d'une étape → dossier (JSON de la base). Peut prendre du temps. */
+  brain: (survey: Survey) => Promise<Record<string, unknown>> | Record<string, unknown>;
+}
+
+const RUN = "11111111-1111-4111-8111-111111111111";
+
+export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
+  const calls: Call[] = [];
+  const authCalls: Call[] = [];
+  let revoked = false;
+  let state: RunState = "queued";
+  let dossier: Dossier | null = null;
+  let survey: Survey | null = null;
+  let thinking = false;
+  let version = 1;
+  let sent: SubmittedBody | null = null;
+  const now = (): string => new Date().toISOString();
+
+  const summary = (): RunSummary => ({
+    id: RUN, applicationId: "22222222-2222-4222-8222-222222222222", batchId: null, position: 0, state, blockedReason: null,
+    provider: "greenhouse", openUrl: options.openUrl, formUrl: null, jobRef: options.jobRef, stepIndex: 0, stepCount: 1,
+    counts: dossier ? runCounts(panelFields(dossier)) : null, job: options.job, createdAt: "2026-10-07T10:00:00.000Z",
+  });
+  const view = (): RunView => ({ run: summary(), version: String(version), brain: thinking ? "pending" : "idle", fields: dossier ? panelFields(dossier) : [] });
+  const change = (next: Dossier): void => {
+    dossier = next;
+    version += 1;
+  };
+
+  async function route(method: string, path: string, body: any): Promise<[number, unknown]> {
+    if (path === "/auth/refresh") return [200, { access_token: "jeton-banc", refresh_token: "rafraichissement-banc", expires_at: Math.floor(Date.now() / 1000) + 3600 }];
+    if (path === "/auth/pair") {
+      const typed = String(body?.code ?? "").toUpperCase().replace(/[\s-]/g, "");
+      return typed === PAIRING_CODE.replace("-", "")
+        ? [200, { ...PAIRED, expires_at: Math.floor(Date.now() / 1000) + 3600 }]
+        : [401, { error: { code: "unauthenticated", message: "Code invalide ou expiré. Demande-en un nouveau dans Kairo." } }];
+    }
+    if (path === "/auth/logout") return [200, { ok: true }];
+    if (path.startsWith("/runs?")) return [200, { runs: state === "submitted" || state === "abandoned" ? [] : [summary()] }];
+    const m = /^\/runs\/([0-9a-f-]+)(\/.*)?$/.exec(path.split("?")[0]);
+    if (!m || m[1] !== RUN) return [404, { error: { code: "not_found", message: "Remplissage introuvable." } }];
+    const rest = m[2] ?? "";
+    if (method === "GET" && (rest === "" || rest === "/fields")) return [200, view()];
+    if (method === "PATCH" && rest === "") {
+      const patch: RunPatch | null = parseRunPatch(body);
+      if (!patch) return [400, { error: { code: "invalid", message: "Requête illisible." } }];
+      if (patch.state) state = patch.state;
+      if (patch.writes && dossier) change(withWrites(dossier, patch.writes, now()));
+      return [200, { run: summary() }];
+    }
+    if (method === "POST" && rest === "/survey") {
+      survey = sanitizeSurvey(body.survey);
+      if (!survey) return [400, { error: { code: "invalid", message: "Relevé illisible." } }];
+      state = "resolving";
+      thinking = true;
+      void Promise.resolve(options.brain(survey)).then((raw) => {
+        const next = toDossier(raw);
+        // Comme le worker : ce que la personne a corrigé entre-temps n'est pas perdu.
+        if (next && dossier) {
+          const mine = new Map(dossier.fields.filter((f) => f.edited || f.reviewedAt).map((f) => [f.key, f]));
+          next.fields = next.fields.map((f) => mine.get(f.key) ?? f);
+          next.runner = dossier.runner;
+        }
+        if (next) change(next);
+        thinking = false;
+      });
+      return [202, { version: String(version), brain: "pending" }];
+    }
+    if (!dossier) return [409, { error: { code: "run_not_live", message: "Pas encore de dossier." } }];
+    const field = /^\/fields\/([^/]+)(\/review)?$/.exec(rest);
+    if (field && method === "PUT") {
+      change(withCorrection(dossier, decodeURIComponent(field[1]), body.value as FieldValue, body.where, now()));
+      return [200, { version: String(version) }];
+    }
+    if (field && field[2] && method === "POST") {
+      change(withReview(dossier, decodeURIComponent(field[1]), now()));
+      return [200, { version: String(version) }];
+    }
+    if (method === "POST" && rest === "/submitted") {
+      sent = body as SubmittedBody;
+      state = "submitted";
+      return [200, { run: summary() }];
+    }
+    if (method === "POST" && rest === "/abandon") {
+      state = "abandoned";
+      return [200, { run: summary() }];
+    }
+    return [404, { error: { code: "not_found", message: "Route inconnue." } }];
+  }
+
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const path = (req.url ?? "").replace(/^\/api\/copilot/, "");
+      const text = Buffer.concat(chunks).toString("utf8");
+      const body = text ? JSON.parse(text) : undefined;
+      const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
+      (path.startsWith("/auth/") ? authCalls : calls).push({ method: req.method ?? "GET", path, body, ...(token ? { token } : {}) });
+      // Toute route sauf la connexion exige un jeton que ce Kairo a émis : le service worker le présente-t-il ?
+      const anonymous = ["/auth/refresh", "/auth/pair"].includes(path);
+      const authed = anonymous || (!revoked && (token === "jeton-banc" || token === PAIRED.access_token));
+      const refusal = revoked ? "Cette extension a été déconnectée depuis Kairo. Reconnecte-la avec un nouveau code." : "Connecte-toi.";
+      const work = authed ? route(req.method ?? "GET", path, body) : Promise.resolve([401, { error: { code: "unauthenticated", message: refusal } }] as [number, unknown]);
+      void work.then(([status, payload]) => {
+        res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+        res.end(JSON.stringify(payload));
+      });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(options.port, "127.0.0.1", resolve));
+  return {
+    origin: `http://127.0.0.1:${options.port}`,
+    runId: RUN,
+    calls,
+    authCalls,
+    revoke: () => void (revoked = true),
+    state: () => state,
+    view,
+    survey: () => survey,
+    submitted: () => sent,
+    // Une page restée ouverte sur cette origine garde sa connexion : on ne l'attend pas.
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}

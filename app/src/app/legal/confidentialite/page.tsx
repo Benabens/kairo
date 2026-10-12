@@ -42,6 +42,11 @@ export default function ConfidentialitePage() {
             votre validation, la transmettre à l&apos;employeur que vous avez choisi. Base : exécution du contrat.
           </li>
           <li>
+            <b>Extension Kairo pour Chrome</b> — si vous l&apos;installez, elle relève les questions du
+            formulaire de candidature que vous remplissez et y écrit vos réponses ; le détail est dans la{" "}
+            <Link href={LEGAL_PATHS.extension}>page de l&apos;extension</Link>. Base : exécution du contrat.
+          </li>
+          <li>
             <b>Réponses sensibles d&apos;un dossier</b> — certaines annonces posent des questions facultatives
             (handicap, origine, genre, statut d&apos;ancien combattant). Vous seul décidez d&apos;y répondre ;
             la réponse n&apos;est transmise qu&apos;à l&apos;employeur concerné, n&apos;est jamais envoyée à

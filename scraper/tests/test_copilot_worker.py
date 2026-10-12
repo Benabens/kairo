@@ -1,0 +1,660 @@
+"""Copilote, jalon S1 — le worker : une tâche `resolve` de la file → le dossier en base.
+
+Faux client Supabase en mémoire (tests/fakes.py) ; le formulaire est celui de Pinterest
+7838577 (schéma de l'API + relevé réel du script de page). Aucun réseau, aucun modèle.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import io
+import json
+import unittest
+from unittest import mock
+
+import copilot_worker as worker
+from tests.fakes import FakeDb
+from tests.test_apply_pinterest import BANK, PROFILE, SCHEMAS
+from tests.test_copilot_resolve import AUTH, STATE, SURVEY
+
+USER, RUN, APP, OPP = "user-owner", "run-1", "app-1", "opp-1"
+FORM = "https://boards.greenhouse.io/embed/job_app?for=pinterest&token=7838577"
+
+
+def store(**application) -> dict:
+    return {
+        "copilot_run": [
+            {
+                "id": RUN,
+                "user_id": USER,
+                "application_id": APP,
+                "survey": copy.deepcopy(SURVEY),
+                "form_url": FORM,
+                "state": "resolving",
+            }
+        ],
+        "application": [
+            {
+                "id": APP,
+                "user_id": USER,
+                "opportunity_id": OPP,
+                "status": "saved",
+                "apply_status": None,
+                "dossier": None,
+                "dossier_hash": None,
+                "approved_at": None,
+                "updated_at": "2026-10-07T10:00:00+00:00",
+                **application,
+            }
+        ],
+        "my_opportunity": [
+            {
+                "id": OPP,
+                "title": "Software Engineering Intern",
+                "company": "Pinterest",
+                "location": "San Francisco, CA, US",
+                "url": "https://job-boards.greenhouse.io/pinterest/jobs/7838577",
+                "source": "ats:greenhouse:pinterest",
+                "fit_verdict": None,
+                "fit_gaps": [],
+            }
+        ],
+        "application_event": [],
+    }
+
+
+class NetworkDb(FakeDb):
+    """Comme le réseau : une LECTURE rend une copie des lignes (le faux client de base les
+    rend par référence, ce qui masquerait une écriture faite à partir d'une copie périmée)."""
+
+    def table(self, name):
+        table = super().table(name)
+        execute = table.execute
+
+        def copied():
+            result = execute()
+            if table._update is None:
+                result.data = copy.deepcopy(result.data)
+            return result
+
+        table.execute = copied
+        return table
+
+
+TASK = {"id": "task-1", "user_id": USER, "run_id": RUN, "kind": "resolve", "input": {"step": 0}}
+
+
+def handle(db: FakeDb, *, logs: list[str] | None = None, fetch=None, task=TASK, profile=PROFILE):
+    return worker.handle(
+        db,
+        task,
+        profile=profile,
+        bank=BANK,
+        llm=None,
+        fetch=fetch or (lambda _token, job_id: SCHEMAS[job_id]),
+        # Aucun test ne sort sur le réseau : les listes d'un board se passent à la main.
+        fetch_education=lambda _token, _names: None,
+        log=(logs if logs is not None else []).append,
+    )
+
+
+def fields(db: FakeDb) -> dict[str, dict]:
+    return {f["key"]: f for f in db.store["application"][0]["dossier"]["fields"]}
+
+
+class ResolveTaskTests(unittest.TestCase):
+    def test_the_dossier_is_written_with_what_the_page_needs(self) -> None:
+        db = FakeDb(store())
+        result = handle(db)
+        row = db.store["application"][0]
+        self.assertIn(row["apply_status"], ("drafted", "ready"))
+        self.assertEqual(row["dossier"]["job"]["gh_id"], "7838577")
+        f = fields(db)
+        self.assertEqual(
+            (f["first_name"]["value"], f["first_name"]["survey_key"]), ("Test", "first_name")
+        )
+        self.assertEqual(f[STATE]["widget"], "react_select")
+        # Résultat de la tâche : des comptes, et si l'API a répondu.
+        self.assertEqual(result["api"], True)
+        self.assertEqual(result["fields"], len([x for x in f.values() if x["kind"] != "hidden"]))
+        self.assertNotIn("Test", json.dumps(result))
+
+    def test_what_ben_corrects_while_the_brain_works_is_not_lost(self) -> None:
+        db = NetworkDb(store())
+        handle(db)  # premier dossier
+        row = db.store["application"][0]
+
+        def ben_edits_meanwhile(_token, job_id):
+            # Pendant que le worker interroge l'API, Ben corrige un champ dans le panneau :
+            # la ligne est REMPLACÉE en base (la copie lue par le worker est périmée).
+            fresh = copy.deepcopy(row["dossier"])
+            for f in fresh["fields"]:
+                if f["key"] == STATE:
+                    f.update(value="Kansas", edited=True, edited_at="2026-10-07T10:01:00+00:00")
+            row.update(dossier=fresh, updated_at="2026-10-07T10:01:00+00:00")
+            return SCHEMAS[job_id]
+
+        handle(db, fetch=ben_edits_meanwhile)
+        self.assertEqual(
+            (fields(db)[STATE]["value"], fields(db)[STATE]["edited"]), ("Kansas", True)
+        )
+
+    def test_the_form_open_in_the_tab_must_be_the_one_of_the_dossier(self) -> None:
+        db = FakeDb(store())
+        handle(db)
+        before = copy.deepcopy(db.store["application"][0]["dossier"])
+        db.store["copilot_run"][0]["form_url"] = FORM.replace("7838577", "8138034")
+        with self.assertRaises(worker.TaskError) as caught:
+            handle(db)
+        self.assertEqual(caught.exception.code, "form_mismatch")
+        self.assertEqual(db.store["application"][0]["dossier"], before)
+
+    def test_same_job_number_on_another_board_is_another_form(self) -> None:
+        # Un formulaire d'une AUTRE entreprise qui porterait le même numéro d'annonce (l'adresse
+        # est choisie par qui publie la page) ne reçoit jamais le dossier de celle-ci.
+        db = FakeDb(store())
+        handle(db)
+        before = copy.deepcopy(db.store["application"][0]["dossier"])
+        db.store["copilot_run"][0]["form_url"] = FORM.replace("for=pinterest", "for=attackerco")
+        with self.assertRaises(worker.TaskError) as caught:
+            handle(db)
+        self.assertEqual(caught.exception.code, "form_mismatch")
+        self.assertEqual(db.store["application"][0]["dossier"], before)
+
+    def test_a_first_dossier_is_never_built_for_another_board_than_the_offer(self) -> None:
+        db = FakeDb(store())
+        db.store["copilot_run"][0]["form_url"] = FORM.replace("for=pinterest", "for=attackerco")
+        with self.assertRaises(worker.TaskError) as caught:
+            handle(db)
+        self.assertEqual(caught.exception.code, "form_mismatch")
+        self.assertIsNone(db.store["application"][0]["dossier"])
+
+    def test_an_unreachable_api_falls_back_on_the_page(self) -> None:
+        def down(_token, _job_id):
+            raise OSError("réseau coupé")
+
+        db = FakeDb(store())
+        result = handle(db, fetch=down)
+        self.assertEqual(result["api"], False)
+        self.assertEqual(fields(db)["first_name"]["value"], "Test")
+
+    def test_someone_elses_run_does_not_exist(self) -> None:
+        db = FakeDb(store())
+        with self.assertRaises(worker.TaskError) as caught:
+            handle(db, task={**TASK, "user_id": "user-alice"})
+        self.assertEqual(caught.exception.code, "not_found")
+        self.assertIsNone(db.store["application"][0]["dossier"])
+
+    def test_only_resolve_exists_in_s1(self) -> None:
+        with self.assertRaises(worker.TaskError) as caught:
+            handle(FakeDb(store()), task={**TASK, "kind": "draft"})
+        self.assertEqual(caught.exception.code, "unsupported")
+
+    def test_the_journal_never_carries_an_answer(self) -> None:
+        logs: list[str] = []
+        db = FakeDb(store())
+        handle(db, logs=logs)
+        text = "\n".join(logs)
+        self.assertIn("Pinterest", text)
+        answers = [fields(db)[AUTH]["value"], "t@example.com", "+33 7 00 00 00 00", "Candidat"]
+        self.assertTrue(all(answers))
+        for answer in answers:
+            self.assertNotIn(answer, text)
+        for sensitive in ("I don't wish to answer", "Decline to self-identify"):
+            self.assertNotIn(sensitive, text)
+
+
+CONSENT = "page:gdpr_demographic_data_consent_given"
+TEN = [
+    "truthfulness",
+    "privacy_notice",
+    "data_processing",
+    "data_retention",
+    "talent_pool",
+    "marketing",
+    "background_check",
+    "criminal_record",
+    "sanctions",
+    "non_compete",
+]
+
+
+class ConsentRulesTests(unittest.TestCase):
+    """Le worker lit les règles de cases de consentement du COMPTE de la tâche (083), et
+    d'aucun autre ; sans règle — ou sans la table — il ne coche jamais rien."""
+
+    def with_rules(self, user: str, choice: str = "check") -> dict:
+        return store() | {
+            "attestation_choice": [{"user_id": user, "type": t, "choice": choice} for t in TEN],
+            "attestation_wording": [],
+        }
+
+    def test_the_rules_of_the_account_tick_its_consent_box(self) -> None:
+        db = FakeDb(self.with_rules(USER))
+        handle(db)
+        box = fields(db)[CONSENT]
+        self.assertIs(box["value"], True)
+        self.assertEqual(box["source"], "rule:data_processing")
+        self.assertEqual(box["attestation"]["rule"], "check")
+
+    def test_the_rules_of_another_account_are_never_used(self) -> None:
+        db = FakeDb(self.with_rules("user-alice"))
+        handle(db)
+        box = fields(db)[CONSENT]
+        self.assertIsNot(box["value"], True)
+        self.assertEqual(box["attestation"]["ask"], "no_rule")
+
+    def test_no_line_no_tick(self) -> None:
+        db = FakeDb(store() | {"attestation_choice": [], "attestation_wording": []})
+        handle(db)
+        self.assertIsNot(fields(db)[CONSENT]["value"], True)
+
+    def test_a_base_without_the_tables_never_ticks_and_never_crashes(self) -> None:
+        # Migration 083 pas encore appliquée : PostgREST ne connaît pas la table.
+        class Missing(Exception):
+            code = "PGRST205"
+
+        class Before083(FakeDb):
+            def table(self, name):
+                if name.startswith("attestation_"):
+                    raise Missing(name)
+                return super().table(name)
+
+        db = Before083(store())
+        handle(db)
+        self.assertIsNot(fields(db)[CONSENT]["value"], True)
+
+    def test_another_failure_reading_the_rules_is_not_swallowed(self) -> None:
+        # Une panne n'est pas « pas de règle » : la tâche échoue, elle sera rejouée.
+        class Down(FakeDb):
+            def table(self, name):
+                if name.startswith("attestation_"):
+                    raise RuntimeError("réseau")
+                return super().table(name)
+
+        with self.assertRaises(RuntimeError):
+            handle(Down(store()))
+
+    def test_a_wording_the_person_filed_reaches_the_brain(self) -> None:
+        from apply import attestation as att
+
+        label = next(
+            q["label"]
+            for q in SURVEY["questions"]
+            if q["key"] == "gdpr_demographic_data_consent_given"
+        )
+        rows = self.with_rules(USER)
+        # Elle a rangé CETTE formulation « à l'envers » : sa lecture passe avant la règle du code.
+        rows["attestation_wording"] = [
+            {
+                "user_id": USER,
+                "fingerprint": att.fingerprint(label),
+                "type": "data_processing",
+                "checked_means": "refuse",
+            },
+            {
+                "user_id": "user-alice",
+                "fingerprint": att.fingerprint(label),
+                "type": "marketing",
+                "checked_means": "accept",
+            },
+        ]
+        db = FakeDb(rows)
+        handle(db)
+        box = fields(db)[CONSENT]
+        self.assertIs(box["value"], False)
+        self.assertEqual(
+            box["attestation"], {"types": ["data_processing"], "rule": "check", "sense": "refuse"}
+        )
+
+
+class FillAllTests(unittest.TestCase):
+    """« Que ça remplisse tout » (09/10), vu du worker : sur le vrai formulaire du premier
+    essai, il va chercher les listes du bloc « Education » du board et pose au modèle, une
+    fois, les listes que le profil ne tranche pas."""
+
+    def setUp(self) -> None:
+        from tests import test_copilot_fill_all as hrt
+
+        self.hrt = hrt
+        worker._EDUCATION.clear()
+        self.addCleanup(worker._EDUCATION.clear)
+        rows = store()
+        rows["copilot_run"][0].update(survey=copy.deepcopy(hrt.SURVEY), form_url=hrt.URL)
+        rows["my_opportunity"][0].update(
+            title="Data Scientist Intern - 2027",
+            company="Hudson River Trading",
+            location="London, United Kingdom; New York, NY, United States",
+            url="https://www.hudsonrivertrading.com/hrt-job/data-scientist-intern-2027/?gh_jid=8257369",
+            source="ats:greenhouse:wehrtyou",
+        )
+        self.rows = rows
+        self.asked: list[tuple] = []
+
+    def lists(self, token, names):
+        self.asked.append((token, list(names)))
+        return {**self.hrt.LISTS, "schools": ["Ecole Polytechnique Fédérale de Lausanne"]}
+
+    def run_task(self, db, *, llm=None, fetch=None, lists=None):
+        return worker.handle(
+            db,
+            TASK,
+            profile=self.hrt.profile(),
+            bank=BANK,
+            llm=llm,
+            fetch=fetch or (lambda _token, _job: self.hrt.SCHEMA),
+            fetch_education=lists or self.lists,
+            log=[].append,
+        )
+
+    def test_the_education_block_is_filled_from_the_lists_of_the_board(self) -> None:
+        db = FakeDb(self.rows)
+        self.run_task(db)
+        f = fields(db)
+        self.assertEqual(
+            self.asked, [("wehrtyou", ["EPFL", "Ecole Polytechnique Fédérale de Lausanne"])]
+        )
+        # L'école : le libellé exact de la liste du board ; son sigle reste une variante.
+        self.assertEqual(f["page:school--0"]["value"], "Ecole Polytechnique Fédérale de Lausanne")
+        self.assertIn("EPFL", f["page:school--0"]["hints"]["variants"])
+        self.assertEqual(f["page:degree--0"]["value"], "Bachelor's Degree")
+        self.assertEqual(
+            (f["page:start-year--0"]["value"], f["page:end-year--0"]["value"]), ("2024", "2028")
+        )
+
+    def test_the_lists_are_read_once_per_board_and_never_without_the_block(self) -> None:
+        db = FakeDb(self.rows)
+        self.run_task(db)
+        self.run_task(db)  # relevé suivant du même formulaire
+        self.assertEqual(len(self.asked), 1)
+        other = FakeDb(store())  # ce relevé de Pinterest ne porte pas de bloc « Education »
+        worker.handle(
+            other,
+            TASK,
+            profile=PROFILE,
+            bank=BANK,
+            llm=None,
+            fetch=lambda _token, job_id: SCHEMAS[job_id],
+            fetch_education=self.lists,
+            log=[].append,
+        )
+        self.assertEqual(len(self.asked), 1)
+
+    def test_lists_out_of_reach_never_stop_the_task(self) -> None:
+        def down(_token, _names):
+            raise OSError("réseau")
+
+        db = FakeDb(self.rows)
+        self.run_task(db, lists=down)
+        f = fields(db)
+        self.assertEqual(
+            (f["page:school--0"]["value"], f["page:degree--0"]["value"]),
+            ("EPFL", "Bachelor's Degree"),
+        )
+
+    def test_the_model_is_asked_once_even_when_the_dossier_moves_under_the_worker(self) -> None:
+        db = NetworkDb(self.rows)
+        model = self.hrt.Model(self.hrt.CANDIDATE)
+        row = db.store["application"][0]
+        moved = []
+
+        def someone_writes_meanwhile(_token, _job):
+            # Entre la lecture du dossier et son écriture, la ligne change (autre onglet).
+            if not moved:
+                moved.append(True)
+                row["updated_at"] = "2026-10-09T11:21:00+00:00"
+            return self.hrt.SCHEMA
+
+        self.run_task(db, llm=model, fetch=someone_writes_meanwhile)
+        self.assertEqual(len(model.prompts), 1)
+        f = fields(db)
+        self.assertEqual(
+            (f[self.hrt.HOW_HEARD]["value"], f[self.hrt.HOW_HEARD]["source"]),
+            ("HRT Job Board", "llm:choice"),
+        )
+        self.assertEqual(
+            f[self.hrt.OFFICE]["advice"]["choices"], [{"label": "New York", "value": "New York"}]
+        )
+
+    def test_what_the_account_answered_on_another_application_is_reused(self) -> None:
+        # Même question, même liste, sur une autre candidature du MÊME compte : même réponse,
+        # sans rappeler le modèle pour elle. Le dossier d'un autre compte n'est jamais lu.
+        from apply import copilot as brain
+        from apply.planner import Planner
+
+        elsewhere = brain.resolve(
+            Planner(self.hrt.profile(), {}, llm=self.hrt.Model(self.hrt.CANDIDATE)),
+            survey=self.hrt.SURVEY,
+            schema=self.hrt.SCHEMA,
+            token="wehrtyou",
+            job_id="8052083",
+            url=self.hrt.URL,
+            education=self.hrt.LISTS,
+        )
+        stranger = copy.deepcopy(elsewhere)
+        for f in stranger["fields"]:
+            if f["key"] == self.hrt.OFFICE:
+                f.update(value="Singapore", edited=True)
+        row = {"opportunity_id": "opp-x", "status": "saved", "apply_status": None}
+        self.rows["application"] += [
+            {
+                "id": "app-2",
+                "user_id": USER,
+                "dossier": elsewhere,
+                "updated_at": "2026-10-08",
+                **row,
+            },
+            {
+                "id": "app-3",
+                "user_id": "user-bob",
+                "dossier": stranger,
+                "updated_at": "2026-10-09",
+                **row,
+            },
+        ]
+        db = FakeDb(self.rows)
+        model = self.hrt.Model({"": ("Other", "x", [])})
+        self.run_task(db, llm=model)
+        f = fields(db)
+        self.assertEqual(
+            (f[self.hrt.HOW_HEARD]["value"], f[self.hrt.HOW_HEARD]["source"]),
+            ("HRT Job Board", "memory"),
+        )
+        self.assertEqual(f[self.hrt.OFFICE]["value"], "London")  # jamais « Singapore »
+        asked = {q["question"] for batch in model.asked for q in batch}
+        self.assertNotIn(f[self.hrt.HOW_HEARD]["label"], asked)
+
+    def test_the_journal_and_the_task_result_carry_no_answer(self) -> None:
+        logs: list[str] = []
+        db = FakeDb(self.rows)
+        result = worker.handle(
+            db,
+            TASK,
+            profile=self.hrt.profile(gpa="5.4", gpa_scale=6),
+            bank=BANK,
+            llm=self.hrt.Model(self.hrt.CANDIDATE),
+            fetch=lambda _t, _j: self.hrt.SCHEMA,
+            fetch_education=self.lists,
+            log=logs.append,
+        )
+        out = json.dumps(result) + " ".join(logs)
+        for answer in (
+            "HRT Job Board",
+            'London"',
+            "4.26",
+            "5.4",
+            "Bachelor",
+            "EPFL",
+            "Polytechnique",
+        ):
+            self.assertNotIn(answer, out, answer)
+        self.assertEqual(result["fields"], 36)
+        # 36 moins : CV et lettre (pas de document ici), GitHub, lycée et handicap (absents de ce
+        # profil de test), prénom d'usage, quatre facultatifs sans objet, l'accusé de lecture.
+        self.assertEqual(result["resolved"], 25)
+
+
+class _Queue:
+    """La file, vue du worker : `copilot_task_claim` rend une tâche à la fois, puis rien."""
+
+    def __init__(self, *tasks: dict) -> None:
+        self.waiting, self.claims, self.updates = list(tasks), [], []
+
+    def rpc(self, name: str, params: dict):
+        self.claims.append((name, params))
+        return self
+
+    def execute(self):
+        return mock.Mock(data=[self.waiting.pop(0)] if self.waiting else [])
+
+    def table(self, name: str):
+        queue = self
+
+        class _Update:
+            def update(self, values: dict):
+                self.values = values
+                return self
+
+            def eq(self, column: str, value: str):
+                queue.updates.append((name, column, value, self.values))
+                return mock.Mock(execute=lambda: None)
+
+        return _Update()
+
+
+class QueueLoopTests(unittest.TestCase):
+    """Une passe du worker sur la file : ce que la tâche garde de chaque issue."""
+
+    def one_pass(self, handle) -> tuple[_Queue, list[str], list]:
+        queue, logs, served = _Queue(dict(TASK)), [], []
+
+        def client_for(user):
+            served.append(user)
+            return queue if user is None else FakeDb(store())
+
+        with (
+            mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(PROFILE)),
+            mock.patch.object(worker, "handle", handle),
+        ):
+            done = worker.run_once(
+                client_for,
+                "claude-cli",
+                "mac:claude-cli",
+                account=worker.local_account(BANK, None),
+                log=logs.append,
+            )
+        self.assertEqual(done, 1)
+        return queue, logs, served
+
+    def test_a_task_is_claimed_for_this_backend_served_for_its_account_and_closed(self) -> None:
+        queue, _logs, served = self.one_pass(lambda *_a, **_k: {"fields": 3})
+        claim = ("copilot_task_claim", {"p_backend": "claude-cli", "p_worker": "mac:claude-cli"})
+        self.assertEqual(queue.claims[0], claim)
+        # Le client de la file, puis celui du COMPTE de la tâche — jamais un autre.
+        self.assertEqual(served, [None, USER])
+        ((table, column, value, fields),) = queue.updates
+        self.assertEqual((table, column, value), ("copilot_task", "id", TASK["id"]))
+        self.assertEqual(
+            (fields["status"], fields["result"], fields["message"]), ("done", {"fields": 3}, None)
+        )
+        self.assertTrue(fields["finished_at"])
+
+    def test_a_refusal_is_kept_with_its_code(self) -> None:
+        def refuse(*_a, **_k):
+            raise worker.TaskError(
+                "form_mismatch", "Le formulaire ouvert n'est pas celui du dossier."
+            )
+
+        queue, _logs, _served = self.one_pass(refuse)
+        fields = queue.updates[0][3]
+        self.assertEqual(fields["status"], "failed")
+        self.assertTrue(fields["message"].startswith("form_mismatch"))
+
+    def test_an_unexpected_error_never_carries_its_message(self) -> None:
+        # Le message d'une exception peut citer une réponse : ni dans la tâche, ni au journal.
+        def crash(*_a, **_k):
+            raise ValueError("Citizenship: marque-espionne")
+
+        queue, logs, _served = self.one_pass(crash)
+        fields = queue.updates[0][3]
+        self.assertEqual((fields["status"], fields["message"]), ("failed", "error : ValueError"))
+        self.assertNotIn("marque-espionne", json.dumps(fields) + " ".join(logs))
+
+
+class CommandLineTests(unittest.TestCase):
+    """La commande elle-même, telle que la personne la lance (mode d'emploi, étapes 2 et 4) :
+    aucun autre test n'entrait dans `main()` — elle plantait avant de lire ses options."""
+
+    def run_main(self, *argv: str, profile=PROFILE) -> tuple[str, list]:
+        passes: list = []
+
+        def run_once(_client_for, backend, _worker, *, account, log=print):
+            served = account(None, {})  # le compte que la passe donnerait à une tâche
+            passes.append((backend, served.bank, served.llm))
+            return 0
+
+        out = io.StringIO()
+        with (
+            mock.patch("sys.argv", ["copilot_worker.py", *argv]),
+            mock.patch.object(worker, "load_dotenv", lambda *_a, **_k: None),
+            mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(profile)),
+            mock.patch.object(worker.prof, "load_answer_bank", lambda: BANK),
+            mock.patch.object(worker, "run_once", run_once),
+            mock.patch.object(worker.db, "get_client", lambda *_a: object()),
+            contextlib.redirect_stdout(out),
+        ):
+            worker.main()
+        return out.getvalue(), passes
+
+    def test_check_reads_the_local_profile_and_does_nothing_else(self) -> None:
+        out, passes = self.run_main("--check")
+        self.assertIn("Profil admis", out)
+        self.assertEqual(passes, [])
+
+    def test_check_admits_a_profile_with_grades_coursework_and_availability_limit(self) -> None:
+        richer = copy.deepcopy(PROFILE)
+        richer.setdefault("education", {}).update(gpa="5.4 / 6", coursework=["Algorithms"])
+        richer.setdefault("availability", {})["max_full_time_months"] = 6
+        out, _passes = self.run_main("--check", profile=richer)
+        self.assertIn("Profil admis", out)
+        # Le journal nomme des clés, jamais une valeur.
+        self.assertNotIn("5.4", out)
+
+    def test_one_pass_serves_the_owner_backend_by_default(self) -> None:
+        out, passes = self.run_main("--once", "--no-llm")
+        self.assertEqual([(b, llm) for b, _bank, llm in passes], [("claude-cli", None)])
+        self.assertIn("claude-cli", out)
+
+    def test_free_texts_go_through_the_owner_route(self) -> None:
+        # Le routage réel, sans appel : le client du propriétaire arrive jusqu'à la passe.
+        route = worker.routing.resolve_for_user(user_email="ben@example.org", override="mock")
+        with mock.patch.object(worker.routing, "resolve_for_user", lambda **_k: route):
+            _out, passes = self.run_main("--once")
+        self.assertIs(passes[0][2], route.client)
+
+    def test_no_route_for_the_owner_means_the_raw_bank_not_a_crash(self) -> None:
+        def unavailable(**_k):
+            raise worker.routing.BackendUnavailable("claude introuvable")
+
+        with mock.patch.object(worker.routing, "resolve_for_user", unavailable):
+            out, passes = self.run_main("--once")
+        self.assertIsNone(passes[0][2])
+        self.assertIn("banque brute", out)
+
+    def test_the_owner_is_never_billed(self) -> None:
+        # Le compte du propriétaire : son abonnement, aucun budget à tenir, rien à compter.
+        _out, passes = self.run_main("--once", "--no-llm")
+        account = worker.local_account(BANK, None)
+        with mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(PROFILE)):
+            self.assertIsNone(account(None, {}).budget)
+        self.assertEqual(passes[0][0], "claude-cli")
+
+    def test_a_profile_with_a_key_outside_the_list_stops_the_worker(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main("--check", profile={**PROFILE, "religion": "x"})
+        self.assertIn("Profil local refusé", str(stop.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()
