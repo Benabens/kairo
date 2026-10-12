@@ -26,6 +26,7 @@ Rien de tout cela n'est dans le code : ce sont des réglages.
 | `billing_checkout` | 10 par heure | `/api/billing/checkout` |
 | `billing_portal` | 20 par heure | `/api/billing/portal` |
 | `llm_enqueue` | 30 par heure | `saveProfile` (`app/src/lib/data-actions.ts`) ; l'appel direct de la RPC ne passe pas par elle — un seul job ouvert par compte, budget décidé par le worker |
+| `rerank` | 20 par heure | DANS la RPC `llm_job_enqueue('rerank')` (migration 100), pas dans une route : l'appel direct est borné aussi. Compté seulement quand un job naît ; un job déjà ouvert est rendu tel quel. Aucune IA : la borne protège le worker, pas un budget |
 | `apply_job` | 20 par heure | à brancher par le chantier 3 (essai, envoi) |
 | `profile_save` | 60 par heure | à brancher par les chantiers 1 et 3 |
 | `account_export` | 3 par jour | à brancher par le chantier 4 (export, suppression) |

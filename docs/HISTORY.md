@@ -655,3 +655,37 @@ blocages, traités ensemble ; détail, causes prouvées et limites dans `docs/co
   `scraper/apply_limits.py`, citation de l'annonce — 59 annonces du catalogue le 13/10).
 - **Mur de connexion, « crée ton profil »** : reconnus sur la page ; le copilote attend, le dit,
   reprend seul, préremplit le nom et laisse le bouton à la personne. Extension 0.3.0.
+
+## 13/10/2026 — Classement, étape B : saisie du profil, recalcul à la demande, éligibilité des comptes publics (branche `ranking-2`)
+
+**Demande** (Ben, relayée par Cowork le 12/10 au soir) : « valable pour absolument tous les utilisateurs ».
+Écran de saisie, recalcul du compte à chaque changement de profil, recalcul planifié hors du Mac, éligibilité
+de la tête du classement pour les comptes publics, et les deux défauts notés (postes salariés classés en
+stage, notes instables entre copies).
+
+**Fait** :
+- Réglages (section « Faisabilité », tous les comptes, propriétaire compris) et accueil : pays sans visa, pays
+  avec visa (groupe UE + EEE, 250 pays), langues de travail, niveau d'études. Listes fermées générées depuis
+  CLDR ; l'app n'écrit que des codes du barème. Vide = règle éteinte.
+- Migration 100 : job `rerank` (backend `none`). L'app l'enfile quand ces champs changent ; le worker Railway
+  le prend pour tous les comptes avant les jobs d'IA ; Réglages suit le recalcul jusqu'à sa fin. Cadence bornée
+  en base (20 par heure et par compte), payload d'un compte jeté.
+- Éligibilité des comptes publics : chaîne notation → exigences de la tête du classement → recalcul, enfilée
+  par le worker seul ; quota du jour et plafonds vérifiés avant l'appel ; profil du compte lu en base
+  (`fit.me_from_profile`), jamais `me.yaml`.
+- Règles (lecture v2, barème rank-v2) : annonce rangée en stage sans mention de stage (× 0,5), poste confirmé
+  (× 0,3), stage de six mois en France (« à vérifier »), tournures françaises du niveau (« Bac+5/4 »,
+  « dernière année de cycle d'ingénieur », « Master 2 »), note médiane entre copies d'une même annonce.
+
+**Mesure hors ligne** (`docs/RANKING.md` § 10) : 80 et plus 473 → 330 ; 108 des 470 stages à 80 et plus
+étaient des postes salariés ; 330 annonces portent une médiane.
+
+**Diagnostics** : (1) les postes salariés rangés en stage ne viennent pas d'une erreur de l'IA mais de la
+recherche « internship » de LinkedIn et d'Indeed (3 750 lignes sans mention de stage, 16 seulement sur les
+pages carrières) : l'IA croit le type annoncé. (2) Le fichier `me.yaml` du propriétaire est dans le dépôt,
+donc sur Railway : avant ce chantier, lancer les exigences pour un autre compte l'aurait jugé avec le profil
+de Ben. (3) L'app n'affiche `fit_verdict` nulle part.
+
+**Ce qui n'est pas réglé** : les stages français sans texte en tête du classement (Stellantis, MBDA, Airbus…).
+Rien dans le titre ne dit leur niveau ; 31 des 50 premiers stages n'ont pas de texte. La suite : aller chercher
+le texte des offres de tête.
