@@ -1,0 +1,186 @@
+"""Workday — sites `<client>.wdN.myworkdayjobs.com/<site>`.
+
+API publique du site carrière (celle que la page appelle) :
+
+- liste `POST /wday/cxs/<client>/<site>/jobs` `{appliedFacets, limit, offset, searchText}`,
+  20 annonces par page au plus ; `total` n'est rendu que sur la première page (0 ensuite) et
+  plafonne à 2 000 ;
+- détail `GET /wday/cxs/<client>/<site><externalPath>`.
+
+Paramètres du registre : `host`, `tenant`, `site`.
+
+Un site Workday compte souvent des milliers d'annonces. Plutôt que tout lire, on demande
+au site CE QU'IL range lui-même chez les étudiants : les valeurs de facette dont le libellé
+le dit (« Intern (Fixed Term) », « New College Graduate », « Univ Employment »…). Ces
+annonces passent sans filtre de titres — un poste « Software QA Engineer » de la facette
+« New College Graduate » est bien un premier emploi. Site sans facette de ce genre :
+recherche plein texte des mots étudiants, puis filtre de titres.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+from urllib.parse import urlsplit
+
+from ..base import RawOpportunity
+from .core import STUDENT_TERMS, BoardTarget, Stub, classify, iso_date, offer
+from .http import PoliteHttp
+
+PROVIDER = "workday"
+_PAGE = 20
+_MAX_PAGES = 150
+_TOTAL_CAP = 2000
+_HOST_RE = re.compile(r"([\w-]+)\.(wd\d+)\.myworkdayjobs\.com", re.IGNORECASE)
+_SITE_RE = re.compile(
+    r"([\w-]+\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([A-Za-z0-9_-]+)", re.IGNORECASE
+)
+_LOCALE_RE = re.compile(r"^[a-z]{2}-[A-Z]{2}$")
+_STUDENT_FACET_RE = re.compile(
+    r"(?i)\bintern|\bgraduate|\bstudent|\buniv|\bcampus|\bapprenti|\btrainee|\bearly career|"
+    r"\bco-?op\b|\bnew college|\bstagiaire|\balternan"
+)
+_VAGUE_FACET_RE = re.compile(r"(?i)\buniv|\bcampus|\bstudent|\bearly career")
+
+
+def _api(target: BoardTarget) -> str:
+    params = target.params
+    return f"https://{params['host']}/wday/cxs/{params['tenant']}/{params['site']}"
+
+
+def _public(target: BoardTarget) -> str:
+    return f"https://{target.params['host']}/{target.params['site']}"
+
+
+def _page(
+    http: PoliteHttp, target: BoardTarget, *, facets: dict[str, list[str]], text: str, offset: int
+) -> dict[str, Any]:
+    return http.json(
+        f"{_api(target)}/jobs",
+        body={"appliedFacets": facets, "limit": _PAGE, "offset": offset, "searchText": text},
+    )
+
+
+def _stub(target: BoardTarget, posting: dict[str, Any], **flags: Any) -> Stub | None:
+    path = str(posting.get("externalPath") or "")
+    title = str(posting.get("title") or "").strip()
+    if not path or not title:
+        return None
+    return Stub(
+        id=posting_id(path) or path,
+        title=title,
+        location=str(posting.get("locationsText") or "").strip(),
+        url=f"{_public(target)}{path}",
+        student=flags.get("student"),
+        raw={"employment_type": flags.get("employment_type", "")},
+    )
+
+
+def _all_pages(
+    http: PoliteHttp,
+    target: BoardTarget,
+    first: dict[str, Any] | None = None,
+    *,
+    facets: dict[str, list[str]] | None = None,
+    text: str = "",
+) -> list[dict[str, Any]]:
+    postings: list[dict[str, Any]] = []
+    total: int | None = None
+    offset = 0
+    for _ in range(_MAX_PAGES):
+        data = first if first is not None and offset == 0 else _page(
+            http, target, facets=facets or {}, text=text, offset=offset
+        )
+        batch = data.get("jobPostings") or []
+        if total is None:
+            total = int(data.get("total") or 0)
+        postings.extend(batch)
+        offset += _PAGE
+        # `total` plafonne à 2 000 : au plafond, seule une page vide dit la fin.
+        if not batch or (total < _TOTAL_CAP and offset >= total):
+            break
+    return postings
+
+
+def _student_facets(first: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Valeurs de facette que le site range chez les étudiants : (paramètre, id, libellé)."""
+    found = []
+    for facet in first.get("facets") or []:
+        for value in facet.get("values") or []:
+            label = str(value.get("descriptor") or "")
+            if value.get("id") and _STUDENT_FACET_RE.search(label):
+                found.append((str(facet.get("facetParameter") or ""), str(value["id"]), label))
+    # Du plus précis au plus vague : une annonce rangée sous « Intern » ET sous « Univ
+    # Employment » garde le libellé qui dit son type.
+    def vagueness(facet: tuple[str, str, str]) -> int:
+        if classify("", facet[2]) == "internship":
+            return 0
+        return 2 if _VAGUE_FACET_RE.search(facet[2]) else 1
+
+    return sorted((f for f in found if f[0]), key=vagueness)
+
+
+def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
+    first = _page(http, target, facets={}, text="", offset=0)
+    stubs: dict[str, Stub] = {}
+
+    def keep(postings: list[dict[str, Any]], **flags: Any) -> None:
+        for posting in postings:
+            stub = _stub(target, posting, **flags)
+            if stub is not None:
+                stubs.setdefault(stub.id, stub)
+
+    if target.all_titles:
+        keep(_all_pages(http, target, first))
+        return list(stubs.values())
+    facets = _student_facets(first)
+    if facets:
+        for parameter, value_id, label in facets:
+            keep(
+                _all_pages(http, target, facets={parameter: [value_id]}),
+                student=True,
+                employment_type=label,
+            )
+    else:
+        for term in target.params.get("search_terms") or STUDENT_TERMS:
+            keep(_all_pages(http, target, text=str(term)))
+    return list(stubs.values())
+
+
+def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
+    path = stub.url.removeprefix(_public(target))
+    info = http.json(f"{_api(target)}{path}").get("jobPostingInfo") or {}
+    others = [str(loc).strip() for loc in (info.get("additionalLocations") or [])]
+    return offer(
+        target,
+        title=str(info.get("title") or stub.title),
+        location=str(info.get("location") or stub.location),
+        url=stub.url,
+        description=info.get("jobDescription"),
+        posted_at=iso_date(info.get("startDate")),
+        deadline=iso_date(info.get("endDate")),
+        employment_type=str(stub.raw.get("employment_type") or ""),
+        workplace_type=str(info.get("remoteType") or ""),
+        other_locations=others,
+    )
+
+
+def posting_id(url: str) -> str | None:
+    """Numéro de réquisition : ce qui suit le dernier `_` du chemin (`…_JR2027260-1`)."""
+    path = urlsplit(url).path if "://" in url else url.split("?", 1)[0]
+    last = path.rstrip("/").rsplit("/", 1)[-1]
+    return last.rsplit("_", 1)[1] if "/job/" in f"{path}/" and "_" in last else None
+
+
+def detect(url: str, html: str) -> dict[str, Any] | None:
+    match = _SITE_RE.search(url) or _SITE_RE.search(html)
+    if not match:
+        return None
+    host, site = match.group(1).lower(), match.group(2)
+    if _LOCALE_RE.match(site) or site.lower() in ("wday", "job"):
+        return None
+    tenant = _HOST_RE.match(host).group(1)
+    return {
+        "slug": f"{tenant}/{site}",
+        "params": {"host": host, "tenant": tenant, "site": site},
+    }

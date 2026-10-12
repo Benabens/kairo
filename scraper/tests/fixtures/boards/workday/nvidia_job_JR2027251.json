@@ -1,0 +1,33 @@
+{
+ "jobPostingInfo": {
+  "id": "16b3aa54f81f1044811ad1266a290000",
+  "title": "CPU Compiler Intern - 2027",
+  "jobDescription": "<p>We are looking for an energetic intern for the Grace CPU compiler team at NVIDIA. This team develops optimizing compilers for world&#39;s largest AI and HPC workloads: <a target=\"_blank\" href=\"https://nam11.safelinks.protection.outlook.com/?url&#61;https%3A%2F%2Fwww.nvidia.com%2Fen-in%2Fdata-center%2Fgrace-cpu%2F&amp;data&#61;05%7C02%7Cmksit%40nvidia.com%7C20874601991547f70e1f08dcec208d53%7C43083d15727340c1b7db39efd9ccc17a%7C0%7C0%7C638644871774628931%7CUnknown%7CTWFpbGZsb3d8eyJWIjoiMC4wLjAwMDAiLCJQIjoiV2luMzIiLCJBTiI6Ik1haWwiLCJXVCI6Mn0%3D%7C0%7C%7C%7C&amp;sdata&#61;B7gMUwh1tJfXpUH%2BfACeLj9%2FG8aNcx6qGGm5ANBCrLM%3D&amp;reserved&#61;0\">https://www.nvidia.com/en-in/data-center/grace-cpu/</a>. Our compiler organisation makes its mark on every CPU, GPU, DPU and SoC product that NVIDIA builds. Would you like to be part of this outstanding organisation?</p><p>We need you design, develop and tune optimising compilers for Grace. This C/C&#43;&#43; compiler will be key to performance of AI and HPC software that is deployed on NVIDIA Data Centres, on the cloud and at super computing centres around the world. In this role you will solve critical problems working alongside an outstanding engineering team with vision in Compiler technology and systems software, doing what you enjoy! If this sounds like a fun challenge, we want to hear from you!</p><br /><p><b>What you will be doing:</b></p><ul><li>Work with a geographically distributed team to understand, modify and improve CPU Compiler SW at NVIDIA.</li><li>Contribute new features and optimisation techniques.</li><li>Develop compiler software that accelerates applications.</li><li>Be part of a team that is at the centre of production AI, HPC and data centre technologies.</li></ul><br /><p><b>What we need to see:</b></p><ul><li>Pursuing BS or MS degree in Computer Engineering, Computer Science, or related degree</li><li>Compiler related course work or project experience.</li><li>Strong hands-on C&#43;&#43; programming skills</li><li>Excellent verbal and written communications skills</li><li>Eager to learn new technologies, compiler optimization techniques</li></ul><br /><p><b>Ways to stand out from the crowd:</b></p><ul><li>Familiarity with industry standard compiler infrastructure such as GCC or LLVM.</li></ul><br /><p>With highly competitive salaries and a comprehensive benefits package, NVIDIA is widely considered to be one of the technology world’s most desirable employers. We have some of the most brilliant and talented people on the planet working for us and, due to unprecedented growth, our world-class engineering teams are expanding fast. If you&#39;re a creative and autonomous engineer with a genuine passion for technology, we want to hear from you.</p><p>We are an equal opportunity employer and value diversity at our company. We do not discriminate on the basis of race, religion, colour, national origin, gender, sexual orientation, age, marital status, veteran status, or disability status.</p><br /><p style=\"text-align:inherit\"></p><p style=\"text-align:inherit\"></p><p style=\"text-align:inherit\"></p><p style=\"text-align:inherit\"></p>",
+  "location": "UK, Cambridge",
+  "postedOn": "Posted 3 Days Ago",
+  "startDate": "2026-10-09",
+  "timeType": "Full time",
+  "jobReqId": "JR2027251",
+  "jobPostingId": "CPU-Compiler-Intern---2027_JR2027251",
+  "jobPostingSiteId": "NVIDIAExternalCareerSite",
+  "country": {
+   "descriptor": "United Kingdom",
+   "id": "29247e57dbaf46fb855b224e03170bc7"
+  },
+  "canApply": true,
+  "posted": true,
+  "jobRequisitionLocation": {
+   "descriptor": "UK, Cambridge",
+   "country": {
+    "descriptor": "United Kingdom",
+    "id": "29247e57dbaf46fb855b224e03170bc7",
+    "alpha2Code": "GB"
+   }
+  },
+  "externalUrl": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Cambridge/CPU-Compiler-Intern---2027_JR2027251"
+ },
+ "hiringOrganization": {
+  "name": "GB04 NVIDIA Development UK Limited",
+  "url": ""
+ }
+}

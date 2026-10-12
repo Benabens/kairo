@@ -51,6 +51,9 @@ _PROGRAM_RE = re.compile(
     r"\bdatathon\b|\bhackathon\b|\bopen day\b|\btrading (?:challenge|invitational|competition)\b|"
     r"\bbootcamp\b|\bworkshop\b)"
 )
+# Mots cherchés côté serveur sur un board trop grand pour être lu en entier ; le filtre de
+# titres trie ensuite (une recherche plein texte rend aussi « International Tax »).
+STUDENT_TERMS = ("intern", "graduate", "student", "apprentice", "trainee", "new grad")
 # Ceux qui recrutent les étudiants ne sont pas des étudiants.
 _NOT_STUDENT_RE = re.compile(
     r"(?i)\brecruit(?:er|ers|ing|ment)\b|\btalent (?:acquisition|community|partner)\b|"
@@ -83,13 +86,16 @@ class BoardTarget:
 @dataclass(slots=True)
 class Stub:
     """Une annonce telle que la LISTE la donne. `title` vide = connue par son seul
-    identifiant (sitemap) : le détail dira ce qu'elle est."""
+    identifiant (sitemap) : le détail dira ce qu'elle est. `student` = ce que la SOURCE
+    dit elle-même (facette « Intern », disponibilité « New Grad ») : True passe le filtre
+    de titres, None laisse le titre décider."""
 
     id: str
     title: str
     location: str
     url: str
     posted_at: str | None = None
+    student: bool | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
 
@@ -117,21 +123,22 @@ def collect(
     """Liste puis détail des annonces voulues d'un board.
 
     Le filtre de titres passe AVANT le détail (une requête par annonce) ; une annonce sans
-    titre dans la liste est lue, puis filtrée sur son vrai titre. Un détail qui échoue est
+    titre dans la liste est lue, puis filtrée sur son vrai titre ; une annonce que la source
+    range elle-même chez les étudiants passe sans filtre. Un détail qui échoue est
     noté dans `errors` et n'arrête pas le board ; une liste qui échoue lève : c'est à
     l'appelant de décider (le collecteur le note et passe au board suivant)."""
     offers: list[RawOpportunity] = []
     for stub in connector.listing(http, target):
         if len(offers) >= limit:
             break
-        if stub.title and not wanted(stub.title):
+        if not stub.student and stub.title and not wanted(stub.title):
             continue
         try:
             offer = connector.detail(http, target, stub)
         except Exception as exc:  # noqa: BLE001 — une annonce ne bloque jamais les autres
             errors.append(f"{target.source}:{stub.id} — {type(exc).__name__}: {exc}")
             continue
-        if stub.title or wanted(offer.title):
+        if stub.student or stub.title or wanted(offer.title):
             offers.append(offer)
     return offers
 
