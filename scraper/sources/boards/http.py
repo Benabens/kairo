@@ -2,7 +2,8 @@
 
 Trois règles, tenues ici pour qu'aucun connecteur n'ait à y penser :
 
-- **débit** : au plus une requête par seconde et par hôte ;
+- **débit** : au plus une requête par seconde et par hôte, et moins encore si le site le
+  demande (`Crawl-delay` de son robots.txt) ;
 - **identité** : `KairoBot/1.0 (+https://kairocareer.app)`, jamais un navigateur déguisé ;
 - **robots.txt** : lu une fois par hôte, appliqué comme le veut la RFC 9309 (la règle la
   plus précise gagne, `Allow` l'emporte à égalité). Un chemin interdit n'est jamais demandé.
@@ -33,6 +34,8 @@ USER_AGENT = "KairoBot/1.0 (+https://kairocareer.app)"
 _ROBOTS_TOKEN = "kairobot"
 _RETRYABLE = frozenset({429, 500, 502, 503, 504})
 _MAX_REDIRECTS = 5
+# Au-delà d'une minute entre deux requêtes, le site ne veut pas être collecté : on s'arrête.
+_MAX_CRAWL_DELAY = 60.0
 _CHALLENGE_RE = re.compile(
     r"(?i)cf-chl|just a moment|challenge-platform|captcha|quick check needed"
 )
@@ -90,11 +93,13 @@ def public_url(url: str, *, resolve: Callable[[str], list[str]] | None = None) -
 
 
 
-def _robots_rules(text: str) -> list[tuple[str, bool]]:
-    """Règles `(chemin, permis)` du groupe qui nous concerne : le nôtre, sinon `*`."""
-    groups: list[tuple[list[str], list[tuple[str, bool]]]] = []
+def _robots_rules(text: str) -> tuple[list[tuple[str, bool]], float]:
+    """Du groupe qui nous concerne (le nôtre, sinon `*`) : les règles `(chemin, permis)` et
+    le délai demandé entre deux requêtes (`Crawl-delay`, en secondes ; 0 s'il n'y en a pas)."""
+    groups: list[tuple[list[str], list[tuple[str, bool]], list[float]]] = []
     agents: list[str] = []
     rules: list[tuple[str, bool]] = []
+    delays: list[float] = []
     in_rules = False
     for raw in text.lstrip("\ufeff").splitlines():
         line = raw.split("#", 1)[0].strip()
@@ -104,17 +109,24 @@ def _robots_rules(text: str) -> list[tuple[str, bool]]:
         key = key.lower()
         if key == "user-agent":
             if in_rules:
-                groups.append((agents, rules))
-                agents, rules, in_rules = [], [], False
+                groups.append((agents, rules, delays))
+                agents, rules, delays, in_rules = [], [], [], False
             agents.append(value.lower())
         elif key in ("allow", "disallow"):
             in_rules = True
             if value:
                 rules.append((value, key == "allow"))
-    groups.append((agents, rules))
+        elif key == "crawl-delay":
+            in_rules = True
+            with contextlib.suppress(ValueError):
+                delays.append(float(value))
+    groups.append((agents, rules, delays))
     ours = [g for g in groups if _ROBOTS_TOKEN in g[0]]
     chosen = ours or [g for g in groups if "*" in g[0]]
-    return [rule for _, group_rules in chosen for rule in group_rules]
+    return (
+        [rule for _, group_rules, _ in chosen for rule in group_rules],
+        max((delay for _, _, group_delays in chosen for delay in group_delays), default=0.0),
+    )
 
 
 def _robots_allows(rules: list[tuple[str, bool]], path: str) -> bool:
@@ -169,6 +181,7 @@ class PoliteHttp:
         self._clock = clock
         self._sleep = sleep
         self._last: dict[str, float] = {}
+        self._delay: dict[str, float] = {}  # délai demandé par le robots.txt de l'hôte
         self._robots: dict[str, list[tuple[str, bool]] | None] = {}
         self.requests: Counter[str] = Counter()
 
@@ -201,7 +214,8 @@ class PoliteHttp:
     def _wait(self, host: str) -> None:
         last = self._last.get(host)
         if last is not None:
-            remaining = self._min_interval - (self._clock() - last)
+            interval = max(self._min_interval, self._delay.get(host, 0.0))
+            remaining = interval - (self._clock() - last)
             if remaining > 0:
                 self._sleep(remaining)
         self._last[host] = self._clock()
@@ -243,7 +257,11 @@ class PoliteHttp:
                 elif response.status_code >= 400:
                     self._robots[host] = []
                 else:
-                    self._robots[host] = _robots_rules(response.text)
+                    self._robots[host], self._delay[host] = _robots_rules(response.text)
+        if self._delay.get(host, 0.0) > _MAX_CRAWL_DELAY:
+            raise Blocked(
+                f"{host} : robots.txt demande {self._delay[host]:.0f} s entre deux requêtes"
+            )
         return self._robots[host]
 
     def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:

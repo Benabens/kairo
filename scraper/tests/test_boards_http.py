@@ -52,6 +52,44 @@ class PoliteHttpTests(unittest.TestCase):
         http.get("https://b.example/api/1")
         self.assertLess(sum(fake.slept) - before, 1.01)
 
+    def test_le_delai_demande_par_le_site_est_respecte(self) -> None:
+        """`Crawl-delay: 10` : dix secondes entre deux requêtes à cet hôte, pas une."""
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nCrawl-delay: 10\nAllow: /\n")
+            return httpx.Response(200, text="page")
+
+        fake = FakeTime()
+        http = polite(handler, fake)
+        http.get("https://slow.example/a")
+        before = sum(fake.slept)
+        http.get("https://slow.example/b")
+        self.assertGreaterEqual(sum(fake.slept) - before, 10.0)
+
+    def test_un_delai_plus_court_que_le_notre_ne_nous_accelere_pas(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nCrawl-delay: 0.1\n")
+            return httpx.Response(200, text="page")
+
+        fake = FakeTime()
+        http = polite(handler, fake)
+        http.get("https://fast.example/a")
+        before = sum(fake.slept)
+        http.get("https://fast.example/b")
+        self.assertGreaterEqual(sum(fake.slept) - before, 1.0)
+
+    def test_un_delai_deraisonnable_ferme_la_source(self) -> None:
+        """Dix minutes entre deux requêtes : le site ne veut pas être collecté, on s'arrête."""
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nCrawl-delay: 600\n")
+            return httpx.Response(200, text="page")
+
+        with self.assertRaises(Blocked) as caught:
+            polite(handler).get("https://glacial.example/a")
+        self.assertEqual(caught.exception.kind, "robots")
+
     def test_se_presente_sous_un_nom_identifiable(self) -> None:
         seen: list[str] = []
 
