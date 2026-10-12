@@ -39,6 +39,16 @@ _MAX_CRAWL_DELAY = 60.0
 _CHALLENGE_RE = re.compile(
     r"(?i)cf-chl|just a moment|challenge-platform|captcha|quick check needed"
 )
+# Titre d'une page de défi servie en 200 (Oleeo / tal.net, Cloudflare).
+_CHALLENGE_TITLE_RE = re.compile(
+    r"(?is)<title>\s*"
+    r"(?:quick check needed|just a moment(?:\.\.\.|…)?|attention required[^<]*)"
+    r"\s*</title>"
+)
+
+
+def _challenge_page(text: str) -> bool:
+    return bool(_CHALLENGE_TITLE_RE.search(text[:2000]))
 
 
 class Blocked(RuntimeError):
@@ -282,6 +292,11 @@ class PoliteHttp:
                 raise Blocked(
                     f"{parts.netloc} : défi anti-robot (HTTP {response.status_code})", "challenge"
                 )
+            # Un défi servi en 200 à la place de la page (tal.net) : sans ce contrôle un board
+            # paraît vide, sans erreur. Seul le titre d'une page de défi connue compte.
+            is_page = "html" in response.headers.get("content-type", "")
+            if response.status_code == 200 and is_page and _challenge_page(response.text):
+                raise Blocked(f"{parts.netloc} : défi anti-robot (page de contrôle)", "challenge")
             if not response.is_redirect or "location" not in response.headers:
                 return response
             url = str(response.url.join(response.headers["location"]))

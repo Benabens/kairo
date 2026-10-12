@@ -22,7 +22,7 @@ Chantier du 12/10/2026 (branche `sources-1210`, PR #24), étendu le 13/10 (branc
 - **Une requête par seconde et par hôte**, jamais plus — et moins encore quand le robots.txt du site le demande (`Crawl-delay` : 10 s chez Citadel et tal.net, 5 s chez Susquehanna). Au-delà d'une minute demandée, la source est considérée fermée à la collecte.
 - **Identité** : `KairoBot/1.0 (+https://kairocareer.app)`. Aucun connecteur ne se fait passer pour un navigateur. Le brief disait qu'Eightfold l'exigeait : mesuré le 12/10, `campusjobs.mlp.com` répond 200 à KairoBot (liste, détail, sitemap). Le 403 rencontré vient d'ailleurs : les sites Eightfold récents refusent l'ancienne API (« Not authorized for PCSX »), le connecteur bascule alors sur la nouvelle.
 - **robots.txt** lu une fois par hôte et appliqué selon la RFC 9309 : la règle la plus précise gagne (`Disallow: /` + `Allow: /careers` permet `/careers`), un robots.txt en erreur 5xx vaut interdiction, absent (4xx) vaut permission. Les paramètres de l'adresse comptent, et chaque saut d'une redirection est une requête comme une autre (robots.txt et débit de l'hôte d'arrivée).
-- **Aucun contournement** : un défi anti-robot (Cloudflare, CAPTCHA, « Quick check needed ») lève `Blocked`. On ne réessaie pas, on ne change pas d'identité ; la source va en « non couvert ».
+- **Aucun contournement** : un défi anti-robot (Cloudflare, CAPTCHA, « Quick check needed ») lève `Blocked`. On ne réessaie pas, on ne change pas d'identité ; la source va en « non couvert ». Un défi peut arriver en 403 ou en **200 à la place de la page** (tal.net) : le client reconnaît alors le titre de la page de contrôle, sans quoi un board paraîtrait vide, sans erreur.
 - **Données de personnes** : le détail Eightfold porte le recruteur et le manager, celui d'Oracle un contact. Jamais lus, jamais enregistrés, absents des fixtures.
 - **Greenhouse, Lever et Ashby** passent par le même client depuis ce chantier (leurs robots.txt le permettent ; Lever demande d'ailleurs un délai d'une seconde).
 - **SmartRecruiters** : le robots.txt de son API (`api.smartrecruiters.com`) interdit les robots, hors LinkedInBot (relevé du 12/10). Le seul board collecté (Ubisoft, 44 offres) l'était déjà avant ce chantier et reste lu par l'ancien client, en attendant une décision de Ben ; aucun nouveau board SmartRecruiters n'est accepté.
@@ -51,7 +51,7 @@ Ce que chaque plateforme a appris :
 - **Workday et Eightfold, pages décalées** : une annonce publiée pendant la lecture décale les pages — l'une passe deux fois, une autre jamais. À la première collecte en prod (12/10), la liste de NVIDIA a rendu 206 annonces pour 215 annoncées et celle de Microsoft 176 pour 180. Une liste (Workday) ou une recherche (Eightfold) qui rend moins que le total annoncé est relue **une** fois, et les deux lectures s'ajoutent.
 - **Jibe** (sites carrière iCIMS, `careers.sig.com`) : `/api/jobs` rend les annonces avec leur texte, cent par page. Les catégories étudiantes du site se découvrent dans la réponse (« Interns + Co-ops », « New Graduates », « Student Discovery Program » chez Susquehanna) : pas de requête de détail.
 - **Avature** (`careers.twosigma.com`) : pas d'API, la liste et l'annonce sont des pages HTML. La liste donne le niveau de chaque annonce (« Internship », « Early Careers ») ; le site ne donne pas de date de publication, elle reste vide.
-- **tal.net** (site campus de Morgan Stanley) : tableau HTML, cinquante lignes par page. L'adresse d'une annonce porte un jeton de visite (`/xf-…`) qui change à chaque lecture : il est retiré. `Crawl-delay: 10` : 111 annonces demandent une vingtaine de minutes la première fois.
+- **tal.net** (site campus de Morgan Stanley) : tableau HTML, cinquante lignes par page. L'adresse d'une annonce porte un jeton de visite (`/xf-…`) qui change à chaque lecture : il est retiré. `Crawl-delay: 10` : 111 annonces demandent une vingtaine de minutes la première fois. Le site peut passer derrière un défi anti-robot du jour au lendemain (c'est le cas depuis le 13/10, § 10).
 - **Amazon** : `amazon.jobs/en/search.json`, limité aux deux catégories que le site range chez les étudiants (`studentprograms`, `university`). Le texte est dans la liste.
 - **D. E. Shaw** : toutes les annonces, texte compris, sont dans le bloc `__NEXT_DATA__` de la page « Choose your path » — une requête par passage. Le site range ses stages à part (« Industry Placement Year » n'a pas un titre de stage).
 - **G-Research** (WordPress) : liste HTML, une page par annonce (bloc `JobPosting`). Son robots.txt interdit toute adresse à paramètres : aucune n'est demandée. La date du bloc est celle de la nuit précédente pour toutes les annonces (le site recrée ses pages) : elle n'est pas reprise comme date de publication.
@@ -157,7 +157,24 @@ Tout est en lecture : un SELECT sur le catalogue (aucun identifiant de compte n'
 
 Soit ≈ 12 minutes pour une collecte complète (le lundi) et, les autres jours, les seules listes : ≈ 95 requêtes, moins de 2 minutes, plus une requête par annonce nouvelle. Les 43 boards Greenhouse / Lever / Ashby (dont les dix ajoutés) restent à une requête par board et par jour, désormais espacées d'une seconde par hôte : ≈ 45 secondes de plus. Aucun site d'entreprise ne reçoit plus de 236 requêtes un lundi, ni plus de 35 un autre jour. Coût en argent : nul (GitHub Actions, API publiques).
 
-**Coût de notation** : la première collecte ajoute environ 1 080 offres au catalogue pour les entreprises de référence. Le compte de Ben est noté sur son abonnement (0 $), 500 nouvelles offres par passe (`KAIRO_MAX_NEW_SCORES`). Pour un compte public, 0,000078 $ par offre notée (`docs/PRICING-COSTS.md`, Haiku 5.5) : les noter toutes coûterait ≈ 0,08 $ par compte, dans la limite de son quota. Le filtre de titres (étudiants + termes de la configuration) tient ce volume : NVIDIA publie 2 000 annonces, 215 entrent.
+**Étape B**, première collecte à blanc des neuf boards ajoutés le 13/10/2026 (un board à la fois, sans base) :
+
+| Board | Annonces listées | Gardées | Requêtes | Durée |
+|---|---:|---:|---:|---:|
+| Susquehanna (Jibe) | 105 | 105 | 5 | 21 s |
+| Two Sigma (Avature) | 61 | 34 | 43 | 54 s |
+| Amazon (catégories étudiantes) | 592 | 592 | 8 | 8 s |
+| D. E. Shaw | 101 | 23 | 2 | 2 s |
+| G-Research | 67 | 45 | 48 | 51 s |
+| Google Careers (première page des stages) | 20 | 20 | 2 | 2 s |
+| Apple (Students: Internships) | 81 | 81 | 101 | 234 s |
+| Société Générale | 1 025 | 327 | 329 | 347 s |
+| Morgan Stanley campus (tal.net) | défi anti-robot | 0 | 2 | 10 s |
+| **Neuf boards** | | **1 227** | **540** | **≈ 12 min** |
+
+Trois annonces G-Research étaient en erreur à cette répétition (bloc `JobPosting` en JSON invalide) : corrigé, relues ensuite (45 gardées). Les autres jours ces neuf boards coûtent leurs listes, ≈ 40 requêtes, plus une requête par annonce nouvelle ; Société Générale ne reçoit qu'une requête par jour (son sitemap) hors nouveautés. Le lundi (tout relu) : ≈ 540 requêtes, dont 329 chez Société Générale à une par seconde.
+
+**Coût de notation** : la première collecte ajoute environ 1 080 offres au catalogue pour les entreprises de référence. Le compte de Ben est noté sur son abonnement (0 $), 500 nouvelles offres par passe (`KAIRO_MAX_NEW_SCORES`). Pour un compte public, 0,000078 $ par offre notée (`docs/PRICING-COSTS.md`, Haiku 5.5) : les noter toutes coûterait ≈ 0,08 $ par compte, dans la limite de son quota. Le filtre de titres (étudiants + termes de la configuration) tient ce volume : NVIDIA publie 2 000 annonces, 215 entrent. L'étape B en ajoute environ 1 230 (dont 592 chez Amazon et 327 chez Société Générale) : ≈ 0,10 $ de plus par compte public qui les ferait toutes noter, trois passes de nuit pour le compte de Ben.
 
 ## 9. Mise en service (Cowork)
 
@@ -209,8 +226,8 @@ Fait par Cowork le 12/10 au soir : 095-097 appliquées, registre synchronisé (5
 # 2. Fusion de la PR, puis le registre du fichier dans la table (9 boards de plus : 60 en tout)
 cd scraper && uv run python registry_jobs.py sync
 
-# 3. Collecte des pages carrières, tout relu (tal.net demande 10 s entre deux requêtes :
-#    compter ≈ 40 minutes pour cette première passe)
+# 3. Collecte des pages carrières, tout relu : ≈ 25 minutes (les 51 boards de l'étape A,
+#    ≈ 14 min, et les neuf nouveaux, ≈ 12 min)
 KAIRO_BOARDS_REFRESH=1 uv run python run.py --only boards
 uv run python score.py --backend none
 uv run python ingest.py --trigger manual
@@ -257,7 +274,7 @@ Couverture **partielle**, dite par l'audit (`partial` dans `audit/reference.yaml
 |---|---|---|
 | Société Générale | une offre étudiante dont le nom de page ne le dit pas (193 vues sur 257 le 12/10) | le sitemap ne donne pas le contrat ; la recherche du site demande un jeton de session |
 | Google | les stages publiés avant la mise en service et sortis de la première page (20 lus sur 76 le 12/10) | son robots.txt interdit les pages suivantes des résultats |
-| Morgan Stanley | rien de connu : site campus (tal.net, 111 annonces) et site Eightfold (postes confirmés) sont collectés | — |
+| Morgan Stanley | le site campus (tal.net) : 111 annonces lues le 12/10, plus aucune le 13/10 | le site sert depuis le 13/10 un défi anti-robot (« Quick Check Needed », en HTTP 200) à la place de la liste : non contourné. Le connecteur et la ligne du registre restent ; la collecte reprend d'elle-même si le défi tombe (une requête par jour pour le savoir). Le site Eightfold (postes confirmés) est lu. |
 
 ## 11. Ce qui n'a pas été fait
 
