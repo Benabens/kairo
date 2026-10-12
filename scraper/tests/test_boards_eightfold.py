@@ -168,7 +168,8 @@ class EightfoldBigBoardTests(unittest.TestCase):
             else:  # d'abord la deuxième annonce une seconde fois, puis la troisième
                 reads["second_page"] += 1
                 batch = positions[1:2] if reads["second_page"] == 1 else positions[2:3]
-            return httpx.Response(200, json={"status": 200, "data": {"positions": batch, "count": 3}})
+            data = {"positions": batch, "count": 3}
+            return httpx.Response(200, json={"status": 200, "data": data})
 
         http, seen = replay(shifting)
         stubs = eightfold.listing(http, self.BIG)

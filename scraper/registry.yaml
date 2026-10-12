@@ -72,6 +72,12 @@ sources:
   # G-Research : liste HTML du site, une page par annonce.
   - {company: G-Research, provider: gresearch, slug: gresearch.com,
      careers_url: "https://www.gresearch.com/vacancies/"}
+  # Google : la première page des stages, triés par date — son robots.txt interdit les suivantes.
+  - {company: Google, provider: google, slug: google.com/careers,
+     careers_url: "https://www.google.com/about/careers/applications/jobs/results"}
+  # Apple : l'équipe « Students: Internships » de jobs.apple.com.
+  - {company: Apple, provider: apple, slug: jobs.apple.com,
+     careers_url: "https://jobs.apple.com/en-us/search"}
   # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
   - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com,
      careers_url: "https://careers.societegenerale.com/rechercher"}

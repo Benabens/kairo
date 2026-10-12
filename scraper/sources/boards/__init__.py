@@ -11,9 +11,11 @@ import re
 
 from . import (
     amazon,
+    apple,
     avature,
     deshaw,
     eightfold,
+    google,
     gresearch,
     janestreet,
     jibe,
@@ -38,6 +40,8 @@ CONNECTORS: dict[str, Connector] = {
         deshaw,
         gresearch,
         socgen,
+        google,
+        apple,
     )
 }
 

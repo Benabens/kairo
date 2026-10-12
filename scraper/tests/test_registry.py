@@ -72,6 +72,8 @@ class RegistryFileTests(unittest.TestCase):
         self.assertEqual(
             by_key[("socgen", "careers.societegenerale.com")].name, "Société Générale"
         )
+        self.assertEqual(by_key[("google", "google.com/careers")].name, "Google")
+        self.assertEqual(by_key[("apple", "jobs.apple.com")].name, "Apple")
 
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}

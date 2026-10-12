@@ -163,7 +163,8 @@ class WorkdayShiftedPagesTests(unittest.TestCase):
         def complete(request: httpx.Request) -> httpx.Response | None:
             offset = json.loads(request.content)["offset"]
             jobs = [self.posting(n) for n in range(1, 21)] if offset == 0 else [self.posting(21)]
-            return httpx.Response(200, json={"total": 21 if offset == 0 else 0, "jobPostings": jobs})
+            total = 21 if offset == 0 else 0
+            return httpx.Response(200, json={"total": total, "jobPostings": jobs})
 
         http, seen = replay(complete)
         self.assertEqual(len(workday.listing(http, self.CAMPUS)), 21)

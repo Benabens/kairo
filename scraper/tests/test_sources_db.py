@@ -231,6 +231,23 @@ def reconcile(cur, *, apply: bool, user: str | None = None) -> list[tuple]:
             "careers.societegenerale.com/offer/2600032A",
         ),
         ("https://careers.societegenerale.com/stages", "careers.societegenerale.com/stages"),
+        # 105 — Google Careers : le numéro, pas le titre ni les filtres de la recherche.
+        (
+            "https://www.google.com/about/careers/applications/jobs/results/"
+            "121103710599160518-mba-intern-summer-2027?target_level=INTERN_AND_APPRENTICE&sort_by=date",
+            "google.com/careers/121103710599160518",
+        ),
+        (
+            "https://careers.google.com/jobs/results/121103710599160518/",
+            "google.com/careers/121103710599160518",
+        ),
+        ("https://www.google.com/maps/place/x", "google.com/maps/place/x"),
+        # 105 — Apple : ni la langue du site ni l'équipe filtrée.
+        (
+            "https://jobs.apple.com/en-us/details/200688136/internship-modem-functional-test?team=SFTWR",
+            "jobs.apple.com/details/200688136",
+        ),
+        ("https://jobs.apple.com/fr-fr/details/200688136", "jobs.apple.com/details/200688136"),
         # G-Research : pas de numéro, le nom de page fait l'annonce (règle générale).
         ("https://www.gresearch.com/vacancies/hr-placement-year/", "gresearch.com/vacancies/hr-placement-year"),
         # 105 — Jibe et autres : la langue de la page ne fait pas l'annonce.

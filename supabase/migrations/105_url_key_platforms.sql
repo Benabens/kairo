@@ -5,7 +5,8 @@
 --
 --   1. `kairo_url_key` apprend les adresses des connecteurs ajoutés : Amazon (langue du site
 --      et titre en clair), tal.net (jeton de visite `xf-…`), Avature (`/JobDetail/<titre>/<n°>`),
---      D. E. Shaw (titre en clair), Société Générale (titre en clair, deux langues), et les
+--      D. E. Shaw (titre en clair), Société Générale (titre en clair, deux langues), Google
+--      Careers et Apple (titre en clair, filtres de la recherche), et les
 --      paramètres de langue (`lang`, `locale`) cessent de distinguer deux adresses.
 --      La colonne `opportunity.url_key` est STOCKÉE : les lignes concernées sont recalculées
 --      ici (une réécriture à l'identique de `url` suffit).
@@ -140,6 +141,23 @@ begin
     end if;
   end if;
 
+  -- Google Careers : …/jobs/results/<numéro>[-titre en clair], sur les deux hôtes du site ;
+  -- les filtres de la recherche restent dans l'adresse copiée et ne font pas l'annonce.
+  if v_host in ('google.com', 'careers.google.com') then
+    v_m := regexp_match(v_path, '/jobs/results/(\d{6,})(?:[-/]|$)');
+    if v_m is not null then
+      return 'google.com/careers/' || v_m[1];
+    end if;
+  end if;
+
+  -- Apple : /<langue>/details/<numéro>[/titre en clair] ; ni la langue ni l'équipe filtrée.
+  if v_host = 'jobs.apple.com' then
+    v_m := regexp_match(v_path, '/details/(\d+)(?:/|$)');
+    if v_m is not null then
+      return 'jobs.apple.com/details/' || v_m[1];
+    end if;
+  end if;
+
   -- LinkedIn : le numéro de l'annonce, quel que soit le sous-domaine de pays.
   if v_host ~ '(^|\.)linkedin\.com$' then
     v_m := regexp_match(v_path, '^/jobs/view/(?:[^/]*-)?(\d+)$');
@@ -166,7 +184,7 @@ end $$;
 update public.opportunity
    set url = url
  where url is not null
-   and (url ~* 'amazon\.jobs/|\.tal\.net/|/JobDetail/|deshaw\.com/careers/|careers\.societegenerale\.com/|[?&](lang|locale)=')
+   and (url ~* 'amazon\.jobs/|\.tal\.net/|/JobDetail/|deshaw\.com/careers/|careers\.societegenerale\.com/|/jobs/results/|jobs\.apple\.com/|[?&](lang|locale)=')
    and url_key is distinct from public.kairo_url_key(url);
 
 -- L'offre du CATALOGUE qui porte la clé d'annonce de chaque adresse donnée. S'il y en a

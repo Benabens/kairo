@@ -84,7 +84,7 @@ companies:
   - name: Google
     aliases: [Google, Google DeepMind]
     careers_url: "https://www.google.com/about/careers/applications/jobs/results"
-    uncovered: "site maison, aucune empreinte de plateforme sur la page ; pas d'API publique connue"
+    partial: "le robots.txt de Google interdit les pages suivantes des résultats : seuls les 20 stages les plus récents sont lus à chaque passage (76 ouverts le 12/10/2026)"
   - name: Meta
     aliases: [Meta]
     careers_url: "https://www.metacareers.com/jobs"
@@ -92,7 +92,6 @@ companies:
   - name: Apple
     aliases: [Apple]
     careers_url: "https://jobs.apple.com/en-us/search"
-    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
   - name: Microsoft
     aliases: [Microsoft]
     careers_url: "https://apply.careers.microsoft.com/careers"
