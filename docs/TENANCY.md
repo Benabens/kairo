@@ -71,13 +71,20 @@ user_id uuid, opportunity_id uuid,            -- clé primaire (user_id, opportu
 score int (0-100), score_reason text, score_version text,
 rule_action text, rule_flags text[],          -- verdict des règles du profil ('drop' = écartée)
 fit_verdict text, fit_gaps jsonb, skill_gaps jsonb, fit_checked_at timestamptz,
-alerted_at timestamptz, updated_at timestamptz
+alerted_at timestamptz, updated_at timestamptz,
+base_score int, base_reason text,             -- note d'intérêt (IA), avant faisabilité — migration 092
+rank_version text, rank_flags text[]          -- classement par faisabilité : docs/RANKING.md
 ```
+
+- **Deux notes** (12/10/2026, `docs/RANKING.md`) : `base_score` = la note d'intérêt de l'IA ;
+  `score` = cette note corrigée par la faisabilité pour ce compte (lieu / visa, niveau, langue,
+  doublon). L'app lit toujours `score`. Les deux s'écrivent ensemble (`scoring/ranking.py`).
 
 - **Pas de ligne = pas encore lue pour ce compte** : l'offre apparaît « non notée ». Un nouveau
   compte a zéro ligne ; rien n'est recopié d'un autre compte.
 - Mêmes conventions qu'aujourd'hui : `score <= 0` = écartée, `score_reason` préfixé
-  `[heuristique]` = provisoire, `[écarté par règles]` = verdict des règles.
+  `[heuristique]` = provisoire, `[écarté par règles]` = verdict des règles, `[doublon]` = la
+  même annonce est gardée sous une autre source (`opportunity.duplicate_of`).
 - **Écrite par les workers en `service_role` seulement**, par upsert sur `(user_id, opportunity_id)`.
   Python : `scraper/personal.py`, seul point d'écriture — le chantier 2 passe par lui :
   - `db.get_client()` rend un client qui **agit pour un compte** (`KAIRO_USER_EMAIL`, sinon le

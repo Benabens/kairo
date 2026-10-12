@@ -505,3 +505,28 @@ attendent Ben.
 (2) quand la prod est en avance sur main, la référence est `supabase migration list --linked`, pas le dossier
 `supabase/migrations/` de main ; (3) GitHub a fusionné #16 pendant que le dernier job tournait encore : attendre
 la fin de la CI du dernier commit avant de fusionner.
+
+## 12/10/2026 — Classement : la faisabilité entre dans la note (branche `ranking-1210`)
+
+**Constat** (compte propriétaire, 17 307 offres ouvertes vues depuis 45 jours) : 1 897 offres à 80 ou plus,
+4 402 à 70 ou plus ; tête du classement à New York, Vancouver, Hong Kong, Taipei, Shanghai, Séoul. Causes :
+la note de l'IA mesure l'intérêt du rôle (tout stage tech vaut 80+, pays neutralisé par consigne) ; l'IA ne voit
+que 240 caractères de description et LinkedIn n'en donne aucune (10 360 offres) ; l'éligibilité ne couvrait que
+63 annonces et n'entrait pas dans la note ; les doublons entre sources n'étaient pas rapprochés.
+
+**Fait** : la note de l'IA devient la note d'intérêt (`base_score`), `score` = cette note corrigée sans IA par
+le lieu / visa, le niveau et la langue, d'après le profil du compte (`docs/RANKING.md`). Faits de l'annonce lus
+une fois dans `opportunity.signals` ; doublons par société canonique + titre + ville + espace, jamais supprimés
+(`duplicate_of`). Job `rerank.py`, idempotent, lancé après chaque ingestion et chaque nuit. Migrations 090-092.
+`requirements.py --top 50` : l'éligibilité se calcule d'abord sur la tête du classement.
+
+**Mesure hors ligne** (`docs/ranking-1210.md`) : 80 et plus 1 897 → 368 (2,1 %), 460 doublons cachés, les 25
+premières offres toutes dans l'UE ou en Suisse.
+
+**Choix** : `score_version` n'est pas incrémenté (il ferait renoter 23 000 offres par l'IA) ; le recalibrage a
+sa propre version, `rank_version`. `dedupe_hash` ne change pas.
+
+**Leçons** : (1) deux des exemples « réalistes » attendus ne l'étaient pas d'après le texte de l'annonce
+(Pinterest ML Zurich demande un master) — la règle lit ce que l'œil saute ; (2) une annonce sans texte ne peut
+pas être jugée sur son niveau : la source compte autant que la règle ; (3) deux copies de la même annonce
+reçoivent de l'IA des notes à dix points d'écart.
