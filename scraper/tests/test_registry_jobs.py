@@ -389,6 +389,27 @@ class EnrichTests(unittest.TestCase):
         self.assertEqual(by_id["l"]["description"], "Build the product.")
         self.assertEqual(by_id["l"]["posted_at"], "2026-07-22")
 
+    def test_un_site_dont_le_texte_vient_de_la_liste(self) -> None:
+        """D. E. Shaw, Amazon, Google, Jibe, Jane Street : l'annonce n'a pas de requête de
+        détail, son texte est dans la liste. Elle y est retrouvée par son identifiant — une
+        seule lecture de la liste par board et par passe."""
+        from tests.test_boards_deshaw import DESHAW, deshaw_site
+
+        base = "https://www.deshaw.com/careers"
+        db = FakeDb({"opportunity": [
+            self.offer(id="a", url=f"{base}/quantitative-analyst-intern-new-york-summer-2027-5890"),
+            self.offer(id="b", url=f"{base}/receptionist-singapore-6012"),
+            self.offer(id="gone", url=f"{base}/an-offer-no-longer-listed-4242"),
+        ]})
+        http, seen = replay(deshaw_site)
+        self.assertEqual(jobs.enrich_private_offers(db, http, [self.MLP, DESHAW]), 2)
+
+        by_id = {row["id"]: row for row in db.store["opportunity"]}
+        self.assertIn("seeks talented individuals", by_id["a"]["description"])
+        self.assertTrue(by_id["b"]["description"])
+        self.assertIsNone(by_id["gone"]["description"])
+        self.assertEqual(len(seen), 1)
+
     def test_rien_n_est_lu_hors_des_sites_du_registre(self) -> None:
         elsewhere = self.offer(url="https://careers.example.com/careers/job/755957962398")
         db = FakeDb({"opportunity": [elsewhere]})

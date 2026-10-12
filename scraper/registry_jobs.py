@@ -443,6 +443,8 @@ def enrich_private_offers(
         .data
     )
     done = 0
+    # Annonces listées d'un board, par identifiant : lues une fois par passe, au besoin.
+    listed: dict[str, dict[str, Stub]] = {}
     for row in rows:
         if done >= limit:
             break
@@ -455,6 +457,15 @@ def enrich_private_offers(
                 connector = CONNECTORS[target.provider]
                 stub = Stub(id=str(connector.posting_id(url)), title="", location="", url=url)
                 offer = connector.detail(http, target, stub)
+                if not offer.description:
+                    # Site dont le texte vient de la LISTE (D. E. Shaw, Amazon, Google, Jibe,
+                    # Jane Street) : l'annonce y est retrouvée par son identifiant.
+                    if target.source not in listed:
+                        stubs = connector.listing(http, target)
+                        listed[target.source] = {known.id: known for known in stubs}
+                    match = listed[target.source].get(stub.id)
+                    if match is not None:
+                        offer = connector.detail(http, target, match)
                 found = {
                     "description": offer.description,
                     "posted_at": offer.posted_at,
