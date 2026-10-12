@@ -1,10 +1,11 @@
 """Notation d'un compte NON propriétaire (lancement public, chantier 2) — logique pure.
 
 Un compte ne fait jamais noter tout le catalogue : les règles de SON profil (gratuites)
-écartent et classent, l'IA ne lit que la tête du classement (`preselect`). Une offre que la
-faisabilité ramènerait sous la moitié de sa note (pays hors zone, doctorat demandé, annonce
-dans une langue non parlée — `scoring/feasibility.py`) n'est pas lue : pas d'appel payé pour
-une offre qui finirait en bas de liste. Le prompt est
+écartent et classent, l'IA ne lit que la tête du classement (`preselect`). Ce classement
+commence par la faisabilité (`scoring/feasibility.py`) : une offre dans un pays sans visa
+passe avant une offre avec visa, loin devant un pays hors zone ou une annonce dans une langue
+non parlée. Rien n'est exclu pour autant — le quota du compte borne ce que l'IA lit, pas la
+lecture d'un titre. Le prompt est
 construit depuis son profil en base (`profile`, docs/TENANCY.md § 7) — jamais depuis
 profile.yaml / me.yaml, qui restent ceux de Ben.
 """
@@ -46,8 +47,6 @@ TAG_MAX = 60
 TAGS_MAX = 40
 # Champs d'une offre dans le prompt : une offre PRIVÉE est écrite par le compte lui-même.
 TITLE_MAX, COMPANY_MAX, LOCATION_MAX = 200, 120, 120
-# En dessous, l'IA ne lit pas l'offre : sa note finirait sous la moitié de son intérêt.
-MIN_FEASIBILITY = 0.5
 
 
 class ProfileIncomplete(ValueError):
@@ -116,10 +115,6 @@ class Ranked:
     feasibility: float = 1.0
 
     @property
-    def infeasible(self) -> bool:
-        return self.feasibility < MIN_FEASIBILITY
-
-    @property
     def key(self) -> tuple:
         # Faisabilité d'abord (un visa à obtenir passe après un pays sans visa), puis
         # mots-clés du titre, lieu recherché, rien de suspect, récence.
@@ -135,8 +130,8 @@ class Ranked:
 def rank(
     offers: list[dict], profile: dict, seeker: feasibility.Seeker | None = None
 ) -> tuple[list[Ranked], list[Ranked]]:
-    """(à lire, de la meilleure à la moins bonne ; non lues : écartées par les règles du
-    profil, ou infaisables pour `seeker`). Sans `seeker`, seules les règles du profil jouent."""
+    """(gardées, de la meilleure à la moins bonne ; écartées par les règles du profil).
+    Avec `seeker`, la faisabilité pour ce compte ordonne d'abord ; sans lui, elle ne joue pas."""
     kept: list[Ranked] = []
     dropped: list[Ranked] = []
     for offer in offers:
@@ -149,7 +144,7 @@ def rank(
             bool(rules._matches(str(offer.get("location") or "").lower(), profile["locations"])),
             feasibility.factor(ranking.facts_of(offer), seeker) if seeker else 1.0,
         )
-        (dropped if rule.dropped or ranked.infeasible else kept).append(ranked)
+        (dropped if rule.dropped else kept).append(ranked)
     kept.sort(key=lambda r: r.key, reverse=True)
     return kept, dropped
 

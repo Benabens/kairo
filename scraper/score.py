@@ -37,7 +37,7 @@ from dotenv import load_dotenv
 
 from dedupe import content_hash
 from ingest import SPACE_BY_KIND
-from scoring import llm, routing, rules
+from scoring import llm, ranking, routing, rules
 from scoring.version import score_versions, still_valid_versions
 
 ROOT = Path(__file__).resolve().parent
@@ -122,9 +122,7 @@ def reuse_existing_scores(
             continue
         # La note réutilisée est la note d'INTÉRÊT : l'ingestion la corrige ensuite par la
         # faisabilité. Reprendre `score` (déjà corrigé) le pénaliserait deux fois.
-        ranked = existing.get("base_score") is not None
-        row["score"] = existing["base_score"] if ranked else existing["score"]
-        reason = existing.get("base_reason") if ranked else existing.get("score_reason")
+        row["score"], reason = ranking.interest(existing)
         row["reason"] = reason or ""
         row["score_version"] = existing.get("score_version") or ""
         row["kind_corrigé"] = existing.get("kind") or row.get("kind", "")

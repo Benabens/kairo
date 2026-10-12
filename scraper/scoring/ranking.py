@@ -43,6 +43,21 @@ def source_label(source: str | None) -> str:
     return _SOURCE_LABEL.get(family, family or "autre source")
 
 
+def interest(reading: dict) -> tuple[int | None, str | None]:
+    """La note d'intérêt d'une lecture et sa raison — ce qu'il faut reprendre quand on veut
+    « la note » d'une offre (mémoire de scoring, recalcul, compte-rendu), jamais `score` qui
+    porte en plus la faisabilité.
+
+    Lecture d'avant ce chantier (ni `base_score` ni `rank_version`) : sa note EST la note
+    d'intérêt. Copie cachée jamais notée (`rank_version` posé, pas de `base_score`) : son 0
+    n'est pas une note."""
+    if reading.get("base_score") is not None:
+        return reading["base_score"], reading.get("base_reason")
+    if reading.get("rank_version") is None and reading.get("score") is not None:
+        return reading["score"], reading.get("score_reason")
+    return None, None
+
+
 def stored_facts(offer: dict) -> dict | None:
     """Les faits du catalogue pour cette annonce, s'ils sont à jour (`rerank.py` les tient)."""
     stored = offer.get("signals")

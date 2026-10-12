@@ -36,7 +36,6 @@ grant select on public.my_opportunity to authenticated, service_role;
 comment on view public.my_opportunity is
   'Le catalogue visible du compte connecté + sa lecture personnelle (note, éligibilité). Lecture seule.';
 
-drop index if exists public.opportunity_user_rank_idx;
 alter table public.opportunity_user drop constraint if exists opportunity_user_base_score_check;
 alter table public.opportunity_user drop column if exists rank_flags;
 alter table public.opportunity_user drop column if exists rank_version;

@@ -166,6 +166,13 @@ def catalogue(admin) -> dict[tuple[str, str], dict]:
     return {(r[0], r[1]): {"signals": r[2], "key": r[3], "kept": r[4]} for r in admin.fetchall()}
 
 
+def test_a_scheduled_run_waits_for_the_first_manual_one(admin, clients):
+    import rerank
+
+    client, _client_for = clients
+    assert rerank.started(client) is False  # aucune annonce n'a encore ses faits
+
+
 def test_a_dry_run_announces_the_real_run_and_writes_nothing(admin, clients):
     before = (catalogue(admin), readings(admin, OWNER_ID), readings(admin, ALICE_ID))
     planned = run(clients, dry_run=True)
@@ -179,6 +186,9 @@ def test_a_dry_run_announces_the_real_run_and_writes_nothing(admin, clients):
         planned.duplicates_set,
         planned.accounts,
     )
+    import rerank
+
+    assert rerank.started(clients[0]) is True
 
 
 def test_the_catalogue_knows_what_each_posting_says_and_which_copies_are_the_same(admin):
@@ -285,3 +295,77 @@ def test_a_hidden_copy_is_never_sent_to_the_model(admin, clients):
         ("Software Engineer Intern", "Acme Inc."),
     }
     assert rescore.count_stale(client, versions) == len(stale)
+
+
+def test_the_daily_scan_does_not_bring_a_hidden_copy_back(admin, clients):
+    """Le scan du jour revoit la copie LinkedIn d'Amazon, cachée par le recalcul. Sa note
+    d'intérêt est reprise de la mémoire de scoring : elle doit RESTER cachée, sans attendre le
+    recalcul suivant (sinon elle réapparaît chaque matin et peut partir en alerte)."""
+    import db
+    import ingest
+    import score
+    from scoring import ranking
+
+    client, _client_for = clients
+    row = {
+        "title": AMAZON,
+        "company": "Amazon",
+        "location": "Berlin, Berlin, Germany",
+        "url": "https://jobs.example/rk-0",
+        "kind": "internship",
+        "source": "linkedin",
+        "rule_action": "keep",
+        "rule_flags": "",
+    }
+    by_hash, by_url = db.fetch_scored_opportunities(client, [score._identity(row)], {"llm-v1"})
+    reused, to_score, _flags = score.reuse_existing_scores([(row, [])], by_hash, by_url)
+    assert to_score == []
+    assert (reused[0]["score"], reused[0]["reason"]) == (90, "note d'intérêt 90")  # pas 0
+
+    payload = ingest.to_payload(reused[0])
+    ingest.rank_readings([payload], ranking.load(client, OWNER_ID))
+    assert payload["score"] == 90  # le scan, seul, la croirait visible
+    report = db.upsert_opportunities(client, [payload])
+    assert report.errors == []
+    copy = readings(admin, OWNER_ID)[(AMAZON, "Amazon")]
+    assert (copy["score"], copy["base"], copy["flags"]) == (0, 90, ["doublon"])
+    assert copy["reason"].startswith("[doublon]")
+
+
+def test_eligibility_reads_the_top_of_the_ranking_first(admin, clients):
+    import requirements
+
+    client, _client_for = clients
+    rows, head = requirements.fetch_top(client, kinds=("internship",), top=3)
+    # Les mieux notées qui ont leur texte, toute échéance — jamais une copie, jamais LinkedIn
+    # sans description.
+    assert head == 3
+    assert [(r["company"], r["score"]) for r in rows] == [
+        ("Meta", 96),
+        ("Amazon.com", 90),
+        ("Acme", 85),
+    ]
+    admin.execute(
+        "update public.opportunity set requirements_checked_at = now() where company = 'Meta'"
+    )
+    rows, head = requirements.fetch_top(client, kinds=("internship",), top=3)
+    assert (head, [r["company"] for r in rows]) == (3, ["Amazon.com", "Acme"])  # déjà analysée
+    admin.execute(
+        "update public.opportunity set requirements_checked_at = null where company = 'Meta'"
+    )
+
+
+def test_a_copy_on_the_account_kanban_keeps_its_score(admin, clients):
+    admin.execute(
+        "insert into public.application (user_id, opportunity_id) "
+        "select %s, id from public.opportunity where company = 'Acme Inc.'",
+        (OWNER_ID,),
+    )
+    report = run(clients, dry_run=False, facts=False)
+    assert report.accounts[OWNER_ID] == 2  # la carte reprend sa note, la ligne gardée son libellé
+    mine = readings(admin, OWNER_ID)
+    card = mine[("Software Engineer Intern", "Acme Inc.")]
+    assert (card["base"], card["score"], card["flags"]) == (84, 84, [])
+    assert "aussi sur" not in mine[("Software Engineer Intern", "Acme")]["reason"]
+    # Le catalogue, lui, ne sait rien du kanban d'un compte : la ligne y reste une copie.
+    assert catalogue(admin)[("Software Engineer Intern", "Acme Inc.")]["kept"] == "Acme"

@@ -58,9 +58,6 @@ comment on column public.opportunity_user.rank_version is
 comment on column public.opportunity_user.rank_flags is
   'Relevés du calcul de faisabilité (geo:visa, niveau:trop-haut, langue:non-parlée, doublon…).';
 
--- Ce que `rerank.py` reprend pour un compte : les lectures d'une autre version.
-create index if not exists opportunity_user_rank_idx on public.opportunity_user (user_id, rank_version);
-
 -- -----------------------------------------------------------------------------
 -- La vue : mêmes colonnes, dans le même ordre, puis les nouvelles. Même règle de
 -- visibilité que la 031 (tenue égale à la politique `opportunity_read` par

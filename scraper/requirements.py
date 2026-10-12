@@ -688,8 +688,7 @@ def check_rows(
 # Base
 # --------------------------------------------------------------------------- #
 def _scope(q, *, days: int | None, kinds: tuple[str, ...], today: date, recheck: bool = False):
-    # Jamais une ligne cachée derrière la même annonce d'une autre source (migration 091).
-    q = q.or_(personal.NOT_DROPPED).not_.is_("description", "null").is_("duplicate_of", "null")
+    q = personal.without_copies(q.or_(personal.NOT_DROPPED).not_.is_("description", "null"))
     if not recheck:
         q = q.is_("requirements_checked_at", "null")
     if days is not None:
@@ -751,10 +750,10 @@ def fetch_top(
     chaque passe, seules les offres ENTRÉES dans la tête depuis la dernière coûtent un appel."""
     today = today or date.today()
     q = (
-        client.table(personal.VIEW)
-        .select(_SELECT + ",requirements_checked_at")
+        personal.without_copies(
+            client.table(personal.VIEW).select(_SELECT + ",requirements_checked_at")
+        )
         .gt("score", 0)
-        .is_("duplicate_of", "null")
         .not_.is_("description", "null")
         .or_(f"deadline.is.null,deadline.gte.{today.isoformat()}")
     )

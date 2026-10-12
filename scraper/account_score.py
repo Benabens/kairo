@@ -37,8 +37,8 @@ ROOT = Path(__file__).resolve().parent
 WINDOW_DAYS = 60
 _PAGE = 1000
 _BATCH = 20
-# `signals` : les faits de l'annonce (pays, langue, niveau), pour ne pas faire lire à l'IA
-# une offre infaisable et pour corriger la note dès son écriture.
+# `signals` : les faits de l'annonce (pays, langue, niveau), pour faire lire d'abord à l'IA
+# ce qui est faisable pour le compte et corriger la note dès son écriture.
 _LIGHT = (
     "id,title,company,location,kind,space,scraped_at,deadline,score_version,signals,duplicate_of"
 )
@@ -50,7 +50,6 @@ Writer = Callable[[str, list[dict]], None]
 @dataclass(slots=True)
 class Report:
     candidates: int = 0
-    # Non lues par l'IA : écartées par les règles du profil, ou infaisables pour le compte.
     dropped_by_rules: int = 0
     selected: int = 0
     scored: int = 0
@@ -197,8 +196,7 @@ def run(
         selection = select(client, profile, valid, limit, today, report, ranker.seeker)
         log(
             f"  {report.candidates} offre(s) à lire après les règles du profil "
-            f"({report.dropped_by_rules} écartée(s) ou infaisable(s), sans appel) — "
-            f"l'IA en lit {len(selection)}"
+            f"({report.dropped_by_rules} écartée(s) sans appel) — l'IA en lit {len(selection)}"
         )
     full = fetch_full(client, [s["id"] for s in selection]) if selection else {}
     gone = {s["id"] for s in selection if s["id"] not in full}

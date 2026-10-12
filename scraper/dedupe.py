@@ -96,22 +96,62 @@ def variant_note(base: str | None, locations: list[str]) -> str:
 # --------------------------------------------------------------------------- #
 # Formes juridiques et mots génériques en FIN de nom (« Palantir Technologies », « Intel
 # Corporation ») : ils ne distinguent pas deux entreprises.
-_COMPANY_TAIL = frozenset({
-    "inc", "llc", "ltd", "limited", "gmbh", "ag", "sa", "sas", "sarl", "bv", "nv", "plc",
-    "corp", "corporation", "co", "company", "group", "groupe", "holding", "holdings",
-    "technologies", "technology", "srl", "spa", "se", "kg", "oy", "ab", "pte", "pty", "lp",
-    "llp",
-})
+_COMPANY_TAIL = frozenset(
+    {
+        "inc",
+        "llc",
+        "ltd",
+        "limited",
+        "gmbh",
+        "ag",
+        "sa",
+        "sas",
+        "sarl",
+        "bv",
+        "nv",
+        "plc",
+        "corp",
+        "corporation",
+        "co",
+        "company",
+        "group",
+        "groupe",
+        "holding",
+        "holdings",
+        "technologies",
+        "technology",
+        "srl",
+        "spa",
+        "se",
+        "kg",
+        "oy",
+        "ab",
+        "pte",
+        "pty",
+        "lp",
+        "llp",
+    }
+)
 # Noms sous lesquels une même entreprise publie — liste EXPLICITE, jamais de ressemblance.
 # Ajouter une ligne quand deux sources nomment différemment le même employeur.
 _COMPANY_ALIASES: dict[str, str] = {
-    "amazon web services": "amazon", "aws": "amazon", "amazon science": "amazon",
-    "nvidia ai": "nvidia", "mistral ai": "mistral", "meta platforms": "meta",
-    "imc financial markets": "imc", "imc trading": "imc",
-    "susquehanna international": "susquehanna", "sig": "susquehanna",
-    "jpmorgan chase": "jpmorgan", "jpmorganchase": "jpmorgan", "jp morgan": "jpmorgan",
-    "j p morgan": "jpmorgan", "bmo financial": "bmo", "td securities": "td",
-    "quadreal property": "quadreal", "talos global": "talos",
+    "amazon web services": "amazon",
+    "aws": "amazon",
+    "amazon science": "amazon",
+    "nvidia ai": "nvidia",
+    "mistral ai": "mistral",
+    "meta platforms": "meta",
+    "imc financial markets": "imc",
+    "imc trading": "imc",
+    "susquehanna international": "susquehanna",
+    "jpmorgan chase": "jpmorgan",
+    "jpmorganchase": "jpmorgan",
+    "jp morgan": "jpmorgan",
+    "j p morgan": "jpmorgan",
+    "bmo financial": "bmo",
+    "td securities": "td",
+    "quadreal property": "quadreal",
+    "talos global": "talos",
     "forvis mazars en france": "forvis mazars",
 }
 _NO_COMPANY = frozenset({"inconnu", "unknown", "confidential", "confidentiel", "n a", "na"})
@@ -119,9 +159,7 @@ _PARENS_RE = re.compile(r"\([^)]*\)")
 _DOMAIN_RE = re.compile(r"\.(?:com|io|ai|co|net|org|fr|de)\b")
 # Mentions de genre des titres (« H/F », « m/w/d », « all genders ») : absentes d'une source
 # à l'autre.
-_GENDER_RE = re.compile(
-    r"\(?\b(?:[hfmwdxn](?:/[hfmwdxn]){1,2}|all genders?)\b\)?", re.IGNORECASE
-)
+_GENDER_RE = re.compile(r"\(?\b(?:[hfmwdxn](?:/[hfmwdxn]){1,2}|all genders?)\b\)?", re.IGNORECASE)
 
 
 def _unaccent(text: str) -> str:
@@ -156,17 +194,13 @@ def cluster_key(title: str | None, company: str | None, location: str | None, sp
     return f"{company_part}|{title_part}|{city_key(location)}|{space}"
 
 
-def _is_public(source: str) -> bool:
-    return source.startswith(("ats:", "custom:"))
-
-
 def _keep_order(member: dict) -> tuple:
-    """La ligne gardée : page carrières ou source maison d'abord (visible de tous les
-    comptes), puis celle qui a son texte, puis la plus ancienne (elle ne change pas quand
-    une nouvelle copie arrive), l'identifiant en départage."""
-    source = str(member.get("source") or "")
+    """La ligne gardée : une ligne ouverte à tous les comptes d'abord (`owner_only` faux —
+    le drapeau de la base fait foi, jamais le nom de la source : sinon un autre compte ne
+    verrait plus l'annonce), puis celle qui a son texte, puis la plus ancienne (elle ne
+    change pas quand une nouvelle copie arrive), l'identifiant en départage."""
     return (
-        not _is_public(source),
+        bool(member.get("owner_only")),
         not member.get("has_description"),
         str(member.get("scraped_at") or ""),
         str(member["id"]),
@@ -178,18 +212,20 @@ def _elect_one_place(members: list[dict]) -> dict[str, str | None]:
     source = str(kept.get("source") or "")
     verdict: dict[str, str | None] = {}
     for member in members:
+        # Jamais cachée : la ligne gardée, et une AUTRE annonce de la même page carrières
+        # (un ATS liste chaque poste une fois : deux lignes = deux postes).
         same_board = source.startswith("ats:") and member.get("source") == source
-        # Jamais cachée : la ligne gardée, une ligne suivie au kanban, et une AUTRE annonce
-        # de la même page carrières (un ATS liste chaque poste une fois).
-        stays = member is kept or bool(member.get("tracked")) or same_board
-        verdict[str(member["id"])] = None if stays else str(kept["id"])
+        verdict[str(member["id"])] = None if member is kept or same_board else str(kept["id"])
     return verdict
 
 
 def elect(members: list[dict]) -> dict[str, str | None]:
     """Pour les lignes d'une même clé : {id: None si elle reste visible, sinon l'id de la
-    ligne gardée}. Lignes : `id`, `source`, `has_description`, `tracked`, `scraped_at`,
+    ligne gardée}. Lignes : `id`, `source`, `owner_only`, `has_description`, `scraped_at`,
     `location`.
+
+    Un fait du catalogue, le même pour tous les comptes : ce qu'un compte suit à son kanban
+    n'y entre pas (`rerank.plan_readings` s'en charge, compte par compte).
 
     Deux lignes dont le pays se lit et diffère (« Cambridge, UK » / « Cambridge, MA ») ne
     sont pas la même annonce ; une ligne sans pays lisible rejoint le groupe le plus nombreux.

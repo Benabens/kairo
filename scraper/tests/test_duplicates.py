@@ -36,6 +36,12 @@ class CompanyKeyTests(unittest.TestCase):
         self.assertEqual(company_key("Mistral AI"), company_key("Mistral"))
         self.assertEqual(company_key("IMC Financial Markets"), company_key("IMC Trading"))
 
+    def test_a_short_name_shared_by_two_companies_is_no_alias(self) -> None:
+        # « SIG » : Susquehanna pour les uns, l'emballeur suisse SIG Group pour les autres.
+        self.assertNotEqual(
+            company_key("SIG Group"), company_key("Susquehanna International Group")
+        )
+
     def test_different_companies_stay_different(self) -> None:
         self.assertNotEqual(company_key("Affirm"), company_key("Samsara"))
         self.assertNotEqual(company_key("Google"), company_key("Google DeepMind"))
@@ -138,16 +144,18 @@ def row(
     source: str,
     *,
     description: bool = False,
-    tracked: bool = False,
+    owner_only: bool | None = None,
     seen: str = "2026-10-01",
     url: str | None = None,
     location: str = "Berlin, BE, DE",
 ) -> dict:
+    # Comme en base (070) : une source hors liste blanche est réservée au propriétaire.
+    reserved = not source.startswith(("ats:", "custom:")) if owner_only is None else owner_only
     return {
         "id": id_,
         "source": source,
         "has_description": description,
-        "tracked": tracked,
+        "owner_only": reserved,
         "scraped_at": seen,
         "url": url or f"https://example.test/{id_}",
         "location": location,
@@ -178,18 +186,20 @@ class ElectTests(unittest.TestCase):
         ]
         self.assertEqual(elect(members), {"a": None, "b": "a", "c": "a"})
 
-    def test_a_tracked_row_is_never_hidden(self) -> None:
+    def test_visibility_is_the_flag_of_the_row_not_the_name_of_its_source(self) -> None:
+        # Une ligne « ats: » peut être réservée au propriétaire (`owner_only`) : la ligne
+        # ouverte à tous reste, sinon les autres comptes ne verraient plus l'annonce.
         members = [
-            row("gh", "ats:greenhouse:amazon", description=True),
-            row("li", "linkedin", tracked=True),
-            row("in", "indeed", tracked=True),
-            row("x", "linkedin"),
+            row(
+                "reserved",
+                "ats:greenhouse:acme",
+                description=True,
+                owner_only=True,
+                seen="2026-09-01",
+            ),
+            row("open", "custom:devpost", description=True, seen="2026-10-05"),
         ]
-        got = elect(members)
-        self.assertIsNone(got["li"])
-        self.assertIsNone(got["in"])
-        self.assertIsNone(got["gh"])
-        self.assertEqual(got["x"], "gh")
+        self.assertEqual(elect(members), {"open": None, "reserved": "open"})
 
     def test_two_postings_on_the_same_careers_page_are_two_offers(self) -> None:
         # Un ATS liste chaque annonce une fois : deux lignes = deux postes (équipes, saisons).

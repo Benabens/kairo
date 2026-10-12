@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import unittest
 
+import db
 import ingest
 import personal
 import rerank
@@ -60,6 +61,28 @@ class RankerTests(unittest.TestCase):
         self.assertIn("Indeed", got["score_reason"])
         self.assertEqual(got["rank_flags"], ["doublon"])
         self.assertNotIn("base_score", got)  # la note d'intérêt de la copie n'est pas touchée
+
+    def test_the_interest_score_of_a_reading(self) -> None:
+        ranked = {
+            "score": 53,
+            "score_reason": "x — r",
+            "base_score": 96,
+            "base_reason": "r",
+            "rank_version": "v",
+        }
+        self.assertEqual(ranking.interest(ranked), (96, "r"))
+        # Lecture d'avant ce chantier : sa note EST la note d'intérêt.
+        before = {"score": 77, "score_reason": "r", "base_score": None, "rank_version": None}
+        self.assertEqual(ranking.interest(before), (77, "r"))
+        # Copie cachée jamais notée : son 0 n'est pas une note.
+        hidden = {
+            "score": 0,
+            "score_reason": "[doublon] …",
+            "base_score": None,
+            "rank_version": "v",
+        }
+        self.assertEqual(ranking.interest(hidden), (None, None))
+        self.assertEqual(ranking.interest({}), (None, None))
 
     def test_source_labels(self) -> None:
         self.assertEqual(ranking.source_label("linkedin"), "LinkedIn")
@@ -176,6 +199,83 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual(to_score, [])
         self.assertEqual((reused[0]["score"], reused[0]["reason"]), (92, "Stage SWE."))
 
+    def test_a_hidden_copy_never_scored_is_not_a_score_to_reuse(self) -> None:
+        hidden = {
+            "score": 0,
+            "score_reason": "[doublon] même annonce que « X » (Indeed)",
+            "base_score": None,
+            "base_reason": None,
+            "rank_version": "v",
+            "score_version": "llm-v1",
+        }
+        self.assertFalse(db._has_reusable_score(hidden, {"llm-v1"}))
+        noted = {**hidden, "base_score": 92, "base_reason": "Stage SWE."}
+        self.assertTrue(db._has_reusable_score(noted, {"llm-v1"}))
+        dropped = {
+            "score": 0,
+            "score_reason": "[écarté par règles] x",
+            "base_score": 0,
+            "base_reason": "[écarté par règles] x",
+            "rank_version": "v",
+            "score_version": "llm-v1",
+        }
+        self.assertFalse(db._has_reusable_score(dropped, {"llm-v1"}))
+
+    def test_a_scan_that_brings_the_same_score_leaves_the_ranking_alone(self) -> None:
+        # En base : une copie cachée par rerank (0, « [doublon] »), note d'intérêt 92. Le scan
+        # du jour la revoit avec la même note d'intérêt : rien ne doit bouger, elle reste cachée.
+        prev = {
+            "id": "o1",
+            "score": 0,
+            "score_reason": "[doublon] même annonce que « X »",
+            "score_version": "llm-v1",
+            "base_score": 92,
+            "base_reason": "Stage SWE.",
+            "rank_version": RANKER.version,
+            "rank_flags": ["doublon"],
+            "rule_action": "keep",
+            "rule_flags": [],
+            "kind": "internship",
+            "space": "internship",
+        }
+        scan = {
+            "score": 92,
+            "score_reason": "Stage SWE.",
+            "score_version": "llm-v1",
+            "rule_action": "keep",
+            "rule_flags": [],
+            "kind": "internship",
+            "space": "internship",
+            "title": "X",
+            "location": "Berlin, Germany",
+        }
+        ingest.rank_readings([scan], RANKER)
+        merged = db._merge(prev, scan)
+        self.assertEqual((merged["score"], merged["rank_flags"]), (0, ["doublon"]))
+        self.assertFalse(db._changed(prev, merged, db.READING_COLUMNS))
+
+    def test_a_scan_that_brings_a_new_score_is_ranked(self) -> None:
+        prev = {
+            "id": "o1",
+            "score": 44,
+            "score_reason": "États-Unis : visa à obtenir — a",
+            "score_version": "llm-v1",
+            "base_score": 80,
+            "base_reason": "a",
+            "rank_version": RANKER.version,
+            "rank_flags": ["geo:visa"],
+        }
+        scan = {
+            "score": 96,
+            "score_reason": "b",
+            "score_version": "llm-v2",
+            "title": "X",
+            "location": "New York, NY",
+        }
+        ingest.rank_readings([scan], RANKER)
+        merged = db._merge(prev, scan)
+        self.assertEqual((merged["base_score"], merged["score"]), (96, 53))
+
     def test_scoring_memory_before_the_backfill(self) -> None:
         row = {"title": "T", "company": "C", "location": "L", "url": None, "kind": "internship"}
         known = {
@@ -211,7 +311,7 @@ class PreselectionTests(unittest.TestCase):
             "scraped_at": "2026-10-01T06:00:00+00:00",
         }
 
-    def test_the_model_does_not_read_an_infeasible_offer(self) -> None:
+    def test_what_is_feasible_is_read_first(self) -> None:
         profile = account.profile_from_row(self.PROFILE_ROW)
         offers = [
             self._offer("seoul", "Seoul, South Korea"),
@@ -219,16 +319,22 @@ class PreselectionTests(unittest.TestCase):
             self._offer("berlin", "Berlin, Germany"),
             self._offer("phd", "Paris, France", "Data Intern (PhD)"),
         ]
-        kept, unread = account.rank(offers, profile, RANKER.seeker)
-        self.assertEqual([r.offer["id"] for r in kept], ["berlin", "ny"])  # sans visa d'abord
-        self.assertEqual({r.offer["id"] for r in unread}, {"seoul", "phd"})
-        self.assertTrue(all(r.infeasible for r in unread))
+        kept, dropped = account.rank(offers, profile, RANKER.seeker)
+        # Sans visa, puis avec visa, puis ce que la faisabilité ramène presque à rien. Rien
+        # n'est exclu : le quota du compte borne ce que l'IA lit, pas une lecture de titre.
+        self.assertEqual([r.offer["id"] for r in kept][:2], ["berlin", "ny"])
+        self.assertEqual({r.offer["id"] for r in kept[2:]}, {"seoul", "phd"})
+        self.assertEqual(dropped, [])
+        self.assertEqual(
+            [r.offer["id"] for r in account.preselect(offers, profile, 1, RANKER.seeker)],
+            ["berlin"],
+        )
 
     def test_without_a_declared_profile_everything_is_readable(self) -> None:
         profile = account.profile_from_row(self.PROFILE_ROW)
         offers = [self._offer("seoul", "Seoul, South Korea"), self._offer("berlin", "Berlin")]
-        kept, unread = account.rank(offers, profile, NEUTRAL.seeker)
-        self.assertEqual((len(kept), unread), (2, []))
+        kept, dropped = account.rank(offers, profile, NEUTRAL.seeker)
+        self.assertEqual((len(kept), dropped), (2, []))
         self.assertEqual(len(account.rank(offers, profile)[0]), 2)
 
 
@@ -247,6 +353,7 @@ def catalogue_row(id_: str, company: str, location: str, source: str, **over) ->
         "duplicate_of": None,
         "description": None,
         "requirements": None,
+        "owner_only": not source.startswith(("ats:", "custom:")),
         **over,
     }
 
@@ -285,7 +392,7 @@ class CataloguePlanTests(unittest.TestCase):
         self.assertNotEqual(self.rows[0]["cluster_key"], self.rows[4]["cluster_key"])
 
     def test_amazon_berlin_four_rows_one_visible(self) -> None:
-        changes = rerank.plan_duplicates(self.rows, described={"in1", "in2"}, tracked=set())
+        changes = rerank.plan_duplicates(self.rows, described={"in1", "in2"})
         # Gardée : la plus ancienne des lignes qui ont leur texte.
         self.assertEqual(
             {c["id"]: c["duplicate_of"] for c in changes},
@@ -293,24 +400,18 @@ class CataloguePlanTests(unittest.TestCase):
         )
 
     def test_running_again_changes_nothing(self) -> None:
-        changes = rerank.plan_duplicates(self.rows, {"in1", "in2"}, set())
+        changes = rerank.plan_duplicates(self.rows, {"in1", "in2"})
         verdict = {c["id"]: c["duplicate_of"] for c in changes}
         settled = [{**r, "duplicate_of": verdict.get(r["id"])} for r in self.rows]
-        self.assertEqual(rerank.plan_duplicates(settled, {"in1", "in2"}, set()), [])
+        self.assertEqual(rerank.plan_duplicates(settled, {"in1", "in2"}), [])
 
     def test_a_copy_that_is_no_longer_one_becomes_visible_again(self) -> None:
         rows = [{**self.rows[4], "duplicate_of": "li1"}]  # seule de sa clé
-        self.assertEqual(
-            rerank.plan_duplicates(rows, set(), set()), [{"id": "ams", "duplicate_of": None}]
-        )
+        self.assertEqual(rerank.plan_duplicates(rows, set()), [{"id": "ams", "duplicate_of": None}])
         no_key = [{**self.rows[0], "cluster_key": "", "duplicate_of": "in1"}]
         self.assertEqual(
-            rerank.plan_duplicates(no_key, set(), set()), [{"id": "li1", "duplicate_of": None}]
+            rerank.plan_duplicates(no_key, set()), [{"id": "li1", "duplicate_of": None}]
         )
-
-    def test_a_tracked_row_stays_visible(self) -> None:
-        changes = rerank.plan_duplicates(self.rows, {"in1", "in2"}, tracked={"li2"})
-        self.assertNotIn("li2", {c["id"] for c in changes})
 
 
 def reading_row(id_: str, location: str, **over) -> dict:
@@ -419,32 +520,43 @@ class ReadingPlanTests(unittest.TestCase):
         self.assertTrue(writes["kept"]["score_reason"].endswith("(aussi sur LinkedIn)"))
         self.assertEqual(rerank.plan_readings(applied(rows, list(writes.values())), RANKER), [])
 
-    def test_the_kept_row_inherits_the_note_of_its_best_copy(self) -> None:
-        # La ligne gardée vient d'arriver, sans note ; ses copies ont été notées. La même
-        # annonce garde sa note : elle ne disparaît pas de la liste, et l'IA n'est pas rappelée.
+    def test_a_scored_copy_stands_in_while_the_kept_row_has_no_score(self) -> None:
+        # La ligne gardée vient d'arriver, sans note ; deux copies sont notées. L'annonce ne
+        # disparaît pas : la mieux notée reste visible, avec SA note. Aucune note n'est
+        # recopiée d'une ligne à l'autre.
         rows = [
             reading_row("kept", "Berlin, BE, DE", source="ats:greenhouse:acme"),
-            reading_row("a", "Berlin, Germany", duplicate_of="kept", score=88, score_reason="a",
-                        score_version="llm-v1"),
-            reading_row("b", "Berlin, Germany", duplicate_of="kept", score=91, score_reason="b",
-                        score_version="llm-v2"),
+            reading_row("a", "Berlin, Germany", duplicate_of="kept", score=88, score_reason="a"),
+            reading_row("b", "Berlin, Germany", duplicate_of="kept", score=91, score_reason="b"),
         ]
         writes = {w["opportunity_id"]: w for w in rerank.plan_readings(rows, RANKER)}
-        kept = writes["kept"]
-        self.assertEqual((kept["base_score"], kept["base_reason"]), (91, "b"))
-        self.assertEqual((kept["score"], kept["score_version"]), (91, "llm-v2"))
-        self.assertEqual((writes["a"]["score"], writes["b"]["score"]), (0, 0))
-        self.assertNotIn("score_version", writes["a"])  # la version d'une copie ne bouge pas
+        self.assertNotIn("kept", writes)  # jamais notée : aucune lecture inventée
+        self.assertEqual((writes["b"]["score"], writes["b"]["base_score"]), (91, 91))
+        self.assertEqual((writes["a"]["score"], writes["a"]["base_score"]), (0, 88))
+        rows = applied(rows, list(writes.values()))
+        self.assertEqual(rerank.plan_readings(rows, RANKER), [])
+
+        # L'IA note la ligne gardée : elle prend sa place, la copie s'efface.
+        rows = [{**r, "score": 85, "score_reason": "k"} if r["id"] == "kept" else r for r in rows]
+        writes = {w["opportunity_id"]: w for w in rerank.plan_readings(rows, RANKER)}
+        self.assertEqual((writes["kept"]["base_score"], writes["kept"]["score"]), (85, 85))
+        self.assertEqual((writes["b"]["score"], writes["b"]["base_score"]), (0, 91))
+        self.assertNotIn("a", writes)
         self.assertEqual(rerank.plan_readings(applied(rows, list(writes.values())), RANKER), [])
 
-    def test_a_kept_row_with_its_own_note_keeps_it(self) -> None:
+    def test_a_copy_on_the_account_kanban_is_not_hidden(self) -> None:
         rows = [
-            reading_row("kept", "Berlin, BE, DE", score=70, score_reason="k", score_version="llm-v1"),
-            reading_row("a", "Berlin, Germany", duplicate_of="kept", score=95, score_reason="a"),
+            reading_row("kept", "Berlin, BE, DE", score=90, score_reason="a"),
+            reading_row("mine", "Berlin, Germany", duplicate_of="kept", score=88, score_reason="b"),
+            reading_row(
+                "other", "Berlin, Germany", duplicate_of="kept", score=87, score_reason="c"
+            ),
         ]
-        writes = {w["opportunity_id"]: w for w in rerank.plan_readings(rows, RANKER)}
-        self.assertEqual(writes["kept"]["base_score"], 70)
-        self.assertNotIn("score_version", writes["kept"])
+        writes = {
+            w["opportunity_id"]: w for w in rerank.plan_readings(rows, RANKER, tracked={"mine"})
+        }
+        self.assertEqual(writes["mine"]["score"], 88)  # sa carte garde sa note
+        self.assertEqual(writes["other"]["score"], 0)
 
     def test_a_copy_whose_kept_row_the_account_cannot_see_is_not_hidden(self) -> None:
         # La ligne gardée est réservée au propriétaire : ce compte ne la voit pas.

@@ -61,7 +61,7 @@ _WRITE_BACKOFF = 2.0
 # la note d'intérêt d'avant, pour dire comment elle a bougé.
 _SELECT = (
     "id,title,company,location,kind,space,description,score,score_reason,score_version,"
-    "signals,base_score,base_reason"
+    "signals,base_score,base_reason,rank_version"
 )
 # Titres de la famille « Stage / intern » (même regex que score_diff.py) : avec
 # --exclude-intern-titles, ces lignes ne sont jamais renotées — un rescore
@@ -165,12 +165,8 @@ def fetch_candidates(
     """
 
     def base(*order: str):
-        # Une ligne cachée derrière la même annonce d'une autre source ne se note pas.
-        q = (
-            client.table(personal.VIEW)
-            .select(_SELECT)
-            .or_(personal.NOT_DROPPED)
-            .is_("duplicate_of", "null")
+        q = personal.without_copies(
+            client.table(personal.VIEW).select(_SELECT).or_(personal.NOT_DROPPED)
         )
         if space:
             q = q.eq("space", space)
@@ -209,10 +205,11 @@ def count_stale(
     le VRAI reste à renoter, non borné par la page lue par `fetch_candidates`."""
     try:
         q = (
-            client.table(personal.VIEW)
-            .select("id", count="exact", head=True)
-            .or_(personal.NOT_DROPPED)
-            .is_("duplicate_of", "null")
+            personal.without_copies(
+                client.table(personal.VIEW)
+                .select("id", count="exact", head=True)
+                .or_(personal.NOT_DROPPED)
+            )
             .not_.is_("score", "null")
             .or_(stale_filter(versions, space, also_valid))
         )
@@ -427,16 +424,11 @@ def summarize_movement(examples: list[tuple[dict, llm.Scored]]) -> str | None:
     sont comptés à part : c'est le repli qui gonflait le haut du classement.
     """
     # Note d'intérêt contre note d'intérêt : `score` porte en plus la correction de faisabilité.
+    before_after = [(ranking.interest(row), sc.score) for row, sc in examples]
     moved = [
-        (
-            int(row["base_score"] if row.get("base_score") is not None else row["score"]),
-            sc.score,
-            (row.get("base_reason") or row.get("score_reason") or "").startswith(
-                llm.HEURISTIC_PREFIX
-            ),
-        )
-        for row, sc in examples
-        if row.get("score") is not None
+        (int(note), after, str(reason or "").startswith(llm.HEURISTIC_PREFIX))
+        for (note, reason), after in before_after
+        if note is not None
     ]
     if not moved:
         return None

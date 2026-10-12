@@ -9,9 +9,7 @@ drop function if exists public.kairo_catalogue_facts_set(jsonb);
 drop trigger if exists opportunity_facts_reset on public.opportunity;
 drop function if exists public.kairo_opportunity_facts_reset();
 
-drop index if exists public.opportunity_facts_todo_idx;
 drop index if exists public.opportunity_duplicate_of_idx;
-drop index if exists public.opportunity_cluster_key_idx;
 
 alter table public.opportunity drop column if exists duplicate_of;
 alter table public.opportunity drop column if exists cluster_key;

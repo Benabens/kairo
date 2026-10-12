@@ -47,6 +47,15 @@ PERSONAL_COLUMNS = (
 # rule_action NULL — un ajout manuel, par exemple) n'est pas écartée.
 NOT_DROPPED = "rule_action.is.null,rule_action.neq.drop"
 
+
+
+def without_copies(query: Any) -> Any:
+    """Restreint une requête sur la vue aux lignes qui ne sont PAS la copie d'une annonce
+    gardée sous une autre source (`opportunity.duplicate_of`, migration 091) : une copie ne se
+    note pas, ne s'analyse pas — la ligne gardée le fait pour elle."""
+    return query.is_("duplicate_of", "null")
+
+
 _CHUNK = 200
 
 

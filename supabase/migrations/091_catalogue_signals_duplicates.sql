@@ -36,13 +36,11 @@ comment on column public.opportunity.cluster_key is
 comment on column public.opportunity.duplicate_of is
   'Ligne gardée du groupe de doublons ; NULL = ligne visible. Jamais de suppression.';
 
-create index if not exists opportunity_cluster_key_idx on public.opportunity (cluster_key)
-  where cluster_key is not null and cluster_key <> '';
+-- Suppression d'une ligne gardée : ses copies redeviennent visibles (on delete set null).
+-- Aucun autre index : `rerank.py` relit le catalogue entier (quelques dizaines de milliers de
+-- lignes légères) et ne cherche jamais par clé.
 create index if not exists opportunity_duplicate_of_idx on public.opportunity (duplicate_of)
   where duplicate_of is not null;
--- Ce que la passe doit (re)lire : peu de lignes en régime établi.
-create index if not exists opportunity_facts_todo_idx on public.opportunity (id)
-  where signals is null or cluster_key is null;
 
 -- La vue my_opportunity (092) lit ces colonnes sous le rôle de l'appelant.
 grant select (signals, cluster_key, duplicate_of) on public.opportunity to authenticated;
