@@ -183,6 +183,28 @@ export function siteName(origin: string): string {
   }
 }
 
+/* --- File « À envoyer » : une candidature à la fois ------------------------------------- */
+
+/** Où on en est : « File · 2 sur 5 ». */
+export function queueLine(queue: { position: number; total: number }): string {
+  return `File · ${queue.position} sur ${queue.total}`;
+}
+
+/** Celle qui vient ensuite, comme l'en-tête du panneau la nommera : société, puis poste. */
+export function queueNextLine(next: { title: string | null; company: string | null }): string {
+  const name = [next.company, next.title].filter(Boolean).join(" · ");
+  return name ? `Ensuite : ${name}` : "Ensuite : une autre candidature";
+}
+
+/** Le geste vers la suivante : après l'envoi, c'est la suite ; avant, c'est passer celle-ci. */
+export function queueAction(sent: boolean): { label: string; hint: string | null; primary: boolean } {
+  return sent
+    ? { label: "Ouvrir la suivante", hint: null, primary: true }
+    : { label: "Passer celle-ci", hint: "Elle reste à faire dans ta Wishlist.", primary: false };
+}
+
+export const QUEUE_LAST = "C'est la dernière de la file.";
+
 export function confirmSiteLine(origin: string, job: string | null): string {
   const where = `Kairo ne connaît pas ce site : ${siteName(origin)}.`;
   return job ? `${where} Ta candidature : ${job}.` : where;

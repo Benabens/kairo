@@ -23,6 +23,24 @@ import type { Provider } from "./copilot";
 /** Toute plateforme reconnue — plus large que ce que le copilote remplit (`Provider`). */
 export type Platform = Provider | "eightfold" | "icims" | "oracle" | "successfactors" | "teamtailor" | "workable" | "personio";
 
+/** Le nom à montrer d'une plateforme. `generic` : formulaire que Kairo ne connaît pas. */
+export const PLATFORM_LABELS: Record<Platform, string> = {
+  greenhouse: "Greenhouse",
+  lever: "Lever",
+  ashby: "Ashby",
+  workday: "Workday",
+  smartrecruiters: "SmartRecruiters",
+  generic: "Site de l'employeur",
+  eightfold: "Eightfold",
+  icims: "iCIMS",
+  oracle: "Oracle",
+  successfactors: "SuccessFactors",
+  teamtailor: "Teamtailor",
+  workable: "Workable",
+  personio: "Personio",
+};
+export const AGGREGATOR_LABELS = { linkedin: "LinkedIn", indeed: "Indeed" } as const;
+
 /** Les plateformes dont le copilote sait remplir le formulaire aujourd'hui. */
 export const FILLED_BY_COPILOT: readonly Provider[] = ["greenhouse", "lever"];
 
@@ -81,6 +99,23 @@ export function postingOf(url: string | URL): Posting | null {
 export function postingFromRef(ref: unknown): Posting | null {
   const m = typeof ref === "string" ? LEVER_REF.exec(ref) : null;
   return m ? { provider: "lever", ref: ref as string, formUrl: `https://${LEVER_HOSTS[0]}/${m[1]}/${m[2]}/apply`, stage: "form" } : null;
+}
+
+/**
+ * Un agrégateur d'annonces : le copilote n'y lit ni n'y remplit rien, la personne passe par le
+ * site de l'employeur. « www.linkedin.com. » est le même site : le point final d'un nom d'hôte
+ * ne change rien (revue de sécurité du 12/10).
+ */
+const AGGREGATORS: readonly { name: "linkedin" | "indeed"; host: RegExp }[] = [
+  { name: "linkedin", host: /(^|\.)(linkedin\.com|licdn\.com|lnkd\.in)$/i },
+  { name: "indeed", host: /(^|\.)indeed\.[a-z]{2,4}(\.[a-z]{2})?$/i },
+];
+
+export function aggregatorOf(url: string | URL | undefined | null): "linkedin" | "indeed" | null {
+  const u = parse(url ?? "");
+  if (!u) return null;
+  const host = u.hostname.replace(/\.+$/, "");
+  return AGGREGATORS.find((a) => a.host.test(host))?.name ?? null;
 }
 
 /** Hôtes (suffixes) et, pour les domaines d'employeurs, chemins qui signent une plateforme. */

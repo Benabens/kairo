@@ -49,7 +49,11 @@ export type PanelRequest =
   /** Mode générique : le site de cet onglet attend-il le oui de la personne ? */
   | { type: "panel.site"; tabId: number }
   /** Son oui : ce site (celui que la carte lui montrait), pour ce remplissage, dans cet onglet. */
-  | { type: "panel.site.confirm"; tabId: number; site: string };
+  | { type: "panel.site.confirm"; tabId: number; site: string }
+  /** File « À envoyer » : où en est-elle, vue de l'onglet de ce remplissage ? */
+  | { type: "panel.queue"; tabId: number }
+  /** Son geste : la candidature suivante de la file, devant elle. */
+  | { type: "panel.queue.next"; tabId: number };
 
 export type Request = PageRequest | PanelRequest;
 
@@ -81,4 +85,9 @@ export interface PanelSignedOut {
 }
 
 /** kairocareer.app → extension (`externally_connectable`). Rien d'autre ne passe par là. */
-export type ExternalRequest = { type: "kairo:ping" } | { type: "kairo:batch"; batchId: string } | { type: "kairo:run"; runId: string };
+export type ExternalRequest =
+  | { type: "kairo:ping" }
+  | { type: "kairo:batch"; batchId: string }
+  /** Le même lot, mais une candidature à la fois (file « À envoyer »). */
+  | { type: "kairo:queue"; batchId: string }
+  | { type: "kairo:run"; runId: string };

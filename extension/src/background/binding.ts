@@ -12,7 +12,7 @@
  *  - le remplissage est celui dont le SERVEUR dit que c'est cette annonce : même board, même
  *    numéro (`RunSummary.jobRef`).
  */
-import { postingOf } from "@kairo/lib/ats";
+import { aggregatorOf, postingOf } from "@kairo/lib/ats";
 import type { RunSummary } from "@kairo/lib/copilot";
 import { CONFIRMATION_PATH, GREENHOUSE_HOST } from "../page/adapters/greenhouse-recipe";
 import { hostedRecipeFor, jobRefOf } from "../page/adapters/job-ref";
@@ -103,15 +103,9 @@ function originOf(url: string | undefined): string | null {
  * d'utilisation interdisent d'y automatiser quoi que ce soit — spec Q3). La personne clique leur
  * « Postuler », arrive chez l'employeur, et c'est là que le copilote peut servir.
  */
-const AGGREGATORS = /(^|\.)(linkedin\.com|licdn\.com|lnkd\.in|indeed\.[a-z]{2,4}(\.[a-z]{2})?)$/i;
-
 export function isAggregator(url: string | undefined): boolean {
-  try {
-    // « www.linkedin.com. » est le même site : le point final d'un nom d'hôte ne change rien.
-    return AGGREGATORS.test(new URL(url ?? "").hostname.replace(/\.+$/, ""));
-  } catch {
-    return false;
-  }
+  // Une seule table, partagée avec l'app (`app/src/lib/ats.ts`).
+  return aggregatorOf(url) !== null;
 }
 
 /**

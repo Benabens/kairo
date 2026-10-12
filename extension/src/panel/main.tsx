@@ -15,7 +15,8 @@ import { createRoot } from "react-dom/client";
 import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
-import { AGGREGATOR_NOTE, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
+import type { QueueView } from "../background/queue";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -405,6 +406,8 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
         <p>{[run.job.location, run.provider === "greenhouse" ? "Greenhouse" : null].filter(Boolean).join(" · ")}</p>
       </header>
 
+      <QueueBar sent={run.state === "submitted"} />
+
       <div aria-live="polite">
         {error ? <p className="status error" role="alert">{error}</p> : null}
         {status ? <p className="status">{status}</p> : null}
@@ -506,6 +509,46 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
  * Mode générique : la page de cet onglet n'est pas une annonce que Kairo reconnaît. Le panneau
  * nomme le site et la candidature ; rien n'est lu ni écrit avant le oui de la personne.
  */
+/**
+ * File « À envoyer » : où en est la file, et le geste vers la suivante. Rien ne s'ouvre seul :
+ * après l'envoi, la personne demande la suite ; avant, elle peut passer celle-ci.
+ */
+function QueueBar({ sent }: { sent: boolean }) {
+  const [queue, setQueue] = useState<QueueView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const reply = await ask<QueueView | null>({ type: "panel.queue", tabId: TAB_ID });
+    if (reply.ok) setQueue(reply.data);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load, sent]);
+  if (!queue) return null;
+  const action = queueAction(sent);
+  const next = async (): Promise<void> => {
+    setBusy(true);
+    await ask({ type: "panel.queue.next", tabId: TAB_ID });
+    await load();
+    setBusy(false);
+  };
+  return (
+    <section className="queue" aria-label="File « À envoyer »">
+      <p className="queue-where">{queueLine(queue)}</p>
+      {queue.next ? (
+        <>
+          <p className="queue-next">{queueNextLine(queue.next)}</p>
+          <div className="queue-act">
+            <button className={action.primary ? "btn primary" : "btn"} type="button" disabled={busy} onClick={() => void next()}>{action.label}</button>
+            {action.hint ? <span className="queue-hint">{action.hint}</span> : null}
+          </div>
+        </>
+      ) : (
+        <p className="queue-next">{QUEUE_LAST}</p>
+      )}
+    </section>
+  );
+}
+
 function ConfirmSite({ runId, site, onDone, onLogout }: { runId: string; site: string; onDone: () => void; onLogout: () => void }) {
   const [job, setJob] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

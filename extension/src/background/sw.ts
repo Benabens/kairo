@@ -13,6 +13,7 @@ import type { ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, Pa
 import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
+import { advance, followerOf, queueView, readQueue, startQueue, type Queue } from "./queue";
 import { createSession, type Tokens } from "./session";
 
 const API = `${API_BASE}/api/copilot`;
@@ -250,6 +251,23 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       await chrome.tabs.sendMessage(req.tabId, { type: "sw.retry" } satisfies PageRetry, { frameId: 0 }).catch(() => undefined);
       return { ok: true, data: { site: next.site } };
     }
+    case "panel.queue": {
+      const queue = await queueNow();
+      const runId = (await bindingOf(req.tabId))?.runId;
+      if (!queue || !runId || !queue.seen.includes(runId)) return { ok: true, data: null };
+      const live = await liveOf(queue.batchId);
+      return live.ok ? { ok: true, data: queueView(queue, runId, live.data.runs) } : live;
+    }
+    case "panel.queue.next": {
+      const queue = await queueNow();
+      const runId = (await bindingOf(req.tabId))?.runId;
+      if (!queue || !runId || !queue.seen.includes(runId)) return fail("invalid", "Cette candidature ne fait pas partie d'une file en cours.");
+      const live = await liveOf(queue.batchId);
+      if (!live.ok) return live;
+      const next = await openFollower(queue, runId, live.data.runs);
+      if (next) await chrome.storage.session.set({ [QUEUE_KEY]: next });
+      return { ok: true, data: { opened: next !== null } };
+    }
     case "panel.open": {
       const reply = await api<RunView>("GET", `/runs/${req.runId}`);
       if (!reply.ok) return reply;
@@ -310,8 +328,31 @@ async function showRun(run: RunSummary): Promise<boolean> {
   return true;
 }
 
-// Le site ne peut dire que deux choses : « ce lot existe » (spec § 12.1) et « reprends ce
-// remplissage ». L'identifiant est relu côté serveur, sous la session de l'extension.
+// --- file « À envoyer » : un lot dont les candidatures passent une par une ---------------
+const QUEUE_KEY = "queue";
+const queueNow = async (): Promise<Queue | null> => readQueue((await chrome.storage.session.get(QUEUE_KEY))[QUEUE_KEY]);
+const liveOf = (batchId: string): Promise<Reply<{ runs: RunSummary[] }>> => api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${batchId}`);
+
+/**
+ * Met devant la personne la candidature qui suit `runId` dans la file (son onglet s'il existe
+ * déjà, sinon un onglet neuf) et rend la file avancée ; null : plus rien à ouvrir. Une
+ * candidature sans adresse sûre est sautée.
+ */
+async function openFollower(queue: Queue, runId: string, live: RunSummary[]): Promise<Queue | null> {
+  let from = runId;
+  for (let q = queue, tries = 0; tries <= live.length; tries += 1) {
+    const next = followerOf(q, from, live);
+    if (!next) return null;
+    q = advance(q, next.id);
+    if (await showRun(next)) return q;
+    from = next.id;
+  }
+  return null;
+}
+
+// Le site ne peut dire que trois choses : « ce lot existe » (spec § 12.1), « enchaîne ce lot,
+// une candidature à la fois » et « reprends ce remplissage ». L'identifiant est relu côté
+// serveur, sous la session de l'extension.
 chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, respond) => {
   if (!sender.url || new URL(sender.url).origin !== new URL(API_BASE).origin) return false;
   if (req.type === "kairo:ping") {
@@ -322,7 +363,21 @@ chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, resp
     void resumeRun(req.runId).then(respond, () => respond({ ok: false, code: "server" }));
     return true;
   }
-  if (req.type !== "kairo:batch" || !/^[0-9a-f-]{36}$/i.test(req.batchId)) return false;
+  if ((req.type !== "kairo:batch" && req.type !== "kairo:queue") || typeof req.batchId !== "string" || !/^[0-9a-f-]{36}$/i.test(req.batchId)) return false;
+  if (req.type === "kairo:queue") {
+    void (async () => {
+      const live = await liveOf(req.batchId);
+      if (!live.ok) return respond({ ok: false, code: live.code });
+      const started = startQueue(req.batchId, live.data.runs);
+      if (!started) return respond({ ok: true, opened: 0, queued: 0 });
+      let queue: Queue | null = started.queue;
+      // La première n'a pas d'adresse sûre : la file commence à la suivante qui en a une.
+      if (!(await showRun(started.first))) queue = await openFollower(started.queue, started.first.id, live.data.runs);
+      if (queue) await chrome.storage.session.set({ [QUEUE_KEY]: queue });
+      respond({ ok: true, opened: queue ? 1 : 0, queued: queue ? started.queue.total : 0 });
+    })().catch(() => respond({ ok: false, code: "server" }));
+    return true;
+  }
   void (async () => {
     const live = await api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${req.batchId}`);
     if (!live.ok) return respond({ ok: false, code: live.code });

@@ -37,6 +37,9 @@ export interface FakeKairo {
   submitted(): SubmittedBody | null;
   /** Appels aux routes de connexion (les autres sont dans `calls`). */
   authCalls: Call[];
+  /** File « À envoyer » : l'état d'un des autres remplissages du lot, et le marquer envoyé. */
+  queued(id: string): RunState | undefined;
+  send(id: string): void;
   /** L'extension est déconnectée depuis l'app : son jeton est refusé partout. */
   revoke(): void;
   close(): Promise<void>;
@@ -51,11 +54,19 @@ export interface FakeOptions {
   job: RunSummary["job"];
   /** La plateforme du remplissage (défaut : Greenhouse). */
   provider?: RunSummary["provider"];
+  /**
+   * File « À envoyer » : d'autres remplissages du MÊME lot, à la suite de celui-ci. Sans
+   * dossier ni cerveau : ce qu'on y éprouve, c'est l'ordre d'ouverture, pas le remplissage.
+   */
+  queue?: { id: string; openUrl: string; jobRef: string | null; job: RunSummary["job"] }[];
   /** Le cerveau : relevé d'une étape → dossier (JSON de la base). Peut prendre du temps. */
   brain: (survey: Survey) => Promise<Record<string, unknown>> | Record<string, unknown>;
 }
 
 const RUN = "11111111-1111-4111-8111-111111111111";
+/** Le lot des essais de file. */
+export const BATCH = "33333333-3333-4333-8333-333333333333";
+const TERMINAL: RunState[] = ["submitted", "abandoned"];
 
 export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   const calls: Call[] = [];
@@ -69,12 +80,22 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   let sent: SubmittedBody | null = null;
   const now = (): string => new Date().toISOString();
 
+  const others = new Map((options.queue ?? []).map((q, i) => [q.id, { ...q, position: i + 1, state: "queued" as RunState }]));
+  // Ce Kairo tient UN lot : le remplissage principal en fait toujours partie (un lot d'une candidature).
+  const batchId = BATCH;
   const summary = (): RunSummary => ({
-    id: RUN, applicationId: "22222222-2222-4222-8222-222222222222", batchId: null, position: 0, state, blockedReason: null,
+    id: RUN, applicationId: "22222222-2222-4222-8222-222222222222", batchId, position: 0, state, blockedReason: null,
     provider: options.provider ?? "greenhouse", openUrl: options.openUrl, formUrl: null, jobRef: options.jobRef, stepIndex: 0, stepCount: 1,
     counts: dossier ? runCounts(panelFields(dossier)) : null, job: options.job, createdAt: "2026-10-07T10:00:00.000Z",
   });
   const view = (): RunView => ({ run: summary(), version: String(version), brain: thinking ? "pending" : "idle", fields: dossier ? panelFields(dossier) : [] });
+  const other = (id: string): RunSummary => {
+    const q = others.get(id)!;
+    return {
+      id, applicationId: id.replace(/^./, "a"), batchId, position: q.position, state: q.state, blockedReason: null, provider: "greenhouse",
+      openUrl: q.openUrl, formUrl: null, jobRef: q.jobRef, stepIndex: 0, stepCount: 1, counts: null, job: q.job, createdAt: "2026-10-07T10:00:00.000Z",
+    };
+  };
   const change = (next: Dossier): void => {
     dossier = next;
     version += 1;
@@ -89,8 +110,20 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
         : [401, { error: { code: "unauthenticated", message: "Code invalide ou expiré. Demande-en un nouveau dans Kairo." } }];
     }
     if (path === "/auth/logout") return [200, { ok: true }];
-    if (path.startsWith("/runs?")) return [200, { runs: state === "submitted" || state === "abandoned" ? [] : [summary()] }];
+    if (path.startsWith("/runs?")) {
+      const wanted = new URLSearchParams(path.split("?")[1]).get("batch");
+      const live = [...(TERMINAL.includes(state) ? [] : [summary()]), ...[...others.keys()].map(other).filter((r) => !TERMINAL.includes(r.state))];
+      return [200, { runs: live.filter((r) => !wanted || r.batchId === wanted) }];
+    }
     const m = /^\/runs\/([0-9a-f-]+)(\/.*)?$/.exec(path.split("?")[0]);
+    if (m && others.has(m[1])) {
+      const q = others.get(m[1])!;
+      const tail = m[2] ?? "";
+      if (method === "PATCH" && tail === "") q.state = parseRunPatch(body)?.state ?? q.state;
+      if (method === "POST" && tail === "/submitted") q.state = "submitted";
+      if (method === "POST" && tail === "/abandon") q.state = "abandoned";
+      return [200, { run: other(m[1]), version: "1", brain: "idle", fields: [] } satisfies RunView];
+    }
     if (!m || m[1] !== RUN) return [404, { error: { code: "not_found", message: "Remplissage introuvable." } }];
     const rest = m[2] ?? "";
     if (method === "GET" && (rest === "" || rest === "/fields")) return [200, view()];
@@ -168,6 +201,11 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
     calls,
     authCalls,
     revoke: () => void (revoked = true),
+    queued: (id) => others.get(id)?.state,
+    send: (id) => {
+      const q = others.get(id);
+      if (q) q.state = "submitted";
+    },
     state: () => state,
     view,
     survey: () => survey,

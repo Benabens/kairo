@@ -160,6 +160,15 @@ Ce que ça n'empêche pas, et qui est assumé : la personne peut confirmer un si
 de l'employeur (hameçonnage). Elle y verrait écrits son nom, ses coordonnées et son CV — ce
 qu'elle y aurait tapé elle-même —, jamais ses réponses sensibles.
 
+## Ce que la file « À envoyer » en dit à la personne
+
+La file du Pipeline (chantier 3, `docs/COPILOT.md`) range chaque candidature d'après ce tableau :
+« rempli en entier » pour une plateforme de `FILLED_BY_COPILOT` (Greenhouse, Lever), « l'essentiel
+seulement » pour tout autre formulaire (mode générique), « passe par le site de l'employeur » pour
+LinkedIn et Indeed. Une plateforme reconnue mais pas encore remplie en entier (Ashby, Workday…)
+est nommée, sans rien promettre de plus que le mode générique. La table des agrégateurs est
+désormais unique (`aggregatorOf`, `app/src/lib/ats.ts`), partagée par l'app et l'extension.
+
 ## Suite du chantier 2 (pas fait)
 
 1. **Mesurer le mode générique sur de vrais portails** : aucun n'est enregistré au banc (ils sont

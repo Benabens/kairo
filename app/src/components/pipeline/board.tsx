@@ -27,6 +27,7 @@ import { selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { otherSpacesWithApplications } from "@/lib/pipeline-spaces";
 import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib/types";
+import { SendQueue } from "./send-queue";
 
 const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
 
@@ -148,6 +149,9 @@ export function Board() {
           ))}
         </div>
       ) : null}
+
+      {/* La Wishlist que le copilote sait ouvrir : à enchaîner une par une. */}
+      <SendQueue tracked={active} />
 
       <DndContext id="pipeline-board" sensors={sensors} onDragOver={onDragOver} onDragEnd={onDragEnd} accessibility={DND_A11Y}>
         <div className="boardwrap">

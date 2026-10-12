@@ -182,3 +182,20 @@ describe("mode générique : la carte « Remplir cette page ? »", () => {
     assert.match(SITE_CHECK, /formulaire de l'employeur/);
   });
 });
+
+describe("file « À envoyer » : les mots du panneau", () => {
+  it("dit le rang et le total, puis nomme la suivante comme son en-tête la nommera", async () => {
+    const { queueLine, queueNextLine } = await import("./view.ts");
+    assert.equal(queueLine({ position: 2, total: 5 }), "File · 2 sur 5");
+    assert.equal(queueNextLine({ title: "Data Intern", company: "Acme" }), "Ensuite : Acme · Data Intern");
+    assert.equal(queueNextLine({ title: "Data Intern", company: null }), "Ensuite : Data Intern");
+    // Une offre sans titre ni société : la suite existe quand même, et le dit.
+    assert.equal(queueNextLine({ title: null, company: null }), "Ensuite : une autre candidature");
+  });
+
+  it("avant l'envoi le geste est « passer » et dit ce que devient la candidature ; après, c'est la suite", async () => {
+    const { queueAction } = await import("./view.ts");
+    assert.deepEqual(queueAction(false), { label: "Passer celle-ci", hint: "Elle reste à faire dans ta Wishlist.", primary: false });
+    assert.deepEqual(queueAction(true), { label: "Ouvrir la suivante", hint: null, primary: true });
+  });
+});
