@@ -49,7 +49,8 @@ La lever pour le seul copilote est une décision de Ben (voir « Ouvert »).
 
 Rien ici n'est fait par une session. Les migrations d'abord : aucun code ne part en prod avant elles.
 
-1. **Vérifier l'existant** : `supabase migration list --linked` (attendu : 088 et 089 absentes) ;
+1. **Vérifier l'existant** : `supabase migration list --linked` (relevé le 12/10 : 083 et 087 sont
+   appliquées, **088 et 089 manquent**) ;
    `railway status` dans le projet `kairo` (attendu : `kairo-llm-worker`, `kairo-apply`, pas encore
    `kairo-copilot`).
 2. **Migrations** (additives, rejouables, éprouvées sur Postgres local) :
@@ -57,8 +58,9 @@ Rien ici n'est fait par une session. Les migrations d'abord : aucun code ne part
    - `supabase/migrations/089_copilot_public.sql` — lève le verrou « propriétaire seulement » de la
      072, crée le registre du quota `copilot_dossier`.
    Ne PAS rejouer la 072 après la 089 (sa section 3 reposerait le verrou).
-3. **Fonction Supabase** (déjà déployée le 09/10 ; à redéployer depuis `main` après la fusion, deux
-   corrections de robustesse l'ont suivie) :
+3. **Fonction Supabase `copilot-pair`** : rien à faire. Relevé le 12/10 : active, version 1,
+   déployée le 09/10 à 01:50:59 — après le dernier changement de son code (`879bedb`, 01:50:16).
+   Pour la redéployer un jour :
    `supabase functions deploy copilot-pair --no-verify-jwt --project-ref ealoldcwufvzytyhonpi`
 4. **Fusionner la PR #17**, puis **Railway** — un service de plus dans le projet existant (ne pas
    créer de projet) :
@@ -68,8 +70,11 @@ Rien ici n'est fait par une session. Les migrations d'abord : aucun code ne part
      services voisins pour `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`,
      `KAIRO_SPEND_CAP_USD` (celles de `kairo-llm-worker`) et `KAIRO_APPLY_PROFILE_KEY` (celle de
      `kairo-apply` et de Vercel) ;
-   - pas de domaine, pas de volume. Journal attendu au démarrage :
-     `▸ worker du copilote (sdk) — modèle : claude-haiku-5-5`.
+   - pas de domaine, pas de volume ; politique de redémarrage « toujours ». Journal attendu au
+     démarrage : `▸ worker du copilote (sdk) — modèle : claude-haiku-5-5`.
+   - un seul exemplaire suffit pour commencer. Il sert une tâche à la fois (5 à 20 s avec le
+     modèle) : si l'attente monte, passer à 2-3 réplicas — la file le supporte
+     (`copilot_task_claim` ne donne jamais la même tâche à deux workers).
 5. **Vercel** : `./deploy.sh` depuis un worktree propre de `main`. Aucune variable nouvelle pour
    démarrer (l'extension chargée à la main a un identifiant connu de l'app).
 6. **Essai de bout en bout sur un compte non propriétaire** (ci-dessous) avant d'en parler à qui que ce soit.
@@ -119,6 +124,7 @@ Budget décidé AVANT tout appel payant (`copilot_worker._budget`), dans cet ord
 | Plafond du compte | 0,50 $ gratuit, 4 $ Pro / mois | règles seules pour ce compte (`spend_cap`) |
 | Quota du plan (`apply_dossiers_per_month`) | 3 candidatures aidées par l'IA / mois en gratuit, 30 en Pro (Q13) | règles seules pour les candidatures suivantes (`quota`) ; une candidature déjà comptée garde son modèle |
 | Anti-abus de la file (081) | 300 tâches / 24 h / compte | refus de la tâche |
+| Cadence d'ouverture (089, `rate_limit_rule`) | 60 ouvertures / heure / compte | 429 « Trop d'ouvertures en peu de temps » |
 
 Hors budget, le formulaire est **quand même rempli** par les règles et la mémoire du compte, et le
 panneau dit pourquoi : jamais d'impasse. Réglages › Abonnement montre le compteur du mois
@@ -162,6 +168,10 @@ porte alors « (dev) ».
 | Questions sur le droit au travail toujours « à toi » | `KAIRO_APPLY_PROFILE_KEY` absente ou différente de celle de Vercel | même valeur sur Vercel, `kairo-apply` et `kairo-copilot` (journal : « réponses sensibles… restent à la personne ») |
 | « L'extension Kairo ne répond pas » dans la fiche | extension absente, ou identifiant inconnu de l'app | vérifier `NEXT_PUBLIC_KAIRO_EXTENSION_ID` après la publication |
 | Un formulaire n'est plus rempli correctement | l'ATS a changé son gabarit | coupe-circuit : `disabledProviders` dans `COPILOT_CONFIG` (`app/src/lib/copilot.ts`), puis corriger le pilote et rejouer le banc |
+
+Aucune alerte ne prévient encore quand le service tombe (audit du 12/10, point 2). En attendant,
+ce contrôle dit si des tâches attendent : `select count(*) from copilot_task where status = 'queued'
+and created_at < now() - interval '2 minutes'` — autre que 0, le service ne tourne pas.
 
 ## Ouvert
 
