@@ -42,10 +42,13 @@ def nvidia(request: httpx.Request, *, facets: bool = True) -> httpx.Response | N
             (facet_id,) = applied  # une valeur de facette par requête
             if offset >= 40:  # deux pages enregistrées par facette
                 return httpx.Response(200, json={"total": 0, "jobPostings": []})
-            name = f"workday/nvidia_jobs_{FACET_FILES[facet_id]}_{offset}.json"
-            return httpx.Response(200, json=load_json(name))
+            page = load_json(f"workday/nvidia_jobs_{FACET_FILES[facet_id]}_{offset}.json")
+            if offset == 0:  # le total annoncé est ramené à ce qui est rejoué : 40 annonces
+                page = {**page, "total": 40}
+            return httpx.Response(200, json=page)
         if body["searchText"]:
             page = load_json("workday/nvidia_jobs_search_intern_0.json")
+            page = {**page, "total": len(page["jobPostings"])}  # une page rejouée
             if offset:
                 page = {"total": 0, "jobPostings": []}
             return httpx.Response(200, json=page)
@@ -75,8 +78,8 @@ class WorkdayListingTests(unittest.TestCase):
         # Un titre sans aucun mot « étudiant » est tout de même retenu.
         graduate = next(s for s in stubs if s.title == "Software QA Engineer")
         self.assertEqual(graduate.raw["employment_type"], "New College Graduate")
-        # 1 page d'ouverture (facettes) + 3 facettes × (2 pages pleines + 1 vide).
-        self.assertEqual(len(seen), 10)
+        # 1 page d'ouverture (facettes) + 3 facettes × 2 pages : liste complète, lue une fois.
+        self.assertEqual(len(seen), 7)
 
     def test_adresse_et_identifiant_d_une_annonce(self) -> None:
         http, _ = replay(nvidia)
@@ -99,6 +102,73 @@ class WorkdayListingTests(unittest.TestCase):
         searched = [json.loads(r.content)["searchText"] for r in seen[1:]]
         self.assertIn("intern", searched)
         self.assertIn("graduate", searched)
+
+
+class WorkdayShiftedPagesTests(unittest.TestCase):
+    """Une annonce publiée pendant la lecture décale les pages : une annonce passe deux fois,
+    une autre jamais. Constaté le 12/10/2026 : 206 annonces lues chez NVIDIA pour 215
+    annoncées. Réponses fabriquées (un décalage ne s'enregistre pas sur commande)."""
+
+    CAMPUS = BoardTarget(
+        provider="workday",
+        name="Acme",
+        slug="acme/Campus",
+        params={"host": "acme.wd1.myworkdayjobs.com", "tenant": "acme", "site": "Campus"},
+        all_titles=True,
+    )
+
+    @staticmethod
+    def posting(number: int) -> dict[str, str]:
+        return {
+            "title": f"Intern {number}",
+            "externalPath": f"/job/Paris/Intern-{number}_JR{number}",
+            "locationsText": "Paris",
+        }
+
+    def shifting(self, *, settles: bool):
+        """21 annonces, 20 par page. Première lecture : la page 2 rend de nouveau la n° 20.
+        Relecture : la n° 21 est là — ou pas, si le site ne se stabilise pas."""
+        reads = {"second_page": 0}
+
+        def route(request: httpx.Request) -> httpx.Response | None:
+            if request.url.host != "acme.wd1.myworkdayjobs.com":
+                return None
+            offset = json.loads(request.content)["offset"]
+            if offset == 0:
+                jobs = [self.posting(n) for n in range(1, 21)]
+                return httpx.Response(200, json={"total": 21, "jobPostings": jobs})
+            reads["second_page"] += 1
+            last = 21 if settles and reads["second_page"] > 1 else 20
+            return httpx.Response(200, json={"total": 0, "jobPostings": [self.posting(last)]})
+
+        return route
+
+    def test_liste_relue_quand_elle_rend_moins_que_le_total_annonce(self) -> None:
+        http, seen = replay(self.shifting(settles=True))
+        stubs = workday.listing(http, self.CAMPUS)
+
+        self.assertEqual(len(stubs), 21)
+        self.assertIn("JR21", {stub.id for stub in stubs})
+        self.assertEqual(len(seen), 4)  # deux pages, puis les deux mêmes une seconde fois
+
+    def test_une_seule_relecture(self) -> None:
+        """Un total que le site n'atteint jamais ne fait pas tourner la lecture en rond."""
+        http, seen = replay(self.shifting(settles=False))
+        stubs = workday.listing(http, self.CAMPUS)
+
+        self.assertEqual(len(stubs), 20)
+        self.assertEqual(len(seen), 4)
+
+    def test_liste_complete_lue_une_fois(self) -> None:
+        def complete(request: httpx.Request) -> httpx.Response | None:
+            offset = json.loads(request.content)["offset"]
+            jobs = [self.posting(n) for n in range(1, 21)] if offset == 0 else [self.posting(21)]
+            total = 21 if offset == 0 else 0
+            return httpx.Response(200, json={"total": total, "jobPostings": jobs})
+
+        http, seen = replay(complete)
+        self.assertEqual(len(workday.listing(http, self.CAMPUS)), 21)
+        self.assertEqual(len(seen), 2)
 
 
 class WorkdayStudentFacetTests(unittest.TestCase):

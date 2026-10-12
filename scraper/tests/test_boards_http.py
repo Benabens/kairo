@@ -177,6 +177,39 @@ class PoliteHttpTests(unittest.TestCase):
                 polite(handler, retries=0).get("https://a.example/jobs")
             self.assertEqual(caught.exception.kind, kind)
 
+    def test_un_defi_servi_en_200_est_un_defi(self) -> None:
+        """tal.net (Morgan Stanley, 13/10/2026) répond 200 avec la page « Quick Check
+        Needed » à la place de la liste : sans ce contrôle un board paraît vide, sans erreur."""
+        from tests.boards_fixtures import load
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(404)
+            return httpx.Response(
+                200,
+                text=load("talnet/quick_check_needed.html"),
+                headers={"content-type": "text/html"},
+            )
+
+        with self.assertRaises(Blocked) as caught:
+            polite(handler, retries=0).get("https://a.example/jobs")
+        self.assertEqual(caught.exception.kind, "challenge")
+
+    def test_une_page_qui_parle_de_captcha_n_est_pas_un_defi(self) -> None:
+        """En 200, seul le TITRE d'une page de défi connue compte : une page carrière qui
+        charge un script de captcha pour son formulaire reste une page carrière."""
+        page = (
+            "<html><head><title>Careers</title><script src='/recaptcha.js'></script></head>"
+            "<body>Just a moment of your time: 12 open roles.</body></html>"
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(404)
+            return httpx.Response(200, text=page, headers={"content-type": "text/html"})
+
+        self.assertIn("12 open roles", polite(handler).get("https://a.example/jobs").text)
+
     def test_robots_illisible_cote_serveur_vaut_interdiction(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(503 if request.url.path == "/robots.txt" else 200, text="x")

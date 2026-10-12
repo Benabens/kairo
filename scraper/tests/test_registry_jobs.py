@@ -180,6 +180,36 @@ class FollowRequestTests(unittest.TestCase):
         self.assertEqual(sum(r["status"] == "pending" for r in db.store["source_request"]), 3)
 
 
+class VendorHostedTests(unittest.TestCase):
+    """Qui peut entrer au registre sans relecture : une source servie par le domaine du
+    fournisseur. Liste blanche — une plateforme nouvelle est fermée tant qu'on ne l'y a pas mise."""
+
+    def test_domaines_des_fournisseurs(self) -> None:
+        for provider, host in (
+            ("workday", "nvidia.wd5.myworkdayjobs.com"),
+            ("oracle", "jpmc.fa.oraclecloud.com"),
+            ("eightfold", "morganstanley.eightfold.ai"),
+        ):
+            self.assertTrue(jobs.vendor_hosted(provider, {"host": host}), provider)
+        for provider in ("greenhouse", "lever", "ashby"):  # lus par l'API du fournisseur
+            self.assertTrue(jobs.vendor_hosted(provider, {}), provider)
+
+    def test_domaines_maison_et_plateformes_sans_domaine_fournisseur(self) -> None:
+        for provider, host in (
+            ("eightfold", "campusjobs.mlp.com"),
+            ("avature", "careers.twosigma.com"),  # Avature sur le domaine de l'entreprise
+            ("jibe", "careers.sig.com"),  # Jibe est toujours sur un domaine maison
+            ("workday", "myworkdayjobs.com.evil.example"),
+            # Sur le domaine de leur fournisseur, mais hors de la liste : le nom de l'entreprise
+            # ne s'y lit pas proprement (« Bankofengland.tal.net ») — relecture à la main.
+            ("talnet", "morganstanley.tal.net"),
+            ("avature", "acme.avature.net"),
+            ("amazon", "www.amazon.jobs"),
+            ("inconnu", "example.com"),
+        ):
+            self.assertFalse(jobs.vendor_hosted(provider, {"host": host}), f"{provider} {host}")
+
+
 class LegacyBoardTests(unittest.TestCase):
     """Les boards Greenhouse, Lever, Ashby se reconnaissent à leur adresse."""
 
@@ -358,6 +388,27 @@ class EnrichTests(unittest.TestCase):
         self.assertGreater(len(by_id["g"]["description"]), 500)
         self.assertEqual(by_id["l"]["description"], "Build the product.")
         self.assertEqual(by_id["l"]["posted_at"], "2026-07-22")
+
+    def test_un_site_dont_le_texte_vient_de_la_liste(self) -> None:
+        """D. E. Shaw, Amazon, Google, Jibe, Jane Street : l'annonce n'a pas de requête de
+        détail, son texte est dans la liste. Elle y est retrouvée par son identifiant — une
+        seule lecture de la liste par board et par passe."""
+        from tests.test_boards_deshaw import DESHAW, deshaw_site
+
+        base = "https://www.deshaw.com/careers"
+        db = FakeDb({"opportunity": [
+            self.offer(id="a", url=f"{base}/quantitative-analyst-intern-new-york-summer-2027-5890"),
+            self.offer(id="b", url=f"{base}/receptionist-singapore-6012"),
+            self.offer(id="gone", url=f"{base}/an-offer-no-longer-listed-4242"),
+        ]})
+        http, seen = replay(deshaw_site)
+        self.assertEqual(jobs.enrich_private_offers(db, http, [self.MLP, DESHAW]), 2)
+
+        by_id = {row["id"]: row for row in db.store["opportunity"]}
+        self.assertIn("seeks talented individuals", by_id["a"]["description"])
+        self.assertTrue(by_id["b"]["description"])
+        self.assertIsNone(by_id["gone"]["description"])
+        self.assertEqual(len(seen), 1)
 
     def test_rien_n_est_lu_hors_des_sites_du_registre(self) -> None:
         elsewhere = self.offer(url="https://careers.example.com/careers/job/755957962398")

@@ -132,6 +132,30 @@ class PlatformLabelTests(unittest.TestCase):
         )
 
 
+class PartialCoverageTests(unittest.TestCase):
+    def test_une_source_qui_ne_voit_pas_tout_le_dit(self) -> None:
+        """Société Générale : le sitemap ne donne pas le contrat, des stages au titre de
+        poste échappent à la collecte. Le rapport le porte, à côté du compte."""
+        from sources.boards.core import BoardTarget
+        from tests.boards_fixtures import replay
+        from tests.test_boards_socgen import socgen_site
+
+        http, _ = replay(socgen_site)
+        company = {
+            "name": "Société Générale",
+            "careers_url": "https://careers.societegenerale.com/rechercher",
+            "partial": "des stages au titre de poste ne sont pas vus",
+        }
+        target = BoardTarget("socgen", "Société Générale", "careers.societegenerale.com")
+        row = audit.audit_company(http, company, [target], [])
+
+        self.assertEqual(row.at_source, 3)  # deux « stage », un V.I.E. ; pas les deux postes
+        self.assertIn(
+            "COUVERTURE PARTIELLE — des stages au titre de poste ne sont pas vus", row.note
+        )
+        self.assertNotIn("NON COUVERT", row.note)
+
+
 class ReportTests(unittest.TestCase):
     def test_tableau(self) -> None:
         rows = [

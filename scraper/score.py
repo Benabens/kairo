@@ -35,7 +35,7 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
-from dedupe import content_hash
+from dedupe import offer_hash
 from ingest import SPACE_BY_KIND
 from scoring import llm, ranking, routing, rules
 from scoring.version import score_versions, still_valid_versions
@@ -95,12 +95,15 @@ def _print_table(rows: list[dict]) -> None:
 
 
 def _identity(row: dict) -> tuple[str, str | None]:
-    dedupe_hash = content_hash(
-        str(row.get("title") or ""),
-        str(row.get("company") or ""),
-        str(row.get("location") or ""),
-    )
+    """L'empreinte et l'adresse sous lesquelles l'ingestion écrira cette offre."""
     url = str(row.get("url") or "").strip() or None
+    dedupe_hash = offer_hash(
+        str(row.get("title") or "").strip(),
+        str(row.get("company") or "").strip(),
+        str(row.get("location") or "").strip(),
+        str(row.get("source") or "").strip(),
+        url,
+    )
     return dedupe_hash, url
 
 

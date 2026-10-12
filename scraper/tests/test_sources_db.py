@@ -28,6 +28,7 @@ from tests.pgtenancy import (
     make_user,
     note,
 )
+from tests.url_key_cases import URL_KEY_CASES
 
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
@@ -128,73 +129,7 @@ def reconcile(cur, *, apply: bool, user: str | None = None) -> list[tuple]:
 # --------------------------------------------------------------------------- #
 # 096 — clé d'annonce
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize(
-    ("url", "key"),
-    [
-        # Eightfold : titre en clair et paramètres ne font pas l'annonce.
-        (mlp_url("755957778850"), "campusjobs.mlp.com/careers/job/755957778850"),
-        (
-            "https://campusjobs.mlp.com/careers/job/755957778850-2027-quantitative-researcher"
-            "-intern-paris-paris-france?domain=mlp.com",
-            "campusjobs.mlp.com/careers/job/755957778850",
-        ),
-        (
-            "https://campusjobs.mlp.com/careers?pid=755957778850&domain=mlp.com&sort_by=relevance",
-            "campusjobs.mlp.com/careers/job/755957778850",
-        ),
-        # Greenhouse : le même identifiant, où que l'annonce soit affichée.
-        ("https://job-boards.greenhouse.io/janestreet/jobs/8589868002", "greenhouse:8589868002"),
-        ("https://boards.greenhouse.io/spacex/jobs/8589868002?gh_jid=8589868002", "greenhouse:8589868002"),
-        (
-            "https://www.janestreet.com/join-jane-street/apply/8589868002?gh_jid=8589868002",
-            "greenhouse:8589868002",
-        ),
-        ("https://www.janestreet.com/join-jane-street/position/8589868002/", "greenhouse:8589868002"),
-        ("https://www.optiver.com/join-us/jobs/8589868002/?gh_jid=8589868002", "greenhouse:8589868002"),
-        # Workday : sans la langue ni la provenance.
-        (
-            "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251?source=jobboardlinkedin",
-            "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251",
-        ),
-        (
-            "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251",
-            "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/UK-Cambridge"
-            "/CPU-Compiler-Intern---2027_JR2027251",
-        ),
-        # Oracle : sans la langue du site.
-        (
-            "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/fr/sites/CX_1001/job/210765547/"
-            "?utm_medium=jobshare",
-            "jpmc.fa.oraclecloud.com/sites/CX_1001/job/210765547",
-        ),
-        (
-            "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210765547",
-            "jpmc.fa.oraclecloud.com/sites/CX_1001/job/210765547",
-        ),
-        # Lever, Ashby : l'annonce et son formulaire.
-        ("https://jobs.lever.co/spotify/abc-123/apply", "jobs.lever.co/spotify/abc-123"),
-        ("https://jobs.ashbyhq.com/openai/abc-123/application", "jobs.ashbyhq.com/openai/abc-123"),
-        # LinkedIn : le numéro, quel que soit le pays.
-        ("https://fr.linkedin.com/jobs/view/quant-intern-at-acme-4312345678", "linkedin:4312345678"),
-        ("https://www.linkedin.com/jobs/view/4312345678/?trk=x", "linkedin:4312345678"),
-        # Ailleurs : l'adresse, sans ce qui ne sert qu'à suivre le visiteur.
-        (
-            "https://WWW.Example.com/Careers/Job-42/?utm_source=x&team=quant&fbclid=abc#apply",
-            "example.com/Careers/Job-42?team=quant",
-        ),
-        # Un paramètre qui peut désigner l'annonce reste dans la clé.
-        ("https://example.com/jobs?ref=1234&utm_medium=x", "example.com/jobs?ref=1234"),
-        ("https://example.com/apply?source=linkedin&id=7", "example.com/apply?source=linkedin&id=7"),
-        # Un chemin qui ressemble à Eightfold sans en être un garde toute son adresse.
-        ("https://example.com/careers/job/2026/quant-intern", "example.com/careers/job/2026/quant-intern"),
-        ("https://example.com/careers/job/42", "example.com/careers/job/42"),
-        ("https://example.com/jobs?id=42", "example.com/jobs?id=42"),
-        ("example.com/jobs/42", "example.com/jobs/42"),
-    ],
-)
+@pytest.mark.parametrize(("url", "key"), URL_KEY_CASES)
 def test_the_same_posting_has_the_same_key_under_all_its_addresses(cur, url, key) -> None:
     cur.execute("select public.kairo_url_key(%s)", (url,))
     assert cur.fetchone()[0] == key
@@ -216,6 +151,47 @@ def test_two_different_postings_never_share_a_key(cur) -> None:
     for one, other in pairs:
         cur.execute("select public.kairo_url_key(%s) <> public.kairo_url_key(%s)", (one, other))
         assert cur.fetchone()[0] is True, (one, other)
+
+
+def catalogue_by_url(cur, urls: list[str]) -> dict[str, str]:
+    as_service(cur)
+    cur.execute("select url, id::text from public.kairo_catalogue_by_url(%s)", (urls,))
+    return dict(cur.fetchall())
+
+
+def test_ingestion_finds_a_catalogue_offer_under_another_address_form(cur) -> None:
+    """105 : l'ingestion retrouve une offre par sa clé d'annonce quand ni l'empreinte ni
+    l'adresse exacte ne la retrouvent (board Greenhouse → site de l'entreprise)."""
+    alice = make_user(cur, ALICE)
+    old_form = catalogue_offer(
+        cur, source="ats:greenhouse:janestreet", url="https://job-boards.greenhouse.io/janestreet/jobs/8632723002"
+    )
+    add_private(cur, alice, "https://www.janestreet.com/join-jane-street/position/8632723002/")
+    new_form = "https://www.janestreet.com/join-jane-street/apply/8632723002?gh_jid=8632723002"
+    unknown = "https://www.janestreet.com/join-jane-street/apply/1111111111?gh_jid=1111111111"
+
+    # L'offre du catalogue, jamais l'offre privée d'un compte ; rien pour une annonce inconnue.
+    assert catalogue_by_url(cur, [new_form, unknown]) == {new_form: old_form}
+
+
+def test_ingestion_lookup_prefers_the_visible_career_page_row(cur) -> None:
+    key_url = "https://boards.greenhouse.io/acme/jobs/7000000002"
+    copy = catalogue_offer(cur, source="linkedin", url=key_url)
+    direct = catalogue_offer(cur, source="ats:greenhouse:acme", url="https://job-boards.greenhouse.io/acme/jobs/7000000002")
+    hidden = catalogue_offer(cur, source="ats:greenhouse:acme", url="https://www.acme.com/jobs?gh_jid=7000000002")
+    as_admin(cur)
+    cur.execute("update public.opportunity set duplicate_of = %s where id = %s", (direct, hidden))
+    cur.execute("update public.opportunity set scraped_at = now() + interval '1 day' where id in (%s, %s)", (copy, hidden))
+
+    assert catalogue_by_url(cur, [key_url]) == {key_url: direct}
+
+
+def test_only_the_ingestion_looks_offers_up_by_url(cur) -> None:
+    alice = make_user(cur, ALICE)
+    as_user(cur, alice)
+    assert refused(cur, "select * from public.kairo_catalogue_by_url(array['https://a.example/x'])")
+    as_anon(cur)
+    assert refused(cur, "select * from public.kairo_catalogue_by_url(array['https://a.example/x'])")
 
 
 def test_an_offer_without_address_has_no_key(cur) -> None:
@@ -682,6 +658,16 @@ def test_requests_are_rate_limited_per_account(cur) -> None:
         "ats:workday:nvidia/NVIDIAExternalCareerSite",
         "ats:oracle:jpmc/CX_1001",
         "ats:janestreet:open-roles",
+        # Étape B
+        "ats:jibe:careers.sig.com",
+        "ats:avature:careers.twosigma.com",
+        "ats:talnet:morganstanley.tal.net/1",
+        "ats:amazon:amazon.jobs",
+        "ats:deshaw:deshaw.com",
+        "ats:gresearch:gresearch.com",
+        "ats:socgen:careers.societegenerale.com",
+        "ats:google:google.com/careers",
+        "ats:apple:jobs.apple.com",
     ],
 )
 def test_offers_from_the_new_connectors_are_visible_to_every_account(cur, source) -> None:

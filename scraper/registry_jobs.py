@@ -98,15 +98,25 @@ def derived_company(provider: str, slug: str) -> str:
     return tenant.capitalize()
 
 
+# Domaines des fournisseurs : une source n'y est que si le fournisseur l'héberge.
+_VENDOR_DOMAINS = {
+    "workday": ".myworkdayjobs.com",
+    "oracle": ".oraclecloud.com",
+    "eightfold": ".eightfold.ai",
+}
+
+
 def vendor_hosted(provider: str, params: dict[str, Any]) -> bool:
     """Vrai si les annonces sont servies par le fournisseur lui-même (son domaine, son API).
 
     Sur un domaine maison, rien ne prouve que le site est bien celui de l'entreprise qu'il
-    dit être : n'importe qui peut monter un serveur qui imite l'API d'Eightfold. Une telle
-    source n'entre jamais seule dans le catalogue de tous les comptes."""
-    if provider == "eightfold":
-        return str(params.get("host") or "").endswith(".eightfold.ai")
-    return True
+    dit être : n'importe qui peut monter un serveur qui imite l'API d'une plateforme. Une
+    telle source n'entre jamais seule dans le catalogue de tous les comptes. Liste blanche :
+    une plateforme absente d'ici (Jibe, toujours sur un domaine maison) attend une relecture."""
+    if provider in registry.LEGACY_PROVIDERS:
+        return True  # lue par l'API du fournisseur, d'après la seule clé du board
+    domain = _VENDOR_DOMAINS.get(provider)
+    return bool(domain) and str(params.get("host") or "").lower().endswith(domain)
 
 
 def _legacy(text: str) -> dict[str, Any] | None:
@@ -433,6 +443,8 @@ def enrich_private_offers(
         .data
     )
     done = 0
+    # Annonces listées d'un board, par identifiant : lues une fois par passe, au besoin.
+    listed: dict[str, dict[str, Stub]] = {}
     for row in rows:
         if done >= limit:
             break
@@ -445,6 +457,15 @@ def enrich_private_offers(
                 connector = CONNECTORS[target.provider]
                 stub = Stub(id=str(connector.posting_id(url)), title="", location="", url=url)
                 offer = connector.detail(http, target, stub)
+                if not offer.description:
+                    # Site dont le texte vient de la LISTE (D. E. Shaw, Amazon, Google, Jibe,
+                    # Jane Street) : l'annonce y est retrouvée par son identifiant.
+                    if target.source not in listed:
+                        stubs = connector.listing(http, target)
+                        listed[target.source] = {known.id: known for known in stubs}
+                    match = listed[target.source].get(stub.id)
+                    if match is not None:
+                        offer = connector.detail(http, target, match)
                 found = {
                     "description": offer.description,
                     "posted_at": offer.posted_at,

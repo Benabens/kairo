@@ -6,7 +6,7 @@ Un compte non propriétaire ne lit que les offres dont la source est sur la **li
 
 | Source | Origine | Visible des autres comptes |
 |---|---|---|
-| `ats:*` | pages carrières des employeurs : Greenhouse, Lever, Ashby, SmartRecruiters, et depuis le 12/10 Eightfold, Workday, Oracle Recruiting Cloud, Jane Street (`docs/SOURCES.md`) | oui |
+| `ats:*` | pages carrières des employeurs : Greenhouse, Lever, Ashby, SmartRecruiters, et depuis le 12/10 Eightfold, Workday, Oracle Recruiting Cloud, Jane Street (`docs/SOURCES.md`) ; huit sources de plus sont prêtes et éteintes (13/10, voir plus bas) | oui |
 | `custom:*` | Devpost, MLH, confs.tech, programmes surveillés | oui |
 | `linkedin`, `indeed` | JobSpy | **non** (Ben seul) |
 | `glassdoor`, `google`, `jsearch:*`, source vide ou inconnue | — | **non** |
@@ -40,6 +40,25 @@ Les autres comptes voient donc **19 % du catalogue**. C'est le vrai produit publ
 1. Lire ses conditions d'utilisation : collecte automatisée et réutilisation commerciale permises, ou API publique prévue pour cela.
 2. Lui donner un préfixe `ats:` ou `custom:` si elle en relève ; sinon étendre `public.kairo_source_is_public` dans une nouvelle migration, qui rejoue aussi le rattrapage du drapeau.
 3. Dans les tests, une offre de catalogue visible des autres comptes porte une source ouverte (`custom:test`), pas `test`.
+
+### Conditions lues le 13/10/2026 — sources de l'étape B (`docs/SOURCES.md`)
+
+Huit connecteurs sont écrits et testés ; leurs lignes du registre sont livrées **éteintes** (`enabled: false` dans `scraper/registry.yaml`) : rien n'est collecté, rien n'est ouvert. L'étape 1 ci-dessus a été faite, et aucune de ces sources ne la passe sans réserve. Ouvrir l'une d'elles à tous les comptes est une décision de Ben, source par source (retirer `enabled: false` de sa ligne).
+
+| Source | Ce que disent ses conditions (page lue le 13/10/2026) | Lecture |
+|---|---|---|
+| Apple (`jobs.apple.com`) | « You may not use any "deep-link", "page-scrape", "robot", "spider" or other automatic device, program, algorithm or methodology […] to access, acquire, copy or monitor any portion of the Site or any Content » (`apple.com/legal/internet-services/terms/site.html`) | **accès automatisé interdit** |
+| Two Sigma (`careers.twosigma.com`) | « You may not use any data mining, robots or similar data gathering and extraction programs or methods, whether automated or manual, to access, acquire, copy or monitor any portion of the Site […] unless such devices or methods are expressly approved in advance by Two Sigma in writing » (`twosigma.com/legal-disclosures`) | **accès automatisé interdit** sans accord écrit |
+| Société Générale (`careers.societegenerale.com`) | « Toute reproduction, représentation, diffusion ou rediffusion, en tout ou partie, du contenu de ce site […] de même que toute vente, revente, retransmission ou mise à disposition de tiers de quelque manière que ce soit sont interdites sauf autorisation expresse et préalable » (`/informations-legales`) | **reprise du contenu interdite** sans autorisation ; rien sur l'accès automatisé |
+| G-Research (`gresearch.com`) | licence limitée à « your own private, non-commercial information purposes only » ; « You may not […] distribute, transmit, […] reproduce, publish […] any text […] obtained from the Site » (`/terms/`) | **reprise du contenu interdite** ; rien sur l'accès automatisé |
+| D. E. Shaw (`deshaw.com`) | « The reproduction or retransmission of the Content […] is prohibited without the prior written consent » (`/important-disclosures`) ; les conditions complètes sont un PDF, non lu | **reprise du contenu interdite** sans accord écrit |
+| Google Careers | interdit « using automated means to access content from any of our services in violation of the machine-readable instructions on our web pages (for example, robots.txt files that disallow crawling […]) » (`policies.google.com/terms`) | accès automatisé admis **dans les limites du robots.txt**, que le connecteur respecte (première page seulement) ; rien de lu sur la reprise du contenu |
+| Amazon (`amazon.jobs`) | la page « Legal disclosures and notices » du site ne dit rien de la collecte ; ses « Conditions of use » renvoient à amazon.com | **non lues** |
+| Susquehanna (`careers.sig.com`) | le site carrière ne lie qu'une politique de confidentialité ; conditions du groupe non trouvées | **non lues** |
+
+Pour mémoire : les reprises LinkedIn / Indeed sont collectées mais réservées au propriétaire pour la même raison (conditions qui interdisent la rediffusion). Réserver une source `ats:*` au propriétaire au lieu de l'éteindre demanderait d'étendre `public.kairo_source_is_public` (numéros 106 à 109 libres) ; ce n'est pas fait.
+
+Les quatre plateformes de l'étape A (Eightfold, Workday, Oracle Recruiting Cloud, Jane Street) : leurs conditions n'avaient pas été lues par la session ; Ben a accepté leur collecte le 12/10.
 
 ## Reste à vérifier avant l'ouverture
 

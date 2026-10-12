@@ -114,6 +114,19 @@ def _pages(
     return found, count, api
 
 
+def _search(
+    http: PoliteHttp, target: BoardTarget, *, query: str, api: str
+) -> tuple[dict[str, dict], int | None, str]:
+    """Une recherche, relue UNE fois si elle rend moins que le total annoncé : une annonce
+    publiée pendant la lecture décale les pages (l'une passe deux fois, une autre jamais), et
+    une recherche n'a pas de sitemap pour la compléter."""
+    found, count, api = _pages(http, target, query=query, api=api)
+    if count is not None and len(found) < count:
+        again, count, api = _pages(http, target, query=query, api=api)
+        found = {**again, **found}
+    return found, count, api
+
+
 def _sitemap_ids(http: PoliteHttp, target: BoardTarget) -> list[str]:
     response = http.get(f"{_base(target)}/careers/sitemap.xml", params=_query(target))
     if response.status_code != 200:
@@ -134,7 +147,7 @@ def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
         # Trop grand pour être lu en entier : on y cherche les mots étudiants.
         searched, found = True, {}
         for term in params.get("search_terms") or STUDENT_TERMS:
-            hits, _, api = _pages(http, target, query=str(term), api=api)
+            hits, _, api = _search(http, target, query=str(term), api=api)
             for posting, position in hits.items():
                 found.setdefault(posting, position)
     stubs = [_stub(target, position) for position in found.values()]

@@ -314,6 +314,15 @@ export function sourceLabel(source: string): string {
       eightfold: "Eightfold",
       oracle: "Oracle Recruiting",
       janestreet: "Jane Street",
+      jibe: "iCIMS",
+      avature: "Avature",
+      talnet: "tal.net",
+      amazon: "Amazon",
+      deshaw: "D. E. Shaw",
+      gresearch: "G-Research",
+      socgen: "Société Générale",
+      google: "Google Careers",
+      apple: "Apple",
     };
     return ATS[provider] ?? (provider ? provider[0].toUpperCase() + provider.slice(1) : source);
   }

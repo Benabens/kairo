@@ -45,7 +45,53 @@ sources:
               facets: ["selectedTitlesFacet=PAA"]},
      careers_url: "https://www.jpmorganchase.com/careers"}
 
+  # ═════════════════════════════════════════════════════════════════════════════
+  # ÉTAPE B (13/10/2026) — huit sources PRÊTES et ÉTEINTES (`enabled: false`).
+  # Leurs conditions d'utilisation ont été lues le 13/10 (docs/CATALOGUE-PUBLIC.md) : Apple et
+  # Two Sigma interdisent tout accès automatisé à leur site ; Société Générale, G-Research et
+  # D. E. Shaw interdisent de reproduire leur contenu ; Google s'en remet à son robots.txt ;
+  # celles d'Amazon et de Susquehanna n'ont pas été trouvées. Ouvrir une source à tous les
+  # comptes est une décision de Ben : pour l'activer, retirer `enabled: false` de sa ligne.
+  # ═════════════════════════════════════════════════════════════════════════════
+  # ── Jibe (sites carrière iCIMS) ──────────────────────────────────────────────
+  # Catégories étudiantes du site : Interns + Co-ops, New Graduates, Student Discovery Program.
+  - {company: Susquehanna International Group, provider: jibe, slug: careers.sig.com, enabled: false,
+     params: {host: careers.sig.com}, careers_url: "https://careers.sig.com/jobs"}
+
+  # ── Avature ──────────────────────────────────────────────────────────────────
+  - {company: Two Sigma, provider: avature, slug: careers.twosigma.com, enabled: false,
+     params: {host: careers.twosigma.com, listing_path: /careers/OpenRoles},
+     careers_url: "https://careers.twosigma.com/careers/OpenRoles"}
+
+  # ── tal.net ──────────────────────────────────────────────────────────────────
+  # Le site campus de Morgan Stanley (tableau 1 « Global Programs », 111 annonces lues le
+  # 12/10/2026) sert depuis le 13/10 un défi anti-robot à la place de sa liste : il sort de
+  # la collecte (règle : un défi ne se contourne pas et ne se resonde pas). Le connecteur
+  # `talnet` reste ; pour reprendre, vérifier à la main que la liste répond puis remettre :
+  #   - {company: Morgan Stanley, provider: talnet, slug: morganstanley.tal.net/1, all_titles: true,
+  #      params: {host: morganstanley.tal.net, base: /vx/lang-en-GB/mobile-0/brand-2, board: 1},
+  #      careers_url: "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/candidate/jobboard/vacancy/1/adv/"}
+
   # ── Sites maison ─────────────────────────────────────────────────────────────
+  # Amazon : les catégories étudiantes de amazon.jobs (studentprograms, university).
+  - {company: Amazon, provider: amazon, slug: amazon.jobs, enabled: false,
+     careers_url: "https://www.amazon.jobs/en/"}
+  # D. E. Shaw : toutes les annonces sont dans les données de sa page ; le site range lui-même
+  # ses stages à part. Nom du catalogue (celui que LinkedIn emploie) : « The D. E. Shaw Group ».
+  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com, enabled: false,
+     careers_url: "https://www.deshaw.com/careers/choose-your-path"}
+  # G-Research : liste HTML du site, une page par annonce.
+  - {company: G-Research, provider: gresearch, slug: gresearch.com, enabled: false,
+     careers_url: "https://www.gresearch.com/vacancies/"}
+  # Google : la première page des stages, triés par date — son robots.txt interdit les suivantes.
+  - {company: Google, provider: google, slug: google.com/careers, enabled: false,
+     careers_url: "https://www.google.com/about/careers/applications/jobs/results"}
+  # Apple : l'équipe « Students: Internships » de jobs.apple.com.
+  - {company: Apple, provider: apple, slug: jobs.apple.com, enabled: false,
+     careers_url: "https://jobs.apple.com/en-us/search"}
+  # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
+  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, enabled: false,
+     careers_url: "https://careers.societegenerale.com/rechercher"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles,

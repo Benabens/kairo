@@ -151,6 +151,34 @@ class EightfoldBigBoardTests(unittest.TestCase):
         self.assertFalse(any("sitemap" in r.url.path for r in seen))
 
 
+    def test_recherche_relue_quand_elle_rend_moins_que_le_total_annonce(self) -> None:
+        """Pages décalées par une publication en cours de lecture (176 annonces lues chez
+        Microsoft pour 180, le 12/10/2026) : une recherche n'a pas de sitemap pour la
+        compléter, elle est relue une fois. Décalage fabriqué à partir de la réponse réelle."""
+        positions = load_json("eightfold/ms_pcsx_search_start0.json")["data"]["positions"][:3]
+        reads = {"second_page": 0}
+
+        def shifting(request: httpx.Request) -> httpx.Response | None:
+            query = request.url.params.get("query", "")
+            start = int(request.url.params.get("start", "0"))
+            if request.url.path != "/api/pcsx/search" or query != "intern":
+                return self.big_site(request)
+            if start == 0:
+                batch = positions[:2]
+            else:  # d'abord la deuxième annonce une seconde fois, puis la troisième
+                reads["second_page"] += 1
+                batch = positions[1:2] if reads["second_page"] == 1 else positions[2:3]
+            data = {"positions": batch, "count": 3}
+            return httpx.Response(200, json={"status": 200, "data": data})
+
+        http, seen = replay(shifting)
+        stubs = eightfold.listing(http, self.BIG)
+
+        self.assertEqual({stub.id for stub in stubs}, {str(p["id"]) for p in positions})
+        interns = [r for r in seen if r.url.params.get("query") == "intern"]
+        self.assertEqual(len(interns), 4)  # deux pages, relues une fois
+
+
 class EightfoldDetailTests(unittest.TestCase):
     def test_annonce_complete(self) -> None:
         http, _ = replay(millennium)

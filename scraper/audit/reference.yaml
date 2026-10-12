@@ -4,6 +4,9 @@
 # `aliases` : les noms EXACTS sous lesquels l'entreprise apparaît au catalogue (comparés en
 # minuscules, jamais de rapprochement flou — même règle que le Réseau).
 # `uncovered` : pourquoi l'entreprise n'a pas de source directe (affiché dans le rapport).
+# `partial` : ce que la source directe ne voit pas, quand elle ne voit pas tout (affiché aussi).
+# Une entreprise dont la ligne du registre est éteinte (`enabled: false`) n'a pas de source :
+# l'audit ne lit pas son site, et affiche son `uncovered`.
 # Les sources d'une entreprise sont les lignes de `registry.yaml` qui portent un de ses noms.
 companies:
   # ── Quant / trading ────────────────────────────────────────────────────────────
@@ -19,18 +22,18 @@ companies:
   - name: Citadel
     aliases: [Citadel]
     careers_url: "https://www.citadel.com/careers/open-opportunities/"
-    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
+    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
   - name: Citadel Securities
     aliases: [Citadel Securities]
     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"
-    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
+    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
   - name: IMC
     aliases: [IMC Trading, IMC Financial Markets, IMC]
     careers_url: "https://www.imc.com/eu/search-careers"
   - name: Susquehanna (SIG)
     aliases: [Susquehanna International Group, Susquehanna, SIG]
     careers_url: "https://careers.sig.com/jobs"
-    uncovered: "iCIMS / Jibe (careers.sig.com) — connecteur à écrire"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: Hudson River Trading
     aliases: [Hudson River Trading, HRT]
     careers_url: "https://www.hudsonrivertrading.com/careers/"
@@ -43,18 +46,18 @@ companies:
   - name: Two Sigma
     aliases: [Two Sigma]
     careers_url: "https://careers.twosigma.com/careers/OpenRoles"
-    uncovered: "Avature (careers.twosigma.com), liste en HTML — connecteur à écrire"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: D. E. Shaw
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
     careers_url: "https://www.deshaw.com/careers/choose-your-path"
-    uncovered: "site maison, aucune empreinte de plateforme sur la page ; non sondé plus loin"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: Point72
     aliases: [Point72]
     careers_url: "https://careers.point72.com/"
   - name: Balyasny
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
     careers_url: "https://www.bamfunds.com/careers"
-    uncovered: "portail Salesforce (my.site.com), pas d'API publique"
+    uncovered: "portail Salesforce (Aura) : annonces servies par le protocole interne du framework, lié à des jetons de version — pas d'adresse publique stable"
   - name: Squarepoint
     aliases: [Squarepoint Capital, Squarepoint]
     careers_url: "https://www.squarepoint-capital.com/open-opportunities"
@@ -64,7 +67,7 @@ companies:
   - name: G-Research
     aliases: [G-Research]
     careers_url: "https://www.gresearch.com/vacancies/"
-    uncovered: "site maison, aucune empreinte de plateforme sur la page ; non sondé plus loin"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: XTX Markets
     aliases: [XTX Markets]
     careers_url: "https://www.xtxmarkets.com/careers/"
@@ -87,22 +90,23 @@ companies:
   - name: Google
     aliases: [Google, Google DeepMind]
     careers_url: "https://www.google.com/about/careers/applications/jobs/results"
-    uncovered: "site maison, aucune empreinte de plateforme sur la page ; pas d'API publique connue"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
+    partial: "le robots.txt de Google interdit les pages suivantes des résultats : seuls les 20 stages les plus récents sont lus à chaque passage (76 ouverts le 12/10/2026)"
   - name: Meta
     aliases: [Meta]
     careers_url: "https://www.metacareers.com/jobs"
-    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
+    uncovered: "un sitemap public liste les annonces (1 153 le 13/10/2026) mais sans titre : il faudrait lire chaque page chaque jour — demande une mémoire des annonces déjà lues"
   - name: Apple
     aliases: [Apple]
     careers_url: "https://jobs.apple.com/en-us/search"
-    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: Microsoft
     aliases: [Microsoft]
     careers_url: "https://apply.careers.microsoft.com/careers"
   - name: Amazon
     aliases: [Amazon, Amazon Web Services (AWS), Amazon Science, Amazon Business, Amazon Music]
     careers_url: "https://www.amazon.jobs/en/"
-    uncovered: "site maison avec JSON public (amazon.jobs/search.json) — connecteur à écrire"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
   - name: NVIDIA
     aliases: [NVIDIA, NVIDIA AI]
     careers_url: "https://www.nvidia.com/en-us/about-nvidia/careers/"
@@ -117,24 +121,26 @@ companies:
   - name: Morgan Stanley
     aliases: [Morgan Stanley]
     careers_url: "https://www.morganstanley.com/careers/career-opportunities-search"
+    partial: "le site campus (tal.net, 111 annonces lues le 12/10/2026) sert un défi anti-robot depuis le 13/10 : sorti de la collecte, seul le site Eightfold (postes confirmés) est lu"
   - name: Jefferies
     aliases: [Jefferies]
     careers_url: "https://www.jefferies.com/careers/"
-    uncovered: "tal.net (jefferies.tal.net) derrière un défi anti-robot"
+    uncovered: "tal.net (jefferies.tal.net) : défi anti-robot « Quick Check Needed » avant la liste"
   - name: BNP Paribas
     aliases: [BNP Paribas, BNP Paribas CIB, BNP Paribas Asset Management]
     careers_url: "https://group.bnpparibas/emploi-carriere/toutes-offres-emploi"
-    uncovered: "pare-feu applicatif : 403 pour tout robot déclaré"
+    uncovered: "pare-feu applicatif : « Access Denied » (403) pour un robot déclaré"
   - name: Société Générale
     aliases: [Société Générale, Societe Generale,
               "Societe Generale Corporate and Investment Banking - SGCIB"]
     careers_url: "https://careers.societegenerale.com/rechercher"
-    uncovered: "site maison au-dessus de Taleo (socgen.taleo.net) — pas de connecteur Taleo"
+    uncovered: "connecteur prêt, source éteinte au registre : décision de Ben attendue sur les conditions d'utilisation du site, lues le 13/10/2026 (docs/CATALOGUE-PUBLIC.md)"
+    partial: "le sitemap ne donne pas le contrat : une offre étudiante dont le nom de page ne le dit pas n'est pas vue (193 vues sur 257 comptées par le site le 12/10/2026)"
   - name: Natixis
     aliases: [Natixis, Natixis Corporate & Investment Banking]
     careers_url: "https://recrutement.natixis.com/"
-    uncovered: "application JavaScript du groupe BPCE (page vide sans navigateur) ; non sondé plus loin"
+    uncovered: "application du groupe BPCE dont le robots.txt interdit les pages d'offres (/emploi/, /emplois/, la recherche)"
   - name: UBS
     aliases: [UBS]
     careers_url: "https://www.ubs.com/global/en/careers.html"
-    uncovered: "jobs.ubs.com répond 500 à l'adresse essayée ; plateforme non établie"
+    uncovered: "BrassRing (jobs.ubs.com) : la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres"

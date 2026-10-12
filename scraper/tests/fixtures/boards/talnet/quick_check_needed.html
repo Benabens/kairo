@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Check Needed</title>
+    <script async defer src="/vx/oleeoProtect/main.js" type="module"></script>
+    <style>
+        :root {
+  --altcha-color-text: #595959;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f4f4f4;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            width: 90%;
+            max-width: 500px;
+        }
+
+        h1 {
+            color: #0056b3;
+            margin-bottom: 20px;
+        }
+
+        p {
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        #captcha-form {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        altcha-widget {
+            margin-bottom: 20px;
+        }
+
+      button[type="submit"] {
+        background-color: #3A833C;
+        color: white;
+        padding: 12px 25px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 16px;
+        transition: background-color 0.3s ease; 
+        display: block;
+        width: 100%;
+        max-width: 300px;
+        margin: 0 auto;
+      }
+        button[type="submit"]:hover {
+            background-color: #357938;
+        }
+
+        .cookie-notice {
+            font-size: 0.9em;
+            color: #555;
+            margin-top: 15px;
+        }
+
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Quick Check Needed</h1>
+        <p>We just need to confirm you're a real person. Please check the box below and then click Continue.</p>
+        <form id="captcha-form" method="post">
+            <altcha-widget challengeurl="?oleeoProtectCaptcha=1" hidefooter="true"></altcha-widget>
+            <button type="submit">Continue</button>
+            <p class="cookie-notice">We use a small session cookie to keep our site running smoothly. This cookie doesn’t track any personal details or what you do online. By clicking "Continue" you agree to its use. Thanks for your patience.</p>
+        <input type="hidden" name="originalRequestToken" value="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJtZXRob2QiOiJHRVQiLCJ1cmwiOiIvdngvbGFuZy1lbi1HQi9tb2JpbGUtMC9icmFuZC0yL2NhbmRpZGF0ZS9qb2Jib2FyZC92YWNhbmN5LzEvYWR2Lz9zdGFydD0wIiwiaGVhZGVycyI6eyJob3N0IjoibW9yZ2Fuc3RhbmxleS50YWwubmV0IiwiY2YtY29ubmVjdGluZy1pcCI6IjM3LjE2OC4yMy43IiwiY2YtamE0IjoidDEzZDE3MTJoMV9hYjBhMWJmNDI3YWRfOGU2ZTM2MmM1ZWFjIiwiY2YtdGhyZWF0LXNjb3JlIjoiMCIsImFjY2VwdCI6ImFwcGxpY2F0aW9uL2pzb24sdGV4dC9odG1sO3E9MC45LCovKjtxPTAuOCIsImNmLXJheSI6ImE0OTlhZmY0YWY2NmJlYWEtTEhSIiwidXNlci1hZ2VudCI6IkthaXJvQm90LzEuMCAoK2h0dHBzOi8va2Fpcm9jYXJlZXIuYXBwKSIsImNmLWphMy1oYXNoIjoiMzdmN2QwOWNlZDFhODQ1ZGM0ODg3MmFiYzFhMjlkN2IiLCJjZi1ib3Qtc2NvcmUiOiIxNSIsImNmLXZpc2l0b3IiOiJ7XCJzY2hlbWVcIjpcImh0dHBzXCJ9IiwiY2YtaXBjb3VudHJ5IjoiRlIiLCJhY2NlcHQtZW5jb2RpbmciOiJnemlwLCBiciIsImNmLXZlcmlmaWVkLWJvdCI6ImZhbHNlIiwieC1mb3J3YXJkZWQtZm9yIjoiMzcuMTY4LjIzLjcsIDEyNy4wLjAuMSIsImNmLXdhcnAtdGFnLWlkIjoiY2M4MDdlMGYtZWYzMi00NGE3LTk5NGItMGNhMjk5ZTUzOTMxIiwiY2RuLWxvb3AiOiJjbG91ZGZsYXJlOyBsb29wcz0xIiwiY29va2llIjoiX19jZl9ibT1taVRPSUc3NTI2RlJtQmpualVyVEgwMHZfZjdEMDdCTVNrc1ZiM1k5dmZJLTE3OTE4NDU2NjYuMzA2MzA0Ny0xLjAuMS4xLTRDeEF4azNpWURvWFE0S002ZEtvSDc2QjBOVVlHblY1Q2NoZGM5QllKS0Y3Snh1aDRhaGhPQ1JDNEV4OFNrWDRjd0xHM1Q2QUNTa2JKekJ3dXpNWHhSLm9GZktEWHc4cWVTcGhLNnhqNUFSU3hYdlMyU0FtSHhWTWdpOUFQR1lCIiwieC13Y24tdngtcHJveHkiOiIxOTIuMTY4Ljk5LjU2OjQ0MyIsIngtZm9yd2FyZGVkLXByb3RvIjoiaHR0cHMifSwiaWF0IjoxNzkxODQ1Njc2LCJleHAiOjE3OTE4NDYyNzZ9.lDVML6p_mPgaWWcN1yrFIDCca5VSfTuqypAmgCv5K9Y"></form>
+    </div>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a499aff4af66beaa',t:'MTc5MTg0NTY3Ng=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>

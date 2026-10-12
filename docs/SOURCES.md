@@ -1,6 +1,6 @@
 # Sources directes — registre, connecteurs, audit de couverture
 
-Chantier du 12/10/2026 (branche `sources-1210`). Point de départ : Millennium publie 45 postes étudiants 2027 sur `campusjobs.mlp.com` (Eightfold) et Kairo n'en avait aucun — il ne voyait l'entreprise que par 55 reprises LinkedIn, toutes des postes confirmés. Le trou était général : la liste des pages carrières vivait en dur dans `scraper/config.yaml` (37 boards, quatre plateformes).
+Chantier du 12/10/2026 (branche `sources-1210`, PR #24), étendu le 13/10 (branche `sources-2` : neuf connecteurs de plus — huit sources livrées **éteintes** en attendant la décision de Ben sur leurs conditions d'utilisation, une sortie de la collecte —, empreinte des annonces homonymes, migration 105). Point de départ : Millennium publie 45 postes étudiants 2027 sur `campusjobs.mlp.com` (Eightfold) et Kairo n'en avait aucun — il ne voyait l'entreprise que par 55 reprises LinkedIn, toutes des postes confirmés. Le trou était général : la liste des pages carrières vivait en dur dans `scraper/config.yaml` (37 boards, quatre plateformes).
 
 ## 1. Ce qui existe maintenant
 
@@ -8,11 +8,12 @@ Chantier du 12/10/2026 (branche `sources-1210`). Point de départ : Millennium p
 |---|---|---|
 | Registre | `scraper/registry.yaml` + table `source_registry` (095) | une ligne = une entreprise chez une plateforme ; le collecteur le parcourt |
 | Collecteur | `scraper/sources/ats.py` | lit le registre, board par board ; note ce qu'il a vu dans `scrape_run.source_metrics.boards` |
-| Connecteurs | `scraper/sources/boards/` | Eightfold, Workday, Oracle Recruiting Cloud, Jane Street ; Greenhouse, Lever, Ashby et SmartRecruiters restent dans `ats.py` |
+| Connecteurs | `scraper/sources/boards/` | plateformes : Eightfold, Workday, Oracle Recruiting Cloud, Jibe (iCIMS), Avature, tal.net ; sites maison : Jane Street, Amazon, D. E. Shaw, G-Research, Société Générale, Google Careers, Apple ; Greenhouse, Lever, Ashby et SmartRecruiters restent dans `ats.py` |
 | Client poli | `scraper/sources/boards/http.py` | débit, identité, robots.txt : tenus une fois pour tous les connecteurs |
 | Audit | `scraper/audit_coverage.py` + `scraper/audit/reference.yaml` | plateforme réelle, offres étudiantes à la source, appariement au catalogue |
 | Passes du registre | `scraper/registry_jobs.py` | fichier → table, demandes de suivi, description des ajouts à la main, réconciliation |
-| Clé d'annonce | migration 096 | `opportunity.url_key` : la même annonce a la même clé sous toutes ses adresses |
+| Clé d'annonce | migrations 096, 105 | `opportunity.url_key` : la même annonce a la même clé sous toutes ses adresses |
+| Empreinte d'upsert | `scraper/dedupe.py` (`offer_hash`) | l'identifiant d'annonce entre dans l'empreinte des pages carrières : deux annonces homonymes sont deux offres |
 | Réconciliation | migration 097 | une offre ajoutée à la main rejoint l'offre du catalogue de même clé |
 | Écran | Réglages → « Entreprises suivies » | coller l'adresse d'une page carrière, voir ses suivis et ses demandes |
 
@@ -21,7 +22,7 @@ Chantier du 12/10/2026 (branche `sources-1210`). Point de départ : Millennium p
 - **Une requête par seconde et par hôte**, jamais plus — et moins encore quand le robots.txt du site le demande (`Crawl-delay` : 10 s chez Citadel et tal.net, 5 s chez Susquehanna). Au-delà d'une minute demandée, la source est considérée fermée à la collecte.
 - **Identité** : `KairoBot/1.0 (+https://kairocareer.app)`. Aucun connecteur ne se fait passer pour un navigateur. Le brief disait qu'Eightfold l'exigeait : mesuré le 12/10, `campusjobs.mlp.com` répond 200 à KairoBot (liste, détail, sitemap). Le 403 rencontré vient d'ailleurs : les sites Eightfold récents refusent l'ancienne API (« Not authorized for PCSX »), le connecteur bascule alors sur la nouvelle.
 - **robots.txt** lu une fois par hôte et appliqué selon la RFC 9309 : la règle la plus précise gagne (`Disallow: /` + `Allow: /careers` permet `/careers`), un robots.txt en erreur 5xx vaut interdiction, absent (4xx) vaut permission. Les paramètres de l'adresse comptent, et chaque saut d'une redirection est une requête comme une autre (robots.txt et débit de l'hôte d'arrivée).
-- **Aucun contournement** : un défi anti-robot (Cloudflare, CAPTCHA, « Quick check needed ») lève `Blocked`. On ne réessaie pas, on ne change pas d'identité ; la source va en « non couvert ».
+- **Aucun contournement** : un défi anti-robot (Cloudflare, CAPTCHA, « Quick check needed ») lève `Blocked`. On ne réessaie pas, on ne change pas d'identité ; la source va en « non couvert ». Un défi peut arriver en 403 ou en **200 à la place de la page** (tal.net) : le client reconnaît alors le titre de la page de contrôle, sans quoi un board paraîtrait vide, sans erreur.
 - **Données de personnes** : le détail Eightfold porte le recruteur et le manager, celui d'Oracle un contact. Jamais lus, jamais enregistrés, absents des fixtures.
 - **Greenhouse, Lever et Ashby** passent par le même client depuis ce chantier (leurs robots.txt le permettent ; Lever demande d'ailleurs un délai d'une seconde).
 - **SmartRecruiters** : le robots.txt de son API (`api.smartrecruiters.com`) interdit les robots, hors LinkedInBot (relevé du 12/10). Le seul board collecté (Ubisoft, 44 offres) l'était déjà avant ce chantier et reste lu par l'ancien client, en attendant une décision de Ben ; aucun nouveau board SmartRecruiters n'est accepté.
@@ -47,11 +48,21 @@ Ce que chaque plateforme a appris :
 - **Eightfold** : la liste rend 10 annonces par page quel que soit `num`, et son ordre bouge entre deux pages. Le 12/10 les cinq pages de Millennium donnaient 44 annonces distinctes et une en double, sur 45 ; l'annonce sautée était « 2027 Quantitative Researcher Intern, Paris ». Le sitemap du site les nomme toutes : il complète la liste. Au-delà de 500 annonces (Morgan Stanley, Microsoft) le site n'est pas lu en entier, on y cherche les mots étudiants.
 - **Workday** : `total` n'est rendu qu'en première page et plafonne à 2 000. Le tri étudiant se fait par les facettes du site lui-même (« Intern (Fixed Term) », « New College Graduate », « Univ Employment » chez NVIDIA) : un poste « Software QA Engineer » de la facette « New College Graduate » est bien un premier emploi, alors que son titre ne le dit pas.
 - **Oracle Recruiting Cloud** : la recherche par mot est très large (« intern » rend 3 700 annonces chez JPMorgan). Le registre porte donc des facettes : `student_facets` (tout y est étudiant) et `facets` (resserrent, le titre trie). Le détail donne la date de fin de publication : c'est la date limite.
+- **Workday et Eightfold, pages décalées** : une annonce publiée pendant la lecture décale les pages — l'une passe deux fois, une autre jamais. À la première collecte en prod (12/10), la liste de NVIDIA a rendu 206 annonces pour 215 annoncées et celle de Microsoft 176 pour 180. Une liste (Workday) ou une recherche (Eightfold) qui rend moins que le total annoncé est relue **une** fois, et les deux lectures s'ajoutent.
+- **Jibe** (sites carrière iCIMS, `careers.sig.com`) : `/api/jobs` rend les annonces avec leur texte, cent par page. Les catégories étudiantes du site se découvrent dans la réponse (« Interns + Co-ops », « New Graduates », « Student Discovery Program » chez Susquehanna) : pas de requête de détail.
+- **Avature** (`careers.twosigma.com`) : pas d'API, la liste et l'annonce sont des pages HTML. La liste donne le niveau de chaque annonce (« Internship », « Early Careers ») ; le site ne donne pas de date de publication, elle reste vide.
+- **tal.net** (site campus de Morgan Stanley) : tableau HTML, cinquante lignes par page. L'adresse d'une annonce porte un jeton de visite (`/xf-…`) qui change à chaque lecture : il est retiré. `Crawl-delay: 10` : 111 annonces demandent une vingtaine de minutes la première fois. Le site est passé derrière un défi anti-robot le 13/10 : sa ligne est sortie du registre (§ 10), le connecteur reste.
+- **Amazon** : `amazon.jobs/en/search.json`, limité aux deux catégories que le site range chez les étudiants (`studentprograms`, `university`). Le texte est dans la liste.
+- **D. E. Shaw** : toutes les annonces, texte compris, sont dans le bloc `__NEXT_DATA__` de la page « Choose your path » — une requête par passage. Le site range ses stages à part (« Industry Placement Year » n'a pas un titre de stage).
+- **G-Research** (WordPress) : liste HTML, une page par annonce (bloc `JobPosting`). Son robots.txt interdit toute adresse à paramètres : aucune n'est demandée. La date du bloc est celle de la nuit précédente pour toutes les annonces (le site recrée ses pages) : elle n'est pas reprise comme date de publication.
+- **Société Générale** : la recherche du site demande un jeton de session (`/sg-careers-offers/get-token`, puis un relais) — on ne s'en sert pas. Le sitemap liste les 1 025 offres ; chaque page d'offre porte un bloc `JobPosting` (contrat, lieu, date de clôture). Le sitemap ne dit pas le contrat et chaque page pèse ≈ 700 Ko : le **nom de la page** tient lieu de titre pour le tri. Limite mesurée le 12/10 : 193 offres sur les 257 que le site compte en stage, alternance, graduate programme ou V.I.E. ont un nom qui le dit ; les autres ne sont pas vues.
+- **Google Careers** : la page de résultats embarque vingt annonces complètes (`AF_initDataCallback`). Son robots.txt interdit les pages suivantes (`…/jobs/results?*&page=`) : on lit la première page des stages, triée par date, et rien d'autre. Chaque nouveau stage est vu le jour où il paraît ; ceux d'avant la mise en service qui ont quitté la première page ne le sont pas (76 ouverts le 12/10, 20 lus).
+- **Apple** : `jobs.apple.com` embarque ses données dans chaque page (`__staticRouterHydrationData`). On lit l'équipe « Students: Internships » (99 annonces sur 4 386), vingt par page, puis la page de chaque annonce nouvelle. Un poste ouvert dans deux villes figure deux fois dans la liste sous le même numéro : une seule offre, l'autre ville en note.
 - **Jane Street** : `main.json` dit la disponibilité (stage, premier poste, confirmé), que le board Greenhouse ne dit pas. Trente intitulés existent sous plusieurs disponibilités dans la même ville et partageaient une empreinte : le connecteur met le type dans le titre (« Cybersecurity Engineer (Summer Internship) »). Il remplace le board Greenhouse `janestreet` et reprend ses lieux et ses adresses, pour mettre à jour les offres existantes en place.
 
 ## 4. Le registre
 
-`scraper/registry.yaml` est la liste auditée, versionnée. Une ligne : `company`, `provider`, `slug` (la clé du board, qui entre dans la source des offres : `ats:<provider>:<slug>` — elle ne change plus une fois des offres collectées), `params` selon la plateforme, `all_titles: true` pour un board réservé aux étudiants (collecté sans filtre de titres : le site campus de Millennium contient un « Compliance Analyst », sans quoi on ferait 44 sur 45).
+`scraper/registry.yaml` est la liste auditée, versionnée. Une ligne : `company`, `provider`, `slug` (la clé du board, qui entre dans la source des offres : `ats:<provider>:<slug>` — elle ne change plus une fois des offres collectées), `params` selon la plateforme, `enabled: false` pour une source prête mais éteinte (hors de la collecte et de l'audit : c'est l'état des huit sources de l'étape B, `docs/CATALOGUE-PUBLIC.md`), `all_titles: true` pour un board réservé aux étudiants (collecté sans filtre de titres : le site campus de Millennium contient un « Compliance Analyst », sans quoi on ferait 44 sur 45).
 
 La table `source_registry` (095) reçoit le fichier (`registry_jobs.py sync`, à chaque scan) et les sources que les comptes ont fait ajouter (`origin = 'user'`). Le collecteur lit le fichier puis ce que la table ajoute ; sur un doublon le fichier fait foi. Table absente : le fichier suffit, la collecte ne dépend d'aucune migration.
 
@@ -68,7 +79,7 @@ Réglages → « Entreprises suivies ». Le compte colle l'adresse d'une page ca
 3. si le board est déjà au registre : inscrit le suivi, rien d'autre ;
 4. sinon **valide** — la source répond et rend au moins une offre — puis l'ajoute au registre pour tous les comptes et inscrit le suivi.
 
-**Seule une source servie par le fournisseur lui-même entre sans relecture** : un board Greenhouse / Lever / Ashby (lu par l'API du fournisseur), un site `*.myworkdayjobs.com`, `*.oraclecloud.com`, `*.eightfold.ai`. Une plateforme sur un domaine maison (Eightfold sur `campusjobs.exemple.com`) attend une vérification à la main (`status = 'review'`) : n'importe qui peut monter un serveur qui imite l'API d'une plateforme, et ses « offres » entreraient au catalogue de tous sous le nom qu'il choisit. Pour la faire aboutir : ajouter le board à `registry.yaml` ; la demande passe à la passe suivante.
+**Seule une source servie par le fournisseur lui-même entre sans relecture** : un board Greenhouse / Lever / Ashby (lu par l'API du fournisseur), un site `*.myworkdayjobs.com`, `*.oraclecloud.com`, `*.eightfold.ai`. C'est une liste fermée (`registry_jobs.vendor_hosted`) : une plateforme nouvelle n'y entre que le jour où l'on sait en tirer un nom d'entreprise propre. Un connecteur de site maison (Amazon, Google, Société Générale…), Jibe (toujours sur un domaine maison), tal.net et Avature n'y figurent pas : une demande pour l'un d'eux attend une relecture. Une plateforme sur un domaine maison (Eightfold sur `campusjobs.exemple.com`) attend une vérification à la main (`status = 'review'`) : n'importe qui peut monter un serveur qui imite l'API d'une plateforme, et ses « offres » entreraient au catalogue de tous sous le nom qu'il choisit. Pour la faire aboutir : ajouter le board à `registry.yaml` ; la demande passe à la passe suivante.
 
 Pour la même raison, **le nom de l'entreprise ne vient jamais du compte** : c'est celui que donne la plateforme (API Greenhouse), sinon il est tiré du locataire chez le fournisseur (`nvidia.wd5…` → « Nvidia »). Il est donc parfois mal mis en forme : le corriger à la main (`update source_registry set company = … where origin = 'user'`) ou reprendre la ligne dans le fichier. Le nom saisi reste sur la demande du compte.
 
@@ -78,28 +89,37 @@ Une source ajoutée par un compte qui échoue cinq scans de suite passe à `brok
 
 ## 6. Clé d'annonce et réconciliation
 
-La même annonce a plusieurs adresses : avec ou sans titre dans le chemin (Eightfold), sur le board Greenhouse ou sur le site de l'entreprise, dans une langue ou une autre (Workday, Oracle), avec des paramètres de suivi. `kairo_url_key(url)` (096) rend l'identifiant de l'annonce quand la plateforme en a un (`greenhouse:<id>`, `<hôte>/careers/job/<id>`…), sinon l'adresse normalisée. La règle n'est écrite qu'**en SQL** ; `opportunity.url_key` est une colonne calculée, l'app la demande à la base (`kairo_find_offer_by_url`). Elle est volontairement étroite : une clé trop large confondrait deux annonces et la réconciliation relierait une offre privée à la mauvaise. Hors des plateformes connues, seuls les paramètres de suivi sans ambiguïté (`utm_*`, `fbclid`…) sont retirés ; `ref`, `source`, `id` restent. La colonne est stockée : changer la règle demande une migration qui recalcule (`update opportunity set url = url`).
+La même annonce a plusieurs adresses : avec ou sans titre dans le chemin (Eightfold), sur le board Greenhouse ou sur le site de l'entreprise, dans une langue ou une autre (Workday, Oracle), avec des paramètres de suivi. `kairo_url_key(url)` (096, étendue par la 105 : Amazon, tal.net, Avature, D. E. Shaw, Société Générale, Google Careers, Apple, les paramètres de langue `lang` / `locale`, et Workday, dont la clé devient le numéro de réquisition — un titre retouché par le recruteur ne fait plus une autre annonce) rend l'identifiant de l'annonce quand la plateforme en a un (`greenhouse:<id>`, `<hôte>/careers/job/<id>`…), sinon l'adresse normalisée. La règle n'est écrite qu'**en SQL** ; `opportunity.url_key` est une colonne calculée, l'app la demande à la base (`kairo_find_offer_by_url`). Elle est volontairement étroite : une clé trop large confondrait deux annonces et la réconciliation relierait une offre privée à la mauvaise. Hors des plateformes connues, seuls les paramètres de suivi sans ambiguïté (`utm_*`, `fbclid`…) sont retirés ; `ref`, `source`, `id` restent. La colonne est stockée : changer la règle demande une migration qui recalcule (`update opportunity set url = url`).
 
-L'audit et l'enrichissement, eux, lisent l'identifiant d'annonce par `posting_id` des connecteurs : c'est un appariement de lecture, jamais une clé écrite au catalogue.
+Le scraper, lui, lit l'identifiant d'annonce par `posting_id` des connecteurs (`boards.posting_id_of`) : pour l'audit et l'enrichissement c'est un appariement de lecture ; pour l'ingestion il entre dans l'empreinte d'upsert des offres directes (`dedupe_hash`, plus bas), jamais dans `url_key`. Les deux lectures rangent les adresses de la même façon : `tests/url_key_cases.py` liste les adresses et leur clé, le test SQL prouve que la base rend cette clé, `test_offer_hash.py` qu'à une clé répond un identifiant et un seul. Pour une source `ats:<fournisseur>:…`, seul le connecteur de CE fournisseur lit l'adresse.
 
 Trois usages :
 
 - **Ajout à la main** : l'app retrouve l'offre que le compte voit déjà pour l'adresse collée, même si l'adresse diffère caractère pour caractère, et la réutilise au lieu de créer une offre privée sans description.
 - **Réconciliation** (`kairo_reconcile_private_offers`, 097) : une offre ajoutée à la main dont la clé est celle d'une offre du catalogue que ce compte voit lui est reliée. La candidature change d'offre et garde son identifiant, donc son journal, ses étapes, ses notes et son dossier ; la lecture du compte suit (sauf s'il en a déjà une sur l'offre du catalogue, faite sur le texte complet) ; une ligne du journal le dit ; l'offre privée est copiée dans `opportunity_merge_log` puis supprimée. Jamais reliée : une offre que le compte suit déjà des deux côtés, une offre du catalogue qu'il ne voit pas (reprise LinkedIn pour un compte non propriétaire). Essai à blanc par défaut, partout : l'ingestion compte après chaque scan ce qui serait relié, et ne relie que si `KAIRO_RECONCILE_APPLY=1` (variable de repo) ; à la main, `registry_jobs.py reconcile --apply`.
-- **Description d'un ajout à la main** (`registry_jobs.py enrich`) : une offre privée sans description reçoit le texte de l'annonce quand son adresse est celle d'un site du registre, ou une annonce Greenhouse / Lever (`boards.greenhouse.io/<board>/jobs/<id>`, `jobs.lever.co/<board>/<id>`, lues par l'API du fournisseur). Titre, société et lieu saisis par le compte ne sont jamais écrasés ; aucune autre adresse n'est lue. Non couvert : une annonce Greenhouse affichée sur le site de l'entreprise (`?gh_jid=`, le board n'est pas dans l'adresse), Ashby, SmartRecruiters — mais si l'annonce est déjà au catalogue, l'ajout à la main la réutilise.
+- **Description d'un ajout à la main** (`registry_jobs.py enrich`) : une offre privée sans description reçoit le texte de l'annonce quand son adresse est celle d'un site du registre, ou une annonce Greenhouse / Lever (`boards.greenhouse.io/<board>/jobs/<id>`, `jobs.lever.co/<board>/<id>`, lues par l'API du fournisseur). Titre, société et lieu saisis par le compte ne sont jamais écrasés ; aucune autre adresse n'est lue. Pour un site dont le texte vient de la liste (D. E. Shaw, Amazon, Google, Jibe, Jane Street), l'annonce est retrouvée dans la liste du board par son identifiant, lue une fois par passe. Non couvert : une annonce Greenhouse affichée sur le site de l'entreprise (`?gh_jid=`, le board n'est pas dans l'adresse), Ashby, SmartRecruiters — mais si l'annonce est déjà au catalogue, l'ajout à la main la réutilise (par son adresse, sinon par son titre, sa société et son lieu : `findOpportunityByContent`).
 
 ### Directe contre reprise
 
 `db._merge` : quand une reprise LinkedIn ou Indeed retombe sur une offre tenue d'une page carrière, la version directe reste la référence (source, adresse de candidature, texte, dates) ; seule la lecture du compte suit le scan. Avant, la source repassait à LinkedIn et l'offre se refermait aux autres comptes.
 
-Deux clés cohabitent, chacune pour sa question (aucune ne remplace l'autre, `dedupe_hash` reste la clé d'upsert de l'ingestion) :
+Trois clés cohabitent, chacune pour sa question (aucune ne remplace l'autre) :
 
 | Clé | Question | Écrite par |
 |---|---|---|
-| `url_key` (096) | est-ce LA MÊME annonce, d'après son adresse ? | la base (colonne calculée) |
+| `dedupe_hash` | quelle ligne cette collecte met-elle à jour ? (clé d'upsert) | l'ingestion (`dedupe.offer_hash`) |
+| `url_key` (096, 105) | est-ce LA MÊME annonce, d'après son adresse ? | la base (colonne calculée) |
 | `cluster_key` + `duplicate_of` (091, `docs/RANKING.md`) | est-ce la même annonce vue par une AUTRE source, d'après société, titre, ville ? | `rerank.py` |
 
 `url_key` reconnaît l'annonce ; `duplicate_of` mène à la ligne gardée de son groupe de doublons, qui est une ligne ouverte à tous les comptes quand il y en a une — donc la version directe. `kairo_find_offer_by_url` et la réconciliation suivent ce lien : un compte qui a collé l'adresse LinkedIn d'une annonce retrouve sa candidature sur l'offre de la page carrière. L'élection de la ligne gardée ne cache jamais deux lignes d'une même page carrière (deux lignes = deux postes).
+
+### Deux annonces homonymes d'une page carrière
+
+Une entreprise publie souvent plusieurs annonces de même titre dans la même ville (deux équipes, deux sessions). Avec l'empreinte d'origine — titre, société, lieu — la seconde n'entrait jamais au catalogue : 13 annonces NVIDIA et 4 Microsoft à la première collecte en prod. Depuis l'étape B, `dedupe.offer_hash` ajoute **l'identifiant d'annonce** à l'empreinte quand la source est une page carrière (`ats:*`) et que l'adresse en porte un (`boards.posting_id_of`, le même identifiant que celui de l'audit) ; toute autre offre garde l'empreinte de contenu. Le dédoublonnage du scan et le nettoyage du catalogue (`collapse_fuzzy_duplicates`) ne fusionnent plus deux annonces directes d'identifiants différents ; la même annonce listée par deux boards d'une entreprise chez un même fournisseur (même numéro) reste une offre ; une reprise LinkedIn / Indeed du même poste s'efface toujours devant elles. Une seule fonction dit ce qu'est une annonce directe : `dedupe.direct_posting`.
+
+L'empreinte d'une offre directe déjà au catalogue change donc. Pour qu'elle soit mise à jour **en place** (et non doublée), l'ingestion retrouve la ligne existante dans cet ordre : par empreinte, par adresse exacte, puis par clé d'annonce (`kairo_catalogue_by_url`, migration 105). D'où l'ordre de mise en service du § 9 : la 105 avant le code. Sans la 105 le code tient (ce dernier rapprochement se saute), mais une annonce dont l'adresse a changé de forme serait doublée. Seule l'ABSENCE de la fonction est tolérée : une panne de cette lecture arrête l'ingestion, au lieu de faire passer pour nouvelles des offres déjà au catalogue. Côté app, l'ajout à la main retrouvait une offre du catalogue par l'empreinte de contenu : il compare désormais titre, société et lieu sur les lignes (`findOpportunityByContent`).
+
+Conséquence attendue au premier scan : une reprise LinkedIn qui partageait l'empreinte d'une offre directe (et s'y fondait) devient une ligne à part, que `rerank.py` range aussitôt derrière la version directe (`duplicate_of`).
 
 Reste hors de portée : une offre directe et sa reprise dont le TITRE diffère (« 2027 Quantitative Researcher Intern, London » contre « Quantitative Researcher Intern ») ne partagent ni `dedupe_hash` ni `cluster_key`, l'année restant dans la clé de titre. Elles restent deux lignes.
 
@@ -137,7 +157,24 @@ Tout est en lecture : un SELECT sur le catalogue (aucun identifiant de compte n'
 
 Soit ≈ 12 minutes pour une collecte complète (le lundi) et, les autres jours, les seules listes : ≈ 95 requêtes, moins de 2 minutes, plus une requête par annonce nouvelle. Les 43 boards Greenhouse / Lever / Ashby (dont les dix ajoutés) restent à une requête par board et par jour, désormais espacées d'une seconde par hôte : ≈ 45 secondes de plus. Aucun site d'entreprise ne reçoit plus de 236 requêtes un lundi, ni plus de 35 un autre jour. Coût en argent : nul (GitHub Actions, API publiques).
 
-**Coût de notation** : la première collecte ajoute environ 1 080 offres au catalogue pour les entreprises de référence. Le compte de Ben est noté sur son abonnement (0 $), 500 nouvelles offres par passe (`KAIRO_MAX_NEW_SCORES`). Pour un compte public, 0,000078 $ par offre notée (`docs/PRICING-COSTS.md`, Haiku 5.5) : les noter toutes coûterait ≈ 0,08 $ par compte, dans la limite de son quota. Le filtre de titres (étudiants + termes de la configuration) tient ce volume : NVIDIA publie 2 000 annonces, 215 entrent.
+**Étape B**, collecte à blanc du 13/10/2026 (un board à la fois, sans base), faite AVANT la lecture des conditions d'utilisation — ces sources sont depuis livrées éteintes, les chiffres disent ce qu'elles coûteraient une fois activées :
+
+| Board | Annonces listées | Gardées | Requêtes | Durée |
+|---|---:|---:|---:|---:|
+| Susquehanna (Jibe) | 105 | 105 | 5 | 21 s |
+| Two Sigma (Avature) | 61 | 34 | 43 | 54 s |
+| Amazon (catégories étudiantes) | 592 | 592 | 8 | 8 s |
+| D. E. Shaw | 101 | 23 | 2 | 2 s |
+| G-Research | 67 | 45 | 48 | 51 s |
+| Google Careers (première page des stages) | 20 | 20 | 2 | 2 s |
+| Apple (Students: Internships) | 81 | 81 | 101 | 234 s |
+| Société Générale | 1 025 | 327 | 329 | 347 s |
+| Morgan Stanley campus (tal.net) | défi anti-robot : sorti du registre | 0 | 2 | 10 s |
+| **Neuf boards** | | **1 227** | **540** | **≈ 12 min** |
+
+Trois annonces G-Research étaient en erreur à cette répétition (bloc `JobPosting` en JSON invalide) : corrigé, relues ensuite (45 gardées). Les autres jours ces neuf boards coûtent leurs listes, ≈ 40 requêtes, plus une requête par annonce nouvelle ; Société Générale ne reçoit qu'une requête par jour (son sitemap) hors nouveautés. Le lundi (tout relu) : ≈ 540 requêtes, dont 329 chez Société Générale à une par seconde.
+
+**Coût de notation** : la première collecte ajoute environ 1 080 offres au catalogue pour les entreprises de référence. Le compte de Ben est noté sur son abonnement (0 $), 500 nouvelles offres par passe (`KAIRO_MAX_NEW_SCORES`). Pour un compte public, 0,000078 $ par offre notée (`docs/PRICING-COSTS.md`, Haiku 5.5) : les noter toutes coûterait ≈ 0,08 $ par compte, dans la limite de son quota. Le filtre de titres (étudiants + termes de la configuration) tient ce volume : NVIDIA publie 2 000 annonces, 215 entrent. L'étape B en ajoute environ 1 230 (dont 592 chez Amazon et 327 chez Société Générale) : ≈ 0,10 $ de plus par compte public qui les ferait toutes noter, trois passes de nuit pour le compte de Ben.
 
 ## 9. Mise en service (Cowork)
 
@@ -176,36 +213,87 @@ select action, count(*) from public.kairo_reconcile_private_offers(null, false) 
 
 Le code peut être fusionné avant ou après les migrations : sans elles, le collecteur lit le fichier, la section « Entreprises suivies » ne s'affiche pas, l'ajout à la main retombe sur l'adresse exacte, et les passes du registre se sautent d'elles-mêmes. La skill `prelaunch` reste à passer avant le déploiement de l'app (la section accepte une adresse saisie par un compte).
 
+Fait par Cowork le 12/10 au soir : 095-097 appliquées, registre synchronisé (51 boards), première collecte (776 requêtes, 833 s, 1 066 nouvelles offres), les 4 ajouts Millennium reliés, audit APRÈS réel dans `docs/audits/coverage-2026-10-13-apres.md` (794 offres étudiantes retrouvées sur 824).
+
+### Étape B (branche `sources-2`)
+
+La fusion de la PR ne déclenche aucune collecte nouvelle : les huit sources ajoutées sont éteintes au registre. Elle change en revanche l'empreinte des offres directes déjà au catalogue, d'où l'ordre :
+
+```bash
+# 1. Migration 105 AVANT le code : clés d'annonce (Workday par numéro de réquisition, et les
+#    plateformes de l'étape B) et kairo_catalogue_by_url, par où l'ingestion retrouve une
+#    offre directe dont l'empreinte change. Rien n'est retiré ; elle remplace la règle de
+#    `kairo_url_key` et recalcule `url_key` des lignes concernées.
+#    105_url_key_platforms.sql
+
+# 2. Fusion de la PR. Le premier scan complet réécrit l'empreinte des offres directes EN
+#    PLACE (mêmes lignes, mêmes identifiants) et fait entrer les annonces homonymes :
+cd scraper && uv run python registry_jobs.py sync
+KAIRO_BOARDS_REFRESH=1 uv run python run.py --only boards     # ≈ 14 minutes, comme à l'étape A
+uv run python score.py --backend none
+uv run python ingest.py --trigger manual
+
+# 3. Les reprises LinkedIn / Indeed qui se fondaient dans une offre directe sont des lignes
+#    à part depuis ce scan : les ranger derrière la version directe
+uv run python rerank.py
+
+# 4. Audit (attendu : NVIDIA 215 sur 215, Microsoft au complet)
+uv run python audit_coverage.py --print-sql > /tmp/audit.sql
+supabase db query --linked -f /tmp/audit.sql --output-format json > /tmp/audit-db.json
+uv run python audit_coverage.py --db-json /tmp/audit-db.json --label apres-etape-b
+```
+
+Contrôle après l'étape 2 (lecture seule) : aucune annonce directe en double.
+
+```sql
+select url_key, count(*) from public.opportunity
+where added_by is null and source like 'ats:%' and url_key is not null and duplicate_of is null
+group by 1 having count(*) > 1 order by 2 desc limit 20;
+```
+
+**Activer une source de l'étape B** (après la décision de Ben, `docs/CATALOGUE-PUBLIC.md`) : retirer `enabled: false` de sa ligne dans `scraper/registry.yaml`, fusionner, puis `registry_jobs.py sync` et un scan. Ce que chacune coûte et rapporte : § 8. Projection toutes sources activées : `docs/audits/coverage-2026-10-13-apres-etape-b-repetition.md`.
+
 Répétition locale du 12/10 (Postgres de test, offres réellement collectées) : 45 lignes Millennium, 45 clés distinctes, aucune réservée au propriétaire, toutes avec leur description ; les 4 ajouts à la main reliés, statut, notes et journal conservés, plus aucune offre privée.
 
 ## 10. Non couvert, et pourquoi
 
-Mesuré le 12/10/2026 (`docs/audits/`). « Non sondé plus loin » veut dire que seule la page carrière a été lue.
+État au 13/10/2026 après l'étape B. Chaque ligne a été sondée par le client poli (identité déclarée, robots.txt respecté) ; aucune protection n'a été contournée.
+
+**Prêtes, éteintes** — connecteur écrit, testé, répété sur le vrai site ; ligne du registre à `enabled: false` en attendant la décision de Ben sur les conditions d'utilisation (`docs/CATALOGUE-PUBLIC.md`) :
+
+| Entreprise | Connecteur | Offres étudiantes vues à la répétition | Ce que disent ses conditions |
+|---|---|---:|---|
+| Apple | `apple` | 81 | accès automatisé interdit |
+| Two Sigma | `avature` | 10 | accès automatisé interdit sans accord écrit |
+| Société Générale | `socgen` | 193 (sur 257 comptées par le site) | reprise du contenu interdite sans autorisation |
+| G-Research | `gresearch` | 8 | reprise du contenu interdite |
+| D. E. Shaw | `deshaw` | 13 | reprise du contenu interdite sans accord écrit |
+| Google | `google` | 20 (sur 76 : première page seulement) | accès automatisé admis dans les limites du robots.txt |
+| Amazon | `amazon` | 592 | non lues |
+| Susquehanna (SIG) | `jibe` | 105 | non lues |
+
+Une fois activées, deux d'entre elles resteraient en couverture **partielle** (`partial` dans `audit/reference.yaml`) : Société Générale (le sitemap ne donne pas le contrat ; une offre étudiante dont le nom de page ne le dit pas n'est pas vue) et Google (son robots.txt interdit les pages suivantes des résultats : seuls les 20 stages les plus récents sont lus à chaque passage).
+
+**Non couvertes** :
 
 | Entreprise | Plateforme constatée | Pourquoi |
 |---|---|---|
-| Citadel, Citadel Securities | site maison | annonces dans le HTML, pas d'API vue : un connecteur de lecture de pages reste à écrire |
-| Susquehanna (SIG) | iCIMS / Jibe (`careers.sig.com`) | connecteur à écrire (l'empreinte Jibe suggère une API JSON, non sondée) |
-| Two Sigma | Avature | liste en HTML, connecteur à écrire |
-| Amazon | site maison | `amazon.jobs/search.json` répond : connecteur simple à écrire |
-| D. E. Shaw, G-Research, Google | site maison | aucune empreinte de plateforme sur la page ; non sondés plus loin |
-| Meta, Apple | site maison | pas d'API publique connue ; non sondés plus loin |
-| Balyasny | portail Salesforce | pas d'API publique |
-| Goldman Sachs | site maison (`higher.gs.com`) | son robots.txt interdit `/roles` : respecté |
-| Jefferies | tal.net | défi anti-robot : non contourné |
-| BNP Paribas | site maison | 403 pour un robot déclaré : non contourné |
-| Société Générale | Taleo (`socgen.taleo.net`) | pas de connecteur Taleo |
-| Natixis | application du groupe BPCE | page vide sans navigateur ; non sondée plus loin |
-| UBS | `jobs.ubs.com` | erreur 500 à l'adresse essayée ; plateforme non établie |
-| Morgan Stanley (campus) | tal.net | seul le site Eightfold (postes confirmés, 5 offres étudiantes) est collecté |
-| SmartRecruiters (tout nouveau board) | `api.smartrecruiters.com` | son robots.txt interdit les robots : aucun board n'est ajouté ; Ubisoft, déjà collecté, attend une décision |
-| Millennium (postes confirmés) | Eightfold (`mlp.eightfold.ai`, 220 annonces) | hors du périmètre étudiant : une ligne de registre suffirait |
-
-Limite connue : deux annonces distinctes de même titre, même société et même lieu partagent l'empreinte d'upsert (`dedupe_hash`) et n'en font qu'une au catalogue — la seconde n'y entre jamais. Mesuré à la répétition : 13 annonces NVIDIA sur 215 et 5 Microsoft sur 72. La clé de doublons du classement (091) ne les cacherait pas (deux lignes d'une même page carrière restent visibles) ; il faut que l'identifiant d'annonce entre dans l'empreinte des sources directes. Prévu à l'étape suivante (branche `sources-2`).
+| Citadel, Citadel Securities | site maison (annonces dans le HTML) | défi anti-robot : 403 pour un robot déclaré, dès la première requête et en respectant leur `Crawl-delay: 10` |
+| Morgan Stanley (campus) | tal.net (`morganstanley.tal.net`) | 111 annonces lues le 12/10 ; depuis le 13/10 le site sert un défi anti-robot (« Quick Check Needed », en HTTP 200) à la place de sa liste. Ligne sortie du registre, connecteur `talnet` gardé ; pour reprendre, vérifier à la main que la liste répond et remettre la ligne (elle est en commentaire dans `registry.yaml`). Le site Eightfold (postes confirmés) reste lu. |
+| Goldman Sachs | site maison (`higher.gs.com`) | son robots.txt interdit `/roles` |
+| Jefferies | tal.net (`jefferies.tal.net`) | défi « Quick Check Needed » (ALTCHA) avant la liste |
+| BNP Paribas | site maison | pare-feu applicatif : « Access Denied » (403) pour un robot déclaré |
+| Natixis | application du groupe BPCE (`recrutement.natixis.com`) | son robots.txt interdit les pages d'offres (`/emploi/`, `/emplois/`, la recherche) |
+| UBS | BrassRing (`jobs.ubs.com`, TGnewUI) | la page ne porte que quelques offres mises en avant ; la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres |
+| Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap |
+| Meta | site maison (`metacareers.com`) | qualifié : un sitemap public liste 1 153 annonces et chaque page porte un bloc `JobPosting`, mais sans titre dans le sitemap il faudrait lire toutes les pages chaque jour. Demande une mémoire des annonces déjà lues (§ 11) — pas fait |
+| SmartRecruiters (tout nouveau board) | `api.smartrecruiters.com` | son robots.txt interdit les robots : aucun board n'est ajouté ; Ubisoft, déjà collecté, est gardé (décision de Ben du 12/10) |
 
 ## 11. Ce qui n'a pas été fait
 
-- **Conditions d'utilisation des plateformes** : `docs/CATALOGUE-PUBLIC.md` demande de lire celles d'une source avant de l'ouvrir aux autres comptes. Celles d'Eightfold, de Workday, d'Oracle et du site de Jane Street n'ont pas été lues dans ce chantier (seuls leurs robots.txt l'ont été, et respectés). À faire avant la première collecte en prod, ou marquer ces sources réservées au propriétaire en attendant.
+- **Mémoire des annonces déjà lues.** Le collecteur ne retient que les annonces GARDÉES (leur adresse est au catalogue) ; une annonce lue puis écartée est relue au passage suivant. C'est sans effet quand la liste donne le titre, mais cela ferme les sites dont la liste n'est qu'un sitemap : Meta (1 153 pages), et les 64 offres étudiantes de Société Générale au nom de page muet. Une table « annonce vue » (adresse, date, gardée ou non) permettrait de lire chaque page une seule fois. Numéros 106 à 109 réservés.
+- **Décision de Ben sur les huit sources éteintes** (§ 10, `docs/CATALOGUE-PUBLIC.md`) : les activer une à une, les laisser éteintes, ou les réserver au propriétaire comme les reprises LinkedIn (ce dernier choix demande une migration, non écrite). Les conditions d'Amazon, de Susquehanna et le PDF de D. E. Shaw restent à lire.
+- **Une relecture de liste par passage** (Workday, Eightfold) : si un site annonce durablement un total que sa liste n'atteint pas, ses requêtes de liste doublent à chaque scan. Borné (une relecture), mais à surveiller dans `scrape_run.source_metrics.boards` (`requests`).
 - **Rapprochement d'une offre directe et de sa reprise LinkedIn au titre reformulé** : ni l'empreinte ni la clé de doublons du classement ne les réunissent (§ 6).
 - **Test de bout en bout à travers PostgREST** (`docs/TENANCY.md` § 10) pour l'écran « Entreprises suivies » : les droits sont prouvés en SQL à deux comptes, l'écran contre un faux client ; le binaire PostgREST n'était pas disponible en local.
 - **Délai d'une demande de suivi** : une passe par scan quotidien. La brancher sur le worker de 30 minutes la ferait aboutir dans l'heure.

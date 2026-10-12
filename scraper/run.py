@@ -26,7 +26,7 @@ import yaml
 from dotenv import load_dotenv
 
 from deadlines import fill_missing_deadlines
-from dedupe import content_hash, fuzzy_key, norm, variant_note
+from dedupe import direct_posting, fuzzy_key, norm, offer_hash, variant_note
 from sources import registry
 from sources.ats import ATSBoardsSource
 from sources.base import RawOpportunity, Source
@@ -54,9 +54,21 @@ def load_config() -> dict:
 _EVENT_KINDS = frozenset({"hackathon", "conference"})
 
 
+def _hash(o: RawOpportunity) -> str:
+    """L'empreinte d'upsert de l'offre : la même que celle que l'ingestion écrira."""
+    return offer_hash(o.title, o.company, o.location, o.source, o.url)
+
+
+def _is_direct(o: RawOpportunity) -> bool:
+    """Annonce d'une page carrière identifiée par son numéro : un ATS liste chaque poste une
+    fois, deux annonces d'identifiants différents sont deux postes."""
+    return direct_posting(o.source, o.url) is not None
+
+
 def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
-    """Retire les doublons par URL, par hash (titre+société+lieu) et, pour les
-    événements, par titre normalisé inter-sources."""
+    """Retire les doublons par URL, par empreinte (titre+société+lieu, et l'identifiant
+    d'annonce pour une page carrière) et, pour les événements, par titre normalisé
+    inter-sources."""
     seen_urls: set[str] = set()
     seen_hashes: set[str] = set()
     seen_events: set[tuple[str, str]] = set()
@@ -64,7 +76,7 @@ def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
     removed = 0
     for o in items:
         url_key = o.url.strip().lower() if o.url else ""
-        h = content_hash(o.title, o.company, o.location)
+        h = _hash(o)
         event_key = (o.kind, norm(o.title)) if o.kind in _EVENT_KINDS else None
         if (
             (url_key and url_key in seen_urls)
@@ -101,12 +113,12 @@ def dedupe_with_increment(
     # Identifie les candidats JSearch absents de la base avec les mêmes clés que
     # le dédoublonnage commun, afin de comparer leur fraîcheur réelle.
     seen_urls = {o.url.strip().lower() for o in base_deduped if o.url}
-    seen_hashes = {content_hash(o.title, o.company, o.location) for o in base_deduped}
+    seen_hashes = {_hash(o) for o in base_deduped}
     seen_fuzzy = {fuzzy_key(o.title, o.company, o.location) for o in base_deduped}
     incremental: list[RawOpportunity] = []
     for item in (o for o in items if o.source.startswith(source_prefix)):
         url = item.url.strip().lower() if item.url else ""
-        item_hash = content_hash(item.title, item.company, item.location)
+        item_hash = _hash(item)
         item_fuzzy = fuzzy_key(item.title, item.company, item.location)
         if (url and url in seen_urls) or item_hash in seen_hashes or item_fuzzy in seen_fuzzy:
             continue
@@ -162,6 +174,19 @@ def _collapse_fuzzy(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], 
         members = groups[k]
         if len(members) == 1:
             kept.append(members[0])
+            continue
+        # Une page carrière dans le groupe : ses annonces sont LA référence. Chacune reste
+        # (deux identifiants = deux postes), telle quelle ; les reprises LinkedIn / Indeed
+        # du même poste s'effacent devant elles.
+        directs = [m for m in members if _is_direct(m)]
+        if directs:
+            # Le même numéro chez le même fournisseur, sur deux boards de l'entreprise : une
+            # annonce. Deux numéros : deux postes.
+            postings: dict[tuple[str, str] | None, RawOpportunity] = {}
+            for m in directs:
+                postings.setdefault(direct_posting(m.source, m.url), m)
+            kept.extend(postings.values())
+            removed += len(members) - len(postings)
             continue
         # Sans score à ce stade : on garde la description la plus complète
         # (puis présence d'une deadline) comme meilleure occurrence.

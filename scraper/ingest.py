@@ -28,7 +28,7 @@ import db
 import personal
 import registry_jobs
 from alerts import send_alerts
-from dedupe import content_hash
+from dedupe import offer_hash
 from scoring import ranking
 
 ROOT = Path(__file__).resolve().parent
@@ -80,20 +80,23 @@ def to_payload(row: dict) -> dict:
     location = (row.get("location") or "").strip()
     flags = (row.get("rule_flags") or "").strip()
     raw_score = str(row.get("score") or "").strip()
+    source = (row.get("source") or "").strip()
+    url = (row.get("url") or "").strip() or None
     return {
-        "dedupe_hash": content_hash(title, company, location),
+        # L'identifiant d'annonce entre dans l'empreinte d'une page carrière (dedupe.offer_hash).
+        "dedupe_hash": offer_hash(title, company, location, source, url),
         "space": SPACE_BY_KIND.get(kind, "program"),
         "kind": kind,
         "title": title,
         "company": company,
         "location": location,
         "remote": (row.get("remote") or "").strip().lower() == "true",
-        "url": (row.get("url") or "").strip() or None,
+        "url": url,
         "description": (row.get("description") or "").strip() or None,
         "salary_min": _int_or_none(row.get("salary_min")),
         "salary_max": _int_or_none(row.get("salary_max")),
         "currency": (row.get("currency") or "").strip() or None,
-        "source": (row.get("source") or "").strip(),
+        "source": source,
         "posted_at": (row.get("posted_at") or "").strip() or None,
         "deadline": (row.get("deadline") or "").strip() or None,
         # Fenêtre d'événement — colonnes dédiées (migration 010), jamais déduites.

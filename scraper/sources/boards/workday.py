@@ -4,7 +4,8 @@ API publique du site carrière (celle que la page appelle) :
 
 - liste `POST /wday/cxs/<client>/<site>/jobs` `{appliedFacets, limit, offset, searchText}`,
   20 annonces par page au plus ; `total` n'est rendu que sur la première page (0 ensuite) et
-  plafonne à 2 000 ;
+  plafonne à 2 000. Une liste qui rend moins que ce total est relue une fois (pages décalées
+  par une publication en cours de lecture : 206 annonces lues pour 215 le 12/10/2026) ;
 - détail `GET /wday/cxs/<client>/<site><externalPath>`.
 
 Paramètres du registre : `host`, `tenant`, `site`.
@@ -31,6 +32,7 @@ PROVIDER = "workday"
 _PAGE = 20
 _MAX_PAGES = 150
 _TOTAL_CAP = 2000
+_READINGS = 2  # une lecture, et une relecture si la liste est incomplète
 _HOST_RE = re.compile(r"([\w-]+)\.(wd\d+)\.myworkdayjobs\.com", re.IGNORECASE)
 _SITE_RE = re.compile(
     r"([\w-]+\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([A-Za-z0-9_-]+)", re.IGNORECASE
@@ -89,22 +91,30 @@ def _all_pages(
     facets: dict[str, list[str]] | None = None,
     text: str = "",
 ) -> list[dict[str, Any]]:
-    postings: list[dict[str, Any]] = []
-    total: int | None = None
-    offset = 0
-    for _ in range(_MAX_PAGES):
-        data = first if first is not None and offset == 0 else _page(
-            http, target, facets=facets or {}, text=text, offset=offset
-        )
-        batch = data.get("jobPostings") or []
-        if total is None:
-            total = int(data.get("total") or 0)
-        postings.extend(batch)
-        offset += _PAGE
-        # `total` plafonne à 2 000 : au plafond, seule une page vide dit la fin.
-        if not batch or (total < _TOTAL_CAP and offset >= total):
+    """Toutes les pages d'une liste. Une annonce publiée ou retirée pendant la lecture décale
+    les pages (une annonce passe deux fois, une autre jamais) : si la liste rend moins
+    d'annonces que le total annoncé, elle est relue UNE fois et les deux lectures s'ajoutent."""
+    found: dict[str, dict[str, Any]] = {}
+    for reading in range(_READINGS):
+        total: int | None = None
+        offset = 0
+        for _ in range(_MAX_PAGES):
+            if first is not None and offset == 0 and reading == 0:
+                data = first
+            else:
+                data = _page(http, target, facets=facets or {}, text=text, offset=offset)
+            batch = data.get("jobPostings") or []
+            if total is None:
+                total = int(data.get("total") or 0)
+            for posting in batch:
+                found.setdefault(str(posting.get("externalPath") or len(found)), posting)
+            offset += _PAGE
+            # `total` plafonne à 2 000 : au plafond, seule une page vide dit la fin.
+            if not batch or (total < _TOTAL_CAP and offset >= total):
+                break
+        if total is None or total >= _TOTAL_CAP or len(found) >= total:
             break
-    return postings
+    return list(found.values())
 
 
 def _student_facets(first: dict[str, Any]) -> list[tuple[str, str, str]]:
