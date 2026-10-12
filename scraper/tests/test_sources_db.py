@@ -569,3 +569,37 @@ def test_requests_are_rate_limited_per_account(cur) -> None:
     as_user(cur, alice)
     cur.execute("select allowed from public.rate_limit_hit('source_request')")
     assert cur.fetchone()[0] is True
+
+
+# --------------------------------------------------------------------------- #
+# Catalogue public (070) : les sources des nouveaux connecteurs sont ouvertes
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "source",
+    [
+        "ats:eightfold:campusjobs.mlp.com",
+        "ats:eightfold:apply.careers.microsoft.com",
+        "ats:workday:nvidia/NVIDIAExternalCareerSite",
+        "ats:oracle:jpmc/CX_1001",
+        "ats:janestreet:open-roles",
+    ],
+)
+def test_offers_from_the_new_connectors_are_visible_to_every_account(cur, source) -> None:
+    alice = make_user(cur, ALICE)
+    offer = catalogue_offer(cur, source=source, url=f"https://example.com/{uuid.uuid4()}")
+    as_admin(cur)
+    cur.execute("select owner_only from public.opportunity where id = %s", (offer,))
+    assert cur.fetchone()[0] is False
+    as_user(cur, alice)
+    cur.execute("select count(*) from public.my_opportunity where id = %s", (offer,))
+    assert cur.fetchone()[0] == 1
+
+
+def test_a_linkedin_copy_stays_owner_only_next_to_the_direct_offer(cur) -> None:
+    """La reprise LinkedIn d'une annonce collectée en direct reste réservée au propriétaire."""
+    alice = make_user(cur, ALICE)
+    direct = catalogue_offer(cur, source="ats:eightfold:campusjobs.mlp.com", url=mlp_url("1"))
+    copy = catalogue_offer(cur, source="linkedin", url="https://www.linkedin.com/jobs/view/1")
+    as_user(cur, alice)
+    cur.execute("select id::text from public.my_opportunity where id in (%s, %s)", (direct, copy))
+    assert cur.fetchall() == [(direct,)]

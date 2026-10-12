@@ -29,6 +29,7 @@ Rien de tout cela n'est dans le code : ce sont des réglages.
 | `apply_job` | 20 par heure | à brancher par le chantier 3 (essai, envoi) |
 | `profile_save` | 60 par heure | à brancher par les chantiers 1 et 3 |
 | `account_export` | 3 par jour | à brancher par le chantier 4 (export, suppression) |
+| `source_request` | 10 par heure | `followCompany` (`app/src/lib/data-actions.ts`), migration 095 ; en base, dix demandes EN ATTENTE au plus par compte (`source_request_cap`), et le worker en traite cinq par passe |
 
 Brancher une action :
 

@@ -6,7 +6,7 @@ Un compte non propriétaire ne lit que les offres dont la source est sur la **li
 
 | Source | Origine | Visible des autres comptes |
 |---|---|---|
-| `ats:*` | pages carrières des employeurs (API publiques Greenhouse, Lever, Ashby…) | oui |
+| `ats:*` | pages carrières des employeurs : Greenhouse, Lever, Ashby, SmartRecruiters, et depuis le 12/10 Eightfold, Workday, Oracle Recruiting Cloud, Jane Street (`docs/SOURCES.md`) | oui |
 | `custom:*` | Devpost, MLH, confs.tech, programmes surveillés | oui |
 | `linkedin`, `indeed` | JobSpy | **non** (Ben seul) |
 | `glassdoor`, `google`, `jsearch:*`, source vide ou inconnue | — | **non** |
@@ -32,7 +32,8 @@ Les autres comptes voient donc **19 % du catalogue**. C'est le vrai produit publ
 - **Lectures par un compte** : la politique de lecture de `opportunity` (migration 033) applique le drapeau. Inbox, fiche, recherche, accès direct par identifiant : tout passe par elle.
 - **Workers en `service_role`** (notation `sdk`, Candidater cloud) : la RLS ne s'applique pas à eux. Ils lisent `owner_only` et n'y touchent pas pour un compte non propriétaire. Sinon une offre LinkedIn notée pour un client apparaîtrait dans ses tables personnelles (titre, raison de la note).
 - **Offres privées** (ajoutées à la main par un compte) : jamais concernées, elles ne sont visibles que de leur auteur.
-- **Fusion des doublons** : dans un même scan, les pages carrières passent en premier (`scraper/run.py`) : une offre présente sur une page carrière et sur LinkedIn garde la source `ats:*`, donc reste ouverte. Une offre connue par LinkedIn seul reste fermée. Si une offre quitte la page carrière mais reste sur LinkedIn, sa source peut être réécrite au scan suivant : elle se referme alors d'elle-même.
+- **Fusion des doublons** : dans un même scan, les pages carrières passent en premier (`scraper/run.py`) : une offre présente sur une page carrière et sur LinkedIn garde la source `ats:*`, donc reste ouverte. Une offre connue par LinkedIn seul reste fermée. Depuis le 12/10 (`db._merge`), une offre tenue d'une page carrière ne repasse plus à une source fermée quand seule sa reprise LinkedIn / Indeed est revue : la version directe reste la référence (source, adresse, texte, dates), et ce texte vient bien de la page publique de l'employeur. Avant, sa source était réécrite et elle se refermait.
+- **Nouveaux connecteurs** (`scraper/sources/boards/`) : chacun écrit une source `ats:<plateforme>:<board>`, donc ouverte sans toucher à la liste blanche. Vérifié en test (`tests/test_boards_*.py` : la source de chaque offre ; `tests/test_sources_db.py` : chacune est visible d'un compte non propriétaire, la reprise LinkedIn voisine ne l'est pas).
 
 ## Ajouter une source à la liste blanche
 

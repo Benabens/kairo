@@ -5,6 +5,7 @@ CSV horodaté dans `scraper/output/`, et imprime un compte-rendu (nb par source,
 nb après dédoublonnage, erreurs).
 
     cd scraper && uv run python run.py
+    cd scraper && uv run python run.py --only boards   # les pages carrières du registre seules
 
 Pas de base de données, pas de scoring, pas d'alertes : c'est une passe de
 validation de la QUALITÉ des données brutes.
@@ -12,6 +13,7 @@ validation de la QUALITÉ des données brutes.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import os
@@ -208,6 +210,14 @@ def write_csv(items: list[RawOpportunity], path: Path) -> None:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Scan des sources (aucune écriture en base).")
+    ap.add_argument(
+        "--only", choices=["boards"],
+        help="boards : les pages carrières du registre seules (première collecte d'une "
+             "source, sans LinkedIn / Indeed ni les événements)",
+    )
+    args = ap.parse_args()
+
     started = datetime.now()
     load_dotenv(ROOT / ".env")
     config = load_config()
@@ -232,7 +242,7 @@ def main() -> None:
           "dont le détail n'est pas redemandé")
     boards = ATSBoardsSource(config, targets=targets, known_urls=known)
 
-    sources: list[Source] = [
+    sources: list[Source] = [boards] if args.only == "boards" else [
         boards,
         JobSpySource(config),
         # Après JobSpy : sa contribution nette se mesure contre ATS + JobSpy.
@@ -269,6 +279,17 @@ def main() -> None:
     print(f"  {'TOTAL brut':<12} : {len(raw):>4}")
     print("\nPar type : " + ", ".join(f"{k}={v}" for k, v in per_kind.items()))
 
+    board_stats = boards.stats.get("boards", {})
+    if board_stats:
+        asked = sum(int(b.get("requests") or 0) for b in board_stats.values())
+        print(f"\nPages carrières : {len(board_stats)} boards · {asked} requête(s) polie(s) "
+              "aux sites des entreprises (connecteurs)")
+        for name, b in board_stats.items():
+            if "listed" in b or b.get("error"):
+                print(f"  {name:<46} listées={b.get('listed', '—'):>4} gardées={b['kept']:>4} "
+                      f"connues={b.get('known', 0):>4} requêtes={b.get('requests', 0):>4} "
+                      f"{b['seconds']:>6}s" + (f"  ⚠ {b['error'][:60]}" if b.get("error") else ""))
+
     deduped, removed, jsearch_contribution = dedupe_with_increment(raw, "jsearch:")
     print(f"\nAprès dédoublonnage : {len(deduped)}  ({removed} doublon(s) retiré(s))")
 
@@ -278,9 +299,9 @@ def main() -> None:
     n_deadlines = fill_missing_deadlines(deduped)
     print(f"Deadlines de candidature extraites des descriptions : {n_deadlines}")
 
-    jsearch_source = next(source for source in sources if source.name == "jsearch")
+    jsearch_source = next((source for source in sources if source.name == "jsearch"), None)
     jsearch_metrics = {
-        **jsearch_source.stats,
+        **(jsearch_source.stats if jsearch_source else {"status": "non lancé"}),
         **jsearch_contribution,
     }
     print(
