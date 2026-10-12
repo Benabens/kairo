@@ -31,6 +31,26 @@ class ATSBoardsSourceTests(unittest.TestCase):
         self.assertTrue(self.source._matches("Quantitative Researcher"))
         self.assertFalse(self.source._matches("International Sales Director"))
 
+    def test_a_student_title_is_kept_even_off_the_configured_terms(self) -> None:
+        """Les titres étudiants réels des boards (Point72, JPMorgan…) ne contiennent pas
+        toujours « intern » ou « graduate » : ils ne dépendent pas de la liste configurée."""
+        for title in (
+            "2027 Point72 Academy Investment Analyst Program",
+            "Off-Cycle Trading Placement",
+            "2027 Summer Analyst, Global Markets",
+            "Trainee Trader",
+        ):
+            self.assertTrue(self.source._matches(title), title)
+        # Ceux qui recrutent les étudiants ne sont pas des étudiants.
+        self.assertFalse(self.source._matches("Campus Recruiter"))
+        self.assertFalse(self.source._matches("Finance Director"))
+
+    def test_a_title_has_the_same_kind_on_every_platform(self) -> None:
+        self.assertEqual(ATSBoardsSource._kind("2027 Summer Analyst, Global Markets"), "internship")
+        self.assertEqual(ATSBoardsSource._kind("Spring Insights: Trading"), "program")
+        self.assertEqual(ATSBoardsSource._kind("Software Engineer", "Intern"), "internship")
+        self.assertEqual(ATSBoardsSource._kind("Graduate Software Engineer"), "job")
+
     def test_text_and_date_normalization(self) -> None:
         self.assertEqual(_plain_text("<p>Hello&nbsp;<strong>world</strong></p>"), "Hello world")
         self.assertEqual(_iso_date("2026-07-22T14:00:00Z"), "2026-07-22")

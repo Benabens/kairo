@@ -1,0 +1,122 @@
+"""Le registre entreprise → plateforme, tel que le collecteur le lit.
+
+Deux origines, une seule liste :
+
+- `scraper/registry.yaml` — les boards audités, versionnés avec le code ;
+- la table `source_registry` (migration 095) — les sources que les comptes ont fait ajouter
+  depuis l'app, validées avant d'y entrer (`registry_jobs.py requests`).
+
+Sur un doublon (même fournisseur, même slug) le fichier fait foi. Table absente ou base
+injoignable : le fichier suffit, la collecte ne dépend jamais d'une migration.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .boards import CONNECTORS
+from .boards.core import BoardTarget
+
+REGISTRY_PATH = Path(__file__).resolve().parent.parent / "registry.yaml"
+TABLE = "source_registry"
+# Fournisseurs lus par `sources/ats.py` lui-même (API prévues pour la collecte).
+LEGACY_PROVIDERS = frozenset({"greenhouse", "lever", "ashby", "smartrecruiters"})
+
+
+def providers() -> set[str]:
+    """Tous les fournisseurs qu'un board du registre peut nommer."""
+    return set(LEGACY_PROVIDERS) | set(CONNECTORS)
+
+
+def target_of(row: dict[str, Any]) -> BoardTarget | None:
+    """Une ligne du fichier ou de la table -> une cible ; None si elle est incomplète."""
+    provider = str(row.get("provider") or "").strip().lower()
+    slug = str(row.get("slug") or "").strip()
+    if not provider or not slug:
+        return None
+    params = dict(row.get("params") or {})
+    return BoardTarget(
+        provider=provider,
+        name=str(row.get("company") or row.get("name") or "").strip(),
+        slug=slug,
+        region=str(row.get("region") or params.get("region") or "global").strip().lower(),
+        params=params,
+        all_titles=bool(row.get("all_titles", False)),
+    )
+
+
+def rows(path: Path = REGISTRY_PATH) -> list[dict[str, Any]]:
+    """Les lignes brutes du fichier (l'audit y lit aussi `careers_url`)."""
+    with path.open(encoding="utf-8") as handle:
+        return list((yaml.safe_load(handle) or {}).get("sources") or [])
+
+
+def load_file(path: Path = REGISTRY_PATH) -> list[BoardTarget]:
+    return [t for t in (target_of(row) for row in rows(path) if row.get("enabled", True)) if t]
+
+
+def load_db(client: Any) -> list[BoardTarget]:
+    """Sources actives que les COMPTES ont fait ajouter (les boards audités viennent du
+    fichier, qui fait foi). Lève si la table manque : `targets` rattrape."""
+    data = (
+        client.table(TABLE)
+        .select("provider,slug,company,params,all_titles,status,origin")
+        .eq("status", "active")
+        .eq("origin", "user")
+        .execute()
+        .data
+    )
+    return [t for t in (target_of(row) for row in data or []) if t]
+
+
+def targets(
+    client: Any | None = None, *, file_targets: list[BoardTarget] | None = None
+) -> list[BoardTarget]:
+    """La liste que le collecteur parcourt : le fichier, puis ce que la table ajoute."""
+    merged = list(load_file() if file_targets is None else file_targets)
+    if client is None:
+        return merged
+    try:
+        added = load_db(client)
+    except Exception:  # noqa: BLE001 — table absente (095 non appliquée), base injoignable
+        return merged
+    seen = {(t.provider, t.slug) for t in merged}
+    for target in added:
+        if (target.provider, target.slug) not in seen and target.provider in providers():
+            seen.add((target.provider, target.slug))
+            merged.append(target)
+    return merged
+
+
+def known_urls(client: Any | None) -> set[str]:
+    """Adresses des annonces déjà collectées par les connecteurs (`sources/boards/`).
+
+    Leur détail coûte une requête chacune au site de l'entreprise : le scan quotidien ne
+    le redemande pas (il lit les listes, puis seulement les annonces nouvelles). Sans base,
+    ou si la lecture échoue : ensemble vide, tout est relu."""
+    if client is None:
+        return set()
+    found: set[str] = set()
+    try:
+        for provider in CONNECTORS:
+            page = 0
+            while True:
+                batch = (
+                    client.table("opportunity")
+                    .select("url")
+                    .like("source", f"ats:{provider}:%")
+                    .order("id")
+                    .range(page * 1000, page * 1000 + 999)
+                    .execute()
+                    .data
+                )
+                found.update(row["url"] for row in batch if row.get("url"))
+                if len(batch) < 1000:
+                    break
+                page += 1
+    except Exception:  # noqa: BLE001 — une lecture ratée ne coûte que des requêtes en plus
+        return set()
+    return found

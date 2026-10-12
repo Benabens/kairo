@@ -48,7 +48,8 @@ import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
 import type { Plan, QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
-import { rateLimit } from "./rate-limit";
+import { rateLimit, retryDelayLabel } from "./rate-limit";
+import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
 import { htmlToText } from "./html-text";
 import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
@@ -97,6 +98,39 @@ async function attempt(op: (sb: SupabaseClient) => Promise<void>): Promise<Actio
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** Réglages → « Entreprises suivies » : les suivis du compte et ses demandes en cours. */
+export async function fetchSources(): Promise<SourcesState> {
+  const sb = await serverSupabase();
+  return sb ? loadSources(sb) : MOCK_SOURCES;
+}
+
+/**
+ * Dépose l'adresse d'une page carrière à suivre. Rien n'est lu ici : la demande part en
+ * file (`source_request`), le worker reconnaît la plateforme et la valide au prochain scan.
+ */
+export async function followCompany(url: string, company: string): Promise<ActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) {
+      // Mode fixtures : même verdict de saisie, rien n'est persisté.
+      const checked = careersUrl(url);
+      return checked.ok ? { ok: true } : { ok: false, error: checked.error };
+    }
+    const limit = await rateLimit(sb, "source_request");
+    if (!limit.allowed) {
+      return { ok: false, error: `Trop de demandes d'un coup. Réessaie dans ${retryDelayLabel(limit.retryAfter)}.` };
+    }
+    await requestSource(sb, { url, company });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function unfollowCompany(registryId: string): Promise<ActionResult> {
+  return attempt((sb) => unfollowSource(sb, registryId));
 }
 
 export async function saveApplication(app: Application): Promise<ApplicationActionResult> {

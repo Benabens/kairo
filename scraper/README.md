@@ -51,8 +51,9 @@ deadlines » plus bas).
 
 Tout se règle dans [`config.yaml`](config.yaml) :
 
-- `ats.boards` : entreprises suivies directement, avec fournisseur et identifiant
-  public ; `include_title_terms` filtre avant le LLM pour contrôler le volume ;
+- les entreprises suivies directement vivent dans [`registry.yaml`](registry.yaml)
+  (registre entreprise → plateforme, voir `docs/SOURCES.md`) ; `ats.include_title_terms`
+  filtre avant le LLM pour contrôler le volume ;
 - `sites` : sous-ensemble de `[indeed, linkedin]`. **Indeed** est le plus fiable ;
   **LinkedIn** rate-limite souvent (un compteur à 0 dans le rapport = source
   bloquée). Glassdoor/Google ont été retirés (0 résultat à l'étape 1).
@@ -465,7 +466,9 @@ scraper/
 ├── score.py               # Étape 2 : règles → LLM → CSV scoré, rapport
 ├── sources/
 │   ├── base.py            # RawOpportunity (dataclass) + interface Source.fetch()
-│   ├── ats.py             # APIs publiques Greenhouse/Lever/Ashby/SmartRecruiters
+│   ├── ats.py             # collecteur du registre + Greenhouse/Lever/Ashby/SmartRecruiters
+│   ├── registry.py        # registry.yaml + table source_registry -> les boards à parcourir
+│   ├── boards/            # un connecteur par plateforme : Eightfold, Workday, Oracle, Jane Street
 │   ├── jobspy_source.py   # source JobSpy (Indeed / LinkedIn)
 │   └── jsearch.py         # complément RapidAPI optionnel, quota + rotation
 ├── scoring/
@@ -474,6 +477,9 @@ scraper/
 │   └── version.py         # empreinte profil + prompt + modèle + provenance
 └── output/                # CSV horodatés (gitignored)
 ```
+
+**Ajouter une entreprise** = une ligne dans `registry.yaml`. **Ajouter une plateforme
+de recrutement** = un module dans `sources/boards/` (quatre fonctions, `docs/SOURCES.md` § 3).
 
 **Ajouter une source** (hackathons MLH, bourses, crédits API…) = ajouter un
 fichier dans `sources/` avec une classe héritant de `Source` et implémentant

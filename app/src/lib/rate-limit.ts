@@ -23,7 +23,9 @@ export type RateScope =
   | "profile_save"
   | "account_export"
   /** Ouverture d'un remplissage du copilote (migration 089). */
-  | "copilot_batch";
+  | "copilot_batch"
+  /** Demande de suivi d'une page carrière (migration 095). */
+  | "source_request";
 
 export interface RateDecision {
   allowed: boolean;

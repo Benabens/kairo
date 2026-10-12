@@ -39,10 +39,10 @@ jsearch:
     - {name: Hong Kong, query_location: Hong Kong, country: hk}
     - {name: China, query_location: China, country: cn}
 
-# Boards carrière officiels. Ces endpoints publics sont plus stables et plus
-# frais que les copies LinkedIn/Indeed. Le filtre de titres s'applique AVANT le
-# scoring LLM : ajouter une grosse entreprise ne signifie pas scorer toutes ses
-# offres. Aucun fournisseur payant n'est utilisé dans ce premier lot.
+# Pages carrières officielles (registre : `registry.yaml` + table `source_registry`). Ces
+# API publiques sont plus stables et plus fraîches que les copies LinkedIn/Indeed. Le filtre
+# de titres s'applique AVANT le scoring LLM : ajouter une grosse entreprise ne signifie pas
+# scorer toutes ses offres. Aucun fournisseur payant n'est utilisé.
 ats:
   enabled: true
   timeout_seconds: 20
@@ -123,52 +123,7 @@ ats:
     - trading engineer
     - blockchain engineer
     - crypto engineer
-  boards:
-    - {provider: greenhouse, name: Stripe, slug: stripe}
-    - {provider: greenhouse, name: Cloudflare, slug: cloudflare}
-    - {provider: greenhouse, name: Datadog, slug: datadog}
-    - {provider: greenhouse, name: Figma, slug: figma}
-    - {provider: ashby, name: OpenAI, slug: openai}
-    - {provider: ashby, name: Linear, slug: linear}
-    - {provider: lever, name: Spotify, slug: spotify}
-    - {provider: lever, name: Palantir, slug: palantir}
-    - {provider: smartrecruiters, name: Ubisoft, slug: Ubisoft2}
-    # Quant / trading
-    - {provider: greenhouse, name: Jane Street, slug: janestreet}
-    - {provider: greenhouse, name: Hudson River Trading, slug: wehrtyou}
-    - {provider: greenhouse, name: IMC Trading, slug: imc}
-    - {provider: greenhouse, name: Optiver, slug: optiverus}
-    # Fintech / crypto
-    - {provider: greenhouse, name: Robinhood, slug: robinhood}
-    - {provider: greenhouse, name: Coinbase, slug: coinbase}
-    - {provider: greenhouse, name: Affirm, slug: affirm}
-    - {provider: greenhouse, name: Brex, slug: brex}
-    - {provider: ashby, name: Ramp, slug: ramp}
-    # AI / data / developer infrastructure
-    - {provider: greenhouse, name: Databricks, slug: databricks}
-    - {provider: greenhouse, name: Scale AI, slug: scaleai}
-    - {provider: ashby, name: Perplexity, slug: perplexity}
-    - {provider: ashby, name: Cursor, slug: cursor}
-    # Cybersecurity
-    - {provider: greenhouse, name: Wiz, slug: wizinc}
-    - {provider: greenhouse, name: Okta, slug: okta}
-    - {provider: ashby, name: Semgrep, slug: semgrep}
-    - {provider: ashby, name: 1Password, slug: 1password}
-    # Frontier AI / recherche
-    - {provider: greenhouse, name: Anthropic, slug: anthropic}
-    # Google DeepMind n'a plus de board Greenhouse (404 à chaque run) : ses
-    # offres passent par Google Careers, hors API publique — couvert par les
-    # recherches JobSpy et la firme prioritaire du profil.
-    - {provider: ashby, name: Mistral AI, slug: mistral.ai}
-    - {provider: ashby, name: Cohere, slug: cohere}
-    - {provider: ashby, name: Modal, slug: modal}
-    # Quant / crypto supplémentaires
-    - {provider: greenhouse, name: Jump Trading, slug: jumptrading}
-    - {provider: greenhouse, name: Jump Crypto, slug: jumpcrypto}
-    # Deep tech / infrastructure
-    - {provider: greenhouse, name: SpaceX, slug: spacex}
-    - {provider: greenhouse, name: Neuralink, slug: neuralink}
-    - {provider: greenhouse, name: Samsara, slug: samsara}
+  # La liste des boards vit dans `registry.yaml` (registre entreprise → plateforme).
 
 # Profil : M2 CS/ML — stages (priorité) + jobs new-grad.
 queries:

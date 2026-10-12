@@ -26,6 +26,7 @@ import yaml
 
 import db
 import personal
+import registry_jobs
 from alerts import send_alerts
 from dedupe import content_hash
 from scoring import ranking
@@ -259,6 +260,14 @@ def main() -> None:
         })
 
         print(f"▸ scrape_run : {run_id}")
+
+        # Registre des sources : la santé de chaque board d'après ce scan, puis les offres
+        # ajoutées à la main que le catalogue vient de rejoindre — comptées seulement, sauf
+        # KAIRO_RECONCILE_APPLY=1 (migrations 095-097 ; une passe dont la table manque est
+        # sautée, jamais le run).
+        registry_jobs.after_scan(
+            client, (run_meta.get("source_metrics") or {}).get("boards") or {}
+        )
         print("\n" + "-" * 64)
         print(f"Insérées   : {report.inserted}")
         print(f"Mises à jour : {report.updated}")

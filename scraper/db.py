@@ -275,6 +275,13 @@ def _merge(prev: dict, new: dict) -> dict:
     for c in _PRESERVE_IF_NONE:
         if merged.get(c) is None and not (opening and c == "description"):
             merged[c] = prev.get(c)
+    # L'inverse : une offre tenue d'une page carrière, revue par une REPRISE (LinkedIn,
+    # Indeed) de la même annonce. La version directe reste la référence — sa source, son
+    # adresse de candidature, son texte, ses dates. Seule la lecture du compte suit le scan.
+    if source_is_public(prev.get("source")) and not source_is_public(new.get("source")):
+        for c in CATALOGUE_COLUMNS:
+            if c in prev:
+                merged[c] = prev[c]
     # Ne jamais dégrader un scoring LLM existant :
     # - run sans LLM (score vide) → score, raison, kind corrigé et espace
     #   restent ceux déjà en base ;

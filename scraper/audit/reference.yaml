@@ -1,0 +1,140 @@
+# Entreprises de référence de l'audit de couverture (`audit_coverage.py`, docs/SOURCES.md).
+#
+# `careers_url` : la page carrière OFFICIELLE, celle où l'audit vérifie la plateforme.
+# `aliases` : les noms EXACTS sous lesquels l'entreprise apparaît au catalogue (comparés en
+# minuscules, jamais de rapprochement flou — même règle que le Réseau).
+# `uncovered` : pourquoi l'entreprise n'a pas de source directe (affiché dans le rapport).
+# Les sources d'une entreprise sont les lignes de `registry.yaml` qui portent un de ses noms.
+companies:
+  # ── Quant / trading ────────────────────────────────────────────────────────────
+  - name: Millennium
+    aliases: [Millennium, Millennium Management]
+    careers_url: "https://www.mlp.com/careers/"
+  - name: Jane Street
+    aliases: [Jane Street]
+    careers_url: "https://www.janestreet.com/join-jane-street/open-roles/"
+  - name: Optiver
+    aliases: [Optiver]
+    careers_url: "https://www.optiver.com/join-us/jobs/"
+  - name: Citadel
+    aliases: [Citadel]
+    careers_url: "https://www.citadel.com/careers/open-opportunities/"
+    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
+  - name: Citadel Securities
+    aliases: [Citadel Securities]
+    careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"
+    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
+  - name: IMC
+    aliases: [IMC Trading, IMC Financial Markets, IMC]
+    careers_url: "https://www.imc.com/eu/search-careers"
+  - name: Susquehanna (SIG)
+    aliases: [Susquehanna International Group, Susquehanna, SIG]
+    careers_url: "https://careers.sig.com/jobs"
+    uncovered: "iCIMS / Jibe (careers.sig.com) — connecteur à écrire"
+  - name: Hudson River Trading
+    aliases: [Hudson River Trading, HRT]
+    careers_url: "https://www.hudsonrivertrading.com/careers/"
+  - name: Jump Trading
+    aliases: [Jump Trading, Jump Crypto]
+    careers_url: "https://www.jumptrading.com/careers"
+  - name: DRW
+    aliases: [DRW, DRW Trading Group]
+    careers_url: "https://www.drw.com/work-at-drw/listings"
+  - name: Two Sigma
+    aliases: [Two Sigma]
+    careers_url: "https://careers.twosigma.com/careers/OpenRoles"
+    uncovered: "Avature (careers.twosigma.com), liste en HTML — connecteur à écrire"
+  - name: D. E. Shaw
+    aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
+    careers_url: "https://www.deshaw.com/careers/choose-your-path"
+    uncovered: "site maison, aucune empreinte de plateforme sur la page ; non sondé plus loin"
+  - name: Point72
+    aliases: [Point72]
+    careers_url: "https://careers.point72.com/"
+  - name: Balyasny
+    aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
+    careers_url: "https://www.bamfunds.com/careers"
+    uncovered: "portail Salesforce (my.site.com), pas d'API publique"
+  - name: Squarepoint
+    aliases: [Squarepoint Capital, Squarepoint]
+    careers_url: "https://www.squarepoint-capital.com/open-opportunities"
+  - name: Qube
+    aliases: [Qube Research & Technologies, QRT]
+    careers_url: "https://www.qube-rt.com/careers/"
+  - name: G-Research
+    aliases: [G-Research]
+    careers_url: "https://www.gresearch.com/vacancies/"
+    uncovered: "site maison, aucune empreinte de plateforme sur la page ; non sondé plus loin"
+  - name: XTX Markets
+    aliases: [XTX Markets]
+    careers_url: "https://www.xtxmarkets.com/careers/"
+  - name: Flow Traders
+    aliases: [Flow Traders]
+    careers_url: "https://www.flowtraders.com/careers"
+  - name: Da Vinci
+    aliases: [Da Vinci, Da Vinci Derivatives]
+    careers_url: "https://www.davincitrading.com/"
+  - name: Maven Securities
+    aliases: [Maven Securities]
+    careers_url: "https://www.mavensecurities.com/"
+  - name: Tower Research
+    aliases: [Tower Research Capital, Tower Research]
+    careers_url: "https://tower-research.com/open-positions/"
+  - name: Virtu
+    aliases: [Virtu Financial, Virtu]
+    careers_url: "https://www.virtu.com/careers/"
+  # ── Big tech ───────────────────────────────────────────────────────────────────
+  - name: Google
+    aliases: [Google, Google DeepMind]
+    careers_url: "https://www.google.com/about/careers/applications/jobs/results"
+    uncovered: "site maison, aucune empreinte de plateforme sur la page ; pas d'API publique connue"
+  - name: Meta
+    aliases: [Meta]
+    careers_url: "https://www.metacareers.com/jobs"
+    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
+  - name: Apple
+    aliases: [Apple]
+    careers_url: "https://jobs.apple.com/en-us/search"
+    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
+  - name: Microsoft
+    aliases: [Microsoft]
+    careers_url: "https://apply.careers.microsoft.com/careers"
+  - name: Amazon
+    aliases: [Amazon, Amazon Web Services (AWS), Amazon Science, Amazon Business, Amazon Music]
+    careers_url: "https://www.amazon.jobs/en/"
+    uncovered: "site maison avec JSON public (amazon.jobs/search.json) — connecteur à écrire"
+  - name: NVIDIA
+    aliases: [NVIDIA, NVIDIA AI]
+    careers_url: "https://www.nvidia.com/en-us/about-nvidia/careers/"
+  # ── Banques ────────────────────────────────────────────────────────────────────
+  - name: Goldman Sachs
+    aliases: [Goldman Sachs]
+    careers_url: "https://higher.gs.com/roles"
+    uncovered: "site maison (higher.gs.com) dont le robots.txt interdit les résultats"
+  - name: JPMorgan
+    aliases: [JPMorganChase, JPMorgan Chase, "JPMorgan Chase & Co.", J.P. Morgan, JPMorgan]
+    careers_url: "https://www.jpmorganchase.com/careers"
+  - name: Morgan Stanley
+    aliases: [Morgan Stanley]
+    careers_url: "https://www.morganstanley.com/careers/career-opportunities-search"
+  - name: Jefferies
+    aliases: [Jefferies]
+    careers_url: "https://www.jefferies.com/careers/"
+    uncovered: "tal.net (jefferies.tal.net) derrière un défi anti-robot"
+  - name: BNP Paribas
+    aliases: [BNP Paribas, BNP Paribas CIB, BNP Paribas Asset Management]
+    careers_url: "https://group.bnpparibas/emploi-carriere/toutes-offres-emploi"
+    uncovered: "pare-feu applicatif : 403 pour tout robot déclaré"
+  - name: Société Générale
+    aliases: [Société Générale, Societe Generale,
+              "Societe Generale Corporate and Investment Banking - SGCIB"]
+    careers_url: "https://careers.societegenerale.com/rechercher"
+    uncovered: "site maison au-dessus de Taleo (socgen.taleo.net) — pas de connecteur Taleo"
+  - name: Natixis
+    aliases: [Natixis, Natixis Corporate & Investment Banking]
+    careers_url: "https://recrutement.natixis.com/"
+    uncovered: "application JavaScript du groupe BPCE (page vide sans navigateur) ; non sondé plus loin"
+  - name: UBS
+    aliases: [UBS]
+    careers_url: "https://www.ubs.com/global/en/careers.html"
+    uncovered: "jobs.ubs.com répond 500 à l'adresse essayée ; plateforme non établie"

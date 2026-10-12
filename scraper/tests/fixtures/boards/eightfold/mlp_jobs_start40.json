@@ -1,0 +1,70 @@
+{
+ "count": 45,
+ "positions": [
+  {
+   "id": 755957778881,
+   "name": "2027 Marketing and Communications Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Branding & Communications",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778881"
+  },
+  {
+   "id": 755957778888,
+   "name": "2027 Operations & Middle Office Intern, Singapore",
+   "location": "Singapore, Singapore",
+   "locations": [
+    "Singapore, Singapore"
+   ],
+   "department": "Trading",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778888"
+  },
+  {
+   "id": 755956742250,
+   "name": "Off-Cycle Trading Intern - Quantitative Researcher, 2026, Hong Kong",
+   "location": "Hong Kong, Hong Kong",
+   "locations": [
+    "Hong Kong, Hong Kong"
+   ],
+   "department": "Trading",
+   "t_create": 1781740800,
+   "t_update": 1781740800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755956742250"
+  },
+  {
+   "id": 755953958409,
+   "name": "Off-Cycle Trading Intern - Quantitative Researcher, 2026, Shanghai",
+   "location": "Shanghai, Shanghai, China",
+   "locations": [
+    "Shanghai, Shanghai, China"
+   ],
+   "department": "Trading",
+   "t_create": 1769126400,
+   "t_update": 1769126400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755953958409"
+  },
+  {
+   "id": 755945162198,
+   "name": "Compliance Analyst",
+   "location": "London, United Kingdom",
+   "locations": [
+    "London, United Kingdom"
+   ],
+   "department": "Compliance",
+   "t_create": 1756080000,
+   "t_update": 1756080000,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755945162198"
+  }
+ ]
+}

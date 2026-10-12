@@ -1,0 +1,135 @@
+{
+ "count": 45,
+ "positions": [
+  {
+   "id": 755957962398,
+   "name": "2027 Quantitative Researcher Intern, Zug",
+   "location": "Baar, Zug, Switzerland",
+   "locations": [
+    "Baar, Zug, Switzerland"
+   ],
+   "department": "Trading",
+   "t_create": 1786060800,
+   "t_update": 1786060800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957962398"
+  },
+  {
+   "id": 755958163900,
+   "name": "Off-Cycle Trading Intern - AI Engineering, 2026, Shanghai",
+   "location": "Shanghai, Shanghai, China",
+   "locations": [
+    "Shanghai, Shanghai, China"
+   ],
+   "department": "Trading",
+   "t_create": 1787097600,
+   "t_update": 1787097600,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755958163900"
+  },
+  {
+   "id": 755958178377,
+   "name": "2027 Quantitative Researcher Intern, Dubai",
+   "location": "Dubai, United Arab Emirates",
+   "locations": [
+    "Dubai, United Arab Emirates"
+   ],
+   "department": "Trading",
+   "t_create": 1787097600,
+   "t_update": 1787097600,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755958178377"
+  },
+  {
+   "id": 755958163102,
+   "name": "Off-Cycle Trading Intern - AI Engineering, 2026, Hong Kong",
+   "location": "Hong Kong, Hong Kong",
+   "locations": [
+    "Hong Kong, Hong Kong"
+   ],
+   "department": "Trading",
+   "t_create": 1787097600,
+   "t_update": 1787097600,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755958163102"
+  },
+  {
+   "id": 755957998254,
+   "name": "2027 Quantitative Researcher Intern, Austin",
+   "location": "Austin, Texas, United States of America",
+   "locations": [
+    "Austin, Texas, United States of America"
+   ],
+   "department": "Trading",
+   "t_create": 1786320000,
+   "t_update": 1786320000,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957998254"
+  },
+  {
+   "id": 755957853409,
+   "name": "2027 Technology Collaboration Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Information Technology",
+   "t_create": 1785369600,
+   "t_update": 1785369600,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957853409"
+  },
+  {
+   "id": 755957854172,
+   "name": "2027 Quantitative Developer Intern, Hong Kong",
+   "location": "Hong Kong, Hong Kong",
+   "locations": [
+    "Hong Kong, Hong Kong"
+   ],
+   "department": "Information Technology",
+   "t_create": 1785369600,
+   "t_update": 1785369600,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957854172"
+  },
+  {
+   "id": 755957819151,
+   "name": "2027 Applied AI Engineer Intern, Dublin",
+   "location": "Dublin, Ireland",
+   "locations": [
+    "Dublin, Ireland"
+   ],
+   "department": "Trading",
+   "t_create": 1785196800,
+   "t_update": 1785196800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957819151"
+  },
+  {
+   "id": 755957819517,
+   "name": "2027 Quantitative Developer Intern, London",
+   "location": "London, United Kingdom",
+   "locations": [
+    "London, United Kingdom"
+   ],
+   "department": "Trading",
+   "t_create": 1785196800,
+   "t_update": 1785196800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957819517"
+  },
+  {
+   "id": 755957819661,
+   "name": "2027 Quantitative Developer Intern, New York",
+   "location": "New York, New York, United States of America",
+   "locations": [
+    "New York, New York, United States of America"
+   ],
+   "department": "Trading",
+   "t_create": 1785196800,
+   "t_update": 1785196800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957819661"
+  }
+ ]
+}

@@ -544,3 +544,30 @@ Décisions de Ben : `rank_version` plutôt que `score_version` ; éligibilité d
 (`NIGHTLY_FIT_TOP=50`). Le premier `rerank.py --all` reste à lancer après la fusion. Suite demandée, branche
 `ranking-2` : écran de saisie du profil (Réglages et accueil), recalcul à chaque changement de profil, recalcul
 planifié hors du Mac, éligibilité de la tête du classement pour les comptes publics.
+
+## 12/10/2026 — Sources directes : registre, connecteurs, audit de couverture (session sources-1210)
+
+**Le déclencheur** : Millennium publie 45 postes étudiants 2027 sur `campusjobs.mlp.com` (Eightfold) ; Kairo n'en
+avait aucun, seulement 55 reprises LinkedIn de postes confirmés. La liste des pages carrières vivait en dur dans
+`scraper/config.yaml` (37 boards, quatre plateformes). Détail : `docs/SOURCES.md`.
+
+**Audit AVANT** (`docs/audits/coverage-2026-10-12-avant.md`) : 138 offres étudiantes retrouvées au catalogue sur 823
+ouvertes à la source, pour les 20 entreprises mesurables des 37 de référence. NVIDIA (215), JPMorgan (175), Microsoft
+(75), Millennium (45) et neuf boards Greenhouse de la liste quant étaient à zéro.
+
+**Livré** (branche `sources-1210`, rien en prod) : registre `scraper/registry.yaml` + table `source_registry` ;
+connecteurs Eightfold (v2 et PCSX), Workday, Oracle Recruiting Cloud, Jane Street derrière un client poli (1 requête/s
+par hôte, robots.txt, identité KairoBot) ; audit de couverture relançable ; migrations 095 (registre, entreprises
+suivies, demandes), 096 (clé d'annonce `url_key`), 097 (réconciliation des offres ajoutées à la main) ; Réglages →
+« Entreprises suivies » ; l'ajout à la main retrouve l'offre du catalogue par sa clé d'annonce.
+
+**Répétition** (première collecte complète à blanc, sans base) : 628 requêtes, ≈ 12 minutes, aucun incident ;
+Millennium 45 sur 45 ; catalogue projeté : 803 offres étudiantes retrouvées sur 821 (98 %) pour les entreprises
+mesurables (`docs/audits/coverage-2026-10-12-apres-repetition.md`).
+
+**Leçons** : (1) la liste paginée d'Eightfold saute des annonces (44 distinctes sur 45, celle de Paris manquait) :
+croiser avec le sitemap ; (2) le « 403 » d'Eightfold n'est pas une question d'identité de navigateur mais d'API
+(sites PCSX) ; (3) `urllib.robotparser` applique la première règle qui correspond, pas la plus précise (RFC 9309) :
+il interdisait `/careers` chez Millennium à tort ; (4) le filtre de titres par mots laissait tomber « Analyst
+Program », « Summer Analyst », « Off-Cycle » ; (5) le tri étudiant le plus sûr est celui de la source elle-même
+(facettes Workday, disponibilité chez Jane Street).

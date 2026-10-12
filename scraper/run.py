@@ -5,6 +5,7 @@ CSV horodaté dans `scraper/output/`, et imprime un compte-rendu (nb par source,
 nb après dédoublonnage, erreurs).
 
     cd scraper && uv run python run.py
+    cd scraper && uv run python run.py --only boards   # les pages carrières du registre seules
 
 Pas de base de données, pas de scoring, pas d'alertes : c'est une passe de
 validation de la QUALITÉ des données brutes.
@@ -12,8 +13,11 @@ validation de la QUALITÉ des données brutes.
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import csv
 import json
+import os
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -23,8 +27,10 @@ from dotenv import load_dotenv
 
 from deadlines import fill_missing_deadlines
 from dedupe import content_hash, fuzzy_key, norm, variant_note
+from sources import registry
 from sources.ats import ATSBoardsSource
 from sources.base import RawOpportunity, Source
+from sources.boards.http import public_client
 from sources.confs_tech import ConfsTechSource
 from sources.devpost import DevpostSource
 from sources.jobspy_source import JobSpySource
@@ -172,6 +178,29 @@ def _collapse_fuzzy(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], 
     return kept, removed
 
 
+def catalogue_client():
+    """Client de LECTURE du catalogue, ou None sans base (essai local, tests).
+
+    Le scan n'écrit rien en base (c'est le rôle d'`ingest.py`) : il y lit seulement les
+    sources que les comptes ont fait ajouter au registre et les annonces déjà collectées."""
+    if not (os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        return None
+    try:
+        import db
+
+        return db.get_client()
+    except (Exception, SystemExit):  # noqa: BLE001 — sans base, le fichier du registre suffit
+        return None
+
+
+def boards_refresh_due(today: date | None = None) -> bool:
+    """Le lundi (ou sur demande, `KAIRO_BOARDS_REFRESH=1`), les connecteurs relisent aussi
+    les annonces déjà connues : un texte ou une date limite modifiés sont rattrapés."""
+    if os.environ.get("KAIRO_BOARDS_REFRESH") == "1":
+        return True
+    return (today or date.today()).weekday() == 0
+
+
 def write_csv(items: list[RawOpportunity], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     columns = RawOpportunity.csv_columns()
@@ -183,6 +212,14 @@ def write_csv(items: list[RawOpportunity], path: Path) -> None:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Scan des sources (aucune écriture en base).")
+    ap.add_argument(
+        "--only", choices=["boards"],
+        help="boards : les pages carrières du registre seules (première collecte d'une "
+             "source, sans LinkedIn / Indeed ni les événements)",
+    )
+    args = ap.parse_args()
+
     started = datetime.now()
     load_dotenv(ROOT / ".env")
     config = load_config()
@@ -200,8 +237,20 @@ def main() -> None:
           f"hours_old={config.get('hours_old')}")
     print("=" * 64)
 
-    sources: list[Source] = [
-        ATSBoardsSource(config),
+    client = catalogue_client()
+    targets = registry.targets(client)
+    known = set() if boards_refresh_due() else registry.known_urls(client)
+    print(f"Registre : {len(targets)} boards · {len(known)} annonce(s) déjà collectée(s) "
+          "dont le détail n'est pas redemandé")
+    # Le registre contient aussi des boards ajoutés par des comptes : les pages carrières
+    # sont lues par le relais de sortie (HTTPS, hôtes publics seulement).
+    relay = contextlib.ExitStack()
+    boards = ATSBoardsSource(
+        config, targets=targets, known_urls=known, http=relay.enter_context(public_client())
+    )
+
+    sources: list[Source] = [boards] if args.only == "boards" else [
+        boards,
         JobSpySource(config),
         # Après JobSpy : sa contribution nette se mesure contre ATS + JobSpy.
         JSearchSource(config),
@@ -223,6 +272,7 @@ def main() -> None:
             items = []
         raw.extend(items)
         errors.extend(source.errors)
+    relay.close()
 
     # --- Compte-rendu ---
     per_source = Counter(o.source for o in raw)
@@ -237,6 +287,17 @@ def main() -> None:
     print(f"  {'TOTAL brut':<12} : {len(raw):>4}")
     print("\nPar type : " + ", ".join(f"{k}={v}" for k, v in per_kind.items()))
 
+    board_stats = boards.stats.get("boards", {})
+    if board_stats:
+        asked = sum(int(b.get("requests") or 0) for b in board_stats.values())
+        print(f"\nPages carrières : {len(board_stats)} boards · {asked} requête(s) polie(s) "
+              "aux sites des entreprises (connecteurs)")
+        for name, b in board_stats.items():
+            if "listed" in b or b.get("error"):
+                print(f"  {name:<46} listées={b.get('listed', '—'):>4} gardées={b['kept']:>4} "
+                      f"connues={b.get('known', 0):>4} requêtes={b.get('requests', 0):>4} "
+                      f"{b['seconds']:>6}s" + (f"  ⚠ {b['error'][:60]}" if b.get("error") else ""))
+
     deduped, removed, jsearch_contribution = dedupe_with_increment(raw, "jsearch:")
     print(f"\nAprès dédoublonnage : {len(deduped)}  ({removed} doublon(s) retiré(s))")
 
@@ -246,9 +307,9 @@ def main() -> None:
     n_deadlines = fill_missing_deadlines(deduped)
     print(f"Deadlines de candidature extraites des descriptions : {n_deadlines}")
 
-    jsearch_source = next(source for source in sources if source.name == "jsearch")
+    jsearch_source = next((source for source in sources if source.name == "jsearch"), None)
     jsearch_metrics = {
-        **jsearch_source.stats,
+        **(jsearch_source.stats if jsearch_source else {"status": "non lancé"}),
         **jsearch_contribution,
     }
     print(
@@ -277,7 +338,8 @@ def main() -> None:
     meta = {
         "errors": errors[:50],
         "per_source": dict(per_source),
-        "source_metrics": {"jsearch": jsearch_metrics},
+        # Par board du registre : annonces listées, gardées, déjà connues, requêtes, durée.
+        "source_metrics": {"jsearch": jsearch_metrics, "boards": boards.stats.get("boards", {})},
         "raw_total": len(raw),
         "kept": len(deduped),
     }
