@@ -783,6 +783,16 @@ def test_requests_are_rate_limited_per_account(cur) -> None:
         "ats:workday:nvidia/NVIDIAExternalCareerSite",
         "ats:oracle:jpmc/CX_1001",
         "ats:janestreet:open-roles",
+        # Étape B
+        "ats:jibe:careers.sig.com",
+        "ats:avature:careers.twosigma.com",
+        "ats:talnet:morganstanley.tal.net/1",
+        "ats:amazon:amazon.jobs",
+        "ats:deshaw:deshaw.com",
+        "ats:gresearch:gresearch.com",
+        "ats:socgen:careers.societegenerale.com",
+        "ats:google:google.com/careers",
+        "ats:apple:jobs.apple.com",
     ],
 )
 def test_offers_from_the_new_connectors_are_visible_to_every_account(cur, source) -> None:
