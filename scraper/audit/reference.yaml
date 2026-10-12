@@ -19,11 +19,11 @@ companies:
   - name: Citadel
     aliases: [Citadel]
     careers_url: "https://www.citadel.com/careers/open-opportunities/"
-    uncovered: "site maison (WordPress), pas d'API ; annonces dans le HTML — connecteur à écrire"
+    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
   - name: Citadel Securities
     aliases: [Citadel Securities]
     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"
-    uncovered: "site maison (WordPress), pas d'API ; annonces dans le HTML — connecteur à écrire"
+    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
   - name: IMC
     aliases: [IMC Trading, IMC Financial Markets, IMC]
     careers_url: "https://www.imc.com/eu/search-careers"
@@ -47,7 +47,7 @@ companies:
   - name: D. E. Shaw
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
     careers_url: "https://www.deshaw.com/careers/choose-your-path"
-    uncovered: "site maison (application JavaScript), pas d'API documentée"
+    uncovered: "site maison, aucune empreinte de plateforme sur la page ; non sondé plus loin"
   - name: Point72
     aliases: [Point72]
     careers_url: "https://careers.point72.com/"
@@ -64,7 +64,7 @@ companies:
   - name: G-Research
     aliases: [G-Research]
     careers_url: "https://www.gresearch.com/vacancies/"
-    uncovered: "site maison, annonces dans le HTML — connecteur à écrire"
+    uncovered: "site maison, aucune empreinte de plateforme sur la page ; non sondé plus loin"
   - name: XTX Markets
     aliases: [XTX Markets]
     careers_url: "https://www.xtxmarkets.com/careers/"
@@ -87,15 +87,15 @@ companies:
   - name: Google
     aliases: [Google, Google DeepMind]
     careers_url: "https://www.google.com/about/careers/applications/jobs/results"
-    uncovered: "site maison sans API publique"
+    uncovered: "site maison, aucune empreinte de plateforme sur la page ; pas d'API publique connue"
   - name: Meta
     aliases: [Meta]
     careers_url: "https://www.metacareers.com/jobs"
-    uncovered: "site maison (GraphQL à jetons de session), pas d'API publique"
+    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
   - name: Apple
     aliases: [Apple]
     careers_url: "https://jobs.apple.com/en-us/search"
-    uncovered: "site maison (API à jeton CSRF), pas d'API publique"
+    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
   - name: Microsoft
     aliases: [Microsoft]
     careers_url: "https://apply.careers.microsoft.com/careers"
@@ -129,12 +129,12 @@ companies:
     aliases: [Société Générale, Societe Generale,
               "Societe Generale Corporate and Investment Banking - SGCIB"]
     careers_url: "https://careers.societegenerale.com/rechercher"
-    uncovered: "site maison au-dessus de Taleo, pas d'API publique"
+    uncovered: "site maison au-dessus de Taleo (socgen.taleo.net) — pas de connecteur Taleo"
   - name: Natixis
     aliases: [Natixis, Natixis Corporate & Investment Banking]
     careers_url: "https://recrutement.natixis.com/"
-    uncovered: "application JavaScript du groupe BPCE, pas d'API documentée"
+    uncovered: "application JavaScript du groupe BPCE (page vide sans navigateur) ; non sondé plus loin"
   - name: UBS
     aliases: [UBS]
     careers_url: "https://www.ubs.com/global/en/careers.html"
-    uncovered: "BrassRing (jobs.ubs.com), erreur 500 pour un robot déclaré"
+    uncovered: "jobs.ubs.com répond 500 à l'adresse essayée ; plateforme non établie"

@@ -100,6 +100,9 @@ create table if not exists public.source_request (
   user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
   -- https seulement : le worker ne lit jamais une adresse en clair ni un schéma exotique.
   url          text not null check (url ~ '^https://[^[:space:]]+$' and char_length(url) <= 2000),
+  -- Le nom que le compte donne à l'entreprise : un repli seulement. Celui que dit la
+  -- plateforme ou le site passe devant (une source vaut pour tous les comptes).
+  company      text check (company is null or char_length(company) between 1 and 120),
   status       text not null default 'pending' check (status in ('pending', 'accepted', 'rejected')),
   -- Pourquoi la demande est refusée, en une phrase lisible (plateforme non reconnue…).
   reason       text check (reason is null or char_length(reason) <= 500),
@@ -154,5 +157,15 @@ drop trigger if exists source_request_cap on public.source_request;
 create trigger source_request_cap
   before insert on public.source_request
   for each row execute function public.kairo_source_request_cap();
+
+-- Cadence des demandes (migration 071, si elle est là) : dix par heure et par compte.
+do $$
+begin
+  if to_regclass('public.rate_limit_rule') is not null then
+    insert into public.rate_limit_rule (scope, max_hits, window_seconds, note)
+    values ('source_request', 10, 3600, 'Demandes de suivi d''une page carrière (095)')
+    on conflict (scope) do nothing;
+  end if;
+end $$;
 
 notify pgrst, 'reload schema';

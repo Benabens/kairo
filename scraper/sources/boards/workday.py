@@ -148,7 +148,8 @@ def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
 
 
 def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
-    path = stub.url.removeprefix(_public(target))
+    # Le chemin de l'annonce, sans la langue ni les paramètres qu'une adresse collée porte.
+    path = "/job/" + urlsplit(stub.url).path.split("/job/", 1)[-1].strip("/")
     info = http.json(f"{_api(target)}{path}").get("jobPostingInfo") or {}
     others = [str(loc).strip() for loc in (info.get("additionalLocations") or [])]
     return offer(

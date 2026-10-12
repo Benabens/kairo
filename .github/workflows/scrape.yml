@@ -62,6 +62,14 @@ jobs:
       - name: Dépendances
         run: uv sync --frozen
 
+      # Registre des sources (docs/SOURCES.md) : registry.yaml entre dans la table, les
+      # demandes « suivre une entreprise » sont vérifiées (plateforme reconnue, la source
+      # répond), les offres ajoutées à la main reçoivent leur description. Sans les
+      # migrations 095-097, chaque passe se saute d'elle-même.
+      - name: Registre des sources (fichier, demandes de suivi, ajouts à la main)
+        continue-on-error: true
+        run: uv run python registry_jobs.py before-scan 2>&1 | tee registry.log
+
       - name: Scrape (toutes les sources — une source qui plante n'arrête pas le run)
         run: uv run python run.py 2>&1 | tee scrape.log
 

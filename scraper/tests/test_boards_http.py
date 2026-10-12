@@ -120,6 +120,30 @@ class PoliteHttpTests(unittest.TestCase):
             polite(handler).get("https://a.example/jobs")
         self.assertEqual(calls["n"], 1)  # pas de second essai, pas d'autre identité
 
+    def test_garde_appliquee_a_chaque_requete_redirections_comprises(self) -> None:
+        """Une adresse donnée par un compte : la garde voit AUSSI l'hôte d'une redirection."""
+        asked: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            asked.append(request.url.host)
+            if request.url.path == "/robots.txt":
+                return httpx.Response(404)
+            if request.url.host == "public.example":
+                return httpx.Response(302, headers={"location": "https://intranet.example/admin"})
+            return httpx.Response(200, text="secret")
+
+        def guard(url: str) -> None:
+            if "intranet" in url:
+                raise Blocked("hôte interne")
+
+        fake = FakeTime()
+        http = PoliteHttp(
+            transport=httpx.MockTransport(handler), clock=fake.clock, sleep=fake.sleep, guard=guard
+        )
+        with self.assertRaises(Blocked):
+            http.get("https://public.example/careers")
+        self.assertNotIn("intranet.example", asked)
+
     def test_compte_les_requetes_par_hote(self) -> None:
         http = polite(lambda request: httpx.Response(200, text="ok"))
         http.get("https://a.example/1")

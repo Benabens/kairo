@@ -546,3 +546,26 @@ def test_deleting_an_account_removes_its_follows_and_requests(cur) -> None:
         (board,),
     )
     assert cur.fetchone() == (0, 0, 1)  # le registre, partagé, reste
+
+
+def test_a_request_may_carry_the_company_name_the_account_gives(cur) -> None:
+    alice = make_user(cur, ALICE)
+    as_user(cur, alice)
+    cur.execute(
+        "insert into public.source_request (url, company) values (%s, 'Citadel') returning company",
+        ("https://www.citadel.com/careers/",),
+    )
+    assert cur.fetchone()[0] == "Citadel"
+    assert refused(
+        cur,
+        "insert into public.source_request (url, company) values ('https://a.example/x', %s)",
+        ("x" * 121,),
+    )
+
+
+def test_requests_are_rate_limited_per_account(cur) -> None:
+    """La cadence de la route (migration 071) connaît l'action `source_request`."""
+    alice = make_user(cur, ALICE)
+    as_user(cur, alice)
+    cur.execute("select allowed from public.rate_limit_hit('source_request')")
+    assert cur.fetchone()[0] is True

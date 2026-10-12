@@ -86,11 +86,21 @@ class PoliteHttp:
         retries: int = 2,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        guard: Callable[[str], None] | None = None,
     ) -> None:
+        """`guard` : appelé avec l'adresse de CHAQUE requête envoyée, redirections comprises ;
+        il lève `Blocked` pour l'interdire (adresse donnée par un compte : jamais un hôte
+        interne)."""
+
+        def check(request: httpx.Request) -> None:
+            if guard is not None:
+                guard(str(request.url))
+
         self._client = httpx.Client(
             transport=transport,
             timeout=timeout,
             follow_redirects=True,
+            event_hooks={"request": [check]},
             headers={
                 "User-Agent": USER_AGENT,
                 "Accept": "application/json,text/html;q=0.9,*/*;q=0.8",
@@ -145,6 +155,8 @@ class PoliteHttp:
             self.requests[host] += 1
             try:
                 response = self._client.request(method, url, **kwargs)
+            except Blocked:
+                raise
             except httpx.HTTPError as exc:
                 last_error = exc
             else:

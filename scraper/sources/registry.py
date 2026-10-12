@@ -37,12 +37,13 @@ def target_of(row: dict[str, Any]) -> BoardTarget | None:
     slug = str(row.get("slug") or "").strip()
     if not provider or not slug:
         return None
+    params = dict(row.get("params") or {})
     return BoardTarget(
         provider=provider,
         name=str(row.get("company") or row.get("name") or "").strip(),
         slug=slug,
-        region=str(row.get("region") or "global").strip().lower(),
-        params=dict(row.get("params") or {}),
+        region=str(row.get("region") or params.get("region") or "global").strip().lower(),
+        params=params,
         all_titles=bool(row.get("all_titles", False)),
     )
 
