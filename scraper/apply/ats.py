@@ -23,6 +23,12 @@ LEVER_HOSTS = ("jobs.lever.co", "jobs.eu.lever.co")
 # latines (« ſ » pour « s ») — le navigateur, lui, ne les confond pas.
 _LEVER_PATH = re.compile(rf"/({_SLUG})/({_UUID})(?:/(apply|thanks))?/?", re.I | re.A)
 _LEVER_REF = re.compile(rf"lever:({_SLUG})/({_UUID})", re.A)
+# Ashby : `jobs.ashbyhq.com/<organisation>/<identifiant>[/application]` — l'organisation peut
+# porter un point (`mistral.ai`). Même lecture que `app/src/lib/ats.ts`.
+ASHBY_HOST = "jobs.ashbyhq.com"
+_ASHBY_ORG = r"[a-z0-9][a-z0-9._-]{0,63}"
+_ASHBY_PATH = re.compile(rf"/({_ASHBY_ORG})/({_UUID})(?:/(application))?/?", re.I | re.A)
+_ASHBY_REF = re.compile(rf"ashby:({_ASHBY_ORG})/({_UUID})", re.A)
 
 # Boards Greenhouse dont le formulaire vit sur le site de l'EMPLOYEUR — miroir de `HOSTED`
 # (extension/src/page/adapters/greenhouse-recipe.ts) et de `HOSTED_FORMS` (app/src/lib/copilot.ts) :
@@ -105,7 +111,24 @@ def posting_of(url: str | None) -> Posting | None:
     if parts is None:
         return None
     host, path, _query, port = parts
-    if host not in LEVER_HOSTS or port not in (None, 443):
+    if port not in (None, 443):
+        return None
+    if host == ASHBY_HOST:
+        a = _ASHBY_PATH.fullmatch(path)
+        if not a:
+            return None
+        org, job_id = a.group(1), a.group(2).lower()
+        # La casse de l'organisation est gardée dans l'adresse ; l'identité est en minuscules.
+        # Ashby confirme dans la page, sans changer d'adresse : pas d'étape « confirmation ».
+        return Posting(
+            "ashby",
+            f"ashby:{org.lower()}/{job_id}",
+            f"https://{ASHBY_HOST}/{org}/{job_id}/application",
+            "form" if a.group(3) else "posting",
+            org.lower(),
+            job_id,
+        )
+    if host not in LEVER_HOSTS:
         return None
     m = _LEVER_PATH.fullmatch(path)
     if not m:
@@ -124,7 +147,14 @@ def posting_of(url: str | None) -> Posting | None:
 
 def posting_from_ref(ref: object) -> Posting | None:
     """L'annonce d'une référence gardée en base ; mal formée, elle ne désigne rien."""
-    m = _LEVER_REF.fullmatch(ref) if isinstance(ref, str) else None
+    if not isinstance(ref, str):
+        return None
+    a = _ASHBY_REF.fullmatch(ref)
+    if a:
+        org, job_id = a.group(1), a.group(2)
+        form_url = f"https://{ASHBY_HOST}/{org}/{job_id}/application"
+        return Posting("ashby", ref, form_url, "form", org, job_id)
+    m = _LEVER_REF.fullmatch(ref)
     if not m:
         return None
     company, job_id = m.group(1), m.group(2)

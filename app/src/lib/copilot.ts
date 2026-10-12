@@ -664,11 +664,14 @@ function isOpenSensitive(f: DossierField): boolean {
 }
 
 /** Pourquoi un champ est « à toi » — la première raison qui vaut, dans l'ordre de la spec. */
-type YouReason = "write_failed" | "attestation" | "local" | "no_answer" | "no_file";
+type YouReason = "write_failed" | "no_driver" | "attestation" | "local" | "no_answer" | "no_file";
 
 function youReason(d: Dossier, f: DossierField): YouReason | null {
   // Un champ dont l'écriture n'a pas pris est à la personne, quelle que soit sa source (§ 7.4).
   if (d.runner?.fields?.[f.key]?.write === "failed") return "write_failed";
+  // Un contrôle que le copilote ne sait pas piloter (lieu à suggestions, sélecteur de date) : rien
+  // n'y est écrit, la question est à la personne — jamais comptée comme remplie.
+  if (d.runner?.fields?.[f.key]?.write === "skipped" && d.runner.fields[f.key]?.writeReason === "no_driver") return "no_driver";
   // Une case de consentement est à la personne, sauf si SA règle s'y est appliquée (083) ou
   // si elle l'a décochée elle-même.
   if (f.kind === "attestation") return ruledConsent(f) || untickedByPerson(f) ? null : "attestation";
@@ -768,6 +771,7 @@ export function sourceLabel(f: DossierField): string {
 /** Ce qu'il reste à faire sur un champ « à toi » : factuel, sans alerte ni reproche. */
 const YOU_NOTES: Record<YouReason, string> = {
   write_failed: "Écriture ratée — à toi.",
+  no_driver: "Kairo ne sait pas encore écrire dans ce champ — à toi, dans la page.",
   attestation: "Case de consentement — à toi de la cocher dans la page.",
   local: "Réponse gardée hors de Kairo : saisis-la dans la page.",
   no_answer: "Pas de réponse dans ton profil.",

@@ -19,12 +19,14 @@ import { leverLocation } from "./lever_location";
 import { checkbox, checkboxGroup, nativeSelect, radioGroup, text, textarea } from "./native";
 import { phoneIntl } from "./phone";
 import { reactSelect } from "./react_select";
+import { togglePair } from "./toggle_pair";
 import type { Driver, WriteHints, WriteOutcome } from "./types";
 
 export type { Driver, WriteHints, WriteOutcome } from "./types";
 
 /** Ordre = priorité : un contrôle composite est reconnu avant le natif qu'il habille. */
-const DRIVERS: Driver[] = [file, phoneIntl, reactSelect, dropdownCustom, chosen, leverLocation, nativeSelect, radioGroup, checkboxGroup, checkbox, textarea, text];
+// `togglePair` avant `checkbox` : sa case cachée n'est pas une case à cocher.
+const DRIVERS: Driver[] = [file, phoneIntl, reactSelect, dropdownCustom, chosen, leverLocation, nativeSelect, radioGroup, checkboxGroup, togglePair, checkbox, textarea, text];
 
 export function driverFor(el: Element): Driver | null {
   return DRIVERS.find((d) => d.matches(el)) ?? null;

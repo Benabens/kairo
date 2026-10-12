@@ -87,6 +87,9 @@ function readPage(keys: string[]): Record<string, string | string[] | boolean | 
       // Liste native habillée par Chosen : ce que son cadre affiche, si le <select> porte un choix.
       const frame = document.querySelector(`[id="${CSS.escape(el.id)}_chosen"] .chosen-single span`);
       out[key] = el.value === "" ? "" : frame ? text(frame) : (el.selectedOptions[0]?.text.trim() ?? "");
+    } else if (input.type === "checkbox" && input.parentElement?.matches(".ashby-application-form-input-yesno")) {
+      // Paire Oui / Non d'Ashby : la bascule enfoncée, lue dans la page (pas par le pilote).
+      out[key] = text(input.parentElement.querySelector('button[aria-pressed="true"]'));
     } else if (input.type === "radio") {
       const on = [...document.querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(input.name)}"]`)].find((r) => r.checked);
       out[key] = on ? named(on) : "";
@@ -114,6 +117,7 @@ function right(f: PanelField, shown: string | string[] | boolean | null): boolea
 const PLATFORMS: { ats: string; count: number }[] = [
   { ats: "greenhouse", count: 14 },
   { ats: "lever", count: 3 },
+  { ats: "ashby", count: 3 },
 ];
 const all = witnesses().filter((w) => PLATFORMS.some((p) => p.ats === w.ats));
 // Une ligne par témoin, sur disque : un test qui échoue relance le processus, la mémoire ne suffit pas.
@@ -140,7 +144,7 @@ for (const witness of all) {
         port: FAKE_PORT,
         openUrl: witness.meta.url,
         jobRef: jobRefOf(witness),
-        provider: witness.ats as "greenhouse" | "lever",
+        provider: witness.ats as "greenhouse" | "lever" | "ashby",
         job: { title: witness.meta.title, company: witness.meta.company, location: null },
         brain: (survey) =>
           JSON.parse(
@@ -188,6 +192,11 @@ for (const witness of all) {
       const fields = kairo.view().fields;
       const asked = fields.filter((f) => f.surveyKey && (f.state === "sure" || f.state === "check") && f.kind !== "attestation" && f.value !== "" && !(Array.isArray(f.value) && !f.value.length));
       const shown = await page.evaluate(readPage, asked.flatMap((f) => [f.surveyKey!, ...(f.mirrors ?? [])]));
+      if (witness.ats === "ashby") {
+        // Ashby n'a qu'UN champ « Name » : le nom entier du profil fictif — pas le prénom seul. (Le
+        // banc compare la page au dossier ; ici on compare aussi le dossier à ce qui est vrai.)
+        expect(await page.locator("#_systemfield_name").inputValue(), "le nom entier").toBe("Ada Martin");
+      }
       // Juste = la page montre la valeur, y compris dans les contrôles qui la répètent (confirmation d'e-mail).
       const shows = (f: PanelField): boolean => [f.surveyKey!, ...(f.mirrors ?? [])].every((key) => right(f, shown[key]));
       const rows = asked.map((f) => ({ key: f.key, widget: f.widget, state: f.state, write: f.write, reason: f.writeReason, right: shows(f) }));
@@ -214,7 +223,7 @@ for (const witness of all) {
       // Cases cochées que le dossier n'a PAS demandées (une réponse à un choix multiple en cases,
       // elle, est demandée) : une case de consentement cochée par le copilote se verrait ici.
       const askedGroups = new Set(asked.filter((f) => f.widget === "checkbox_group").map((f) => f.surveyKey));
-      const boxes = (await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("form input[type=checkbox]")].filter((b) => b.checked && b.offsetParent !== null).map((b) => b.name || b.id))).filter((name) => !askedGroups.has(name));
+      const boxes = (await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("form input[type=checkbox], #form input[type=checkbox]")].filter((b) => b.checked && b.offsetParent !== null && !b.parentElement?.matches(".ashby-application-form-input-yesno")).map((b) => b.name || b.id))).filter((name) => !askedGroups.has(name));
       const final = await finalButton(page);
       const unmarked = fields.filter((f) => f.state === "check" && f.write === "ok").length - (kairo.view().run.counts?.unreviewed ?? 0);
       record(witness.ats, {

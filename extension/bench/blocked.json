@@ -51,6 +51,8 @@
     "(^|\\.)t\\.co/",
     "(^|\\.)linkedin\\.com/",
     "(^|\\.)licdn\\.com/",
-    "(^|\\.)indeed\\.com/"
+    "(^|\\.)indeed\\.com/",
+    "/datadogRecorder[^/]*\\.js$",
+    "^browser-intake-datadoghq\\.(com|eu)/"
   ]
 }

@@ -32,6 +32,12 @@ export interface FormSpec {
   closed: RegExp;
   /** Sans formulaire, la page n'est PAS de cette plateforme (mode générique : aucune adresse ne le dit). */
   formRequired?: boolean;
+  /**
+   * Application à page unique (Ashby) : le formulaire arrive APRÈS le chargement. Quand
+   * l'adresse dit « formulaire », elle fait foi — `ready()` l'attend ; s'il ne vient pas, la
+   * personne l'apprend (« pas de formulaire sur la page »).
+   */
+  lateForm?: boolean;
 }
 
 /** Gestes que seul un humain peut produire « de confiance » (un script n'en fabrique pas). */
@@ -63,7 +69,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       const at = spec.posting(page.url);
       if (!at) return null;
       if (at.stage === "confirmation") return { jobRef: at.jobRef, stage: "confirmation" };
-      if (form()) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "form" };
+      if (form() || (spec.lateForm && at.stage === "form")) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "form" };
       if (spec.formRequired) return null;
       if (spec.closed.test(textOf(doc.body).slice(0, 4000))) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "closed" };
       return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "posting" };
