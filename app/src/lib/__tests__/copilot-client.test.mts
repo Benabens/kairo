@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { openInCopilot, openQueue, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule } = await import("../copilot-client");
+const { openInCopilot, openQueue, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule, manualZipUrl } = await import("../copilot-client");
 
 const BATCH = "33333333-3333-4333-8333-333333333333";
 type Sent = { id: string; message: unknown };
@@ -13,10 +13,10 @@ type Sent = { id: string; message: unknown };
 function deps(over: Partial<Parameters<typeof openInCopilot>[1]> = {}) {
   const requests: { url: string; init: RequestInit }[] = [];
   const sent: Sent[] = [];
-  return {
-    requests,
-    sent,
-    deps: {
+  /** Tout ce qui s'est passé, dans l'ordre : « ping », « POST », le type de chaque demande. */
+  const order: string[] = [];
+  const pings: { id: string; timeoutMs: number | undefined }[] = [];
+  const base = {
       token: async () => "jeton-du-site",
       fetch: async (url: string, init: RequestInit) => {
         requests.push({ url, init });
@@ -29,9 +29,88 @@ function deps(over: Partial<Parameters<typeof openInCopilot>[1]> = {}) {
       extensionIds: ["ext-id"],
       wait: async () => undefined,
       ...over,
+  };
+  return {
+    requests,
+    sent,
+    order,
+    pings,
+    deps: {
+      ...base,
+      fetch: async (url: string, init: RequestInit) => (order.push("POST"), base.fetch(url, init)),
+      // Le ping passe par le même canal que les demandes ; l'essai le range à part.
+      send: async (id: string, message: unknown, timeoutMs?: number) => {
+        const type = (message as { type: string }).type;
+        order.push(type);
+        if (type !== "kairo:ping") return base.send(id, message, timeoutMs);
+        pings.push({ id, timeoutMs });
+        return over.send ? over.send(id, message, timeoutMs) : { ok: true, version: "0.3.0" };
+      },
     },
   };
 }
+
+describe("l'extension d'abord, le lot ensuite (test réel du 13/10 : un lot orphelin restait en base, après 4 s de silence)", () => {
+  it("le ping part AVANT toute création de lot, avec un délai court ; la demande va à l'extension qui a répondu", async () => {
+    const d = deps();
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1 });
+    assert.deepEqual(d.order, ["kairo:ping", "POST", "kairo:batch"]);
+    assert.equal(d.pings[0].timeoutMs! <= 1000, true);
+  });
+
+  it("aucune extension dans ce navigateur : AUCUN lot n'est créé, et le guide d'installation est proposé", async () => {
+    const d = deps({ send: async () => null, present: () => false });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.deepEqual(result, {
+      ok: false,
+      missing: true,
+      message: "L'extension Kairo n'est pas installée dans ce navigateur. Installe-la, connecte-la à ton compte, puis clique à nouveau.",
+      help: { label: "Guide d'installation", url: "/aide/extension" },
+    });
+    assert.equal(d.requests.length, 0);
+  });
+
+  it("publiée sur le Chrome Web Store : c'est sa fiche qui est proposée", async () => {
+    const d = deps({ send: async () => null, present: () => false, installUrl: "https://chromewebstore.google.com/detail/kairo/abc" });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.deepEqual(result.ok ? null : result.help, { label: "Installer l'extension", url: "https://chromewebstore.google.com/detail/kairo/abc" });
+  });
+
+  it("installée mais muette (son service worker ne répond pas) : aucun lot, et « recharge-la » — jamais « installe-la »", async () => {
+    const d = deps({ send: async () => null, present: () => true });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.deepEqual(result, {
+      ok: false,
+      reload: true,
+      message: "L'extension Kairo est installée mais ne répond pas. Recharge-la, puis clique à nouveau.",
+      help: { label: "Comment la recharger", url: "/aide/extension#recharger" },
+    });
+    assert.equal(d.requests.length, 0);
+    // Un service worker endormi a droit à un second essai, plus patient, avant qu'on la dise muette.
+    assert.equal(d.pings.length, 2);
+    assert.equal(d.pings[1].timeoutMs! > d.pings[0].timeoutMs!, true);
+  });
+
+  it("elle répond au ping mais pas à la demande (version d'avant, erreur interne) : « recharge-la », jamais « absente »", async () => {
+    const d = deps({ send: async (_id: string, message: unknown) => ((message as { type: string }).type === "kairo:ping" ? { ok: true } : null), present: () => true });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.equal(!result.ok && result.reload, true);
+    assert.equal(!result.ok && result.missing, undefined);
+  });
+
+  it("une extension qui dit ne pas connaître la demande : c'est sa version, on le dit", async () => {
+    const d = deps({ send: async (_id: string, message: unknown) => ((message as { type: string }).type === "kairo:ping" ? { ok: true } : { ok: false, code: "unsupported" }) });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.match(result.ok ? "" : result.message, /Mets à jour l'extension Kairo/);
+  });
+
+  it("une extension qui se dit, dès le ping, pas connectée à un compte : aucun lot, on propose de la connecter", async () => {
+    const d = deps({ send: async () => ({ ok: true, version: "0.3.0", paired: false }) });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.equal(!result.ok && result.signedOut, true);
+    assert.equal(d.requests.length, 0);
+  });
+});
 
 describe("ouvrir une candidature dans le copilote", () => {
   it("crée le lot avec le jeton de la session, puis dit à l'extension que ce lot existe — rien d'autre", async () => {
@@ -45,13 +124,6 @@ describe("ouvrir une candidature dans le copilote", () => {
     assert.deepEqual(d.sent, [{ id: "ext-id", message: { type: "kairo:batch", batchId: BATCH } }]);
   });
 
-  it("extension absente ou muette : le remplissage est créé, la personne sait quoi faire", async () => {
-    const d = deps({ send: async () => null });
-    const result = await openInCopilot("app-1", d.deps);
-    assert.equal(result.ok, false);
-    assert.match(result.ok ? "" : result.message, /extension Kairo/);
-    assert.equal(d.requests.length, 1);
-  });
 
   it("un remplissage encore vivant pour cette candidature : il est repris, l'extension rouvre CE remplissage", async () => {
     const run = "44444444-4444-4444-8444-444444444444";
@@ -106,20 +178,17 @@ describe("l'extension du Web Store et celle chargée à la main n'ont pas le mê
       },
     });
     assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1 });
-    assert.deepEqual(asked, ["id-du-store", "id-non-empaquete"]);
+    // Le ping cherche qui est là ; la demande ne va qu'à celle qui a répondu.
+    assert.deepEqual(asked, ["id-du-store", "id-non-empaquete", "id-non-empaquete"]);
     // Le lot n'est créé qu'une fois, quel que soit le nombre d'identifiants essayés.
     assert.equal(d.requests.length, 1);
   });
 
-  it("aucune ne répond : la personne sait quoi installer, et où", async () => {
-    const d = deps({ extensionIds: ["a", "b"], send: async () => null, installUrl: "https://chromewebstore.google.com/detail/kairo/abc" });
+  it("aucune ne répond : chaque identifiant connu a été essayé avant de la dire absente", async () => {
+    const d = deps({ extensionIds: ["a", "b"], send: async () => null });
     const result = await openInCopilot("app-1", d.deps);
-    assert.deepEqual(result, {
-      ok: false,
-      missing: true,
-      installUrl: "https://chromewebstore.google.com/detail/kairo/abc",
-      message: "Ta candidature est prête, il manque l'extension Kairo dans ce navigateur. Installe-la, connecte-la, puis clique à nouveau.",
-    });
+    assert.equal(!result.ok && result.missing, true);
+    assert.deepEqual(d.pings.map((p) => p.id), ["a", "b"]);
   });
 
   it("une extension qui répond « pas connectée » : on ne va pas voir plus loin, c'est elle", async () => {
@@ -133,7 +202,8 @@ describe("l'extension du Web Store et celle chargée à la main n'ont pas le mê
     });
     const result = await openInCopilot("app-1", d.deps);
     assert.equal(!result.ok && result.signedOut, true);
-    assert.deepEqual(asked, ["a"]);
+    // Le ping, puis la demande : toujours à « a », jamais à « b ».
+    assert.deepEqual(asked, ["a", "a"]);
   });
 });
 
@@ -264,7 +334,10 @@ describe("enchaîner la file « À envoyer »", () => {
   it("un seul lot pour toute la file, dans l'ordre donné ; l'extension n'apprend qu'une chose : enchaîne ce lot", async () => {
     const d = queueDeps();
     const sent: Sent[] = [];
-    const result = await openQueue(["app-1", "app-2", "app-3"], { ...d.deps, send: async (id, message) => (sent.push({ id, message }), { ok: true, opened: 1, queued: 3 }) });
+    const result = await openQueue(["app-1", "app-2", "app-3"], {
+      ...d.deps,
+      send: async (id, message) => ((message as { type: string }).type === "kairo:ping" ? { ok: true } : (sent.push({ id, message }), { ok: true, opened: 1, queued: 3 })),
+    });
     assert.deepEqual(result, { ok: true, queued: 3 });
     assert.equal(d.requests.length, 1);
     assert.deepEqual(JSON.parse(String(d.requests[0].init.body)), { application_ids: ["app-1", "app-2", "app-3"], label: "À envoyer" });
@@ -301,13 +374,21 @@ describe("enchaîner la file « À envoyer »", () => {
     assert.equal(result.ok ? null : result.outdated, true);
     assert.match(result.ok ? "" : result.message, /Mets à jour l'extension/);
     // Jamais de repli sur « ouvre tout le lot ».
-    assert.deepEqual(asked, ["kairo:queue", "kairo:ping"]);
+    assert.deepEqual(asked, ["kairo:ping", "kairo:queue"]);
   });
 
-  it("aucune extension : la file est créée, la personne sait quoi installer", async () => {
+  it("aucune extension : AUCUNE file n'est créée, la personne sait quoi installer", async () => {
     const d = queueDeps({ send: async () => null, installUrl: "https://chromewebstore.google.com/detail/kairo/abc" } as never);
     const result = await openQueue(["app-1", "app-2"], d.deps);
-    assert.deepEqual(result.ok ? null : { missing: result.missing, installUrl: result.installUrl }, { missing: true, installUrl: "https://chromewebstore.google.com/detail/kairo/abc" });
+    assert.deepEqual(result.ok ? null : { missing: result.missing, help: result.help }, { missing: true, help: { label: "Installer l'extension", url: "https://chromewebstore.google.com/detail/kairo/abc" } });
+    assert.equal(d.requests.length, 0);
+  });
+
+  it("installée mais muette : aucune file créée, « recharge-la »", async () => {
+    const d = queueDeps({ send: async () => null, present: () => true } as never);
+    const result = await openQueue(["app-1", "app-2"], d.deps);
+    assert.equal(!result.ok && result.reload, true);
+    assert.equal(d.requests.length, 0);
   });
 
   it("extension pas connectée, lot refusé, file sans adresse à ouvrir : chaque cas a sa phrase", async () => {
@@ -317,5 +398,15 @@ describe("enchaîner la file « À envoyer »", () => {
     assert.match(refused.ok ? "" : refused.message, /Trop d'ouvertures/);
     const empty = await openQueue(["a", "b"], queueDeps({ send: async () => ({ ok: true, opened: 0, queued: 0 }) } as never).deps);
     assert.match(empty.ok ? "" : empty.message, /aucune adresse/);
+  });
+});
+
+describe("le fichier de l'extension à installer à la main (guide /aide/extension)", () => {
+  it("une adresse https ou un fichier servi par l'app sous /downloads/, et rien d'autre", () => {
+    assert.equal(manualZipUrl("https://files.kairocareer.app/ext/kairo-copilot-0.3.0-unpacked.zip"), "https://files.kairocareer.app/ext/kairo-copilot-0.3.0-unpacked.zip");
+    assert.equal(manualZipUrl(" /downloads/kairo-copilot.zip "), "/downloads/kairo-copilot.zip");
+    for (const bad of [undefined, "", "http://x.example/a.zip", "javascript:alert(1)//.zip", "/downloads/../secret.zip", "https://x.example/a.exe", "//evil.example/a.zip"]) {
+      assert.equal(manualZipUrl(bad), undefined, String(bad));
+    }
   });
 });

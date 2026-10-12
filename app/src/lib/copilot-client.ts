@@ -7,14 +7,24 @@
  */
 import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type AttestationType, type CopilotError, type PairedExtension } from "./copilot";
 
+/** Où mène l'action d'un message d'échec : la fiche du Chrome Web Store, ou le guide de l'app. */
+export interface OpenHelp {
+  label: string;
+  url: string;
+}
+
 /** `signedOut` : l'extension est là, mais pas connectée à ce compte — proposer de la connecter. */
-/** `missing` : aucune extension Kairo ne répond dans ce navigateur — proposer de l'installer (`installUrl`). */
+/** `missing` : aucune extension Kairo dans ce navigateur — proposer de l'installer (`help`). */
+/** `reload` : elle est installée mais ne répond pas — la recharger (`help` dit comment). */
 export type OpenResult =
   /** `rulesSeeded` : ses dix règles de cases de consentement viennent d'être posées — à lui dire. */
   /** `resumed` : un remplissage vivait encore pour cette candidature — il a été rouvert, rien n'a été créé. */
   /** `generic` : Kairo ne connaît pas la plateforme de cette offre — la personne va jusqu'au formulaire et clique l'icône. */
   | { ok: true; opened: number; rulesSeeded?: true; resumed?: true; generic?: true }
-  | { ok: false; message: string; signedOut?: true; missing?: true; installUrl?: string };
+  | { ok: false; message: string; signedOut?: true; missing?: true; reload?: true; help?: OpenHelp };
+
+/** Ce qu'une extension répond au site. `paired` (ping, versions récentes) : connectée à un compte ou non. */
+type ExtensionReply = { ok?: boolean; opened?: number; queued?: number; code?: string; version?: string; paired?: boolean } | null;
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
 export interface ApiDeps {
@@ -24,8 +34,14 @@ export interface ApiDeps {
 }
 
 export interface OpenDeps extends ApiDeps {
-  /** Message à l'extension ; null : absente, ou elle ne répond pas. */
-  send: (extensionId: string, message: unknown) => Promise<{ ok?: boolean; opened?: number; code?: string } | null>;
+  /** Message à l'extension ; null : absente, ou sans réponse après `timeoutMs`. */
+  send: (extensionId: string, message: unknown, timeoutMs?: number) => Promise<ExtensionReply>;
+  /**
+   * Une extension qui accepte les messages de ce site est-elle installée dans ce navigateur ?
+   * Chrome n'expose `chrome.runtime.sendMessage` à une page que dans ce cas : présente et sans
+   * réponse, elle est muette (à recharger), pas absente.
+   */
+  present?: () => boolean;
   /** Les identifiants sous lesquels l'extension peut être installée, du plus probable au moins. */
   extensionIds: string[];
   /** Où l'installer (fiche du Chrome Web Store) ; absent : pas encore publiée. */
@@ -39,10 +55,23 @@ const UNREACHABLE = "Kairo est injoignable. Vérifie ta connexion, puis réessai
 /** Ses règles de cases viennent d'être écrites (première ouverture) : un réglage qu'on n'a pas vu n'est pas un choix. */
 export const RULES_SEEDED_NOTE = "Tes règles de cases de consentement sont sur « cocher pour moi », accusés de lecture compris. Change un type dans Réglages › Copilote.";
 
-const NO_EXTENSION = "Ta candidature est prête, il manque l'extension Kairo dans ce navigateur. Installe-la, connecte-la, puis clique à nouveau.";
+/** Le guide de l'app : installer l'extension à la main tant qu'elle n'est pas sur le Chrome Web Store, la recharger, la mettre à jour. */
+export const INSTALL_GUIDE = "/aide/extension";
+const RELOAD_HELP: OpenHelp = { label: "Comment la recharger", url: `${INSTALL_GUIDE}#recharger` };
+
+const NO_EXTENSION = "L'extension Kairo n'est pas installée dans ce navigateur. Installe-la, connecte-la à ton compte, puis clique à nouveau.";
+const MUTE = "L'extension Kairo est installée mais ne répond pas. Recharge-la, puis clique à nouveau.";
+const NOT_PAIRED = "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis clique à nouveau.";
+const OUTDATED_ONE = "Mets à jour l'extension Kairo : cette version ne sait pas ouvrir cette candidature.";
 /** Une candidature créée à l'instant s'écrit en base en arrière-plan : essais, puis attente entre deux. */
 const FRESH_TRIES = 4;
 const FRESH_WAIT_MS = 500;
+/** « Es-tu là ? » : réponse immédiate d'une extension vivante. Court — c'est lui qui précède tout. */
+const PING_MS = 800;
+/** Second essai, pour un service worker qui dormait : il se réveille sur le premier message. */
+const PING_RETRY_MS = 1500;
+/** Une vraie demande : l'extension relit le lot côté Kairo et ouvre un onglet. */
+const REQUEST_MS = 4000;
 
 /**
  * Les identifiants de l'extension : ceux de `NEXT_PUBLIC_KAIRO_EXTENSION_ID` (version du Chrome
@@ -58,6 +87,19 @@ export function installUrl(configured: string | undefined = process.env.NEXT_PUB
   return configured && /^https:\/\/chromewebstore\.google\.com\/detail\/[\w./-]+$/.test(configured.trim()) ? configured.trim() : undefined;
 }
 
+/**
+ * Le fichier de l'extension à charger à la main (`extension/package.mjs`, « unpacked »), là où
+ * il est hébergé : une adresse https, ou un fichier servi par l'app sous `/downloads/`. Absent
+ * ou autre chose : le guide n'affiche pas de lien de téléchargement.
+ */
+export function manualZipUrl(configured: string | undefined = process.env.NEXT_PUBLIC_KAIRO_EXTENSION_ZIP): string | undefined {
+  const url = (configured ?? "").trim();
+  return /^(https:\/\/[\w.-]+\/[\w./%-]+|\/downloads\/[\w.-]+)\.zip$/.test(url) ? url : undefined;
+}
+
+type ChromeRuntime = { sendMessage?: (id: string, m: unknown, cb: (r: unknown) => void) => void; lastError?: unknown };
+const chromeRuntime = (): ChromeRuntime | undefined => (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
+
 function browserDeps(): OpenDeps {
   return {
     token: async () => {
@@ -70,25 +112,66 @@ function browserDeps(): OpenDeps {
       }
     },
     fetch: (url, init) => fetch(url, init),
-    send: (extensionId, message) =>
+    send: (extensionId, message, timeoutMs = REQUEST_MS) =>
       new Promise((resolve) => {
-        const runtime = (globalThis as { chrome?: { runtime?: { sendMessage?: (id: string, m: unknown, cb: (r: unknown) => void) => void; lastError?: unknown } } }).chrome?.runtime;
+        const runtime = chromeRuntime();
         if (!runtime?.sendMessage) return resolve(null);
-        const timer = setTimeout(() => resolve(null), 4000);
+        const timer = setTimeout(() => resolve(null), timeoutMs);
         try {
           runtime.sendMessage(extensionId, message, (reply) => {
             clearTimeout(timer);
-            resolve(runtime.lastError || !reply ? null : (reply as { ok?: boolean; opened?: number; code?: string }));
+            resolve(runtime.lastError || !reply ? null : (reply as ExtensionReply));
           });
         } catch {
           clearTimeout(timer);
           resolve(null);
         }
       }),
+    present: () => typeof chromeRuntime()?.sendMessage === "function",
     extensionIds: extensionIds(),
     installUrl: installUrl(),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
+}
+
+/** L'extension qui répond, et ce qu'elle dit d'elle au ping ; null : aucune. */
+type Located = { id: string; paired: boolean | undefined } | null;
+
+/**
+ * Qui est là ? Chaque identifiant connu reçoit « kairo:ping », avec un délai court. Sans
+ * réponse alors qu'une extension est installée (`present`), un second tour plus patient : un
+ * service worker endormi se réveille sur le premier message.
+ */
+async function locate(deps: OpenDeps): Promise<Located> {
+  for (const timeoutMs of [PING_MS, PING_RETRY_MS]) {
+    for (const id of deps.extensionIds) {
+      const reply = await deps.send(id, { type: "kairo:ping" }, timeoutMs);
+      if (reply) return { id, paired: reply.paired };
+    }
+    if (!deps.present?.()) return null;
+  }
+  return null;
+}
+
+type OpenFailure = Extract<OpenResult, { ok: false }>;
+
+/** Aucune extension n'a répondu au ping : absente (l'installer) ou muette (la recharger). Rien n'a été créé. */
+function unreachable(deps: OpenDeps): OpenFailure {
+  if (deps.present?.()) return { ok: false, reload: true, message: MUTE, help: RELOAD_HELP };
+  const help = deps.installUrl ? { label: "Installer l'extension", url: deps.installUrl } : { label: "Guide d'installation", url: INSTALL_GUIDE };
+  return { ok: false, missing: true, message: NO_EXTENSION, help };
+}
+
+/**
+ * L'extension qui servira la demande, ou pourquoi rien ne part. Vérifié AVANT de créer quoi que
+ * ce soit côté Kairo : un lot sans extension pour l'ouvrir restait orphelin en base (13/10).
+ */
+async function reachable(deps: OpenDeps): Promise<{ ok: true; id: string } | OpenFailure> {
+  const found = await locate(deps);
+  if (!found) return unreachable(deps);
+  // Elle dit dès le ping qu'aucun compte ne lui est connecté : inutile de créer un lot qu'elle refusera.
+  if (found.paired === false) return { ok: false, signedOut: true, message: NOT_PAIRED };
+  return { ok: true, id: found.id };
 }
 
 /**
@@ -98,6 +181,8 @@ function browserDeps(): OpenDeps {
 export async function openInCopilot(applicationId: string, deps: OpenDeps = browserDeps(), { fresh = false }: { fresh?: boolean } = {}): Promise<OpenResult> {
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
+  const extension = await reachable(deps);
+  if (!extension.ok) return extension;
   let res: Response;
   let body: ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown; jobRef?: unknown }[] } & Partial<CopilotError>) | null;
   for (let attempt = 1; ; attempt++) {
@@ -122,16 +207,15 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
     return { ok: false, message: error?.message ?? "Le remplissage n'a pas pu être créé. Réessaie dans un instant." };
   }
   const message = resumed ? { type: "kairo:run", runId: resumed } : { type: "kairo:batch", batchId: body!.batchId };
-  // L'extension installée répond sous SON identifiant (Web Store ou chargée à la main) : le premier qui répond.
-  let reply: Awaited<ReturnType<OpenDeps["send"]>> = null;
-  for (const id of deps.extensionIds) {
-    reply = await deps.send(id, message);
-    if (reply) break;
-  }
+  const reply = await deps.send(extension.id, message);
   if (reply?.code === "unauthenticated") {
     return { ok: false, signedOut: true, message: "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis rouvre la candidature dans le copilote." };
   }
-  if (!reply?.ok) return { ok: false, missing: true, message: NO_EXTENSION, ...(deps.installUrl ? { installUrl: deps.installUrl } : {}) };
+  // Vivante au ping, muette sur la demande : une version d'avant, ou son service worker en panne.
+  if (!reply) return { ok: false, reload: true, message: MUTE, help: RELOAD_HELP };
+  if (!reply.ok) {
+    return { ok: false, message: reply.code === "unsupported" ? OUTDATED_ONE : "L'extension n'a pas pu ouvrir la candidature. Réessaie dans un instant." };
+  }
   return {
     ok: true,
     opened: reply.opened ?? 0,
@@ -148,7 +232,7 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
 /** `outdated` : l'extension installée ne sait pas enchaîner — la mettre à jour (jamais « tout ouvrir »). */
 export type QueueResult =
   | { ok: true; queued: number; rulesSeeded?: true }
-  | { ok: false; message: string; signedOut?: true; missing?: true; outdated?: true; installUrl?: string };
+  | { ok: false; message: string; signedOut?: true; missing?: true; reload?: true; outdated?: true; help?: OpenHelp };
 
 const QUEUE_LABEL = "À envoyer";
 const OUTDATED = "Mets à jour l'extension Kairo pour enchaîner tes candidatures : cette version les ouvrirait toutes à la fois.";
@@ -168,6 +252,8 @@ export async function openQueue(applicationIds: string[], deps: OpenDeps = brows
   }
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
+  const extension = await reachable(deps);
+  if (!extension.ok) return extension;
   let res: Response;
   try {
     res = await deps.fetch("/api/copilot/batches", {
@@ -181,19 +267,12 @@ export async function openQueue(applicationIds: string[], deps: OpenDeps = brows
   const body = (await res.json().catch(() => null)) as ({ batchId?: string | null; rulesSeeded?: unknown } & Partial<CopilotError>) | null;
   if (!res.ok || !body?.batchId) return { ok: false, message: body?.error?.message ?? "La file n'a pas pu être créée. Réessaie dans un instant." };
 
-  type QueueReply = { ok?: boolean; opened?: number; queued?: number; code?: string } | null;
-  let reply: QueueReply = null;
-  for (const id of deps.extensionIds) {
-    reply = (await deps.send(id, { type: "kairo:queue", batchId: body.batchId })) as QueueReply;
-    if (reply) break;
-  }
-  if (!reply) {
-    // Muette sur « enchaîne » mais vivante : une version d'avant la file. On ne lui demande
-    // jamais d'ouvrir le lot entier à la place.
-    for (const id of deps.extensionIds) {
-      if ((await deps.send(id, { type: "kairo:ping" }))?.ok) return { ok: false, outdated: true, message: OUTDATED, ...(deps.installUrl ? { installUrl: deps.installUrl } : {}) };
-    }
-    return { ok: false, missing: true, message: NO_EXTENSION, ...(deps.installUrl ? { installUrl: deps.installUrl } : {}) };
+  const reply = await deps.send(extension.id, { type: "kairo:queue", batchId: body.batchId });
+  // Vivante au ping, muette (ou « je ne connais pas ») sur « enchaîne » : une version d'avant la
+  // file. On ne lui demande jamais d'ouvrir le lot entier à la place.
+  if (!reply || reply.code === "unsupported") {
+    const help = deps.installUrl ? { label: "Mettre à jour", url: deps.installUrl } : { label: "Comment la mettre à jour", url: `${INSTALL_GUIDE}#mettre-a-jour` };
+    return { ok: false, outdated: true, message: OUTDATED, help };
   }
   if (reply.code === "unauthenticated") {
     return { ok: false, signedOut: true, message: "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis relance la file." };

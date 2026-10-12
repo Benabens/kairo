@@ -366,6 +366,8 @@ export type CopilotErrorCode =
   | "quota_exceeded"
   | "run_not_live"
   | "already_running"
+  /** L'employeur plafonne ses candidatures (« maximum of N applications ») et le compte y est. */
+  | "employer_limit"
   | "extension_too_old"
   | "brain_unavailable"
   | "unsupported"

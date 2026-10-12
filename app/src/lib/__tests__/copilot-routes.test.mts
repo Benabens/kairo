@@ -334,6 +334,133 @@ describe("POST /batches : un lot et ses remplissages", () => {
   });
 });
 
+describe("POST /batches : un remplissage que personne n'a ouvert n'est pas repris indéfiniment (test réel du 13/10 : lot orphelin)", () => {
+  const later = (minutes: number) => S.setCopilotDeps({ now: () => new Date(Date.parse(NOW) + minutes * 60_000) });
+
+  it("jamais ouvert par une extension depuis plus de 30 minutes : abandonné, et un remplissage neuf est créé", async () => {
+    const [orphan] = await start();
+    const undo = later(31);
+    try {
+      const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+      assert.deepEqual([status, body.resumed], [201, undefined]);
+      assert.equal(runRow(orphan).state, "abandoned");
+      assert.notEqual((body.runs as Row[])[0].id, orphan);
+    } finally {
+      undo();
+    }
+  });
+
+  it("avant 30 minutes, ou dès qu'une extension l'a touché : il est repris tel quel", async () => {
+    const [young] = await start();
+    let undo = later(29);
+    try {
+      const [, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+      assert.deepEqual([body.resumed, (body.runs as Row[])[0].id], [true, young]);
+    } finally {
+      undo();
+    }
+    // L'extension a ouvert l'onglet : ce remplissage vit, aussi vieux soit-il.
+    await call(R.run.PATCH, "PATCH", `/runs/${young}`, { body: { state: "opening" }, params: { id: young } });
+    await call(R.run.PATCH, "PATCH", `/runs/${young}`, { body: { state: "interrupted" }, params: { id: young } });
+    undo = later(600);
+    try {
+      const [, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+      assert.deepEqual([body.resumed, runRow(young).state], [true, "interrupted"]);
+    } finally {
+      undo();
+    }
+  });
+
+  it("une file en cours n'est pas touchée : ses candidatures pas encore ouvertes attendent leur tour", async () => {
+    const [first, second] = await start([APP_NO_FORM, APP]);
+    await call(R.run.PATCH, "PATCH", `/runs/${first}`, { body: { state: "opening" }, params: { id: first } });
+    const undo = later(90);
+    try {
+      const [, body] = await call(R.runs.GET, "GET", "/runs?live=1");
+      assert.deepEqual((body.runs as Row[]).map((r) => r.id).sort(), [first, second].sort());
+      assert.equal(runRow(second).state, "queued");
+    } finally {
+      undo();
+    }
+  });
+
+  it("la liste des remplissages vivants ne rend plus un orphelin : une page ouverte plus tard ne s'y rattache pas", async () => {
+    const [orphan] = await start();
+    const undo = later(45);
+    try {
+      const [, body] = await call(R.runs.GET, "GET", "/runs?live=1");
+      assert.deepEqual(body.runs, []);
+      assert.equal(runRow(orphan).state, "abandoned");
+    } finally {
+      undo();
+    }
+  });
+
+  it("jamais le remplissage d'un autre compte", async () => {
+    const [mine] = await start();
+    const undo = later(45);
+    try {
+      await call(R.runs.GET, "GET", "/runs?live=1", { token: "tok-alice" });
+      assert.equal(runRow(mine).state, "queued");
+    } finally {
+      undo();
+    }
+  });
+});
+
+describe("POST /batches : le plafond de candidatures d'un employeur (« maximum of 2 applications », migration 111)", () => {
+  const OPP_B = "0bbbbbbb-0000-4000-8000-00000000000b";
+  const OPP_C = "0bbbbbbb-0000-4000-8000-00000000000c";
+  const [APP_B, APP_C] = ["aaaaaaaa-0000-4000-8000-00000000000b", "aaaaaaaa-0000-4000-8000-00000000000c"];
+  const QUOTE = "you may submit a maximum of 2 applications";
+  beforeEach(() => {
+    // Trois annonces du même employeur ; deux candidatures déjà envoyées (dont une notée à la main).
+    for (const [opp, title] of [[OPP, "Intern Zurich"], [OPP_B, "Intern Paris"], [OPP_C, "Intern Dublin"]]) {
+      db.tables.opportunity.push({ id: opp, company: "Pinterest", title, apply_limit: 2, apply_limit_quote: QUOTE });
+    }
+    db.tables.my_opportunity.push(
+      { id: OPP_B, url: "https://job-boards.greenhouse.io/pinterest/jobs/7002", title: "Intern Paris", company: "Pinterest", location: "Paris" },
+      { id: OPP_C, url: "https://job-boards.greenhouse.io/pinterest/jobs/7003", title: "Intern Dublin", company: " pinterest ", location: "Dublin" },
+    );
+    db.tables.application.push(
+      { ...application(APP_B, BEN, OPP_B, null), status: "applied", apply_status: "submitted", current_step: "sent" },
+      { ...application(APP_C, BEN, OPP_C, null), status: "applied", current_step: "rejected" },
+    );
+  });
+
+  it("N candidatures déjà envoyées chez cet employeur : la suivante n'est pas ouverte, avec la phrase de l'annonce", async () => {
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, body], [409, { error: { code: "employer_limit", message: "Pinterest accepte 2 candidatures au plus (son annonce : « you may submit a maximum of 2 applications »), et tu en as déjà envoyé 2. Cette candidature n'a pas été ouverte." } }]);
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [0, 0]);
+  });
+
+  it("tant que le plafond n'est pas atteint : ouverte comme les autres", async () => {
+    db.tables.application.find((a) => a.id === APP_C)!.current_step = "wishlist";
+    const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal(status, 201);
+  });
+
+  it("un lot ne dépasse pas non plus le plafond : ce qui reste de places, pas plus", async () => {
+    for (const a of db.tables.application) if (a.id === APP_B || a.id === APP_C) Object.assign(a, { status: "saved", apply_status: null, current_step: "wishlist" });
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP, APP_B, APP_C] } });
+    assert.equal(status, 409);
+    assert.match(String((body.error as Row).message), /^Pinterest accepte 2 candidatures au plus .* ce lot en compte 3\./);
+  });
+
+  it("le plafond d'un employeur ne touche pas les autres, ni les comptes des autres", async () => {
+    const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM] } });
+    assert.equal(status, 201);
+    const [alice] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" });
+    assert.equal(alice, 201);
+  });
+
+  it("base d'avant la migration 111 (colonne absente) : rien n'est refusé, le copilote marche comme avant", async () => {
+    db.without111 = true;
+    const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal(status, 201);
+  });
+});
+
 describe("GET /runs?live=1 : les remplissages à reprendre", () => {
   it("les remplissages vivants du compte, pas ceux d'un autre, pas les terminés", async () => {
     const [first, second] = await start([APP, APP_NO_FORM]);

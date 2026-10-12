@@ -491,6 +491,79 @@ export function getConfig(request: Request): Promise<Response> {
 }
 
 /**
+ * Un remplissage créé puis jamais ouvert — aucune extension ne l'a touché (pas de signe de vie)
+ * — ne reste pas « vivant » indéfiniment : passé ce délai il est abandonné. Sans cela, un clic
+ * fait sans extension laissait un lot orphelin (test réel du 13/10), repris des jours plus tard.
+ */
+const ORPHAN_AFTER_MS = 30 * 60_000;
+
+/**
+ * Abandonne les remplissages orphelins du compte (RLS : jamais ceux d'un autre). Une file en
+ * cours n'en a pas : dès qu'un remplissage de son lot a été ouvert, les suivants attendent leur
+ * tour aussi longtemps qu'il faut. Au mieux : un échec ici ne bloque ni une ouverture ni une liste.
+ */
+async function expireOrphans(sb: SupabaseClient): Promise<void> {
+  try {
+    const before = new Date(deps.now().getTime() - ORPHAN_AFTER_MS).toISOString();
+    const untouched = (q: ReturnType<SupabaseClient["from"]>) => q.select("id,batch_id").eq("state", "queued").is("heartbeat_at", null);
+    const stale = await rows<{ id: string; batch_id: string | null }>(untouched(sb.from("copilot_run")).lt("created_at", before));
+    if (stale.length === 0) return;
+    const batches = [...new Set(stale.map((r) => r.batch_id).filter((b): b is string => b !== null))];
+    // Un lot « entamé » : au moins un de ses remplissages n'est plus dans l'état de sa création.
+    const lot = batches.length ? await rows<{ batch_id: string; state: RunState; heartbeat_at: string | null }>(sb.from("copilot_run").select("batch_id,state,heartbeat_at").in("batch_id", batches)) : [];
+    const started = new Set(lot.filter((r) => r.state !== "queued" || r.heartbeat_at !== null).map((r) => r.batch_id));
+    const orphans = stale.filter((r) => r.batch_id === null || !started.has(r.batch_id)).map((r) => r.id);
+    if (orphans.length) await sb.from("copilot_run").update({ state: "abandoned", blocked_reason: null }).in("id", orphans).eq("state", "queued").is("heartbeat_at", null);
+  } catch {
+    // Volontairement muet : le ménage se refera au prochain appel.
+  }
+}
+
+/** Une candidature partie chez l'employeur — refusée ou sans réponse, elle a compté (même liste que la file, `lib/send-queue.ts`). */
+const SENT_STEPS = ["sent", "followed_up", "replied", "oa", "phone_screen", "tech_interview", "final_round", "offer", "rejected", "ghosted"];
+const employerKey = (company: unknown): string => String(company ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Le plafond de candidatures d'un employeur (« maximum of N applications », lu dans l'annonce
+ * avec sa citation — `opportunity.apply_limit`, migration 111). Ce que la file dit avant de
+ * partir, le serveur le tient : rien ne s'ouvre au-delà de N. Colonne absente ou illisible :
+ * aucun plafond connu, rien n'est refusé.
+ */
+async function refuseOverEmployerLimit(sb: SupabaseClient, apps: JobRow[]): Promise<void> {
+  const offerIds = [...new Set(apps.map((a) => a.opportunity_id))];
+  const read = await sb.from("opportunity").select("id,company,apply_limit,apply_limit_quote").in("id", offerIds);
+  if (read.error) return;
+  const offers = (read.data ?? []) as { id: string; company: string | null; apply_limit: number | null; apply_limit_quote: string | null }[];
+  const caps = new Map<string, { company: string; max: number; quote: string }>();
+  for (const o of offers) {
+    if (typeof o.apply_limit !== "number" || o.apply_limit < 1 || !text(o.apply_limit_quote)) continue;
+    const key = employerKey(o.company);
+    if (key && o.apply_limit < (caps.get(key)?.max ?? Infinity)) caps.set(key, { company: String(o.company).trim(), max: o.apply_limit, quote: o.apply_limit_quote!.trim() });
+  }
+  if (caps.size === 0) return;
+  // Les candidatures du compte déjà parties, et l'employeur de chacune.
+  const inBatch = new Set(apps.map((a) => a.id));
+  const mine = await rows<{ id: string; opportunity_id: string; current_step: string | null; apply_status: string | null }>(
+    sb.from("application").select("id,opportunity_id,current_step,apply_status").limit(5000),
+  );
+  const gone = mine.filter((a) => !inBatch.has(a.id) && (SENT_STEPS.includes(a.current_step ?? "") || a.apply_status === "submitted"));
+  const goneOffers = gone.length
+    ? await rows<{ id: string; company: string | null }>(sb.from("opportunity").select("id,company").in("id", [...new Set(gone.map((a) => a.opportunity_id))]))
+    : [];
+  const employerOf = new Map([...offers, ...goneOffers].map((o) => [o.id, employerKey(o.company)]));
+  for (const [key, cap] of caps) {
+    const sent = gone.filter((a) => employerOf.get(a.opportunity_id) === key).length;
+    const wanted = apps.filter((a) => employerOf.get(a.opportunity_id) === key).length;
+    if (sent + wanted <= cap.max) continue;
+    const s = (n: number): string => (n > 1 ? "s" : "");
+    const head = `${cap.company} accepte ${cap.max} candidature${s(cap.max)} au plus (son annonce : « ${cap.quote} »)`;
+    const left = Math.max(0, cap.max - sent);
+    if (wanted === 1) refuse(409, "employer_limit", `${head}, et tu en as déjà envoyé ${sent}. Cette candidature n'a pas été ouverte.`);
+    refuse(409, "employer_limit", `${head}${sent > 0 ? `, et tu en as déjà envoyé ${sent}` : ""} : ce lot en compte ${wanted}. Gardes-en ${left === 0 ? "aucune" : left}, puis relance.`);
+  }
+}
+
+/**
  * `POST /batches {application_ids, label?}` : un lot et un remplissage par candidature, dans
  * l'ordre donné. Une candidature dont le remplissage vit encore (onglet fermé, page rechargée
  * ailleurs, bloqué…) ne bloque rien : ce remplissage est REPRIS — seul, il est rendu tel quel
@@ -517,6 +590,9 @@ export function postBatch(request: Request): Promise<Response> {
     // Sous la RLS du compte : la candidature d'un autre n'est pas dans la réponse.
     const apps = await rows<JobRow>(sb.from("application").select(JOB_COLUMNS).in("id", ids));
     if (apps.length !== ids.length) refuse(404, "not_found", "Candidature introuvable.");
+    await refuseOverEmployerLimit(sb, apps);
+    // Un remplissage jamais ouvert depuis longtemps n'est pas « vivant » : il ne se reprend pas.
+    await expireOrphans(sb);
 
     // Les remplissages encore vivants de ces candidatures. Sous la RLS du compte : jamais celui d'un autre.
     const living = () => rows<RunRow>(sb.from("copilot_run").select(RUN_COLUMNS).in("application_id", ids).not("state", "in", "(submitted,abandoned)"));
@@ -629,6 +705,8 @@ export function listRuns(request: Request): Promise<Response> {
     if (params.get("live") !== "1") refuse(400, "invalid", "Seuls les remplissages en cours se listent (live=1).");
     const batch = params.get("batch");
     if (batch !== null && !UUID.test(batch)) refuse(400, "invalid", "Ce lot n'existe pas.");
+    // Une page ouverte plus tard ne doit pas se rattacher à un remplissage que personne n'a jamais ouvert.
+    await expireOrphans(sb);
     const live = sb.from("copilot_run").select(RUN_COLUMNS).not("state", "in", "(submitted,abandoned)");
     const runs = await rows<RunRow>(
       (batch ? live.eq("batch_id", batch) : live).order("created_at", { ascending: false }).order("position").limit(100),

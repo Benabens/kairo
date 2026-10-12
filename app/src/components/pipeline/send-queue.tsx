@@ -82,8 +82,9 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
       setPairOpen(true);
       setOpen(true);
     }
-    const install = result.missing || result.outdated ? result.installUrl : undefined;
-    toast(result.message, install ? { action: { label: result.outdated ? "Mettre à jour" : "Installer l'extension", onClick: () => window.open(install, "_blank", "noopener,noreferrer") } } : undefined);
+    // Extension absente, muette ou trop ancienne : l'action mène là où ça se règle (fiche du store, guide de l'app).
+    const help = result.help;
+    toast(result.message, help ? { action: { label: help.label, onClick: () => window.open(help.url, "_blank", "noopener,noreferrer") } } : undefined);
   }
 
   return (

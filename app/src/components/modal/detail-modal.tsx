@@ -11,6 +11,7 @@ import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
+import { loginFirst, platformOfOffer } from "@/lib/ats";
 import { openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import {
   isProvisionalScore,
@@ -81,6 +82,8 @@ export function DetailModal() {
   const [stepPicker, setStepPicker] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
+  /** « Candidater avec le copilote » est en cours : un second clic ne crée pas un second remplissage. */
+  const copilotBusy = useRef(false);
   // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
   const [focusRequest, setFocusRequest] = useState(0);
   const [dryRunRequest, setDryRunRequest] = useState(0);
@@ -222,13 +225,22 @@ export function DetailModal() {
         const fresh = !app;
         if (fresh) store.follow(oppId);
         const target = app?.id ?? store.getState().applications[oppId]?.id;
-        if (!target) return;
+        if (!target || copilotBusy.current) return;
+        // Tout de suite : le clic a été pris (l'extension est cherchée, puis le remplissage créé).
+        copilotBusy.current = true;
+        const pending = toast.loading(`${company} · préparation du copilote…`);
+        // Eightfold, Workday, Oracle : le site demande un compte candidat avant le formulaire.
+        const gated = loginFirst(platformOfOffer(opp));
         void openInCopilot(target, undefined, { fresh }).then((r) => {
+          copilotBusy.current = false;
+          toast.dismiss(pending);
           if (r.ok) {
             toast(
               r.generic
                 ? // Plateforme que Kairo ne connaît pas : c'est la personne qui mène l'onglet jusqu'au formulaire.
-                  `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
+                  gated
+                  ? `${company} · annonce ouverte. Ce site demande une connexion : connecte-toi toi-même (Kairo ne le fait jamais à ta place), va jusqu'au formulaire, puis clique l'icône Kairo.`
+                  : `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
                 : r.resumed
                   ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
                   : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
@@ -239,9 +251,12 @@ export function DetailModal() {
           }
           // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
           if (r.signedOut) setPairOpen(true);
-          // Pas d'extension dans ce navigateur : le lien pour l'installer, quand elle est publiée.
-          const install = r.missing ? r.installUrl : undefined;
-          toast(r.message, install ? { action: { label: "Installer l'extension", onClick: () => window.open(install, "_blank", "noopener,noreferrer") } } : undefined);
+          // Extension absente ou muette : l'action mène là où ça se règle (fiche du store, guide de l'app).
+          const help = r.help;
+          toast(r.message, help ? { action: { label: help.label, onClick: () => window.open(help.url, "_blank", "noopener,noreferrer") } } : undefined);
+        }, () => {
+          copilotBusy.current = false;
+          toast.dismiss(pending);
         });
         return;
       }
