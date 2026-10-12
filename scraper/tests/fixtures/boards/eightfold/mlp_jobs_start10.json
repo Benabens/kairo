@@ -1,0 +1,135 @@
+{
+ "count": 45,
+ "positions": [
+  {
+   "id": 755957819689,
+   "name": "2027 Quantitative Developer Intern, Tel Aviv",
+   "location": "Tel Aviv, Israel",
+   "locations": [
+    "Tel Aviv, Israel"
+   ],
+   "department": "Trading",
+   "t_create": 1785196800,
+   "t_update": 1785196800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957819689"
+  },
+  {
+   "id": 755957819719,
+   "name": "2027 Quantitative Researcher Intern, Dublin",
+   "location": "Dublin, Ireland",
+   "locations": [
+    "Dublin, Ireland"
+   ],
+   "department": "Trading",
+   "t_create": 1785196800,
+   "t_update": 1785196800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957819719"
+  },
+  {
+   "id": 755957819772,
+   "name": "2027 Sector Specialist Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Trading",
+   "t_create": 1785196800,
+   "t_update": 1785196800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957819772"
+  },
+  {
+   "id": 755957819921,
+   "name": "2027 Trading Services Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Compliance",
+   "t_create": 1785196800,
+   "t_update": 1785196800,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957819921"
+  },
+  {
+   "id": 755957778817,
+   "name": "2027 Corporate Access Services Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Execution Services",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778817"
+  },
+  {
+   "id": 755957778819,
+   "name": "2027 Applied AI Engineer Intern, Singapore",
+   "location": "Singapore, Singapore",
+   "locations": [
+    "Singapore, Singapore"
+   ],
+   "department": "Information Technology",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778819"
+  },
+  {
+   "id": 755957778820,
+   "name": "2027 Corporate Access Services Intern, Hong Kong",
+   "location": "Hong Kong, Hong Kong",
+   "locations": [
+    "Hong Kong, Hong Kong"
+   ],
+   "department": "Trading",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778820"
+  },
+  {
+   "id": 755957778821,
+   "name": "2027 Applied AI Engineer Intern, New York",
+   "location": "New York, New York, United States of America",
+   "locations": [
+    "New York, New York, United States of America"
+   ],
+   "department": "Information Technology",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778821"
+  },
+  {
+   "id": 755957778822,
+   "name": "2027 Applied AI Engineer Intern, Hong Kong",
+   "location": "Hong Kong, Hong Kong",
+   "locations": [
+    "Hong Kong, Hong Kong"
+   ],
+   "department": "Information Technology",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778822"
+  },
+  {
+   "id": 755957778823,
+   "name": "2027 Operations & Middle Office Intern, Hong Kong",
+   "location": "Hong Kong, Hong Kong",
+   "locations": [
+    "Hong Kong, Hong Kong"
+   ],
+   "department": "Trading",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778823"
+  }
+ ]
+}

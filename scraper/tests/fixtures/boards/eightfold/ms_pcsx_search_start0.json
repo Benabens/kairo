@@ -1,0 +1,168 @@
+{
+ "status": 200,
+ "data": {
+  "positions": [
+   {
+    "id": 549800110625,
+    "displayJobId": "PT-JR043130",
+    "name": "FBM & Practice Strategy Analytics & Operations, Client Segments, Analyst, Wealth Management",
+    "locations": [
+     "Mumbai, Maharashtra, India"
+    ],
+    "standardizedLocations": [
+     "Mumbai, MH, IN"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1788220800,
+    "department": "Business Management Job Family",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800110625"
+   },
+   {
+    "id": 549800707691,
+    "displayJobId": "JR045250",
+    "name": "Analyst - Fund Services Operations Representative",
+    "locations": [
+     "Boston, Massachusetts, United States of America"
+    ],
+    "standardizedLocations": [
+     "Boston, MA, US"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1791763200,
+    "department": "Product Support & Services IM",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800707691"
+   },
+   {
+    "id": 549800708309,
+    "displayJobId": "JR045277",
+    "name": "Portfolio Management Associate",
+    "locations": [
+     "Pasadena, California, United States of America"
+    ],
+    "standardizedLocations": [
+     "Pasadena, CA, US"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1791244800,
+    "department": "Sales Support - Optin",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800708309"
+   },
+   {
+    "id": 549800502837,
+    "displayJobId": "JR044798",
+    "name": "Institutional Equity Divsion - Senior Associate, Fund Accounting (Bangalore)",
+    "locations": [
+     "Bengaluru, Karnataka, India"
+    ],
+    "standardizedLocations": [
+     "Bengaluru, KA, IN"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1790294400,
+    "department": "Fund Svcs-Accounting",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800502837"
+   },
+   {
+    "id": 549800697367,
+    "displayJobId": "PT-JR045384",
+    "name": "Private Market Product Management, Investment Solutions, Analyst/Associate, Wealth Management",
+    "locations": [
+     "Mumbai, Maharashtra, India"
+    ],
+    "standardizedLocations": [
+     "Mumbai, MH, IN"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1791504000,
+    "department": "Technology",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800697367"
+   },
+   {
+    "id": 549800131915,
+    "displayJobId": "JR043026",
+    "name": "Research - Vice President, Research Technology Management (Lead Prompt Engineer) (Mumbai)",
+    "locations": [
+     "Mumbai, Maharashtra, India"
+    ],
+    "standardizedLocations": [
+     "Mumbai, MH, IN"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1787875200,
+    "department": "Research",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800131915"
+   },
+   {
+    "id": 549800648792,
+    "displayJobId": "PT-JR045297",
+    "name": "Japan Client Onboarding Operations - KYC Refresh, Associate",
+    "locations": [
+     "Tokyo, Japan"
+    ],
+    "standardizedLocations": [
+     "Tokyo,JP"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1791244800,
+    "department": "Core Services",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800648792"
+   },
+   {
+    "id": 549800112693,
+    "displayJobId": "PT-JR043133",
+    "name": "QA Marketing Operations, Client Segments, Associate, Wealth Management",
+    "locations": [
+     "Mumbai, Maharashtra, India"
+    ],
+    "standardizedLocations": [
+     "Mumbai, MH, IN"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1788220800,
+    "department": "Marketing",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800112693"
+   },
+   {
+    "id": 549800174110,
+    "displayJobId": "PT-JR043328",
+    "name": "Principal Software Engineer (Java/Scala/.Net)",
+    "locations": [
+     "London, United Kingdom"
+    ],
+    "standardizedLocations": [
+     "London, England, GB"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1788393600,
+    "department": "Software Engineering",
+    "workLocationOption": "hybrid",
+    "positionUrl": "/careers/job/549800174110"
+   },
+   {
+    "id": 549800273912,
+    "displayJobId": "PT-JR043737",
+    "name": "Information & Data Management Specialist",
+    "locations": [
+     "Budapest, Budapest, Hungary"
+    ],
+    "standardizedLocations": [
+     "Budapest, HU"
+    ],
+    "postedTs": 1791763200,
+    "creationTs": 1789084800,
+    "department": "HR Analytics",
+    "workLocationOption": "onsite",
+    "positionUrl": "/careers/job/549800273912"
+   }
+  ],
+  "count": 10
+ }
+}

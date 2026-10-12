@@ -1,0 +1,135 @@
+{
+ "count": 45,
+ "positions": [
+  {
+   "id": 755957778843,
+   "name": "2027 Quantitative Researcher Intern, New York",
+   "location": "New York, New York, United States of America",
+   "locations": [
+    "New York, New York, United States of America"
+   ],
+   "department": "Trading",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778843"
+  },
+  {
+   "id": 755957778846,
+   "name": "2027 Operations & Middle Office Intern, New York",
+   "location": "New York, New York, United States of America",
+   "locations": [
+    "New York, New York, United States of America"
+   ],
+   "department": "Operations & Middle Office",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778846"
+  },
+  {
+   "id": 755957778848,
+   "name": "2027 Applied AI Engineer Intern, Miami",
+   "location": "Miami, Florida, United States of America",
+   "locations": [
+    "Miami, Florida, United States of America"
+   ],
+   "department": "Information Technology",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778848"
+  },
+  {
+   "id": 755957778849,
+   "name": "2027 Compliance Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Compliance",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778849"
+  },
+  {
+   "id": 755957778853,
+   "name": "2027 Quantitative Researcher Intern, Miami",
+   "location": "Miami, Florida, United States of America",
+   "locations": [
+    "Miami, Florida, United States of America"
+   ],
+   "department": "Trading",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778853"
+  },
+  {
+   "id": 755957778854,
+   "name": "2027 Operations & Middle Office Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Operations & Middle Office",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778854"
+  },
+  {
+   "id": 755957778856,
+   "name": "2027 Applied AI Engineer Intern, Tel Aviv",
+   "location": "Tel Aviv, Israel",
+   "locations": [
+    "Tel Aviv, Israel"
+   ],
+   "department": "Trading",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778856"
+  },
+  {
+   "id": 755957778858,
+   "name": "2027 Compliance Intern, New York",
+   "location": "New York, New York, United States of America",
+   "locations": [
+    "New York, New York, United States of America"
+   ],
+   "department": "Finance",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778858"
+  },
+  {
+   "id": 755957778864,
+   "name": "2027 Market Risk Intern, London",
+   "location": "London, London, United Kingdom",
+   "locations": [
+    "London, London, United Kingdom"
+   ],
+   "department": "Risk Management",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778864"
+  },
+  {
+   "id": 755957778878,
+   "name": "2027 Compliance Intern, Miami",
+   "location": "Miami, Florida, United States of America",
+   "locations": [
+    "Miami, Florida, United States of America"
+   ],
+   "department": "Finance",
+   "t_create": 1785110400,
+   "t_update": 1785110400,
+   "work_location_option": "onsite",
+   "canonicalPositionUrl": "https://mlp.eightfold.ai/careers/job/755957778878"
+  }
+ ]
+}
