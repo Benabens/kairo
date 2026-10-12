@@ -40,9 +40,9 @@ Profil vide = note inchangée. Ces champs ne partent dans aucun prompt.
 
 Deux points à savoir :
 
-- **aucun écran ne permet encore de les saisir** (§ 9). Au 12/10, aucun profil en prod ne les
-  porte, celui du propriétaire compris (`study_level` y est vide) : tant qu'ils ne sont pas
-  renseignés, seuls les doublons changent quelque chose ;
+- **aucun écran ne permet encore de les saisir** (§ 9). Au 12/10 au soir, seul le profil du
+  propriétaire les porte (posés en base par Cowork). Pour un compte qui ne les a pas, seuls les
+  doublons changent quelque chose ;
 - **lieux souhaités** (`locations`) : ils restent lus par le prompt des comptes non propriétaires
   (« lieu hors des lieux souhaités » = 50-79). Le calcul de faisabilité ne les lit pas : la liste
   du propriétaire couvre le monde entier, et une seconde pénalité s'ajouterait à celle de l'IA.
@@ -211,9 +211,9 @@ qui ont leur texte, quelle que soit leur échéance. À chaque passe, seules les
 la tête depuis la dernière coûtent un appel. Les exigences lues (niveau, sponsoring) repartent
 dans le classement au `rerank.py` qui suit.
 
-Ce qui attend une décision de Ben : l'enchaîner chaque nuit. C'est gratuit pour le propriétaire
-(abonnement), mais c'est son quota : la nuit du Mac ne le fait que si `NIGHTLY_FIT_TOP=50` est
-posé dans le LaunchAgent.
+L'enchaîner chaque nuit est une décision, parce que c'est le quota d'abonnement du
+propriétaire : la nuit du Mac ne le fait que si `NIGHTLY_FIT_TOP` est posé dans le LaunchAgent.
+Décision de Ben du 12/10 : oui, `NIGHTLY_FIT_TOP=50`.
 
 Pour les autres comptes, rien n'est ouvert : `requirements` reste réservé au propriétaire
 (`llm_worker.OWNER_ONLY_KINDS`) et `fit.py` lit `me.yaml`, fichier local. Proposition :

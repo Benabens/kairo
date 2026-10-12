@@ -538,3 +538,9 @@ d'abord ; règle retenue : une pénalité forte demande une preuve lue dans l'an
 (Pinterest ML Zurich demande un master) — la règle lit ce que l'œil saute ; (2) une annonce sans texte ne peut
 pas être jugée sur son niveau : la source compte autant que la règle ; (3) deux copies de la même annonce
 reçoivent de l'IA des notes à dix points d'écart.
+
+**12/10 au soir** : migrations 090-092 appliquées en prod par Cowork, profil du propriétaire renseigné.
+Décisions de Ben : `rank_version` plutôt que `score_version` ; éligibilité des 50 premières offres chaque nuit
+(`NIGHTLY_FIT_TOP=50`). Le premier `rerank.py --all` reste à lancer après la fusion. Suite demandée, branche
+`ranking-2` : écran de saisie du profil (Réglages et accueil), recalcul à chaque changement de profil, recalcul
+planifié hors du Mac, éligibilité de la tête du classement pour les comptes publics.

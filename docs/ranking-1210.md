@@ -15,8 +15,9 @@ change, sur les vraies données.
 - **Fenêtre** : offres ouvertes (échéance absente ou à venir) vues depuis 45 jours, soit 17 307.
 - **Profil simulé**, celui du brief : travail sans visa dans l'UE / EEE et en Suisse ; visa
   nécessaire aux États-Unis, au Canada et au Royaume-Uni ; ailleurs hors zone ; bachelor en cours ;
-  français et anglais. Le profil en base ne porte encore aucun de ces champs : le « après » de ce
-  rapport est celui d'un profil renseigné ainsi. Sans cela, seuls les doublons changent.
+  français et anglais. Au moment de la mesure le profil en base ne portait aucun de ces champs :
+  le « après » de ce rapport est celui d'un profil renseigné ainsi (fait en base le 12/10 au
+  soir). Pour un compte qui ne les a pas, seuls les doublons changent.
 
 Ce qui reste à confirmer en prod, une fois le profil renseigné :
 `rerank.py --all --dry-run --report 25` doit redonner ces chiffres, à l'écart près des offres
