@@ -1,0 +1,88 @@
+{
+ "totalCount": 272,
+ "count": 272,
+ "filter": {
+  "categories": {
+   "all": [
+    {
+     "category": "Experienced Professionals",
+     "numJobs": 167
+    },
+    {
+     "category": "Interns + Co-ops",
+     "numJobs": 55
+    },
+    {
+     "category": "New Graduates",
+     "numJobs": 37
+    },
+    {
+     "category": "Student Discovery Program",
+     "numJobs": 13
+    }
+   ],
+   "shortlist": [
+    {
+     "category": "Experienced Professionals",
+     "numJobs": 167
+    },
+    {
+     "category": "Interns + Co-ops",
+     "numJobs": 55
+    },
+    {
+     "category": "New Graduates",
+     "numJobs": 37
+    },
+    {
+     "category": "Student Discovery Program",
+     "numJobs": 13
+    }
+   ]
+  }
+ },
+ "jobs": [
+  {
+   "data": {
+    "slug": "11628",
+    "req_id": "11628",
+    "title": "Sales Trader",
+    "description": "<strong class=\"jdheader\">Overview</strong><br><br><p style=\"margin: 0px;\"><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">We are a leading quantitative trading firm partnering with institutional clients across global markets. We are seeking a Sales Trader our front-office Fixed Income team.</span></p><p style=\"margin: 0px;\"> </p><p style=\"margin: 0px;\"><span style=\"font-f",
+    "qualifications": "<ul><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Financial markets experience is beneficial but not required.</span></li><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Languages beneficial but not required.</span></li><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Prior Fixed Income/Bonds knowledge</span></li><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Strong quantitative problem-solving ability.</span></li><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Practical programming proficiency</span></li><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Comfortable working with structured datasets.</span></li><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Ability to build small tools, scripts, or analytical workflows.</span></li><li><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">High level of precision and attention to detail.</span></li></ul><p style=\"margin: 0px;\">&nbsp;</p>",
+    "full_location": "London, United Kingdom",
+    "city": "London",
+    "country": "United Kingdom",
+    "posted_date": "2026-10-12T11:15:00+0000",
+    "update_date": "2026-10-12T11:34:53+0000",
+    "categories": [
+     {
+      "name": "Experienced Professionals"
+     }
+    ],
+    "multipleLocations": false,
+    "language": "en-us"
+   }
+  },
+  {
+   "data": {
+    "slug": "11633",
+    "req_id": "11633",
+    "title": "C# Algo Developer| Options Market Making | Experienced Hire",
+    "description": "<strong class=\"jdheader\">Overview</strong><br><br><p style=\"margin: 0px;\"><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Susquehanna is a global quantitative trading firm powered by scientific rigor, curiosity, and innovation. Our culture is intellectually driven and highly collaborative, bringing together researchers, engineers, and traders to design and deploy impactfu",
+    "qualifications": "<p style=\"margin: 0px;\">&nbsp;</p><ul><li><span style=\"color: black; font-family: arial, helvetica, sans-serif; font-size: 10pt;\">5+ years of progressive industry experience developing high performance, high throughput systems</span></li><li><span style=\"color: black; font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Expertise in C# or Java is required</span></li><li><span style=\"color: black; font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Experience with distributed systems and microservice architecture</span></li><li><span style=\"color: black; font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Prior experience working with C++ is a plus</span></li><li><span style=\"color: black; font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Prior experience leading a team or driving architecture decisions preferred</span></li><li><span style=\"color: black; font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Minimum of a Bachelor's degree in Computer Science, Mathematics or closely related discipline (Ideally MS or PhD)</span><span style=\"color: black; font-family: arial, helvetica, sans-serif; font-size: 10pt;\"><br /></span></li></ul><p style=\"margin: 0px;\">&nbsp;</p><p style=\"margin: 0px;\"><strong>About Susquehanna</strong></p><p style=\"margin: 0px;\"><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\">Susquehanna is a global quantitative trading firm powered by scientific rigor, curiosity, and innovation. Our culture is intellectually driven and highly collaborative, bringing together researchers, engineers, and traders to design and deploy impactful strategies in our systematic trading environment. To meet the unique challenges of global markets, Susquehanna applies machine learning and advanced quantitative research to vast datasets in order to uncover actionable insights and build effective strategies. By uniting deep market expertise with cutting-edge technology, we excel in solving complex problems and pushing boundaries together.</span></p><p style=\"margin: 0px;\">&nbsp;</p><p style=\"margin: 0px;\"><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\"><em>If you're a recruiting agency and want to partner with us, please reach out to <a href=\"mailto:recruiting@sig.com\" target=\"_blank\" rel=\"noopener\">recruiting@sig.com</a>. Any resume or referral submitted in the absence of a signed agreement will not be eligible for an agency fee.</em></span></p><p style=\"margin: 0px;\">&nbsp;</p><p style=\"margin: 0px;\"><span style=\"font-family: arial, helvetica, sans-serif; font-size: 10pt;\"><em><span style=\"font-family: verdana, geneva;\"><span style=\"font-size: 10pt;\">#LI-DT1</span></span></em></span></p><p style=\"margin: 0px;\">&nbsp;</p>",
+    "full_location": "Bala Cynwyd (Philadelphia Area), Pennsylvania",
+    "city": "Bala Cynwyd (Philadelphia Area)",
+    "country": "United States",
+    "posted_date": "2026-10-09T16:26:00+0000",
+    "update_date": "2026-10-09T17:09:56+0000",
+    "categories": [
+     {
+      "name": "Experienced Professionals"
+     }
+    ],
+    "multipleLocations": false,
+    "language": "en-us"
+   }
+  }
+ ]
+}
