@@ -72,13 +72,13 @@ def _run(cur, user: str, kind: str, state: str, **cols) -> None:
 
 
 def _job(cur, user: str, step: str, status: str, result: dict | None = None) -> None:
-    """Un travail du cloud terminé, sur une candidature dont le dossier dit sa plateforme."""
+    """Un travail du cloud terminé, sur une candidature dont l'offre dit sa plateforme."""
     app = str(uuid.uuid4())
     offer = _offer(cur, "gh")
     cur.execute(
-        "insert into public.application (id, opportunity_id, user_id, status, dossier) "
-        "values (%s, %s, %s, 'saved', %s)",
-        (app, offer, user, json.dumps({"version": 2, "job": {"provider": "greenhouse"}})),
+        "insert into public.application (id, opportunity_id, user_id, status) "
+        "values (%s, %s, %s, 'saved')",
+        (app, offer, user),
     )
     cur.execute(
         "insert into public.apply_job (user_id, application_id, kind, status, result) "
@@ -188,3 +188,42 @@ def test_a_cloud_job_whose_application_is_gone_still_counts(db, world):
     cur.execute("set local session_replication_role = origin")
     as_owner(cur)
     assert ("cloud", "plan", "unknown", "blocked", "unsupported", 1, 0) in stats(cur)
+
+
+def test_the_function_never_reads_a_dossier(db, world):
+    """Garde du dépôt (`test_dossier_rls_db.py`) : aucune fonction SQL ne relit `dossier` — il
+    porte des réponses sensibles. La plateforme se lit dans l'offre, jamais dans le dossier."""
+    cur = db.cursor()
+    as_admin(cur)
+    cur.execute(
+        "select p.prosrc ~* '\\mdossier(_previous)?\\M' from pg_proc p "
+        "join pg_namespace n on n.oid = p.pronamespace "
+        "where n.nspname = 'public' and p.proname = 'apply_platform_stats'"
+    )
+    assert cur.fetchall() == [(False,)]
+
+
+def test_the_platform_of_a_cloud_job_comes_from_the_offer(db, world):
+    """Une offre trouvée sur LinkedIn dont l'annonce est chez Greenhouse : c'est Greenhouse."""
+    cur = db.cursor()
+    as_admin(cur)
+    offer = add_offer(
+        cur,
+        url=f"https://job-boards.greenhouse.io/globex/jobs/{uuid.uuid4().int % 10**9}",
+        source="linkedin",
+    )
+    app = str(uuid.uuid4())
+    cur.execute("set local session_replication_role = replica")
+    cur.execute(
+        "insert into public.application (id, opportunity_id, user_id, status) "
+        "values (%s, %s, %s, 'saved')",
+        (app, offer, world["alice"]),
+    )
+    cur.execute(
+        "insert into public.apply_job (user_id, application_id, kind, status, result) "
+        "values (%s, %s, 'plan', 'failed', %s)",
+        (world["alice"], app, json.dumps({"reason": "quota"})),
+    )
+    cur.execute("set local session_replication_role = origin")
+    as_owner(cur)
+    assert ("cloud", "plan", "greenhouse", "blocked", "quota", 1, 0) in stats(cur)

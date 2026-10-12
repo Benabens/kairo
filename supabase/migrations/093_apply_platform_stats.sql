@@ -19,12 +19,14 @@
 --     blocked   — arrêtée ; `reason` dit pourquoi
 --     abandoned — fermée par la personne (cloud : travail annulé)
 --     pending   — en route ; `reason` : `queued` (jamais ouverte), `interrupted`, ou vide
---   `prepared` : parmi ces `n`, combien avaient un dossier rempli (une candidature préparée
---   puis abandonnée compte dans les deux).
+--   `prepared` : parmi ces `n`, combien étaient remplies (une candidature préparée puis
+--   abandonnée compte dans les deux).
 --
---   Plateforme : celle du formulaire quand le remplissage l'a reconnue, sinon la famille de
---   la source de l'offre (`ats:greenhouse:acme` → greenhouse, `linkedin` → linkedin), sinon
---   `unknown`.
+--   Plateforme : celle du formulaire quand le remplissage l'a reconnue ; sinon celle de
+--   l'OFFRE — sa source (`ats:greenhouse:acme` → greenhouse), l'hôte de son annonce
+--   (greenhouse.io, lever.co), à défaut la famille de la source (`linkedin`) ; sinon `unknown`.
+--   Jamais lue dans le dossier de candidature : aucune fonction SQL ne relit cette colonne,
+--   qui porte des réponses sensibles (garde `scraper/tests/test_dossier_rls_db.py`).
 --
 -- Suppose : 030 (`kairo_is_owner`), 051 (`apply_job`), 080 (`copilot_run`). ADDITIVE et
 -- rejouable : une fonction, aucune table, aucune donnée touchée.
@@ -47,18 +49,21 @@ begin
 
   return query
   with family as (
-    -- La famille de la source d'une offre : repli quand aucun formulaire n'a été reconnu.
+    -- La plateforme d'après l'offre : sa source, l'hôte de son annonce, la famille de sa source.
     select a.id as application_id,
-           a.dossier -> 'job' ->> 'provider' as dossier_provider,
-           case when o.source like 'ats:%' then nullif(split_part(o.source, ':', 2), '')
-                else nullif(split_part(o.source, ':', 1), '') end as source_family
+           case
+             when o.source like 'ats:%' then nullif(split_part(o.source, ':', 2), '')
+             when o.url ~* '^https://([a-z0-9-]+\.)*greenhouse\.io(/|$)' then 'greenhouse'
+             when o.url ~* '^https://jobs\.(eu\.)?lever\.co/' then 'lever'
+             else nullif(split_part(o.source, ':', 1), '')
+           end as offer_platform
       from public.application a
       left join public.opportunity o on o.id = a.opportunity_id
   ),
   runs as (
     select 'copilot'::text as channel,
            'fill'::text as step,
-           coalesce(r.provider, f.source_family, 'unknown') as platform,
+           coalesce(r.provider, f.offer_platform, 'unknown') as platform,
            case
              when r.state = 'submitted' then 'sent'
              when r.state in ('review', 'unconfirmed') then 'ready'
@@ -78,7 +83,7 @@ begin
   jobs as (
     select 'cloud'::text as channel,
            j.kind as step,
-           coalesce(f.dossier_provider, f.source_family, 'unknown') as platform,
+           coalesce(f.offer_platform, 'unknown') as platform,
            case
              when j.status in ('failed', 'needs_human') then 'blocked'
              when j.status = 'cancelled' then 'abandoned'
