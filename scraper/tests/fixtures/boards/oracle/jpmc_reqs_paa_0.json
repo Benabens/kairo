@@ -1,0 +1,123 @@
+{
+ "items": [
+  {
+   "TotalJobsCount": 397,
+   "Offset": 0,
+   "Limit": 200,
+   "requisitionList": [
+    {
+     "Id": "210782163",
+     "Title": "CCB Risk Modeling Senior Associate - Fraud Prevention",
+     "PostedDate": "2026-10-12",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Wilmington, DE, United States",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Associates",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "CCB Risk Modeling Data-Scientist Sr Associate\"",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210787304",
+     "Title": "Global Corporate Banking - Subsidiary Banking - Analyst",
+     "PostedDate": "2026-10-12",
+     "PostingEndDate": null,
+     "PrimaryLocation": "New York, NY, United States",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Analysts",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Seeking an experienced analyst to join our industry leading team. ",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210793035",
+     "Title": "2027 Operations Analyst Program – Full-Time Analyst – March Cohort (OH, DE, TX, NY, IL, FL)",
+     "PostedDate": "2026-10-12",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Columbus, OH, United States",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Analysts",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "You will play an integral role as a part of the Operations function to deliver solutions while growing business-specific expertise. ",
+     "secondaryLocations": [
+      {
+       "Name": "Newark, DE, United States"
+      },
+      {
+       "Name": "New York, NY, United States"
+      },
+      {
+       "Name": "Chicago, IL, United States"
+      },
+      {
+       "Name": "Plano, TX, United States"
+      },
+      {
+       "Name": "Tampa, FL, United States"
+      }
+     ]
+    },
+    {
+     "Id": "210798985",
+     "Title": "USPB - Lending Solutions, Analyst",
+     "PostedDate": "2026-10-12",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Irvine, CA, United States",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Analysts",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "This is an exceptional opportunity to become a key member of the J.P. Morgan Private Bank team consulting on the borrowing needs of high net worth clients. ",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210764572",
+     "Title": "Wholesale Credit Risk - Counterparty Credit Risk (CCR) - Analyst",
+     "PostedDate": "2026-10-09",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Ciudad Autónoma de Buenos Aires, Argentina",
+     "PrimaryLocationCountry": "AR",
+     "JobFamily": "Analysts",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Lead credit risk methods, modernize tools, automate monitoring, enhance reporting, and deliver key regulatory and strategic projects.",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210780772",
+     "Title": "US Equity Research - SMid Technology - Associate",
+     "PostedDate": "2026-10-09",
+     "PostingEndDate": null,
+     "PrimaryLocation": "New York, NY, United States",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Associates",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "US Equity Research - SMid Technology - Associate",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210797920",
+     "Title": "Global Corporate Banking - Large Cap Analyst/Junior Associate - Helsinki",
+     "PostedDate": "2026-10-09",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Helsinki-Uusimaa, Finland",
+     "PrimaryLocationCountry": "FI",
+     "JobFamily": "Analysts",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Analyst/Junior Associate to join our new Large Cap coverage team in Helsinki",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210797930",
+     "Title": "Credit Portfolio Lending Group – Quantitative Research – Associate or Vice President",
+     "PostedDate": "2026-10-09",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Paris, Paris, France",
+     "PrimaryLocationCountry": "FR",
+     "JobFamily": "Associates",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Deliver cutting-edge AI tools and models to enhance portfolio management, trading, and automation for a global credit portfolio.",
+     "secondaryLocations": []
+    }
+   ]
+  }
+ ]
+}

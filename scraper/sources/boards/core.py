@@ -40,13 +40,14 @@ _INTERN_RE = re.compile(
 _GRADUATE_RE = re.compile(
     r"(?i)(?:\bgraduates?\b|\bnew[- ]grad(?:uate)?s?\b|\bcampus\b|\bearly careers?\b|"
     r"\btrainee(?:ship)?\b|\bjeune diplôm[ée]e?s?\b|\bstudents?\b|"
-    r"\buniversity (?:hire|grad\w*)\b|\bentry[- ]level\b|\b20\d\d (?:analyst|associate)\b)"
+    r"\buniversity (?:hire|grad\w*)\b|\bentry[- ]level\b|\b20\d\d (?:analyst|associate)\b|"
+    r"\b(?:analyst|associate|graduate|rotational|development) program(?:me)?\b)"
 )
 # Volontariat international en entreprise : en capitales seulement (« assurance vie »…).
 _VIE_RE = re.compile(r"\bV\.?I\.?E\b")
 # Programme court ou événement (pas un contrat) : semaine découverte, bourse, concours…
 _PROGRAM_RE = re.compile(
-    r"(?i)(?:\bspring (?:week|insight)\b|\binsight (?:week|day|program\w*|event)\b|"
+    r"(?i)(?:\bspring (?:week|insights?)\b|\binsight (?:week|day|program\w*|event)\b|"
     r"\bdiscover(?:y)? (?:day|week|program\w*)\b|\bfellowship\b|\bscholarship\b|\bsummit\b|"
     r"\bdatathon\b|\bhackathon\b|\bopen day\b|\btrading (?:challenge|invitational|competition)\b|"
     r"\bbootcamp\b|\bworkshop\b)"

@@ -1,0 +1,120 @@
+{
+ "items": [
+  {
+   "TotalJobsCount": 112,
+   "Offset": 0,
+   "Limit": 200,
+   "requisitionList": [
+    {
+     "Id": "210796061",
+     "Title": "2027 Consumer & Community Banking - Risk Modeling Associate Program - Summer Internship",
+     "PostedDate": "2026-10-06",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Wilmington, DE, United States",
+     "PrimaryLocationCountry": "US",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Promote data solutions that solve complex financial challenges and elevate customer experiences within a collaborative team.\n\n  ",
+     "secondaryLocations": [
+      {
+       "Name": "Plano, TX, United States"
+      },
+      {
+       "Name": "Columbus, OH, United States"
+      },
+      {
+       "Name": "Jersey City, NJ, United States"
+      },
+      {
+       "Name": "Palo Alto, CA, United States"
+      }
+     ]
+    },
+    {
+     "Id": "210795737",
+     "Title": "2027 Global Corporate Banking (CEE Team) - Off-Cycle Internship Program - Warsaw",
+     "PostedDate": "2026-10-05",
+     "PostingEndDate": null,
+     "PrimaryLocation": "Warszawa, Mazowieckie, Poland",
+     "PrimaryLocationCountry": "PL",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Spend your internship alongside the top professionals in the business to come up with solutions that shape the global economy.",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210795361",
+     "Title": "2027 Spring Insights: Analyse & Trade at JPMorganChase – London",
+     "PostedDate": "2026-10-01",
+     "PostingEndDate": null,
+     "PrimaryLocation": "LONDON, LONDON, United Kingdom",
+     "PrimaryLocationCountry": "GB",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Keen to kickstart your career in financial services and curious if JPMorganChase might be a good fit for you?",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210795382",
+     "Title": "2027 Spring Insights: Shape & Advance at JPMorganChase – Bournemouth",
+     "PostedDate": "2026-10-01",
+     "PostingEndDate": null,
+     "PrimaryLocation": "BOURNEMOUTH, DORSET, United Kingdom",
+     "PrimaryLocationCountry": "GB",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Keen to kickstart your career in financial services and curious if JPMorganChase might be a good fit for you?",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210795419",
+     "Title": "2027 Spring Insights: Advise & Invest at JPMorganChase – London",
+     "PostedDate": "2026-10-01",
+     "PostingEndDate": null,
+     "PrimaryLocation": "LONDON, LONDON, United Kingdom",
+     "PrimaryLocationCountry": "GB",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Keen to kickstart your career in financial services and curious if JPMorganChase might be a good fit for you?",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210795468",
+     "Title": "2027 Spring Insights: Influence & Execute at JPMorganChase – London",
+     "PostedDate": "2026-10-01",
+     "PostingEndDate": null,
+     "PrimaryLocation": "LONDON, LONDON, United Kingdom",
+     "PrimaryLocationCountry": "GB",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Keen to kickstart your career in financial services and curious if JPMorganChase might be a good fit for you?",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210795482",
+     "Title": "2027 Spring Insights: Engineer & Innovate at JPMorganChase – London",
+     "PostedDate": "2026-10-01",
+     "PostingEndDate": null,
+     "PrimaryLocation": "LONDON, LONDON, United Kingdom",
+     "PrimaryLocationCountry": "GB",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Keen to kickstart your career in FinTech and curious if JPMorgan Chase might be a good fit for you? ",
+     "secondaryLocations": []
+    },
+    {
+     "Id": "210795507",
+     "Title": "2027 Spring Insights: Engineer & Innovate at JPMorganChase – Glasgow",
+     "PostedDate": "2026-10-01",
+     "PostingEndDate": null,
+     "PrimaryLocation": "GLASGOW, LANARKSHIRE, United Kingdom",
+     "PrimaryLocationCountry": "GB",
+     "JobFamily": "Seasonal Employee",
+     "WorkplaceType": "",
+     "ShortDescriptionStr": "Keen to kickstart your career in FinTech and curious if JPMorgan Chase might be a good fit for you? ",
+     "secondaryLocations": []
+    }
+   ]
+  }
+ ]
+}
