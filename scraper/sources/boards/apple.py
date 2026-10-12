@@ -31,7 +31,9 @@ _STUDENT_TEAMS = ("internships-STDNT-INTRN",)
 _PAGE = 20
 _MAX_PAGES = 50
 _DATA_RE = re.compile(r'window\.__staticRouterHydrationData = JSON\.parse\("(.*?)"\);', re.S)
-_JOB_RE = re.compile(r"/details/(\d+)(?:/|$)")
+# `/details/<numéro>` — le site lie ses annonces par `<numéro>-<code du lieu>` : un poste
+# ouvert dans deux villes a deux adresses et un seul numéro.
+_JOB_RE = re.compile(r"/details/(\d+)(?:-\d+)?(?:/|$)")
 # Blocs de texte d'une annonce, dans l'ordre où la page les affiche.
 _TEXT_FIELDS = ("jobSummary", "description", "minimumQualifications", "preferredQualifications")
 

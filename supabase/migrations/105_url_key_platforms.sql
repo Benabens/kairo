@@ -164,9 +164,10 @@ begin
     end if;
   end if;
 
-  -- Apple : /<langue>/details/<numéro>[/titre en clair] ; ni la langue ni l'équipe filtrée.
+  -- Apple : /<langue>/details/<numéro>[-<code du lieu>][/titre en clair] ; ni la langue, ni
+  -- l'équipe filtrée, ni le lieu (un poste ouvert dans deux villes a un seul numéro).
   if v_host = 'jobs.apple.com' then
-    v_m := regexp_match(v_path, '/details/(\d+)(?:/|$)');
+    v_m := regexp_match(v_path, '/details/(\d+)(?:-\d+)?(?:/|$)');
     if v_m is not null then
       return 'jobs.apple.com/details/' || v_m[1];
     end if;

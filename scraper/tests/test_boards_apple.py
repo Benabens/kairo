@@ -108,5 +108,10 @@ class AppleDetailTests(unittest.TestCase):
         self.assertEqual(
             apple.posting_id("https://jobs.apple.com/fr-fr/details/200688136/stage"), "200688136"
         )
+        # L'adresse que le site lie lui-même : le numéro, puis le code du lieu.
+        self.assertEqual(
+            apple.posting_id("https://jobs.apple.com/en-us/details/200686080-3715/x?team=STDNT"),
+            "200686080",
+        )
         self.assertIsNone(apple.posting_id("https://jobs.apple.com/en-us/search"))
         self.assertIsNone(apple.posting_id("https://example.com/en-us/details/200688136/x"))

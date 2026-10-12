@@ -157,6 +157,15 @@ URL_KEY_CASES: list[tuple[str, str]] = [
         "jobs.apple.com/details/200688136",
     ),
     ("https://jobs.apple.com/fr-fr/details/200688136", "jobs.apple.com/details/200688136"),
+    # … et l'adresse que le site lie lui-même porte le code du lieu après le numéro.
+    (
+        "https://jobs.apple.com/en-us/details/200686080-3715/manufacturing-design-program-manager-intern?team=STDNT",
+        "jobs.apple.com/details/200686080",
+    ),
+    (
+        "https://jobs.apple.com/en-us/details/200686080-3435/manufacturing-design-program-manager-intern",
+        "jobs.apple.com/details/200686080",
+    ),
     # G-Research : pas de numéro, le nom de page fait l'annonce (règle générale).
     (
         "https://www.gresearch.com/vacancies/hr-placement-year/",
