@@ -1267,8 +1267,10 @@ function normForHash(s: string): string {
 }
 
 /**
- * Empreinte `dedupe_hash` identique à celle du scraper : une offre ajoutée à
- * la main est reconnue (pas dupliquée) si le scraper la croise plus tard.
+ * Empreinte de CONTENU (titre + société + lieu), identique à `dedupe.content_hash` du
+ * scraper : celle des reprises et des ajouts à la main. Une annonce de page carrière porte
+ * en plus son identifiant (`dedupe.offer_hash`) : elle se retrouve par son adresse
+ * (`findOpportunityByUrl`) ou par ses trois champs (`findOpportunityByContent`).
  */
 export async function contentHash(
   title: string,
@@ -1405,11 +1407,62 @@ export async function findOpportunityByUrl(sb: SupabaseClient, url: string): Pro
   return ((data ?? []) as OpportunityRow[])[0] ?? null;
 }
 
+/** Les mots d'un champ, dans l'ordre, en motif `ilike` : ce que la base rend n'est qu'une
+ * liste de candidates, la comparaison exacte se fait ensuite sur les lignes. */
+function likeWords(value: string): string {
+  const words = normForHash(value).split(" ").filter(Boolean);
+  return `%${words.map((word) => word.replace(/[\\%_]/g, "\\$&")).join("%")}%`;
+}
+
+/**
+ * L'offre que le compte voit déjà sous ce titre, cette société et ce lieu — à la casse, à
+ * la ponctuation et aux espaces près : la comparaison que faisait l'empreinte de contenu,
+ * mais sur les lignes. Depuis que l'empreinte d'une annonce de page carrière porte son
+ * identifiant (`dedupe.offer_hash`, scraper), l'empreinte seule ne la retrouve plus.
+ * Sous la RLS du compte : l'offre du catalogue d'abord, sinon la sienne.
+ */
+export async function findOpportunityByContent(
+  sb: SupabaseClient,
+  title: string,
+  company: string,
+  location: string,
+): Promise<OpportunityRow | null> {
+  const [wantedTitle, wantedCompany, wantedLocation] = [title, company, location].map(normForHash);
+  if (!wantedTitle || !wantedCompany) return null;
+  // Les candidates d'abord, sur trois colonnes légères : un titre court chez un gros
+  // employeur (« Intern » chez Amazon) en a des centaines, l'offre cherchée doit y être.
+  const { data: candidates, error } = await sb
+    .from(OPPORTUNITY_VIEW)
+    .select("id,title,company,location")
+    .ilike("title", likeWords(title))
+    .ilike("company", likeWords(company))
+    .order("added_by", { ascending: true, nullsFirst: true })
+    .order("id", { ascending: true })
+    .limit(1000);
+  if (error) throw new Error(error.message);
+  type Candidate = { id: string; title: string; company: string; location: string | null };
+  const match = ((candidates ?? []) as Candidate[]).find(
+    (row) =>
+      normForHash(row.title) === wantedTitle &&
+      normForHash(row.company) === wantedCompany &&
+      normForHash(row.location ?? "") === wantedLocation,
+  );
+  if (!match) return null;
+  const { data, error: readError } = await sb
+    .from(OPPORTUNITY_VIEW)
+    .select(OPPORTUNITY_COLUMNS)
+    .eq("id", match.id)
+    .limit(1);
+  if (readError) throw new Error(readError.message);
+  return ((data ?? []) as OpportunityRow[])[0] ?? null;
+}
+
 /**
  * Crée l'offre et sa candidature dans la colonne choisie. L'offre est PRIVÉE : visible
  * du seul compte qui l'ajoute (`added_by`, forcé par la base — un compte n'écrit jamais
  * dans le catalogue partagé). Si le compte voit déjà l'annonce (catalogue ou ajout
- * précédent : même empreinte titre + société + lieu, sinon même annonce d'après son adresse), on la réutilise
+ * précédent : même empreinte titre + société + lieu, sinon même annonce d'après son
+ * adresse, sinon mêmes titre, société et lieu sur une offre de page carrière), on la réutilise
  * plutôt que de la dupliquer ; si elle est déjà suivie, on refuse — la carte est déjà
  * dans le pipeline.
  */
@@ -1427,6 +1480,8 @@ export async function persistManualOpportunity(
 
   let existing = await findOpportunity(sb, "dedupe_hash", [hash, mine]);
   if (!existing && url) existing = await findOpportunityByUrl(sb, url);
+  // Une annonce de page carrière ne porte pas l'empreinte de contenu : ses trois champs.
+  if (!existing) existing = await findOpportunityByContent(sb, title, company, input.location.trim());
 
   let opportunity: Opportunity;
   if (existing) {
