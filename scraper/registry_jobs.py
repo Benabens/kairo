@@ -18,7 +18,8 @@ de la migration 095, et ce qui relie les offres ajoutées à la main (096, 097).
   site du registre, reçoit le texte de l'annonce. Ce que le compte a saisi n'est jamais écrasé.
 - **reconcile** : `kairo_reconcile_private_offers` (097).
 
-Après chaque scan, `ingest.py` appelle `after_scan` : santé des boards + réconciliation.
+Après chaque scan, `ingest.py` appelle `after_scan` : santé des boards, et réconciliation
+à blanc (elle ne relie pour de bon qu'avec `KAIRO_RECONCILE_APPLY=1`).
 Une table absente (migration pas encore appliquée) n'arrête rien : la passe est sautée.
 """
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import os
 import re
 import socket
 import uuid
@@ -472,12 +474,27 @@ def before_scan(client: Any) -> None:
         )
 
 
-def after_scan(client: Any, boards: dict[str, dict]) -> None:
+def after_scan(
+    client: Any, boards: dict[str, dict], *, apply_reconcile: bool | None = None
+) -> None:
+    """Santé des boards, puis les offres ajoutées à la main que le catalogue a rejointes.
+
+    La réconciliation n'est qu'un ESSAI À BLANC par défaut — comme la fusion des doublons,
+    relier est un acte explicite : `registry_jobs.py reconcile --apply`, ou la variable
+    `KAIRO_RECONCILE_APPLY=1` quand on veut que chaque scan le fasse."""
+    if apply_reconcile is None:
+        apply_reconcile = os.environ.get("KAIRO_RECONCILE_APPLY") == "1"
     _guarded("santé des boards", lambda: record_health(client, boards))
-    _guarded(
-        "ajouts à la main reliés au catalogue",
-        lambda: sum(row.get("action") == "reliée" for row in reconcile(client, apply=True)),
-    )
+    if apply_reconcile:
+        _guarded(
+            "ajouts à la main reliés au catalogue",
+            lambda: sum(row.get("action") == "reliée" for row in reconcile(client, apply=True)),
+        )
+    else:
+        _guarded(
+            "ajouts à la main à relier (registry_jobs.py reconcile --apply)",
+            lambda: sum(row.get("action") == "à relier" for row in reconcile(client, apply=False)),
+        )
 
 
 def main() -> None:

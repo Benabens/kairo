@@ -54,6 +54,9 @@ jobs:
       # URL publique de l'app (liens des emails d'alerte) — variable de repo :
       # gh variable set KAIRO_APP_URL --body https://…
       KAIRO_APP_URL: ${{ vars.KAIRO_APP_URL }}
+      # Offres ajoutées à la main que le catalogue a rejointes (docs/SOURCES.md § 6) : comptées
+      # à chaque scan ; reliées seulement si cette variable de repo vaut 1.
+      KAIRO_RECONCILE_APPLY: ${{ vars.KAIRO_RECONCILE_APPLY }}
     steps:
       - uses: actions/checkout@v4
 

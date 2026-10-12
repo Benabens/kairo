@@ -79,7 +79,7 @@ La même annonce a plusieurs adresses : avec ou sans titre dans le chemin (Eight
 Trois usages :
 
 - **Ajout à la main** : l'app retrouve l'offre que le compte voit déjà pour l'adresse collée, même si l'adresse diffère caractère pour caractère, et la réutilise au lieu de créer une offre privée sans description.
-- **Réconciliation** (`kairo_reconcile_private_offers`, 097) : une offre ajoutée à la main dont la clé est celle d'une offre du catalogue que ce compte voit lui est reliée. La candidature change d'offre et garde son identifiant, donc son journal, ses étapes, ses notes et son dossier ; la lecture du compte suit (sauf s'il en a déjà une sur l'offre du catalogue, faite sur le texte complet) ; une ligne du journal le dit ; l'offre privée est copiée dans `opportunity_merge_log` puis supprimée. Jamais reliée : une offre que le compte suit déjà des deux côtés, une offre du catalogue qu'il ne voit pas (reprise LinkedIn pour un compte non propriétaire). L'ingestion l'appelle après chaque scan ; essai à blanc par défaut à la main.
+- **Réconciliation** (`kairo_reconcile_private_offers`, 097) : une offre ajoutée à la main dont la clé est celle d'une offre du catalogue que ce compte voit lui est reliée. La candidature change d'offre et garde son identifiant, donc son journal, ses étapes, ses notes et son dossier ; la lecture du compte suit (sauf s'il en a déjà une sur l'offre du catalogue, faite sur le texte complet) ; une ligne du journal le dit ; l'offre privée est copiée dans `opportunity_merge_log` puis supprimée. Jamais reliée : une offre que le compte suit déjà des deux côtés, une offre du catalogue qu'il ne voit pas (reprise LinkedIn pour un compte non propriétaire). Essai à blanc par défaut, partout : l'ingestion compte après chaque scan ce qui serait relié, et ne relie que si `KAIRO_RECONCILE_APPLY=1` (variable de repo) ; à la main, `registry_jobs.py reconcile --apply`.
 - **Description d'un ajout à la main** (`registry_jobs.py enrich`) : une offre privée sans description dont l'adresse est celle d'un site du registre reçoit le texte de l'annonce. Titre, société et lieu saisis par le compte ne sont jamais écrasés ; rien n'est lu hors des sites du registre.
 
 ### Directe contre reprise
@@ -138,11 +138,12 @@ cd scraper && uv run python registry_jobs.py sync
 # 3. Première collecte : les pages carrières du registre seules, tout relu
 KAIRO_BOARDS_REFRESH=1 uv run python run.py --only boards
 uv run python score.py --backend none
-uv run python ingest.py --trigger manual     # écrit le catalogue, puis santé des boards + réconciliation
+uv run python ingest.py --trigger manual     # écrit le catalogue, note la santé des boards, COMPTE les ajouts à relier
 
-# 4. Les 4 offres Millennium ajoutées à la main : ce que l'ingestion vient de relier
-uv run python registry_jobs.py reconcile            # essai à blanc : ne doit plus rien lister
-#    (avant l'ingestion, la même commande liste les 4 « à relier » ; --apply les relie)
+# 4. Les 4 offres Millennium ajoutées à la main (relier est un acte explicite)
+uv run python registry_jobs.py reconcile            # essai à blanc : doit lister 4 « à relier »
+uv run python registry_jobs.py reconcile --apply    # les relie ; rejouer : plus rien
+#    Ensuite, pour que chaque scan le fasse seul : gh variable set KAIRO_RECONCILE_APPLY --body 1
 
 # 5. Audit APRÈS
 uv run python audit_coverage.py --print-sql > /tmp/audit.sql

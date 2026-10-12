@@ -231,6 +231,38 @@ class HealthTests(unittest.TestCase):
         self.assertNotIn("last_run_at", by_id["c"])  # absente du scan : inchangée
 
 
+class AfterScanTests(unittest.TestCase):
+    """Après un scan : la réconciliation n'est qu'un essai à blanc, sauf accord explicite."""
+
+    class Rpc:
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+            self.store: dict = {}
+
+        def rpc(self, name: str, params: dict):
+            self.calls.append({"name": name, **params})
+            return self
+
+        def execute(self):
+            self.data = [{"action": "à relier", "private_id": "p", "catalogue_id": "c"}]
+            return self
+
+        def table(self, name: str):
+            return FakeDb(self.store).table(name)
+
+    def test_par_defaut_rien_n_est_relie(self) -> None:
+        client = self.Rpc()
+        jobs.after_scan(client, {}, apply_reconcile=False)
+        self.assertEqual(client.calls, [
+            {"name": "kairo_reconcile_private_offers", "p_user": None, "p_apply": False}
+        ])
+
+    def test_sur_accord_explicite_les_offres_sont_reliees(self) -> None:
+        client = self.Rpc()
+        jobs.after_scan(client, {}, apply_reconcile=True)
+        self.assertTrue(client.calls[0]["p_apply"])
+
+
 class EnrichTests(unittest.TestCase):
     MLP = BoardTarget("eightfold", "Millennium", "campusjobs.mlp.com",
                       params={"host": "campusjobs.mlp.com", "domain": "mlp.com"}, all_titles=True)
