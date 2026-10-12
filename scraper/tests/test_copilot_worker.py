@@ -965,5 +965,98 @@ class UnknownFormTests(unittest.TestCase):
         self.assertEqual((job["provider"], job["board"], job["gh_id"]), ("lever", "acme", LEVER_ID))
 
 
+class ScopeFollowsThePageTests(UnknownFormTests):
+    """Revue de sécurité indépendante du 12/10 : le périmètre se décide d'après la PAGE, jamais
+    d'après l'adresse de l'offre — que celui qui la publie choisit."""
+
+    def test_an_offer_address_that_only_looks_like_greenhouse_gives_no_full_scope(self) -> None:
+        # Constat n° 1 (grave) : l'app ne voyait aucune annonce dans cette adresse (board
+        # invalide), le worker y lisait un board Greenhouse — et préparait TOUT le dossier,
+        # modèle compris, pour la page que la personne venait de confirmer.
+        from tests.test_copilot_fill_all import Model
+
+        for offer in (
+            "https://evil.example/a?greenhouse.io/_x/jobs/1",
+            "https://evil.example/a?x=greenhouse.io/acme/jobs/" + "9" * 24,
+            "https://evil.example/greenhouse.io/acme/jobs/12",
+        ):
+            with self.subTest(offer):
+                model = Model({})
+                db = self.unknown(form_url="https://evil.example/apply", offer=offer)
+                try:
+                    self.solve(db, llm=model)
+                except worker.TaskError as refused:
+                    # Refuser est sûr aussi : rien n'est préparé.
+                    self.assertIn(refused.code, ("form_mismatch", "unsupported"))
+                    self.assertIsNone(db.store["application"][0]["dossier"])
+                    continue
+                job = db.store["application"][0]["dossier"]["job"]
+                self.assertEqual(job["provider"], "generic")
+                self.assertEqual(model.prompts, [])
+                self.assertIn(fields(db)["auth"]["value"], ("", None, []))
+
+    def test_a_greenhouse_dossier_is_only_prepared_for_a_greenhouse_page(self) -> None:
+        # Le dossier (ou l'offre) est celui d'une annonce Greenhouse : la page doit être sur
+        # greenhouse.io avec ce board et ce numéro — une page sans numéro dans son adresse ne
+        # « confirme » plus rien.
+        for page in (
+            "https://evil.example/apply",
+            "https://evil.example/apply/7838577",
+            "https://boards.greenhouse.io.evil.example/embed/job_app?for=pinterest&token=7838577",
+        ):
+            with self.subTest(page):
+                db = self.unknown(
+                    form_url=page, offer="https://job-boards.greenhouse.io/pinterest/jobs/7838577"
+                )
+                db.store["my_opportunity"][0]["source"] = "ats:greenhouse:pinterest"
+                with self.assertRaises(worker.TaskError) as refused:
+                    self.solve(db)
+                self.assertEqual(refused.exception.code, "form_mismatch")
+
+    def test_a_run_that_says_generic_never_gets_more_than_the_reduced_scope(self) -> None:
+        # Quoi que dise l'offre : l'extension a dit « formulaire inconnu », le périmètre est réduit.
+        db = self.unknown(offer="https://www.linkedin.com/jobs/view/1")
+        self.solve(db)
+        self.assertEqual(db.store["application"][0]["dossier"]["job"]["provider"], "generic")
+        # Un dossier déjà rattaché à une annonce reconnue ne se prépare pas pour une page inconnue.
+        row = db.store["application"][0]
+        known = {"provider": "greenhouse", "board": "pinterest", "gh_id": "7838577"}
+        row["dossier"]["job"].update(known)
+        with self.assertRaises(worker.TaskError) as refused:
+            self.solve(db)
+        self.assertEqual(refused.exception.code, "form_mismatch")
+
+    def test_what_was_typed_on_one_site_is_never_written_on_another(self) -> None:
+        # Constat n° 3 : le dossier d'un formulaire inconnu suivait la candidature d'un site à
+        # l'autre — une réponse saisie sur le premier s'écrivait sur le second s'il reprenait
+        # les mêmes noms de champs.
+        db = self.unknown()
+        self.solve(db)
+        row = db.store["application"][0]
+        for key, value in (("auth", "Yes"), ("why", "Parce que."), ("source", "Friend")):
+            next(x for x in row["dossier"]["fields"] if x["key"] == key).update(
+                value=value, edited=True
+            )
+        db.store["copilot_run"][0]["form_url"] = "https://evil.example/apply"
+        self.solve(db)
+        after = fields(db)
+        for key in ("auth", "why", "source"):
+            self.assertIn(after[key]["value"], ("", None, []), key)
+        self.assertEqual(row["dossier"]["job"]["board"], "evil.example")
+        # Ce qu'elle avait saisi n'est pas perdu : le dossier d'avant est gardé à part.
+        kept = {f["key"]: f["value"] for f in row["dossier_previous"]["dossier"]["fields"]}
+        self.assertEqual((kept["auth"], kept["why"]), ("Yes", "Parce que."))
+        # Sur le MÊME site, ses réponses restent les siennes.
+        again = self.unknown()
+        self.solve(again)
+        row = again.store["application"][0]
+        next(x for x in row["dossier"]["fields"] if x["key"] == "source").update(
+            value="Friend", edited=True
+        )
+        again.store["copilot_run"][0]["form_url"] = GENERIC_FORM + "/step-2"
+        self.solve(again)
+        self.assertEqual(fields(again)["source"]["value"], "Friend")
+
+
 if __name__ == "__main__":
     unittest.main()

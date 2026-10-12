@@ -103,11 +103,12 @@ function originOf(url: string | undefined): string | null {
  * d'utilisation interdisent d'y automatiser quoi que ce soit — spec Q3). La personne clique leur
  * « Postuler », arrive chez l'employeur, et c'est là que le copilote peut servir.
  */
-const AGGREGATORS = /(^|\.)(linkedin\.com|licdn\.com|indeed\.[a-z]{2,3}(\.[a-z]{2})?)$/i;
+const AGGREGATORS = /(^|\.)(linkedin\.com|licdn\.com|lnkd\.in|indeed\.[a-z]{2,4}(\.[a-z]{2})?)$/i;
 
 export function isAggregator(url: string | undefined): boolean {
   try {
-    return AGGREGATORS.test(new URL(url ?? "").hostname);
+    // « www.linkedin.com. » est le même site : le point final d'un nom d'hôte ne change rien.
+    return AGGREGATORS.test(new URL(url ?? "").hostname.replace(/\.+$/, ""));
   } catch {
     return false;
   }
@@ -135,10 +136,25 @@ export function pendingSite(bound: Binding | null, tabUrl: string | undefined): 
  * Le oui de la personne : ce site, pour ce remplissage, dans cet onglet. Rend le rattachement à
  * garder — sans document admis : celui qui se présentera devra être de ce site. null : refusé.
  */
-export function confirmSite(bound: Binding | null, tabUrl: string | undefined): Binding | null {
+export function confirmSite(bound: Binding | null, tabUrl: string | undefined, shown?: string): Binding | null {
   const origin = originOf(tabUrl);
   if (!mayGoAnywhere(bound) || origin === null || isAggregator(tabUrl)) return null;
+  // Le oui porte le site que la carte MONTRAIT : si l'onglet a changé de site entre l'affichage
+  // et le clic, ce n'est pas à celui-là qu'elle a dit oui.
+  if (shown !== undefined && shown !== origin) return null;
   return { runId: bound!.runId, jobRef: null, site: origin };
+}
+
+/**
+ * Le rattachement de l'onglet, mis à jour d'après ce que le SERVEUR dit maintenant de l'annonce
+ * du remplissage. Un remplissage sans plateforme peut en gagner une en route (la personne a
+ * confirmé une page Greenhouse : son dossier est désormais celui de cette annonce) : dès lors il
+ * ne se confirme plus nulle part ailleurs, et son ancien oui ne vaut plus.
+ */
+export function refreshed(bound: Binding, serverJobRef: string | null): Binding {
+  if (serverJobRef === bound.jobRef) return bound;
+  if (serverJobRef === null) return { ...bound, jobRef: null };
+  return { runId: bound.runId, jobRef: serverJobRef, ...(bound.documentId ? { documentId: bound.documentId } : {}) };
 }
 
 /** Ce document est-il admis par le oui de la personne ? Document principal, https, même origine. */

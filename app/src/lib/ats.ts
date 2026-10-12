@@ -56,7 +56,9 @@ function parse(url: string | URL): URL | null {
 /** L'annonce que cette adresse désigne ; null : aucune que le copilote sache rattacher. */
 export function postingOf(url: string | URL): Posting | null {
   const u = parse(url);
-  if (!u || u.protocol !== "https:") return null;
+  // Ni identifiants dans l'adresse, ni port : une annonce se lit sur l'hôte nu de sa plateforme
+  // (même lecture que `scraper/apply/ats.py` — revue de sécurité du 12/10).
+  if (!u || u.protocol !== "https:" || u.username !== "" || u.password !== "" || u.port !== "") return null;
   const host = u.hostname.toLowerCase();
   if (LEVER_HOSTS.includes(host)) {
     const m = LEVER_PATH.exec(u.pathname);

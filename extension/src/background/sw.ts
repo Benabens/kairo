@@ -10,7 +10,7 @@ import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
 import type { ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
-import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, runForJob, type Binding } from "./binding";
+import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
 import { createSession, type Tokens } from "./session";
@@ -93,6 +93,21 @@ async function bind(tabId: number, binding: Binding): Promise<void> {
   await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => undefined);
 }
 
+/**
+ * Le rattachement de l'onglet, remis d'accord avec le serveur : l'annonce du remplissage telle
+ * qu'il la tient MAINTENANT (`refreshed`, binding.ts). null : pas de rattachement, ou serveur
+ * injoignable — dans le doute, rien ne se confirme ni ne s'admet hors d'une annonce.
+ */
+async function freshBinding(tabId: number, known?: Binding): Promise<Binding | null> {
+  const bound = known ?? (await bindingOf(tabId));
+  if (!bound) return null;
+  const view = await api<RunView>("GET", `/runs/${bound.runId}`);
+  if (!view.ok) return null;
+  const next = refreshed(bound, view.data.run.jobRef);
+  if (next !== bound) await bind(tabId, next);
+  return next;
+}
+
 /** La personne a cliqué le bouton final de ce remplissage : l'agent en a gardé le relevé. */
 async function clicked(runId: string): Promise<boolean> {
   return ((await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null) !== null;
@@ -128,13 +143,19 @@ async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: 
     // Mode générique : la personne a dit oui à CE site pour ce remplissage (qui n'a pas d'annonce
     // reconnue) — document principal, https, même origine. Toutes les règles : binding.ts.
     if (bound && admits(bound, sender)) {
-      await bind(tabId, { ...bound, documentId: sender.documentId });
-      return { ok: true, data: { runId: bound.runId } };
+      // … si le serveur ne lui connaît toujours aucune annonce : un remplissage qui en a gagné une
+      // en route ne se sert plus que sur elle (plus bas), son ancien oui ne vaut plus.
+      const fresh = await freshBinding(tabId, bound);
+      if (fresh && admits(fresh, sender)) {
+        await bind(tabId, { ...fresh, documentId: sender.documentId });
+        return { ok: true, data: { runId: fresh.runId } };
+      }
     }
+    const current = (await bindingOf(tabId)) ?? bound;
     // Qui est ce document ? Son adresse RÉELLE le dit (celle que Chrome rapporte), pas lui.
     const page = pageOf(sender);
     if (!page) return { ok: true, data: null };
-    let next = bound && keeps(bound, page, await clicked(bound.runId)) ? bound : null;
+    let next = current && keeps(current, page, await clicked(current.runId)) ? current : null;
     if (!next && page.jobRef) {
       // Onglet ouvert par la personne elle-même, ou reprise : un remplissage vivant vise-t-il CETTE annonce ?
       const live = await api<{ runs: RunSummary[] }>("GET", "/runs?live=1");
@@ -211,13 +232,16 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
     case "panel.site": {
       // L'adresse de l'onglet n'est lisible qu'après le clic sur l'icône (ou sur un hôte déclaré).
       const tab = await chrome.tabs.get(req.tabId).catch(() => null);
-      const site = pendingSite(await bindingOf(req.tabId), tab?.url);
+      // D'après ce que le SERVEUR dit maintenant de l'annonce du remplissage ; injoignable : rien à proposer.
+      const site = pendingSite(await freshBinding(req.tabId), tab?.url);
       // Un agrégateur ne se confirme jamais : le panneau dit d'aller d'abord chez l'employeur.
       return { ok: true, data: site ? { site, aggregator: isAggregator(tab?.url) } : null };
     }
     case "panel.site.confirm": {
       const tab = await chrome.tabs.get(req.tabId).catch(() => null);
-      const next = confirmSite(await bindingOf(req.tabId), tab?.url);
+      // Le oui vaut pour le site que la carte montrait, et seulement si le remplissage n'a
+      // toujours aucune annonce côté serveur (lu à l'instant ; injoignable : refusé).
+      const next = confirmSite(await freshBinding(req.tabId), tab?.url, req.site);
       if (!next) return fail("invalid", "Kairo ne peut pas remplir cette page.");
       await bind(req.tabId, next);
       // Le script de page est peut-être déjà là (hôte déclaré, ou posé au clic sur l'icône) : il

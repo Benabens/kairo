@@ -40,6 +40,33 @@ class PostingTests(unittest.TestCase):
             with self.subTest(v["url"]):
                 self.assertIsNone(ats.posting_of(v["url"]))
 
+    def test_the_reading_is_as_strict_as_the_browsers(self) -> None:
+        # Constat n° 6 de la revue du 12/10 : Python lisait « jobs.lever.co » après un « @ »
+        # précédé d'une barre oblique inversée (Chrome y voit evil.example), et acceptait une
+        # lettre Unicode qui « vaut » un s en ignorant la casse.
+        uuid = "e27af7ab-41fc-40c9-b31d-02c6cb1c505c"
+        for url in (
+            f"https://evil.example\\@jobs.lever.co/acme/{uuid}/apply",
+            f"https://user:pw@jobs.lever.co/acme/{uuid}/apply",
+            f"https://jobs.lever.co/acme\u017f/{uuid}/apply",
+            f"https://jobs.lever.co./acme/{uuid}/apply",
+        ):
+            with self.subTest(url):
+                self.assertIsNone(ats.posting_of(url))
+
+    def test_a_form_hosted_by_the_employer_is_known_by_its_host_and_path(self) -> None:
+        jane = "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002"
+        self.assertEqual(ats.hosted_greenhouse(jane), ("janestreet", "8589868002"))
+        for url in (
+            "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=1",
+            "https://janestreet.com.evil.example/join-jane-street/apply/8589868002/",
+            "https://evil.example/join-jane-street/apply/8589868002/",
+            "http://www.janestreet.com/join-jane-street/apply/8589868002/",
+            "https://www.janestreet.com/join-jane-street/position/8589868002/",
+        ):
+            with self.subTest(url):
+                self.assertIsNone(ats.hosted_greenhouse(url))
+
     def test_a_reference_gives_back_its_form(self) -> None:
         ref = VECTORS["postings"][0]["ref"]
         self.assertEqual(ats.posting_from_ref(ref).form_url, VECTORS["postings"][0]["formUrl"])

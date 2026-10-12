@@ -122,8 +122,16 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
         if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture" });
       });
       let clicked = false;
+      /** Les champs visibles du formulaire à l'instant de SON clic : s'ils changent, c'était une étape. */
+      let atClick: string | null = null;
+      const shownFields = (): string =>
+        [...(form()?.querySelectorAll("input, select, textarea") ?? [])]
+          .filter((el) => isVisible(el))
+          .map((el) => (el as HTMLInputElement).name || el.id)
+          .join("\u0000");
       const final = (): void => {
         clicked = true;
+        atClick = shownFields();
         on({ type: "final_click" });
         setTimeout(() => {
           if (!confirmation(true) && [...doc.querySelectorAll(spec.errors)].some(isVisible)) on({ type: "errors" });
@@ -133,7 +141,9 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
         if (e.isTrusted && e.target instanceof Element && isFinal(e.target)) final();
       });
       listen("submit", (e) => {
-        if (e.isTrusted && !clicked && inForm(e)) final();
+        // Un envoi du formulaire déclenché par un bouton qui ne fait qu'avancer (« Next ») n'est pas SON envoi.
+        const by = (e as SubmitEvent).submitter;
+        if (e.isTrusted && !clicked && inForm(e) && (!by || isFinal(by))) final();
       });
 
       let confirmed = false;
@@ -144,7 +154,16 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
         if (c) {
           confirmed = true;
           on({ type: "confirmation", ...c, afterClick: clicked });
-        } else if (!confirmed) on({ type: "form_changed" });
+        } else if (!confirmed) {
+          // Formulaire en plusieurs étapes : son clic sur un bouton d'envoi n'a fait qu'avancer —
+          // le formulaire est toujours là, avec d'autres champs. Rien n'est parti : on le dit
+          // (retour à la relecture), et l'étape qui vient d'apparaître se relève comme les autres.
+          if (clicked && form() && shownFields() !== atClick) {
+            clicked = false;
+            on({ type: "errors" });
+          }
+          on({ type: "form_changed" });
+        }
       };
       // Regroupé sur 300 ms ; sans requestAnimationFrame (inerte dans un onglet caché).
       const observer = new MutationObserver(() => {

@@ -28,13 +28,33 @@ const CONTROLS = "input:not([type=hidden]):not([type=submit]):not([type=button])
 /** Ce qui signe un formulaire de CANDIDATURE : il demande qui tu es, et ton CV ou assez de choses. */
 const IDENTITY = "input[type=email], input[autocomplete=email], input[name*=mail i], input[id*=mail i], input[name*=name i], input[id*=name i]";
 
-/** Le formulaire de candidature de la page : celui qui a le plus de champs visibles, s'il en a l'allure. */
+/** Ce qui fait d'un formulaire autre chose qu'une candidature : un mot de passe, une carte bancaire. */
+const NEVER = "input[type=password], input[autocomplete^=cc-], input[autocomplete*=password]";
+
+/** Le formulaire déjà reconnu dans ce document (aucune marque n'est posée dans la page). */
+const recognized = new WeakMap<Document, WeakRef<HTMLFormElement>>();
+
+/**
+ * Le formulaire de candidature de la page : celui qui a le plus de champs visibles, s'il en a
+ * l'allure. Une fois reconnu il le reste tant qu'il est dans la page : une étape suivante peut ne
+ * porter que deux champs (« Review »), c'est toujours lui.
+ */
 export function applicationForm(doc: Document): HTMLFormElement | null {
+  const known = recognized.get(doc)?.deref();
+  // Reconnu, toujours dans la page — et toujours pas un formulaire de connexion ou de paiement :
+  // une étape suivante qui demanderait un mot de passe ou une carte fait tout arrêter.
+  if (known?.isConnected) return known.querySelector(NEVER) ? null : known;
+  const found = lookFor(doc);
+  if (found) recognized.set(doc, new WeakRef(found));
+  return found;
+}
+
+function lookFor(doc: Document): HTMLFormElement | null {
   let best: HTMLFormElement | null = null;
   let most = 0;
   for (const form of doc.querySelectorAll("form")) {
     // Jamais un formulaire de connexion ou de paiement : ce n'est pas une candidature.
-    if (form.querySelector("input[type=password], input[autocomplete^=cc-]")) continue;
+    if (form.querySelector(NEVER)) continue;
     const shown = [...form.querySelectorAll(CONTROLS)].filter((el) => isVisible(el));
     const applies = form.querySelector(IDENTITY) !== null && (form.querySelector("input[type=file]") !== null || shown.length >= 4);
     if (applies && shown.length > most) [best, most] = [form, shown.length];
@@ -42,10 +62,19 @@ export function applicationForm(doc: Document): HTMLFormElement | null {
   return best;
 }
 
+/**
+ * Ce que dit un bouton qui AVANCE dans un formulaire en plusieurs étapes, sans l'envoyer. Un
+ * libellé inconnu reste tenu pour un bouton final : le copilote ne le touche pas de toute façon,
+ * et le socle rattrape une étape prise pour un envoi (le formulaire est toujours là, changé).
+ */
+const NAVIGATION = /^(next|continue|save (and|&) continue|save and next|proceed|back|previous|suivant|continuer|[ée]tape suivante|enregistrer et continuer|pr[ée]c[ée]dent|retour|weiter|zur[üu]ck)\b/i;
+
 /** Un bouton d'envoi du formulaire de candidature (lui, ou ce qu'il contient). */
 function isFinalButton(el: Element): boolean {
   const button = el.closest("button, input[type=submit], input[type=image]");
   if (!button) return false;
+  const label = (button instanceof HTMLInputElement ? button.value : (button.textContent ?? "")).replace(/\s+/g, " ").trim();
+  if (NAVIGATION.test(label)) return false;
   const submits = button.matches("input") || !button.hasAttribute("type") || button.getAttribute("type")?.toLowerCase() === "submit";
   return submits && button.closest("form") === applicationForm(el.ownerDocument);
 }

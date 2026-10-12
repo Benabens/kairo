@@ -19,8 +19,70 @@ from urllib.parse import urlsplit
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _SLUG = r"[a-z0-9][a-z0-9_-]{0,63}"
 LEVER_HOSTS = ("jobs.lever.co", "jobs.eu.lever.co")
-_LEVER_PATH = re.compile(rf"/({_SLUG})/({_UUID})(?:/(apply|thanks))?/?", re.I)
-_LEVER_REF = re.compile(rf"lever:({_SLUG})/({_UUID})")
+# `re.ASCII` : sans lui, « ignorer la casse » fait passer des lettres Unicode pour des lettres
+# latines (« ſ » pour « s ») — le navigateur, lui, ne les confond pas.
+_LEVER_PATH = re.compile(rf"/({_SLUG})/({_UUID})(?:/(apply|thanks))?/?", re.I | re.A)
+_LEVER_REF = re.compile(rf"lever:({_SLUG})/({_UUID})", re.A)
+
+# Boards Greenhouse dont le formulaire vit sur le site de l'EMPLOYEUR — miroir de `HOSTED`
+# (extension/src/page/adapters/greenhouse-recipe.ts) et de `HOSTED_FORMS` (app/src/lib/copilot.ts) :
+# board → (hôte, chemin qui porte le numéro d'annonce, paramètre qui peut le répéter).
+_HOSTED = {
+    "janestreet": (
+        "janestreet.com",
+        re.compile(r"/join-jane-street/apply/(\d{1,20})/?", re.A),
+        "gh_jid",
+    ),
+}
+
+
+def _split(url: str | None):
+    """(hôte, chemin, requête) d'une adresse https lue comme le navigateur la lirait ; None :
+    pas une adresse sûre. Ni identifiants dans l'adresse (`user@`), ni barre oblique inversée
+    (Chrome la lit comme « / » : l'hôte ne serait pas celui que Python croit), ni point final."""
+    text = str(url or "")
+    if "\\" in text or any(ord(c) < 33 for c in text):
+        return None
+    try:
+        parts = urlsplit(text)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not host or host.endswith("."):
+        return None
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        return None
+    return host, parts.path, parts.query, port
+
+
+def host_of(url: str | None) -> str | None:
+    """L'hôte d'une adresse https sûre (avec son port s'il n'est pas 443) ; None sinon."""
+    parts = _split(url)
+    if parts is None:
+        return None
+    host, _path, _query, port = parts
+    return host if port in (None, 443) else f"{host}:{port}"
+
+
+def hosted_greenhouse(url: str | None) -> tuple[str, str] | None:
+    """(board, numéro) quand cette adresse est le formulaire qu'un employeur héberge pour son
+    board Greenhouse : son hôte, son chemin entier ; le paramètre qui répète le numéro peut le
+    confirmer, jamais le contredire."""
+    parts = _split(url)
+    if parts is None:
+        return None
+    host, path, query, _port = parts
+    for board, (domain, path_rx, param) in _HOSTED.items():
+        if host != domain and not host.endswith("." + domain):
+            continue
+        m = path_rx.fullmatch(path)
+        if m is None:
+            continue
+        echoed = re.search(rf"(?:^|&){param}=([^&]*)", query)
+        if echoed is None or echoed.group(1) == m.group(1):
+            return board, m.group(1)
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,14 +101,13 @@ class Posting:
 
 def posting_of(url: str | None) -> Posting | None:
     """L'annonce que cette adresse désigne ; None : aucune que le copilote sache rattacher."""
-    try:
-        parts = urlsplit(str(url or ""))
-        host = (parts.hostname or "").lower()
-    except ValueError:
+    parts = _split(url)
+    if parts is None:
         return None
-    if parts.scheme != "https" or host not in LEVER_HOSTS:
+    host, path, _query, port = parts
+    if host not in LEVER_HOSTS or port not in (None, 443):
         return None
-    m = _LEVER_PATH.fullmatch(parts.path)
+    m = _LEVER_PATH.fullmatch(path)
     if not m:
         return None
     company, job_id, tail = m.group(1).lower(), m.group(2).lower(), (m.group(3) or "").lower()

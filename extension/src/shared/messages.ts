@@ -48,8 +48,8 @@ export type PanelRequest =
   | { type: "panel.open"; runId: string }
   /** Mode générique : le site de cet onglet attend-il le oui de la personne ? */
   | { type: "panel.site"; tabId: number }
-  /** Son oui : ce site, pour ce remplissage, dans cet onglet. */
-  | { type: "panel.site.confirm"; tabId: number };
+  /** Son oui : ce site (celui que la carte lui montrait), pour ce remplissage, dans cet onglet. */
+  | { type: "panel.site.confirm"; tabId: number; site: string };
 
 export type Request = PageRequest | PanelRequest;
 

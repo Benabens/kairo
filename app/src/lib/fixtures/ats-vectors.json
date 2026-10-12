@@ -1,11 +1,41 @@
 {
   "_": "Annonces reconnues dans une adresse : mêmes cas pour app/src/lib/ats.ts (app + extension) et scraper/apply/ats.py (worker). Une ligne ajoutée ici s'éprouve des deux côtés.",
   "postings": [
-    { "url": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "provider": "lever", "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply", "stage": "posting" },
-    { "url": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply", "provider": "lever", "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply", "stage": "form" },
-    { "url": "https://jobs.lever.co/Palantir/E27AF7AB-41FC-40C9-B31D-02C6CB1C505C/apply?lever-source=LinkedIn#x", "provider": "lever", "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply", "stage": "form" },
-    { "url": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/thanks", "provider": "lever", "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c", "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply", "stage": "confirmation" },
-    { "url": "https://jobs.eu.lever.co/qonto/ebed5dab-630c-48ea-be8f-9e018797c193/apply", "provider": "lever", "ref": "lever:qonto/ebed5dab-630c-48ea-be8f-9e018797c193", "formUrl": "https://jobs.eu.lever.co/qonto/ebed5dab-630c-48ea-be8f-9e018797c193/apply", "stage": "form" }
+    {
+      "url": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c",
+      "provider": "lever",
+      "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c",
+      "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+      "stage": "posting"
+    },
+    {
+      "url": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+      "provider": "lever",
+      "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c",
+      "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+      "stage": "form"
+    },
+    {
+      "url": "https://jobs.lever.co/Palantir/E27AF7AB-41FC-40C9-B31D-02C6CB1C505C/apply?lever-source=LinkedIn#x",
+      "provider": "lever",
+      "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c",
+      "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+      "stage": "form"
+    },
+    {
+      "url": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/thanks",
+      "provider": "lever",
+      "ref": "lever:palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c",
+      "formUrl": "https://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+      "stage": "confirmation"
+    },
+    {
+      "url": "https://jobs.eu.lever.co/qonto/ebed5dab-630c-48ea-be8f-9e018797c193/apply",
+      "provider": "lever",
+      "ref": "lever:qonto/ebed5dab-630c-48ea-be8f-9e018797c193",
+      "formUrl": "https://jobs.eu.lever.co/qonto/ebed5dab-630c-48ea-be8f-9e018797c193/apply",
+      "stage": "form"
+    }
   ],
   "none": [
     "https://jobs.lever.co/palantir",
@@ -17,19 +47,57 @@
     "http://jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
     "https://jobs.lever.co/pal..antir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c",
     "https://www.linkedin.com/jobs/view/123",
-    "pas une adresse"
+    "pas une adresse",
+    "https://evil.example\\@jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+    "https://user:pw@jobs.lever.co/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+    "https://jobs.lever.co./palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+    "https://jobs.lever.co:8443/palantir/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply",
+    "https://jobs.lever.co/palantirſ/e27af7ab-41fc-40c9-b31d-02c6cb1c505c/apply"
   ],
   "recognized": [
-    { "url": "https://jobs.ashbyhq.com/cohere/8c035d3d-081d-4c8a-914a-72f4efaad254/application", "provider": "ashby" },
-    { "url": "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Intern_JR1999999", "provider": "workday" },
-    { "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000152881640-develop-at-ubisoft", "provider": "smartrecruiters" },
-    { "url": "https://mlp.eightfold.ai/careers/job/755940000001", "provider": "eightfold" },
-    { "url": "https://careers-acme.icims.com/jobs/1234/software-engineer/job", "provider": "icims" },
-    { "url": "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210000001", "provider": "oracle" },
-    { "url": "https://career5.successfactors.eu/career?company=acme&career_job_req_id=123", "provider": "successfactors" },
-    { "url": "https://acme.teamtailor.com/jobs/123456-software-engineer", "provider": "teamtailor" },
-    { "url": "https://apply.workable.com/acme/j/ABCDEF1234/", "provider": "workable" },
-    { "url": "https://acme.jobs.personio.de/job/123456", "provider": "personio" },
-    { "url": "https://job-boards.greenhouse.io/pinterest/jobs/7838577", "provider": "greenhouse" }
+    {
+      "url": "https://jobs.ashbyhq.com/cohere/8c035d3d-081d-4c8a-914a-72f4efaad254/application",
+      "provider": "ashby"
+    },
+    {
+      "url": "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Intern_JR1999999",
+      "provider": "workday"
+    },
+    {
+      "url": "https://jobs.smartrecruiters.com/Ubisoft2/744000152881640-develop-at-ubisoft",
+      "provider": "smartrecruiters"
+    },
+    {
+      "url": "https://mlp.eightfold.ai/careers/job/755940000001",
+      "provider": "eightfold"
+    },
+    {
+      "url": "https://careers-acme.icims.com/jobs/1234/software-engineer/job",
+      "provider": "icims"
+    },
+    {
+      "url": "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210000001",
+      "provider": "oracle"
+    },
+    {
+      "url": "https://career5.successfactors.eu/career?company=acme&career_job_req_id=123",
+      "provider": "successfactors"
+    },
+    {
+      "url": "https://acme.teamtailor.com/jobs/123456-software-engineer",
+      "provider": "teamtailor"
+    },
+    {
+      "url": "https://apply.workable.com/acme/j/ABCDEF1234/",
+      "provider": "workable"
+    },
+    {
+      "url": "https://acme.jobs.personio.de/job/123456",
+      "provider": "personio"
+    },
+    {
+      "url": "https://job-boards.greenhouse.io/pinterest/jobs/7838577",
+      "provider": "greenhouse"
+    }
   ]
 }

@@ -61,6 +61,8 @@ sûr, 0 écriture ratée, aucune case de consentement cochée, aucun événement
 | Qonto — Analytics Engineer | 16 | 9 | 9 | 7 |
 | **Total** | **77** | **34** | **34 (100 %)** | **36** |
 
+(Quand tout le projet de bout en bout tourne à la suite, le banc compte 33 / 33 : un champ — sans doute la ville, écrite en dernier après l'attente des suggestions — n'est pas encore compté quand il lit la page. Écart de mesure, pas expliqué avec certitude.)
+
 Ces chiffres sont **sans modèle** (le banc n'appelle jamais d'IA) et avec un profil fictif qui n'a
 ni pays de poste ni expériences : les 36 questions laissées sont des listes au jugement
 (« Which office… », « How did you hear… »), des réponses ouvertes, le droit au travail faute de
@@ -135,6 +137,25 @@ l'icône Kairo »). Si la page confirmée est un formulaire Greenhouse ou Lever 
 de LinkedIn), c'est l'adaptateur de cette plateforme qui sert, périmètre entier, et le dossier
 est désormais celui de CETTE annonce.
 
+### Revue de sécurité indépendante (12/10) — six constats, tous corrigés avant toute mise en ligne
+
+Une seconde lecture, faite sans connaître les conclusions de la session, a cherché à casser ces
+règles. Elle a trouvé de vrais défauts ; chacun a d'abord été reproduit par un test rouge.
+
+| # | Gravité | Ce qui n'allait pas | Correction |
+|---|---|---|---|
+| 1 | haute | Le worker décidait du périmètre d'après l'adresse de l'OFFRE : une offre à l'adresse piégée (`…?greenhouse.io/_x/jobs/1`), que l'app ne lisait pas comme Greenhouse, recevait le périmètre entier — modèle compris — sur la page confirmée | c'est la PAGE qui décide (`_form_of`, `_page`) : périmètre entier seulement si l'adresse de l'onglet est elle-même une annonce reconnue ; un remplissage « inconnu » n'a jamais plus que le périmètre réduit |
+| 2 | moyenne | L'onglet gardait « aucune annonce » même après que le dossier était devenu celui d'une annonce Greenhouse : un autre site pouvait encore être confirmé | le rattachement est remis d'accord avec le serveur avant tout oui et à chaque document admis (`refreshed`, `freshBinding`) ; serveur injoignable : rien ne se confirme |
+| 3 | moyenne | Le dossier d'un formulaire inconnu suivait la candidature d'un site à l'autre : une réponse saisie sur le premier s'écrivait sur le second | un dossier par candidature ET par site (`_carried`) ; celui d'avant est gardé à part ; et ce que la personne tape hors périmètre sur un site inconnu ne remonte plus à Kairo |
+| 4 | basse | `www.linkedin.com.` (point final) n'était pas reconnu comme un agrégateur | nom d'hôte normalisé ; liens courts et `indeed.jobs` ajoutés |
+| 5 | basse | Le oui ne portait pas le site que la carte montrait | le oui porte ce site ; s'il a changé entre-temps, refus |
+| 6 | basse | La lecture Python d'une adresse était plus large que celle du navigateur (`\@`, lettres Unicode) | lecture stricte des deux côtés, cas ajoutés au fichier partagé |
+
+Limites connues, laissées : le oui vaut pour une origine entière (sur un hôte partagé comme un
+service de formulaires, un autre formulaire du même hôte dans le même onglet est admis — périmètre
+réduit seulement) ; un champ « piège à robots » masqué par une taille d'un pixel peut être rempli
+comme un champ d'identité.
+
 Ce que ça n'empêche pas, et qui est assumé : la personne peut confirmer un site qui n'est pas celui
 de l'employeur (hameçonnage). Elle y verrait écrits son nom, ses coordonnées et son CV — ce
 qu'elle y aurait tapé elle-même —, jamais ses réponses sensibles.
@@ -145,9 +166,13 @@ qu'elle y aurait tapé elle-même —, jamais ses réponses sensibles.
    presque tous des applications qui chargent leur formulaire par des appels que le banc ne rejoue
    pas). Limites connues : un champ sans `name` ni `id` n'est pas relevé ; pas de pilote pour les
    listes « maison » d'un site inconnu (elles restent « à toi »).
-2. **Plusieurs étapes** (Workday, Oracle) : `advance()` existe dans l'interface des adaptateurs et
-   répond toujours « final » aujourd'hui. À écrire avec le mode générique : suivre « Next », s'arrêter
-   avant le bouton final, un relevé par étape (le serveur le prévoit : `step_index`).
+2. **Plusieurs étapes** : fait pour le socle commun (mode générique, Lever) — chaque étape est
+   relevée et remplie quand LA PERSONNE avance ; le copilote ne clique jamais « Next » ni aucun
+   bouton ; un bouton d'envoi qui ne fait qu'avancer n'est pas pris pour l'envoi ; il s'arrête
+   avant le bouton final. Éprouvé sur un portail fictif à trois étapes
+   (`tests/e2e/generic.spec.ts`). **Workday et Oracle** : derrière un compte par employeur, donc
+   aucun vrai formulaire enregistré ; ils passent aujourd'hui par le mode générique, périmètre
+   réduit, non mesurés.
 3. **Ashby** dès que la question de l'enregistrement est tranchée, puis **Eightfold** avec le registre
    de « sources », puis le reste par volume.
 4. Migration à prévoir quand une plateforme hors de la liste sera remplie : la contrainte

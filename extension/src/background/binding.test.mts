@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RunSummary } from "@kairo/lib/copilot";
-import { admits, confirmSite, isAggregator, keeps, mayGoAnywhere, pageOf, pendingSite, runForJob } from "./binding.ts";
+import { admits, confirmSite, isAggregator, keeps, mayGoAnywhere, pageOf, pendingSite, refreshed, runForJob } from "./binding.ts";
 
 const run = (id: string, jobRef: string | null): RunSummary => ({
   id, applicationId: `app-${id}`, batchId: null, position: 0, state: "queued", blockedReason: null, provider: null,
@@ -147,4 +147,30 @@ test("jamais sur un agrégateur : LinkedIn et Indeed ne se confirment pas, la pe
   }
   // Un oui forgé pour un agrégateur n'admet aucun document.
   assert.equal(admits({ ...anywhere, site: "https://www.linkedin.com" }, site("https://www.linkedin.com/jobs/view/123")), false);
+});
+
+// --- Revue de sécurité indépendante du 12/10 ---------------------------------------------------
+test("un point final dans le nom d'hôte ne fait pas sortir d'un agrégateur ; les liens courts non plus", () => {
+  for (const url of ["https://www.linkedin.com./jobs/view/1", "https://www.indeed.com./viewjob?jk=1", "https://lnkd.in/abc", "https://www.indeed.jobs/x"]) {
+    assert.equal(isAggregator(url), true, url);
+    assert.equal(confirmSite(anywhere, url), null, url);
+  }
+});
+
+test("le oui porte le site que la carte montrait : un onglet qui a changé de site entre-temps n'est pas confirmé", () => {
+  assert.equal(confirmSite(anywhere, "https://evil.example/apply", "https://careers.example.org"), null);
+  assert.deepEqual(confirmSite(anywhere, "https://careers.example.org/apply/42", "https://careers.example.org"), { runId: "r1", jobRef: null, site: "https://careers.example.org" });
+});
+
+test("un remplissage qui a gagné une annonce en route ne se confirme plus ailleurs, et son ancien oui tombe", () => {
+  // La personne a confirmé une page Greenhouse : le serveur dit maintenant « pinterest/7838577 ».
+  const yes = { ...confirmSite(anywhere, "https://job-boards.greenhouse.io/pinterest/jobs/7838577")!, documentId: "d1" };
+  const now = refreshed(yes, "pinterest/7838577");
+  assert.deepEqual(now, { runId: "r1", jobRef: "pinterest/7838577", documentId: "d1" });
+  assert.equal(mayGoAnywhere(now), false);
+  assert.equal(confirmSite(now, "https://evil.example/form"), null);
+  assert.equal(pendingSite(now, "https://evil.example/form"), null);
+  assert.equal(admits({ ...now, site: "https://evil.example" }, site("https://evil.example/form")), false);
+  // Rien n'a changé côté serveur : le rattachement est rendu tel quel.
+  assert.equal(refreshed(yes, null), yes);
 });

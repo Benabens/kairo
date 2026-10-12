@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Example Corp — Apply (3 steps)</title><style>
+  body { font: 15px system-ui; margin: 32px; max-width: 620px; }
+  .form-group { margin: 14px 0; display: flex; flex-direction: column; gap: 4px; }
+  input[type=text], input[type=email], input[type=tel] { padding: 8px; font: inherit; }
+</style></head><body>
+<!-- Portail maison fictif en PLUSIEURS ÉTAPES dans le même document (comme Workday) : chaque
+     étape remplace le contenu du formulaire ; « Save and continue » est un bouton d'envoi du
+     formulaire (type=submit) qui ne fait qu'avancer ; seul « Submit application » envoie. -->
+<h1>Software Engineering Intern</h1>
+<ol id="steps"><li>My information</li><li>My experience</li><li>Review</li></ol>
+<form id="apply" action="/apply/42" method="post"></form>
+<script>
+  const STEPS = [
+    `<h2>My information</h2>
+     <div class="form-group"><label for="fn">First name *</label><input id="fn" name="first" type="text" required></div>
+     <div class="form-group"><label for="ln">Last name *</label><input id="ln" name="last" type="text" required></div>
+     <div class="form-group"><label for="em">Email *</label><input id="em" name="email_address" type="email" required></div>
+     <div class="form-group"><label for="ph">Phone</label><input id="ph" name="tel" type="tel"></div>
+     <p><button type="submit" data-nav="next">Save and continue</button></p>`,
+    `<h2>My experience</h2>
+     <div class="form-group"><label for="un">University</label><input id="un" name="univ" type="text"></div>
+     <div class="form-group"><label for="li">LinkedIn profile</label><input id="li" name="linkedin_url" type="text"></div>
+     <div class="form-group"><label for="mail2">Confirm your email</label><input id="mail2" name="email_confirm" type="email"></div>
+     <div class="form-group"><label for="cv">Resume *</label><input id="cv" name="resume_file" type="file" required></div>
+     <p><button type="button" data-nav="back">Back</button> <button type="submit" data-nav="next">Next</button></p>`,
+    `<h2>Review</h2>
+     <div class="form-group"><label for="note">Anything else we should know?</label><input id="note" name="note" type="text"></div>
+     <div class="form-group"><label for="mail3">Email for updates</label><input id="mail3" name="email_updates" type="email"></div>
+     <label><input type="checkbox" name="consent" value="1"> I certify that my answers are true</label>
+     <p><button type="button" data-nav="back">Back</button> <button id="send" type="submit" data-nav="send">Submit application</button></p>`,
+  ];
+  const form = document.getElementById("apply");
+  window.__step = 0;
+  window.__sent = false;
+  // Témoin : tout événement sur un bouton, avec sa confiance (un clic du copilot serait « non fiable »).
+  window.__buttons = [];
+  for (const type of ["click", "mousedown", "mouseup", "pointerdown", "focusin", "mouseover"]) {
+    document.addEventListener(type, (e) => {
+      const b = e.target instanceof Element ? e.target.closest("button") : null;
+      if (b) window.__buttons.push({ text: b.textContent.trim(), type, trusted: e.isTrusted });
+    }, true);
+  }
+  function render() { form.innerHTML = STEPS[window.__step]; }
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nav = e.submitter?.dataset.nav;
+    if (nav === "next") { window.__step += 1; render(); }
+    else if (nav === "send") { window.__sent = true; form.remove(); document.body.insertAdjacentHTML("beforeend", "<main><h2>Thank you for applying</h2><p>We have received your application.</p></main>"); }
+  });
+  form.addEventListener("click", (e) => {
+    if (e.target instanceof Element && e.target.closest("[data-nav=back]")) { window.__step -= 1; render(); }
+  });
+  render();
+</script>
+</body></html>

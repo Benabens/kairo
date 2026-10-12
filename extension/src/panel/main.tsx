@@ -518,7 +518,7 @@ function ConfirmSite({ runId, site, onDone, onLogout }: { runId: string; site: s
   const confirm = async (): Promise<void> => {
     setBusy(true);
     setError(null);
-    const reply = await ask({ type: "panel.site.confirm", tabId: TAB_ID });
+    const reply = await ask({ type: "panel.site.confirm", tabId: TAB_ID, site });
     setBusy(false);
     if (!reply.ok) return setError(reply.message);
     onDone();

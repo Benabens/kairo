@@ -45,11 +45,11 @@ test.afterEach(async () => {
 });
 
 /** Les deux sites fictifs servent le même formulaire inconnu ; l'onglet est ouvert par l'extension, pour CE remplissage. */
-async function openFromKairo(ext: Ext): Promise<Page> {
+async function openFromKairo(ext: Ext, fixture = "unknown-form.html"): Promise<Page> {
   await ext.sw.evaluate(async (data) => {
     await chrome.storage.local.set({ "file:cv": { name: "ada-martin-cv.pdf", type: "application/pdf", data } });
   }, fs.readFileSync(path.join(ADA, "ada-martin-cv.pdf")).toString("base64"));
-  const html = fs.readFileSync(path.join(ROOT, "tests/fixtures/unknown-form.html"));
+  const html = fs.readFileSync(path.join(ROOT, "tests/fixtures", fixture));
   for (const site of ["https://careers.example.org/**", "https://other.example.net/**"]) {
     await ext.context.route(site, (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }));
   }
@@ -117,6 +117,21 @@ test("rien n'est lu ni écrit avant le oui de la personne ; son oui remplit le p
   expect(kairo.calls.filter((c) => c.method === "PATCH" && c.body?.provider).map((c) => [c.body.provider, c.body.formUrl])).toEqual([["generic", FORM]]);
   // Le relevé ne porte aucune valeur de la page.
   expect(JSON.stringify(kairo.calls.filter((c) => c.path.endsWith("/survey")))).not.toMatch(/Ada|Martin/);
+
+  // Elle complète elle-même : ce qu'elle tape dans un champ que Kairo ne remplit pas ici (réponse
+  // rédigée, liste, droit au travail) reste dans la page ; la correction d'un champ écrit par le
+  // copilote, elle, rejoint son dossier.
+  await page.locator("#why").pressSequentially("Marque-espionne : parce que.", { delay: 5 });
+  await page.locator("#src").selectOption("Friend");
+  await page.locator("input[name=auth][value=yes]").check();
+  await page.locator("#un").fill("ETH Zurich");
+  await page.locator("#un").blur();
+  await expect.poll(() => kairo.calls.filter((c) => c.method === "PUT").map((c) => c.body?.value), { timeout: 10_000 }).toEqual(["ETH Zurich"]);
+  await page.waitForTimeout(1500);
+  // (« Friend » est une option de la liste : le relevé la porte comme option, jamais comme réponse.)
+  expect(JSON.stringify(kairo.calls)).not.toMatch(/Marque-espionne/);
+  expect(kairo.calls.filter((c) => c.method !== "GET" && JSON.stringify(c.body ?? "").includes("Friend") && !c.path.endsWith("/survey"))).toEqual([]);
+  expect(kairo.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
 });
 
 test("le oui vaut pour CE site : le même onglet sur un autre site redemande, et rien ne s'y écrit sans lui", async ({ ext }) => {
@@ -132,4 +147,44 @@ test("le oui vaut pour CE site : le même onglet sur un autre site redemande, et
   expect(await shown(page)).toEqual(EMPTY);
   expect(surveys(), "aucun relevé de l'autre site").toBe(before);
   await expect(panel.getByRole("group", { name: "Remplir cette page ?" })).toContainText("other.example.net", { timeout: 10_000 });
+});
+
+test("plusieurs étapes dans la même page : le copilote remplit chaque étape quand la personne avance, ne clique jamais « Next », s'arrête avant le bouton final", async ({ ext }) => {
+  const page = await openFromKairo(ext, "unknown-steps.html");
+  await page.waitForTimeout(1500);
+  const panel = await ext.panel(page);
+  await panel.getByRole("button", { name: "Remplir cette page" }).click();
+  const value = (id: string) => page.evaluate((i) => (document.getElementById(i) as HTMLInputElement | null)?.value ?? null, id);
+  const untrusted = () => page.evaluate(() => (window as unknown as { __buttons: { text: string; type: string; trusted: boolean }[] }).__buttons.filter((b) => !b.trusted));
+
+  // Étape 1 : identité et coordonnées.
+  await expect.poll(() => value("fn"), { timeout: 30_000 }).toBe("Ada");
+  await expect.poll(() => value("em")).toContain("@");
+  expect(await page.evaluate(() => (window as unknown as { __step: number }).__step)).toBe(0);
+  expect(await untrusted(), "le copilote n'a touché aucun bouton").toEqual([]);
+
+  // La PERSONNE avance (« Save and continue » est un bouton d'envoi du formulaire : ce n'est pas l'envoi).
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect.poll(() => value("un"), { timeout: 30_000 }).not.toBe("");
+  await expect.poll(() => page.evaluate(() => (document.getElementById("cv") as HTMLInputElement).files?.[0]?.name ?? "")).toBe("ada-martin-cv.pdf");
+  expect(["unconfirmed", "submitted"]).not.toContain(kairo.state());
+
+  // Dernière étape : rien n'est coché, rien n'est envoyé, le bouton final n'a reçu que… rien.
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("button", { name: "Submit application" })).toBeVisible();
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => document.querySelector<HTMLInputElement>("input[name=consent]")!.checked)).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as { __sent: boolean }).__sent)).toBe(false);
+  expect(await untrusted(), "aucun événement du copilote sur un bouton, à aucune étape").toEqual([]);
+  expect(["unconfirmed", "submitted"]).not.toContain(kairo.state());
+  // Un relevé par étape, pas plus (pas de boucle). « Email for updates » n'est pas « Email » : un
+  // libellé que Kairo ne reconnaît pas avec certitude reste à la personne.
+  await expect.poll(() => surveys(), { timeout: 20_000 }).toBe(3);
+  await page.waitForTimeout(1500);
+  expect(await value("mail3")).toBe("");
+  expect(surveys()).toBe(3);
+
+  // Elle envoie : c'est SON clic, la page remercie, Kairo le constate.
+  await page.getByRole("button", { name: "Submit application" }).click();
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("submitted");
 });
