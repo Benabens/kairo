@@ -37,8 +37,8 @@ export type WriteResult = WriteOutcome & { key: string };
 
 /** Ce que `watch` rapporte. Il observe, il n'agit jamais, il n'empêche rien. */
 export type PageEvent =
-  /** Un vrai geste de la personne dans le formulaire (frappe, clic, collage, dépôt). */
-  | { type: "user_gesture" }
+  /** Un vrai geste de la personne dans le formulaire (frappe, clic, collage, dépôt), et où il a porté. */
+  | { type: "user_gesture"; target?: Element }
   /** SON clic (ou sa touche Entrée) sur le bouton final. */
   | { type: "final_click" }
   /** Le formulaire a changé (question conditionnelle apparue ou disparue). */

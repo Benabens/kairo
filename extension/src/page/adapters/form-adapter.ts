@@ -111,7 +111,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       const inForm = (e: Event): boolean => e.target instanceof Element && (form()?.contains(e.target) ?? false);
       for (const type of GESTURES) {
         listen(type, (e) => {
-          if (e.isTrusted && inForm(e)) on({ type: "user_gesture" });
+          if (e.isTrusted && inForm(e)) on({ type: "user_gesture", target: e.target as Element });
         });
       }
       // Saisie sans touche ni clic (remplissage automatique de Chrome, dictée) : un `input` de
@@ -119,7 +119,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       listen("input", (e) => {
         const t = e.target;
         const textual = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "file"].includes(t.type));
-        if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture" });
+        if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture", target: t as Element });
       });
       let clicked = false;
       /** Les champs visibles du formulaire à l'instant de SON clic : s'ils changent, c'était une étape. */

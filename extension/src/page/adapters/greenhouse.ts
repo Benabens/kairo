@@ -152,7 +152,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
       const inForm = (e: Event): boolean => e.target instanceof Element && (form()?.contains(e.target) ?? false);
       for (const type of GESTURES) {
         listen(type, (e) => {
-          if (e.isTrusted && inForm(e)) on({ type: "user_gesture" });
+          if (e.isTrusted && inForm(e)) on({ type: "user_gesture", target: e.target as Element });
         });
       }
       // Saisie sans touche ni clic dans la page (remplissage automatique de Chrome, dictée) :
@@ -162,7 +162,7 @@ export function createGreenhouseAdapter(page: PageInfo): Adapter {
       listen("input", (e) => {
         const t = e.target;
         const textual = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "file"].includes(t.type));
-        if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture" });
+        if (e.isTrusted && textual && inForm(e)) on({ type: "user_gesture", target: t as Element });
       });
       let clicked = false;
       const final = (): void => {

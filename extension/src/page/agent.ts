@@ -142,6 +142,13 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
   // la sonde d'hydratation qui ouvre une liste (constaté au banc : relevé et écritures partaient
   // pendant la sonde).
   let settled = false;
+  /**
+   * Les champs où la personne vient d'agir (geste de confiance), tant que sa correction n'est
+   * pas partie au dossier. Aucune passe d'écriture n'y touche : une case qu'elle décoche est
+   * « vide », et sans cela le copilote la prenait pour une écriture effacée par la page et la
+   * recochait (constat du 13/10 : une fois sur deux à quatre, y compris sur main).
+   */
+  const touched = new Set<string>();
   let lastFields: PanelField[] = [];
   let rewrites = 0;
   let resurveys = 0;
@@ -231,6 +238,8 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         continue;
       }
       if (!fillable(f)) continue;
+      // Elle vient d'agir sur ce champ : rien n'y est écrit avant que sa correction soit lue.
+      if (touched.has(f.key)) continue;
       const el = adapter.locate(f.surveyKey!);
       const anchor = el ? anchorOf(el) : null;
       if (!el || !anchor) {
@@ -318,6 +327,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
    */
   async function reconcile(): Promise<void> {
     let changed = false;
+    const seen = [...touched];
     for (const t of tracks.values()) {
       const f = t.field;
       const el = f.surveyKey ? adapter.locate(f.surveyKey) : null;
@@ -337,6 +347,8 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       const anchor = anchorOf(el);
       if (anchor) marks.mark(f.key, anchor, "reviewed");
     }
+    // Ses gestes d'avant cette lecture sont pris en compte (ceux arrivés pendant attendent la suivante).
+    for (const key of seen) touched.delete(key);
     if (changed) transport.notify({ type: "changed" });
   }
 
@@ -350,7 +362,8 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     if (frozen || stopped || rewrites >= 3) return;
     const lost = [...tracks.values()].filter((t) => {
       const el = t.written && t.field.surveyKey ? adapter.locate(t.field.surveyKey) : null;
-      return el !== null && !isEmpty(t.last) && isEmpty(readControl(el));
+      // Vidé par ELLE (case décochée, texte effacé) n'est pas « effacé par la page » : jamais réécrit.
+      return el !== null && !touched.has(t.field.key) && !isEmpty(t.last) && isEmpty(readControl(el));
     });
     if (!lost.length) return;
     rewrites += 1;
@@ -390,6 +403,13 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       // Elle agit dans le formulaire (elle vient peut-être d'avancer d'une étape) : le plafond des
       // nouveaux relevés ne vaut que contre une boucle que le copilote provoquerait seul.
       resurveys = 0;
+      // Le champ qu'elle touche est à elle jusqu'à ce que sa correction soit partie.
+      if (e.target) {
+        for (const t of tracks.values()) {
+          const el = t.field.surveyKey ? adapter.locate(t.field.surveyKey) : null;
+          if (el && (el === e.target || el.contains(e.target) || (anchorOf(el)?.contains(e.target) ?? false))) touched.add(t.field.key);
+        }
+      }
       if (settle) clearTimeout(settle);
       settle = setTimeout(() => void serial(reconcile).catch(() => undefined), settleMs);
     } else if (e.type === "final_click") {
