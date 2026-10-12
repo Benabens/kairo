@@ -506,7 +506,7 @@ attendent Ben.
 `supabase/migrations/` de main ; (3) GitHub a fusionné #16 pendant que le dernier job tournait encore : attendre
 la fin de la CI du dernier commit avant de fusionner.
 
-## 12/10/2026 — Classement : la faisabilité entre dans la note (branche `ranking-1210`)
+## 12/10/2026 — Classement : la faisabilité entre dans la note (PR #22, branche `ranking-1210`)
 
 **Constat** (compte propriétaire, 17 307 offres ouvertes vues depuis 45 jours) : 1 897 offres à 80 ou plus,
 4 402 à 70 ou plus ; tête du classement à New York, Vancouver, Hong Kong, Taipei, Shanghai, Séoul. Causes :
