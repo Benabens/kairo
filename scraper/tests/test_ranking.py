@@ -516,14 +516,19 @@ class ReadingPlanTests(unittest.TestCase):
         self.assertIn("2027 SDE Intern - Germany", writes["copy"]["score_reason"])
         self.assertEqual(writes["unscored-copy"]["score"], 0)
         self.assertIsNone(writes["unscored-copy"]["base_score"])
-        # La ligne gardée dit où l'annonce est aussi publiée.
-        self.assertTrue(writes["kept"]["score_reason"].endswith("(aussi sur LinkedIn)"))
+        # La ligne gardée dit où l'annonce est aussi publiée, et porte la note des deux lectures.
+        self.assertEqual((writes["kept"]["base_score"], writes["kept"]["score"]), (90, 89))
+        self.assertTrue(
+            writes["kept"]["score_reason"].endswith(
+                "(aussi sur LinkedIn ; note médiane de 2 lectures)"
+            )
+        )
         self.assertEqual(rerank.plan_readings(applied(rows, list(writes.values())), RANKER), [])
 
     def test_a_scored_copy_stands_in_while_the_kept_row_has_no_score(self) -> None:
         # La ligne gardée vient d'arriver, sans note ; deux copies sont notées. L'annonce ne
-        # disparaît pas : la mieux notée reste visible, avec SA note. Aucune note n'est
-        # recopiée d'une ligne à l'autre.
+        # disparaît pas : la mieux notée reste visible, avec la médiane des deux lectures.
+        # Aucune note d'intérêt n'est recopiée d'une ligne à l'autre.
         rows = [
             reading_row("kept", "Berlin, BE, DE", source="ats:greenhouse:acme"),
             reading_row("a", "Berlin, Germany", duplicate_of="kept", score=88, score_reason="a"),
@@ -531,7 +536,7 @@ class ReadingPlanTests(unittest.TestCase):
         ]
         writes = {w["opportunity_id"]: w for w in rerank.plan_readings(rows, RANKER)}
         self.assertNotIn("kept", writes)  # jamais notée : aucune lecture inventée
-        self.assertEqual((writes["b"]["score"], writes["b"]["base_score"]), (91, 91))
+        self.assertEqual((writes["b"]["score"], writes["b"]["base_score"]), (90, 91))
         self.assertEqual((writes["a"]["score"], writes["a"]["base_score"]), (0, 88))
         rows = applied(rows, list(writes.values()))
         self.assertEqual(rerank.plan_readings(rows, RANKER), [])
@@ -539,7 +544,7 @@ class ReadingPlanTests(unittest.TestCase):
         # L'IA note la ligne gardée : elle prend sa place, la copie s'efface.
         rows = [{**r, "score": 85, "score_reason": "k"} if r["id"] == "kept" else r for r in rows]
         writes = {w["opportunity_id"]: w for w in rerank.plan_readings(rows, RANKER)}
-        self.assertEqual((writes["kept"]["base_score"], writes["kept"]["score"]), (85, 85))
+        self.assertEqual((writes["kept"]["base_score"], writes["kept"]["score"]), (85, 88))
         self.assertEqual((writes["b"]["score"], writes["b"]["base_score"]), (0, 91))
         self.assertNotIn("a", writes)
         self.assertEqual(rerank.plan_readings(applied(rows, list(writes.values())), RANKER), [])
@@ -583,6 +588,85 @@ class ReadingPlanTests(unittest.TestCase):
         )
         self.assertEqual((writes["bare"]["score"], writes["bare"]["rank_flags"]), (None, []))
         self.assertNotIn("aussi sur", writes["kept"]["score_reason"])
+        self.assertNotIn("médiane", writes["kept"]["score_reason"])
+
+
+class OneScorePerPostingTests(unittest.TestCase):
+    """La même annonce lue plusieurs fois par l'IA (une fois par source) reçoit des notes à
+    dix points d'écart. La ligne visible porte leur médiane : la note ne dépend plus de la
+    copie élue. Chaque ligne garde SA note d'intérêt (`base_score`) : rien n'est recopié."""
+
+    @staticmethod
+    def _plan(rows: list[dict], **kw) -> dict[str, dict]:
+        return {w["opportunity_id"]: w for w in rerank.plan_readings(rows, RANKER, **kw)}
+
+    def test_three_readings_of_one_posting_agree_on_their_median(self) -> None:
+        rows = [
+            reading_row("kept", "Berlin, BE, DE", source="indeed", score=85, score_reason="k"),
+            reading_row("a", "Berlin, Germany", duplicate_of="kept", score=88, score_reason="a"),
+            reading_row("b", "Berlin, Germany", duplicate_of="kept", score=97, score_reason="b"),
+        ]
+        writes = self._plan(rows)
+        self.assertEqual((writes["kept"]["base_score"], writes["kept"]["score"]), (85, 88))
+        self.assertEqual(
+            writes["kept"]["score_reason"],
+            "Allemagne : sans visa — k (aussi sur LinkedIn ; note médiane de 3 lectures)",
+        )
+        self.assertEqual((writes["a"]["base_score"], writes["a"]["score"]), (88, 0))
+        self.assertEqual((writes["b"]["base_score"], writes["b"]["score"]), (97, 0))
+        self.assertEqual(rerank.plan_readings(applied(rows, list(writes.values())), RANKER), [])
+
+    def test_two_readings_meet_halfway_and_the_penalty_applies_to_that(self) -> None:
+        rows = [
+            reading_row("kept", "New York, NY, US", source="indeed", score=90, score_reason="k"),
+            reading_row("a", "New York, NY", duplicate_of="kept", score=81, score_reason="a"),
+        ]
+        kept = self._plan(rows)["kept"]
+        self.assertEqual(kept["base_score"], 90)
+        self.assertEqual(kept["score"], 47)  # médiane 86 (85,5 arrondi), visa × 0,55
+        self.assertIn("intérêt 86", kept["score_reason"])
+        self.assertIn("note médiane de 2 lectures", kept["score_reason"])
+
+    def test_readings_that_agree_say_nothing_about_it(self) -> None:
+        rows = [
+            reading_row("kept", "Berlin, BE, DE", score=90, score_reason="k"),
+            reading_row("a", "Berlin, Germany", duplicate_of="kept", score=90, score_reason="a"),
+        ]
+        kept = self._plan(rows)["kept"]
+        self.assertEqual(kept["score"], 90)
+        self.assertNotIn("médiane", kept["score_reason"])
+
+    def test_a_provisional_or_dropped_score_never_enters_the_median(self) -> None:
+        heuristic, dropped = "[heuristique] stage confirmé", "[écarté par règles] hors sujet"
+        for kept_note, copy_note, expected in (
+            ((60, heuristic), (90, "a"), 60),  # la note de repli reste telle quelle
+            ((90, "k"), (60, heuristic), 90),  # et ne tire pas une vraie note vers le bas
+            ((0, dropped), (90, "a"), 0),  # écartée par les règles du compte : elle le reste
+            ((90, "k"), (0, dropped), 90),
+        ):
+            rows = [
+                reading_row(
+                    "kept", "Berlin, BE, DE", score=kept_note[0], score_reason=kept_note[1]
+                ),
+                reading_row(
+                    "a",
+                    "Berlin, Germany",
+                    duplicate_of="kept",
+                    score=copy_note[0],
+                    score_reason=copy_note[1],
+                ),
+            ]
+            kept = self._plan(rows)["kept"]
+            self.assertEqual(kept["score"], expected, (kept_note, copy_note))
+            self.assertNotIn("médiane", kept["score_reason"])
+
+    def test_a_copy_on_the_kanban_keeps_its_own_score_and_stays_out_of_the_median(self) -> None:
+        rows = [
+            reading_row("kept", "Berlin, BE, DE", score=90, score_reason="k"),
+            reading_row("mine", "Berlin, Germany", duplicate_of="kept", score=70, score_reason="m"),
+        ]
+        writes = self._plan(rows, tracked={"mine"})
+        self.assertEqual((writes["kept"]["score"], writes["mine"]["score"]), (90, 70))
 
 
 if __name__ == "__main__":

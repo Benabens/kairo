@@ -4,7 +4,7 @@
     uv run python rerank.py --all               # le fait
     uv run python rerank.py                     # le compte du client (défaut : le propriétaire)
     uv run python rerank.py --user a@b.c        # un compte précis
-    uv run python rerank.py --user-id <uuid> --skip-facts   # le job `rerank` du worker
+    uv run python rerank.py --user-id <uuid> --stale-facts  # le job `rerank` du worker
     uv run python rerank.py --all --report 25   # + répartition des notes et tête du classement
     uv run python rerank.py --all --scheduled   # planifié : rien avant le premier recalcul
 
@@ -101,26 +101,49 @@ def plan_duplicates(rows: list[dict], described: set[str]) -> list[dict]:
     ]
 
 
-def _hidden_copies(rows: list[dict], tracked: frozenset[str] | set[str]) -> dict[str, str]:
-    """{copie cachée pour ce compte: ligne gardée}.
+def _real_note(row: dict) -> int | None:
+    """La note d'intérêt d'une ligne si c'est une vraie lecture de l'IA : ni absente, ni à 0
+    (écartée par les règles), ni marquée (« [heuristique] », note de repli)."""
+    score, reason = ranking.interest(row)
+    return score if score and not str(reason or "").startswith("[") else None
+
+
+def _median(notes: list[int]) -> int:
+    """Médiane entière, le demi-point arrondi vers le haut."""
+    ordered = sorted(notes)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid] + 1) // 2
+
+
+def _hidden_copies(
+    rows: list[dict], tracked: frozenset[str] | set[str]
+) -> tuple[dict[str, str], dict[str, list[int]]]:
+    """({copie cachée pour ce compte: ligne gardée}, {ligne visible: notes de l'annonce}).
 
     Une copie n'est cachée que si le compte VOIT la ligne gardée. Deux exceptions : une offre
     qu'il suit à son kanban (sa carte garde sa note) ; et, quand la ligne gardée n'a pas
-    encore de note, la mieux notée de ses copies — elle en tient lieu avec SA note, pour que
-    l'annonce ne disparaisse pas de la liste en attendant que l'IA lise la ligne gardée."""
+    encore de note, la mieux notée de ses copies — elle en tient lieu, pour que l'annonce ne
+    disparaisse pas de la liste en attendant que l'IA lise la ligne gardée.
+
+    Les notes de l'annonce : les vraies lectures de l'IA sur la ligne visible et sur les
+    copies cachées derrière elle. La même annonce lue sur deux sources reçoit des notes à dix
+    points d'écart ; leur médiane ne dépend pas de la copie élue."""
     by_id = {row["id"]: row for row in rows}
     copies: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         if row.get("duplicate_of") in by_id and row["id"] not in tracked:
             copies[row["duplicate_of"]].append(row)
     hidden: dict[str, str] = {}
+    notes: dict[str, list[int]] = {}
     for kept_id, group in copies.items():
         noted = [c for c in group if (ranking.interest(c)[0] or 0) > 0]
         stand_in = None
         if noted and ranking.interest(by_id[kept_id])[0] is None:
             stand_in = min(noted, key=lambda c: (-ranking.interest(c)[0], str(c["id"])))["id"]
         hidden.update({c["id"]: kept_id for c in group if c["id"] != stand_in})
-    return hidden
+        real = [n for n in map(_real_note, [by_id[kept_id], *group]) if n is not None]
+        notes[stand_in or kept_id] = real
+    return hidden, notes
 
 
 def plan_readings(
@@ -131,7 +154,7 @@ def plan_readings(
     `rows` : une ligne par offre visible (`_READING_SELECT`), notée ou non. `tracked` : les
     offres que CE compte suit à son kanban."""
     by_id = {row["id"]: row for row in rows}
-    hidden = _hidden_copies(rows, tracked)
+    hidden, notes = _hidden_copies(rows, tracked)
     also_on: dict[str, set[str]] = defaultdict(set)  # ligne gardée → sources de ses copies
     for copy_id, kept_id in hidden.items():
         also_on[kept_id].add(ranking.source_label(by_id[copy_id].get("source")))
@@ -156,9 +179,18 @@ def plan_readings(
                 "rank_flags": [],
             }
         else:
-            expected = ranker.reading(base_score, base_reason, row)
+            # Plusieurs vraies lectures de la même annonce, dont celle de cette ligne : leur
+            # médiane est la note qu'on corrige. Sa note d'intérêt à elle ne change pas.
+            peers = notes.get(row["id"], [])
+            shown = _median(peers) if len(peers) > 1 and _real_note(row) is not None else None
+            expected = ranker.reading(base_score, base_reason, row, shown=shown)
+            asides = []
             if also_on[row["id"]] and base_score > 0:
-                expected["score_reason"] += f" (aussi sur {', '.join(sorted(also_on[row['id']]))})"
+                asides.append(f"aussi sur {', '.join(sorted(also_on[row['id']]))}")
+            if shown is not None and shown != base_score:
+                asides.append(f"note médiane de {len(peers)} lectures")
+            if asides:
+                expected["score_reason"] += f" ({' ; '.join(asides)})"
         expected = {"base_score": base_score, "base_reason": base_reason, **expected}
         current = {k: row.get(k) for k in _READING_KEYS} | {
             "rank_flags": row.get("rank_flags") or []
@@ -403,16 +435,22 @@ def run(
     *,
     dry_run: bool,
     facts: bool = True,
+    stale_only: bool = False,
     top: int = 0,
     client_for: Callable[[str], object] | None = None,
     log: Callable[[str], None] = print,
 ) -> Report:
-    """Les trois passes. `client_for(user_id)` rend le client qui agit pour un compte."""
+    """Les trois passes. `client_for(user_id)` rend le client qui agit pour un compte.
+
+    `stale_only` (le job d'un compte) : les annonces à relire le sont, mais les doublons ne
+    sont réélus que si l'une d'elles l'a été — la clé de doublon ne change pas sans cela, et
+    cette passe relit tout le catalogue."""
     report = Report()
     pending = Pending() if dry_run else None
     if facts:
         report.facts = refresh_facts(client, dry_run=dry_run, pending=pending, log=log)
         log(f"▸ faits du catalogue : {report.facts} annonce(s) (re)lue(s)")
+    if facts and (report.facts or not stale_only):
         report.duplicates_set, report.duplicates_cleared = refresh_duplicates(
             client, dry_run=dry_run, pending=pending
         )
@@ -448,8 +486,15 @@ def main() -> None:
         help="identifiant d'un compte précis (le worker : aucune adresse dans un journal)",
     )
     ap.add_argument("--dry-run", action="store_true", help="dit ce qui changerait, n'écrit rien")
-    ap.add_argument(
+    how = ap.add_mutually_exclusive_group()
+    how.add_argument(
         "--skip-facts", action="store_true", help="ne relit ni les annonces ni les doublons"
+    )
+    how.add_argument(
+        "--stale-facts",
+        action="store_true",
+        help="relit les annonces à relire ; les doublons seulement si l'une d'elles l'a été "
+        "(le job d'un compte)",
     )
     ap.add_argument(
         "--scheduled",
@@ -487,7 +532,14 @@ def main() -> None:
 
     if args.dry_run:
         print("--dry-run : rien n'est écrit ; les trois passes sont calculées en mémoire.")
-    report = run(client, user_ids, dry_run=args.dry_run, facts=not args.skip_facts, top=args.report)
+    report = run(
+        client,
+        user_ids,
+        dry_run=args.dry_run,
+        facts=not args.skip_facts,
+        stale_only=args.stale_facts,
+        top=args.report,
+    )
     total = sum(report.accounts.values())
     print(
         f"Terminé : {report.facts} annonce(s) lue(s), "

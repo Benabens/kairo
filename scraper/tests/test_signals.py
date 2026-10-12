@@ -167,6 +167,227 @@ class LevelFromDescriptionTests(unittest.TestCase):
         self.assertEqual(got["level_quote"], "Master's students only")
 
 
+FR = "Vélizy-Villacoublay, A8, FR"
+
+
+class FrenchLevelWordingTests(unittest.TestCase):
+    """Phrases relevées le 13/10/2026 dans les stages français du catalogue qui ont leur
+    texte : la lecture d'avant n'y voyait aucun niveau."""
+
+    def test_french_enrolment_sentences_ask_for_a_master(self) -> None:
+        for text in (
+            "Actuellement en dernière année de cycle d'Ingénieur ou équivalent avec une "
+            "spécialisation en Traitement d'Images ou Intelligence Artificielle.",
+            "Actuellement en Bac+5/4 en école d'ingénieurs ou université, avec une "
+            "spécialisation en informatique, génie logiciel ou domaine connexe.",
+            "Vous suivez un cursus de niveau **BAC+5** avec une spécialisation en informatique "
+            "et vous recherchez un stage pour une durée de **6 mois** ?",
+            "Vos qualifications * Vous êtes étudiant.e BAC+5 en ingénierie en spécialisation IA.",
+            "Actuellement en Master 2 (ou équivalent école d'ingénieur / université) en Data "
+            "Science, Chimie computationnelle ou domaine connexe.",
+            "Vous êtes actuellement en Master 2 / Bac+5 (école d'ingénieur ou université).",
+            "Nous recherchons un(e) candidat(e) en dernière année d’école d'ingénieur ou de "
+            "commerce, spécialisé en Data Science.",
+            "**Profil :** M1 ou M2 en alternance",
+        ):
+            got = read("STAGE - Ingénieur Logiciel - C++ & IA (F/H)", text, location=FR)
+            self.assertEqual((got.get("level"), got.get("level_sure")), ("msc", True), text)
+
+    def test_an_equivalent_diploma_is_the_same_level_an_equivalent_experience_is_a_wish(
+        self,
+    ) -> None:
+        diploma = read("Stage R&D", "Vous préparez un Bac+5 ou équivalent en informatique.")
+        self.assertEqual((diploma.get("level"), diploma.get("level_sure")), ("msc", True))
+        experience = read(
+            "Research Intern",
+            "Currently pursuing a Master's degree, or equivalent practical experience.",
+        )
+        self.assertEqual((experience.get("level"), experience.get("level_sure")), ("msc", False))
+
+    def test_a_list_that_starts_at_the_bachelor_stays_open(self) -> None:
+        for text in (
+            "Niveau d études *BAC + 3 validé, BAC + 4 validé, BAC + 5 validé ou en cours*",
+            "Vous êtes étudiant(e) en Licence 3, Master 1 ou Master 2 en informatique.",
+        ):
+            self.assertNotIn("level", read("Stagiaire école (F/H)", text, location=FR), text)
+
+    def test_inline_bullets_are_separate_sentences(self) -> None:
+        # Indeed rend les listes sur une ligne, puces « * » : chaque puce est une phrase.
+        blob = (
+            "What you'll bring * Are in the final year of a degree in Computer Science, "
+            "Artificial Intelligence, Software Engineering, or a related field * Have basic "
+            "experience with Python through coursework * Our mentors hold a PhD"
+        )
+        got = read("IA Engineer Intern (x/f/m) - Paris", blob, location="Paris, A8, FR")
+        self.assertEqual((got.get("level"), got.get("level_sure")), ("bsc_final", False))
+        self.assertIn("final year", got["level_quote"])
+
+    def test_final_year_of_a_bachelor_or_master_is_open_to_bachelors(self) -> None:
+        text = (
+            "This internship is intended for students enrolled in their penultimate/final year "
+            "of education in an accredited full-time Bachelors or Masters degree program."
+        )
+        self.assertNotIn("level", read("Software Engineering Intern, 2027", text))
+
+
+class SixMonthsInFranceTests(unittest.TestCase):
+    """En France, un stage de six mois est le plus souvent le stage de fin d'études : sans
+    autre indice, c'est signalé (« à vérifier »), jamais tranché."""
+
+    PARIS = "Paris, Île-de-France, France"
+
+    def test_six_months_in_france_is_flagged(self) -> None:
+        for title, text in (
+            ("Stage - 6 mois - Quantitative Algo Trading – Rates F/H", None),
+            ("Software Engineer Internship (6 months from feb/march 2027)", None),
+            (
+                "STAGE - ASSISTANT DATA SCIENTIST (F/H/X)",
+                "**Pour 6 mois à partir de janvier 2027**",
+            ),
+            ("Stage Data Scientist IA", "**Durée du stage :** 6 mois conventionnés."),
+            ("Stage - Développeur Python", "Stage de six mois à pourvoir dès que possible."),
+        ):
+            got = read(title, text, location=self.PARIS, space="internship")
+            self.assertEqual((got.get("level"), got.get("level_sure")), ("msc", False), title)
+            self.assertRegex(got["level_quote"], r"(?i)(6|six)[ -]?mo")
+
+    def test_elsewhere_six_months_says_nothing(self) -> None:
+        got = read(
+            "2027 - Software Engineer Intern, Dublin - 6 Month Internship",
+            location="Dublin, County Dublin, Ireland",
+            space="internship",
+        )
+        self.assertNotIn("level", got)
+
+    def test_a_range_or_another_duration_says_nothing(self) -> None:
+        for title in (
+            "Stage 4 à 6 mois - Data Engineer",
+            "Stage de 3-6 mois - Développeur",
+            "Stage 2 mois - Assistant développeur",
+            "Stage de 16 mois en alternance",
+        ):
+            got = read(title, location=self.PARIS, space="internship")
+            self.assertNotIn("level", got, title)
+
+    def test_a_stated_level_wins_over_the_duration(self) -> None:
+        opened = read(
+            "Stage - Data",
+            "Étudiant(e) de niveau Bac+3 à Bac+5 en informatique. Stage de 6 mois.",
+            location=self.PARIS,
+            space="internship",
+        )
+        self.assertNotIn("level", opened)
+        asked = read(
+            "Stage - Data",
+            "Vous préparez un diplôme de niveau Bac+5. Stage de 6 mois.",
+            location=self.PARIS,
+            space="internship",
+        )
+        self.assertEqual((asked["level"], asked["level_sure"]), ("msc", True))
+
+    def test_only_an_internship_is_read_that_way(self) -> None:
+        self.assertNotIn(
+            "level", read("CDD 6 mois - Data Analyst", location=self.PARIS, space="job")
+        )
+        self.assertNotIn("level", read("Stage - 6 mois - Data", location=self.PARIS))
+
+
+class ContractTypeTests(unittest.TestCase):
+    """Une annonce rangée en stage par la recherche qui l'a trouvée n'en est pas forcément
+    un : LinkedIn rend aussi des postes salariés. Le titre, puis le texte, le disent."""
+
+    def test_a_title_that_names_no_internship_is_flagged(self) -> None:
+        for title in (
+            "Research Engineer, Cybersecurity RL (Reinforcement Learning)",  # Anthropic, Zurich
+            "Data Scientist",  # CFM, Paris
+            "Quantitative Researcher",
+            "Entry-Level Quantitative Researcher",
+            "Ingénieur Machine Learning IA",
+            "Software Development Engineer – 2026",
+            "Graduate Software Engineer",
+        ):
+            self.assertEqual(read(title, space="internship").get("role"), "unmarked", title)
+
+    def test_a_word_for_internship_in_any_language_settles_it(self) -> None:
+        for title in (
+            "Machine Learning Intern 2027 (Dublin)",
+            "Quantitative Research Internship (2027 Start)",
+            "Stage : Distillation de modèles de conduite autonome",
+            "STAGE 2027 - Scientific Machine Learning",
+            "Stagiaire école (F/H) - développeur Data Science et IA",
+            "Praktikum Softwareentwicklung (m/w/d)",
+            "Werkstudent Data Engineering",
+            "Masterarbeit im Bereich Machine Learning",
+            "Trading Production Engineer University Co - Op Placement 2027",
+            "Summer Analyst 2027 - Global Markets",
+            "Student Researcher, 2027",
+            "Campus Systems Engineer (Intern)",
+            "Alternance - Data Scientist",
+            "Thèse CIFRE - Apprentissage par renforcement",
+            "Graduate Trainee - Technology",
+            "AI Residency Program",
+            "Stagista Data Analyst",
+            "Becario/a de Ingeniería de Datos",
+            "Afstudeerstage AI",
+            "[NAVER Cloud] 월드 모델 ML 엔지니어 (체험형 인턴)",
+            "软件工程实习生",
+            "ソフトウェアエンジニア インターン",
+        ):
+            self.assertNotIn("role", read(title, space="internship"), title)
+
+    def test_the_text_can_say_it_when_the_title_does_not(self) -> None:
+        said = (
+            "This is a 12-week internship. Interns are paired with a mentor and ship a project "
+            "to production, with the support of the whole engineering team around them."
+        )
+        self.assertNotIn(
+            "role", read("Software Development Engineer – 2026", said, space="internship")
+        )
+        silent = (
+            "CDI. Vous rejoignez l'équipe Data et concevez les modèles de recommandation du "
+            "site, de la collecte des données jusqu'à leur mise en production, en autonomie."
+        )
+        got = read("Ingénieur Machine Learning IA", silent, space="internship")
+        self.assertEqual(got.get("role"), "unmarked")
+        # Même court, un texte qui le dit suffit.
+        self.assertNotIn("role", read("Data Scientist", "Internship.", space="internship"))
+        self.assertNotIn(
+            "role",
+            read("Data Scientist", "Ce stage de 6 mois est conventionné.", space="internship"),
+        )
+
+    def test_words_a_salaried_posting_also_uses_do_not_make_it_an_internship(self) -> None:
+        # « stage » (étape), « PhD » (souhaité), « students » (les clients), « summer »…
+        noise = (
+            "We are an early-stage startup. A PhD is a plus. Our users are students and summer "
+            "is our peak season. You own every stage of the pipeline, in close Zusammenarbeit "
+            "with the placement team, and join our fellowship of engineers."
+        )
+        got = read("Machine Learning Engineer", noise, space="internship")
+        self.assertEqual(got.get("role"), "unmarked")
+
+    def test_a_senior_title_is_never_an_internship_whatever_the_text_says(self) -> None:
+        text = "You will mentor our interns and lead the Sim2Real roadmap. " * 5
+        for title in (
+            "Senior Machine Learning Engineer - Sim2Real & Machine Modeling",
+            "Sr. Data Engineer",
+            "Staff Software Engineer",
+            "Lead Data Scientist",
+            "Principal Researcher",
+            "Head of Machine Learning",
+            "Ingénieur logiciel confirmé (H/F)",
+        ):
+            self.assertEqual(read(title, text, space="internship").get("role"), "senior", title)
+        self.assertNotIn("role", read("Senior Leadership Internship Programme", space="internship"))
+        self.assertEqual(
+            read("Technical Leadership Associate", space="internship").get("role"), "unmarked"
+        )
+
+    def test_other_spaces_and_private_offers_are_left_alone(self) -> None:
+        for extra in ({"space": "job"}, {"space": "program"}, {}):
+            self.assertNotIn("role", read("Senior Data Scientist", **extra), extra)
+
+
 class LanguageTests(unittest.TestCase):
     def test_script_gives_the_language(self) -> None:
         self.assertEqual(

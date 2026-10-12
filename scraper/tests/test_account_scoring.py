@@ -195,10 +195,21 @@ class RunTests(unittest.TestCase):
         )
 
     def test_the_owner_ceiling_on_salaried_jobs_does_not_apply_to_other_accounts(self) -> None:
-        # Le client simulé répond kind = job avec des notes > 49 : rien n'est plafonné.
-        _report, written = self._run(self._db([offer(1, "Data Engineer")]), ScriptedClient(), 5)
+        # Le client simulé répond kind = job avec des notes > 49 : rien n'est plafonné. Un
+        # autre compte peut chercher un emploi : dans l'espace des postes, sa note est la sienne.
+        job = offer(1, "Data Engineer", space="job", kind="job")
+        _report, written = self._run(self._db([job]), ScriptedClient(), 5)
         self.assertEqual(written[0][1][0]["score"], 51)
         self.assertNotIn("plafonné", written[0][1][0]["score_reason"])
+
+    def test_a_salaried_job_filed_as_an_internship_sinks_in_the_internship_list(self) -> None:
+        # Le rangement vient de la recherche qui a trouvé l'annonce, pas de l'annonce : dans
+        # la liste des stages, ce qui n'en est pas un descend, pour tous les comptes.
+        misfiled = offer(1, "Data Engineer")
+        _report, written = self._run(self._db([misfiled]), ScriptedClient(), 5)
+        reading = written[0][1][0]
+        self.assertEqual((reading["base_score"], reading["score"]), (51, 26))
+        self.assertEqual(reading["rank_flags"], ["type:à-vérifier"])
 
     def test_offers_already_scored_with_the_current_profile_are_not_paid_twice(self) -> None:
         client = ScriptedClient()
