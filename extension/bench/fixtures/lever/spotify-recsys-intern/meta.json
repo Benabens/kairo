@@ -1,0 +1,26 @@
+{
+ "url": "https://jobs.lever.co/spotify/e7f6e680-bf86-4da6-8711-afe44b84fa41/apply",
+ "recordedAt": "2026-10-12T18:32:52.901Z",
+ "board": "spotify",
+ "jobId": "e7f6e680-bf86-4da6-8711-afe44b84fa41",
+ "variant": "classic",
+ "title": "Spotify - RecSys 2026 — Intern",
+ "company": "spotify",
+ "notes": [
+  "15 groupe(s) de cases",
+  "3 liste(s) native(s)"
+ ],
+ "controls": {
+  "total": 28,
+  "text": 9,
+  "textarea": 0,
+  "select": 3,
+  "react_select": 0,
+  "react_select_multi": 0,
+  "combobox_remote": 0,
+  "dropdown_custom": 0,
+  "file": 1,
+  "checkbox": 15,
+  "radio": 0
+ }
+}

@@ -16,6 +16,11 @@ test.use({ launchOptions: { args: OFFLINE_ARGS }, serviceWorkers: "block" });
 
 const BUDGET_MB = 30;
 const all = witnesses();
+/** Le premier champ du formulaire de chaque plateforme : la preuve qu'il est là. */
+const FIRST_FIELD: Record<string, string> = {
+  greenhouse: "form #first_name, form [name*='first_name']",
+  lever: "form#application-form input[name=name]",
+};
 
 /** Requêtes parties vers le vrai réseau malgré l'archive : elles meurent à la résolution du nom. */
 function watchEscapes(page: Page): string[] {
@@ -33,7 +38,7 @@ async function open(page: Page, witness: Witness): Promise<{ missed: string[]; e
   const live = await replay(page.context(), witness.name);
   await page.goto(live.url);
   expect(page.url().split("#")[0]).toBe(witness.meta.url);
-  await expect(page.locator("form #first_name, form [name*='first_name']").first()).toBeVisible();
+  await expect(page.locator(FIRST_FIELD[witness.ats] ?? FIRST_FIELD.greenhouse).first()).toBeVisible();
   if (witness.meta.variant === "react") {
     // Hydraté : React a posé ses props sur les nœuds rendus par le serveur.
     await page.waitForFunction(() => {
@@ -80,8 +85,12 @@ test.describe("chaque témoin, hors ligne", () => {
   for (const witness of all) {
     test(`${witness.name} : chargé, hydraté, bouton final intact, rien ne sort`, async ({ page }) => {
       const { missed, escaped } = await open(page, witness);
-      if (witness.meta.variant === "react") await opensReactSelect(page);
-      else await opensCustomList(page);
+      // Greenhouse : une liste qui s'ouvre prouve que la page écoute. Lever : formulaire rendu par
+      // le serveur, listes natives — rien à sonder.
+      if (witness.ats === "greenhouse") {
+        if (witness.meta.variant === "react") await opensReactSelect(page);
+        else await opensCustomList(page);
+      }
       await page.waitForLoadState("networkidle");
 
       const final = await finalButton(page);
@@ -193,5 +202,9 @@ test.describe("les archives respectent les règles du banc", () => {
     expect(new Set(greenhouse.map((w) => w.meta.company)).size).toBeGreaterThanOrEqual(6);
     expect(greenhouse.filter((w) => w.meta.board === "pinterest").length).toBeGreaterThanOrEqual(2);
     expect(greenhouse.some((w) => w.meta.board === "janestreet" && w.meta.variant === "custom")).toBe(true);
+    // Chantier 2 : au moins trois vrais formulaires par plateforme que le copilote remplit.
+    const lever = all.filter((w) => w.ats === "lever");
+    expect(lever.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(lever.map((w) => w.meta.board)).size).toBeGreaterThanOrEqual(3);
   });
 });

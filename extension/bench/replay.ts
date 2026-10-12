@@ -222,6 +222,18 @@ function liveAnswer(method: string, url: string): { status: number; contentType:
     return { status: 200, contentType: "application/json", body: '{"did_you_mean":null}' };
   }
   if (method === "POST" && /^https:\/\/[a-z0-9.-]+\.amazonaws\.com\/?$/.test(url)) return { status: 201, contentType: "application/xml", body: "" };
+  // Lever : la ville se cherche à la frappe (`GET /searchLocations?text=…`). Cette adresse refuse
+  // un robot qui se déclare (403, constaté le 12/10/2026) : rien n'en est enregistré. Le banc
+  // répond donc par une liste FABRIQUÉE, de la forme que le script de la page lit (`name` affiché,
+  // l'objet rangé dans le champ caché) : la ville demandée, deux fois, et une ville d'un autre nom.
+  const lever = method === "GET" ? /^https:\/\/jobs\.(?:eu\.)?lever\.co\/searchLocations\?text=([^&]*)$/.exec(url) : null;
+  if (lever) {
+    const city = decodeURIComponent(lever[1]);
+    const names = [`${city}ville, Ailleurs, FRA`, `${city}, Vaud, CHE`, `${city}, Indre-et-Loire, FRA`];
+    return { status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(names.map((name, i) => ({ name, id: `banc-${i}` }))) };
+  }
+  // Lever : le CV déposé part aussitôt à l'analyse (`POST /parseResume`) ; sans réponse, la page dit qu'elle n'a pas su le lire.
+  if (method === "POST" && /^https:\/\/jobs\.(?:eu\.)?lever\.co\/parseResume$/.test(url)) return { status: 200, contentType: "application/json", body: "{}" };
   return null;
 }
 
