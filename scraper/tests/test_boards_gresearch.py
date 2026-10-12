@@ -1,0 +1,105 @@
+"""Connecteur G-Research, contre des extraits enregistrés de son site (WordPress)."""
+
+from __future__ import annotations
+
+import unittest
+
+import httpx
+
+from sources.boards import gresearch
+from sources.boards.core import BoardTarget
+from tests.boards_fixtures import load, replay
+
+GRESEARCH = BoardTarget(provider="gresearch", name="G-Research", slug="gresearch.com")
+
+_PAGES = {
+    "/vacancies/": "gresearch/vacancies.html",
+    # Le site annonce une page suivante, qui rend la même liste (constaté le 12/10/2026).
+    "/vacancies/page/2/": "gresearch/vacancies_page2.html",
+    "/vacancies/hr-placement-year/": "gresearch/hr-placement-year.html",
+    "/vacancies/liquidity-program-manager/": "gresearch/liquidity-program-manager.html",
+}
+
+
+def gresearch_site(request: httpx.Request) -> httpx.Response | None:
+    """www.gresearch.com tel qu'il répondait le 12/10/2026 (4 annonces gardées sur 67)."""
+    if request.url.host != "www.gresearch.com" or request.url.path not in _PAGES:
+        return None
+    return httpx.Response(200, text=load(_PAGES[request.url.path]))
+
+
+class GResearchListingTests(unittest.TestCase):
+    def test_la_liste_et_son_arret(self) -> None:
+        """La page suivante ne rend rien de neuf : la lecture s'arrête là, sans doublon."""
+        http, seen = replay(gresearch_site)
+        stubs = gresearch.listing(http, GRESEARCH)
+
+        self.assertEqual(
+            [stub.id for stub in stubs],
+            [
+                "hr-placement-year",
+                "liquidity-program-manager",
+                "quant-research-internship",
+                "graduate-machine-learning-engineer",
+            ],
+        )
+        self.assertEqual([r.url.path for r in seen], ["/vacancies/", "/vacancies/page/2/"])
+
+    def test_titre_lieu_et_adresse(self) -> None:
+        http, _ = replay(gresearch_site)
+        stub = gresearch.listing(http, GRESEARCH)[0]
+
+        self.assertEqual(stub.title, "HR Placement Year")
+        self.assertEqual(stub.location, "London")
+        self.assertEqual(stub.url, "https://www.gresearch.com/vacancies/hr-placement-year/")
+        self.assertIsNone(stub.student)  # le site ne range pas ses annonces : le titre décide
+
+
+class GResearchDetailTests(unittest.TestCase):
+    def test_annonce_lue_dans_les_donnees_de_la_page(self) -> None:
+        http, _ = replay(gresearch_site)
+        stub = gresearch.listing(http, GRESEARCH)[0]
+        offer = gresearch.detail(http, GRESEARCH, stub)
+
+        self.assertEqual(offer.title, "HR Placement Year")
+        self.assertEqual(offer.company, "G-Research")
+        self.assertEqual(offer.location, "London")
+        self.assertEqual(offer.kind, "internship")
+        self.assertEqual(offer.source, "ats:gresearch:gresearch.com")
+        self.assertEqual(offer.url, "https://www.gresearch.com/vacancies/hr-placement-year/")
+        self.assertIn("12-month placement opportunity", offer.description)
+        self.assertNotIn("<p>", offer.description)
+
+    def test_la_date_du_site_n_est_pas_une_date_de_publication(self) -> None:
+        """Le site recrée ses pages chaque nuit : les deux annonces portent la date de la
+        veille à une seconde près (23:05:09 et 23:05:08). Elle n'est pas reprise."""
+        http, _ = replay(gresearch_site)
+        first, second = gresearch.listing(http, GRESEARCH)[:2]
+
+        self.assertIsNone(gresearch.detail(http, GRESEARCH, first).posted_at)
+        self.assertIsNone(gresearch.detail(http, GRESEARCH, second).posted_at)
+
+    def test_page_sans_annonce_lisible(self) -> None:
+        def bare(request: httpx.Request) -> httpx.Response | None:
+            if request.url.path == "/vacancies/hr-placement-year/":
+                return httpx.Response(200, text="<html><body>Vacancy</body></html>")
+            return gresearch_site(request)
+
+        http, _ = replay(bare)
+        stub = gresearch.listing(http, GRESEARCH)[0]
+        with self.assertRaises(ValueError):
+            gresearch.detail(http, GRESEARCH, stub)
+
+    def test_detection_et_identifiant(self) -> None:
+        self.assertEqual(
+            gresearch.detect("https://www.gresearch.com/vacancies/", ""),
+            {"slug": "gresearch.com", "params": {}},
+        )
+        self.assertIsNone(gresearch.detect("https://www.notgresearch.com/vacancies/", ""))
+        self.assertEqual(
+            gresearch.posting_id("https://www.gresearch.com/vacancies/hr-placement-year/"),
+            "hr-placement-year",
+        )
+        self.assertIsNone(gresearch.posting_id("https://www.gresearch.com/vacancies/"))
+        self.assertIsNone(gresearch.posting_id("https://www.gresearch.com/vacancies/page/2/"))
+        self.assertIsNone(gresearch.posting_id("https://example.com/vacancies/hr-placement-year/"))

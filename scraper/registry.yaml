@@ -65,6 +65,13 @@ sources:
   # Amazon : les catégories étudiantes de amazon.jobs (studentprograms, university).
   - {company: Amazon, provider: amazon, slug: amazon.jobs,
      careers_url: "https://www.amazon.jobs/en/"}
+  # D. E. Shaw : toutes les annonces sont dans les données de sa page ; le site range lui-même
+  # ses stages à part. Nom du catalogue (celui que LinkedIn emploie) : « The D. E. Shaw Group ».
+  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com,
+     careers_url: "https://www.deshaw.com/careers/choose-your-path"}
+  # G-Research : liste HTML du site, une page par annonce.
+  - {company: G-Research, provider: gresearch, slug: gresearch.com,
+     careers_url: "https://www.gresearch.com/vacancies/"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles,

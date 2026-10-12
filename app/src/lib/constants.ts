@@ -318,6 +318,8 @@ export function sourceLabel(source: string): string {
       avature: "Avature",
       talnet: "tal.net",
       amazon: "Amazon",
+      deshaw: "D. E. Shaw",
+      gresearch: "G-Research",
     };
     return ATS[provider] ?? (provider ? provider[0].toUpperCase() + provider.slice(1) : source);
   }

@@ -9,12 +9,34 @@ from __future__ import annotations
 
 import re
 
-from . import amazon, avature, eightfold, janestreet, jibe, oracle, talnet, workday
+from . import (
+    amazon,
+    avature,
+    deshaw,
+    eightfold,
+    gresearch,
+    janestreet,
+    jibe,
+    oracle,
+    talnet,
+    workday,
+)
 from .core import Connector
 
 CONNECTORS: dict[str, Connector] = {
     module.PROVIDER: module
-    for module in (eightfold, workday, oracle, janestreet, jibe, amazon, avature, talnet)
+    for module in (
+        eightfold,
+        workday,
+        oracle,
+        janestreet,
+        jibe,
+        amazon,
+        avature,
+        talnet,
+        deshaw,
+        gresearch,
+    )
 }
 
 # Annonces des plateformes lues par `sources/ats.py` : leur identifiant dans l'adresse.

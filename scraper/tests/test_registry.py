@@ -66,6 +66,9 @@ class RegistryFileTests(unittest.TestCase):
         campus = by_key[("talnet", "morganstanley.tal.net/1")]
         self.assertTrue(campus.all_titles)  # tableau campus : tout est collecté
         self.assertEqual(campus.params["board"], 1)
+        # Le nom du catalogue, pour que la reprise LinkedIn et la page carrière se rejoignent.
+        self.assertEqual(by_key[("deshaw", "deshaw.com")].name, "The D. E. Shaw Group")
+        self.assertEqual(by_key[("gresearch", "gresearch.com")].name, "G-Research")
 
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}
