@@ -2,9 +2,11 @@
 
 L'extension remplit le formulaire de candidature dans TON Chrome, un panneau latéral dit d'où
 vient chaque réponse, tu relis, **tu cliques toi-même sur Envoyer** et tu fais le captcha.
-Spec : `docs/COPILOT-SPEC.md`. Jalon S1 : formulaires Greenhouse hébergés sur `greenhouse.io`, et
-le formulaire personnalisé de Jane Street sur `janestreet.com`, pour le compte propriétaire.
-Rapport du jalon : `docs/copilot-s1/RAPPORT-S1.md`.
+Depuis le 12/10/2026 elle sert **tous les comptes** : elle parle à `https://app.kairocareer.app`,
+et le cerveau des comptes publics tourne sur Railway. Exploitation, mise en prod, coûts, essai de
+bout en bout : **`docs/COPILOT.md`**. Fiche du Chrome Web Store et paquets : `store/`.
+Spec : `docs/COPILOT-SPEC.md`. Plateformes : formulaires Greenhouse (`greenhouse.io`) et le
+formulaire personnalisé de Jane Street. Historique du jalon S1 : `docs/copilot-s1/RAPPORT-S1.md`.
 
 ## Ce qu'il y a dans ce dossier
 
@@ -23,20 +25,23 @@ Le contrat avec l'app est `app/src/lib/copilot.ts` (types + fonctions pures, imp
 
 ```bash
 npm ci
-npm run build:dev      # dist/ → parle à l'app lancée en local (http://localhost:3005)
-npm run build          # dist/ → parle à l'app en ligne (https://kairo-career.vercel.app ; autre adresse : KAIRO_API_BASE=… npm run build)
+npm run build          # dist/ → l'app en ligne (https://app.kairocareer.app), identifiant fixe : à charger « non empaquetée »
+npm run build:dev      # dist/ → l'app lancée en local (http://localhost:3005) ; l'extension s'appelle alors « … (dev) »
+npm run package        # release/ → le zip du Chrome Web Store (sans clé) + le zip à charger à la main
+npm run store:shots    # store/screenshots/ → les captures de la fiche (vraie extension, profil fictif)
 npm test               # types + tests unitaires + tests de page
 npx playwright test --project=e2e     # vraie extension + banc des 14 témoins (≈ 1 min 30)
 npx playwright test --project=bench   # les témoins chargent hors ligne, rien ne sort
 node bench/hidden-tab.mjs             # essai « onglet caché » en CDP brut
 ```
 
-## Essayer sur une vraie candidature (Ben, S1)
+## Essayer en local sur le compte de Ben (son Mac, son abonnement)
 
 Avant la première fois :
 1. **Base** : migrations `080`, `081`, `083`, `084`, `087` (appliquées) ; **`088`** (onzième type
-   de case : les accusés de lecture) — à appliquer, Cowork. Sans elle rien ne casse : les
-   accusés de lecture restent « à toi », comme avant.
+   de case : les accusés de lecture) et **`089`** (le copilote pour tous les comptes) — à
+   appliquer, Cowork (`docs/COPILOT.md`). Sans la 088 rien ne casse : les accusés de lecture
+   restent « à toi ». Sans la 089, seul le compte de Ben peut ouvrir un remplissage.
 2. **Fonction Supabase `copilot-pair`** déployée (Cowork ; `supabase/functions/copilot-pair/`,
    deux fichiers, `verify_jwt = false`). C'est elle qui échange le code contre la session de
    l'extension : la clé de service ne quitte pas Supabase, elle n'est jamais sur Vercel.
@@ -57,7 +62,7 @@ Avant la première fois :
    tape-le dans le panneau. (Même bouton dans la fiche : « Plus » › « Connecter l'extension ».)
    Pour la déconnecter : Réglages › Copilote › « Déconnecter », ou « Se déconnecter » dans le panneau.
    Choisis ton CV une fois (« Choisir mon CV ») : il reste sur cet appareil.
-5. Dans l'app locale : fiche d'une offre **Greenhouse** suivie › **Plus** › « Ouvrir dans le
+5. Dans l'app locale : fiche d'une offre **Greenhouse** › « Candidater avec le
    copilote ». L'onglet du formulaire s'ouvre ; clique l'icône Kairo sur cet onglet.
    Le copilote ne sert que l'onglet dont l'adresse est CELLE du formulaire de l'annonce (même
    entreprise, même numéro) : un formulaire embarqué dans la page carrière d'un employeur, ou
