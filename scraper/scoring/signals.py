@@ -3,7 +3,9 @@
 `read(offer)` rend ce que l'annonce dit d'elle-même et qui décide de sa faisabilité :
 
 - `countries`     pays du poste (ISO-2), lus dans le libellé de lieu (`scoring/geo.py`) ;
-- `lang`          langue dans laquelle l'annonce est écrite (ISO 639-1) ;
+- `lang`          langue dans laquelle l'annonce est écrite (ISO 639-1), avec `lang_sure` :
+                  vrai quand l'écriture ou le texte le montrent, faux quand seuls quelques
+                  mots du titre le suggèrent (« (m/w/d) », « Stage ») ;
 - `level`         niveau d'études minimal demandé (`msc`, `phd`, `bsc_final`), avec
                   `level_sure` (faux = formulation ambiguë) et `level_quote` (les mots lus) ;
 - `sponsor`       `offered` / `refused` quand l'annonce parle de visa, avec `sponsor_quote`.
@@ -34,6 +36,11 @@ _QUOTE_MAX = 160
 # Au-delà, ce n'est plus une phrase mais un bloc : deux mots éloignés n'y disent rien ensemble.
 _SENTENCE_MAX = 400
 _TAG_RE = re.compile(r"<[^>]+>")
+# Balises EN LIGNE : elles mettent un mot en valeur au milieu d'une phrase (« will
+# <strong>not</strong> sponsor »), elles ne la terminent pas.
+_INLINE_TAG_RE = re.compile(
+    r"</?(?:strong|b|em|i|u|span|a|font|mark|small|sup|sub|code)\b[^>]*>", re.IGNORECASE
+)
 _ESCAPED_RE = re.compile(r"\\([^\w\s])")
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|[\n\r•;]+")
 
@@ -44,9 +51,9 @@ def _clip(text: str) -> str:
 
 
 def _plain(description: str) -> str:
-    """Texte d'une description : une balise HTML = une fin de phrase, entités et
-    échappements Markdown (« Bac\\+5 ») défaits."""
-    text = _TAG_RE.sub("\n", html.unescape(description))
+    """Texte d'une description : une balise de bloc = une fin de phrase, une balise en
+    ligne = rien, entités et échappements Markdown (« Bac\\+5 ») défaits."""
+    text = _TAG_RE.sub("\n", _INLINE_TAG_RE.sub("", html.unescape(description)))
     return _ESCAPED_RE.sub(r"\1", text)
 
 
@@ -75,7 +82,7 @@ _MSC_TEXT = (
     r"\b(?:an?|or|pursuing)\s+ms\b|\bms\s+in\b|(?<!under)graduate (?:degree|program|school)|"
     r"derni[èe]re ann[ée]e d['’ ]\s?[ée]cole|(?:3e|3[èe]me|troisi[èe]me) ann[ée]e d['’ ]\s?[ée]cole"
 )
-_PHD = r"\bph\.?\s?d\b|(?<!post)doctora(?:l|te|nt)|\bcifre\b|\bth[èe]se\b"
+_PHD = r"\bph\.?\s?d\b(?![- ]level)|(?<!post)doctora(?:l|te|nt)|\bcifre\b|\bth[èe]se\b"
 _BSC_RE = re.compile(_BSC, re.IGNORECASE)
 _BSC_TEXT_RE = re.compile(_BSC + r"|\bcollege\b", re.IGNORECASE)
 _MSC_TITLE_RE = re.compile(_MSC_TITLE, re.IGNORECASE)
@@ -91,15 +98,20 @@ _AMBIGUOUS_TITLE: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 # Une phrase de la description ne dit le niveau que si elle décrit le CANDIDAT : son
 # inscription (« currently pursuing », « vous préparez »), ou une phrase qui commence par lui
-# (« Students in their final year… »). « Our lab hosts PhD students » ne demande rien.
+# (« Students in their final year… »). « Our lab hosts PhD students » ne demande rien, « You
+# must be comfortable with PhD-level scientists » non plus : le niveau doit suivre de près
+# le mot qui parle du candidat (`_CUE_WINDOW`).
 _CUE_RE = re.compile(
-    r"pursuing|enrolled|enrolment|enrollment|\bstudying\b|currently (?:in|completing)\b|must be|"
-    r"working towards|pr[ée]parez|pr[ée]parant|de formation|\bniveau\b|"
+    r"pursuing|enrolled|enrolment|enrollment|\bstudying\b|currently (?:in|completing)\b|"
+    r"must be\s+(?:an?\s+)?(?:[\w-]+\s+){0,3}(?:students?|enrolled|pursuing)|"
+    r"working towards|pr[ée]parez|pr[ée]parant|de formation|"
+    r"\bniveau\s+(?:d['’]\s?[ée]tudes\s+)?(?:bac|master|m[12]\b|licence|doctorat)|"
     r"[ée]tudiant\S{0,6}\s+(?:en|de|à)\b|eingeschrieben|immatrikuliert|"
     r"looking for\W+(?:[\w'’-]+\W+){0,4}(?:students?|candidates?)|"
     r"recherchons\W+(?:[\w'’-]+\W+){0,4}[ée]tudiant",
     re.IGNORECASE,
 )
+_CUE_WINDOW = 110
 _OPENER_RE = re.compile(
     r"^\W*(?:(?:current|currently|final|last|penultimate|year|master['’]?s?|msc|ms|phd|doctoral|"
     r"graduate|undergraduate|bachelor['’]?s?|engineering|university|full|time|enrolled|a|an|the)"
@@ -162,6 +174,15 @@ def _level_from_title(title: str) -> tuple[bool, dict]:
     return False, {}
 
 
+def _about_the_candidate(sentence: str) -> list[str]:
+    """Les morceaux d'une phrase qui parlent du candidat : du mot qui le désigne jusqu'à
+    `_CUE_WINDOW` caractères après ; le début de la phrase quand elle s'ouvre sur lui."""
+    opener = _OPENER_RE.search(sentence)
+    near = [sentence[: opener.end() + _CUE_WINDOW]] if opener else []
+    near += [sentence[m.start() : m.end() + _CUE_WINDOW] for m in _CUE_RE.finditer(sentence)]
+    return near
+
+
 def _level_from_description(description: str) -> dict:
     text = description
     for rx, plain in _ABBREVIATIONS:
@@ -169,11 +190,11 @@ def _level_from_description(description: str) -> dict:
     found: dict[str, str] = {}
     soft: set[str] = set()
     for sentence in _sentences(text):
-        if not (_CUE_RE.search(sentence) or _OPENER_RE.search(sentence)):
-            continue
         if _ASPIRATION_RE.search(sentence):
             continue
-        levels = _levels_in(sentence, _MSC_TEXT_RE, _BSC_TEXT_RE)
+        levels: dict[str, str] = {}
+        for near in _about_the_candidate(sentence):
+            levels = _levels_in(near, _MSC_TEXT_RE, _BSC_TEXT_RE) | levels
         for level in levels:
             if level not in found:
                 found[level] = _clip(sentence)
@@ -509,16 +530,18 @@ def _leader(scores: Counter[str], minimum: float, lead: float) -> str | None:
     return ranked[0][0]
 
 
-def _language(title: str, description: str, countries: tuple[str, ...]) -> str | None:
+def _language(title: str, description: str, countries: tuple[str, ...]) -> tuple[str, bool] | None:
+    """(langue, sûre ?). Sûre : l'écriture ou le texte de l'annonce la montrent. Pas sûre :
+    seuls des mots du titre la suggèrent — une annonce « (m/w/d) » est souvent en anglais."""
     by_script = _script_language(title, countries) or _script_language(
         description[:_TEXT_WINDOW], countries
     )
     if by_script:
-        return by_script
+        return by_script, True
     if len(description) >= 200:
         by_text = _leader(_word_scores(description[:_TEXT_WINDOW]), _TEXT_MIN, _TEXT_LEAD)
         if by_text:
-            return by_text
+            return by_text, True
     scores = _word_scores(title)
     tokens = _TOKEN_RE.findall(title.lower())
     if not any(_WORD_WEIGHT[lang].get(t, 0) >= 3 for lang in scores for t in tokens):
@@ -530,26 +553,45 @@ def _language(title: str, description: str, countries: tuple[str, ...]) -> str |
     ranked = scores.most_common(2)
     if ranked[0][1] < _TITLE_MIN or (len(ranked) > 1 and ranked[0][1] == ranked[1][1]):
         return None
-    return ranked[0][0]
+    return ranked[0][0], False
 
 
 # --------------------------------------------------------------------------- #
 # Sponsoring de visa
 # --------------------------------------------------------------------------- #
-_VISA_TOPIC_RE = re.compile(
-    r"sponsor|\bvisas?\b|authori[sz]ed to work|right to work|work permit|work authori[sz]ation",
-    re.IGNORECASE,
+# Une phrase parle de visa quand elle dit « sponsorship », ou « sponsor » avec un mot
+# d'immigration, ou le droit de travailler, ou un visa de travail. « Employer-sponsored
+# healthcare », « sponsored by partners », « company-sponsored benefits » : autre sujet,
+# comme le « sponsoring » d'une licence d'exportation.
+_IMMIGRATION = (
+    r"\bvisas?\b|immigration|work authori[sz]ation|employment authori[sz]ation|work permit|"
+    r"\bh-?1b\b|green card"
 )
-# « Sponsoring » d'une licence d'exportation, d'un événement, d'une mutuelle : autre sujet.
-_OFF_TOPIC_RE = re.compile(r"\bexport\b|sponsored (?:by|healthcare|events?)", re.IGNORECASE)
+_WORK_RIGHT = r"authori[sz]ed to work|right to work|authori[sz]ation to work"
+_VISA_TOPIC_RES = (
+    re.compile(r"\bsponsorship\b", re.IGNORECASE),
+    re.compile(rf"(?=.*sponsor)(?=.*(?:{_IMMIGRATION}))", re.IGNORECASE),
+    re.compile(_WORK_RIGHT, re.IGNORECASE),
+    re.compile(r"\b(?:work|skilled worker)\s+visa\b", re.IGNORECASE),
+)
+_OFF_TOPIC_RE = re.compile(r"\bexport\b", re.IGNORECASE)
+# Un refus : une négation AVANT le sponsoring, dans la même proposition — ni deux-points ni
+# point-virgule entre les deux, ni nouveau sujet (« No problem if you need a visa: we
+# sponsor », « If you do not have a permit yet, we will sponsor »). Ou le sponsoring dit
+# explicitement indisponible. « Sponsorship for candidates who are not EU citizens » et
+# « sponsorship is not guaranteed » n'en sont pas.
+_NEGATION = r"(?:\bnot\b|\bno\b|\bunable\b|\bcannot\b|\bnever\b|\bwithout\b|n['’]t\b)"
+_SAME_CLAUSE = r"(?:(?!\bwe\b|\bbut\b)[^.:;!?]){0,90}"
+_UNAVAILABLE = r"(?:available|offered|provided|possible|supported|considered)"
+# « We aren't able to sponsor visas for every role » : pas toujours, donc pas un refus.
+_NOT_ALWAYS_RE = re.compile(r"sponsor\w*[^.:;!?]{0,60}\b(?:every|all|always)\b", re.IGNORECASE)
 _REFUSED_RES = tuple(
     re.compile(p, re.IGNORECASE)
     for p in (
-        r"\b(?:not|unable|cannot|can['’]?t|won['’]?t|no|never|without|doesn['’]?t|don['’]?t)\b"
-        r"[^.]{0,60}\bsponsor",
-        r"sponsor\w*[^.]{0,40}\b(?:not|isn['’]?t|unavailable|no longer)\b",
-        r"must (?:already )?(?:be|have)[^.]{0,40}"
-        r"(?:authori[sz]ed to work|right to work|work authori[sz]ation)",
+        rf"{_NEGATION}{_SAME_CLAUSE}\bsponsor",
+        rf"\bsponsorship\b[^.:;!?]{{0,80}}(?:\bnot|n['’]t|\bun)\s*(?:be\s+)?{_UNAVAILABLE}",
+        rf"\bsponsorship\W{{0,8}}not\s+{_UNAVAILABLE}",
+        rf"must (?:already )?(?:be|have)[^.]{{0,40}}(?:{_WORK_RIGHT}|work authori[sz]ation)",
         r"sponsor\w*[^.]{0,30}:\W*no\b",
     )
 )
@@ -571,11 +613,18 @@ def _sponsorship(description: str, requirements: dict) -> dict:
     value = {"sponsorship_available": "offered", "required_no_sponsorship": "refused"}.get(
         extracted.get("value")
     )
-    if value:
-        return {"sponsor": value, "sponsor_quote": _clip(str(extracted.get("quote") or ""))}
+    quote = str(extracted.get("quote") or "")
+    # Une extraction qui dit « proposé » en citant un refus ne fait pas foi : le texte tranche.
+    contradicted = value == "offered" and any(rx.search(quote) for rx in _REFUSED_RES)
+    if value and not contradicted:
+        return {"sponsor": value, "sponsor_quote": _clip(quote)}
     offered: str | None = None
     for sentence in _sentences(description):
-        if not _VISA_TOPIC_RE.search(sentence) or _OFF_TOPIC_RE.search(sentence):
+        if _OFF_TOPIC_RE.search(sentence) or not any(rx.search(sentence) for rx in _VISA_TOPIC_RES):
+            continue
+        if sentence.rstrip().endswith("?"):
+            continue  # une question du formulaire, pas une phrase de l'employeur
+        if _NOT_ALWAYS_RE.search(sentence):
             continue
         if any(rx.search(sentence) for rx in _REFUSED_RES):
             return {"sponsor": "refused", "sponsor_quote": _clip(sentence)}  # un refus prime
@@ -592,7 +641,11 @@ _WORK_IN_RE = re.compile(
     r"(?:authori[sz]ed|eligible|right|permitted|permission) to work in (?:the )?"
     r"([A-Z][\w.]*(?: [A-Z][\w.]*){0,3})"
 )
-_US_ONLY_RE = re.compile(r"\bITAR\b|U\.?S\.? (?:citizen|person)|lawful permanent resident")
+# Une exigence, pas une mention : « You do not need to be a US citizen » ne dit pas où.
+_US_ONLY_RE = re.compile(
+    r"\bITAR\b|(?<!not )(?:must|required to) be (?:an? )?U\.?S\.? (?:citizen|person)|"
+    r"U\.?S\.? citizenship (?:is )?required"
+)
 
 
 def _countries(location: str, title: str, description: str) -> tuple[str, ...]:
@@ -626,9 +679,9 @@ def read(offer: dict) -> dict:
     facts: dict = {"v": VERSION}
     if countries:
         facts["countries"] = list(countries)
-    lang = _language(title, description, countries)
-    if lang:
-        facts["lang"] = lang
+    language = _language(title, description, countries)
+    if language:
+        facts["lang"], facts["lang_sure"] = language
     facts.update(_level(title, description, requirements))
     facts.update(_sponsorship(description, requirements))
     return facts

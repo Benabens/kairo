@@ -10,7 +10,8 @@ peut réellement y aller. `rerank` la corrige avec ce que l'annonce dit d'elle-m
             dit ne pas sponsoriser ferme la porte ; lieu illisible : signalé, presque sans effet ;
 - niveau    niveau demandé au-dessus de celui du compte : pénalité selon l'écart ;
             formulation ambiguë (« Student Researcher ») : signalée, presque sans effet ;
-- langue    annonce écrite dans une langue que le compte ne déclare pas parler.
+- langue    annonce écrite dans une langue que le compte ne déclare pas parler ; langue
+            seulement suggérée par le titre : signalée, presque sans effet.
 
 Un champ non déclaré éteint SA règle : profil vide = note inchangée. Les pénalités se
 multiplient, et la raison les nomme avant celle de l'IA. Rien ici ne lit un texte libre du
@@ -42,6 +43,7 @@ _PLACE_UNKNOWN_FACTOR = 0.9
 _LEVEL_GAP_FACTORS = {1: 0.7, 2: 0.4, 3: 0.2}
 _LEVEL_UNSURE_FACTOR = 0.85
 _FOREIGN_LANGUAGE_FACTOR = 0.3
+_LANGUAGE_UNSURE_FACTOR = 0.85
 
 # Groupes acceptés dans `work_countries` / `visa_countries`.
 _GROUPS: dict[str, frozenset[str]] = {"EU": EU_EEA, "UE": EU_EEA, "EEA": EU_EEA, "EEE": EU_EEA}
@@ -216,8 +218,11 @@ def _language(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[st
     lang = signals.get("lang")
     if not seeker.languages or not isinstance(lang, str) or lang in seeker.languages:
         return 1.0, None, []
-    note = f"annonce en {_LANGUAGE_LABEL.get(lang, lang)}"
-    return _FOREIGN_LANGUAGE_FACTOR, note, ["langue:non-parlée"]
+    label = _LANGUAGE_LABEL.get(lang, lang)
+    if signals.get("lang_sure") is False:
+        # Quelques mots du titre seulement (« (m/w/d) », « Stage ») : signalé, presque sans effet.
+        return _LANGUAGE_UNSURE_FACTOR, f"langue à vérifier : {label} ?", ["langue:à-vérifier"]
+    return _FOREIGN_LANGUAGE_FACTOR, f"annonce en {label}", ["langue:non-parlée"]
 
 
 def _assess(signals: dict | None, seeker: Seeker) -> tuple[float, list[str], list[str]]:

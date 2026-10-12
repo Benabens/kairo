@@ -125,6 +125,8 @@ class LevelFromDescriptionTests(unittest.TestCase):
             "The lab combines research scientists, engineers, PhD students and assistants.",
             "Successful candidates will be prepared for top PhD programs in economics.",
             "Candidates have a keen interest in pursuing a PhD in economics or a related field.",
+            "You must be comfortable collaborating with PhD-level scientists.",
+            "Vous avez un bon niveau en Python et travaillerez avec des docteurs (PhD).",
         ):
             self.assertNotIn("level", read("Software Engineer Intern", text), text)
 
@@ -198,7 +200,24 @@ class LanguageTests(unittest.TestCase):
             "Machine Learning Engineer Intern - Summer 2027": "en",
         }
         for title, lang in cases.items():
-            self.assertEqual(read(title).get("lang"), lang, title)
+            got = read(title)
+            # Quelques mots d'un titre ne prouvent pas la langue de travail : à vérifier.
+            self.assertEqual((got.get("lang"), got.get("lang_sure")), (lang, False), title)
+
+    def test_a_gender_marker_alone_is_only_a_hint(self) -> None:
+        # « (m/w/d) » figure aussi sur des annonces rédigées en anglais.
+        got = read("Software Engineer Intern (m/w/d)", location="Berlin, Germany")
+        self.assertEqual((got.get("lang"), got.get("lang_sure")), ("de", False))
+
+    def test_script_and_full_text_are_sure(self) -> None:
+        self.assertIs(read("Python量化开发实习", location="Shenzhen, China")["lang_sure"], True)
+        text = (
+            "Wir suchen eine Werkstudentin oder einen Werkstudenten für unser Team. Du arbeitest "
+            "mit Python und unterstützt die Entwicklung der Plattform. Deine Aufgaben sind "
+            "vielfältig und du bist Teil eines agilen Teams, das sich auf dich freut."
+        )
+        got = read("Software Engineer Intern", text)
+        self.assertEqual((got["lang"], got["lang_sure"]), ("de", True))
 
     def test_the_description_outweighs_an_english_title(self) -> None:
         text = (
@@ -230,6 +249,13 @@ class SponsorshipTests(unittest.TestCase):
             "Visa sponsorship is available for this position.",
             "We sponsor visas and help you relocate.",
             "We will provide a skilled worker visa for the right candidate.",
+            # Un « no » ou un « not » ailleurs dans la phrase n'est pas un refus.
+            "No problem if you need a visa: we sponsor work permits.",
+            "We provide visa sponsorship for candidates who are not EU citizens.",
+            "If you do not have work authorization yet, we will sponsor your visa.",
+            # « Pas pour tous les postes » n'est pas un refus.
+            "We do sponsor visas! However, we aren't able to successfully sponsor visas for "
+            "every role and every candidate.",
         ):
             self.assertEqual(read("Software Engineer Intern", text).get("sponsor"), "offered", text)
 
@@ -241,6 +267,41 @@ class SponsorshipTests(unittest.TestCase):
             "now or in the future.",
             "This role does not offer visa sponsorship.",
             "**Visa Sponsorship Available:** No",
+            # Relevés dans le catalogue du 12/10 :
+            "Authorized to work in the United States without requiring employer-sponsored "
+            "visa sponsorship.",
+            "This position is not eligible for Visa sponsorship",
+            "H-1B Visa Sponsorship Not Available, W2 only.",
+            "Sponsorship for US Employment Authorization is not available now or in the future.",
+            "Although we're unable to provide visa sponsorship at this time, we welcome you.",
+            "The company does not provide work permit sponsorship for this role.",
+            "Eligible to work in Ireland without the need for current or future visa sponsorship",
+            "PLEASE ONLY APPLY IF YOU DO NOT NEED SPONSORSHIP TO WORK IN CANADA NOW OR LATER.",
+            "We do not sponsor applicants for employment visa status.",
+            "Individuals applying for this position will not be eligible for immigration "
+            "sponsorship.",
+            "You must have the right to work in the UK.",
+            "Employment eligibility to work with American Express in the United States is "
+            "required as the company will not pursue visa sponsorship for these positions.",
+            "Guardian Life is not currently or in the foreseeable future sponsoring "
+            "employment-based visas (e.g., such as an H-1B).",
+            "**Sponsorship:** Not available",
+            "We do not offer any type of employment-based immigration sponsorship for this "
+            "program.",
+            "This role is not eligible for Mastercard’s work authorization sponsorship.",
+            "WE ARE UNABLE TO CONSIDER CANDIDATES WHO REQUIRE SPONSORSHIP**",
+            "Please note that immigration sponsorship is not offered for this specific opening.",
+            "Applicants for this position must not now, nor at any point in the future, require "
+            "sponsorship for employment.",
+            "Nutanix will not provide a visa or work permit sponsorship for this position.",
+            "Immigration-related employment benefits, for example visa sponsorship, are not "
+            "available for this position",
+            "without the need for current or future employer-sponsored work authorization.",
+            "Any candidate requiring sponsorship, now or in the future, will not be considered.",
+            "No immigration support/sponsorship offered for this role.",
+            # Une balise en ligne ne coupe pas la phrase en deux.
+            "Barclays will <strong>not</strong> offer or consider offering sponsorship for "
+            "work visas.",
         ):
             self.assertEqual(read("Software Engineer Intern", text).get("sponsor"), "refused", text)
 
@@ -251,6 +312,11 @@ class SponsorshipTests(unittest.TestCase):
             "You must be able to access data under U.S. export laws without sponsorship for an "
             "export license.",
             "<p>Our events are sponsored by partners</p><p>We do not compromise on quality</p>",
+            # Ni refus ni offre : des avantages, ou une promesse que personne ne fait.
+            "The role is non-exempt and is not eligible for company-sponsored benefits.",
+            "Sponsorship for future full-time roles is not guaranteed.",
+            # Une question du formulaire n'est pas une phrase de l'employeur.
+            "Will you now or in the future require sponsorship for employment visa status?",
         ):
             self.assertNotIn("sponsor", read("Systems Engineer", text), text)
 
@@ -270,6 +336,18 @@ class SponsorshipTests(unittest.TestCase):
             },
         )
         self.assertEqual(got["sponsor"], "offered")
+
+    def test_an_extracted_offer_whose_own_quote_refuses_is_not_trusted(self) -> None:
+        # Relevé en base : l'extraction dit « sponsoring proposé » et cite… un refus.
+        sentence = "Barclays will not offer or consider offering sponsorship for work visas."
+        got = read(
+            "Technology Developer Summer Internship",
+            sentence,
+            requirements={
+                "work_authorization": {"value": "sponsorship_available", "quote": sentence}
+            },
+        )
+        self.assertEqual(got["sponsor"], "refused")
 
 
 class ShapeTests(unittest.TestCase):
@@ -304,6 +382,14 @@ class ShapeTests(unittest.TestCase):
             location="Hybrid",
         )
         self.assertEqual(got["countries"], ["GB"])
+
+    def test_a_negative_sentence_names_no_country(self) -> None:
+        got = read(
+            "Software Engineer Intern",
+            "You do not need to be a US citizen to apply. We hire everywhere.",
+            location="Remote",
+        )
+        self.assertNotIn("countries", got)
 
     def test_version_is_stamped_and_empty_facts_are_left_out(self) -> None:
         got = read("NVIDIA 2027", location="Hybrid")

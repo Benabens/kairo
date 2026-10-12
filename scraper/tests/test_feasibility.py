@@ -137,6 +137,13 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(got.flags, ("langue:non-parlée",))
         self.assertIn("allemand", got.reason)
 
+    def test_a_language_only_hinted_by_the_title_is_flagged_and_barely_moves(self) -> None:
+        # « Software Engineer Intern (m/w/d) » à Berlin, sans texte : peut-être en anglais.
+        got = rerank(90, BASE, facts("DE", lang="de", lang_sure=False), SEEKER)
+        self.assertEqual((got.score, got.flags), (77, ("langue:à-vérifier",)))
+        self.assertIn("langue à vérifier", got.reason)
+        self.assertIn("allemand", got.reason)
+
     def test_a_spoken_language_costs_nothing(self) -> None:
         self.assertEqual(rerank(80, BASE, facts("FR", lang="fr"), SEEKER).score, 80)
         self.assertEqual(rerank(80, BASE, facts("IE", lang="en"), SEEKER).score, 80)

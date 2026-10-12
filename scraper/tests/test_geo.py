@@ -59,6 +59,22 @@ class CountryCodeTests(unittest.TestCase):
         self.assertEqual(countries_of("Paris, FR"), ("FR",))
         self.assertEqual(countries_of("13, KR"), ("KR",))  # Indeed, région numérique
 
+    def test_a_known_city_wins_over_a_two_letter_code(self) -> None:
+        # « SG » = canton de Saint-Gall, « BE » = canton de Berne : la ville tranche.
+        self.assertEqual(countries_of("St. Gallen, SG"), ("CH",))
+        self.assertEqual(countries_of("Bern, BE"), ("CH",))
+
+    def test_germany_before_delaware(self) -> None:
+        # « DE » : l'Allemagne publie bien plus d'offres que le Delaware, sauf ses villes.
+        self.assertEqual(countries_of("Walldorf, DE"), ("DE",))
+        self.assertEqual(countries_of("Erlangen, DE"), ("DE",))
+        self.assertEqual(countries_of("Wilmington, DE"), ("US",))
+        self.assertEqual(countries_of("Dover, DE"), ("US",))
+
+    def test_a_code_that_is_a_country_and_a_province(self) -> None:
+        self.assertEqual(countries_of("Bratislava, SK"), ("SK",))
+        self.assertEqual(countries_of("Saskatoon, SK"), ("CA",))
+
     def test_canadian_province(self) -> None:
         self.assertEqual(countries_of("London, ON"), ("CA",))
         self.assertEqual(countries_of("Montréal, QC"), ("CA",))

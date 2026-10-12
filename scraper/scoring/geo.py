@@ -8,9 +8,14 @@ quand rien ne se lit (« Remote », « Hybrid », « Europe ») — jamais un pa
 sont la même), pour rapprocher la même annonce vue par deux sources (`dedupe.py`).
 
 Ordre de lecture d'un lieu : un pays nommé ; sinon le code pays de fin (« ville, région,
-PAYS ») ; sinon « ville, XX » où XX est un État américain, sauf si la ville appartient au
-pays de même code (« Berlin, DE », « Toronto, CA ») ; sinon une ville connue ; sinon un
-État américain écrit en toutes lettres.
+PAYS ») ; sinon « ville, XX » ; sinon une ville connue ; sinon un État américain écrit en
+toutes lettres.
+
+« ville, XX » est le cas délicat, XX pouvant être un État américain, un pays, une province
+ou un canton. La ville tranche quand elle est connue (« Toronto, CA », « Bern, BE »,
+« Tel Aviv, IL »). Sinon un code d'État américain se lit comme un État (« Irvine, CA »),
+sauf « DE » : l'Allemagne publie bien plus d'offres que le Delaware, dont seules les villes
+listées se lisent comme américaines.
 """
 
 from __future__ import annotations
@@ -202,8 +207,14 @@ _US_STATES: dict[str, str] = {
     "WY": "wyoming",
     "DC": "district of columbia",
 }
-# Provinces canadiennes dont le code ne désigne rien d'autre dans un libellé « ville, XX ».
+# Provinces canadiennes écrites « ville, XX » (un code qui est aussi un pays — « SK », la
+# Slovaquie — se lit d'abord comme le pays, sauf ville canadienne connue).
 _CA_PROVINCES = frozenset({"ON", "BC", "QC", "AB", "MB", "SK", "NS", "NB"})
+# Codes d'État américain qui se lisent d'abord comme un pays, et les villes de l'État qui
+# font exception.
+_COUNTRY_BEFORE_STATE: dict[str, frozenset[str]] = {
+    "DE": frozenset({"wilmington", "dover", "newark", "middletown", "lewes", "georgetown"}),
+}
 
 # Villes → pays : les places où les offres se concentrent, sous leurs noms courants.
 _CITIES: dict[str, tuple[str, ...]] = {
@@ -212,7 +223,17 @@ _CITIES: dict[str, tuple[str, ...]] = {
     "AU": ("sydney", "melbourne", "brisbane", "perth", "canberra"),
     "BE": ("brussels", "bruxelles", "brussel", "antwerp", "anvers", "ghent", "gent", "leuven"),
     "BR": ("sao paulo", "rio de janeiro"),
-    "CA": ("toronto", "vancouver", "montreal", "ottawa", "waterloo", "calgary", "edmonton"),
+    "CA": (
+        "toronto",
+        "vancouver",
+        "montreal",
+        "ottawa",
+        "waterloo",
+        "calgary",
+        "edmonton",
+        "saskatoon",
+        "regina",
+    ),
     "CH": (
         "zurich",
         "zuerich",
@@ -549,11 +570,14 @@ def _country_of_place(place: str) -> str | None:
         return code
     if code and len(segments) == 2:
         if code in _US_STATES:
-            return code if city == code else "US"
+            state_cities = _COUNTRY_BEFORE_STATE.get(code)
+            if city == code or (state_cities is not None and segments[0] not in state_cities):
+                return code
+            return "US"
+        if code in _COUNTRIES:
+            return city or code  # « Bern, BE », « St. Gallen, SG » : la ville tranche
         if code in _CA_PROVINCES:
             return "CA"
-        if code in _COUNTRIES:
-            return code
     for segment in segments:
         if segment in _COUNTRY_BY_CITY:
             return _COUNTRY_BY_CITY[segment]
