@@ -26,11 +26,10 @@ import yaml
 from dotenv import load_dotenv
 
 from deadlines import fill_missing_deadlines
-from dedupe import fuzzy_key, norm, offer_hash, variant_note
+from dedupe import direct_posting, fuzzy_key, norm, offer_hash, variant_note
 from sources import registry
 from sources.ats import ATSBoardsSource
 from sources.base import RawOpportunity, Source
-from sources.boards import posting_id_of
 from sources.boards.http import public_client
 from sources.confs_tech import ConfsTechSource
 from sources.devpost import DevpostSource
@@ -63,7 +62,7 @@ def _hash(o: RawOpportunity) -> str:
 def _is_direct(o: RawOpportunity) -> bool:
     """Annonce d'une page carrière identifiée par son numéro : un ATS liste chaque poste une
     fois, deux annonces d'identifiants différents sont deux postes."""
-    return o.source.startswith("ats:") and posting_id_of(o.url) is not None
+    return direct_posting(o.source, o.url) is not None
 
 
 def dedupe(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], int]:
@@ -181,8 +180,13 @@ def _collapse_fuzzy(items: list[RawOpportunity]) -> tuple[list[RawOpportunity], 
         # du même poste s'effacent devant elles.
         directs = [m for m in members if _is_direct(m)]
         if directs:
-            kept.extend(directs)
-            removed += len(members) - len(directs)
+            # Le même numéro chez le même fournisseur, sur deux boards de l'entreprise : une
+            # annonce. Deux numéros : deux postes.
+            postings: dict[tuple[str, str] | None, RawOpportunity] = {}
+            for m in directs:
+                postings.setdefault(direct_posting(m.source, m.url), m)
+            kept.extend(postings.values())
+            removed += len(members) - len(postings)
             continue
         # Sans score à ce stade : on garde la description la plus complète
         # (puis présence d'une deadline) comme meilleure occurrence.

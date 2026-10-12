@@ -69,6 +69,14 @@ class FakeBase:
     def table(self, name: str) -> _Query:
         return _Query(self, name)
 
+    def rpc(self, name: str, params: dict) -> SimpleNamespace:
+        """Par défaut une base SANS la migration 105 : PostgREST ne connaît pas la fonction."""
+
+        def missing() -> None:
+            raise RuntimeError(f"PGRST202: Could not find the function public.{name}")
+
+        return SimpleNamespace(execute=missing)
+
     def view(self) -> list[dict]:
         mine = {r["opportunity_id"]: r for r in self.readings if r["user_id"] == self.kairo_user_id}
         blank = {c: None for c in personal.PERSONAL_COLUMNS} | {"rule_flags": []}
@@ -293,6 +301,16 @@ class KeyedBase(FakeBase):
         return SimpleNamespace(execute=lambda: SimpleNamespace(data=found))
 
 
+class TimingOutBase(FakeBase):
+    """Une base dont `kairo_catalogue_by_url` existe mais ne répond pas à temps."""
+
+    def rpc(self, name: str, params: dict) -> SimpleNamespace:
+        def timeout() -> None:
+            raise RuntimeError("canceling statement due to statement timeout")
+
+        return SimpleNamespace(execute=timeout)
+
+
 class UpsertFindsAPostingUnderAnotherAddressTests(unittest.TestCase):
     """L'empreinte d'une annonce directe change (son identifiant y entre) et son adresse peut
     avoir changé de forme : l'offre déjà au catalogue est mise à jour EN PLACE, pas doublée."""
@@ -321,11 +339,36 @@ class UpsertFindsAPostingUnderAnotherAddressTests(unittest.TestCase):
         self.assertEqual((report.inserted, report.updated), (1, 0))
         self.assertEqual(len(base.offers), 2)  # deux annonces homonymes : deux offres
 
+    def test_la_meme_annonce_deux_fois_dans_un_lot_ne_s_ecrit_qu_une_fois(self) -> None:
+        """Une annonce rendue sous deux formes d'adresse par un même scan : l'une retrouve
+        l'offre par son adresse, l'autre par sa clé d'annonce. Une seule mise à jour — sans
+        quoi la source, l'adresse et l'empreinte de l'offre basculeraient à chaque scan."""
+        base = KeyedBase(BEN)
+        db.upsert_opportunities(base, [offer("Quant Intern", **self.OLD)])
+        same_address = {**self.OLD, "dedupe_hash": "h-annonce-700"}
+        report = db.upsert_opportunities(
+            base,
+            [offer("Quant Intern", **same_address), offer("Quant Intern", **self.NEW)],
+        )
+
+        self.assertEqual((report.inserted, report.updated, report.errors), (0, 1, []))
+        (row,) = base.offers
+        self.assertEqual(row["url"], self.OLD["url"])  # la première du lot fait foi
+
     def test_sans_la_migration_105_l_ingestion_fait_comme_avant(self) -> None:
-        base = FakeBase(BEN)  # pas de `rpc` : fonction absente
+        base = FakeBase(BEN)  # PostgREST ne connaît pas la fonction (PGRST202)
         db.upsert_opportunities(base, [offer("Quant Intern", **self.OLD)])
         report = db.upsert_opportunities(base, [offer("Quant Intern", **self.NEW)])
         self.assertEqual((report.inserted, report.errors), (1, []))
+
+    def test_une_lecture_en_panne_n_est_pas_une_migration_absente(self) -> None:
+        """Un délai dépassé pendant le rapprochement ne doit pas faire passer pour nouvelles
+        des offres déjà au catalogue : l'ingestion s'arrête, rien n'est écrit."""
+        base = TimingOutBase(BEN)
+        base.offers.append({"id": "cat", "added_by": None, "title": "Quant Intern", **self.OLD})
+        with self.assertRaises(RuntimeError):
+            db.upsert_opportunities(base, [offer("Quant Intern", **self.NEW)])
+        self.assertEqual(len(base.offers), 1)
 
     def test_l_offre_privee_d_un_compte_n_est_jamais_rapprochee(self) -> None:
         base = KeyedBase(BEN)

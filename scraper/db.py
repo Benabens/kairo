@@ -23,7 +23,7 @@ from dotenv import load_dotenv
 from supabase import Client, ClientOptions, create_client
 
 import personal
-from dedupe import fuzzy_key, variant_note
+from dedupe import direct_posting, fuzzy_key, variant_note
 from scoring import ranking
 from scoring.ranking import RANK_COLUMNS
 
@@ -174,19 +174,28 @@ def _fetch_by(client: Client, column: str, values: list[str]) -> dict[str, dict]
     return out
 
 
+def _function_missing(exc: Exception) -> bool:
+    """PostgREST ne connaît pas la fonction appelée (PGRST202) : sa migration n'est pas là."""
+    text = f"{getattr(exc, 'code', '')} {exc}"
+    return "PGRST202" in text or "Could not find the function" in text
+
+
 def _fetch_by_posting(client: Client, urls: list[str]) -> dict[str, dict]:
     """Offres du catalogue de même CLÉ D'ANNONCE que ces adresses, indexées par l'adresse
     donnée (`kairo_catalogue_by_url`, migration 105 : la règle de clé n'est écrite qu'en SQL).
 
     Dernier recours du rapprochement, après l'empreinte et l'adresse exacte : la même annonce
     sous une autre forme d'adresse (board Greenhouse → site de l'entreprise) ou dont
-    l'empreinte a changé. Sans la migration, ou si l'appel échoue : rien, comme avant."""
+    l'empreinte a changé. Sans la migration (fonction absente) : rien, comme avant. Toute
+    autre panne remonte : la taire ferait passer pour nouvelles des offres déjà au catalogue."""
+    matches: list[dict] = []
     try:
-        matches: list[dict] = []
         for chunk in _chunks(list(dict.fromkeys(urls)), _WRITE_CHUNK):
             found = client.rpc("kairo_catalogue_by_url", {"p_urls": chunk}).execute().data
             matches.extend(found or [])
-    except Exception:  # noqa: BLE001 — fonction absente (105 non appliquée) : pas de rapprochement
+    except Exception as exc:  # noqa: BLE001 — seule l'absence de la fonction est tolérée
+        if not _function_missing(exc):
+            raise
         return {}
     by_id = _fetch_by(client, "id", [m["id"] for m in matches]) if matches else {}
     return {m["url"]: by_id[m["id"]] for m in matches if m["id"] in by_id}
@@ -428,6 +437,8 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
     url_rows: list[dict] = []
     # Lectures à écrire sans toucher au catalogue (seule la note a changé).
     reading_only: list[dict] = []
+    # Offres du catalogue déjà reprises par une ligne de CE lot.
+    claimed: set[str] = set()
     for row in rows:
         prev = existing.get(row["dedupe_hash"])
         by_hash = prev is not None
@@ -436,6 +447,13 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
         if prev is None:
             new_rows.append(row)
             continue
+        if prev["id"] in claimed:
+            # La même annonce rendue deux fois par ce scan (deux formes d'adresse, deux
+            # empreintes) : la première fait foi. Les écrire toutes deux ferait basculer
+            # la source, l'adresse et l'empreinte de l'offre à chaque passage.
+            report.unchanged += 1
+            continue
+        claimed.add(prev["id"])
         merged = {**_merge(prev, row), "id": prev["id"]}
         facts = _changed(prev, merged, CATALOGUE_COLUMNS)
         reading = _changed(prev, merged, READING_COLUMNS)
@@ -600,9 +618,7 @@ class DedupeReport:
 def _is_posting(row: dict) -> bool:
     """Annonce d'une page carrière identifiée par son numéro : un ATS liste chaque poste une
     fois, deux identifiants sont deux postes — elle n'est jamais fusionnée dans une autre."""
-    from sources.boards import posting_id_of  # import tardif : sources importe dedupe
-
-    return str(row.get("source") or "").startswith("ats:") and bool(posting_id_of(row.get("url")))
+    return direct_posting(row.get("source"), row.get("url")) is not None
 
 
 def _rank(row: dict, tracked: set[str]) -> tuple:

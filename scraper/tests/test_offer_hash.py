@@ -84,6 +84,39 @@ class OfferHashTests(unittest.TestCase):
         ):
             self.assertEqual(offer_hash(*args, source, url), content_hash(*args), source)
 
+    def test_l_identifiant_est_lu_par_le_connecteur_de_la_source(self) -> None:
+        """Le fournisseur est dans la source : c'est SON connecteur qui lit l'adresse. Une
+        adresse `/jobs/<nom>` ressemble à une annonce Jibe ; sur un board Greenhouse, elle ne
+        porte aucun identifiant."""
+        args = ("Senior Accountant", "Acme", "Paris")
+        url = "https://example.org/jobs/senior-accountant"
+        self.assertEqual(offer_hash(*args, "ats:greenhouse:acme", url), content_hash(*args))
+        self.assertEqual(
+            offer_hash(*args, "ats:jibe:example.org", url),
+            posting_hash("ats:jibe:example.org", "senior-accountant", *args),
+        )
+
+
+class UrlKeyAgreementTests(unittest.TestCase):
+    """L'identifiant d'annonce lu par le scraper (empreinte, audit) et la clé d'annonce écrite
+    par la base (`kairo_url_key`) rangent les adresses de la même façon : deux adresses d'une
+    même clé n'ont pas deux identifiants, deux clés n'ont pas le même identifiant."""
+
+    def test_un_identifiant_par_cle_et_une_cle_par_identifiant(self) -> None:
+        from tests.url_key_cases import URL_KEY_CASES
+
+        ids_of: dict[str, set[str]] = {}
+        key_of: dict[tuple[str, str], str] = {}
+        for url, key in URL_KEY_CASES:
+            posting = posting_id_of(url)
+            if posting is None:
+                continue
+            ids_of.setdefault(key, set()).add(posting)
+            site = key.split("/")[0].split(":")[0]
+            self.assertEqual(key_of.setdefault((site, posting), key), key, url)
+        self.assertEqual({k: v for k, v in ids_of.items() if len(v) > 1}, {})
+        self.assertGreater(len(ids_of), 12)  # toutes les plateformes y passent
+
 
 class OneKeyEverywhereTests(unittest.TestCase):
     """Le scan, la mémoire de notation et l'ingestion parlent de la même empreinte : sinon
@@ -162,6 +195,35 @@ class ScanDedupeTests(unittest.TestCase):
         ])
         self.assertEqual(sorted(o.url[-9:] for o in kept), ["JR2027251", "JR2027260"])
         self.assertEqual(removed, 1)
+
+    def test_la_meme_annonce_sur_deux_boards_d_une_entreprise_n_en_fait_qu_une(self) -> None:
+        """Deux boards d'une même entreprise chez un même fournisseur (les deux boards
+        Greenhouse de Jump) peuvent lister la même annonce, sous le même numéro : c'est un
+        poste, pas deux. Un autre numéro reste une autre annonce."""
+        boards = "https://job-boards.greenhouse.io"
+        kept, removed = dedupe([
+            raw("Quant Intern", "ats:greenhouse:jumptrading", f"{boards}/jumptrading/jobs/700",
+                company="Jump Trading", location="Chicago"),
+            raw("Quant Intern", "ats:greenhouse:jumpcrypto", f"{boards}/jumpcrypto/jobs/700",
+                company="Jump Trading", location="Chicago"),
+            raw("Quant Intern", "ats:greenhouse:jumpcrypto", f"{boards}/jumpcrypto/jobs/701",
+                company="Jump Trading", location="Chicago"),
+        ])
+        self.assertEqual(
+            [o.url.rsplit("/", 3)[-3:] for o in kept],
+            [["jumptrading", "jobs", "700"], ["jumpcrypto", "jobs", "701"]],
+        )
+        self.assertEqual(removed, 1)
+
+    def test_le_meme_numero_chez_deux_fournisseurs_reste_deux_annonces(self) -> None:
+        """Un numéro n'a de sens que chez son fournisseur."""
+        kept, _ = dedupe([
+            raw("Quant Intern", "ats:greenhouse:acme", "https://job-boards.greenhouse.io/acme/jobs/700",
+                company="Acme", location="Paris"),
+            raw("Quant Intern", "ats:amazon:amazon.jobs", "https://www.amazon.jobs/en/jobs/700/quant-intern",
+                company="Acme", location="Paris"),
+        ])
+        self.assertEqual(len(kept), 2)
 
     def test_deux_reprises_sans_page_carriere_gardent_la_plus_complete(self) -> None:
         """Rien ne change pour LinkedIn / Indeed entre eux."""
