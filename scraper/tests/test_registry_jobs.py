@@ -180,6 +180,35 @@ class FollowRequestTests(unittest.TestCase):
         self.assertEqual(sum(r["status"] == "pending" for r in db.store["source_request"]), 3)
 
 
+class VendorHostedTests(unittest.TestCase):
+    """Qui peut entrer au registre sans relecture : une source servie par le domaine du
+    fournisseur. Liste blanche — une plateforme nouvelle est fermée tant qu'on ne l'y a pas mise."""
+
+    def test_domaines_des_fournisseurs(self) -> None:
+        for provider, host in (
+            ("workday", "nvidia.wd5.myworkdayjobs.com"),
+            ("oracle", "jpmc.fa.oraclecloud.com"),
+            ("eightfold", "morganstanley.eightfold.ai"),
+            ("talnet", "morganstanley.tal.net"),
+            ("avature", "acme.avature.net"),
+        ):
+            self.assertTrue(jobs.vendor_hosted(provider, {"host": host}), provider)
+        for provider in ("greenhouse", "lever", "ashby"):  # lus par l'API du fournisseur
+            self.assertTrue(jobs.vendor_hosted(provider, {}), provider)
+
+    def test_domaines_maison_et_plateformes_sans_domaine_fournisseur(self) -> None:
+        for provider, host in (
+            ("eightfold", "campusjobs.mlp.com"),
+            ("avature", "careers.twosigma.com"),  # Avature sur le domaine de l'entreprise
+            ("jibe", "careers.sig.com"),  # Jibe est toujours sur un domaine maison
+            ("workday", "myworkdayjobs.com.evil.example"),
+            ("talnet", "tal.net.evil.example"),
+            ("amazon", "www.amazon.jobs"),
+            ("inconnu", "example.com"),
+        ):
+            self.assertFalse(jobs.vendor_hosted(provider, {"host": host}), f"{provider} {host}")
+
+
 class LegacyBoardTests(unittest.TestCase):
     """Les boards Greenhouse, Lever, Ashby se reconnaissent à leur adresse."""
 

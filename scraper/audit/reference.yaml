@@ -19,18 +19,17 @@ companies:
   - name: Citadel
     aliases: [Citadel]
     careers_url: "https://www.citadel.com/careers/open-opportunities/"
-    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
+    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
   - name: Citadel Securities
     aliases: [Citadel Securities]
     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"
-    uncovered: "site maison, annonces dans le HTML (pas d'API vue) — connecteur à écrire"
+    uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
   - name: IMC
     aliases: [IMC Trading, IMC Financial Markets, IMC]
     careers_url: "https://www.imc.com/eu/search-careers"
   - name: Susquehanna (SIG)
     aliases: [Susquehanna International Group, Susquehanna, SIG]
     careers_url: "https://careers.sig.com/jobs"
-    uncovered: "iCIMS / Jibe (careers.sig.com) — connecteur à écrire"
   - name: Hudson River Trading
     aliases: [Hudson River Trading, HRT]
     careers_url: "https://www.hudsonrivertrading.com/careers/"
@@ -43,7 +42,6 @@ companies:
   - name: Two Sigma
     aliases: [Two Sigma]
     careers_url: "https://careers.twosigma.com/careers/OpenRoles"
-    uncovered: "Avature (careers.twosigma.com), liste en HTML — connecteur à écrire"
   - name: D. E. Shaw
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
     careers_url: "https://www.deshaw.com/careers/choose-your-path"
@@ -102,7 +100,6 @@ companies:
   - name: Amazon
     aliases: [Amazon, Amazon Web Services (AWS), Amazon Science, Amazon Business, Amazon Music]
     careers_url: "https://www.amazon.jobs/en/"
-    uncovered: "site maison avec JSON public (amazon.jobs/search.json) — connecteur à écrire"
   - name: NVIDIA
     aliases: [NVIDIA, NVIDIA AI]
     careers_url: "https://www.nvidia.com/en-us/about-nvidia/careers/"

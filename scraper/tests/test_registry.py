@@ -55,6 +55,18 @@ class RegistryFileTests(unittest.TestCase):
         self.assertEqual((main.name, main.params["domain"]), ("Millennium", "mlp.com"))
         self.assertFalse(main.all_titles)
 
+    def test_les_sources_de_l_etape_b(self) -> None:
+        by_key = {(t.provider, t.slug): t for t in registry.load_file()}
+        sig = by_key[("jibe", "careers.sig.com")]
+        self.assertEqual(sig.name, "Susquehanna International Group")
+        self.assertEqual(
+            by_key[("avature", "careers.twosigma.com")].params["listing_path"], "/careers/OpenRoles"
+        )
+        self.assertEqual(by_key[("amazon", "amazon.jobs")].name, "Amazon")
+        campus = by_key[("talnet", "morganstanley.tal.net/1")]
+        self.assertTrue(campus.all_titles)  # tableau campus : tout est collecté
+        self.assertEqual(campus.params["board"], 1)
+
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}
         for key in (("greenhouse", "stripe"), ("ashby", "openai"), ("lever", "spotify"),

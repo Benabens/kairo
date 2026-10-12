@@ -45,7 +45,26 @@ sources:
               facets: ["selectedTitlesFacet=PAA"]},
      careers_url: "https://www.jpmorganchase.com/careers"}
 
+  # ── Jibe (sites carrière iCIMS) ──────────────────────────────────────────────
+  # Catégories étudiantes du site : Interns + Co-ops, New Graduates, Student Discovery Program.
+  - {company: Susquehanna International Group, provider: jibe, slug: careers.sig.com,
+     params: {host: careers.sig.com}, careers_url: "https://careers.sig.com/jobs"}
+
+  # ── Avature ──────────────────────────────────────────────────────────────────
+  - {company: Two Sigma, provider: avature, slug: careers.twosigma.com,
+     params: {host: careers.twosigma.com, listing_path: /careers/OpenRoles},
+     careers_url: "https://careers.twosigma.com/careers/OpenRoles"}
+
+  # ── tal.net ──────────────────────────────────────────────────────────────────
+  # Le site campus de Morgan Stanley, tableau 1 « Global Programs » (le 2 liste des événements).
+  - {company: Morgan Stanley, provider: talnet, slug: morganstanley.tal.net/1, all_titles: true,
+     params: {host: morganstanley.tal.net, base: /vx/lang-en-GB/mobile-0/brand-2, board: 1},
+     careers_url: "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/candidate/jobboard/vacancy/1/adv/"}
+
   # ── Sites maison ─────────────────────────────────────────────────────────────
+  # Amazon : les catégories étudiantes de amazon.jobs (studentprograms, university).
+  - {company: Amazon, provider: amazon, slug: amazon.jobs,
+     careers_url: "https://www.amazon.jobs/en/"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles,
