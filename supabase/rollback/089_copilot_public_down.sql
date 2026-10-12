@@ -7,3 +7,6 @@
 -- 2. Le registre du quota : le garder (il ne gêne rien) ou le supprimer ci-dessous — les
 --    compteurs du mois repartent alors de zéro à la prochaine ouverture.
 drop table if exists public.copilot_dossier;
+-- 3. La règle de cadence et l'index : sans effet une fois le verrou reposé ; à retirer si l'on veut.
+delete from public.rate_limit_rule where scope = 'copilot_batch';
+drop index if exists public.copilot_run_live_idx;

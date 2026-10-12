@@ -88,8 +88,8 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
   },
   {
     name: "Railway Corp.",
-    role: "serveur qui remplit les formulaires de candidature (Candidater) et exécute la notation par l'IA",
-    data: "dossier de candidature validé (CV, réponses), le temps du remplissage ; textes des offres à noter",
+    role: "serveur qui remplit les formulaires de candidature (Candidater), prépare les réponses du copilote et exécute la notation par l'IA",
+    data: "dossier de candidature validé (CV, réponses), le temps du remplissage ; profil candidat et questions du formulaire, le temps de préparer les réponses du copilote ; textes des offres à noter",
     location: "États-Unis ou Union européenne selon la région du service (clauses contractuelles types)",
     address: "548 Market St PMB 68956, San Francisco, CA 94104, États-Unis",
     url: "https://railway.com",
@@ -105,7 +105,7 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
   {
     name: "Anthropic, PBC",
     role: "modèle d'IA Claude : notation des offres, extraction des échéances et des exigences, préparation des dossiers",
-    data: "texte des offres, éléments du profil de recherche et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier",
+    data: "texte des offres, questions des formulaires de candidature, éléments du profil de recherche, du profil candidat et du CV nécessaires à la tâche — jamais les réponses sensibles d'un dossier",
     location: "États-Unis (clauses contractuelles types) ; d'après ses conditions commerciales, pas d'entraînement des modèles sur ces données",
     address: "548 Market Street, PMB 90375, San Francisco, CA 94104, États-Unis",
     url: "https://www.anthropic.com",

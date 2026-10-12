@@ -311,6 +311,22 @@ describe("POST /batches : un lot et ses remplissages", () => {
     assert.equal(db.tables.copilot_run.length, 3);
   });
 
+  it("cadence par compte : au-delà de la règle de la base, 429 et rien n'est créé — le compte d'à côté n'est pas touché", async () => {
+    db.rateRules.set("copilot_batch", 2);
+    for (let i = 0; i < 2; i++) assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } }))[0] < 300, true);
+    const before = [db.tables.copilot_batch.length, db.tables.copilot_run.length];
+    assert.deepEqual(await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM] } }), [429, {
+      error: { code: "quota_exceeded", message: "Trop d'ouvertures en peu de temps. Réessaie dans quelques minutes." },
+    }]);
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], before);
+    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" }))[0], 201);
+  });
+
+  it("base sans la règle de cadence (089 pas encore appliquée) : la route marche, la panne du compteur ne ferme rien", async () => {
+    db.rateRules.clear();
+    assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } }))[0], 201);
+  });
+
   it("le remplissage vivant d'un AUTRE compte n'entre jamais dans mon lot", async () => {
     assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" }))[0], 201);
     assert.equal((await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP, APP_ALICE] } }))[0], 404);

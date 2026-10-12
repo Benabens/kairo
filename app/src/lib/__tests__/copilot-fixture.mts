@@ -218,10 +218,23 @@ export class FakeDb {
     return { status: 200, body: { access_token, refresh_token, expires_at, email } };
   };
 
+  /** Règles de cadence connues de la base : action → appels permis dans la fenêtre. */
+  rateRules = new Map<string, number>([["copilot_batch", 60]]);
+  private rateHits = new Map<string, number>();
+
   private rpc(name: string, args: Row, sub: string | null, session: string | null): Result {
     this.calls.push(`rpc ${name}`);
     const runs = this.tables.copilot_run;
     const pairings = this.tables.copilot_pairing;
+    if (name === "rate_limit_hit") {
+      // Cadence par compte (migration 071) : une action inconnue de la base lève — l'app laisse alors passer.
+      if (!this.rateRules.has(String(args.p_scope))) return { data: null, error: pgError("22023", `rate_limit_hit : action inconnue « ${String(args.p_scope)} »`) };
+      const key = `${sub}:${String(args.p_scope)}`;
+      const hits = (this.rateHits.get(key) ?? 0) + 1;
+      this.rateHits.set(key, hits);
+      const allowed = hits <= this.rateRules.get(String(args.p_scope))!;
+      return { data: [{ allowed, retry_after_seconds: allowed ? 0 : 900 }], error: null };
+    }
     if (name === "attestation_owner_defaults") {
       if (this.without083) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
       if (!sub) return { data: null, error: pgError("42501", `permission denied for function ${name}`) };

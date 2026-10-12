@@ -15,6 +15,7 @@ import "server-only";
 import { createHash, randomInt } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { mayEnter, ownerEmail, signupOpen } from "./access";
+import { rateLimit } from "./rate-limit";
 import { isClockSkewError, isTransientAuthError } from "./auth-guard";
 import {
   ATTESTATION_CHOICES,
@@ -488,6 +489,8 @@ export function getConfig(request: Request): Promise<Response> {
 export function postBatch(request: Request): Promise<Response> {
   return respond("POST batches", async () => {
     const sb = await sessionOf(request);
+    // Cadence par compte (règle `copilot_batch` en base, 089) : la route est ouverte à tout compte.
+    if (!(await rateLimit(sb, "copilot_batch")).allowed) refuse(429, "quota_exceeded", "Trop d'ouvertures en peu de temps. Réessaie dans quelques minutes.");
     const body = await bodyOf(request);
     const ids = body.application_ids;
     if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_BATCH) {

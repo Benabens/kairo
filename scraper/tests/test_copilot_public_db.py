@@ -282,3 +282,33 @@ def test_supprimer_la_candidature_ou_le_remplissage_ne_rend_pas_le_quota(db, wor
     as_admin(cur)
     cur.execute("delete from auth.users where id = %s", (world["alice"],))
     assert count(cur, world["alice"]) == 0
+
+
+# --------------------------------------------------------------------------- #
+# 4. Cadence et index
+# --------------------------------------------------------------------------- #
+def test_la_cadence_d_ouverture_est_par_compte_et_bornee(db, world):
+    cur = db.cursor()
+    unlock(cur)
+    cur.execute("select to_regclass('public.rate_limit_rule') is not null")
+    if not cur.fetchone()[0]:
+        pytest.skip("migration 071 non appliquée à cette base")
+    cur.execute("select max_hits from public.rate_limit_rule where scope = 'copilot_batch'")
+    limit = cur.fetchone()[0]
+    as_user(cur, world["alice"])
+    allowed = []
+    for _ in range(limit + 1):
+        cur.execute("select allowed from public.rate_limit_hit('copilot_batch')")
+        allowed.append(cur.fetchone()[0])
+    assert allowed == [True] * limit + [False]
+    as_user(cur, world["bob"])  # le compteur d'Alice n'est pas celui de Bob
+    cur.execute("select allowed from public.rate_limit_hit('copilot_batch')")
+    assert cur.fetchone()[0] is True
+
+
+def test_les_remplissages_vivants_ont_leur_index(db, world):
+    cur = db.cursor()
+    unlock(cur)
+    cur.execute("select indexdef from pg_indexes where indexname = 'copilot_run_live_idx'")
+    (definition,) = cur.fetchone()
+    assert "updated_at" in definition and "review" in definition

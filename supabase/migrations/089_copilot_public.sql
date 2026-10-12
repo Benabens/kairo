@@ -16,6 +16,12 @@
 --      (`apply_dossiers_per_month`, scoring/plans.py), le formulaire est rempli par les
 --      règles seules — jamais refusé.
 --
+--   3. Cadence : la route qui ouvre un remplissage est maintenant publique — une règle
+--      `copilot_batch` dans `rate_limit_rule` (071), lue par `rateLimit(sb, …)` côté app.
+--      Sans la 071 (base de test partielle), rien n'est posé.
+--   4. Un index pour la question que le worker pose toutes les une à trois secondes :
+--      « un remplissage a-t-il bougé depuis quinze minutes ? ».
+--
 -- Suppose : 072 et 080 → 088 (dans cet ordre ou l'autre : chaque objet n'est touché que
 -- s'il existe). ADDITIVE : rien de ce que fait le propriétaire ne change. Rejouable.
 -- NE PAS rejouer la 072 après celle-ci : sa section 3 reposerait le verrou.
@@ -60,3 +66,26 @@ create policy copilot_dossier_own_read on public.copilot_dossier for select to a
 revoke all on public.copilot_dossier from public, anon, authenticated;
 grant select on public.copilot_dossier to authenticated;  -- écrire : le worker seulement
 grant all on public.copilot_dossier to service_role;
+
+-- -----------------------------------------------------------------------------
+-- 3. Cadence d'ouverture des remplissages (par compte)
+-- -----------------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.rate_limit_rule') is not null then
+    insert into public.rate_limit_rule (scope, max_hits, window_seconds, note)
+    values ('copilot_batch', 60, 3600, 'Copilote : ouverture d''un remplissage (un clic par candidature)')
+    on conflict (scope) do nothing;
+  end if;
+end $$;
+
+-- -----------------------------------------------------------------------------
+-- 4. Le worker demande sans cesse « quelqu'un remplit-il ? » : les vivants, par date
+-- -----------------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.copilot_run') is not null then
+    create index if not exists copilot_run_live_idx on public.copilot_run (updated_at)
+      where state in ('queued', 'opening', 'reading', 'resolving', 'filling', 'review');
+  end if;
+end $$;
