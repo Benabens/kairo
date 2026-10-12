@@ -48,6 +48,18 @@ class GResearchListingTests(unittest.TestCase):
         )
         self.assertEqual([r.url.path for r in seen], ["/vacancies/", "/vacancies/page/2/"])
 
+    def test_une_page_en_erreur_ou_sans_annonce_n_est_pas_un_board_vide(self) -> None:
+        def down(request: httpx.Request) -> httpx.Response | None:
+            return httpx.Response(503, text="Service Unavailable")
+
+        def restyled(request: httpx.Request) -> httpx.Response | None:
+            return httpx.Response(200, text="<html><body>Vacancies</body></html>")
+
+        for route in (down, restyled):
+            http, _ = replay(route)
+            with self.assertRaises((httpx.HTTPStatusError, ValueError)):
+                gresearch.listing(http, GRESEARCH)
+
     def test_titre_lieu_et_adresse(self) -> None:
         http, _ = replay(gresearch_site)
         stub = gresearch.listing(http, GRESEARCH)[0]

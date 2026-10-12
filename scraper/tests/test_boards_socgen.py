@@ -63,6 +63,45 @@ class SocGenListingTests(unittest.TestCase):
         self.assertIsNone(by_id["260002H8"].student)  # « algo developer » : le titre décide
 
 
+def sitemap_of(*paths: str):
+    """Un sitemap fabriqué (cas absents du site le 12/10/2026, mais que rien n'interdit)."""
+    body = "".join(f"<url><loc>{_SITE}{path}</loc></url>" for path in paths)
+
+    def route(request: httpx.Request) -> httpx.Response | None:
+        if request.url.path != "/sitemap.xml":
+            return None
+        return httpx.Response(200, text=f"<urlset>{body}</urlset>")
+
+    return route
+
+
+class SocGenNamesTests(unittest.TestCase):
+    def test_une_offre_en_deux_langues_reste_etudiante_si_l_une_des_pages_le_dit(self) -> None:
+        """La page anglaise est gardée, mais ce que dit le nom français n'est pas perdu."""
+        french = "/offres-d-emploi/stage-analyste-risques-26000ZZZ-fr"
+        english = "/en/job-offers/risk-analyst-26000ZZZ-en"
+        for order in ((french, english), (english, french)):
+            http, _ = replay(sitemap_of(*order))
+            (stub,) = socgen.listing(http, SOCGEN)
+            self.assertTrue(stub.url.endswith("/en/job-offers/risk-analyst-26000ZZZ-en"))
+            self.assertTrue(stub.student, order)
+
+    def test_stage_n_est_un_contrat_qu_en_francais(self) -> None:
+        """« early-stage » dans le nom d'une page anglaise n'est pas un stage."""
+        http, _ = replay(sitemap_of("/en/job-offers/early-stage-credit-analyst-26000ABC-en"))
+        (stub,) = socgen.listing(http, SOCGEN)
+        self.assertIsNone(stub.student)
+
+    def test_un_sitemap_en_erreur_ou_sans_offre_n_est_pas_un_board_vide(self) -> None:
+        def down(request: httpx.Request) -> httpx.Response | None:
+            return httpx.Response(503, text="Service Unavailable")
+
+        for route in (down, sitemap_of("/contact", "/en/jobs/it")):
+            http, _ = replay(route)
+            with self.assertRaises((httpx.HTTPStatusError, ValueError)):
+                socgen.listing(http, SOCGEN)
+
+
 class SocGenDetailTests(unittest.TestCase):
     def test_un_stage(self) -> None:
         http, _ = replay(socgen_site)

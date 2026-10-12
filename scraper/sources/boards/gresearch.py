@@ -50,13 +50,17 @@ def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     for page in range(1, _MAX_PAGES + 1):
         url = _LIST if page == 1 else f"{_LIST}page/{page}/"
         before = len(stubs)
-        for link, slug, title, place in _ROW_RE.findall(http.get(url).text):
+        response = http.get(url)
+        response.raise_for_status()
+        for link, slug, title, place in _ROW_RE.findall(response.text):
             if _clean(title):
                 stubs.setdefault(
                     slug, Stub(id=slug, title=_clean(title), location=_clean(place), url=link)
                 )
         if len(stubs) == before:
             break
+    if not stubs:
+        raise ValueError("gresearch : la page ne liste plus aucune annonce")
     return list(stubs.values())
 
 
@@ -80,7 +84,9 @@ def _posting(page: str) -> dict[str, Any] | None:
 
 
 def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
-    posting = _posting(http.get(stub.url).text)
+    response = http.get(stub.url)
+    response.raise_for_status()
+    posting = _posting(response.text)
     if posting is None:
         raise ValueError("gresearch : la page de l'annonce ne porte plus son bloc JobPosting")
     address = (posting.get("jobLocation") or {}).get("address") or {}

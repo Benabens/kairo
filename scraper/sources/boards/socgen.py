@@ -34,7 +34,8 @@ _LOC_RE = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
 # …/<nom de page>-<référence : 8 caractères>-<langue>
 _OFFER_RE = re.compile(r"/([a-z0-9-]+)-([0-9A-Z]{8})-(en|fr)/?$")
 # « stage » : le contrat, dans le nom d'une page en français ; « vie » en tête : un V.I.E.
-_STUDENT_NAME_RE = re.compile(r"(?:^|-)stage(?:-|$)|^v-?i-?e-")
+_STAGE_NAME_RE = re.compile(r"(?:^|-)stage(?:-|$)")
+_VIE_NAME_RE = re.compile(r"^v-?i-?e-")
 _LD_RE = re.compile(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', re.S)
 _H1_RE = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -53,23 +54,39 @@ def _clean(value: Any) -> str:
     return _SPACE_RE.sub(" ", html.unescape(_TAG_RE.sub(" ", str(value or "")))).strip()
 
 
+def _says_student(name: str, language: str) -> bool:
+    """Le nom d'une page dit-il un contrat étudiant ? « stage » n'est le contrat qu'en
+    français (« early-stage » en anglais n'en est pas un) ; « vie » en tête, dans les deux."""
+    return bool(_VIE_NAME_RE.search(name) or (language == "fr" and _STAGE_NAME_RE.search(name)))
+
+
 def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
+    response = http.get(_SITEMAP)
+    response.raise_for_status()
     stubs: dict[str, Stub] = {}
-    for url in _LOC_RE.findall(http.get(_SITEMAP).text):
+    for url in _LOC_RE.findall(response.text):
         match = _OFFER_RE.search(urlsplit(url).path) if _ours(url) else None
         if not match:
             continue
         name, reference, language = match.groups()
-        # Une offre publiée en deux langues est une annonce : sa page anglaise, sinon l'autre.
-        if reference in stubs and language != "en":
-            continue
+        student = _says_student(name, language)
+        known = stubs.get(reference)
+        if known is not None:
+            # Une offre publiée en deux langues est UNE annonce : sa page anglaise est
+            # gardée, et ce que l'un des deux noms dit de son contrat n'est pas perdu.
+            student = student or bool(known.student)
+            if language != "en":
+                known.student = True if student else None
+                continue
         stubs[reference] = Stub(
             id=reference,
             title=name.replace("-", " "),
             location="",
             url=url,
-            student=True if _STUDENT_NAME_RE.search(name) else None,
+            student=True if student else None,
         )
+    if not stubs:
+        raise ValueError("socgen : le sitemap ne liste plus aucune offre")
     return list(stubs.values())
 
 
@@ -91,7 +108,9 @@ def _date(value: Any) -> str | None:
 
 
 def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
-    page = http.get(stub.url).text
+    response = http.get(stub.url)
+    response.raise_for_status()
+    page = response.text
     posting = _posting(page)
     if posting is None:
         raise ValueError("socgen : la page de l'offre ne porte plus son bloc JobPosting")
