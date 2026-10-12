@@ -34,7 +34,8 @@ const origin = new URL(apiBase).origin;
 const out = path.join(root, bench ? "dist-bench" : store ? "dist-store" : "dist");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 /** Sites d'employeurs servis d'office dans le build du banc (voir l'en-tête). */
-const BENCH_HOSTED = ["https://www.janestreet.com/*"];
+// Les deux derniers : des sites fictifs « inconnus de Kairo », pour éprouver le mode générique.
+const BENCH_HOSTED = ["https://www.janestreet.com/*", "https://careers.example.org/*", "https://other.example.net/*"];
 const ICON_SIZES = [16, 32, 48, 128];
 /** Textes du manifeste (≤ 132 caractères pour la description : limite du Web Store). */
 const LOCALES = {

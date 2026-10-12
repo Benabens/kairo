@@ -116,8 +116,11 @@ function reportable(f: PanelField): boolean {
 }
 
 export interface Agent {
-  /** Démarre le remplissage ; se résout quand la page attend la personne (ou n'a rien à faire). */
-  start(): Promise<void>;
+  /**
+   * Démarre le remplissage ; se résout quand la page attend la personne (ou n'a rien à faire).
+   * Faux : ce document ne sert aucun remplissage (pas un formulaire reconnu, ou pas admis).
+   */
+  start(): Promise<boolean>;
   /** L'élément à marquer pour un champ du dossier, retrouvé à l'instant (re-rendu du formulaire). */
   anchor(key: string): Element | null;
   stop(): void;
@@ -320,6 +323,10 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       const el = f.surveyKey ? adapter.locate(f.surveyKey) : null;
       const shown = el ? readControl(el) : null;
       if (!el || shown === null || !reportable(f) || sameShown(shown, t.last)) continue;
+      // Formulaire inconnu : seules les corrections de ce que le copilote a écrit lui-même
+      // remontent à Kairo. Ce qu'elle tape dans un champ qu'il ne remplit pas (droit au travail,
+      // réponse rédigée, tout ce qu'un site inconnu peut demander) reste dans la page.
+      if (adapter.id === "generic" && !t.written) continue;
       // Un contrôle vide n'est une correction que s'il a déjà porté quelque chose.
       if (isEmpty(shown) && !t.written && !t.reported) continue;
       t.last = shown;
@@ -380,6 +387,9 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
   function onPageEvent(e: PageEvent): void {
     if (stopped) return;
     if (e.type === "user_gesture") {
+      // Elle agit dans le formulaire (elle vient peut-être d'avancer d'une étape) : le plafond des
+      // nouveaux relevés ne vaut que contre une boucle que le copilote provoquerait seul.
+      resurveys = 0;
       if (settle) clearTimeout(settle);
       settle = setTimeout(() => void serial(reconcile).catch(() => undefined), settleMs);
     } else if (e.type === "final_click") {
@@ -454,11 +464,17 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     cleanups.splice(0).forEach((f) => f());
   }
 
-  async function start(): Promise<void> {
+  /** Rend faux quand ce document ne sert aucun remplissage (pas un formulaire, ou pas admis). */
+  async function start(): Promise<boolean> {
     const match = adapter.match();
-    if (!match) return;
+    if (!match) return false;
     const hello = await transport.hello();
-    if (!hello) return;
+    if (!hello) return false;
+    await attached(match);
+    return true;
+  }
+
+  async function attached(match: NonNullable<ReturnType<Adapter["match"]>>): Promise<void> {
     const view = await api<RunView>("GET", "");
     if (TERMINAL_STATES.includes(view.run.state)) return;
     if (match.stage === "confirmation") {

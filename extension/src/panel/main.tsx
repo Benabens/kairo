@@ -15,7 +15,8 @@ import { createRoot } from "react-dom/client";
 import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
-import { choiceWrites, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
+import type { QueueView } from "../background/queue";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -405,6 +406,8 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
         <p>{[run.job.location, run.provider === "greenhouse" ? "Greenhouse" : null].filter(Boolean).join(" · ")}</p>
       </header>
 
+      <QueueBar sent={run.state === "submitted"} />
+
       <div aria-live="polite">
         {error ? <p className="status error" role="alert">{error}</p> : null}
         {status ? <p className="status">{status}</p> : null}
@@ -502,15 +505,97 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
 }
 
 /* ------------------------------------------------------------------ */
+/**
+ * Mode générique : la page de cet onglet n'est pas une annonce que Kairo reconnaît. Le panneau
+ * nomme le site et la candidature ; rien n'est lu ni écrit avant le oui de la personne.
+ */
+/**
+ * File « À envoyer » : où en est la file, et le geste vers la suivante. Rien ne s'ouvre seul :
+ * après l'envoi, la personne demande la suite ; avant, elle peut passer celle-ci.
+ */
+function QueueBar({ sent }: { sent: boolean }) {
+  const [queue, setQueue] = useState<QueueView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const reply = await ask<QueueView | null>({ type: "panel.queue", tabId: TAB_ID });
+    if (reply.ok) setQueue(reply.data);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load, sent]);
+  if (!queue) return null;
+  const action = queueAction(sent);
+  const next = async (): Promise<void> => {
+    setBusy(true);
+    await ask({ type: "panel.queue.next", tabId: TAB_ID });
+    await load();
+    setBusy(false);
+  };
+  return (
+    <section className="queue" aria-label="File « À envoyer »">
+      <p className="queue-where">{queueLine(queue)}</p>
+      {queue.next ? (
+        <>
+          <p className="queue-next">{queueNextLine(queue.next)}</p>
+          <div className="queue-act">
+            <button className={action.primary ? "btn primary" : "btn"} type="button" disabled={busy} onClick={() => void next()}>{action.label}</button>
+            {action.hint ? <span className="queue-hint">{action.hint}</span> : null}
+          </div>
+        </>
+      ) : (
+        <p className="queue-next">{QUEUE_LAST}</p>
+      )}
+    </section>
+  );
+}
+
+function ConfirmSite({ runId, site, onDone, onLogout }: { runId: string; site: string; onDone: () => void; onLogout: () => void }) {
+  const [job, setJob] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void api<RunView>("GET", `/runs/${runId}`).then((r) => {
+      if (r.ok) setJob([r.data.run.job.company, r.data.run.job.title].filter(Boolean).join(" · ") || null);
+    });
+  }, [runId]);
+  const confirm = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    const reply = await ask({ type: "panel.site.confirm", tabId: TAB_ID, site });
+    setBusy(false);
+    if (!reply.ok) return setError(reply.message);
+    onDone();
+  };
+  return (
+    <>
+      <div className="card" role="group" aria-labelledby="confirm-site">
+        <h1 id="confirm-site">Remplir cette page ?</h1>
+        <p>{typo(confirmSiteLine(site, job))}</p>
+        <p>{SITE_SCOPE}</p>
+        <p>{SITE_CHECK}</p>
+        <button className="btn primary" type="button" disabled={busy} onClick={() => void confirm()}>Remplir cette page</button>
+        {error ? <p className="status error" role="alert">{error}</p> : null}
+      </div>
+      <div className="menu"><button className="link" type="button" onClick={onLogout}>Se déconnecter</button></div>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [runId, setRunId] = useState<string | null | undefined>(undefined);
   /** Pourquoi le panneau redemande un code (extension déconnectée depuis Kairo). */
   const [notice, setNotice] = useState<string | null>(null);
 
+  /** Mode générique : le site de cet onglet attend le oui de la personne (son origine). */
+  const [site, setSite] = useState<{ site: string; aggregator?: boolean } | null>(null);
+
   const findRun = useCallback(async () => {
     const reply = await ask<string | null>({ type: "panel.run", tabId: TAB_ID });
     setRunId(reply.ok ? reply.data : null);
+    const pending = reply.ok && reply.data ? await ask<{ site: string; aggregator?: boolean } | null>({ type: "panel.site", tabId: TAB_ID }) : null;
+    setSite(pending?.ok && pending.data ? pending.data : null);
   }, []);
   useEffect(() => {
     void ask<{ email: string } | null>({ type: "panel.session" }).then((r) => setSignedIn(r.ok && r.data !== null));
@@ -545,6 +630,19 @@ function App() {
       </>
     );
   }
+  // Formulaire que Kairo ne connaît pas : rien ne s'écrit avant le oui de la personne pour CE site.
+  if (site?.aggregator) {
+    return (
+      <>
+        <div className="card">
+          <h1>Va d'abord sur le site de l'employeur</h1>
+          <p>{AGGREGATOR_NOTE}</p>
+        </div>
+        <div className="menu"><button className="link" type="button" onClick={logout}>Se déconnecter</button></div>
+      </>
+    );
+  }
+  if (site) return <ConfirmSite runId={runId} site={site.site} onDone={() => void findRun()} onLogout={logout} />;
   return <Run key={runId} runId={runId} onLogout={logout} />;
 }
 

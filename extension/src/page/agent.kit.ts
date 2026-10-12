@@ -113,7 +113,7 @@ function start(options: FakeOptions): Promise<void> {
     },
   };
   const adapter = createGreenhouseAdapter({ url: new URL(location.href), doc: document });
-  return createAgent(adapter, transport, marks, { pollMs: 150, settleMs: 200 }).start();
+  return createAgent(adapter, transport, marks, { pollMs: 150, settleMs: 200 }).start().then(() => undefined);
 }
 
 const agentKit = {

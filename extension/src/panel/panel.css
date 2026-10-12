@@ -100,3 +100,11 @@ button.counter { cursor: pointer; text-decoration: underline; text-underline-off
 /* Ce que la dernière préparation a à dire (quota, profil vide…) : une phrase, au besoin un lien vers Kairo. */
 .status.notice { line-height: 1.45; overflow-wrap: anywhere; }
 .status.notice a { color: var(--accent-bright); text-underline-offset: 2px; white-space: nowrap; }
+
+/* File « À envoyer » : rang, suivante, et le geste vers elle. */
+.queue { padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--bg-panel); display: grid; gap: 4px; }
+.queue p { margin: 0; }
+.queue-where { font-family: var(--font-jbmono), ui-monospace, monospace; font-size: 12px; color: var(--ink-2); }
+.queue-next { color: var(--ink); overflow-wrap: anywhere; }
+.queue-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; }
+.queue-hint { font-size: 12px; color: var(--ink-3); }

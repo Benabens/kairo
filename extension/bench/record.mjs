@@ -62,6 +62,8 @@ function atsOf(url, declared) {
   const host = new URL(url).hostname;
   if (/(^|\.)(linkedin|licdn|indeed)\.[a-z.]+$/.test(host)) throw new Error(`jamais LinkedIn ni Indeed : ${host}`);
   if (/(^|\.)greenhouse\.io$/.test(host)) return "greenhouse";
+  // Lever : formulaire rendu par le serveur, robots.txt ouvert (« Allow: / », constaté le 12/10/2026).
+  if (/^jobs\.(eu\.)?lever\.co$/.test(host)) return "lever";
   if (declared && /^[a-z0-9]+$/.test(declared)) return declared;
   throw new Error(`${host} n'est pas un ATS connu du banc : si c'est le formulaire maison d'un employeur, précise --ats <ats> --board <board>`);
 }
@@ -70,6 +72,9 @@ function atsOf(url, declared) {
 function target(declaredBoard, ...urls) {
   for (const raw of urls) {
     const u = new URL(raw);
+    // Lever : `/<société>/<identifiant>[/apply]`.
+    const lever = /^jobs\.(eu\.)?lever\.co$/.test(u.hostname) ? u.pathname.match(/^\/([a-z0-9_-]+)\/([0-9a-f-]{36})(?:\/apply)?\/?$/i) : null;
+    if (lever) return { board: lever[1].toLowerCase(), jobId: lever[2].toLowerCase() };
     const board = u.searchParams.get("for");
     const token = u.searchParams.get("token");
     if (board && token) return { board, jobId: token };
@@ -697,7 +702,8 @@ async function record(url, name, { notes: manualNotes, headed, ats: declaredAts,
     closed = true;
 
     const { board, jobId } = target(declaredBoard, finalUrl, url);
-    const api = await fetchApi(board, jobId);
+    // Seul Greenhouse a une API publique du formulaire ; ailleurs, la page est la seule source.
+    const api = ats === "greenhouse" ? await fetchApi(board, jobId) : null;
     const description = api ? JSON.parse(api.text) : null;
     const root = path.join(FIXTURES, ats);
     const resources = path.join(root, "_resources");
@@ -705,6 +711,8 @@ async function record(url, name, { notes: manualNotes, headed, ats: declaredAts,
     fs.mkdirSync(resources, { recursive: true });
     const entries = prune(tmp, resources);
     if (!entries.some((e) => e.request.url === finalUrl && e.response.status === 200)) throw new Error(`l'archive ne contient pas la page ${finalUrl}`);
+    // (Lever : sa liste de villes vient du réseau à la frappe, d'une adresse qui refuse un robot
+    // déclaré — rien n'en est enregistré, le rejeu y répond par une liste fabriquée, voir replay.ts.)
     if (api) {
       entries.push({
         request: { method: "GET", url: api.url, headers: [] },

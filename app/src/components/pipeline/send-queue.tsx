@@ -1,0 +1,108 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { toast } from "sonner";
+import { PairExtension } from "@/components/copilot/pair-extension";
+import { Tile } from "@/components/ui/atoms";
+import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
+import { formatDateShort } from "@/lib/format";
+import { queuePlan, queueRowNote, queueSummary, sendQueue } from "@/lib/send-queue";
+import { useAppState, useAppStore } from "@/lib/store";
+import type { OpportunityWithApplication } from "@/lib/types";
+
+/**
+ * « À envoyer » (chantier 3) : la Wishlist que le copilote sait ouvrir, à enchaîner une par
+ * une. Le bouton crée UN lot ; l'extension ouvre la première candidature, et la suivante vient
+ * sur le geste de la personne dans le panneau du copilote. Rien n'est envoyé d'ici.
+ */
+export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }) {
+  const state = useAppState();
+  const store = useAppStore();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
+  const bodyId = useId();
+  /** Les offres de la file en cours : relues en base quand la personne revient sur Kairo. */
+  const running = useRef<string[]>([]);
+
+  useEffect(() => {
+    // Elle revient de ses onglets de candidature : les cartes envoyées passent en « Candidaté ».
+    const onVisible = (): void => {
+      if (document.visibilityState !== "visible") return;
+      for (const id of running.current) void store.syncApplication(id);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [store]);
+
+  const rows = sendQueue(tracked, state.events);
+  if (rows.length === 0) return null;
+  const plan = queuePlan(rows);
+
+  async function start(): Promise<void> {
+    if (busy) return;
+    setBusy(true);
+    const result = await openQueue(plan.now);
+    setBusy(false);
+    if (result.ok) {
+      running.current = rows.slice(0, plan.now.length).map((r) => r.id);
+      toast(
+        result.queued > 1
+          ? `File ouverte : ${result.queued} candidatures, une à la fois. Relis, envoie toi-même, puis demande la suivante dans le panneau du copilote.`
+          : "Formulaire ouvert dans le copilote. Relis, puis envoie toi-même.",
+      );
+      if (result.rulesSeeded) toast(RULES_SEEDED_NOTE);
+      return;
+    }
+    // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
+    if (result.signedOut) {
+      setPairOpen(true);
+      setOpen(true);
+    }
+    const install = result.missing || result.outdated ? result.installUrl : undefined;
+    toast(result.message, install ? { action: { label: result.outdated ? "Mettre à jour" : "Installer l'extension", onClick: () => window.open(install, "_blank", "noopener,noreferrer") } } : undefined);
+  }
+
+  return (
+    <section className={`arch panel sendq${open ? " open" : ""}`} aria-label="À envoyer">
+      <div className="sendq-head">
+        <button type="button" className="arch-head" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={bodyId}>
+          <svg className="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+          À envoyer <span className="mono">{rows.length}</span>
+        </button>
+        <p className="sendq-sum">
+          {queueSummary(rows)}
+          {plan.later > 0 ? ` Les ${plan.now.length} premières maintenant, ${plan.later} ensuite.` : ""}
+        </p>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void start()} disabled={busy}>
+          {busy ? "Ouverture…" : "Enchaîner avec le copilote"}
+        </button>
+      </div>
+      <div className="arch-body" id={bodyId}>
+        {pairOpen ? (
+          <div className="sendq-pair">
+            <h3>Connecter l&apos;extension du copilote</h3>
+            <PairExtension />
+            <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
+          </div>
+        ) : null}
+        <ol className="sendq-list">
+          {/* Ce qui part maintenant ; le reste se compte, il viendra au tour suivant. */}
+          {rows.slice(0, plan.now.length).map((r, i) => (
+            <li key={r.id}>
+              <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
+                <span className="mono rank" aria-hidden="true">{i + 1}</span>
+                <Tile company={r.company} size={24} />
+                <span className="t">{r.title} — {r.company}</span>
+                <span className="note" data-coverage={r.coverage}>{queueRowNote(r)}</span>
+                <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
+                <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        {plan.later > 0 ? <p className="sendq-more">Et {plan.later} autre{plan.later > 1 ? "s" : ""} ensuite, au prochain tour.</p> : null}
+      </div>
+    </section>
+  );
+}

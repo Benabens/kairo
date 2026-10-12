@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { openInCopilot, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule } = await import("../copilot-client");
+const { openInCopilot, openQueue, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule } = await import("../copilot-client");
 
 const BATCH = "33333333-3333-4333-8333-333333333333";
 type Sent = { id: string; message: unknown };
@@ -83,6 +83,15 @@ describe("ouvrir une candidature dans le copilote", () => {
     const result = await openInCopilot("app-1", d.deps);
     assert.equal(result.ok, false);
     assert.equal(d.requests.length, 0);
+  });
+});
+
+describe("offre dont Kairo ne connaît pas la plateforme (mode générique)", () => {
+  it("le remplissage n'a pas d'annonce reconnue : la fiche le sait, pour dire quoi faire dans l'onglet", async () => {
+    const d = deps({ fetch: async () => new Response(JSON.stringify({ batchId: BATCH, runs: [{ id: "r1", jobRef: null }] }), { status: 201 }) });
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1, generic: true });
+    const known = deps({ fetch: async () => new Response(JSON.stringify({ batchId: BATCH, runs: [{ id: "r1", jobRef: "pinterest/7001" }] }), { status: 201 }) });
+    assert.deepEqual(await openInCopilot("app-1", known.deps), { ok: true, opened: 1 });
   });
 });
 
@@ -245,5 +254,68 @@ describe("cases de consentement : lire et changer ses règles depuis Kairo", () 
     assert.deepEqual([d.requests[0].url, d.requests[0].init.method, JSON.parse(String(d.requests[0].init.body))], ["/api/copilot/attestations/marketing", "PUT", { choice: "leave" }]);
     const refused = answering(400, { error: { code: "invalid", message: "Ce réglage n'existe pas." } });
     assert.deepEqual(await setConsentRule("marketing", "ask", refused.deps), { ok: false, message: "Ce réglage n'existe pas." });
+  });
+});
+
+describe("enchaîner la file « À envoyer »", () => {
+  const queueDeps = (over: Partial<Parameters<typeof openQueue>[1]> = {}) =>
+    deps({ send: async (id: string, message: unknown) => ((message as { type: string }).type === "kairo:queue" ? { ok: true, opened: 1, queued: 3 } : { ok: true }), ...over } as never);
+
+  it("un seul lot pour toute la file, dans l'ordre donné ; l'extension n'apprend qu'une chose : enchaîne ce lot", async () => {
+    const d = queueDeps();
+    const sent: Sent[] = [];
+    const result = await openQueue(["app-1", "app-2", "app-3"], { ...d.deps, send: async (id, message) => (sent.push({ id, message }), { ok: true, opened: 1, queued: 3 }) });
+    assert.deepEqual(result, { ok: true, queued: 3 });
+    assert.equal(d.requests.length, 1);
+    assert.deepEqual(JSON.parse(String(d.requests[0].init.body)), { application_ids: ["app-1", "app-2", "app-3"], label: "À envoyer" });
+    assert.deepEqual(sent, [{ id: "ext-id", message: { type: "kairo:queue", batchId: BATCH } }]);
+  });
+
+  it("une file d'une seule candidature s'ouvre comme depuis sa fiche (un remplissage vivant est repris)", async () => {
+    const d = deps();
+    const result = await openQueue(["app-1"], d.deps);
+    assert.deepEqual(result, { ok: true, queued: 1 });
+    assert.deepEqual(JSON.parse(String(d.requests[0].init.body)), { application_ids: ["app-1"] });
+    assert.deepEqual(d.sent, [{ id: "ext-id", message: { type: "kairo:batch", batchId: BATCH } }]);
+  });
+
+  it("rien à enchaîner : aucun appel", async () => {
+    const d = deps();
+    const result = await openQueue([], d.deps);
+    assert.equal(result.ok, false);
+    assert.equal(d.requests.length, 0);
+  });
+
+  it("une extension trop ancienne pour enchaîner : on le dit, on n'ouvre pas tout d'un coup", async () => {
+    const asked: string[] = [];
+    const d = queueDeps({
+      send: async (_id: string, message: unknown) => {
+        const type = (message as { type: string }).type;
+        asked.push(type);
+        // Elle ne connaît pas « kairo:queue » (aucune réponse), mais répond au ping.
+        return type === "kairo:ping" ? { ok: true } : null;
+      },
+    } as never);
+    const result = await openQueue(["app-1", "app-2"], d.deps);
+    assert.equal(result.ok, false);
+    assert.equal(result.ok ? null : result.outdated, true);
+    assert.match(result.ok ? "" : result.message, /Mets à jour l'extension/);
+    // Jamais de repli sur « ouvre tout le lot ».
+    assert.deepEqual(asked, ["kairo:queue", "kairo:ping"]);
+  });
+
+  it("aucune extension : la file est créée, la personne sait quoi installer", async () => {
+    const d = queueDeps({ send: async () => null, installUrl: "https://chromewebstore.google.com/detail/kairo/abc" } as never);
+    const result = await openQueue(["app-1", "app-2"], d.deps);
+    assert.deepEqual(result.ok ? null : { missing: result.missing, installUrl: result.installUrl }, { missing: true, installUrl: "https://chromewebstore.google.com/detail/kairo/abc" });
+  });
+
+  it("extension pas connectée, lot refusé, file sans adresse à ouvrir : chaque cas a sa phrase", async () => {
+    const signedOut = await openQueue(["a", "b"], queueDeps({ send: async () => ({ ok: false, code: "unauthenticated" }) } as never).deps);
+    assert.equal(signedOut.ok ? null : signedOut.signedOut, true);
+    const refused = await openQueue(["a", "b"], queueDeps({ fetch: async () => new Response(JSON.stringify({ error: { code: "quota_exceeded", message: "Trop d'ouvertures en peu de temps. Réessaie dans quelques minutes." } }), { status: 429 }) } as never).deps);
+    assert.match(refused.ok ? "" : refused.message, /Trop d'ouvertures/);
+    const empty = await openQueue(["a", "b"], queueDeps({ send: async () => ({ ok: true, opened: 0, queued: 0 }) } as never).deps);
+    assert.match(empty.ok ? "" : empty.message, /aucune adresse/);
   });
 });

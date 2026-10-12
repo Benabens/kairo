@@ -17,6 +17,8 @@ export interface ApplyJobResult {
   problems?: number;
   gaps?: number;
   captcha?: boolean;
+  /** Pourquoi le travail n'a pas abouti — code stable posé par l'exécuteur (scraper/apply_worker.py, `REASONS`). */
+  reason?: string;
 }
 
 export interface ApplyJob {
@@ -88,8 +90,10 @@ export function jobView(job: ApplyJob): JobView {
     return { title, line: doing, tone: "active" };
   }
   if (job.status === "cancelled") return { title, line: "Annulé.", tone: "muted" };
-  if (job.status === "failed") return { title, line: job.message ?? "N'a pas abouti. Réessaie dans un moment.", tone: "error" };
-  if (job.status === "needs_human") return { title, line: job.message ?? "À toi de finir depuis la page de l'annonce.", tone: "warn" };
+  // Arrêté sur un obstacle que le copilote lève : UNE phrase, la sienne (jamais « recopie à la main »).
+  const over = handover(job);
+  if (job.status === "failed") return { title, line: over?.line ?? job.message ?? "N'a pas abouti. Réessaie dans un moment.", tone: over ? "warn" : "error" };
+  if (job.status === "needs_human") return { title, line: over?.line ?? job.message ?? "À finir avec le copilote.", tone: "warn" };
   if (job.kind === "plan") return { title, line: "Dossier prêt à relire.", tone: "ok" };
   if (job.kind === "send") return { title, line: "Candidature envoyée.", tone: "ok" };
   const r = job.result ?? {};
@@ -97,6 +101,34 @@ export function jobView(job: ApplyJob): JobView {
   const gaps = r.gaps ?? r.problems ?? 0;
   const what = gaps > 0 ? `${plural(gaps, "champ", "champs")} à régler dans le dossier` : "Des champs restent à régler dans le dossier";
   return { title, line: `${what}${r.captcha ? " · la page a une protection anti-robot" : ""}. Rien n'a été envoyé.`, tone: "warn" };
+}
+
+/**
+ * « À finir avec le copilote » (chantier 3) : le cloud ne laisse jamais sans issue. Quand
+ * l'exécuteur s'arrête pour une raison que la personne lève en étant devant la page —
+ * protection anti-robot, champ introuvable, étape inconnue, connexion demandée, plateforme que
+ * le cloud ne gère pas, formulaire injoignable, essai planté, envoi fermé — le copilote prend le
+ * relais : il rouvre l'annonce dans son navigateur, avec le dossier déjà préparé.
+ * Pas quand l'issue est ailleurs (quota, profil à remplir, dossier à relancer), ni après un
+ * envoi interrompu, qui ne se rejoue jamais.
+ */
+const HANDOVER_LINES: Record<string, string> = {
+  captcha: "La page a une protection anti-robot : le cloud s'arrête là. Finis avec le copilote — ton dossier est prêt, tu passes la protection et tu envoies.",
+  handover: "Le cloud n'a pas su aller au bout de ce formulaire. Finis avec le copilote : il rouvre l'annonce et y écrit ton dossier, tu relis et tu envoies.",
+  send_closed: "Kairo n'envoie pas à ta place. Finis avec le copilote : il rouvre l'annonce, y écrit ton dossier, et c'est toi qui cliques sur Envoyer.",
+  unsupported: "Le cloud ne sait pas préparer ce formulaire. Candidate avec le copilote : il ouvre l'annonce et remplit ce qu'il reconnaît.",
+  unreachable: "Le cloud n'a pas pu joindre le formulaire. Essaie avec le copilote : il l'ouvre dans ton navigateur.",
+  login_required: "Ce site demande de se connecter : le cloud ne le fait pas à ta place. Connecte-toi, puis finis avec le copilote.",
+  crash: "L'essai du cloud n'a pas abouti. Finis avec le copilote : il rouvre l'annonce et y écrit ton dossier.",
+};
+
+export function handover(job: ApplyJob): { line: string } | null {
+  if (job.status !== "needs_human" && job.status !== "failed") return null;
+  const reason = job.result?.reason;
+  // Travail d'avant les raisons : « à toi de finir » vaut le copilote ; un échec sans raison, non.
+  if (reason === undefined) return job.status === "needs_human" ? { line: HANDOVER_LINES.handover } : null;
+  const line = HANDOVER_LINES[reason];
+  return line ? { line } : null;
 }
 
 export interface CloudActions {
@@ -108,7 +140,14 @@ export interface CloudActions {
   sendHint: string | null;
   /** Dernier essai à blanc terminé SUR CE dossier (même empreinte), s'il existe. */
   lastDryRun: ApplyJob | null;
+  /**
+   * « Finir avec le copilote » : le cloud a fait sa part (dossier vérifié, il reste à envoyer) ou
+   * s'est arrêté sur un obstacle que la personne lève devant la page. La phrase dit lequel.
+   */
+  copilot: { line: string } | null;
 }
+
+const READY_TO_SEND = "Dossier vérifié sur la page. Envoie-le avec le copilote : il rouvre l'annonce et y écrit ton dossier, et c'est toi qui cliques sur Envoyer.";
 
 /**
  * L'envoi par le cloud est-il proposé ? NON en v1 (décision de Ben du 07/10, docs/COPILOT-SPEC.md
@@ -132,10 +171,12 @@ export function cloudActions(
   const approved = app.applyStatus === "approved";
   const sent = app.applyStatus === "submitted" || app.applyStatus === "submitting";
   let sendHint: string | null = null;
-  if (!sendOpen) {
-    // Dossier validé et vérifié sur la page : la suite se fait à la main, on le dit.
-    if (!sent && approved && clean) sendHint = "Dossier vérifié. Pour l'envoyer, ouvre la page de l'annonce et reprends tes réponses : Kairo n'envoie pas à ta place.";
-  } else if (!sent && prepared) {
+  // Le cloud ne clique pas sur Envoyer (décision du 07/10) : quand le dossier est vérifié, ou quand
+  // son dernier travail s'est arrêté, c'est le copilote qui finit — jamais « recopie à la main ».
+  const latest = jobs[0] ?? null;
+  const stopped = latest && !busy ? handover(latest) : null;
+  const copilot = sent || busy ? null : (stopped ?? (!sendOpen && approved && clean ? { line: READY_TO_SEND } : null));
+  if (sendOpen && !sent && prepared) {
     if (!approved) sendHint = "Pour envoyer : relis et valide le dossier, puis lance un essai à blanc.";
     else if (!clean) sendHint = lastDryRun ? "Pour envoyer : règle les écarts, puis relance un essai à blanc." : "Pour envoyer : lance d'abord un essai à blanc de ce dossier.";
   }
@@ -145,5 +186,6 @@ export function cloudActions(
     canSend: sendOpen && !busy && approved && clean,
     sendHint: busy ? null : sendHint,
     lastDryRun,
+    copilot,
   };
 }

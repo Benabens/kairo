@@ -902,3 +902,42 @@ describe("ce que la dernière tâche du cerveau dit à la personne (copilote pou
     assert.equal(notice("failed", "busy : Le dossier change trop vite : nouvelle tentative au prochain relevé."), null);
   });
 });
+
+describe("identité d'une annonce hors Greenhouse (chantier 2 : Lever)", () => {
+  const ID = "e27af7ab-41fc-40c9-b31d-02c6cb1c505c";
+  const REF = `lever:palantir/${ID}`;
+
+  it("l'offre Lever se désigne par son adresse : société et identifiant, rien d'autre", () => {
+    assert.equal(C.runJobRef(null, { source: "ats:lever:palantir", url: `https://jobs.lever.co/palantir/${ID}` }), REF);
+    assert.equal(C.runJobRef(null, { source: "jobspy:linkedin", url: `https://jobs.lever.co/palantir/${ID}/apply?lever-source=LinkedIn` }), REF);
+    // Une adresse qui ressemble, sur un autre hôte : aucune annonce.
+    assert.equal(C.runJobRef(null, { source: "x", url: `https://evil.example/jobs.lever.co/palantir/${ID}` }), null);
+  });
+
+  it("le dossier l'emporte sur l'offre, pour Lever comme pour Greenhouse", () => {
+    assert.equal(C.runJobRef({ provider: "lever", board: "Palantir", gh_id: ID.toUpperCase() }, { source: "ats:greenhouse:pinterest", url: "https://job-boards.greenhouse.io/pinterest/jobs/7001" }), REF);
+    // Un dossier Lever mal formé ne désigne rien — et ne retombe pas sur une lecture Greenhouse.
+    assert.equal(C.runJobRef({ provider: "lever", board: "palantir", gh_id: "123" }, null), null);
+    // Greenhouse inchangé.
+    assert.equal(C.runJobRef({ board: "Pinterest", gh_id: "7001" }, null), "pinterest/7001");
+  });
+
+  it("le formulaire d'une référence : celui de sa plateforme", () => {
+    assert.equal(C.formUrlOfRef(REF), `https://jobs.lever.co/palantir/${ID}/apply`);
+    assert.equal(C.formUrlOfRef("pinterest/7001"), "https://job-boards.greenhouse.io/embed/job_app?for=pinterest&token=7001");
+    assert.equal(C.formUrlOfRef("janestreet/42"), "https://www.janestreet.com/join-jane-street/apply/42/?gh_jid=42");
+    for (const bad of ["lever:palantir/123", "workday:x", "", null]) assert.equal(C.formUrlOfRef(bad), null);
+  });
+});
+
+describe("formulaire inconnu : même le CV est « à vérifier »", () => {
+  const file = (over: Record<string, unknown>) =>
+    toDossier({ version: 2, job: { provider: "generic", board: "careers.example.org", gh_id: "o1", title: "Intern", company: "Example", location: null, url: null, employment_type: null, duration: null, apply_urls: [] }, eligibility: { verdict: null, reasons: [], forced: false }, fields: [{ key: "cv", label: "Resume", field_name: "cv", type: "input_file", required: true, kind: "file", value: "cv.pdf", filename: "cv.pdf", source: "profile:documents.cv_general", confidence: "high", flag: null, survey_key: "cv", ...over }], empty: [], profile_missing: [], generated_at: "2026-10-12T10:00:00+00:00", hash: "0".repeat(24) })!;
+
+  it("un document que le cerveau dit « à valider » n'est pas sûr ; ailleurs, il le reste", () => {
+    const unknown = file({ confidence: "medium", flag: "a_valider", advice: { why: "Kairo ne connaît pas ce formulaire : relis ce champ, un libellé peut tromper.", choices: [] } });
+    assert.equal(C.fieldState(unknown, unknown.fields[0]), "check");
+    const known = file({});
+    assert.equal(C.fieldState(known, known.fields[0]), "sure");
+  });
+});

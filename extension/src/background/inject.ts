@@ -5,6 +5,7 @@
  * ailleurs (le site d'un employeur) ne le reçoit qu'à la demande : le clic donne accès à CET
  * onglet (`activeTab`, spec § 12.4), rien de plus, et seulement pour une page https.
  */
+import { isAggregator } from "./binding";
 
 /** Motif d'hôte du manifeste (`*.exemple.com`, `www.exemple.com`, `*`) face à un hôte. */
 function hostMatches(pattern: string, host: string): boolean {
@@ -31,5 +32,6 @@ export function needsInjection(url: string | undefined, declared: readonly strin
   } catch {
     return false;
   }
-  return page.protocol === "https:" && !declared.some((pattern) => matchesPattern(page, pattern));
+  // Jamais sur un agrégateur (LinkedIn, Indeed) : le copilote n'y pose aucun script.
+  return page.protocol === "https:" && !isAggregator(page.href) && !declared.some((pattern) => matchesPattern(page, pattern));
 }

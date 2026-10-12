@@ -10,6 +10,7 @@ import {
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
+import { ApplyStatsSection } from "./apply-stats-section";
 import { CopilotSection } from "./copilot-section";
 import { LlmJobsSection } from "./llm-jobs-section";
 import { SubscriptionSection } from "./subscription-section";
@@ -216,6 +217,9 @@ export function SettingsForm() {
         <LlmJobsSection />
 
         <SubscriptionSection />
+
+        {/* Administration (propriétaire) : gardée côté serveur et en base, pas par ce test. */}
+        {state.owner ? <ApplyStatsSection /> : null}
 
         {state.owner ? (
         <section className="set-sect">

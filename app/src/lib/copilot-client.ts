@@ -12,7 +12,8 @@ import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type A
 export type OpenResult =
   /** `rulesSeeded` : ses dix règles de cases de consentement viennent d'être posées — à lui dire. */
   /** `resumed` : un remplissage vivait encore pour cette candidature — il a été rouvert, rien n'a été créé. */
-  | { ok: true; opened: number; rulesSeeded?: true; resumed?: true }
+  /** `generic` : Kairo ne connaît pas la plateforme de cette offre — la personne va jusqu'au formulaire et clique l'icône. */
+  | { ok: true; opened: number; rulesSeeded?: true; resumed?: true; generic?: true }
   | { ok: false; message: string; signedOut?: true; missing?: true; installUrl?: string };
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
@@ -34,6 +35,9 @@ export interface OpenDeps extends ApiDeps {
 
 const SIGNED_OUT_SITE = "Reconnecte-toi à Kairo, puis réessaie.";
 const UNREACHABLE = "Kairo est injoignable. Vérifie ta connexion, puis réessaie.";
+
+/** Ses règles de cases viennent d'être écrites (première ouverture) : un réglage qu'on n'a pas vu n'est pas un choix. */
+export const RULES_SEEDED_NOTE = "Tes règles de cases de consentement sont sur « cocher pour moi », accusés de lecture compris. Change un type dans Réglages › Copilote.";
 
 const NO_EXTENSION = "Ta candidature est prête, il manque l'extension Kairo dans ce navigateur. Installe-la, connecte-la, puis clique à nouveau.";
 /** Une candidature créée à l'instant s'écrit en base en arrière-plan : essais, puis attente entre deux. */
@@ -95,7 +99,7 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
   let res: Response;
-  let body: ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown }[] } & Partial<CopilotError>) | null;
+  let body: ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown; jobRef?: unknown }[] } & Partial<CopilotError>) | null;
   for (let attempt = 1; ; attempt++) {
     try {
       res = await deps.fetch("/api/copilot/batches", {
@@ -133,7 +137,70 @@ export async function openInCopilot(applicationId: string, deps: OpenDeps = brow
     opened: reply.opened ?? 0,
     ...(body!.rulesSeeded === true ? { rulesSeeded: true as const } : {}),
     ...(resumed ? { resumed: true as const } : {}),
+    ...(body!.runs?.[0] && body!.runs[0].jobRef === null ? { generic: true as const } : {}),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* La file « À envoyer » : un lot, une candidature à la fois           */
+/* ------------------------------------------------------------------ */
+
+/** `outdated` : l'extension installée ne sait pas enchaîner — la mettre à jour (jamais « tout ouvrir »). */
+export type QueueResult =
+  | { ok: true; queued: number; rulesSeeded?: true }
+  | { ok: false; message: string; signedOut?: true; missing?: true; outdated?: true; installUrl?: string };
+
+const QUEUE_LABEL = "À envoyer";
+const OUTDATED = "Mets à jour l'extension Kairo pour enchaîner tes candidatures : cette version les ouvrirait toutes à la fois.";
+const NOTHING_TO_OPEN = "Ces candidatures n'ont aucune adresse que le copilote puisse ouvrir. Ouvre leur annonce depuis la fiche.";
+
+/**
+ * Enchaîne ces candidatures, dans cet ordre : UN lot côté Kairo, puis l'extension en ouvre une
+ * à la fois — la suivante vient sur le geste de la personne, dans son panneau. Le site ne dit
+ * à l'extension qu'une chose : « enchaîne ce lot ».
+ */
+export async function openQueue(applicationIds: string[], deps: OpenDeps = browserDeps()): Promise<QueueResult> {
+  if (applicationIds.length === 0) return { ok: false, message: "Aucune candidature à enchaîner." };
+  // Une seule : comme depuis sa fiche (un remplissage encore vivant est repris tel quel).
+  if (applicationIds.length === 1) {
+    const one = await openInCopilot(applicationIds[0], deps);
+    return one.ok ? { ok: true, queued: 1, ...(one.rulesSeeded ? { rulesSeeded: true as const } : {}) } : one;
+  }
+  const token = await deps.token();
+  if (!token) return { ok: false, message: SIGNED_OUT_SITE };
+  let res: Response;
+  try {
+    res = await deps.fetch("/api/copilot/batches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ application_ids: applicationIds, label: QUEUE_LABEL }),
+    });
+  } catch {
+    return { ok: false, message: UNREACHABLE };
+  }
+  const body = (await res.json().catch(() => null)) as ({ batchId?: string | null; rulesSeeded?: unknown } & Partial<CopilotError>) | null;
+  if (!res.ok || !body?.batchId) return { ok: false, message: body?.error?.message ?? "La file n'a pas pu être créée. Réessaie dans un instant." };
+
+  type QueueReply = { ok?: boolean; opened?: number; queued?: number; code?: string } | null;
+  let reply: QueueReply = null;
+  for (const id of deps.extensionIds) {
+    reply = (await deps.send(id, { type: "kairo:queue", batchId: body.batchId })) as QueueReply;
+    if (reply) break;
+  }
+  if (!reply) {
+    // Muette sur « enchaîne » mais vivante : une version d'avant la file. On ne lui demande
+    // jamais d'ouvrir le lot entier à la place.
+    for (const id of deps.extensionIds) {
+      if ((await deps.send(id, { type: "kairo:ping" }))?.ok) return { ok: false, outdated: true, message: OUTDATED, ...(deps.installUrl ? { installUrl: deps.installUrl } : {}) };
+    }
+    return { ok: false, missing: true, message: NO_EXTENSION, ...(deps.installUrl ? { installUrl: deps.installUrl } : {}) };
+  }
+  if (reply.code === "unauthenticated") {
+    return { ok: false, signedOut: true, message: "L'extension n'est pas encore connectée à ton compte. Connecte-la, puis relance la file." };
+  }
+  if (!reply.ok) return { ok: false, message: "L'extension n'a pas pu ouvrir la file. Réessaie dans un instant." };
+  if (!reply.queued) return { ok: false, message: NOTHING_TO_OPEN };
+  return { ok: true, queued: reply.queued, ...(body.rulesSeeded === true ? { rulesSeeded: true as const } : {}) };
 }
 
 /* ------------------------------------------------------------------ */

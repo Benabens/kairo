@@ -60,6 +60,9 @@ function educationLists(dir: string): { degrees: string[]; disciplines: string[]
 function readPage(keys: string[]): Record<string, string | string[] | boolean | null> {
   const text = (n: Element | null | undefined): string => (n ? (n as HTMLElement).innerText.replace(/\s+/g, " ").trim() : "");
   const out: Record<string, string | string[] | boolean | null> = {};
+  // Le libellé d'une option : celui qui la désigne (`for`), sinon celui qui l'enveloppe, sinon sa valeur.
+  const named = (b: HTMLInputElement): string => text(b.id ? document.querySelector(`label[for="${CSS.escape(b.id)}"]`) : null) || text(b.closest("label")) || b.value;
+  const sameName = (b: HTMLInputElement): HTMLInputElement[] => (b.name ? [...document.querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${CSS.escape(b.name)}"]`)] : [b]);
   for (const key of keys) {
     let el = document.getElementById(key) ?? document.querySelector(`[name="${CSS.escape(key)}"]`) ?? document.querySelector(`[aria-labelledby="upload-label-${CSS.escape(key)}"]`);
     // Choix multiple en cases : c'est le <fieldset> qui porte l'identifiant (Monzo) — on lit ses cases.
@@ -86,10 +89,10 @@ function readPage(keys: string[]): Record<string, string | string[] | boolean | 
       out[key] = el.value === "" ? "" : frame ? text(frame) : (el.selectedOptions[0]?.text.trim() ?? "");
     } else if (input.type === "radio") {
       const on = [...document.querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(input.name)}"]`)].find((r) => r.checked);
-      out[key] = on ? text(document.querySelector(`label[for="${CSS.escape(on.id)}"]`)) || on.value : "";
-    } else if (input.type === "checkbox" && input.closest("fieldset")?.querySelector("legend")) {
-      // Choix multiple en cases : les libellés des cases cochées du groupe.
-      out[key] = [...document.querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${CSS.escape(input.name)}"]`)].filter((b) => b.checked).map((b) => text(document.querySelector(`label[for="${CSS.escape(b.id)}"]`)));
+      out[key] = on ? named(on) : "";
+    } else if (input.type === "checkbox" && (input.closest("fieldset")?.querySelector("legend") || sameName(input).length > 1)) {
+      // Choix multiple en cases (groupe à légende, ou cases du même nom chez Lever) : les libellés des cases cochées.
+      out[key] = sameName(input).filter((b) => b.checked).map(named);
     } else if (input.type === "checkbox") out[key] = input.checked;
     else out[key] = input.value ?? "";
   }
@@ -102,23 +105,30 @@ function right(f: PanelField, shown: string | string[] | boolean | null): boolea
   const wanted = Array.isArray(f.value) ? f.value : [String(f.value)];
   const got = Array.isArray(shown) ? shown : [String(shown)];
   if (f.widget === "phone_intl") return got.join("").replace(/\D/g, "") === wanted.join("").replace(/\D/g, "");
-  if (f.widget === "combobox_remote" && f.hints?.countryNames) return norm(got[0].split(",")[0]) === norm(wanted[0]);
+  if (f.widget === "combobox_remote" && (f.hints?.countryNames || !f.options?.length)) return norm(got[0].split(",")[0]) === norm(wanted[0]);
   const accepted = new Set([...wanted, ...(f.hints?.variants ?? [])].map(norm));
   return got.length === wanted.length && got.every((g) => accepted.has(norm(g)));
 }
 
-const all = witnesses().filter((w) => w.ats === "greenhouse");
+/** Les plateformes du banc : leurs témoins, et combien on en attend (un témoin qui échoue manquerait au compte). */
+const PLATFORMS: { ats: string; count: number }[] = [
+  { ats: "greenhouse", count: 14 },
+  { ats: "lever", count: 3 },
+];
+const all = witnesses().filter((w) => PLATFORMS.some((p) => p.ats === w.ats));
 // Une ligne par témoin, sur disque : un test qui échoue relance le processus, la mémoire ne suffit pas.
-const ROWS = path.join(RESULTS, "greenhouse.jsonl");
-const record = (row: Record<string, unknown>): void => {
+const rowsFile = (ats: string): string => path.join(RESULTS, `${ats}.jsonl`);
+const record = (ats: string, row: Record<string, unknown>): void => {
   fs.mkdirSync(RESULTS, { recursive: true });
-  fs.appendFileSync(ROWS, JSON.stringify(row) + "\n");
+  fs.appendFileSync(rowsFile(ats), JSON.stringify(row) + "\n");
 };
-const rows = (): Record<string, any>[] => (fs.existsSync(ROWS) ? fs.readFileSync(ROWS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const rows = (ats: string): Record<string, any>[] => (fs.existsSync(rowsFile(ats)) ? fs.readFileSync(rowsFile(ats), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+/** L'annonce du témoin, telle que le serveur la désignerait (`lib/ats.ts`) : Greenhouse sans préfixe. */
+const jobRefOf = (w: (typeof all)[number]): string => (w.ats === "greenhouse" ? `${w.meta.board}/${w.meta.jobId}` : `${w.ats}:${w.meta.board}/${w.meta.jobId}`);
 
 test.beforeAll(() => {
   // Premier témoin du lancement : on repart d'une feuille blanche.
-  if (test.info().workerIndex === 0 && !process.env.KAIRO_BENCH_KEEP) fs.rmSync(ROWS, { force: true });
+  if (test.info().workerIndex === 0 && !process.env.KAIRO_BENCH_KEEP) for (const p of PLATFORMS) fs.rmSync(rowsFile(p.ats), { force: true });
 });
 
 for (const witness of all) {
@@ -129,7 +139,8 @@ for (const witness of all) {
       kairo = await startFakeKairo({
         port: FAKE_PORT,
         openUrl: witness.meta.url,
-        jobRef: `${witness.meta.board}/${witness.meta.jobId}`,
+        jobRef: jobRefOf(witness),
+        provider: witness.ats as "greenhouse" | "lever",
         job: { title: witness.meta.title, company: witness.meta.company, location: null },
         brain: (survey) =>
           JSON.parse(
@@ -138,7 +149,9 @@ for (const witness of all) {
               input: JSON.stringify({
                 survey, schema: fs.existsSync(schemaFile) ? JSON.parse(fs.readFileSync(schemaFile, "utf8")) : null,
                 token: witness.meta.board, job_id: witness.meta.jobId, url: witness.meta.url, profile: path.join(ADA, "profile.yaml"),
-                education: educationLists(witness.dir),
+                // Greenhouse : les listes du board, lues par l'API publique. Ailleurs : la page seule.
+                education: witness.ats === "greenhouse" ? educationLists(witness.dir) : null,
+                ...(witness.ats === "greenhouse" ? {} : { provider: witness.ats, form_urls: [witness.meta.url] }),
               }),
               encoding: "utf8",
               maxBuffer: 32 * 1024 * 1024,
@@ -204,7 +217,7 @@ for (const witness of all) {
       const boxes = (await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("form input[type=checkbox]")].filter((b) => b.checked && b.offsetParent !== null).map((b) => b.name || b.id))).filter((name) => !askedGroups.has(name));
       const final = await finalButton(page);
       const unmarked = fields.filter((f) => f.state === "check" && f.write === "ok").length - (kairo.view().run.counts?.unreviewed ?? 0);
-      record({
+      record(witness.ats, {
         witness: witness.name, variant: witness.meta.variant, supported: true, questions: kairo.survey()!.questions.length, surveys: kairo.calls.filter((c) => c.path.endsWith("/survey")).length,
         asked: asked.length, right: ok.length, rate: asked.length ? Math.round((ok.length / asked.length) * 1000) / 10 : null,
         wrongSure: wrongSure.map((f) => f.key), missed: rows.filter((r) => !r.right), failed, mirrored, toYou: fields.filter((f) => f.surveyKey && f.state === "you").length,
@@ -225,15 +238,17 @@ for (const witness of all) {
   });
 }
 
-test("seuil du banc Greenhouse : ≥ 95 % de contrôles justes du premier coup, sur tous les témoins gérés", () => {
-  const scored = rows().filter((r) => r.supported);
-  // Une écriture tentée et ratée compte dans ce que le dossier demandait : elle n'est pas « juste ».
-  const failed = scored.reduce((n, r) => n + r.failed.length, 0);
-  const asked = scored.reduce((n, r) => n + r.asked, 0) + failed, ok = scored.reduce((n, r) => n + r.right, 0);
-  console.log(`banc Greenhouse : ${ok}/${asked} contrôles justes (${asked ? ((ok / asked) * 100).toFixed(1) : "—"} %) sur ${scored.length} témoins, dont ${failed} écriture(s) ratée(s)`);
-  // Chaque témoin doit avoir été mesuré (un témoin qui échoue plus haut manque ici) — les 14,
-  // celui que l'employeur héberge compris.
-  expect(scored.map((r) => r.witness).sort()).toEqual(all.map((w) => w.name).sort());
-  expect(scored).toHaveLength(14);
-  expect(ok / asked).toBeGreaterThanOrEqual(0.95);
-});
+for (const platform of PLATFORMS) {
+  test(`seuil du banc ${platform.ats} : ≥ 95 % de contrôles justes du premier coup, sur tous ses témoins`, () => {
+    const scored = rows(platform.ats).filter((r) => r.supported);
+    // Une écriture tentée et ratée compte dans ce que le dossier demandait : elle n'est pas « juste ».
+    const failed = scored.reduce((n, r) => n + r.failed.length, 0);
+    const asked = scored.reduce((n, r) => n + r.asked, 0) + failed, ok = scored.reduce((n, r) => n + r.right, 0);
+    const questions = scored.reduce((n, r) => n + r.questions, 0), toYou = scored.reduce((n, r) => n + r.toYou, 0);
+    console.log(`banc ${platform.ats} : ${ok}/${asked} contrôles justes (${asked ? ((ok / asked) * 100).toFixed(1) : "—"} %) sur ${scored.length} témoins, dont ${failed} écriture(s) ratée(s) ; ${questions} questions relevées, ${toYou} laissées à la personne`);
+    // Chaque témoin doit avoir été mesuré (un témoin qui échoue plus haut manque ici).
+    expect(scored.map((r) => r.witness).sort()).toEqual(all.filter((w) => w.ats === platform.ats).map((w) => w.name).sort());
+    expect(scored).toHaveLength(platform.count);
+    expect(ok / asked).toBeGreaterThanOrEqual(0.95);
+  });
+}

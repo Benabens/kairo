@@ -9,6 +9,7 @@ couvert par test_apply_page_check.py : seul l'ENVIRONNEMENT de l'essai change ic
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from unittest import mock
 
@@ -474,3 +475,43 @@ def test_the_monthly_quota_of_the_plan_is_checked_before_preparing(tmp_path):
         out = process(db, job("plan", dossier_hash=None), tmp_path)
     assert (out["status"], out["message"]) == ("failed", apply_worker.MSG_QUOTA)
     assert mine["dossier"] is None
+
+
+# --------------------------------------------------------------------------- #
+# Chantier 3 : chaque arrêt dit POURQUOI, par un code stable — c'est lui que la fiche lit pour
+# proposer « à finir avec le copilote » (app/src/lib/apply-cloud.ts, `handover`).
+# --------------------------------------------------------------------------- #
+def test_every_message_to_the_user_has_its_stable_reason():
+    messages = {
+        name: value
+        for name, value in vars(apply_worker).items()
+        if name.startswith("MSG_") and isinstance(value, str)
+    }
+    assert set(messages.values()) == set(apply_worker.REASONS)
+    assert len(set(apply_worker.REASONS.values())) == len(apply_worker.REASONS)
+
+
+def test_a_blocked_outcome_carries_its_reason_and_keeps_its_summary():
+    out = apply_worker.outcome(
+        "needs_human", apply_worker.MSG_CAPTCHA, result={"captcha": True, "gaps": 2}
+    )
+    assert out["result"] == {"captcha": True, "gaps": 2, "reason": "captcha"}
+    assert apply_worker.outcome("failed", apply_worker.MSG_NOT_GREENHOUSE)["result"] == {
+        "reason": "unsupported"
+    }
+    assert apply_worker.crashed(job("dry_run"))["result"] == {"reason": "crash"}
+    assert apply_worker.crashed(job("send"))["result"] == {"reason": "send_interrupted"}
+    # Un travail qui aboutit n'a pas de raison.
+    assert "reason" not in (apply_worker.outcome("done", None, result={"ok": True})["result"])
+
+
+def test_the_reasons_the_copilot_can_take_over_are_the_ones_the_app_knows():
+    # Les mêmes codes que `HANDOVER_LINES` (app/src/lib/apply-cloud.ts) : s'ils divergent, la
+    # fiche ne propose plus le copilote là où le cloud s'arrête.
+    source = (Path(__file__).resolve().parents[2] / "app/src/lib/apply-cloud.ts").read_text(
+        encoding="utf-8"
+    )
+    block = source.split("const HANDOVER_LINES", 1)[1].split("};", 1)[0]
+    in_app = set(re.findall(r"^\s+([a-z_]+): \"", block, re.M))
+    assert in_app <= set(apply_worker.REASONS.values()) | {"login_required"}
+    assert {"captcha", "handover", "send_closed", "unsupported", "unreachable", "crash"} <= in_app

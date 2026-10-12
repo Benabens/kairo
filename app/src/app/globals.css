@@ -1045,6 +1045,56 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   font-size: 1.1rem; color: var(--ink-4);
 }
 .col-k.dragover .col-rest-empty { display: none; }
+/* Réglages (propriétaire) → réussite de Candidater par plateforme : tableaux denses, tokens existants. */
+.stats-period { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.stats-period .btn[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+.stats-block { margin-top: 18px; }
+.stats-block h3 { font-size: 1.25rem; font-weight: 600; color: var(--ink); }
+.stats-note { margin: 3px 0 8px; font-size: 1.2rem; color: var(--ink-3); line-height: 1.45; }
+.stats-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-2); }
+.stats-scroll:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.stats { width: 100%; border-collapse: collapse; font-size: 1.2rem; }
+.stats th, .stats td { padding: 8px 10px; text-align: left; vertical-align: top; border-top: 1px solid var(--line-soft); }
+.stats thead th { border-top: 0; font-size: 1.1rem; font-weight: 500; color: var(--ink-3); white-space: nowrap; background: var(--bg-panel); }
+.stats tbody th, .stats tfoot th { font-weight: 500; color: var(--ink); white-space: nowrap; }
+.stats td { color: var(--ink-2); }
+.stats .num { text-align: right; font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats thead .num { font-family: inherit; font-size: 1.1rem; }
+.stats .why { min-width: 200px; color: var(--ink-3); line-height: 1.45; }
+.stats tfoot th, .stats tfoot td { border-top: 1px solid var(--line); color: var(--ink); }
+
+/* « À envoyer » : la file du copilote, au-dessus du kanban — rangées plates, tokens existants. */
+.sendq { margin: 0 var(--gutter) 12px; }
+.sendq-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding-right: 12px; }
+.sendq-head .arch-head { width: auto; flex: none; }
+.sendq-sum { flex: 1 1 260px; min-width: 0; font-size: 1.2rem; color: var(--ink-3); line-height: 1.45; }
+.sendq-list { list-style: none; margin: 0; padding: 0; }
+.sendq-row { display: grid; grid-template-columns: 18px var(--tile-sm) minmax(0, 1fr) minmax(0, auto) 64px 42px; gap: 12px; align-items: center; width: 100%; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 1.2rem; text-align: left; }
+.sendq-row:hover { background: color-mix(in oklab, var(--bg-card) 55%, transparent); }
+.sendq-row:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.sendq-row .rank { font-size: 1.1rem; color: var(--ink-4); font-variant-numeric: tabular-nums; text-align: right; }
+.sendq-row .t { color: var(--ink-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sendq-row .note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sendq-row .note[data-coverage="full"] { color: var(--ink-2); }
+.sendq-row .mono { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.sendq-row .score { justify-self: end; }
+.sendq-pair { padding: 12px 16px; border-top: 1px solid var(--line); }
+.sendq-more { padding: 9px 16px; border-top: 1px solid var(--line); font-size: 1.2rem; color: var(--ink-3); }
+.sendq-pair h3 { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; }
+@media (max-width: 720px) {
+  /* La marge basse de `.arch` (dégagement de la barre du bas) ne vaut que pour la section de fin de page. */
+  .board-page .sendq { margin-bottom: 12px; }
+  .sendq-head { padding: 0 12px 12px 16px; }
+  .sendq-head .arch-head { width: 100%; padding-left: 0; padding-right: 0; }
+  .sendq-sum { flex-basis: 100%; }
+  .sendq-row { grid-template-columns: 18px minmax(0, 1fr) 42px; row-gap: 2px; }
+  .sendq-row .tile, .sendq-row .mono:not(.rank) { display: none; }
+  .sendq-row .rank { grid-area: 1 / 1; }
+  .sendq-row .t { grid-area: 1 / 2; }
+  .sendq-row .score { grid-area: 1 / 3; }
+  .sendq-row .note { grid-area: 2 / 2 / 3 / 4; white-space: normal; }
+}
+
 /* Espace vide, candidatures ailleurs : une ligne et un bouton par espace concerné. */
 .board-empty {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px;

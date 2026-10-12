@@ -53,6 +53,9 @@ import { htmlToText } from "./html-text";
 import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
+import { parseStats, type StatRow } from "./apply-stats";
+import { MOCK_APPLY_STATS } from "./mock-data";
+import { isOwner } from "./owner";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
@@ -461,6 +464,30 @@ export interface BillingSummary {
   stripeEnabled: boolean;
   /** Un NOUVEL abonnement peut être souscrit (vente en règle : lib/billing.ts). */
   checkoutOpen: boolean;
+}
+
+export type ApplyStatsResult =
+  | { ok: true; rows: StatRow[] }
+  /** `forbidden` : pas le propriétaire. `unavailable` : la migration 093 n'est pas appliquée. */
+  | { ok: false; reason: "forbidden" | "unavailable" | "error" };
+
+/**
+ * Taux de réussite de « Candidater » par plateforme, tous comptes (page d'administration).
+ * Réservé au propriétaire : gardé ici (`isOwner`) ET dans la fonction SQL — masquer la section
+ * ne protège rien. Des comptes seulement : aucune candidature n'y est nommée.
+ */
+export async function fetchApplyStats(days: number): Promise<ApplyStatsResult> {
+  const sb = await serverSupabase();
+  // Sans Supabase (fixtures) : des chiffres d'exemple, comme le reste de l'app.
+  if (!sb) return { ok: true, rows: parseStats(MOCK_APPLY_STATS) };
+  if (!(await isOwner(sb))) return { ok: false, reason: "forbidden" };
+  const window = Number.isInteger(days) ? Math.min(365, Math.max(1, days)) : 30;
+  const { data, error } = await sb.rpc("apply_platform_stats", { p_days: window });
+  if (error) {
+    const missing = ["PGRST202", "42883"].includes(String((error as { code?: string }).code ?? ""));
+    return { ok: false, reason: missing ? "unavailable" : "error" };
+  }
+  return { ok: true, rows: parseStats(data) };
 }
 
 export async function fetchBillingSummary(): Promise<BillingSummary> {

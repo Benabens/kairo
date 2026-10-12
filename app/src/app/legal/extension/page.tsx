@@ -34,6 +34,11 @@ export default function ExtensionPrivacyPage() {
             que vous avez déjà saisi dans ce formulaire.
           </li>
           <li>
+            <b>Sur un site qu&apos;elle ne connaît pas</b>, elle ne lit et n&apos;écrit rien avant que vous
+            ayez confirmé ce site dans son panneau, et n&apos;y remplit que votre identité, vos coordonnées,
+            vos études, votre CV et vos liens. Elle n&apos;agit jamais sur LinkedIn ni sur Indeed.
+          </li>
+          <li>
             <b>La confirmation d&apos;envoi.</b> Après votre clic sur le bouton d&apos;envoi du site, elle
             constate que la page confirme la candidature, pour passer votre carte en « Candidaté » dans Kairo.
           </li>

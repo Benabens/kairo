@@ -6,8 +6,10 @@
  * que le remplissage de son onglet.
  */
 import type { FieldOutcome } from "@kairo/lib/copilot";
-import type { PageCommand, PageRequest, Reply, StoredFile } from "../shared/messages";
+import type { PageCommand, PageRequest, PageRetry, Reply, StoredFile } from "../shared/messages";
+import { createGenericAdapter } from "./adapters/generic";
 import { createGreenhouseAdapter } from "./adapters/greenhouse";
+import { createLeverAdapter } from "./adapters/lever";
 import { createAgent, type Agent, type Transport } from "./agent";
 import { createMarks } from "./marks";
 
@@ -42,10 +44,17 @@ const transport: Transport = {
 
 // Les deux voies d'arrivée partagent le même monde isolé : le second script arrivé ne crée pas
 // un second agent (deux relevés, deux écritures de chaque champ). Une page où rien n'a été
-// reconnu ne retient rien — un clic plus tard, sur la même page devenue un formulaire, vaut encore.
-const world = globalThis as unknown as { __kairoAgent?: true };
-const adapter = createGreenhouseAdapter({ url: new URL(location.href), doc: document });
-if (!world.__kairoAgent && adapter.match()) {
+// reconnu — ou que le service worker n'admet pas encore — ne retient rien : un clic plus tard,
+// ou le oui de la personne pour ce site (`sw.retry`), vaut encore.
+const world = globalThis as unknown as { __kairoAgent?: true; __kairoListens?: true };
+
+async function attach(): Promise<void> {
+  if (world.__kairoAgent) return;
+  // Une page est d'UNE plateforme au plus : le premier adaptateur qui la reconnaît la sert. Le
+  // générique passe en dernier, et ne reconnaît qu'un formulaire qui a l'allure d'une candidature.
+  const here = { url: new URL(location.href), doc: document };
+  const adapter = [createGreenhouseAdapter(here), createLeverAdapter(here), createGenericAdapter(here)].find((a) => a.match() !== null);
+  if (!adapter) return;
   world.__kairoAgent = true;
   let agent: Agent | null = null;
   const marks = createMarks(document, {
@@ -55,5 +64,19 @@ if (!world.__kairoAgent && adapter.match()) {
   agent = createAgent(adapter, transport, marks);
   // Une erreur de l'agent ne doit jamais laisser une page à moitié écrite déclarée remplie :
   // l'état du remplissage reste celui du dernier appel réussi, le panneau le montre.
-  void agent.start().catch(() => undefined);
+  const attached = await agent.start().catch(() => true);
+  if (!attached) {
+    // Ce document ne sert (encore) aucun remplissage : rien ne reste, tout peut recommencer.
+    agent.stop();
+    marks.destroy();
+    world.__kairoAgent = undefined;
+  }
 }
+
+if (!world.__kairoListens) {
+  world.__kairoListens = true;
+  chrome.runtime.onMessage.addListener((message: PageRetry) => {
+    if (message?.type === "sw.retry") void attach();
+  });
+}
+void attach();

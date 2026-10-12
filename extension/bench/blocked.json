@@ -6,6 +6,7 @@
     "(^|\\.)gstatic\\.(com|cn)/recaptcha",
     "(^|\\.)hcaptcha\\.com/",
     "^challenges\\.cloudflare\\.com/",
+    "/cdn-cgi/challenge-platform/",
     "(^|\\.)arkoselabs\\.com/",
     "(^|\\.)funcaptcha\\.com/",
     "(^|\\.)googletagmanager\\.com/",

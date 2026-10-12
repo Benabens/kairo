@@ -12,6 +12,7 @@
  *  - le remplissage est celui dont le SERVEUR dit que c'est cette annonce : même board, même
  *    numéro (`RunSummary.jobRef`).
  */
+import { aggregatorOf, postingOf } from "@kairo/lib/ats";
 import type { RunSummary } from "@kairo/lib/copilot";
 import { CONFIRMATION_PATH, GREENHOUSE_HOST } from "../page/adapters/greenhouse-recipe";
 import { hostedRecipeFor, jobRefOf } from "../page/adapters/job-ref";
@@ -23,6 +24,11 @@ export interface Binding {
   jobRef: string | null;
   /** Le document admis à parler pour ce remplissage ; absent tant qu'aucun ne s'est présenté. */
   documentId?: string;
+  /**
+   * Mode générique : l'origine que la personne a confirmée pour ce remplissage, dans cet onglet
+   * (`confirmSite`). Sans effet pour un remplissage rattaché à son annonce.
+   */
+  site?: string;
 }
 
 /** Ce que Chrome dit de l'émetteur d'un message (`chrome.runtime.MessageSender`). */
@@ -50,8 +56,12 @@ export function pageOf(sender: Sender): PageIdentity | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || !(GREENHOUSE_HOST.test(url.hostname) || hostedRecipeFor(url))) return null;
-  return { jobRef: jobRefOf(url), confirmation: CONFIRMATION_PATH.test(url.pathname) };
+  if (url.protocol !== "https:") return null;
+  if (GREENHOUSE_HOST.test(url.hostname) || hostedRecipeFor(url)) return { jobRef: jobRefOf(url), confirmation: CONFIRMATION_PATH.test(url.pathname) };
+  // Les autres plateformes (Lever…) : l'annonce et la page d'après l'envoi se lisent dans
+  // l'adresse, hôte exact et chemin entier (`lib/ats.ts`). Tout autre site : aucun remplissage.
+  const posting = postingOf(url);
+  return posting ? { jobRef: posting.ref, confirmation: posting.stage === "confirmation" } : null;
 }
 
 /**
@@ -71,4 +81,79 @@ export function runForJob(runs: RunSummary[], jobRef: string): RunSummary | null
 export function keeps(bound: Binding, page: PageIdentity, clicked: boolean): boolean {
   if (page.jobRef !== null) return sameJob(page.jobRef, bound.jobRef);
   return page.confirmation && clicked;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mode générique : un formulaire que Kairo ne connaît pas             */
+/* (docs/COPILOT-PLATFORMS.md, « qui a le droit de recevoir un dossier ») */
+/* ------------------------------------------------------------------ */
+
+/** L'origine https d'une adresse ; null : pas une page web sûre. */
+function originOf(url: string | undefined): string | null {
+  try {
+    const u = new URL(url ?? "");
+    return u.protocol === "https:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Les agrégateurs d'annonces : le copilote n'y lit ni n'y écrit jamais (leurs conditions
+ * d'utilisation interdisent d'y automatiser quoi que ce soit — spec Q3). La personne clique leur
+ * « Postuler », arrive chez l'employeur, et c'est là que le copilote peut servir.
+ */
+export function isAggregator(url: string | undefined): boolean {
+  // Une seule table, partagée avec l'app (`app/src/lib/ats.ts`).
+  return aggregatorOf(url) !== null;
+}
+
+/**
+ * Ce remplissage peut-il se faire ailleurs que sur une annonce reconnue ? Seulement si le SERVEUR
+ * ne lui connaît aucune plateforme (offre d'un agrégateur, portail maison). Un remplissage
+ * Greenhouse ou Lever, lui, ne sert que SON annonce — quoi que dise son rattachement.
+ */
+export function mayGoAnywhere(bound: Binding | null): boolean {
+  return bound !== null && bound.jobRef === null;
+}
+
+/**
+ * Le site que la personne doit confirmer avant que rien ne s'écrive dans cet onglet ; null : rien
+ * à confirmer (remplissage rattaché à son annonce, site déjà confirmé, page qui n'est pas en https).
+ */
+export function pendingSite(bound: Binding | null, tabUrl: string | undefined): string | null {
+  const origin = originOf(tabUrl);
+  return mayGoAnywhere(bound) && origin !== null && bound!.site !== origin ? origin : null;
+}
+
+/**
+ * Le oui de la personne : ce site, pour ce remplissage, dans cet onglet. Rend le rattachement à
+ * garder — sans document admis : celui qui se présentera devra être de ce site. null : refusé.
+ */
+export function confirmSite(bound: Binding | null, tabUrl: string | undefined, shown?: string): Binding | null {
+  const origin = originOf(tabUrl);
+  if (!mayGoAnywhere(bound) || origin === null || isAggregator(tabUrl)) return null;
+  // Le oui porte le site que la carte MONTRAIT : si l'onglet a changé de site entre l'affichage
+  // et le clic, ce n'est pas à celui-là qu'elle a dit oui.
+  if (shown !== undefined && shown !== origin) return null;
+  return { runId: bound!.runId, jobRef: null, site: origin };
+}
+
+/**
+ * Le rattachement de l'onglet, mis à jour d'après ce que le SERVEUR dit maintenant de l'annonce
+ * du remplissage. Un remplissage sans plateforme peut en gagner une en route (la personne a
+ * confirmé une page Greenhouse : son dossier est désormais celui de cette annonce) : dès lors il
+ * ne se confirme plus nulle part ailleurs, et son ancien oui ne vaut plus.
+ */
+export function refreshed(bound: Binding, serverJobRef: string | null): Binding {
+  if (serverJobRef === bound.jobRef) return bound;
+  if (serverJobRef === null) return { ...bound, jobRef: null };
+  return { runId: bound.runId, jobRef: serverJobRef, ...(bound.documentId ? { documentId: bound.documentId } : {}) };
+}
+
+/** Ce document est-il admis par le oui de la personne ? Document principal, https, même origine. */
+export function admits(bound: Binding | null, sender: Sender): boolean {
+  if (!mayGoAnywhere(bound) || !bound!.site) return false;
+  if (sender.frameId !== 0 || !sender.documentId || isAggregator(sender.url)) return false;
+  return originOf(sender.url) === bound!.site;
 }

@@ -106,13 +106,15 @@ describe("fiche : ce que le cloud propose, jamais un bouton voué à l'échec", 
     assert.deepEqual([a.canSend, a.sendHint], [true, null]);
   });
 
-  it("v1 : le cloud n'envoie pas — un dossier validé et vérifié renvoie à la page de l'annonce", () => {
+  it("v1 : le cloud n'envoie pas — un dossier validé et vérifié se finit avec le copilote", () => {
     assert.equal(C.CLOUD_SEND_OPEN, false);
     const validated = app({ applyStatus: "approved", dossier, dossierHash: "h2" });
     const clean = job({ result: { ok: true }, dossierHash: "h2" });
     const a = C.cloudActions(validated, [clean]);
     assert.deepEqual([a.canSend, a.canDryRun], [false, true]);
-    assert.match(a.sendHint!, /page de l'annonce.*n'envoie pas à ta place/);
+    // Depuis le chantier 3 : plus de « recopie tes réponses à la main » — le copilote finit.
+    assert.equal(a.sendHint, null);
+    assert.match(a.copilot!.line, /Envoie-le avec le copilote/);
     // Avant cela, aucune promesse d'envoi n'est faite.
     assert.equal(C.cloudActions(app({ applyStatus: "ready", dossier, dossierHash: "h2" }), []).sendHint, null);
     assert.equal(C.cloudActions(validated, []).sendHint, null);
@@ -135,7 +137,8 @@ describe("fiche : ce que le cloud propose, jamais un bouton voué à l'échec", 
     const v = C.jobView(job({ result: { ok: false, gaps: 3, captcha: true } }));
     assert.equal(v.tone, "warn");
     assert.match(v.line, /3 champs à régler.*anti-robot.*Rien n'a été envoyé/);
-    assert.equal(C.jobView(job({ status: "needs_human", message: "À toi de finir." })).line, "À toi de finir.");
+    // Un travail arrêté d'avant les raisons : « à toi de finir » se dit maintenant avec le copilote (chantier 3).
+    assert.match(C.jobView(job({ status: "needs_human", message: "À toi de finir." })).line, /Finis avec le copilote/);
     assert.equal(C.jobView(job({ kind: "send" })).line, "Candidature envoyée.");
     assert.equal(C.jobView(job({ status: "failed", message: null })).tone, "error");
   });
@@ -173,5 +176,87 @@ describe("un compte du cloud ne lit jamais « sur ton Mac »", () => {
     assert.doesNotMatch(D.issueLabel(view, "cloud") + D.localHelp(view.f, "cloud"), MAC);
     // Le propriétaire garde ses textes.
     assert.match(D.issueLabel(view), /profile\.yaml/);
+  });
+});
+
+describe("le cloud ne laisse jamais sans issue : « à finir avec le copilote » (chantier 3)", () => {
+  const blocked = (status: Job["status"], reason?: string, kind: Job["kind"] = "dry_run") =>
+    job({ kind, status, message: "message de l'exécuteur", result: reason ? ({ reason } as Job["result"]) : null });
+
+  it("protection anti-robot, champ introuvable ou étape inconnue, envoi fermé : le copilote prend le relais, dossier prêt", () => {
+    for (const reason of ["captcha", "handover", "send_closed"]) {
+      const h = C.handover(blocked("needs_human", reason));
+      assert.ok(h, reason);
+      assert.match(h!.line, /copilote/, reason);
+    }
+    assert.match(C.handover(blocked("needs_human", "captcha"))!.line, /protection anti-robot/);
+  });
+
+  it("plateforme que le cloud ne gère pas, formulaire injoignable, connexion demandée, essai planté : pareil", () => {
+    for (const reason of ["unsupported", "unreachable", "login_required", "crash"]) {
+      const h = C.handover(blocked("failed", reason, reason === "unsupported" ? "plan" : "dry_run"));
+      assert.ok(h, reason);
+      assert.match(h!.line, /copilote/, reason);
+    }
+  });
+
+  it("là où le copilote n'y peut rien, il n'est pas proposé : l'issue est ailleurs", () => {
+    // Quota, profil vide, dossier ou profil changé, offre hors cible, doublon, candidature disparue.
+    for (const reason of ["quota", "profile", "sealed", "changed", "stale", "out_of_scope", "duplicate", "gone", "send_cap"]) {
+      assert.equal(C.handover(blocked("failed", reason)), null, reason);
+    }
+    // Un envoi interrompu ne se rejoue jamais, ni par le cloud ni par le copilote : vérifier d'abord auprès de l'entreprise.
+    assert.equal(C.handover(blocked("needs_human", "send_interrupted", "send")), null);
+  });
+
+  it("un travail d'avant ce changement (sans raison) : « à toi de finir » vaut le copilote ; un échec sans raison, non", () => {
+    assert.ok(C.handover(blocked("needs_human")));
+    assert.equal(C.handover(blocked("failed")), null);
+  });
+
+  it("rien quand le travail tourne, a abouti ou a été annulé", () => {
+    for (const status of ["queued", "running", "done", "cancelled"] as const) assert.equal(C.handover(blocked(status, "captcha")), null, status);
+  });
+});
+
+describe("la fiche propose le copilote dès que le cloud a fait sa part ou s'est arrêté (chantier 3)", () => {
+  const ready = app({ applyStatus: "approved", dossier, dossierHash: "h1" });
+
+  it("dossier validé et vérifié sur la page : il reste à envoyer — avec le copilote, pas à la main", () => {
+    const clean = job({ kind: "dry_run", status: "done", result: { ok: true } });
+    const a = C.cloudActions(ready, [clean]);
+    assert.match(a.copilot!.line, /copilote/);
+    assert.match(a.copilot!.line, /c'est toi qui cliques sur Envoyer/);
+    // Plus de consigne « recopie tes réponses à la main ».
+    assert.equal(a.sendHint, null);
+  });
+
+  it("le dernier travail s'est arrêté sur un obstacle que la personne lève devant la page : sa phrase, et le copilote", () => {
+    const captcha = job({ kind: "dry_run", status: "needs_human", message: "x", result: { reason: "captcha" } as Job["result"] });
+    assert.match(C.cloudActions(ready, [captcha]).copilot!.line, /protection anti-robot/);
+    // Un travail plus récent a abouti : l'obstacle d'avant n'est plus d'actualité.
+    const drafted = app({ applyStatus: "drafted", dossier, dossierHash: "h1" });
+    assert.equal(C.cloudActions(drafted, [job({ kind: "plan", status: "done" }), captcha]).copilot, null);
+  });
+
+  it("rien pendant qu'un travail tourne, ni une fois la candidature envoyée", () => {
+    const captcha = job({ kind: "dry_run", status: "needs_human", result: { reason: "captcha" } as Job["result"] });
+    assert.equal(C.cloudActions(ready, [job({ status: "running" }), captcha]).copilot, null);
+    assert.equal(C.cloudActions(app({ applyStatus: "submitted", dossier, dossierHash: "h1" }), [captcha]).copilot, null);
+  });
+});
+
+describe("la ligne d'un travail arrêté ne dit jamais « recopie à la main »", () => {
+  it("obstacle que le copilote lève : sa phrase, en avertissement — pas le message brut de l'exécuteur", () => {
+    const v = C.jobView(job({ status: "needs_human", message: "À toi de finir : ouvre la page de l'annonce, le dossier te donne chaque réponse.", result: { reason: "handover" } as Job["result"] }));
+    assert.match(v.line, /Finis avec le copilote/);
+    assert.doesNotMatch(v.line, /ouvre la page de l'annonce/);
+    const failed = C.jobView(job({ kind: "plan", status: "failed", message: "x", result: { reason: "unsupported" } as Job["result"] }));
+    assert.deepEqual([failed.tone, /copilote/.test(failed.line)], ["warn", true]);
+  });
+
+  it("issue ailleurs (quota, profil) : le message de l'exécuteur, en erreur", () => {
+    const v = C.jobView(job({ kind: "plan", status: "failed", message: "Tu as préparé tous les dossiers prévus par ton abonnement ce mois-ci.", result: { reason: "quota" } as Job["result"] }));
+    assert.deepEqual([v.tone, v.line], ["error", "Tu as préparé tous les dossiers prévus par ton abonnement ce mois-ci."]);
   });
 });

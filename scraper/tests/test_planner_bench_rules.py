@@ -477,5 +477,42 @@ class StudiesAndResidenceRulesTests(unittest.TestCase):
         self.assertEqual(sorted(f["value"]), ["English", "French"])
 
 
+class OtherPlatformLabelTests(unittest.TestCase):
+    """Chantier 2 : hors Greenhouse, un champ ne se reconnaît plus à son nom technique
+    (`first_name`) mais à son libellé. Relevés sur de vrais formulaires Lever."""
+
+    def test_a_single_name_field_gets_first_and_last_name(self) -> None:
+        first, last = BASE["identity"]["first_name"], BASE["identity"]["last_name"]
+        for label in ("Full name", "Name", "Your full name", "Legal name", "Nom complet"):
+            with self.subTest(label):
+                f = ask(label, required=True, name="name")
+                self.assertEqual((f["kind"], f["value"]), ("known", f"{first} {last}"))
+                self.assertEqual(f["confidence"], "high")
+        # Ce n'est ni le nom d'usage, ni celui d'une école ou d'une entreprise.
+        for label in (
+            "Preferred Name",
+            "Name of your school",
+            "Company name",
+            "Name Pronunciation",
+        ):
+            with self.subTest(label):
+                self.assertNotEqual(ask(label)["value"], f"{first} {last}")
+
+    def test_a_missing_part_of_the_name_is_never_half_written(self) -> None:
+        p = profile()
+        p["identity"]["last_name"] = None
+        f = ask("Full name", required=True, p=p, name="name")
+        self.assertEqual((f["value"], f["flag"]), ("", "a_remplir"))
+
+    def test_the_current_company_is_the_employer_of_the_profile(self) -> None:
+        p = profile()
+        p.setdefault("employment", {})["current"] = "Acme Robotics"
+        for label in ("Current company", "Current employer", "Company"):
+            with self.subTest(label):
+                self.assertEqual(ask(label, p=p, name="org")["value"], "Acme Robotics")
+        # « Company » seul ne désigne l'employeur que pour un champ libre court.
+        self.assertNotEqual(ask("Company", SELECT, ["Acme Robotics", "Other"], p=p)["value"], "x")
+
+
 if __name__ == "__main__":
     unittest.main()

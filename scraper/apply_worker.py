@@ -77,19 +77,17 @@ MSG_SEALED = "Tes réponses sensibles sont illisibles : ressaisis-les dans Régl
 MSG_CHANGED = "Le dossier a changé depuis ta demande : relance l'essai."
 MSG_STALE = "Ton profil a changé depuis la préparation du dossier : prépare-le à nouveau."
 MSG_SEND_CLOSED = (
-    "L'envoi depuis Kairo n'est pas encore ouvert. Ton dossier est prêt : "
-    "envoie-le toi-même depuis la page de l'annonce."
+    "Kairo n'envoie pas à ta place. Ton dossier est prêt : à finir avec le copilote, "
+    "c'est toi qui cliques sur Envoyer."
 )
 MSG_SEND_CAP = "Tu as atteint le nombre d'envois possibles aujourd'hui. Réessaie demain."
 MSG_QUOTA = "Tu as préparé tous les dossiers prévus par ton abonnement ce mois-ci."
-MSG_NOT_GREENHOUSE = "Cette annonce n'a pas de formulaire que Kairo sait remplir."
+MSG_NOT_GREENHOUSE = "Le cloud ne sait pas préparer ce formulaire : candidate avec le copilote."
 MSG_UNREACHABLE = "Le formulaire de l'annonce est injoignable pour l'instant. Réessaie plus tard."
 MSG_OUT_OF_SCOPE = "Cette offre est hors de ta cible : Kairo ne prépare pas le dossier."
 MSG_DUPLICATE = "Tu as déjà une candidature pour ce poste."
-MSG_HAND_OVER = "À toi de finir : ouvre la page de l'annonce, le dossier te donne chaque réponse."
-MSG_CAPTCHA = (
-    "La page a une protection anti-robot : à toi de finir l'envoi depuis la page de l'annonce."
-)
+MSG_HAND_OVER = "Le cloud n'a pas su aller au bout de ce formulaire : à finir avec le copilote."
+MSG_CAPTCHA = "La page a une protection anti-robot : à finir avec le copilote."
 MSG_CRASH = "L'essai n'a pas abouti. Réessaie dans un moment."
 MSG_SEND_INTERRUPTED = (
     "L'envoi a été interrompu. Vérifie auprès de l'entreprise s'il est arrivé avant de recommencer."
@@ -100,7 +98,34 @@ def log(msg: str) -> None:
     print(f"[{datetime.now(UTC):%H:%M:%S}Z] {msg}", flush=True)
 
 
+# Pourquoi un travail s'est arrêté — code stable écrit dans `apply_job.result.reason`. La fiche
+# le lit pour proposer « à finir avec le copilote » quand la personne, devant la page, peut
+# lever l'obstacle (app/src/lib/apply-cloud.ts, `handover`) : le cloud ne laisse jamais sans issue.
+REASONS = {
+    MSG_GONE: "gone",
+    MSG_PROFILE: "profile",
+    MSG_SEALED: "sealed",
+    MSG_CHANGED: "changed",
+    MSG_STALE: "stale",
+    MSG_SEND_CLOSED: "send_closed",
+    MSG_SEND_CAP: "send_cap",
+    MSG_QUOTA: "quota",
+    MSG_NOT_GREENHOUSE: "unsupported",
+    MSG_UNREACHABLE: "unreachable",
+    MSG_OUT_OF_SCOPE: "out_of_scope",
+    MSG_DUPLICATE: "duplicate",
+    MSG_HAND_OVER: "handover",
+    MSG_CAPTCHA: "captcha",
+    MSG_CRASH: "crash",
+    MSG_SEND_INTERRUPTED: "send_interrupted",
+}
+
+
 def outcome(status: str, message: str | None = None, **more) -> dict:
+    """L'issue d'un travail. Un message connu emporte sa raison dans le résumé."""
+    reason = REASONS.get(message or "")
+    if reason:
+        more["result"] = {**(more.get("result") or {}), "reason": reason}
     return {"status": status, "message": message, **more}
 
 

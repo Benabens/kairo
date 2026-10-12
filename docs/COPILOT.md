@@ -173,6 +173,54 @@ Aucune alerte ne prévient encore quand le service tombe (audit du 12/10, point 
 ce contrôle dit si des tâches attendent : `select count(*) from copilot_task where status = 'queued'
 and created_at < now() - interval '2 minutes'` — autre que 0, le service ne tourne pas.
 
+## « Candidater » qui marche toujours (chantier 3, 12/10)
+
+Trois pièces, toutes sur la PR #23 (rien en prod) :
+
+1. **Le cloud ne laisse plus sans issue.** Quand `kairo-apply` s'arrête (protection anti-robot,
+   plateforme non gérée, connexion demandée, formulaire pas mené au bout, envoi fermé), son travail
+   porte un code stable (`apply_job.result.reason`, `scraper/apply_worker.py` `REASONS`) et la
+   fiche propose « Finir avec le copilote » : l'annonce se rouvre, le dossier préparé est repris
+   (`app/src/lib/apply-cloud.ts`, `handover`).
+2. **La file « À envoyer »** (Pipeline, au-dessus du kanban). La Wishlist que le copilote sait
+   ouvrir, dans l'ordre où elle se traite le plus vite : plateforme remplie en entier d'abord
+   (Greenhouse, Lever), dossier déjà prêt d'abord, puis échéance, puis note ; les formulaires
+   inconnus ensuite (« l'essentiel seulement »), LinkedIn et Indeed en dernier (« passe par le site
+   de l'employeur »). `app/src/lib/send-queue.ts`.
+   « Enchaîner avec le copilote » crée UN lot (15 candidatures au plus, `MAX_BATCH`) et dit à
+   l'extension `kairo:queue` : elle ouvre **une** candidature ; la suivante ne vient que sur le
+   geste de la personne, dans le panneau — « Ouvrir la suivante » après l'envoi, « Passer
+   celle-ci » avant (elle reste dans la Wishlist, et ne revient pas dans cette file). Un second
+   clic ramène l'onglet déjà ouvert, jamais un doublon. Rien ne s'ouvre seul, rien ne s'envoie
+   seul. Côté extension : `extension/src/background/queue.ts` (pur), l'état de la file vit dans
+   le stockage de session (il disparaît avec le navigateur ; les remplissages, eux, restent côté
+   Kairo et se reprennent). Une extension d'avant la file ne sait pas enchaîner : l'app le dit
+   (« Mets à jour l'extension »), elle ne lui demande jamais d'ouvrir tout le lot.
+   De retour sur Kairo, les cartes de la file sont relues en base (les envoyées passent en
+   « Candidaté »).
+3. **Taux de réussite par plateforme** : Réglages, tout en bas, section visible du propriétaire
+   seulement — « Candidater : réussite par plateforme ». Deux tableaux (copilote, cloud), sur 7,
+   30 ou 90 jours, tous comptes confondus : lancées, préparées, envoyées, bloquées, et pourquoi.
+   Des comptes seulement : aucun compte, aucune candidature, aucune entreprise n'y est nommé.
+   Fonction SQL `apply_platform_stats` (**migration 093**), gardée par `kairo_is_owner()` en base
+   ET par `isOwner()` dans l'action serveur. Sans la 093, la section dit « pas encore disponible »
+   et rien d'autre ne casse.
+
+**Pas mesuré** : l'objectif « moins de 2 minutes par candidature sur une plateforme couverte »
+n'a pas été chronométré sur de vraies candidatures (il faut des envois réels, donc Ben). Ce qui
+est mesuré : l'enchaînement lui-même, de bout en bout avec la vraie extension
+(`extension/tests/e2e/queue.spec.ts`), et le remplissage par plateforme (bancs Greenhouse et Lever).
+
+### Gestes prod de la PR #23 (Cowork, dans l'ordre)
+
+1. Appliquer la **migration 093** (`supabase/migrations/093_apply_platform_stats.sql` ; additive :
+   une fonction, aucune table ; retour arrière `supabase/rollback/093_apply_platform_stats_down.sql`).
+2. Fusionner la PR #23 : Vercel redéploie l'app ; Railway redéploie `kairo-copilot` et `kairo-apply`
+   (ils suivent main, `scraper/**`). Aucune variable nouvelle.
+3. Reconstruire et recharger l'extension (`cd extension && npm run build`, puis « Recharger » dans
+   `chrome://extensions`) : hôtes Lever ajoutés au manifeste, file « À envoyer », mode générique.
+   Paquet du Chrome Web Store : `npm run package`.
+
 ## Ouvert
 
 - **Compte du propriétaire servi par le cloud** : aujourd'hui non (règle de routage). Coût s'il

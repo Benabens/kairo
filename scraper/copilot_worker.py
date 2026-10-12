@@ -43,9 +43,9 @@ import apply_plan
 import db
 import fit
 import personal
-from apply import cloud, copilot, fill, sealed
+from apply import ats, cloud, copilot, fill, sealed
 from apply import profile as prof
-from apply.greenhouse import board_and_id, fetch_education, fetch_schema
+from apply.greenhouse import board_and_id, fetch_education, fetch_schema, valid_job
 from apply.planner import Planner
 from scoring import llm, plans, routing
 
@@ -55,7 +55,7 @@ LIVE_WINDOW = timedelta(minutes=15)
 # cloud ne dort jamais longtemps — la personne attend devant son onglet.
 IDLE_SECONDS = {routing.CLI: (2, 10), routing.SDK: (1, 3)}
 _APP = "id,opportunity_id,status,apply_status,dossier,dossier_hash,approved_at,updated_at"
-_RUN = "id,user_id,application_id,survey,form_url,state"
+_RUN = "id,user_id,application_id,survey,form_url,state,provider"
 # Tentatives d'écriture quand le dossier change sous le worker (correction en cours).
 WRITE_ATTEMPTS = 3
 
@@ -76,26 +76,124 @@ def _one(query, code: str, what: str) -> dict:
     return rows[0]
 
 
-def _form_of(opp: dict, previous: dict | None, form_url: str | None) -> tuple[str, str]:
-    """Le formulaire à préparer : celui du dossier s'il existe (il ne change jamais sous les
-    réponses de la personne — incident du 01/10), sinon celui de l'offre. L'onglet ouvert doit
-    être CE formulaire : même numéro d'annonce ET même board. L'adresse de l'onglet est dite
-    par la page — donc par qui la publie : elle ne désigne jamais le formulaire, elle ne peut
-    que le confirmer. Un formulaire d'une autre entreprise portant le même numéro (revue de
-    sécurité du 08/10) ne reçoit pas le dossier ; hébergé par l'employeur (pas de board dans
-    l'adresse), seul le numéro se compare."""
+@dataclass(frozen=True, slots=True)
+class Form:
+    """Le formulaire qu'un remplissage prépare : sa plateforme, sa société (`board`) et son
+    identifiant d'annonce. `urls` : ses adresses, quand la plateforme n'a pas d'API (None :
+    Greenhouse, qui les calcule)."""
+
+    provider: str
+    board: str
+    job_id: str
+    urls: tuple[str, ...] | None = None
+
+    @property
+    def has_api(self) -> bool:
+        return self.provider == "greenhouse"
+
+
+def _page(form_url: str | None) -> Form | None:
+    """Ce que l'adresse de l'onglet DÉSIGNE, lue comme le navigateur la lit : une annonce Lever
+    (hôte exact), une annonce Greenhouse (hôte greenhouse.io, board et numéro bien formés), le
+    formulaire qu'un employeur héberge pour son board — ou rien. C'est la seule chose qui ouvre
+    le périmètre entier : une adresse d'OFFRE, elle, est choisie par qui la publie."""
+    posting = ats.posting_of(form_url)
+    if posting is not None:
+        return Form(posting.provider, posting.company, posting.job_id, (posting.form_url,))
+    hosted = ats.hosted_greenhouse(form_url)
+    if hosted is not None:
+        return Form("greenhouse", *hosted)
+    host = ats.host_of(form_url) or ""
+    if host == "greenhouse.io" or host.endswith(".greenhouse.io"):
+        token, job_id = board_and_id(None, form_url)
+        if valid_job(token, job_id):
+            return Form("greenhouse", str(token), str(job_id))
+    return None
+
+
+def _same(a: Form, b: Form) -> bool:
+    return (a.provider, a.board.lower(), a.job_id) == (b.provider, b.board.lower(), b.job_id)
+
+
+def _expected(opp: dict, own: dict) -> Form | None:
+    """L'annonce que le dossier (sinon l'offre) exige ; None : aucune plateforme reconnue. Le
+    formulaire d'un dossier ne change jamais sous les réponses de la personne (incident du
+    01/10) : le dossier l'emporte sur l'offre."""
+    provider = own.get("provider")
+    if provider not in (None, "", "greenhouse", copilot.GENERIC):
+        ref = f"{provider}:{str(own.get('board') or '').lower()}/{own.get('gh_id')}"
+        posting = ats.posting_from_ref(ref)
+        if posting is None:
+            raise TaskError("unsupported", "Le formulaire de ce dossier n'est pas reconnu.")
+        return Form(posting.provider, posting.company, posting.job_id)
+    if provider != copilot.GENERIC and own.get("board") and own.get("gh_id"):
+        if not valid_job(own["board"], own["gh_id"]):
+            raise TaskError("unsupported", "Le formulaire de ce dossier n'est pas reconnu.")
+        return Form("greenhouse", str(own["board"]), str(own["gh_id"]))
+    if provider == copilot.GENERIC:
+        return None
+    posting = ats.posting_of(opp.get("url"))
+    if posting is not None:
+        return Form(posting.provider, posting.company, posting.job_id)
     token, job_id = board_and_id(opp.get("source"), opp.get("url"))
+    # Un board ou un numéro mal formé ne désigne aucune annonce (l'app lit pareil, `runJobRef`).
+    return Form("greenhouse", str(token), str(job_id)) if valid_job(token, job_id) else None
+
+
+def _form_of(
+    opp: dict, previous: dict | None, form_url: str | None, run_provider: str | None = None
+) -> Form:
+    """Le formulaire à préparer, et donc le PÉRIMÈTRE de ce qui s'y écrit.
+
+    Principe (revue de sécurité indépendante du 12/10) : c'est la PAGE qui décide. Le dossier
+    et l'offre ne font que restreindre quelle page est acceptable ; l'adresse d'une offre,
+    choisie par qui la publie, n'ouvre jamais rien à elle seule.
+
+    - Le dossier (sinon l'offre) désigne une annonce Greenhouse ou Lever : la page doit ÊTRE
+      cette annonce — son hôte, son board, son numéro (ou le formulaire que l'employeur
+      héberge pour ce board). Une page d'un autre site, même au bon numéro : refusée.
+    - Aucune plateforme reconnue (agrégateur, portail maison) : la page que la personne a
+      confirmée dans l'extension fait foi. Si elle est une annonce reconnue, c'est elle qu'on
+      prépare, périmètre entier ; sinon, formulaire inconnu : périmètre réduit, et seulement si
+      l'extension l'a dit (`run_provider`).
+    - Un remplissage qui se dit « formulaire inconnu » n'a JAMAIS plus que le périmètre réduit."""
     own = (previous or {}).get("job") or {}
-    if own.get("board") and own.get("gh_id"):
-        token, job_id = own["board"], str(own["gh_id"])
-    if not token or not job_id:
-        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire Greenhouse reconnu.")
-    page_token, page_id = board_and_id(None, form_url)
-    if (page_id and page_id != job_id) or (page_token and page_token.lower() != token.lower()):
-        raise TaskError(
-            "form_mismatch", "Le formulaire ouvert dans l'onglet n'est pas celui du dossier."
-        )
-    return token, job_id
+    page = _page(form_url)
+    expected = _expected(opp, own)
+    mismatch = TaskError(
+        "form_mismatch", "Le formulaire ouvert dans l'onglet n'est pas celui du dossier."
+    )
+    if run_provider == copilot.GENERIC:
+        # L'extension n'a reconnu aucune plateforme dans cette page.
+        if expected is not None or page is not None:
+            raise mismatch
+        host = ats.host_of(form_url)
+        if host is None:
+            raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire reconnu.")
+        # Un dossier par candidature ET par site : ce qui a été saisi ailleurs ne suit pas.
+        return Form(copilot.GENERIC, host, str(opp.get("id") or ""), (str(form_url),))
+    if expected is not None:
+        if page is None or not _same(page, expected):
+            raise mismatch
+        return page
+    if page is None:
+        raise TaskError("unsupported", "Ce formulaire n'est pas un formulaire reconnu.")
+    return page  # « Postuler » d'un agrégateur a mené à une annonce reconnue
+
+
+def _carried(previous: dict | None, form: Form) -> dict | None:
+    """Le dossier d'avant, s'il est celui de CE formulaire : même plateforme, même société (ou
+    même site), même annonce. Sinon rien n'en est repris — ce que la personne a saisi sur un
+    autre site ne s'écrit jamais ici (le dossier d'avant est gardé à part, `dossier_previous`)."""
+    own = (previous or {}).get("job") or {}
+    if not previous or not own:
+        return previous
+    same = (own.get("provider") or "greenhouse") == form.provider and str(
+        own.get("board") or ""
+    ).lower() == form.board.lower()
+    if form.provider != copilot.GENERIC:
+        same = same and str(own.get("gh_id") or "") == form.job_id
+    return previous if same else None
 
 
 def _consent_rules(client, user: str) -> dict:
@@ -219,14 +317,21 @@ def handle(
         "not_found",
         "Offre",
     )
-    token, job_id = _form_of(opp, app.get("dossier"), run.get("form_url"))
-    try:
-        schema = fetch(token, job_id)
-    except Exception:  # noqa: BLE001 — annonce retirée, réseau coupé : la page suffit
-        schema = None
+    form = _form_of(opp, app.get("dossier"), run.get("form_url"), run.get("provider"))
+    if form.provider == copilot.GENERIC:
+        llm = None  # formulaire inconnu : ni choix au jugement, ni brouillon, aucun appel
+    token, job_id = form.board, form.job_id
+    schema = None
+    if form.has_api:
+        try:
+            schema = fetch(token, job_id)
+        except Exception:  # noqa: BLE001 — annonce retirée, réseau coupé : la page suffit
+            schema = None
     elig = apply_plan.eligibility(opp)
     consent = _consent_rules(client, user)
-    lists = _education_lists(survey, token, profile, fetch_education)
+    # Les listes du bloc « Education » sont celles d'un board Greenhouse ; ailleurs, la page
+    # porte ses options elle-même.
+    lists = _education_lists(survey, token, profile, fetch_education) if form.has_api else None
     # Le choix au jugement des listes : la mémoire du compte d'abord (même question, même
     # réponse d'un formulaire à l'autre), puis le modèle, une fois par tâche quel que soit le
     # nombre de passes (ses réponses sont gardées par question).
@@ -237,7 +342,8 @@ def handle(
     for attempt in range(WRITE_ATTEMPTS):
         if attempt:
             app = application()  # le dossier a changé pendant qu'on travaillait : on repart de lui
-        previous = app.get("dossier")
+        # Le dossier d'un AUTRE formulaire (autre site, autre annonce) ne porte rien ici.
+        previous = _carried(app.get("dossier"), form)
         dossier = copilot.resolve(
             # Les brouillons déjà rédigés à la passe d'avant ne sont pas redemandés au modèle.
             Planner(profile, bank, llm=None if attempt else llm),
@@ -252,6 +358,8 @@ def handle(
             attestation=consent,
             education=lists,
             judge=judge,
+            provider=form.provider,
+            form_urls=list(form.urls) if form.urls else None,
         )
         for f in dossier["fields"]:
             if f.get("kind") != "free_text" or f.get("edited"):
@@ -260,7 +368,7 @@ def handle(
                 f["value"] = drafts[f["key"]]
             elif f.get("value"):
                 drafts[f["key"]] = f["value"]
-        payload = apply_plan.replan_payload(dossier, app if previous else None)
+        payload = apply_plan.replan_payload(dossier, app if app.get("dossier") else None)
         written = (
             client.table("application")
             .update(payload)

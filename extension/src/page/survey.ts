@@ -53,7 +53,8 @@ const TYPE_OF: Partial<Record<Widget, QuestionType>> = {
   dropdown_custom: "multi_value_single_select",
 };
 
-const cleanLabel = (s: string): string => s.replace(/\s+/g, " ").replace(/\s*\*\s*$/, "").trim();
+// L'astérisque du « requis » en fin de libellé : « * » (Greenhouse) ou « ✱ » (Lever).
+const cleanLabel = (s: string): string => s.replace(/\s+/g, " ").replace(/\s*[*✱]\s*$/, "").trim();
 
 function labelFor(el: Element): Element | null {
   const id = (el as HTMLElement).id;
@@ -74,7 +75,7 @@ function ownLabel(block: Element | null, recipe: SurveyRecipe): Element | null {
 
 function isMarked(label: Element | null, recipe: SurveyRecipe): boolean {
   if (!label) return false;
-  return label.querySelector(recipe.requiredMarks) !== null || /\*\s*$/.test(textOf(label));
+  return label.querySelector(recipe.requiredMarks) !== null || /[*✱]\s*$/.test(textOf(label));
 }
 
 /** Clé d'un contrôle : son nom, sinon son id (le formulaire React de Greenhouse ne nomme pas ses champs). */

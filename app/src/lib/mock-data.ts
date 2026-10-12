@@ -1374,3 +1374,22 @@ export const MOCK_OFFER_CONTACTS: Record<string, OfferContact[]> = {
     },
   ],
 };
+
+/**
+ * Fixtures de la page d'administration « Candidater : réussite par plateforme » (sans
+ * Supabase seulement) : la forme exacte de ce que rend `apply_platform_stats` (migration 093).
+ */
+export const MOCK_APPLY_STATS: Record<string, unknown>[] = [
+  { channel: "copilot", step: "fill", platform: "greenhouse", outcome: "sent", reason: null, n: 6, prepared: 6 },
+  { channel: "copilot", step: "fill", platform: "greenhouse", outcome: "ready", reason: null, n: 2, prepared: 2 },
+  { channel: "copilot", step: "fill", platform: "greenhouse", outcome: "blocked", reason: "login_required", n: 1, prepared: 0 },
+  { channel: "copilot", step: "fill", platform: "greenhouse", outcome: "abandoned", reason: null, n: 1, prepared: 1 },
+  { channel: "copilot", step: "fill", platform: "lever", outcome: "sent", reason: null, n: 2, prepared: 2 },
+  { channel: "copilot", step: "fill", platform: "lever", outcome: "blocked", reason: "no_form", n: 1, prepared: 0 },
+  { channel: "copilot", step: "fill", platform: "generic", outcome: "ready", reason: null, n: 1, prepared: 1 },
+  { channel: "copilot", step: "fill", platform: "linkedin", outcome: "pending", reason: "queued", n: 2, prepared: 0 },
+  { channel: "cloud", step: "plan", platform: "greenhouse", outcome: "ready", reason: null, n: 5, prepared: 5 },
+  { channel: "cloud", step: "dry_run", platform: "greenhouse", outcome: "ready", reason: null, n: 3, prepared: 3 },
+  { channel: "cloud", step: "dry_run", platform: "greenhouse", outcome: "blocked", reason: "captcha", n: 2, prepared: 0 },
+  { channel: "cloud", step: "send", platform: "greenhouse", outcome: "blocked", reason: "send_closed", n: 1, prepared: 0 },
+];

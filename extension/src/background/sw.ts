@@ -9,10 +9,11 @@
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
-import type { ExternalRequest, FileKind, PageCommand, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
-import { keeps, pageOf, runForJob, type Binding } from "./binding";
+import type { ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
+import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
+import { advance, followerOf, queueView, readQueue, startQueue, type Queue } from "./queue";
 import { createSession, type Tokens } from "./session";
 
 const API = `${API_BASE}/api/copilot`;
@@ -93,6 +94,21 @@ async function bind(tabId: number, binding: Binding): Promise<void> {
   await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => undefined);
 }
 
+/**
+ * Le rattachement de l'onglet, remis d'accord avec le serveur : l'annonce du remplissage telle
+ * qu'il la tient MAINTENANT (`refreshed`, binding.ts). null : pas de rattachement, ou serveur
+ * injoignable — dans le doute, rien ne se confirme ni ne s'admet hors d'une annonce.
+ */
+async function freshBinding(tabId: number, known?: Binding): Promise<Binding | null> {
+  const bound = known ?? (await bindingOf(tabId));
+  if (!bound) return null;
+  const view = await api<RunView>("GET", `/runs/${bound.runId}`);
+  if (!view.ok) return null;
+  const next = refreshed(bound, view.data.run.jobRef);
+  if (next !== bound) await bind(tabId, next);
+  return next;
+}
+
 /** La personne a cliqué le bouton final de ce remplissage : l'agent en a gardé le relevé. */
 async function clicked(runId: string): Promise<boolean> {
   return ((await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null) !== null;
@@ -125,10 +141,22 @@ async function getFile(kind: FileKind): Promise<StoredFile | null> {
 async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: number, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const bound = await bindingOf(tabId);
   if (req.type === "page.hello") {
+    // Mode générique : la personne a dit oui à CE site pour ce remplissage (qui n'a pas d'annonce
+    // reconnue) — document principal, https, même origine. Toutes les règles : binding.ts.
+    if (bound && admits(bound, sender)) {
+      // … si le serveur ne lui connaît toujours aucune annonce : un remplissage qui en a gagné une
+      // en route ne se sert plus que sur elle (plus bas), son ancien oui ne vaut plus.
+      const fresh = await freshBinding(tabId, bound);
+      if (fresh && admits(fresh, sender)) {
+        await bind(tabId, { ...fresh, documentId: sender.documentId });
+        return { ok: true, data: { runId: fresh.runId } };
+      }
+    }
+    const current = (await bindingOf(tabId)) ?? bound;
     // Qui est ce document ? Son adresse RÉELLE le dit (celle que Chrome rapporte), pas lui.
     const page = pageOf(sender);
     if (!page) return { ok: true, data: null };
-    let next = bound && keeps(bound, page, await clicked(bound.runId)) ? bound : null;
+    let next = current && keeps(current, page, await clicked(current.runId)) ? current : null;
     if (!next && page.jobRef) {
       // Onglet ouvert par la personne elle-même, ou reprise : un remplissage vivant vise-t-il CETTE annonce ?
       const live = await api<{ runs: RunSummary[] }>("GET", "/runs?live=1");
@@ -202,6 +230,44 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       const f = await getFile(req.kind);
       return { ok: true, data: f ? { name: f.name } : null };
     }
+    case "panel.site": {
+      // L'adresse de l'onglet n'est lisible qu'après le clic sur l'icône (ou sur un hôte déclaré).
+      const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      // D'après ce que le SERVEUR dit maintenant de l'annonce du remplissage ; injoignable : rien à proposer.
+      const site = pendingSite(await freshBinding(req.tabId), tab?.url);
+      // Un agrégateur ne se confirme jamais : le panneau dit d'aller d'abord chez l'employeur.
+      return { ok: true, data: site ? { site, aggregator: isAggregator(tab?.url) } : null };
+    }
+    case "panel.site.confirm": {
+      const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      // Le oui vaut pour le site que la carte montrait, et seulement si le remplissage n'a
+      // toujours aucune annonce côté serveur (lu à l'instant ; injoignable : refusé).
+      const next = confirmSite(await freshBinding(req.tabId), tab?.url, req.site);
+      if (!next) return fail("invalid", "Kairo ne peut pas remplir cette page.");
+      await bind(req.tabId, next);
+      // Le script de page est peut-être déjà là (hôte déclaré, ou posé au clic sur l'icône) : il
+      // se représente. Sinon on le pose — dans le document principal seulement.
+      await injectOnDemand(req.tabId, tab?.url);
+      await chrome.tabs.sendMessage(req.tabId, { type: "sw.retry" } satisfies PageRetry, { frameId: 0 }).catch(() => undefined);
+      return { ok: true, data: { site: next.site } };
+    }
+    case "panel.queue": {
+      const queue = await queueNow();
+      const runId = (await bindingOf(req.tabId))?.runId;
+      if (!queue || !runId || !queue.seen.includes(runId)) return { ok: true, data: null };
+      const live = await liveOf(queue.batchId);
+      return live.ok ? { ok: true, data: queueView(queue, runId, live.data.runs) } : live;
+    }
+    case "panel.queue.next": {
+      const queue = await queueNow();
+      const runId = (await bindingOf(req.tabId))?.runId;
+      if (!queue || !runId || !queue.seen.includes(runId)) return fail("invalid", "Cette candidature ne fait pas partie d'une file en cours.");
+      const live = await liveOf(queue.batchId);
+      if (!live.ok) return live;
+      const next = await openFollower(queue, runId, live.data.runs);
+      if (next) await chrome.storage.session.set({ [QUEUE_KEY]: next });
+      return { ok: true, data: { opened: next !== null } };
+    }
     case "panel.open": {
       const reply = await api<RunView>("GET", `/runs/${req.runId}`);
       if (!reply.ok) return reply;
@@ -262,8 +328,31 @@ async function showRun(run: RunSummary): Promise<boolean> {
   return true;
 }
 
-// Le site ne peut dire que deux choses : « ce lot existe » (spec § 12.1) et « reprends ce
-// remplissage ». L'identifiant est relu côté serveur, sous la session de l'extension.
+// --- file « À envoyer » : un lot dont les candidatures passent une par une ---------------
+const QUEUE_KEY = "queue";
+const queueNow = async (): Promise<Queue | null> => readQueue((await chrome.storage.session.get(QUEUE_KEY))[QUEUE_KEY]);
+const liveOf = (batchId: string): Promise<Reply<{ runs: RunSummary[] }>> => api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${batchId}`);
+
+/**
+ * Met devant la personne la candidature qui suit `runId` dans la file (son onglet s'il existe
+ * déjà, sinon un onglet neuf) et rend la file avancée ; null : plus rien à ouvrir. Une
+ * candidature sans adresse sûre est sautée.
+ */
+async function openFollower(queue: Queue, runId: string, live: RunSummary[]): Promise<Queue | null> {
+  let from = runId;
+  for (let q = queue, tries = 0; tries <= live.length; tries += 1) {
+    const next = followerOf(q, from, live);
+    if (!next) return null;
+    q = advance(q, next.id);
+    if (await showRun(next)) return q;
+    from = next.id;
+  }
+  return null;
+}
+
+// Le site ne peut dire que trois choses : « ce lot existe » (spec § 12.1), « enchaîne ce lot,
+// une candidature à la fois » et « reprends ce remplissage ». L'identifiant est relu côté
+// serveur, sous la session de l'extension.
 chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, respond) => {
   if (!sender.url || new URL(sender.url).origin !== new URL(API_BASE).origin) return false;
   if (req.type === "kairo:ping") {
@@ -274,7 +363,21 @@ chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, resp
     void resumeRun(req.runId).then(respond, () => respond({ ok: false, code: "server" }));
     return true;
   }
-  if (req.type !== "kairo:batch" || !/^[0-9a-f-]{36}$/i.test(req.batchId)) return false;
+  if ((req.type !== "kairo:batch" && req.type !== "kairo:queue") || typeof req.batchId !== "string" || !/^[0-9a-f-]{36}$/i.test(req.batchId)) return false;
+  if (req.type === "kairo:queue") {
+    void (async () => {
+      const live = await liveOf(req.batchId);
+      if (!live.ok) return respond({ ok: false, code: live.code });
+      const started = startQueue(req.batchId, live.data.runs);
+      if (!started) return respond({ ok: true, opened: 0, queued: 0 });
+      let queue: Queue | null = started.queue;
+      // La première n'a pas d'adresse sûre : la file commence à la suivante qui en a une.
+      if (!(await showRun(started.first))) queue = await openFollower(started.queue, started.first.id, live.data.runs);
+      if (queue) await chrome.storage.session.set({ [QUEUE_KEY]: queue });
+      respond({ ok: true, opened: queue ? 1 : 0, queued: queue ? started.queue.total : 0 });
+    })().catch(() => respond({ ok: false, code: "server" }));
+    return true;
+  }
   void (async () => {
     const live = await api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${req.batchId}`);
     if (!live.ok) return respond({ ok: false, code: live.code });
@@ -311,6 +414,8 @@ chrome.action.onClicked.addListener((tab) => {
   void chrome.sidePanel.open({ tabId: tab.id });
   void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
   void injectOnDemand(tab.id, tab.url);
+  // Ce clic rend l'adresse de l'onglet lisible : le panneau redemande si ce site attend un oui.
+  void chrome.runtime.sendMessage({ type: "sw.notice", tabId: tab.id, notice: { type: "changed" } } satisfies PanelNotice).catch(() => undefined);
 });
 
 // Onglet fermé en route : le remplissage est « interrompu », reprenable. Jamais après le clic de la personne.

@@ -11,7 +11,7 @@ import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
-import { openInCopilot } from "@/lib/copilot-client";
+import { openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
@@ -226,12 +226,15 @@ export function DetailModal() {
         void openInCopilot(target, undefined, { fresh }).then((r) => {
           if (r.ok) {
             toast(
-              r.resumed
-                ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
-                : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
+              r.generic
+                ? // Plateforme que Kairo ne connaît pas : c'est la personne qui mène l'onglet jusqu'au formulaire.
+                  `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
+                : r.resumed
+                  ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
+                  : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
             );
             // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
-            if (r.rulesSeeded) toast("Tes règles de cases de consentement sont sur « cocher pour moi », accusés de lecture compris. Change un type dans Réglages › Copilote.");
+            if (r.rulesSeeded) toast(RULES_SEEDED_NOTE);
             return;
           }
           // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
@@ -319,7 +322,7 @@ export function DetailModal() {
               ) : null}
               <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
-              {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} /> : null}
+              {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} onCopilot={actions.copilot ? () => run("open_copilot") : undefined} /> : null}
 
               {!tracked && (
                 <div className="m-sect">
