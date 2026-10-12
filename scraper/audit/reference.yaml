@@ -52,7 +52,7 @@ companies:
   - name: Balyasny
     aliases: [Balyasny Asset Management L.P., Balyasny Asset Management, Balyasny]
     careers_url: "https://www.bamfunds.com/careers"
-    uncovered: "portail Salesforce (my.site.com), pas d'API publique"
+    uncovered: "portail Salesforce (Aura) : annonces servies par le protocole interne du framework, lié à des jetons de version — pas d'adresse publique stable"
   - name: Squarepoint
     aliases: [Squarepoint Capital, Squarepoint]
     careers_url: "https://www.squarepoint-capital.com/open-opportunities"
@@ -88,7 +88,7 @@ companies:
   - name: Meta
     aliases: [Meta]
     careers_url: "https://www.metacareers.com/jobs"
-    uncovered: "site maison, pas d'API publique connue ; non sondé plus loin"
+    uncovered: "un sitemap public liste les annonces (1 153 le 13/10/2026) mais sans titre : il faudrait lire chaque page chaque jour — demande une mémoire des annonces déjà lues"
   - name: Apple
     aliases: [Apple]
     careers_url: "https://jobs.apple.com/en-us/search"
@@ -112,15 +112,15 @@ companies:
   - name: Morgan Stanley
     aliases: [Morgan Stanley]
     careers_url: "https://www.morganstanley.com/careers/career-opportunities-search"
-    partial: "le site campus (tal.net, 111 annonces lues le 12/10/2026) sert un défi anti-robot depuis le 13/10 : non contourné, seul le site Eightfold est lu tant qu'il dure"
+    partial: "le site campus (tal.net, 111 annonces lues le 12/10/2026) sert un défi anti-robot depuis le 13/10 : sorti de la collecte, seul le site Eightfold (postes confirmés) est lu"
   - name: Jefferies
     aliases: [Jefferies]
     careers_url: "https://www.jefferies.com/careers/"
-    uncovered: "tal.net (jefferies.tal.net) derrière un défi anti-robot"
+    uncovered: "tal.net (jefferies.tal.net) : défi anti-robot « Quick Check Needed » avant la liste"
   - name: BNP Paribas
     aliases: [BNP Paribas, BNP Paribas CIB, BNP Paribas Asset Management]
     careers_url: "https://group.bnpparibas/emploi-carriere/toutes-offres-emploi"
-    uncovered: "pare-feu applicatif : 403 pour tout robot déclaré"
+    uncovered: "pare-feu applicatif : « Access Denied » (403) pour un robot déclaré"
   - name: Société Générale
     aliases: [Société Générale, Societe Generale,
               "Societe Generale Corporate and Investment Banking - SGCIB"]
@@ -129,8 +129,8 @@ companies:
   - name: Natixis
     aliases: [Natixis, Natixis Corporate & Investment Banking]
     careers_url: "https://recrutement.natixis.com/"
-    uncovered: "application JavaScript du groupe BPCE (page vide sans navigateur) ; non sondé plus loin"
+    uncovered: "application du groupe BPCE dont le robots.txt interdit les pages d'offres (/emploi/, /emplois/, la recherche)"
   - name: UBS
     aliases: [UBS]
     careers_url: "https://www.ubs.com/global/en/careers.html"
-    uncovered: "jobs.ubs.com répond 500 à l'adresse essayée ; plateforme non établie"
+    uncovered: "BrassRing (jobs.ubs.com) : la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres"

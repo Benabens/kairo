@@ -56,10 +56,13 @@ sources:
      careers_url: "https://careers.twosigma.com/careers/OpenRoles"}
 
   # ── tal.net ──────────────────────────────────────────────────────────────────
-  # Le site campus de Morgan Stanley, tableau 1 « Global Programs » (le 2 liste des événements).
-  - {company: Morgan Stanley, provider: talnet, slug: morganstanley.tal.net/1, all_titles: true,
-     params: {host: morganstanley.tal.net, base: /vx/lang-en-GB/mobile-0/brand-2, board: 1},
-     careers_url: "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/candidate/jobboard/vacancy/1/adv/"}
+  # Le site campus de Morgan Stanley (tableau 1 « Global Programs », 111 annonces lues le
+  # 12/10/2026) sert depuis le 13/10 un défi anti-robot à la place de sa liste : il sort de
+  # la collecte (règle : un défi ne se contourne pas et ne se resonde pas). Le connecteur
+  # `talnet` reste ; pour reprendre, vérifier à la main que la liste répond puis remettre :
+  #   - {company: Morgan Stanley, provider: talnet, slug: morganstanley.tal.net/1, all_titles: true,
+  #      params: {host: morganstanley.tal.net, base: /vx/lang-en-GB/mobile-0/brand-2, board: 1},
+  #      careers_url: "https://morganstanley.tal.net/vx/lang-en-GB/mobile-0/brand-2/candidate/jobboard/vacancy/1/adv/"}
 
   # ── Sites maison ─────────────────────────────────────────────────────────────
   # Amazon : les catégories étudiantes de amazon.jobs (studentprograms, university).

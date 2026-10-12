@@ -189,8 +189,6 @@ class VendorHostedTests(unittest.TestCase):
             ("workday", "nvidia.wd5.myworkdayjobs.com"),
             ("oracle", "jpmc.fa.oraclecloud.com"),
             ("eightfold", "morganstanley.eightfold.ai"),
-            ("talnet", "morganstanley.tal.net"),
-            ("avature", "acme.avature.net"),
         ):
             self.assertTrue(jobs.vendor_hosted(provider, {"host": host}), provider)
         for provider in ("greenhouse", "lever", "ashby"):  # lus par l'API du fournisseur
@@ -202,7 +200,10 @@ class VendorHostedTests(unittest.TestCase):
             ("avature", "careers.twosigma.com"),  # Avature sur le domaine de l'entreprise
             ("jibe", "careers.sig.com"),  # Jibe est toujours sur un domaine maison
             ("workday", "myworkdayjobs.com.evil.example"),
-            ("talnet", "tal.net.evil.example"),
+            # Sur le domaine de leur fournisseur, mais hors de la liste : le nom de l'entreprise
+            # ne s'y lit pas proprement (« Bankofengland.tal.net ») — relecture à la main.
+            ("talnet", "morganstanley.tal.net"),
+            ("avature", "acme.avature.net"),
             ("amazon", "www.amazon.jobs"),
             ("inconnu", "example.com"),
         ):

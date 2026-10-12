@@ -103,8 +103,6 @@ _VENDOR_DOMAINS = {
     "workday": ".myworkdayjobs.com",
     "oracle": ".oraclecloud.com",
     "eightfold": ".eightfold.ai",
-    "talnet": ".tal.net",
-    "avature": ".avature.net",
 }
 
 

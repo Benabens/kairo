@@ -63,9 +63,9 @@ class RegistryFileTests(unittest.TestCase):
             by_key[("avature", "careers.twosigma.com")].params["listing_path"], "/careers/OpenRoles"
         )
         self.assertEqual(by_key[("amazon", "amazon.jobs")].name, "Amazon")
-        campus = by_key[("talnet", "morganstanley.tal.net/1")]
-        self.assertTrue(campus.all_titles)  # tableau campus : tout est collecté
-        self.assertEqual(campus.params["board"], 1)
+        # Le site campus de Morgan Stanley (tal.net) sert un défi anti-robot depuis le 13/10 :
+        # il n'est plus au registre (un défi ne se contourne pas et ne se resonde pas).
+        self.assertNotIn(("talnet", "morganstanley.tal.net/1"), by_key)
         # Le nom du catalogue, pour que la reprise LinkedIn et la page carrière se rejoignent.
         self.assertEqual(by_key[("deshaw", "deshaw.com")].name, "The D. E. Shaw Group")
         self.assertEqual(by_key[("gresearch", "gresearch.com")].name, "G-Research")
