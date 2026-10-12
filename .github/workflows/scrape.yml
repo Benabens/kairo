@@ -92,10 +92,11 @@ jobs:
 
       # Classement de tous les comptes (docs/RANKING.md) : faits des nouvelles annonces,
       # doublons entre sources, notes corrigées par la faisabilité. Déterministe, aucun
-      # appel à une IA, idempotent. Placé en dernier : un échec rougit le run sans rien
-      # empêcher de ce qui précède.
+      # appel à une IA, idempotent. --scheduled : ne fait RIEN tant que le premier recalcul
+      # n'a pas été lancé à la main (il réécrit toutes les lectures : c'est une décision).
+      # Placé en dernier : un échec rougit le run sans rien empêcher de ce qui précède.
       - name: Classement — faisabilité et doublons (sans IA)
-        run: uv run python rerank.py --all 2>&1 | tee rerank.log
+        run: uv run python rerank.py --all --scheduled 2>&1 | tee rerank.log
 
 
       - name: Récapitulatif

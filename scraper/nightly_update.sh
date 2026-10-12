@@ -8,9 +8,9 @@
 # Enchaînement, comme l'ancien /tmp/kairo-update.sh :
 #   0. la file llm_job (llm_worker.py --backend claude-cli --once : jobs enfilés par l'app ou la CI) ;
 #   1. rescore des offres sans score (rescore_all.sh, claude-cli, reprise) ;
-#   2. exigences / éligibilité des stages à deadline < 60 j, puis des 50 offres en tête du
-#      classement quelle que soit leur échéance (requirements.py --top 50) ; puis le
-#      classement de tous les comptes, sans IA (rerank.py --all) ;
+#   2. exigences / éligibilité des stages à deadline < 60 j (requirements.py) — et, si
+#      NIGHTLY_FIT_TOP est posé, des N offres en tête du classement ; puis le classement de
+#      tous les comptes, sans IA (rerank.py --all --scheduled) ;
 #   3. rapport docs/requirements-report.md (requirements_report.py) ;
 #   4. dossiers « Candidater » préparés avec un ancien profil local : re-préparés
 #      (apply_plan.py --refresh --no-llm ; les valeurs de Ben ne sont jamais écrasées).
@@ -89,18 +89,23 @@ rc1=$?
 log "--- 1/4 terminé (exit $rc1) · $(grep -E '^\[.*=== (TERMINÉ|ABANDON|ARRÊT)' /tmp/kairo-rescore-all.log | tail -n 1 | cut -c22-)"
 [[ $rc1 -ne 0 ]] && log "--- 1/4 en échec : on passe aux exigences quand même (les offres sans score seront reprises demain)"
 
-log "--- 2/4 exigences des stages à deadline < 60 j, puis de la tête du classement (requirements.py)"
+log "--- 2/4 exigences des stages à deadline < 60 j (requirements.py)"
 uv run python requirements.py --days 60 --limit 0 >> "$LOG" 2>&1
 rc2=$?
-uv run python requirements.py --top ${NIGHTLY_FIT_TOP:-50} >> "$LOG" 2>&1
-rc2b=$?
-(( rc2 == 0 )) && rc2=$rc2b
+# Sur décision de Ben seulement (NIGHTLY_FIT_TOP=50 dans le LaunchAgent) : l'éligibilité des
+# N offres en tête du classement, quelle que soit leur échéance (docs/RANKING.md § 8).
+if (( ${NIGHTLY_FIT_TOP:-0} > 0 )); then
+  uv run python requirements.py --top "$NIGHTLY_FIT_TOP" >> "$LOG" 2>&1
+  rc2b=$?
+  (( rc2 == 0 )) && rc2=$rc2b
+fi
 log "--- 2/4 terminé (exit $rc2)"
 
 # Le classement de tous les comptes, sans IA (quelques secondes) : il reprend les exigences
 # qui viennent d'être lues (niveau demandé, sponsoring) et les doublons du scan du jour.
-log "--- classement (rerank.py --all, sans IA)"
-uv run python rerank.py --all >> "$LOG" 2>&1
+# --scheduled : ne fait rien tant que le premier recalcul n'a pas été lancé à la main.
+log "--- classement (rerank.py --all --scheduled, sans IA)"
+uv run python rerank.py --all --scheduled >> "$LOG" 2>&1
 log "--- classement terminé (exit $?)"
 
 log "--- 3/4 rapport (requirements_report.py)"
