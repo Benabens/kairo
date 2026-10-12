@@ -212,7 +212,8 @@ def test_private_offers_are_bounded_in_size_and_number(db, cur) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 3. Copilote : propriétaire seulement jusqu'au jalon S4
+# 3. Copilote : propriétaire seulement jusqu'au jalon S4 — verrou levé par la migration 089
+#    (tests/test_copilot_public_db.py) ; ce test garde la 072 telle qu'elle a été appliquée.
 # --------------------------------------------------------------------------- #
 def test_copilot_tables_refuse_any_account_but_the_owner(db, cur) -> None:
     alice = make_user(cur, "alice@example.com")

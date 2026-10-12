@@ -541,8 +541,7 @@ class QueueLoopTests(unittest.TestCase):
                 client_for,
                 "claude-cli",
                 "mac:claude-cli",
-                bank=BANK,
-                llm_client=None,
+                account=worker.local_account(BANK, None),
                 log=logs.append,
             )
         self.assertEqual(done, 1)
@@ -590,8 +589,9 @@ class CommandLineTests(unittest.TestCase):
     def run_main(self, *argv: str, profile=PROFILE) -> tuple[str, list]:
         passes: list = []
 
-        def run_once(_client_for, backend, _worker, *, bank, llm_client, log=print):
-            passes.append((backend, bank, llm_client))
+        def run_once(_client_for, backend, _worker, *, account, log=print):
+            served = account(None, {})  # le compte que la passe donnerait à une tâche
+            passes.append((backend, served.bank, served.llm))
             return 0
 
         out = io.StringIO()
@@ -601,6 +601,7 @@ class CommandLineTests(unittest.TestCase):
             mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(profile)),
             mock.patch.object(worker.prof, "load_answer_bank", lambda: BANK),
             mock.patch.object(worker, "run_once", run_once),
+            mock.patch.object(worker.db, "get_client", lambda *_a: object()),
             contextlib.redirect_stdout(out),
         ):
             worker.main()
@@ -641,10 +642,13 @@ class CommandLineTests(unittest.TestCase):
         self.assertIsNone(passes[0][2])
         self.assertIn("banque brute", out)
 
-    def test_the_billed_backend_is_refused_in_s1(self) -> None:
-        with self.assertRaises(SystemExit) as stop:
-            self.run_main("--once", "--backend", "sdk")
-        self.assertIn("sdk", str(stop.exception))
+    def test_the_owner_is_never_billed(self) -> None:
+        # Le compte du propriétaire : son abonnement, aucun budget à tenir, rien à compter.
+        _out, passes = self.run_main("--once", "--no-llm")
+        account = worker.local_account(BANK, None)
+        with mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(PROFILE)):
+            self.assertIsNone(account(None, {}).budget)
+        self.assertEqual(passes[0][0], "claude-cli")
 
     def test_a_profile_with_a_key_outside_the_list_stops_the_worker(self) -> None:
         with self.assertRaises(SystemExit) as stop:
