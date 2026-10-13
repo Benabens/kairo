@@ -1,6 +1,9 @@
 # Copilote — points 23 à 27 du test réel (13/10/2026 au soir)
 
-Branche `copilot-r3`, PR #39. Source : le brief de Cowork du 13/10 au soir et la note du test réel
+Branche `copilot-r3`, PR #39, rebasée le 13/10 au soir sur `main` après la fusion de la #38.
+Décisions de Ben du 13/10 au soir, reportées plus bas : pas d'étiquette quand il n'y a pas la
+place — d'accord ; chiffres d'un brouillon contre le CV — on garde la règle actuelle, le reste
+est le ticket #40. Source : le brief de Cowork du 13/10 au soir et la note du test réel
 (« Série de 9 », lignes 23 à 27). Rien n'est appliqué ni déployé par cette session. Valable pour
 tous les comptes : rien n'est écrit pour une personne, une école ou un employeur — les valeurs
 de Ben sont dans son profil. **Aucune migration** (117 à 119 restent libres).
@@ -28,8 +31,8 @@ Fichiers : `extension/src/page/marks/place.ts` (géométrie, pure), `index.ts` (
   au moins de tout texte, jamais sur un bouton ni hors de la page.
 - **Aucune place libre** : pas d'étiquette. Le liseré épais reste (l'état ne repose toujours pas
   sur la couleur seule : épaisseur, tirets), la bulle au survol aussi, et `has()` dit toujours
-  vrai — un champ incertain reste écrit avec sa marque. C'est un choix : mieux vaut le liseré seul
-  qu'une question illisible. À dire si tu préfères autre chose.
+  vrai — un champ incertain reste écrit avec sa marque. Mieux vaut le liseré seul qu'une question
+  illisible : confirmé par Ben le 13/10 au soir.
 - **Coût** : le texte de la page n'est relu que si sa mise en page a pu changer (mutation,
   redimensionnement, fin de transition, police chargée, défilement d'un conteneur) — pas au
   défilement de la fenêtre, au survol ni au focus. Mesuré : 0,4 à 2,7 ms par relevé sur les
@@ -108,7 +111,9 @@ règle s'applique à tort, elle demande : elle n'écrit rien.
 vérifié par le code : il n'a du CV que le PDF, et le worker du copilote n'ouvre pas les documents
 d'un compte (règle posée par la PR #38). Un brouillon périmé serait donc encore écrit dans la
 page — « à vérifier », avec ses chiffres nommés, comme il était déjà « à valider » le 13/10.
-Trois issues, à décider :
+**Décision de Ben (13/10 au soir) : on garde la règle actuelle** — le modèle n'ajoute aucun
+nombre, le brouillon nomme ses chiffres — et le reste est ouvert en ticket :
+[#40](https://github.com/Benabens/kairo/issues/40). Les trois issues qui étaient sur la table :
 - (a) extraire le texte du CV au dépôt (Réglages › Documents), le garder à côté du profil, et
   refuser tout chiffre qui n'y est pas : un petit chantier à part, après la fusion de la #38 ;
 - (b) en rester là : le brouillon nomme ses chiffres, la personne les vérifie ;
@@ -192,7 +197,7 @@ Rouges d'abord pour chaque point (le banc du point 24 : 47 cas rouges avant le c
 | `scraper/tests/test_copilot_{links,figures,discipline,skills,study_months}.py` | le cerveau, point par point | 85 verts (et 41 sous-cas) |
 | `extension/tests/e2e/` | la vraie extension chargée, un faux Kairo, le vrai cerveau | 61 verts |
 | `app/src/lib/__tests__/apply-profile-names.test.mts` | profil : listes de noms | 4 verts |
-| Suites entières | scraper (`ruff`, `uv run pytest`), app (`tsc`, `eslint`, 648 tests, `next build`), extension (`tsc`, 100 tests unitaires, 87 tests de page, banc) | vertes — voir la réserve ci-dessous |
+| Suites entières, rejouées après le rebase sur la #38 | scraper (`ruff`, 1 604 tests ; les tests SQL sautés en local : aucune migration), app (`tsc`, `eslint`, 687 tests, `next build`), extension (`tsc`, 111 tests unitaires, 87 tests de page, 180 au banc) | vertes — voir la réserve ci-dessous |
 
 Réserve : dans la suite de page de l'extension, deux tests échouent par intermittence quand toute
 la suite tourne en parallèle (`marks.spec.ts` « positionnement regroupé », `agent.spec.ts` « le
@@ -211,6 +216,16 @@ Balayage des 1 049 libellés réels des fixtures (schémas Greenhouse, relevés,
 programmation », deux (Jane Street, Datadog — à raison ; sur Datadog, les sept langages du profil
 présents dans la liste sont cochés, « .net » et « node.js » signalés).
 
+### Après le rebase sur la #38
+
+Trois arrêts, résolus en gardant les deux lots (profil candidat et Réglages, planificateur,
+version de l'extension). Une interaction réelle entre les deux lots, trouvée en la cherchant et
+reproduite par un test : sur une liste qui mêle langues parlées et langages (« English, French,
+Python, Java »), la règle des langages REMPLAÇAIT la réponse de celle des langues parlées de la
+#38. Corrigé : ce module ne complète que les questions restées sans réponse. L'aide « liste de
+mots » de la #38 et celle de ce lot étaient identiques : une seule reste. Réglages revu à
+l'écran avec les champs des deux lots (1440 et 390 px, aucune erreur de console).
+
 ### Relecture en deux axes (avant la PR, puis sur elle)
 
 Deux relecteurs séparés, l'un sur les standards du dépôt, l'autre sur la conformité au brief ;
@@ -227,15 +242,15 @@ chaque constat a été reproduit par un test avant d'être corrigé.
 | « Electrical Engineering and Communication Systems » choisie parce qu'elle contient la discipline | corrigé : égalité seulement |
 | La coche d'un champ relu cherchait la place d'une étiquette de texte | corrigé : elle se pose à sa taille |
 | Une valeur écrite à la main vidée par le dernier passage | pas un défaut dans le parcours réel (elle y arrive marquée comme la sienne) ; test ajouté, gardes alignées |
-| Les chiffres d'un brouillon ne sont pas comparés au CV | non corrigé : décision à prendre (§ 3) |
+| Les chiffres d'un brouillon ne sont pas comparés au CV | non corrigé : règle actuelle gardée sur décision de Ben, suite dans le ticket #40 |
 
 ## 8. Gestes pour Cowork
 
 Dans l'ordre. Aucune migration à appliquer.
 
-1. Fusionner la PR #38 (`copilot-r2`) d'abord, si ce n'est pas fait : cette branche se rebase
-   dessus (fichiers communs : `apply-profile.ts`, `apply-profile-section.tsx`, `planner.py`,
-   `CLAUDE.md`, version de l'extension).
+1. ~~Fusionner la PR #38 d'abord~~ — fait le 13/10 au soir ; cette branche est rebasée dessus
+   (trois arrêts, résolus en gardant les deux lots : profil candidat et Réglages, planificateur,
+   version de l'extension — 0.4.1, après la 0.4.0 de la #38).
 2. Fusionner cette PR, déployer l'app (`./deploy.sh` depuis un worktree propre) : Réglages gagne
    « Autres noms de ton domaine » et « Langages de programmation ».
 3. Workers : Railway suit main. Le Mac : mettre à jour le checkout qui sert le worker (il lit
@@ -259,7 +274,7 @@ Dans l'ordre. Aucune migration à appliquer.
 1. **L'étiquette** : relancer le copilote sur un formulaire à libellés longs (Monzo, Datadog,
    Palantir). « À VÉRIFIER » doit se tenir à droite du champ, ou dessous ; aucune ne doit couvrir
    un mot de la page. Réduire la fenêtre : elles passent dessous, puis disparaissent là où il
-   n'y a plus de place (le liseré reste). Dire si « pas d'étiquette » te va dans ce cas.
+   n'y a plus de place (le liseré reste).
 2. **Palantir** : les « Prompts » de la carte vidéo doivent être « à toi », avec la raison — plus
    aucun texte collé.
 3. **Discipline** : sur Optiver / IMC / Virtu, « Computer Science » (ton premier autre nom) si la
@@ -268,5 +283,3 @@ Dans l'ordre. Aucune migration à appliquer.
 5. **Fin d'études** : « January 2028 » partout où un formulaire demande le mois ou la date.
 6. **Ta banque de réponses** (`apply/answers.md`) : relis les trois blocs retouchés (why_company,
    project, anything_else) — ce sont tes mots.
-7. **À décider** : faut-il aller jusqu'à comparer les chiffres d'un brouillon au texte de ton CV
-   (§ 3) ?
