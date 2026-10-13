@@ -889,7 +889,9 @@ export async function supabaseBootstrapData(
     sb.from("scrape_run").select("*").order("started_at", { ascending: false }).limit(30),
     sb.from("profile").select("*").limit(1),
     // File llm_job (016 + 018) : jamais bloquant — table ou colonnes absentes → liste vide.
-    sb.from("llm_job").select(LLM_JOB_COLUMNS).order("created_at", { ascending: false }).limit(6),
+    // Sans les notes de la Capture en file (115) : ce ne sont pas des jobs de Réglages, et leur
+    // payload porte une note — elle n'a rien à faire dans le chargement du shell.
+    sb.from("llm_job").select(LLM_JOB_COLUMNS).neq("kind", "capture_extract").order("created_at", { ascending: false }).limit(6),
     // Timeline des candidatures (022) : table absente → liste vide, jamais bloquant.
     sb.from("application_event").select("*").order("occurred_at", { ascending: false }).limit(2000),
     // Effectifs de la boîte (025) : RPC absente → comptages de repli, plus bas.
