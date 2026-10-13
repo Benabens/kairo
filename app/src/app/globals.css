@@ -1784,6 +1784,15 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .consent-choice input { accent-color: var(--accent-solid); margin: 0; }
 .consent-choice:has(input:checked) { color: var(--ink); }
 .consent-help { font-size: 1.15rem; line-height: 1.5; color: var(--ink-3); max-width: 72ch; margin: 10px 0 6px; }
+/* Réglages › Profil candidat › Notes : ses tables de conversion (mentions britanniques, pourcentage). */
+.gt { display: grid; gap: 14px; margin-top: 14px; }
+.gt-block { border: 0; margin: 0; padding: 0; min-width: 0; }
+.gt-block legend { padding: 0; margin-bottom: 6px; font-size: 1.2rem; color: var(--ink-2); }
+.gt-uk { display: grid; grid-template-columns: repeat(4, minmax(0, 110px)); gap: 10px 12px; }
+.gt-percent { display: grid; gap: 8px; }
+.gt-line { display: grid; grid-template-columns: repeat(2, minmax(0, 110px)); gap: 12px; align-items: end; }
+.gt-line + .gt-line .ap-cell label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) { .gt-uk { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gt-line { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Réglages › Copilote › Documents : une ligne par document (son nom, son état, ses gestes). */
 .doc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-soft); }
 .doc-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 2px 18px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line-soft); }

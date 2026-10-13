@@ -769,6 +769,8 @@ const PROFILE_FACTS: Record<string, string> = {
   "education.degree_timeline": "calendrier du diplôme",
   "employment.current": "employeur actuel",
   spoken_languages: "langues",
+  role_preference: "préférence de rôle",
+  "documents.transcript": "relevé de notes",
   "availability.earliest_start": "date de début",
   "availability.relocation": "mobilité",
   "availability.semester_end": "fin du semestre",

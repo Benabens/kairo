@@ -34,6 +34,7 @@ import {
   type YesNo,
 } from "@/lib/apply-profile";
 import { DocumentControl } from "@/components/copilot/documents";
+import { GradeTables } from "./grade-tables";
 
 /** Pays de résidence proposés (ISO-2) : ceux que l'exécuteur sait lire dans une liste de formulaire. */
 const COUNTRIES: [string, string][] = [
@@ -165,6 +166,16 @@ export function ApplyProfileSection() {
         </div>
       </Row>
 
+      <Row
+        label="Notes"
+        help="Ta moyenne telle que tu la donnes. Vers une mention britannique ou un pourcentage, Kairo ne la convertit qu'avec ta table : sans elle, la question t'est posée."
+      >
+        <div className="ap-grid">
+          <Text label="Moyenne, avec son échelle" placeholder="5.2 / 6" {...text("education", "gpa")} />
+        </div>
+        <GradeTables tables={profile.education.gpa_tables} onChange={(gpa_tables) => save({ ...profile, education: { ...profile.education, gpa_tables } })} />
+      </Row>
+
       <Row label="CV" help="Un PDF de 5 Mo au plus. Joint à chaque candidature.">
         {/* Le même document que dans Copilote › Documents : un dépôt fait là se lit ici. */}
         <DocumentControl kind="cv" onChange={(present) => edit({ ...profile, documents: { cv_general: present ? CV_NAME : "" } })} />
@@ -212,9 +223,19 @@ export function ApplyProfileSection() {
         </div>
       </Row>
 
-      <Row label="Questions fréquentes" help="Ce que tu réponds de la même façon d'une candidature à l'autre.">
+      <Row
+        label="Questions fréquentes"
+        help="Ce que tu réponds de la même façon d'une candidature à l'autre. Postes préférés : des mots, du préféré au moins préféré. Quand une liste n'admet qu'un choix, Kairo prend le premier qu'elle sait dire ; quand elle en admet plusieurs, tout ce qui correspond."
+      >
         <div className="ap-grid">
           <Text label="Comment tu connais en général tes offres" placeholder="LinkedIn" {...text("application", "heard_from")} />
+          <Text
+            label="Postes préférés, dans l'ordre"
+            placeholder="quant, trading, software"
+            value={profile.role_preference.join(", ")}
+            onChange={(value) => edit({ ...profile, role_preference: value.split(",").map((word) => word.trimStart()) })}
+            onCommit={() => save({ ...profile, role_preference: profile.role_preference.map((word) => word.trim()).filter(Boolean) })}
+          />
           <Choice
             label="Un proche travaille chez l'employeur"
             value={profile.application.relative_at_employer}
