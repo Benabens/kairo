@@ -13,10 +13,11 @@ import { TERMINAL_STATES } from "@kairo/lib/copilot";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
+import { PROFILE_KINDS, type DocumentsState, type ProfileKind } from "../shared/documents";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
 import type { QueueView } from "../background/queue";
-import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -298,32 +299,62 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose, o
 }
 
 /* ------------------------------------------------------------------ */
-/* Le CV, gardé sur l'appareil (S1)                                    */
+/* Les documents à joindre : ceux du profil Kairo, ou un fichier de l'appareil */
 /* ------------------------------------------------------------------ */
-function Documents({ onChange }: { onChange: () => void }) {
-  const [name, setName] = useState<string | null>(null);
+async function stored(file: File): Promise<StoredFile> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { name: file.name, type: file.type || "application/pdf", data: btoa(binary) };
+}
+
+function DocumentRow({ kind, entry, reachable, onChange }: { kind: ProfileKind; entry: DocumentsState["documents"][ProfileKind]; reachable: boolean; onChange: () => void }) {
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    void ask<{ name: string } | null>({ type: "panel.file.get", kind: "cv" }).then((r) => setName(r.ok && r.data ? r.data.name : null));
-  }, []);
+  const line = documentLine(kind, entry, reachable);
   async function pick(file: File | undefined) {
     if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    const stored: StoredFile = { name: file.name, type: file.type || "application/pdf", data: btoa(binary) };
-    const reply = await ask({ type: "panel.file.set", kind: "cv", file: stored });
-    if (reply.ok) {
-      setName(file.name);
-      onChange();
-    }
+    const reply = await ask({ type: "panel.file.set", kind, file: await stored(file) });
+    if (reply.ok) onChange();
+  }
+  async function clear() {
+    const reply = await ask({ type: "panel.file.clear", kind });
+    if (reply.ok) onChange();
   }
   return (
-    <div className="docs">
-      <span>{name ? `CV : ${name} · gardé sur cet appareil` : "Aucun CV sur cet appareil."}</span>
-      <button className="btn" type="button" onClick={() => input.current?.click()}>{name ? "Remplacer" : "Choisir mon CV"}</button>
+    <li>
+      <span>{line.text}</span>
+      {line.source === "none" ? <a className="link" href={`${API_BASE}/reglages#documents`} target="_blank" rel="noreferrer">Ouvrir Réglages</a> : null}
+      {/* Un fichier de l'appareil ne remplace que ce que le formulaire attend déjà : rien à choisir tant que le profil n'a pas ce document. */}
+      {line.source === "profile" ? <button className="link" type="button" onClick={() => input.current?.click()}>Choisir un autre fichier</button> : null}
+      {line.source === "device" ? (
+        <>
+          <button className="link" type="button" onClick={() => input.current?.click()}>Remplacer</button>
+          <button className="link" type="button" onClick={() => void clear()}>Retirer</button>
+        </>
+      ) : null}
       <input ref={input} className="sr" type="file" tabIndex={-1} aria-hidden="true" accept=".pdf,.doc,.docx,.txt,.rtf" onChange={(e) => void pick(e.target.files?.[0])} />
-    </div>
+    </li>
+  );
+}
+
+function Documents({ onChange }: { onChange: () => void }) {
+  const [state, setState] = useState<DocumentsState | null>(null);
+  const load = useCallback(async () => {
+    const reply = await ask<DocumentsState>({ type: "panel.documents" });
+    if (reply.ok) setState(reply.data);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  if (!state) return null;
+  const changed = (): void => {
+    void load();
+    onChange();
+  };
+  return (
+    <ul className="docs" aria-label="Documents à joindre">
+      {PROFILE_KINDS.map((kind) => <DocumentRow key={kind} kind={kind} entry={state.documents[kind]} reachable={state.reachable} onChange={changed} />)}
+    </ul>
   );
 }
 

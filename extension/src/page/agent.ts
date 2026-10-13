@@ -22,6 +22,8 @@
  */
 import type { FieldOutcome, FieldValue, PanelField, RunPatch, RunView, SubmittedBody, WriteReason, WriteStatus } from "@kairo/lib/copilot";
 import { TERMINAL_STATES, declines } from "@kairo/lib/copilot";
+import { fileKindOf, type Owner } from "../shared/documents";
+import type { FileKind } from "../shared/messages";
 import type { Adapter, PageEvent } from "./adapters/types";
 import { anchorOf, readControl, type WriteHints } from "./drivers";
 import { sleep } from "./drivers/dom";
@@ -53,8 +55,11 @@ export interface Transport {
   hello(): Promise<{ runId: string } | null>;
   /** Appel de l'API du remplissage : chemin relatif à `/api/copilot/runs/<id>`. */
   api<T>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown): Promise<T>;
-  /** Le document à déposer (gardé sur l'appareil) ; null : absent. */
-  file(kind: "cv" | "cover_letter"): Promise<File | null>;
+  /**
+   * Le document à déposer : celui choisi sur l'appareil, sinon celui que le compte a déposé
+   * dans Kairo (nommé d'après `owner`) ; null : absent.
+   */
+  file(kind: FileKind, owner?: Owner): Promise<File | null>;
   /**
    * Mémoire courte qui survit à un changement de page : le sort des champs au moment du clic
    * final. Sa présence EST la marque que la personne a cliqué. Sans valeur : lire ; `null` :
@@ -181,10 +186,19 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     return f.state === "check" ? "check" : "sure";
   }
 
+  /** Le prénom et le nom que le dossier porte : ils nomment un document lu dans le profil. */
+  function ownerOf(fields: PanelField[]): Owner {
+    const fact = (source: string): string | null => {
+      const value = fields.find((f) => f.source === source && typeof f.value === "string" && f.value.trim() !== "")?.value;
+      return typeof value === "string" ? value : null;
+    };
+    return { first: fact("profile:identity.first_name"), last: fact("profile:identity.last_name") };
+  }
+
   async function hintsFor(f: PanelField): Promise<WriteHints | { missing: true }> {
     const hints: WriteHints = { ...(f.hints ?? {}), ...(f.widget === "combobox_remote" ? { remote: true } : {}) };
     if (f.type === "input_file" || f.kind === "file") {
-      const file = await transport.file(/cover/i.test(`${f.source} ${f.surveyKey}`) ? "cover_letter" : "cv");
+      const file = await transport.file(fileKindOf(f), ownerOf(lastFields));
       if (!file) return { missing: true };
       hints.file = file;
     }

@@ -44,6 +44,8 @@ export interface FakeKairo {
   retained(): RetainedRow[];
   /** L'extension est déconnectée depuis l'app : son jeton est refusé partout. */
   revoke(): void;
+  /** Les documents téléchargés par leur lien court (`cv`, `transcript`), dans l'ordre. */
+  downloads: string[];
   close(): Promise<void>;
 }
 
@@ -61,6 +63,8 @@ export interface FakeOptions {
    * dossier ni cerveau : ce qu'on y éprouve, c'est l'ordre d'ouverture, pas le remplissage.
    */
   queue?: { id: string; openUrl: string; jobRef: string | null; job: RunSummary["job"] }[];
+  /** Les documents que le compte a déposés dans Kairo (stockage privé) : leur contenu. */
+  documents?: Partial<Record<"cv" | "transcript", Buffer>>;
   /** Le cerveau : relevé d'une étape → dossier (JSON de la base). Peut prendre du temps. */
   brain: (survey: Survey) => Promise<Record<string, unknown>> | Record<string, unknown>;
 }
@@ -73,6 +77,9 @@ const TERMINAL: RunState[] = ["submitted", "abandoned"];
 export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   const calls: Call[] = [];
   const authCalls: Call[] = [];
+  const downloads: string[] = [];
+  const documents = options.documents ?? {};
+  const origin = `http://127.0.0.1:${options.port}`;
   let revoked = false;
   let state: RunState = "queued";
   let dossier: Dossier | null = null;
@@ -116,6 +123,14 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
         : [401, { error: { code: "unauthenticated", message: "Code invalide ou expiré. Demande-en un nouveau dans Kairo." } }];
     }
     if (path === "/auth/logout") return [200, { ok: true }];
+    // Comme les routes : ce que le compte a déposé, puis un lien court vers SON document.
+    if (method === "GET" && path === "/documents") return [200, { documents: { cv: Boolean(documents.cv), transcript: Boolean(documents.transcript) } }];
+    const wanted = /^\/documents\/([^/]+)$/.exec(path)?.[1] as "cv" | "transcript" | undefined;
+    if (method === "GET" && wanted) {
+      return documents[wanted]
+        ? [200, { url: `${origin}/files/${wanted}.pdf?token=court`, name: wanted === "cv" ? "CV.pdf" : "Transcript.pdf", type: "application/pdf" }]
+        : [404, { error: { code: "not_found", message: "Pas de document dans ton profil Kairo." } }];
+    }
     if (path.startsWith("/runs?")) {
       const wanted = new URLSearchParams(path.split("?")[1]).get("batch");
       const live = [...(TERMINAL.includes(state) ? [] : [summary()]), ...[...others.keys()].map(other).filter((r) => !TERMINAL.includes(r.state))];
@@ -193,6 +208,13 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   }
 
   const server = http.createServer((req, res) => {
+    // Le stockage : un lien signé se lit sans jeton, d'une autre origine (comme celui de Supabase).
+    const file = /^\/files\/(cv|transcript)\.pdf\?token=court$/.exec(req.url ?? "")?.[1] as "cv" | "transcript" | undefined;
+    if (file && documents[file]) {
+      downloads.push(file);
+      res.writeHead(200, { "content-type": "application/pdf", "access-control-allow-origin": "*", "cache-control": "no-store" });
+      return void res.end(documents[file]);
+    }
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
@@ -214,10 +236,11 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   });
   await new Promise<void>((resolve) => server.listen(options.port, "127.0.0.1", resolve));
   return {
-    origin: `http://127.0.0.1:${options.port}`,
+    origin,
     runId: RUN,
     calls,
     authCalls,
+    downloads,
     retained: () => [...retained.values()],
     revoke: () => void (revoked = true),
     queued: (id) => others.get(id)?.state,
