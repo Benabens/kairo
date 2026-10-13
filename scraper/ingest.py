@@ -24,6 +24,7 @@ from pathlib import Path
 
 import yaml
 
+import apply_limits
 import db
 import personal
 import registry_jobs
@@ -191,6 +192,9 @@ def main() -> None:
 
         print(f"▸ opportunity : upsert de {len(payloads)} offres…")
         report = db.upsert_opportunities(client, payloads)
+        # Le plafond de candidatures qu'une annonce énonce (« a maximum of 2 applications ») :
+        # un fait du catalogue, écrit avec sa citation (migration 111). N'arrête jamais le run.
+        apply_limits.sync(client, payloads)
 
         # Chantier 3 : alerte les NOUVELLES offres au-dessus du seuil du profil
         # (le seuil réglé dans l'app fait foi ; repli sur profile.yaml).

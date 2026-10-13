@@ -47,7 +47,9 @@ def private_offer(cur, user_id: str) -> str:
         "values (%s, %s, 'Stage ajouté à la main', 'Millennium', 'custom:manual', %s)",
         (offer, f"h-{offer}", URL),
     )
-    cur.execute("insert into public.application (opportunity_id, status) values (%s, 'saved')", (offer,))
+    cur.execute(
+        "insert into public.application (opportunity_id, status) values (%s, 'saved')", (offer,)
+    )
     return offer
 
 
@@ -94,8 +96,16 @@ def test_a_carried_note_is_the_interest_note_and_is_ranked_again(cur) -> None:
     alice = make_user(cur, ALICE)
     private, catalogue = private_offer(cur, alice), catalogue_offer(cur)
     as_service(cur)
-    note(cur, alice, private, 44, base_score=80, base_reason="intérêt", rank_version="v1",
-         rank_flags=["geo:visa"])
+    note(
+        cur,
+        alice,
+        private,
+        44,
+        base_score=80,
+        base_reason="intérêt",
+        rank_version="v1",
+        rank_flags=["geo:visa"],
+    )
     note(cur, alice, catalogue, None, rule_action="keep")
 
     reconcile(cur)
@@ -137,8 +147,15 @@ def test_eligibility_and_a_sent_alert_follow_when_the_catalogue_reading_lacks_th
     alice = make_user(cur, ALICE)
     private, catalogue = private_offer(cur, alice), catalogue_offer(cur)
     as_service(cur)
-    note(cur, alice, private, 70, fit_verdict="eligible", fit_checked_at="2026-10-12T10:00:00Z",
-         alerted_at="2026-10-12T11:00:00Z")
+    note(
+        cur,
+        alice,
+        private,
+        70,
+        fit_verdict="eligible",
+        fit_checked_at="2026-10-12T10:00:00Z",
+        alerted_at="2026-10-12T11:00:00Z",
+    )
     note(cur, alice, catalogue, 88, base_score=88, rank_version="v1")
 
     reconcile(cur)
