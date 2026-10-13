@@ -20,6 +20,7 @@ import type {
   LinkableOrganization,
 } from "./types";
 import { NO_APPLY } from "./types";
+import type { Eligibility } from "./eligibility";
 import { KIND_TO_SPACE } from "./constants";
 
 /* ------------------------------------------------------------------ */
@@ -1261,6 +1262,35 @@ export const MOCK_SCRAPE_RUNS: ScrapeRun[] = [
 /* File llm_job (réglages) — un rescore en cours après un changement    */
 /* de profil, un job d'exigences terminé.                              */
 /* ------------------------------------------------------------------ */
+
+/** Éligibilité de démonstration (fiche) : les trois verdicts, sur un signal ou une carte suivie. */
+export const MOCK_ELIGIBILITY: Record<string, Eligibility> = {
+  "op-001": {
+    verdict: "ok",
+    checkedAt: isoDate(-2),
+    gaps: [
+      { requirement: "Niveau d'études : Bachelor minimum", status: "acquis", level: "ok", quote: "You are currently pursuing a Bachelor's or Master's degree in computer science or a related field.", note: "toi : Bachelor" },
+      { requirement: "Inscription universitaire pendant le stage", status: "acquis", level: "ok", quote: "Internship agreement with your university required.", note: "inscrit en continu" },
+    ],
+  },
+  "op-003": {
+    verdict: "a_risque",
+    checkedAt: isoDate(-1),
+    gaps: [
+      { requirement: "Niveau d'études : Master minimum", status: "manquant", level: "a_risque", quote: "Currently enrolled in a Master's programme or equivalent experience.", note: "toi : Bachelor" },
+      { requirement: "Stage de 6 mois à temps plein", status: "partiel", level: "a_risque", quote: "This is a 6-month full-time internship starting in February.", note: "début février avant ta disponibilité de juillet" },
+      { requirement: "Inscription universitaire pendant le stage", status: "acquis", level: "ok", quote: "A tripartite internship agreement is mandatory.", note: "inscrit en continu" },
+    ],
+  },
+  "op-005": {
+    verdict: "hors_cible",
+    checkedAt: isoDate(-3),
+    gaps: [
+      { requirement: "Niveau d'études : Doctorat minimum", status: "manquant", level: "hors_cible", quote: "You must be enrolled in a PhD programme in machine learning.", note: "toi : Bachelor" },
+      { requirement: "Droit au travail exigé sans sponsoring aux États-Unis", status: "manquant", level: "a_risque", quote: "Candidates must be authorized to work in the United States; visa sponsorship is not available.", note: "pas de droit au travail déclaré" },
+    ],
+  },
+};
 
 export const MOCK_LLM_JOBS: LlmJob[] = [
   // Recalcul du classement après un changement de pays : sans IA, terminé en quelques secondes.

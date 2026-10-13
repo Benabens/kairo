@@ -7,6 +7,7 @@
  */
 
 import type { FieldClass, Widget, WriteReason, WriteStatus } from "./copilot";
+import type { Eligibility } from "./eligibility";
 import type { OrgKind, RelationKind } from "./reseau/types";
 
 /** Espace global (switch en tête d'app). Filtre inbox / kanban / stats. */
@@ -75,6 +76,11 @@ export interface Opportunity {
    */
   scoreReason: string;
   scrapedAt: string; // ISO datetime — 1er passage du scraper
+  /**
+   * Éligibilité du compte pour cette offre (`lib/eligibility.ts`). Absente = pas encore
+   * lue : la fiche la charge à l'ouverture ; `null` = annonce jamais analysée.
+   */
+  eligibility?: Eligibility | null;
 }
 
 /** Suivi de candidature (table `application`), créé quand on "active" une opportunité. */

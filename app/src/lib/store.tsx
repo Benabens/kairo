@@ -29,6 +29,7 @@ import {
   addManualOpportunity as addManualOpportunityAction,
   deleteApplication as deleteApplicationAction,
   fetchDescription as fetchDescriptionAction,
+  fetchEligibility as fetchEligibilityAction,
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
   fetchApplication as fetchApplicationAction,
@@ -787,6 +788,26 @@ export class AppStore {
     } catch (err) {
       console.error("[store] lecture de la description échouée", err);
       return false;
+    }
+  }
+
+  /**
+   * Éligibilité du compte pour une offre, lue à l'ouverture de la fiche et gardée par le
+   * store. Silencieux en cas d'échec : la fiche s'affiche sans le bloc, et réessaie à la
+   * prochaine ouverture.
+   */
+  async loadEligibility(opportunityId: string): Promise<void> {
+    if (this.state.opportunities[opportunityId]?.eligibility !== undefined) return;
+    try {
+      const eligibility = await fetchEligibilityAction(opportunityId);
+      const current = this.state.opportunities[opportunityId];
+      if (current && current.eligibility === undefined) {
+        this.set({
+          opportunities: { ...this.state.opportunities, [opportunityId]: { ...current, eligibility } },
+        });
+      }
+    } catch (err) {
+      console.error("[store] lecture de l'éligibilité échouée", err);
     }
   }
 

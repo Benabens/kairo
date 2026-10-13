@@ -26,6 +26,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS, tierOf } from "./constants";
 import { sanitizeDossier } from "./dossier";
+import { parseEligibility, type Eligibility } from "./eligibility";
 import { referenceNowMs } from "./format";
 import {
   buildInboxView,
@@ -739,6 +740,20 @@ async function fetchOpportunitiesByIds(
 export async function supabaseOpportunitiesByIds(sb: SupabaseClient, ids: string[]): Promise<Opportunity[]> {
   if (ids.length === 0) return [];
   return (await fetchOpportunitiesByIds(sb, ids)).map(toOpportunity);
+}
+
+/**
+ * Éligibilité du compte pour une offre, lue dans SA lecture (`my_opportunity`) à l'ouverture
+ * de la fiche. `null` : annonce jamais analysée pour lui, ou offre qu'il ne voit pas.
+ */
+export async function supabaseEligibility(sb: SupabaseClient, opportunityId: string): Promise<Eligibility | null> {
+  const { data, error } = await sb
+    .from(OPPORTUNITY_VIEW)
+    .select("fit_verdict,fit_gaps,fit_checked_at")
+    .eq("id", opportunityId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return parseEligibility(data);
 }
 
 /** Erreur PostgREST « fonction absente du cache de schéma » : la migration 025 n'est pas (encore) là. */

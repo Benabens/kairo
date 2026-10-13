@@ -146,6 +146,24 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     assert.deepEqual(today.signals.map((o) => o.score), [41]);
   });
 
+  it("l'éligibilité se lit dans la lecture du compte : celle de Ben n'est jamais celle d'Alice", async () => {
+    const gaps = JSON.stringify([{
+      categorie: "niveau", exigence: "Niveau d'études : Master minimum", statut: "manquant",
+      citation: "Master's degree required.", niveau: "a_risque", note: "toi : Bachelor",
+    }]).replaceAll("'", "''");
+    psql(`update public.opportunity_user set fit_verdict = 'a_risque', fit_gaps = '${gaps}'::jsonb,
+      fit_checked_at = '2026-10-12T08:00:00Z' where user_id = '${BEN}' and opportunity_id = '${offer.top}'`);
+    const his = await data.supabaseEligibility(ben, offer.top);
+    assert.equal(his?.verdict, "a_risque");
+    assert.deepEqual(his?.gaps.map((g) => [g.requirement, g.status, g.level, g.quote]), [
+      ["Niveau d'études : Master minimum", "manquant", "a_risque", "Master's degree required."],
+    ]);
+    // La même annonce, lue par Alice : sa lecture à elle, jamais analysée.
+    assert.equal(await data.supabaseEligibility(alice, offer.top), null);
+    // Une offre qu'elle ne voit pas n'a pas d'éligibilité pour elle (ni d'erreur qui la révèle).
+    assert.equal(await data.supabaseEligibility(alice, offer.benPrivate), null);
+  });
+
   it("l'accueil crée le profil du compte, sans toucher celui de Ben", async () => {
     const profile = {
       ...data.EMPTY_PROFILE,

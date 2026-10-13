@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ApplyCloud } from "./apply-cloud";
 import { venueOf } from "@/lib/user";
 import { ApplyDossier } from "./apply-dossier";
+import { EligibilitySection } from "./eligibility-section";
 import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
 import { useModalAccessibility } from "./use-modal-accessibility";
@@ -111,6 +112,12 @@ export function DetailModal() {
       cancelled = true;
     };
   }, [descriptionId, store]);
+
+  // Éligibilité du compte : lue à l'ouverture (signal ou carte suivie), gardée par le store.
+  const eligibilityId = open && opp && opp.eligibility === undefined ? opp.id : null;
+  useEffect(() => {
+    if (eligibilityId) void store.loadEligibility(eligibilityId);
+  }, [eligibilityId, store]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -327,6 +334,8 @@ export function DetailModal() {
                   </div>
                 </div>
               )}
+
+              {opp.eligibility ? <EligibilitySection eligibility={opp.eligibility} /> : null}
 
               {pairOpen ? (
                 <div className="m-sect" id="copilote-fiche">
