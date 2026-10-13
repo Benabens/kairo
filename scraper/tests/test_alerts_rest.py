@@ -49,6 +49,7 @@ OFFERS: dict[str, tuple[float, int | None, str | None, int | None]] = {
     "Rejoined Intern": (2, 89, RANKED, None),
     "Known Intern": (500, 89, RANKED, None),
     "Dropped Intern": (6, 90, RANKED, None),
+    "Ignored Intern": (6, 87, RANKED, 88),  # le propriétaire l'a triée hier soir, pas Alice
     "Own Intern": (6, 93, RANKED, None),
     "Demoted Intern": (6, 40, RANKED, 30),  # note d'intérêt 92, corrigée à 40
     **{f"Bulk Intern {n:02d}": (8, 76, RANKED, None) for n in range(BULK)},
@@ -128,6 +129,12 @@ def admin():
         cur.execute(
             "update public.opportunity set duplicate_of = %s where id = %s", (ids[kept], ids[copy])
         )
+    # Une offre déjà triée par le propriétaire : elle a quitté SON Inbox.
+    cur.execute(
+        "insert into public.application (opportunity_id, user_id, status) "
+        "values (%s, %s, 'ignored')",
+        (ids["Ignored Intern"], OWNER_ID),
+    )
     # … et l'une d'elles est déjà partie en alerte, sous sa première source.
     cur.execute(
         "update public.opportunity_user set alerted_at = %s where user_id = %s "
@@ -232,6 +239,7 @@ def test_an_alert_carries_only_recent_offers_one_per_posting_and_counts_the_rest
         "Seen Again Intern",  # déjà annoncée sous sa première source
         "Rejoined Intern",  # connue depuis trois semaines sous une autre source
         "Dropped Intern",  # écartée par ses règles
+        "Ignored Intern",  # déjà triée : elle n'est plus dans son Inbox
         "Own Intern",  # il l'a ajoutée lui-même
     ):
         assert silent not in text, silent
@@ -244,6 +252,7 @@ def test_an_alert_carries_only_recent_offers_one_per_posting_and_counts_the_rest
         "Seen Again Intern",
         "Seen Before Intern",
         "Rejoined Intern",
+        "Ignored Intern",
         *(f"Bulk Intern {n:02d}" for n in range(BULK)),
     }
 
@@ -274,11 +283,12 @@ def test_a_new_account_gets_its_recent_offers_at_its_own_address_never_its_backl
 ):
     import alerts
 
-    assert alerts.send_alerts(clients["alice"], 50, now=NOW) == (1, [])
+    assert alerts.send_alerts(clients["alice"], 50, now=NOW) == (2, [])
     (mail,) = outbox
     assert mail["to"] == [ALICE_EMAIL]  # KAIRO_ALERT_TO ne détourne que le courrier du propriétaire
     assert "Recent Intern" in mail["text"] and "Old Intern" not in mail["text"]
-    assert alerted(admin, ALICE_ID) == {"Recent Intern"}
+    assert "Ignored Intern" in mail["text"]  # triée par un autre compte, pas par elle
+    assert alerted(admin, ALICE_ID) == {"Recent Intern", "Ignored Intern"}
     assert "Recent Intern" in alerted(admin, OWNER_ID)  # chacun sa lecture
 
 
@@ -295,7 +305,8 @@ def test_the_scan_writes_only_to_the_accounts_that_asked_each_with_its_own_thres
     run_id = admin.fetchone()[0]
     for user_id in (OWNER_ID, ALICE_ID):
         forget(admin, user_id, "Recent Intern")
-    quiet = {"client_for": clients["for"], "now": NOW, "log": lambda _m: None}
+    said: list[str] = []
+    quiet = {"client_for": clients["for"], "now": NOW, "log": said.append}
 
     # Personne n'a demandé l'e-mail : rien ne part, pour personne.
     subscribe(admin, OWNER_ID, False)
@@ -315,6 +326,11 @@ def test_the_scan_writes_only_to_the_accounts_that_asked_each_with_its_own_thres
     subscribe(admin, ALICE_ID, True)
     assert alerts.run(clients["ben"], **quiet) == 1
     assert outbox[1]["to"] == [ALICE_EMAIL] and "à 50 ou plus" in outbox[1]["subject"]
+    # Le journal du scan : des nombres, jamais une adresse, un compte ou une offre.
+    journal = "\n".join(said)
+    for private in (ALICE_EMAIL, OWNER_TO, ALICE_ID, OWNER_ID, "Recent Intern", "raison"):
+        assert private not in journal, private
+    assert "1 e-mail(s) pour 2 compte(s)" in journal
 
 
 def test_a_scan_never_sends_more_mails_than_its_cap_the_owner_first(admin, clients, outbox):

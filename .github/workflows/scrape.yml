@@ -116,6 +116,7 @@ jobs:
       # tourne même si une étape d'avant a échoué (un scan partiel reste à classer, et un
       # profil modifié en base depuis la veille doit être rattrapé).
       - name: Classement — faisabilité et doublons, tous les comptes (sans IA)
+        id: rerank
         if: ${{ !cancelled() }}
         run: uv run python rerank.py --all --scheduled 2>&1 | tee rerank.log
 
@@ -123,9 +124,11 @@ jobs:
       # avant elle : le compte du scan seul) : leurs offres vues depuis moins de 48 h dont la
       # note CORRIGÉE atteint leur seuil, 20 lignes au plus et le décompte du reste. Après le
       # classement, jamais avant : les doublons du jour sont élus (une copie cachée ne part
-      # pas) et les notes sont corrigées par la faisabilité. Sans RESEND_API_KEY : simulation.
+      # pas) et les notes sont corrigées par la faisabilité. Si le classement a échoué, rien
+      # ne part : les offres du jour partiront demain, elles seront encore récentes.
+      # Sans RESEND_API_KEY : simulation.
       - name: Alertes e-mail — offres récentes au-dessus du seuil
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.rerank.outcome == 'success' }}
         run: uv run python alerts.py 2>&1 | tee alerts.log
 
       - name: Récapitulatif

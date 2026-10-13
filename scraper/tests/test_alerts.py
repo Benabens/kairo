@@ -112,9 +112,19 @@ def _client(broken: str):
 
 def test_before_the_opt_in_column_exists_only_the_scan_account_is_written_to():
     before = _client("column profile.alert_email does not exist")
-    assert alerts.subscribers(before) == [("owner-1", 80)]
+    assert alerts.asked(before) == [("owner-1", 80)]
 
 
 def test_another_database_failure_is_not_mistaken_for_a_missing_column():
     with pytest.raises(RuntimeError, match="timeout"):
-        alerts.subscribers(_client("canceling statement due to statement timeout"))
+        alerts.asked(_client("canceling statement due to statement timeout"))
+
+
+def test_the_scan_account_is_served_first_and_the_others_take_turns_under_the_cap():
+    accounts = [(name, 75) for name in ("a", "b", "me", "c", "d")]
+    served = lambda day: [who for who, _ in alerts.turn(accounts, "me", 2, day)]  # noqa: E731
+    assert served(0) == ["me", "a", "b", "c", "d"]
+    assert served(1) == ["me", "c", "d", "a", "b"]  # ceux qui attendaient hier passent devant
+    assert served(2) == ["me", "a", "b", "c", "d"]
+    assert alerts.turn([("me", 75)], "me", 2, 5) == [("me", 75)]
+    assert alerts.turn([], "me", 2, 5) == []
