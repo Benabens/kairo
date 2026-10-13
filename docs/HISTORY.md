@@ -722,3 +722,12 @@ branche ; elle a maintenant ses propres masters (`mockups/landing/v3/brand/`) et
 
 **Leçon** : un asset partagé ne se lit pas dans le code d'un autre projet (la regex cassait au premier refactor) ;
 chaque surface porte sa copie des masters, et un seul générateur les reproduit.
+
+## 13/10/2026 — Worker du copilote : la boucle survit à une panne de réseau (branche `copilot-net`)
+
+Vu dans le journal du worker du Mac pendant la coupure réseau de la nuit du 13/10 : il sortait à
+chaque erreur de connexion (prise de tâche), launchd le relançait toutes les 15 s — 1 743 fois,
+9 Mo de traces. La boucle (`serve`, la même pour le Mac et le cloud) attend désormais de plus en
+plus longtemps (2 s → 1 min), reprend seule, dit la panne une fois et son retour, entend un arrêt
+dans la seconde ; le client de la file se crée dans la boucle (Mac allumé hors ligne). Éprouvé
+aussi pour de vrai face à une adresse injoignable. `docs/COPILOT.md`, « Panne de réseau ou de base ».

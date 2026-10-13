@@ -715,6 +715,67 @@ def _request_stop(*_a) -> None:
     _stop = True
 
 
+# Panne de réseau ou de base : secondes d'attente avant chaque nouvel essai, puis la dernière
+# valeur tant que ça dure. Court d'abord (une coupure d'un instant ne doit pas se voir), une
+# minute au plus (le service reprend dans la minute qui suit le retour de la connexion).
+RETRY_SECONDS = (2, 5, 15, 30, 60)
+# Une panne qui dure se rappelle au journal toutes les N tentatives — jamais une trace par essai.
+RETRY_REMINDER = 20
+
+
+def wait_unless_stopped(seconds: float) -> None:
+    """Attend, en restant à l'écoute d'un arrêt (launchd, Railway) : relu chaque seconde."""
+    left = float(seconds)
+    while left > 0 and not _stop:
+        time.sleep(min(1.0, left))
+        left -= 1.0
+
+
+def serve(
+    one_pass,
+    pause,
+    *,
+    once: bool = False,
+    wait=None,
+    stopped=None,
+    log=print,
+) -> None:
+    """La boucle du worker : une passe sur la file (`one_pass` → nombre de tâches servies),
+    puis le repos que dit `pause(servies)`, jusqu'à ce qu'on lui demande d'arrêter.
+
+    Elle ne sort PAS sur une erreur. Réseau tombé, base injoignable : elle attend — de plus en
+    plus longtemps, `RETRY_SECONDS` — et réessaie ; au retour, le rythme normal reprend. Avant,
+    le processus sortait et launchd (ou Railway) le relançait toutes les 15 s : 1 743 relances
+    et 9 Mo de traces pendant la coupure de la nuit du 13/10. Le journal dit la panne une fois
+    (« passe interrompue », avec le TYPE de l'erreur : réseau ou autre, il ne présume pas),
+    la rappelle de loin en loin, dit son retour — jamais le message de l'erreur, qui peut citer
+    une adresse ou une valeur. `once` : une passe unique dit sa panne (elle remonte)."""
+    if once:
+        # Une passe, rien d'autre : ni repos à calculer, ni panne maquillée.
+        one_pass()
+        return
+    # Lus à l'appel, pas à la définition : l'arrêt demandé et l'attente sont ceux du module.
+    wait = wait or wait_unless_stopped
+    stopped = stopped or (lambda: _stop)
+    failures = 0
+    while not stopped():
+        try:
+            rest = pause(one_pass())
+            if failures:
+                log(f"  · service rétabli après {failures} essai(s)")
+            failures = 0
+        except Exception as e:  # noqa: BLE001 — réseau, base : la boucle survit
+            failures += 1
+            rest = RETRY_SECONDS[min(failures, len(RETRY_SECONDS)) - 1]
+            if failures == 1:
+                log(f"  ⚠ passe interrompue ({type(e).__name__}) : nouvel essai dans {rest} s")
+            elif failures % RETRY_REMINDER == 0:
+                log(f"  ⚠ toujours en panne après {failures} essais ({type(e).__name__})")
+        if stopped():
+            return
+        wait(rest)
+
+
 # Ce que porte le modèle du LaunchAgent (`com.ben.kairo-copilot-worker.plist`) tant que
 # l'installation ne l'a pas rempli : aucune adresse n'est commitée.
 OWNER_PLACEHOLDER = "__ALLOWED_EMAIL__"
@@ -796,18 +857,25 @@ def main() -> None:
         print(f"▸ worker du copilote ({args.backend}) — textes libres : {drafts}")
     if not args.once:
         signal.signal(signal.SIGTERM, _request_stop)  # arrêt propre (Railway, launchd)
-    queue = db.get_client()  # la file : un seul client pour toutes les passes
+    # La file : un seul client pour toutes les passes — créé à la première passe, DANS la boucle.
+    # Le créer demande déjà le réseau : un Mac allumé hors ligne ne doit pas faire sortir le worker.
+    queues: list = []
 
     def client_for(user: str | None):
-        return queue if user is None else db.get_client(user)
+        if not queues:
+            queues.append(db.get_client())
+        return queues[0] if user is None else db.get_client(user)
 
     busy, idle = IDLE_SECONDS[args.backend]
-    while not _stop:
-        done = run_once(client_for, args.backend, worker, account=account, stranded=stranded)
-        if args.once:
-            break
+
+    def one_pass() -> int:
+        return run_once(client_for, args.backend, worker, account=account, stranded=stranded)
+
+    def pause(done: int) -> float:
         # Interrogation serrée tant qu'un remplissage est vivant, sinon repos (spec § 7.1).
-        time.sleep(0.2 if done else busy if _someone_is_filling(queue) else idle)
+        return 0.2 if done else busy if _someone_is_filling(client_for(None)) else idle
+
+    serve(one_pass, pause, once=args.once)
 
 
 if __name__ == "__main__":
