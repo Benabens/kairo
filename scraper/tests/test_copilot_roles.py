@@ -80,7 +80,7 @@ class RolesTests(unittest.TestCase):
         self.assertEqual(
             roles.preferences(["  Quant ", "", None, "quant", "Software"]), ["Quant", "Software"]
         )
-        self.assertEqual(roles.preferences("quant"), [])
+        self.assertEqual(roles.preferences("quant"), ["quant"])
         self.assertEqual(roles.preferences(None), [])
 
 
@@ -146,6 +146,59 @@ class PlannerTests(unittest.TestCase):
         ):
             f = ask(label, [*PROGRAMS, "Research"], prefs=["research", "quant"])
             self.assertNotEqual(f.get("source"), "profile:role_preference", label)
+
+
+class ReviewTests(unittest.TestCase):
+    """Ce que la relecture a trouvé (13/10) : chaque cas, rouge d'abord."""
+
+    def test_one_or_more_is_not_only_one(self) -> None:
+        label = "Which programs are you applying to? Select one or more."
+        f = ask(label, PROGRAMS, prefs=["quant", "development"], kind=MULTI)
+        self.assertEqual(
+            f["value"], ["Quantitative Trading", "Quantitative Strategy", "Development"]
+        )
+        for several in (
+            "Choose one or several teams you would like to join",
+            "Pick at least one track of interest",
+        ):
+            g = ask(several, PROGRAMS, prefs=["quant", "development"], kind=MULTI)
+            self.assertEqual(len(g["value"]), 3, several)
+
+    def test_a_question_of_fact_is_never_answered_from_a_preference(self) -> None:
+        # Ses études, son poste actuel : des faits — pas ce qu'elle préfère.
+        study = ["Quantitative Finance", "Computer Science", "Software Development"]
+        for label in (
+            "What is your area of study?",
+            "What is your current role?",
+            "Which department are you currently in?",
+            "What was your previous position?",
+            "Which program are you enrolled in?",
+            "What is your field of study?",
+        ):
+            f = ask(label, study, prefs=["quant", "software"])
+            self.assertNotEqual(f.get("source"), "profile:role_preference", label)
+
+    def test_a_preference_of_several_words_designates_the_option_that_says_them_all(self) -> None:
+        options = ["Quantitative Research", "Quantitative Trading", "Development"]
+        self.assertTrue(roles.says("Quantitative Research", "quant research"))
+        self.assertFalse(roles.says("Quantitative Trading", "quant research"))
+        self.assertEqual(
+            roles.pick_one(options, ["quant research", "development"]),
+            ("Quantitative Research", []),
+        )
+        # L'ordre des mots de la liste n'est pas celui de la personne.
+        self.assertTrue(roles.says("Research, Quantitative", "quant research"))
+
+    def test_a_preference_written_as_one_line_is_read(self) -> None:
+        # « quant > software » : l'ordre est dit par le signe, la virgule ou le point-virgule.
+        self.assertEqual(roles.preferences("quant > software"), ["quant", "software"])
+        self.assertEqual(
+            roles.preferences("quant, trading ; software"), ["quant", "trading", "software"]
+        )
+        self.assertEqual(roles.preferences({"order": ["quant", "software"]}), ["quant", "software"])
+        self.assertEqual(roles.preferences({"order": "quant > software"}), ["quant", "software"])
+        for nothing in (None, "", 3, {"other": 1}):
+            self.assertEqual(roles.preferences(nothing), [], nothing)
 
 
 class CloudProfileTests(unittest.TestCase):

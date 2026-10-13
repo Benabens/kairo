@@ -214,19 +214,33 @@ _RX_LANGUAGES_ASKED = re.compile(
     r"\blanguages?\b|\blangues?\b|sprach(en|kenntnisse)|\bidiomas?\b", re.I
 )
 _RX_CODING = re.compile(r"programm|coding|computer|software|langages?\b", re.I)
-# Une liste de programmes, d'équipes ou de postes entre lesquels choisir (préférence de rôle).
+# Une liste de programmes, d'équipes ou de postes entre lesquels CHOISIR (préférence de rôle) : le
+# libellé nomme ce qu'on choisit ET dit qu'on le choisit (intérêt, préférence, candidature). Une
+# question de fait — son poste actuel, ses études, le programme où elle est inscrite — n'en est
+# pas une : une préférence n'y répond jamais.
 _ROLE_NOUN = (
     r"(program(me)?|internship|role|position|team|track|desk|division|department|stream|"
-    r"pathway|function|business area|area|poste|équipe|filière|domaine)s?"
+    r"pathway|function|business area|poste|équipe|filière)s?"
+)
+_ROLE_WISH = (
+    r"(interest|prefer|appl(y|ying|ied)\b|would you like|like to (join|work|be considered)|"
+    r"want to (join|work)|be considered|intéress|souhait|postul)"
 )
 _RX_ROLE_ASKED = re.compile(
-    rf"\b(which|what) (\w+ ){{0,3}}{_ROLE_NOUN}\b|\bpreferred {_ROLE_NOUN}\b|"
-    rf"\b{_ROLE_NOUN}\(?s?\)? (of interest|preferences?)\b|\bmost interested in\b|"
-    rf"\bquel(le)?s? {_ROLE_NOUN}\b",
+    rf"\b{_ROLE_NOUN}\b.*{_ROLE_WISH}|{_ROLE_WISH}.*\b{_ROLE_NOUN}\b|"
+    r"\barea\(?s?\)? of interest\b|\bmost interested in\b",
     re.I,
 )
+_ROLE_PAST = r"(current|previous|most recent|last|former|actuel(le)?|précédent(e)?)"
+_RX_ROLE_FACT = re.compile(
+    rf"\b{_ROLE_PAST} (\w+ )?{_ROLE_NOUN}\b|"
+    r"\b(currently|enrolled|stud(y|ies|ying)|inscrit(e)?)\b",
+    re.I,
+)
+# « Only apply to one », « select one » — jamais « one or more », « one or several ».
 _RX_ONLY_ONE = re.compile(
-    r"\bonly (apply (to|for) |select |choose |pick )?one\b|\b(select|choose|pick) (only )?one\b|"
+    r"\bonly (apply (to|for) |select |choose |pick )?one\b(?! or\b)|"
+    r"\b(select|choose|pick) (only )?one\b(?! or\b)|"
     r"\bone (program(me)?|role|position|option|internship) only\b|\bune? seule?\b",
     re.I,
 )
@@ -989,7 +1003,11 @@ class Planner:
             # Série du 13/10, point 19 : « Language Skill(s) (Check all that apply) » — des
             # cases dont les options SONT des langues. C'est la liste qui le dit, pas le libellé.
             return self._languages(key, q)
-        if q.type in _SELECT_TYPES and _RX_ROLE_ASKED.search(label):
+        if (
+            q.type in _SELECT_TYPES
+            and _RX_ROLE_ASKED.search(label)
+            and not _RX_ROLE_FACT.search(label)
+        ):
             # Série du 13/10, point 22 : « only apply to one internship » — sa préférence de
             # rôle, si la liste sait la dire ; sinon la question suit son chemin habituel.
             preferred = self._role(key, q)

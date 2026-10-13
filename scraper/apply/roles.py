@@ -26,9 +26,18 @@ def _plain(text: object) -> str:
     return re.sub(r"[^a-z0-9]+", " ", letters).strip()
 
 
+# Une préférence écrite sur une ligne : l'ordre est dit par « > », la virgule ou le point-virgule.
+_ORDER = re.compile(r"\s*[>,;]\s*")
+
+
 def preferences(raw: object) -> list[str]:
-    """Les préférences du profil, telles qu'écrites : une liste de mots ou d'expressions, sans
-    vide ni doublon. Toute autre forme : aucune."""
+    """Les préférences du profil, telles qu'écrites : une liste de mots ou d'expressions — ou
+    une ligne (« quant > software »), ou `{order: …}` — sans vide ni doublon. Toute autre forme :
+    aucune."""
+    if isinstance(raw, dict):
+        raw = raw.get("order")
+    if isinstance(raw, str):
+        raw = _ORDER.split(raw)
     out: list[str] = []
     for entry in raw if isinstance(raw, list) else []:
         text = str(entry or "").strip()[:60]
@@ -38,12 +47,14 @@ def preferences(raw: object) -> list[str]:
 
 
 def says(option: str, word: str) -> bool:
-    """Cette option dit-elle ce mot ? Au début d'un de ses mots (« quant » → « Quantitative
-    Research »), jamais au milieu (« sign » ne désigne pas « Design »)."""
+    """Cette option dit-elle cette préférence ? Chacun de ses mots au début d'un mot de
+    l'option (« quant » → « Quantitative Research » ; « quant research » ne désigne pas
+    « Quantitative Trading »), jamais au milieu (« sign » ne désigne pas « Design »)."""
     wanted = _plain(word)
     if len(wanted) < _MIN_LENGTH:
         return False
-    return re.search(rf"(?<![a-z0-9]){re.escape(wanted)}", _plain(option)) is not None
+    said = _plain(option)
+    return all(re.search(rf"(?<![a-z0-9]){re.escape(part)}", said) for part in wanted.split())
 
 
 def pick_one(options: list[str], prefs: list[str]) -> tuple[str | None, list[str]]:
