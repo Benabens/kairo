@@ -7,6 +7,8 @@
 # `partial` : ce que la source directe ne voit pas, quand elle ne voit pas tout (affiché aussi).
 # Une entreprise dont la ligne du registre est éteinte (`enabled: false`) n'a pas de source :
 # l'audit ne lit pas son site, et affiche son `uncovered`.
+# Une source réservée au propriétaire (`owner_only: true` au registre) est mesurée comme les
+# autres ; le rapport la dit réservée (ses offres ne sont vues que du propriétaire).
 # Les sources d'une entreprise sont les lignes de `registry.yaml` qui portent un de ses noms.
 companies:
   # ── Quant / trading ────────────────────────────────────────────────────────────
@@ -49,7 +51,6 @@ companies:
   - name: D. E. Shaw
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
     careers_url: "https://www.deshaw.com/careers/choose-your-path"
-    uncovered: "éteinte, prête à être réservée au propriétaire (`owner_only: true`, migration 106) : ses conditions interdisent la reprise du contenu sans autorisation — décision de Ben attendue"
   - name: Point72
     aliases: [Point72]
     careers_url: "https://careers.point72.com/"
@@ -66,7 +67,6 @@ companies:
   - name: G-Research
     aliases: [G-Research]
     careers_url: "https://www.gresearch.com/vacancies/"
-    uncovered: "éteinte, prête à être réservée au propriétaire (`owner_only: true`, migration 106) : ses conditions interdisent la reprise du contenu sans autorisation — décision de Ben attendue"
   - name: XTX Markets
     aliases: [XTX Markets]
     careers_url: "https://www.xtxmarkets.com/careers/"
@@ -132,7 +132,6 @@ companies:
     aliases: [Société Générale, Societe Generale,
               "Societe Generale Corporate and Investment Banking - SGCIB"]
     careers_url: "https://careers.societegenerale.com/rechercher"
-    uncovered: "éteinte, prête à être réservée au propriétaire (`owner_only: true`, migration 106) : ses conditions interdisent la reprise du contenu sans autorisation — décision de Ben attendue"
     partial: "le sitemap ne donne pas le contrat : une offre étudiante dont le nom de page ne le dit pas n'est pas vue (193 vues sur 257 comptées par le site le 12/10/2026)"
   - name: Natixis
     aliases: [Natixis, Natixis Corporate & Investment Banking]

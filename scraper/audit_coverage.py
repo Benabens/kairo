@@ -298,7 +298,8 @@ def audit_company(
             for stub in listed:
                 stub.student = True
         stubs = (stubs or []) + listed
-        notes.append(f"{target.source} : {len(listed)} annonce(s) listée(s)")
+        reserved = " — réservée au propriétaire" if target.owner_only else ""
+        notes.append(f"{target.source} : {len(listed)} annonce(s) listée(s){reserved}")
     if stubs is not None:  # une annonce présente sur deux boards n'est comptée qu'une fois
         unique: dict[str, Stub] = {}
         for stub in stubs:

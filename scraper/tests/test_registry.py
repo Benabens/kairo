@@ -56,36 +56,32 @@ class RegistryFileTests(unittest.TestCase):
         self.assertFalse(main.all_titles)
 
     def test_les_sources_de_l_etape_b_apres_les_decisions_de_ben(self) -> None:
-        """13/10 : Google et Susquehanna sont collectées ; Apple, Two Sigma et Amazon restent
-        éteintes (accès automatisé interdit) ; Société Générale, G-Research et D. E. Shaw sont
-        éteintes et, si on les active, réservées au propriétaire (reprise interdite)."""
+        """13/10 : Google et Susquehanna sont collectées pour tous ; Société Générale,
+        G-Research et D. E. Shaw (reprise du contenu interdite) sont collectées pour le
+        propriétaire seul ; Apple, Two Sigma et Amazon restent éteintes (accès automatisé
+        interdit)."""
         collected = {(t.provider, t.slug): t for t in registry.load_file()}
         rows = {(row["provider"], row["slug"]): row for row in registry.rows()}
         off = {key for key, row in rows.items() if not row.get("enabled", True)}
+        reserved = {
+            ("socgen", "careers.societegenerale.com"),
+            ("gresearch", "gresearch.com"),
+            ("deshaw", "deshaw.com"),
+        }
 
         self.assertEqual(collected[("google", "google.com/careers")].name, "Google")
         self.assertEqual(
             collected[("jibe", "careers.sig.com")].name, "Susquehanna International Group"
         )
-        self.assertFalse(any(target.owner_only for target in collected.values()))
+        # Collectées ET réservées : la base ferme leurs offres aux autres comptes (106).
+        self.assertTrue(reserved <= set(collected))
+        self.assertEqual({key for key, target in collected.items() if target.owner_only}, reserved)
         self.assertEqual(
             off,
             {
                 ("apple", "jobs.apple.com"),
                 ("avature", "careers.twosigma.com"),
                 ("amazon", "amazon.jobs"),
-                ("socgen", "careers.societegenerale.com"),
-                ("gresearch", "gresearch.com"),
-                ("deshaw", "deshaw.com"),
-            },
-        )
-        reserved = {key for key, row in rows.items() if row.get("owner_only")}
-        self.assertEqual(
-            reserved,
-            {
-                ("socgen", "careers.societegenerale.com"),
-                ("gresearch", "gresearch.com"),
-                ("deshaw", "deshaw.com"),
             },
         )
         self.assertTrue(all(provider in registry.providers() for provider, _ in rows))

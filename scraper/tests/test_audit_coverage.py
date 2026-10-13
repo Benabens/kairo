@@ -156,6 +156,27 @@ class PartialCoverageTests(unittest.TestCase):
         self.assertNotIn("NON COUVERT", row.note)
 
 
+class ReservedSourceNoteTests(unittest.TestCase):
+    def test_une_source_reservee_au_proprietaire_est_dite_telle(self) -> None:
+        """Société Générale est collectée, mais pour le propriétaire seul : le rapport le dit,
+        pour qu'on ne lise pas sa couverture comme celle de tous les comptes."""
+        from sources.boards.core import BoardTarget
+        from tests.boards_fixtures import replay
+        from tests.test_boards_socgen import socgen_site
+
+        http, _ = replay(socgen_site)
+        company = {"name": "Société Générale",
+                   "careers_url": "https://careers.societegenerale.com/rechercher"}
+        target = BoardTarget("socgen", "Société Générale", "careers.societegenerale.com",
+                             owner_only=True)
+        row = audit.audit_company(http, company, [target], [])
+        self.assertIn("réservée au propriétaire", row.note)
+
+        open_target = BoardTarget("socgen", "Société Générale", "careers.societegenerale.com")
+        http, _ = replay(socgen_site)
+        self.assertNotIn("réservée", audit.audit_company(http, company, [open_target], []).note)
+
+
 class ReportTests(unittest.TestCase):
     def test_tableau(self) -> None:
         rows = [

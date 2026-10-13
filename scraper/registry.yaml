@@ -48,15 +48,15 @@ sources:
   # ═════════════════════════════════════════════════════════════════════════════
   # SOURCES DE L'ÉTAPE B — état après les décisions de Ben du 13/10/2026
   # (conditions d'utilisation lues et citées : docs/CATALOGUE-PUBLIC.md).
-  #   ouvertes           Google (décision de Ben ; s'en remet à son robots.txt, respecté),
-  #                      Susquehanna (aucune interdiction trouvée dans ce qui a été lu —
-  #                      à confirmer par Ben)
+  #   ouvertes à tous    Google (s'en remet à son robots.txt, respecté), Susquehanna (aucune
+  #                      interdiction trouvée ; confirmée par Ben)
+  #   réservées au       Société Générale, G-Research, D. E. Shaw : reprise du contenu interdite
+  #   propriétaire       sans autorisation → collectées pour l'usage personnel du propriétaire,
+  #                      jamais visibles des autres comptes (`owner_only: true`, migration 106 ;
+  #                      décision de Ben du 13/10). NE PAS retirer `owner_only: true` : rouvrir
+  #                      une source est un acte explicite en base (docs/SOURCES.md § 9).
   #   éteintes           Apple, Two Sigma, Amazon : accès automatisé interdit — on n'y touche
   #                      plus (`enabled: false`)
-  #   éteintes, prêtes   Société Générale, G-Research, D. E. Shaw : reprise du contenu interdite
-  #   à être réservées   sans autorisation. `owner_only: true` : si Ben les active, leurs offres
-  #                      ne seront vues que du propriétaire (migration 106). Pour activer :
-  #                      retirer `enabled: false`, GARDER `owner_only: true`.
   # ═════════════════════════════════════════════════════════════════════════════
   # ── Jibe (sites carrière iCIMS) ──────────────────────────────────────────────
   # Catégories étudiantes du site : Interns + Co-ops, New Graduates, Student Discovery Program.
@@ -83,10 +83,10 @@ sources:
      careers_url: "https://www.amazon.jobs/en/"}
   # D. E. Shaw : toutes les annonces sont dans les données de sa page ; le site range lui-même
   # ses stages à part. Nom du catalogue (celui que LinkedIn emploie) : « The D. E. Shaw Group ».
-  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com, enabled: false, owner_only: true,
+  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com, owner_only: true,
      careers_url: "https://www.deshaw.com/careers/choose-your-path"}
   # G-Research : liste HTML du site, une page par annonce.
-  - {company: G-Research, provider: gresearch, slug: gresearch.com, enabled: false, owner_only: true,
+  - {company: G-Research, provider: gresearch, slug: gresearch.com, owner_only: true,
      careers_url: "https://www.gresearch.com/vacancies/"}
   # Google : la première page des stages, triés par date — son robots.txt interdit les suivantes.
   - {company: Google, provider: google, slug: google.com/careers,
@@ -95,7 +95,7 @@ sources:
   - {company: Apple, provider: apple, slug: jobs.apple.com, enabled: false,
      careers_url: "https://jobs.apple.com/en-us/search"}
   # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
-  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, enabled: false, owner_only: true,
+  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, owner_only: true,
      careers_url: "https://careers.societegenerale.com/rechercher"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
