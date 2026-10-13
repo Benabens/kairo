@@ -153,7 +153,8 @@ describe("file « À envoyer » : le plafond de candidatures d'un employeur (« 
     const rows = queue([ai, dublin, other, zug, paris], { [paris.id]: { applyLimit: { max: 2, quote: QUOTE } } });
     assert.deepEqual(rows.map((r) => r.id), [paris.id, zug.id, other.id, dublin.id, ai.id]);
     assert.deepEqual(rows.map((r) => r.limit?.over ?? null), [false, false, null, true, true]);
-    assert.equal(Q.queueRowNote(rows[0]), "Eightfold · connexion requise, puis 1 clic de toi · l'essentiel seulement · Millennium : 2 candidatures au plus");
+    // Une ligne qui part ne répète pas le plafond : il est dit une fois, au-dessus de la file.
+    assert.equal(Q.queueRowNote(rows[0]), "Eightfold · connexion requise, puis 1 clic de toi · l'essentiel seulement");
     assert.equal(Q.queueRowNote(rows[4]), "Hors file · Millennium accepte 2 candidatures au plus");
     const plan = Q.queuePlan(rows);
     assert.deepEqual(plan.now, [paris, zug, other].map((c) => c.application!.id));

@@ -216,7 +216,7 @@ export function queueRowNote(row: QueueRow | PlannedRow): string {
     if ("ai" in row && row.ai === "rules") parts.push("règles seules, sans IA");
   }
   if (row.overLevel) parts.push("niveau demandé au-dessus du tien");
-  if (row.limit) parts.push(`${row.company.trim()} : ${row.limit.max} candidature${row.limit.max > 1 ? "s" : ""} au plus`);
+  // Le plafond d'un employeur se dit une fois, au-dessus de la file (`limitLine`) : une ligne qui part n'a pas à le répéter.
   return parts.join(" · ");
 }
 

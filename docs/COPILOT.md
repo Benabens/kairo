@@ -200,7 +200,10 @@ La mesure réelle se lit dans `llm_usage` (kind `copilot`) et `copilot_task.resu
 `cd extension && npm run package` → `release/` : le zip du Chrome Web Store (sans clé) et le zip à
 charger à la main (identifiant fixe `koempadekkdkmdmfikghfdomhmmfhjao`). Fiche, justification des
 autorisations, captures et marche à suivre : `extension/store/`. Confidentialité :
-`/legal/extension`. L'app essaie d'abord les identifiants de `NEXT_PUBLIC_KAIRO_EXTENSION_ID`,
+`/legal/extension`. Tant que la fiche du store n'est pas publiée, l'app renvoie au guide
+`/aide/extension` (installer à la main, connecter, recharger, mettre à jour) ; son lien de
+téléchargement apparaît si `NEXT_PUBLIC_KAIRO_EXTENSION_ZIP` désigne le paquet « unpacked ».
+**Après toute reconstruction du dossier chargé à la main : Recharger dans `chrome://extensions`.** L'app essaie d'abord les identifiants de `NEXT_PUBLIC_KAIRO_EXTENSION_ID`,
 puis celui de la version chargée à la main.
 
 Mode dev : `npm run build:dev` (l'app locale sur `http://localhost:3005`) ; le nom de l'extension
@@ -215,7 +218,10 @@ porte alors « (dev) ».
 | « Ton profil candidat est vide… » | pas de ligne `apply_profile` | la personne remplit Réglages › Profil candidat |
 | « L'aide de l'IA est indisponible… » | plafond global atteint, ou `ANTHROPIC_API_KEY` absente du service | relever `KAIRO_SPEND_CAP_USD` (décision de Ben) ou poser la clé |
 | Questions sur le droit au travail toujours « à toi » | `KAIRO_APPLY_PROFILE_KEY` absente ou différente de celle de Vercel | même valeur sur Vercel, `kairo-apply` et `kairo-copilot` (journal : « réponses sensibles… restent à la personne ») |
-| « L'extension Kairo ne répond pas » dans la fiche | extension absente, ou identifiant inconnu de l'app | vérifier `NEXT_PUBLIC_KAIRO_EXTENSION_ID` après la publication |
+| « L'extension Kairo n'est pas installée dans ce navigateur » | aucune extension qui écoute Kairo dans ce Chrome | guide `/aide/extension` (lien du toast) ; après la publication : `NEXT_PUBLIC_KAIRO_EXTENSION_URL` |
+| « L'extension Kairo est installée mais ne répond pas » | son service worker est périmé (dossier reconstruit sans rechargement : relancer Chrome ne suffit PAS, essai du 13/10), en panne, ou son identifiant est inconnu de l'app | **Recharger** dans `chrome://extensions` ; sinon vérifier `NEXT_PUBLIC_KAIRO_EXTENSION_ID` |
+| « Ce site demande une connexion avant le formulaire » (panneau) | site à compte candidat (Eightfold, Workday, Oracle) | la personne se connecte ; le copilote reprend seul, sinon elle reclique l'icône (`docs/COPILOT-PLATFORMS.md`) |
+| Refus « … accepte N candidatures au plus » (409 `employer_limit`) | plafond lu dans l'annonce (`opportunity.apply_limit`, migration 111) et atteint | voulu ; la phrase de l'annonce est dans le message. Plafond faux : `update opportunity set apply_limit = null, apply_limit_quote = null where id = …` |
 | Un formulaire n'est plus rempli correctement | l'ATS a changé son gabarit | coupe-circuit : `disabledProviders` dans `COPILOT_CONFIG` (`app/src/lib/copilot.ts`), puis corriger le pilote et rejouer le banc |
 
 Aucune alerte ne prévient encore quand le service tombe (audit du 12/10, point 2). En attendant,
@@ -232,10 +238,14 @@ Trois pièces, toutes sur la PR #23 (rien en prod) :
    fiche propose « Finir avec le copilote » : l'annonce se rouvre, le dossier préparé est repris
    (`app/src/lib/apply-cloud.ts`, `handover`).
 2. **La file « À envoyer »** (Pipeline, au-dessus du kanban). La Wishlist que le copilote sait
-   ouvrir, dans l'ordre où elle se traite le plus vite : plateforme remplie en entier d'abord
-   (Greenhouse, Lever), dossier déjà prêt d'abord, puis échéance, puis note ; les formulaires
-   inconnus ensuite (« l'essentiel seulement »), LinkedIn et Indeed en dernier (« passe par le site
-   de l'employeur »). `app/src/lib/send-queue.ts`.
+   ouvrir. Ordre depuis le 13/10 (décision de Ben, test réel Millennium) : la **note du compte**
+   (déjà corrigée par la faisabilité), puis l'**échéance** ; à égalité, plateforme remplie en
+   entier puis dossier prêt. Derrière : LinkedIn et Indeed (« passe par le site de
+   l'employeur »), puis ce qui exige un niveau d'études au-dessus du profil (`rank_flags`), puis
+   ce que le **plafond de candidatures d'un employeur** retient hors du lot (« maximum of 2
+   applications » : `scraper/apply_limits.py`, migration 111 — citation de l'annonce à l'appui).
+   Chaque ligne dit sa plateforme (lue dans la source de l'offre) et « connexion requise » quand
+   le site demande un compte. `app/src/lib/send-queue.ts`.
    « Enchaîner avec le copilote » crée UN lot (15 candidatures au plus, `MAX_BATCH`) et dit à
    l'extension `kairo:queue` : elle ouvre **une** candidature ; la suivante ne vient que sur le
    geste de la personne, dans le panneau — « Ouvrir la suivante » après l'envoi, « Passer
@@ -269,6 +279,16 @@ est mesuré : l'enchaînement lui-même, de bout en bout avec la vraie extension
 3. Reconstruire et recharger l'extension (`cd extension && npm run build`, puis « Recharger » dans
    `chrome://extensions`) : hôtes Lever ajoutés au manifeste, file « À envoyer », mode générique.
    Paquet du Chrome Web Store : `npm run package`.
+
+## Ouvrir une candidature : l'extension d'abord (13/10)
+
+Le site demande « es-tu là ? » (`kairo:ping`, 800 ms, puis un second essai) AVANT de créer quoi
+que ce soit : sans extension, aucun lot. Le ping rend la version et dit si une session est
+gardée. L'extension répond à TOUTE demande (`unsupported`, `invalid`, `offline`, `server`) : un
+silence passait pour « extension absente ». Un remplissage `queued` que personne n'a ouvert
+depuis 30 minutes est abandonné au prochain appel du compte (`expireOrphans`,
+`app/src/lib/copilot-server.ts`) ; une file entamée n'est pas touchée. Détail et causes :
+`docs/copilot-mlp/RAPPORT.md`.
 
 ## Ouvert
 

@@ -637,3 +637,21 @@ principal (un autre script, une offre privée, un retour arrière), pas seulemen
 défaut veut dire qu'un oubli retient, pas qu'il expose. (2) Une condition d'utilisation se lit en deux questions — peut-on LIRE le site par un robot, peut-on
 REMONTRER ce qu'on y a lu — et chacune a sa réponse technique (pas de collecte ; collecte réservée au propriétaire).
 
+## 13/10/2026 — Copilote : les 11 blocages du test réel Millennium (branche `copilot-mlp`)
+
+Test de Ben : candidater à Millennium (Eightfold sur `campusjobs.mlp.com`) avec Kairo seul. Onze
+blocages, traités ensemble ; détail, causes prouvées et limites dans `docs/copilot-mlp/RAPPORT.md`.
+
+- **Notes perdues** : la réconciliation (097) ne déplaçait pas la lecture notée de l'offre privée
+  quand l'ingestion avait déjà posé une lecture « règles seules » sur l'offre du catalogue ; la
+  suppression de l'offre privée emportait la note. Migration 110 ; le journal garde la lecture.
+- **Extension muette** : service worker périmé après reconstruction du dossier (relancer Chrome ne
+  suffit pas) + message inconnu laissé sans réponse ; et échange de jeton en échec non attrapé.
+  Toute demande reçoit une réponse ; le site dit « Recharge-la ».
+- **Lot orphelin, 4 s de silence** : `kairo:ping` avant tout lot, « préparation… » immédiat, guide
+  `/aide/extension`, remplissages jamais ouverts abandonnés après 30 min.
+- **File « À envoyer »** : note puis échéance, plateforme lue dans la source, « connexion
+  requise », niveau trop haut derrière, plafond de candidatures d'un employeur (migration 111,
+  `scraper/apply_limits.py`, citation de l'annonce — 59 annonces du catalogue le 13/10).
+- **Mur de connexion, « crée ton profil »** : reconnus sur la page ; le copilote attend, le dit,
+  reprend seul, préremplit le nom et laisse le bouton à la personne. Extension 0.3.0.

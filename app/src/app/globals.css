@@ -1155,6 +1155,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .legal h2 { font-size: 1.3rem; font-weight: 600; color: var(--ink-2); margin: 22px 0 8px; }
 .legal p, .legal li { font-size: 1.3rem; line-height: 1.6; color: var(--ink-2); }
 .legal ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.legal ol { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; list-style: decimal; }
+.legal ol + p { margin-top: 8px; }
 .legal a { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 2px; }
 .legal-lede { color: var(--ink-3); }
 .legal-todo { background: transparent; color: var(--ink-3); font-style: italic; }
