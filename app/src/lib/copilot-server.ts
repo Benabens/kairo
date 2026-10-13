@@ -63,6 +63,7 @@ import {
 } from "./copilot";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
 import { officialTarget, type OfficialTarget } from "./official-form";
+import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
 import { fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";
@@ -211,10 +212,19 @@ function unlessUnreachable(error: unknown): void {
 }
 
 /**
- * Le client qui parle au nom du porteur du jeton, une fois le jeton vérifié. Aucune route n'a
- * besoin de l'identifiant du compte : la base le pose elle-même (`auth.uid()`), la RLS filtre.
+ * Le client qui parle au nom du porteur du jeton, une fois le jeton vérifié. Presque aucune
+ * route n'a besoin de l'identifiant du compte : la base le pose elle-même (`auth.uid()`), la
+ * RLS filtre.
  */
 async function sessionOf(request: Request): Promise<SupabaseClient> {
+  return (await accountOf(request)).sb;
+}
+
+/**
+ * La session et son compte. L'identifiant ne sert qu'à nommer le dossier du compte dans le
+ * stockage (`<compte>/…`) : ce sont les politiques du stockage qui décident, pas ce chemin.
+ */
+async function accountOf(request: Request): Promise<{ sb: SupabaseClient; userId: string }> {
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
   if (!token) refuse(401, "unauthenticated", SIGNED_OUT);
   const sb = clientFor(token);
@@ -231,7 +241,7 @@ async function sessionOf(request: Request): Promise<SupabaseClient> {
   const revoked = await sb.rpc("copilot_session_revoked");
   if (revoked.error && !isMissingFunction(revoked.error)) throw revoked.error;
   if (revoked.data === true) refuse(401, "unauthenticated", EXTENSION_REVOKED);
-  return sb;
+  return { sb, userId: claims.sub as string };
 }
 
 /** PostgREST ne connaît pas cette fonction (migration pas encore appliquée). */
@@ -532,6 +542,41 @@ export function getConfig(request: Request): Promise<Response> {
  * fait sans extension laissait un lot orphelin (test réel du 13/10), repris des jours plus tard.
  */
 const ORPHAN_AFTER_MS = 30 * 60_000;
+
+/* ------------------------------------------------------------------ */
+/* Documents du compte (CV, relevé de notes)                           */
+/* ------------------------------------------------------------------ */
+
+/** Les noms du dossier du compte dans le stockage ; stockage injoignable : « pas maintenant ». */
+async function storedNames(sb: SupabaseClient, userId: string): Promise<string[]> {
+  const { data, error } = await sb.storage.from(DOCUMENT_BUCKET).list(userId, { limit: 20 });
+  if (error) refuse(503, "server", UNREACHABLE);
+  return (data ?? []).map((file) => file.name);
+}
+
+/** Ce que le compte a déposé : le panneau de l'extension le dit avant de remplir. */
+export function listDocuments(request: Request): Promise<Response> {
+  return respond("GET /documents", async () => {
+    const { sb, userId } = await accountOf(request);
+    return json({ documents: documentsIn(await storedNames(sb, userId)) });
+  });
+}
+
+/**
+ * Un lien court vers le document du compte : l'extension le lit, le pose dans le champ de la
+ * page et ne le garde pas. Le fichier ne passe pas par Kairo, et rien n'en est écrit au journal.
+ */
+export function getDocument(request: Request, kind: string): Promise<Response> {
+  return respond("GET /documents/:kind", async () => {
+    const { sb, userId } = await accountOf(request);
+    const known = documentKind(kind) ?? refuse(404, "not_found", "Ce document n'existe pas.");
+    const spec = DOCUMENTS[known];
+    if (!documentsIn(await storedNames(sb, userId))[known]) refuse(404, "not_found", spec.missing);
+    const { data, error } = await sb.storage.from(DOCUMENT_BUCKET).createSignedUrl(documentPath(userId, known), DOCUMENT_LINK_SECONDS);
+    if (error || !data?.signedUrl) refuse(503, "server", UNREACHABLE);
+    return json({ url: data.signedUrl, name: spec.upload, type: "application/pdf" });
+  });
+}
 
 /**
  * Abandonne les remplissages orphelins du compte (RLS : jamais ceux d'un autre). Une file en

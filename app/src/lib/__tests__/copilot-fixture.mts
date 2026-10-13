@@ -134,6 +134,10 @@ export class FakeDb {
   calls: string[] = [];
   /** Plafond quotidien de tâches (081 : 300). */
   taskCap = 300;
+  /** Stockage privé (`<compartiment>/<compte>/<fichier>`) : les documents déposés par les comptes. */
+  files = new Set<string>();
+  /** Stockage injoignable : chaque appel rend une erreur. */
+  storageDown = false;
   /** Base d'avant la migration 112 : la table des formulaires officiels n'existe pas. */
   without112 = false;
   /** Base d'avant la migration 111 : `opportunity.apply_limit` n'existe pas. */
@@ -165,6 +169,23 @@ export class FakeDb {
     const down = { data: { user: null, session: null }, error: { name: "AuthRetryableFetchError", message: "fetch failed", status: 0 } };
     return {
       from: (table: string) => new FakeQuery(this, table, account?.sub ?? null),
+      // Même règle que les politiques de la 050 : un compte ne lit que SON dossier.
+      storage: {
+        from: (bucket: string) => ({
+          list: async (folder: string) => {
+            if (this.storageDown) return { data: null, error: { message: "storage down" } };
+            const mine = account?.sub && folder === account.sub ? [...this.files].filter((f) => f.startsWith(`${bucket}/${folder}/`)) : [];
+            return { data: mine.map((f) => ({ name: f.split("/").pop()! })), error: null };
+          },
+          createSignedUrl: async (path: string, seconds: number) => {
+            if (this.storageDown) return { data: null, error: { message: "storage down" } };
+            const own = account?.sub && path.startsWith(`${account.sub}/`) && this.files.has(`${bucket}/${path}`);
+            return own
+              ? { data: { signedUrl: `https://test-project.supabase.co/storage/v1/object/sign/${bucket}/${path}?token=signe&ttl=${seconds}` }, error: null }
+              : { data: null, error: { message: "Object not found" } };
+          },
+        }),
+      },
       rpc: (name: string, args: Row = {}) => Promise.resolve(this.rpc(name, args, account?.sub ?? null, account?.session ?? null)),
       auth: {
         getClaims: async (jwt?: string) => {

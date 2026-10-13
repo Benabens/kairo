@@ -42,6 +42,8 @@ const R = {
   pairingOne: await import("../../app/api/copilot/auth/pairings/[id]/route"),
   logout: await import("../../app/api/copilot/auth/logout/route"),
   attestations: await import("../../app/api/copilot/attestations/route"),
+  documents: await import("../../app/api/copilot/documents/route"),
+  document: await import("../../app/api/copilot/documents/[kind]/route"),
   attestation: await import("../../app/api/copilot/attestations/[type]/route"),
   retain: await import("../../app/api/copilot/runs/[id]/fields/[key]/retain/route"),
   answers: await import("../../app/api/copilot/answers/route"),
@@ -552,6 +554,52 @@ describe("POST /batches : le plafond de candidatures d'un employeur (« maximum 
     db.without111 = true;
     const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
     assert.equal(status, 201);
+  });
+});
+
+describe("GET /documents : le CV et le relevé du compte, pour que l'extension les dépose (série du 13/10, point 16)", () => {
+  const one = (kind: string, token = "tok-ben") => call(R.document.GET, "GET", `/documents/${kind}`, { params: { kind }, token });
+  beforeEach(() => {
+    db.files.add(`apply-documents/${BEN}/cv.pdf`);
+    db.files.add(`apply-documents/${BEN}/transcript.pdf`);
+    db.files.add(`apply-documents/${ALICE}/cv.pdf`);
+  });
+
+  it("dit ce que le compte a déposé, sans rien en lire", async () => {
+    assert.deepEqual(await call(R.documents.GET, "GET", "/documents"), [200, { documents: { cv: true, transcript: true } }]);
+    assert.deepEqual(await call(R.documents.GET, "GET", "/documents", { token: "tok-alice" }), [200, { documents: { cv: true, transcript: false } }]);
+  });
+
+  it("rend un lien de téléchargement COURT vers le document du compte — le fichier ne passe pas par Kairo", async () => {
+    const [status, body] = await one("cv");
+    assert.equal(status, 200);
+    assert.deepEqual([body.name, body.type], ["CV.pdf", "application/pdf"]);
+    const url = new URL(String(body.url));
+    assert.equal(url.pathname, `/storage/v1/object/sign/apply-documents/${BEN}/cv.pdf`);
+    assert.equal(url.searchParams.get("ttl"), "60");
+    assert.equal(((await one("transcript"))[1] as Row).name, "Transcript.pdf");
+  });
+
+  it("jamais le document d'un autre compte : chacun le sien, par sa propre session", async () => {
+    const [, mine] = await one("cv");
+    const [, hers] = await one("cv", "tok-alice");
+    assert.match(String(mine.url), new RegExp(`/${BEN}/cv\\.pdf`));
+    assert.match(String(hers.url), new RegExp(`/${ALICE}/cv\\.pdf`));
+    // Alice n'a pas de relevé : celui de Ben ne lui est pas rendu.
+    assert.deepEqual(await one("transcript", "tok-alice"), [404, { error: { code: "not_found", message: "Pas de relevé de notes dans ton profil Kairo : dépose-le dans Réglages › Copilote, ou joins-le dans la page." } }]);
+  });
+
+  it("un document qui n'existe pas, un type inconnu, une tentative de chemin : 404, jamais un lien", async () => {
+    db.files.delete(`apply-documents/${BEN}/cv.pdf`);
+    assert.equal((await one("cv"))[0], 404);
+    for (const kind of ["cover_letter", "../" + ALICE + "/cv", "cv.pdf", ""]) assert.equal((await one(kind))[0], 404, kind);
+  });
+
+  it("sans session : rien ; stockage injoignable : « pas maintenant », pas « aucun document »", async () => {
+    assert.equal((await one("cv", null as never))[0], 401);
+    db.storageDown = true;
+    assert.equal((await one("cv"))[0], 503);
+    assert.equal((await call(R.documents.GET, "GET", "/documents"))[0], 503);
   });
 });
 
