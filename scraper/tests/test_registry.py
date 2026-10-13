@@ -96,7 +96,8 @@ class RegistryFileTests(unittest.TestCase):
         Talentsoft (chez Stellantis, le site d'offres est resté `jobs.groupe-psa.com`)."""
         collected = {(t.provider, t.slug): t for t in registry.load_file()}
         airbus = collected[("workday", "ag/Airbus")]
-        self.assertEqual((airbus.name, airbus.params["host"]), ("Airbus", "ag.wd3.myworkdayjobs.com"))
+        self.assertEqual(airbus.name, "Airbus")
+        self.assertEqual(airbus.params["host"], "ag.wd3.myworkdayjobs.com")
         names = {
             ("talentsoft", "www.emploi.cea.fr"): "CEA",
             ("talentsoft", "jobs.groupe-psa.com"): "Stellantis",
