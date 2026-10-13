@@ -241,6 +241,45 @@ class ScoreBoundsTests(unittest.TestCase):
         self.assertEqual(first, rerank(96, BASE, facts("US", lang="en"), SEEKER))
 
 
+class NoTextTests(unittest.TestCase):
+    """Une annonce sans texte (reprise d'agrégateur) : le titre ne dit ni le niveau ni le
+    reste. Signalée, un peu abaissée, jamais écartée."""
+
+    def test_a_posting_without_its_text_is_flagged_and_moderately_lowered(self) -> None:
+        got = rerank(95, BASE, facts("FR", no_text=True), SEEKER)
+        self.assertEqual(got.score, 81)
+        self.assertEqual(got.flags, ("niveau:à-vérifier",))
+        self.assertIn("annonce sans texte : niveau non vérifié", got.reason)
+        self.assertIn("intérêt 95", got.reason)
+
+    def test_it_never_excludes(self) -> None:
+        self.assertEqual(rerank(1, BASE, facts("FR", no_text=True), SEEKER).score, 1)
+        self.assertGreater(rerank(60, BASE, facts("FR", no_text=True), SEEKER).score, 49)
+
+    def test_a_level_read_in_the_title_is_judged_on_its_own(self) -> None:
+        # « Stage de fin d'études » : le titre a parlé, la règle du niveau s'applique seule.
+        got = rerank(90, BASE, facts("FR", no_text=True, level="msc"), SEEKER)
+        self.assertEqual(got.flags, ("niveau:trop-haut",))
+        self.assertNotIn("sans texte", got.reason)
+        within = rerank(90, BASE, facts("FR", no_text=True, level="bsc"), SEEKER)
+        self.assertEqual((within.score, within.flags), (90, ()))
+
+    def test_an_account_that_declared_no_level_is_not_concerned(self) -> None:
+        nobody = Seeker.from_profile({"work_countries": ["EU"]})
+        got = rerank(95, BASE, facts("FR", no_text=True), nobody)
+        self.assertEqual((got.score, got.flags), (95, ()))
+
+    def test_nothing_is_above_a_doctoral_account(self) -> None:
+        doctor = Seeker.from_profile({**PROFILE, "study_level": "phd"})
+        self.assertEqual(rerank(95, BASE, facts("FR", no_text=True), doctor).score, 95)
+
+    def test_it_adds_to_the_other_rules(self) -> None:
+        # Sans texte ET sans mention de stage dans le titre : les deux doutes se cumulent.
+        got = rerank(90, BASE, facts("FR", no_text=True, role="unmarked"), SEEKER)
+        self.assertEqual(got.score, 38)  # 90 × 0,85 × 0,5
+        self.assertEqual(got.flags, ("niveau:à-vérifier", "type:à-vérifier"))
+
+
 class VersionTests(unittest.TestCase):
     def test_changes_with_what_the_rules_read(self) -> None:
         self.assertNotEqual(version(SEEKER), version(Seeker.from_profile({})))
@@ -257,7 +296,7 @@ class VersionTests(unittest.TestCase):
             }
         )
         self.assertEqual(version(SEEKER), version(same))
-        self.assertTrue(version(SEEKER).startswith("rank-v2-"))
+        self.assertTrue(version(SEEKER).startswith("rank-v3-"))
 
 
 if __name__ == "__main__":

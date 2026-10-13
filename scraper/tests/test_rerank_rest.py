@@ -217,8 +217,9 @@ def test_the_owner_reading_is_the_interest_score_corrected_for_him(admin):
     assert meta["reason"].startswith("États-Unis : visa à obtenir")
     assert meta["llm_version"] == "llm-v1"  # la note d'IA n'est ni refaite ni périmée
     naver = next(v for (title, _), v in mine.items() if "NAVER" in title)
-    assert (naver["base"], naver["score"]) == (92, 6)
-    assert naver["flags"] == ["geo:hors-zone", "langue:non-parlée"]
+    assert (naver["base"], naver["score"]) == (92, 5)
+    # Sans texte : en plus du lieu et de la langue, son niveau n'a pas pu être vérifié.
+    assert naver["flags"] == ["geo:hors-zone", "niveau:à-vérifier", "langue:non-parlée"]
     stage = mine[("Stage de fin d'études - Data Scientist H/F", "Sagemcom")]
     assert (stage["base"], stage["score"], stage["flags"]) == (88, 35, ["niveau:trop-haut"])
     kept = mine[(AMAZON, "Amazon.com")]
@@ -425,7 +426,7 @@ def test_the_daily_scan_does_not_bring_a_hidden_copy_back(admin, clients):
 
     payload = ingest.to_payload(reused[0])
     ingest.rank_readings([payload], ranking.load(client, OWNER_ID))
-    assert payload["score"] == 90  # le scan, seul, la croirait visible
+    assert payload["score"] == 77  # le scan, seul, la croirait visible (90, annonce sans texte)
     report = db.upsert_opportunities(client, [payload])
     assert report.errors == []
     copy = readings(admin, OWNER_ID)[(AMAZON, "Amazon")]
@@ -466,7 +467,8 @@ def test_a_copy_on_the_account_kanban_keeps_its_score(admin, clients):
     assert report.accounts[OWNER_ID] == 2  # la carte reprend sa note, la ligne gardée son libellé
     mine = readings(admin, OWNER_ID)
     card = mine[("Software Engineer Intern", "Acme Inc.")]
-    assert (card["base"], card["score"], card["flags"]) == (84, 84, [])
+    # Sa note à elle (84), corrigée comme toute annonce sans texte : jamais 0, jamais « doublon ».
+    assert (card["base"], card["score"], card["flags"]) == (84, 71, ["niveau:à-vérifier"])
     assert "aussi sur" not in mine[("Software Engineer Intern", "Acme")]["reason"]
     # Le catalogue, lui, ne sait rien du kanban d'un compte : la ligne y reste une copie.
     assert catalogue(admin)[("Software Engineer Intern", "Acme Inc.")]["kept"] == "Acme"

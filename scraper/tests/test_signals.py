@@ -717,5 +717,34 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual(got, {"v": signals.VERSION})
 
 
+class NoTextTests(unittest.TestCase):
+    """Une annonce sans texte : rien n'a pu être lu au-delà du titre. Le fait est noté, pour
+    que le classement le dise (`feasibility._level`)."""
+
+    def offer(self, **over) -> dict:
+        return {
+            "title": "Stage Data Scientist",
+            "location": "Paris, Île-de-France, France",
+            "space": "internship",
+            "description": None,
+            **over,
+        }
+
+    def test_an_offer_without_its_text_says_so(self) -> None:
+        self.assertIs(signals.read(self.offer())["no_text"], True)
+        self.assertIs(signals.read(self.offer(description="  "))["no_text"], True)
+        self.assertIs(signals.read(self.offer(description="<p> </p>"))["no_text"], True)
+        self.assertIs(signals.read(self.offer(space="job"))["no_text"], True)
+
+    def test_any_text_is_a_text(self) -> None:
+        self.assertNotIn("no_text", signals.read(self.offer(description="Mission : modèles.")))
+
+    def test_what_has_no_text_by_nature_is_left_alone(self) -> None:
+        # Un programme, un hackathon : pas d'annonce à lire. Une offre ajoutée à la main :
+        # c'est le compte qui la connaît.
+        self.assertNotIn("no_text", signals.read(self.offer(space="program")))
+        self.assertNotIn("no_text", signals.read(self.offer(added_by="someone")))
+
+
 if __name__ == "__main__":
     unittest.main()

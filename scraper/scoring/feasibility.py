@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from .geo import EU_EEA
 
 # À incrémenter quand le barème ci-dessous change. v2 (13/10/2026) : type de contrat.
-RANK_VERSION = "rank-v2"
+RANK_VERSION = "rank-v3"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
@@ -45,6 +45,8 @@ _PLACE_UNKNOWN_FACTOR = 0.9
 # Niveau demandé au-dessus de celui du compte, par nombre de crans d'écart.
 _LEVEL_GAP_FACTORS = {1: 0.7, 2: 0.4, 3: 0.2}
 _LEVEL_UNSURE_FACTOR = 0.85
+# Annonce sans texte : le niveau n'a pas pu être vérifié. Autant qu'un niveau incertain.
+_NO_TEXT_FACTOR = 0.85
 _FOREIGN_LANGUAGE_FACTOR = 0.3
 _LANGUAGE_UNSURE_FACTOR = 0.85
 # Annonce rangée en stage dont ni le titre ni le texte ne parlent de stage : la moitié, soit
@@ -208,7 +210,13 @@ def _place(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]
 
 def _level(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]:
     asked = signals.get("level")
-    if seeker.level is None or asked not in _LEVEL_LABEL:
+    if seeker.level is None:
+        return 1.0, None, []
+    if asked is None and signals.get("no_text") and LEVELS[seeker.level] < LEVELS["phd"]:
+        # Ni le titre ni un texte ne disent le niveau : l'annonce passe derrière celles
+        # qu'on a pu lire, sans être écartée.
+        return _NO_TEXT_FACTOR, "annonce sans texte : niveau non vérifié", ["niveau:à-vérifier"]
+    if asked not in _LEVEL_LABEL:
         return 1.0, None, []
     gap = LEVELS[asked] - LEVELS[seeker.level]
     if gap <= 0:
