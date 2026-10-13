@@ -123,7 +123,10 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     assert.deepEqual(boot.runs.map((r) => [r.id, r.newCount, r.errors]), [["last-scan", 0, []]]);
     // Le catalogue ouvert (2 offres) lui apparaît non noté ; l'offre réservée et l'offre privée de Ben n'existent pas.
     assert.deepEqual({ ...boot.inboxCounts.stages }, { top: 0, great: 0, good: 0, fair: 0, weak: 0, dropped: 0, unscored: 2, fresh: 0 });
-    assert.doesNotMatch(JSON.stringify(boot), /Ben|Biosynex|réservée|92/);
+    // Sans les horodatages : leurs chiffres ne disent rien de Ben, et « …50.927587 » contient
+    // « 92 » (sa note) une fois sur dix — le test échouait au hasard de l'heure.
+    const shown = JSON.stringify(boot).replace(/\d{4}-\d{2}-\d{2}T[0-9:.+-]+Z?/g, "");
+    assert.doesNotMatch(shown, /Ben|Biosynex|réservée|92/);
   });
 
   it("l'Inbox, Aujourd'hui et la recherche rendent à chacun sa lecture du même catalogue", async () => {
