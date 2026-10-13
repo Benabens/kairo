@@ -75,8 +75,10 @@ def render(head: list[dict], lines: list[Employer], space: str) -> str:
         return f"Les {total} premières offres ({space}) ont toutes leur texte."
     covered = sum(line.offers for line in lines if line.direct)
     blind = [line for line in lines if not line.direct]
+    origins = Counter(str(r.get("source") or "?").split(":")[0] for r in head if not _has_text(r))
     out = [
         f"{thin} des {total} premières offres ({space}) n'ont pas de texte :",
+        "  par source : " + ", ".join(f"{name} {n}" for name, n in origins.most_common()) + " ;",
         f"  {covered} chez un employeur qui a déjà une source directe "
         "(l'annonce n'y est pas, ou sous un autre lieu) ;",
         f"  {thin - covered} chez {len(blind)} employeur{'s' if len(blind) > 1 else ''} "

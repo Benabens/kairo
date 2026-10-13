@@ -48,6 +48,7 @@ def test_the_report_says_how_much_of_the_head_a_direct_source_already_reaches():
     head = [row("MBDA", 92), row("MBDA", 88), row("NVIDIA", 88), row("Acme", 99, "Texte.")]
     text = head_text.render(head, head_text.missing(head, {"nvidia": 225}), "internship")
     assert "3 des 4 premières offres (internship) n'ont pas de texte" in text
+    assert "par source : linkedin 3" in text
     assert "1 chez un employeur qui a déjà une source directe" in text
     assert "2 chez 1 employeur sans aucune source lisible" in text
     assert text.index("MBDA") < text.index("NVIDIA")
