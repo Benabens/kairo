@@ -61,7 +61,7 @@ _WRITE_BACKOFF = 2.0
 # la note d'intérêt d'avant, pour dire comment elle a bougé.
 _SELECT = (
     "id,title,company,location,kind,space,description,score,score_reason,score_version,"
-    "signals,base_score,base_reason,rank_version"
+    "signals,base_score,base_reason,rank_version,added_by"
 )
 # Titres de la famille « Stage / intern » (même regex que score_diff.py) : avec
 # --exclude-intern-titles, ces lignes ne sont jamais renotées — un rescore

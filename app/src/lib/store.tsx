@@ -32,6 +32,7 @@ import {
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
   fetchApplication as fetchApplicationAction,
+  fetchLlmJob as fetchLlmJobAction,
   saveEvent as saveEventAction,
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
@@ -129,6 +130,8 @@ function nowIso(): string {
 
 /** Délai avant la seconde (et dernière) tentative d'écriture. */
 const RETRY_DELAY_MS = 1500;
+/** Relectures d'un job suivi (`followJob`) : serrées au début, deux minutes en tout. */
+const JOB_FOLLOW_DELAYS_MS = [2000, 2000, 3000, 3000, 5000, 5000, 10000, 10000, 10000, 10000, 15000, 15000, 15000, 15000];
 
 /** Une action serveur RENVOIE son échec : on le relève pour la file d'écriture. */
 async function run(result: Promise<ActionResult>): Promise<void> {
@@ -304,6 +307,8 @@ export class AppStore {
   }
 
   private debounces = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Jobs suivis (`followJob`) : job → numéro du suivi en cours. */
+  private followed = new Map<string, number>();
 
   /**
    * Regroupe les écritures nées de la frappe (notes, réglages) : une seule
@@ -954,9 +959,13 @@ export class AppStore {
         async () => {
           const r = await saveProfileAction(this.state.profile);
           if (!r.ok) throw new Error(r.error);
-          // Changement qui rend les notes obsolètes : le job rescore enfilé
-          // apparaît aussitôt dans Réglages (« N offres à renoter · en attente »).
-          if (r.job) this.upsertLlmJob(r.job);
+          // Ce que le changement périme apparaît aussitôt dans Réglages : la re-notation
+          // (« N offres à renoter · en attente ») et le recalcul du classement, suivi
+          // jusqu'à sa fin — il dure quelques secondes, on dit quand c'est fait.
+          for (const job of r.jobs) {
+            this.upsertLlmJob(job);
+            if (job.kind === "rerank") this.followJob(job.id);
+          }
         },
         {
           label: "Réglages",
@@ -968,6 +977,35 @@ export class AppStore {
         },
       );
     write();
+  }
+
+  /**
+   * Relit un job jusqu'à ce qu'il soit terminé ou abandonné, à intervalles qui s'allongent
+   * (2 s → 15 s, deux minutes au plus : au-delà, l'état se lira au prochain chargement).
+   * Un seul suivi par job : un nouvel enregistrement qui rend le même job (encore ouvert, ou
+   * marqué « à refaire ») REPART de zéro — l'ancien suivi s'arrête de lui-même, pour que
+   * l'état ne reste pas figé si le premier suivi touchait à sa fin.
+   */
+  private followJob(jobId: string): void {
+    const generation = (this.followed.get(jobId) ?? 0) + 1;
+    this.followed.set(jobId, generation);
+    const current = () => this.followed.get(jobId) === generation;
+    const step = (attempt: number): void => {
+      if (attempt >= JOB_FOLLOW_DELAYS_MS.length) {
+        if (current()) this.followed.delete(jobId);
+        return;
+      }
+      setTimeout(async () => {
+        if (!current()) return;
+        // Réseau coupé le temps d'une relecture : on réessaie à la suivante, sans rien casser.
+        const job = await fetchLlmJobAction(jobId).catch(() => null);
+        if (!current()) return;
+        if (job) this.upsertLlmJob(job);
+        if (job && (job.status === "done" || job.status === "failed")) this.followed.delete(jobId);
+        else step(attempt + 1);
+      }, JOB_FOLLOW_DELAYS_MS[attempt]);
+    };
+    step(0);
   }
 
   /** Remplace (ou ajoute en tête) un job de la file `llm_job`. */

@@ -83,9 +83,16 @@ class Ranker:
         seeker = feasibility.Seeker.from_profile(row)
         return cls(seeker, feasibility.version(seeker))
 
-    def reading(self, base_score: int, base_reason: str | None, offer: dict) -> dict:
-        """Colonnes d'`opportunity_user` pour une note d'intérêt : elle, et sa correction."""
-        ranked = feasibility.rerank(base_score, base_reason, facts_of(offer), self.seeker)
+    def reading(
+        self, base_score: int, base_reason: str | None, offer: dict, *, shown: int | None = None
+    ) -> dict:
+        """Colonnes d'`opportunity_user` pour une note d'intérêt : elle, et sa correction.
+
+        `shown` : la note à corriger quand ce n'est pas celle de la ligne — la médiane des
+        lectures de la même annonce (`rerank.plan_readings`). `base_score` reste celle de
+        la ligne."""
+        interest = base_score if shown is None else shown
+        ranked = feasibility.rerank(interest, base_reason, facts_of(offer), self.seeker)
         return {
             "base_score": base_score,
             "base_reason": base_reason,

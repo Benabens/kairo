@@ -4,6 +4,7 @@ deux sorties séparées — jamais `score`. Cas de référence : l'annonce Sony.
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from datetime import date
 from pathlib import Path
@@ -437,3 +438,134 @@ class WorkRightsTests(unittest.TestCase):
             self.assertEqual(f.verdict, fit.A_RISQUE, c)
             self.assertEqual(fit.blocking_reasons(f.fit_gaps), [])
         self.assertEqual(fit.load_me().get("work_rights"), ["EU", "CH"])
+
+
+class AccountProfileTests(unittest.TestCase):
+    """Le profil d'éligibilité d'un compte qui n'est pas le propriétaire vient de ce qu'il a
+    déclaré dans l'app (`profile`), jamais du fichier local `me.yaml`. Ce qu'il n'a pas
+    déclaré est inconnu : aucune exigence n'est jugée contre une valeur supposée."""
+
+    ROW = {
+        "study_level": "msc",
+        "earliest_start": "2027-02",
+        "max_full_time_months": 6,
+        "work_countries": ["EU", "CH"],
+        "languages": ["fr", "en"],
+    }
+
+    def test_what_the_account_declared_is_what_is_judged(self) -> None:
+        me = fit.me_from_profile(self.ROW)
+        req = _req(
+            study_level={"min": "phd", "quote": "PhD required"},
+            work_authorization={
+                "value": "required_no_sponsorship",
+                "quote": "We are unable to sponsor visas for this role",
+                "country": "DE",
+            },
+            spoken_languages=[{"name": "German", "level": "fluent", "quote": "fluent German"}],
+        )
+        f = fit.assess(req, me, TODAY)
+        self.assertEqual(f.verdict, fit.HORS_CIBLE)
+        by = {g.categorie: g for g in f.fit_gaps}
+        self.assertEqual((by["niveau"].niveau, by["niveau"].note), (fit.HORS_CIBLE, "toi : master"))
+        self.assertEqual(by["visa"].niveau, fit.OK)  # l'Allemagne est dans « UE + EEE »
+        self.assertEqual(
+            [(g.exigence, g.statut) for g in f.skill_gaps], [("German (fluent)", fit.MANQUANT)]
+        )
+        french = _req(spoken_languages=[{"name": "French", "level": "fluent", "quote": "French"}])
+        self.assertEqual(fit.assess(french, me, TODAY).skill_gaps[0].statut, fit.ACQUIS)
+        master = _req(study_level={"min": "msc", "quote": "Master's students"})
+        self.assertEqual(fit.assess(master, me, TODAY).verdict, fit.OK)
+        bachelor = fit.me_from_profile({**self.ROW, "study_level": "bsc"})
+        self.assertEqual(fit.assess(master, bachelor, TODAY).verdict, fit.A_RISQUE)
+
+    def test_nothing_declared_means_nothing_assumed(self) -> None:
+        blank = fit.me_from_profile({})
+        req = _req(
+            study_level={"min": "msc", "quote": "Master's students"},
+            commitment={"value": "full_time", "quote": "full-time"},
+            duration_months={"value": 12, "quote": "12-month placement"},
+            languages=[{"name": "Python", "hard": True, "quote": "strong Python"}],
+            documents=["Transcript"],
+        )
+        f = fit.assess(req, blank, TODAY)
+        # Ni niveau supposé (« bachelor »), ni durée maximale supposée (6 mois), ni
+        # compétences « manquantes » pour quelqu'un dont on ne sait rien.
+        self.assertEqual(f.verdict, fit.OK)
+        self.assertNotIn("niveau", [g.categorie for g in f.fit_gaps])
+        self.assertEqual(f.skill_gaps, [])
+        self.assertEqual(fit.me_from_profile(None), blank)
+
+    def test_a_declared_limit_is_applied_in_neutral_words(self) -> None:
+        me = fit.me_from_profile(self.ROW)
+        req = _req(
+            commitment={"value": "full_time", "quote": "full-time"},
+            duration_months={"value": 12, "quote": "12-month placement"},
+            start_window={"value": "2027-07", "quote": "from July 2027"},
+        )
+        f = fit.assess(req, me, TODAY)
+        self.assertEqual(f.verdict, fit.A_RISQUE)
+        self.assertEqual(f.fit_gaps[0].note, "12 mois > 6 (ta durée maximale) : à vérifier")
+        early = _req(
+            commitment={"value": "full_time", "quote": "full-time"},
+            start_window={"value": "2026-10", "quote": "start in October 2026"},
+        )
+        note = fit.assess(early, me, TODAY).fit_gaps[0].note
+        self.assertIn("avant 2027-02", note)
+        for owner_only in ("semestre", "me.yaml", "assistanat"):
+            self.assertNotIn(owner_only, note)
+        fine = _req(commitment={"value": "full_time", "quote": "full-time"})
+        self.assertNotIn("semestre", fit.assess(fine, me, TODAY).fit_gaps[0].note)
+
+    def test_an_unknown_enrolment_country_is_a_risk_not_a_verdict(self) -> None:
+        req = _req(
+            degree_country={"value": "US", "quote": "enrolled in a degree program in the US"}
+        )
+        f = fit.assess(req, fit.me_from_profile(self.ROW), TODAY)
+        self.assertEqual(f.verdict, fit.A_RISQUE)
+        self.assertEqual(f.fit_gaps[0].note, "toi : pays d'inscription non renseigné")
+
+    def test_enrolment_part_time_and_every_language_the_app_offers(self) -> None:
+        # L'app ne demande ni l'inscription à l'université ni le temps partiel : ni « inscrit
+        # en continu » ni « temps partiel possible toute l'année » ne sont affirmés. Et une
+        # langue déclarée dans l'app est reconnue, quelle qu'elle soit parmi celles proposées.
+        me = fit.me_from_profile({**self.ROW, "languages": ["sv", "ko", "fr"]})
+        req = _req(
+            enrollment_required={"value": True, "quote": "must be enrolled at a university"},
+            commitment={"value": "part_time", "quote": "20 hours per week"},
+            languages=[{"name": "Korean", "hard": True, "quote": "Korean speaker"}],
+            spoken_languages=[
+                {"name": "Swedish", "level": "fluent", "quote": "fluent Swedish"},
+                {"name": "Suédois", "level": "", "quote": "suédois courant"},
+                {"name": "German", "level": "", "quote": "German"},
+                {"name": "Klingon", "level": "", "quote": "Klingon"},
+            ],
+        )
+        f = fit.assess(req, me, TODAY)
+        self.assertEqual(f.verdict, fit.OK)
+        self.assertNotIn("inscription", [g.categorie for g in f.fit_gaps])
+        engagement = next(g for g in f.fit_gaps if g.categorie == "engagement")
+        self.assertEqual((engagement.statut, engagement.niveau), (fit.PARTIEL, fit.OK))
+        self.assertNotIn("toute l'année", engagement.note)
+        self.assertEqual(
+            {g.exigence: g.statut for g in f.skill_gaps},
+            {
+                "Korean": fit.ACQUIS,
+                "Swedish (fluent)": fit.ACQUIS,
+                "Suédois": fit.ACQUIS,
+                "German": fit.MANQUANT,  # une langue connue qu'il n'a pas déclarée
+                # « Klingon » : langue que l'app ne propose pas, donc ni acquise ni manquante.
+            },
+        )
+        # Toute langue que l'app propose a son nom ici : la liste est lue dans le générateur de
+        # l'app, pour que l'une ne change pas sans l'autre.
+        generator = Path(__file__).resolve().parents[2] / "app/scripts/gen-places.mjs"
+        block = re.search(r"const LANGUAGES = \[(.*?)\];", generator.read_text("utf-8"), re.S)
+        offered = sorted(re.findall(r'"([a-z]{2,3})"', block.group(1)))
+        self.assertGreaterEqual(len(offered), 40)
+        self.assertEqual(sorted(set(fit.LANGUAGE_CODES.values())), offered)
+
+    def test_the_owner_file_is_read_as_before(self) -> None:
+        self.assertEqual(fit.Profile(ME).level, "bsc")
+        self.assertEqual(fit.Profile({}).level, "bsc")  # fichier incomplet : tolérance d'avant
+        self.assertEqual(fit.Profile({}).max_full_time_months, 6)

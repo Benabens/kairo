@@ -165,6 +165,9 @@ les rend illisibles, la 036 les retire. Les chantiers 2, 3, 5 partent de l'état
   compte. `requirements.py` les extrait de l'annonce sans lire le profil (citations mot pour mot) :
   c'est un fait de l'annonce. Partagées, elles sont extraites une fois au lieu d'une fois par
   compte ; seule l'éligibilité (`fit_*`, calculée sans LLM) est par compte. À contester avant la fusion.
+  Depuis le 13/10, le worker lit les exigences de la tête du classement d'un compte public
+  (`docs/RANKING.md` § 8) : elles vont au catalogue, donc au compte suivant sans nouvel appel ; son
+  verdict, lui, est calculé avec le profil qu'il a déclaré (`requirements.profile_for`).
 - **Chantier 2** : écrire par `personal.py` ; ne jamais créer de job `claude-cli` ; un compte
   sans profil complet (`onboarded_at` null) ne se note pas ; l'éligibilité d'un autre compte se
   calcule depuis `profile` (pas `me.yaml`). Le `payload` d'un `llm_job` est écrit par le compte :

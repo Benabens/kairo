@@ -33,6 +33,11 @@ LIMITS: dict[str, dict[str, int]] = {
 # des règles de son profil, en appel direct pour répondre dans la minute.
 ONBOARDING_SCORES: dict[str, int] = {FREE: 40, PRO: 300}
 ONBOARDING_KIND = "onboarding"
+# Éligibilité d'un compte public (docs/RANKING.md § 8) : les exigences ne sont lues que pour
+# la tête de SON classement, dans le reste de son quota du jour d'extractions. Réglable sur le
+# service par `KAIRO_ELIGIBILITY_TOP` ; 0 coupe toute la chaîne (plus aucun appel de ce type).
+ELIGIBILITY_TOP = 50
+ELIGIBILITY_TOP_ENV = "KAIRO_ELIGIBILITY_TOP"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais
@@ -104,6 +109,17 @@ def estimate_usd(kind: str, items: int, *, batch: bool = False, model: str | Non
         model, input_tokens=tokens_in * factor, output_tokens=tokens_out * factor, batch=batch
     )
     return max(1, int(items)) * per_item
+
+
+def eligibility_top(env: dict[str, str] | os._Environ | None = None) -> int:
+    """`KAIRO_ELIGIBILITY_TOP` : taille de la tête du classement dont le worker lit les
+    exigences pour un compte public. Absent ou illisible = 50 ; 0 = chaîne coupée."""
+    raw = ((env if env is not None else os.environ).get(ELIGIBILITY_TOP_ENV) or "").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        return ELIGIBILITY_TOP
+    return value if value >= 0 else ELIGIBILITY_TOP
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

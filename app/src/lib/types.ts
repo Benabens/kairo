@@ -274,10 +274,13 @@ export interface Activity {
 
 export type ScrapeTrigger = "cron" | "manual";
 
-/** Types de job LLM (`llm_job.kind`, migration 016) — même liste que scraper/llm_worker.py. */
-export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan";
+/**
+ * Types de job (`llm_job.kind`, migrations 016 + 100) — même liste que scraper/llm_worker.py.
+ * `rerank` : recalcul du classement, le seul qui n'appelle aucune IA (backend `none`).
+ */
+export type LlmJobKind = "score" | "rescore" | "deadlines" | "requirements" | "apply_plan" | "rerank";
 export type LlmJobStatus = "queued" | "waiting" | "running" | "done" | "failed";
-export type LlmBackend = "claude-cli" | "sdk";
+export type LlmBackend = "claude-cli" | "sdk" | "none";
 
 /**
  * Job de la file `llm_job` (migrations 016 + 018), affiché dans Réglages :
@@ -334,12 +337,18 @@ export interface Profile {
   excludeKeywords: string[];
   locations: string[];
   alertThreshold: number; // score min pour alerte email
-  /** Niveau d'études ; null = non renseigné (le profil de Ben vient de son me.yaml). */
+  /** Niveau d'études ; null = non renseigné (une offre au-dessus de ce niveau descend). */
   studyLevel: StudyLevel | null;
   /** Début possible au plus tôt, « AAAA-MM » ; null = non renseigné. */
   earliestStart: string | null;
   /** Durée maximale à temps plein, en mois ; null = non renseignée. */
   maxFullTimeMonths: number | null;
+  /** Pays où le compte travaille sans visa : ISO-2 ou groupe `EU`. Vide = lieu sans effet sur la note. */
+  workCountries: string[];
+  /** Pays où il partirait avec un visa parrainé par l'employeur (ISO-2 ou `EU`). */
+  visaCountries: string[];
+  /** Langues de travail, ISO 639-1. Vide = langue de l'annonce sans effet sur la note. */
+  languages: string[];
   /** Faux = accueil du nouveau compte à faire : sans profil, la notation n'a pas de sens. */
   onboarded: boolean;
 }

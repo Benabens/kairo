@@ -106,7 +106,11 @@ jobs:
       # appel à une IA, idempotent. --scheduled : ne fait RIEN tant que le premier recalcul
       # n'a pas été lancé à la main (il réécrit toutes les lectures : c'est une décision).
       # Placé en dernier : un échec rougit le run sans rien empêcher de ce qui précède.
-      - name: Classement — faisabilité et doublons (sans IA)
+      # `!cancelled()` : c'est LE recalcul planifié de tous les comptes, hors du Mac ; il
+      # tourne même si une étape d'avant a échoué (un scan partiel reste à classer, et un
+      # profil modifié en base depuis la veille doit être rattrapé).
+      - name: Classement — faisabilité et doublons, tous les comptes (sans IA)
+        if: ${{ !cancelled() }}
         run: uv run python rerank.py --all --scheduled 2>&1 | tee rerank.log
 
 

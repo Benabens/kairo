@@ -29,6 +29,7 @@ import {
   readApplication,
   persistManualOpportunity,
   persistProfile,
+  readLlmJob,
   removeApplication,
   mockInboxView,
   mockTodaySlice,
@@ -78,8 +79,10 @@ import { toLlmJob } from "./data";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
-/** Résultat d'une action qui peut enfiler un job LLM (`saveProfile`, `enqueueLlmJob`). */
+/** Résultat d'une action qui enfile un job (`enqueueLlmJob`). */
 export type JobActionResult = { ok: true; job: LlmJob | null } | { ok: false; error: string };
+/** Résultat de `saveProfile` : les jobs que le changement a enfilés (aucun, un ou deux). */
+export type ProfileSaveResult = { ok: true; jobs: LlmJob[] } | { ok: false; error: string };
 
 /** Client serveur du contexte courant, ou `null` sans config Supabase (fixtures). */
 async function serverSupabase(): Promise<SupabaseClient | null> {
@@ -170,29 +173,53 @@ export async function deleteEvent(eventId: string): Promise<ActionResult> {
 }
 
 /**
- * Enregistre le profil ; si le changement rend les notes obsolètes (intitulé,
- * mots-clés recherchés ou exclus), enfile un job `rescore` — idempotent (RPC
- * `llm_job_enqueue`, migration 018), consommé par le worker du backend de
- * l'utilisateur. Un enfilement qui échoue (migration absente…) n'annule
- * jamais l'enregistrement du profil : il est journalisé, `job` reste null.
+ * Enregistre le profil, puis enfile ce que le changement périme (RPC `llm_job_enqueue`,
+ * idempotente : un seul job ouvert par type) — jamais de calcul ni d'appel LLM d'ici :
+ * - pays, langues ou niveau d'études → `rerank` : le classement est recalculé sans IA par
+ *   le worker toujours allumé, pour tous les comptes (migration 100, cadence bornée en base) ;
+ * - intitulé, mots-clés recherchés ou exclus → `rescore` : les notes sont refaites par le
+ *   worker du backend de l'utilisateur.
+ * Un enfilement qui échoue (migration absente, cadence dépassée…) n'annule jamais
+ * l'enregistrement du profil : il est journalisé, et le scan suivant rattrape.
  */
-export async function saveProfile(profile: Profile): Promise<JobActionResult> {
+export async function saveProfile(profile: Profile): Promise<ProfileSaveResult> {
   try {
     const sb = await serverSupabase();
-    if (!sb) return { ok: true, job: null };
-    const stale = await persistProfile(sb, profile);
-    if (!stale) return { ok: true, job: null };
-    try {
-      // Cadence bornée (migration 071) : le profil est enregistré, la renotation attendra.
-      if (!(await rateLimit(sb, "llm_enqueue")).allowed) return { ok: true, job: null };
-      const job = await enqueueViaRpc(sb, "rescore", { reason: "profile_changed", max_stale: 500 });
-      return { ok: true, job };
-    } catch (err) {
-      console.warn("[kairo/llm] job rescore non enfilé :", err instanceof Error ? err.message : err);
-      return { ok: true, job: null };
+    if (!sb) return { ok: true, jobs: [] };
+    const effects = await persistProfile(sb, profile);
+    const jobs: LlmJob[] = [];
+    if (effects.rerank) {
+      const job = await enqueueOrLog(sb, "rerank", { reason: "profile_changed" });
+      if (job) jobs.push(job);
     }
+    // Cadence bornée (migration 071) : le profil est enregistré, la renotation attendra.
+    if (effects.rescore && (await rateLimit(sb, "llm_enqueue")).allowed) {
+      const job = await enqueueOrLog(sb, "rescore", { reason: "profile_changed", max_stale: 500 });
+      if (job) jobs.push(job);
+    }
+    return { ok: true, jobs };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Relit un job du compte : Réglages suit le recalcul du classement jusqu'à sa fin. */
+export async function fetchLlmJob(jobId: string): Promise<LlmJob | null> {
+  try {
+    const sb = await serverSupabase();
+    return sb && /^[0-9a-f-]{36}$/i.test(jobId) ? await readLlmJob(sb, jobId) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Enfile un job ; un refus est journalisé (type seulement, jamais de contenu) et rend null. */
+async function enqueueOrLog(sb: SupabaseClient, kind: LlmJobKind, payload: Record<string, unknown>): Promise<LlmJob | null> {
+  try {
+    return await enqueueViaRpc(sb, kind, payload);
+  } catch (err) {
+    console.warn(`[kairo/llm] job ${kind} non enfilé :`, err instanceof Error ? err.message : err);
+    return null;
   }
 }
 
@@ -319,12 +346,11 @@ export async function finishOnboarding(input: OnboardingInput): Promise<Onboardi
     const sb = await serverSupabase();
     if (!sb) return { ok: true }; // démo : rien à enregistrer
     await persistProfile(sb, parsed.profile, { onboarding: true });
-    try {
-      // `rescore` : la notation des offres POUR CE COMPTE (`score` note le scan du jour, à Ben seul).
-      await enqueueViaRpc(sb, "rescore", { reason: "onboarding" });
-    } catch (err) {
-      console.warn("[kairo/llm] première notation non enfilée :", err instanceof Error ? err.message : err);
-    }
+    // `rerank` : les copies d'une même annonce se rangent derrière une seule ligne, sans IA.
+    // `rescore` : la notation des offres POUR CE COMPTE (`score` note le scan du jour, à Ben
+    // seul) ; elle écrit chaque note déjà corrigée par le profil qui vient d'être enregistré.
+    await enqueueOrLog(sb, "rerank", { reason: "onboarding" });
+    await enqueueOrLog(sb, "rescore", { reason: "onboarding" });
     return { ok: true };
   } catch (err) {
     console.error("[kairo/bienvenue] profil non enregistré :", err instanceof Error ? err.message : err);

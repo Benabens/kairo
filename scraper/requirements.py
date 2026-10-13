@@ -16,8 +16,12 @@ chercher (projets, CV) — voir `requirements_report.py` pour l'agrégat.
 
 Garde-fous, identiques à `deadlines_llm.py` :
 
-- **backend `claude-cli` uniquement** (abonnement Claude Code, aucun appel
-  facturé) — un backend facturé est refusé ;
+- **le propriétaire : backend `claude-cli` uniquement** (abonnement Claude Code,
+  aucun appel facturé) — un backend facturé lui est refusé. **Un autre compte**
+  (docs/RANKING.md § 8) : le worker `sdk` lit les exigences de la tête de SON
+  classement (`--top 50 --limit <reste de son quota du jour>`), plafonds de
+  dépense vérifiés avant l'appel ; son verdict est calculé avec le profil
+  qu'il a déclaré dans l'app (`profile_for`), jamais avec `me.yaml` ;
 - **rien d'inventé** : chaque exigence dure doit porter une citation VERBATIM
   retrouvée mot pour mot dans la description (`validate()`, testée) ; citation
   introuvable → l'exigence est jetée ; champ absent → null, jamais déduit ;
@@ -32,7 +36,9 @@ Garde-fous, identiques à `deadlines_llm.py` :
   annonce dont l'appel échoue n'est pas marquée et sera retentée ; après
   --max-failures échecs d'affilée, le run s'arrête ;
 - le verdict d'éligibilité et les écarts sont calculés SANS LLM par `fit.py`
-  (déterministe, testé) contre `me.yaml` — `--refit` les recalcule seuls.
+  (déterministe, testé) contre le profil du compte (`me.yaml` pour le
+  propriétaire) — `--refit` les recalcule seuls ; une annonce déjà lue pour un
+  compte donne son verdict au suivant sans nouvel appel (`judge_head`).
 
 Journal : `output/requirements.jsonl` (verdict, raisons, exigences jetées).
 """
@@ -739,28 +745,91 @@ def fetch_candidates(
     return rows
 
 
-def fetch_top(
-    client, *, kinds: tuple[str, ...], top: int, today: date | None = None
-) -> tuple[list[dict], int]:
-    """La tête du classement du compte — les `top` offres ouvertes les mieux notées (note
-    corrigée par la faisabilité) qui ont leur texte, quelle que soit leur échéance — et,
-    parmi elles, celles jamais analysées. Rend (à analyser, taille de la tête).
+_PROFILE_COLUMNS = "study_level,earliest_start,max_full_time_months,work_countries,languages"
 
-    C'est ce que le compte regarde en premier : l'éligibilité y est calculée d'abord. À
-    chaque passe, seules les offres ENTRÉES dans la tête depuis la dernière coûtent un appel."""
-    today = today or date.today()
+
+def profile_for(client) -> dict:
+    """Le profil d'éligibilité du compte pour lequel `client` agit : le fichier `me.yaml`
+    pour le propriétaire (c'est le sien), ce que le compte a déclaré dans l'app pour tout
+    autre — jamais le fichier du propriétaire prêté à quelqu'un d'autre."""
+    if getattr(client, "kairo_is_owner", False):
+        return fit.load_me()
+    rows = (
+        client.table("profile")
+        .select(_PROFILE_COLUMNS)
+        .eq("user_id", personal.user_of(client))
+        .limit(1)
+        .execute()
+        .data
+    )
+    return fit.me_from_profile(rows[0] if rows else None)
+
+
+def _head(client, columns: str, *, kinds: tuple[str, ...], top: int, today: date) -> list[dict]:
+    """La tête du classement du compte : les `top` offres ouvertes les mieux notées (note
+    corrigée par la faisabilité) qui ont leur texte, quelle que soit leur échéance.
+
+    Pour un autre compte que le propriétaire, jamais une offre qu'il a ajoutée à la main : son
+    texte est le sien, il ne quitte pas sa lecture (docs/TENANCY.md § 9) — ni vers un modèle,
+    ni vers le journal du worker."""
     q = (
-        personal.without_copies(
-            client.table(personal.VIEW).select(_SELECT + ",requirements_checked_at")
-        )
+        personal.without_copies(client.table(personal.VIEW).select(columns))
         .gt("score", 0)
         .not_.is_("description", "null")
         .or_(f"deadline.is.null,deadline.gte.{today.isoformat()}")
     )
+    if not getattr(client, "kairo_is_owner", False):
+        q = q.is_("added_by", "null")
     if kinds:
         q = q.in_("kind", list(kinds))
-    head = q.order("score", desc=True).order("id").limit(max(0, top)).execute().data
-    return [r for r in head if not r.get("requirements_checked_at")], len(head)
+    return q.order("score", desc=True).order("id").limit(max(0, top)).execute().data
+
+
+def fetch_top(
+    client, *, kinds: tuple[str, ...], top: int, limit: int = 0, today: date | None = None
+) -> tuple[list[dict], int]:
+    """Dans la tête du classement du compte, les annonces jamais analysées — au plus `limit`
+    (0 = toutes ; le worker y met le reste du quota du jour d'un compte public). Rend (à
+    analyser, taille de la tête).
+
+    C'est ce que le compte regarde en premier : l'éligibilité y est calculée d'abord. À
+    chaque passe, seules les offres ENTRÉES dans la tête depuis la dernière coûtent un appel."""
+    head = _head(
+        client,
+        _SELECT + ",requirements_checked_at",
+        kinds=kinds,
+        top=top,
+        today=today or date.today(),
+    )
+    unread = [r for r in head if not r.get("requirements_checked_at")]
+    return (unread[:limit] if limit > 0 else unread), len(head)
+
+
+def judge_head(
+    client, me: dict, *, kinds: tuple[str, ...], top: int, today: date | None = None
+) -> int:
+    """Dans la tête du classement du compte, les annonces DÉJÀ lues (leurs exigences sont un
+    fait du catalogue, lues pour ce compte ou pour un autre) : le verdict est calculé avec SON
+    profil, et écrit quand il manque ou qu'il n'est plus celui de son profil d'aujourd'hui
+    (il a changé son niveau, ses pays…). Aucun appel LLM, rien à payer. Rend le nombre de
+    verdicts écrits."""
+    today = today or date.today()
+    columns = (
+        "id,requirements,requirements_checked_at,fit_checked_at,fit_verdict,fit_gaps,skill_gaps"
+    )
+    head = _head(client, columns, kinds=kinds, top=top, today=today)
+    done = 0
+    for row in head:
+        if not row.get("requirements_checked_at"):
+            continue
+        verdict = fit.assess(row.get("requirements") or {}, me, today).to_columns()
+        current = {k: row.get(k) or ([] if k != "fit_verdict" else None) for k in verdict}
+        if row.get("fit_checked_at") and current == verdict:
+            continue
+        payload = {**verdict, "fit_checked_at": datetime.now(UTC).isoformat()}
+        db.update_offer(client, row["id"], payload)
+        done += 1
+    return done
 
 
 def count_candidates(
@@ -927,7 +996,7 @@ def main() -> None:
         default=0,
         metavar="N",
         help="la tête du classement : les N offres ouvertes les mieux notées, sans condition "
-        "d'échéance (remplace --days / --limit)",
+        "d'échéance (remplace --days ; --limit borne alors les nouvelles lectures)",
     )
     ap.add_argument("--ids", default=None, help="ids précis, séparés par des virgules")
     ap.add_argument(
@@ -957,12 +1026,12 @@ def main() -> None:
     started = time.monotonic()
 
     client = db.get_client()
-    me = fit.load_me()
+    me = profile_for(client)
     if args.refit:
         done, blocking = refit(client, me)
         print(
             f"Recalculé : {done} annonce(s), {blocking} bloquante(s) — "
-            "depuis me.yaml, aucun appel LLM."
+            "depuis le profil du compte, aucun appel LLM."
         )
         return
 
@@ -985,7 +1054,11 @@ def main() -> None:
         raise SystemExit("Backend facturé refusé pour le propriétaire (abonnement seulement).")
 
     if args.top > 0 and not ids:
-        rows, head = fetch_top(client, kinds=kinds, top=args.top)
+        if not args.dry_run:
+            judged = judge_head(client, me, kinds=kinds, top=args.top)
+            if judged:
+                print(f"  · {judged} annonce(s) déjà lue(s) : verdict calculé, sans appel")
+        rows, head = fetch_top(client, kinds=kinds, top=args.top, limit=args.limit)
         total = len(rows)
         kinds_label = "/".join(kinds) or "tous types"
         scope = f"{kinds_label}, tête du classement ({head} offre(s) avec texte)"
@@ -1000,7 +1073,8 @@ def main() -> None:
         f"▸ exigences : {total if total is not None else '?'} annonce(s) "
         f"{'à ré-analyser' if args.recheck else 'jamais analysée(s)'} "
         f"({scope}) "
-        f"→ {len(rows)} ce run · gratuit — {llm_client.mode}, modèle {args.model}"
+        f"→ {len(rows)} ce run · {'facturé (API)' if llm_client.billed else 'gratuit'} — "
+        f"{llm_client.mode}, modèle {args.model}"
     )
     if not rows:
         print("Rien à analyser — périmètre à jour.")
@@ -1022,18 +1096,32 @@ def main() -> None:
         f"▸ {n_calls} lot(s) de ≤{bs}, {workers} en parallèle"
         f"{limiter.workers_note(args.workers, workers)} — Ctrl-C reprend au prochain run"
     )
-    report = check_rows(
-        rows,
-        llm_client,
-        make_writer(client),
-        me=me,
-        workers=workers,
-        batch_size=bs,
-        max_failures=args.max_failures,
-    )
+    report = RunReport()
+    written = 0
+    inner = make_writer(client)
+
+    def write(*row_and_verdict) -> None:
+        nonlocal written
+        inner(*row_and_verdict)
+        written += 1
+
+    try:
+        report = check_rows(
+            rows,
+            llm_client,
+            write,
+            me=me,
+            workers=workers,
+            batch_size=bs,
+            max_failures=args.max_failures,
+        )
+    finally:
+        # sdk seulement. Même si la passe casse en route : le coût ET les annonces déjà
+        # écrites comptent dans les plafonds et dans le quota du jour du compte, sinon la
+        # reprise les repaierait sans les voir.
+        routing.record_usage_env(route, "requirements", items=max(report.checked, written))
 
     st = llm_client.stats
-    routing.record_usage_env(route, "requirements", items=report.checked)  # sdk seulement
     print(
         f"\nTerminé : {report.checked} annonce(s) analysée(s) en "
         f"{_fmt_duration(time.monotonic() - started)} · "
@@ -1041,7 +1129,11 @@ def main() -> None:
         f"{report.dropped_items} exigence(s) jetée(s) "
         f"(citation introuvable) · {report.failed} annonce(s) en échec"
         + (f" · {report.retried_alone} relancée(s) seule(s)" if report.retried_alone else "")
-        + f" · coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
+        + (
+            f" · coût ${st.cost_usd:.4f} (API, facturé au compte)"
+            if llm_client.billed
+            else f" · coût nominal ${st.cost_usd:.2f} (abonnement Claude Code, non facturé)"
+        )
     )
     if report.write_failures:
         print(
@@ -1058,7 +1150,11 @@ def main() -> None:
     for e in list(dict.fromkeys(st.errors))[:3]:
         print(f"  ⚠ {e}")
     print_examples(report, args.show)
-    remaining = count_candidates(client, days=days, kinds=kinds)
+    # Ce qui reste à lire dans CE périmètre : la tête du classement, ou la fenêtre d'échéances.
+    if args.top > 0 and not ids:
+        remaining = max(0, len(rows) - report.checked)
+    else:
+        remaining = count_candidates(client, days=days, kinds=kinds)
     if remaining is not None:
         print(
             f"\nReste dans le périmètre : {remaining} annonce(s) jamais analysée(s)"

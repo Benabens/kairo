@@ -1,7 +1,7 @@
 "use client";
 
 import { formatDateShort, formatRelative } from "@/lib/format";
-import { featuredJob, jobHeadline, jobMeta, jobState } from "@/lib/llm-jobs";
+import { aiJobs, featuredJob, jobHeadline, jobMeta, jobState } from "@/lib/llm-jobs";
 import { useAppState } from "@/lib/store";
 import type { LlmJob } from "@/lib/types";
 
@@ -14,8 +14,10 @@ import type { LlmJob } from "@/lib/types";
  */
 export function LlmJobsSection() {
   const { llmJobs, owner } = useAppState();
-  const featured = featuredJob(llmJobs);
-  const others = llmJobs.filter((j) => j.id !== featured?.id).slice(0, 4);
+  // Le recalcul du classement n'appelle aucune IA : son état se lit sous « Faisabilité ».
+  const jobs = aiJobs(llmJobs);
+  const featured = featuredJob(jobs);
+  const others = jobs.filter((j) => j.id !== featured?.id).slice(0, 4);
 
   return (
     <section className="set-sect">

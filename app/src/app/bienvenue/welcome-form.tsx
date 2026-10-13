@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
+import type { Places } from "@/lib/feasibility";
 import { cleanTags, HEADLINE_MAX, STUDY_LEVEL_LABELS, TAGS_MAX, type OnboardingField } from "@/lib/onboarding";
 import { STUDY_LEVELS } from "@/lib/types";
 import { completeOnboarding, type WelcomeState } from "./actions";
@@ -12,6 +14,9 @@ const ORDER: OnboardingField[] = ["headline", "keywords", "locations", "studyLev
 export function WelcomeForm() {
   const [state, action, pending] = useActionState(completeOnboarding, INITIAL);
   const form = useRef<HTMLFormElement>(null);
+  // Listes fermées, tenues ici : un pays ajouté d'un côté quitte l'autre (`withPlace`).
+  const [places, setPlaces] = useState<Places>({ workCountries: [], visaCountries: [] });
+  const [languages, setLanguages] = useState<string[]>([]);
   // Une erreur vaut pour la réponse qui l'a produite : dès que son champ est modifié, elle
   // s'efface (le serveur revalide à l'envoi suivant).
   const [touched, setTouched] = useState<{ after: WelcomeState; fields: Set<string> }>({ after: state, fields: new Set() });
@@ -78,7 +83,7 @@ export function WelcomeForm() {
       <Field
         name="studyLevel"
         label="Niveau d'études"
-        help="Pour te signaler les offres réservées à un autre niveau."
+        help="Une offre qui demande un niveau au-dessus du tien descend dans le classement."
         error={errors.studyLevel}
       >
         {(ids) => (
@@ -92,6 +97,60 @@ export function WelcomeForm() {
               </option>
             ))}
           </select>
+        )}
+      </Field>
+
+      {/* Faisabilité : facultatif. Vide, aucune offre n'est pénalisée pour son lieu ou sa langue. */}
+      <Field
+        name="workCountries"
+        label="Pays sans visa"
+        optional
+        help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse ; aucune offre n'est écartée."
+      >
+        {(ids) => (
+          <PlaceChoices
+            list="workCountries"
+            places={places}
+            onChange={setPlaces}
+            name="workCountries"
+            id={ids.id}
+            describedBy={ids["aria-describedby"]}
+          />
+        )}
+      </Field>
+
+      <Field
+        name="visaCountries"
+        label="Pays avec visa"
+        optional
+        help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis."
+      >
+        {(ids) => (
+          <PlaceChoices
+            list="visaCountries"
+            places={places}
+            onChange={setPlaces}
+            name="visaCountries"
+            id={ids.id}
+            describedBy={ids["aria-describedby"]}
+          />
+        )}
+      </Field>
+
+      <Field
+        name="languages"
+        label="Langues de travail"
+        optional
+        help="Une annonce écrite dans une autre langue descend."
+      >
+        {(ids) => (
+          <LanguageChoices
+            value={languages}
+            onChange={setLanguages}
+            name="languages"
+            id={ids.id}
+            describedBy={ids["aria-describedby"]}
+          />
         )}
       </Field>
 
@@ -149,7 +208,8 @@ function Field({
   optional = false,
   children,
 }: {
-  name: OnboardingField;
+  /** Les listes fermées (pays, langues) ne peuvent pas être refusées : pas d'erreur pour elles. */
+  name: OnboardingField | "workCountries" | "visaCountries" | "languages";
   label: string;
   help: string;
   error?: string;

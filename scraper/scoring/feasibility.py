@@ -11,11 +11,14 @@ peut réellement y aller. `rerank` la corrige avec ce que l'annonce dit d'elle-m
 - niveau    niveau demandé au-dessus de celui du compte : pénalité selon l'écart ;
             formulation ambiguë (« Student Researcher ») : signalée, presque sans effet ;
 - langue    annonce écrite dans une langue que le compte ne déclare pas parler ; langue
-            seulement suggérée par le titre : signalée, presque sans effet.
+            seulement suggérée par le titre : signalée, presque sans effet ;
+- contrat   annonce rangée en stage dont ni le titre ni le texte ne parlent de stage (la
+            recherche « internship » de LinkedIn rend aussi des postes salariés) : la moitié ;
+            titre de poste confirmé : moins encore. La seule règle qui ne lit pas le profil.
 
-Un champ non déclaré éteint SA règle : profil vide = note inchangée. Les pénalités se
-multiplient, et la raison les nomme avant celle de l'IA. Rien ici ne lit un texte libre du
-compte et rien ne part dans un prompt.
+Un champ non déclaré éteint SA règle : profil vide = seule la règle du contrat joue. Les
+pénalités se multiplient, et la raison les nomme avant celle de l'IA. Rien ici ne lit un
+texte libre du compte et rien ne part dans un prompt.
 
 `version` change quand le barème ou ces champs du profil changent : `rerank.py` sait alors
 quelles lectures recalculer, sans jamais refaire une note d'IA.
@@ -30,8 +33,8 @@ from dataclasses import dataclass
 
 from .geo import EU_EEA
 
-# À incrémenter quand le barème ci-dessous change.
-RANK_VERSION = "rank-v1"
+# À incrémenter quand le barème ci-dessous change. v2 (13/10/2026) : type de contrat.
+RANK_VERSION = "rank-v2"
 
 LEVELS = {"highschool": 0, "bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 
@@ -44,6 +47,11 @@ _LEVEL_GAP_FACTORS = {1: 0.7, 2: 0.4, 3: 0.2}
 _LEVEL_UNSURE_FACTOR = 0.85
 _FOREIGN_LANGUAGE_FACTOR = 0.3
 _LANGUAGE_UNSURE_FACTOR = 0.85
+# Annonce rangée en stage dont ni le titre ni le texte ne parlent de stage : la moitié, soit
+# sous le plafond des postes salariés du barème de l'IA (`scoring/llm.JOB_CEILING`, 49) même
+# pour la meilleure note. Titre de poste confirmé (« Senior », « Lead ») : plus bas encore.
+_UNMARKED_ROLE_FACTOR = 0.5
+_SENIOR_ROLE_FACTOR = 0.3
 
 # Groupes acceptés dans `work_countries` / `visa_countries`.
 _GROUPS: dict[str, frozenset[str]] = {"EU": EU_EEA, "UE": EU_EEA, "EEA": EU_EEA, "EEE": EU_EEA}
@@ -225,12 +233,24 @@ def _language(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[st
     return _FOREIGN_LANGUAGE_FACTOR, f"annonce en {label}", ["langue:non-parlée"]
 
 
+def _contract(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]:
+    """Annonce rangée en stage qui n'en est pas un (`signals.role`). Ne lit pas le profil :
+    c'est l'annonce qui est mal rangée, pour tous les comptes."""
+    role = signals.get("role")
+    if role == "senior":
+        return _SENIOR_ROLE_FACTOR, "poste confirmé, pas un stage", ["type:poste-confirmé"]
+    if role == "unmarked":
+        note = "titre sans mention de stage : poste salarié probable"
+        return _UNMARKED_ROLE_FACTOR, note, ["type:à-vérifier"]
+    return 1.0, None, []
+
+
 def _assess(signals: dict | None, seeker: Seeker) -> tuple[float, list[str], list[str]]:
-    """(facteur, phrases, drapeaux) : les trois règles, dans l'ordre lieu, niveau, langue."""
+    """(facteur, phrases, drapeaux) : les règles, dans l'ordre lieu, niveau, langue, contrat."""
     factor = 1.0
     notes: list[str] = []
     flags: list[str] = []
-    for rule in (_place, _level, _language):
+    for rule in (_place, _level, _language, _contract):
         rule_factor, note, rule_flags = rule(signals or {}, seeker)
         factor *= rule_factor
         if note:

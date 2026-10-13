@@ -44,8 +44,18 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
 4. **Avant chaque appel** : plafond global `KAIRO_SPEND_CAP_USD`, plafond du compte, quota du plan.
    Le budget est décidé par le worker, jamais par ce que le compte a écrit dans le job.
 5. Tout autre type de job est refusé pour un compte non propriétaire (notation du scan, échéances,
-   exigences, dossier : ces scripts lisent le profil de Ben) ; et son `rescore` ne lance jamais
+   dossier : ces scripts lisent le profil de Ben) ; et son `rescore` ne lance jamais
    `rescore.py` mais `account_score.py`, qui lit par `my_opportunity` et écrit par `personal.write`.
+5 bis. **Éligibilité de la tête du classement** (13/10, `docs/RANKING.md` § 8) : quand la notation
+   d'un compte finit, le worker enfile lui-même un job `requirements` pour ce compte (le compte ne
+   peut pas l'enfiler). Il lit les exigences des annonces en tête de SON classement, dans le reste
+   de son quota du jour d'extractions (5 en gratuit, 50 en Pro), plafonds de dépense vérifiés
+   avant l'appel, avec le profil que le compte a déclaré dans l'app. Puis il enfile le recalcul de
+   son classement. Interrupteur : variable `KAIRO_ELIGIBILITY_TOP` du service (taille de la tête,
+   défaut 50 ; 0 = chaîne coupée, aucun appel de ce type).
+5 ter. **Recalcul du classement** (job `rerank`, backend `none`, migration 100) : aucune IA, donc ni
+   routage, ni quota, ni plafond. Le worker le prend pour TOUS les comptes, propriétaire compris,
+   avant les jobs d'IA : un changement de profil dans l'app se voit en quelques secondes.
 6. Redéploiement ou arrêt : la passe en cours est interrompue, son job remis en file aussitôt ; un
    job resté « running » plus de 20 minutes (worker tué net) est remis en file, balayage toutes les
    10 minutes. Un lot déjà soumis est repris, pas repayé, et pèse dans le plafond global dès sa

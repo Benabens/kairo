@@ -1,8 +1,8 @@
 # Classement des offres — intérêt, faisabilité, doublons
 
-État au 12/10/2026 (branche `ranking-1210`). Mesures et tête du classement avant / après :
-`docs/ranking-1210.md`. Ce document décrit le calcul ; il remplace ce que disaient les notes
-d'avant sur « le score ».
+État au 13/10/2026 (branches `ranking-1210`, fusionnée, puis `ranking-2`). Mesures et tête du
+classement avant / après : `docs/ranking-1210.md` (12/10) et § 10 (13/10). Ce document décrit le
+calcul ; il remplace ce que disaient les notes d'avant sur « le score ».
 
 ## 1. Deux notes par lecture
 
@@ -36,13 +36,19 @@ Colonnes de `profile` lues par le calcul (migration 090, plus `study_level` de l
 | `languages` | langues parlées, codes ISO 639-1 | la règle de la langue est éteinte |
 | `study_level` | `highschool`, `bsc`, `bsc_final`, `msc`, `phd` | la règle du niveau est éteinte |
 
-Profil vide = note inchangée. Ces champs ne partent dans aucun prompt.
+Un champ vide éteint sa règle. Ces champs ne partent dans aucun prompt.
 
-Deux points à savoir :
+Trois points à savoir :
 
-- **aucun écran ne permet encore de les saisir** (§ 9). Au 12/10 au soir, seul le profil du
-  propriétaire les porte (posés en base par Cowork). Pour un compte qui ne les a pas, seuls les
-  doublons changent quelque chose ;
+- **saisie** (13/10) : Réglages → « Faisabilité », pour tous les comptes, propriétaire compris,
+  et l'accueil d'un nouveau compte (facultatif, vide par défaut). Les listes sont fermées : le
+  groupe « Union européenne et EEE », 250 pays, 41 langues (`app/src/lib/feasibility.ts`,
+  libellés générés par `app/scripts/gen-places.mjs`). L'app n'écrit que des codes du barème,
+  et jamais le même pays dans les deux listes. Le vocabulaire de `study_level` écrit par l'app
+  est mot pour mot celui de `feasibility.LEVELS` (un test de l'app lit le fichier Python) ;
+- **un changement de profil recalcule le classement du compte** sans attendre le scan : l'app
+  enfile un job `rerank` (§ 7). Un profil modifié en base sans passer par l'app est rattrapé
+  par le recalcul planifié du lendemain ;
 - **lieux souhaités** (`locations`) : ils restent lus par le prompt des comptes non propriétaires
   (« lieu hors des lieux souhaités » = 50-79). Le calcul de faisabilité ne les lit pas : la liste
   du propriétaire couvre le monde entier, et une seconde pénalité s'ajouterait à celle de l'IA.
@@ -60,9 +66,24 @@ dans `opportunity.signals` (migration 091) — un fait de l'annonce, valable pou
   anglais ;
 - `level`, `level_sure`, `level_quote` : niveau minimal demandé (`msc`, `phd`, `bsc_final`).
   « Bachelor's or Master's », « BS/MS » = ouvert, rien n'est retenu. « Student Researcher »,
-  « final year », un souhait (« preferred », « or equivalent ») = ambigu. Dans une description,
+  « final year », un souhait (« preferred », « or equivalent experience ») = ambigu. Un diplôme
+  équivalent (« Bac+5 ou équivalent ») reste le même niveau. Dans une description,
   seule une phrase qui parle du candidat compte (« currently pursuing… », « Students in
-  their… ») : « our lab hosts PhD students » ne demande rien ;
+  their… », « Actuellement en Bac+5 », « Vous êtes étudiant·e… », « Vous suivez un cursus de
+  niveau… », « Profil : M1 ou M2 ») : « our lab hosts PhD students » ne demande rien. Les puces
+  et la mise en valeur du Markdown des agrégateurs sont défaites avant lecture ;
+- **stage de six mois en France** (13/10) : sans autre indice, c'est le plus souvent le stage de
+  fin d'études. `level` = `msc`, `level_sure` = faux, la citation est la durée lue (« 6 mois »).
+  Jamais pour une fourchette (« 4 à 6 mois »), jamais hors de France (ailleurs, six mois est un
+  placement de licence), jamais quand l'annonce dit son niveau ;
+- `role` (13/10) : une annonce **rangée en stage** en est-elle un ? Le rangement vient de la
+  recherche qui l'a trouvée (« internship » sur LinkedIn ou Indeed rend aussi des postes
+  salariés), pas de l'annonce. `unmarked` : ni le titre ni le texte ne parlent de stage, de
+  stagiaire, d'étudiant, d'alternance, de thèse… dans les langues du catalogue ; `senior` : le
+  titre nomme un poste confirmé (Senior, Staff, Lead, Head of…), sauf si le texte dit que le
+  poste est un stage, ou si le mot désigne quelqu'un d'autre (« Assistant to the Head of… »).
+  Absent : rien à signaler, ou autre espace. Jamais pour une offre ajoutée à la main : c'est le
+  compte qui l'a rangée, pas une recherche ;
 - `sponsor`, `sponsor_quote` : `refused` quand une négation précède le sponsoring dans la même
   proposition (« unable to sponsor », « without sponsorship », « must be authorized to work ») ;
   `offered` quand l'annonce le propose. Ni l'un ni l'autre pour une question du formulaire, un
@@ -99,9 +120,17 @@ tombe jamais à 0 (palier réservé aux offres écartées).
 | | formulation ambiguë | × 0,85 | `niveau:à-vérifier` |
 | Langue | annonce dans une langue non déclarée | × 0,3 | `langue:non-parlée` |
 | | langue seulement suggérée par le titre | × 0,85 | `langue:à-vérifier` |
+| Contrat | annonce rangée en stage, sans mention de stage (`role` = `unmarked`) | × 0,5 | `type:à-vérifier` |
+| | … dont le titre nomme un poste confirmé (`senior`) | × 0,3 | `type:poste-confirmé` |
 
 Le principe : une pénalité forte demande une preuve lue dans l'annonce ; un indice est signalé et
 ne retire presque rien.
+
+La règle du contrat est la seule qui ne lit pas le profil : c'est l'annonce qui est mal rangée,
+pour tous les comptes. La moitié, c'est sous le plafond des postes salariés du barème de l'IA
+(`scoring/llm.JOB_CEILING`, 49) même pour la meilleure note. Elle ne joue que dans l'espace des
+stages : un compte qui cherche un emploi garde ses notes dans l'espace des postes. Au 13/10,
+3 750 lignes sans mention de stage viennent de LinkedIn et d'Indeed, 16 des pages carrières.
 
 Une annonce multi-lieux prend le meilleur de ses pays. Exemples réels : Meta à New York 96 → 53 ;
 NVIDIA à Taipei 92 → 18 ; NAVER Cloud à Séoul, en coréen, 92 → 6 ; « stage de fin d'études » à
@@ -146,7 +175,14 @@ lecture (`rerank.plan_readings`) :
 - seulement si le compte voit la ligne gardée ;
 - jamais une offre qu'il suit à son kanban : sa carte garde sa note ;
 - tant que la ligne gardée n'a pas de note, la mieux notée de ses copies reste visible à sa
-  place, avec sa propre note. Aucune note n'est recopiée d'une ligne à l'autre.
+  place ;
+- **une note par annonce** (13/10) : la même annonce lue sur deux sources reçoit de l'IA des
+  notes à dix points d'écart (444 annonces, 7 points en moyenne, 124 à dix points ou plus). La
+  ligne visible porte la **médiane** des vraies lectures de l'annonce pour ce compte (la sienne
+  et celles des copies cachées derrière elle) ; sa raison le dit : `(aussi sur LinkedIn ; note
+  médiane de 2 lectures)`. Une note de repli (`[heuristique]`) ou une offre écartée par les
+  règles n'entre jamais dans la médiane. Aucune note d'intérêt n'est recopiée d'une ligne à
+  l'autre : `base_score` reste celle de chaque ligne.
 
 Une copie n'est plus envoyée à l'IA (`personal.without_copies` : `rescore.py`,
 `requirements.py` ; `account_score.py`).
@@ -168,7 +204,16 @@ L'ancien nettoyage `dedupe_cleanup.py --apply`, qui supprime, n'est plus utile p
   quota du compte borne ce qu'elle lit.
 - **`rerank.py`** : rejoue tout, sans IA. Trois passes : faits des annonces à (re)lire, doublons,
   lectures de chaque compte. Chaque passe n'écrit que ce qui diffère : une seconde exécution
-  n'écrit rien.
+  n'écrit rien. Si le profil d'un compte change pendant que sa passe écrit, elle est rejouée.
+- **Le job `rerank`** (migration 100) : un changement de profil dans l'app, ou la fin de
+  l'accueil, enfile ce job (`llm_job`, backend `none` : aucune IA). Le worker toujours allumé
+  (Railway) le prend pour tous les comptes, propriétaire compris, avant les jobs d'IA, et lance
+  `rerank.py --user-id <compte> --stale-facts`. Ni routage, ni quota, ni plafond : rien n'est
+  payé. Un seul job ouvert par compte ; au plus 20 par heure et par compte, borné en base
+  (`rate_limit_rule`, action `rerank`) ; ce que le compte écrit dans le payload est jeté. Si le
+  profil change encore pendant que le job tourne, la RPC le marque « à refaire » : le worker ne
+  le dit terminé que si ce drapeau est absent, sinon il le relance aussitôt. Une relance compte
+  dans la même cadence qu'un job neuf.
 
 ## 7. Exploitation
 
@@ -176,14 +221,26 @@ L'ancien nettoyage `dedupe_cleanup.py --apply`, qui supprime, n'est plus utile p
     uv run python rerank.py --all --dry-run --report 25   # ce qui changerait, rien d'écrit
     uv run python rerank.py --all                         # tous les comptes
     uv run python rerank.py --user quelquun@exemple.com   # un compte
+    uv run python rerank.py --user-id <uuid> --stale-facts   # ce que lance le job `rerank`
 
-Le **premier** recalcul se lance à la main : il réécrit toutes les lectures. Les lancements
-planifiés (`scrape.yml` après l'ingestion, `nightly_update.sh` en fin de nuit) passent
-`--scheduled` : ils ne font rien tant qu'aucune annonce n'a ses faits, c'est-à-dire tant que ce
-premier recalcul n'a pas eu lieu. Ensuite ils tournent seuls.
+Le **premier** recalcul se lance à la main : il réécrit toutes les lectures (fait en prod le
+12/10). Les lancements planifiés (`scrape.yml` après l'ingestion, `nightly_update.sh` en fin de
+nuit) passent `--scheduled` : ils ne font rien tant qu'aucune annonce n'a ses faits.
 
-À relancer à la main après : un changement de barème, un profil modifié en base, l'ajout d'un
-alias de société.
+Qui recalcule quoi, et quand :
+
+| Déclencheur | Où | Portée |
+|---|---|---|
+| changement de profil dans l'app, fin de l'accueil | job `rerank`, worker Railway (en quelques secondes) | le compte |
+| exigences lues pour un compte public (§ 8) | job `rerank` enfilé par le worker | le compte |
+| scan quotidien, 06:00 UTC | `scrape.yml` (GitHub Actions), `rerank.py --all --scheduled`, même si une étape d'avant a échoué | tous les comptes qui ont un profil |
+| nuit du Mac | `nightly_update.sh` | tous les comptes (redondant, sans effet si tout est à jour) |
+
+`--stale-facts` (le job d'un compte) : les annonces que la base marque à relire le sont d'abord,
+les doublons ne sont réélus que si l'une d'elles l'a été. Une base à jour coûte une requête.
+
+À relancer à la main (`rerank.py --all`) après : un changement de barème ou de lecture des
+annonces (les lancements planifiés le font aussi, au scan suivant), l'ajout d'un alias de société.
 
 Ordre de mise en service :
 
@@ -215,35 +272,91 @@ L'enchaîner chaque nuit est une décision, parce que c'est le quota d'abonnemen
 propriétaire : la nuit du Mac ne le fait que si `NIGHTLY_FIT_TOP` est posé dans le LaunchAgent.
 Décision de Ben du 12/10 : oui, `NIGHTLY_FIT_TOP=50`.
 
-Pour les autres comptes, rien n'est ouvert : `requirements` reste réservé au propriétaire
-(`llm_worker.OWNER_ONLY_KINDS`) et `fit.py` lit `me.yaml`, fichier local. Proposition :
+### Les autres comptes (13/10)
 
-- même sélection, la tête du classement du compte après les filtres de faisabilité ;
-- 50 offres à la première passe, puis les nouvelles entrées (de l'ordre de 5 par jour) ;
-- les exigences sont un fait de l'annonce : une annonce déjà lue pour un compte ne coûte rien pour
-  le suivant.
+Le worker Railway (`sdk`, Haiku) lit les exigences de la tête du classement de chaque compte
+public. Le compte ne peut pas le demander lui-même (la RPC `llm_job_enqueue` le refuse
+toujours) : c'est le worker qui crée le job, et qui en décide le budget.
 
-Estimation, d'après la grille de `scoring/models.py` (`claude-haiku-5-5`) et les tokens de
-`scoring/plans.py` (600 en entrée, 340 en sortie par annonce) : 0,0003 $ par annonce. Sur une
-description moyenne de 5 800 caractères l'entrée réelle est plutôt de 1 600 tokens, soit 0,0005 $.
-Par compte : 0,015 à 0,025 $ le premier jour, puis 0,0015 à 0,0025 $ par jour, 0,05 à 0,08 $ par
-mois. Le plafond mensuel d'un compte gratuit est de 0,50 $. Ce sont des estimations : aucun appel
-n'a été fait pour les établir.
+    notation du compte (job `rescore`, chaque jour pour un compte actif, et à l'accueil)
+      → job `requirements` : `requirements.py --top 50 --limit <reste du quota du jour> --kind all`
+      → job `rerank` : les exigences lues (niveau, sponsoring) repartent dans son classement
 
-Ce qu'il faut avant d'ouvrir : un profil d'éligibilité par compte (aujourd'hui `me.yaml`), un quota
-(`deadline_extractions_per_day` existe : 5 en gratuit, 50 en Pro), et la décision en attente sur
-les exigences communes à tous les comptes (`docs/TENANCY.md` § 9).
+- **quota vérifié avant l'appel** (`routing.extraction_budget`) : le reste du quota du jour
+  `deadline_extractions_per_day` du plan (5 en gratuit, 50 en Pro), au plus les 50 premières
+  offres. Quota épuisé : le job attend le lendemain, aucun appel ;
+- **plafonds de dépense vérifiés avant l'appel** (`routing.check_quota`) : `KAIRO_SPEND_CAP_USD`
+  pour tous les comptes ensemble, puis le plafond du mois du compte (0,50 $ en gratuit, 4 $ en
+  Pro), sur le coût estimé de ces lectures. Atteint : le job attend, aucun appel ;
+- **profil du compte, jamais celui du propriétaire** : `requirements.profile_for` rend `me.yaml`
+  au propriétaire et, à tout autre compte, ce qu'il a déclaré dans l'app (`fit.me_from_profile` :
+  niveau, début au plus tôt, durée maximale, pays sans visa, langues). Ce qu'il n'a pas déclaré
+  est inconnu, jamais supposé : pas de niveau « bachelor » par défaut, pas de durée maximale de
+  six mois, pas de compétences « manquantes » pour quelqu'un dont on ne sait rien, et ni
+  l'inscription à l'université ni le temps partiel — que l'app ne demande pas — ne sont jugés ;
+- **jamais une offre qu'il a ajoutée à la main** : son texte ne part ni vers le modèle ni dans
+  le journal du worker (`docs/TENANCY.md` § 9) ;
+- **une annonce déjà lue ne coûte rien au compte suivant** : les exigences sont un fait du
+  catalogue ; son verdict est calculé sans appel, avec son profil (`requirements.judge_head`), et
+  refait à la passe suivante quand son profil a changé ;
+- appels directs (pas de lot) : la passe finit dans la minute et n'a rien à reprendre ;
+- **un interrupteur** : `KAIRO_ELIGIBILITY_TOP` sur le service Railway règle la taille de la tête
+  (défaut 50) ; à 0, la chaîne est coupée — la notation n'enfile plus rien, un job resté en file
+  attend, aucun appel de ce type ne part. Sans lui, fusionner suffit à la mettre en route : les
+  services Railway suivent main. Décision de Ben (13/10) : la chaîne part à la fusion,
+  l'interrupteur reste à son défaut.
+
+Deux écarts avec la proposition du 12/10, à savoir : un compte gratuit lit 5 annonces par jour
+(son quota), pas 50 à la première passe ; et les exigences lues pour un compte public vont au
+catalogue commun, alors que la décision sur ce point reste ouverte (`docs/TENANCY.md` § 9).
+
+Coût, d'après la grille de `scoring/models.py` (`claude-haiku-5-5`) et les tokens de
+`scoring/plans.py` (600 en entrée, 340 en sortie par annonce) : 0,0003 $ par annonce, plutôt
+0,0005 $ sur une description moyenne de 5 800 caractères. Compte gratuit : au plus 5 annonces par
+jour, soit 0,0025 $ par jour et 0,08 $ par mois s'il épuise son quota chaque jour. Compte Pro :
+au plus 0,025 $ le premier jour (50 annonces), puis les seules nouvelles entrées de sa tête de
+classement. Ce sont des estimations : aucun appel n'a été fait pour les établir.
+
+Le verdict (`fit_verdict`) est écrit dans la lecture du compte, mais l'app ne l'affiche pas
+encore : aujourd'hui, ce que le compte voit de ce travail, c'est son classement corrigé.
+
+Reste ouvert : la décision sur les exigences communes à tous les comptes (`docs/TENANCY.md` § 9).
 
 ## 9. Ce qui reste ouvert
 
-- **Saisie du profil** : `work_countries`, `visa_countries`, `languages` n'ont pas d'écran. Tant
-  qu'un compte ne les a pas, ses règles de lieu et de langue sont éteintes ; la règle du niveau
-  joue dès que `study_level` est renseigné (demandé à l'accueil des nouveaux comptes). Un
-  changement de profil doit aussi déclencher `rerank.py --user` (aujourd'hui : au scan suivant).
-- **Offres sans description** : une annonce LinkedIn « Stage … » ne dit ni son niveau ni sa langue
-  de travail. Elle garde sa note d'intérêt.
-- **Notes d'intérêt inégales** : deux copies de la même annonce reçoivent de l'IA des notes à dix
-  points d'écart, et les notes se tassent sur quelques valeurs (82, 85, 88). Resserrer demanderait
-  de refaire les notes avec un barème plus fin.
-- **Type corrigé par l'IA** : quelques postes salariés restent classés en stage.
+- **Offres sans description** : le défaut qui pèse le plus. Une annonce LinkedIn « Stage … » ne
+  dit ni son niveau ni sa langue de travail, et `requirements.py --top` ne peut pas la lire. Au
+  13/10, 31 des 50 premiers stages du compte de test propriétaire n'ont pas de texte (Stellantis,
+  MBDA, Airbus, CEA, EDF…) : ils gardent leur note d'intérêt, alors que les annonces des mêmes
+  employeurs qui ont leur texte demandent presque toutes un Bac+5. La suite utile : aller
+  chercher le texte des offres de tête (une cinquantaine par jour), pas de tout le catalogue.
+- **Notes tassées** : les notes de l'IA se regroupent sur quelques valeurs (82, 85, 88). La
+  médiane entre copies (§ 5) stabilise une annonce lue plusieurs fois ; resserrer l'échelle
+  demanderait de refaire les notes avec un barème plus fin, donc de renoter.
+- **Type de contrat à la source** : la règle du contrat (§ 4) fait descendre une annonce mal
+  rangée, elle ne la range pas dans l'espace des postes. Corriger l'espace au catalogue est une
+  autre décision (le scan du lendemain la rangerait de nouveau en stage).
+- **Affichage de l'éligibilité** : `fit_verdict` n'est lu par aucun écran.
 - **Alias de sociétés** : la liste part des doublons observés le 12/10 ; elle s'étend à la main.
+
+## 10. Mesure du 13/10 (étape B)
+
+Hors ligne, par le vrai code du job, sur un export en lecture seule (23 897 offres ouvertes non
+cachées, lectures du compte de test propriétaire, même profil simulé que `docs/ranking-1210.md`).
+« Avant » = ce qui est en prod après le recalcul du 12/10.
+
+| | Avant | Après |
+|---|---:|---:|
+| 90 et plus | 22 | 15 |
+| 80 et plus | 473 | 330 |
+| 70 et plus | 1 382 | 815 |
+| `type:à-vérifier` (poste salarié probable) | 0 | 2 720 |
+| `type:poste-confirmé` | 0 | 6 |
+| `niveau:trop-haut` | 645 | 701 |
+| `niveau:à-vérifier` | 56 | 155 |
+
+Ce qui arrive aux 470 stages à 80 et plus : 309 ne bougent pas, 108 étaient des postes salariés
+(« Research Engineer » chez Anthropic à Zurich 92 → 46, « Data Scientist » chez CFM 90 → 45),
+32 demandent un niveau au-dessus (Natixis « Stage - 6 mois » 90 → 77, Doctolib « final year of a
+degree » 90 → 77), 20 prennent la médiane de leurs copies, 1 est un poste confirmé. 330 annonces
+portent une médiane ; 3 passent au-dessus de 80, 9 en dessous. Une seconde passe n'écrit rien.

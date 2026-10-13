@@ -31,11 +31,13 @@ const KIND_LABEL: Record<LlmJob["kind"], string> = {
   deadlines: "Relecture des échéances",
   requirements: "Exigences des annonces",
   apply_plan: "Dossier de candidature",
+  rerank: "Classement",
 };
 
 export const BACKEND_LABEL: Record<LlmJob["backend"], string> = {
   "claude-cli": "abonnement Claude Code",
   sdk: "API Anthropic (crédits)",
+  none: "",
 };
 
 /** « 812 k tokens », « 1,3 M tokens », « 3 200 tokens » — même formateur que l'Inbox. */
@@ -106,7 +108,7 @@ export function jobState(job: LlmJob): { label: string; tone: JobTone } {
  * « Abonnement », en quotas).
  */
 export function jobMeta(job: LlmJob): string {
-  if (job.backend === "sdk") return "";
+  if (job.backend === "sdk" || job.backend === "none") return "";
   const parts = [BACKEND_LABEL[job.backend]];
   const tokens = (job.usage?.inputTokens ?? 0) + (job.usage?.outputTokens ?? 0);
   if (tokens > 0) parts.push(formatTokens(tokens));
@@ -115,6 +117,47 @@ export function jobMeta(job: LlmJob): string {
   }
   if (job.attempts > 1) parts.push(`${job.attempts} tentatives`);
   return parts.join(" · ");
+}
+
+/** Les jobs qui appellent une IA : le recalcul du classement (`rerank`) n'en est pas un. */
+export function aiJobs(jobs: readonly LlmJob[]): LlmJob[] {
+  return jobs.filter((j) => j.backend !== "none");
+}
+
+export interface RankStatus {
+  label: string;
+  tone: JobTone;
+  /** Vrai quand il n'y a plus rien à attendre (terminé ou abandonné). */
+  settled: boolean;
+  /** Quand : fin du recalcul, sinon son début, sinon la demande (ISO). */
+  at: string;
+}
+
+/**
+ * Ce que Réglages dit du dernier recalcul du classement demandé (migration 100) ; null si
+ * aucun ne l'a été. `jobs` : du plus récent au plus ancien, comme la file est lue. Jamais
+ * la sortie du worker : un échec dit seulement ce qui va se passer.
+ */
+export function rankStatus(jobs: readonly LlmJob[]): RankStatus | null {
+  const job = jobs.find((j) => j.kind === "rerank");
+  if (!job) return null;
+  const at = job.finishedAt ?? job.startedAt ?? job.createdAt;
+  switch (job.status) {
+    case "queued":
+    case "waiting":
+      return { label: "Recalcul du classement en attente", tone: "muted", settled: false, at };
+    case "running":
+      return { label: "Recalcul du classement en cours", tone: "active", settled: false, at };
+    case "done":
+      return { label: "Classement à jour", tone: "ok", settled: true, at };
+    case "failed":
+      return {
+        label: "Le recalcul n'a pas abouti. Le prochain scan mettra le classement à jour.",
+        tone: "error",
+        settled: true,
+        at,
+      };
+  }
 }
 
 /** Le job le plus parlant pour Réglages : le rescore ouvert, sinon le plus récent. */

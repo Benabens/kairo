@@ -43,13 +43,19 @@ class _FakeTable:
         self._filters.append((col + "<=", val))
         return self
 
+    def is_(self, col, val):
+        """`col IS NULL` (val = "null") ; `col` peut être une clé jsonb (« payload->>again »)."""
+        self._filters.append((col + " is", val))
+        return self
+
     def or_(self, *_a):
         return self  # visibilité (catalogue / offres privées) : prouvée en SQL, pas ici
 
     def order(self, *_a, **_k):
         return self
 
-    def limit(self, *_a):
+    def limit(self, n, *_a):
+        self._limit = int(n)
         return self
 
     def range(self, start, end):
@@ -67,7 +73,12 @@ class _FakeTable:
 
     def _matches(self, r: dict) -> bool:
         for c, v in self._filters:
-            if c.endswith(">="):
+            if c.endswith(" is"):
+                base, _, key = c[:-3].partition("->>")
+                value = (r.get(base) or {}).get(key) if key else r.get(base)
+                if (value is None) != (v == "null"):
+                    return False
+            elif c.endswith(">="):
                 if not str(r.get(c[:-2], "")) >= str(v):
                     return False
             elif c.endswith("<="):
@@ -100,7 +111,7 @@ class _FakeTable:
             return mock.Mock(data=touched)
         found = [r for r in rows if self._matches(r)]
         start, end = getattr(self, "_range", (0, len(found)))
-        return mock.Mock(data=found[start : end + 1])
+        return mock.Mock(data=found[start : end + 1][: getattr(self, "_limit", None)])
 
 
 class FakeDb:

@@ -156,6 +156,41 @@ class LanguageTests(unittest.TestCase):
         self.assertIn("coréen", got.reason)
 
 
+class ContractTypeTests(unittest.TestCase):
+    """Une annonce rangée en stage qui n'en est pas un : la seule règle qui ne dépend pas du
+    profil — personne ne cherche un poste salarié dans ses stages."""
+
+    BLANK = Seeker.from_profile({})
+
+    def test_a_probable_salaried_job_lands_below_every_real_internship(self) -> None:
+        # Anthropic, Zurich : « Research Engineer, Cybersecurity RL », noté 92 comme un stage.
+        got = rerank(92, BASE, facts("CH", role="unmarked"), SEEKER)
+        self.assertEqual((got.score, got.flags), (46, ("type:à-vérifier",)))
+        self.assertIn("titre sans mention de stage : poste salarié probable", got.reason)
+        self.assertIn("intérêt 92", got.reason)
+        self.assertTrue(got.reason.endswith(BASE))
+        for interest in (100, 95, 88, 80):  # même le meilleur passe sous le plafond des postes
+            self.assertLessEqual(rerank(interest, BASE, facts(role="unmarked"), SEEKER).score, 50)
+
+    def test_a_senior_title_goes_lower_still(self) -> None:
+        got = rerank(88, BASE, facts("CH", role="senior"), SEEKER)  # Gravis, « Senior ML Engineer »
+        self.assertEqual((got.score, got.flags), (26, ("type:poste-confirmé",)))
+        self.assertIn("poste confirmé, pas un stage", got.reason)
+
+    def test_it_applies_whatever_the_profile_says(self) -> None:
+        got = rerank(92, BASE, facts(role="unmarked"), self.BLANK)
+        self.assertEqual((got.score, got.flags), (46, ("type:à-vérifier",)))
+
+    def test_it_adds_to_the_other_rules(self) -> None:
+        got = rerank(90, BASE, facts("US", role="unmarked"), SEEKER)  # visa × poste salarié
+        self.assertEqual(got.score, 25)
+        self.assertEqual(got.flags, ("geo:visa", "type:à-vérifier"))
+
+    def test_an_internship_is_left_alone(self) -> None:
+        self.assertEqual(rerank(92, BASE, facts("CH"), SEEKER).score, 92)
+        self.assertEqual(rerank(92, BASE, facts("CH", role="autre"), SEEKER).score, 92)
+
+
 class NeutralProfileTests(unittest.TestCase):
     def test_nothing_declared_changes_nothing(self) -> None:
         blank = Seeker.from_profile({})
@@ -222,7 +257,7 @@ class VersionTests(unittest.TestCase):
             }
         )
         self.assertEqual(version(SEEKER), version(same))
-        self.assertTrue(version(SEEKER).startswith("rank-v1-"))
+        self.assertTrue(version(SEEKER).startswith("rank-v2-"))
 
 
 if __name__ == "__main__":

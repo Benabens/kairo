@@ -65,7 +65,29 @@ describe("profil de recherche d'un nouveau compte", () => {
     studyLevel: "msc",
     earliestStart: "2027-02",
     maxFullTimeMonths: "6",
+    workCountries: [] as string[],
+    visaCountries: [] as string[],
+    languages: [] as string[],
   };
+
+  it("pays et langues : facultatifs, vides par défaut — aucune règle de lieu ni de langue", () => {
+    const parsed = parseOnboarding(filled, EMPTY_PROFILE);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.deepEqual([parsed.profile.workCountries, parsed.profile.visaCountries, parsed.profile.languages], [[], [], []]);
+  });
+
+  it("pays et langues saisis : codes du barème seulement, un pays jamais dans les deux listes", () => {
+    const parsed = parseOnboarding(
+      { ...filled, workCountries: ["EU", "ch", "Suisse"], visaCountries: ["US", "CH", "EU"], languages: ["fr", "EN", "elfique"] },
+      EMPTY_PROFILE,
+    );
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.deepEqual(parsed.profile.workCountries, ["EU", "CH"]);
+    assert.deepEqual(parsed.profile.visaCountries, ["US"]); // sans visa l'emporte
+    assert.deepEqual(parsed.profile.languages, ["fr", "en"]);
+  });
 
   it("un formulaire complet donne le profil à enregistrer, étiquettes nettoyées", () => {
     const parsed = parseOnboarding(filled, EMPTY_PROFILE);

@@ -147,13 +147,42 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
   });
 
   it("l'accueil crée le profil du compte, sans toucher celui de Ben", async () => {
-    const profile = { ...data.EMPTY_PROFILE, headline: "Stage data pour Alice", keywords: ["python"], studyLevel: "msc" as const, earliestStart: "2027-02", onboarded: true };
-    assert.equal(await data.persistProfile(alice, profile, { onboarding: true }), true);
+    const profile = {
+      ...data.EMPTY_PROFILE,
+      headline: "Stage data pour Alice",
+      keywords: ["python"],
+      studyLevel: "msc" as const,
+      earliestStart: "2027-02",
+      workCountries: ["EU", "CH"],
+      languages: ["fr", "en"],
+      onboarded: true,
+    };
+    // Premier profil : tout est à faire, la notation et le classement.
+    assert.deepEqual(await data.persistProfile(alice, profile, { onboarding: true }), { rescore: true, rerank: true });
     const boot = await data.supabaseBootstrapData(alice);
     assert.deepEqual(boot.profile, { ...profile, maxFullTimeMonths: null });
-    // Modifier ensuite dans Réglages : même ligne, et le changement d'intitulé rend ses notes obsolètes.
-    assert.equal(await data.persistProfile(alice, { ...profile, locations: ["Paris"] }), false);
-    assert.equal(await data.persistProfile(alice, { ...profile, headline: "Autre recherche, plus précise" }), true);
+    // Modifier ensuite dans Réglages : même ligne. Un lieu souhaité ne périme rien ; l'intitulé
+    // périme les notes ; les pays, les langues ou le niveau périment le classement seul.
+    assert.deepEqual(await data.persistProfile(alice, { ...profile, locations: ["Paris"] }), { rescore: false, rerank: false });
+    const renamed = { ...profile, headline: "Autre recherche, plus précise" };
+    assert.deepEqual(await data.persistProfile(alice, renamed), { rescore: true, rerank: false });
+    // Un code hors du barème n'atteint jamais la base ; l'ordre des pays ne compte pas.
+    const abroad = { ...renamed, visaCountries: ["US", "Mars"] };
+    assert.deepEqual(await data.persistProfile(alice, abroad), { rescore: false, rerank: true });
+    assert.equal(
+      psql(`select work_countries::text || '|' || visa_countries::text || '|' || languages::text from public.profile where user_id = '${ALICE}'`),
+      "{EU,CH}|{US}|{fr,en}",
+    );
+    assert.deepEqual(await data.persistProfile(alice, { ...abroad, workCountries: ["CH", "EU"] }), { rescore: false, rerank: false });
+    assert.deepEqual(await data.persistProfile(alice, { ...abroad, studyLevel: "bsc" }), { rescore: false, rerank: true });
+    // Un profil posé en base avec une autre écriture du groupe (« UE ») et un code que les
+    // listes de l'app ne proposent pas : un enregistrement sans rapport ne retire rien, et ne
+    // demande aucun recalcul (« UE » et « EU » sont le même groupe pour le barème).
+    psql(`update public.profile set work_countries = '{UE,CH,ZZ}' where user_id = '${ALICE}'`);
+    const seeded = (await data.supabaseBootstrapData(alice)).profile;
+    assert.deepEqual(seeded.workCountries, ["UE", "CH", "ZZ"]);
+    assert.deepEqual(await data.persistProfile(alice, { ...seeded, locations: ["Lyon"] }), { rescore: false, rerank: false });
+    assert.equal(psql(`select work_countries::text from public.profile where user_id = '${ALICE}'`), "{EU,CH,ZZ}");
     assert.equal(psql("select count(*) from public.profile"), "2");
     assert.equal((await data.supabaseBootstrapData(ben)).profile.headline, "Stage quant, profil de Ben");
   });
@@ -213,6 +242,23 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     assert.notEqual(direct.error, null);
     assert.deepEqual((await data.supabaseBootstrapData(alice)).llmJobs.map((j) => j.kind), ["rescore"]);
     assert.deepEqual((await data.supabaseBootstrapData(ben)).llmJobs, []);
+  });
+
+  it("le recalcul du classement s'enfile pour tout compte, propriétaire compris, sans backend d'IA", async () => {
+    const asked: Record<string, string> = {};
+    for (const [sb, id] of [[alice, ALICE], [ben, BEN]] as const) {
+      // `facts` (relire tout le catalogue) ne se demande pas d'ici : la base le jette.
+      const { data: job, error } = await sb.rpc("llm_job_enqueue", { p_kind: "rerank", p_payload: { reason: "profile_changed", facts: true } });
+      assert.equal(error, null);
+      const row = job as { id: string; backend: string; user_id: string; payload: unknown };
+      assert.deepEqual([row.backend, row.user_id, row.payload], ["none", id, { reason: "profile_changed" }]);
+      asked[id] = row.id;
+    }
+    // Ce que Réglages relit pour suivre le recalcul : son job, jamais celui d'un autre.
+    const mine = await data.readLlmJob(alice, asked[ALICE]);
+    assert.deepEqual([mine?.kind, mine?.backend, mine?.status], ["rerank", "none", "queued"]);
+    assert.equal(await data.readLlmJob(alice, asked[BEN]), null);
+    assert.deepEqual((await data.supabaseBootstrapData(alice)).llmJobs.map((j) => j.kind).sort(), ["rerank", "rescore"]);
   });
 
   it("un visiteur sans session ne lit rien et n'appelle rien", async () => {

@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 AMAZON = "2027 Software Dev Engineer Intern - Germany"
+STAGE = ("Stage de fin d'études - Data Scientist H/F", "Sagemcom")
 TEXT = "Join the team. You will build services with Python and ship them to production."
 # (titre, société, lieu, source, description, note d'avant de Ben, note d'avant d'Alice)
 OFFERS = [
@@ -281,6 +282,106 @@ def test_a_changed_profile_recomputes_without_any_model_call(admin, clients):
     assert (stage["base"], stage["score"], stage["llm_version"]) == (86, 86, "llm-v1")
 
 
+def test_a_profile_changed_during_the_pass_is_not_left_behind(admin, clients):
+    import personal
+    from scoring import ranking
+
+    _client, client_for = clients
+    real_write, changed = personal.write, []
+
+    def write_then_change_her_mind(client, writes, **kw):
+        real_write(client, writes, **kw)
+        # Elle revient à « master » pendant que le recalcul écrit SES lectures.
+        if kw.get("user_id") == ALICE_ID and not changed:
+            changed.append(True)
+            admin.execute(
+                "update public.profile set study_level = 'msc' where user_id = %s", (ALICE_ID,)
+            )
+
+    admin.execute("update public.profile set study_level = 'bsc' where user_id = %s", (ALICE_ID,))
+    with mock.patch.object(personal, "write", side_effect=write_then_change_her_mind):
+        report = run(clients, dry_run=False, facts=False)
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert (stage["base"], stage["score"], stage["flags"]) == (86, 86, [])  # lu en master
+    assert stage["version"] == ranking.load(client_for(ALICE_ID), ALICE_ID).version
+    assert report.accounts[ALICE_ID] == 4  # deux lectures, écrites en bachelor puis en master
+
+
+def test_the_job_of_one_account_recomputes_it_by_its_id_and_nothing_else(admin, clients, capsys):
+    import rerank
+
+    before = readings(admin, OWNER_ID)
+    admin.execute("update public.profile set languages = '{en}' where user_id = %s", (ALICE_ID,))
+    with mock.patch("sys.argv", ["rerank.py", "--user-id", ALICE_ID, "--skip-facts"]):
+        rerank.main()
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert any(flag.startswith("langue:") for flag in stage["flags"])  # annonce en français
+    assert stage["score"] < stage["base"]
+    assert readings(admin, OWNER_ID) == before
+    assert "sur 1 compte(s)" in capsys.readouterr().out
+
+    admin.execute("update public.profile set languages = '{fr,en}' where user_id = %s", (ALICE_ID,))
+    with mock.patch("sys.argv", ["rerank.py", "--user-id", ALICE_ID, "--skip-facts"]):
+        rerank.main()
+    assert readings(admin, ALICE_ID)[STAGE]["flags"] == []
+
+
+def test_what_an_account_asks_from_the_app_is_done_by_the_worker_without_any_ai(admin, clients):
+    """La chaîne entière : l'app enregistre le profil et enfile (RPC, session du compte), le
+    worker toujours allumé prend le job et lance le vrai `rerank.py` en sous-processus."""
+    from supabase import create_client
+
+    import llm_worker
+    from scoring import routing
+
+    client, _client_for = clients
+    session = {"role": "authenticated", "aud": "authenticated", "sub": ALICE_ID}
+    hers = create_client(REST_URL, jwt({"role": "anon"}))
+    hers.postgrest.auth(jwt({**session, "email": ALICE_EMAIL}))
+    admin.execute("delete from public.llm_job")
+    admin.execute("update public.profile set study_level = 'bsc' where user_id = %s", (ALICE_ID,))
+    asked = hers.rpc("llm_job_enqueue", {"p_kind": "rerank", "p_payload": {}}).execute().data
+    assert (asked["backend"], asked["status"]) == ("none", "queued")
+
+    # Aucune clé d'IA, plafond de dépense à zéro : rien de payant n'est possible, il tourne.
+    with mock.patch.dict(os.environ, {"KAIRO_SPEND_CAP_USD": "0", "ANTHROPIC_API_KEY": ""}):
+        picked = llm_worker.pick_jobs(client, routing.SDK, 20)
+        assert [job["id"] for job in picked] == [asked["id"]]
+        assert llm_worker.run_job(client, picked[0], routing.SDK, log=lambda _m: None) == "done"
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert (stage["base"], stage["score"], stage["flags"]) == (86, 34, ["niveau:trop-haut"])
+    done = hers.table("llm_job").select("status,last_error").eq("id", asked["id"]).execute().data
+    assert done == [{"status": "done", "last_error": None}]  # ce que Réglages relit
+
+    # Elle change encore son profil PENDANT que le recalcul suivant tourne : la RPC ne crée pas
+    # de second job, elle marque celui-ci « à refaire » ; le worker ne le dit pas terminé, il
+    # le remet en file, et la passe suivante lit le dernier profil.
+    asked = hers.rpc("llm_job_enqueue", {"p_kind": "rerank", "p_payload": {}}).execute().data
+    real_run = llm_worker.subprocess.run
+
+    def run_while_she_changes_her_mind(cmd, **kw):
+        result = real_run(cmd, **kw)
+        admin.execute(
+            "update public.profile set study_level = 'msc' where user_id = %s", (ALICE_ID,)
+        )
+        again = hers.rpc("llm_job_enqueue", {"p_kind": "rerank", "p_payload": {}}).execute().data
+        assert (again["id"], again["payload"].get("again")) == (asked["id"], True)
+        return result
+
+    (job,) = llm_worker.pick_jobs(client, routing.SDK, 20)
+    with mock.patch.object(
+        llm_worker.subprocess, "run", side_effect=run_while_she_changes_her_mind
+    ):
+        assert llm_worker.run_job(client, job, routing.SDK, log=lambda _m: None) == "waiting"
+    state = hers.table("llm_job").select("status,payload").eq("id", asked["id"]).execute().data
+    assert state == [{"status": "queued", "payload": {}}]
+    (job,) = llm_worker.pick_jobs(client, routing.SDK, 20)
+    assert llm_worker.run_job(client, job, routing.SDK, log=lambda _m: None) == "done"
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert (stage["base"], stage["score"], stage["flags"]) == (86, 86, [])  # lu en master
+    admin.execute("delete from public.llm_job")
+
+
 def test_a_hidden_copy_is_never_sent_to_the_model(admin, clients):
     import rescore
 
@@ -369,3 +470,124 @@ def test_a_copy_on_the_account_kanban_keeps_its_score(admin, clients):
     assert "aussi sur" not in mine[("Software Engineer Intern", "Acme")]["reason"]
     # Le catalogue, lui, ne sait rien du kanban d'un compte : la ligne y reste une copie.
     assert catalogue(admin)[("Software Engineer Intern", "Acme Inc.")]["kept"] == "Acme"
+
+
+def test_the_job_of_an_account_reads_again_what_the_catalogue_marks_stale(admin, clients, capsys):
+    """Le job `rerank` du worker (`--stale-facts`) : une annonce dont le texte a changé depuis
+    le dernier passage est relue AVANT le classement du compte ; sinon sa lecture attendrait
+    le scan du lendemain. Rien à relire : rien de lu."""
+    import rerank
+
+    job = ["rerank.py", "--user-id", ALICE_ID, "--stale-facts"]
+    with mock.patch("sys.argv", job):
+        rerank.main()
+    assert "0 annonce(s) lue(s)" in capsys.readouterr().out
+
+    admin.execute(
+        "update public.opportunity set location = 'New York, NY, US' where company = 'Sagemcom'"
+    )
+    with mock.patch("sys.argv", job):
+        rerank.main()
+    assert "1 annonce(s) lue(s)" in capsys.readouterr().out
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert "geo:hors-zone" in stage["flags"] and stage["score"] < stage["base"]
+
+    admin.execute(
+        "update public.opportunity set location = 'Paris, France' where company = 'Sagemcom'"
+    )
+    with mock.patch("sys.argv", job):
+        rerank.main()
+    assert readings(admin, ALICE_ID)[STAGE]["flags"] == []
+
+
+def fit_of(admin, user_id: str, company: str) -> tuple | None:
+    admin.execute(
+        "select ou.fit_verdict, ou.fit_checked_at is not null from public.opportunity_user ou "
+        "join public.opportunity o on o.id = ou.opportunity_id "
+        "where ou.user_id = %s and o.company = %s",
+        (user_id, company),
+    )
+    return admin.fetchone()
+
+
+def test_eligibility_is_judged_with_the_profile_of_the_account_not_the_owner_file(admin, clients):
+    """Éligibilité d'un autre compte (docs/RANKING.md § 8) : son profil vient de ce qu'il a
+    déclaré dans l'app ; une annonce déjà lue (les exigences sont un fait du catalogue) lui
+    donne un verdict sans rien payer ; ce qui reste à lire tient dans le budget du worker."""
+    import fit
+    import requirements
+
+    client, client_for = clients
+    hers = client_for(ALICE_ID)
+    me = requirements.profile_for(hers)
+    assert me["declared_in_app"] is True
+    assert (me["identity"]["study_level"], me["work_rights"]) == ("msc", ["EU", "CH"])
+    assert me["spoken_codes"] == ["fr", "en"]
+    assert requirements.profile_for(client) == fit.load_me()  # le propriétaire : son fichier
+
+    # Sagemcom a déjà été lue (par la passe du propriétaire) : master demandé.
+    admin.execute(
+        "update public.opportunity set requirements = %s, requirements_checked_at = now() "
+        "where company = 'Sagemcom'",
+        ('{"study_level": {"min": "msc", "quote": "niveau Bac+5"}}',),
+    )
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == (None, False)
+    owner_before = fit_of(admin, OWNER_ID, "Sagemcom")
+    assert requirements.judge_head(hers, me, kinds=(), top=10) == 1
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == ("ok", True)  # elle est en master
+    assert fit_of(admin, OWNER_ID, "Sagemcom") == owner_before  # le verdict de Ben : le sien
+    assert requirements.judge_head(hers, me, kinds=(), top=10) == 0  # déjà jugée, rien à écrire
+    # Son profil change : le verdict d'une annonce déjà jugée suit, toujours sans appel.
+    bachelor = fit.me_from_profile({"study_level": "bsc", "work_countries": ["EU", "CH"]})
+    assert requirements.judge_head(hers, bachelor, kinds=(), top=10) == 1
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == ("a_risque", True)
+    assert requirements.judge_head(hers, me, kinds=(), top=10) == 1
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == ("ok", True)
+
+    # Une offre qu'elle a ajoutée à la main, très bien notée, avec son texte : son texte est le
+    # sien, il ne part ni vers un modèle ni dans le journal du worker (docs/TENANCY.md § 9).
+    admin.execute(
+        "insert into public.opportunity (space, kind, title, company, location, url, "
+        "dedupe_hash, description, source, added_by) values ('internship', 'internship', "
+        "'Stage chez un ami', 'Atelier privé', 'Paris, France', 'https://exemple.test/prive', "
+        "'rk-rest-prive', 'Ce que mon ami m''a dit du poste.', 'manual', %s) returning id",
+        (ALICE_ID,),
+    )
+    private_id = admin.fetchone()[0]
+    admin.execute(
+        "insert into public.opportunity_user (user_id, opportunity_id, score, base_score) "
+        "values (%s, %s, 99, 99)",
+        (ALICE_ID, private_id),
+    )
+
+    # Ce qui reste à lire dans SA tête de classement, borné par le budget du worker.
+    rows, head = requirements.fetch_top(hers, kinds=(), top=10)
+    assert head == 2 and [r["company"] for r in rows] == ["Acme"]  # Sagemcom est lue
+    admin.execute("delete from public.opportunity where id = %s", (private_id,))
+    assert requirements.fetch_top(hers, kinds=(), top=10, limit=0)[0] == rows
+    admin.execute(
+        "update public.opportunity set requirements_checked_at = null where company = 'Sagemcom'"
+    )
+    rows, head = requirements.fetch_top(hers, kinds=(), top=10, limit=1)
+    assert (head, len(rows)) == (2, 1)
+
+    admin.execute(
+        "update public.opportunity set requirements = null, requirements_checked_at = null "
+        "where company = 'Sagemcom'"
+    )
+    run(clients, dry_run=False)  # l'annonce a changé : ses faits et les lectures suivent
+
+
+def test_the_scheduled_run_covers_every_account_not_only_the_owner(admin, clients, capsys):
+    """Ce que lance le scan quotidien (GitHub Actions, hors du Mac) : `--all --scheduled`.
+    Un profil modifié en base sans passer par l'app (aucun job enfilé) est rattrapé là."""
+    import rerank
+
+    client, _client_for = clients
+    assert set(rerank.accounts_to_rerank(client)) == {OWNER_ID, ALICE_ID}
+    admin.execute("update public.profile set study_level = 'bsc' where user_id = %s", (ALICE_ID,))
+    with mock.patch("sys.argv", ["rerank.py", "--all", "--scheduled"]):
+        rerank.main()
+    assert "sur 2 compte(s)" in capsys.readouterr().out
+    assert readings(admin, ALICE_ID)[STAGE]["flags"] == ["niveau:trop-haut"]
+    assert "niveau:trop-haut" in readings(admin, OWNER_ID)[STAGE]["flags"]  # lui aussi bachelor

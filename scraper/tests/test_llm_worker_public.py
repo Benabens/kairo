@@ -138,7 +138,7 @@ class SdkJobTests(unittest.TestCase):
         self.assertEqual(datetime.fromisoformat(job["run_after"]), routing.next_period_start("day"))
 
     def test_owner_profile_scripts_never_run_for_another_account(self) -> None:
-        for kind in ("score", "deadlines", "requirements", "apply_plan"):
+        for kind in ("score", "deadlines", "apply_plan"):
             job = self._job(kind)
             status, calls = self._run(job)
             self.assertEqual((status, calls), ("failed", []), kind)

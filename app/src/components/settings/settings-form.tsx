@@ -7,7 +7,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
 import { formatDateShort, formatRelative } from "@/lib/format";
+import { rankStatus } from "@/lib/llm-jobs";
 import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
 import { ApplyStatsSection } from "./apply-stats-section";
@@ -27,6 +29,8 @@ import { isStudyLevel, STUDY_LEVELS, type Profile } from "@/lib/types";
 /* - `exclude_locations` (profile.yaml, vide) est la seule exclusion    */
 /*   géographique — `locations` n'écarte rien ;                        */
 /* - headline / keywords / locations ne font que peser sur la note ;    */
+/* - pays, langues, niveau d'études (scoring/feasibility.py) corrigent  */
+/*   la note sans rien écarter : même badge « Note seulement » ;        */
 /* - le seuil ne touche ni la note ni le catalogue (email seulement).   */
 /* ------------------------------------------------------------------ */
 type Effect = "excludes" | "score" | "alerts" | "fit";
@@ -52,6 +56,8 @@ export function SettingsForm() {
   const state = useAppState();
   const store = useAppStore();
   const [profile, setProfile] = useState<Profile>(state.profile);
+
+  const rank = rankStatus(state.llmJobs);
 
   function patch(next: Partial<Profile>) {
     const merged = { ...profile, ...next };
@@ -164,25 +170,76 @@ export function SettingsForm() {
           ) : null}
         </section>
 
-        {/* La situation de Ben vient de son fichier local (me.yaml) : rien à saisir ici pour lui. */}
+        {/* Faisabilité (docs/RANKING.md § 2) : pour TOUS les comptes, propriétaire compris. Le
+            barème tourne dans le scraper ; un changement ici enfile le recalcul du classement. */}
+        <section className="set-sect">
+          <h2>Faisabilité</h2>
+          <p className="set-intro">
+            Une offre que tu ne peux pas prendre descend dans le classement ; aucune n&apos;est écartée.
+            Un champ laissé vide ne change aucune note.
+          </p>
+          <div className="runs" aria-live="polite">
+            {rank ? (
+              <div className="run-row" data-tone={rank.tone}>
+                <span className="when">{formatDateShort(rank.at)}</span>
+                <span className="what">{rank.label}</span>
+                <span className="trig">{formatRelative(rank.at)}</span>
+              </div>
+            ) : null}
+          </div>
+
+          <Field
+            label="Pays sans visa"
+            effect="score"
+            count={profile.workCountries.length}
+            help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse."
+          >
+            <PlaceChoices list="workCountries" places={profile} onChange={patch} />
+          </Field>
+
+          <Field
+            label="Pays avec visa"
+            effect="score"
+            count={profile.visaCountries.length}
+            help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis."
+          >
+            <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
+          </Field>
+
+          <Field
+            label="Langues de travail"
+            effect="score"
+            count={profile.languages.length}
+            help="Une annonce écrite dans une autre langue descend."
+          >
+            <LanguageChoices value={profile.languages} onChange={(languages) => patch({ languages })} />
+          </Field>
+
+          <Field
+            label="Niveau d'études"
+            effect="score"
+            help="Une offre qui demande un niveau au-dessus du tien descend."
+          >
+            <select
+              className="field-in"
+              aria-label="Niveau d'études"
+              value={profile.studyLevel ?? ""}
+              onChange={(e) => patch({ studyLevel: isStudyLevel(e.target.value) ? e.target.value : null })}
+            >
+              <option value="">Non renseigné</option>
+              {STUDY_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {STUDY_LEVEL_LABELS[level]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </section>
+
+        {/* Le calendrier de Ben vient de son fichier local (me.yaml) : rien à saisir ici pour lui. */}
         {state.owner ? null : (
           <section className="set-sect">
             <h2>Ta situation</h2>
-            <Field label="Niveau d'études" effect="fit" help="Pour te signaler les offres réservées à un autre niveau.">
-              <select
-                className="field-in"
-                aria-label="Niveau d'études"
-                value={profile.studyLevel ?? ""}
-                onChange={(e) => patch({ studyLevel: isStudyLevel(e.target.value) ? e.target.value : null })}
-              >
-                <option value="">Non renseigné</option>
-                {STUDY_LEVELS.map((level) => (
-                  <option key={level} value={level}>
-                    {STUDY_LEVEL_LABELS[level]}
-                  </option>
-                ))}
-              </select>
-            </Field>
             <Field label="Début au plus tôt" effect="fit" help="Pour repérer les offres qui commencent trop tôt pour toi.">
               <input
                 type="month"

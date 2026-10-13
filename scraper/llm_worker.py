@@ -23,7 +23,10 @@ Prend les jobs `queued` / `waiting` de SON backend dont `run_after` est passé, 
   (`routing.score_budget`) ; un lot Message Batches pas encore fini (sortie 75) rend la
   main sans user de tentative ; `--loop`
   tourne en continu (Railway), enfile la notation du jour des comptes actifs, remet en file
-  un job resté `running` après un arrêt, et s'arrête proprement sur SIGTERM.
+  un job resté `running` après un arrêt, et s'arrête proprement sur SIGTERM ;
+- classement (migration 100) : un job `rerank` (backend `none`) n'appelle aucune IA. Le worker
+  `sdk` le prend pour tous les comptes, propriétaire compris, avant les jobs d'IA, et lance
+  `rerank.py --user-id` sans consulter ni routage ni quota.
 """
 
 from __future__ import annotations
@@ -88,7 +91,21 @@ KINDS: dict[str, tuple[list[str], tuple[str, ...]]] = {
 # catalogue, pas pour le compte du job. `score` écrit le fichier que l'ingestion lit ensuite
 # au nom de Ben : exécuté pour un autre compte, il réécrirait SES notes avec le profil de ce
 # compte. Même règle que la RPC llm_job_enqueue (032) — ici pour un job écrit autrement.
-OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "requirements", "apply_plan")
+#
+# `requirements` n'en est plus (13/10, docs/RANKING.md § 8) : pour un autre compte, le
+# worker lit les exigences des annonces en tête de SON classement, avec SON profil
+# (`requirements.py --top`), dans un budget que le worker décide. Le compte ne peut toujours
+# pas enfiler ce job lui-même (RPC `llm_job_enqueue`) : c'est le worker qui le crée.
+OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "apply_plan")
+
+
+# Jobs SANS IA (migration 100, backend `none`) : le recalcul du classement d'un compte après
+# un changement de profil. Rien n'est appelé, donc ni routage, ni quota, ni plafond. Le worker
+# toujours allumé (sdk, Railway) les prend pour TOUS les comptes, propriétaire compris, et
+# avant les jobs d'IA : ils durent quelques secondes et quelqu'un attend devant son écran.
+NO_LLM = "none"
+NO_LLM_KINDS: tuple[str, ...] = ("rerank",)
+NO_LLM_PASS_TIMEOUT_S = 900
 
 
 # Arrêt demandé (SIGTERM d'un redéploiement) : la passe en cours est interrompue et son job
@@ -135,6 +152,72 @@ def account_command(budget: routing.ScoreBudget, usage_path: Path | None) -> lis
     return cmd
 
 
+def eligibility_command(limit: int, usage_path: Path | None) -> list[str]:
+    """Exigences des annonces en tête du classement d'un compte : au plus `limit` nouvelles
+    lectures (le reste de son quota du jour), décidé par le worker, jamais par le payload."""
+    cmd = [sys.executable, "requirements.py", "--top", str(plans.eligibility_top())]
+    cmd += ["--limit", str(limit), "--kind", "all"]
+    if usage_path is not None:
+        cmd += ["--usage-json", str(usage_path)]
+    return cmd
+
+
+def enqueue_for(client, user_id: str, kind: str, backend: str, reason: str) -> bool:
+    """Le worker enfile lui-même la suite d'un job pour un compte. Idempotent : un job du
+    même type déjà ouvert pour ce compte suffit (index unique de la 018)."""
+    open_jobs = (
+        client.table("llm_job")
+        .select("id")
+        .eq("user_id", user_id)
+        .eq("kind", kind)
+        .in_("status", ["queued", "waiting", "running"])
+        .execute()
+        .data
+    )
+    if open_jobs:
+        return False
+    try:
+        client.table("llm_job").insert(
+            {
+                "user_id": user_id,
+                "kind": kind,
+                "backend": backend,
+                "status": "queued",
+                "payload": {"reason": reason},
+            }
+        ).execute()
+    except Exception as exc:  # noqa: BLE001
+        if "23505" in str(exc) or "duplicate key" in str(exc):
+            return False  # enfilé entre la lecture et l'écriture : c'est fait
+        raise
+    return True
+
+
+def follow_up(client, job: dict, *, log=print) -> None:
+    """Ce qui suit le job réussi d'un compte PUBLIC : sa notation → les exigences de la tête
+    de son classement ; ces exigences → le recalcul de son classement (elles y repartent :
+    niveau demandé, sponsoring). Un enfilement raté ne défait pas le job : le lendemain, la
+    notation du jour relance la chaîne, et le scan recalcule tous les classements."""
+    nxt = {"rescore": ("requirements", routing.SDK), "requirements": ("rerank", NO_LLM)}.get(
+        job["kind"]
+    )
+    if nxt is None or (nxt[0] == "requirements" and plans.eligibility_top() <= 0):
+        return  # rien à enchaîner, ou éligibilité coupée par le réglage du service
+    try:
+        if enqueue_for(client, job["user_id"], nxt[0], nxt[1], f"after_{job['kind']}"):
+            log(f"  · {job['id'][:8]} → {nxt[0]} enfilé pour le compte")
+    except Exception as exc:  # noqa: BLE001 — la suite n'est pas le job
+        log(f"  ⚠ {job['id'][:8]} suite non enfilée ({type(exc).__name__}: {exc})")
+
+
+def rerank_command(job: dict) -> list[str]:
+    """Recalcul du classement du compte du job — rien ne vient de son payload. Les annonces
+    que la base marque « à relire » (texte ou exigences changés, lecture d'une version
+    d'avant) le sont d'abord : sans leurs faits à jour, leur lecture attendrait. Une file à
+    jour ne coûte qu'une requête."""
+    return [sys.executable, "rerank.py", "--user-id", str(job["user_id"]), "--stale-facts"]
+
+
 def _read_usage(path: Path | None) -> dict | None:
     if path is None or not path.exists():
         return None
@@ -163,25 +246,38 @@ def subscribers(client, user_ids: set[str]) -> set[str]:
     }
 
 
+def backends_of(backend: str) -> list[str]:
+    """Les backends dont un worker prend les jobs : le sien, et — pour le worker toujours
+    allumé (sdk) — les jobs sans IA de tous les comptes."""
+    return [backend, NO_LLM] if backend == routing.SDK else [backend]
+
+
 def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     """Les jobs dus, les plus anciens d'abord. Pour le backend facturé, ceux des abonnés
     passent devant (à plan égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
-    pas derrière la file des comptes gratuits."""
-    rows = (
-        client.table("llm_job")
-        .select("id,user_id,kind,payload,backend,status,attempts,progress,usage")
-        .eq("backend", backend)
-        .in_("status", ["queued", "waiting"])
-        .lte("run_after", now().isoformat())
-        .order("created_at")
-        .limit(max(limit, PICK_POOL))
-        .execute()
-        .data
-    )
+    pas derrière la file des comptes gratuits. Le worker facturé prend aussi les jobs sans
+    IA de tous les comptes, en premier — lus à part, pour qu'une longue file de jobs d'IA ne
+    les repousse pas hors de la fenêtre relue."""
+
+    def due(job_backend: str, count: int) -> list[dict]:
+        return (
+            client.table("llm_job")
+            .select("id,user_id,kind,payload,backend,status,attempts,progress,usage")
+            .eq("backend", job_backend)
+            .in_("status", ["queued", "waiting"])
+            .lte("run_after", now().isoformat())
+            .order("created_at")
+            .limit(count)
+            .execute()
+            .data
+        )
+
+    first = due(NO_LLM, limit) if NO_LLM in backends_of(backend) else []
+    rows = due(backend, max(limit, PICK_POOL))
     if backend == routing.SDK and len(rows) > 1:
         pro = subscribers(client, {r["user_id"] for r in rows})
         rows = sorted(rows, key=lambda r: r["user_id"] not in pro)  # tri stable
-    return rows[:limit]
+    return [*first, *rows][:limit]
 
 
 def email_of(client, user_id: str) -> str | None:
@@ -211,6 +307,8 @@ def _claim(client, job_id: str, **fields) -> bool:
 def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS, log=print) -> str:
     """Exécute un job ; retourne le statut final (done / waiting / failed / skipped)."""
     job_id = job["id"]
+    if job["kind"] in NO_LLM_KINDS:
+        return run_no_llm_job(client, job, max_attempts=max_attempts, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -246,9 +344,22 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         return "failed"
     attempts = int(job.get("attempts") or 0) + 1
     budget: routing.ScoreBudget | None = None
+    head: int | None = None  # exigences d'un compte public : annonces à lire ce passage
     try:
         route = routing.resolve_for_user(email, failure_mode="none")
-        if route.backend == routing.SDK:
+        if route.backend == routing.SDK and job["kind"] == "requirements":
+            # Le reste du quota du jour d'extractions, puis les plafonds de dépense — global
+            # et du compte — sur le coût de ces lectures. Tout AVANT le premier appel.
+            head = routing.extraction_budget(client, job["user_id"])
+            routing.check_quota(
+                client,
+                job["user_id"],
+                estimated_usd=plans.estimate_usd("requirements", head),
+                kind="requirements",
+                items=head,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+            )
+        elif route.backend == routing.SDK:
             # Budget de CE passage (première notation, ou reste du quota du jour), puis
             # plafonds de dépense — global et du compte — sur son coût estimé.
             budget = routing.score_budget(client, job["user_id"])
@@ -305,7 +416,10 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
         # notation d'un compte, en appels directs pour répondre dans la minute ; CLI : directs.
         KAIRO_LLM_BATCH_MODE="1" if budget is not None and not budget.onboarding else "0",
     )
-    if budget is not None:
+    # La passe d'un compte public (notation, ou exigences de la tête de son classement) :
+    # courte, bornée par le worker, jamais des heures comme celles du Mac.
+    public = budget is not None or head is not None
+    if public:
         env.setdefault("KAIRO_BATCH_MAX_WAIT_S", BATCH_MAX_WAIT_S)
         # La passe sort d'elle-même (usage journalisé) une minute avant d'être coupée.
         env.setdefault("KAIRO_PASS_SOFT_TIMEOUT_S", str(max(60, ACCOUNT_PASS_TIMEOUT_S - 60)))
@@ -315,11 +429,13 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     passes = 0
     while True:
         usage_path: Path | None = None
-        if job["kind"] in USAGE_KINDS or budget is not None:
+        if job["kind"] in USAGE_KINDS or public:
             USAGE_DIR.mkdir(parents=True, exist_ok=True)
             usage_path = USAGE_DIR / f"{job_id}-{attempts}-{passes}.json"
         if budget is not None:
             cmd = account_command(budget, usage_path)
+        elif head is not None:
+            cmd = eligibility_command(head, usage_path)
         else:
             cmd = command_for(job["kind"], job.get("payload") or {}, usage_path)
         # Le compte par son identifiant : jamais une adresse dans un journal hébergé.
@@ -334,7 +450,7 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=ACCOUNT_PASS_TIMEOUT_S if budget is not None else 6 * 3600,
+                timeout=ACCOUNT_PASS_TIMEOUT_S if public else 6 * 3600,
             )
         except subprocess.TimeoutExpired:
             if attempts >= max_attempts:
@@ -413,11 +529,26 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
                 return "waiting"
             continue  # encore des offres à noter : passe suivante
         break
-    tail = (res.stdout + res.stderr)[-1500:]
     if res.returncode == 0:
         _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
         log(f"  ✓ {job_id[:8]} terminé — {progress.get('scored', 0)} traitée(s)")
+        # Aucune exigence lue pendant ce job (tête du classement déjà connue) : rien n'a changé
+        # au catalogue, donc rien à reclasser. Ce qui compte est ce qui a été LU (`scored`,
+        # cumulé sur les passes), pas ce qui reste à lire.
+        nothing_read = (
+            job["kind"] == "requirements"
+            and usage is not None
+            and int(progress.get("scored") or 0) == 0
+        )
+        if public and not nothing_read:
+            follow_up(client, job, log=log)
         return "done"
+    return _settle_failure(client, job_id, res, attempts, max_attempts, log)
+
+
+def _settle_failure(client, job_id: str, res, attempts: int, max_attempts: int, log) -> str:
+    """Une passe sortie en erreur : nouvelle tentative plus tard, abandon après la dernière."""
+    tail = (res.stdout + res.stderr)[-1500:]
     if attempts >= max_attempts:
         _update(
             client,
@@ -442,6 +573,75 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     return "waiting"
 
 
+def run_no_llm_job(client, job: dict, *, max_attempts: int = MAX_ATTEMPTS, log=print) -> str:
+    """Un job sans IA : réclamé, lancé pour le compte du job, terminé ou retenté. Aucune
+    adresse n'est lue, aucun backend résolu, aucun quota consulté."""
+    job_id = job["id"]
+    attempts = int(job.get("attempts") or 0) + 1
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=attempts,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} déjà pris par un autre worker — ignoré")
+        return "skipped"
+    cmd = rerank_command(job)
+    log(f"  ▶ {job_id[:8]} {job['kind']} (compte {str(job['user_id'])[:8]}) : {' '.join(cmd[1:])}")
+    # Le compte est celui du job (`--user-id`), jamais celui qu'un job précédent a laissé.
+    env = {k: v for k, v in os.environ.items() if k not in ("KAIRO_USER_EMAIL", "KAIRO_LLM_JOB_ID")}
+    try:
+        res = subprocess.run(
+            cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=NO_LLM_PASS_TIMEOUT_S
+        )
+    except subprocess.TimeoutExpired:
+        res = subprocess.CompletedProcess(cmd, 124, "", "passe interrompue (durée maximale)")
+    if STOP.is_set() and res.returncode != 0:
+        _update(
+            client,
+            job_id,
+            status="waiting",
+            attempts=attempts - 1,
+            run_after=now().isoformat(),
+            last_error="worker arrêté — repris au redémarrage",
+        )
+        log(f"  · {job_id[:8]} interrompu par l'arrêt du worker — remis en file")
+        return "waiting"
+    if res.returncode != 0:
+        return _settle_failure(client, job_id, res, attempts, max_attempts, log)
+    # Terminé — sauf si le profil a encore changé pendant la passe : la RPC a alors marqué le
+    # job « à refaire » (`payload.again`, migration 100) au lieu d'en créer un second. Un seul
+    # UPDATE conditionnel : soit il passe à « done », soit le drapeau y est et il repart ;
+    # jamais « à jour » sur un classement calculé avec le profil d'avant.
+    finished = (
+        client.table("llm_job")
+        .update({"status": "done", "finished_at": now().isoformat(), "last_error": None})
+        .eq("id", job_id)
+        .is_("payload->>again", "null")
+        .execute()
+        .data
+    )
+    if finished:
+        log(f"  ✓ {job_id[:8]} terminé")
+        return "done"
+    rows = client.table("llm_job").select("payload").eq("id", job_id).execute().data
+    payload = {k: v for k, v in ((rows[0].get("payload") if rows else None) or {}).items()}
+    payload.pop("again", None)
+    _update(
+        client,
+        job_id,
+        status="queued",
+        attempts=attempts - 1,
+        run_after=now().isoformat(),
+        payload=payload,
+    )
+    log(f"  · {job_id[:8]} profil modifié pendant la passe — relancé")
+    return "waiting"
+
+
 def requeue_stale(client, backend: str, *, log=print) -> int:
     """Un job `running` dont le worker a disparu (arrêt brutal, redéploiement) ne serait
     plus jamais repris : `pick_jobs` ne lit que queued / waiting. On le remet en file ;
@@ -456,7 +656,7 @@ def requeue_stale(client, backend: str, *, log=print) -> int:
                 "last_error": "worker disparu en cours de passe — remis en file",
             }
         )
-        .eq("backend", backend)
+        .in_("backend", backends_of(backend))
         .eq("status", "running")
         .lte("started_at", cutoff)
         .execute()
