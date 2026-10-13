@@ -184,13 +184,6 @@ _COMPANY_ALIASES: dict[str, str] = {
     "quadreal property": "quadreal",
     "talos global": "talos",
     "forvis mazars en france": "forvis mazars",
-    # Entités qui publient sur la page carrière de leur groupe (relevé du 13/10/2026).
-    "airbus aircraft": "airbus",
-    "airbus protect": "airbus",
-    "airbus defence and space": "airbus",
-    "airbus helicopters": "airbus",
-    "cea commissariat a l energie atomique": "cea",
-    "societe generale corporate and investment banking sgcib": "societe generale",
 }
 _NO_COMPANY = frozenset({"inconnu", "unknown", "confidential", "confidentiel", "n a", "na"})
 _PARENS_RE = re.compile(r"\([^)]*\)")

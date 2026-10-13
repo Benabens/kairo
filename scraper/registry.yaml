@@ -111,11 +111,15 @@ sources:
   # ses conditions), EDF (extraction interdite, 403), Safran et MBDA France (défi anti-robot),
   # Thales (son robots.txt interdit son site Workday), Sopra Steria (connecteur non écrit).
   # ═════════════════════════════════════════════════════════════════════════════
-  # Airbus : le robots.txt de l'hôte Workday autorise /Airbus/. Facettes étudiantes du site :
-  # « Trainee / Student (Fixed Term) », « Apprentice (Fixed Term) ».
-  - {company: Airbus, provider: workday, slug: ag/Airbus, owner_only: true,
+  # Airbus : ÉTEINTE en attendant la décision de Ben. Les conditions d'airbus.com interdisent
+  # d'extraire ou de réutiliser le contenu de « notre Site » (airbus.com) ; les offres sont sur
+  # son site Workday, qui n'affiche pas d'autres conditions et dont le robots.txt autorise
+  # /Airbus/. Si Ben retient que ces conditions ne valent pas pour le site Workday : retirer
+  # `enabled: false` et GARDER `owner_only: true`. Facettes étudiantes du site : « Trainee /
+  # Student (Fixed Term) », « Apprentice (Fixed Term) » (713 offres le 13/10).
+  - {company: Airbus, provider: workday, slug: ag/Airbus, owner_only: true, enabled: false,
      params: {host: ag.wd3.myworkdayjobs.com, tenant: ag, site: Airbus},
-     careers_url: "https://www.airbus.com/en/careers"}
+     careers_url: "https://ag.wd3.myworkdayjobs.com/Airbus"}
   # Talentsoft : la liste par contrat étudiant de chaque site (Stage, Alternance, VIE…).
   - {company: CEA, provider: talentsoft, slug: www.emploi.cea.fr, owner_only: true,
      params: {host: www.emploi.cea.fr}, careers_url: "https://www.emploi.cea.fr/"}
@@ -177,8 +181,10 @@ sources:
   - {company: SpaceX, provider: greenhouse, slug: spacex}
   - {company: Neuralink, provider: greenhouse, slug: neuralink}
   - {company: Samsara, provider: greenhouse, slug: samsara}
-  # Étape D (13/10) : employeurs de la tête du classement dont l'offre sans texte est sur
-  # leur board (vérifié par l'API du fournisseur ; docs/SOURCES.md § 12)
+  # Étape D (13/10) : employeurs de la tête du classement dont l'offre sans texte figure sur
+  # leur board (présence constatée par l'API du fournisseur ; docs/SOURCES.md § 12). Ouverts à
+  # tous comme les autres boards de fournisseur ; les conditions du site de chaque employeur
+  # n'ont PAS été lues (docs/CATALOGUE-PUBLIC.md) : `owner_only: true` pour en réserver un.
   - {company: Pinterest, provider: greenhouse, slug: pinterest}
   - {company: MongoDB, provider: greenhouse, slug: mongodb}
   - {company: Artefact, provider: greenhouse, slug: artefact}

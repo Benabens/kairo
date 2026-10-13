@@ -157,6 +157,8 @@ companies:
     aliases: [Airbus, Airbus Aircraft, Airbus Defence and Space, Airbus Protect, AIRBUS PROTECT,
               Airbus Helicopters]
     careers_url: "https://ag.wd3.myworkdayjobs.com/Airbus"
+    probe: false
+    uncovered: "ligne écrite, éteinte en attendant la décision de Ben : les conditions d'airbus.com interdisent d'extraire le contenu de « notre Site », à lui de dire si elles valent pour son site Workday (713 offres étudiantes listées à blanc le 13/10/2026)"
   - name: CEA
     aliases: [CEA, "Cea - Commissariat à l'Energie Atomique"]
     careers_url: "https://www.emploi.cea.fr/"
@@ -189,10 +191,8 @@ companies:
   - name: Thales
     aliases: [Thales]
     careers_url: "https://careers.thalesgroup.com/global/en"
-    probe: false
     uncovered: "le robots.txt de son site Workday interdit /Careers/ ; son site carrière (Phenom) est lisible par sitemap et pages d'offre, connecteur non écrit"
   - name: Sopra Steria
     aliases: [Sopra Steria]
     careers_url: "https://careers.soprasteria.fr/"
-    probe: false
     uncovered: "site carrière Attrax, reprise du contenu interdite (réservable au propriétaire) ; connecteur non écrit"

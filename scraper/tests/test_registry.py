@@ -76,12 +76,14 @@ class RegistryFileTests(unittest.TestCase):
         # Collectées ET réservées : la base ferme leurs offres aux autres comptes (106).
         self.assertTrue(reserved <= set(collected))
         self.assertTrue(all(collected[key].owner_only for key in reserved))
+        # Éteintes : accès automatisé interdit (les trois premières), décision attendue (Airbus).
         self.assertEqual(
             off,
             {
                 ("apple", "jobs.apple.com"),
                 ("avature", "careers.twosigma.com"),
                 ("amazon", "amazon.jobs"),
+                ("workday", "ag/Airbus"),
             },
         )
         self.assertTrue(all(provider in registry.providers() for provider, _ in rows))
@@ -91,13 +93,10 @@ class RegistryFileTests(unittest.TestCase):
         self.assertFalse(any(provider == "talnet" for provider, _ in rows))
 
     def test_les_employeurs_francais_de_la_tete_du_classement(self) -> None:
-        """13/10, étape D : leurs conditions interdisent la reprise du contenu, pas la
-        lecture — tous réservés au propriétaire. Airbus est sur Workday, les trois autres sur
-        Talentsoft (chez Stellantis, le site d'offres est resté `jobs.groupe-psa.com`)."""
+        """13/10, étape D : les conditions du CEA, de Stellantis et de Framatome (Talentsoft)
+        interdisent la reprise du contenu, pas la lecture — collectés pour le propriétaire seul
+        (chez Stellantis, le site d'offres est resté `jobs.groupe-psa.com`)."""
         collected = {(t.provider, t.slug): t for t in registry.load_file()}
-        airbus = collected[("workday", "ag/Airbus")]
-        self.assertEqual(airbus.name, "Airbus")
-        self.assertEqual(airbus.params["host"], "ag.wd3.myworkdayjobs.com")
         names = {
             ("talentsoft", "www.emploi.cea.fr"): "CEA",
             ("talentsoft", "jobs.groupe-psa.com"): "Stellantis",
@@ -105,8 +104,20 @@ class RegistryFileTests(unittest.TestCase):
         }
         for key, name in names.items():
             self.assertEqual((collected[key].name, collected[key].params["host"]), (name, key[1]))
-        for key in (("workday", "ag/Airbus"), *names):
             self.assertTrue(collected[key].owner_only, key)
+
+    def test_airbus_attend_une_decision(self) -> None:
+        """Les conditions d'airbus.com interdisent d'extraire le contenu de « notre Site » ;
+        valent-elles pour son site Workday ? Tant que Ben n'a pas tranché, la ligne est écrite,
+        réservée, et ÉTEINTE : aucune requête ne part."""
+        rows = {(row["provider"], row["slug"]): row for row in registry.rows()}
+        airbus = rows[("workday", "ag/Airbus")]
+        self.assertFalse(airbus.get("enabled", True))
+        self.assertTrue(airbus.get("owner_only"))
+        self.assertEqual(airbus["params"]["host"], "ag.wd3.myworkdayjobs.com")
+        collected = {(t.provider, t.slug) for t in registry.load_file()}
+        self.assertNotIn(("workday", "ag/Airbus"), collected)
+        self.assertIn("ats:workday:ag/Airbus", registry.reserved_sources())
 
     def test_les_boards_de_fournisseur_des_employeurs_de_la_tete(self) -> None:
         """13/10, étape D : six employeurs dont l'offre de tête sans texte figure sur leur
