@@ -656,7 +656,7 @@ blocages, traités ensemble ; détail, causes prouvées et limites dans `docs/co
 - **Mur de connexion, « crée ton profil »** : reconnus sur la page ; le copilote attend, le dit,
   reprend seul, préremplit le nom et laisse le bouton à la personne. Extension 0.3.0.
 
-## 13/10/2026 — Classement, étape B : saisie du profil, recalcul à la demande, éligibilité des comptes publics (branche `ranking-2`)
+## 13/10/2026 — Classement, étape B : saisie du profil, recalcul à la demande, éligibilité des comptes publics (PR #28, branche `ranking-2`)
 
 **Demande** (Ben, relayée par Cowork le 12/10 au soir) : « valable pour absolument tous les utilisateurs ».
 Écran de saisie, recalcul du compte à chaque changement de profil, recalcul planifié hors du Mac, éligibilité
@@ -689,3 +689,17 @@ de Ben. (3) L'app n'affiche `fit_verdict` nulle part.
 **Ce qui n'est pas réglé** : les stages français sans texte en tête du classement (Stellantis, MBDA, Airbus…).
 Rien dans le titre ne dit leur niveau ; 31 des 50 premiers stages n'ont pas de texte. La suite : aller chercher
 le texte des offres de tête.
+
+**Relectures avant la PR** (deux sous-agents : conformité au brief, standards et défauts) : elles ont trouvé ce
+que 1 200 tests verts ne disaient pas — un drapeau « à refaire » qui faisait tourner le worker sans fin pour un
+seul appel compté ; un code de pays posé en base (« UE ») retiré en silence par un enregistrement ; pour un
+compte public, une inscription à l'université et un temps partiel supposés, et seulement onze langues reconnues
+sur quarante et une ; une offre ajoutée à la main dont le texte serait parti vers le modèle ; une liste native
+qui ajoutait chaque option parcourue au clavier ou sur iPhone ; « in the last year, we grew » lu comme un niveau
+d'études. Corrigé test d'abord.
+
+**Leçons** : (1) un drapeau que le client peut poser est une action comme une autre : il se compte dans la même
+cadence ; (2) « inconnu, jamais supposé » se vérifie valeur par défaut par valeur par défaut, pas à la lecture ;
+(3) fusionner une PR dont le worker suit main met en route ce qu'elle contient : un interrupteur
+(`KAIRO_ELIGIBILITY_TOP`) rend la décision à celui qui fusionne ; (4) deux suites de tests sur la même base
+locale se marchent dessus : une à la fois.
