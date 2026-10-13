@@ -380,6 +380,67 @@ class UpsertFindsAPostingUnderAnotherAddressTests(unittest.TestCase):
                          "manual:alice:x")
 
 
+class AnsweringBase(FakeBase):
+    """Une base qui répond à `kairo_source_is_public` (migrations 070 / 106)."""
+
+    def __init__(self, user: str, *, public: bool) -> None:
+        super().__init__(user)
+        self.public, self.asked = public, []
+
+    def rpc(self, name: str, params: dict) -> SimpleNamespace:
+        if name != "kairo_source_is_public":
+            return super().rpc(name, params)
+        self.asked.append(params["p_source"])
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=self.public))
+
+
+class ReservedSourceWriteTests(unittest.TestCase):
+    """Fermé par défaut, au seul endroit où le catalogue s'écrit : les offres d'une source
+    que le fichier réserve au propriétaire ne sont écrites que si la BASE la tient pour
+    fermée (migration 106 appliquée, registre synchronisé). Sinon elles entreraient ouvertes.
+    Vaut pour l'ingestion comme pour `add_postings.py`."""
+
+    RESERVED = "ats:socgen:careers.societegenerale.com"
+    ROWS = (
+        dict(title="Stage Contrôle de Gestion", source=RESERVED, dedupe_hash="h-sg",
+             url="https://careers.societegenerale.com/offres-d-emploi/stage-26000H6B-fr"),
+        dict(title="Quant Intern", source="ats:greenhouse:drweng", dedupe_hash="h-drw",
+             url="https://job-boards.greenhouse.io/drweng/jobs/1"),
+    )
+
+    def write(self, base: FakeBase) -> db.UpsertReport:
+        rows = [offer(**row) for row in self.ROWS]
+        return db.upsert_opportunities(base, rows, reserved={self.RESERVED})
+
+    def test_la_base_tient_la_source_pour_fermee_tout_s_ecrit(self) -> None:
+        base = AnsweringBase(BEN, public=False)
+        report = self.write(base)
+        self.assertEqual((report.inserted, report.errors), (2, []))
+        self.assertEqual(base.asked, [self.RESERVED])  # seule la source réservée est demandée
+
+    def test_la_base_la_croit_ouverte_ses_offres_sont_retenues(self) -> None:
+        base = AnsweringBase(BEN, public=True)
+        report = self.write(base)
+        self.assertEqual([o["title"] for o in base.offers], ["Quant Intern"])
+        self.assertEqual(report.inserted, 1)
+        self.assertEqual(len(report.errors), 1)
+        self.assertIn(self.RESERVED, report.errors[0])
+        self.assertIn("1 offre", report.errors[0])
+
+    def test_la_base_ne_repond_pas_ses_offres_sont_retenues(self) -> None:
+        base = FakeBase(BEN)  # PGRST202 : la base ne connaît pas la fonction
+        report = self.write(base)
+        self.assertEqual([o["title"] for o in base.offers], ["Quant Intern"])
+        self.assertEqual(len(report.errors), 1)
+
+    def test_sans_source_reservee_la_base_n_est_pas_interrogee(self) -> None:
+        base = AnsweringBase(BEN, public=True)
+        rows = [offer("Quant Intern", source="ats:greenhouse:drweng", dedupe_hash="h-drw",
+                      url="https://job-boards.greenhouse.io/drweng/jobs/1")]
+        db.upsert_opportunities(base, rows, reserved={self.RESERVED})
+        self.assertEqual(base.asked, [])
+
+
 class ProfileBaseTests(unittest.TestCase):
     """profile.yaml est le profil de BEN : il ne sert de base qu'à lui."""
 

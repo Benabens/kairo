@@ -1,6 +1,6 @@
 # Sources directes — registre, connecteurs, audit de couverture
 
-Chantier du 12/10/2026 (branche `sources-1210`, PR #24), étendu le 13/10 (branche `sources-2` : neuf connecteurs de plus — huit sources livrées **éteintes** en attendant la décision de Ben sur leurs conditions d'utilisation, une sortie de la collecte —, empreinte des annonces homonymes, migration 105). Point de départ : Millennium publie 45 postes étudiants 2027 sur `campusjobs.mlp.com` (Eightfold) et Kairo n'en avait aucun — il ne voyait l'entreprise que par 55 reprises LinkedIn, toutes des postes confirmés. Le trou était général : la liste des pages carrières vivait en dur dans `scraper/config.yaml` (37 boards, quatre plateformes).
+Chantier du 12/10/2026 (branche `sources-1210`, PR #24), étendu le 13/10 (branche `sources-2` : neuf connecteurs de plus — huit sources livrées **éteintes** en attendant la décision de Ben sur leurs conditions d'utilisation, une sortie de la collecte —, empreinte des annonces homonymes, migration 105), puis le même jour (branche `sources-3` : Google et Susquehanna activées sur décision de Ben, option « source réservée au propriétaire », migration 106). Point de départ : Millennium publie 45 postes étudiants 2027 sur `campusjobs.mlp.com` (Eightfold) et Kairo n'en avait aucun — il ne voyait l'entreprise que par 55 reprises LinkedIn, toutes des postes confirmés. Le trou était général : la liste des pages carrières vivait en dur dans `scraper/config.yaml` (37 boards, quatre plateformes).
 
 ## 1. Ce qui existe maintenant
 
@@ -12,6 +12,7 @@ Chantier du 12/10/2026 (branche `sources-1210`, PR #24), étendu le 13/10 (branc
 | Client poli | `scraper/sources/boards/http.py` | débit, identité, robots.txt : tenus une fois pour tous les connecteurs |
 | Audit | `scraper/audit_coverage.py` + `scraper/audit/reference.yaml` | plateforme réelle, offres étudiantes à la source, appariement au catalogue |
 | Passes du registre | `scraper/registry_jobs.py` | fichier → table, demandes de suivi, description des ajouts à la main, réconciliation |
+| Source réservée | migration 106 | `owner_only: true` au registre : la source reste une page carrière, ses offres ne sont vues que du propriétaire |
 | Clé d'annonce | migrations 096, 105 | `opportunity.url_key` : la même annonce a la même clé sous toutes ses adresses |
 | Empreinte d'upsert | `scraper/dedupe.py` (`offer_hash`) | l'identifiant d'annonce entre dans l'empreinte des pages carrières : deux annonces homonymes sont deux offres |
 | Réconciliation | migration 097 | une offre ajoutée à la main rejoint l'offre du catalogue de même clé |
@@ -62,7 +63,7 @@ Ce que chaque plateforme a appris :
 
 ## 4. Le registre
 
-`scraper/registry.yaml` est la liste auditée, versionnée. Une ligne : `company`, `provider`, `slug` (la clé du board, qui entre dans la source des offres : `ats:<provider>:<slug>` — elle ne change plus une fois des offres collectées), `params` selon la plateforme, `enabled: false` pour une source prête mais éteinte (hors de la collecte et de l'audit : c'est l'état des huit sources de l'étape B, `docs/CATALOGUE-PUBLIC.md`), `all_titles: true` pour un board réservé aux étudiants (collecté sans filtre de titres : le site campus de Millennium contient un « Compliance Analyst », sans quoi on ferait 44 sur 45).
+`scraper/registry.yaml` est la liste auditée, versionnée. Une ligne : `company`, `provider`, `slug` (la clé du board, qui entre dans la source des offres : `ats:<provider>:<slug>` — elle ne change plus une fois des offres collectées), `params` selon la plateforme, `enabled: false` pour une source prête mais éteinte (hors de la collecte et de l'audit), `owner_only: true` pour une source réservée au propriétaire (migration 106 : ses offres ne sont jamais montrées à un autre compte ; état de chaque source de l'étape B : `docs/CATALOGUE-PUBLIC.md`), `all_titles: true` pour un board réservé aux étudiants (collecté sans filtre de titres : le site campus de Millennium contient un « Compliance Analyst », sans quoi on ferait 44 sur 45).
 
 La table `source_registry` (095) reçoit le fichier (`registry_jobs.py sync`, à chaque scan) et les sources que les comptes ont fait ajouter (`origin = 'user'`). Le collecteur lit le fichier puis ce que la table ajoute ; sur un doublon le fichier fait foi. Table absente : le fichier suffit, la collecte ne dépend d'aucune migration.
 
@@ -157,7 +158,7 @@ Tout est en lecture : un SELECT sur le catalogue (aucun identifiant de compte n'
 
 Soit ≈ 12 minutes pour une collecte complète (le lundi) et, les autres jours, les seules listes : ≈ 95 requêtes, moins de 2 minutes, plus une requête par annonce nouvelle. Les 43 boards Greenhouse / Lever / Ashby (dont les dix ajoutés) restent à une requête par board et par jour, désormais espacées d'une seconde par hôte : ≈ 45 secondes de plus. Aucun site d'entreprise ne reçoit plus de 236 requêtes un lundi, ni plus de 35 un autre jour. Coût en argent : nul (GitHub Actions, API publiques).
 
-**Étape B**, collecte à blanc du 13/10/2026 (un board à la fois, sans base), faite AVANT la lecture des conditions d'utilisation — ces sources sont depuis livrées éteintes, les chiffres disent ce qu'elles coûteraient une fois activées :
+**Étape B**, collecte à blanc du 13/10/2026 (un board à la fois, sans base), faite AVANT la lecture des conditions d'utilisation — depuis, seules Google et Susquehanna sont activées (§ 10) ; pour les autres, les chiffres disent ce qu'elles coûteraient :
 
 | Board | Annonces listées | Gardées | Requêtes | Durée |
 |---|---:|---:|---:|---:|
@@ -251,7 +252,56 @@ where added_by is null and source like 'ats:%' and url_key is not null and dupli
 group by 1 having count(*) > 1 order by 2 desc limit 20;
 ```
 
-**Activer une source de l'étape B** (après la décision de Ben, `docs/CATALOGUE-PUBLIC.md`) : retirer `enabled: false` de sa ligne dans `scraper/registry.yaml`, fusionner, puis `registry_jobs.py sync` et un scan. Ce que chacune coûte et rapporte : § 8. Projection toutes sources activées : `docs/audits/coverage-2026-10-13-apres-etape-b-repetition.md`.
+### Étape C (branche `sources-3`) : Google, Susquehanna, et l'option « réservée au propriétaire »
+
+Décisions de Ben du 13/10 (`docs/CATALOGUE-PUBLIC.md`). La fusion active deux sources ; le scan quotidien les lira de lui-même.
+
+```bash
+# 1. Migration 106_reserved_sources.sql, de préférence AVANT la fusion. Elle remplace
+#    `kairo_source_is_public` (070) et resserre la politique de lecture du registre (095) ;
+#    sans ligne réservée au registre, rien ne change pour personne. Le code tient sans elle :
+#    la synchronisation n'écrit alors pas le drapeau (`reserved_not_synced: 3` dans son compte
+#    rendu) et rejouera quand elle sera là.
+
+# 2. Après la fusion : Google et Susquehanna entrent (53 boards collectés) ; les trois sources
+#    réservées sont inscrites EN PAUSE avec leur drapeau (la base les connaît déjà comme réservées)
+cd scraper && uv run python registry_jobs.py sync
+uv run python run.py --only boards        # Google : 2 requêtes ; Susquehanna : 5 (délai de 5 s)
+uv run python score.py --backend none
+uv run python ingest.py --trigger manual
+uv run python rerank.py
+```
+
+**Activer plus tard une source réservée** (Société Générale, G-Research, D. E. Shaw — si Ben le décide) : la 106 étant appliquée, retirer `enabled: false` de sa ligne dans `scraper/registry.yaml` en GARDANT `owner_only: true`, fusionner, puis `registry_jobs.py sync` et un scan.
+
+Ce qui tient la réserve, fermé par défaut à chaque étage :
+
+- **la base** ferme toute offre de la source, à l'insertion comme à toute mise à jour, quoi qu'on lui écrive ; réserver une source ferme aussitôt les offres qu'elle a déjà ;
+- **l'écriture du catalogue** (`db.upsert_opportunities`, par où passent l'ingestion et `add_postings.py`) n'écrit les offres d'une source que le fichier réserve que si la base la tient pour fermée ; sinon elles sont retenues et l'erreur est au journal (`scrape_run.errors`) ;
+- **la synchronisation** porte le drapeau pour toute ligne du fichier, activée ou non, et ne fait que le MONTER : une ligne retouchée par erreur ne rouvre rien (`reserved_in_base_only` compte ces écarts) ;
+- **les comptes** : la ligne est cachée dans le registre qu'ils lisent ; une demande de suivi de cette source, ou d'une clé voisine (autre casse, autre site du même hôte), est refusée ; son texte n'entre pas dans une offre qu'un autre compte a ajoutée à la main ;
+- **le registre** : une ligne réservée ne se renomme pas et ne se supprime pas.
+
+**Rouvrir** une source réservée est un acte explicite, en base, puis dans le fichier :
+
+```sql
+update public.source_registry set owner_only = false where provider = '<fournisseur>' and slug = '<board>';
+```
+
+Ses offres redeviennent visibles SANS ce qui a été lu pendant la réserve (texte, exigences, faits dérivés) ; tout revient au scan complet suivant (`KAIRO_BOARDS_REFRESH=1`). Retirer ensuite `owner_only: true` de la ligne du fichier.
+
+Contrôle (lecture seule) — « ouvertes » doit valoir 0 partout :
+
+```sql
+select r.company, r.status, count(o.id) as offres, count(o.id) filter (where not o.owner_only) as ouvertes
+from public.source_registry r
+left join public.opportunity o on o.source = 'ats:' || r.provider || ':' || r.slug and o.added_by is null
+where r.owner_only group by 1, 2;
+```
+
+Limites connues : un compte connecté qui devine la clé d'une source peut apprendre qu'elle est réservée (`kairo_source_is_public` lui répond) — rien d'autre. Une ingestion lancée à l'instant même où la synchronisation réserve une source peut écrire une offre que la base n'a pas vue se fermer : le contrôle ci-dessus la montrerait, la réécrire la ferme.
+
+Ce que chaque source coûte et rapporte : § 8. Projection toutes sources activées : `docs/audits/coverage-2026-10-13-apres-etape-b-repetition.md`.
 
 Répétition locale du 12/10 (Postgres de test, offres réellement collectées) : 45 lignes Millennium, 45 clés distinctes, aucune réservée au propriétaire, toutes avec leur description ; les 4 ajouts à la main reliés, statut, notes et journal conservés, plus aucune offre privée.
 
@@ -259,20 +309,18 @@ Répétition locale du 12/10 (Postgres de test, offres réellement collectées) 
 
 État au 13/10/2026 après l'étape B. Chaque ligne a été sondée par le client poli (identité déclarée, robots.txt respecté) ; aucune protection n'a été contournée.
 
-**Prêtes, éteintes** — connecteur écrit, testé, répété sur le vrai site ; ligne du registre à `enabled: false` en attendant la décision de Ben sur les conditions d'utilisation (`docs/CATALOGUE-PUBLIC.md`) :
+**Ouvertes le 13/10** : Google Careers, sur décision de Ben (couverture partielle : son robots.txt interdit les pages suivantes des résultats, seuls les 20 stages les plus récents sont lus à chaque passage) ; Susquehanna (105 offres étudiantes à la répétition), activée parce qu'aucune interdiction n'a été trouvée dans ce qui a été lu — ce n'est pas une autorisation, à confirmer par Ben (`docs/CATALOGUE-PUBLIC.md`).
 
-| Entreprise | Connecteur | Offres étudiantes vues à la répétition | Ce que disent ses conditions |
-|---|---|---:|---|
-| Apple | `apple` | 81 | accès automatisé interdit |
-| Two Sigma | `avature` | 10 | accès automatisé interdit sans accord écrit |
-| Société Générale | `socgen` | 193 (sur 257 comptées par le site) | reprise du contenu interdite sans autorisation |
-| G-Research | `gresearch` | 8 | reprise du contenu interdite |
-| D. E. Shaw | `deshaw` | 13 | reprise du contenu interdite sans accord écrit |
-| Google | `google` | 20 (sur 76 : première page seulement) | accès automatisé admis dans les limites du robots.txt |
-| Amazon | `amazon` | 592 | non lues |
-| Susquehanna (SIG) | `jibe` | 105 | non lues |
+**Éteintes** — connecteur écrit, testé, répété sur le vrai site avant la lecture des conditions ; ligne du registre à `enabled: false` (citations : `docs/CATALOGUE-PUBLIC.md`) :
 
-Une fois activées, deux d'entre elles resteraient en couverture **partielle** (`partial` dans `audit/reference.yaml`) : Société Générale (le sitemap ne donne pas le contrat ; une offre étudiante dont le nom de page ne le dit pas n'est pas vue) et Google (son robots.txt interdit les pages suivantes des résultats : seuls les 20 stages les plus récents sont lus à chaque passage).
+| Entreprise | Connecteur | Offres étudiantes vues à la répétition | Pourquoi | Suite |
+|---|---|---:|---|---|
+| Apple | `apple` | 81 | ses conditions interdisent tout accès automatisé | on n'y touche plus (Ben, 13/10) |
+| Two Sigma | `avature` | 10 | accès automatisé interdit sans accord écrit | on n'y touche plus (Ben, 13/10) |
+| Amazon | `amazon` | 592 | ses conditions interdisent robots et outils d'extraction | reste éteinte |
+| Société Générale | `socgen` | 193 (sur 257 comptées par le site) | reprise du contenu interdite sans autorisation | prête à être **réservée au propriétaire** (`owner_only: true`) : Ben tranchera |
+| G-Research | `gresearch` | 8 | reprise du contenu interdite | idem |
+| D. E. Shaw | `deshaw` | 13 | usage commercial et remise à des tiers interdits | idem |
 
 **Non couvertes** :
 
@@ -286,13 +334,13 @@ Une fois activées, deux d'entre elles resteraient en couverture **partielle** (
 | Natixis | application du groupe BPCE (`recrutement.natixis.com`) | son robots.txt interdit les pages d'offres (`/emploi/`, `/emplois/`, la recherche) |
 | UBS | BrassRing (`jobs.ubs.com`, TGnewUI) | la page ne porte que quelques offres mises en avant ; la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres |
 | Balyasny | portail Salesforce (`bambusdev.my.site.com`) | les annonces ne sont servies que par le protocole interne du framework (Aura), lié à des jetons de version : pas d'adresse publique stable ni de sitemap |
-| Meta | site maison (`metacareers.com`) | qualifié : un sitemap public liste 1 153 annonces et chaque page porte un bloc `JobPosting`, mais sans titre dans le sitemap il faudrait lire toutes les pages chaque jour. Demande une mémoire des annonces déjà lues (§ 11) — pas fait |
+| Meta | site maison (`metacareers.com`) | un sitemap public liste 1 153 annonces, mais les Conditions de service de Meta interdisent de collecter des données sur ses produits par des moyens automatisés sans autorisation préalable : aucun connecteur |
 | SmartRecruiters (tout nouveau board) | `api.smartrecruiters.com` | son robots.txt interdit les robots : aucun board n'est ajouté ; Ubisoft, déjà collecté, est gardé (décision de Ben du 12/10) |
 
 ## 11. Ce qui n'a pas été fait
 
-- **Mémoire des annonces déjà lues.** Le collecteur ne retient que les annonces GARDÉES (leur adresse est au catalogue) ; une annonce lue puis écartée est relue au passage suivant. C'est sans effet quand la liste donne le titre, mais cela ferme les sites dont la liste n'est qu'un sitemap : Meta (1 153 pages), et les 64 offres étudiantes de Société Générale au nom de page muet. Une table « annonce vue » (adresse, date, gardée ou non) permettrait de lire chaque page une seule fois. Numéros 106 à 109 réservés.
-- **Décision de Ben sur les huit sources éteintes** (§ 10, `docs/CATALOGUE-PUBLIC.md`) : les activer une à une, les laisser éteintes, ou les réserver au propriétaire comme les reprises LinkedIn (ce dernier choix demande une migration, non écrite). Les conditions d'Amazon, de Susquehanna et le PDF de D. E. Shaw restent à lire.
+- **Décision de Ben sur les trois sources prêtes à être réservées** (Société Générale, G-Research, D. E. Shaw) : les activer pour lui seul (§ 9), ou les laisser éteintes.
+- **Mémoire des annonces déjà lues** : le collecteur ne retient que les annonces GARDÉES ; une annonce lue puis écartée est relue au passage suivant. Sans objet pour Meta (collecte interdite par ses conditions). Elle ne servirait plus qu'aux 64 offres étudiantes de Société Générale au nom de page muet, si cette source est activée : pas écrite. Numéros 107 à 109 libres.
 - **Une relecture de liste par passage** (Workday, Eightfold) : si un site annonce durablement un total que sa liste n'atteint pas, ses requêtes de liste doublent à chaque scan. Borné (une relecture), mais à surveiller dans `scrape_run.source_metrics.boards` (`requests`).
 - **Rapprochement d'une offre directe et de sa reprise LinkedIn au titre reformulé** : ni l'empreinte ni la clé de doublons du classement ne les réunissent (§ 6).
 - **Test de bout en bout à travers PostgREST** (`docs/TENANCY.md` § 10) pour l'écran « Entreprises suivies » : les droits sont prouvés en SQL à deux comptes, l'écran contre un faux client ; le binaire PostgREST n'était pas disponible en local.

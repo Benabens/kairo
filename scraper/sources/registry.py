@@ -45,6 +45,7 @@ def target_of(row: dict[str, Any]) -> BoardTarget | None:
         region=str(row.get("region") or params.get("region") or "global").strip().lower(),
         params=params,
         all_titles=bool(row.get("all_titles", False)),
+        owner_only=bool(row.get("owner_only", False)),
     )
 
 
@@ -58,12 +59,19 @@ def load_file(path: Path = REGISTRY_PATH) -> list[BoardTarget]:
     return [t for t in (target_of(row) for row in rows(path) if row.get("enabled", True)) if t]
 
 
+def reserved_sources(file_rows: list[dict[str, Any]] | None = None) -> set[str]:
+    """Les sources que le fichier réserve au propriétaire (`owner_only: true`), activées ou
+    non : leurs offres ne doivent jamais être montrées à un autre compte (migration 106)."""
+    targets = (target_of(row) for row in (rows() if file_rows is None else file_rows))
+    return {target.source for target in targets if target is not None and target.owner_only}
+
+
 def load_db(client: Any) -> list[BoardTarget]:
     """Sources actives que les COMPTES ont fait ajouter (les boards audités viennent du
     fichier, qui fait foi). Lève si la table manque : `targets` rattrape."""
     data = (
         client.table(TABLE)
-        .select("provider,slug,company,params,all_titles,status,origin")
+        .select("*")  # `owner_only` n'existe qu'après la migration 106 : on lit ce qu'il y a
         .eq("status", "active")
         .eq("origin", "user")
         .execute()

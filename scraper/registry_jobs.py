@@ -57,6 +57,7 @@ REVIEW = (
 ROBOTS = "Ce site demande aux robots de ne pas le lire (robots.txt) : Kairo ne le collecte pas."
 CHALLENGE = "Ce site est protégé contre les robots : Kairo ne le collecte pas."
 UNREACHABLE = "Page injoignable pour l'instant. Réessaie plus tard."
+RESERVED = "Cette page carrière n'est pas ouverte au suivi pour l'instant."
 
 # Adresses des plateformes lues par `sources/ats.py`. Groupe 1 : `eu.` si le board est
 # hébergé en Europe (Lever), groupe 2 : la clé du board.
@@ -176,13 +177,31 @@ def detect_board(http: PoliteHttp, url: str) -> tuple[dict[str, Any], str] | Non
 def _existing_board(client: Any, provider: str, slug: str) -> dict | None:
     rows = (
         client.table(registry.TABLE)
-        .select("id,provider,slug,company,status")
+        .select("*")  # `owner_only` n'existe qu'après la migration 106
         .eq("provider", provider)
         .eq("slug", slug)
         .execute()
         .data
     )
     return rows[0] if rows else None
+
+
+def _reserved_neighbour(client: Any, provider: str, slug: str, params: dict) -> bool:
+    """Ce board touche-t-il une source réservée au propriétaire, dans la table ou dans le
+    fichier ? La réserve porte sur une clé exacte (`ats:<fournisseur>:<board>`) : la même clé
+    sous une autre casse, ou un autre site du même hôte chez le même fournisseur, ne doit pas
+    servir à la contourner."""
+    host = str(params.get("host") or "").lower()
+    in_table = client.table(registry.TABLE).select("*").eq("provider", provider).execute().data
+    in_file = [row for row in registry.rows() if str(row.get("provider") or "") == provider]
+    for row in [*(in_table or []), *in_file]:
+        if not row.get("owner_only"):
+            continue
+        same_key = str(row.get("slug") or "").lower() == slug.lower()
+        row_host = str((row.get("params") or {}).get("host") or "").lower()
+        if same_key or (host and row_host == host):
+            return True
+    return False
 
 
 def _follow(client: Any, user_id: str, registry_id: str) -> None:
@@ -213,6 +232,10 @@ def _decide(
     provider, slug, params = found["provider"], found["slug"], dict(found.get("params") or {})
 
     known = _existing_board(client, provider, slug)
+    # Source réservée au propriétaire (106) : un autre compte ne verrait aucune de ses
+    # offres, il ne la suit pas — et ne la fait pas entrer sous une clé voisine.
+    if (known and known.get("owner_only")) or _reserved_neighbour(client, provider, slug, params):
+        return verdict("rejected", RESERVED)
     if known:
         _follow(client, request["user_id"], known["id"])
         return verdict("accepted", registry_id=known["id"])
@@ -282,8 +305,9 @@ def process_requests(
             decided = verdict("rejected", _REFUSALS.get(exc.kind, UNREACHABLE))
         except Exception:  # noqa: BLE001 — panne du site : la demande est close, à refaire
             decided = verdict("rejected", UNREACHABLE)
-        if request["status"] == "review" and decided["status"] != "accepted":
-            continue  # toujours en vérification : rien à réécrire
+        settled = decided["status"] == "accepted" or decided.get("reason") == RESERVED
+        if request["status"] == "review" and not settled:
+            continue  # toujours en vérification (ou site muet ce jour-là) : rien à réécrire
         client.table("source_request").update({**decided, "processed_at": now_iso()}).eq(
             "id", request["id"]
         ).execute()
@@ -297,20 +321,36 @@ def process_requests(
 def sync_registry(client: Any, *, rows: list[dict] | None = None) -> dict[str, int]:
     """Inscrit les boards du fichier dans la table. Le fichier fait foi sur les boards
     audités : une ligne qui en sort (ou passe à `enabled: false`) est mise en pause. Les
-    sources demandées par les comptes (`origin = 'user'`) ne sont jamais touchées."""
+    sources demandées par les comptes (`origin = 'user'`) ne sont jamais touchées.
+
+    Source réservée au propriétaire (`owner_only: true`, migration 106) : le drapeau est
+    porté pour TOUTE ligne du fichier, activée ou non — une source éteinte et réservée est
+    inscrite en pause, la base la connaît déjà comme réservée. Il ne fait que monter :
+    rouvrir une source expose ses offres, c'est un acte explicite en base, jamais l'effet
+    d'une ligne retouchée (`reserved_in_base_only` compte ces écarts). Table sans la
+    colonne (106 absente) : rien n'en est écrit, `reserved_not_synced` le dit."""
     existing = {
         (row["provider"], row["slug"]): row
         for row in client.table(registry.TABLE)
-        .select("id,provider,slug,company,params,all_titles,careers_url,origin,status")
+        .select("*")  # `owner_only` n'existe qu'après la migration 106 : on lit ce qu'il y a
         .execute()
         .data
     }
+    has_flag = not existing or any("owner_only" in row for row in existing.values())
     report = {"inserted": 0, "updated": 0, "unchanged": 0, "paused": 0}
+    # Lignes du fichier écrites par la boucle (activées, ou éteintes mais réservées).
     listed: set[tuple[str, str]] = set()
     for row in registry.rows() if rows is None else rows:
         target = registry.target_of(row)
-        if target is None or not row.get("enabled", True):
+        if target is None:
             continue
+        enabled = bool(row.get("enabled", True))
+        known = existing.get((target.provider, target.slug))
+        if target.owner_only and not has_flag:
+            report["reserved_not_synced"] = report.get("reserved_not_synced", 0) + 1
+            continue  # ni inscrite ni réveillée : sans le drapeau elle entrerait ouverte
+        if not enabled and not target.owner_only:
+            continue  # éteinte et ouverte : rien à porter, la boucle de fin la met en pause
         listed.add((target.provider, target.slug))
         params = dict(target.params)
         if target.region != "global":
@@ -321,9 +361,12 @@ def sync_registry(client: Any, *, rows: list[dict] | None = None) -> dict[str, i
             "all_titles": target.all_titles,
             "careers_url": row.get("careers_url"),
             "origin": "audit",
-            "status": "active",
+            "status": "active" if enabled else "paused",
         }
-        known = existing.get((target.provider, target.slug))
+        if target.owner_only:
+            wanted["owner_only"] = True
+        elif known and known.get("owner_only"):
+            report["reserved_in_base_only"] = report.get("reserved_in_base_only", 0) + 1
         if known is None:
             client.table(registry.TABLE).insert({
                 "id": str(uuid.uuid4()), "provider": target.provider, "slug": target.slug,
@@ -334,9 +377,16 @@ def sync_registry(client: Any, *, rows: list[dict] | None = None) -> dict[str, i
             report["unchanged"] += 1
         else:
             client.table(registry.TABLE).update(wanted).eq("id", known["id"]).execute()
-            report["updated"] += 1
+            report["paused" if not enabled and known.get("status") != "paused" else "updated"] += 1
+    # Ce que le fichier ne porte plus (ou porte éteint, sans réserve) sort de la collecte. Le
+    # drapeau d'une ligne réservée n'est pas touché : il reste en base.
     for key, known in existing.items():
-        if known.get("origin") == "audit" and key not in listed and known.get("status") != "paused":
+        gone = (
+            known.get("origin") == "audit"
+            and key not in listed
+            and known.get("status") != "paused"
+        )
+        if gone:
             client.table(registry.TABLE).update({"status": "paused"}).eq(
                 "id", known["id"]
             ).execute()
@@ -428,6 +478,13 @@ def _vendor_posting(http: PoliteHttp, url: str) -> dict[str, Any] | None:
     return None
 
 
+def _is_owner_row(client: Any, row: dict) -> bool:
+    """L'offre privée est-elle celle du propriétaire, pour qui ce client agit ?"""
+    return bool(getattr(client, "kairo_is_owner", False)) and row.get("added_by") == getattr(
+        client, "kairo_user_id", None
+    )
+
+
 def enrich_private_offers(
     client: Any, http: PoliteHttp, targets: list[BoardTarget], *, limit: int = ENRICH_PER_PASS
 ) -> int:
@@ -443,6 +500,7 @@ def enrich_private_offers(
         .data
     )
     done = 0
+    reserved = registry.reserved_sources() | {t.source for t in targets if t.owner_only}
     # Annonces listées d'un board, par identifiant : lues une fois par passe, au besoin.
     listed: dict[str, dict[str, Stub]] = {}
     for row in rows:
@@ -452,6 +510,15 @@ def enrich_private_offers(
             continue
         url = str(row["url"])
         target = _board_for(url, targets)
+        # Source réservée au propriétaire (106) : son texte ne va que dans SES offres. Une
+        # offre privée a un auteur, le drapeau de la base ne la couvre pas. Vaut pour un
+        # board lu par son connecteur comme pour un board lu par l'API du fournisseur.
+        legacy = _legacy(url) if target is None else None
+        source = target.source if target else (
+            f"ats:{legacy['provider']}:{legacy['slug']}" if legacy else None
+        )
+        if source in reserved and not _is_owner_row(client, row):
+            continue
         try:
             if target is not None:
                 connector = CONNECTORS[target.provider]
