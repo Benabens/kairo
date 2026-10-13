@@ -48,8 +48,9 @@ sources:
   # ═════════════════════════════════════════════════════════════════════════════
   # SOURCES DE L'ÉTAPE B — état après les décisions de Ben du 13/10/2026
   # (conditions d'utilisation lues et citées : docs/CATALOGUE-PUBLIC.md).
-  #   ouvertes           Google (s'en remet à son robots.txt, respecté), Susquehanna (aucune
-  #                      interdiction dans ses conditions)
+  #   ouvertes           Google (décision de Ben ; s'en remet à son robots.txt, respecté),
+  #                      Susquehanna (aucune interdiction trouvée dans ce qui a été lu —
+  #                      à confirmer par Ben)
   #   éteintes           Apple, Two Sigma, Amazon : accès automatisé interdit — on n'y touche
   #                      plus (`enabled: false`)
   #   éteintes, prêtes   Société Générale, G-Research, D. E. Shaw : reprise du contenu interdite

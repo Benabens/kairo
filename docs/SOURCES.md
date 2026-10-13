@@ -275,7 +275,7 @@ uv run python rerank.py
 2. retirer `enabled: false` de sa ligne dans `scraper/registry.yaml` en GARDANT `owner_only: true`, fusionner ;
 3. `registry_jobs.py sync` (pose le drapeau dans la table), puis un scan.
 
-Fermé par défaut à chaque étage : la base ferme toute offre de cette source quoi qu'écrive l'ingestion ; l'ingestion retient les offres si la base ne tient pas la source pour fermée (106 absente, registre pas synchronisé) et le dit dans `scrape_run.errors` ; un compte qui demande à la suivre est refusé. Contrôle (lecture seule) :
+Fermé par défaut à chaque étage : la base ferme toute offre de cette source quoi qu'écrive l'ingestion ; l'ingestion retient les offres si la base ne tient pas la source pour fermée (106 absente, registre pas synchronisé) et le dit dans `scrape_run.errors` ; un compte qui demande à la suivre est refusé. Son texte n'entre pas dans l'offre qu'un autre compte a ajoutée à la main ; sa ligne ne se supprime pas du registre sans avoir été rouverte. Contrôle (lecture seule) :
 
 ```sql
 select r.company, r.owner_only, count(o.*) as offres, count(*) filter (where not o.owner_only) as ouvertes
@@ -294,7 +294,7 @@ Répétition locale du 12/10 (Postgres de test, offres réellement collectées) 
 
 État au 13/10/2026 après l'étape B. Chaque ligne a été sondée par le client poli (identité déclarée, robots.txt respecté) ; aucune protection n'a été contournée.
 
-**Ouvertes le 13/10** (décision de Ben) : Google Careers (couverture partielle : son robots.txt interdit les pages suivantes des résultats, seuls les 20 stages les plus récents sont lus à chaque passage) et Susquehanna (105 offres étudiantes à la répétition).
+**Ouvertes le 13/10** : Google Careers, sur décision de Ben (couverture partielle : son robots.txt interdit les pages suivantes des résultats, seuls les 20 stages les plus récents sont lus à chaque passage) ; Susquehanna (105 offres étudiantes à la répétition), activée parce qu'aucune interdiction n'a été trouvée dans ce qui a été lu — ce n'est pas une autorisation, à confirmer par Ben (`docs/CATALOGUE-PUBLIC.md`).
 
 **Éteintes** — connecteur écrit, testé, répété sur le vrai site avant la lecture des conditions ; ligne du registre à `enabled: false` (citations : `docs/CATALOGUE-PUBLIC.md`) :
 
