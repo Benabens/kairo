@@ -310,7 +310,12 @@ describe("vue du panneau", () => {
   it("un sensible FERMÉ porte sa réponse si c'est une option du formulaire, et se corrige dans le panneau", () => {
     assert.deepEqual([by("q_visa").value, by("q_visa").state, by("q_visa").editable, by("q_visa").local, by("q_visa").cls], ["No", "sure", true, false, "work_auth"]);
     assert.deepEqual(by("q_visa").options, ["Yes", "No"]);
-    assert.deepEqual([by("q_gender").value, by("q_gender").state, by("q_gender").note, by("q_gender").cls], ["", "you", "Pas de réponse dans ton profil.", "eeo"]);
+    // Une question de diversité sans réponse : à elle, jamais un refus écrit à sa place (13/10).
+    assert.deepEqual([by("q_gender").value, by("q_gender").state, by("q_gender").cls], ["", "you", "eeo"]);
+    assert.match(by("q_gender").note ?? "", /Réglages › Questions de diversité/);
+    // Le droit au travail sans réponse garde sa note ordinaire.
+    const visa = C.panelFields(one({ key: "q_v", label: "Will you require sponsorship?", type: "multi_value_single_select", kind: "sensitive", value: "", options: ["Yes", "No"], source: "profile:(local)", flag: "sensitive", answered: false, profile_key: "work_authorization.CH.sponsorship_required", survey_key: "q_v" }))[0];
+    assert.deepEqual([visa.state, visa.note], ["you", "Pas de réponse dans ton profil."]);
   });
 
   it("une attestation n'est ni sûre ni éditable, et ne donne rien à écrire — même cochée dans le dossier", () => {
@@ -975,5 +980,82 @@ describe("formulaire inconnu : même le CV est « à vérifier »", () => {
     assert.equal(C.fieldState(unknown, unknown.fields[0]), "check");
     const known = file({});
     assert.equal(C.fieldState(known, known.fields[0]), "sure");
+  });
+});
+
+describe("« Retenir pour mes prochaines candidatures » (décision du 13/10 : il demande, il retient)", () => {
+  const AT = "2026-10-13T15:00:00.000Z";
+  const shown = (d: Dossier, key: string) => C.panelFields(d).find((f) => f.key === key)!;
+  const answered = (key: string, value: C.FieldValue) => C.withCorrection(dossier, key, value, "panel", AT);
+
+  it("une réponse qu'elle a donnée elle-même se propose à retenir — et rien d'autre", () => {
+    assert.equal(shown(answered("q_hear", "LinkedIn"), "q_hear").retain, "offer");
+    // Ni un fait du profil, ni une proposition pas encore la sienne, ni une question restée vide.
+    for (const key of ["first_name", "q_school", "q_hear", "q_phone"]) assert.equal(shown(dossier, key).retain, undefined, key);
+    assert.equal(shown(answered("q_hear", ""), "q_hear").retain, undefined);
+    // Jamais une réponse sensible, un texte rédigé, une case, un document — ni ce que son libellé garde.
+    assert.equal(shown(answered("q_visa", "Yes"), "q_visa").retain, undefined);
+    assert.equal(shown(answered("q_why", "Mon texte."), "q_why").retain, undefined);
+    for (const key of ["q_agree", "resume", "q_open"]) assert.equal(shown(dossier, key).retain, undefined, key);
+    assert.equal(shown(dossier, "q_pron").retain, undefined); // « Pronouns », saisi par elle : jamais retenu
+    for (const label of ["What is your gender?", "Citizenship", "Will you require visa sponsorship?", "Race / ethnicity", "Veteran status", "Do you have a disability?"]) {
+      const d = one({ key: "q", label, type: "multi_value_single_select", kind: "choice", value: "Yes", options: ["Yes", "No"], source: "(aucune source)", edited: true, survey_key: "q" });
+      assert.equal(C.panelFields(d)[0].retain, undefined, label);
+      assert.equal(C.retainRow(d, d.fields[0]), null, label);
+    }
+  });
+
+  it("la ligne à garder : la question, sa réponse, la liste d'alors, le fait du profil qu'elle renseigne", () => {
+    const d = answered("q_hear", "LinkedIn");
+    assert.deepEqual(C.retainRow(d, d.fields.find((f) => f.key === "q_hear")), {
+      scope: "", question: "how did you hear about us", label: "How did you hear about us?", value: "LinkedIn", options: ["LinkedIn", "Other"], profile_key: null,
+    });
+    // Un champ libre : pas de liste. Le fait du profil que la question demandait la suit.
+    const month = one({ key: "page:end-month--0", label: "End date month", type: "multi_value_single_select", kind: "choice", value: "July", options: ["June", "July"], source: "profile:education.graduation_month", edited: true });
+    assert.deepEqual(C.retainRow(month, month.fields[0]), { scope: "", question: "end date month", label: "End date month", value: "July", options: ["June", "July"], profile_key: "education.graduation_month" });
+    const school = one({ key: "q_hs", label: "Name of your high school", kind: "known", value: "  Lycée Kléber ", source: "profile:education.high_school", edited: true });
+    assert.deepEqual(C.retainRow(school, school.fields[0]), { scope: "", question: "name of your high school", label: "Name of your high school", value: "Lycée Kléber", options: null, profile_key: "education.high_school" });
+    // Jamais un fait d'identité ni une section sensible comme « fait à compléter ».
+    const city = one({ key: "q_city", label: "City", kind: "known", value: "Lausanne", source: "profile:identity.city", edited: true });
+    assert.equal(C.retainRow(city, city.fields[0])!.profile_key, null);
+    // Un choix multiple garde sa liste de réponses.
+    const langs = one({ key: "q_l", label: "Languages", type: "multi_value_multi_select", kind: "choice", value: ["French", "English"], options: ["French", "English", "German"], source: "(aucune source)", edited: true });
+    assert.deepEqual(C.retainRow(langs, langs.fields[0])!.value, ["French", "English"]);
+  });
+
+  it("une réponse propre à l'employeur n'est retenue que pour lui, et le dit", () => {
+    const own = one({ key: "q_w", label: "When did you first hear about Pinterest?", type: "multi_value_single_select", kind: "choice", value: "University", options: ["High School", "University"], source: "(aucune source)", edited: true, scope: "employer", survey_key: "q_w" });
+    assert.deepEqual([C.retainRow(own, own.fields[0])!.scope, C.retainRow(own, own.fields[0])!.profile_key], ["pinterest", null]);
+    assert.deepEqual([C.panelFields(own)[0].retain, C.panelFields(own)[0].retainFor], ["offer", "Pinterest"]);
+    // Sans nom d'employeur dans le dossier : rien à quoi la rattacher, donc pas retenue.
+    const nameless = { ...own, job: { ...own.job, company: null } };
+    assert.equal(C.retainRow(nameless, nameless.fields[0]), null);
+    assert.equal(C.panelFields(nameless)[0].retain, undefined);
+    // Une réponse qui vaut partout ne nomme personne.
+    assert.equal(shown(answered("q_hear", "LinkedIn"), "q_hear").retainFor, undefined);
+  });
+
+  it("une fois retenue, elle le dit ; corrigée ou oubliée, elle se propose à nouveau", () => {
+    const kept = C.withRetained(answered("q_hear", "LinkedIn"), "q_hear", AT);
+    assert.equal(shown(kept, "q_hear").retain, "kept");
+    // Le marqueur survit à l'aller-retour en base.
+    assert.equal(shown(toDossier(fromDossier(kept))!, "q_hear").retain, "kept");
+    assert.equal(shown(C.withCorrection(kept, "q_hear", "Other", "panel", AT), "q_hear").retain, "offer");
+    assert.equal(shown(C.withRetained(kept, "q_hear", null), "q_hear").retain, "offer");
+    // Marquer un champ qui ne se retient pas ne change rien.
+    assert.equal(C.withRetained(dossier, "first_name", AT), dossier);
+  });
+
+  it("une réponse retenue qui remplit un champ se lit comme la sienne", () => {
+    const d = one({ key: "q_w", label: "When did you first hear about us?", type: "multi_value_single_select", kind: "choice", value: "University", options: ["High School", "University"], source: "retained", confidence: "high", flag: null, survey_key: "q_w" });
+    const f = C.panelFields(d)[0];
+    assert.deepEqual([f.state, f.sourceLabel, f.retain], ["sure", "ta réponse retenue", undefined]);
+  });
+
+  it("une question de diversité sans réponse enregistrée est à elle, et dit où la régler une fois pour toutes", () => {
+    const f = shown(dossier, "q_gender");
+    assert.deepEqual([f.state, f.cls, f.editable], ["you", "eeo", true]);
+    assert.equal(f.note, "Pas de réponse enregistrée. Réponds ici, ou une fois pour toutes dans Kairo › Réglages › Questions de diversité.");
+    assert.deepEqual(f.options, ["Male", "Female", "Decline to self-identify"]);
   });
 });

@@ -8,7 +8,7 @@
  * jamais une valeur ; un CHAMP = une ligne du dossier (question + réponse + source + état).
  * Les réponses vivent dans `application.dossier`, nulle part ailleurs.
  */
-import { fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveValue, withBenValue } from "./dossier";
+import { SELECT_TYPES, fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveValue, withBenValue } from "./dossier";
 import type { Dossier, DossierField, DossierFieldKind, RunnerFieldReport, RunnerReport } from "./types";
 import { postingFromRef, postingOf } from "./ats";
 
@@ -192,6 +192,14 @@ export interface PanelField {
   uncheck?: true;
   /** Sensible ouvert : la réponse ne quitte pas l'appareil. */
   local: boolean;
+  /**
+   * « Retenir pour mes prochaines candidatures » : `offer` — elle vient de répondre elle-même,
+   * la réponse peut être gardée ; `kept` — elle l'est. Absent : ce champ ne se retient pas
+   * (fait du profil, proposition pas encore la sienne, réponse sensible, case, document, texte).
+   */
+  retain?: "offer" | "kept";
+  /** La réponse est propre à cet employeur (son nom) : retenue, elle ne vaudra que pour lui. */
+  retainFor?: string;
   /**
    * Indices d'écriture posés par le cerveau : autres libellés acceptables dans une liste (alias
    * du profil), noms du pays du profil pour départager une ville. Jamais pour un champ sensible.
@@ -785,6 +793,8 @@ export function sourceLabel(f: DossierField): string {
   if (head === "answers") return tail && !tail.startsWith("(") ? `banque de réponses · ${tail}` : "aucune source";
   if (head === "alias") return "alias du profil";
   if (head === "memory") return "mémoire";
+  // Une réponse qu'elle a demandé de retenir (`copilot_answer`, scraper/apply/retained.py).
+  if (head === "retained") return "ta réponse retenue";
   // Un choix du modèle dans une liste (vérifié par le cerveau), ou son refus de choisir.
   if (f.source === "llm:choice") return "choisi par Kairo";
   if (f.source === "llm:none") return "aucune source";
@@ -794,6 +804,9 @@ export function sourceLabel(f: DossierField): string {
   if (head === "page") return f.kind === "attestation" || isEmptyValue(f.value) ? "aucune source" : "page · déjà rempli par le site";
   return "aucune source";
 }
+
+/** Une question de diversité que la personne n'a pas (encore) réglée : jamais répondue à sa place. */
+const DIVERSITY_UNANSWERED = "Pas de réponse enregistrée. Réponds ici, ou une fois pour toutes dans Kairo › Réglages › Questions de diversité.";
 
 /** Ce qu'il reste à faire sur un champ « à toi » : factuel, sans alerte ni reproche. */
 const YOU_NOTES: Record<YouReason, string> = {
@@ -894,6 +907,98 @@ function writeMirrors(f: DossierField): Pick<PanelField, "mirrors"> {
   return mirrors.length ? { mirrors } : {};
 }
 
+/* ------------------------------------------------------------------ */
+/* « Retenir pour mes prochaines candidatures » (décision du 13/10)    */
+/* Le copilote ne devine plus un fait sur la personne : il le demande. */
+/* Ce qu'elle répond, et demande de garder, répond à la même question  */
+/* la fois suivante (`copilot_answer`, migration 115).                 */
+/* ------------------------------------------------------------------ */
+
+/** Une ligne de `copilot_answer`, telle que l'app l'écrit sous le jeton de la personne. */
+export interface RetainedRow {
+  /** '' : vaut pour toutes ses candidatures ; sinon l'employeur, normalisé. */
+  scope: string;
+  /** La question, normalisée : la clé de la ligne. */
+  question: string;
+  label: string;
+  value: string | string[];
+  /** La liste du formulaire à ce moment-là ; null : un champ libre. */
+  options: string[] | null;
+  /** Le fait du profil que la question demandait, si une réponse retenue peut le compléter. */
+  profile_key: string | null;
+}
+
+/** Faits du profil qu'une réponse retenue peut compléter (miroir de `_FACTS`, scraper/apply/retained.py). */
+const RETAINED_FACTS: readonly string[] = [
+  "education.start_month", "education.graduation_month", "education.start_year", "education.graduation_year",
+  "education.high_school_year", "education.high_school", "education.high_school_country", "employment.current", "application.heard_from",
+];
+/**
+ * Ce qu'aucune réponse retenue ne porte : diversité, identité, droit au travail — ces réponses
+ * ne vivent que chiffrées, dans le profil candidat. Même garde que la base (migration 115).
+ */
+const NEVER_RETAINED = /(gender|\bsex\b|pronoun|\brace\b|ethnic|hispanic|latin[oax]|veteran|military|disabilit|handicap|religio|orientation|lgbt|sponsor|\bvisa\b|authori[sz]|work permit|right to work|citizen|nationalit|immigra)/i;
+const MAX_RETAINED_CHARS = 2000;
+const MAX_RETAINED_ITEMS = 50;
+
+/** Une question ou un employeur, normalisés (accents, casse, ponctuation) : même forme que le cerveau (`profile.normalize`). */
+export function questionKey(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/**
+ * La ligne à garder pour ce champ, ou null s'il ne se retient pas. Se retient : une réponse
+ * qu'ELLE a donnée (saisie ou corrigée) à une question ordinaire — jamais un fait venu du
+ * profil ou une proposition qu'elle n'a pas faite sienne, jamais une réponse sensible, une case
+ * de consentement, un document ni un texte rédigé, jamais ce que son libellé garde.
+ */
+export function retainRow(d: Dossier, f: DossierField | undefined): RetainedRow | null {
+  if (!f || !f.edited || fieldClass(f) !== "plain" || (f.kind !== "known" && f.kind !== "choice")) return null;
+  if (f.type === "input_file" || f.type === "checkbox" || NEVER_RETAINED.test(f.label)) return null;
+  const given = (Array.isArray(f.value) ? f.value : typeof f.value === "string" ? [f.value] : []).map((v) => v.trim()).filter(Boolean);
+  if (given.length === 0 || given.length > MAX_RETAINED_ITEMS || given.some((v) => v.length > MAX_RETAINED_CHARS)) return null;
+  const question = questionKey(f.label).slice(0, 500);
+  if (!question) return null;
+  // Propre à l'employeur (posé par le cerveau) : rattachée à lui, ou pas retenue du tout.
+  const own = f.extras?.scope === "employer";
+  const scope = own ? questionKey(d.job.company ?? "").slice(0, 120) : "";
+  if (own && !scope) return null;
+  const listed = SELECT_TYPES.has(f.type);
+  const fact = f.source.startsWith("profile:") ? f.source.slice("profile:".length) : "";
+  return {
+    scope,
+    question,
+    label: f.label.slice(0, 500),
+    value: Array.isArray(f.value) ? given : given[0],
+    options: listed ? fieldOptions(d, f).slice(0, MAX_SURVEY_OPTIONS) : null,
+    profile_key: !own && RETAINED_FACTS.includes(fact) ? fact : null,
+  };
+}
+
+/** Quand ce champ a été retenu (JSON `retained_at`), s'il l'a été. */
+const retainedAt = (f: DossierField): string | null => (typeof f.extras?.retained_at === "string" ? f.extras.retained_at : null);
+
+/** Les clés supplémentaires d'un champ, sans la marque « retenue ». */
+const notRetained = (f: DossierField): Record<string, unknown> => Object.fromEntries(Object.entries(f.extras ?? {}).filter(([k]) => k !== "retained_at"));
+
+/** Ce que le panneau montre de la rétention d'un champ. */
+function retainView(d: Dossier, f: DossierField): Pick<PanelField, "retain" | "retainFor"> {
+  const row = retainRow(d, f);
+  if (!row) return {};
+  return { retain: retainedAt(f) ? "kept" : "offer", ...(row.scope && d.job.company ? { retainFor: d.job.company } : {}) };
+}
+
+/**
+ * Note dans le dossier que la réponse de ce champ est retenue (`at`), ou ne l'est plus (null).
+ * Sans effet (même dossier rendu) sur un champ qui ne se retient pas.
+ */
+export function withRetained(d: Dossier, key: string, at: string | null): Dossier {
+  const f = d.fields.find((x) => x.key === key);
+  if (!f || !retainRow(d, f) || retainedAt(f) === at) return d;
+  const rest = notRetained(f);
+  return { ...d, fields: d.fields.map((x) => (x === f ? { ...x, extras: at ? { ...rest, retained_at: at } : rest } : x)) };
+}
+
 /** Les champs du dossier tels que le panneau et le script de page les reçoivent (hors cachés). */
 export function panelFields(d: Dossier): PanelField[] {
   return d.fields
@@ -922,7 +1027,11 @@ export function panelFields(d: Dossier): PanelField[] {
         options: open ? [] : fieldOptions(d, f),
         source: f.edited ? "user" : f.source,
         sourceLabel: sourceLabel(f),
-        note: reason === "attestation" ? consentNote(f) : reason ? (unanswered ?? YOU_NOTES[reason]) : null,
+        note:
+          reason === "attestation" ? consentNote(f)
+          : reason === "no_answer" && !unanswered && isClosedSensitive(f) && fieldClass(f) === "eeo" ? DIVERSITY_UNANSWERED
+          : reason ? (unanswered ?? YOU_NOTES[reason])
+          : null,
         ...(state === "check" ? { why: checkReason(f) } : {}),
         ...(choices.length ? { choices } : {}),
         ...(reason === "no_answer" && !f.required && f.kind !== "sensitive" ? { optional: true as const } : {}),
@@ -931,6 +1040,7 @@ export function panelFields(d: Dossier): PanelField[] {
         writeReason: report?.writeReason ?? null,
         editable: !open && f.kind !== "file" && f.kind !== "attestation",
         local: open,
+        ...retainView(d, f),
         ...(ruledConsent(f)?.rule === "check" && isTicked(f.value) ? { uncheck: true as const } : {}),
         ...writeHints(f),
         ...writeMirrors(f),
@@ -1086,7 +1196,8 @@ export function withCorrection(d: Dossier, key: string, value: FieldValue, where
   const f = d.fields.find((x) => x.key === key);
   if (!f) return d;
   if (JSON.stringify(f.value) === JSON.stringify(value)) return withReview(d, key, at);
-  const fields = d.fields.map((x) => (x === f ? { ...withBenValue(x, value, at), reviewedAt: at } : x));
+  // (Une réponse retenue puis changée n'est plus celle qui est gardée : elle se propose à nouveau.)
+  const fields = d.fields.map((x) => (x === f ? { ...withBenValue(x, value, at), reviewedAt: at, extras: notRetained(x) } : x));
   return withReport(sanitizeDossier({ ...d, fields }), key, at, (r) => ({ ...r, write: undefined, writeReason: undefined, correctedIn: where }));
 }
 
@@ -1117,6 +1228,7 @@ function outcomeSource(f: DossierField): OutcomeRow["source"] {
   if (head === "profile") return tail === "education.degree_timeline" ? "rule" : "profile";
   // La banque de réponses fait partie du profil candidat ; « (aucun bloc) » : rien n'en est sorti.
   if (head === "answers") return tail && !tail.startsWith("(") ? "profile" : "none";
+  if (head === "retained") return "memory"; // sa réponse retenue : une mémoire, pour la mesure
   return head === "memory" || head === "alias" || head === "llm" || head === "page" ? head : "none";
 }
 

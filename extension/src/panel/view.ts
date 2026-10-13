@@ -21,6 +21,8 @@ export interface Groups {
   you: PanelField[];
   check: PanelField[];
   sure: PanelField[];
+  /** Ses propres réponses à ce formulaire : montrées, pour qu'elle puisse les garder — et voir celles qui le sont. */
+  answered: PanelField[];
   /** Facultatifs laissés vides : rien à régler, repliés. */
   optional: PanelField[];
   /** Questions du dossier que cette page ne pose pas. */
@@ -33,7 +35,8 @@ export function grouped(fields: PanelField[]): Groups {
     you: here.filter((f) => f.state === "you" && !f.optional),
     optional: here.filter((f) => f.state === "you" && f.optional),
     check: here.filter((f) => f.state === "check"),
-    sure: here.filter((f) => f.state === "sure"),
+    sure: here.filter((f) => f.state === "sure" && !f.retain),
+    answered: here.filter((f) => f.state === "sure" && f.retain),
     absent: fields.filter((f) => f.surveyKey === null),
   };
 }
@@ -47,7 +50,22 @@ export function inPageOrder(fields: PanelField[]): PanelField[] {
 const plural = (n: number, one: string, many: string): string => (n > 1 ? many : one);
 
 export function summaryLine(g: Groups): string {
-  return `${g.you.length} à toi · ${g.check.length} à vérifier · ${g.sure.length} ${plural(g.sure.length, "sûr", "sûrs")}`;
+  const sure = g.sure.length + g.answered.length;
+  return `${g.you.length} à toi · ${g.check.length} à vérifier · ${sure} ${plural(sure, "sûr", "sûrs")}`;
+}
+
+/* « Retenir pour mes prochaines candidatures » (décision du 13/10) : Kairo ne devine plus un fait
+   sur elle, il le demande — une fois, si elle le lui fait retenir. `company` : la réponse est
+   propre à cet employeur. */
+
+/** Le geste, sur une réponse qu'elle vient de donner. */
+export function retainOffer(company?: string): string {
+  return company ? `Retenir pour mes prochaines candidatures chez ${company}` : "Retenir pour mes prochaines candidatures";
+}
+
+/** Une fois retenue. */
+export function retainKept(company?: string): string {
+  return company ? `Retenue pour tes prochaines candidatures chez ${company}.` : "Retenue pour tes prochaines candidatures.";
 }
 
 /**

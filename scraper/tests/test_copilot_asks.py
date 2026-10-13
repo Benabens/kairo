@@ -431,3 +431,34 @@ class RetainedAnswersTests(unittest.TestCase):
         for x in f.values():
             if x["kind"] in ("sensitive", "attestation"):
                 self.assertNotEqual(x.get("source"), "retained", x["label"])
+
+
+class TheDossierRemembersWhatIsRetainedTests(unittest.TestCase):
+    def test_the_mark_of_a_retained_answer_survives_a_new_survey(self) -> None:
+        # L'app marque le champ (`retained_at`) : au relevé suivant, le panneau le dit toujours.
+        from apply import copilot
+        from apply.planner import Planner
+        from tests.test_copilot_fill_all import LISTS, SCHEMA, SURVEY, URL
+
+        first = copilot.resolve(
+            Planner(profile(), {}, llm=None),
+            survey=SURVEY,
+            schema=SCHEMA,
+            token="wehrtyou",
+            job_id="8257369",
+            url=URL,
+            education=LISTS,
+        )
+        for x in first["fields"]:
+            if x["key"] == WHEN_HEARD:
+                x.update(
+                    kind="choice",
+                    value="University Program",
+                    edited=True,
+                    retained_at="2026-10-13T15:00:00.000Z",
+                )
+        again = fill(previous=first)[WHEN_HEARD]
+        self.assertEqual(
+            (again["value"], again["edited"], again["retained_at"]),
+            ("University Program", True, "2026-10-13T15:00:00.000Z"),
+        )

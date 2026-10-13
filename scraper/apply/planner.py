@@ -1231,6 +1231,9 @@ def _carry(f: dict, old: dict) -> tuple[dict, bool]:
     if (old.get("edited") or hand_written(old)) and isinstance(old.get("value"), list) == many:
         kept = "choice" if f["type"] in _SELECT_TYPES else ("known" if kind == "unknown" else kind)
         mine = {"value": old.get("value"), "kind": kept, "flag": None, "edited": True}
+        # Sa réponse, qu'elle a demandé de retenir (copilote) : la marque la suit.
+        if old.get("retained_at"):
+            mine["retained_at"] = old["retained_at"]
         return {**f, **mine, **stamp}, True
     if kind == "free_text" and old.get("kind") == "free_text" and old.get("value"):
         # Le brouillon déjà relu (adapté ou non) ne dépend pas du profil : on le garde.

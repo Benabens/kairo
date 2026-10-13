@@ -6,8 +6,8 @@
  * tel qu'en base). Ce qui n'est pas rejoué ici : Supabase (RLS, jetons) — prouvé ailleurs
  * (app/src/lib/__tests__/copilot-rest.test.mts, scraper/tests/test_copilot_db.py).
  */
-import type { FieldValue, RunPatch, RunState, RunSummary, RunView, SubmittedBody, Survey } from "@kairo/lib/copilot";
-import { panelFields, parseRunPatch, runCounts, sanitizeSurvey, withCorrection, withReview, withWrites } from "@kairo/lib/copilot";
+import type { FieldValue, RetainedRow, RunPatch, RunState, RunSummary, RunView, SubmittedBody, Survey } from "@kairo/lib/copilot";
+import { panelFields, parseRunPatch, retainRow, runCounts, sanitizeSurvey, withCorrection, withRetained, withReview, withWrites } from "@kairo/lib/copilot";
 import { toDossier } from "@kairo/lib/data";
 import type { Dossier } from "@kairo/lib/types";
 import http from "node:http";
@@ -40,6 +40,8 @@ export interface FakeKairo {
   /** File « À envoyer » : l'état d'un des autres remplissages du lot, et le marquer envoyé. */
   queued(id: string): RunState | undefined;
   send(id: string): void;
+  /** Les réponses que le compte a demandé de retenir. */
+  retained(): RetainedRow[];
   /** L'extension est déconnectée depuis l'app : son jeton est refusé partout. */
   revoke(): void;
   close(): Promise<void>;
@@ -78,6 +80,8 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   let thinking = false;
   let version = 1;
   let sent: SubmittedBody | null = null;
+  /** Ce que le compte a demandé de retenir (`copilot_answer`), par (employeur, question). */
+  const retained = new Map<string, RetainedRow>();
   /** Pourquoi le remplissage attend (comme la base : seulement tant qu'il est « blocked »). */
   let blockedReason: RunSummary["blockedReason"] = null;
   const now = (): string => new Date().toISOString();
@@ -156,6 +160,17 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
       return [202, { version: String(version), brain: "pending" }];
     }
     if (!dossier) return [409, { error: { code: "run_not_live", message: "Pas encore de dossier." } }];
+    const kept = /^\/fields\/([^/]+)\/retain$/.exec(rest);
+    if (kept && method === "POST") {
+      // Comme la route : la ligne à garder (ou rien, si la réponse ne se retient pas), puis la marque.
+      const key = decodeURIComponent(kept[1]);
+      const row = retainRow(dossier, dossier.fields.find((f) => f.key === key));
+      if (!row) return [400, { error: { code: "invalid", message: "Cette réponse ne se retient pas." } }];
+      retained.set(`${row.scope}\u0000${row.question}`, row);
+      if (!body.retain) retained.delete(`${row.scope}\u0000${row.question}`);
+      change(withRetained(dossier, key, body.retain ? now() : null));
+      return [200, { version: String(version) }];
+    }
     const field = /^\/fields\/([^/]+)(\/review)?$/.exec(rest);
     if (field && method === "PUT") {
       change(withCorrection(dossier, decodeURIComponent(field[1]), body.value as FieldValue, body.where, now()));
@@ -203,6 +218,7 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
     runId: RUN,
     calls,
     authCalls,
+    retained: () => [...retained.values()],
     revoke: () => void (revoked = true),
     queued: (id) => others.get(id)?.state,
     send: (id) => {

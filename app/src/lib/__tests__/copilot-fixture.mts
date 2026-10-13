@@ -85,7 +85,9 @@ type Result = { data: unknown; error: PgError | null };
 const pgError = (code: string, message: string): PgError => ({ code, message, details: null, hint: null });
 const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
-const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice"];
+const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice", "copilot_answer"];
+/** Ce que la table des réponses retenues refuse dans un libellé (garde de la migration 115). */
+const NEVER_KEPT = /(gender|\bsex\b|pronoun|\brace\b|ethnic|hispanic|latin[oax]|veteran|military|disabilit|handicap|religio|orientation|lgbt|sponsor|\bvisa\b|authori[sz]|work permit|right to work|citizen|nationalit|immigra)/i;
 const ATTESTATION_TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"];
 /** Droits par COLONNE (087) : le compte ne lit de ses appairages que ce qui s'affiche. */
 const COLUMNS: Record<string, string[]> = { copilot_pairing: ["id", "created_at", "expires_at", "redeemed_at", "connected_at", "revoked_at"] };
@@ -101,13 +103,16 @@ const GRANTS: Record<string, string[]> = {
   copilot_field_outcome: ["select", "insert"],
   copilot_pairing: ["select"],
   attestation_choice: ["select", "insert", "update", "delete"],
+  copilot_answer: ["select", "insert", "update", "delete"],
 };
 
 export class FakeDb {
   tables: Record<string, Row[]> = {
     application: [], my_opportunity: [], opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
-    copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [], attestation_choice: [],
+    copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [], attestation_choice: [], copilot_answer: [],
   };
+  /** Base d'avant la migration 115 : la table des réponses retenues n'existe pas. */
+  without115 = false;
   /** Le compte du propriétaire (`kairo_is_owner()`). */
   owner = "18142fb3-2c50-439b-b672-07f75ea2f332";
   /** Base d'avant la migration 083 : ni la table des règles, ni sa fonction. */
@@ -378,7 +383,7 @@ class FakeQuery implements PromiseLike<Result> {
       db.failNext = null;
       return { data: null, error };
     }
-    if (!db.tables[table] || (table === "attestation_choice" && db.without083)) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
+    if (!db.tables[table] || (table === "attestation_choice" && db.without083) || (table === "copilot_answer" && db.without115)) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
     if (table === "opportunity" && db.without111 && [...this.used, ...(this.columns ?? "").split(",")].includes("apply_limit")) return { data: null, error: pgError("42703", "column opportunity.apply_limit does not exist") };
     const op = this.op === "upsert" ? "insert" : this.op;
     if (!sub || !(GRANTS[table] ?? []).includes(op)) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };
@@ -453,6 +458,19 @@ class FakeQuery implements PromiseLike<Result> {
         if (mine && this.op !== "upsert") return pgError("23505", 'duplicate key value violates unique constraint "attestation_choice_pkey"');
         if (mine) Object.assign(mine, { choice: given.choice, decided_at: given.decided_at ?? at });
         else made.push({ decided_at: at, ...given, user_id: sub });
+      } else if (table === "copilot_answer") {
+        // 115 : jamais une question de diversité ou de droit au travail ; un texte ou une liste de
+        // textes ; un fait de profil d'une section ordinaire ; une ligne par (compte, employeur, question).
+        const value = given.value;
+        const text = (v: unknown) => typeof v === "string" && v.length >= 1 && v.length <= 2000;
+        if (typeof given.label !== "string" || given.label === "" || NEVER_KEPT.test(given.label)) return pgError("23514", 'new row for relation "copilot_answer" violates check constraint "copilot_answer_label_check"');
+        if (!(text(value) || (Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every((v) => typeof v === "string")))) return pgError("23514", 'new row for relation "copilot_answer" violates check constraint "copilot_answer_value_check"');
+        if (given.profile_key != null && !/^(education|employment|availability|application)\.[a-z_]{1,40}$/.test(String(given.profile_key))) return pgError("23514", 'new row for relation "copilot_answer" violates check constraint "copilot_answer_profile_key_check"');
+        const mine = db.tables.copilot_answer.find((r) => r.user_id === sub && r.scope === (given.scope ?? "") && r.question === given.question);
+        if (mine && this.op !== "upsert") return pgError("23505", 'duplicate key value violates unique constraint "copilot_answer_pkey"');
+        if (mine) Object.assign(mine, structuredClone(given), { updated_at: given.updated_at ?? at });
+        else if ([...db.tables.copilot_answer, ...made].filter((r) => r.user_id === sub).length >= 500) return pgError("P0001", "copilot_answer : 500 réponses retenues au plus par compte");
+        else made.push({ scope: "", options: null, profile_key: null, created_at: at, updated_at: at, ...structuredClone(given), user_id: sub });
       } else {
         return pgError("0A000", `fausse base : insertion dans ${table} non gérée`);
       }
