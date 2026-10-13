@@ -31,6 +31,7 @@ select jsonb_build_object(
   'offres_privees',(select jsonb_agg(to_jsonb(t)) from public.opportunity t where added_by = '<uid>'),
   'profil_candidat',(select jsonb_agg(to_jsonb(t)) from public.apply_profile t where user_id = '<uid>'),
   'reponses_retenues',(select jsonb_agg(to_jsonb(t)) from public.copilot_answer t where user_id = '<uid>'),
+  'reglages_pipeline',(select jsonb_agg(to_jsonb(t)) from public.pipeline_pref t where user_id = '<uid>'),
   'contacts',      (select jsonb_agg(to_jsonb(t) - 'search_tsv') from reseau.person t where owner_id = '<uid>'),
   'organisations', (select jsonb_agg(to_jsonb(t)) from reseau.organization t where owner_id = '<uid>'),
   'echanges',      (select jsonb_agg(to_jsonb(t) - 'search_tsv') from reseau.interaction t where owner_id = '<uid>'),

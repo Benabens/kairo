@@ -82,6 +82,8 @@ import type {
   LinkableOrganization,
 } from "./types";
 import { toLlmJob } from "./data";
+import type { PipelinePrefs } from "./pipeline-board";
+import { writePipelinePrefs } from "./pipeline-prefs";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
@@ -207,6 +209,13 @@ export async function saveProfile(profile: Profile): Promise<ProfileSaveResult> 
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** Pipeline : garde les réglages du tableau du compte (limites d'en-cours, colonnes repliées, couloirs). */
+export async function savePipelinePrefs(prefs: PipelinePrefs): Promise<ActionResult> {
+  return attempt(async (sb) => {
+    await writePipelinePrefs(sb, prefs);
+  });
 }
 
 /** Relit un job du compte : Réglages suit le recalcul du classement jusqu'à sa fin. */

@@ -29,6 +29,7 @@ Les chantiers 2, 3 et 5 codent **contre ce fichier**. Il précise le contrat com
 | `company_follow` (095) | par compte : entreprises suivies | `user_id` | lire, ajouter, retirer ses lignes |
 | `source_request` (095) | par compte : pages carrières à vérifier | `user_id` | lire ses lignes, en déposer une neuve ; le verdict est écrit par le worker |
 | `opportunity_merge_log` (097) | service : offres privées reliées au catalogue | `user_id` | rien |
+| `pipeline_pref` (120) | par compte, une ligne : réglages du tableau du Pipeline | `user_id` (clé) | tout sur sa ligne ; aucun worker |
 
 Règles valables partout :
 - colonne `user_id uuid not null default auth.uid() references auth.users(id) on delete cascade` ;
