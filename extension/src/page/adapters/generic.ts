@@ -33,6 +33,61 @@ const NEVER = "input[type=password], input[autocomplete^=cc-], input[autocomplet
 
 /** Le formulaire déjà reconnu dans ce document (aucune marque n'est posée dans la page). */
 const recognized = new WeakMap<Document, WeakRef<HTMLFormElement>>();
+/** Ceux reconnus comme une étape « crée ton profil » : leur bouton n'envoie pas la candidature. */
+const profiles = new WeakSet<HTMLFormElement>();
+
+const shownControls = (form: Element): Element[] => [...form.querySelectorAll(CONTROLS)].filter((el) => isVisible(el));
+
+/* ------------------------------------------------------------------ */
+/* Ce qu'un site à compte candidat montre AVANT le formulaire          */
+/* (test réel du 13/10 : Eightfold chez Millennium ; Workday, Oracle).  */
+/* Reconnu à la page, jamais au nom de l'employeur ou de la plateforme. */
+/* ------------------------------------------------------------------ */
+
+/** Un bouton ou un lien qui connecte : « Sign in », « Continue with Google », « Se connecter avec LinkedIn »… */
+const SIGN_IN = /^(sign in|log in|login|se connecter|connexion|s'identifier|anmelden|continue|continuer|weiter)\b(.*\b(with|avec|mit|via)\b.+)?$/i;
+const ACCOUNT_FIELD = "input[type=email], input[autocomplete=username], input[autocomplete=email], input[name*=mail i], input[id*=mail i], input[name*=user i], input[id*=user i]";
+
+/**
+ * La page est-elle un mur de connexion ? Un mot de passe à saisir ; ou un identifiant à saisir à
+ * côté d'un bouton qui connecte (code par e-mail, Google, LinkedIn…) dans le même bloc. Un simple
+ * lien « Sign in » dans un en-tête n'en est pas un. Le copilote n'y écrit rien et n'y clique
+ * rien : la personne se connecte, lui attend (spec § 1 : jamais de compte créé ni de mot de passe saisi).
+ */
+export function loginWall(doc: Document): boolean {
+  if ([...doc.querySelectorAll("input[type=password]")].some((el) => isVisible(el))) return true;
+  for (const field of doc.querySelectorAll(ACCOUNT_FIELD)) {
+    if (!isVisible(field)) continue;
+    const block = field.closest("form, [role=dialog], section, main") ?? doc.body;
+    // Un formulaire qui demande bien plus qu'un identifiant n'est pas une connexion.
+    if (shownControls(block).length > 3) continue;
+    const connects = [...block.querySelectorAll("button, a[href], [role=button], input[type=submit]")].some(
+      (el) => isVisible(el) && SIGN_IN.test((el instanceof HTMLInputElement ? el.value : (el.textContent ?? "")).replace(/\s+/g, " ").trim()),
+    );
+    if (connects) return true;
+  }
+  return false;
+}
+
+const PROFILE_TITLE = /\b(create|complete|set up|finish)\b.{0,20}\bprofile\b|\b(cr[ée]e[zr]?|compl[ée]te[zr]?|finalise[zr]?)\b.{0,20}\bprofil\b|\bprofil\b.{0,12}\b(erstellen|anlegen)\b/i;
+const NAME_FIELD = "input[name*=name i], input[id*=name i], input[autocomplete*=name], input[name*=nom i], input[id*=nom i]";
+
+/**
+ * L'étape « crée ton profil » d'un compte candidat tout neuf : un petit formulaire qui demande
+ * le nom, sous un titre qui le dit. Le copilote y préremplit le nom ; son bouton est à la
+ * personne (création de profil = son geste) et n'est pas l'envoi de la candidature.
+ */
+function profileStep(doc: Document): HTMLFormElement | null {
+  for (const form of doc.querySelectorAll("form")) {
+    if (form.querySelector(NEVER) || form.querySelector("input[type=file]") || !form.querySelector(NAME_FIELD)) continue;
+    const shown = shownControls(form).length;
+    if (shown === 0 || shown > 6) continue;
+    const block = form.closest("[role=dialog], section, main") ?? form;
+    const titles = [...block.querySelectorAll("h1, h2, h3, legend, [role=heading]")].map((h) => (h.textContent ?? "").replace(/\s+/g, " ").trim());
+    if (titles.some((t) => PROFILE_TITLE.test(t))) return form;
+  }
+  return null;
+}
 
 /**
  * Le formulaire de candidature de la page : celui qui a le plus de champs visibles, s'il en a
@@ -42,10 +97,14 @@ const recognized = new WeakMap<Document, WeakRef<HTMLFormElement>>();
 export function applicationForm(doc: Document): HTMLFormElement | null {
   const known = recognized.get(doc)?.deref();
   // Reconnu, toujours dans la page — et toujours pas un formulaire de connexion ou de paiement :
-  // une étape suivante qui demanderait un mot de passe ou une carte fait tout arrêter.
-  if (known?.isConnected) return known.querySelector(NEVER) ? null : known;
-  const found = lookFor(doc);
-  if (found) recognized.set(doc, new WeakRef(found));
+  // une étape suivante qui demanderait un mot de passe ou une carte fait tout arrêter. Une étape
+  // « crée ton profil » masquée par la page (au lieu d'être retirée) a fait son temps.
+  if (known?.isConnected && !(profiles.has(known) && shownControls(known).length === 0)) return known.querySelector(NEVER) ? null : known;
+  const found = lookFor(doc) ?? profileStep(doc);
+  if (found) {
+    recognized.set(doc, new WeakRef(found));
+    if (!lookFor(doc)) profiles.add(found);
+  }
   return found;
 }
 
@@ -76,7 +135,11 @@ function isFinalButton(el: Element): boolean {
   const label = (button instanceof HTMLInputElement ? button.value : (button.textContent ?? "")).replace(/\s+/g, " ").trim();
   if (NAVIGATION.test(label)) return false;
   const submits = button.matches("input") || !button.hasAttribute("type") || button.getAttribute("type")?.toLowerCase() === "submit";
-  return submits && button.closest("form") === applicationForm(el.ownerDocument);
+  const form = applicationForm(el.ownerDocument);
+  // « Enregistrer » d'une étape « crée ton profil » : le copilote n'y touche pas davantage (il ne
+  // clique jamais rien ici), mais le clic de la PERSONNE n'est pas l'envoi de sa candidature.
+  if (form && profiles.has(form)) return false;
+  return submits && button.closest("form") === form;
 }
 
 export const GENERIC: FormSpec = {
@@ -92,6 +155,7 @@ export const GENERIC: FormSpec = {
   thanks: /thank(s| you) for (applying|your (application|interest))|application (has been |was )?(received|submitted|sent)|we('ve| have) received your application|candidature (a bien été |a été )?(reçue|envoyée)|merci (pour|de) (ta|votre) candidature/i,
   closed: /no longer (open|accepting|available)|position has been filled|offre (pourvue|expirée)/i,
   formRequired: true,
+  loginWall,
 };
 
 export function createGenericAdapter(page: PageInfo): Adapter {
