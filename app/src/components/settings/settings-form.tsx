@@ -45,7 +45,7 @@ const EFFECT_LABEL: Record<Effect, string> = {
 const EFFECT_TITLE: Record<Effect, string> = {
   excludes: "Ce réglage écarte des offres avant la note : elles passent à 0 et restent visibles sous « Écartées » et dans ⌘K.",
   score: "Ce réglage n'écarte aucune offre : il ne fait que peser sur la note.",
-  alerts: "Ce réglage ne touche ni les offres ni leur note : il ne pilote que l'email d'alerte.",
+  alerts: "Ce réglage ne touche ni les offres ni leur note : il ne pilote que l'e-mail du jour.",
   fit: "Ce réglage ne touche ni les offres ni leur note : il sert à signaler celles que tu ne peux pas faire.",
 };
 
@@ -150,7 +150,7 @@ export function SettingsForm() {
           <Field
             label="E-mail du jour"
             effect="alerts"
-            help="Les nouvelles offres qui atteignent ton seuil, une fois par jour, à ton adresse de connexion. Décoche pour ne plus le recevoir."
+            help="Les nouvelles offres qui atteignent ton seuil, une fois par jour, par e-mail. Décoche pour ne plus le recevoir."
           >
             <label className="r-check">
               <input
@@ -163,7 +163,7 @@ export function SettingsForm() {
           </Field>
           {profile.alertEmail ? (
             <Field
-              label="Seuil d'alerte email"
+              label="Seuil de l'e-mail du jour"
               effect="alerts"
               help="Note à partir de laquelle une nouvelle offre part dans l'e-mail du jour."
             >
@@ -173,7 +173,7 @@ export function SettingsForm() {
                   min={50}
                   max={95}
                   step={1}
-                  aria-label="Seuil d'alerte email"
+                  aria-label="Seuil de l'e-mail du jour"
                   aria-valuetext={`${profile.alertThreshold} sur 95`}
                   value={profile.alertThreshold}
                   onChange={(e) => patch({ alertThreshold: Number(e.target.value) })}

@@ -1268,8 +1268,8 @@ export async function persistProfile(
   if (!prev) {
     // Premier profil de ce compte. `user_id` : la base le pose aussi (défaut), l'écrire
     // rend l'intention lisible — la RLS refuse toute autre valeur.
-    const { error: insertError } = await sb.from("profile").insert({ user_id: await sessionUserId(sb), ...fields });
-    if (insertError) throw new Error(insertError.message);
+    const userId = await sessionUserId(sb);
+    await writeProfileFields(fields, (row) => sb.from("profile").insert({ user_id: userId, ...row }));
     // Tout est à faire : première notation, et classement (copies d'une même annonce).
     return { rescore: true, rerank: true };
   }
@@ -1286,9 +1286,26 @@ export async function persistProfile(
     },
     { ...places, languages, studyLevel: profile.studyLevel },
   );
-  const { error: updateError } = await sb.from("profile").update(fields).eq("id", prev.id);
-  if (updateError) throw new Error(updateError.message);
+  await writeProfileFields(fields, (row) => sb.from("profile").update(row).eq("id", prev.id));
   return { rescore, rerank };
+}
+
+/**
+ * Écrit les champs d'un profil. Tant que la migration 101 n'est pas appliquée, la base n'a pas
+ * `alert_email` : le reste du profil s'écrit quand même (l'accueil et Réglages ne tombent
+ * pas), l'adhésion à l'e-mail du jour attend la colonne.
+ */
+export async function writeProfileFields<T extends { alert_email?: boolean }>(
+  fields: T,
+  write: (row: Omit<T, "alert_email"> & { alert_email?: boolean }) => PromiseLike<{ error: { message: string } | null }>,
+): Promise<void> {
+  let { error } = await write(fields);
+  if (error && error.message.includes("alert_email")) {
+    const rest: Omit<T, "alert_email"> & { alert_email?: boolean } = { ...fields };
+    delete rest.alert_email;
+    ({ error } = await write(rest));
+  }
+  if (error) throw new Error(error.message);
 }
 
 /* ------------------------------------------------------------------ */

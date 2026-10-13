@@ -10,7 +10,7 @@ import { formatDateShort } from "@/lib/format";
 
 /**
  * Éligibilité du compte pour l'offre : le verdict, ce qui se discute (avec la phrase de
- * l'annonce), puis ce que le profil remplit, replié. Indicatif : rien n'est écarté.
+ * l'annonce), puis les points sans difficulté, repliés. Indicatif : rien n'est écarté.
  * N'est rendue que pour une annonce analysée (`eligibility` non nulle).
  */
 export function EligibilitySection({ eligibility }: { eligibility: Eligibility }) {
@@ -30,8 +30,10 @@ export function EligibilitySection({ eligibility }: { eligibility: Eligibility }
       ) : null}
       {met.length > 0 ? (
         <details className="elig-met">
+          {/* « Sans difficulté », pas « remplies » : un point au niveau ok peut n'être rempli
+              qu'en partie (son état le dit, ligne par ligne). */}
           <summary>
-            {met.length} exigence{met.length > 1 ? "s" : ""} remplie{met.length > 1 ? "s" : ""}
+            {met.length} point{met.length > 1 ? "s" : ""} sans difficulté
           </summary>
           <ul className="elig-list">
             {met.map((gap, i) => <GapItem key={i} gap={gap} />)}

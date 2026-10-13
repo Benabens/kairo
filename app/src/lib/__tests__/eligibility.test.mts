@@ -80,7 +80,7 @@ describe("eligibilityLede : une phrase, accordée", () => {
     parseEligibility(row({ fit_verdict: verdict, fit_gaps: levels.map((niveau, i) => gap({ exigence: `E${i}`, niveau })) }))!;
 
   it("rien à signaler", () => {
-    assert.equal(eligibilityLede(withGaps("ok", ["ok", "ok"])), "L'annonce ne demande rien que ton profil n'ait pas.");
+    assert.equal(eligibilityLede(withGaps("ok", ["ok", "ok"])), "Rien dans l'annonce ne t'empêche de postuler.");
   });
   it("à risque : le nombre de points, au singulier comme au pluriel", () => {
     assert.equal(eligibilityLede(withGaps("a_risque", ["a_risque", "ok"])), "1 point se discute : tu peux postuler, en le sachant.");

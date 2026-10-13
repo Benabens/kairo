@@ -70,7 +70,10 @@ export function parseEligibility(
 
 const RANK: Record<FitLevel, number> = { hors_cible: 0, a_risque: 1, ok: 2 };
 
-/** Ce qui se discute (hors cible d'abord), puis ce que le profil remplit. */
+/**
+ * Ce qui se discute (hors cible d'abord), puis le reste : les points sans difficulté, qu'ils
+ * soient remplis ou seulement en partie (un temps partiel possible, une durée non précisée).
+ */
 export function splitGaps(e: Eligibility): { open: FitGap[]; met: FitGap[] } {
   const open = e.gaps
     .filter((g) => g.level !== "ok")
@@ -82,7 +85,7 @@ export function splitGaps(e: Eligibility): { open: FitGap[]; met: FitGap[] } {
 
 /** La phrase sous le verdict. */
 export function eligibilityLede(e: Eligibility): string {
-  if (e.verdict === "ok") return "L'annonce ne demande rien que ton profil n'ait pas.";
+  if (e.verdict === "ok") return "Rien dans l'annonce ne t'empêche de postuler.";
   const n = e.gaps.filter((g) => g.level === e.verdict).length;
   if (e.verdict === "a_risque") {
     const subject = n > 1 ? `${n} points se discutent` : `${n === 1 ? "1" : "Un"} point se discute`;

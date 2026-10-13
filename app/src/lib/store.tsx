@@ -878,7 +878,10 @@ export class AppStore {
     let opportunities: Record<string, Opportunity> | null = null;
     for (const o of rows) {
       const known = this.state.opportunities[o.id];
-      const next = known ? { ...o, description: o.description ?? known.description } : o;
+      // Ce que la fiche a chargé (texte, éligibilité) ne revient pas avec une ligne de liste.
+      const next = known
+        ? { ...o, description: o.description ?? known.description, eligibility: o.eligibility ?? known.eligibility }
+        : o;
       if (known && sameOpportunity(known, next)) continue;
       opportunities ??= { ...this.state.opportunities };
       opportunities[o.id] = next;
