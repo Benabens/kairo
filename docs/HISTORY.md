@@ -738,7 +738,7 @@ aussi pour de vrai face à une adresse injoignable. `docs/COPILOT.md`, « Panne 
 
 ## 13/10/2026 — Classement, suite : alertes récentes, éligibilité dans la fiche, texte des offres de tête (branche `ranking-3`)
 
-Trois demandes de Ben après la fusion de l'étape B. Aucune migration.
+Trois demandes de Ben après la fusion de l'étape B. Une migration : 101 (adhésion à l'e-mail du jour).
 
 - **Alertes e-mail** (`scraper/alerts.py`, `docs/EMAIL.md`). Avant : toute offre jamais alertée
   au-dessus du seuil partait, jusqu'à 500 d'un coup (1 392 en attente le jour où la clé Resend
@@ -746,7 +746,9 @@ Trois demandes de Ben après la fusion de l'étape B. Aucune migration.
   48 h, note corrigée par la faisabilité, jamais une copie (ligne cachée, annonce déjà partie
   sous une autre source, deux lignes de la même annonce), ni offre écartée, ni ajout à la
   main ; 20 lignes et le décompte. L'envoi quitte `ingest.py` pour une étape du scan placée
-  après le classement. Chaque compte reçoit à son adresse ; l'adresse codée en dur a disparu.
+  après le classement. Ouvertes à tout compte qui les demande (`profile.alert_email`,
+  migration 101, éteinte par défaut ; case « E-mail du jour » de Réglages), chacun à son
+  adresse et à son seuil, 50 e-mails par scan au plus ; l'adresse codée en dur a disparu.
 - **Défaut trouvé en passant** : `scrape.yml` ne transmettait pas `KAIRO_ALERT_FROM` ; les
   alertes seraient parties de `onboarding@resend.dev`.
 - **Éligibilité dans la fiche** (`app/src/lib/eligibility.ts`, `eligibility-section.tsx`) : le
@@ -758,6 +760,14 @@ Trois demandes de Ben après la fusion de l'étape B. Aucune migration.
   viennent d'employeurs dont Kairo ne lit aucune page carrière, et LinkedIn n'est jamais lu.
   À la place, `scraper/head_text.py` liste les employeurs qui retiennent la tête : ce sont les
   pages carrières à ajouter au registre.
+
+**Relecture avant la PR** (conformité à la demande). Deux défauts corrigés : la récence se
+mesurait par ligne et non par annonce (une annonce connue depuis des semaines sous une reprise
+et rejointe par une page carrière serait partie comme nouvelle : chaque source ajoutée aurait
+rejoué l'arriéré), et la fenêtre de 48 h tombait pile sur le second scan (marge de trois
+heures). Une réserve levée : les tests de bout en bout des alertes ne tournaient pas en CI.
+Et un écart assumé à tort : « pour tous les comptes » tenait dans les contraintes, avec une
+adhésion éteinte par défaut — fait.
 
 **Leçons.** (1) Avant de proposer « aller chercher X », mesurer où X existe : la proposition
 du rapport de l'étape B (« chercher le texte des offres de tête ») supposait une source qui
