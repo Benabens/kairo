@@ -194,11 +194,27 @@ URL_KEY_CASES: list[tuple[str, str]] = [
         "https://jobs.groupe-psa.com/offre-de-emploi/emploi-stage-distillation-de-modeles_19686.aspx",
         "jobs.groupe-psa.com/offre/19686",
     ),
+    (
+        "https://www.emploi.cea.fr/pages/offre/DetailOffre.aspx?idoffre=42102",
+        "emploi.cea.fr/offre/42102",
+    ),
     # … et la page de liste du site garde son adresse.
     (
         "https://www.emploi.cea.fr/offre-de-emploi/liste-offres.aspx",
         "emploi.cea.fr/offre-de-emploi/liste-offres.aspx",
     ),
+    # Une adresse en `_<n>.aspx` qui n'a pas la forme d'une offre Talentsoft garde la sienne :
+    # deux annonces d'un autre site ASP.NET ne se confondent pas, une actualité n'est pas une offre.
+    (
+        "https://careers.example.com/JobDetail_2.aspx?JobID=101",
+        "careers.example.com/JobDetail_2.aspx?JobID=101",
+    ),
+    (
+        "https://careers.example.com/JobDetail_2.aspx?JobID=102",
+        "careers.example.com/JobDetail_2.aspx?JobID=102",
+    ),
+    ("https://www.example.com/news/article_15.aspx", "example.com/news/article_15.aspx"),
+    ("https://www.example.com/vacancies/role_15.aspx", "example.com/vacancies/role_15.aspx"),
     # G-Research : pas de numéro, le nom de page fait l'annonce (règle générale).
     (
         "https://www.gresearch.com/vacancies/hr-placement-year/",

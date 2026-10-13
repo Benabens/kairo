@@ -162,7 +162,7 @@ end $$;
 update public.opportunity
    set url = url
  where url is not null
-   and url ~* '_\d+\.aspx|detailoffre\.aspx'
+   and url ~* '/(offre-de-emploi/emploi|job/job)-[^/]*_\d+\.aspx|/pages/offre/detailoffre\.aspx'
    and url_key is distinct from public.kairo_url_key(url);
 
 notify pgrst, 'reload schema';

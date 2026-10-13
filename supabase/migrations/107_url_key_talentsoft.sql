@@ -6,11 +6,13 @@
 -- de l'offre sur son hôte, pour qu'un titre retouché, une autre langue du site ou l'adresse
 -- donnée par ses flux désignent la même annonce.
 --
--- PRÉREQUIS : 105. Rien n'est retiré ; comme la 105, elle REMPLACE la règle de
--- `kairo_url_key` (le corps de la 105, plus la règle Talentsoft) et recalcule la clé stockée
--- des seules lignes concernées. Le code tient sans elle : une offre Talentsoft garde alors
--- son adresse pour clé.
--- Retour arrière : supabase/rollback/107_url_key_talentsoft_down.sql.
+-- PRÉREQUIS : 105. Rien n'est retiré, mais ce n'est pas un simple ajout : comme la 105, elle
+-- REMPLACE la règle de `kairo_url_key` (le corps de la 105, plus la règle Talentsoft, même
+-- signature : le code en service ne voit pas la différence) et recalcule la clé stockée des
+-- seules lignes à l'adresse Talentsoft. Le code tient sans elle : une offre Talentsoft garde
+-- alors son adresse pour clé.
+-- Retour arrière : supabase/rollback/107_url_key_talentsoft_down.sql — il rend aux lignes leur
+-- clé d'avant, mais ne sépare pas deux offres qu'une réconciliation aurait réunies entre-temps.
 -- =============================================================================
 
 do $$
@@ -159,14 +161,16 @@ begin
     end if;
   end if;
 
-  -- Talentsoft (Cegid) : /<rubrique>/<titre en clair>_<numéro>.aspx, dans toutes les langues du
-  -- site, et l'adresse que donnent ses flux (/Pages/Offre/detailoffre.aspx?idOffre=<numéro>).
-  -- Le numéro fait l'offre ; un titre retouché ne fait pas une autre annonce.
-  v_m := regexp_match(v_path, '/[^/]*_(\d+)\.aspx$');
+  -- Talentsoft (Cegid) : /offre-de-emploi/emploi-<titre en clair>_<numéro>.aspx, sa forme
+  -- anglaise /job/job-<titre>_<numéro>.aspx, et l'adresse que donnent ses flux
+  -- (/Pages/Offre/detailoffre.aspx?idOffre=<numéro>). Le numéro fait l'offre ; un titre retouché
+  -- ne fait pas une autre annonce. Ces trois formes SEULEMENT : une autre adresse en
+  -- `_<n>.aspx` (un autre site ASP.NET, une actualité) garde son adresse pour clé.
+  v_m := regexp_match(v_path, '^/(?:offre-de-emploi/emploi|job/job)-[^/]*_(\d+)\.aspx$', 'i');
   if v_m is not null then
     return v_host || '/offre/' || v_m[1];
   end if;
-  if v_path ~* '/detailoffre\.aspx$' then
+  if v_path ~* '^/pages/offre/detailoffre\.aspx$' then
     v_m := regexp_match(v_query, '(?:^|&)idOffre=(\d+)(?:&|$)', 'i');
     if v_m is not null then
       return v_host || '/offre/' || v_m[1];
@@ -198,7 +202,7 @@ end $$;
 update public.opportunity
    set url = url
  where url is not null
-   and url ~* '_\d+\.aspx|detailoffre\.aspx'
+   and url ~* '/(offre-de-emploi/emploi|job/job)-[^/]*_\d+\.aspx|/pages/offre/detailoffre\.aspx'
    and url_key is distinct from public.kairo_url_key(url);
 
 notify pgrst, 'reload schema';
