@@ -136,6 +136,53 @@ def month_number(raw: object) -> int | None:
     return hits.pop() if len(hits) == 1 else None
 
 
+def month_options(options: list[str] | None) -> dict[int, str] | None:
+    """Une liste de MOIS — « January »… « December », « janvier »…, « 01 »… « 12 » : le mois
+    (1 à 12) → son option. None : pas une liste de mois. Les douze y sont, chacun une fois ; au
+    plus deux autres options (« Month », « Select… ») : une liste de jours ou d'années n'en est
+    pas une."""
+    found: dict[int, str] = {}
+    others = 0
+    for option in (str(o) for o in options or []):
+        n = month_number(option)
+        if n is None:
+            others += 1
+        elif n in found:
+            return None
+        else:
+            found[n] = option
+    return found if len(found) == 12 and others <= 2 else None
+
+
+# Le format qu'un libellé demande pour une date : « (MM/YYYY) », « JJ/MM/AAAA », « YYYY-MM ».
+_DAY, _MON, _YEAR4, _YEAR2 = r"(?:dd|jj)", r"mm", r"(?:yyyy|aaaa)", r"(?:yy|aa)"
+_SEP = r"\s?([/.\-])\s?"
+_FORMATS = (
+    ("day", re.compile(rf"\b(?:{_DAY}{_SEP}{_MON}|{_MON}{_SEP}{_DAY}){_SEP}{_YEAR4}\b", re.I)),
+    ("day", re.compile(rf"\b{_YEAR4}{_SEP}{_MON}{_SEP}{_DAY}\b", re.I)),
+    ("month-year", re.compile(rf"\b{_MON}{_SEP}{_YEAR4}\b", re.I)),
+    ("year-month", re.compile(rf"\b{_YEAR4}{_SEP}{_MON}\b", re.I)),
+    ("month-yy", re.compile(rf"\b{_MON}{_SEP}{_YEAR2}\b", re.I)),
+)
+
+
+def asked_format(label: str) -> tuple[str, str] | None:
+    """Le format de date que le libellé écrit en toutes lettres : (sa forme, son séparateur) —
+    `day` (au jour près), `month-year`, `year-month`, `month-yy`. None : il n'en écrit aucun."""
+    for shape, rx in _FORMATS:
+        m = rx.search(label or "")
+        if m:
+            return shape, next(g for g in m.groups() if g)
+    return None
+
+
+def written(year: int, month: int, shape: str, sep: str) -> str:
+    """Un mois et son année dans la forme demandée (`asked_format`)."""
+    if shape == "year-month":
+        return f"{year}{sep}{month:02d}"
+    return f"{month:02d}{sep}{year % 100:02d}" if shape == "month-yy" else f"{month:02d}{sep}{year}"
+
+
 MONTH_NAMES_FR = (
     "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
     "octobre", "novembre", "décembre",

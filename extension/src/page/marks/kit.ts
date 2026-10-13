@@ -6,6 +6,7 @@
  * dérobée dans `index.ts`. Même procédé pour compter les mesures, les appels interdits et ce
  * qui reste branché : des enveloppes transparentes, sans effet sur les autres modules du banc.
  */
+import { pickAdapter } from "../adapters/pick";
 import { anchorOf } from "../drivers";
 import { createMarks, type MarkState, type Marks } from "./index";
 
@@ -27,6 +28,14 @@ const measure = Element.prototype.getBoundingClientRect;
 Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
   if (watched.has(this)) reads += 1;
   return measure.call(this);
+};
+
+// Un relevé du texte de la page (tout le document est parcouru) : le module le fait par `createTreeWalker`.
+let walks = 0;
+const createTreeWalker = Document.prototype.createTreeWalker;
+Document.prototype.createTreeWalker = function (this: Document, ...args: Parameters<typeof createTreeWalker>): TreeWalker {
+  walks += 1;
+  return createTreeWalker.apply(this, args);
 };
 
 // Interdits (spec § 9.3) : inertes dans un onglet caché, ou réveil périodique.
@@ -127,8 +136,76 @@ function mark(key: string, find: () => Element | null, state: MarkState): boolea
   return ok;
 }
 
+interface Cover { key: string; text: string; tag: Rect; on: Rect }
+
+/** Ce qu'une personne VOIT d'un rectangle : ce qu'en laissent les ancêtres qui rognent (`overflow`). null : rien. */
+function seenPart(r: DOMRect, from: Element): Rect | null {
+  let [left, top, right, bottom] = [r.left, r.top, r.right, r.bottom];
+  for (let el: Element | null = from; el && el !== document.documentElement; el = el.parentElement) {
+    const cs = getComputedStyle(el);
+    if ((cs.overflowX === "visible" && cs.overflowY === "visible") || cs.display === "inline") continue;
+    const c = measure.call(el);
+    [left, top, right, bottom] = [Math.max(left, c.left), Math.max(top, c.top), Math.min(right, c.right), Math.min(bottom, c.bottom)];
+  }
+  return right - left > 2 && bottom - top > 2 ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
+/**
+ * Le texte que la page AFFICHE, ligne par ligne — ni masqué ni transparent (lui ou un ancêtre :
+ * le bloc replié d'un formulaire), ni réduit à un point pour les lecteurs d'écran.
+ */
+function shownText(): { text: string; rect: Rect }[] {
+  const out: { text: string; rect: Rect }[] = [];
+  // Un itérateur, pas un `TreeWalker` : ceux du module sont comptés (`walks`).
+  const walker = document.createNodeIterator(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = (node.nodeValue ?? "").trim();
+    const parent = node.parentElement;
+    if (!text || !parent || !parent.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) {
+      const rect = seenPart(r, parent);
+      if (rect) out.push({ text, rect });
+    }
+  }
+  return out;
+}
+
+/** Deux rectangles se recouvrent de plus d'un demi-pixel dans chaque sens. */
+const overlap = (a: Rect, b: Rect): boolean =>
+  Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 0.5;
+
 const kit = {
   mark: (key: string, selector: string, state: MarkState) => mark(key, () => document.querySelector(selector), state),
+  /**
+   * Marque chaque question visible du formulaire de la page, là où l'agent la marquerait
+   * (adaptateur de la page, relevé, ancre du pilote). Rend les clés marquées ; null : page non reconnue.
+   */
+  markForm: async (state: MarkState): Promise<string[] | null> => {
+    const adapter = pickAdapter({ url: new URL(location.href), doc: document });
+    if (!adapter || !(await adapter.ready())) return null;
+    const keys: string[] = [];
+    for (const q of adapter.survey().questions) {
+      const find = (): Element | null => { const el = adapter.locate(q.key); return el && anchorOf(el); };
+      if (q.visible && find() && mark(q.key, find, state)) keys.push(q.key);
+    }
+    return keys;
+  },
+  /** Combien de marques montrent leur étiquette. */
+  tags: (): number => [...nodes.values()].filter((el) => drawn(el) && drawn(el.querySelector(".tag"))).length,
+  /** Le texte de la page qu'une étiquette de marque RECOUVRE (aucun attendu : elle se pose à côté). */
+  covered: (): Cover[] => {
+    const texts = shownText();
+    const out: Cover[] = [];
+    for (const [key, el] of nodes) {
+      const tag = el.querySelector(".tag");
+      if (!drawn(el) || !drawn(tag)) continue;
+      const rect = rectOf(tag);
+      for (const t of texts) if (overlap(rect, t.rect)) out.push({ key, text: t.text.slice(0, 80), tag: rect, on: t.rect });
+    }
+    return out;
+  },
   /** Marque posée là où le PILOTE du contrôle dit de la poser (`anchorOf`), comme le fait l'agent de page. */
   markControl: (key: string, selector: string, state: MarkState) => mark(key, () => { const el = document.querySelector(selector); return el && anchorOf(el); }, state),
   has: (key: string) => instance().has(key),
@@ -165,6 +242,8 @@ const kit = {
   },
   chosen: () => [...chosen],
   reads: () => reads,
+  /** Relevés du texte de la page faits par le module depuis le chargement. */
+  walks: () => walks,
   live: () => ({ listeners: live.listeners, observers: live.observers.size }),
   banned: () => ({ ...banned }),
 };

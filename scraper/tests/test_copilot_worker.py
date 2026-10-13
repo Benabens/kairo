@@ -540,8 +540,9 @@ class FillAllTests(unittest.TestCase):
         # 36 moins : CV et lettre (pas de document ici), GitHub, lycée et handicap (absents de ce
         # profil de test), prénom d'usage, quatre facultatifs sans objet, l'accusé de lecture —
         # et, depuis le 13/10, ce qui n'est plus deviné : les deux mois d'études, la date à plein
-        # temps qui en dépend, quand elle a connu l'entreprise, son bureau préféré.
-        self.assertEqual(result["resolved"], 20)
+        # temps qui en dépend, quand elle a connu l'entreprise, son bureau préféré ; et, depuis le
+        # 13/10 au soir, la discipline, qu'un modèle ne lit plus.
+        self.assertEqual(result["resolved"], 19)
 
 
 class _Queue:

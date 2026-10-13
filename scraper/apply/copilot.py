@@ -35,7 +35,7 @@ import re
 from datetime import UTC, datetime
 
 from apply import attestation as att
-from apply import fill
+from apply import expects, fill, skills
 from apply import profile as prof
 from apply import retained as kept
 from apply.greenhouse import Question, apply_urls, job_summary, questions
@@ -172,6 +172,7 @@ def survey_questions(survey: dict) -> list[Question]:
             required=bool(q.get("required")),
             options=list(q.get("options") or []),
             description=q.get("help") or "",
+            section=q.get("group") or "",
         )
         for q in survey.get("questions") or []
         if q.get("visible") and q.get("type") != "checkbox"
@@ -510,6 +511,7 @@ def resolve(
     # « Que ça remplisse tout » : ce qu'une question seule ne tranche pas, puis le jugement.
     fill.education_block(dossier["fields"], planner.profile, education)
     fill.grades_block(dossier["fields"], planner.profile)
+    skills.block(dossier["fields"], planner.profile)
     fill.explain_gaps(dossier["fields"], planner.profile)
     if not generic:
         # Ce qu'elle a demandé de retenir passe avant tout le reste : c'est sa réponse.
@@ -520,6 +522,7 @@ def resolve(
             llm=planner.llm if judge is fill else judge,
             previous=previous,
         )
+    _keep_what_is_expected(dossier["fields"], by_key)
     for f in dossier["fields"]:
         f["class"] = field_class(f)
         # Une réponse propre à cet employeur (elle le nomme, ou demande un lien avec lui) : si
@@ -529,7 +532,13 @@ def resolve(
         hints = {**_hints(f, planner.profile), **(f.get("hints") or {})}
         if hints:
             f["hints"] = hints
-        if fill.owned(f) and f.get("kind") != "sensitive":
+        # (Un brouillon qui n'est pas d'elle garde sa raison : les chiffres qu'il cite.)
+        hers = f.get("edited") or hand_written(f)
+        if (
+            fill.owned(f)
+            and f.get("kind") != "sensitive"
+            and (hers or f.get("kind") != "free_text")
+        ):
             f.pop("advice", None)
         was = old.get(f["key"])
         if was and was.get("reviewed_at") and was.get("value") == f.get("value"):
@@ -544,6 +553,34 @@ def resolve(
     ]
     dossier["hash"] = dossier_hash(dossier)
     return dossier
+
+
+def _keep_what_is_expected(fields: list[dict], questions: dict[str, dict]) -> None:
+    """Dernier passage : un champ qui attend une vidéo ou un lien (`apply/expects.py`) ne garde
+    jamais un texte, d'où qu'il vienne — brouillon, fait du profil, mémoire, modèle. Ce que la
+    personne a saisi, corrigé, écrit à la main ou demandé de retenir n'est jamais touché.
+    `questions` : le relevé, par clé — c'est lui qui porte l'aide et l'en-tête de section."""
+    for f in fields:
+        if f.get("edited") or hand_written(f) or f.get("source") == kept.SOURCE:
+            continue
+        if f.get("kind") in ("sensitive", "attestation", "hidden", "file"):
+            continue
+        q = questions.get(str(f.get("survey_key") or "")) or {}
+        asked = expects.wanted(
+            str(f.get("label") or ""), str(q.get("help") or ""), str(q.get("group") or "")
+        )
+        value = f.get("value")
+        reason = expects.refused(str(f.get("type") or ""), asked, value)
+        if reason is None:
+            continue
+        if not asked.strong and f.get("kind") != "free_text":
+            continue  # l'aide ou l'explication n'écartent qu'un texte rédigé, jamais un fait
+        if value in ("", None) and (f.get("advice") or {}).get("why"):
+            continue  # déjà à elle, avec sa raison (le lien qui manque à son profil)
+        own_link = str(f.get("source") or "").startswith("profile:links.")
+        fill._ask(f, reason, None if own_link else "(aucune source)")
+        for stale in ("sources", "wanted", "answered", "degree_gate"):
+            f.pop(stale, None)
 
 
 GENERIC = "generic"

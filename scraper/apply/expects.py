@@ -1,0 +1,123 @@
+"""Copilote — ce qu'une question ATTEND quand ce n'est pas un texte (test réel du 13/10, point 23).
+
+Constat : chez Lever, les « Prompts » d'une carte « VIDEO PROMPTS… URL » attendaient l'adresse
+d'une vidéo non répertoriée ; le copilote y a collé un texte rédigé. Un champ de saisie ne dit pas
+ce qu'il attend : c'est son libellé, son aide, ou l'en-tête de sa section (le `group` du relevé)
+qui le disent.
+
+- Une VIDÉO à enregistrer : la question est à la personne, toujours. Ni brouillon, ni fait du
+  profil, ni modèle.
+- Un LIEN : seul un lien y entre — celui de son profil (LinkedIn, GitHub, site) quand la question
+  le demande ; tout autre texte est retiré, et la question lui revient avec sa raison.
+
+Deux forces de preuve (`Expected.strong`). Le LIBELLÉ du champ et le TITRE de sa section disent
+ce que le champ attend : ils valent pour tout ce qui pourrait y entrer. L'AIDE d'une question et
+l'EXPLICATION sous un titre parlent souvent d'un lien ou d'une vidéo sans en demander (« we
+will send you a link », « later you will record a video ») : elles n'écartent qu'un texte
+rédigé, jamais un fait du profil (relecture du 13/10 : un e-mail était vidé).
+
+Étroit exprès : une question qui PARLE de vidéo (« your experience with video editing ») ou qui
+cite une adresse (« more details here: https://… ») reste une question ordinaire. Dans le doute
+la règle ne s'applique pas — et quand elle s'applique à tort, elle demande : elle n'écrit rien.
+Rien n'est propre à une plateforme ou à un employeur.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import NamedTuple
+
+VIDEO, LINK = "video", "link"
+_TEXT_TYPES = ("input_text", "textarea")
+
+
+class Expected(NamedTuple):
+    """Ce qu'une question attend (`VIDEO` ou `LINK`), le passage de la page qui le dit, et la
+    force de cette preuve : le libellé ou le titre de la section (`strong`), sinon l'aide ou
+    l'explication."""
+
+    kind: str
+    said: str
+    strong: bool
+
+
+# Une vidéo DEMANDÉE : « vidéo » avec ce qu'on en fait, ou un service où on la dépose AVEC ce
+# qu'on en attend (« YouTube URL ») — cité seul, c'est une provenance (« LinkedIn, YouTube… »).
+_HOSTS = r"(youtube|vimeo|loom)"
+_ASKED = r"(urls?|links?|liens?|vid[eé]os?)"
+_RX_VIDEO = re.compile(
+    rf"\b{_HOSTS}\b[^.?!]{{0,30}}\b{_ASKED}\b|\b{_ASKED}\b[^.?!]{{0,30}}\b{_HOSTS}\b|"
+    r"\bunlisted\b|non[- ]répertoriée?|"
+    r"\bvid[eé]os? (prompt|response|introduction|intro|submission|answer|pitch|presentation|"
+    r"interview|url|link|de présentation)s?\b|"
+    r"\b(record|film|submit|upload|share|send|provide|attach|make|enregistre\w*|envoie\w*|"
+    r"partage\w*)\b[^.?!]{0,60}\bvid[eé]os?\b|"
+    r"\bvid[eé]os?\b[^.?!]{0,40}\b(url|link|lien)\b|\bscreen ?recording\b",
+    re.I,
+)
+# Un lien DEMANDÉ : « URL », « link to… », « share a link », « lien vers… ».
+_RX_LINK = re.compile(
+    r"\burls?\b|\bhyperlinks?\b|\blinks? to\b|"
+    r"\b(share|provide|paste|submit|include|add|insert|enter|send|attach|post|give|drop)\b"
+    r"[^.?!]{0,60}\blinks?\b|"
+    r"\bliens? (vers|de|du|d['’])|"
+    r"\b(colle|indique|partage|ajoute|donne|envoie|insère)\w*\b[^.?!]{0,60}\bliens?\b",
+    re.I,
+)
+# Une section dont le TITRE n'est que cela : « Links », « Useful links », « Liens ».
+_RX_LINK_TITLE = re.compile(
+    r"\s*(your |useful |relevant |other |social |vos |tes )?(links?|urls?|liens?)\s*", re.I
+)
+# Ce qui a la forme d'une adresse : un domaine, avec ou sans « https:// », d'un seul tenant.
+_RX_URL = re.compile(r"(https?://)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?", re.I)
+
+
+def wanted(label: str, help_text: str = "", section: str = "") -> Expected | None:
+    """Ce que la question attend quand ce n'est pas un texte ordinaire — None sinon. Le libellé
+    et le titre de la section passent devant l'aide et l'explication ; à force égale, une vidéo
+    passe avant un lien (« YouTube URL »)."""
+    title, _, explained = section.partition(" — ")
+    for strong, texts in ((True, (label, title)), (False, (help_text, explained))):
+        for kind, rx in ((VIDEO, _RX_VIDEO), (LINK, _RX_LINK)):
+            said = next((t for t in texts if t.strip() and rx.search(t)), None)
+            if said is None and strong and kind == LINK and _RX_LINK_TITLE.fullmatch(title):
+                said = title
+            if said is not None:
+                return Expected(kind, said, strong)
+    return None
+
+
+def is_link(value: object) -> bool:
+    """Cette valeur a-t-elle la forme d'un lien (et rien d'autre) ?"""
+    return isinstance(value, str) and bool(_RX_URL.fullmatch(value.strip()))
+
+
+# Ce qui, cité dans une raison, enverrait la personne ailleurs : une adresse, un domaine, un
+# e-mail, un numéro (même garde que `fill._RX_ELSEWHERE` pour les raisons d'un modèle).
+_RX_ELSEWHERE = re.compile(
+    r"https?://|www\.|@|\b[a-z0-9-]+\.[a-z]{2,}\b(?!\.)|\d[\d .-]{7,}\d", re.I
+)
+
+
+def why(asked: Expected) -> str:
+    """Ce que la personne lit : ce qu'on attend d'elle, et ce qui, dans la page, le dit. Le
+    passage de la page n'est cité que s'il n'envoie nulle part : cette phrase s'affiche comme la
+    parole de Kairo, et c'est la page qui l'a écrite."""
+    quoted = re.sub(r"\s+", " ", asked.said).strip()
+    quoted = quoted if len(quoted) <= 90 else quoted[:89].rstrip() + "…"
+    said = "" if _RX_ELSEWHERE.search(asked.said) else f" (« {quoted} »)"
+    if asked.kind == VIDEO:
+        return (
+            f"Cette question attend une vidéo, pas un texte{said} : enregistre-la, "
+            "puis colle son lien ici."
+        )
+    return f"Ce champ attend un lien, pas un texte{said} : colle-le ici."
+
+
+def refused(q_type: str, asked: Expected | None, value: object) -> str | None:
+    """La raison pour laquelle cette valeur n'a PAS sa place dans ce champ — None : elle l'a.
+    Seulement pour un champ de saisie : une liste ou une case de la même section répond
+    autrement."""
+    if asked is None or q_type not in _TEXT_TYPES:
+        return None
+    return None if asked.kind == LINK and is_link(value) else why(asked)

@@ -1726,6 +1726,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .ap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; }
 .ap-grid-gap { margin-top: 14px; }
 .ap-cell { min-width: 0; }
+.ap-cell-wide { grid-column: 1 / -1; }
 .ap-cell label { display: block; font-size: 1.15rem; color: var(--ink-3); margin-bottom: 4px; line-height: 1.35; }
 .ap-select { cursor: pointer; text-overflow: ellipsis; }
 .ap-select option { color: var(--ink); background: var(--bg-raised); }

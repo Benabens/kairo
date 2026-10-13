@@ -591,13 +591,13 @@ class JudgmentTests(unittest.TestCase):
             [c["value"] for c in f[EMPLOYER]["advice"]["choices"]],
             ["Other - No Former Employment"],
         )
-        self.assertEqual(
-            f["page:discipline--0"]["value"], "Computer Science and Electrical Engineering"
-        )
-        self.assertEqual(f["page:discipline--0"]["confidence"], "medium")
         self.assertEqual(len(model.prompts), 1)  # un seul appel pour tout le formulaire
         # Ce qu'aucun fait ne dit n'a pas été demandé au modèle, et n'a aucune réponse.
         asked = {q["question"] for q in model.asked[0]}
+        # La discipline non plus (13/10 au soir, tests/test_copilot_discipline.py) : la dire dans
+        # les mots d'une liste, c'est en choisir une voisine.
+        self.assertNotIn("Discipline", asked)
+        self.assertIn(f["page:discipline--0"]["value"], ("", None))
         for key in (OFFICE, SECOND_OFFICE, WHEN_HEARD, DEADLINES, FULL_TIME):
             self.assertNotIn(f[key]["label"], asked, key)
             self.assertIn(f[key]["value"], ("", None), key)
@@ -672,7 +672,6 @@ class JudgmentTests(unittest.TestCase):
             facts,
             [
                 "Comment elle a connu l'offre : Un ami m'en a parlé",
-                "Discipline : Communication Systems",
                 "Emploi actuel ou le plus récent : EPFL — Teaching Assistant",
                 "Pays du lycée : France",
             ],
@@ -711,8 +710,10 @@ class JudgmentTests(unittest.TestCase):
             }
         )
         loud = Model({"Which track": ("Research", "x", []), "": ("Yes", "x", [])})
-        f = fill(llm=loud, survey=extra)
+        # (Un profil qui a des faits à lire : le modèle est réellement appelé.)
+        f = fill(told(), llm=loud, survey=extra)
         asked = {q["question"] for q in loud.asked[0]}
+        self.assertTrue(asked)
         for key, label in guarded.items():
             self.assertNotIn(label, asked, key)
             if key != "x-work":
@@ -730,7 +731,7 @@ class JudgmentTests(unittest.TestCase):
 
     def test_the_degree_of_the_education_block_is_never_asked_even_when_unplaced(self) -> None:
         loud = Model({"": ("Master's Degree", "x", [])})
-        f = fill(profile(degree="Diplôme d'État"), llm=loud)
+        f = fill(told(degree="Diplôme d'État"), llm=loud)
         self.assertIn(f["page:degree--0"]["value"], ("", None))
         self.assertNotIn("Degree", {q["question"] for q in loud.asked[0]})
         self.assertFalse(any("Master's Degree" in q["options"] for q in loud.asked[0]))
@@ -749,7 +750,7 @@ class JudgmentTests(unittest.TestCase):
             }
         )
         model = Model({"": ("Platform", "x", [])})
-        f = fill(llm=model, survey=one)
+        f = fill(told(), llm=model, survey=one)
         self.assertTrue(all(len(q["options"]) >= 2 for q in model.asked[0]))
         self.assertIn(f["page:x-team"]["value"], ("", None))
 
@@ -1296,6 +1297,8 @@ class WholeFormTests(unittest.TestCase):
             high_school="Lycée Kléber, Strasbourg",
             start_month=9,
             graduation_month=7,
+            # Sa discipline n'est pas dans la liste de ce board : elle a déclaré son autre nom.
+            field_aliases=["Computer Science"],
         )
         p["links"] = {"github": "https://github.com/test"}
         p["eeo"]["disability"] = "I don't wish to answer"

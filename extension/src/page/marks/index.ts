@@ -12,13 +12,18 @@
  * mesurent à l'instant, sans attendre une image : `has` est ce que l'appelant vérifie avant
  * d'écrire un champ incertain (« jamais d'incertain sans marque », § 9.3).
  *
+ * L'étiquette d'une marque (« À VÉRIFIER », « À TOI », la coche) ne recouvre jamais ce que la
+ * page montre — une question, un texte d'aide, un autre champ (test réel du 13/10, point 24) :
+ * le calque relève le texte et les contrôles autour des champs marqués, et la géométrie
+ * (`place.ts`) choisit une place libre, ou aucune.
+ *
  * Un calque par document : un formulaire dans un cadre a le sien, créé par le script de ce cadre.
  */
 
 import { isForbidden } from "../drivers";
 import { isVisible } from "../drivers/dom";
-import { frameOf, type Box, type Frame, type Scene } from "./place";
-import { LABELS, SHEET, TIP } from "./sheet";
+import { frameOf, meets, shared, tagBox, tagReach, type Box, type Frame } from "./place";
+import { LABELS, SHEET, TAG_HEIGHT, TAG_MAX, TIP } from "./sheet";
 
 export type MarkState = "sure" | "check" | "reviewed" | "failed";
 
@@ -58,6 +63,10 @@ const BUTTONS = "button, input[type=submit], input[type=image]";
 const NEVER_INSIDE = 'button[type=submit], input[type=submit], input[type=image], .g-recaptcha, .h-captcha, [data-sitekey], iframe[src*="captcha" i], iframe[title*="captcha" i]';
 /** Une liste déroulée sous son champ : la bulle s'efface, elle masquerait les options. */
 const EXPANDED = '[aria-expanded="true"]';
+/** Ce que la page montre sans que ce soit du texte, et qu'une étiquette ne recouvre pas non plus. */
+const SOLID = "input:not([type=hidden]), select, textarea, img, svg, canvas, video, iframe";
+/** Sous-arbres sans texte à relever : du code, les options d'une liste native, la valeur d'une zone de texte, un dessin (relevé en bloc). */
+const NO_TEXT = new Set(["script", "style", "noscript", "template", "select", "textarea", "svg"]);
 const SVG = "http://www.w3.org/2000/svg";
 
 /** Jamais de marque sur le bouton final ni sur un captcha (spec § 9.3) — ni autour d'eux. */
@@ -154,6 +163,17 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
     });
   }
 
+  /**
+   * Ce que la page montre autour des champs à étiquette (`sights`). Tout son texte est mesuré
+   * pour le savoir : c'est relu quand sa mise en page a pu changer, pas à chaque passage — le
+   * défilement de la fenêtre, le survol et le focus ne déplacent rien dans le document.
+   */
+  let shown: Box[] | null = null;
+  function stale(): void {
+    shown = null;
+    schedule();
+  }
+
   function place(): void {
     pending = false;
     if (!intact()) {
@@ -161,62 +181,117 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
       return;
     }
     // Lire d'abord (une seule mise en page), écrire ensuite.
-    const frame = reader();
-    const frames = [...marks].map(([key, m]) => frame(key, m));
+    const frames = read();
     let i = 0;
     for (const m of marks.values()) draw(m, frames[i++] ?? null);
   }
 
-  /** Ce qu'un passage lit de la page, une fois pour toutes les marques ; rend la mesure d'une marque. */
-  function reader(): (key: string, m: Mark) => Frame | null {
+  /** Ce qu'un passage lit de la page, une fois pour toutes les marques : la mesure de chacune, dans leur ordre. */
+  function read(): (Frame | null)[] {
     const html = doc.documentElement;
     const origin = host.getBoundingClientRect();
     const inDoc = (r: DOMRect): Box => ({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
     // Un bouton et 1 px autour, en pixels entiers : pas même le bord lissé d'une marque ne déborde sur lui.
     const around = (r: DOMRect): Box => inDoc(new DOMRect(Math.floor(r.left) - 1, Math.floor(r.top) - 1, Math.ceil(r.right) - Math.floor(r.left) + 2, Math.ceil(r.bottom) - Math.floor(r.top) + 2));
-    const scene: Scene = {
+    const scene = {
       width: Math.max(html.scrollWidth, html.clientWidth),
       height: Math.max(html.scrollHeight, html.clientHeight),
       buttons: [...doc.querySelectorAll(BUTTONS)].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map(around),
     };
     /**
-     * Ce que les conteneurs à défilement laissent voir d'un élément (null : tout). Le calque est
-     * hors de ces conteneurs : sans cette découpe, la marque d'un champ sorti de leur vue flotterait
-     * sur le reste de la page. Retenu par conteneur, le temps du passage : les champs les partagent.
+     * Ce qu'un élément et ses ancêtres laissent voir de ce qu'il contient (null : tout) — un
+     * conteneur à défilement, un bloc rogné. Retenu par élément, le temps du passage.
      */
     const seen = new Map<Element, Box | null>();
+    const inside = (el: Element): Box | null => {
+      const known = seen.get(el);
+      if (known !== undefined) return known;
+      const [outer, style] = [visible(el), getComputedStyle(el)];
+      let box = outer;
+      // `overflow` ne rogne rien sur un élément en ligne (et sa boîte intérieure y vaut zéro).
+      if ((style.overflowX !== "visible" || style.overflowY !== "visible") && style.display !== "inline") {
+        const r = el.getBoundingClientRect();
+        const own = inDoc(new DOMRect(r.left + el.clientLeft, r.top + el.clientTop, el.clientWidth, el.clientHeight));
+        box = outer ? shared(own, outer) : own;
+      }
+      seen.set(el, box);
+      return box;
+    };
+    /**
+     * Ce que ses conteneurs laissent voir d'un élément (null : tout). Le calque est hors de ces
+     * conteneurs : sans cette découpe, la marque d'un champ sorti de leur vue flotterait sur le
+     * reste de la page.
+     */
     const visible = (el: Element): Box | null => {
       const position = getComputedStyle(el).position;
       const up = position === "fixed" ? null : position === "absolute" ? (el as HTMLElement).offsetParent : el.parentElement;
-      if (!up || up === doc.body || up === html) return null;
-      const known = seen.get(up);
-      if (known !== undefined) return known;
-      const [outer, style] = [visible(up), getComputedStyle(up)];
-      let box = outer;
-      if (style.overflowX !== "visible" || style.overflowY !== "visible") {
-        const r = up.getBoundingClientRect();
-        const own = inDoc(new DOMRect(r.left + up.clientLeft, r.top + up.clientTop, up.clientWidth, up.clientHeight));
-        box = outer ? { left: Math.max(own.left, outer.left), top: Math.max(own.top, outer.top), right: Math.min(own.right, outer.right), bottom: Math.min(own.bottom, outer.bottom) } : own;
-      }
-      seen.set(up, box);
-      return box;
+      return !up || up === doc.body || up === html ? null : inside(up);
     };
     // La bulle de « À VÉRIFIER » se montre sur le champ survolé et sur celui qui a le focus — lus, pas retenus.
     const over = doc.querySelectorAll(":hover");
     const pointed = [keyAt(over[over.length - 1] ?? null), keyAt(doc.activeElement)];
 
-    return (key, m) => {
+    // Chaque ancre, mesurée une fois.
+    const fields = [...marks].map(([key, m]) => {
       if (!m.anchor.isConnected) follow(key, m, options.resolve?.(key) ?? null);
       const a = m.anchor;
       if (!isVisible(a)) return null;
       const open = m.state === "check" && pointed.includes(key) && !a.matches(EXPANDED) && a.querySelector(EXPANDED) === null;
-      return frameOf(inDoc(a.getBoundingClientRect()), getComputedStyle(a).borderRadius, open, scene, visible(a));
+      // Ce que la marque montre à côté du champ : rien (sûr), la coche (relu), une étiquette de texte.
+      const tagWidth = m.state === "sure" ? null : m.state === "reviewed" ? TAG_HEIGHT : TAG_MAX;
+      return { box: inDoc(a.getBoundingClientRect()), radius: getComputedStyle(a).borderRadius, open, visible: visible(a), tagWidth };
+    });
+    // Ce qu'une étiquette ne recouvre pas : ce que la page montre, les champs marqués, les étiquettes déjà posées.
+    shown ??= sights(fields.flatMap((f) => (f && f.tagWidth !== null ? [tagReach(f.box)] : [])), inDoc, inside, visible);
+    const taken = [...shown, ...fields.flatMap((f) => (f ? [f.box] : []))];
+    return fields.map((f) => {
+      if (!f) return null;
+      const frame = frameOf(f.box, f.radius, f.open, { ...scene, shown: taken }, f.visible, f.tagWidth);
+      if (frame.tag) taken.push(tagBox(f.box, frame.tag));
+      return frame;
+    });
+  }
+
+  /**
+   * Ce que la page montre dans les `zones` (là où une étiquette peut se poser) : chaque ligne de
+   * texte, chaque contrôle, image ou dessin — tel qu'on le voit, rogné comme son conteneur le
+   * rogne (un texte réservé aux lecteurs d'écran, réduit à un point, ne gêne personne). Les
+   * ancres des marques n'y sont pas : elles sont mesurées à chaque passage.
+   */
+  function sights(zones: Box[], inDoc: (r: DOMRect) => Box, inside: (el: Element) => Box | null, visible: (el: Element) => Box | null): Box[] {
+    if (zones.length === 0) return [];
+    const out: Box[] = [];
+    /**
+     * Garde ce qui se voit d'un rectangle dans une zone. Le reste — est-il affiché (ni masqué, ni
+     * transparent, lui ou un ancêtre : un bloc replié), qu'en laisse voir son conteneur — n'est
+     * demandé que pour ceux-là.
+     */
+    const keep = (r: DOMRect, el: Element, cut: () => Box | null): void => {
+      if (r.width <= 2 || r.height <= 2) return;
+      let b = inDoc(r);
+      if (!zones.some((z) => meets(b, z)) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return;
+      const c = cut();
+      if (c) b = shared(b, c);
+      if (b.right - b.left > 2 && b.bottom - b.top > 2) out.push(b);
     };
+    const range = doc.createRange();
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (n) =>
+      n.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : NO_TEXT.has((n as Element).localName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const parent = n.parentElement;
+      if (!parent || !/\S/.test(n.nodeValue ?? "")) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) keep(r, parent, () => (parent === doc.body ? null : inside(parent)));
+    }
+    for (const el of doc.querySelectorAll(SOLID)) {
+      if (!byAnchor.has(el)) keep(el.getBoundingClientRect(), el, () => visible(el));
+    }
+    return out;
   }
 
   function draw(m: Mark, f: Frame | null): void {
     m.placed = f !== null;
-    const drawn = f ? Object.values(f).join("|") : "";
+    const drawn = f ? JSON.stringify(f) : "";
     if (drawn === m.drawn) return;
     m.drawn = drawn;
     m.el.hidden = f === null;
@@ -228,14 +303,20 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
     s.height = px(f.height);
     s.borderRadius = f.radius;
     s.clipPath = f.clip;
-    m.el.dataset.tag = f.below ? "below" : "above";
-    m.tag.style.left = f.left === null ? "auto" : px(f.left);
-    m.tag.style.right = f.right === null ? "auto" : px(f.right);
+    // Aucune place libre pour l'étiquette : elle se tait, le liseré reste.
+    m.tag.hidden = f.tag === null;
+    if (f.tag) {
+      m.tag.style.top = px(f.tag.top);
+      m.tag.style.left = f.tag.left === null ? "auto" : px(f.tag.left);
+      m.tag.style.right = f.tag.right === null ? "auto" : px(f.tag.right);
+    }
     m.el.toggleAttribute("data-open", f.open);
-    m.el.dataset.tip = f.tipAbove ? "above" : "below";
-    m.tip.style.left = f.tipLeft === null ? "auto" : px(f.tipLeft);
-    m.tip.style.right = f.tipRight === null ? "auto" : px(f.tipRight);
-    m.tip.style.maxWidth = px(f.tipMax);
+    const away = `calc(100% + ${f.tip.gap}px)`;
+    m.tip.style.top = f.tip.above ? "auto" : away;
+    m.tip.style.bottom = f.tip.above ? away : "auto";
+    m.tip.style.left = f.tip.left === null ? "auto" : px(f.tip.left);
+    m.tip.style.right = f.tip.right === null ? "auto" : px(f.tip.right);
+    m.tip.style.maxWidth = px(f.tip.max);
   }
 
   /** L'ancre a été remplacée par un re-rendu : la marque passe sur le nouveau nœud. */
@@ -272,12 +353,15 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
     target.addEventListener(type, fn, { capture: true, passive: true });
     listeners.push([target, type, fn]);
   }
-  // `scroll` ne remonte pas : la capture sur le document voit aussi les conteneurs internes.
-  listen(doc, "scroll", schedule);
-  listen(doc.defaultView, "resize", schedule);
+  // `scroll` ne remonte pas : la capture sur le document voit aussi les conteneurs internes. Celui
+  // de la fenêtre ne déplace rien dans le document ; celui d'un conteneur, si.
+  listen(doc, "scroll", (e) => (e.target === doc ? schedule() : stale()));
+  listen(doc.defaultView, "resize", stale);
   // Un panneau qui glisse ne change rien au DOM pendant son trajet : la marque le rejoint à l'arrivée.
-  listen(doc, "transitionend", schedule);
-  listen(doc, "animationend", schedule);
+  listen(doc, "transitionend", stale);
+  listen(doc, "animationend", stale);
+  // Une police arrivée en retard recoupe les lignes d'un libellé sans rien changer d'autre.
+  listen(doc.fonts, "loadingdone", stale);
   // Champ choisi : un geste de Ben seulement (`isTrusted`). Les écritures du copilote sont synthétiques,
   // et un `focus()` de script émet un `focusin` de confiance : seul celui qui suit une vraie touche Tab compte.
   let tabbed = false;
@@ -306,13 +390,13 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
     if ((e as PointerEvent).relatedTarget === null) hover(null);
   });
   // Taille d'une ancre (zone de texte agrandie, liste qui gagne une pastille) ou de la page entière.
-  const sizes = new ResizeObserver(schedule);
+  const sizes = new ResizeObserver(stale);
   sizes.observe(doc.documentElement);
   // Tout changement du formulaire. Le calque dessine dans sa racine fantôme, que cet observateur
   // ne voit pas : ses propres écritures ne relancent rien.
   const changes = new MutationObserver(() => {
     heal();
-    schedule();
+    stale();
   });
   changes.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
 
@@ -336,6 +420,8 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
       if (!m) marks.set(key, (m = create(anchor)));
       if (byAnchor.get(anchor) !== key) bind(key, m, anchor);
       show(m, state);
+      // Une marque de plus, ou une étiquette de plus : ce qui l'entoure est à relever.
+      shown = null;
       place();
       return m.placed;
     },

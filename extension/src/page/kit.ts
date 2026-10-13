@@ -5,6 +5,7 @@
 import type { FieldValue } from "@kairo/lib/copilot";
 import { createGreenhouseAdapter } from "./adapters/greenhouse";
 import { greenhouseRecipe } from "./adapters/greenhouse-recipe";
+import { pickAdapter } from "./adapters/pick";
 import { anchorOf, driverFor, readControl, writeControl, type WriteHints } from "./drivers";
 import { closeList, isReactSelect, openList } from "./drivers/react_select";
 import { surveyForm } from "./survey";
@@ -37,6 +38,11 @@ const kit = {
       a.survey();
       return a.write(fills);
     },
+  },
+  /** Le relevé de la page par SON adaptateur (celui que le script de page choisirait) ; null : page non reconnue. */
+  pageSurvey: async () => {
+    const found = pickAdapter({ url: new URL(location.href), doc: document });
+    return found && (await found.ready()) ? found.survey() : null;
   },
   widget: (selector: string) => driverFor(one(selector))?.widget ?? null,
   read: (selector: string) => readControl(one(selector)),

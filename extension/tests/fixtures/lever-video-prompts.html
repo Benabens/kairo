@@ -1,0 +1,51 @@
+<!doctype html>
+<!--
+  Formulaire Lever à CARTES, au balisage relevé sur un vrai formulaire (bench/fixtures/lever/
+  palantir-swe-intern : `div.section > h4[data-qa=card-name] + input caché + ul > li.application-question`).
+  La carte « VIDEO PROMPTS » est celle du test réel du 13/10 (point 23) : ses questions sont des
+  champs texte ordinaires, c'est l'en-tête de la carte qui dit qu'on y attend l'adresse d'une vidéo.
+  (Le formulaire d'origine n'est pas au banc : le titre vient de la note du test, le balisage de Lever.)
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Acme — Software Engineer, Internship</title><style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 32px 16px 200px; background: #f4f4f4; color: #333; }
+  form { max-width: 760px; margin: 0 auto; }
+  h4 { text-transform: uppercase; letter-spacing: 0.06em; margin: 48px 0 8px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li.application-question { margin: 18px 0; }
+  .application-label { margin-bottom: 6px; }
+  input[type=text], textarea { box-sizing: border-box; width: 100%; padding: 9px 10px; border: 1px solid #c8c8c8; border-radius: 3px; font: inherit; }
+  textarea { height: 90px; }
+  .card-instructions { margin: 0 0 12px; color: #555; }
+</style></head><body>
+<form id="application-form" enctype="multipart/form-data" method="POST">
+  <div class="section page-centered application-form"><h4>Submit your application</h4><ul>
+    <li class="application-question"><label><div class="application-label">Full name<span class="required">✱</span></div><div class="application-field"><input type="text" name="name" required></div></label></li>
+    <li class="application-question"><label><div class="application-label">Email<span class="required">✱</span></div><div class="application-field"><input type="text" name="email" required></div></label></li>
+  </ul></div>
+
+  <div class="section page-centered application-form"><h4>Links</h4><ul>
+    <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+    <li class="application-question"><label><div class="application-label">Portfolio URL</div><div class="application-field"><input type="text" name="urls[Portfolio]"></div></label></li>
+  </ul></div>
+
+  <div class="section page-centered application-form" data-qa="additional-cards"><h4 data-qa="card-name">Video Prompts - Unlisted YouTube URL</h4>
+    <input type="hidden" name="cards[aaaa][baseTemplate]" value="{&quot;text&quot;:&quot;Video Prompts&quot;}">
+    <div class="card-instructions">Record a short, unscripted video (90 seconds at most) for each prompt and paste its link below.</div>
+    <ul>
+      <li class="application-question custom-question"><label><div class="application-label"><div class="text">Prompt 1: Tell us about a project you are proud of<span class="required">✱</span></div></div><div class="application-field"><input type="text" name="cards[aaaa][field0]" required></div></label></li>
+      <li class="application-question custom-question"><label><div class="application-label"><div class="text">Prompt 2: Why do you want to join us?<span class="required">✱</span></div></div><div class="application-field"><textarea name="cards[aaaa][field1]" required></textarea></div></label></li>
+    </ul></div>
+
+  <div class="section page-centered application-form" data-qa="additional-cards"><h4 data-qa="card-name">Additional Questions</h4>
+    <input type="hidden" name="cards[bbbb][baseTemplate]" value="{&quot;text&quot;:&quot;Additional Questions&quot;}">
+    <ul>
+      <li class="application-question custom-question"><label><div class="application-label"><div class="text">Tell us one thing that is not on your resume that you are proud of.</div></div><div class="application-field"><textarea name="cards[bbbb][field0]"></textarea></div></label></li>
+    </ul></div>
+
+  <div class="section page-centered application-form"><ul>
+    <li class="application-question"><label><div class="application-label">A question in a section without a title</div><div class="application-field"><input type="text" name="cards[cccc][field0]"></div></label></li>
+  </ul></div>
+
+  <button type="submit" id="btn-submit">Submit application</button>
+</form>
+</body></html>

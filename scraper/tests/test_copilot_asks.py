@@ -6,8 +6,9 @@ question de FAIT sur la personne (une date, un mois, une école, un employeur, c
 connu l'entreprise, un bureau préféré) n'est jamais devinée — ni par une règle (« le plus
 courant »), ni par un modèle (« le plus plausible »). Sans le fait dans son profil, la question
 est « à toi », avec sa raison et les options de la page. Reste « à vérifier » ce qui INTERPRÈTE
-un fait qu'elle a donné (« Communication Systems » → une discipline de la liste ; « France » →
-« Europe ») : là seulement un modèle est consulté, avec ce fait et rien d'autre.
+un fait qu'elle a donné (« France » → « Europe » ; « Un ami m'en a parlé » → « Word of Mouth ») :
+là seulement un modèle est consulté, avec ce fait et rien d'autre. Jamais sa discipline (13/10 au
+soir) : la dire autrement, c'est en choisir une voisine — tests/test_copilot_discipline.py.
 
 Le profil est fictif ; rien n'est codé pour une personne, une école ou un employeur.
 """
@@ -149,8 +150,10 @@ class FactsAboutHerAreNeverGuessedTests(unittest.TestCase):
             self.assertNotIn(self.f[key]["label"], self.asked)
 
     def test_without_a_fact_to_read_the_model_is_not_even_called(self) -> None:
-        # Seule la discipline a un fait à interpréter (« Communication Systems ») : une question.
-        self.assertEqual(self.asked, {"Discipline"})
+        # Ce profil ne dit aucun des faits que ce formulaire demande : aucun appel. (La discipline,
+        # elle, n'est plus jamais lue par un modèle : tests/test_copilot_discipline.py.)
+        self.assertEqual(self.asked, set())
+        self.assertEqual(self.model.prompts, [])
 
     def test_no_answer_is_ever_presented_as_an_estimate(self) -> None:
         for f in self.f.values():

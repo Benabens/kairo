@@ -19,8 +19,12 @@ export type YesNo = "yes" | "no" | "";
 export interface ApplyProfileData {
   identity: { first_name: string; last_name: string; email: string; university_email: string; phone: string; city: string; country: string };
   links: { linkedin: string; github: string; website: string };
+  /** Ses langages de programmation, dans ses mots : sur une question à choix multiple, tout ce qui correspond est coché. */
+  skills: { programming_languages: string[] };
   education: {
     school: string; degree: string; field: string;
+    /** Les autres noms de sa discipline, du préféré au moins préféré : le copilote n'en choisit jamais une voisine à sa place. */
+    field_aliases: string[];
     start_year: number | null; /** Mois de début des études (1 à 12). */ start_month: number | null;
     graduation_year: number | null; /** Mois prévu du diplôme (1 à 12). */ graduation_month: number | null;
     high_school: string; high_school_country: string; high_school_year: number | null;
@@ -121,7 +125,8 @@ export const CV_MAX_BYTES = 5 * 1024 * 1024;
 export const EMPTY_PROFILE: ApplyProfileData = {
   identity: { first_name: "", last_name: "", email: "", university_email: "", phone: "", city: "", country: "" },
   links: { linkedin: "", github: "", website: "" },
-  education: { school: "", degree: "", field: "", start_year: null, start_month: null, graduation_year: null, graduation_month: null, high_school: "", high_school_country: "", high_school_year: null, gpa: "", gpa_tables: [] },
+  skills: { programming_languages: [] },
+  education: { school: "", degree: "", field: "", field_aliases: [], start_year: null, start_month: null, graduation_year: null, graduation_month: null, high_school: "", high_school_country: "", high_school_year: null, gpa: "", gpa_tables: [] },
   employment: { current: "" },
   spoken_languages: [],
   role_preference: [],
@@ -157,6 +162,22 @@ function month(value: unknown): number | null {
   const n = typeof value === "number" ? value : typeof value === "string" && /^\d{1,2}$/.test(value.trim()) ? Number(value) : NaN;
   return Number.isInteger(n) && n >= 1 && n <= 12 ? n : null;
 }
+/** Des noms déclarés par la personne, dans SON ordre : ni vide, ni doublon (à la casse près), bornés. */
+function names(value: unknown, max: number, count: number): string[] {
+  const out: string[] = [];
+  for (const entry of Array.isArray(value) ? value : []) {
+    const name = text(entry, max);
+    if (name && !out.some((kept) => kept.toLowerCase() === name.toLowerCase())) out.push(name);
+  }
+  return out.slice(0, count);
+}
+/** Une liste de noms telle qu'on la saisit dans un champ (« Python, C++ ») : sans vide ni doublon — les bornes propres à chaque liste sont posées à l'enregistrement (`cleanProfile`) —, et telle qu'on la relit. */
+export function namesFromText(value: string): string[] {
+  return names(value.split(","), 120, 30);
+}
+export function namesToText(list: readonly string[]): string {
+  return list.join(", ");
+}
 /** Une date du calendrier, AAAA-MM-JJ (celle d'un champ `date`) ; sinon rien. */
 function day(value: unknown): string {
   const raw = text(value, 10);
@@ -164,16 +185,6 @@ function day(value: unknown): string {
   if (!at) return "";
   const date = new Date(Date.UTC(Number(at[1]), Number(at[2]) - 1, Number(at[3])));
   return date.getUTCFullYear() === Number(at[1]) && date.getUTCMonth() === Number(at[2]) - 1 && date.getUTCDate() === Number(at[3]) ? raw : "";
-}
-
-/** Des mots, dans l'ordre, sans vide ni doublon (à la casse près). */
-function rolePreference(value: unknown): string[] {
-  const out: string[] = [];
-  for (const entry of Array.isArray(value) ? value : []) {
-    const word = text(entry, 60);
-    if (word && !out.some((kept) => kept.toLowerCase() === word.toLowerCase())) out.push(word);
-  }
-  return out.slice(0, 12);
 }
 
 const finite = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
@@ -243,7 +254,7 @@ export function withTable(tables: GradeTable[], to: GradeTable["to"], table: Gra
 
 export function cleanProfile(input: unknown): ApplyProfileData {
   const p = obj(input);
-  const [identity, links, education, employment, availability, application, documents] = ["identity", "links", "education", "employment", "availability", "application", "documents"].map((k) => obj(p[k]));
+  const [identity, links, education, employment, availability, application, documents, skills] = ["identity", "links", "education", "employment", "availability", "application", "documents", "skills"].map((k) => obj(p[k]));
   const country = text(identity.country, 2).toUpperCase();
   const start = text(availability.earliest_start, 7);
   return {
@@ -257,10 +268,12 @@ export function cleanProfile(input: unknown): ApplyProfileData {
       country: /^[A-Z]{2}$/.test(country) ? country : "",
     },
     links: { linkedin: text(links.linkedin), github: text(links.github), website: text(links.website) },
+    skills: { programming_languages: names(skills.programming_languages, 40, 30) },
     education: {
       school: text(education.school, 160),
       degree: text(education.degree, 120),
       field: text(education.field, 120),
+      field_aliases: names(education.field_aliases, 120, 12),
       start_year: year(education.start_year),
       start_month: month(education.start_month),
       graduation_year: year(education.graduation_year),
@@ -273,7 +286,7 @@ export function cleanProfile(input: unknown): ApplyProfileData {
     },
     employment: { current: text(employment.current, 160) },
     spoken_languages: (Array.isArray(p.spoken_languages) ? p.spoken_languages : []).map((l) => text(l, 40)).filter(Boolean).slice(0, 12),
-    role_preference: rolePreference(p.role_preference),
+    role_preference: names(p.role_preference, 60, 12),
     availability: {
       earliest_start: /^\d{4}-(0[1-9]|1[0-2])$/.test(start) ? start : "",
       relocation: yesNo(availability.relocation),

@@ -137,7 +137,7 @@ describe("relevé assaini : la structure, jamais une valeur", () => {
   it("les chaînes sont bornées", () => {
     const out = C.sanitizeSurvey(survey([question({ label: "L".repeat(5000), help: "H".repeat(5000), group: "G".repeat(5000), options: ["O".repeat(5000)] })], { step: { index: 1, count: 3, title: "T".repeat(5000) } }))!;
     const q = out.questions[0];
-    assert.deepEqual([q.label.length, q.help.length, q.group!.length, q.options![0].length, out.step.title!.length], [500, 1000, 200, 300, 200]);
+    assert.deepEqual([q.label.length, q.help.length, q.group!.length, q.options![0].length, out.step.title!.length], [500, 1000, 400, 300, 200]); // `group` : un titre de section et son explication
   });
 
   it("ce qui n'a pas la forme d'un relevé est refusé en bloc", () => {
