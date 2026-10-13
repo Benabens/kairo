@@ -1767,6 +1767,13 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .consent-choice input { accent-color: var(--accent-solid); margin: 0; }
 .consent-choice:has(input:checked) { color: var(--ink); }
 .consent-help { font-size: 1.15rem; line-height: 1.5; color: var(--ink-3); max-width: 72ch; margin: 10px 0 6px; }
+/* Réglages › Copilote › Réponses retenues : une ligne par question (la question, sa réponse, « Oublier »). */
+.kept-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-soft); }
+.kept-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 18px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+.kept-question { grid-column: 1; font-size: 1.15rem; color: var(--ink-3); overflow-wrap: anywhere; }
+.kept-answer { grid-column: 1; font-size: 1.25rem; font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
+.kept-scope { font-weight: 400; color: var(--ink-3); }
+.kept-row .btn { grid-column: 2; grid-row: 1 / span 2; }
 @media (max-width: 640px) {
   .consent-row { grid-template-columns: minmax(0, 1fr); }
   .consent-choices { grid-column: 1; grid-row: auto; }

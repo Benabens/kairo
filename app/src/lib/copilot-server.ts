@@ -25,6 +25,7 @@ import {
   brainStatus,
   correctionRefusal,
   formUrlOf,
+  keptRow,
   MAX_BATCH,
   MAX_SURVEY_BYTES,
   newPairingCode,
@@ -33,12 +34,14 @@ import {
   parsePairingCode,
   parseRunPatch,
   parseSubmittedBody,
+  retainRow,
   runCounts,
   formUrlOfRef,
   runJobRef,
   sanitizeSurvey,
   TERMINAL_STATES,
   withCorrection,
+  withRetained,
   withReview,
   withWrites,
   type AttestationChoice,
@@ -902,6 +905,14 @@ export function putField(request: Request, id: string): Promise<Response> {
       if (!changed) return null;
       // Même valeur renvoyée : un « ok », rien d'autre ne bouge.
       if (JSON.stringify(field.value) === JSON.stringify(body.value)) return { dossier: next };
+      // Elle change une réponse qu'elle avait fait retenir : la ligne retenue ne dit plus ce
+      // qu'elle répond. Oubliée AVANT d'écrire le dossier — jamais une ancienne réponse rejouée
+      // « sûre » ailleurs pendant que le panneau propose à nouveau de retenir.
+      const stale = keptRow(d, field);
+      if (stale) {
+        const forgotten = await sb.from("copilot_answer").delete().eq("scope", stale.scope).eq("question", stale.question);
+        if (forgotten.error && !isMissingTable(forgotten.error)) throw forgotten.error;
+      }
       const frozen = FROZEN_APPLY_STATUSES.includes(current.apply_status ?? "");
       return {
         dossier: { ...next, hash: await dossierHash(next) },
@@ -927,6 +938,88 @@ export function reviewField(request: Request, id: string): Promise<Response> {
       return changed ? { dossier: next } : null;
     });
     return fieldResponse(sb, run, app, dossier, key, changed);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Réponses retenues (décision du 13/10 : « il demande, il retient »)  */
+/* Ce que la personne a répondu elle-même et demande de garder vit     */
+/* dans `copilot_answer` (migration 116), écrit sous SON jeton : le    */
+/* cerveau le relit et répond à la même question la fois suivante.     */
+/* ------------------------------------------------------------------ */
+
+const NOT_RETAINABLE = "Cette réponse ne se retient pas.";
+const ANSWERS_UNAVAILABLE = "Kairo ne peut pas encore retenir de réponse. Réessaie plus tard.";
+const ANSWERS_FULL = "Tu as retenu 500 réponses, le maximum. Oublies-en dans Kairo › Réglages › Réponses retenues.";
+
+/**
+ * `POST /runs/:id/fields/:key/retain {retain}` : garde la réponse qu'elle a donnée à ce champ
+ * pour ses prochaines candidatures (ou l'oublie, `retain: false`). Seulement une réponse à
+ * elle, à une question ordinaire (`retainRow`) : la base refuse le reste elle aussi (116). La
+ * réponse du dossier ne change pas : ni son empreinte ni le statut de préparation ne bougent.
+ */
+export function retainField(request: Request, id: string): Promise<Response> {
+  return respond("POST retain", async () => {
+    const sb = await sessionOf(request);
+    const run = await runOf(sb, id);
+    mustBeLive(run);
+    const key = fieldKeyOf(request);
+    const retain = (await bodyOf(request)).retain;
+    if (typeof retain !== "boolean") refuse(400, "invalid", "Dis s'il faut retenir cette réponse, ou l'oublier.");
+    const now = deps.now().toISOString();
+    const current = toDossier((await applicationOf(sb, run.application_id)).dossier);
+    const field = current?.fields.find((f) => f.key === key);
+    if (!current || !field) refuse(404, "not_found", FIELD_MISSING);
+    const row = retainRow(current, field);
+    if (!row) refuse(400, "invalid", NOT_RETAINABLE);
+    const written = retain
+      ? await sb.from("copilot_answer").upsert({ ...row, updated_at: now }, { onConflict: "user_id,scope,question" })
+      : await sb.from("copilot_answer").delete().eq("scope", row.scope).eq("question", row.question);
+    if (written.error) {
+      if (isMissingTable(written.error)) refuse(503, "server", ANSWERS_UNAVAILABLE);
+      // La garde de la base (libellé, forme de la réponse) dit non là où l'app aurait dit oui.
+      if (pgCode(written.error) === "23514") refuse(400, "invalid", NOT_RETAINABLE);
+      if (pgCode(written.error) === "P0001") refuse(400, "invalid", ANSWERS_FULL);
+      throw written.error;
+    }
+    let changed = false;
+    const { app, dossier } = await changeDossier(sb, run.application_id, (d) => {
+      const next = withRetained(d, key, retain ? now : null);
+      changed = next !== d;
+      return changed ? { dossier: next } : null;
+    });
+    return fieldResponse(sb, run, app, dossier, key, changed);
+  });
+}
+
+/** Ce que Réglages montre d'une réponse retenue (jamais la liste d'options ni le fait de profil). */
+interface AnswerRow { scope: string; question: string; label: string; value: unknown; updated_at: string }
+
+/** `GET /answers` : les réponses retenues du compte, la plus récente d'abord. Base sans la 116 : aucune, dit. */
+export function listAnswers(request: Request): Promise<Response> {
+  return respond("GET answers", async () => {
+    const sb = await sessionOf(request);
+    const found = await sb.from("copilot_answer").select("scope,question,label,value,updated_at").order("updated_at", { ascending: false }).limit(500);
+    if (found.error) {
+      if (isMissingTable(found.error)) return json({ available: false, answers: [] });
+      throw found.error;
+    }
+    const answers = ((found.data ?? []) as AnswerRow[]).map((r) => ({ scope: r.scope, question: r.question, label: r.label, value: r.value, updatedAt: r.updated_at }));
+    return json({ available: true, answers });
+  });
+}
+
+/** `DELETE /answers {scope, question}` : oublie une réponse retenue. Déjà oubliée : rien à faire. */
+export function forgetAnswer(request: Request): Promise<Response> {
+  return respond("DELETE answers", async () => {
+    const sb = await sessionOf(request);
+    const { scope, question } = await bodyOf(request);
+    if (typeof question !== "string" || question === "" || question.length > 500 || (scope !== undefined && (typeof scope !== "string" || scope.length > 120))) {
+      refuse(400, "invalid", "Cette réponse n'existe pas.");
+    }
+    const { error } = await sb.from("copilot_answer").delete().eq("scope", scope ?? "").eq("question", question);
+    if (error && !isMissingTable(error)) throw error;
+    return json({ ok: true });
   });
 }
 

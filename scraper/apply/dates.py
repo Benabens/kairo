@@ -116,9 +116,13 @@ def within(options: list[str] | None, year: int) -> list[Period]:
 
 def from_(options: list[str] | None, year: int, month: int) -> list[Period]:
     """Les options qui COMMENCENT à ce mois ou après, la plus proche d'abord (« le plus tôt où
-    tu peux commencer, une fois diplômée »)."""
+    tu peux commencer, une fois diplômée »). Une option qui couvre toute l'année de cette date
+    (une liste d'ANNÉES) la contient : c'est elle, quel que soit le mois."""
     when = year * 12 + month - 1
-    return sorted((p for p in periods(options) if p.start >= when), key=lambda p: p.start)
+    whole = lambda p: p.start <= year * 12 and year * 12 + 11 <= p.end  # noqa: E731
+    return sorted(
+        (p for p in periods(options) if p.start >= when or whole(p)), key=lambda p: p.start
+    )
 
 
 def month_number(raw: object) -> int | None:
@@ -135,4 +139,8 @@ def month_number(raw: object) -> int | None:
 MONTH_NAMES_FR = (
     "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
     "octobre", "novembre", "décembre",
+)  # fmt: skip
+MONTH_NAMES_EN = (
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
 )  # fmt: skip

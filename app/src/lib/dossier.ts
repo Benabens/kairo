@@ -50,25 +50,38 @@ export function isClosedSensitive(f: DossierField): boolean {
 }
 
 /**
- * Réponse d'une question sensible fermée, si c'en est une du formulaire ; sinon vide (un dossier
- * d'avant la décision portait une note à la place : jamais affichée comme une réponse).
+ * Réponse d'une question sensible fermée, dans la forme de SA question : une option (liste à un
+ * choix) ou les options choisies (liste à choix multiple) — des options du formulaire seulement ;
+ * sinon vide (un dossier d'avant la décision portait une note à la place : jamais affichée comme
+ * une réponse). Le profil donne UNE réponse, écrite comme un texte : sur une question à choix
+ * multiple, elle se lit comme une liste d'un élément.
  */
+export function sensitiveValue(f: DossierField): string | string[] {
+  const options = f.options ?? [];
+  const given = (Array.isArray(f.value) ? f.value : typeof f.value === "string" && f.value !== "" ? [f.value] : []).filter((v) => options.includes(v));
+  if (f.type === "multi_value_multi_select") return [...new Set(given)];
+  return given.length === 1 ? given[0] : "";
+}
+
+/** La même, en un texte (la fiche montre UNE réponse ; plusieurs options choisies s'y lisent à la suite). */
 export function sensitiveAnswer(f: DossierField): string {
-  return typeof f.value === "string" && (f.options ?? []).includes(f.value) ? f.value : "";
+  const value = sensitiveValue(f);
+  return Array.isArray(value) ? value.join(", ") : value;
 }
 
 /**
  * Garde-fou à l'écriture, rejoué côté serveur (`fromDossier`) : la réponse que BEN donne à une
- * question sensible fermée est une option du formulaire, ou rien — jamais un texte arbitraire.
+ * question sensible fermée est une option du formulaire (plusieurs si la question en accepte
+ * plusieurs), ou rien — jamais un texte arbitraire.
  */
 export function sanitizeDossier(d: Dossier): Dossier {
   return {
     ...d,
-    fields: d.fields.map((f) =>
-      isClosedSensitive(f) && f.edited && !isEmptyValue(f.value) && sensitiveAnswer(f) === ""
-        ? { ...f, value: "", answered: false }
-        : f,
-    ),
+    fields: d.fields.map((f) => {
+      if (!isClosedSensitive(f) || !f.edited) return f;
+      const value = sensitiveValue(f);
+      return JSON.stringify(value) === JSON.stringify(f.value) ? f : { ...f, value, answered: !isEmptyValue(value) };
+    }),
   };
 }
 
@@ -139,7 +152,7 @@ export function fieldView(d: Dossier, f: DossierField, venue: Venue = "local"): 
   const raw = runnerEntry(d, f);
   const r = raw && f.kind === "sensitive" ? { status: raw.status } : raw;
   const closed = isClosedSensitive(f);
-  const empty = closed ? sensitiveAnswer(f) === "" : isEmptyValue(f.value);
+  const empty = closed ? isEmptyValue(sensitiveValue(f)) : isEmptyValue(f.value);
   const options = fieldOptions(d, f);
   const editable = closed || (f.kind !== "sensitive" && f.kind !== "file" && f.kind !== "hidden" && f.kind !== "attestation");
   let issue: FieldIssue | null = null;
@@ -360,7 +373,7 @@ export function dossierSummary(
 export function statusFor(d: Dossier): "drafted" | "ready" {
   const missing = d.fields.some((f) =>
     isClosedSensitive(f)
-      ? f.required && sensitiveAnswer(f) === ""
+      ? f.required && isEmptyValue(sensitiveValue(f))
       : f.required && ["unknown", "free_text", "known", "choice"].includes(f.kind) && isEmptyValue(f.value),
   );
   return missing ? "drafted" : "ready";
@@ -372,7 +385,10 @@ export function withBenValue(f: DossierField, value: DossierField["value"], at: 
   // Une réponse sensible reste sensible : hors de l'empreinte, hors des rapports d'essai.
   if (f.kind === "sensitive") return { ...f, value, edited: true, editedAt: at, answered: !isEmptyValue(value) };
   const kind: DossierField["kind"] = SELECT_TYPES.has(f.type) ? "choice" : f.kind === "unknown" ? "known" : f.kind;
-  return { ...f, value, kind: isEmptyValue(value) && f.kind === "unknown" ? "unknown" : kind, flag: null, edited: true, editedAt: at };
+  // Une réponse retenue par le copilote (`retained_at`) puis changée n'est plus celle qui est
+  // gardée : la marque tombe, d'où que vienne la correction (fiche, panneau, page).
+  const extras = f.extras && "retained_at" in f.extras ? Object.fromEntries(Object.entries(f.extras).filter(([k]) => k !== "retained_at")) : f.extras;
+  return { ...f, value, kind: isEmptyValue(value) && f.kind === "unknown" ? "unknown" : kind, flag: null, edited: true, editedAt: at, ...(extras === f.extras ? {} : { extras }) };
 }
 
 /** Texte d'une valeur (listes jointes, fichier par son nom). */

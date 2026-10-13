@@ -43,6 +43,8 @@ const R = {
   logout: await import("../../app/api/copilot/auth/logout/route"),
   attestations: await import("../../app/api/copilot/attestations/route"),
   attestation: await import("../../app/api/copilot/attestations/[type]/route"),
+  retain: await import("../../app/api/copilot/runs/[id]/fields/[key]/retain/route"),
+  answers: await import("../../app/api/copilot/answers/route"),
 };
 const { updateSession } = await import("../supabase-middleware");
 const { NextRequest } = await import("next/server");
@@ -952,6 +954,143 @@ describe("PUT /runs/:id/fields/:key : une correction de la personne", () => {
     const before = JSON.stringify(appRow(APP_ALICE));
     assert.deepEqual(await put(hers, "q_school", { value: "ETH Zurich", where: "panel" }), NOT_FOUND);
     assert.equal(JSON.stringify(appRow(APP_ALICE)), before);
+  });
+});
+
+describe("POST /runs/:id/fields/:key/retain : « Retenir pour mes prochaines candidatures » (décision du 13/10)", () => {
+  const put = (id: string, key: string, value: unknown, token = "tok-ben") =>
+    call(R.field.PUT, "PUT", `/runs/${id}/fields/${encodeURIComponent(key)}`, { params: { id, key }, body: { value, where: "panel" }, token });
+  const retain = (id: string, key: string, body: unknown = { retain: true }, token = "tok-ben") =>
+    call(R.retain.POST, "POST", `/runs/${id}/fields/${encodeURIComponent(key)}/retain`, { params: { id, key }, body, token });
+  const kept = (user = BEN) => db.tables.copilot_answer.filter((r) => r.user_id === user).map(({ scope, question, label, value, options, profile_key }) => ({ scope, question, label, value, options, profile_key }));
+
+  it("la réponse qu'elle vient de donner est gardée sous son compte, et le champ le dit", async () => {
+    const [id] = await start();
+    assert.equal((await put(id, "q_hear", "LinkedIn"))[0], 200);
+    const version = appRow().updated_at;
+    const [status, body] = await retain(id, "q_hear");
+    assert.equal(status, 200);
+    assert.deepEqual(kept(), [{ scope: "", question: "how did you hear about us", label: "How did you hear about us?", value: "LinkedIn", options: ["LinkedIn", "Other"], profile_key: null }]);
+    assert.deepEqual([(body.field as Row).retain, rawFieldOf("q_hear").retained_at], ["kept", NOW]);
+    assert.notEqual(appRow().updated_at, version);
+    // Ni le statut de préparation ni l'empreinte ne bougent : la réponse du dossier n'a pas changé.
+    assert.deepEqual([appRow().apply_status, (appRow().dossier as Row).hash], ["ready", "071a0bd96daf6e3187e35e7f"]);
+    // Rien chez Alice.
+    assert.deepEqual(kept(ALICE), []);
+  });
+
+  it("la retenir deux fois ne fait qu'une ligne ; la corriger puis la retenir la remplace", async () => {
+    const [id] = await start();
+    await put(id, "q_hear", "LinkedIn");
+    await retain(id, "q_hear");
+    await retain(id, "q_hear");
+    assert.equal(kept().length, 1);
+    // Elle change d'avis : ce qui était retenu n'est plus sa réponse — oublié, pas rejoué
+    // ailleurs comme « sûr » pendant que le panneau lui propose à nouveau de retenir.
+    const [, changed] = await put(id, "q_hear", "Other");
+    assert.equal((changed.field as Row).retain, "offer");
+    assert.deepEqual(kept(), []);
+    await retain(id, "q_hear");
+    assert.deepEqual(kept().map((r) => r.value), ["Other"]);
+    // Une correction faite dans la PAGE l'oublie de la même façon ; un « ok » (même valeur), non.
+    await call(R.field.PUT, "PUT", `/runs/${id}/fields/q_hear`, { params: { id, key: "q_hear" }, body: { value: "Other", where: "page" } });
+    assert.equal(kept().length, 1);
+    await call(R.field.PUT, "PUT", `/runs/${id}/fields/q_hear`, { params: { id, key: "q_hear" }, body: { value: "LinkedIn", where: "page" } });
+    assert.deepEqual(kept(), []);
+  });
+
+  it("corriger un champ qui n'était pas retenu ne touche à aucune réponse retenue", async () => {
+    const [id] = await start();
+    await put(id, "q_hear", "LinkedIn");
+    await retain(id, "q_hear");
+    await put(id, "q_school", "ETH Zurich");
+    assert.equal(kept().length, 1);
+    // Base sans la 116 : une correction passe toujours.
+    db.without116 = true;
+    assert.equal((await put(id, "q_hear", "Other"))[0], 200);
+  });
+
+  it("« oublier » : la ligne s'en va, le champ se propose à nouveau", async () => {
+    const [id] = await start();
+    await put(id, "q_hear", "LinkedIn");
+    await retain(id, "q_hear");
+    const [status, body] = await retain(id, "q_hear", { retain: false });
+    assert.deepEqual([status, (body.field as Row).retain, kept(), rawFieldOf("q_hear").retained_at], [200, "offer", [], undefined]);
+  });
+
+  it("ce qui ne se retient pas est refusé, en clair : un fait du profil, une réponse sensible, un texte rédigé", async () => {
+    const [id] = await start();
+    await put(id, "q_visa", "Yes");
+    await put(id, "q_why", "Mon texte.");
+    const refused = [400, { error: { code: "invalid", message: "Cette réponse ne se retient pas." } }];
+    for (const key of ["first_name", "q_school", "q_visa", "q_why", "q_agree", "resume", "q_pron", "q_hear"]) {
+      assert.deepEqual(await retain(id, key), refused, key);
+    }
+    assert.deepEqual(await retain(id, "absente"), [404, { error: { code: "not_found", message: "Champ introuvable." } }]);
+    await put(id, "q_hear", "LinkedIn");
+    assert.equal((await retain(id, "q_hear", { retain: "oui" }))[0], 400);
+    assert.deepEqual(kept(), []);
+  });
+
+  it("une réponse propre à l'employeur n'est gardée que pour lui", async () => {
+    (appRow().dossier as { fields: Row[] }).fields.push({ key: "q_when", label: "When did you first hear about Pinterest?", field_name: "q_when", type: "multi_value_single_select", required: true, kind: "unknown", value: "", source: "(aucune source)", confidence: "low", flag: "a_remplir", options: ["High School", "University"], scope: "employer" });
+    const [id] = await start();
+    await put(id, "q_when", "University");
+    const [, body] = await retain(id, "q_when");
+    assert.deepEqual([kept()[0].scope, (body.field as Row).retain, (body.field as Row).retainFor], ["Pinterest", "kept", "Pinterest"]);
+  });
+
+  it("base sans la migration 116 : dit en clair, rien n'est marqué ; d'un autre compte : 404 ; terminé : 409", async () => {
+    const [id] = await start();
+    await put(id, "q_hear", "LinkedIn");
+    db.without116 = true;
+    assert.deepEqual(await retain(id, "q_hear"), [503, { error: { code: "server", message: "Kairo ne peut pas encore retenir de réponse. Réessaie plus tard." } }]);
+    assert.equal(rawFieldOf("q_hear").retained_at, undefined);
+    db.without116 = false;
+    assert.deepEqual(await retain(id, "q_hear", { retain: true }, "tok-alice"), NOT_FOUND);
+    assert.equal((await retain(id, "q_hear", { retain: true }, null as never))[0], 401);
+    runRow(id).state = "submitted";
+    assert.equal((await retain(id, "q_hear"))[0], 409);
+    assert.deepEqual(kept(), []);
+  });
+});
+
+describe("GET et DELETE /answers : les réponses retenues, dans Réglages", () => {
+  const list = (token: string | null = "tok-ben") => call(R.answers.GET, "GET", "/answers", { token });
+  const forget = (body: unknown, token = "tok-ben") => call(R.answers.DELETE, "DELETE", "/answers", { body, token });
+  const row = (user: string, question: string, value: unknown, more: Row = {}): Row => ({ user_id: user, scope: "", question, label: question, value, options: null, profile_key: null, created_at: "2026-10-13T10:00:00+00:00", updated_at: "2026-10-13T10:00:00+00:00", ...more });
+
+  it("chacun lit les siennes, la plus récente d'abord — jamais celles d'un autre", async () => {
+    db.tables.copilot_answer.push(
+      row(BEN, "end date month", "July", { label: "End date month", updated_at: "2026-10-13T11:00:00+00:00" }),
+      row(BEN, "when did you first hear about hrt", "University Program", { label: "When did you first hear about HRT?", scope: "hudson river trading", updated_at: "2026-10-13T12:00:00+00:00" }),
+      row(ALICE, "preferred office", ["London"], { label: "Preferred office" }),
+    );
+    assert.deepEqual(await list(), [200, {
+      available: true,
+      answers: [
+        { scope: "hudson river trading", question: "when did you first hear about hrt", label: "When did you first hear about HRT?", value: "University Program", updatedAt: "2026-10-13T12:00:00+00:00" },
+        { scope: "", question: "end date month", label: "End date month", value: "July", updatedAt: "2026-10-13T11:00:00+00:00" },
+      ],
+    }]);
+    assert.deepEqual(((await list("tok-alice"))[1].answers as Row[]).map((a) => a.value), [["London"]]);
+    assert.equal((await list(null))[0], 401);
+  });
+
+  it("oublier une réponse : la sienne seulement ; une clé mal formée est refusée", async () => {
+    db.tables.copilot_answer.push(row(BEN, "preferred office", "London"), row(ALICE, "preferred office", "Paris"));
+    assert.deepEqual(await forget({ scope: "", question: "preferred office" }), [200, { ok: true }]);
+    assert.deepEqual(db.tables.copilot_answer.map((r) => r.user_id), [ALICE]);
+    assert.equal((await forget({ scope: "", question: "" }))[0], 400);
+    assert.equal((await forget({ question: 12 }))[0], 400);
+    // L'oublier deux fois ne casse rien.
+    assert.deepEqual(await forget({ scope: "", question: "preferred office" }), [200, { ok: true }]);
+    assert.equal(db.tables.copilot_answer.length, 1);
+  });
+
+  it("base sans la migration 116 : la liste est vide et le dit, sans erreur", async () => {
+    db.without116 = true;
+    assert.deepEqual(await list(), [200, { available: false, answers: [] }]);
   });
 });
 

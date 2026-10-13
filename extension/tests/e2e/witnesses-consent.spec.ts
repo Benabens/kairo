@@ -64,7 +64,11 @@ for (const witness of witnesses().filter((w) => w.name in EXPECTED)) {
       await ext.context.route(`http://127.0.0.1:${FAKE_PORT}/**`, (route) => route.continue());
       const page = await ext.context.newPage();
       await page.goto(live.url);
-      await expect.poll(() => kairo!.state(), { timeout: 60_000, intervals: [500] }).toBe("review");
+      // (Un remplissage qui s'arrête dit pourquoi : la raison et la suite des appels, comme dans witnesses.spec.)
+      const trace = (): string => kairo!.calls.map((c) => `${c.method} ${c.path.replace(/^\/runs\/[0-9a-f-]+/, "")} ${JSON.stringify(c.body?.state ?? "")}${c.body?.blockedReason ? ` (${c.body.blockedReason})` : ""}`).join(" · ");
+      await expect.poll(() => kairo!.state(), { timeout: 60_000, intervals: [500] }).toBe("review").catch((e: Error) => {
+        throw new Error(`${e.message.split("\n")[0]} — état ${kairo!.state()} ; appels : ${trace()}`);
+      });
       let seen = -1;
       await expect.poll(() => {
         const quiet = kairo!.calls.length === seen && kairo!.state() === "review";

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, summaryLine, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -219,5 +219,52 @@ describe("file « À envoyer » : les mots du panneau", () => {
     const { queueAction } = await import("./view.ts");
     assert.deepEqual(queueAction(false), { label: "Passer celle-ci", hint: "Elle reste à faire dans ta Wishlist.", primary: false });
     assert.deepEqual(queueAction(true), { label: "Ouvrir la suivante", hint: null, primary: true });
+  });
+});
+
+describe("choix multiple : cocher ou décocher une option", () => {
+  const OPTIONS = ["Prefer not to say", "Man", "Non-binary", "Woman"];
+
+  it("cocher ajoute l'option, dans l'ordre de la liste ; décocher la retire", () => {
+    assert.deepEqual(toggled(OPTIONS, ["Woman"], "Man", true), ["Man", "Woman"]);
+    assert.deepEqual(toggled(OPTIONS, ["Man", "Woman"], "Man", false), ["Woman"]);
+    assert.deepEqual(toggled(OPTIONS, [], "Non-binary", true), ["Non-binary"]);
+  });
+
+  it("« ne pas répondre » et une vraie réponse ne vont pas ensemble : la dernière cochée l'emporte (constat du 13/10)", () => {
+    assert.deepEqual(toggled(OPTIONS, ["Prefer not to say"], "Man", true), ["Man"]);
+    assert.deepEqual(toggled(OPTIONS, ["Man", "Woman"], "Prefer not to say", true), ["Prefer not to say"]);
+    // Les façons de ne pas répondre, d'un formulaire à l'autre.
+    for (const decline of ["I don't wish to answer", "Decline to self-identify", "I do not want to answer", "Prefer not to say", "Choose not to disclose"]) {
+      assert.deepEqual(toggled([decline, "Yes", "No"], [decline], "No", true), ["No"], decline);
+    }
+  });
+
+  it("une liste sans « ne pas répondre » reste un choix multiple ordinaire", () => {
+    assert.deepEqual(toggled(["French", "English", "German"], ["French"], "English", true), ["French", "English"]);
+  });
+});
+
+describe("« Retenir pour mes prochaines candidatures » (décision du 13/10)", () => {
+  it("ses propres réponses restent sous ses yeux, hors des champs sûrs repliés — à retenir, ou déjà retenues", () => {
+    const fields = [
+      field("First", "sure"),
+      field("Office", "sure", { retain: "offer", source: "user" }),
+      field("Month", "sure", { retain: "kept", source: "user" }),
+      field("Hear", "you"),
+    ];
+    const g = grouped(fields);
+    // (Retenue, elle ne disparaît pas dans un groupe replié : son clic a un effet qu'elle voit.)
+    assert.deepEqual(g.answered.map((f) => f.key), ["Office", "Month"]);
+    assert.deepEqual(g.sure.map((f) => f.key), ["First"]);
+    // Le résumé compte toujours les trois comme sûrs.
+    assert.equal(summaryLine(g), "1 à toi · 0 à vérifier · 3 sûrs");
+  });
+
+  it("les mots de la ligne : pour toutes ses candidatures, ou pour cet employeur seulement", () => {
+    assert.equal(retainOffer(), "Retenir pour mes prochaines candidatures");
+    assert.equal(retainOffer("Pinterest"), "Retenir pour mes prochaines candidatures chez Pinterest");
+    assert.equal(retainKept(), "Retenue pour tes prochaines candidatures.");
+    assert.equal(retainKept("Pinterest"), "Retenue pour tes prochaines candidatures chez Pinterest.");
   });
 });

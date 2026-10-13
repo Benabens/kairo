@@ -316,6 +316,31 @@ depuis 30 minutes est abandonné au prochain appel du compte (`expireOrphans`,
 l'extension a ouvert l'onglet (elle le signale par un PATCH vide, état inchangé). Détail et causes :
 `docs/copilot-mlp/RAPPORT.md`.
 
+## Il demande, il retient (13/10)
+
+Décision de Ben après le premier vrai envoi (HRT) : le copilote ne devine plus un fait sur la
+personne. Détail, mesures et tests à faire : `docs/copilot-q/RAPPORT.md`.
+
+- **Ce qui n'est plus jamais deviné** : une date, un mois, une école, un employeur, comment elle
+  a connu l'entreprise, un proche chez l'employeur, un bureau préféré. Sans le fait dans le
+  profil, la question est « à toi », avec sa raison et les options de la page.
+- **Ce que fait encore le modèle** : dire, dans les mots d'une liste, UN fait du profil que le
+  code a rattaché à la question (« France » → « Europe »). Il ne reçoit que ce fait — ni l'offre,
+  ni le reste du profil. Conséquence sur les coûts : moins de questions par appel, et aucun appel
+  quand aucun fait n'est à lire (une candidature sans appel n'entre pas dans le quota).
+- **Réponses retenues** : table `copilot_answer` (migration 116), écrite par la personne sous
+  son jeton (`POST /api/copilot/runs/:id/fields/:key/retain`), lue par les deux workers
+  (`copilot_worker._retained`). Elle se relit et se vide dans Réglages › Copilote › Réponses
+  retenues. Sans la 116 : « Retenir » répond 503 en clair, la liste dit qu'elle n'existe pas
+  encore, les workers remplissent comme avant. Retour arrière :
+  `supabase/rollback/116_copilot_answer_down.sql` (les réponses retenues sont perdues ; rien
+  d'autre ne dépend de la table).
+- **Questions de diversité** : Réglages › Profil candidat › Questions de diversité. Chiffrées
+  comme avant (`apply_profile_secret`), avec la marque `eeo_explicit`. Un chiffré d'avant le
+  13/10 n'a pas la marque : ses « ne pas répondre » (écrits d'office) ne sont plus lus comme des
+  réponses, ses autres réponses restent. Le compte du propriétaire lit toujours son
+  `apply/profile.yaml` (bloc `eeo`), tel quel.
+
 ## Ouvert
 
 - ~~Compte du propriétaire servi par le cloud~~ : tranché le 12/10 — non, jamais par l'API payante

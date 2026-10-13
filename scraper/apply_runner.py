@@ -149,6 +149,10 @@ def sensitive_value(field: dict, profile: dict, country: str | None = None) -> s
     formulaire. Question OUVERTE : le profil local, lu maintenant (jamais en base)."""
     if is_closed_sensitive(field):
         value = field.get("value")
+        # Choix multiple : la personne peut y avoir donné plusieurs options (copilote). Cet
+        # exécuteur n'en saisit qu'UNE : s'il y en a plusieurs, aucune — le champ est signalé.
+        if isinstance(value, list) and len(value) == 1:
+            value = value[0]
         return value if isinstance(value, str) and value in field["options"] else None
     return prof.sensitive_answer(field["label"], profile, country)
 

@@ -21,7 +21,7 @@
  *  - après le clic de la personne (`unconfirmed`), plus aucune écriture.
  */
 import type { FieldOutcome, FieldValue, PanelField, RunPatch, RunView, SubmittedBody, WriteReason, WriteStatus } from "@kairo/lib/copilot";
-import { TERMINAL_STATES } from "@kairo/lib/copilot";
+import { TERMINAL_STATES, declines } from "@kairo/lib/copilot";
 import type { Adapter, PageEvent } from "./adapters/types";
 import { anchorOf, readControl, type WriteHints } from "./drivers";
 import { sleep } from "./drivers/dom";
@@ -237,6 +237,22 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         if (anchor) marks.mark(f.key, anchor, "reviewed");
         continue;
       }
+      // Elle a retiré sa réponse dans le panneau : ce que le copilote avait écrit ne reste pas dans
+      // la page (il partirait à l'envoi). Seulement si la page le montre encore tel quel — une
+      // autre saisie est la sienne.
+      if (f.surveyKey && isEmpty(f.value) && t.written && !isEmpty(t.last) && t.correctedIn === "panel" && reportable(f) && !touched.has(f.key)) {
+        const el = adapter.locate(f.surveyKey);
+        if (el && sameShown(readControl(el), t.last)) {
+          const [res] = await adapter.write([{ key: f.surveyKey, value: Array.isArray(t.last) ? [] : "" }]);
+          if (res.status !== "ok") {
+            refuse(f, res.status, res.reason);
+            continue;
+          }
+          t.last = res.shown;
+          marks.unmark(f.key);
+        }
+        continue;
+      }
       if (!fillable(f)) continue;
       // Elle vient d'agir sur ce champ : rien n'y est écrit avant que sa correction soit lue.
       if (touched.has(f.key)) continue;
@@ -331,8 +347,21 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     for (const t of tracks.values()) {
       const f = t.field;
       const el = f.surveyKey ? adapter.locate(f.surveyKey) : null;
-      const shown = el ? readControl(el) : null;
+      let shown = el ? readControl(el) : null;
       if (!el || shown === null || !reportable(f) || sameShown(shown, t.last)) continue;
+      // Choix multiple : la page AJOUTE ce qu'elle choisit à ce que le copilote y avait écrit. Une
+      // vraie réponse et « ne pas répondre » ne partent pas ensemble (constat du 13/10) : ce que
+      // le copilote avait mis s'en va — jamais ce qu'elle a choisi elle-même.
+      if (Array.isArray(shown) && t.written) {
+        const left = [t.last].flat().filter((v): v is string => typeof v === "string");
+        const mine = shown.filter((v) => left.some((l) => sameShown(l, v)));
+        const hers = shown.filter((v) => !mine.includes(v));
+        const drop = mine.filter((m) => hers.some((h) => declines(h) !== declines(m)));
+        if (drop.length) {
+          const [res] = await adapter.write([{ key: f.surveyKey!, value: shown.filter((v) => !drop.includes(v)) }]);
+          if (res.status === "ok") shown = res.shown;
+        }
+      }
       // Formulaire inconnu : seules les corrections de ce que le copilote a écrit lui-même
       // remontent à Kairo. Ce qu'elle tape dans un champ qu'il ne remplit pas (droit au travail,
       // réponse rédigée, tout ce qu'un site inconnu peut demander) reste dans la page.

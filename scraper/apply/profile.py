@@ -6,6 +6,10 @@ droit au travail) sont le DÉFAUT des questions sensibles fermées (Oui / Non, l
 pré-rempli dans le dossier et corrigeable par Ben dans la fiche (décision du
 01/10/2026) ; la réponse à une question sensible ouverte ne sort de ce fichier qu'à
 l'envoi.
+
+Questions de diversité (décision du 13/10/2026) : la personne choisit SES réponses une
+fois ; « ne pas répondre » est une réponse comme une autre, à choisir — jamais un défaut
+silencieux. Sans réponse choisie, la question lui est posée dans le formulaire.
 """
 
 from __future__ import annotations
@@ -330,10 +334,59 @@ def sensitive_moot(label: str, profile: dict, country: str | None = None) -> boo
     return needed is not None and not yes(needed)
 
 
-def sensitive_option(options: list[str], answer: str | None) -> str | None:
+# Une même réponse à une question de diversité se dit de plusieurs façons d'un formulaire à
+# l'autre (« Male » / « Man », « White » / « White (Not Hispanic or Latino) »). Par question, les
+# familles de réponses équivalentes, lues sur le texte normalisé. Volontairement étroites :
+# « Cisgender man » ou « East Asian » ne sont pas « Male » ni « Asian » — la question est alors
+# posée à la personne.
+_EEO_SAME = {
+    "gender": (r"^(male|man|homme)$", r"^(female|woman|femme)$", r"^non ?binary\b"),
+    "race": (
+        r"^white\b",
+        r"^asian\b",
+        r"^black\b",
+        r"^(hispanic|latin)",
+        r"^(two or more|multiracial|mixed)\b",
+        r"american indian|alaska",
+        r"hawaiian|pacific islander",
+    ),
+    "veteran": (r"\bnot\b.*\bveteran\b|^no$", r"^(?!.*\bnot\b).*\bveteran\b|^yes$"),
+    "disability": (r"^no\b", r"^yes\b"),
+}
+
+
+def _same_answer(
+    key: str | None, answer: str, options: list[str], profile: dict | None
+) -> str | None:
+    """L'option qui dit la même réponse de diversité dans d'autres mots — si elle est SEULE à
+    la dire (deux candidates : pas de pari). Jamais hors des questions de diversité. Une option
+    qui en dit PLUS que sa réponse (« White (Not Hispanic or Latino) ») ne vaut que si son
+    profil dit aussi ce « plus » : sa réponse à « hispanique ou latino » est « non »."""
+    if not key or not key.startswith("eeo."):
+        return None
+    families = _EEO_SAME.get(key.split(".", 1)[1], ())
+    mine = next((rx for rx in families if re.search(rx, normalize(answer))), None)
+    if mine is None:
+        return None
+    hits = [o for o in options if re.search(mine, normalize(o)) and not _DECLINE_RX.search(str(o))]
+    hispanic, _ = get(profile or {}, "eeo.hispanic")
+    if normalize(str(hispanic or "")) != "no":
+        hits = [o for o in hits if "not hispanic" not in normalize(o)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def sensitive_option(
+    options: list[str],
+    answer: str | None,
+    *,
+    key: str | None = None,
+    profile: dict | None = None,
+) -> str | None:
     """Option du formulaire pour une réponse sensible du profil : l'option exacte, ou — si le
     profil dit de ne pas répondre — LA façon de ne pas répondre que propose le formulaire
-    (« Decline to self-identify » ↔ « I don't wish to answer »), si elle est unique."""
+    (« Decline to self-identify » ↔ « I don't wish to answer »), si elle est unique. `key` :
+    le chemin du profil (`eeo.gender`…) ; pour une question de diversité, la même réponse dite
+    autrement (`_same_answer`, qui lit dans `profile` ce qu'une option dirait en plus)."""
     if not answer:
         return None
     hit = best_option(options, [answer])
@@ -342,8 +395,10 @@ def sensitive_option(options: list[str], answer: str | None) -> str | None:
         # par la réponse, si elle est seule à le faire — deux « Yes, … » : pas de pari.
         starts = [o for o in options if re.match(rf"\s*{normalize(answer)}\b", str(o), re.I)]
         hit = starts[0] if len(starts) == 1 else None
-    if hit is not None or not _DECLINE_RX.search(answer):
+    if hit is not None:
         return hit
+    if not _DECLINE_RX.search(answer):
+        return _same_answer(key, answer, options, profile)
     declines = [o for o in options if _DECLINE_RX.search(o)]
     return declines[0] if len(declines) == 1 else None
 

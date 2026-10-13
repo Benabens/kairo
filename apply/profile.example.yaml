@@ -23,9 +23,9 @@ education:
   field: ""            # ex. Communication Systems
   field_aliases: []    # intitulés équivalents acceptés par les listes des formulaires
   start_year: null
-  start_month: null    # mois de début des études (1 à 12) ; sans lui : septembre, « à vérifier »
+  start_month: null    # mois de début des études (1 à 12) ; sans lui, la question t'est posée
   graduation_year: null
-  graduation_month: null   # mois de fin des études (1 à 12) ; sans lui : juin, « à vérifier »
+  graduation_month: null   # mois prévu du diplôme (1 à 12) ; sans lui, la question t'est posée
   current_year: ""     # ex. BA3 (3e année)
   high_school: ""      # nom du lycée, tel que tu l'écrirais, ex. « Lycée X, Ville »
   high_school_country: ""  # pays du lycée, ex. France
@@ -67,9 +67,21 @@ availability:
     - { from: "", to: "", note: "" }
   relocation: "À REMPLIR"   # yes | no | depends
   onsite: "À REMPLIR"       # présence au bureau / trajets (« able to commute? ») : yes | no
-eeo:                   # défaut des questions EEO fermées : pré-rempli dans le dossier, modifiable dans la fiche
-  gender: "Decline to self-identify"
-  race: "Decline to self-identify"
-  veteran: "I don't wish to answer"
-  disability: "I don't wish to answer"
-  hispanic: "Decline to self-identify"
+  # Questions de stage d'été (AAAA-MM-JJ). Une date n'est jamais supposée : sans elle, la
+  # question t'est posée.
+  semester_end: ""          # fin de ton semestre en cours (dernier examen), ex. 2027-07-10
+  next_semester_start: ""   # reprise des cours, ex. 2027-09-13
+application:           # ce que tu réponds de la même façon d'une candidature à l'autre
+  heard_from: ""       # comment tu connais en général tes offres, dans tes mots, ex. « LinkedIn »
+  # Un proche travaille-t-il chez l'employeur ? yes | no. Laissé « À REMPLIR » : demandé pour
+  # chaque entreprise (ta réponse est alors retenue pour elle seule).
+  relative_at_employer: "À REMPLIR"
+# Questions de diversité : TES réponses, choisies une fois (décision du 13/10). Une réponse
+# laissée « À REMPLIR » n'est jamais supposée : la question t'est posée dans le formulaire.
+# Ne pas répondre est une réponse comme une autre, à écrire : « Decline to self-identify ».
+eeo:
+  gender: "À REMPLIR"      # ex. Male | Female | Non-binary | Decline to self-identify
+  race: "À REMPLIR"        # ex. White | Asian | Two or More Races | Decline to self-identify
+  veteran: "À REMPLIR"     # ex. I am not a protected veteran | I don't wish to answer
+  disability: "À REMPLIR"  # ex. No, I do not have a disability and have not had one in the past
+  hispanic: "À REMPLIR"    # Yes | No | Decline to self-identify

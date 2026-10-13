@@ -66,8 +66,10 @@ sûr, 0 écriture ratée, aucune case de consentement cochée, aucun événement
 Ces chiffres sont **sans modèle** (le banc n'appelle jamais d'IA) et avec un profil fictif qui n'a
 ni pays de poste ni expériences : les 36 questions laissées sont des listes au jugement
 (« Which office… », « How did you hear… »), des réponses ouvertes, le droit au travail faute de
-pays connu, les pronoms, les consentements. En vrai, le modèle propose sur les listes comme pour
-Greenhouse (« à vérifier », avec sa raison).
+pays connu, les pronoms, les consentements. En vrai, depuis le 13/10 : une liste dont le profil
+porte le fait est lue par le modèle dans ses mots (« à vérifier », le fait brut à côté) ; les
+autres sont posées à la personne, jamais devinées — et retenues si elle le demande
+(`docs/copilot-q/RAPPORT.md`).
 
 Ce qui a été appris sur de vrais formulaires, et corrigé pour toutes les plateformes :
 - **Une réponse aurait été écrite dans le mauvais champ** : une question de l'employeur

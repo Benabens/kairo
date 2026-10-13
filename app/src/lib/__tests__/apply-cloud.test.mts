@@ -42,8 +42,29 @@ describe("profil candidat : rien ne passe du navigateur sans être nettoyé", ()
     assert.deepEqual(p.spoken_languages, ["French", "English"]);
     assert.deepEqual([p.availability.earliest_start, p.availability.relocation], ["2027-06", ""]);
     // Les réponses sensibles n'ont pas leur place dans la partie en clair.
-    assert.deepEqual(Object.keys(p).sort(), ["availability", "documents", "education", "employment", "identity", "links", "spoken_languages"]);
+    assert.deepEqual(Object.keys(p).sort(), ["application", "availability", "documents", "education", "employment", "identity", "links", "spoken_languages"]);
     assert.equal("role" in p.identity, false);
+  });
+
+  it("les faits ajoutés le 13/10 : mois d'études, lycée, semestre, provenance, proche chez l'employeur", () => {
+    const p = P.cleanProfile({
+      education: { start_month: "9", graduation_month: 7, high_school: "  Lycée Kléber, Strasbourg ", high_school_country: "France", high_school_year: 2024 },
+      availability: { semester_end: "2027-07-10", next_semester_start: "2027-09-13" },
+      application: { heard_from: " LinkedIn ", relative_at_employer: "no", religion: "x" },
+    });
+    assert.deepEqual([p.education.start_month, p.education.graduation_month], [9, 7]);
+    assert.deepEqual([p.education.high_school, p.education.high_school_country, p.education.high_school_year], ["Lycée Kléber, Strasbourg", "France", 2024]);
+    assert.deepEqual([p.availability.semester_end, p.availability.next_semester_start], ["2027-07-10", "2027-09-13"]);
+    assert.deepEqual(p.application, { heard_from: "LinkedIn", relative_at_employer: "no" });
+    // Un mois hors de l'année, une date mal formée, un « peut-être » : rien n'est gardé, rien n'est supposé.
+    const bad = P.cleanProfile({
+      education: { start_month: 13, graduation_month: "juin" },
+      availability: { semester_end: "10/07/2027", next_semester_start: "2027-13-40" },
+      application: { relative_at_employer: "peut-être" },
+    });
+    assert.deepEqual([bad.education.start_month, bad.education.graduation_month], [null, null]);
+    assert.deepEqual([bad.availability.semester_end, bad.availability.next_semester_start, bad.application.relative_at_employer], ["", "", ""]);
+    assert.deepEqual(P.EMPTY_PROFILE.application, { heard_from: "", relative_at_employer: "" });
   });
 
   it("le CV n'a qu'un nom possible : aucun chemin ne vient du navigateur", () => {
@@ -53,18 +74,33 @@ describe("profil candidat : rien ne passe du navigateur sans être nettoyé", ()
     assert.equal(P.cleanProfile({ documents: { cv_general: "cv.pdf" } }).documents.cv_general, "cv.pdf");
   });
 
-  it("une réponse sensible fermée est dans sa liste, sinon « ne pas répondre » ; rien n'est supposé", () => {
+  it("une réponse sensible fermée est dans sa liste, sinon rien ; rien n'est supposé", () => {
     const blank = P.emptySensitive();
     assert.equal(blank.work_authorization.CH.authorized, "");
-    assert.equal(blank.eeo.gender, "Decline to self-identify");
     const s = P.cleanSensitive({
       work_authorization: { CH: { authorized: "yes", sponsorship_required: "peut-être" }, FR: { authorized: "yes" }, visitor_visa_required: "no" },
       eeo: { gender: "Female", race: "<script>", veteran: 4 },
+      eeo_explicit: true,
     });
     assert.deepEqual(s.work_authorization.CH, { authorized: "yes", sponsorship_required: "" });
     assert.equal("FR" in s.work_authorization, false);
     assert.equal(s.work_authorization.visitor_visa_required, "no");
-    assert.deepEqual([s.eeo.gender, s.eeo.race, s.eeo.veteran], ["Female", "Decline to self-identify", "I don't wish to answer"]);
+    assert.deepEqual([s.eeo.gender, s.eeo.race, s.eeo.veteran], ["Female", "", ""]);
+  });
+
+  it("questions de diversité : « ne pas répondre » se choisit, il n'est jamais écrit par défaut (décision du 13/10)", () => {
+    // Un profil neuf n'a répondu à rien : chaque question lui sera posée.
+    assert.deepEqual(Object.values(P.emptySensitive().eeo), ["", "", "", "", ""]);
+    // Ne pas répondre est une réponse de chaque liste, à choisir comme les autres.
+    for (const key of P.EEO_KEYS) assert.ok(P.EEO_OPTIONS[key].includes(P.EEO_DECLINE[key]), key);
+    const chosen = P.cleanSensitive({ eeo: { gender: P.EEO_DECLINE.gender, race: "White", hispanic: "No" }, eeo_explicit: true });
+    assert.deepEqual([chosen.eeo.gender, chosen.eeo.race, chosen.eeo.hispanic, chosen.eeo.veteran], ["Decline to self-identify", "White", "No", ""]);
+    // Ce qui est enregistré dit que ces réponses ont été choisies (le cerveau lit cette marque).
+    assert.equal(chosen.eeo_explicit, true);
+    // Un chiffré d'avant : le refus que Réglages y écrivait d'office n'est pas sa réponse ; ses vraies réponses restent.
+    const legacy = P.cleanSensitive({ eeo: { gender: "Male", race: "Decline to self-identify", veteran: "I don't wish to answer", disability: "I do not want to answer", hispanic: "Decline to self-identify" } });
+    assert.deepEqual(legacy.eeo, { gender: "Male", race: "", hispanic: "", veteran: "", disability: "" });
+    assert.equal(legacy.eeo_explicit, true);
   });
 
   it("dit ce qui manque pour préparer un dossier", () => {

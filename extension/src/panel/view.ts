@@ -4,7 +4,7 @@
  * de l'implémentation (« pilote », « widget »).
  */
 import type { BlockedReason, BrainNotice, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
-import { parsePairingCode } from "@kairo/lib/copilot";
+import { declines, parsePairingCode } from "@kairo/lib/copilot";
 
 /** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
 export function formatPairingCode(typed: string): string {
@@ -21,6 +21,8 @@ export interface Groups {
   you: PanelField[];
   check: PanelField[];
   sure: PanelField[];
+  /** Ses propres réponses à ce formulaire : montrées, pour qu'elle puisse les garder — et voir celles qui le sont. */
+  answered: PanelField[];
   /** Facultatifs laissés vides : rien à régler, repliés. */
   optional: PanelField[];
   /** Questions du dossier que cette page ne pose pas. */
@@ -33,7 +35,8 @@ export function grouped(fields: PanelField[]): Groups {
     you: here.filter((f) => f.state === "you" && !f.optional),
     optional: here.filter((f) => f.state === "you" && f.optional),
     check: here.filter((f) => f.state === "check"),
-    sure: here.filter((f) => f.state === "sure"),
+    sure: here.filter((f) => f.state === "sure" && !f.retain),
+    answered: here.filter((f) => f.state === "sure" && f.retain),
     absent: fields.filter((f) => f.surveyKey === null),
   };
 }
@@ -47,7 +50,22 @@ export function inPageOrder(fields: PanelField[]): PanelField[] {
 const plural = (n: number, one: string, many: string): string => (n > 1 ? many : one);
 
 export function summaryLine(g: Groups): string {
-  return `${g.you.length} à toi · ${g.check.length} à vérifier · ${g.sure.length} ${plural(g.sure.length, "sûr", "sûrs")}`;
+  const sure = g.sure.length + g.answered.length;
+  return `${g.you.length} à toi · ${g.check.length} à vérifier · ${sure} ${plural(sure, "sûr", "sûrs")}`;
+}
+
+/* « Retenir pour mes prochaines candidatures » (décision du 13/10) : Kairo ne devine plus un fait
+   sur elle, il le demande — une fois, si elle le lui fait retenir. `company` : la réponse est
+   propre à cet employeur. */
+
+/** Le geste, sur une réponse qu'elle vient de donner. */
+export function retainOffer(company?: string): string {
+  return company ? `Retenir pour mes prochaines candidatures chez ${company}` : "Retenir pour mes prochaines candidatures";
+}
+
+/** Une fois retenue. */
+export function retainKept(company?: string): string {
+  return company ? `Retenue pour tes prochaines candidatures chez ${company}.` : "Retenue pour tes prochaines candidatures.";
 }
 
 /**
@@ -74,6 +92,16 @@ export function choiceWrites(fields: PanelField[], field: PanelField, choice: Fi
     return other ? [[key, shaped(other, value)]] : [];
   });
   return [[field.key, shaped(field, choice.value)], ...linked];
+}
+
+/**
+ * Un choix multiple après qu'elle a coché ou décoché `option` : les options choisies, dans
+ * l'ordre de la liste. « Ne pas répondre » ne va avec aucune autre réponse : cocher l'une retire
+ * l'autre (constat du 13/10 : les deux partaient ensemble).
+ */
+export function toggled(options: readonly string[], chosen: readonly string[], option: string, on: boolean): string[] {
+  const kept = on ? chosen.filter((c) => declines(c) === declines(option)) : chosen;
+  return options.filter((o) => (o === option ? on : kept.includes(o)));
 }
 
 /** « À vérifier » écrits dans la page et pas encore relus : ce que le compteur compte (spec § 9.5). */

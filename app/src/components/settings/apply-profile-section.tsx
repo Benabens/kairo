@@ -22,9 +22,11 @@ import {
 } from "@/lib/apply-cloud-actions";
 import {
   CV_NAME,
+  EEO_DECLINE,
   EEO_KEYS,
   EEO_LABELS,
   EEO_OPTIONS,
+  MONTHS_FR,
   WORK_COUNTRIES,
   WORK_COUNTRY_LABELS,
   cvProblem,
@@ -47,6 +49,8 @@ const COUNTRIES: [string, string][] = [
 
 const NBSP = "\u00a0";
 const YES_NO: [YesNo, string][] = [["", "Non renseigné"], ["yes", "Oui"], ["no", "Non"]];
+/** Un mois d'études : rien n'est supposé — « Non renseigné » veut dire que la question te sera posée. */
+const MONTHS: [string, string][] = [["", "Non renseigné"], ...MONTHS_FR.map((name, i): [string, string] => [String(i + 1), name[0].toUpperCase() + name.slice(1)])];
 
 export function ApplyProfileSection() {
   const [loaded, setLoaded] = useState<ApplyProfileState | null>(null);
@@ -90,7 +94,7 @@ export function ApplyProfileSection() {
     });
   }
 
-  const text = <S extends "identity" | "links" | "education" | "employment">(section: S, key: keyof ApplyProfileData[S] & string) => ({
+  const text = <S extends "identity" | "links" | "education" | "employment" | "application">(section: S, key: keyof ApplyProfileData[S] & string) => ({
     value: String((profile[section] as Record<string, unknown>)[key] ?? ""),
     onChange: (value: string) => edit({ ...profile, [section]: { ...profile[section], [key]: value } }),
     onCommit: () => save(),
@@ -98,6 +102,17 @@ export function ApplyProfileSection() {
   const yearField = (key: "start_year" | "graduation_year" | "high_school_year") => ({
     year: profile.education[key],
     onCommit: (year: number | null) => save({ ...profile, education: { ...profile.education, [key]: year } }),
+  });
+  const monthField = (key: "start_month" | "graduation_month") => ({
+    value: profile.education[key] === null ? "" : String(profile.education[key]),
+    options: MONTHS,
+    onChange: (month: string) => save({ ...profile, education: { ...profile.education, [key]: month === "" ? null : Number(month) } }),
+  });
+  const dayField = (key: "semester_end" | "next_semester_start") => ({
+    type: "date",
+    value: profile.availability[key],
+    onChange: (day: string) => edit({ ...profile, availability: { ...profile.availability, [key]: day } }),
+    onCommit: () => save(),
   });
 
   const gaps = profileGaps(profile);
@@ -137,8 +152,17 @@ export function ApplyProfileSection() {
           <Text label="École" placeholder="EPFL" {...text("education", "school")} />
           <Text label="Diplôme" placeholder="Bachelor of Science" {...text("education", "degree")} />
           <Text label="Domaine" placeholder="Computer Science" {...text("education", "field")} />
+          <Choice label="Mois de début" {...monthField("start_month")} />
           <Year label="Année de début" {...yearField("start_year")} />
-          <Year label="Année de fin prévue" {...yearField("graduation_year")} />
+          <Choice label="Mois prévu du diplôme" {...monthField("graduation_month")} />
+          <Year label="Année prévue du diplôme" {...yearField("graduation_year")} />
+        </div>
+      </Row>
+
+      <Row label="Lycée" help="Certains formulaires le demandent, surtout américains.">
+        <div className="ap-grid">
+          <Text label="Nom du lycée" placeholder="Lycée Kléber, Strasbourg" {...text("education", "high_school")} />
+          <Text label="Pays du lycée" placeholder="France" {...text("education", "high_school_country")} />
           <Year label="Année du bac" {...yearField("high_school_year")} />
         </div>
       </Row>
@@ -186,11 +210,31 @@ export function ApplyProfileSection() {
         </div>
       </Row>
 
-      <h3 className="ap-sub" id="ap-sensitive">Droit au travail et questions facultatives</h3>
+      <Row label="Stage d'été" help="Les dates de ton année en cours. Kairo ne les suppose jamais : sans elles, il te les demande.">
+        <div className="ap-grid">
+          <Text label="Fin de ton semestre (dernier examen)" {...dayField("semester_end")} />
+          <Text label="Reprise des cours" {...dayField("next_semester_start")} />
+        </div>
+      </Row>
+
+      <Row label="Questions fréquentes" help="Ce que tu réponds de la même façon d'une candidature à l'autre.">
+        <div className="ap-grid">
+          <Text label="Comment tu connais en général tes offres" placeholder="LinkedIn" {...text("application", "heard_from")} />
+          <Choice
+            label="Un proche travaille chez l'employeur"
+            value={profile.application.relative_at_employer}
+            options={[["", "Me demander à chaque entreprise"], ["yes", "Oui"], ["no", "Non"]] as [YesNo, string][]}
+            onChange={(relative_at_employer) => save({ ...profile, application: { ...profile.application, relative_at_employer } })}
+          />
+        </div>
+      </Row>
+
+      <h3 className="ap-sub" id="ap-sensitive">Droit au travail et questions de diversité</h3>
       <p className="set-intro">
-        Ces réponses sont chiffrées avant d&apos;être enregistrées. Elles pré-remplissent les questions
-        correspondantes de tes dossiers, où tu peux encore les corriger une à une. Ce que tu laisses
-        «{NBSP}Non renseigné{NBSP}» restera à remplir dans le dossier : Kairo ne suppose jamais une réponse.
+        Ces réponses sont chiffrées avant d&apos;être enregistrées, et ne sont jamais montrées à une IA. Elles
+        pré-remplissent les questions correspondantes de tes dossiers, où tu peux encore les corriger une à
+        une. Ce que tu laisses «{NBSP}Non renseigné{NBSP}» te sera demandé dans le formulaire : Kairo ne
+        suppose jamais une réponse.
       </p>
       {locked ? (
         <p className="ap-state" role="status">
@@ -242,16 +286,16 @@ export function ApplyProfileSection() {
         </Row>
 
         <Row
-          label="Égalité des chances"
-          help="Questions posées par certaines entreprises, surtout américaines. Par défaut, Kairo choisit de ne pas répondre."
+          label="Questions de diversité"
+          help="Genre, origine, handicap, statut d'ancien combattant : certaines entreprises, surtout américaines, les posent. Choisis tes réponses une fois ; « Ne pas répondre » en est une."
         >
-          <div className="ap-grid">
+          <div className="ap-grid" id="ap-diversity">
             {EEO_KEYS.map((k) => (
               <Choice
                 key={k}
                 label={EEO_LABELS[k]}
                 value={sensitive.eeo[k]}
-                options={EEO_OPTIONS[k].map((o, i) => [o, i === 0 ? "Ne pas répondre" : o])}
+                options={[["", "Non renseigné"], ...EEO_OPTIONS[k].map((o): [string, string] => [o, o === EEO_DECLINE[k] ? "Ne pas répondre" : o])]}
                 onChange={(value) => saveSensitive({ ...sensitive, eeo: { ...sensitive.eeo, [k]: value } })}
               />
             ))}

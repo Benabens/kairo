@@ -41,8 +41,13 @@ PLAIN_SECTIONS = (
     "spoken_languages",
     "availability",
     "documents",
+    "application",
 )
 SEALED_SECTIONS = ("work_authorization", "eeo")
+# Marque du chiffré : ses réponses aux questions de diversité ont été CHOISIES (Réglages ›
+# Questions de diversité, décision du 13/10). Avant elle, Réglages enregistrait « ne pas
+# répondre » partout sans rien demander : ce refus-là n'est pas une réponse de la personne.
+EEO_EXPLICIT = "eeo_explicit"
 # Documents du profil : chemin du profil → rôle du champ de formulaire qui le reçoit.
 DOCUMENT_ROLES = {"documents.cv_general": "resume", "documents.cover_letter": "cover_letter"}
 _DOCUMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\.pdf")
@@ -73,6 +78,17 @@ def document_name(value: object) -> str | None:
     return name if _DOCUMENT_NAME.fullmatch(name) and ".." not in name else None
 
 
+def chosen_diversity(eeo: dict, explicit: bool) -> dict:
+    """Les réponses de diversité que la personne a CHOISIES : jamais une réponse vide, et —
+    pour un chiffré d'avant la décision du 13/10 (`explicit` faux) — jamais le « ne pas
+    répondre » que Réglages écrivait par défaut. Sans réponse, la question lui est posée."""
+    return {
+        k: v
+        for k, v in eeo.items()
+        if prof.known(v) and (explicit or not prof._DECLINE_RX.search(str(v)))
+    }
+
+
 def profile_from_rows(
     row: dict | None, secret: dict | None, *, user_id: str, key: bytes | None
 ) -> tuple[dict, dict[str, dict], dict[str, str]]:
@@ -90,6 +106,8 @@ def profile_from_rows(
             raise sealed.SealError(f"{sealed.KEY_ENV} absente")
         opened = sealed.unseal(secret["sealed"], user_id, key)
         profile.update({k: opened[k] for k in SEALED_SECTIONS if isinstance(opened.get(k), dict)})
+        if "eeo" in profile:
+            profile["eeo"] = chosen_diversity(profile["eeo"], opened.get(EEO_EXPLICIT) is True)
     documents = {
         dotted: name
         for dotted in DOCUMENT_ROLES

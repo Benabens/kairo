@@ -48,6 +48,9 @@ BASE_PROFILE = {
         "field": "Computer Science",
         "start_year": 2024,
         "graduation_year": 2027,
+        # Un fait que le formulaire demande dans d'autres mots (« Where did you attend high
+        # school? » : une liste de régions) : c'est lui que le modèle lit.
+        "high_school_country": "France",
     },
     "documents": {"cv_general": "cv.pdf"},
     # Glissé dans la partie en clair : jamais lu (les sensibles ne viennent que du chiffré).
@@ -110,7 +113,7 @@ class _Cloud(unittest.TestCase):
             # Comme en vrai : un client neuf par tâche (ses compteurs sont ceux de la tâche).
             if not paid:
                 return None
-            self.models.append(Model(hrt.CANDIDATE))
+            self.models.append(Model(hrt.READINGS))
             return self.models[-1]
 
         account = worker.cloud_account(key=key, client=client, now=lambda: NOW)
@@ -221,7 +224,7 @@ class BudgetTests(_Cloud):
         db = NetworkDb(rows())
         first, second = self.one_pass(db, tasks=(TASK, {**TASK, "id": "task-10"}))
         self.assertEqual(first["result"]["budget"], "ok")
-        self.assertEqual(fields(db)[hrt.HOW_HEARD]["source"], "llm:choice")
+        self.assertEqual(fields(db)[hrt.WHERE_SCHOOL]["source"], "llm:choice")
         # Une candidature = une unité du quota, quel que soit le nombre de relevés.
         self.assertEqual(db.store["copilot_dossier"], self.ledger(APP))
         usage = db.store["llm_usage"]
@@ -245,7 +248,7 @@ class BudgetTests(_Cloud):
         self.assertEqual(self.prompts(), [])
         f = fields(db)
         self.assertEqual(f["first_name"]["value"], "Alice")
-        self.assertNotEqual(f[hrt.HOW_HEARD].get("source"), "llm:choice")
+        self.assertNotEqual(f[hrt.WHERE_SCHOOL].get("source"), "llm:choice")
         self.assertEqual(len(db.store["copilot_dossier"]), limit)
         self.assertEqual(db.store.get("llm_usage", []), [])
 
@@ -543,7 +546,7 @@ class MacUnreachableTests(unittest.TestCase):
         db.store["copilot_task"].append(
             mac_task(id="task-retour", created_at="2026-10-12T09:05:00+00:00")
         )
-        model = Model(hrt.CANDIDATE)
+        model = Model(hrt.READINGS)
 
         def claim(_name, params):
             waiting = [
@@ -557,7 +560,7 @@ class MacUnreachableTests(unittest.TestCase):
 
         db.rpc = claim
         with (
-            mock.patch.object(worker.prof, "load_profile", lambda: hrt.profile()),
+            mock.patch.object(worker.prof, "load_profile", lambda: hrt.told()),
             mock.patch.object(worker, "fetch_schema", lambda _t, _j: hrt.SCHEMA),
             mock.patch.object(worker, "fetch_education", lambda _t, _n: hrt.LISTS),
         ):
@@ -573,5 +576,5 @@ class MacUnreachableTests(unittest.TestCase):
         after = fields(db)
         gained = [k for k in left if after[k].get("kind") != "unknown"]
         self.assertTrue(
-            gained, "au moins une question laissée par les règles reçoit une proposition"
+            gained, "au moins un fait du profil laissé par les règles est lu dans sa liste"
         )

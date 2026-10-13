@@ -159,6 +159,141 @@ class BenAnswersInTheAppComeFirst(unittest.TestCase):
         self.assertNotEqual(prof.fingerprint(other), prof.fingerprint(PROFILE))
 
 
+MULTI = "multi_value_multi_select"
+IDENTITY_OPTIONS = ("Prefer not to say", "Man", "Non-binary", "Woman")
+SCHEMA_MULTI = {
+    **SCHEMA,
+    "questions": [
+        q("first_name", "First Name", "input_text", True),
+        q("q_identity", "Gender identity", MULTI, False, IDENTITY_OPTIONS),
+    ],
+}
+
+
+class MultipleChoiceSensitiveQuestions(unittest.TestCase):
+    """Question sensible fermée à CHOIX MULTIPLE (genre, origine sur certains formulaires) : la
+    réponse de la personne est la LISTE de ses options. Constat du 13/10 : elle était effacée à
+    la re-préparation, et la page gardait « ne pas répondre » à côté de sa vraie réponse."""
+
+    def build(self, previous: dict | None = None) -> dict:
+        profile = {"identity": {"first_name": "Test"}, "eeo": {"gender": "Prefer not to say"}}
+        return Planner(profile, {}).build(SCHEMA_MULTI, token="acme", job_id="1", previous=previous)
+
+    def answered(self, value: object) -> dict:
+        d = json.loads(json.dumps(self.build()))
+        by_key(d)["q_identity"].update(
+            value=value, edited=True, answered=bool(value), edited_at="2026-10-13T12:00:00.000Z"
+        )
+        return d
+
+    def test_her_answers_survive_a_replan_against_the_profile(self) -> None:
+        for mine in (["Man"], ["Man", "Non-binary"]):
+            with self.subTest(mine=mine):
+                f = by_key(self.build(previous=self.answered(mine)))["q_identity"]
+                self.assertEqual((f["value"], f["answered"], f["edited"]), (mine, True, True))
+                self.assertEqual(f["kind"], "sensitive")
+
+    def test_an_answer_she_cleared_is_not_refilled_from_the_profile(self) -> None:
+        f = by_key(self.build(previous=self.answered([])))["q_identity"]
+        self.assertEqual((f["value"], f["answered"], f["edited"]), ([], False, True))
+
+    def test_at_send_time_one_option_is_sent_and_several_are_left_to_her(self) -> None:
+        one = by_key(self.answered(["Man"]))["q_identity"]
+        self.assertEqual(apply_runner.sensitive_value(one, {}), "Man")
+        # L'exécuteur ne sait saisir qu'UNE réponse sensible : plusieurs, il n'en choisit aucune.
+        several = by_key(self.answered(["Man", "Non-binary"]))["q_identity"]
+        self.assertIsNone(apply_runner.sensitive_value(several, {}))
+        forged = by_key(self.answered(["Autre chose"]))["q_identity"]
+        self.assertIsNone(apply_runner.sensitive_value(forged, {}))
+
+
+class DiversityAnswersInTheWordsOfTheFormTests(unittest.TestCase):
+    """Questions de diversité (décision du 13/10 : « remplie à fond ») : la réponse qu'elle a
+    choisie UNE fois se dit de plusieurs façons d'un formulaire à l'autre (« Male » / « Man »).
+    L'option est retenue seulement si elle est SEULE à dire sa réponse — sinon la question lui
+    est posée. Sans réponse choisie : rien n'est écrit, jamais un refus à sa place."""
+
+    NOT_HISPANIC = {"eeo": {"hispanic": "No"}}
+
+    def pick(self, key: str, answer: str, options: list[str], profile: dict | None = None):
+        said = self.NOT_HISPANIC if profile is None else profile
+        return prof.sensitive_option(options, answer, key=key, profile=said)
+
+    def test_an_option_that_says_not_hispanic_needs_her_answer_to_that_question(self) -> None:
+        # Relecture du 13/10 : « White (Not Hispanic or Latino) » était choisi sans lire sa
+        # réponse à « hispanique ou latino » — faux pour qui a répondu oui.
+        options = ["Asian (Not Hispanic or Latino)", "White (Not Hispanic or Latino)", "Hispanic"]
+        white = "White (Not Hispanic or Latino)"
+        said_no = {"eeo": {"hispanic": "No"}}
+        self.assertEqual(self.pick("eeo.race", "White", options, said_no), white)
+        for said in ({"eeo": {"hispanic": "Yes"}}, {"eeo": {}}, {}):
+            self.assertIsNone(self.pick("eeo.race", "White", options, said), said)
+        declined = {"eeo": {"hispanic": "Decline to self-identify"}}
+        self.assertIsNone(self.pick("eeo.race", "White", options, declined))
+        # Une option qui ne dit rien de plus que sa réponse n'a pas besoin de l'autre.
+        self.assertEqual(self.pick("eeo.race", "White", ["Asian", "White"], {}), "White")
+
+    def test_her_answer_is_found_under_another_wording(self) -> None:
+        decline = "I don't wish to answer"
+        cases = [
+            ("eeo.gender", "Male", ["Man", "Woman", "Non-binary", decline], "Man"),
+            ("eeo.gender", "Female", ["Man", "Woman", "Non-binary", decline], "Woman"),
+            ("eeo.gender", "Man", ["Male", "Female", "Decline To Self Identify"], "Male"),
+            (
+                "eeo.race",
+                "White",
+                ["Asian (Not Hispanic or Latino)", "White (Not Hispanic or Latino)", decline],
+                "White (Not Hispanic or Latino)",
+            ),
+            (
+                "eeo.race",
+                "Two or More Races",
+                ["White", "Two or More Races (Not Hispanic or Latino)", decline],
+                "Two or More Races (Not Hispanic or Latino)",
+            ),
+            (
+                "eeo.veteran",
+                "I am not a protected veteran",
+                ["I am not a veteran", "I am a veteran", decline],
+                "I am not a veteran",
+            ),
+            (
+                "eeo.disability",
+                "No, I do not have a disability and have not had one in the past",
+                ["Yes, I have a disability", "No, I don't have a disability", decline],
+                "No, I don't have a disability",
+            ),
+        ]
+        for key, answer, options, expected in cases:
+            with self.subTest(answer=answer, options=options):
+                self.assertEqual(self.pick(key, answer, options), expected)
+
+    def test_two_options_that_could_be_hers_are_never_chosen_between(self) -> None:
+        self.assertIsNone(self.pick("eeo.gender", "Male", ["Cisgender man", "Transgender man"]))
+        self.assertIsNone(
+            self.pick("eeo.race", "Asian", ["East Asian", "South Asian", "Southeast Asian"])
+        )
+        self.assertIsNone(self.pick("eeo.race", "White", ["White British", "White Irish"]))
+        # Une réponse qu'aucune famille ne connaît : mot pour mot, ou rien.
+        self.assertIsNone(self.pick("eeo.gender", "Agender", ["Man", "Woman"]))
+        # Et jamais hors des questions de diversité : le droit au travail reste mot pour mot.
+        self.assertIsNone(prof.sensitive_option(["Man", "Woman"], "Male"))
+
+    def test_choosing_not_to_answer_is_an_answer_she_gave(self) -> None:
+        options = ["Man", "Woman", "Prefer not to say"]
+        self.assertEqual(
+            self.pick("eeo.gender", "Decline to self-identify", options), "Prefer not to say"
+        )
+
+    def test_without_an_answer_of_hers_nothing_is_written_on_the_form(self) -> None:
+        schema = {**SCHEMA, "questions": [q("q_g", "Gender", SELECT, False, ("Man", "Woman"))]}
+        for eeo in ({}, {"gender": "À REMPLIR"}, {"gender": ""}):
+            f = Planner({"eeo": eeo}, {}).build(schema, token="acme", job_id="1")["fields"][0]
+            self.assertEqual((f["value"], f["answered"], f["kind"]), ("", False, "sensitive"))
+        said = Planner({"eeo": {"gender": "Male"}}, {}).build(schema, token="acme", job_id="1")
+        self.assertEqual(said["fields"][0]["value"], "Man")
+
+
 class AtSendTime(unittest.TestCase):
     """Priorité : réponse donnée dans l'app > apply/profile.yaml > vide."""
 

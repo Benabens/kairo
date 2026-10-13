@@ -16,7 +16,7 @@ import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
 import type { QueueView } from "../background/queue";
-import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -176,7 +176,7 @@ function Editor({ field, onSave }: { field: PanelField; onSave: (value: FieldVal
       <fieldset aria-label={label}>
         {field.options.map((o) => (
           <label key={o}>
-            <input type="checkbox" checked={chosen.has(o)} onChange={(e) => onSave(field.options.filter((x) => (x === o ? e.target.checked : chosen.has(x))))} />
+            <input type="checkbox" checked={chosen.has(o)} onChange={(e) => onSave(toggled(field.options, [...chosen], o, e.target.checked))} />
             {o}
           </label>
         ))}
@@ -210,11 +210,13 @@ interface FieldRowProps {
   onReview: (key: string) => void;
   /** Une autre réponse proposée par Kairo, choisie d'un clic (avec les champs qui vont avec). */
   onChoose: (field: PanelField, choice: FieldChoice) => void;
+  /** Garder sa réponse pour ses prochaines candidatures, ou l'oublier. */
+  onRetain: (key: string, retain: boolean) => void;
 }
 
 const short = (text: string, max = 80): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose }: FieldRowProps) {
+function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose, onRetain }: FieldRowProps) {
   // Un facultatif laissé vide n'appelle rien : il reste replié.
   const [open, setOpen] = useState(field.state === "you" && !field.optional);
   const row = useRef<HTMLLIElement>(null);
@@ -260,6 +262,18 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose }:
       {consent ? <p className="value">{field.sourceLabel}</p> : !open && shown ? <p className="value">{shown.length > 120 ? `${shown.slice(0, 120)}…` : shown}</p> : null}
       {field.shown ? <p className="note">Dans la page : « {field.shown} »</p> : null}
       {note ? <p className="note">{typo(note)}</p> : null}
+      {field.retain && !frozen ? (
+        <p className="retain">
+          {field.retain === "offer" ? (
+            <button className="link" type="button" aria-label={`${retainOffer(field.retainFor)} : ma réponse à « ${short(field.label)} »`} onClick={() => onRetain(field.key, true)}>{retainOffer(field.retainFor)}</button>
+          ) : (
+            <>
+              <span>{retainKept(field.retainFor)}</span>{" "}
+              <button className="link" type="button" aria-label={`Oublier ma réponse retenue à « ${short(field.label)} »`} onClick={() => onRetain(field.key, false)}>Oublier</button>
+            </>
+          )}
+        </p>
+      ) : null}
       {pending && field.why ? <p className="why">{typo(field.why)}</p> : null}
       {solutions.length > 0 ? (
         <div className="choices" role="group" aria-label={`Réponses possibles pour « ${short(field.label)} »`}>
@@ -388,10 +402,16 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
     await refresh();
     await syncPage();
   };
+  // Garder (ou oublier) sa réponse : la page ne change pas, seul le dossier le note.
+  const retain = async (key: string, keep: boolean): Promise<void> => {
+    const reply = await api("POST", `/runs/${runId}/fields/${encodeURIComponent(key)}/retain`, { retain: keep });
+    if (!reply.ok) setError(reply.message);
+    await refresh();
+  };
   const rows = (list: PanelField[], showState: boolean): ReactNode =>
     list.map((f) => (
       <FieldRow key={f.key} field={f} showState={showState} lit={lit === f.key} frozen={frozen}
-        onSave={(k, v) => void save(k, v)} onReview={(k) => void review(k)} onChoose={(x, c) => void choose(x, c)} />
+        onSave={(k, v) => void save(k, v)} onReview={(k) => void review(k)} onChoose={(x, c) => void choose(x, c)} onRetain={(k, keep) => void retain(k, keep)} />
     ));
   const toFirstUnreviewed = (): void => {
     if (!left.length) return;
@@ -452,6 +472,12 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
                   <ul className="fields">{rows(groups.check, false)}</ul>
                 </section>
               ) : null}
+              {groups.answered.length > 0 ? (
+                <section className="group" aria-labelledby="g-answered">
+                  <h2 id="g-answered"><span className="badge done">TES RÉPONSES</span><span className="sr">{groups.answered.length} champs</span></h2>
+                  <ul className="fields">{rows(groups.answered, false)}</ul>
+                </section>
+              ) : null}
               {groups.optional.length > 0 ? (
                 <section aria-label="Facultatifs laissés vides">
                   <button className="sure-toggle" type="button" aria-expanded={showOptional} onClick={() => setShowOptional(!showOptional)}>
@@ -463,7 +489,7 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
               {groups.sure.length > 0 ? (
                 <section aria-label="Champs sûrs">
                   <button className="sure-toggle" type="button" aria-expanded={showSure} onClick={() => setShowSure(!showSure)}>
-                    {showSure ? "▾" : "▸"} {groups.sure.length} {groups.sure.length > 1 ? "champs sûrs" : "champ sûr"}
+                    {showSure ? "▾" : "▸"} {groups.sure.length} {groups.sure.length > 1 ? (groups.answered.length ? "autres champs sûrs" : "champs sûrs") : groups.answered.length ? "autre champ sûr" : "champ sûr"}
                   </button>
                   {showSure ? <ul className="fields">{rows(groups.sure, false)}</ul> : null}
                 </section>
