@@ -375,6 +375,16 @@ def test_the_scan_journal_warns_when_the_day_nears_the_free_mail_quota(admin, cl
         alerts.run(clients["ben"], client_for=clients["for"], now=NOW, log=said.append)
     admin.execute("select errors from public.scrape_run where id = %s", (run_id,))
     (warning,) = admin.fetchone()[0]
-    assert "environ 4 sur 24 h (2 alerte(s) de ce scan, 2 connexion(s))" in warning
+    assert "environ 4 sur 24 h, estimation (2 alerte(s) de ce scan, 2 compte(s)" in warning
     assert "100 par jour" in warning
     assert any("quota gratuit" in line for line in said)
+    # Relancée, l'étape ne répète pas sa ligne ; et sans aucun abonné elle prévient encore :
+    # les liens de connexion entament le même quota.
+    for user_id in (OWNER_ID, ALICE_ID):
+        subscribe(admin, user_id, False)
+    with mock.patch.object(alerts, "DAILY_WARN", 2):
+        alerts.run(clients["ben"], client_for=clients["for"], now=NOW, log=said.append)
+    admin.execute("select errors from public.scrape_run where id = %s", (run_id,))
+    (again,) = admin.fetchone()[0]
+    assert "environ 2 sur 24 h, estimation (0 alerte(s) de ce scan, 2 compte(s)" in again
+    subscribe(admin, OWNER_ID, True)

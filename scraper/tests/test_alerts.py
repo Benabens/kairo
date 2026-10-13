@@ -89,7 +89,8 @@ def test_the_scan_says_so_when_the_day_nears_the_free_mail_quota():
     assert alerts.quota_warning(40, 39) is None
     said = alerts.quota_warning(50, 30)
     assert said is not None
-    assert "environ 80 sur 24 h" in said and "50 alerte(s)" in said and "30 connexion(s)" in said
+    assert "environ 80 sur 24 h, estimation" in said
+    assert "50 alerte(s)" in said and "30 compte(s) connecté(s)" in said
     assert "100 par jour" in said
 
 
