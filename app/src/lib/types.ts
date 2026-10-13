@@ -381,8 +381,8 @@ export interface OfferContact {
   name: string;
   organizationId: string;
   organizationName: string;
-  /** Type du lien (migration 023). */
-  relationKind: RelationKind;
+  /** Type du lien (migration 023) ; null : lien « à préciser » (migration 117). */
+  relationKind: RelationKind | null;
   startDate: string | null; // ISO date
   endDate: string | null; // ISO date
   /** Citation de la note qui justifie le type de lien. */

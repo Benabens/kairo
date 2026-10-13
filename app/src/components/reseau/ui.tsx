@@ -39,7 +39,7 @@ export function Avatar({ contact, size = "md" }: { contact: Pick<Contact, "name"
 /** Puce du type de lien (Y travaille / Stage / Y a travaillé / Connaît quelqu'un). */
 export function RelationChip({ relation, orgKind }: { relation: RelationKind | null; orgKind?: OrgKind }) {
   return (
-    <span className={`r-rel r-rel-${relation ?? "unknown"}`}>{relation ? relationLabel(relation, orgKind) : "À préciser"}</span>
+    <span className={`r-rel r-rel-${relation ?? "unknown"}`}>{relationLabel(relation, orgKind)}</span>
   );
 }
 

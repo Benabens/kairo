@@ -7,6 +7,7 @@
  */
 import { dayDiff, monthYear } from "./dates";
 import type { Affiliation, OrgKind, RelationKind } from "./types";
+import { RELATION_KINDS } from "./types";
 
 /** Libellé d'un type de lien (sélecteur, puce). */
 export const RELATION_LABELS: Record<RelationKind, string> = {
@@ -16,8 +17,12 @@ export const RELATION_LABELS: Record<RelationKind, string> = {
   knows_someone: "Connaît quelqu'un",
 };
 
+/** Un lien enregistré sans type : la note citait l'organisation sans dire le lien (migration 117). */
+export const RELATION_UNSET_LABEL = "À préciser";
+
 /** Libellé selon l'organisation : on étudie dans une école, on est membre d'un club. */
-export function relationLabel(r: RelationKind, orgKind: OrgKind = "entreprise"): string {
+export function relationLabel(r: RelationKind | null, orgKind: OrgKind = "entreprise"): string {
+  if (r === null) return RELATION_UNSET_LABEL;
   if (orgKind === "école" && (r === "current" || r === "past")) return r === "current" ? "Y étudie" : "Y a étudié";
   if ((orgKind === "club" || orgKind === "event") && (r === "current" || r === "past")) return r === "current" ? "Membre" : "Ancien membre";
   return RELATION_LABELS[r];
@@ -25,6 +30,28 @@ export function relationLabel(r: RelationKind, orgKind: OrgKind = "entreprise"):
 
 /** Ordre d'affichage : postes actuels, stages, anciens postes, contacts indirects. */
 export const RELATION_ORDER: Record<RelationKind, number> = { current: 0, intern: 1, past: 2, knows_someone: 3 };
+
+/** Rang d'un lien dans cet ordre ; un lien « à préciser » (null) vient après les liens connus. */
+export const relationRank = (r: RelationKind | null): number => (r ? RELATION_ORDER[r] : 4);
+
+/**
+ * Le lien à promouvoir « poste principal », ou null s'il n'y a rien à faire. `links` dans
+ * l'ordre de création : le plus ancien poste ACTUEL reprend le rôle quand personne ne l'a.
+ * Un lien « à préciser » n'est pas un poste : jamais principal, et il ne prive pas le vrai
+ * poste de l'être.
+ */
+export function primaryToSet(links: { id: string; relation_kind: string | null | undefined; is_primary: boolean }[]): string | null {
+  const current = links.filter((l) => relationFromDb(l.relation_kind) === "current");
+  return current.length > 0 && !current.some((l) => l.is_primary) ? current[0].id : null;
+}
+
+/**
+ * Type d'un lien tel que la base le rend : une valeur connue, sinon null — « à préciser »
+ * (migration 117 : la note ne disait pas le lien). Jamais « y travaille » par défaut.
+ */
+export function relationFromDb(value: string | null | undefined): RelationKind | null {
+  return RELATION_KINDS.find((k) => k === value) ?? null;
+}
 
 type Period = Pick<Affiliation, "startDate" | "endDate">;
 
@@ -58,6 +85,7 @@ export function relationPhrase(
   a: Pick<Affiliation, "relation" | "role" | "startDate" | "endDate"> & { orgKind?: OrgKind },
   todayIso: string,
 ): string {
+  if (a.relation === null) return "lien à préciser";
   const period = periodLabel(a);
   const school = a.orgKind === "école";
   const club = a.orgKind === "club" || a.orgKind === "event";
@@ -105,7 +133,7 @@ export function networkLine(
 export function sortAffiliations<T extends Pick<Affiliation, "relation" | "isPrimary" | "orgName">>(list: T[]): T[] {
   return [...list].sort(
     (x, y) =>
-      RELATION_ORDER[x.relation] - RELATION_ORDER[y.relation] ||
+      relationRank(x.relation) - relationRank(y.relation) ||
       Number(y.isPrimary) - Number(x.isPrimary) ||
       x.orgName.localeCompare(y.orgName, "fr"),
   );

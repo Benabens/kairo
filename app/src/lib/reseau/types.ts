@@ -37,7 +37,8 @@ export interface Affiliation {
   orgId: string;
   orgName: string;
   orgKind: OrgKind;
-  relation: RelationKind;
+  /** null : lien enregistré « à préciser » (la note ne disait pas son type — migration 117). */
+  relation: RelationKind | null;
   role: string | null;
   startDate: string | null; // ISO date
   endDate: string | null; // ISO date
@@ -108,7 +109,7 @@ export interface NetworkLink {
   personId: string;
   organizationId: string;
   organizationName: string;
-  relation: RelationKind;
+  relation: RelationKind | null;
 }
 
 /** Photo du Réseau lue par le layout (tolérante : null si le schéma manque). */

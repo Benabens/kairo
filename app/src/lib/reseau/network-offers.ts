@@ -5,7 +5,7 @@
  */
 import { compareByScore, isRelevant } from "../constants";
 import type { Application, Opportunity, Space } from "../types";
-import { RELATION_ORDER } from "./relations";
+import { relationRank } from "./relations";
 import type { NetworkLink, RelationKind } from "./types";
 
 /** Seuil de « bien noté » : palier Bon et au-dessus (70+). */
@@ -47,7 +47,7 @@ export function strongSignalsWithContact(input: {
 export interface ContactOffer {
   opportunity: Opportunity;
   organizationName: string;
-  relation: RelationKind;
+  relation: RelationKind | null;
 }
 
 /**
@@ -64,7 +64,7 @@ export function offersForContact(
   for (const l of links) {
     if (l.personId !== personId) continue;
     const prev = best.get(l.opportunityId);
-    if (!prev || RELATION_ORDER[l.relation] < RELATION_ORDER[prev.relation]) best.set(l.opportunityId, l);
+    if (!prev || relationRank(l.relation) < relationRank(prev.relation)) best.set(l.opportunityId, l);
   }
   const out: ContactOffer[] = [];
   for (const [id, l] of best) {
