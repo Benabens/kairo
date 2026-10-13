@@ -300,7 +300,11 @@ test("un champ à vérifier explique pourquoi et propose ses solutions : un clic
     ["school--0", { value: "ETH Zurich", where: "panel" }],
   ]);
   // Les deux champs sont maintenant les siens : plus de raison, plus de solutions, plus rien à relire pour eux.
-  await expect(row).toHaveCount(0); // passé chez les sûrs, repliés
+  // Ils restent sous ses yeux (« Tes réponses », 13/10) avec le geste pour les retenir.
+  await expect(panel.locator("section[aria-labelledby=g-answered]").locator('li[data-key="question_state"]')).toBeVisible();
+  await expect(row.locator(".why")).toHaveCount(0);
+  await expect(row.locator(".choices")).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /^Retenir pour mes prochaines candidatures/ })).toBeVisible();
   const view = kairo.view();
   expect(view.fields.filter((f) => ["question_state", "school--0"].includes(f.key)).map((f) => [f.state, f.source, f.why ?? null, f.choices ?? null])).toEqual([
     ["sure", "user", null, null], ["sure", "user", null, null],

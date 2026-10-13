@@ -31,6 +31,15 @@ from apply import profile as prof
 
 SOURCE = "retained"
 EMPLOYER = "employer"
+# Ce qu'aucune réponse retenue ne porte : diversité, identité, droit au travail. LE MÊME motif
+# que la base (contrainte `copilot_answer_label_check`, migration 115) et que l'app
+# (`NEVER_RETAINED`, app/src/lib/copilot.ts) : ce qui n'a pas pu être retenu n'est pas rejoué.
+_RX_NEVER_KEPT = re.compile(
+    r"(gender|\bsex\b|pronoun|\brace\b|ethnic|hispanic|latin[oax]|veteran|military|disabilit|"
+    r"handicap|religio|orientation|lgbt|sponsor|\bvisa\b|authori[sz]|work permit|right to work|"
+    r"citizen|nationalit|immigra)",
+    re.I,
+)
 
 
 def _month(value: object, _row: dict) -> int | None:
@@ -114,7 +123,8 @@ def employer_scoped(label: str, company: str | None) -> bool:
 
 def _open(f: dict) -> bool:
     """Un champ ordinaire resté sans réponse : ni à la personne par nature (sensible, case,
-    document, texte rédigé), ni rien de ce qu'un libellé garde (`fill._guarded`)."""
+    document, texte rédigé — le planificateur les a classés), ni une question dont le libellé
+    touche à ce qui ne se retient jamais."""
     label = str(f.get("label") or "")
     return (
         f.get("kind") == "unknown"
@@ -122,7 +132,7 @@ def _open(f: dict) -> bool:
         and not fill.owned(f)
         and not f.get("degree_gate")
         and (fill._listed(f) or f.get("type") in ("input_text", "textarea"))
-        and not fill._guarded(label)
+        and not _RX_NEVER_KEPT.search(label)
         and not prof.sensitive_key(label)
     )
 

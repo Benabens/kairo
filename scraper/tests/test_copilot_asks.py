@@ -462,3 +462,51 @@ class TheDossierRemembersWhatIsRetainedTests(unittest.TestCase):
             (again["value"], again["edited"], again["retained_at"]),
             ("University Program", True, "2026-10-13T15:00:00.000Z"),
         )
+
+
+class OneRuleInThreeLanguagesTests(unittest.TestCase):
+    """Les gardes des réponses retenues existent en SQL (la base refuse), en TypeScript (l'app
+    ne propose pas) et en Python (le cerveau ne rejoue pas). Ce sont les MÊMES : un écart
+    laisserait retenir une réponse que rien ne rejoue — ou l'inverse."""
+
+    def setUp(self) -> None:
+        import re
+        from pathlib import Path
+
+        from apply import retained
+
+        root = Path(__file__).resolve().parents[2]
+        self.re, self.retained = re, retained
+        self.sql = (root / "supabase/migrations/115_copilot_answer.sql").read_text("utf-8")
+        self.app = (root / "app/src/lib/copilot.ts").read_text("utf-8")
+        self.fake = (root / "app/src/lib/__tests__/copilot-fixture.mts").read_text("utf-8")
+
+    def test_what_is_never_retained(self) -> None:
+        in_db = self.re.search(r"label !~\* '(\(.+?\))'", self.sql).group(1)
+        # Postgres écrit les limites de mot « \m » et « \M » ; ailleurs « \b ».
+        in_db = in_db.replace(r"\m", r"\b").replace(r"\M", r"\b")
+        self.assertEqual(self.retained._RX_NEVER_KEPT.pattern, in_db)
+        in_app = self.re.search(r"const NEVER_RETAINED = /(.+)/i;", self.app).group(1)
+        self.assertEqual(in_app, in_db)
+        in_fake = self.re.search(r"const NEVER_KEPT = /(.+)/i;", self.fake).group(1)
+        self.assertEqual(in_fake, in_db)
+
+    def test_the_profile_facts_a_retained_answer_may_complete(self) -> None:
+        listed = self.re.search(
+            r"const RETAINED_FACTS: readonly string\[\] = \[(.+?)\];", self.app, self.re.S
+        ).group(1)
+        self.assertEqual(
+            sorted(self.re.findall(r'"([a-z_.]+)"', listed)), sorted(self.retained._FACTS)
+        )
+        # Tous d'une section que la base admet, jamais d'une section sensible.
+        allowed = self.re.search(r"profile_key ~ '\^\((.+?)\)", self.sql).group(1).split("|")
+        for dotted in self.retained._FACTS:
+            self.assertIn(dotted.split(".")[0], allowed, dotted)
+        self.assertNotIn("eeo", allowed)
+        self.assertNotIn("work_authorization", allowed)
+
+    def test_the_ways_of_not_answering(self) -> None:
+        from apply import profile as prof
+
+        in_app = self.re.search(r"return /(.+)/i\.test\(option\);", self.app).group(1)
+        self.assertEqual(in_app, prof._DECLINE_RX.pattern)
