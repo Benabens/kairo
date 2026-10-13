@@ -8,13 +8,19 @@ Pas d'API : la liste et la fiche sont des pages HTML, lues telles que le site le
 - fiche `GET https://<host>/offre-de-emploi/emploi-<titre en clair>_<numéro>.aspx` : une suite
   de champs étiquetés (`<h3>libellé</h3>` puis un bloc `id="fld…"`).
 
-Paramètres du registre : `host`, `lcid` (1036, le français, par défaut).
+Paramètre du registre : `host`. Les pages sont demandées en français (`LCID=1036`) : les
+libellés lus (contrats, champs) sont ceux-là.
 
 Le site range lui-même ses offres par CONTRAT (facette de la liste) : on ne lit que les
-contrats étudiants (« Stage », « Alternance », « Apprentissage », « Contrat prof. », « VIE »),
-jamais les CDI ni les thèses. La fiche ne donne pas de date de publication : elle reste
-vide, jamais inventée. Aucun nom de personne n'est repris : un champ dont le libellé désigne
-un contact est laissé de côté.
+contrats étudiants, reconnus par leur libellé ENTIER (« Stage », « Alternance »,
+« Apprentissage », « Contrat prof. », « VIE », « Contrat VIE »), jamais les CDI ni les thèses.
+Une liste qui annonce des offres et n'en montre aucune est une erreur, pas un board vide.
+Aucun nom de personne n'est repris : un champ dont le libellé désigne une personne (contact,
+recruteur, tuteur…) est laissé de côté.
+
+La date de parution n'est donnée que par certains clients (Framatome ; ni le CEA ni
+Stellantis), et dans la langue de l'OFFRE : « 13/10/2026 », « 18.06.2026 », « 9/29/2026 ».
+Elle n'est reprise que si jour et mois se départagent ; sinon elle reste vide, jamais inventée.
 
 Le lieu d'une fiche : la ville (à défaut le site : chaque client nomme ses champs), puis la
 zone géographique du site, que la fiche donne de la plus large à la plus précise (« Europe,
@@ -27,7 +33,8 @@ from __future__ import annotations
 import html
 import math
 import re
-from typing import Any
+from datetime import date
+from typing import Any, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from ..base import RawOpportunity
@@ -36,12 +43,15 @@ from .http import PoliteHttp
 
 PROVIDER = "talentsoft"
 _LIST = "/offre-de-emploi/liste-offres.aspx"
+_LCID = 1036  # le français
 _PAGE = 10
 _MAX_PAGES = 150
 _FACET_RE = re.compile(r'facet_Contract=(\d+)"[^>]*>\s*([^<(]+?)\s*\((\d+)\)\s*</a>')
-# Contrats qu'un étudiant peut prendre. Une thèse ou un post-doctorat n'en sont pas.
+# Contrats qu'un étudiant peut prendre, par leur libellé entier : « Fonctionnaire stagiaire »,
+# « Contrat projet », « Assurance vie », une thèse ou un post-doctorat n'en sont pas.
 _STUDENT_CONTRACT_RE = re.compile(
-    r"(?i)\bstages?\b|stagiaire|alternan|apprenti|contrat pro|\bv\.?i\.?e\b|professionnalisation"
+    r"(?i)stages?|alternances?|apprentissages?|contrats? d['’]apprentissage|"
+    r"contrats? de professionnalisation|contrats? prof?\.?|(?:contrats? )?v\.?i\.?e\.?"
 )
 _TOTAL_RE = re.compile(r"\((\d+)\s+offres?,\s*page\s+\d+\)")
 _CARD_RE = re.compile(r'<div class="ts-offer-card Layer".*?</ul>', re.S)
@@ -52,32 +62,52 @@ _ITEM_RE = re.compile(r"<li[^>]*>(.*?)</li>", re.S)
 # Une fiche : `<h3>libellé</h3>` puis le champ, jusqu'au titre suivant.
 _FIELD_RE = re.compile(r"<h3>\s*(.*?)\s*</h3>(.*?)(?=<h[23][ >]|\Z)", re.S)
 _FIELD_ID_RE = re.compile(r'id="(fld\w+)"')
-_CONTACT_RE = re.compile(r"(?i)contact|recruteu|interlocuteur|manager|tuteur|e-?mail|téléphone")
-_OFFER_PATH_RE = re.compile(r"/[\w-]+_(\d+)\.aspx$")
+_LINE_BREAK_RE = re.compile(r"(?i)<br\s*/?>|</p>|</li>|</div>")
+# Libellés qu'un client donne à un champ qui désigne une personne : jamais repris.
+_PERSON_LABEL_RE = re.compile(
+    r"(?i)contact|recruteu|chargée? de recrutement|interlocut|manager|"
+    r"responsable hi[ée]rarchique|tuteur|tutrice|encadrant|ma[iî]tre de stage|demandeur|"
+    r"courriel|e-?mail|\bmail\b|t[ée]l[ée]phone|\bt[ée]l\b"
+)
+# Les deux formes d'adresse d'une offre (français, anglais) ; la troisième est celle des flux.
+_OFFER_PATH_RE = re.compile(r"(?i)^/(?:offre-de-emploi/emploi|job/job)-[^/]*_(\d+)\.aspx$")
+_FEED_PATH = "/pages/offre/detailoffre.aspx"
+_PUBLISHED_RE = re.compile(
+    r'ts-offer-page__maj-date"[^>]*>\s*<h3>\s*(.*?)\s*</h3>\s*([^<]+?)\s*<', re.S
+)
+_SHOWN_DATE_RE = re.compile(r"(\d{1,2})[./](\d{1,2})[./](\d{4})")
+# Libellés des langues qui écrivent le jour d'abord (français, allemand).
+_DAY_FIRST_LABEL_RE = re.compile(r"(?i)parution|veröffentlichung")
+_TITLE = "fldjobdescription_jobtitle"
+_CONTRACT = "fldjobdescription_contract"
 _CITY = "fldlocation_joblocation"
 _AREA = "fldlocation_location_geographicalareacollection"
-# Champ libre du bloc « lieu » qui tient lieu de ville quand le site n'a pas de champ « Ville ».
-_PLACE_LABEL_RE = re.compile(r"(?i)^(?:ville|site|lieu)\b")
-_SPACE_RE = re.compile(r"\s+")
+# Champ libre du bloc « lieu » qui tient lieu de ville quand le site n'a pas de champ « Ville »
+# (« Site » chez Framatome) ; « Site internet » ou « Lieu de formation » n'en sont pas.
+_PLACE_LABEL_RE = re.compile(r"(?i)(?:ville|site|lieu)(?: de travail| du poste)?")
 
 
-def _clean(value: str) -> str:
-    return _SPACE_RE.sub(" ", html.unescape(re.sub(r"<[^>]+>", " ", value))).strip()
+class _Field(NamedTuple):
+    """Un champ d'une fiche : son libellé, son texte, et le HTML dont il vient."""
+
+    label: str
+    text: str
+    raw: str
 
 
 def _get(http: PoliteHttp, target: BoardTarget, path: str, **params: Any) -> str:
-    query = {**params, "LCID": target.params.get("lcid", 1036)}
-    response = http.get(f"https://{target.params['host']}{path}", params=query)
+    response = http.get(f"https://{target.params['host']}{path}", params={**params, "LCID": _LCID})
     response.raise_for_status()
     return response.text
 
 
-def student_contracts(page: str) -> list[tuple[str, str]]:
+def _student_contracts(page: str) -> list[tuple[str, str]]:
     """Les contrats étudiants de la facette « Contrat » d'une page de liste : (numéro, libellé)."""
     found: dict[str, str] = {}
     for number, label, _count in _FACET_RE.findall(page):
-        if _STUDENT_CONTRACT_RE.search(label):
-            found.setdefault(number, _clean(label))
+        label = plain_text(label)
+        if _STUDENT_CONTRACT_RE.fullmatch(label):
+            found.setdefault(number, label)
     return list(found.items())
 
 
@@ -88,12 +118,12 @@ def _cards(page: str, contract: str) -> list[Stub]:
         if not link:
             continue
         # Les lignes de la carte : référence, contrat, département, ville.
-        items = [_clean(item) for item in _ITEM_RE.findall(card)]
+        items = [plain_text(item) for item in _ITEM_RE.findall(card)]
         places = [item for item in items[2:] if item][::-1]
         stubs.append(
             Stub(
                 id=link.group(2),
-                title=_clean(link.group(3)),
+                title=plain_text(link.group(3)),
                 location=", ".join(places),
                 url=html.unescape(link.group(1)),
                 student=True,
@@ -105,7 +135,7 @@ def _cards(page: str, contract: str) -> list[Stub]:
 
 def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
     host = target.params["host"]
-    contracts = student_contracts(_get(http, target, _LIST))
+    contracts = _student_contracts(_get(http, target, _LIST))
     if not contracts:
         raise ValueError("talentsoft : la liste ne montre plus de contrat étudiant")
     stubs: dict[str, Stub] = {}
@@ -116,83 +146,105 @@ def listing(http: PoliteHttp, target: BoardTarget) -> list[Stub]:
                 params["page"] = page
             text = _get(http, target, _LIST, **params)
             total = _TOTAL_RE.search(text)
+            announced = int(total.group(1)) if total else None
             found = _cards(text, label)
+            # Des offres annoncées (ou une première page sans total) et aucune carte : la page
+            # a changé de forme, ou c'est une page d'erreur servie en 200.
+            if not found and (announced or (announced is None and page == 1)):
+                raise ValueError(f"talentsoft : la liste « {label} » ne montre aucune offre")
             new = 0
             for stub in found:
                 if stub.id not in stubs:
                     stub.url = f"https://{host}{stub.url}"
                     stubs[stub.id] = stub
                     new += 1
-            pages = math.ceil(int(total.group(1)) / _PAGE) if total else page + 1
+            pages = math.ceil(announced / _PAGE) if announced is not None else page + 1
             if not new or page >= pages:
                 break
     return list(stubs.values())
 
 
-def _fields(page: str) -> dict[str, tuple[str, str]]:
-    """Les champs d'une fiche, dans l'ordre de la page : identifiant → (libellé, texte)."""
-    fields: dict[str, tuple[str, str]] = {}
+def _fields(page: str) -> dict[str, _Field]:
+    """Les champs d'une fiche, dans l'ordre de la page, par identifiant."""
+    fields: dict[str, _Field] = {}
     for label, block in _FIELD_RE.findall(page):
         field = _FIELD_ID_RE.search(block)
-        text = plain_text(block)
-        if field and text and not _CONTACT_RE.search(label):
-            fields.setdefault(field.group(1), (_clean(label), text))
+        label, text = plain_text(label), plain_text(block)
+        if field and text and not _PERSON_LABEL_RE.search(label):
+            fields.setdefault(field.group(1), _Field(label, text, block))
     return fields
 
 
-def _first_line(text: str) -> str:
-    return text.strip().splitlines()[0].strip() if text.strip() else ""
+def _first_item(field: _Field | None) -> str:
+    """La première valeur d'un champ qui peut en porter plusieurs (une par ligne de la page)."""
+    if field is None:
+        return ""
+    return next((item for item in map(plain_text, _LINE_BREAK_RE.split(field.raw)) if item), "")
 
 
-def _place(fields: dict[str, tuple[str, str]]) -> str:
+def _place(fields: dict[str, _Field]) -> str:
     """Le lieu d'une fiche : ville ou site, puis la zone du site retournée (précise → large)."""
-    city = fields.get(_CITY, ("", ""))[1]
-    if not city:
-        city = next(
-            (
-                text
-                for name, (label, text) in fields.items()
-                if name.startswith("fldlocation_") and _PLACE_LABEL_RE.match(label)
-            ),
-            "",
-        )
-    area = _first_line(fields.get(_AREA, ("", ""))[1])
-    zones = [zone.strip() for zone in area.split(",")]
-    return ", ".join(part for part in (_first_line(city), *reversed(zones)) if part)
+    city = fields.get(_CITY) or next(
+        (
+            field
+            for name, field in fields.items()
+            if name.startswith("fldlocation_")
+            and name != _AREA
+            and _PLACE_LABEL_RE.fullmatch(field.label)
+        ),
+        None,
+    )
+    zones = [zone.strip() for zone in _first_item(fields.get(_AREA)).split(",")]
+    return ", ".join(part for part in (_first_item(city), *reversed(zones)) if part)
+
+
+def _published(page: str) -> str | None:
+    """La date de parution d'une fiche (ISO), si elle la donne et qu'elle se lit sans doute :
+    par la langue du libellé ou le point (jour d'abord), sinon par un nombre au-dessus de 12."""
+    block = _PUBLISHED_RE.search(page)
+    shown = _SHOWN_DATE_RE.fullmatch(block.group(2).strip()) if block else None
+    if not block or not shown:
+        return None
+    first, second, year = (int(part) for part in shown.groups())
+    if "." in block.group(2) or _DAY_FIRST_LABEL_RE.search(block.group(1)) or first > 12:
+        day, month = first, second
+    elif second > 12:
+        day, month = second, first
+    else:
+        return None
+    try:
+        return date(year, month, day).isoformat()
+    except ValueError:
+        return None
 
 
 def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
-    parts = urlsplit(stub.url)
-    fields = _fields(_get(http, target, parts.path))
+    page = _get(http, target, urlsplit(stub.url).path)
+    fields = _fields(page)
     if not fields:
         raise ValueError("talentsoft : la fiche de l'offre ne porte plus ses champs")
-
-    def value(name: str) -> str:
-        return fields.get(name, ("", ""))[1]
-
-    lines = [
-        f"{label} : {text}"
-        for name, (label, text) in fields.items()
-        if name != "fldjobdescription_jobtitle"
-    ]
+    title, contract = fields.get(_TITLE), fields.get(_CONTRACT)
+    lines = [f"{field.label} : {field.text}" for name, field in fields.items() if name != _TITLE]
     return offer(
         target,
-        title=value("fldjobdescription_jobtitle") or stub.title,
+        title=title.text if title else stub.title,
         location=_place(fields) or stub.location,
         url=stub.url,
         description="\n".join(lines),
-        employment_type=value("fldjobdescription_contract")
-        or str(stub.raw.get("employment_type") or ""),
+        posted_at=_published(page),
+        employment_type=contract.text if contract else str(stub.raw.get("employment_type") or ""),
     )
 
 
 def posting_id(url: str) -> str | None:
     parts = urlsplit(url)
-    match = _OFFER_PATH_RE.search(parts.path)
+    match = _OFFER_PATH_RE.match(parts.path)
     if match:
         return match.group(1)
-    if parts.path.lower().endswith("/detailoffre.aspx"):
-        return (parse_qs(parts.query).get("idOffre") or [None])[0]
+    if parts.path.lower() == _FEED_PATH:
+        query = {name.lower(): values for name, values in parse_qs(parts.query).items()}
+        number = (query.get("idoffre") or [""])[0]
+        return number if number.isdigit() else None
     return None
 
 

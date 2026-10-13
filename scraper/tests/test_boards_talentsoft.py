@@ -9,12 +9,14 @@ import httpx
 
 from scoring.geo import city_key, countries_of
 from sources.boards import talentsoft
-from sources.boards.core import BoardTarget, Stub
+from sources.boards.core import BoardTarget, Stub, classify, is_student
 from tests.boards_fixtures import load, replay
 
 _HOST = "www.emploi.cea.fr"
 CEA = BoardTarget(provider="talentsoft", name="CEA", slug=_HOST, params={"host": _HOST})
 _LIST = "/offre-de-emploi/liste-offres.aspx"
+# Une liste sans offre, telle que le site la titre.
+_EMPTY_LIST = "<html><head><title>X - Résultat (0 offres, page 1)</title></head></html>"
 _OFFER = (
     "/offre-de-emploi/emploi-stage-suivi-experimental-du-metabolisme-de-vegetaux-par-"
     "spectroscopie-infrarouge-h-f_42102.aspx"
@@ -74,12 +76,52 @@ class TalentsoftListingTests(unittest.TestCase):
             "endommagement-dans-les-composites-cmc-h-f_41650.aspx",
         )
 
-    def test_contrats_etudiants_d_un_autre_site(self) -> None:
-        """Stellantis nomme ses contrats autrement : « Apprentissage », « Contrat VIE »."""
-        contracts = talentsoft.student_contracts(load("talentsoft/psa_list.html"))
+    def contracts_asked(self, front_page: str) -> list[str]:
+        """Les contrats dont la liste est demandée, pour une page d'accueil de la liste."""
+
+        def site(request: httpx.Request) -> httpx.Response:
+            if "facet_Contract" in request.url.params:
+                return httpx.Response(200, text=_EMPTY_LIST)
+            return httpx.Response(200, text=front_page)
+
+        http, seen = replay(site)
+        talentsoft.listing(http, CEA)
+        return [r.url.params["facet_Contract"] for r in seen if "facet_Contract" in r.url.params]
+
+    def test_contrats_etudiants_des_autres_sites(self) -> None:
+        """Chaque client nomme ses contrats : « Apprentissage » et « Contrat VIE » chez
+        Stellantis, « Contrat prof. » et « VIE » chez Framatome. CDI et CDD ne sont pas lus."""
         self.assertEqual(
-            contracts, [("579", "Stage"), ("1871", "Apprentissage"), ("1873", "Contrat VIE")]
+            self.contracts_asked(load("talentsoft/psa_list.html")), ["579", "1871", "1873"]
         )
+        self.assertEqual(
+            self.contracts_asked(load("talentsoft/framatome_list.html")),
+            ["13109", "13112", "13094", "13099"],
+        )
+
+    def test_un_libelle_qui_ressemble_a_un_contrat_etudiant_n_en_est_pas_un(self) -> None:
+        """Le libellé ENTIER doit être un contrat étudiant : « Fonctionnaire stagiaire »,
+        « Contrat projet » et « Assurance vie » n'en sont pas."""
+        page = load("talentsoft/framatome_list.html")
+        for label in ("Fonctionnaire stagiaire", "Contrat projet", "Assurance vie"):
+            self.assertIn(">CDD (36)<", page)
+            lookalike = page.replace(">CDD (36)<", f">{label} (36)<")
+            self.assertNotIn("13105", self.contracts_asked(lookalike), label)
+
+    def test_une_liste_qui_annonce_des_offres_et_n_en_montre_aucune(self) -> None:
+        """Cartes renommées, page d'erreur en 200 : la liste annonce 394 stages et n'en montre
+        aucun. C'est une erreur du board, pas un board vide."""
+
+        def site(request: httpx.Request) -> httpx.Response:
+            if "facet_Contract" not in request.url.params:
+                return httpx.Response(200, text=load("talentsoft/cea_list.html"))
+            body = load("talentsoft/cea_stage_page1.html")
+            self.assertIn("ts-offer-card", body)
+            return httpx.Response(200, text=body.replace("ts-offer-card", "ts-carte"))
+
+        http, _ = replay(site)
+        with self.assertRaises(ValueError):
+            talentsoft.listing(http, CEA)
 
     def test_une_page_en_erreur_ou_sans_contrat_n_est_pas_un_board_vide(self) -> None:
         def down(request: httpx.Request) -> httpx.Response | None:
@@ -112,7 +154,7 @@ class TalentsoftDetailTests(unittest.TestCase):
         self.assertEqual(offer.location, "Grenoble, Isère (38), Auvergne-Rhône-Alpes, France")
         self.assertEqual(offer.kind, "internship")
         self.assertEqual(offer.source, "ats:talentsoft:www.emploi.cea.fr")
-        self.assertIsNone(offer.posted_at)  # la fiche ne donne pas de date de publication
+        self.assertIsNone(offer.posted_at)  # la fiche du CEA ne donne pas de date de parution
 
     def test_le_texte_garde_les_champs_de_la_fiche_et_leur_nom(self) -> None:
         """La fiche est une suite de champs étiquetés : durée, diplôme préparé, langues,
@@ -160,6 +202,114 @@ class TalentsoftDetailTests(unittest.TestCase):
                 self.assertEqual(city_key(offer.location), city)
                 self.assertEqual(countries_of(offer.location), ("FR",))
 
+    def test_le_lieu_ne_prend_ni_une_seconde_zone_ni_un_champ_voisin(self) -> None:
+        """Une offre ouverte dans deux zones : la première seule fait le lieu. Un champ
+        « Site internet » ou « Lieu de formation » n'est pas la ville."""
+        host = "framatome-career.talent-soft.com"
+        target = BoardTarget(provider="talentsoft", name="X", slug=host, params={"host": host})
+        stub = Stub(
+            id="1", title="Stage", location="", url=f"https://{host}/offre-de-emploi/emploi-a_1.aspx"
+        )
+        page = load("talentsoft/framatome_offer_27786.html")
+        zone = "France, Bourgogne-Franche-Comté, Saône et loire (71)"
+        self.assertIn(f">{zone}</p>", page)
+        two = page.replace(f">{zone}</p>", f">{zone}<br />France, Ile-de-France, Paris (75)</p>")
+        self.assertIn("\tSite\n", page)
+        zones_only = "Saône et loire (71), Bourgogne-Franche-Comté, France"
+        cases = {
+            two: f"Le Creusot, {zones_only}",
+            page.replace("\tSite\n", "\tSite internet\n"): zones_only,
+            page.replace("\tSite\n", "\tLieu de formation\n"): zones_only,
+        }
+        for body, place in cases.items():
+
+            def site(request: httpx.Request, body: str = body) -> httpx.Response:
+                return httpx.Response(200, text=body)
+
+            http, _ = replay(site)
+            self.assertEqual(talentsoft.detail(http, target, stub).location, place)
+
+    def test_un_champ_qui_designe_une_personne_n_entre_pas_dans_le_texte(self) -> None:
+        """Les libellés que les clients donnent à un contact : aucun n'est repris."""
+        host = "framatome-career.talent-soft.com"
+        target = BoardTarget(provider="talentsoft", name="X", slug=host, params={"host": host})
+        stub = Stub(
+            id="1", title="Stage", location="", url=f"https://{host}/offre-de-emploi/emploi-a_1.aspx"
+        )
+        page = load("talentsoft/framatome_offer_27786.html")
+        self.assertIn("Déplacements", page)
+        labels = (
+            "Chargé de recrutement", "Chargée de recrutement", "Demandeur", "Encadrant",
+            "Maître de stage", "Mail", "Tél.", "Contact", "Tuteur", "Responsable hiérarchique",
+        )  # fmt: skip
+        for label in labels:
+            with self.subTest(label=label):
+                body = page.replace("Déplacements", label)
+
+                def site(request: httpx.Request, body: str = body) -> httpx.Response:
+                    return httpx.Response(200, text=body)
+
+                http, _ = replay(site)
+                text = talentsoft.detail(http, target, stub).description
+                self.assertNotIn(label, text)
+                self.assertNotIn("Occasionnels", text)
+
+    def test_un_stage_dont_le_titre_ne_le_dit_pas(self) -> None:
+        """Le contrat de la fiche est « Stage » : c'est un stage, quel que soit son titre."""
+        host = "framatome-career.talent-soft.com"
+        target = BoardTarget(provider="talentsoft", name="X", slug=host, params={"host": host})
+        stub = Stub(
+            id="1", title="x", location="", url=f"https://{host}/offre-de-emploi/emploi-a_1.aspx"
+        )
+        page = load("talentsoft/framatome_offer_27786.html")
+        title = "Stage - Ingénieur calculs CFD"
+        self.assertIn(title, page)
+        body = page.replace(title, "Ingénieur calculs CFD")
+
+        def site(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, text=body)
+
+        http, _ = replay(site)
+        self.assertEqual(talentsoft.detail(http, target, stub).kind, "internship")
+
+    def test_le_contrat_se_lit_pour_lui_meme(self) -> None:
+        """« Stage » en type de contrat fait un stage ; le mot anglais « stage » au milieu d'un
+        titre n'en fait toujours pas un."""
+        self.assertEqual(classify("Ingénieur calculs CFD", "Stage"), "internship")
+        self.assertTrue(is_student("Ingénieur calculs CFD", "Stage"))
+        self.assertEqual(classify("Early Stage Investor", "Full time"), "job")
+        self.assertEqual(classify("Ingénieur calculs CFD", "CDI"), "job")
+
+    def test_la_date_de_parution_quand_la_fiche_la_donne(self) -> None:
+        """Framatome affiche la date de parution, dans la langue de l'OFFRE et non de la page :
+        « 13/10/2026 » (français), « 18.06.2026 » (allemand), « 9/29/2026 » (anglais, mois
+        d'abord) — relevés du 13/10/2026 sur trois offres ; la fiche enregistrée est rejouée avec
+        chacun des trois blocs. Un jour et un mois qu'on ne peut pas départager : pas de date."""
+        host = "framatome-career.talent-soft.com"
+        target = BoardTarget(provider="talentsoft", name="X", slug=host, params={"host": host})
+        stub = Stub(
+            id="1", title="Stage", location="", url=f"https://{host}/offre-de-emploi/emploi-a_1.aspx"
+        )
+        page = load("talentsoft/framatome_offer_27786.html")
+        french = ("Date de parution", "13/10/2026")
+        self.assertIn(french[0], page)
+        self.assertIn(french[1], page)
+        seen = {
+            french: "2026-10-13",
+            ("Datum der Veröffentlichung", "18.06.2026"): "2026-06-18",
+            ("Publication date", "9/29/2026"): "2026-09-29",
+            ("Publication date", "3/4/2026"): None,
+        }
+        for (label, shown), expected in seen.items():
+            with self.subTest(shown=shown):
+                body = page.replace(french[0], label).replace(french[1], shown)
+
+                def site(request: httpx.Request, body: str = body) -> httpx.Response:
+                    return httpx.Response(200, text=body)
+
+                http, _ = replay(site)
+                self.assertEqual(talentsoft.detail(http, target, stub).posted_at, expected)
+
     def test_detection_et_identifiant(self) -> None:
         self.assertEqual(
             talentsoft.detect("https://framatome-career.talent-soft.com/accueil.aspx", ""),
@@ -181,3 +331,17 @@ class TalentsoftDetailTests(unittest.TestCase):
             "42102",
         )
         self.assertIsNone(talentsoft.posting_id(f"https://www.emploi.cea.fr{_LIST}"))
+        self.assertEqual(
+            talentsoft.posting_id("https://www.emploi.cea.fr/job/job-internship-x_42102.aspx"),
+            "42102",
+        )
+        self.assertEqual(
+            talentsoft.posting_id("https://www.emploi.cea.fr/pages/offre/DetailOffre.aspx?idoffre=7"),
+            "7",
+        )
+        # Une adresse en `_<n>.aspx` qui n'a pas la forme d'une offre Talentsoft : pas un numéro.
+        for other in (
+            "https://careers.example.com/JobDetail_2.aspx?JobID=101",
+            "https://www.example.com/news/article_15.aspx",
+        ):
+            self.assertIsNone(talentsoft.posting_id(other), other)
