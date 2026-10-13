@@ -83,7 +83,8 @@ export function safeLink(value: unknown, apiBase: string): DocumentLink | null {
   return url.protocol === "http:" && apiBase.startsWith("http://") && url.origin === new URL(apiBase).origin ? { url: url.href } : null;
 }
 
-function base64(bytes: Uint8Array): string {
+/** Le contenu d'un fichier tel qu'il voyage dans un message de l'extension. */
+export function base64(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
@@ -108,5 +109,5 @@ export async function profileFile(kind: ProfileKind, owner: Owner | null | undef
   if (!link) return null;
   const got = await deps.download(link.url).catch(() => null);
   if (!got?.ok || got.bytes.length > MAX_DOCUMENT_BYTES || !isPdf(got.bytes)) return null;
-  return { name: uploadName(kind, owner), type: "application/pdf", data: base64(got.bytes), origin: "profile" };
+  return { name: uploadName(kind, owner), type: "application/pdf", data: base64(got.bytes) };
 }

@@ -13,7 +13,7 @@ import { TERMINAL_STATES } from "@kairo/lib/copilot";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
-import { PROFILE_KINDS, type DocumentsState, type ProfileKind } from "../shared/documents";
+import { PROFILE_KINDS, base64, type DocumentsState, type ProfileKind } from "../shared/documents";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
 import type { QueueView } from "../background/queue";
@@ -302,10 +302,7 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose, o
 /* Les documents à joindre : ceux du profil Kairo, ou un fichier de l'appareil */
 /* ------------------------------------------------------------------ */
 async function stored(file: File): Promise<StoredFile> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return { name: file.name, type: file.type || "application/pdf", data: btoa(binary) };
+  return { name: file.name, type: file.type || "application/pdf", data: base64(new Uint8Array(await file.arrayBuffer())) };
 }
 
 function DocumentRow({ kind, entry, reachable, onChange }: { kind: ProfileKind; entry: DocumentsState["documents"][ProfileKind]; reachable: boolean; onChange: () => void }) {

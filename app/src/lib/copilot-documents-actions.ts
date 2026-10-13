@@ -45,11 +45,11 @@ export async function loadDocuments(): Promise<DocumentsLoad> {
 }
 
 /**
- * Après le dépôt par le navigateur (`present`) : le document est-il vraiment arrivé ? Sinon
- * (`present` faux) : il est retiré. Le CV d'un compte qui tient son profil candidat ici y est
- * aussi noté présent ou absent (`registerCv`), pour que « Profil candidat » dise la même chose.
+ * Le dépôt ou le retrait d'un document, côté serveur. Le CV d'un compte qui tient son profil
+ * candidat ici y est aussi noté présent ou absent (`registerCv`), pour que « Profil candidat »
+ * dise la même chose.
  */
-export async function settleDocument(kind: string, present: boolean): Promise<DocumentDone> {
+async function settle(kind: string, present: boolean): Promise<DocumentDone> {
   const known = documentKind(kind);
   if (!known) return { ok: false, error: "Ce document n'existe pas." };
   const failed = present ? "Le document n'est pas arrivé. Dépose-le à nouveau." : "Le document n'a pas pu être retiré. Réessaie.";
@@ -76,4 +76,14 @@ export async function settleDocument(kind: string, present: boolean): Promise<Do
   } catch {
     return { ok: false, error: failed };
   }
+}
+
+/** Après le dépôt par le navigateur : le document est-il vraiment arrivé dans le dossier du compte ? */
+export async function confirmDocument(kind: string): Promise<DocumentDone> {
+  return settle(kind, true);
+}
+
+/** Retire le document du dossier du compte. */
+export async function removeDocument(kind: string): Promise<DocumentDone> {
+  return settle(kind, false);
 }

@@ -13,8 +13,6 @@ export interface StoredFile {
   type: string;
   /** Contenu en base64 (les messages de l'extension sont du JSON). */
   data: string;
-  /** D'où il vient : choisi sur cet appareil (défaut), ou déposé dans le profil Kairo et lu à la demande. */
-  origin?: "device" | "profile";
 }
 
 export type FileKind = "cv" | "cover_letter" | "transcript";

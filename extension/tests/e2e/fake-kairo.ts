@@ -128,7 +128,7 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
     const wanted = /^\/documents\/([^/]+)$/.exec(path)?.[1] as "cv" | "transcript" | undefined;
     if (method === "GET" && wanted) {
       return documents[wanted]
-        ? [200, { url: `${origin}/files/${wanted}.pdf?token=court`, name: wanted === "cv" ? "CV.pdf" : "Transcript.pdf", type: "application/pdf" }]
+        ? [200, { url: `${origin}/files/${wanted}.pdf?token=court` }]
         : [404, { error: { code: "not_found", message: "Pas de document dans ton profil Kairo." } }];
     }
     if (path.startsWith("/runs?")) {

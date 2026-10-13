@@ -3,7 +3,7 @@
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { DOCUMENT_BUCKET, DOCUMENT_KINDS, DOCUMENTS, documentPath, documentProblem, type DocumentKind } from "@/lib/copilot-documents";
-import { loadDocuments, settleDocument } from "@/lib/copilot-documents-actions";
+import { confirmDocument, loadDocuments, removeDocument } from "@/lib/copilot-documents-actions";
 import { getSupabase, supabaseConfigured } from "@/lib/supabase";
 
 /**
@@ -72,7 +72,7 @@ export function DocumentControl({ kind, onChange }: { kind: DocumentKind; onChan
           .upload(documentPath(docs.userId, kind), file, { upsert: true, contentType: "application/pdf" });
         if (failed) throw new Error("upload");
       }
-      const done = await settleDocument(kind, true);
+      const done = await confirmDocument(kind);
       if (!done.ok) throw new Error("settle");
       settled(true);
       toast.success(`${label} déposé`);
@@ -87,7 +87,7 @@ export function DocumentControl({ kind, onChange }: { kind: DocumentKind; onChan
   async function remove() {
     setError(null);
     setBusy(true);
-    const done = await settleDocument(kind, false);
+    const done = await removeDocument(kind);
     setBusy(false);
     if (!done.ok) return setError(done.error);
     settled(false);

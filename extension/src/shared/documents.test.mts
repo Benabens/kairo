@@ -68,7 +68,7 @@ describe("le document du profil, lu à la demande", () => {
       link: async (kind) => (seen.push(kind), link()),
       download: async (url) => (seen.push(url), { ok: true, bytes: PDF }),
     });
-    assert.deepEqual(file, { name: "Ada_Martin_CV.pdf", type: "application/pdf", data: Buffer.from(PDF).toString("base64"), origin: "profile" });
+    assert.deepEqual(file, { name: "Ada_Martin_CV.pdf", type: "application/pdf", data: Buffer.from(PDF).toString("base64") });
     assert.deepEqual(seen, ["cv", link().url]);
   });
 

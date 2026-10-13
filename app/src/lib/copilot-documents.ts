@@ -22,8 +22,6 @@ export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 export interface DocumentSpec {
   /** Nom dans le dossier du compte : un seul par type, remplacé à chaque dépôt. */
   stored: string;
-  /** Nom du fichier tel que l'employeur le reçoit. */
-  upload: string;
   label: string;
   /** Ce que la personne lit quand le document manque : quoi faire. */
   missing: string;
@@ -32,13 +30,11 @@ export interface DocumentSpec {
 export const DOCUMENTS: Record<DocumentKind, DocumentSpec> = {
   cv: {
     stored: "cv.pdf",
-    upload: "CV.pdf",
     label: "CV",
     missing: "Pas de CV dans ton profil Kairo : dépose-le dans Réglages › Copilote, ou joins-le dans la page.",
   },
   transcript: {
     stored: "transcript.pdf",
-    upload: "Transcript.pdf",
     label: "Relevé de notes",
     missing: "Pas de relevé de notes dans ton profil Kairo : dépose-le dans Réglages › Copilote, ou joins-le dans la page.",
   },

@@ -62,7 +62,7 @@ import {
   type RunView,
 } from "./copilot";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
-import { officialTarget, type OfficialTarget } from "./official-form";
+import { officialTargets } from "./official-form-db";
 import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
 import { fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
@@ -348,7 +348,7 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
   const offers = partial.length
     ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url,title,company,location,duplicate_of").in("id", [...new Set(partial.map((a) => a.opportunity_id))]))
     : [];
-  const official = await officialForms(sb, apps, offers);
+  const official = await officialTargets(sb, apps, offers);
   return runs.map((run) => {
     const app = apps.find((a) => a.id === run.application_id);
     const seen = offers.find((o) => o.id === app?.opportunity_id);
@@ -385,29 +385,6 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
       createdAt: run.created_at,
     };
   });
-}
-
-/**
- * Le formulaire officiel de chaque candidature dont l'offre vient d'un agrégateur (LinkedIn,
- * Indeed — le copilote n'y lit ni n'y écrit rien) : l'adresse donnée par la personne
- * (`application_official_form`, migration 112), sinon la même annonce tenue d'une page carrière
- * par le catalogue (`duplicate_of`, 091), si CE compte la voit. Rien de connu : rien, l'adresse
- * de l'offre reste. Table absente ou illisible : comme si personne n'avait rien donné.
- */
-async function officialForms(sb: SupabaseClient, apps: JobRow[], offers: OfferRow[]): Promise<Map<string, OfficialTarget>> {
-  const found = new Map<string, OfficialTarget>();
-  if (apps.length === 0) return found;
-  const given = await sb.from("application_official_form").select("application_id,url").in("application_id", apps.map((a) => a.id));
-  const chosen = new Map(((given.error ? [] : (given.data ?? [])) as { application_id: string; url: string }[]).map((r) => [r.application_id, r.url]));
-  const keptIds = [...new Set(offers.map((o) => o.duplicate_of).filter((id): id is string => typeof id === "string"))];
-  const kept = keptIds.length ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url").in("id", keptIds)) : [];
-  for (const app of apps) {
-    // L'offre n'est lue que pour les dossiers incomplets : l'adresse donnée vaut sans elle.
-    const offer = offers.find((o) => o.id === app.opportunity_id);
-    const target = officialTarget(offer ?? { url: null, source: null }, { chosen: chosen.get(app.id), kept: offer ? kept.find((k) => k.id === offer.duplicate_of) : null });
-    if (target) found.set(app.id, target);
-  }
-  return found;
 }
 
 const RUN_MISSING = "Remplissage introuvable.";
@@ -580,7 +557,7 @@ export function getDocument(request: Request, kind: string): Promise<Response> {
     if (!documentsIn(await storedNames(sb, userId))[known]) refuse(404, "not_found", spec.missing);
     const { data, error } = await sb.storage.from(DOCUMENT_BUCKET).createSignedUrl(documentPath(userId, known), DOCUMENT_LINK_SECONDS);
     if (error || !data?.signedUrl) refuse(503, "server", UNREACHABLE);
-    return json({ url: data.signedUrl, name: spec.upload, type: "application/pdf" });
+    return json({ url: data.signedUrl });
   });
 }
 

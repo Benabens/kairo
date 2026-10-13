@@ -61,6 +61,7 @@ import { parseStats, type StatRow } from "./apply-stats";
 import type { AiQuota, QueueFacts } from "./send-queue";
 import { aggregatorOf } from "./ats";
 import { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, type OfficialCandidate } from "./official-form";
+import { officialTargets, type OfferLine } from "./official-form-db";
 import { MOCK_APPLY_STATS } from "./mock-data";
 import { isOwner } from "./owner";
 import { createDevOwnerSupabase } from "./supabase-dev";
@@ -607,28 +608,19 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
   return facts;
 }
 
-type OfferLine = { id: string; url: string | null; source: string | null; duplicate_of: string | null };
-
 /**
- * Le formulaire officiel de chaque offre d'agrégateur de la liste, sous la RLS du compte :
- * l'adresse que la personne a donnée pour SA candidature (migration 112), sinon la même annonce
- * tenue d'une page carrière par le catalogue (`duplicate_of`, 091). Rien de connu, ou table
- * absente : rien.
+ * Le formulaire officiel des offres SUIVIES de la liste (identifiant d'offre → cible), sous la
+ * RLS du compte : voir `officialTargets`.
  */
 async function officialOf(sb: SupabaseClient, offers: OfferLine[]): Promise<Map<string, { url: string; source: string | null }>> {
   const found = new Map<string, { url: string; source: string | null }>();
-  const ids = offers.map((o) => o.id);
-  if (ids.length === 0) return found;
-  const apps = await sb.from("application").select("id,opportunity_id").in("opportunity_id", ids);
-  const appOf = new Map(((apps.error ? [] : (apps.data ?? [])) as { id: string; opportunity_id: string }[]).map((a) => [a.opportunity_id, a.id]));
-  const given = appOf.size ? await sb.from("application_official_form").select("application_id,url").in("application_id", [...appOf.values()]) : { data: [], error: null };
-  const chosen = new Map(((given.error ? [] : (given.data ?? [])) as { application_id: string; url: string }[]).map((r) => [r.application_id, r.url]));
-  const keptIds = [...new Set(offers.map((o) => o.duplicate_of).filter((id): id is string => typeof id === "string"))];
-  const keptRows = keptIds.length ? await sb.from("my_opportunity").select("id,url,source").in("id", keptIds) : { data: [], error: null };
-  const kept = new Map(((keptRows.error ? [] : (keptRows.data ?? [])) as { id: string; url: string | null; source: string | null }[]).map((k) => [k.id, k]));
-  for (const offer of offers) {
-    const target = officialTarget(offer, { chosen: chosen.get(appOf.get(offer.id) ?? ""), kept: offer.duplicate_of ? kept.get(offer.duplicate_of) : null });
-    if (target) found.set(offer.id, { url: target.url, source: target.source });
+  if (offers.length === 0) return found;
+  const read = await sb.from("application").select("id,opportunity_id").in("opportunity_id", offers.map((o) => o.id));
+  const apps = (read.error ? [] : (read.data ?? [])) as { id: string; opportunity_id: string }[];
+  const targets = await officialTargets(sb, apps, offers);
+  for (const app of apps) {
+    const target = targets.get(app.id);
+    if (target) found.set(app.opportunity_id, { url: target.url, source: target.source });
   }
   return found;
 }

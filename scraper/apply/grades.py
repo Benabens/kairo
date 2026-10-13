@@ -158,7 +158,6 @@ class ClassTable:
     elle a quelle mention."""
 
     name: str
-    to: str
     points: tuple[tuple[float, str], ...]
     """(seuil, mention), du seuil le plus haut au plus bas."""
 
@@ -191,7 +190,7 @@ def class_tables(raw: object) -> list[ClassTable]:
         if ranks != sorted(set(ranks)):
             continue
         name = str(entry.get("name") or "").strip()
-        out.append(ClassTable(name, "uk", tuple((t, str(n)) for t, n in points)))
+        out.append(ClassTable(name, tuple((t, str(n)) for t, n in points)))
     return out
 
 

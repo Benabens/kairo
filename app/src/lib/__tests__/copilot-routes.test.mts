@@ -584,11 +584,12 @@ describe("GET /documents : le CV et le relevé du compte, pour que l'extension l
   it("rend un lien de téléchargement COURT vers le document du compte — le fichier ne passe pas par Kairo", async () => {
     const [status, body] = await one("cv");
     assert.equal(status, 200);
-    assert.deepEqual([body.name, body.type], ["CV.pdf", "application/pdf"]);
+    // Rien d'autre que le lien : c'est l'extension qui nomme le fichier que l'employeur reçoit.
+    assert.deepEqual(Object.keys(body), ["url"]);
     const url = new URL(String(body.url));
     assert.equal(url.pathname, `/storage/v1/object/sign/apply-documents/${BEN}/cv.pdf`);
     assert.equal(url.searchParams.get("ttl"), "60");
-    assert.equal(((await one("transcript"))[1] as Row).name, "Transcript.pdf");
+    assert.match(String(((await one("transcript"))[1] as Row).url), new RegExp(`/${BEN}/transcript\\.pdf`));
   });
 
   it("jamais le document d'un autre compte : chacun le sien, par sa propre session", async () => {

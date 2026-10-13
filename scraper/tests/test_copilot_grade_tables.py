@@ -52,7 +52,7 @@ def answer(
 class ClassTableTests(unittest.TestCase):
     def test_a_class_table_is_read_or_ignored_never_repaired(self) -> None:
         (table,) = grades.class_tables([UK_TABLE])
-        self.assertEqual((table.name, table.to), ("mon école", "uk"))
+        self.assertEqual(table.name, "mon école")
         self.assertEqual(table.grade_of(5.6), "first")
         self.assertEqual(table.grade_of(5.25), "first")
         self.assertEqual(table.grade_of(4.61), "2:2")
