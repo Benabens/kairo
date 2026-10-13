@@ -791,19 +791,31 @@ CEA, Airbus, Stellantis, EDF, Sopra Steria, Framatome, Thales, Safran…), plate
 chacun ; mesurer avant / après sur les 100 premiers stages.
 
 **Livré** (rien en prod) : les trois sources réservées activées ; connecteur **Talentsoft** (CEA, Stellantis,
-Framatome) ; Airbus par le connecteur Workday ; les quatre réservés au propriétaire. Dassault Systèmes, EDF, Safran,
-MBDA : pas de collecte (conditions ou défi anti-robot). Thales (Phenom) et Sopra Steria (Attrax) : identifiés,
-connecteur non écrit. Six boards de fournisseur ajoutés (Pinterest, MongoDB, Artefact, Snowflake, Pinely, RAI
-Institute). Migration 107 (clé d'une offre Talentsoft = son numéro). L'audit ne lit plus la page carrière d'un site
-fermé aux robots (`probe: false`). 66 boards collectés, 7 réservés.
+Framatome), réservés au propriétaire ; Airbus (Workday) écrite, réservée et ÉTEINTE en attendant une décision de Ben
+sur la portée de ses conditions. Dassault Systèmes, EDF, Safran, MBDA : pas de collecte (conditions ou défi
+anti-robot). Thales (Phenom) et Sopra Steria (Attrax) : identifiés, connecteur non écrit. Six boards de fournisseur
+ajoutés, ouverts à tous (Pinterest, MongoDB, Artefact, Snowflake, Pinely, RAI Institute) — conditions de chaque
+employeur non lues, comme pour les 43 précédents. Migration 107 (clé d'une offre Talentsoft = son numéro, sur ses
+trois formes d'adresse seulement). L'audit ne lit plus la page carrière d'un site fermé aux robots (`probe: false`).
+65 boards collectés, dont 6 réservés.
 
-**Mesure** (`docs/SOURCES.md` § 12) : 58 des 100 premiers stages sans texte avant ; 50 projetés après. Sur les dix
-offres de tête des quatre employeurs français désormais lus, six ne sont plus publiées chez l'employeur.
+**Mesure** (`docs/SOURCES.md` § 12) : 58 des 100 premiers stages sans texte avant ; 51 projetés après (50 si Airbus
+est activée). Sur les dix offres de tête des quatre employeurs français lus à blanc, six ne sont plus publiées chez
+l'employeur.
+
+**Relecture** (deux relecteurs avant la PR) : la règle de clé de la 107 prenait toute adresse en `_<n>.aspx` (deux
+annonces d'un autre site se confondaient) ; Airbus était livrée activée alors que la session disait elle-même sa
+lecture incertaine ; le connecteur lisait « Fonctionnaire stagiaire » comme un contrat étudiant, rendait une liste
+vide sans erreur quand les cartes changeaient de forme, rangeait en poste un stage au titre muet et ne lisait pas la
+date de parution de Framatome ; des alias de sociétés ajoutés n'auraient rien changé aux lignes existantes. Corrigé.
 
 **Leçons** : (1) une offre de tête sans texte est souvent une annonce FERMÉE que LinkedIn garde : lire la page carrière
 ne la rend pas, la mesure le dit avant d'écrire le connecteur suivant. (2) Avant un connecteur maison, demander aux
-API de Greenhouse, Lever et Ashby si l'employeur y a un board : six requêtes ont rapporté autant que le connecteur
-Talentsoft. (3) Sur une plateforme où chaque client nomme ses champs (Talentsoft), enregistrer une fiche par client
-avant de croire le lieu : « Europe » pour pays chez l'un, pas de ville chez l'autre, vus seulement à la répétition.
-(4) Le test d'accord entre la clé SQL et les identifiants des connecteurs a arrêté une fausse lecture (Workday lisait
-`_42102.aspx` comme un numéro de réquisition) avant toute donnée.
+API de Greenhouse, Lever et Ashby si l'employeur y a un board : six requêtes ont rapporté quatre offres de tête, le
+connecteur Talentsoft trois. (3) Sur une plateforme où chaque client nomme ses champs (Talentsoft), enregistrer une
+fiche par client avant de croire le lieu ou la date : « Europe » pour pays chez l'un, pas de ville chez l'autre, une
+date écrite dans la langue de l'offre chez le troisième. (4) Une lecture de conditions que la session juge elle-même
+incertaine ne s'active pas « en attendant confirmation » : la ligne s'écrit éteinte. (5) Le test d'accord entre la
+clé SQL et les identifiants des connecteurs a arrêté une fausse lecture (Workday lisait `_42102.aspx` comme un numéro
+de réquisition) avant toute donnée ; il ne remplace pas un cas NÉGATIF écrit à la main (une adresse qui doit garder
+sa clé).

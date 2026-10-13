@@ -5,6 +5,10 @@
 > blanc le 13/10 (Société Générale, G-Research, D. E. Shaw : collecte complète de l'étape B ; Airbus, CEA, Stellantis,
 > Framatome : listes complètes, cinq fiches lues par site). Ces sept sources sont réservées au propriétaire : aucun autre
 > compte ne voit leurs offres. Les entreprises marquées « page carrière non lue » n'ont reçu aucune requête de cet audit.
+> Rapport produit AVANT la relecture de l'étape D : il suppose Airbus collectée (715 offres étudiantes à la source, 713 au
+> catalogue projeté), alors que sa ligne est livrée ÉTEINTE en attendant une décision — sans elle : 2 254 offres
+> étudiantes retrouvées sur 2 270, 28 entreprises mesurées. Thales et Sopra Steria y sont « non lues » ; elles sont de
+> nouveau sondées depuis. Les six boards de fournisseur ajoutés ensuite ne sont pas dans la liste de référence.
 > Dernier état réel mesuré : `coverage-2026-10-13-apres.md` (794 sur 824, avant l'étape D).
 
 Produit par `scraper/audit_coverage.py` (lecture seule ; méthode : docs/SOURCES.md).

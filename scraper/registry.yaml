@@ -49,7 +49,7 @@ sources:
   # SOURCES DE L'ÉTAPE B — état après les décisions de Ben du 13/10/2026
   # (conditions d'utilisation lues et citées : docs/CATALOGUE-PUBLIC.md).
   #   ouvertes à tous    Google (s'en remet à son robots.txt, respecté), Susquehanna (aucune
-  #                      interdiction trouvée ; confirmée par Ben)
+  #                      interdiction trouvée ; confirmée le 13/10, relayé par Cowork)
   #   réservées au       Société Générale, G-Research, D. E. Shaw : reprise du contenu interdite
   #   propriétaire       sans autorisation → collectées pour l'usage personnel du propriétaire,
   #                      jamais visibles des autres comptes (`owner_only: true`, migration 106 ;
