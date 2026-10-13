@@ -75,7 +75,7 @@ class RegistryFileTests(unittest.TestCase):
         )
         # Collectées ET réservées : la base ferme leurs offres aux autres comptes (106).
         self.assertTrue(reserved <= set(collected))
-        self.assertEqual({key for key, target in collected.items() if target.owner_only}, reserved)
+        self.assertTrue(all(collected[key].owner_only for key in reserved))
         self.assertEqual(
             off,
             {
@@ -89,6 +89,39 @@ class RegistryFileTests(unittest.TestCase):
         # Le site campus de Morgan Stanley (tal.net) sert un défi anti-robot depuis le 13/10 :
         # il n'est plus au registre du tout (un défi ne se contourne pas et ne se resonde pas).
         self.assertFalse(any(provider == "talnet" for provider, _ in rows))
+
+    def test_les_employeurs_francais_de_la_tete_du_classement(self) -> None:
+        """13/10, étape D : leurs conditions interdisent la reprise du contenu, pas la
+        lecture — tous réservés au propriétaire. Airbus est sur Workday, les trois autres sur
+        Talentsoft (chez Stellantis, le site d'offres est resté `jobs.groupe-psa.com`)."""
+        collected = {(t.provider, t.slug): t for t in registry.load_file()}
+        airbus = collected[("workday", "ag/Airbus")]
+        self.assertEqual((airbus.name, airbus.params["host"]), ("Airbus", "ag.wd3.myworkdayjobs.com"))
+        names = {
+            ("talentsoft", "www.emploi.cea.fr"): "CEA",
+            ("talentsoft", "jobs.groupe-psa.com"): "Stellantis",
+            ("talentsoft", "framatome-career.talent-soft.com"): "Framatome",
+        }
+        for key, name in names.items():
+            self.assertEqual((collected[key].name, collected[key].params["host"]), (name, key[1]))
+        for key in (("workday", "ag/Airbus"), *names):
+            self.assertTrue(collected[key].owner_only, key)
+
+    def test_toute_source_reservee_est_une_decision_ecrite(self) -> None:
+        """La liste des sources réservées au propriétaire, telle que décidée. En ajouter ou en
+        retirer une est une décision (docs/CATALOGUE-PUBLIC.md), pas un effet de bord."""
+        self.assertEqual(
+            registry.reserved_sources(),
+            {
+                "ats:socgen:careers.societegenerale.com",
+                "ats:gresearch:gresearch.com",
+                "ats:deshaw:deshaw.com",
+                "ats:workday:ag/Airbus",
+                "ats:talentsoft:www.emploi.cea.fr",
+                "ats:talentsoft:jobs.groupe-psa.com",
+                "ats:talentsoft:framatome-career.talent-soft.com",
+            },
+        )
 
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}
@@ -118,16 +151,6 @@ class ReservedSourcesTests(unittest.TestCase):
         self.assertEqual(
             registry.reserved_sources(rows),
             {"ats:socgen:careers.societegenerale.com", "ats:gresearch:gresearch.com"},
-        )
-
-    def test_celles_du_fichier_reel(self) -> None:
-        self.assertEqual(
-            registry.reserved_sources(),
-            {
-                "ats:socgen:careers.societegenerale.com",
-                "ats:gresearch:gresearch.com",
-                "ats:deshaw:deshaw.com",
-            },
         )
 
 

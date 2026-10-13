@@ -31,6 +31,19 @@ class CompanyKeyTests(unittest.TestCase):
         self.assertEqual(company_key("Jems Group"), company_key("JEMS"))
         self.assertEqual(company_key("Dassault Systèmes"), company_key("DASSAULT SYSTEMES"))
 
+    def test_les_entites_d_un_employeur_qui_publie_sur_une_seule_page_carriere(self) -> None:
+        """LinkedIn publie sous le nom de l'entité (« Airbus Aircraft », « AIRBUS PROTECT »),
+        la page carrière sous celui du groupe : sans ces alias, la reprise sans texte ne
+        rejoint jamais l'offre directe. Liste explicite, relevée au catalogue le 13/10/2026."""
+        for name in ("Airbus Aircraft", "AIRBUS PROTECT", "Airbus Defence and Space",
+                     "Airbus Helicopters"):
+            self.assertEqual(company_key(name), "airbus", name)
+        self.assertEqual(company_key("Cea - Commissariat à l'Energie Atomique"), "cea")
+        self.assertEqual(
+            company_key("Societe Generale Corporate and Investment Banking - SGCIB"),
+            company_key("Société Générale"),
+        )
+
     def test_listed_aliases(self) -> None:
         self.assertEqual(company_key("NVIDIA AI"), company_key("NVIDIA"))
         self.assertEqual(company_key("Mistral AI"), company_key("Mistral"))
