@@ -81,6 +81,36 @@ function isMarked(label: Element | null, recipe: SurveyRecipe): boolean {
   return label.matches(recipe.requiredMarks) || label.querySelector(recipe.requiredMarks) !== null || /[*✱]\s*$/.test(textOf(label));
 }
 
+/** Ce qu'une page pose au-dessus d'un groupe de questions pour le nommer. */
+const HEADINGS = "h1, h2, h3, h4, h5, h6, [role=heading]";
+const QUESTIONS = "input:not([type=hidden]), select, textarea";
+const MAX_SECTION = 400;
+
+/**
+ * L'en-tête de section d'une question (test réel du 13/10, point 23 : chez Lever, les
+ * « Prompts » d'une carte « VIDEO PROMPTS… URL » sont des champs texte comme les autres — seul le
+ * titre de la carte dit ce qu'on y attend). C'est le titre le plus proche AVANT elle : un frère
+ * aîné de la question ou d'un de ses ancêtres, jusqu'au formulaire — jamais le titre d'une autre
+ * section, qui est DANS un bloc voisin. Avec lui, le texte d'explication posé entre ce titre et
+ * les questions. Un titre masqué n'en est pas un. Texte seulement, borné.
+ */
+function sectionOf(el: Element, root: Element): string | null {
+  for (let node: Element | null = el; node && node !== root; node = node.parentElement) {
+    const said: string[] = [];
+    for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
+      if (prev.matches(HEADINGS)) {
+        const title = isVisible(prev) ? cleanLabel(textOf(prev)) : "";
+        if (!title) return null;
+        const whole = [title, ...said].join(" — ");
+        return whole.length > MAX_SECTION ? `${whole.slice(0, MAX_SECTION - 1)}…` : whole;
+      }
+      // Un frère qui porte des questions est une autre question (ou un autre groupe), pas une explication.
+      if (prev.querySelector(QUESTIONS) === null && isVisible(prev)) said.unshift(textOf(prev));
+    }
+  }
+  return null;
+}
+
 /** Clé d'un contrôle : son nom, sinon son id (le formulaire React de Greenhouse ne nomme pas ses champs). */
 function controlKey(el: Element, recipe?: SurveyRecipe): string {
   const named = (el as HTMLInputElement).name || (el as HTMLElement).id;
@@ -88,7 +118,7 @@ function controlKey(el: Element, recipe?: SurveyRecipe): string {
   return (el.getAttribute("aria-labelledby") ?? "").replace(/^upload-label-/, "") || (recipe?.key?.(el) ?? "");
 }
 
-function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key" | "dependsOn" | "from"> {
+function describe(el: Element, recipe: SurveyRecipe, root: Element): Omit<SurveyQuestion, "key" | "dependsOn" | "from"> {
   const driver = recipe.manual?.(el) ? null : driverFor(el);
   const widget: Widget = recipe.remote(el) ? "combobox_remote" : (driver?.widget ?? "unknown");
   const input = el as HTMLInputElement;
@@ -132,7 +162,9 @@ function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key"
     .map((id) => textOf(el.ownerDocument.getElementById(id)))
     .filter(Boolean)
     .join(" ");
-  const section = el.closest("fieldset")?.querySelector("legend");
+  const legend = el.closest("fieldset")?.querySelector("legend");
+  // Le titre du bloc : la légende du `fieldset`, sinon l'en-tête de la section — pas le libellé lui-même.
+  const titled = legend && legend !== l1 ? cleanLabel(textOf(legend)) : sectionOf(el, root);
   const shown = driver ? readControl(el) : null;
   return {
     label,
@@ -143,7 +175,7 @@ function describe(el: Element, recipe: SurveyRecipe): Omit<SurveyQuestion, "key"
     optionsState: widget === "combobox_remote" ? "remote" : options === null ? "none" : options.length > MAX_SURVEY_OPTIONS ? "truncated" : "complete",
     required,
     visible,
-    group: inherit ? cleanLabel(textOf(l2)) : section && section !== l1 ? cleanLabel(textOf(section)) || null : null,
+    group: inherit ? cleanLabel(textOf(l2)) : titled && titled !== label ? titled : null,
     prefilled: shown !== null && shown !== "" && shown !== false && !(Array.isArray(shown) && shown.length === 0),
   };
 }
@@ -170,7 +202,7 @@ function controls(root: Element, recipe: SurveyRecipe): Element[] {
 export function surveyForm(root: Element, recipe: SurveyRecipe): FormSurvey {
   const questions: SurveyQuestion[] = controls(root, recipe).map((el) => ({
     key: controlKey(el, recipe),
-    ...describe(el, recipe),
+    ...describe(el, recipe, root),
     dependsOn: null,
     from: ["dom"],
   }));

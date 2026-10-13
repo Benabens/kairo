@@ -499,7 +499,8 @@ export function runJobRef(
 /** Questions par étape au-delà desquelles un relevé est refusé (Workday : ~60 par étape). */
 export const MAX_SURVEY_QUESTIONS = 500;
 /** Bornes des chaînes d'un relevé (caractères). */
-const SURVEY_TEXT = { key: 200, label: 500, help: 1000, option: 300, group: 200, title: 200 } as const;
+// `group` : le titre d'une section et le texte d'explication posé dessous (400 dans le relevé de l'extension).
+const SURVEY_TEXT = { key: 200, label: 500, help: 1000, option: 300, group: 400, title: 200 } as const;
 
 function isOneOf<T extends string>(list: readonly T[], v: unknown): v is T {
   return typeof v === "string" && (list as readonly string[]).includes(v);
