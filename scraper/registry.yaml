@@ -177,6 +177,11 @@ sources:
   - {company: SpaceX, provider: greenhouse, slug: spacex}
   - {company: Neuralink, provider: greenhouse, slug: neuralink}
   - {company: Samsara, provider: greenhouse, slug: samsara}
+  # Étape D (13/10) : employeurs de la tête du classement dont l'offre sans texte est sur
+  # leur board (vérifié par l'API du fournisseur ; docs/SOURCES.md § 12)
+  - {company: Pinterest, provider: greenhouse, slug: pinterest}
+  - {company: MongoDB, provider: greenhouse, slug: mongodb}
+  - {company: Artefact, provider: greenhouse, slug: artefact}
 
   # ── Ashby ────────────────────────────────────────────────────────────────────
   - {company: OpenAI, provider: ashby, slug: openai}
@@ -191,10 +196,13 @@ sources:
   - {company: Mistral AI, provider: ashby, slug: mistral.ai}
   - {company: Cohere, provider: ashby, slug: cohere}
   - {company: Modal, provider: ashby, slug: modal}
+  - {company: Snowflake, provider: ashby, slug: snowflake}  # étape D
+  - {company: Pinely, provider: ashby, slug: pinely}  # étape D
 
   # ── Lever ────────────────────────────────────────────────────────────────────
   - {company: Spotify, provider: lever, slug: spotify}
   - {company: Palantir, provider: lever, slug: palantir}
+  - {company: RAI Institute, provider: lever, slug: rai}  # étape D
 
   # ── SmartRecruiters ──────────────────────────────────────────────────────────
   - {company: Ubisoft, provider: smartrecruiters, slug: Ubisoft2}

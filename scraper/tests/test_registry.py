@@ -108,6 +108,23 @@ class RegistryFileTests(unittest.TestCase):
         for key in (("workday", "ag/Airbus"), *names):
             self.assertTrue(collected[key].owner_only, key)
 
+    def test_les_boards_de_fournisseur_des_employeurs_de_la_tete(self) -> None:
+        """13/10, étape D : six employeurs dont l'offre de tête sans texte figure sur leur
+        board public, servi par l'API du fournisseur comme les autres boards Greenhouse /
+        Lever / Ashby. Ouverts à tous : aucun n'est réservé."""
+        collected = {(t.provider, t.slug): t for t in registry.load_file()}
+        boards = {
+            ("greenhouse", "pinterest"): "Pinterest",
+            ("greenhouse", "mongodb"): "MongoDB",
+            ("greenhouse", "artefact"): "Artefact",
+            ("ashby", "snowflake"): "Snowflake",
+            ("ashby", "pinely"): "Pinely",
+            ("lever", "rai"): "RAI Institute",
+        }
+        for key, name in boards.items():
+            self.assertEqual(collected[key].name, name)
+            self.assertFalse(collected[key].owner_only, key)
+
     def test_toute_source_reservee_est_une_decision_ecrite(self) -> None:
         """La liste des sources réservées au propriétaire, telle que décidée. En ajouter ou en
         retirer une est une décision (docs/CATALOGUE-PUBLIC.md), pas un effet de bord."""
