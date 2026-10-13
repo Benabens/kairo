@@ -101,17 +101,26 @@ def is_language_list(options: list[str] | None) -> bool:
     return len(named) >= 2 and 2 * len(named) >= len(listed)
 
 
-def options_for(spoken: list[str] | None, options: list[str] | None) -> list[str]:
-    """Les options qui disent les langues du profil, dans l'ordre du profil. Une langue que
-    deux options pourraient dire, ou qu'aucune ne dit, n'est pas cochée."""
+def match(spoken: list[str] | None, options: list[str] | None) -> tuple[list[str], list[str]]:
+    """(les options qui disent les langues du profil, dans l'ordre du profil ; les langues du
+    profil laissées de côté). Une langue que deux options pourraient dire, ou qu'aucune ne dit,
+    n'est pas cochée — elle est rendue, pour être dite à la personne."""
     by_language: dict[str, list[str]] = {}
     for option in options or []:
         name = canonical(option, codes=False)
         if name is not None:
             by_language.setdefault(name, []).append(str(option))
-    out: list[str] = []
+    chosen: list[str] = []
+    left: list[str] = []
     for language in spoken or []:
         hits = by_language.get(canonical(language) or "", [])
-        if len(hits) == 1 and hits[0] not in out:
-            out.append(hits[0])
-    return out
+        if len(hits) != 1:
+            left.append(str(language))
+        elif hits[0] not in chosen:
+            chosen.append(hits[0])
+    return chosen, left
+
+
+def options_for(spoken: list[str] | None, options: list[str] | None) -> list[str]:
+    """Les options qui disent les langues du profil (`match`, sans celles laissées de côté)."""
+    return match(spoken, options)[0]

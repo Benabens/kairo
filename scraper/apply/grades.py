@@ -142,9 +142,14 @@ def has_brackets(options: list[str] | None) -> bool:
 
 
 def percent_scale(options: list[str] | None) -> float | None:
-    """100 quand ces tranches sont des pourcentages (au moins deux le disent : « 60% - 69% »)."""
+    """100 quand ces tranches sont des pourcentages : au moins deux le disent (« 60% - 69% »),
+    ou leurs bornes montent au-delà de 20 sans dépasser 100 (« 60 - 69 », « 70+ ») — aucune
+    échelle de notes ne va si haut sans en être un."""
+    bounds = [b for o in options or [] if (b := _bounds(str(o))) is not None]
     marked = [o for o in options or [] if "%" in str(o) and _bounds(str(o)) is not None]
-    return PERCENT if len(marked) >= 2 else None
+    finite = [edge for pair in bounds for edge in pair if abs(edge) != float("inf")]
+    high = bool(finite) and 20 < max(finite) <= PERCENT
+    return PERCENT if len(marked) >= 2 or (len(bounds) >= 2 and high) else None
 
 
 @dataclass(frozen=True, slots=True)

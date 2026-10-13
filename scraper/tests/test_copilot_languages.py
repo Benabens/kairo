@@ -151,5 +151,39 @@ class PlannerTests(unittest.TestCase):
         self.assertIn(f["value"], ("", [], None))
 
 
+class ReviewTests(unittest.TestCase):
+    """Ce que la relecture a trouvé (13/10) : des cases cochées « sûres » à tort."""
+
+    def test_a_question_that_asks_for_a_level_is_to_be_checked(self) -> None:
+        # Le profil dit ses langues, pas son niveau dans chacune : « fluent in » ne peut pas
+        # être tenu pour sûr — elle décoche celles qu'elle ne parle pas à ce niveau.
+        for label in (
+            "What languages are you fluent in?",
+            "Languages you speak at a professional level",
+            "Langues parlées couramment",
+            "In which languages are you a native speaker?",
+        ):
+            f = ask(label, PALANTIR, spoken=["French", "English", "Hebrew"])
+            self.assertEqual(f["value"], ["French (FRA)", "English (ENG)", "Hebrew (HEB)"], label)
+            self.assertEqual((f["flag"], f["confidence"]), ("a_valider", "medium"), label)
+            self.assertIn("niveau", f["advice"]["why"], label)
+
+    def test_a_language_of_the_profile_left_out_is_said(self) -> None:
+        f = ask(
+            "Language Skill(s) (Check all that apply)",
+            PALANTIR,
+            spoken=["Chinese", "English", "Romanian"],
+        )
+        self.assertEqual(f["value"], ["English (ENG)"])
+        self.assertEqual(f["flag"], "a_valider")
+        for part in ("Chinese", "Romanian"):
+            self.assertIn(part, f["advice"]["why"])
+
+    def test_every_language_found_and_no_level_asked_is_sure(self) -> None:
+        f = ask("Language Skill(s) (Check all that apply)", PALANTIR, spoken=["French", "English"])
+        self.assertEqual((f["flag"], f["confidence"]), (None, "high"))
+        self.assertNotIn("advice", f)
+
+
 if __name__ == "__main__":
     unittest.main()

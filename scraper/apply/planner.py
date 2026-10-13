@@ -213,6 +213,11 @@ _RX_BY_DATE = re.compile(
 _RX_LANGUAGES_ASKED = re.compile(
     r"\blanguages?\b|\blangues?\b|sprach(en|kenntnisse)|\bidiomas?\b", re.I
 )
+_RX_LANGUAGE_LEVEL = re.compile(
+    r"fluen|proficien|\bnative|bilingu|professional|business level|working (level|knowledge)|"
+    r"advanced|courant|couramment|maternelle|\bniveau",
+    re.I,
+)
 _RX_CODING = re.compile(r"programm|coding|computer|software|langages?\b", re.I)
 # Une liste de programmes, d'équipes ou de postes entre lesquels CHOISIR (préférence de rôle) : le
 # libellé nomme ce qu'on choisit ET dit qu'on le choisit (intérêt, préférence, candidature). Une
@@ -818,13 +823,28 @@ class Planner:
         if not spoken:
             why = "Tes langues ne sont pas dans ton profil : coche-les ici."
             return _f(key, q, "unknown", [], source, "low", flag, advice={"why": why})
-        chosen = languages.options_for(spoken, q.options)
+        chosen, left = languages.match(spoken, q.options)
         if not chosen:
             why = (
                 f"Aucune des langues de ton profil ({', '.join(spoken)}) n'est dans cette "
                 "liste telle quelle : coche ici."
             )
             return _f(key, q, "unknown", [], source, "low", flag, advice={"why": why})
+        doubts = []
+        if _RX_LANGUAGE_LEVEL.search(q.label):
+            # Le profil dit ses langues, pas son niveau dans chacune.
+            doubts.append(
+                "Cette question demande un niveau, que ton profil ne dit pas pour chaque langue : "
+                "décoche celles que tu ne parles pas à ce niveau."
+            )
+        if left:
+            doubts.append(
+                f"Pas cochée : {', '.join(left)} — aucune option de cette liste, ou plusieurs, "
+                "ne la dit."
+            )
+        if doubts:
+            advice = {"why": " ".join(doubts)}
+            return _f(key, q, "choice", chosen, source, "medium", "a_valider", advice=advice)
         return _f(key, q, "choice", chosen, source, "high", None)
 
     def _role(self, key: str, q: Question) -> dict | None:

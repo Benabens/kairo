@@ -233,6 +233,22 @@ class PercentTests(unittest.TestCase):
         self.assertNotIn("76", f["advice"]["why"])
         self.assertNotIn("choices", f["advice"])
 
+    def test_percent_brackets_without_the_sign_are_still_percentages(self) -> None:
+        # Relecture : « 70+ / 60 - 69 » sans « % » passait pour une échelle sur 69, convertie à
+        # la proportion. Aucune échelle de notes ne monte aussi haut sans être un pourcentage.
+        bare = ["Below 50", "50 - 59", "60 - 69", "70+"]
+        self.assertEqual(grades.percent_scale(bare), 100)
+        f = answer("What is your GPA or average grade?", bare)
+        self.assertEqual((f["kind"], f["value"]), ("unknown", ""))
+        self.assertIn("table", f["advice"]["why"])
+        g = answer("What is your GPA or average grade?", bare, tables=[PERCENT_TABLE])
+        self.assertEqual(g["value"], "60 - 69")
+        # Une échelle sur 20 ou sur 10 n'est pas un pourcentage.
+        self.assertIsNone(
+            grades.percent_scale(["Below 10", "10 - 12", "12 - 14", "14 - 16", "16+"])
+        )
+        self.assertIsNone(grades.percent_scale(["6.0 - 7.0", "7.0 - 8.0", "8.0 - 10.0"]))
+
     def test_a_grade_already_in_percent_needs_no_table(self) -> None:
         f = answer("What is your current average grade (%)?", PERCENT, gpa="72 / 100")
         self.assertEqual(f["value"], "70% - 79%")
