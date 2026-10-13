@@ -199,6 +199,13 @@ la suite tourne en parallèle (`marks.spec.ts` « positionnement regroupé », `
 clic laisse sa marque »). Ils échouent de la même façon sur `main` sans ce lot (4 passes sur 6,
 copie propre de `origin/main`), et passent seuls (10 sur 10) : pas de ce lot, pas corrigés ici.
 
+Essais de bout en bout (vraie extension, vrai cerveau) : 61 verts sur deux passes ; sur la
+troisième, lancée pendant d'autres tâches, un témoin Greenhouse a expiré (« no_form ») et le
+seuil du banc avec lui — le défaut de charge déjà connu. Rejoués seuls : 23 sur 23, et le banc
+rend exactement les chiffres de `main` (Greenhouse 188 / 188 contrôles justes sur 14 formulaires,
+Lever 34 / 34, Ashby 18 / 18 ; autant de questions laissées à la personne) : avec le profil
+fictif du banc, ce lot n'écrit ni un champ de plus ni un de moins.
+
 Balayage des 1 049 libellés réels des fixtures (schémas Greenhouse, relevés, banc) : la règle
 « lien / vidéo » n'en retient qu'un (« LinkedIn profile URL », à raison) ; la règle « langages de
 programmation », deux (Jane Street, Datadog — à raison ; sur Datadog, les sept langages du profil
