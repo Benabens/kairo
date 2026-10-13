@@ -130,20 +130,43 @@ _RX["graduation"] = re.compile(
     re.I,
 )
 # Comment elle a connu l'offre ou l'entreprise — pas QUAND (« When did you first hear… »), qui
-# est une autre question, sans fait du profil pour y répondre.
+# est une autre question, sans fait du profil pour y répondre. Étroit exprès : « Where did you
+# learn to code? » ou « How did you find the interview process? » ne demandent pas une provenance
+# (relecture du 13/10 : ils la recevaient).
+_HEARD_OF = (
+    r"(this|the|our|that) "
+    r"(job|role|position|opportunity|posting|opening|vacancy|internship|offer)"
+)
 _RX["heard"] = re.compile(
-    r"how (did|have) you (first )?(hear|heard|find out|learn|come across|discover)|"
-    r"where did you (first )?(hear|learn|find out|see)|how you (heard|found out)|"
+    r"how (did|have) you (first )?(hear|heard|find out|learn|come across)\b.{0,12}\b(about|of)\b|"
+    rf"how did you (first )?(find|discover|come across) {_HEARD_OF}|"
+    r"where did you (first )?(hear|learn|find out|see)\b.{0,12}\b(about|of)\b|"
+    rf"where did you (first )?(see|find|discover) {_HEARD_OF}|"
+    r"how you (heard|found out) about|"
     r"comment (as-tu|avez-vous) (connu|entendu parler)",
     re.I,
 )
-# Un proche chez l'employeur (« relatives employed by… », « related to a current employee »).
+# Un proche QUI TRAVAILLE chez l'employeur (« relatives employed by… », « related to a current
+# employee ») — pas un proche tout court, ni un proche ailleurs (administration, client,
+# concurrent) : ce sont d'autres questions, sans fait du profil pour y répondre.
 _RX["relative"] = re.compile(
-    r"\b(relatives?|family members?|members? of your family)\b.{0,80}"
-    r"\b(work|works|working|employ\w*)\b|\bare you related to\b|"
+    r"\b(relatives?|family members?|members? of your family|related to)\b.{0,80}"
+    r"\b(works?|working|employ\w*)\b|"
     r"\bun (proche|membre de (ta|votre) famille)\b.{0,60}(travaille|employ)",
     re.I,
 )
+_RX_RELATIVE_ELSEWHERE = re.compile(
+    r"government|official|regulat|agenc|politic|public (office|sector)|client|customer|"
+    r"competitor|vendor|supplier",
+    re.I,
+)
+
+
+def asks_relative_at_employer(label: str) -> bool:
+    """« Un de tes proches travaille-t-il chez NOUS ? » — et rien de voisin."""
+    return bool(_RX["relative"].search(label)) and not _RX_RELATIVE_ELSEWHERE.search(label)
+
+
 # Questions de stage d'été : la fin du semestre en cours, la reprise des cours.
 _RX["semester_end"] = re.compile(
     r"(semester|term|school year|academic year|classes|exams?|finals?) (ends?|finish\w*)|"
@@ -568,10 +591,9 @@ class Planner:
         def choices(found: list) -> list[dict]:
             return [{"label": p.option, "value": p.option} for p in found[:2]]
 
-        def ask(why: str) -> dict:
+        def ask(why: str, asked: str) -> dict:
             flag = "a_remplir" if q.required else "optionnel"
             empty = [] if q.type == "multi_value_multi_select" else ""
-            asked = "profile:education.graduation_month"
             return _f(key, q, "unknown", empty, asked, "low", flag, advice={"why": why})
 
         if _RX["full_time_year"].search(q.label) or re.search(
@@ -587,9 +609,11 @@ class Planner:
                     for m in range(1, 13)
                 }
                 if len(firsts) != 1:
+                    # (Pas la source « mois du diplôme » : sa réponse ici est une AUTRE date.)
                     return ask(
                         "Cette date dépend du mois de fin de tes études, que ton profil ne dit "
-                        "pas : choisis-la ici."
+                        "pas : choisis-la ici.",
+                        "(aucune source)",
                     )
             after = dates.from_(q.options, year, month or 1)
             if not after:
@@ -604,7 +628,10 @@ class Planner:
         if month is None:
             if not dates.within(q.options, year):
                 return None
-            return ask("Ton profil ne dit pas le mois de fin de tes études : choisis ici.")
+            return ask(
+                "Ton profil ne dit pas le mois de fin de tes études : choisis ici.",
+                "profile:education.graduation_month",
+            )
         found = dates.holding(q.options, year, month)
         if not found:
             return None
@@ -799,7 +826,9 @@ class Planner:
             if q.type in _SELECT_TYPES and q.options:
                 # FERMÉE : le défaut du profil local, s'il est une option du formulaire
                 # (jamais forcé, jamais deviné) ; Ben le lit et le corrige dans la fiche.
-                chosen = prof.sensitive_option(q.options, answer, key=common["profile_key"])
+                chosen = prof.sensitive_option(
+                    q.options, answer, key=common["profile_key"], profile=self.profile
+                )
                 return _f(
                     key,
                     q,
@@ -907,7 +936,7 @@ class Planner:
             # de provenance cite en exemple (son adresse LinkedIn n'est pas une provenance).
             return self._known(key, q, "application.heard_from")
         if (
-            _RX["relative"].search(label)
+            asks_relative_at_employer(label)
             and q.type in _SELECT_TYPES
             and _yes_no(q.options, True) is not None
         ):
@@ -952,17 +981,14 @@ class Planner:
         ):
             # (Une vraie question Oui / Non. Constat du banc : « If you are currently enrolled…,
             # what is your expected graduation date? » était prise pour elle.)
+            # Une école dans le profil : elle y étudie. PAS d'école dans le profil ne dit pas
+            # « non » (relecture du 13/10) : la question lui est posée.
             enrolled = prof.get(self.profile, "education.school")[0] is not None
-            chosen = _yes_no(q.options, enrolled)
-            return _f(
-                key,
-                q,
-                "choice",
-                chosen or "",
-                "profile:education.school",
-                "high",
-                None if chosen else "a_remplir",
-            )
+            chosen = _yes_no(q.options, True) if enrolled else None
+            if chosen is None:
+                flag = "a_remplir" if q.required else "optionnel"
+                return _f(key, q, "unknown", "", "profile:education.school", "low", flag)
+            return _f(key, q, "choice", chosen, "profile:education.school", "high", None)
         if (
             q.type in _SELECT_TYPES
             and _degree_levels(label)

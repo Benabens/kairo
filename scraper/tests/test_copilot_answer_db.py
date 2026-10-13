@@ -157,6 +157,11 @@ def test_le_worker_lit_sans_jamais_ecrire_et_un_visiteur_ne_voit_rien(db, people
         "Are you legally authorized to work in the United States?",
         "What are your pronouns?",
         "Citizenship status",
+        "Are you allowed to work in Switzerland without restriction?",
+        "Do you hold a green card or are you a permanent resident?",
+        "Marital status",
+        "Sexe",
+        "Date of birth",
     ],
 )
 def test_une_question_de_diversite_ou_de_droit_au_travail_n_y_entre_jamais(db, people, label):
@@ -204,7 +209,15 @@ def test_un_compte_ne_garde_pas_plus_de_cinq_cents_reponses(db, people):
         lambda c: (as_user(c, alice), keep(c, "One more question", "x")),
         why="500",
     )
-    # Remplacer une réponse déjà là reste possible.
+    # Remplacer une réponse déjà là reste possible — comme le fait l'app : un upsert sur sa clé
+    # (relecture du 13/10 : le plafond, posé « avant insertion », le refusait).
     as_user(cur, alice)
-    cur.execute("update public.copilot_answer set value = '\"y\"'::jsonb where question = 'q1'")
-    assert cur.rowcount == 1
+    cur.execute(
+        "insert into public.copilot_answer (question, label, value) values ('q1', 'Q1', "
+        "'\"y\"'::jsonb) on conflict (user_id, scope, question) do update "
+        "set value = excluded.value, updated_at = now()"
+    )
+    cur.execute("select value from public.copilot_answer where question = 'q1'")
+    assert cur.fetchone() == ("y",)
+    cur.execute("select count(*) from public.copilot_answer")
+    assert cur.fetchone() == (500,)

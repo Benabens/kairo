@@ -34,7 +34,7 @@ import json
 import re
 
 from apply import attestation as att
-from apply import grades
+from apply import dates, grades
 from apply import profile as prof
 from apply.planner import (
     _LEVEL_ORDER,
@@ -204,34 +204,8 @@ def explain_gaps(fields: list[dict], profile: dict) -> None:
 # --------------------------------------------------------------------------- #
 _EDU_KEY = re.compile(r"^(school|degree|discipline|start-month|start-year|end-month|end-year)--0$")
 _MONTHS = {
-    "en": (
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ),
-    "fr": (
-        "janvier",
-        "février",
-        "mars",
-        "avril",
-        "mai",
-        "juin",
-        "juillet",
-        "août",
-        "septembre",
-        "octobre",
-        "novembre",
-        "décembre",
-    ),
+    "en": dates.MONTH_NAMES_EN,
+    "fr": dates.MONTH_NAMES_FR,
     "de": (
         "Januar",
         "Februar",

@@ -28,6 +28,7 @@ import re
 
 from apply import fill
 from apply import profile as prof
+from apply.planner import asks_relative_at_employer
 
 SOURCE = "retained"
 EMPLOYER = "employer"
@@ -35,15 +36,32 @@ EMPLOYER = "employer"
 # que la base (contrainte `copilot_answer_label_check`, migration 115) et que l'app
 # (`NEVER_RETAINED`, app/src/lib/copilot.ts) : ce qui n'a pas pu être retenu n'est pas rejoué.
 _RX_NEVER_KEPT = re.compile(
-    r"(gender|\bsex\b|pronoun|\brace\b|ethnic|hispanic|latin[oax]|veteran|military|disabilit|"
-    r"handicap|religio|orientation|lgbt|sponsor|\bvisa\b|authori[sz]|work permit|right to work|"
-    r"citizen|nationalit|immigra)",
+    r"(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|"
+    r"entitled) to work|legally (able|eligible|entitled|permitted|allowed)|work (permit|"
+    r"visa|status)|sponsor|\bvisa\b|citizen|nationalit|immigra|asylum|refugee|green card|"
+    r"residen(ce|cy|t) (permit|status)|permanent resident|passport|national id|"
+    r"social security|\bgender\b|\bsexe?\b|pronoun|\b(fe)?male\b|\b(wo)?m[ae]n\b|"
+    r"non[- ]binary|transgender|lgbt|orientation|\brace\b|ethnic|hispanic|latin[oax]\b|"
+    r"person of colou?r|minorit|underrepresent|\bidentify as\b|veteran|military|disabilit|"
+    r"handicap|religio|marital|date of birth|birth ?date|\bage\b|pregnan|criminal|convict|"
+    r"felon|\beeo\b)",
     re.I,
 )
 
 
 def _month(value: object, _row: dict) -> int | None:
-    return fill._month_number(value) if isinstance(value, str | int) else None
+    """Un mois, et rien d'autre : son nom entier (« July », « juillet ») ou son numéro. « August
+    2028 » ou « January 2028 - July 2028 » répondent à une AUTRE question (une date, une
+    période) : jamais lus comme le mois d'un fait du profil."""
+    text = prof.normalize(str(value))
+    if text.isdigit():
+        return int(text) if 1 <= int(text) <= 12 else None
+    names = {
+        prof.normalize(name): i + 1
+        for months in fill._MONTHS.values()
+        for i, name in enumerate(months)
+    }
+    return names.get(text)
 
 
 def _year(value: object, _row: dict) -> int | None:
@@ -97,10 +115,10 @@ def overlay(profile: dict, rows: list[dict] | None) -> dict:
     return out
 
 
-# Questions dont la réponse ne vaut que pour CET employeur : un proche qui y travaille, y avoir
-# déjà travaillé, postulé ou passé un entretien — et toute question qui le nomme.
+# Questions dont la réponse ne vaut que pour CET employeur : un proche qui y travaille (la règle
+# du planificateur), y avoir déjà travaillé, postulé ou passé un entretien — et toute question
+# qui le nomme.
 _RX_THIS_EMPLOYER = re.compile(
-    r"\b(relatives?|family members?|members? of your family)\b|\bare you related to\b|"
     r"\b(previously|formerly|ever|already)\b.{0,40}"
     r"\b(worked|employed|applied|interviewed|interned)\b|"
     r"\b(worked|employed|applied|interviewed|interned)\b.{0,60}"
@@ -112,7 +130,7 @@ _RX_THIS_EMPLOYER = re.compile(
 def employer_scoped(label: str, company: str | None) -> bool:
     """La réponse à cette question est-elle propre à l'employeur ? Par ce qu'elle demande, ou
     parce qu'elle le nomme — en toutes lettres, ou par ses initiales en capitales (« HRT »)."""
-    if _RX_THIS_EMPLOYER.search(label or ""):
+    if asks_relative_at_employer(label or "") or _RX_THIS_EMPLOYER.search(label or ""):
         return True
     name = prof.normalize(company or "")
     if len(name) >= 3 and f" {name} " in f" {prof.normalize(label or '')} ":

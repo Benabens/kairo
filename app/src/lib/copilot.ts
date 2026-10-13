@@ -771,6 +771,10 @@ const PROFILE_FACTS: Record<string, string> = {
   spoken_languages: "langues",
   "availability.earliest_start": "date de début",
   "availability.relocation": "mobilité",
+  "availability.semester_end": "fin du semestre",
+  "availability.next_semester_start": "reprise des cours",
+  "application.heard_from": "source de tes offres",
+  "application.relative_at_employer": "proche chez l'employeur",
 };
 
 /** D'où vient la réponse d'un champ, en clair (dépliage du champ dans le panneau). */
@@ -937,7 +941,7 @@ const RETAINED_FACTS: readonly string[] = [
  * Ce qu'aucune réponse retenue ne porte : diversité, identité, droit au travail — ces réponses
  * ne vivent que chiffrées, dans le profil candidat. Même garde que la base (migration 115).
  */
-const NEVER_RETAINED = /(gender|\bsex\b|pronoun|\brace\b|ethnic|hispanic|latin[oax]|veteran|military|disabilit|handicap|religio|orientation|lgbt|sponsor|\bvisa\b|authori[sz]|work permit|right to work|citizen|nationalit|immigra)/i;
+const NEVER_RETAINED = /(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|entitled) to work|legally (able|eligible|entitled|permitted|allowed)|work (permit|visa|status)|sponsor|\bvisa\b|citizen|nationalit|immigra|asylum|refugee|green card|residen(ce|cy|t) (permit|status)|permanent resident|passport|national id|social security|\bgender\b|\bsexe?\b|pronoun|\b(fe)?male\b|\b(wo)?m[ae]n\b|non[- ]binary|transgender|lgbt|orientation|\brace\b|ethnic|hispanic|latin[oax]\b|person of colou?r|minorit|underrepresent|\bidentify as\b|veteran|military|disabilit|handicap|religio|marital|date of birth|birth ?date|\bage\b|pregnan|criminal|convict|felon|\beeo\b)/i;
 const MAX_RETAINED_CHARS = 2000;
 const MAX_RETAINED_ITEMS = 50;
 
@@ -977,6 +981,15 @@ export function retainRow(d: Dossier, f: DossierField | undefined): RetainedRow 
 
 /** Quand ce champ a été retenu (JSON `retained_at`), s'il l'a été. */
 const retainedAt = (f: DossierField): string | null => (typeof f.extras?.retained_at === "string" ? f.extras.retained_at : null);
+
+/**
+ * La ligne de `copilot_answer` que ce champ a fait retenir, s'il est marqué « retenu » ; null
+ * sinon. Quand sa réponse change, c'est cette ligne qu'il faut oublier : elle ne dit plus ce
+ * que la personne répond, et serait rejouée « sûre » sur ses autres candidatures.
+ */
+export function keptRow(d: Dossier, f: DossierField | undefined): RetainedRow | null {
+  return f && retainedAt(f) ? retainRow(d, f) : null;
+}
 
 /** Les clés supplémentaires d'un champ, sans la marque « retenue ». */
 const notRetained = (f: DossierField): Record<string, unknown> => Object.fromEntries(Object.entries(f.extras ?? {}).filter(([k]) => k !== "retained_at"));
@@ -1196,8 +1209,8 @@ export function withCorrection(d: Dossier, key: string, value: FieldValue, where
   const f = d.fields.find((x) => x.key === key);
   if (!f) return d;
   if (JSON.stringify(f.value) === JSON.stringify(value)) return withReview(d, key, at);
-  // (Une réponse retenue puis changée n'est plus celle qui est gardée : elle se propose à nouveau.)
-  const fields = d.fields.map((x) => (x === f ? { ...withBenValue(x, value, at), reviewedAt: at, extras: notRetained(x) } : x));
+  // (Une réponse retenue puis changée n'est plus celle qui est gardée : `withBenValue` en retire la marque.)
+  const fields = d.fields.map((x) => (x === f ? { ...withBenValue(x, value, at), reviewedAt: at } : x));
   return withReport(sanitizeDossier({ ...d, fields }), key, at, (r) => ({ ...r, write: undefined, writeReason: undefined, correctedIn: where }));
 }
 

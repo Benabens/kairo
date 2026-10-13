@@ -297,6 +297,51 @@ class ProfileFactsAddedOnThe13thTests(unittest.TestCase):
         # Un nom de famille n'est pas une question sur ses proches.
         self.assertEqual(ask("Family name", profile())["source"], "profile:identity.last_name")
 
+    def test_a_question_that_only_looks_like_one_of_these_is_not_answered(self) -> None:
+        # Relecture du 13/10 : « related to a government official » recevait « No », « Where
+        # did you learn to code? » recevait sa source d'offres.
+        p = profile()
+        p["application"] = {"heard_from": "LinkedIn", "relative_at_employer": "no"}
+        for label in (
+            "Are you related to a current or former government official?",
+            "Are you, or is a relative, a government official?",
+            "Do you have a relative who works for a government agency or a regulator?",
+            "Do you have a family member employed by one of our clients or competitors?",
+        ):
+            with self.subTest(label=label):
+                f = ask(label, p, self.YES_NO)
+                self.assertNotEqual(f["source"], "profile:application.relative_at_employer")
+                self.assertEqual(f["value"], "")
+        for label in (
+            "Where did you learn to code?",
+            "How did you learn French?",
+            "How did you find the interview process?",
+            "Where did you see yourself in five years?",
+        ):
+            with self.subTest(label=label):
+                f = ask(label, p)
+                self.assertNotEqual(f["source"], "profile:application.heard_from")
+                self.assertNotEqual(f["value"], "LinkedIn")
+        # Les vraies, elles, sont toujours reconnues.
+        for label in (
+            "How did you find out about this position?",
+            "How did you find this job?",
+            "How did you come across this opening?",
+            "Where did you see this job posting?",
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(ask(label, p)["source"], "profile:application.heard_from")
+
+    def test_being_a_student_is_not_deduced_from_an_empty_profile(self) -> None:
+        # « Are you currently a student? » : un profil sans école ne dit pas « non ».
+        bare = profile()
+        bare["education"] = {}
+        asked = ask("Are you currently a student?", bare, self.YES_NO)
+        self.assertEqual((asked["value"], asked["kind"]), ("", "unknown"))
+        self.assertEqual(
+            ask("Are you currently a student?", profile(), self.YES_NO)["value"], "Yes"
+        )
+
     def test_the_end_of_her_semester_and_her_return_to_class(self) -> None:
         p = profile()
         p["availability"] |= {"semester_end": "2027-07-10", "next_semester_start": "2027-09-13"}
@@ -412,6 +457,22 @@ class RetainedAnswersTests(unittest.TestCase):
             retained.overlay(profile(), typed)["education"]["high_school"], "Lycée Kléber"
         )
 
+    def test_only_a_month_is_read_as_a_month(self) -> None:
+        # Relecture du 13/10 : « September 2028 », retenu pour la date à plein temps, devenait
+        # le mois du diplôme ; une période (« January 2028 - July 2028 »), janvier.
+        from apply import retained
+
+        def month(value: object) -> object:
+            row = kept("x", value, profile_key="education.graduation_month", options=[])
+            return retained.overlay(profile(), [row])["education"].get("graduation_month")
+
+        self.assertEqual([month("July"), month("juillet"), month("7"), month(7)], [7, 7, 7, 7])
+        for other in ("September 2028", "January 2028 - July 2028", "Summer 2028", "sept", ""):
+            self.assertIsNone(month(other), other)
+        # La question « le plus tôt à plein temps » ne dit pas le mois du diplôme : elle ne se
+        # présente pas comme lui.
+        self.assertNotEqual(fill()[FULL_TIME]["source"], "profile:education.graduation_month")
+
     def test_never_on_a_sensitive_question_nor_a_consent(self) -> None:
         from tests.test_copilot_fill_all import ONE_ROLE, VISA
 
@@ -490,6 +551,49 @@ class OneRuleInThreeLanguagesTests(unittest.TestCase):
         self.assertEqual(in_app, in_db)
         in_fake = self.re.search(r"const NEVER_KEPT = /(.+)/i;", self.fake).group(1)
         self.assertEqual(in_fake, in_db)
+
+    def test_the_guard_covers_all_that_the_brain_keeps_from_a_model(self) -> None:
+        # Relecture du 13/10 : « allowed to work », « green card », « marital status », « Sexe »
+        # passaient la garde — une réponse de droit au travail aurait été gardée en clair.
+        never = [
+            "Are you allowed to work in Switzerland without restriction?",
+            "Are you entitled to work in the UK?",
+            "Are you eligible to work in the EU?",
+            "Do you hold a green card or are you a permanent resident?",
+            "Do you have refugee or asylum status?",
+            "What is your residence permit status?",
+            "Are you legally able to work here?",
+            "Marital status",
+            "Date of birth",
+            "Sexe",
+            "Are you male or female?",
+            "Do you identify as transgender?",
+            "Passport number",
+            "Social security number",
+        ]
+        for label in never:
+            self.assertTrue(self.retained._RX_NEVER_KEPT.search(label), label)
+        # Et tout ce que le cerveau garde d'un modèle parce que c'est sensible (les notes et les
+        # scores, eux, ne le sont pas : ils se retiennent).
+        from tests.test_copilot_fill_all import JudgeableTests
+
+        graded = self.re.compile(r"gpa|grade|classification|rating|sat\b|act\b|score", self.re.I)
+        import inspect
+
+        source = inspect.getsource(JudgeableTests.test_never_asked)
+        labels = self.re.findall(r'\(\s*"([^"]{8,})",\s*(?:yes_no|\[)', source)
+        self.assertGreater(len(labels), 10)
+        consent = self.re.compile(r"keep your application|job alerts|background check", self.re.I)
+        for label in labels:
+            if graded.search(label) or consent.search(label) or "confirm" in label.lower():
+                continue
+            if label in (
+                "Which group do you belong to?",
+                "Data protection",
+                "What best describes you?",
+            ):
+                continue  # gardées par leurs OPTIONS, pas par leur libellé
+            self.assertTrue(self.retained._RX_NEVER_KEPT.search(label), label)
 
     def test_the_profile_facts_a_retained_answer_may_complete(self) -> None:
         listed = self.re.search(

@@ -385,7 +385,10 @@ export function withBenValue(f: DossierField, value: DossierField["value"], at: 
   // Une réponse sensible reste sensible : hors de l'empreinte, hors des rapports d'essai.
   if (f.kind === "sensitive") return { ...f, value, edited: true, editedAt: at, answered: !isEmptyValue(value) };
   const kind: DossierField["kind"] = SELECT_TYPES.has(f.type) ? "choice" : f.kind === "unknown" ? "known" : f.kind;
-  return { ...f, value, kind: isEmptyValue(value) && f.kind === "unknown" ? "unknown" : kind, flag: null, edited: true, editedAt: at };
+  // Une réponse retenue par le copilote (`retained_at`) puis changée n'est plus celle qui est
+  // gardée : la marque tombe, d'où que vienne la correction (fiche, panneau, page).
+  const extras = f.extras && "retained_at" in f.extras ? Object.fromEntries(Object.entries(f.extras).filter(([k]) => k !== "retained_at")) : f.extras;
+  return { ...f, value, kind: isEmptyValue(value) && f.kind === "unknown" ? "unknown" : kind, flag: null, edited: true, editedAt: at, ...(extras === f.extras ? {} : { extras }) };
 }
 
 /** Texte d'une valeur (listes jointes, fichier par son nom). */

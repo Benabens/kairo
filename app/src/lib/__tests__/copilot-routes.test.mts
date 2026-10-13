@@ -985,10 +985,29 @@ describe("POST /runs/:id/fields/:key/retain : « Retenir pour mes prochaines can
     await retain(id, "q_hear");
     await retain(id, "q_hear");
     assert.equal(kept().length, 1);
+    // Elle change d'avis : ce qui était retenu n'est plus sa réponse — oublié, pas rejoué
+    // ailleurs comme « sûr » pendant que le panneau lui propose à nouveau de retenir.
     const [, changed] = await put(id, "q_hear", "Other");
     assert.equal((changed.field as Row).retain, "offer");
+    assert.deepEqual(kept(), []);
     await retain(id, "q_hear");
     assert.deepEqual(kept().map((r) => r.value), ["Other"]);
+    // Une correction faite dans la PAGE l'oublie de la même façon ; un « ok » (même valeur), non.
+    await call(R.field.PUT, "PUT", `/runs/${id}/fields/q_hear`, { params: { id, key: "q_hear" }, body: { value: "Other", where: "page" } });
+    assert.equal(kept().length, 1);
+    await call(R.field.PUT, "PUT", `/runs/${id}/fields/q_hear`, { params: { id, key: "q_hear" }, body: { value: "LinkedIn", where: "page" } });
+    assert.deepEqual(kept(), []);
+  });
+
+  it("corriger un champ qui n'était pas retenu ne touche à aucune réponse retenue", async () => {
+    const [id] = await start();
+    await put(id, "q_hear", "LinkedIn");
+    await retain(id, "q_hear");
+    await put(id, "q_school", "ETH Zurich");
+    assert.equal(kept().length, 1);
+    // Base sans la 115 : une correction passe toujours.
+    db.without115 = true;
+    assert.equal((await put(id, "q_hear", "Other"))[0], 200);
   });
 
   it("« oublier » : la ligne s'en va, le champ se propose à nouveau", async () => {

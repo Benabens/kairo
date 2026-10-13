@@ -117,6 +117,13 @@ describe("valeur de Ben et sensibles", () => {
     assert.equal(D.withBenValue(field({ kind: "unknown" }), "x").kind, "known");
   });
 
+  it("une réponse retenue par le copilote puis changée perd sa marque ; les autres clés du champ restent", () => {
+    const kept = field({ kind: "choice", type: "multi_value_single_select", extras: { retained_at: "2026-10-13T15:00:00.000Z", role: "hear_about" } });
+    assert.deepEqual(D.withBenValue(kept, "Other").extras, { role: "hear_about" });
+    const plain = field({ kind: "unknown", extras: { role: "x" } });
+    assert.equal(D.withBenValue(plain, "y").extras, plain.extras);
+  });
+
   it("une question sensible OUVERTE reste hors de l'app : ni éditable, ni affichée", () => {
     const visa = dossier.fields.find((f) => f.kind === "sensitive")!; // sans options : texte libre
     const v = D.fieldView(dossier, visa);

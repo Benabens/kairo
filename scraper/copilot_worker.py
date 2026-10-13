@@ -281,10 +281,11 @@ ANSWERS = "copilot_answer"
 MAX_ANSWERS = 500
 
 
-def _retained(client, user: str) -> list[dict]:
+def _retained(client, user: str, log=print) -> list[dict]:
     """Ce que CE compte a demandé de retenir, le plus récent d'abord (`apply/retained.py`).
     Table absente (115 pas encore appliquée) ou panne de lecture : rien de retenu, c'est tout —
-    ses questions lui sont alors posées, jamais devinées."""
+    ses questions lui sont alors posées, jamais devinées. Une panne se dit au journal (son nom
+    seul) : « rien de retenu » ne doit pas cacher des droits manquants."""
     try:
         rows = (
             client.table(ANSWERS)
@@ -295,7 +296,9 @@ def _retained(client, user: str) -> list[dict]:
             .execute()
             .data
         )
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        if getattr(e, "code", None) not in ("PGRST205", "42P01"):
+            log(f"  ⚠ réponses retenues illisibles : {type(e).__name__}")
         return []
     return rows or []
 
@@ -361,7 +364,7 @@ def handle(
     # nombre de passes (ses réponses sont gardées par question).
     judge = fill.Memo(llm, _account_memory(client, user, app["id"]))
     # Ce qu'elle a demandé de retenir : complète son profil, répond aux mêmes questions.
-    answers = _retained(client, user)
+    answers = _retained(client, user, log)
     # Ouvrir le copilote sur une offre hors cible, c'est décider d'y candidater quand même.
     elig["forced"] = elig["verdict"] == fit.HORS_CIBLE
     drafts: dict[str, object] = {}

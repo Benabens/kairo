@@ -25,6 +25,7 @@ import {
   brainStatus,
   correctionRefusal,
   formUrlOf,
+  keptRow,
   MAX_BATCH,
   MAX_SURVEY_BYTES,
   newPairingCode,
@@ -904,6 +905,14 @@ export function putField(request: Request, id: string): Promise<Response> {
       if (!changed) return null;
       // Même valeur renvoyée : un « ok », rien d'autre ne bouge.
       if (JSON.stringify(field.value) === JSON.stringify(body.value)) return { dossier: next };
+      // Elle change une réponse qu'elle avait fait retenir : la ligne retenue ne dit plus ce
+      // qu'elle répond. Oubliée AVANT d'écrire le dossier — jamais une ancienne réponse rejouée
+      // « sûre » ailleurs pendant que le panneau propose à nouveau de retenir.
+      const stale = keptRow(d, field);
+      if (stale) {
+        const forgotten = await sb.from("copilot_answer").delete().eq("scope", stale.scope).eq("question", stale.question);
+        if (forgotten.error && !isMissingTable(forgotten.error)) throw forgotten.error;
+      }
       const frozen = FROZEN_APPLY_STATUSES.includes(current.apply_status ?? "");
       return {
         dossier: { ...next, hash: await dossierHash(next) },

@@ -34,8 +34,10 @@ create table if not exists public.copilot_answer (
   label       text not null
               constraint copilot_answer_label_check check (
                 char_length(label) between 1 and 500
-                -- Diversité, identité, droit au travail : jamais en clair ici.
-                and label !~* '(gender|\msex\M|pronoun|\mrace\M|ethnic|hispanic|latin[oax]|veteran|military|disabilit|handicap|religio|orientation|lgbt|sponsor|\mvisa\M|authori[sz]|work permit|right to work|citizen|nationalit|immigra)'
+                -- Diversité, identité, droit au travail : jamais en clair ici. LE MÊME motif que
+                -- l'app (NEVER_RETAINED, app/src/lib/copilot.ts) et le cerveau (_RX_NEVER_KEPT,
+                -- scraper/apply/retained.py) : scraper/tests/test_copilot_asks.py les compare.
+                and label !~* '(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|entitled) to work|legally (able|eligible|entitled|permitted|allowed)|work (permit|visa|status)|sponsor|\mvisa\M|citizen|nationalit|immigra|asylum|refugee|green card|residen(ce|cy|t) (permit|status)|permanent resident|passport|national id|social security|\mgender\M|\msexe?\M|pronoun|\m(fe)?male\M|\m(wo)?m[ae]n\M|non[- ]binary|transgender|lgbt|orientation|\mrace\M|ethnic|hispanic|latin[oax]\M|person of colou?r|minorit|underrepresent|\midentify as\M|veteran|military|disabilit|handicap|religio|marital|date of birth|birth ?date|\mage\M|pregnan|criminal|convict|felon|\meeo\M)'
               ),
   value       jsonb not null
               constraint copilot_answer_value_check check (
@@ -56,7 +58,7 @@ create table if not exists public.copilot_answer (
   profile_key text
               constraint copilot_answer_profile_key_check check (
                 profile_key is null
-                or profile_key ~ '^(education|employment|availability|application)\.[a-z_]{1,40}$'
+                or profile_key ~ '^(education|employment|application)\.[a-z_]{1,40}$'
               ),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
@@ -86,6 +88,14 @@ security definer
 set search_path = public
 as $$
 begin
+  -- Remplacer une réponse déjà là n'ajoute rien : ce déclencheur part aussi pour un
+  -- « insert … on conflict do update » (c'est ce que fait l'app), il ne doit pas le refuser.
+  if exists (
+    select 1 from public.copilot_answer a
+     where a.user_id = new.user_id and a.scope = new.scope and a.question = new.question
+  ) then
+    return new;
+  end if;
   if (select count(*) from public.copilot_answer a where a.user_id = new.user_id) >= 500 then
     raise exception 'copilot_answer : 500 réponses retenues au plus par compte'
       using errcode = 'P0001';

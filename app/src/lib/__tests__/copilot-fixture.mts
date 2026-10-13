@@ -87,7 +87,7 @@ const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
 const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice", "copilot_answer"];
 /** Ce que la table des réponses retenues refuse dans un libellé (garde de la migration 115). */
-const NEVER_KEPT = /(gender|\bsex\b|pronoun|\brace\b|ethnic|hispanic|latin[oax]|veteran|military|disabilit|handicap|religio|orientation|lgbt|sponsor|\bvisa\b|authori[sz]|work permit|right to work|citizen|nationalit|immigra)/i;
+const NEVER_KEPT = /(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|entitled) to work|legally (able|eligible|entitled|permitted|allowed)|work (permit|visa|status)|sponsor|\bvisa\b|citizen|nationalit|immigra|asylum|refugee|green card|residen(ce|cy|t) (permit|status)|permanent resident|passport|national id|social security|\bgender\b|\bsexe?\b|pronoun|\b(fe)?male\b|\b(wo)?m[ae]n\b|non[- ]binary|transgender|lgbt|orientation|\brace\b|ethnic|hispanic|latin[oax]\b|person of colou?r|minorit|underrepresent|\bidentify as\b|veteran|military|disabilit|handicap|religio|marital|date of birth|birth ?date|\bage\b|pregnan|criminal|convict|felon|\beeo\b)/i;
 const ATTESTATION_TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"];
 /** Droits par COLONNE (087) : le compte ne lit de ses appairages que ce qui s'affiche. */
 const COLUMNS: Record<string, string[]> = { copilot_pairing: ["id", "created_at", "expires_at", "redeemed_at", "connected_at", "revoked_at"] };

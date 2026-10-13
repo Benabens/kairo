@@ -213,8 +213,25 @@ class DiversityAnswersInTheWordsOfTheFormTests(unittest.TestCase):
     L'option est retenue seulement si elle est SEULE à dire sa réponse — sinon la question lui
     est posée. Sans réponse choisie : rien n'est écrit, jamais un refus à sa place."""
 
-    def pick(self, key: str, answer: str, options: list[str]) -> str | None:
-        return prof.sensitive_option(options, answer, key=key)
+    NOT_HISPANIC = {"eeo": {"hispanic": "No"}}
+
+    def pick(self, key: str, answer: str, options: list[str], profile: dict | None = None):
+        said = self.NOT_HISPANIC if profile is None else profile
+        return prof.sensitive_option(options, answer, key=key, profile=said)
+
+    def test_an_option_that_says_not_hispanic_needs_her_answer_to_that_question(self) -> None:
+        # Relecture du 13/10 : « White (Not Hispanic or Latino) » était choisi sans lire sa
+        # réponse à « hispanique ou latino » — faux pour qui a répondu oui.
+        options = ["Asian (Not Hispanic or Latino)", "White (Not Hispanic or Latino)", "Hispanic"]
+        white = "White (Not Hispanic or Latino)"
+        said_no = {"eeo": {"hispanic": "No"}}
+        self.assertEqual(self.pick("eeo.race", "White", options, said_no), white)
+        for said in ({"eeo": {"hispanic": "Yes"}}, {"eeo": {}}, {}):
+            self.assertIsNone(self.pick("eeo.race", "White", options, said), said)
+        declined = {"eeo": {"hispanic": "Decline to self-identify"}}
+        self.assertIsNone(self.pick("eeo.race", "White", options, declined))
+        # Une option qui ne dit rien de plus que sa réponse n'a pas besoin de l'autre.
+        self.assertEqual(self.pick("eeo.race", "White", ["Asian", "White"], {}), "White")
 
     def test_her_answer_is_found_under_another_wording(self) -> None:
         decline = "I don't wish to answer"

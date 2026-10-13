@@ -355,9 +355,13 @@ _EEO_SAME = {
 }
 
 
-def _same_answer(key: str | None, answer: str, options: list[str]) -> str | None:
+def _same_answer(
+    key: str | None, answer: str, options: list[str], profile: dict | None
+) -> str | None:
     """L'option qui dit la même réponse de diversité dans d'autres mots — si elle est SEULE à
-    la dire (deux candidates : pas de pari). Jamais hors des questions de diversité."""
+    la dire (deux candidates : pas de pari). Jamais hors des questions de diversité. Une option
+    qui en dit PLUS que sa réponse (« White (Not Hispanic or Latino) ») ne vaut que si son
+    profil dit aussi ce « plus » : sa réponse à « hispanique ou latino » est « non »."""
     if not key or not key.startswith("eeo."):
         return None
     families = _EEO_SAME.get(key.split(".", 1)[1], ())
@@ -365,17 +369,24 @@ def _same_answer(key: str | None, answer: str, options: list[str]) -> str | None
     if mine is None:
         return None
     hits = [o for o in options if re.search(mine, normalize(o)) and not _DECLINE_RX.search(str(o))]
+    hispanic, _ = get(profile or {}, "eeo.hispanic")
+    if normalize(str(hispanic or "")) != "no":
+        hits = [o for o in hits if "not hispanic" not in normalize(o)]
     return hits[0] if len(hits) == 1 else None
 
 
 def sensitive_option(
-    options: list[str], answer: str | None, *, key: str | None = None
+    options: list[str],
+    answer: str | None,
+    *,
+    key: str | None = None,
+    profile: dict | None = None,
 ) -> str | None:
     """Option du formulaire pour une réponse sensible du profil : l'option exacte, ou — si le
     profil dit de ne pas répondre — LA façon de ne pas répondre que propose le formulaire
     (« Decline to self-identify » ↔ « I don't wish to answer »), si elle est unique. `key` :
     le chemin du profil (`eeo.gender`…) ; pour une question de diversité, la même réponse dite
-    autrement (`_same_answer`)."""
+    autrement (`_same_answer`, qui lit dans `profile` ce qu'une option dirait en plus)."""
     if not answer:
         return None
     hit = best_option(options, [answer])
@@ -387,7 +398,7 @@ def sensitive_option(
     if hit is not None:
         return hit
     if not _DECLINE_RX.search(answer):
-        return _same_answer(key, answer, options)
+        return _same_answer(key, answer, options, profile)
     declines = [o for o in options if _DECLINE_RX.search(o)]
     return declines[0] if len(declines) == 1 else None
 

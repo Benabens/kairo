@@ -998,7 +998,12 @@ describe("« Retenir pour mes prochaines candidatures » (décision du 13/10 : i
     assert.equal(shown(answered("q_why", "Mon texte."), "q_why").retain, undefined);
     for (const key of ["q_agree", "resume", "q_open"]) assert.equal(shown(dossier, key).retain, undefined, key);
     assert.equal(shown(dossier, "q_pron").retain, undefined); // « Pronouns », saisi par elle : jamais retenu
-    for (const label of ["What is your gender?", "Citizenship", "Will you require visa sponsorship?", "Race / ethnicity", "Veteran status", "Do you have a disability?"]) {
+    for (const label of [
+      "What is your gender?", "Citizenship", "Will you require visa sponsorship?", "Race / ethnicity", "Veteran status", "Do you have a disability?",
+      // Relecture du 13/10 : ceux-ci passaient la garde.
+      "Are you allowed to work in Switzerland without restriction?", "Do you hold a green card or are you a permanent resident?", "Marital status", "Sexe",
+      "Do you identify as a person of color?", "Are you legally permitted to work in the UK?", "Date of birth",
+    ]) {
       const d = one({ key: "q", label, type: "multi_value_single_select", kind: "choice", value: "Yes", options: ["Yes", "No"], source: "(aucune source)", edited: true, survey_key: "q" });
       assert.equal(C.panelFields(d)[0].retain, undefined, label);
       assert.equal(C.retainRow(d, d.fields[0]), null, label);
@@ -1044,6 +1049,14 @@ describe("« Retenir pour mes prochaines candidatures » (décision du 13/10 : i
     assert.equal(shown(C.withRetained(kept, "q_hear", null), "q_hear").retain, "offer");
     // Marquer un champ qui ne se retient pas ne change rien.
     assert.equal(C.withRetained(dossier, "first_name", AT), dossier);
+  });
+
+  it("un fait du profil ajouté le 13/10 se nomme dans le panneau", () => {
+    const named = (source: string) => C.sourceLabel(one({ key: "q", label: "Q", kind: "known", value: "x", source }).fields[0]);
+    assert.equal(named("profile:application.heard_from"), "profil · source de tes offres");
+    assert.equal(named("profile:application.relative_at_employer"), "profil · proche chez l'employeur");
+    assert.equal(named("profile:availability.semester_end"), "profil · fin du semestre");
+    assert.equal(named("profile:availability.next_semester_start"), "profil · reprise des cours");
   });
 
   it("une réponse retenue qui remplit un champ se lit comme la sienne", () => {
