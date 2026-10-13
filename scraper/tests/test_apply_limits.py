@@ -59,6 +59,13 @@ def test_the_recorded_millennium_posting_is_read_the_same_way() -> None:
         ),
         # World Bank Group
         ("Note: Please limit your applications to a maximum of three positions.", 3),
+        # ByteDance, autre formulation du catalogue
+        (
+            "Candidates can apply to a maximum of two positions and will be considered for "
+            "jobs in the order you apply.",
+            2,
+        ),
+        ("You may apply for up to 3 roles.", 3),
     ],
 )
 def test_limits_stated_without_a_time_window_are_read(sentence: str, expected: int) -> None:
@@ -85,6 +92,10 @@ def test_limits_stated_without_a_time_window_are_read(sentence: str, expected: i
         # Marotta Controls : rien à voir avec des candidatures.
         "The Engineering Intern may be required to lift and/or move items weighing up to "
         "20 pounds This position will be on-site.",
+        # Relecture du 13/10 : « apply » et « considered » ne parlent pas toujours de candidatures.
+        "You will apply your skills in up to 3 roles during the rotation.",
+        "As an intern you will be considered for up to 5 roles across the firm.",
+        "Students apply what they learn in at most 2 positions.",
         # Ce que l'employeur recrute, pas ce que la personne peut envoyer.
         "Apply now! We are hiring for up to 5 positions in Zurich.",
         "You will manage a maximum of 3 applications in production.",
@@ -123,7 +134,7 @@ def test_a_sentence_too_long_to_quote_is_not_cut_it_is_dropped() -> None:
 
 
 class FakeTable:
-    def __init__(self, log: list, fail: bool) -> None:
+    def __init__(self, log: list, fail: bool | str) -> None:
         self.log, self.fail, self.payload, self.filters = log, fail, None, {}
 
     def update(self, payload):
@@ -139,13 +150,17 @@ class FakeTable:
         return self
 
     def execute(self):
-        if self.fail:
+        if self.fail is True:
             raise RuntimeError("column opportunity.apply_limit does not exist")
+        if self.fail and self.filters.get("dedupe_hash") == self.fail:
+            raise RuntimeError(
+                "Plafond de candidatures refusé : sa citation n'est pas dans le texte"
+            )
         self.log.append((self.filters, self.payload))
 
 
 class FakeClient:
-    def __init__(self, fail: bool = False) -> None:
+    def __init__(self, fail: bool | str = False) -> None:
         self.log: list = []
         self.fail = fail
 
@@ -181,3 +196,16 @@ def test_before_the_migration_the_scan_goes_on(capsys) -> None:
         == 0
     )
     assert "plafonds de candidatures" in capsys.readouterr().out
+
+
+def test_one_posting_the_base_refuses_does_not_stop_the_others(capsys) -> None:
+    """La base refuse un plafond dont la citation n'est pas dans SA description (une reprise
+    garde le texte de la page carrière) : cette annonce est sautée, les suivantes s'écrivent."""
+    client = FakeClient(fail="h-refused")
+    rows = [
+        {"dedupe_hash": "h-refused", "description": MILLENNIUM},
+        {"dedupe_hash": "h-ok", "description": MILLENNIUM},
+    ]
+    assert apply_limits.sync(client, rows) == 1
+    assert [filters["dedupe_hash"] for filters, _ in client.log] == ["h-ok"]
+    assert "1 refusée" in capsys.readouterr().out

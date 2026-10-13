@@ -18,6 +18,7 @@ import argparse
 
 from dotenv import load_dotenv
 
+import apply_limits
 import db
 from apply.greenhouse import fetch_schema
 from dedupe import posting_hash
@@ -79,7 +80,10 @@ def main() -> None:
     if args.dry_run or not rows:
         print(f"{len(rows)} annonce(s) lue(s), rien d'écrit.")
         return
-    report = db.upsert_opportunities(db.get_client(), rows)
+    client = db.get_client()
+    report = db.upsert_opportunities(client, rows)
+    # Comme l'ingestion : le plafond de candidatures que l'annonce énonce (migration 111).
+    apply_limits.sync(client, rows)
     print(
         f"Catalogue : {report.inserted} ajoutée(s), {report.updated} mise(s) à jour, "
         f"{report.unchanged} inchangée(s)"

@@ -12,6 +12,7 @@ une transaction annulée à la fin.
 from __future__ import annotations
 
 import os
+import uuid
 
 import pytest
 
@@ -143,3 +144,22 @@ def test_every_account_that_sees_the_offer_reads_its_limit_and_none_writes_it(cu
     as_anon(cur)
     assert refused(cur, "select apply_limit from public.opportunity where id = %s", (posting,))
     assert read(cur, posting) == (2, QUOTE)
+
+
+def test_an_account_cannot_state_a_limit_even_on_its_own_private_offer(cur) -> None:
+    """Écrit par le service seul : la file et le serveur s'y fient pour retenir."""
+    alice = make_user(cur, "alice@example.com")
+    as_user(cur, alice)
+    private = str(uuid.uuid4())
+    cur.execute(
+        "insert into public.opportunity "
+        "(id, dedupe_hash, title, company, source, url, description) "
+        "values (%s, %s, 'Stage', 'Acme', 'custom:manual', 'https://acme.example/jobs/1', %s)",
+        (private, f"h-{private}", TEXT),
+    )
+    assert refused(
+        cur,
+        "update public.opportunity set apply_limit = 2, apply_limit_quote = %s where id = %s",
+        (QUOTE, private),
+    )
+    assert read(cur, private) == (None, None)

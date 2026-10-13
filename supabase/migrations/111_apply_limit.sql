@@ -40,7 +40,8 @@ comment on column public.opportunity.apply_limit_quote is
   'La phrase de l''annonce qui énonce apply_limit, mot pour mot — toujours présente dans description (garde opportunity_apply_limit_guard).';
 
 -- -----------------------------------------------------------------------------
--- Garde : la citation est la preuve. SECURITY INVOKER (aucune lecture hors de la ligne).
+-- Garde : la citation est la preuve, et seul le service l'écrit. SECURITY INVOKER (aucune
+-- lecture hors de la ligne).
 -- -----------------------------------------------------------------------------
 create or replace function public.opportunity_apply_limit_guard() returns trigger
 language plpgsql
@@ -56,6 +57,12 @@ begin
     new.apply_limit := null;
     new.apply_limit_quote := null;
     return new;
+  end if;
+  -- Écrit par le service seul : un compte (jeton d'une personne) ne pose pas de plafond, même
+  -- sur sa propre offre ajoutée à la main — la file et le serveur s'y fient pour retenir.
+  if v_set and (select auth.uid()) is not null then
+    raise exception using errcode = '42501',
+      message = 'Le plafond de candidatures d''une annonce n''est écrit que par le service.';
   end if;
   if position(new.apply_limit_quote in coalesce(new.description, '')) > 0 then
     return new;

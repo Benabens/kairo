@@ -10,8 +10,9 @@
 --
 -- Ce qui change dans kairo_reconcile_private_offers :
 --   · la lecture du catalogue reste la référence, mais ce qu'elle n'a pas, celle de l'offre
---     privée le lui donne : la note (si elle n'en a aucune), l'éligibilité (si elle n'a
---     jamais été calculée), l'alerte déjà envoyée. Une note n'est jamais remplacée par du vide.
+--     privée le lui donne : la note (si elle n'en a aucune — le 0 des règles n'en est pas
+--     une), l'éligibilité (si elle n'a jamais été calculée), l'alerte déjà envoyée. Une note
+--     n'est jamais remplacée par du vide.
 --   · une note reprise est marquée « à recalculer » (`rank_version` vide, 092) : elle a été
 --     donnée sur l'offre privée, la faisabilité se rejoue sur les faits de l'annonce (rerank.py).
 --   · `opportunity_merge_log.private_reading` : la lecture telle qu'elle était, pour rétablir.
@@ -37,6 +38,27 @@ alter table public.opportunity_merge_log add column if not exists private_readin
 
 comment on column public.opportunity_merge_log.private_reading is
   'La lecture du compte sur l''offre privée au moment de la fusion (note, éligibilité) ; NULL : il n''en avait pas.';
+
+-- -----------------------------------------------------------------------------
+-- Une lecture porte-t-elle une VRAIE note ? Même lecture que le scraper : une note d'intérêt,
+-- ou une note d'avant le classement (`ranking.interest`, scraper/scoring/ranking.py) ; le 0
+-- d'une copie cachée jamais notée n'en est pas une, le 0 des règles non plus
+-- (`db._has_reusable_score` : raison « [écarté par règles] … » — une vraie note survit à une
+-- offre écartée par les règles, dont le verdict `rule_action` reste).
+-- -----------------------------------------------------------------------------
+create or replace function public.kairo_reading_is_noted(
+  p_score int, p_score_reason text, p_base_score int, p_base_reason text, p_rank_version text
+) returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select (p_base_score is not null or (p_rank_version is null and p_score is not null))
+     and not (coalesce(p_base_score, p_score) = 0
+              and coalesce(p_base_reason, p_score_reason, '') like '[écarté par règles]%');
+$$;
+revoke all on function public.kairo_reading_is_noted(int, text, int, text, text) from public, anon, authenticated;
+grant execute on function public.kairo_reading_is_noted(int, text, int, text, text) to service_role;
 
 create or replace function public.kairo_reconcile_private_offers(
   p_user  uuid default null,
@@ -117,9 +139,8 @@ begin
            select 1 from public.opportunity_user kept
            where kept.user_id = v_pair.account and kept.opportunity_id = v_pair.catalogue_id);
 
-      -- … auquel cas celle du catalogue reste, complétée de ce qu'elle n'a pas. « A une note » :
-      -- même lecture que `ranking.interest` (scraper/scoring/ranking.py) — une note d'intérêt,
-      -- ou une note d'avant le classement ; le 0 d'une copie cachée jamais notée n'en est pas une.
+      -- … auquel cas celle du catalogue reste, complétée de ce qu'elle n'a pas (« a une
+      -- note » : kairo_reading_is_noted, plus haut).
       update public.opportunity_user kept
          set score         = src.score,
              score_reason  = src.score_reason,
@@ -131,8 +152,8 @@ begin
         from public.opportunity_user src
        where kept.user_id = v_pair.account and kept.opportunity_id = v_pair.catalogue_id
          and src.user_id = v_pair.account and src.opportunity_id = v_pair.private_id
-         and kept.base_score is null and not (kept.rank_version is null and kept.score is not null)
-         and (src.base_score is not null or (src.rank_version is null and src.score is not null));
+         and not public.kairo_reading_is_noted(kept.score, kept.score_reason, kept.base_score, kept.base_reason, kept.rank_version)
+         and public.kairo_reading_is_noted(src.score, src.score_reason, src.base_score, src.base_reason, src.rank_version);
 
       update public.opportunity_user kept
          set fit_verdict    = src.fit_verdict,

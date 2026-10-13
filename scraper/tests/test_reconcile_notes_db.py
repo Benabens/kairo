@@ -129,6 +129,46 @@ def test_a_reading_already_noted_on_the_full_text_is_never_replaced(cur) -> None
     ]
 
 
+def test_a_note_survives_a_reading_the_rules_dropped_on_the_full_text(cur) -> None:
+    """Le 0 des règles n'est pas une note : comme à l'ingestion (`db._merge`), une vraie note
+    survit à une offre écartée par les règles — leur verdict, lui, reste."""
+    alice = make_user(cur, ALICE)
+    private, catalogue = private_offer(cur, alice), catalogue_offer(cur)
+    as_service(cur)
+    note(cur, alice, private, 86, score_reason="posée à la main")
+    note(
+        cur,
+        alice,
+        catalogue,
+        0,
+        score_reason="[écarté par règles] titre exclu",
+        base_score=0,
+        base_reason="[écarté par règles] titre exclu",
+        rank_version="v1",
+        rule_action="drop",
+    )
+
+    reconcile(cur)
+
+    assert readings(cur, alice, "score, base_score, score_reason, rule_action") == [
+        (catalogue, 86, 86, "posée à la main", "drop")
+    ]
+
+
+def test_the_zero_of_the_rules_is_not_a_note_to_carry_either(cur) -> None:
+    alice = make_user(cur, ALICE)
+    private, catalogue = private_offer(cur, alice), catalogue_offer(cur)
+    as_service(cur)
+    note(cur, alice, private, 0, score_reason="[écarté par règles] titre exclu")
+    note(cur, alice, catalogue, None, rule_action="keep")
+
+    reconcile(cur)
+
+    assert readings(cur, alice, "score, score_reason, rule_action") == [
+        (catalogue, None, None, "keep")
+    ]
+
+
 def test_the_zero_of_a_hidden_copy_is_not_a_note_to_carry(cur) -> None:
     """Une copie cachée jamais notée porte 0 et un classement, sans note d'intérêt : ce 0
     n'écrase pas une lecture vide, il n'a jamais été une note (`ranking.interest`)."""

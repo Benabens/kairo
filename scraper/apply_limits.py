@@ -50,12 +50,14 @@ _N = r"(?P<n>\d{1,3}|" + "|".join(_NUMBER) + r")"
 _CAP = r"(?:a\s+maximum\s+of|maximum\s+of|up\s+to|no\s+more\s+than|at\s+most)"
 _NOUN = r"(?:applications?|positions|roles)"
 _WHO = r"(?:you|candidates?|applicants?|students?)"
-_DOES = r"(?:appl(?:y|ies|ying)|submit|be\s+considered)"
 
 # « you may submit a maximum of 2 applications », « Candidates may apply to a maximum of two
-# positions », « Candidates should submit applications for a maximum of two positions ».
+# positions », « Candidates should submit applications for a maximum of two positions ». Le
+# verbe et le plafond se suivent, à une préposition près : « apply your skills in up to 3
+# roles » ou « be considered for up to 5 roles » ne parlent pas de candidatures.
 _BY_SUBJECT = re.compile(
-    rf"\b{_WHO}\b[^.!?\n<>]{{0,40}}?\b{_DOES}\b[^.!?\n<>]{{0,40}}?\b{_CAP}\s+{_N}\s+{_NOUN}\b",
+    rf"\b{_WHO}\b[^.!?\n<>]{{0,30}}?\b(?:apply|submit)\s+(?:applications?\s+)?"
+    rf"(?:(?:to|for)\s+)?{_CAP}\s+{_N}\s+{_NOUN}\b",
     re.I,
 )
 # « Please limit your applications to a maximum of three positions. »
@@ -109,11 +111,18 @@ def extract(description: str | None) -> Limit | None:
     return None
 
 
+# Ce que dit la base quand la migration 111 n'est pas appliquée : inutile d'insister.
+_NO_COLUMN = ("does not exist", "schema cache", "PGRST204", "42703")
+
+
 def sync(client, rows: list[dict], *, log=print) -> int:
     """Écrit le plafond des annonces de ce scan qui en énoncent un (les autres ne sont pas
     touchées : un texte relu qui ne porte plus la phrase voit son plafond retiré par la base).
-    Rend le nombre d'annonces écrites. Ne lève jamais : l'ingestion ne dépend pas de lui."""
-    written = 0
+    Rend le nombre d'annonces écrites. Ne lève jamais : l'ingestion ne dépend pas de lui.
+
+    Une annonce que la base refuse (sa citation n'est pas dans la description GARDÉE en base :
+    une reprise garde le texte de la page carrière, `db._merge`) est sautée, pas les suivantes."""
+    written = refused = 0
     for row in rows:
         found = extract(row.get("description"))
         if not found or not row.get("dedupe_hash"):
@@ -127,16 +136,26 @@ def sync(client, rows: list[dict], *, log=print) -> int:
                 .execute()
             )
             written += 1
-        except Exception as exc:  # noqa: BLE001 — colonne absente (111 non appliquée), réseau
-            log(f"▸ plafonds de candidatures : ignoré ({type(exc).__name__}: {str(exc)[:120]})")
-            return written
-    if written:
-        log(f"▸ plafonds de candidatures : {written} annonce(s) en énoncent un")
+        except Exception as exc:  # noqa: BLE001 — colonne absente (111 non appliquée), refus, réseau
+            if any(mark in str(exc) for mark in _NO_COLUMN):
+                log(f"▸ plafonds de candidatures : ignoré ({type(exc).__name__}: {str(exc)[:120]})")
+                return written
+            refused += 1
+    if written or refused:
+        skipped = f", {refused} refusée(s) par la base" if refused else ""
+        log(f"▸ plafonds de candidatures : {written} annonce(s) en énoncent un{skipped}")
     return written
 
 
+# Filtre large, côté base : toute annonce que `extract` pourrait lire (ses quatre tournures).
+_PREFILTER = (
+    r"(maximum of|up to|no more than|at most)\s+\S+\s+(applications?|positions|roles)"
+    r"|limit your applications?"
+)
+
+
 def _candidates(client) -> list[dict]:
-    """Annonces du catalogue dont le texte peut porter un plafond (filtre large, côté base)."""
+    """Annonces du catalogue dont le texte peut porter un plafond."""
     rows: list[dict] = []
     last = "00000000-0000-0000-0000-000000000000"
     while True:
@@ -144,7 +163,7 @@ def _candidates(client) -> list[dict]:
             client.table("opportunity")
             .select("id,company,description,apply_limit,apply_limit_quote")
             .is_("added_by", "null")
-            .or_("description.ilike.*maximum of*,description.ilike.*limit your application*")
+            .filter("description", "imatch", _PREFILTER)
             .gt("id", last)
             .order("id")
             .limit(200)
