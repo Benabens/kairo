@@ -1,3 +1,10 @@
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/kairo-lockup-dark.svg">
+    <img src="docs/brand/kairo-lockup-light.svg" alt="Kairo" height="56">
+  </picture>
+</p>
+
 # Kairo — Career CRM personnel
 
 [![CI](https://github.com/Benabens/kairo/actions/workflows/ci.yml/badge.svg)](https://github.com/Benabens/kairo/actions/workflows/ci.yml)

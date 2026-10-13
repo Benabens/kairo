@@ -703,3 +703,22 @@ cadence ; (2) « inconnu, jamais supposé » se vérifie valeur par défaut par 
 (3) fusionner une PR dont le worker suit main met en route ce qu'elle contient : un interrupteur
 (`KAIRO_ELIGIBILITY_TOP`) rend la décision à celui qui fusionne ; (4) deux suites de tests sur la même base
 locale se marchent dessus : une à la fois.
+
+## 13/10/2026 — Logo v9 « maison », partout
+
+Décision de Ben (13/10) : le lockup « maison v9 » remplace le lockup n°16. La stèle ne change pas ; le mot « kairo »
+est dessiné sans police ni licence (k à chevron séparé, a en un seul tuyau, i-comète = la gravure de la stèle, r en
+tuyau, o anneau), une seule épaisseur de trait. Masters, générateur (`build_wordmark.py`, copie versionnée du
+`design-refs` gitignoré) et images de partage dans `docs/brand/` ; règles d'usage dans `docs/brand/LOGO.md`.
+
+**App** : `brand.tsx` reconstruit sur les masters, ids SVG uniques par instance (`useId` — deux logos sur une page
+se parasitaient sinon) ; sidebar aux proportions exactes du lockup (stèle 32 → écart 9 → mot 31), connexion 28,
+légal et aide 22 ; `og.png` et l'aperçu social GitHub régénérés par `scripts/brand/share-images.mjs` (Chrome
+headless, Overused Grotesk en ligne). `kairo-lockup-light.svg` perd le dernier dégradé violet. README en `<picture>`
+clair / sombre. Vérifié : tsc, eslint, 563 tests, build, captures 1440 / 390.
+
+**Landing v3** (branche `landing-v3`, pas republiée) : elle lisait le mot par une regex sur le `brand.tsx` de sa
+branche ; elle a maintenant ses propres masters (`mockups/landing/v3/brand/`) et les inline avec des ids par écran.
+
+**Leçon** : un asset partagé ne se lit pas dans le code d'un autre projet (la regex cassait au premier refactor) ;
+chaque surface porte sa copie des masters, et un seul générateur les reproduit.
