@@ -7,6 +7,7 @@
 # Secrets optionnels :
 #   RESEND_API_KEY    — envoi réel des alertes email (sinon : simulation loggée).
 #   KAIRO_ALERT_TO    — destinataire des alertes du propriétaire (défaut : l'adresse de son compte).
+# Variable de repo optionnelle : KAIRO_ALERT_MAX_MAILS — e-mails d'alerte par scan (défaut 50).
 # Variables de repo (plafonds de coût LLM, optionnelles) :
 #   KAIRO_MAX_NEW_SCORES     — nouveautés notées par run (défaut 500)
 #   KAIRO_MAX_RESCORE_STALE  — offres à ancienne stratégie renotées par run (défaut 100)
@@ -50,6 +51,7 @@ jobs:
       # Expéditeur des alertes (domaine vérifié dans Resend, docs/EMAIL.md). Sans elle, le
       # repli `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend lui-même.
       KAIRO_ALERT_FROM: ${{ vars.KAIRO_ALERT_FROM }}
+      KAIRO_ALERT_MAX_MAILS: ${{ vars.KAIRO_ALERT_MAX_MAILS }}
       JSEARCH_API_KEY: ${{ secrets.JSEARCH_API_KEY }}
       # Plafonds de coût LLM ; variables de repo optionnelles (défauts 500 / 100).
       KAIRO_MAX_NEW_SCORES: ${{ vars.KAIRO_MAX_NEW_SCORES }}
@@ -117,8 +119,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: uv run python rerank.py --all --scheduled 2>&1 | tee rerank.log
 
-      # Alerte e-mail du compte du scan : ses offres vues depuis moins de 48 h dont la note
-      # CORRIGÉE atteint son seuil, 20 lignes au plus et le décompte du reste. Après le
+      # Alerte e-mail des comptes qui l'ont demandée (`profile.alert_email`, migration 101 ;
+      # avant elle : le compte du scan seul) : leurs offres vues depuis moins de 48 h dont la
+      # note CORRIGÉE atteint leur seuil, 20 lignes au plus et le décompte du reste. Après le
       # classement, jamais avant : les doublons du jour sont élus (une copie cachée ne part
       # pas) et les notes sont corrigées par la faisabilité. Sans RESEND_API_KEY : simulation.
       - name: Alertes e-mail — offres récentes au-dessus du seuil

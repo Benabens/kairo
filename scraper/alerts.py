@@ -1,16 +1,22 @@
 """Alertes e-mail : les offres récentes d'un compte qui atteignent son seuil → un récap Resend.
 
+Qui la reçoit : les comptes qui l'ont demandée (`profile.alert_email`, migration 101,
+éteinte par défaut), chacun à son adresse et à son seuil, le propriétaire d'abord, dans la
+limite de `MAX_MAILS` e-mails par scan (le plafond d'envoi est partagé avec les liens de
+connexion, `docs/EMAIL.md`).
+
 Ce qu'une alerte porte, pour TOUT compte (la règle ne connaît personne) :
 
-- **des offres récentes seulement** : vues pour la première fois depuis moins de
-  `RECENT_HOURS`. Un arriéré ne part jamais — ni celui d'un compte qui vient de s'inscrire,
-  ni celui d'une période sans clé d'envoi ;
+- **des annonces récentes seulement** : vues pour la première fois depuis moins de
+  `RECENT_HOURS` (plus la marge d'un scan). Un arriéré ne part jamais — ni celui d'un compte
+  qui vient de s'inscrire, ni celui d'une période sans clé d'envoi, ni celui d'une source
+  qu'on vient d'ajouter : une annonce déjà connue sous une autre source n'est pas une
+  nouvelle ;
 - **la note corrigée** par la faisabilité du compte (`rank_version` posé) : une note
   d'intérêt brute attend le recalcul du classement, et part ensuite si l'offre est encore
   récente ;
 - **jamais une copie cachée** : ni une ligne rangée derrière une autre source
-  (`duplicate_of`), ni une annonce déjà partie sous sa première source, ni deux lignes de la
-  même annonce dans le même e-mail ;
+  (`duplicate_of`), ni deux lignes de la même annonce dans le même e-mail ;
 - ni une offre écartée par les règles du compte, ni une offre qu'il a ajoutée lui-même ;
 - au plus `MAX_LISTED` lignes, les mieux notées, puis le décompte du reste.
 
@@ -19,7 +25,7 @@ annonce ou compte. Sans RESEND_API_KEY : SIMULATION — l'e-mail est décrit dan
 rien n'est marqué, le run n'échoue jamais pour une clé manquante.
 
     uv run python alerts.py          # l'étape du scan : après le recalcul du classement
-    uv run python alerts.py --test   # aperçu, sans rien envoyer ni marquer
+    uv run python alerts.py --test   # aperçu pour le compte courant, sans envoyer ni marquer
 """
 
 from __future__ import annotations
@@ -37,8 +43,12 @@ RESEND_API = "https://api.resend.com/emails"
 # Sans domaine vérifié, Resend n'autorise que onboarding@resend.dev → son propre compte.
 DEFAULT_FROM = "Kairo <onboarding@resend.dev>"
 DEFAULT_THRESHOLD = 75  # celui de `profile.alert_threshold` (migration 001)
-RECENT_HOURS = 48  # un scan par jour : couvre le scan, la notation de la nuit, le scan suivant
+RECENT_HOURS = 48  # un scan par jour : le scan, la notation de la nuit, deux scans suivants
+# Un scan ne part pas à l'heure dite et dure : sans cette marge, l'offre de l'avant-veille
+# tomberait d'un côté ou de l'autre de la limite selon le jour.
+_SCAN_SLACK = timedelta(hours=3)
 MAX_LISTED = 20
+MAX_MAILS = 50  # par scan ; `KAIRO_ALERT_MAX_MAILS` le règle
 _PAGE = 1000
 _CHUNK = 80
 _RUN_WINDOW = timedelta(hours=3)  # le run du jour : celui que l'étape d'avant vient d'écrire
@@ -98,12 +108,15 @@ def build_email(offers: list[dict], threshold: int, app_url: str) -> tuple[str, 
     extra = n - len(listed)
     more = f"Et {extra} autre{'s' if extra > 1 else ''} dans ton Inbox." if extra > 0 else ""
     inbox, settings = f"{app_url}/inbox", f"{app_url}/reglages"
-    why = "Tu reçois cet e-mail parce que ces offres atteignent ton seuil d’alerte"
+    why = "Tu as demandé cet e-mail : ces offres atteignent ton seuil d’alerte"
 
     text = "\n\n".join(_offer_line(o) for o in listed)
     if more:
         text += f"\n\n{more}"
-    text += f"\n\nOuvrir l’Inbox : {inbox}\n\n{why} ({threshold}). Le régler : {settings}"
+    text += (
+        f"\n\nOuvrir l’Inbox : {inbox}\n\n{why} ({threshold}). "
+        f"Changer le seuil ou ne plus le recevoir : {settings}"
+    )
 
     esc = html.escape
     rows = "".join(f"<tr>{_offer_html(o)}</tr>" for o in listed)
@@ -118,7 +131,8 @@ def build_email(offers: list[dict], threshold: int, app_url: str) -> tuple[str, 
         f'style="color:#fff;background:{_ACCENT};padding:9px 14px;border-radius:8px;'
         'text-decoration:none;font-size:14px;">Ouvrir l’Inbox</a></p>'
         f'<p style="color:#777;font-size:12px;margin-top:24px;">{why} ({threshold}). '
-        f'<a href="{esc(settings, quote=True)}" style="color:#777;">Le régler</a></p>'
+        f'<a href="{esc(settings, quote=True)}" style="color:#777;">'
+        "Changer le seuil ou ne plus le recevoir</a></p>"
         "</div>"
     )
     return subject, text, body_html
@@ -137,9 +151,13 @@ def _rows(build: Callable[[], object]) -> list[dict]:
             return rows
 
 
-def candidates(client, threshold: int, now: datetime) -> list[dict]:
+def window_start(now: datetime) -> datetime:
+    """Avant cet instant, une annonce n'est plus récente."""
+    return now - timedelta(hours=RECENT_HOURS) - _SCAN_SLACK
+
+
+def candidates(client, threshold: int, since: datetime) -> list[dict]:
     """Les lignes qu'une alerte peut porter pour le compte du client (voir l'en-tête)."""
-    since = (now - timedelta(hours=RECENT_HOURS)).isoformat()
     return _rows(
         lambda: personal.without_copies(
             client.table(personal.VIEW)
@@ -148,26 +166,29 @@ def candidates(client, threshold: int, now: datetime) -> list[dict]:
             .is_("alerted_at", "null")
             .not_.is_("rank_version", "null")
             .is_("added_by", "null")
-            .gte("scraped_at", since)
+            .gte("scraped_at", since.isoformat())
             .or_(personal.NOT_DROPPED)
         )
     )
 
 
-def announced(client, ids: list[str]) -> set[str]:
-    """Parmi ces lignes, celles dont une copie — la même annonce, sous une autre source —
-    est déjà partie en alerte pour ce compte."""
+def known(client, ids: list[str], since: datetime) -> set[str]:
+    """Parmi ces lignes, celles dont l'annonce n'est pas une nouvelle pour ce compte : une
+    copie — la même annonce, sous une autre source — est déjà partie en alerte, ou il la
+    voyait déjà avant la fenêtre (une page carrière qui rejoint une reprise ancienne)."""
     found: set[str] = set()
     for i in range(0, len(ids), _CHUNK):
-        rows = (
+        copies = (
             client.table(personal.VIEW)
-            .select("duplicate_of")
+            .select("duplicate_of,alerted_at,scraped_at")
             .in_("duplicate_of", ids[i : i + _CHUNK])
-            .not_.is_("alerted_at", "null")
             .execute()
             .data
         )
-        found.update(r["duplicate_of"] for r in rows)
+        for copy in copies:
+            seen = datetime.fromisoformat(str(copy["scraped_at"]))
+            if copy.get("alerted_at") or seen < since:
+                found.add(copy["duplicate_of"])
     return found
 
 
@@ -175,8 +196,8 @@ def pick(rows: list[dict], repeats: set[str]) -> tuple[list[dict], list[dict]]:
     """(offres à annoncer, lignes à marquer sans les annoncer).
 
     Une ligne par annonce, la mieux notée : deux lignes de même clé (`cluster_key`) sont la
-    même annonce sous deux sources ; `repeats` = lignes dont une copie est déjà partie.
-    Une clé vide (pas assez pour comparer) ne rapproche rien.
+    même annonce sous deux sources ; `repeats` = lignes dont l'annonce est déjà connue du
+    compte (`known`). Une clé vide (pas assez pour comparer) ne rapproche rien.
     """
     fresh: list[dict] = []
     silent: list[dict] = []
@@ -215,9 +236,10 @@ def send_alerts(
     `alerted_at` dans SA lecture. Retourne (offres annoncées, erreurs) ; aucune erreur ne
     fait échouer le run."""
     now = now or datetime.now(UTC)
+    since = window_start(now)
     try:
-        rows = candidates(client, threshold, now)
-        fresh, silent = pick(rows, announced(client, [r["id"] for r in rows]))
+        rows = candidates(client, threshold, since)
+        fresh, silent = pick(rows, known(client, [r["id"] for r in rows], since))
         to = recipient(client) if fresh else None
     except Exception as exc:  # noqa: BLE001
         return 0, [f"alertes (sélection) — {type(exc).__name__}: {exc}"]
@@ -284,8 +306,36 @@ def threshold_of(client) -> int:
     return int(rows[0]["alert_threshold"]) if rows else DEFAULT_THRESHOLD
 
 
+def subscribers(client) -> list[tuple[str, int]]:
+    """(compte, seuil) de ceux qui ont demandé l'e-mail du jour, le propriétaire d'abord.
+
+    Avant la migration 101 (colonne absente), personne n'a pu le demander : seul le compte
+    du scan le reçoit, comme avant elle."""
+    owner = getattr(client, "kairo_user_id", None)
+    try:
+        rows = _rows(
+            lambda: client.table("profile")
+            .select("id,user_id,alert_threshold")
+            .eq("alert_email", True)
+        )
+    except Exception as exc:  # noqa: BLE001
+        if "alert_email" not in str(exc):
+            raise
+        return [(str(owner), threshold_of(client))] if owner else []
+    found = [(str(r["user_id"]), int(r["alert_threshold"])) for r in rows if r.get("user_id")]
+    return sorted(found, key=lambda account: account[0] != owner)
+
+
+def _max_mails() -> int:
+    raw = os.environ.get("KAIRO_ALERT_MAX_MAILS") or ""
+    return int(raw) if raw.isdigit() else MAX_MAILS
+
+
 def _journal(client, sent: int, errors: list[str], now: datetime) -> None:
-    """Reporte l'envoi dans le run du jour (`scrape_run`), que l'ingestion vient d'écrire."""
+    """Reporte l'envoi du compte du scan dans le run du jour (`scrape_run`), que l'ingestion
+    vient d'écrire. Rien à reporter : le run n'est pas touché."""
+    if not sent and not errors:
+        return
     since = (now - _RUN_WINDOW).isoformat()
     runs = (
         client.table("scrape_run")
@@ -304,21 +354,53 @@ def _journal(client, sent: int, errors: list[str], now: datetime) -> None:
     client.table("scrape_run").update(fields).eq("id", runs[0]["id"]).execute()
 
 
-def run(client, *, now: datetime | None = None, log: Callable[[str], None] = print) -> int:
-    """L'étape du scan : l'alerte du compte du client, puis son report au journal."""
+def run(
+    client,
+    *,
+    client_for: Callable[[str], object],
+    now: datetime | None = None,
+    log: Callable[[str], None] = print,
+) -> int:
+    """L'étape du scan : une alerte par compte qui l'a demandée, dans la limite du plafond.
+
+    `client_for(compte)` rend le client qui agit pour un compte. Retourne le nombre
+    d'e-mails partis. Le journal du scan (`scrape_run`, celui du propriétaire) ne reçoit que
+    le compte du scan ; l'échec d'un compte n'arrête pas les suivants."""
     try:
-        threshold = threshold_of(client)
+        accounts = subscribers(client)
     except Exception as exc:  # noqa: BLE001 — pas de compte, base injoignable : rien ne part
         log(f"▸ alertes : ignorées ({type(exc).__name__}: {exc})")
         return 0
-    sent, errors = send_alerts(client, threshold, now=now, log=log)
-    for error in errors:
-        log(f"▸ {error}")
-    try:
-        _journal(client, sent, errors, datetime.now(UTC))
-    except Exception as exc:  # noqa: BLE001 — le journal ne fait pas échouer l'étape
-        log(f"▸ alertes : journal du run non mis à jour ({type(exc).__name__}: {exc})")
-    return sent
+    if not accounts:
+        log("▸ alertes : aucun compte n'a demandé l'e-mail du jour")
+        return 0
+    cap, mails, failed = _max_mails(), 0, 0
+    owner = getattr(client, "kairo_user_id", None)
+    for position, (user_id, threshold) in enumerate(accounts):
+        if mails >= cap:
+            log(
+                f"▸ alertes : plafond de {cap} e-mail(s) atteint, "
+                f"{len(accounts) - position} compte(s) remis au scan suivant"
+            )
+            break
+        mine = user_id == owner
+        try:
+            sent, errors = send_alerts(client_for(user_id), threshold, now=now, log=log)
+        except Exception as exc:  # noqa: BLE001 — un compte en échec n'arrête pas les autres
+            sent, errors = 0, [f"alertes — {type(exc).__name__}: {exc}"]
+        mails += bool(sent)
+        failed += bool(errors) and not mine
+        if mine:
+            for error in errors:
+                log(f"▸ {error}")
+            try:
+                _journal(client, sent, errors, datetime.now(UTC))
+            except Exception as exc:  # noqa: BLE001 — le journal ne fait pas échouer l'étape
+                log(f"▸ alertes : journal du run non mis à jour ({type(exc).__name__}: {exc})")
+    if failed:
+        log(f"▸ alertes : {failed} autre(s) compte(s) en échec")
+    log(f"▸ alertes : {mails} e-mail(s) pour {len(accounts)} compte(s) qui l'ont demandé")
+    return mails
 
 
 if __name__ == "__main__":
@@ -326,7 +408,7 @@ if __name__ == "__main__":
 
     import db
 
-    ap = argparse.ArgumentParser(description="Alerte e-mail du compte : ses offres récentes.")
+    ap = argparse.ArgumentParser(description="Alertes e-mail : les offres récentes des comptes.")
     ap.add_argument("--test", action="store_true", help="aperçu : rien n'est envoyé ni marqué")
     args = ap.parse_args()
 
@@ -335,4 +417,4 @@ if __name__ == "__main__":
         os.environ.pop("RESEND_API_KEY", None)
         send_alerts(c, threshold_of(c))
     else:
-        run(c)
+        run(c, client_for=lambda user_id: db.get_client(acting_for=user_id))

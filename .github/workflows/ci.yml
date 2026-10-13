@@ -152,7 +152,7 @@ jobs:
         working-directory: scraper
         run: >-
           uv run --frozen pytest -q tests/test_tenancy_rest.py tests/test_account_score_rest.py
-          tests/test_rerank_rest.py
+          tests/test_rerank_rest.py tests/test_alerts_rest.py tests/test_head_text_rest.py
       - name: App · deux comptes
         working-directory: app
         run: npx tsx --test src/lib/__tests__/tenancy-rest.test.mts

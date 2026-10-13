@@ -6,6 +6,10 @@ prouvés à travers un vrai PostgREST par tests/test_alerts_rest.py.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+
 import alerts
 
 ACME = "acme|software engineer intern|zurich|internship"
@@ -79,3 +83,38 @@ def test_an_offer_title_cannot_inject_markup_into_the_mail():
         [offer(1, 91, title="<script>alert(1)</script>")], 75, "https://app.example"
     )
     assert "<script>" not in body and "&lt;script&gt;" in body
+
+
+class _Query:
+    """Une requête sur `profile` ; `broken` = ce que la base répond au filtre d'adhésion."""
+
+    def __init__(self, broken: str) -> None:
+        self.broken = broken
+
+    def select(self, *_a):
+        return self
+
+    def eq(self, column, _value):
+        if column == "alert_email":
+            raise RuntimeError(self.broken)
+        return self
+
+    def limit(self, *_a):
+        return self
+
+    def execute(self):
+        return SimpleNamespace(data=[{"alert_threshold": 80}])
+
+
+def _client(broken: str):
+    return SimpleNamespace(kairo_user_id="owner-1", table=lambda _name: _Query(broken))
+
+
+def test_before_the_opt_in_column_exists_only_the_scan_account_is_written_to():
+    before = _client("column profile.alert_email does not exist")
+    assert alerts.subscribers(before) == [("owner-1", 80)]
+
+
+def test_another_database_failure_is_not_mistaken_for_a_missing_column():
+    with pytest.raises(RuntimeError, match="timeout"):
+        alerts.subscribers(_client("canceling statement due to statement timeout"))

@@ -1,9 +1,10 @@
 """Bout en bout — l'alerte e-mail à travers un VRAI PostgREST, deux comptes.
 
-Le vrai `alerts.send_alerts`, les vrais clients de `db.get_client`, la vraie vue
-`my_opportunity`. Prouve ce que les règles pures ne peuvent pas : les filtres tels que
+Le vrai `alerts.send_alerts` / `alerts.run`, les vrais clients de `db.get_client`, la vraie
+vue `my_opportunity`. Prouve ce que les règles pures ne peuvent pas : les filtres tels que
 PostgREST les lit (offres récentes, note corrigée, copie cachée, offre écartée, ajout à la
-main), ce que chaque compte reçoit, à quelle adresse, et qu'une offre ne part qu'une fois.
+main), ce que chaque compte reçoit, à quelle adresse, seulement s'il l'a demandé, et qu'une
+offre ne part qu'une fois.
 
 Mêmes variables et même base de répétition que tests/test_tenancy_rest.py (voir son
 en-tête) ; sauté sans elles. Jamais la prod. Aucun e-mail ne part : `httpx.post` est remplacé.
@@ -26,7 +27,7 @@ pytestmark = pytest.mark.skipif(
 NOW = datetime(2026, 10, 13, 6, 30, tzinfo=UTC)
 RANKED = "rank-v2-test"
 OWNER_TO = "owner-alerts@example.com"
-BULK = 22
+BULK = 21
 
 
 def ago(hours: float) -> str:
@@ -36,17 +37,28 @@ def ago(hours: float) -> str:
 # titre → (vue il y a … heures, note du propriétaire, barème de sa lecture, note d'Alice)
 OFFERS: dict[str, tuple[float, int | None, str | None, int | None]] = {
     "Recent Intern": (10, 91, RANKED, 60),
+    # L'avant-veille : 48 h plus la durée d'un scan. Elle part encore (marge du scan).
+    "Edge Intern": (48.4, 90, RANKED, None),
     "Old Intern": (120, 95, RANKED, 97),
     "Raw Intern": (5, 88, None, None),
     "Kept Intern": (3, 85, RANKED, None),
     "Copy Intern": (4, 86, RANKED, None),
     "Seen Again Intern": (2, 84, RANKED, None),
     "Seen Before Intern": (72, 83, RANKED, None),
+    # Connue depuis trois semaines sous une reprise, elle arrive par une page carrière :
+    "Rejoined Intern": (2, 89, RANKED, None),
+    "Known Intern": (500, 89, RANKED, None),
     "Dropped Intern": (6, 90, RANKED, None),
     "Own Intern": (6, 93, RANKED, None),
-    "Low Intern": (6, 40, RANKED, 30),
+    "Demoted Intern": (6, 40, RANKED, 30),  # note d'intérêt 92, corrigée à 40
     **{f"Bulk Intern {n:02d}": (8, 76, RANKED, None) for n in range(BULK)},
 }
+COPIES = (
+    ("Copy Intern", "Kept Intern"),
+    ("Seen Before Intern", "Seen Again Intern"),
+    ("Known Intern", "Rejoined Intern"),
+)
+ANNOUNCED = 3 + BULK  # Recent, Edge, Kept, et les Bulk
 
 
 @pytest.fixture(scope="module")
@@ -57,6 +69,12 @@ def admin():
     cur = conn.cursor()
     cur.execute("select to_regclass('kairo_test.applied') is not null")
     assert cur.fetchone()[0], "base non créée par tests/pg/rest.sh : refus"
+    cur.execute(
+        "select count(*) from information_schema.columns where table_schema = 'public' "
+        "and table_name = 'profile' and column_name = 'alert_email'"
+    )
+    if not cur.fetchone()[0]:
+        pytest.skip("migration 101 non appliquée à cette base")
 
     def clean() -> None:
         cur.execute("truncate public.opportunity cascade")
@@ -100,17 +118,17 @@ def admin():
                         uid,
                         ids[title],
                         note,
-                        note,
+                        92 if title == "Demoted Intern" else note,
                         version,
                         "drop" if title == "Dropped Intern" else "keep",
                     ),
                 )
     # La même annonce sous deux sources : la copie pointe vers la ligne gardée (091).
-    for copy, kept in (("Copy Intern", "Kept Intern"), ("Seen Before Intern", "Seen Again Intern")):
+    for copy, kept in COPIES:
         cur.execute(
             "update public.opportunity set duplicate_of = %s where id = %s", (ids[kept], ids[copy])
         )
-    # … et l'une des deux est déjà partie en alerte, sous sa première source.
+    # … et l'une d'elles est déjà partie en alerte, sous sa première source.
     cur.execute(
         "update public.opportunity_user set alerted_at = %s where user_id = %s "
         "and opportunity_id = %s",
@@ -134,7 +152,11 @@ def clients():
     with mock.patch.dict(os.environ, env):
         import db
 
-        yield {"ben": db.get_client(), "alice": db.get_client(acting_for=ALICE_ID)}
+        yield {
+            "ben": db.get_client(),
+            "alice": db.get_client(acting_for=ALICE_ID),
+            "for": lambda user_id: db.get_client(acting_for=user_id),
+        }
 
 
 @pytest.fixture
@@ -148,6 +170,7 @@ def outbox():
         "RESEND_API_KEY": "re_test",
         "KAIRO_ALERT_TO": OWNER_TO,
         "KAIRO_APP_URL": "https://app.x",
+        "KAIRO_ALERT_MAX_MAILS": "",
     }
     with (
         mock.patch.dict(os.environ, env),
@@ -167,6 +190,20 @@ def alerted(admin, user_id: str) -> set[str]:
     return {r[0] for r in admin.fetchall()}
 
 
+def forget(admin, user_id: str, title: str) -> None:
+    admin.execute(
+        "update public.opportunity_user set alerted_at = null where user_id = %s and "
+        "opportunity_id = (select id from public.opportunity where title = %s)",
+        (user_id, title),
+    )
+
+
+def subscribe(admin, user_id: str, wanted: bool) -> None:
+    admin.execute(
+        "update public.profile set alert_email = %s where user_id = %s", (wanted, user_id)
+    )
+
+
 def test_without_a_mail_key_nothing_is_sent_and_nothing_is_marked(admin, clients):
     import alerts
 
@@ -180,30 +217,33 @@ def test_an_alert_carries_only_recent_offers_one_per_posting_and_counts_the_rest
 ):
     import alerts
 
-    assert alerts.send_alerts(clients["ben"], 75, now=NOW) == (2 + BULK, [])
+    assert alerts.send_alerts(clients["ben"], 75, now=NOW) == (ANNOUNCED, [])
     (mail,) = outbox
     text = mail["text"]
     assert mail["to"] == [OWNER_TO]
-    assert mail["subject"] == f"Kairo : {2 + BULK} nouvelles offres à 75 ou plus"
-    assert "Recent Intern" in text and "Kept Intern" in text
-    assert text.count("Bulk Intern") == 18 and "Et 4 autres dans ton Inbox." in text
+    assert mail["subject"] == f"Kairo : {ANNOUNCED} nouvelles offres à 75 ou plus"
+    assert "Recent Intern" in text and "Kept Intern" in text and "Edge Intern" in text
+    assert text.count("Bulk Intern") == 17 and "Et 4 autres dans ton Inbox." in text
     for silent in (
         "Old Intern",  # vue il y a cinq jours : un arriéré ne part pas
         "Raw Intern",  # note pas encore corrigée par la faisabilité
+        "Demoted Intern",  # intérêt 92, note corrigée 40 : c'est la note corrigée qui compte
         "Copy Intern",  # cachée derrière « Kept Intern »
         "Seen Again Intern",  # déjà annoncée sous sa première source
+        "Rejoined Intern",  # connue depuis trois semaines sous une autre source
         "Dropped Intern",  # écartée par ses règles
         "Own Intern",  # il l'a ajoutée lui-même
-        "Low Intern",
     ):
         assert silent not in text, silent
-    # Tout ce qui est annoncé ou compté est marqué, et l'annonce déjà partie aussi : rien
-    # ne revient demain. Ce qui attend (note brute) ou sort du champ reste intact.
+    # Tout ce qui est annoncé ou compté est marqué, et les annonces déjà connues aussi :
+    # rien ne revient demain. Ce qui attend (note brute) ou sort du champ reste intact.
     assert alerted(admin, OWNER_ID) == {
         "Recent Intern",
+        "Edge Intern",
         "Kept Intern",
         "Seen Again Intern",
         "Seen Before Intern",
+        "Rejoined Intern",
         *(f"Bulk Intern {n:02d}" for n in range(BULK)),
     }
 
@@ -224,9 +264,9 @@ def test_a_note_corrected_later_goes_out_while_the_offer_is_still_recent(admin, 
         (RANKED, OWNER_ID),
     )
     assert alerts.send_alerts(clients["ben"], 75, now=NOW) == (1, [])
-    assert "Raw Intern" in outbox[0]["text"] and outbox[0]["subject"].startswith(
-        "Kairo : 1 nouvelle offre"
-    )
+    (mail,) = outbox
+    assert "Raw Intern" in mail["text"]
+    assert mail["subject"].startswith("Kairo : 1 nouvelle offre")
 
 
 def test_a_new_account_gets_its_recent_offers_at_its_own_address_never_its_backlog(
@@ -242,7 +282,7 @@ def test_a_new_account_gets_its_recent_offers_at_its_own_address_never_its_backl
     assert "Recent Intern" in alerted(admin, OWNER_ID)  # chacun sa lecture
 
 
-def test_the_scheduled_step_reads_the_account_threshold_and_updates_the_last_run(
+def test_the_scan_writes_only_to_the_accounts_that_asked_each_with_its_own_threshold(
     admin, clients, outbox
 ):
     import alerts
@@ -253,12 +293,38 @@ def test_the_scheduled_step_reads_the_account_threshold_and_updates_the_last_run
         "'cron', 3, 3, 0, '[]') returning id"
     )
     run_id = admin.fetchone()[0]
-    admin.execute(
-        "update public.opportunity_user set alerted_at = null where user_id = %s and "
-        "opportunity_id = (select id from public.opportunity where title = 'Recent Intern')",
-        (OWNER_ID,),
-    )
-    assert alerts.run(clients["ben"], now=NOW, log=lambda _m: None) == 1
-    assert "à 75 ou plus" in outbox[0]["subject"]  # le seuil réglé dans l'app
+    for user_id in (OWNER_ID, ALICE_ID):
+        forget(admin, user_id, "Recent Intern")
+    quiet = {"client_for": clients["for"], "now": NOW, "log": lambda _m: None}
+
+    # Personne n'a demandé l'e-mail : rien ne part, pour personne.
+    subscribe(admin, OWNER_ID, False)
+    assert alerts.run(clients["ben"], **quiet) == 0
+    assert outbox == []
+
+    # Le propriétaire seul l'a demandé : son seuil (75), son adresse, son journal.
+    subscribe(admin, OWNER_ID, True)
+    assert alerts.run(clients["ben"], **quiet) == 1
+    (mail,) = outbox
+    assert mail["to"] == [OWNER_TO] and "à 75 ou plus" in mail["subject"]
     admin.execute("select alerts_sent from public.scrape_run where id = %s", (run_id,))
     assert admin.fetchone()[0] == 1
+    assert "Recent Intern" not in alerted(admin, ALICE_ID)
+
+    # Alice le demande à son tour : son seuil à elle (50), son adresse.
+    subscribe(admin, ALICE_ID, True)
+    assert alerts.run(clients["ben"], **quiet) == 1
+    assert outbox[1]["to"] == [ALICE_EMAIL] and "à 50 ou plus" in outbox[1]["subject"]
+
+
+def test_a_scan_never_sends_more_mails_than_its_cap_the_owner_first(admin, clients, outbox):
+    import alerts
+
+    for user_id in (OWNER_ID, ALICE_ID):
+        forget(admin, user_id, "Recent Intern")
+    said: list[str] = []
+    with mock.patch.dict(os.environ, {"KAIRO_ALERT_MAX_MAILS": "1"}):
+        assert alerts.run(clients["ben"], client_for=clients["for"], now=NOW, log=said.append) == 1
+    assert [m["to"] for m in outbox] == [[OWNER_TO]]
+    assert any("plafond" in line for line in said)
+    assert "Recent Intern" not in alerted(admin, ALICE_ID)  # elle l'aura au scan suivant
