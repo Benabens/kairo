@@ -71,8 +71,9 @@ _RX = {
         re.I,
     ),
     "degree_start": re.compile(
-        r"degree start date|start date of (your )?degree|begin your undergraduate|"
-        r"start(ed)? your (undergraduate|bachelor|degree)",
+        r"degree start (date|month)|start (date|month) of (your )?(degree|studies)|"
+        r"begin your undergraduate|start(ed)? your (undergraduate|bachelor|degree|studies)|"
+        r"(date|mois) de début de (tes|vos) études",
         re.I,
     ),
     "full_time_year": re.compile(
@@ -648,6 +649,66 @@ class Planner:
             return _f(key, q, "unknown", empty, source, "low", flag)
         return self._picked(key, q, option, source)
 
+    def _study_month(self, key: str, q: Question) -> dict | None:
+        """Une liste de MOIS qui demande celui de la fin — ou du début — des études : le mois du
+        profil, tel quel. Sans lui la question est à la personne : un mois n'est jamais supposé,
+        ni lu dans l'année par un modèle (test réel du 13/10, point 27). Le mois où elle peut
+        COMMENCER à plein temps n'est pas un fait de son profil : à elle. None : pas une liste
+        de mois, ou elle demande autre chose."""
+        months = dates.month_options(q.options)
+        if months is None:
+            return None
+        flag = "a_remplir" if q.required else "optionnel"
+        if _RX["full_time_year"].search(q.label):
+            why = (
+                "Le mois où tu peux commencer à plein temps n'est pas dans ton profil : "
+                "choisis-le ici."
+            )
+            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+        if _RX["degree_start"].search(q.label):
+            dotted = "education.start_month"
+        elif _RX["graduation"].search(q.label) or _RX["grad_year"].search(q.label):
+            dotted = "education.graduation_month"
+        else:
+            return None
+        month = dates.month_number(prof.get(self.profile, dotted)[0])
+        if month is None:
+            # (`fill.explain_gaps` dit pourquoi : le mois manque au profil.)
+            return _f(key, q, "unknown", "", f"profile:{dotted}", "low", flag)
+        return self._picked(key, q, months[month], f"profile:{dotted}")
+
+    def _study_date(self, key: str, q: Question, which: str) -> dict:
+        """La date de fin (`graduation`) ou de début (`start`) des études dans un champ : l'année
+        du profil, avec son mois quand il le dit et que la question demande une DATE — dans la
+        forme que le libellé écrit (« MM/YYYY », « YYYY-MM »), sinon « January 2028 ». Une date
+        au jour près, ou une forme qui exige un mois que le profil ne dit pas : à la personne."""
+        dated = self._known(key, q, f"education.{which}_year", confidence="medium")
+        if dated["kind"] != "known" or not str(dated["value"]).isdigit():
+            return dated
+        if _RX_YEAR_ONLY.search(q.label) or (
+            which == "graduation" and not _RX["grad_year"].search(q.label)
+        ):
+            return dated
+        year, source = int(dated["value"]), f"profile:education.{which}_month"
+        month = dates.month_number(prof.get(self.profile, f"education.{which}_month")[0])
+        shape = dates.asked_format(q.label)
+        flag = "a_remplir" if q.required else "optionnel"
+        if shape and shape[0] == "day":
+            why = (
+                "Ce champ demande une date au jour près : ton profil dit le mois et l'année, "
+                "pas le jour — écris-la ici."
+            )
+            return _f(key, q, "unknown", "", source, "low", flag, advice={"why": why})
+        if month is None:
+            # Une forme avec le mois ne s'écrit pas sans lui (`fill.explain_gaps` le dit).
+            return _f(key, q, "unknown", "", source, "low", flag) if shape else dated
+        dated["value"] = (
+            dates.written(year, month, *shape)
+            if shape
+            else f"{dates.MONTH_NAMES_EN[month - 1]} {year}"
+        )
+        return dated
+
     def _graduation(self, key: str, q: Question) -> dict | None:
         """La fin d'études du profil dans une liste MAISON de dates (années, mois, saisons,
         périodes). L'année seule suffit quand une option la contient en entier : un fait. Avec
@@ -767,11 +828,18 @@ class Planner:
             answer = mine in asked
         elif end is not None and str(end).isdigit():
             year, end = int(by.group(1)), int(end)
+            # La même année : c'est le mois qui tranche, quand la question en nomme un ET que
+            # le profil dit le sien (« by June 2028 », diplôme en janvier 2028 : oui). Jamais
+            # un mois supposé, d'un côté ni de l'autre.
+            named = re.search(r"\bby ([a-zéû]+)\.? 20\d\d\b", q.label, re.I)
+            by_month = dates.month_number(named.group(1)) if named else None
+            my_month = dates.month_number(prof.get(self.profile, "education.graduation_month")[0])
+            same_year = my_month <= by_month if by_month and my_month else None
             verdicts = []
             for level in asked:
                 gap = _LEVEL_ORDER.index(level) - _LEVEL_ORDER.index(mine)
                 if gap == 0:
-                    verdicts.append(True if end < year else (False if end > year else None))
+                    verdicts.append(True if end < year else (False if end > year else same_year))
                 elif gap < 0:
                     verdicts.append(True)  # déjà acquis pour préparer le diplôme actuel
                 else:
@@ -1133,6 +1201,9 @@ class Planner:
             # question Oui / Non, elle a sa règle — `_degree`.)
             if _RX["degree_pursued"].search(label) and not _degree_levels(label):
                 return self._degree_pursued(key, q)
+            month = self._study_month(key, q)
+            if month is not None:
+                return month
             if _RX["graduation"].search(label) or _RX["full_time_year"].search(label):
                 dated = self._graduation(key, q)
                 if dated is not None:
@@ -1201,19 +1272,10 @@ class Planner:
         if _RX["school"].search(label) and q.type not in _SELECT_TYPES:
             return self._known(key, q, "education.school")
         if _RX["degree_start"].search(label):
-            return self._known(key, q, "education.start_year", confidence="medium")
+            return self._study_date(key, q, "start")
         if _RX["full_time_year"].search(label) or _RX["grad_year"].search(label):
-            dated = self._known(key, q, "education.graduation_year", confidence="medium")
-            month = dates.month_number(prof.get(self.profile, "education.graduation_month")[0])
-            if (
-                month
-                and dated["kind"] == "known"
-                and _RX["grad_year"].search(label)
-                and not _RX_YEAR_ONLY.search(label)
-            ):
-                # La question demande une DATE : le mois avec l'année, quand le profil le dit.
-                dated["value"] = f"{dates.MONTH_NAMES_EN[month - 1]} {dated['value']}"
-            return dated
+            # La question demande une DATE : le mois avec l'année, quand le profil le dit.
+            return self._study_date(key, q, "graduation")
         if _RX["employer"].search(label):
             return self._known(key, q, "employment.current", confidence="medium")
         if _RX["languages"].search(label) and q.type in _SELECT_TYPES:
