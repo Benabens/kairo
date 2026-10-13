@@ -28,6 +28,8 @@ import {
   MONTHS_FR,
   WORK_COUNTRIES,
   WORK_COUNTRY_LABELS,
+  namesFromText,
+  namesToText,
   profileGaps,
   type ApplyProfileData,
   type ApplySensitive,
@@ -146,11 +148,20 @@ export function ApplyProfileSection() {
         </div>
       </Row>
 
-      <Row label="Études" help="En anglais de préférence : c'est la langue de la plupart des formulaires.">
+      <Row
+        label="Études"
+        help="En anglais de préférence : c'est la langue de la plupart des formulaires. Autres noms de ton domaine : ceux que tu acceptes à sa place, du préféré au moins préféré. Sans eux, Kairo te pose la question plutôt que de choisir un domaine voisin."
+      >
         <div className="ap-grid">
           <Text label="École" placeholder="EPFL" {...text("education", "school")} />
           <Text label="Diplôme" placeholder="Bachelor of Science" {...text("education", "degree")} />
           <Text label="Domaine" placeholder="Computer Science" {...text("education", "field")} />
+          <Names
+            label="Autres noms de ton domaine"
+            placeholder="Computer Science, Informatics"
+            names={profile.education.field_aliases}
+            onCommit={(field_aliases) => save({ ...profile, education: { ...profile.education, field_aliases } })}
+          />
           <Choice label="Mois de début" {...monthField("start_month")} />
           <Year label="Année de début" {...yearField("start_year")} />
           <Choice label="Mois prévu du diplôme" {...monthField("graduation_month")} />
@@ -212,6 +223,21 @@ export function ApplyProfileSection() {
             value={profile.availability.onsite}
             options={YES_NO}
             onChange={(onsite) => save({ ...profile, availability: { ...profile.availability, onsite } })}
+          />
+        </div>
+      </Row>
+
+      <Row
+        label="Compétences"
+        help="Tes langages de programmation, séparés par des virgules. Quand un formulaire les demande en cases à cocher, Kairo coche tous ceux de sa liste, et aucun autre."
+      >
+        <div className="ap-grid">
+          <Names
+            wide
+            label="Langages de programmation"
+            placeholder="Python, Java, C++, SQL"
+            names={profile.skills.programming_languages}
+            onCommit={(programming_languages) => save({ ...profile, skills: { programming_languages } })}
           />
         </div>
       </Row>
@@ -363,6 +389,44 @@ function Text({
         onChange={(e) => onChange(e.target.value)}
         onBlur={onCommit}
         {...rest}
+      />
+    </div>
+  );
+}
+
+/** Une liste de noms saisie d'un trait (« Python, C++ ») : libre pendant la frappe, rangée à la sortie du champ. */
+function Names({
+  label,
+  names,
+  placeholder,
+  wide = false,
+  onCommit,
+}: {
+  label: string;
+  names: readonly string[];
+  placeholder?: string;
+  /** Une liste longue prend toute la largeur de la grille. */
+  wide?: boolean;
+  onCommit: (names: string[]) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(namesToText(names));
+  return (
+    <div className={wide ? "ap-cell ap-cell-wide" : "ap-cell"}>
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        className="field-in"
+        value={draft}
+        spellCheck={false}
+        autoCapitalize="off"
+        placeholder={placeholder}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const next = namesFromText(draft);
+          setDraft(namesToText(next));
+          if (namesToText(next) !== namesToText(names)) onCommit(next);
+        }}
       />
     </div>
   );

@@ -284,7 +284,7 @@ const RX_IDENTITY = /\bname\b|e-?mail|phone|linkedin|github|website|portfolio|pr
 export function fieldSection(f: DossierField): DossierSection {
   if (f.kind === "file" || f.type === "input_file" || f.source.startsWith("profile:documents.")) return "documents";
   if (/^profile:(identity|links)\./.test(f.source)) return "identity";
-  if (/^profile:(education\.|spoken_languages)/.test(f.source)) return "studies";
+  if (/^profile:(education\.|skills\.|spoken_languages)/.test(f.source)) return "studies";
   if (f.source.startsWith("profile:") && f.kind !== "sensitive") return "questions";
   if (RX_STUDIES.test(f.label)) return "studies";
   if (RX_IDENTITY.test(f.label)) return "identity";

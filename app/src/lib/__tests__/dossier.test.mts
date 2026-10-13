@@ -245,6 +245,7 @@ describe("réponses rangées par section (choix de Ben, labo épure)", () => {
     assert.equal(sec({ label: "Website UID", source: "profile:links.website" }), "identity");
     assert.equal(sec({ label: "Year you expect to begin full time employment", source: "profile:education.graduation_year" }), "studies");
     assert.equal(sec({ label: "Languages Spoken", source: "profile:spoken_languages", type: "multi_value_multi_select" }), "studies");
+    assert.equal(sec({ label: "Tools", source: "profile:skills.programming_languages", type: "multi_value_multi_select" }), "studies");
     assert.equal(sec({ label: "Resume/CV", kind: "file", type: "input_file", source: "profile:documents.cv_general" }), "documents");
     assert.equal(sec({ label: "Cover Letter", kind: "unknown", type: "input_file", source: "profile:documents.cover_letter" }), "documents");
     assert.equal(sec({ label: "Who is your current employer/position?", source: "profile:employment.current" }), "questions");

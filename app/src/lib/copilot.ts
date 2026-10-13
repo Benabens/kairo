@@ -761,6 +761,7 @@ const PROFILE_FACTS: Record<string, string> = {
   "documents.cover_letter": "lettre de motivation",
   "education.school": "école",
   "education.field": "majeure",
+  "skills.programming_languages": "langages de programmation",
   "education.degree": "diplôme",
   "education.graduation_year": "année de fin d'études",
   "education.start_year": "année de début d'études",
