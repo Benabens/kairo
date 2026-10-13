@@ -26,7 +26,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from apply import dates
+from apply import dates, languages
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 
@@ -208,6 +208,12 @@ _RX_BY_DATE = re.compile(
     r"september|october|november|december) )?(20\d\d)\b",
     re.I,
 )
+# Une question de langues PARLÉES (jamais de langages de programmation) : le libellé ne suffit
+# pas, la liste doit être une liste de langues (`languages.is_language_list`).
+_RX_LANGUAGES_ASKED = re.compile(
+    r"\blanguages?\b|\blangues?\b|sprach(en|kenntnisse)|\bidiomas?\b", re.I
+)
+_RX_CODING = re.compile(r"programm|coding|computer|software|langages?\b", re.I)
 # Un document absent du profil : où le déposer une fois pour toutes (série du 13/10, point 16).
 _NO_DOCUMENT = {
     "documents.cv_general": (
@@ -759,6 +765,24 @@ class Planner:
             return self._no_file(key, q, dotted)
         return _f(key, q, "file", str(value), source, "high", None, filename=Path(str(value)).name)
 
+    def _languages(self, key: str, q: Question) -> dict:
+        """Des cases de langues : celles du profil, quand une option les dit sans équivoque.
+        Aucune langue n'est supposée, aucune n'est rangée sous « Other »."""
+        source = "profile:spoken_languages"
+        flag = "a_remplir" if q.required else "optionnel"
+        spoken = [str(s) for s in (self.profile.get("spoken_languages") or []) if prof.known(s)]
+        if not spoken:
+            why = "Tes langues ne sont pas dans ton profil : coche-les ici."
+            return _f(key, q, "unknown", [], source, "low", flag, advice={"why": why})
+        chosen = languages.options_for(spoken, q.options)
+        if not chosen:
+            why = (
+                f"Aucune des langues de ton profil ({', '.join(spoken)}) n'est dans cette "
+                "liste telle quelle : coche ici."
+            )
+            return _f(key, q, "unknown", [], source, "low", flag, advice={"why": why})
+        return _f(key, q, "choice", chosen, source, "high", None)
+
     def _no_file(self, key: str, q: Question, dotted: str) -> dict:
         """Le document manque : le champ reste à la personne, avec où le déposer une fois pour
         toutes. Jamais un autre document à sa place."""
@@ -892,6 +916,15 @@ class Planner:
             what = "ta lettre de motivation" if _RX["cover_letter"].search(label) else "ce document"
             why = f"Un document à joindre dans la page : {what}."
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+        if (
+            q.type == "multi_value_multi_select"
+            and _RX_LANGUAGES_ASKED.search(label)
+            and not _RX_CODING.search(label)
+            and languages.is_language_list(q.options)
+        ):
+            # Série du 13/10, point 19 : « Language Skill(s) (Check all that apply) » — des
+            # cases dont les options SONT des langues. C'est la liste qui le dit, pas le libellé.
+            return self._languages(key, q)
         if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
             # Constat du banc : « If latest field of study is not listed, please specify »
             # recevait la discipline alors qu'elle venait d'être choisie dans la liste.
