@@ -11,8 +11,9 @@
 --   source_registry.owner_only      le drapeau, posé par la synchronisation du fichier
 --                                   (`owner_only: true` dans scraper/registry.yaml)
 --   kairo_source_is_public(source)  la liste blanche de la 070, MOINS les sources réservées
---   déclencheur sur le registre     réserver une source ferme aussitôt les offres qu'elle a
---                                   déjà ; la rouvrir les rouvre
+--   déclencheurs sur le registre    réserver une source ferme aussitôt les offres qu'elle a
+--                                   déjà ; la rouvrir les rouvre ; une ligne réservée ne se
+--                                   supprime pas (il faut d'abord la rouvrir)
 --
 -- Le drapeau des offres reste posé EN BASE par le déclencheur de la 070 / 072, qui interroge
 -- `kairo_source_is_public` : une offre d'une source réservée est fermée à l'insertion comme à
@@ -79,8 +80,10 @@ comment on function public.kairo_source_is_public(text) is
 -- -----------------------------------------------------------------------------
 -- Réserver (ou rouvrir) une source : ses offres suivent aussitôt
 -- -----------------------------------------------------------------------------
--- Rouvrir passe par le déclencheur de la 072 : le texte et les exigences d'une offre qui
--- s'ouvre ne la suivent pas (ils reviennent au scan complet suivant).
+-- Seul un VRAI changement compte : la synchronisation du registre réécrit ses lignes, drapeau
+-- compris, sans que rien ne change — une offre d'une source ouverte fermée à la main (070)
+-- doit le rester. Rouvrir passe par le déclencheur de la 072 : le texte et les exigences
+-- d'une offre qui s'ouvre ne la suivent pas (ils reviennent au scan complet suivant).
 create or replace function public.kairo_registry_visibility()
 returns trigger
 language plpgsql
@@ -88,20 +91,23 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_source text;
+  v_new text := 'ats:' || new.provider || ':' || new.slug;
+  v_old text := case when tg_op = 'UPDATE' then 'ats:' || old.provider || ':' || old.slug end;
+  v_was boolean := tg_op = 'UPDATE' and old.owner_only;
 begin
-  foreach v_source in array array[
-    case when tg_op <> 'INSERT' then 'ats:' || old.provider || ':' || old.slug end,
-    case when tg_op <> 'DELETE' then 'ats:' || new.provider || ':' || new.slug end
-  ] loop
-    if v_source is not null then
-      update public.opportunity o
-         set owner_only = not public.kairo_source_is_public(o.source)
-       where o.added_by is null
-         and o.source = v_source
-         and o.owner_only is distinct from (not public.kairo_source_is_public(o.source));
-    end if;
-  end loop;
+  -- La source vient d'être réservée (ou la réserve vient de passer sur cette clé).
+  if new.owner_only and (not v_was or v_old <> v_new) then
+    update public.opportunity o
+       set owner_only = true
+     where o.added_by is null and o.source = v_new and not o.owner_only;
+  end if;
+  -- La réserve vient de quitter l'ancienne clé : ses offres redeviennent des pages carrières.
+  if v_was and (not new.owner_only or v_old <> v_new) then
+    update public.opportunity o
+       set owner_only = false
+     where o.added_by is null and o.source = v_old and o.owner_only
+       and public.kairo_source_is_public(o.source);
+  end if;
   return null;
 end $$;
 
@@ -109,7 +115,29 @@ revoke all on function public.kairo_registry_visibility() from public, anon, aut
 
 drop trigger if exists source_registry_visibility on public.source_registry;
 create trigger source_registry_visibility
-  after insert or delete or update of owner_only, provider, slug on public.source_registry
+  after insert or update of owner_only, provider, slug on public.source_registry
   for each row execute function public.kairo_registry_visibility();
+
+-- Supprimer la ligne d'une source réservée ferait disparaître la réserve sans rien dire : ses
+-- offres, toujours `ats:*`, s'ouvriraient à la première écriture. Il faut d'abord la rouvrir.
+create or replace function public.kairo_registry_keep_reserved()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.owner_only then
+    raise exception '106 : % est réservée au propriétaire — la rouvrir (owner_only = false) avant de la supprimer du registre',
+      'ats:' || old.provider || ':' || old.slug;
+  end if;
+  return old;
+end $$;
+
+revoke all on function public.kairo_registry_keep_reserved() from public, anon, authenticated;
+
+drop trigger if exists source_registry_keep_reserved on public.source_registry;
+create trigger source_registry_keep_reserved
+  before delete on public.source_registry
+  for each row execute function public.kairo_registry_keep_reserved();
 
 notify pgrst, 'reload schema';

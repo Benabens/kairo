@@ -793,3 +793,59 @@ def test_the_ingestion_can_ask_whether_a_source_is_closed(cur) -> None:
     cur.execute("select public.kairo_source_is_public(%s), public.kairo_source_is_public(%s), "
                 "public.kairo_source_is_public(%s)", (source, "ats:greenhouse:acme", "linkedin"))
     assert cur.fetchone() == (False, True, False)
+
+
+def test_touching_an_open_registry_line_never_reopens_an_offer_closed_by_hand(cur) -> None:
+    """Une offre d'une source ouverte peut être fermée à la main (070). La synchronisation du
+    registre réécrit ses lignes — `owner_only` compris, à faux — sans que rien n'ait changé :
+    l'offre doit rester fermée, et garder son texte."""
+    alice = make_user(cur, ALICE)
+    slug = f"acme-{uuid.uuid4().hex[:8]}"
+    board = add_board(cur, company="Acme", provider="greenhouse", slug=slug, params="{}")
+    offer = catalogue_offer(cur, source=f"ats:greenhouse:{slug}", description="Le texte.",
+                            url=f"https://example.com/{uuid.uuid4()}")
+    as_admin(cur)
+    cur.execute("update public.opportunity set owner_only = true where id = %s", (offer,))
+
+    as_service(cur)
+    cur.execute(
+        "update public.source_registry set owner_only = false, careers_url = 'https://acme.example' "
+        "where id = %s",
+        (board,),
+    )
+    add_board(cur, company="Autre", provider="greenhouse", slug=f"autre-{uuid.uuid4().hex[:8]}",
+              params="{}")
+
+    as_admin(cur)
+    cur.execute("select owner_only, description from public.opportunity where id = %s", (offer,))
+    assert cur.fetchone() == (True, "Le texte.")
+    assert not visible_to(cur, alice, offer)
+
+
+def test_a_reserved_registry_line_cannot_be_deleted(cur) -> None:
+    """Supprimer la ligne ferait disparaître la réserve : ses offres redeviendraient des pages
+    carrières ouvertes. Il faut d'abord la rouvrir, explicitement."""
+    board, source = reserved_board(cur)
+    offer = catalogue_offer(cur, source=source, url=f"https://example.com/{uuid.uuid4()}")
+    as_service(cur)
+    assert refused(cur, "delete from public.source_registry where id = %s", (board,))
+    as_admin(cur)
+    cur.execute("select owner_only from public.opportunity where id = %s", (offer,))
+    assert cur.fetchone()[0] is True
+
+
+def test_renaming_a_reserved_board_moves_the_reservation(cur) -> None:
+    """La réserve tient à la source (`ats:<fournisseur>:<board>`) : si la clé du board change,
+    les offres de la nouvelle clé se ferment, celles de l'ancienne se rouvrent."""
+    alice = make_user(cur, ALICE)
+    board, old_source = reserved_board(cur)
+    new_slug = f"renamed-{uuid.uuid4().hex[:8]}.example.com"
+    under_old = catalogue_offer(cur, source=old_source, url=f"https://example.com/{uuid.uuid4()}")
+    under_new = catalogue_offer(cur, source=f"ats:socgen:{new_slug}",
+                                url=f"https://example.com/{uuid.uuid4()}")
+    assert visible_to(cur, alice, under_new)
+
+    as_service(cur)
+    cur.execute("update public.source_registry set slug = %s where id = %s", (new_slug, board))
+    assert not visible_to(cur, alice, under_new)
+    assert visible_to(cur, alice, under_old)

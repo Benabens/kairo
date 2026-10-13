@@ -4,6 +4,8 @@
 -- offres si elles ne doivent pas s'ouvrir.
 drop trigger if exists source_registry_visibility on public.source_registry;
 drop function if exists public.kairo_registry_visibility();
+drop trigger if exists source_registry_keep_reserved on public.source_registry;
+drop function if exists public.kairo_registry_keep_reserved();
 
 -- La liste blanche de la 070, telle quelle.
 create or replace function public.kairo_source_is_public(p_source text)
