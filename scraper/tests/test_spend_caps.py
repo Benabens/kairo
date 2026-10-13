@@ -146,6 +146,7 @@ class PlanCapTests(unittest.TestCase):
                 "requirements", 30 * lim["deadline_extractions_per_day"], batch=True
             )
             + plans.estimate_usd("apply_plan", lim["apply_dossiers_per_month"])
+            + plans.estimate_usd("capture_extract", lim["capture_extractions_per_month"])
         )
         self.assertLess(worst, plans.spend_cap_usd(plans.PRO))
 

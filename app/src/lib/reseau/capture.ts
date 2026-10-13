@@ -15,6 +15,11 @@
  * Nouveau (brief fusion) : chaque organisation porte un TYPE de lien
  * (current / past / intern / knows_someone) justifié par une citation exacte
  * de la note — citation introuvable → type « à préciser », jamais deviné.
+ *
+ * Gemini saturé (13/10/2026) : la note part en file (`capture-read.ts`), le worker
+ * lit le MÊME prompt (`systemPrompt`, miroir `scraper/capture_extract.py`), et sa
+ * réponse repasse ici : `groundExtraction` (un champ n'est rempli que s'il est
+ * dans la note), puis `mergeDraft` (ce que la personne a tapé entre-temps reste).
  */
 import { foldText } from "../search";
 import { periodToISO, toISODate } from "./dates";
@@ -155,11 +160,36 @@ export function rosterLines(contacts: Contact[], limit = 150): string {
     .join("\n");
 }
 
-export function buildSystemPrompt(contacts: Contact[], todayLabel: string, todayIso: string): string {
-  const tags = [...new Set(contacts.flatMap((c) => c.tags))].sort().join(", ");
+/**
+ * Ce qui varie d'une lecture à l'autre. C'est aussi tout ce qui part en file avec la
+ * note quand Gemini ne répond pas (`capture_job_enqueue`, migration 115) : les règles
+ * et le schéma, eux, sont écrits des deux côtés et jamais transmis.
+ */
+export interface PromptContext {
+  today_iso: string;
+  today_label: string;
+  roster: string;
+  tags: string;
+}
+
+export function promptContext(contacts: Contact[], todayLabel: string, todayIso: string): PromptContext {
+  return {
+    today_iso: todayIso,
+    today_label: todayLabel,
+    roster: rosterLines(contacts),
+    tags: [...new Set(contacts.flatMap((c) => c.tags))].sort().join(", "),
+  };
+}
+
+/**
+ * Le prompt système. Miroir exact : `scraper/capture_extract.py` — toute règle changée
+ * ici se reporte là-bas et se prouve par le fichier témoin
+ * `scraper/tests/fixtures/capture/prompt.json` (`capture-fallback.test.mts`, `test_capture_extract.py`).
+ */
+export function systemPrompt(ctx: PromptContext): string {
   return [
     "Tu es le moteur d'extraction de l'espace Réseau d'un CRM personnel (Kairo).",
-    `Nous sommes le ${todayLabel} (${todayIso}). Résous les dates relatives (« hier », « vendredi », « en mars ») à partir de cette date.`,
+    `Nous sommes le ${ctx.today_label} (${ctx.today_iso}). Résous les dates relatives (« hier », « vendredi », « en mars ») à partir de cette date.`,
     "À partir d'une note en vrac (rencontre, message, profil collé, notification LinkedIn), tu produis une fiche structurée.",
     "",
     "Règles :",
@@ -170,21 +200,22 @@ export function buildSystemPrompt(contacts: Contact[], todayLabel: string, today
     "- organizations = une entrée par organisation citée (entreprise, école, club, événement), avec kind et le TYPE du lien de la personne :",
     "    current = y travaille / y étudie aujourd'hui ; past = y a travaillé ou étudié ; intern = y fait ou y a fait un STAGE ;",
     "    knows_someone = n'y est pas mais y connaît quelqu'un.",
+    "  name = le nom tel qu'il est écrit dans la note (« QRT » reste « QRT » : ne développe pas un sigle, ne complète pas une raison sociale) ; pour une organisation d'un contact existant, son nom dans la liste.",
     "  quote = l'extrait EXACT de la note, copié mot pour mot, qui justifie ce type (« a fait son stage chez Pictet en 2025 »). Si rien dans la note ne justifie le type : relation = null et quote = null.",
     "  start / end = « AAAA », « AAAA-MM » ou « AAAA-MM-JJ » seulement si la note les donne, sinon null. role = le poste dans CETTE organisation si connu.",
     "  new_position = true seulement si la note annonce un NOUVEAU poste (« a commencé un nouveau poste », « vient de rejoindre », « started a new position »).",
     "- is_interaction = true si la note raconte un échange réel avec la personne (rencontre, appel, message) ; false pour une information lue ou rapportée (notification LinkedIn, profil collé).",
-    "- phone = le numéro tel qu'écrit. phone_country_hint = code pays à 2 lettres : mention explicite, sinon contexte géographique, sinon CH. email si présent.",
+    "- phone, email, city : UNIQUEMENT s'ils sont écrits dans la note, sinon null. phone = le numéro tel qu'écrit. phone_country_hint = code pays à 2 lettres : mention explicite, sinon contexte géographique, sinon CH.",
     "- birthday = « AAAA-MM-JJ » si l'année est connue, « --MM-JJ » sinon, null si absent.",
     "- facts = les faits typés (joke, topic, preference, family, info) : ce qu'il faut garder en tête pour la relation.",
     "- events = les événements datés à venir (date ISO AAAA-MM-JJ résolue depuis aujourd'hui, null si inconnue), avec un angle de rappel (reminder) si pertinent.",
     "- suggested_tags = 3 à 5 tags CONCRETS en minuscules (affiliations, domaine : ubs, epfl, quant…). Interdit : « réseau », « contact », « important », « networking ». Réutilise en priorité les tags existants.",
     "- Si la personne est un contact existant de la liste, is_existing_contact = true et matched_slug = son slug exact.",
     "",
-    `Tags existants : ${tags || "(aucun)"}`,
+    `Tags existants : ${ctx.tags || "(aucun)"}`,
     "",
     "Contacts existants :",
-    rosterLines(contacts) || "(aucun)",
+    ctx.roster || "(aucun)",
     "",
     "Réponds UNIQUEMENT avec un objet JSON conforme à ce schéma (aucun texte autour, pas de bloc markdown) :",
     JSON.stringify(EXTRACTION_SCHEMA),
@@ -357,6 +388,84 @@ export function orgNameKey(name: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/* ------------------------------------------------------------------ */
+/* Rien qui ne soit dans la note                                      */
+/* ------------------------------------------------------------------ */
+
+/** Mots d'un texte, sans casse, accents ni ponctuation ; un sigle à points (« É.N.S. ») devient un mot. */
+function wordsKey(text: string): string {
+  return orgNameKey(text.replace(/(?<![\p{L}\p{N}])(?:\p{L}\.){2,}/gu, (m) => m.replace(/\./g, "")));
+}
+
+const digitsOf = (text: string): string => text.replace(/\D/g, "");
+
+/**
+ * Le modèle propose, la note décide : un nom, un numéro, une adresse, une ville, un poste,
+ * une année ou une organisation n'entrent dans la fiche que s'ils sont ÉCRITS dans la note
+ * (à la casse, aux accents et à la mise en forme près). Vaut pour Gemini comme pour le worker.
+ *
+ * - prénom absent de la note → ni prénom ni nom ; la fiche prend un descripteur ;
+ * - téléphone : ses 8 derniers chiffres doivent se suivre dans la note ;
+ * - poste, rôle dans une organisation : tous leurs mots sont dans la note (l'ordre est libre) ;
+ * - dates d'un lien : leur année est écrite dans la note ; anniversaire : la note parle d'un
+ *   anniversaire ou d'une naissance, et donne ce jour (et cette année) ;
+ * - organisation : dans la note, OU déjà connue du compte (le modèle la nomme alors
+ *   comme dans sa base : « la SG » → « Société Générale ») ;
+ * - contact existant : reconnu seulement si la note le nomme (prénom ou nom, diminutif
+ *   compris) — sinon la note irait sur la fiche d'un autre ; son nom vient alors de sa fiche.
+ * Résumé, contexte de rencontre, faits, événements et tags sont des reformulations : la
+ * personne les relit, les corrige et les coche un par un.
+ */
+export function groundExtraction(ex: Extraction, note: string, contacts: Contact[], organizations: Organization[]): Extraction {
+  const key = wordsKey(note);
+  const hay = ` ${key} `;
+  const words = new Set(key.split(" "));
+  const said = (value: string | null): boolean => {
+    const k = value ? wordsKey(value) : "";
+    return k !== "" && hay.includes(` ${k} `);
+  };
+  const allWords = (value: string | null): boolean => {
+    const k = value ? wordsKey(value) : "";
+    return k !== "" && k.split(" ").every((w) => words.has(w));
+  };
+  const numberSaid = (n: string): boolean => new RegExp(`(?<!\\d)0*${Number(n)}(?!\\d)`).test(note);
+  const yearSaid = (iso: string | null): string | null => (iso && numberSaid(iso.slice(0, 4)) ? iso : null);
+  /** Un mot de la note commence un de ses noms, ou l'inverse (« paulo », « seb ») — trois lettres au moins. */
+  const mentions = (c: Contact): boolean => {
+    const names = wordsKey(`${c.firstName ?? ""} ${c.lastName ?? ""}`).split(" ").filter((w) => w.length >= 3);
+    return [...words].some((w) => w.length >= 3 && names.some((n) => n.startsWith(w) || w.startsWith(n)));
+  };
+  const known = new Set([
+    ...organizations.map((o) => orgNameKey(o.name)),
+    ...contacts.flatMap((c) => c.affiliations.map((a) => orgNameKey(a.orgName))),
+  ]);
+  const candidate = ex.isExisting ? contacts.find((c) => c.slug === ex.matchedSlug) : undefined;
+  const matched = candidate !== undefined && (!candidate.nameKnown || mentions(candidate));
+  const named = matched || said(ex.firstName);
+  const phoneTail = ex.phone ? digitsOf(ex.phone).slice(-8) : "";
+  const birthdaySaid =
+    ex.birthday !== null &&
+    /anniv|birthday|bday|born|\bnee?\b/.test(foldText(note)) &&
+    numberSaid(ex.birthday.iso.slice(8, 10)) &&
+    (!ex.birthday.hasYear || numberSaid(ex.birthday.iso.slice(0, 4)));
+  return {
+    ...ex,
+    isExisting: matched,
+    matchedSlug: matched ? ex.matchedSlug : null,
+    firstName: named ? ex.firstName : null,
+    lastName: named && (matched || said(ex.lastName)) ? ex.lastName : null,
+    descriptor: named ? ex.descriptor : (ex.descriptor ?? (firstClause(note.trim()) || null)),
+    title: allWords(ex.title) ? ex.title : null,
+    phone: phoneTail.length >= 7 && digitsOf(note).includes(phoneTail) ? ex.phone : null,
+    email: ex.email && foldText(note).includes(foldText(ex.email)) ? ex.email : null,
+    city: said(ex.city) ? ex.city : null,
+    birthday: birthdaySaid ? ex.birthday : null,
+    organizations: ex.organizations
+      .filter((o) => said(o.name) || known.has(orgNameKey(o.name)))
+      .map((o) => ({ ...o, role: allWords(o.role) ? o.role : null, start: yearSaid(o.start), end: yearSaid(o.end) })),
+  };
 }
 
 export interface AddChange {
@@ -560,6 +669,78 @@ export function draftFromExtraction(
     changes: planAffiliationChanges(match?.affiliations ?? [], resolved, todayIso),
     facts: ex.facts.map((f, i) => ({ key: `fact-${i}`, ...f, include: true })),
     events: ex.events.map((e, i) => ({ key: `event-${i}`, ...e, include: true })),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* La lecture arrive après coup : compléter sans rien reprendre       */
+/* ------------------------------------------------------------------ */
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Ce par quoi on reconnaît qu'une ligne proposée est déjà dans la liste de la personne. */
+const changeIdentity = (c: AffiliationChange): string => (c.type === "add" ? `add:${orgNameKey(c.name)}` : `${c.type}:${c.linkId}`);
+
+/** Liste intacte → celle de la lecture ; liste retouchée → la sienne, plus ce qui lui manque (clés refaites). */
+function mergeList<T extends { key: string }>(current: T[], baseline: T[], incoming: T[], identity: (item: T) => string, prefix: string): T[] {
+  if (same(current, baseline)) return incoming;
+  const have = new Set(current.map(identity));
+  const missing = incoming.filter((item) => !have.has(identity(item)));
+  return [...current, ...missing.map((item, i) => ({ ...item, key: `${prefix}-plus-${i}` }))];
+}
+
+/**
+ * La lecture reconnaît un contact existant alors que la personne remplissait un « nouveau
+ * contact » : basculer la fiche sur lui écarterait-il ce qu'elle a tapé ? Le nom et le
+ * descripteur d'une fiche existante viennent de cette fiche, ses liens repartent des siens.
+ */
+export function switchWouldDropTyping(current: CaptureDraft, baseline: CaptureDraft, incoming: CaptureDraft): boolean {
+  if (incoming.mode === current.mode) return false;
+  return (["firstName", "lastName", "descriptor", "changes"] as const).some((k) => !same(current[k], baseline[k]));
+}
+
+/**
+ * La fiche minimale est déjà à l'écran, la personne a pu la remplir ; la lecture de
+ * l'IA arrive (job `capture_extract`). Règle : un champ que la personne n'a PAS touché
+ * (égal à `baseline`, la fiche minimale telle qu'affichée) prend la valeur lue ; un
+ * champ qu'elle a touché — même pour le vider — garde la sienne. Une liste retouchée
+ * est gardée et reçoit seulement les lignes qu'elle n'a pas.
+ *
+ * Contact existant reconnu par la lecture : la fiche bascule sur lui si rien de tapé n'y
+ * perd (`switchWouldDropTyping`). Sinon elle RESTE celle de la personne — complétée quand
+ * même, avec ses propres liens (ceux d'un contact existant ne s'y transposent pas) — et
+ * c'est elle qui décide de basculer (`switchContact`).
+ */
+export function mergeDraft(current: CaptureDraft, baseline: CaptureDraft, incoming: CaptureDraft, opts: { switchContact?: boolean } = {}): CaptureDraft {
+  const keep = <K extends keyof CaptureDraft>(k: K): CaptureDraft[K] => (same(current[k], baseline[k]) ? incoming[k] : current[k]);
+  const fold = (text: string) => foldText(text).trim();
+  const stays = !opts.switchContact && switchWouldDropTyping(current, baseline, incoming);
+  const who = stays ? current : incoming;
+  const changes = stays
+    ? current.changes
+    : incoming.mode === current.mode
+      ? mergeList(current.changes, baseline.changes, incoming.changes, changeIdentity, "change")
+      : incoming.changes;
+  return {
+    mode: who.mode,
+    personId: who.personId,
+    personName: who.personName,
+    note: current.note,
+    summary: keep("summary"),
+    isInteraction: keep("isInteraction"),
+    firstName: keep("firstName"),
+    lastName: keep("lastName"),
+    descriptor: keep("descriptor"),
+    title: keep("title"),
+    phone: keep("phone"),
+    email: keep("email"),
+    metContext: keep("metContext"),
+    city: keep("city"),
+    birthday: keep("birthday"),
+    tags: same(current.tags, baseline.tags) ? incoming.tags : [...current.tags, ...incoming.tags.filter((t) => !current.tags.includes(t))],
+    changes,
+    facts: mergeList(current.facts, baseline.facts, incoming.facts, (f) => fold(f.content), "fact"),
+    events: mergeList(current.events, baseline.events, incoming.events, (e) => fold(e.content), "event"),
   };
 }
 

@@ -5,10 +5,15 @@
  * LinkedIn collée) → l'IA propose une fiche → Ben relit, corrige, coche →
  * rien n'est écrit avant « Enregistrer ». Même composant dans la fenêtre du
  * shell (⌘K, bouton) et sur la page /capture (téléphone, raccourci PWA).
+ *
+ * IA occupée (13/10/2026) : la route rend une fiche minimale et met la note en
+ * file. La fiche est déjà modifiable ; l'écran suit le job et, quand la lecture
+ * arrive, complète ce que la personne n'a pas touché (`mergeDraft`).
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReseauResult } from "@/lib/reseau/actions";
-import { draftBlocker, type AffiliationChange, type CaptureDraft } from "@/lib/reseau/capture";
+import { draftBlocker, mergeDraft, switchWouldDropTyping, type AffiliationChange, type CaptureDraft } from "@/lib/reseau/capture";
+import { CAPTURE_COPY, type CaptureJobView, type CaptureReading } from "@/lib/reseau/capture-read";
 import { dayMonth, shortDate } from "@/lib/reseau/dates";
 import { periodLabel, RELATION_LABELS, relationLabel } from "@/lib/reseau/relations";
 import type { FactKind, OrgKind, RelationKind } from "@/lib/reseau/types";
@@ -17,13 +22,30 @@ import { FACT_LABELS, ORG_KIND_LABELS, todayIso } from "@/lib/reseau/labels";
 import { Icon } from "./ui";
 
 type Phase = "write" | "reading" | "review" | "saving" | "saved";
-type Source = "llm" | "notice" | "fallback";
+type Source = CaptureReading["source"];
 
 const SOURCE_LABEL: Record<Source, string> = {
   llm: "Lu par l'IA",
   notice: "Notification de changement de poste reconnue",
-  fallback: "Extraction minimale",
+  fallback: "À compléter à la main",
 };
+
+/** Suivi d'une note en file : un coup d'œil toutes les 2 s, pendant une minute au plus. */
+const POLL_MS = 2_000;
+const WAIT_MS = 60_000;
+
+type ReadBody = (Partial<CaptureReading> & { error?: string }) | null;
+
+async function postNote(text: string): Promise<CaptureReading> {
+  const res = await fetch("/api/reseau/extract", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  const body = (await res.json().catch(() => null)) as ReadBody;
+  if (!res.ok || !body?.draft) throw new Error(body?.error ?? `Réponse inattendue (${res.status})`);
+  return { draft: body.draft, source: body.source ?? "llm", warning: body.warning ?? null, pending: body.pending ?? null };
+}
 
 export interface CaptureFlowProps {
   seed?: string;
@@ -42,6 +64,85 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
   const [saved, setSaved] = useState<{ id: string; slug: string; name: string; mode: CaptureDraft["mode"] } | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const today = todayIso();
+  // Note en file : le job suivi, la fiche minimale telle qu'elle a été affichée (ce qui en
+  // diffère a été tapé par la personne), et ce que l'écran en dit.
+  const [pending, setPending] = useState<string | null>(null);
+  const [rereading, setRereading] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
+  // La lecture reconnaît un contact existant, mais basculer la fiche écarterait ce que la
+  // personne a tapé : on le lui propose, elle décide.
+  const [recognized, setRecognized] = useState<CaptureDraft | null>(null);
+  const baseline = useRef<CaptureDraft | null>(null);
+  const latest = useRef<CaptureDraft | null>(null);
+  latest.current = draft;
+  const openJob = useRef<string | null>(null);
+
+  /** L'écran n'attend plus ce job : annulé s'il est en file, note effacée de sa ligne. */
+  const closeJob = useCallback(() => {
+    const id = openJob.current;
+    openJob.current = null;
+    setPending(null);
+    if (id) void fetch(`/api/reseau/extract/${id}`, { method: "DELETE", keepalive: true }).catch(() => {});
+  }, []);
+  useEffect(() => closeJob, [closeJob]);
+
+  /** Une lecture arrive après coup : elle complète, sans rien reprendre à la personne. */
+  const complete = useCallback((read: CaptureDraft) => {
+    const current = latest.current;
+    const base = baseline.current;
+    const touched = Boolean(current && base && JSON.stringify(current) !== JSON.stringify(base));
+    setDraft(current && base ? mergeDraft(current, base, read) : read);
+    setRecognized(current && base && switchWouldDropTyping(current, base, read) ? read : null);
+    setSource("llm");
+    setWarning(null);
+    setCanRetry(false);
+    setDone(touched ? CAPTURE_COPY.completedKept : CAPTURE_COPY.completed);
+  }, []);
+
+  /** Ce que rend la route : lue, mise en file, ou à finir à la main. */
+  const settle = useCallback(
+    (reading: CaptureReading) => {
+      if (reading.source !== "fallback") return complete(reading.draft);
+      setWarning(reading.warning);
+      openJob.current = reading.pending?.id ?? null;
+      setPending(openJob.current);
+    },
+    [complete],
+  );
+
+  useEffect(() => {
+    if (!pending) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const started = Date.now();
+    const giveUp = (message: string, retry: boolean) => {
+      closeJob();
+      setWarning(message);
+      setCanRetry(retry);
+    };
+    const tick = async () => {
+      let view: CaptureJobView | null = null;
+      try {
+        const res = await fetch(`/api/reseau/extract/${pending}`, { cache: "no-store" });
+        if (res.ok) view = (await res.json()) as CaptureJobView;
+      } catch {
+        // Réseau coupé un instant : on repasse, dans la limite du délai.
+      }
+      if (stopped) return;
+      if (view?.state === "done") {
+        closeJob();
+        complete(view.draft);
+      } else if (view?.state === "failed") giveUp(view.message, view.retry);
+      else if (Date.now() - started >= WAIT_MS) giveUp(CAPTURE_COPY.failed, true);
+      else timer = setTimeout(tick, POLL_MS);
+    };
+    timer = setTimeout(tick, POLL_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [pending, closeJob, complete]);
   // Lecture longue (IA saturée : le modèle de repli prend le relais) — on le dit au bout de 8 s.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -62,22 +163,28 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
     }
   }, [phase]);
 
+  /** « Compléter sa fiche » : la personne choisit de basculer sur le contact reconnu. */
+  function switchToRecognized() {
+    if (draft && baseline.current && recognized) setDraft(mergeDraft(draft, baseline.current, recognized, { switchContact: true }));
+    setRecognized(null);
+  }
+
   async function read() {
     const text = note.trim();
     if (!text) return;
     setPhase("reading");
     setError(null);
+    setDone(null);
+    setCanRetry(false);
+    setRecognized(null);
     try {
-      const res = await fetch("/api/reseau/extract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      const body = (await res.json().catch(() => null)) as { draft?: CaptureDraft; source?: Source; warning?: string | null; error?: string } | null;
-      if (!res.ok || !body?.draft) throw new Error(body?.error ?? `Réponse inattendue (${res.status})`);
-      setDraft(body.draft);
-      setSource(body.source ?? "llm");
-      setWarning(body.warning ?? null);
+      const reading = await postNote(text);
+      baseline.current = reading.source === "fallback" ? reading.draft : null;
+      setDraft(reading.draft);
+      setSource(reading.source);
+      setWarning(reading.warning);
+      openJob.current = reading.pending?.id ?? null;
+      setPending(openJob.current);
       setPhase("review");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -85,8 +192,25 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
     }
   }
 
+  /** « Relancer la lecture » : même note, la fiche en cours est gardée et seulement complétée. */
+  async function reread() {
+    if (!draft) return;
+    setRereading(true);
+    setWarning(null);
+    setCanRetry(false);
+    try {
+      settle(await postNote(draft.note));
+    } catch {
+      setWarning(CAPTURE_COPY.failed);
+      setCanRetry(true);
+    } finally {
+      setRereading(false);
+    }
+  }
+
   async function save() {
     if (!draft) return;
+    closeJob();
     setPhase("saving");
     const r = await onSave(draft);
     if (r.ok && r.id && r.slug) {
@@ -99,11 +223,15 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
   }
 
   function restart() {
+    closeJob();
     setNote("");
     setDraft(null);
     setSaved(null);
     setError(null);
     setWarning(null);
+    setDone(null);
+    setCanRetry(false);
+    setRecognized(null);
     setPhase("write");
   }
 
@@ -179,7 +307,7 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
         </div>
         {phase === "reading" && slow ? (
           <p className="cap-tip" role="status">
-            L&apos;IA est très demandée en ce moment : j&apos;essaie un autre modèle, jusqu&apos;à 50 s.
+            {CAPTURE_COPY.slow}
           </p>
         ) : null}
         {phase === "reading" ? (
@@ -199,11 +327,20 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
       setDraft={setDraft}
       source={source}
       warning={warning}
+      waiting={pending !== null || rereading}
+      done={done}
+      onRetry={canRetry ? () => void reread() : null}
+      recognized={recognized ? { name: recognized.personName, onSwitch: switchToRecognized } : null}
       error={error}
       busy={phase === "saving"}
       today={today}
       onSave={() => void save()}
-      onBack={() => setPhase("write")}
+      onBack={() => {
+        closeJob();
+        setDone(null);
+        setRecognized(null);
+        setPhase("write");
+      }}
     />
   );
 }
@@ -222,6 +359,10 @@ function Review({
   setDraft,
   source,
   warning,
+  waiting,
+  done,
+  onRetry,
+  recognized,
   error,
   busy,
   today,
@@ -232,6 +373,14 @@ function Review({
   setDraft: (d: CaptureDraft) => void;
   source: Source;
   warning: string | null;
+  /** La note est encore lue par l'IA : la fiche se complétera. */
+  waiting: boolean;
+  /** La lecture vient d'arriver : ce qu'on en dit. */
+  done: string | null;
+  /** Relancer la lecture, quand cela peut aboutir. */
+  onRetry: (() => void) | null;
+  /** Contact existant reconnu par la lecture, non appliqué pour ne rien écarter de la saisie. */
+  recognized: { name: string; onSwitch: () => void } | null;
   error: string | null;
   busy: boolean;
   today: string;
@@ -262,9 +411,35 @@ function Review({
       <div className="cap-head">
         <span className={`cap-mode ${draft.mode}`}>{draft.mode === "new" ? "Nouveau contact" : "Fiche existante"}</span>
         <b className="cap-who">{displayName(draft)}</b>
-        <span className="cap-src">{SOURCE_LABEL[source]}</span>
+        <span className="cap-src">{waiting ? "Lecture en cours…" : SOURCE_LABEL[source]}</span>
       </div>
-      {warning ? <p className="cap-warn">{warning}</p> : null}
+      {/* Toujours monté : un lecteur d'écran n'annonce que ce qui CHANGE dans une zone déjà là. */}
+      <p className="cap-status" role="status" data-tone={waiting ? "active" : "ok"}>
+        {waiting || done ? (
+          <>
+            <span className="cloud-dot" aria-hidden="true" />
+            <span>{waiting ? CAPTURE_COPY.pending : done}</span>
+          </>
+        ) : null}
+      </p>
+      {recognized ? (
+        <p className="cap-tip">
+          C&apos;est peut-être {recognized.name}, déjà dans ton réseau.{" "}
+          <button type="button" className="r-linkbtn" onClick={recognized.onSwitch}>
+            Compléter sa fiche
+          </button>
+        </p>
+      ) : null}
+      {warning && !waiting ? (
+        <p className="cap-warn" role="alert">
+          {warning}
+          {onRetry ? (
+            <button type="button" className="r-linkbtn" onClick={onRetry}>
+              Relancer la lecture
+            </button>
+          ) : null}
+        </p>
+      ) : null}
 
       <section className="cap-sect">
         <h3>Ce que j&apos;ai compris</h3>

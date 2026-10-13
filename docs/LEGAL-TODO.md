@@ -34,7 +34,10 @@ rétractation), rappel dans Réglages → Abonnement, e-mail de confirmation de 
    Checkout). Plus d'essai gratuit depuis le 09/10 : pas de rappel de fin d'essai à activer.
 4. **Gemini (Capture)** : passer la clé sur l'offre payante. La politique affirme que les prestataires d'IA
    n'entraînent pas leurs modèles sur les données ; c'est faux pour l'offre gratuite de Gemini, et la Capture
-   contient des données de tiers.
+   contient des données de tiers. Depuis le 13/10 (migration 115) Gemini ne lit QUE les notes du compte de
+   l'éditeur ; celles des autres comptes sont lues par Claude (API Anthropic). La politique (§ 3, § 4, liste
+   des sous-traitants) a été réécrite en ce sens le 13/10 : **à relire par Ben**. Ouvrir Gemini aux autres
+   comptes reste conditionné à la clé payante.
 5. **Signer / accepter les contrats de sous-traitance (DPA)** de Vercel, Supabase, Railway, Resend, Anthropic,
    Google, Stripe, Sentry, GitHub (un clic dans chaque console) et vérifier leurs adresses dans `lib/legal.ts`.
 6. **Relecture par un juriste, recommandée avant l'ouverture.** Points à lui montrer en priorité :

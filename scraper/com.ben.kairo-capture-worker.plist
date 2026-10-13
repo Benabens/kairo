@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Worker de la Capture du Réseau, backend claude-cli (abonnement de Ben, jamais l'API
+       payante) : il tourne EN CONTINU et lit les notes que Gemini n'a pas lues (job
+       `capture_extract`, migration 115) pendant que Ben attend devant l'écran. Il ne prend
+       AUCUN autre job : la notation et le reste gardent leur LaunchAgent (toutes les 30 min).
+       launchd le relance s'il s'arrête (KeepAlive), au plus toutes les 15 s (ThrottleInterval).
+       Le Mac endormi ne répond pas : passé une minute, l'écran le dit et propose de relancer
+       la lecture (Gemini est alors réessayé).
+       Installer (une fois, docs/LLM-WORKER.md § « Capture ») : ce fichier est un MODÈLE, son
+       ALLOWED_EMAIL est à remplir à l'installation (aucune adresse n'est commitée) :
+         mkdir -p ~/Library/Logs/kairo
+         OWNER=$(grep '^ALLOWED_EMAIL=' ~/Projects/kairo/app/.env.local | cut -d= -f2- | tr -d "\"'")
+         sed "s|__ALLOWED_EMAIL__|$OWNER|" scraper/com.ben.kairo-capture-worker.plist \
+           > ~/Library/LaunchAgents/com.ben.kairo-capture-worker.plist
+         launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-capture-worker.plist
+       Arrêter : launchctl bootout gui/$(id -u)/com.ben.kairo-capture-worker -->
+  <key>Label</key>
+  <string>com.ben.kairo-capture-worker</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/uv</string>
+    <string>run</string>
+    <string>python</string>
+    <string>llm_worker.py</string>
+    <string>--backend</string>
+    <string>claude-cli</string>
+    <string>--captures</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/capture-worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/capture-worker.err</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/Users/abensurbenjamin/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/Users/abensurbenjamin</string>
+    <!-- Qui est le propriétaire : l'adresse de son compte Kairo. Une identité, pas un secret —
+         mais le modèle n'en porte aucune : l'installation remplace cette valeur. Non remplie,
+         le worker s'arrête en le disant (aucun propriétaire connu = aucun routage sûr). -->
+    <key>ALLOWED_EMAIL</key>
+    <string>__ALLOWED_EMAIL__</string>
+    <!-- Le journal s'écrit ligne à ligne (sinon il reste dans le tampon de Python). -->
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+</dict>
+</plist>

@@ -126,3 +126,11 @@ class FakeDb:
 
     def table(self, name):
         return _FakeTable(self.store, name, self.missing_columns)
+
+    def rpc(self, name, params=None):
+        """Une RPC posée par le test (`db.rpcs[name] = fonction`) ; toute autre est absente de
+        cette base, comme une migration non appliquée — l'appelant prend alors son repli."""
+        handler = getattr(self, "rpcs", {}).get(name)
+        if handler is None:
+            raise RuntimeError(f"PGRST202: Could not find the function public.{name}")
+        return mock.Mock(execute=lambda: mock.Mock(data=handler(params or {})))

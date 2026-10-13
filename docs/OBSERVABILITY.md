@@ -34,6 +34,12 @@ Sentry devient un sous-traitant : à ajouter à la liste de la page Confidential
 | `client.error` | erreur d'écran relayée par le navigateur |
 | `rate_limit.blocked` | un compte a dépassé un plafond (`scope`) |
 | `rate_limit.unavailable` | le compteur n'a pas répondu, la requête est passée |
+| `capture.read` | Gemini a lu une note (`model`, `ms`) |
+| `capture.gemini.skip` | un modèle de la chaîne n'a pas répondu (`model`, `why` : http / timeout / network / no_json, `status`, `code` du fournisseur) ; `removed: true` = Google refuse ce modèle, son nom est à corriger dans `LLM_MODEL_STABLE` |
+| `capture.gemini.key_refused` | clé Gemini refusée (401, 403) |
+| `capture.gemini.failed` | toute la chaîne a échoué : la note part en file |
+| `capture.queued` · `capture.queue.failed` | note mise en file, ou refusée par la base (cadence, migration 115 absente) |
+| `capture.job.unreadable` · `capture.job.not_closed` · `capture.network.unavailable` | lecture ou fermeture d'un job impossible, contacts du compte illisibles |
 
 Règle pour tout nouveau journal : passer par `logEvent`, jamais d'e-mail, jamais de contenu de dossier, de profil ou de note.
 

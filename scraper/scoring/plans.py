@@ -16,17 +16,22 @@ FREE = "free"
 PRO = "pro"
 
 # Par plan : offres notées / jour, extractions (échéances, exigences) / jour, dossiers
-# Candidater / mois.
+# Candidater / mois, notes de la Capture lues par le worker / mois.
+# Ce dernier quota (13/10/2026, migration 115) est un DÉFAUT à confirmer par Ben : il n'est ni
+# dans l'offre affichée ni dans les metadata Stripe, donc pas dans le miroir `plans.ts`. Au
+# pire, 30 lectures gratuites coûtent 0,04 $ et 300 lectures Pro 0,37 $ par mois.
 LIMITS: dict[str, dict[str, int]] = {
     FREE: {
         "llm_scores_per_day": 10,
         "deadline_extractions_per_day": 5,
         "apply_dossiers_per_month": 3,
+        "capture_extractions_per_month": 30,
     },
     PRO: {
         "llm_scores_per_day": 150,
         "deadline_extractions_per_day": 50,
         "apply_dossiers_per_month": 30,
+        "capture_extractions_per_month": 300,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -38,6 +43,10 @@ ONBOARDING_KIND = "onboarding"
 # service par `KAIRO_ELIGIBILITY_TOP` ; 0 coupe toute la chaîne (plus aucun appel de ce type).
 ELIGIBILITY_TOP = 50
 ELIGIBILITY_TOP_ENV = "KAIRO_ELIGIBILITY_TOP"
+# Capture du Réseau lue par le worker pour les comptes publics (job `capture_extract`) :
+# ouverte par défaut ; `KAIRO_CAPTURE_PUBLIC=0` sur le service la coupe (plus aucun appel de ce
+# type, l'écran dit de compléter la fiche à la main). Le propriétaire n'est pas concerné.
+CAPTURE_PUBLIC_ENV = "KAIRO_CAPTURE_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais
@@ -64,6 +73,9 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Une tâche du copilote : le choix groupé des listes + au plus un brouillon
     # (docs/COPILOT-SPEC.md § 17.1 ; mesure : docs/COPILOT.md).
     "copilot": (9000, 800),
+    # Une note de la Capture : règles + schéma (≈ 1 800 tokens), jusqu'à 150 contacts connus,
+    # la note (6 000 caractères au plus) ; sortie bornée à 2 000. Majorant, non mesuré.
+    "capture_extract": (6000, 700),
 }
 
 # kind de llm_job → (quota, période)
@@ -73,6 +85,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "deadlines": ("deadline_extractions_per_day", "day"),
     "requirements": ("deadline_extractions_per_day", "day"),
     "apply_plan": ("apply_dossiers_per_month", "month"),
+    "capture_extract": ("capture_extractions_per_month", "month"),
 }
 
 
@@ -120,6 +133,13 @@ def eligibility_top(env: dict[str, str] | os._Environ | None = None) -> int:
     except ValueError:
         return ELIGIBILITY_TOP
     return value if value >= 0 else ELIGIBILITY_TOP
+
+
+def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_CAPTURE_PUBLIC` : faux seulement si le service dit explicitement « 0 » (ou
+    false / off / no). Absent ou autre : la Capture des comptes publics est lue par le worker."""
+    raw = ((env if env is not None else os.environ).get(CAPTURE_PUBLIC_ENV) or "").strip().lower()
+    return raw not in ("0", "false", "off", "no")
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

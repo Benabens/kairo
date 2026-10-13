@@ -153,9 +153,13 @@ jobs:
         run: >-
           uv run --frozen pytest -q tests/test_tenancy_rest.py tests/test_account_score_rest.py
           tests/test_rerank_rest.py tests/test_alerts_rest.py tests/test_head_text_rest.py
+          tests/test_capture_rest.py
       - name: App · deux comptes
         working-directory: app
-        run: npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
+        # L'un après l'autre : tenancy-rest vide `llm_job`, capture-rest y suit ses jobs.
+        run: |
+          npx tsx --test src/lib/__tests__/tenancy-rest.test.mts
+          npx tsx --test src/lib/__tests__/capture-rest.test.mts
 
   app:
     name: App · tests + tsc + eslint + next build

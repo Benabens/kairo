@@ -134,8 +134,10 @@ rank_version text, rank_flags text[]          -- classement par faisabilité : d
   vocabulaire des règles pour un autre compte, dont le profil vient de SA ligne `profile`.
 - Côté app : `isOwner()` (serveur) interroge la base ; `ALLOWED_EMAIL` ne garde plus l'entrée.
   Une fonction réservée à Ben n'est **ni rendue ni appelable** pour un autre compte.
-- La Capture (`/api/reseau/extract`, Gemini) reste **propriétaire seulement** tant que quota et
-  limite de débit n'existent pas (chantiers 2 et 5 l'ouvrent).
+- La Capture : **Gemini** en direct reste **propriétaire seulement** (sa clé). Depuis le 13/10
+  (migration 115), la note de tout autre compte est lue par le worker Railway (job
+  `capture_extract`, quota du plan et plafonds vérifiés avant l'appel, interrupteur
+  `KAIRO_CAPTURE_PUBLIC`) — `docs/LLM-ROUTING.md`.
 
 ## 7. Inscription et nouveau compte
 
