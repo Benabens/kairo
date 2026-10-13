@@ -188,6 +188,24 @@ class WorkerTests(unittest.TestCase):
         )
         self.assertEqual((f["kind"], f["value"], f["answered"]), ("sensitive", "Yes", True))
 
+    def test_retained_answers_do_not_drop_the_declared_countries(self) -> None:
+        # Un compte qui a des réponses retenues : le planificateur est refait avec son profil
+        # complété — ses pays déclarés (et ses documents) doivent suivre.
+        db = self.db(mine={"work_countries": ["EU", "CH"], "visa_countries": ["GB"]})
+        db.store["copilot_answer"] = [
+            {
+                "user_id": USER,
+                "label": "Favourite colour",
+                "value": "Blue",
+                "options": None,
+                "scope": "",
+                "profile_key": None,
+                "updated_at": "2026-10-13T10:00:00+00:00",
+            }
+        ]
+        f = self.sponsorship(db)
+        self.assertEqual((f["value"], f["answered"]), ("Yes", True))
+
     def test_the_countries_of_another_account_are_not_mine(self) -> None:
         f = self.sponsorship(
             self.db(mine=None, other={"work_countries": [], "visa_countries": ["GB"]})

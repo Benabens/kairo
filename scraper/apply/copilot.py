@@ -419,6 +419,7 @@ def resolve(
             llm=planner.llm,
             today=planner.today,
             documents=planner.documents,
+            rights=planner.rights,
         )
     if schema is not None:
         job, qs = job_summary(schema), questions(schema)
