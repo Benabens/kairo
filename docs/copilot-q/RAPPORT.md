@@ -1,6 +1,6 @@
 # Copilote — il ne devine plus : il demande, il retient (13/10/2026)
 
-Branche `copilot-q`. Source : le brief de Cowork du 13/10 après le premier vrai envoi de bout en
+Branche `copilot-q`, PR #37. Source : le brief de Cowork du 13/10 après le premier vrai envoi de bout en
 bout (HRT Data Scientist Intern, Greenhouse : 20 champs justes sur 36, 8 réponses corrigées à
 la main). Rien n'est appliqué ni déployé par cette session. Valable pour tous les comptes : rien
 n'est écrit pour une personne, une école ou un employeur.
