@@ -1062,6 +1062,10 @@ Comment les marques sont faites, et pourquoi :
   liseré à 3:1 au moins contre le fond, étiquette à 11 px et 4,5:1 ; aucune animation. Les
   marques ne sont pas dans l'ordre de tabulation : pour un lecteur d'écran, c'est le panneau
   qui porte les états.
+- **L'étiquette ne recouvre jamais ce que la page montre** (test réel du 13/10, point 24) : ni
+  un libellé, ni un texte d'aide, ni un autre champ. Elle se pose à droite du champ, sinon
+  dessous, sinon dessus ; sans place libre elle se tait, le liseré reste
+  (`extension/src/page/marks/place.ts`, `docs/copilot-r3/RAPPORT.md` § 2).
 - **Elles disparaissent** à la confirmation de l'envoi. Il n'y a pas de bouton pour les
   masquer : une marque `À VÉRIFIER` ne s'efface que par la relecture du champ.
 
