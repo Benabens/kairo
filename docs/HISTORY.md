@@ -609,3 +609,23 @@ erreur ; (5) changer l'empreinte d'upsert touche tout ce qui cherchait une offre
 la main) : la relecture indépendante l'a vu, pas les tests du scraper ; (6) une recherche derrière un jeton de
 session (Société Générale, UBS) n'est pas une adresse publique, le sitemap du site l'est ; (7) répéter une collecte
 board par board en écrivant au fil de l'eau.
+
+## 13/10/2026 — Sources directes, étape C : décisions sur les conditions d'utilisation (session sources, branche `sources-3`)
+
+**Décisions de Ben** après la lecture des conditions (étape B) : Google activé (ses conditions s'en remettent au
+robots.txt, respecté) ; Apple et Two Sigma éteints pour de bon ; lire Amazon, Susquehanna, Meta et le PDF de
+D. E. Shaw ; préparer une option « réservée au propriétaire » pour les sites qui n'interdisent que la reprise.
+
+**Lu** (`docs/CATALOGUE-PUBLIC.md`) : Amazon interdit robots et outils d'extraction → reste éteinte ; Meta interdit
+la collecte automatisée sans autorisation → aucun connecteur, donc pas de mémoire des annonces lues ; Susquehanna
+ne pose aucune interdiction → activée ; D. E. Shaw interdit l'usage commercial et la remise à des tiers.
+
+**Livré** (rien en prod) : migration 106 — `source_registry.owner_only`, `kairo_source_is_public` devient la liste
+blanche MOINS les sources réservées, réserver une source ferme aussitôt ses offres, la ligne est cachée aux autres
+comptes ; côté scraper, le drapeau du fichier va dans la table, l'ingestion retient les offres d'une source réservée
+que la base ne tient pas pour fermée, une demande de suivi est refusée. Société Générale, G-Research et D. E. Shaw
+restent éteintes, marquées `owner_only: true` : Ben tranchera. 53 boards collectés.
+
+**Leçon** : une condition d'utilisation se lit en deux questions — peut-on LIRE le site par un robot, peut-on
+REMONTRER ce qu'on y a lu — et chacune a sa réponse technique (pas de collecte ; collecte réservée au propriétaire).
+
