@@ -769,6 +769,14 @@ heures). Une réserve levée : les tests de bout en bout des alertes ne tournaie
 Et un écart assumé à tort : « pour tous les comptes » tenait dans les contraintes, avec une
 adhésion éteinte par défaut — fait.
 
+**Seconde relecture** (standards et défauts). Corrigés : en simulation, l'étape écrivait
+dans le journal du scan le sujet et les lignes d'offres de chaque compte abonné (désormais des
+nombres seulement ; l'aperçu complet reste à `alerts.py --test`) ; une offre déjà triée la
+veille était annoncée comme nouvelle ; sous le plafond, les mêmes comptes auraient attendu
+chaque jour (ordre tournant) ; l'alerte partait même quand le classement avait échoué ; la
+fiche rangeait sous « exigences remplies » un point rempli « en partie » ; l'app n'avait
+aucun repli sans la colonne de la 101 (`writeProfileFields`).
+
 **Leçons.** (1) Avant de proposer « aller chercher X », mesurer où X existe : la proposition
 du rapport de l'étape B (« chercher le texte des offres de tête ») supposait une source qui
 n'existe pas. (2) Une étape qui dépend d'une élection (doublons) se place après elle dans le

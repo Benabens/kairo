@@ -320,7 +320,7 @@ classement. Ce sont des estimations : aucun appel n'a été fait pour les établ
 
 Le verdict (`fit_verdict`) est écrit dans la lecture du compte, et la fiche de l'offre
 l'affiche (bloc « Éligibilité » : le verdict, ce qui se discute avec la phrase de l'annonce,
-puis ce que le profil remplit, replié ; lecture `app/src/lib/eligibility.ts`, chargée à
+puis les points sans difficulté, repliés ; lecture `app/src/lib/eligibility.ts`, chargée à
 l'ouverture de la fiche). Purement indicatif : rien n'est écarté. Une annonce jamais lue n'a
 pas de bloc — pas de verdict inventé.
 
