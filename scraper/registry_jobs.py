@@ -463,6 +463,13 @@ def _vendor_posting(http: PoliteHttp, url: str) -> dict[str, Any] | None:
     return None
 
 
+def _is_owner_row(client: Any, row: dict) -> bool:
+    """L'offre privée est-elle celle du propriétaire, pour qui ce client agit ?"""
+    return bool(getattr(client, "kairo_is_owner", False)) and row.get("added_by") == getattr(
+        client, "kairo_user_id", None
+    )
+
+
 def enrich_private_offers(
     client: Any, http: PoliteHttp, targets: list[BoardTarget], *, limit: int = ENRICH_PER_PASS
 ) -> int:
@@ -487,6 +494,10 @@ def enrich_private_offers(
             continue
         url = str(row["url"])
         target = _board_for(url, targets)
+        # Source réservée au propriétaire (106) : son texte ne va que dans SES offres. Une
+        # offre privée a un auteur, le drapeau de la base ne la couvre pas.
+        if target is not None and target.owner_only and not _is_owner_row(client, row):
+            continue
         try:
             if target is not None:
                 connector = CONNECTORS[target.provider]

@@ -287,8 +287,12 @@ def _has_reading(row: dict) -> bool:
 
 
 def source_is_public(source: str | None) -> bool:
-    """Miroir de `public.kairo_source_is_public` (migration 070) : pages carrières et
-    sources maison seulement. Tout le reste est réservé au propriétaire."""
+    """Miroir de la liste blanche de `public.kairo_source_is_public` (migration 070) : pages
+    carrières et sources maison seulement. Tout le reste est réservé au propriétaire.
+
+    Miroir du PRÉFIXE seulement : une page carrière que le registre réserve au propriétaire
+    (106) est fermée par la base, pas ici. Sans conséquence pour `_merge`, qui ne s'en sert
+    que pour garder la version directe d'une offre : la visibilité se décide en base."""
     return (source or "").startswith(("ats:", "custom:"))
 
 

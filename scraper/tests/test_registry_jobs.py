@@ -519,6 +519,25 @@ class EnrichTests(unittest.TestCase):
         self.assertIsNone(by_id["gone"]["description"])
         self.assertEqual(len(seen), 1)
 
+    def test_le_texte_d_une_source_reservee_ne_va_qu_au_proprietaire(self) -> None:
+        """Société Générale réservée au propriétaire (reprise interdite) : son texte ne doit
+        pas entrer dans l'offre qu'un AUTRE compte a ajoutée à la main. L'offre privée n'est
+        pas protégée par le drapeau de la base (elle a un auteur) : c'est ici que ça se joue."""
+        from tests.test_boards_socgen import _SITE, _STAGE, socgen_site
+
+        reserved = BoardTarget("socgen", "Société Générale", "careers.societegenerale.com",
+                               owner_only=True)
+        db = FakeDb({"opportunity": [
+            self.offer(id="alice", url=f"{_SITE}{_STAGE}"),
+            self.offer(id="owner", url=f"{_SITE}{_STAGE}", added_by=FakeDb.kairo_user_id),
+        ]})
+        http, _ = replay(socgen_site)
+        self.assertEqual(jobs.enrich_private_offers(db, http, [reserved]), 1)
+
+        by_id = {row["id"]: row for row in db.store["opportunity"]}
+        self.assertIsNone(by_id["alice"]["description"])
+        self.assertIn("Vos missions au quotidien", by_id["owner"]["description"])
+
     def test_rien_n_est_lu_hors_des_sites_du_registre(self) -> None:
         elsewhere = self.offer(url="https://careers.example.com/careers/job/755957962398")
         db = FakeDb({"opportunity": [elsewhere]})
