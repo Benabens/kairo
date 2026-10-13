@@ -71,7 +71,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   (`ink-2` quand la rangée est sélectionnée), **échéance à droite seulement si une date est connue** (colonne fixe 104 px ;
   sans date : rien — « Rolling » ne se lit que dans la fiche). Sélection clavier = `--accent-soft` + barre accent 2 px (inset).
   Actions (Wishlist / Ignorer / Annonce) au survol ou à la sélection, ≥ 861 px seulement ; ≥ 1100 px elles se posent à gauche
-  de l'échéance, qui reste lisible. Chips de paliers : point gris, coloré au palier seulement coché ou survolé.
+  de l'échéance, qui reste lisible. **Barre de filtres (13/10, décision de Ben : « une ligne »)** : « Filtrer » (sections Score, Type, Source, Échéance, Et aussi) · « Affichage » (Tri, Grouper) · à droite « N affichés · N mis de côté » (lien vers la ligne sous la liste) ; les filtres actifs en **chips retirables** sous la barre + « Effacer les filtres » (le seul mot, partagé avec le Réseau). Le score est un filtre comme les autres : un seuil (défaut **70+**), « toutes les notées », ou une corbeille (écartées, non notées) — jamais cumulés ; les en-têtes de groupe sont les seuls repères de palier. Chapeau : « N nouveaux depuis ton dernier passage », jamais le total du catalogue. Plus de rangée de pastilles.
 - **Rangée agenda (Aujourd'hui)** : même grille, sans panneau — la respiration vient de l'espace. Variantes `.ag-row-scored`,
   `.ag-row-act` (bouton Relancer), `.ag-row-sm` (tuile compacte).
 - **Carte kanban** : `--bg-card` + bordure, barre de statut 3 px à gauche (modèle Huntr), titre 13/600 sur 2 lignes,
@@ -87,7 +87,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   le bloc profil (avatar plat + intitulé court, table `profile`) est **l'entrée des Réglages** (lien, état actif comme la nav) ; la déconnexion est à côté. Réglages n'est pas dans la nav.
 - **Réglages** : chips neutres (`--bg-card` + `--line`) ; le badge d'effet du champ porte seul la couleur ; le « × » d'un mot-clé
   exclu rougit au survol.
-- **Menus de filtre** : `role="menu"` / `menuitemradio`, ↑/↓, Échap rend le focus au bouton.
+- **Menus de filtre** : `role="menu"` / `menuitemradio`, ↑/↓, Échap rend le focus au bouton. Les menus à sections de l'Inbox (`FilterMenu`) : sections `role="group"` titrées (11,5 px / 500 / `ink-3`, comme les groupes de ⌘K), compteur mono à droite, cases `menuitemcheckbox` qui laissent le menu ouvert. Aucune animation.
 - **Boutons** : `.btn` 32 px (`.btn-sm` 27), `.btn-primary` accent-solid, `.btn-ghost` bordé, `.btn-subtle` nu, `.btn-block` pleine largeur.
   Une seule vocabulaire d'icônes : SVG monoligne (jamais de flèche/coche en texte, jamais d'emoji).
 - **Champs** : `.field-in` sur `--bg-card`, placeholder `ink-3`, focus = bordure `--accent-line` **et** anneau `:focus-visible` global

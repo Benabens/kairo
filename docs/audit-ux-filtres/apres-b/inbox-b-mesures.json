@@ -1,0 +1,26 @@
+{
+  "desktop": {
+    "viewport": 1440,
+    "controlsBeforeFirstRow": 3,
+    "firstRowTop": 227,
+    "feedTop": 187,
+    "blocks": {
+      "inbox-head": 65,
+      "toolbar": 30
+    },
+    "overflowX": false
+  },
+  "dimContrast": null,
+  "mobile": {
+    "viewport": 390,
+    "controlsBeforeFirstRow": 3,
+    "firstRowTop": 280,
+    "feedTop": 235,
+    "blocks": {
+      "inbox-head": 56,
+      "toolbar": 69
+    },
+    "overflowX": false
+  },
+  "consoleErrors": []
+}

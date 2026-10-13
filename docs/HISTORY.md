@@ -860,3 +860,23 @@ corrigé pour tout le formulaire.
 les libellés des pages carrières, pas seulement sur ceux des agrégateurs : celles qui séparent
 leurs villes par des virgules étaient lues comme un seul lieu.
 
+## 13/10/2026 — Barre de filtres de l'Inbox : audit + corrections objectives + labo (branche `ux-filtres`)
+
+Demande de Ben : « trop le bordel » (3 étages, 14 contrôles avant le premier signal). Constat qui manquait au brief : avec le tri
+Score, la liste est DÉJÀ groupée par palier (en-têtes collants avec compteur et repli) — la rangée de pastilles double ces en-têtes.
+Corrigé tout de suite (`inbox-feed.tsx`, `globals.css`) : chapeau sans « 10 467 signaux pertinents » (chiffre de volume, faux à
+l'œil), plages `90+` / `80-89` hors des pastilles (« Écartées 0 1 284 » se lisait comme deux compteurs), pastilles estompées par la
+couleur et plus par l'opacité (3,2 → 6,3:1), « Effacer les filtres » dans la barre (un seul mot, celui du Réseau ; « Tous les
+pertinents » et « Tout remettre » partent), « N mis de côté » en lien vers la ligne sous la liste, noms accessibles « Tri : Score ».
+Le goût va au labo `_labo/kairo-filtres/lab/filtres.html` (copie de la vraie page, compteurs réels, 1440 + 390) : A couloirs
+Superhuman (7 contrôles), B une ligne Linear + recherche (6), C « les en-têtes sont les couloirs » (4, zéro SQL, reco) ;
++ chapeau, + badge Inbox de la sidebar. Rapport `docs/audit-ux-filtres-2026-10.md` ; captures `docs/audit-ux-filtres/`.
+**Pièges** : copie de la page en fixtures → React re-rend après un clic de mesure et efface les compteurs patchés (patcher juste
+avant chaque capture) ; next/font déclare ses polices en `url("../media/…")` relatif au chunk CSS (copier dans `<labo>/media/`) ;
+un iframe du labo détruit avant ses 300 ms (changement de décision) jetait une erreur — `f.isConnected` avant d'appliquer.
+**Choix de Ben (13/10, 23 h 50) appliqués dans la foulée** : B « une ligne » (Filtrer à sections · Affichage · chips retirables + « Effacer
+les filtres » ; le score = un filtre, seuil 70+ par défaut ou corbeille, `lib/inbox.ts` + 5 tests ; recherche dans la barre remise à plus
+tard : migration de `inbox_view`), chapeau gardé, **plus de compteur Inbox dans la sidebar**. Trouvé au clavier et corrigé : Entrée sur un
+bouton ouvrait la fiche (raccourci global), le focus d'un menu allait au premier item et non à l'option courante (Inbox et Réseau).
+Mesures : 14 → 5 arrêts avant la liste, premier signal 271 → 227 px (1440), 634 → 280 px (390 tactile). Déployé depuis `kairo-deploy`.
+

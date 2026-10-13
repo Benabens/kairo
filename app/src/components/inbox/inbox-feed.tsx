@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
@@ -10,7 +10,6 @@ import {
   isRelevant,
   KIND_TAG_LABELS,
   SCORE_TIERS,
-  scoreColorVar,
   scoreReasonText,
   sourceLabel,
   type TierId,
@@ -18,19 +17,24 @@ import {
 import type { InboxSeed } from "@/lib/data-server";
 import { daysUntil, formatCount, formatDateShort, referenceNowMs } from "@/lib/format";
 import {
+  countOfScoreFilter,
   DEFAULT_COLLAPSED,
+  DEFAULT_SCORE_FILTER,
   DUE_OPTIONS,
   effectiveGroup,
   GROUP_OPTIONS,
   isInboxGroup,
   isInboxSort,
   isPersistedGroupKey,
+  SCORE_FILTER_OPTIONS,
   SORT_OPTIONS,
+  tiersOfScoreFilter,
   type DueFilter,
   type InboxGroup,
   type InboxSort,
+  type ScoreFilter,
 } from "@/lib/inbox";
-import { INBOX_PAGE, layoutInboxView, RELEVANT_TIER_IDS, type InboxQuery } from "@/lib/inbox-view";
+import { INBOX_PAGE, layoutInboxView, type InboxQuery } from "@/lib/inbox-view";
 import { firstRead } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { useNetworkState } from "@/lib/reseau/store";
@@ -42,6 +46,16 @@ const HORIZON_GLYPH = (
   <svg className="glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <line x1="4" y1="16.5" x2="20" y2="16.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     <circle cx="12" cy="9" r="3.2" fill="currentColor" />
+  </svg>
+);
+const FUNNEL = (
+  <svg className="fx" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 6h16M7 12h10M10 18h4" />
+  </svg>
+);
+const CLOSE = (
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+    <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 );
 const CHEVRON = (
@@ -89,8 +103,6 @@ interface Leaving {
   mode: "like" | "skip";
 }
 
-const RELEVANT_TIERS = new Set<TierId>(RELEVANT_TIER_IDS);
-const HIDDEN_TIER_IDS = HIDDEN_TIERS.map((t) => t.id);
 const ALL_KINDS = Object.keys(KIND_TAG_LABELS) as Kind[];
 const ZERO_TIERS = Object.fromEntries([...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => [t.id, 0])) as Record<TierId, number>;
 
@@ -120,9 +132,10 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   }, [sort, group, collapsed, prefsReady]);
 
   /* ---------------- Filtres (état de session) ---------------- */
-  // Paliers cochés ; vide = tous les pertinents (1-100). Les paliers cachés
-  // (écartées, non scorées) ne s'affichent que cochés explicitement.
-  const [tiers, setTiers] = useState<Set<TierId>>(() => new Set());
+  // Score : un seuil (défaut 70+) ou une corbeille (écartées, non notées) — un
+  // filtre comme les autres, montré en chip (décision de Ben du 13/10 : « une ligne »).
+  // Les corbeilles ne se chargent qu'à la demande.
+  const [scoreFilter, setScoreFilter] = useState<ScoreFilter>(DEFAULT_SCORE_FILTER);
   const [kindFilter, setKindFilter] = useState("Tous");
   const [sourceFilter, setSourceFilter] = useState("Toutes");
   const [dueFilter, setDueFilter] = useState<DueFilter>("all");
@@ -144,17 +157,8 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   // renvoyait « Afficher plus » en haut de page.)
   const scrollToSel = useRef(false);
 
-  const activeTiers = useMemo(() => (tiers.size ? tiers : RELEVANT_TIERS), [tiers]);
-  const wantsHidden = HIDDEN_TIER_IDS.some((id) => tiers.has(id));
-
-  function toggleTier(id: TierId) {
-    setTiers((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
+  const activeTiers = useMemo(() => new Set<TierId>(tiersOfScoreFilter(scoreFilter)), [scoreFilter]);
+  const wantsHidden = scoreFilter === "dropped" || scoreFilter === "unscored";
 
   /* ---------------- La vue : demandée au serveur, jamais le catalogue ---------------- */
   // Familles de sources déjà vues (toutes vues confondues) : le filtre « Source »
@@ -242,11 +246,18 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     return { belowTiers, dropped, unscored, others, total: belowTiers + dropped + unscored + others };
   }, [view?.belowTiers, view?.others, activeTiers, tierCounts]);
 
-  const filtersActive =
-    tiers.size > 0 || kindFilter !== "Tous" || sourceFilter !== "Toutes" || dueFilter !== "all" || onlyNew || onlyNetwork;
+  // Les filtres actifs, en chips retirables sous la barre — le score en fait partie.
+  const chips: { key: string; label: string; value: string; remove: () => void }[] = [];
+  if (scoreFilter !== "all") chips.push({ key: "score", label: "Score", value: SCORE_FILTER_OPTIONS.find((o) => o.id === scoreFilter)!.chip, remove: () => setScoreFilter("all") });
+  if (kindFilter !== "Tous") chips.push({ key: "kind", label: "Type", value: kindFilter, remove: () => setKindFilter("Tous") });
+  if (sourceFilter !== "Toutes") chips.push({ key: "source", label: "Source", value: sourceFilter, remove: () => setSourceFilter("Toutes") });
+  if (dueFilter !== "all") chips.push({ key: "due", label: "Échéance", value: DUE_OPTIONS.find((o) => o.id === dueFilter)!.label, remove: () => setDueFilter("all") });
+  if (onlyNew) chips.push({ key: "new", label: "Nouveaux", value: formatCount(newCount), remove: () => setOnlyNew(false) });
+  if (onlyNetwork) chips.push({ key: "network", label: "Avec un contact", value: formatCount(networkCount), remove: () => setOnlyNetwork(false) });
+  const filtersActive = chips.length > 0;
 
   function resetFilters() {
-    setTiers(new Set());
+    setScoreFilter("all");
     setKindFilter("Tous");
     setSourceFilter("Toutes");
     setDueFilter("all");
@@ -266,7 +277,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   // Nouveau filtre, tri ou espace : on repart d'une fenêtre courte.
   useEffect(() => {
     setLimit(INBOX_PAGE);
-  }, [tiers, kindFilter, sourceFilter, dueFilter, onlyNew, onlyNetwork, sort, group, space]);
+  }, [scoreFilter, kindFilter, sourceFilter, dueFilter, onlyNew, onlyNetwork, sort, group, space]);
 
   // Sélection : garder valide quand la liste change.
   useEffect(() => {
@@ -328,9 +339,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // Entrée sur le lien du titre (Tab depuis la ligne) : c'est le lien qui
-      // joue — on n'ouvre pas la fiche à sa place.
-      if (e.key === "Enter" && el.closest("a[href]")) return;
+      // Entrée sur un lien ou un bouton (titre, barre de filtres, chips, menus) :
+      // c'est lui qui joue — on n'ouvre pas la fiche à sa place.
+      if (e.key === "Enter" && el.closest("a[href], button, [role='menu']")) return;
       const modalOpen = state.drawerId !== null;
       const list = ordered;
       const move = (dir: number) => {
@@ -376,73 +387,65 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
       <main className="inbox">
         <div className="inbox-head">
           <h1>Inbox</h1>
+          {/* Pas de total du catalogue ici : c'est un chiffre de volume, et il est faux à
+              l'œil (l'essentiel est « faible »). Le chapeau ne dit que ce qui a bougé. */}
           <p className="page-sum">
-            <b>{formatCount(relevantTotal)}</b> signaux pertinents
-            <span className="sep">·</span>
-            <b>{formatCount(newTotal)}</b> nouveaux depuis ton dernier passage
+            {!view ? (
+              "\u00a0"
+            ) : newTotal > 0 ? (
+              <>
+                <b>{formatCount(newTotal)}</b> {newTotal > 1 ? "nouveaux" : "nouveau"} depuis ton dernier passage
+              </>
+            ) : (
+              "Rien de nouveau depuis ton dernier passage"
+            )}
           </p>
         </div>
 
-        <div className="tiers" role="group" aria-label="Paliers de score">
-          {SCORE_TIERS.map((t) => (
-            <TierChip
-              key={t.id}
-              label={t.label}
-              range={t.range}
-              count={tierCounts[t.id]}
-              colorVar={scoreColorVar(t.min)}
-              on={tiers.has(t.id)}
-              dim={tiers.size > 0 && !tiers.has(t.id)}
-              onClick={() => toggleTier(t.id)}
-            />
-          ))}
-          <span className="tiers-sep" aria-hidden="true" />
-          {HIDDEN_TIERS.map((t) => (
-            <TierChip
-              key={t.id}
-              label={t.label}
-              range={t.range}
-              count={tierCounts[t.id]}
-              colorVar="var(--ink-4)"
-              on={tiers.has(t.id)}
-              dim={tiers.size > 0 && !tiers.has(t.id)}
-              busy={tiers.has(t.id) && hiddenLoading}
-              onClick={() => toggleTier(t.id)}
-            />
-          ))}
-          {tiers.size > 0 ? (
-            <button className="tiers-reset" onClick={() => setTiers(new Set())}>
-              Tous les pertinents
-            </button>
-          ) : null}
-        </div>
-
+        {/* Une ligne (Linear) : Filtrer · Affichage ; les filtres actifs en chips dessous.
+            Le score est un filtre comme les autres ; les en-têtes de groupe restent les seuls
+            repères de palier (décision de Ben, 13/10). */}
         <div className="toolbar">
-          <FilterDropdown label="Tri" value={SORT_OPTIONS.find((o) => o.id === sort)!.label} options={SORT_OPTIONS.map((o) => o.label)} onChange={(l) => setSort(SORT_OPTIONS.find((o) => o.label === l)!.id)} />
-          <FilterDropdown label="Grouper" value={GROUP_OPTIONS.find((o) => o.id === group)!.label} options={GROUP_OPTIONS.map((o) => o.label)} onChange={(l) => setGroup(GROUP_OPTIONS.find((o) => o.label === l)!.id)} />
-          <FilterDropdown label="Type" value={kindFilter} options={kindOptions} onChange={setKindFilter} />
-          <FilterDropdown label="Source" value={sourceFilter} options={sourceOptions} onChange={setSourceFilter} />
-          <FilterDropdown label="Échéance" value={DUE_OPTIONS.find((o) => o.id === dueFilter)!.label} options={DUE_OPTIONS.map((o) => o.label)} onChange={(l) => setDueFilter(DUE_OPTIONS.find((o) => o.label === l)!.id)} />
-          <button
-            className={`filter toggle${onlyNew ? " on" : ""}`}
-            aria-pressed={onlyNew}
-            onClick={() => setOnlyNew((v) => !v)}
-            title="Seulement les signaux arrivés depuis ton dernier passage"
-          >
-            Nouveaux <i>{formatCount(newCount)}</i>
-          </button>
-          {network.linksAvailable && network.links.length > 0 ? (
-            <button
-              className={`filter toggle${onlyNetwork ? " on" : ""}`}
-              aria-pressed={onlyNetwork}
-              onClick={() => setOnlyNetwork((v) => !v)}
-              title="Seulement les signaux chez une organisation où tu as un contact"
-            >
-              Avec un contact <i>{formatCount(networkCount)}</i>
-            </button>
-          ) : null}
+          <FilterMenu
+            label="Filtrer"
+            icon={FUNNEL}
+            badge={chips.length}
+            sections={[
+              {
+                title: "Score",
+                options: SCORE_FILTER_OPTIONS.map((o) => ({
+                  id: o.id, label: o.label, hint: formatCount(countOfScoreFilter(o.id, tierCounts)), on: scoreFilter === o.id, pick: () => setScoreFilter(o.id),
+                })),
+              },
+              { title: "Type", options: kindOptions.map((k) => ({ id: k, label: k, on: kindFilter === k, pick: () => setKindFilter(k) })) },
+              { title: "Source", options: sourceOptions.map((k) => ({ id: k, label: k, on: sourceFilter === k, pick: () => setSourceFilter(k) })) },
+              { title: "Échéance", options: DUE_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: dueFilter === o.id, pick: () => setDueFilter(o.id) })) },
+              {
+                title: "Et aussi",
+                multi: true,
+                options: [
+                  { id: "new", label: "Nouveaux depuis ton dernier passage", hint: formatCount(newCount), on: onlyNew, pick: () => setOnlyNew((v) => !v) },
+                  ...(network.linksAvailable && network.links.length > 0
+                    ? [{ id: "network", label: "Avec un contact", hint: formatCount(networkCount), on: onlyNetwork, pick: () => setOnlyNetwork((v) => !v) }]
+                    : []),
+                ],
+              },
+            ]}
+          />
+          <FilterMenu
+            label="Affichage"
+            value={
+              sort !== "score" || group !== "auto"
+                ? `${SORT_OPTIONS.find((o) => o.id === sort)!.label}${group !== "auto" ? ` · ${GROUP_OPTIONS.find((o) => o.id === group)!.label}` : ""}`
+                : undefined
+            }
+            sections={[
+              { title: "Tri", options: SORT_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: sort === o.id, pick: () => setSort(o.id) })) },
+              { title: "Grouper", options: GROUP_OPTIONS.map((o) => ({ id: o.id, label: o.label, on: group === o.id, pick: () => setGroup(o.id) })) },
+            ]}
+          />
           <div className="right">
-            {/* Le total est dans le chapeau : le compteur ne parle que quand un filtre le change. */}
+            {/* Le compteur ne parle que quand un filtre change ce qui est affiché. */}
             {view && visibleCount !== relevantTotal ? (
               <span>
                 <b>{formatCount(visibleCount)}</b> affiché{visibleCount > 1 ? "s" : ""}
@@ -450,12 +453,25 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
             ) : null}
             {aside.total > 0 && view && visibleCount !== relevantTotal ? <span className="sep">·</span> : null}
             {aside.total > 0 ? (
-              <>
-                <span title="Détail sous la liste">{formatCount(aside.total)} mis de côté</span>
-              </>
+              <a className="aside-link" href="#mis-de-cote">{formatCount(aside.total)} mis de côté</a>
             ) : null}
           </div>
         </div>
+        {chips.length > 0 ? (
+          <div className="fchips" role="group" aria-label="Filtres actifs">
+            {chips.map((c) => (
+              <span key={c.key} className="fchip">
+                {c.label} <b>{c.value}</b>
+                <button type="button" className="x" aria-label={`Retirer le filtre ${c.label}`} onClick={c.remove}>
+                  {CLOSE}
+                </button>
+              </span>
+            ))}
+            <button type="button" className="tiers-reset" onClick={resetFilters}>
+              Effacer les filtres
+            </button>
+          </div>
+        ) : null}
 
         <section className="panel feed" ref={feedRef} aria-label="Signaux à trier" aria-busy={loading}>
           {ordered.length === 0 && rendered.length === 0 ? (
@@ -544,13 +560,15 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
             </div>
           ) : null}
           {aside.total > 0 ? (
-            <div className="feed-aside">
+            <div className="feed-aside" id="mis-de-cote">
               <span>
                 Mis de côté : {asideParts(aside).join(" · ")}
               </span>
-              <button className="btn btn-subtle btn-sm" onClick={resetFilters}>
-                Tout remettre
-              </button>
+              {filtersActive ? (
+                <button type="button" className="btn btn-subtle btn-sm" onClick={resetFilters}>
+                  Effacer les filtres
+                </button>
+              ) : null}
             </div>
           ) : null}
         </section>
@@ -565,45 +583,11 @@ function unique(values: string[]): string[] {
 
 function asideParts(a: { belowTiers: number; dropped: number; unscored: number; others: number }): string[] {
   const parts: string[] = [];
-  if (a.belowTiers) parts.push(`${formatCount(a.belowTiers)} hors des paliers cochés`);
+  if (a.belowTiers) parts.push(`${formatCount(a.belowTiers)} hors du filtre Score`);
   if (a.dropped) parts.push(`${formatCount(a.dropped)} écartées par les règles`);
   if (a.unscored) parts.push(`${formatCount(a.unscored)} pas encore notées`);
   if (a.others) parts.push(`${formatCount(a.others)} par type, source, échéance ou nouveauté`);
   return parts;
-}
-
-function TierChip({
-  label,
-  range,
-  count,
-  colorVar,
-  on,
-  dim,
-  busy,
-  onClick,
-}: {
-  label: string;
-  range: string;
-  count: number;
-  colorVar: string;
-  on: boolean;
-  dim: boolean;
-  busy?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      className={`tier${on ? " on" : ""}${dim ? " dim" : ""}${count === 0 ? " zero" : ""}${busy ? " busy" : ""}`}
-      style={{ "--tc": colorVar } as CSSProperties}
-      aria-pressed={on}
-      onClick={onClick}
-      title={on ? `Retirer le palier ${label}` : `Ne voir que ${label} (cumulable)`}
-    >
-      {label}
-      <span className="range">{range}</span>
-      <span className="n">{formatCount(count)}</span>
-    </button>
-  );
 }
 
 function FeedRow({
@@ -705,29 +689,52 @@ function useClickOutside(ref: React.RefObject<HTMLElement | null>, onOutside: ()
   }, [ref, onOutside]);
 }
 
-function FilterDropdown({
+interface MenuOption {
+  id: string;
+  label: string;
+  /** Compteur à droite (mono). */
+  hint?: string;
+  on: boolean;
+  pick: () => void;
+}
+interface MenuSection {
+  title: string;
+  options: MenuOption[];
+  /** Cases à cocher : le menu reste ouvert après un clic. */
+  multi?: boolean;
+}
+
+/**
+ * Menu à sections de la barre (« Filtrer », « Affichage ») : `role="menu"`,
+ * sections `role="group"`, items radio ou case ; ↑/↓ circulent sur tous les
+ * items, Échap rend le focus au bouton. Rien n'est animé : ouvert des dizaines
+ * de fois par jour.
+ */
+function FilterMenu({
   label,
+  icon,
+  badge,
   value,
-  options,
-  onChange,
+  sections,
 }: {
   label: string;
-  value: string;
-  options: string[];
-  onChange: (v: string) => void;
+  icon?: ReactNode;
+  /** Nombre de filtres actifs, affiché après le libellé. */
+  badge?: number;
+  /** Réglage courant s'il n'est pas le défaut (« Échéance · Lieu »). */
+  value?: string;
+  sections: MenuSection[];
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const isDefault = value === options[0];
   useClickOutside(ref, () => setOpen(false));
 
-  // Menu au clavier : l'option courante prend le focus à l'ouverture, ↑/↓
-  // circulent, Échap referme et rend le focus au bouton.
   useEffect(() => {
     if (!open) return;
-    menuRef.current?.querySelector<HTMLButtonElement>("button.on, button")?.focus();
+    // L'option courante d'abord (un sélecteur « a, b » rend le premier dans l'ordre du DOM, pas « a »).
+    (menuRef.current?.querySelector<HTMLButtonElement>("button.on") ?? menuRef.current?.querySelector<HTMLButtonElement>("button"))?.focus();
   }, [open]);
   function onMenuKey(e: ReactKeyboardEvent<HTMLDivElement>) {
     const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
@@ -742,33 +749,51 @@ function FilterDropdown({
       triggerRef.current?.focus();
     }
   }
+  const active = (badge ?? 0) > 0 || value !== undefined;
+  const name = badge ? `${label} (${badge} actif${badge > 1 ? "s" : ""})` : value ? `${label} : ${value}` : label;
 
   return (
     <div className="dd" ref={ref}>
       <button
         ref={triggerRef}
-        className={`filter${isDefault ? "" : " on"}`}
+        type="button"
+        className={`filter${active ? " on" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Filtre ${label} : ${value}`}
+        aria-label={name}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
       >
-        {label} <i>{value}</i>
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="m6 9 6 6 6-6" /></svg>
+        {icon}
+        {label}
+        {badge ? <i>{badge}</i> : value ? <i>{value}</i> : null}
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {open && (
-        <div className="menu" role="menu" aria-label={`Filtre ${label}`} ref={menuRef} onKeyDown={onMenuKey}>
-          {options.map((opt) => (
-            <button
-              key={opt}
-              role="menuitemradio"
-              aria-checked={value === opt}
-              className={value === opt ? "on" : ""}
-              onClick={() => { onChange(opt); setOpen(false); triggerRef.current?.focus(); }}
-            >
-              {opt}
-              <svg className="check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 13 4 4L19 7" /></svg>
-            </button>
+        <div className="menu menu-panel" role="menu" aria-label={label} ref={menuRef} onKeyDown={onMenuKey}>
+          {sections.map((sec) => (
+            <div key={sec.title} role="group" aria-label={sec.title}>
+              <div className="menu-sec" aria-hidden="true">{sec.title}</div>
+              {sec.options.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role={sec.multi ? "menuitemcheckbox" : "menuitemradio"}
+                  aria-checked={o.on}
+                  className={o.on ? "on" : ""}
+                  onClick={() => {
+                    o.pick();
+                    if (!sec.multi) {
+                      setOpen(false);
+                      triggerRef.current?.focus();
+                    }
+                  }}
+                >
+                  <span className="m-label">{o.label}</span>
+                  {o.hint ? <span className="m-hint">{o.hint}</span> : null}
+                  <svg className="check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="m5 13 4 4L19 7" /></svg>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       )}

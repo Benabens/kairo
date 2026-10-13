@@ -356,6 +356,23 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .menu button .check { color: var(--accent); opacity: 0; }
 .menu button.on { color: var(--ink); }
 .menu button.on .check { opacity: 1; }
+/* Barre de filtres de l'Inbox (13/10, « une ligne ») : Filtrer · Affichage, puis les filtres actifs en chips */
+.filter .fx { color: var(--ink-3); }
+.menu-panel { min-width: 236px; max-height: min(72vh, 540px); overflow-y: auto; }
+.menu-sec { padding: 7px 9px 3px; font-size: 1.15rem; font-weight: 500; color: var(--ink-3); }
+.menu-panel [role="group"] + [role="group"] { margin-top: 4px; padding-top: 3px; border-top: 1px solid var(--line); }
+.menu button .m-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu button .m-hint { font-family: var(--font-mono); font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.fchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -6px 0 14px; }
+.fchip {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 3px 0 9px;
+  border: 1px solid var(--accent-line); border-radius: var(--r-2); background: var(--accent-soft);
+  font-size: 1.2rem; color: var(--ink); white-space: nowrap;
+}
+.fchip b { font-weight: 600; color: var(--accent-bright); }
+.fchip .x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--r-0); color: var(--ink-2); transition: background var(--t-fast), color var(--t-fast); }
+.fchip .x:hover { background: var(--bg-card); color: var(--ink); }
+.fchips .tiers-reset { height: 26px; }
 
 /* ============ Modal détail centré (backdrop flouté) ============ */
 .scrim {
@@ -609,13 +626,17 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .toolbar .right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-4); white-space: nowrap; }
 .toolbar .right .sep { color: var(--line-strong); }
 .toolbar .right b { font-weight: 600; color: var(--ink-3); }
+.toolbar .right .tiers-reset { height: 24px; }
+/* « N mis de côté » : un lien vers le détail sous la liste (atteignable au clavier) */
+.toolbar .right .aside-link { text-decoration: underline dotted; text-underline-offset: 3px; transition: color var(--t-fast); }
+.toolbar .right .aside-link:hover { color: var(--ink-2); }
 /* Filtre-bascule (« Nouveaux · 142 ») : même habillage que les menus */
 .filter.toggle i { font-style: normal; font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); }
 .filter.toggle.on i { color: var(--accent-bright); }
 .filter.toggle.on { background: var(--accent-soft); border-color: var(--accent-line); }
 
-/* Paliers de score : la distribution en un coup d'œil ; chaque chip filtre
-   (cumulables). Les deux derniers (écartées, non scorées) se chargent au clic. */
+/* Chips à point coloré : les groupes du Réseau (`.tiers.r-groups`). L'Inbox n'a
+   plus de rangée de paliers depuis le 13/10 (le score est un filtre de la barre). */
 .tiers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
 .tier {
   display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 9px;
@@ -627,12 +648,16 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
    ligne lisaient « arc-en-ciel » ; le libellé et le compteur portent l'information. */
 .tier::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-4); transition: background var(--t-fast), box-shadow var(--t-fast); }
 .tier.on::before, .tier:hover::before { background: var(--tc); box-shadow: 0 0 0 2px color-mix(in oklab, var(--tc) 20%, transparent); }
-.tier .range { font-family: var(--font-mono); font-size: 1.1rem; color: var(--ink-4); }
 .tier .n { font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink); margin-left: 1px; }
 .tier:hover { border-color: var(--line-strong); background: var(--bg-card); }
 .tier.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
-.tier.dim { opacity: 0.5; }
-.tier.dim:hover { opacity: 0.85; }
+/* Palier non coché quand un autre l'est : estompé par la couleur (ink-3 tient 4.5:1 sur
+   bg-panel), jamais par l'opacité — à 50 % le libellé tombait à 3.2:1. */
+.tier.dim { color: var(--ink-3); }
+.tier.dim .n { color: var(--ink-3); }
+.tier.dim::before { background: var(--line-strong); }
+.tier.dim:hover { color: var(--ink-2); }
+.tier.dim:hover .n { color: var(--ink); }
 .tier.zero .n { color: var(--ink-4); }
 .tier.busy .n { color: var(--ink-4); animation: skeleton-pulse 1.3s ease-in-out infinite; }
 .tiers-sep { width: 1px; height: 18px; background: var(--line-strong); margin: 0 3px; }
@@ -964,7 +989,6 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 @media (max-width: 860px) {
   .feed-row { grid-template-columns: auto auto minmax(0, 1fr); }
   .f-due { display: none; }
-  .tier .range { display: none; }
   /* Étroit : les actions flottantes couvriraient le titre ; la fiche (tap) porte les mêmes actions, s/e au clavier. */
   .acts { display: none; }
 }
@@ -999,6 +1023,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .btn-sm { min-height: 40px; }
   .tag { height: 32px; padding-left: 11px; }
   .tag button { width: 28px; height: 28px; }
+  .fchip { height: 32px; }
+  .fchip .x { width: 30px; height: 30px; }
   .glass-menu button { min-height: 40px; }
   .menu button { min-height: 40px; }
   .cmdk-item { min-height: 44px; }
@@ -1284,7 +1310,6 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .r-search svg { position: absolute; left: 10px; color: var(--ink-4); pointer-events: none; }
 .r-search .field-in { height: 30px; padding-left: 31px; background: var(--bg-panel); }
 .r-search .field-in::placeholder { color: var(--ink-4); }
-.r-toolbar .right .tiers-reset { height: 24px; }
 .r-menu { max-height: 320px; overflow-y: auto; min-width: 200px; }
 .r-menu-right { left: auto; right: 0; }
 .menu button .r-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

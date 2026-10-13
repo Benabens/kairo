@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
 import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
 import {
-  selectInboxCount,
   selectLastRun,
   selectTracked,
   useAppState,
@@ -53,7 +52,6 @@ export function Sidebar() {
   const state = useAppState();
   const { space } = useSpace();
 
-  const inboxCount = selectInboxCount(state, space);
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pipelineCount = selectTracked(state, space).length;
   const network = useNetworkState();
@@ -80,7 +78,7 @@ export function Sidebar() {
         <Link className={`side-link${isActive("/inbox") ? " active" : ""}`} href="/inbox" aria-current={isActive("/inbox") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.inbox}</svg>
           <span>Inbox</span>
-          <span className="side-count" title={`${formatCount(inboxCount)} signaux à trier dans ${spaceLabel}`}>{formatCount(inboxCount)}</span>
+          {/* Pas de compteur : c'est un chiffre de volume (décision de Ben, 13/10) — le chapeau de l'Inbox dit les nouveaux. */}
         </Link>
         <Link className={`side-link${isActive("/pipeline") ? " active" : ""}`} href="/pipeline" aria-current={isActive("/pipeline") ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.pipeline}</svg>

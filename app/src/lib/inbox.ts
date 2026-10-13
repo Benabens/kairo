@@ -42,6 +42,37 @@ export function isInboxGroup(v: string): v is InboxGroup {
   return GROUP_OPTIONS.some((o) => o.id === v);
 }
 
+/* ------------------------------------------------------------------ */
+/* Filtre « Score » de la barre (13/10, décision de Ben : « une ligne ») */
+/* ------------------------------------------------------------------ */
+
+/** Un seuil (les paliers au-dessus), tout ce qui est noté, ou une corbeille — jamais cumulés. */
+export type ScoreFilter = "90" | "80" | "70" | "60" | "all" | "dropped" | "unscored";
+export const DEFAULT_SCORE_FILTER: ScoreFilter = "70";
+export const SCORE_FILTER_OPTIONS: { id: ScoreFilter; label: string; chip: string }[] = [
+  { id: "90", label: "90 et plus", chip: "90+" },
+  { id: "80", label: "80 et plus", chip: "80+" },
+  { id: "70", label: "70 et plus", chip: "70+" },
+  { id: "60", label: "60 et plus", chip: "60+" },
+  { id: "all", label: "Toutes les notées", chip: "toutes" },
+  { id: "dropped", label: "Écartées par les règles", chip: "écartées" },
+  { id: "unscored", label: "Non notées", chip: "non notées" },
+];
+export function isScoreFilter(v: string): v is ScoreFilter {
+  return SCORE_FILTER_OPTIONS.some((o) => o.id === v);
+}
+/** Paliers lus pour un filtre : un seuil cumule les paliers au-dessus (`SCORE_TIERS` va du haut vers le bas). */
+export function tiersOfScoreFilter(f: ScoreFilter): TierId[] {
+  if (f === "dropped" || f === "unscored") return [f];
+  if (f === "all") return SCORE_TIERS.map((t) => t.id);
+  const min = Number(f);
+  return SCORE_TIERS.filter((t) => t.min >= min).map((t) => t.id);
+}
+/** Ce qu'un filtre montrerait, d'après les compteurs par palier de la vue. */
+export function countOfScoreFilter(f: ScoreFilter, counts: Record<TierId, number>): number {
+  return tiersOfScoreFilter(f).reduce((n, id) => n + (counts[id] ?? 0), 0);
+}
+
 export type DueFilter = "all" | "known" | "7d" | "30d" | "none";
 export const DUE_OPTIONS: { id: DueFilter; label: string }[] = [
   { id: "all", label: "Toutes" },

@@ -1,0 +1,34 @@
+{
+  "desktop": {
+    "viewport": 1440,
+    "controlsBeforeFirstRow": 14,
+    "firstRowTop": 271,
+    "feedTop": 231,
+    "blocks": {
+      "inbox-head": 65,
+      "tiers": 66,
+      "toolbar": 30
+    },
+    "overflowX": false
+  },
+  "dimContrast": {
+    "opacity": 0.5,
+    "label": "3.18",
+    "count": "4.68",
+    "labelColor": "rgb(182, 185, 191)",
+    "countColor": "rgb(237, 238, 242)"
+  },
+  "mobile": {
+    "viewport": 390,
+    "controlsBeforeFirstRow": 14,
+    "firstRowTop": 584,
+    "feedTop": 539,
+    "blocks": {
+      "inbox-head": 75,
+      "tiers": 194,
+      "toolbar": 200
+    },
+    "overflowX": false
+  },
+  "consoleErrors": []
+}

@@ -111,7 +111,8 @@ export function DropMenu<T extends string>({
   const current = options.find((o) => o.id === value)?.label ?? value;
 
   useEffect(() => {
-    if (open) menuRef.current?.querySelector<HTMLButtonElement>("button.on, button")?.focus();
+    // L'option courante d'abord (un sélecteur « a, b » rend le premier dans l'ordre du DOM, pas « a »).
+    if (open) (menuRef.current?.querySelector<HTMLButtonElement>("button.on") ?? menuRef.current?.querySelector<HTMLButtonElement>("button"))?.focus();
   }, [open]);
 
   function onMenuKey(e: ReactKeyboardEvent<HTMLDivElement>) {
