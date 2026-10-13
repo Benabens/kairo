@@ -9,6 +9,7 @@
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
+import { isProfileKind, PROFILE_KINDS, profileFile, type DocumentsState, type Owner, type ProfileKind } from "../shared/documents";
 import type { ExternalReply, ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
 import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
@@ -149,11 +150,42 @@ async function openRun(run: RunSummary): Promise<number | null> {
   return tab.id;
 }
 
-// --- documents gardés sur l'appareil ---------------------------------------------------
+// --- documents : choisis sur l'appareil, ou déposés dans le profil Kairo ---------------
 const fileKey = (kind: FileKind): string => `file:${kind}`;
 
-async function getFile(kind: FileKind): Promise<StoredFile | null> {
+async function deviceFile(kind: FileKind): Promise<StoredFile | null> {
   return ((await chrome.storage.local.get(fileKey(kind)))[fileKey(kind)] as StoredFile | undefined) ?? null;
+}
+
+/**
+ * Le document à déposer. Celui que la personne a choisi sur cet appareil passe devant ; sinon
+ * celui qu'elle a déposé dans Kairo (CV, relevé de notes), lu à la demande par un lien court —
+ * jamais gardé ici, jamais écrit dans un journal.
+ */
+async function getFile(kind: FileKind, owner?: Owner): Promise<StoredFile | null> {
+  const device = await deviceFile(kind);
+  if (device || !isProfileKind(kind)) return device;
+  return profileFile(kind, owner, {
+    apiBase: API_BASE,
+    link: async (wanted) => {
+      const reply = await api<unknown>("GET", `/documents/${wanted}`);
+      return reply.ok ? reply.data : null;
+    },
+    download: async (url) => {
+      const res = await fetch(url, { credentials: "omit", cache: "no-store" });
+      return { ok: res.ok, bytes: new Uint8Array(await res.arrayBuffer()) };
+    },
+  });
+}
+
+/** Ce qui sera déposé, document par document : le panneau le dit avant de remplir. */
+async function documentsState(): Promise<DocumentsState> {
+  const stored = await api<{ documents?: Partial<Record<ProfileKind, boolean>> }>("GET", "/documents");
+  const state = {} as DocumentsState["documents"];
+  for (const kind of PROFILE_KINDS) {
+    state[kind] = { device: (await deviceFile(kind))?.name ?? null, profile: stored.ok && stored.data.documents?.[kind] === true };
+  }
+  return { reachable: stored.ok, documents: state };
 }
 
 // --- messages ---------------------------------------------------------------------------
@@ -197,7 +229,7 @@ async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: 
     if (reply.ok) await badge(tabId, reply.data);
     return reply;
   }
-  if (req.type === "page.file") return { ok: true, data: await getFile(req.kind) };
+  if (req.type === "page.file") return { ok: true, data: await getFile(req.kind, req.owner) };
   if (req.type === "page.stash") {
     if (req.value === null) await chrome.storage.session.remove(stashKey(runId));
     else if (req.value !== undefined) await chrome.storage.session.set({ [stashKey(runId)]: req.value });
@@ -246,9 +278,14 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       await chrome.storage.local.set({ [fileKey(req.kind)]: req.file });
       return { ok: true, data: { name: req.file.name } };
     case "panel.file.get": {
-      const f = await getFile(req.kind);
+      const f = await deviceFile(req.kind);
       return { ok: true, data: f ? { name: f.name } : null };
     }
+    case "panel.file.clear":
+      await chrome.storage.local.remove(fileKey(req.kind));
+      return { ok: true, data: null };
+    case "panel.documents":
+      return { ok: true, data: await documentsState() };
     case "panel.site": {
       // L'adresse de l'onglet n'est lisible qu'après le clic sur l'icône (ou sur un hôte déclaré).
       const tab = await chrome.tabs.get(req.tabId).catch(() => null);

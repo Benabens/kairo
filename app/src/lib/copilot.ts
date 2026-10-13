@@ -719,7 +719,7 @@ function youReason(d: Dossier, f: DossierField): YouReason | null {
 /**
  * État d'un champ (spec § 7.4), déduit du dossier — jamais déclaré par un modèle. « À toi » :
  * rien à écrire, ou réservé à la personne. « Sûr » : sa propre valeur, un fait du profil en
- * correspondance exacte, une réponse sensible fermée, un document. Tout le reste est « à
+ * correspondance exacte, SA réponse sensible fermée, un document. Tout le reste est « à
  * vérifier » — un texte rédigé toujours, tant qu'il n'est pas d'elle.
  */
 export function fieldState(d: Dossier, f: DossierField): FieldState {
@@ -727,6 +727,10 @@ export function fieldState(d: Dossier, f: DossierField): FieldState {
   // Un document est sûr (c'est le sien, dans le champ qui le demande) — sauf quand le cerveau le
   // dit « à valider » : sur un formulaire inconnu, rien de ce qui s'écrit n'est tenu pour sûr.
   if (f.kind === "file" && f.flag === "a_valider" && !f.edited) return "check";
+  // Une réponse sensible fermée que le cerveau dit de confiance « moyenne » : elle n'est pas sa
+  // réponse à cette question, mais une lecture de ce qu'elle a déclaré ailleurs (droit au
+  // travail tiré de ses « Pays sans / avec visa », `apply/work_rights.py`) — à relire.
+  if (f.kind === "sensitive" && f.confidence === "medium" && !f.edited) return "check";
   if (f.kind === "sensitive" || f.kind === "file" || f.kind === "attestation" || f.edited) return "sure";
   if (f.kind === "free_text") return "check";
   return f.confidence === "high" && f.flag !== "a_valider" ? "sure" : "check";
@@ -769,6 +773,8 @@ const PROFILE_FACTS: Record<string, string> = {
   "education.degree_timeline": "calendrier du diplôme",
   "employment.current": "employeur actuel",
   spoken_languages: "langues",
+  role_preference: "préférence de rôle",
+  "documents.transcript": "relevé de notes",
   "availability.earliest_start": "date de début",
   "availability.relocation": "mobilité",
   "availability.semester_end": "fin du semestre",

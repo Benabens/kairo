@@ -5,6 +5,7 @@
  */
 import type { BlockedReason, BrainNotice, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
 import { declines, parsePairingCode } from "@kairo/lib/copilot";
+import type { ProfileKind } from "../shared/documents";
 
 /** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
 export function formatPairingCode(typed: string): string {
@@ -137,8 +138,22 @@ const WRITE_NOTES: Record<string, string> = {
   error: "Écriture ratée — à toi, dans la page.",
 };
 
+const DOCUMENT_LABELS: Record<ProfileKind, string> = { cv: "CV", transcript: "Relevé de notes" };
+
+/**
+ * Ce qui sera joint pour un document, dit en une ligne. `source` : d'où il vient — le panneau
+ * en tire ses gestes (remplacer, retirer, ouvrir Réglages).
+ */
+export function documentLine(kind: ProfileKind, entry: { device: string | null; profile: boolean }, reachable: boolean): { text: string; source: "device" | "profile" | "none" | "unknown" } {
+  const label = DOCUMENT_LABELS[kind];
+  if (entry.device) return { text: `${label} : ${entry.device} · choisi sur cet appareil`, source: "device" };
+  if (entry.profile) return { text: `${label} : celui de ton profil Kairo`, source: "profile" };
+  if (!reachable) return { text: `${label} : Kairo est injoignable, impossible de lire ton profil pour l'instant.`, source: "unknown" };
+  return { text: `${label} : aucun. Dépose-le dans Kairo › Réglages › Copilote, puis recharge la page du formulaire.`, source: "none" };
+}
+
 export function fieldNote(f: PanelField): string | null {
-  if (f.writeReason === "no_file") return "Ce document n'est pas sur cet appareil : choisis-le plus bas.";
+  if (f.writeReason === "no_file") return "Ce document n'est ni dans ton profil Kairo ni sur cet appareil : dépose-le dans Kairo › Réglages › Copilote, ou joins-le dans la page.";
   if (f.write === "skipped" || f.write === "failed") return WRITE_NOTES[f.writeReason as WriteReason] ?? WRITE_NOTES.error;
   return f.note;
 }

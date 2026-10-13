@@ -39,6 +39,7 @@ PLAIN_SECTIONS = (
     "education",
     "employment",
     "spoken_languages",
+    "role_preference",
     "availability",
     "documents",
     "application",
@@ -50,6 +51,9 @@ SEALED_SECTIONS = ("work_authorization", "eeo")
 EEO_EXPLICIT = "eeo_explicit"
 # Documents du profil : chemin du profil → rôle du champ de formulaire qui le reçoit.
 DOCUMENT_ROLES = {"documents.cv_general": "resume", "documents.cover_letter": "cover_letter"}
+# Ce que l'extension du copilote sait déposer d'elle-même : fait du profil → nom du fichier dans
+# le dossier du compte (`app/src/lib/copilot-documents.ts` tient les mêmes noms).
+COPILOT_DOCUMENTS = {"documents.cv_general": "cv.pdf", "documents.transcript": "transcript.pdf"}
 _DOCUMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\.pdf")
 
 # Seuls hôtes où l'exécuteur du cloud ouvre un formulaire.
@@ -76,6 +80,19 @@ def document_name(value: object) -> str | None:
     valeur n'en est pas un — jamais un chemin, jamais un autre dossier."""
     name = str(value or "").strip()
     return name if _DOCUMENT_NAME.fullmatch(name) and ".." not in name else None
+
+
+def stored_documents(client, user_id: str) -> dict[str, str]:
+    """Les documents que le compte a déposés dans Kairo, fait du profil → nom. Seuls les NOMS
+    sont lus : le worker n'ouvre jamais un document du copilote, c'est l'extension qui le
+    dépose dans la page. Stockage muet ou injoignable : aucun document (le champ reste à la
+    personne), jamais une tâche en échec."""
+    try:
+        listed = client.storage.from_(BUCKET_DOCUMENTS).list(str(user_id))
+        names = {str(f.get("name")) for f in listed or [] if isinstance(f, dict)}
+    except Exception:  # noqa: BLE001 — réseau, refus, client sans stockage : pas de document
+        return {}
+    return {dotted: name for dotted, name in COPILOT_DOCUMENTS.items() if name in names}
 
 
 def chosen_diversity(eeo: dict, explicit: bool) -> dict:

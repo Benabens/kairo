@@ -15,7 +15,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   loadApplyProfile,
-  registerCv,
   saveApplyProfile,
   saveApplySensitive,
   type ApplyProfileState,
@@ -29,13 +28,13 @@ import {
   MONTHS_FR,
   WORK_COUNTRIES,
   WORK_COUNTRY_LABELS,
-  cvProblem,
   profileGaps,
   type ApplyProfileData,
   type ApplySensitive,
   type YesNo,
 } from "@/lib/apply-profile";
-import { getSupabase, supabaseConfigured } from "@/lib/supabase";
+import { DocumentControl } from "@/components/copilot/documents";
+import { GradeTables } from "./grade-tables";
 
 /** Pays de résidence proposés (ISO-2) : ceux que l'exécuteur sait lire dans une liste de formulaire. */
 const COUNTRIES: [string, string][] = [
@@ -167,12 +166,19 @@ export function ApplyProfileSection() {
         </div>
       </Row>
 
+      <Row
+        label="Notes"
+        help="Ta moyenne telle que tu la donnes. Vers une mention britannique ou un pourcentage, Kairo ne la convertit qu'avec ta table : sans elle, la question t'est posée."
+      >
+        <div className="ap-grid">
+          <Text label="Moyenne, avec son échelle" placeholder="5.2 / 6" {...text("education", "gpa")} />
+        </div>
+        <GradeTables tables={profile.education.gpa_tables} onChange={(gpa_tables) => save({ ...profile, education: { ...profile.education, gpa_tables } })} />
+      </Row>
+
       <Row label="CV" help="Un PDF de 5 Mo au plus. Joint à chaque candidature.">
-        <CvField
-          userId={loaded.userId}
-          present={profile.documents.cv_general === CV_NAME}
-          onChange={(present) => edit({ ...profile, documents: { cv_general: present ? CV_NAME : "" } })}
-        />
+        {/* Le même document que dans Copilote › Documents : un dépôt fait là se lit ici. */}
+        <DocumentControl kind="cv" onChange={(present) => edit({ ...profile, documents: { cv_general: present ? CV_NAME : "" } })} />
       </Row>
 
       <Row label="Liens et situation" help="Facultatif. Laisse vide ce qui ne s'applique pas.">
@@ -217,9 +223,19 @@ export function ApplyProfileSection() {
         </div>
       </Row>
 
-      <Row label="Questions fréquentes" help="Ce que tu réponds de la même façon d'une candidature à l'autre.">
+      <Row
+        label="Questions fréquentes"
+        help="Ce que tu réponds de la même façon d'une candidature à l'autre. Postes préférés : des mots, du préféré au moins préféré. Quand une liste n'admet qu'un choix, Kairo prend le premier qu'elle sait dire ; quand elle en admet plusieurs, tout ce qui correspond."
+      >
         <div className="ap-grid">
           <Text label="Comment tu connais en général tes offres" placeholder="LinkedIn" {...text("application", "heard_from")} />
+          <Text
+            label="Postes préférés, dans l'ordre"
+            placeholder="quant, trading, software"
+            value={profile.role_preference.join(", ")}
+            onChange={(value) => edit({ ...profile, role_preference: value.split(",").map((word) => word.trimStart()) })}
+            onCommit={() => save({ ...profile, role_preference: profile.role_preference.map((word) => word.trim()).filter(Boolean) })}
+          />
           <Choice
             label="Un proche travaille chez l'employeur"
             value={profile.application.relative_at_employer}
@@ -244,7 +260,7 @@ export function ApplyProfileSection() {
         </p>
       ) : null}
       <fieldset className="ap-fieldset" disabled={loaded.sensitiveState === "unavailable"} aria-labelledby="ap-sensitive">
-        <Row label="Droit au travail" help="Par pays du poste. Un pays de l'Union sans ligne propre suit « Union européenne ».">
+        <Row label="Droit au travail" help="Par pays du poste. Un pays de l'Union sans ligne propre suit « Union européenne ». Un pays sans réponse ici suit tes « Pays sans visa » et « Pays avec visa » ; si les deux se contredisent, la question t'est posée.">
           <div className="ap-table" role="group" aria-label="Droit au travail par pays">
             {WORK_COUNTRIES.map((c) => (
               <div className="ap-line" key={c}>
@@ -406,79 +422,6 @@ function Choice<T extends string>({
           </option>
         ))}
       </select>
-    </div>
-  );
-}
-
-function CvField({ userId, present, onChange }: { userId: string | null; present: boolean; onChange: (present: boolean) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const errorId = useId();
-
-  async function upload(file: File) {
-    setError(null);
-    const problem = cvProblem(file, new Uint8Array(await file.slice(0, 5).arrayBuffer()));
-    if (problem) return setError(problem);
-    setBusy(true);
-    try {
-      // Du navigateur au stockage privé du compte, sous sa session : le serveur de l'app ne voit pas le fichier.
-      if (supabaseConfigured && userId) {
-        const { error: failed } = await getSupabase()
-          .storage.from("apply-documents")
-          .upload(`${userId}/${CV_NAME}`, file, { upsert: true, contentType: "application/pdf" });
-        if (failed) throw new Error(failed.message);
-      }
-      const done = await registerCv(true);
-      if (!done.ok) throw new Error(done.error);
-      onChange(true);
-      toast.success("CV déposé");
-    } catch {
-      setError("Le CV n'a pas pu être déposé. Réessaie.");
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
-  }
-
-  async function remove() {
-    setBusy(true);
-    const done = await registerCv(false);
-    setBusy(false);
-    if (!done.ok) return setError("Le CV n'a pas pu être retiré. Réessaie.");
-    onChange(false);
-  }
-
-  return (
-    <div className="ap-cv">
-      <p className="set-static">
-        <span className={present ? "" : "dim"}>{present ? "CV déposé (PDF)" : "Aucun CV déposé"}</span>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => input.current?.click()} aria-describedby={error ? errorId : undefined}>
-          {busy ? "Dépôt…" : present ? "Remplacer" : "Déposer un PDF"}
-        </button>
-        {present ? (
-          <button type="button" className="btn btn-subtle btn-sm" disabled={busy} onClick={() => void remove()}>
-            Retirer
-          </button>
-        ) : null}
-      </p>
-      <input
-        ref={input}
-        type="file"
-        accept="application/pdf,.pdf"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label="Fichier du CV (PDF)"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void upload(file);
-        }}
-      />
-      {error ? (
-        <p className="ap-error" id={errorId} role="alert">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }

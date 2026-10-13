@@ -26,7 +26,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from apply import dates
+from apply import dates, languages, roles, work_rights
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 
@@ -208,6 +208,57 @@ _RX_BY_DATE = re.compile(
     r"september|october|november|december) )?(20\d\d)\b",
     re.I,
 )
+# Une question de langues PARLÉES (jamais de langages de programmation) : le libellé ne suffit
+# pas, la liste doit être une liste de langues (`languages.is_language_list`).
+_RX_LANGUAGES_ASKED = re.compile(
+    r"\blanguages?\b|\blangues?\b|sprach(en|kenntnisse)|\bidiomas?\b", re.I
+)
+_RX_LANGUAGE_LEVEL = re.compile(
+    r"fluen|proficien|\bnative|bilingu|professional|business level|working (level|knowledge)|"
+    r"advanced|courant|couramment|maternelle|\bniveau",
+    re.I,
+)
+_RX_CODING = re.compile(r"programm|coding|computer|software|langages?\b", re.I)
+# Une liste de programmes, d'équipes ou de postes entre lesquels CHOISIR (préférence de rôle) : le
+# libellé nomme ce qu'on choisit ET dit qu'on le choisit (intérêt, préférence, candidature). Une
+# question de fait — son poste actuel, ses études, le programme où elle est inscrite — n'en est
+# pas une : une préférence n'y répond jamais.
+_ROLE_NOUN = (
+    r"(program(me)?|internship|role|position|team|track|desk|division|department|stream|"
+    r"pathway|function|business area|poste|équipe|filière)s?"
+)
+_ROLE_WISH = (
+    r"(interest|prefer|appl(y|ying|ied)\b|would you like|like to (join|work|be considered)|"
+    r"want to (join|work)|be considered|intéress|souhait|postul)"
+)
+_RX_ROLE_ASKED = re.compile(
+    rf"\b{_ROLE_NOUN}\b.*{_ROLE_WISH}|{_ROLE_WISH}.*\b{_ROLE_NOUN}\b|"
+    r"\barea\(?s?\)? of interest\b|\bmost interested in\b",
+    re.I,
+)
+_ROLE_PAST = r"(current|previous|most recent|last|former|actuel(le)?|précédent(e)?)"
+_RX_ROLE_FACT = re.compile(
+    rf"\b{_ROLE_PAST} (\w+ )?{_ROLE_NOUN}\b|"
+    r"\b(currently|enrolled|stud(y|ies|ying)|inscrit(e)?)\b",
+    re.I,
+)
+# « Only apply to one », « select one » — jamais « one or more », « one or several ».
+_RX_ONLY_ONE = re.compile(
+    r"\bonly (apply (to|for) |select |choose |pick )?one\b(?! or\b)|"
+    r"\b(select|choose|pick) (only )?one\b(?! or\b)|"
+    r"\bone (program(me)?|role|position|option|internship) only\b|\bune? seule?\b",
+    re.I,
+)
+# Un document absent du profil : où le déposer une fois pour toutes (série du 13/10, point 16).
+_NO_DOCUMENT = {
+    "documents.cv_general": (
+        "Pas de CV dans ton profil : dépose-le dans Kairo › Réglages, ou joins-le dans la page."
+    ),
+    "documents.transcript": (
+        "Pas de relevé de notes dans ton profil : dépose-le dans Kairo › Réglages, "
+        "ou joins-le dans la page."
+    ),
+}
 # Niveaux de diplôme, du plus bas au plus haut, et comment un formulaire les écrit.
 _LEVEL_ORDER = ["bachelor", "master", "phd"]
 _LEVEL_RX = {
@@ -460,6 +511,13 @@ def _match_option(
     return contains[0] if len(contains) == 1 else None
 
 
+def _without_employer(label: str, job: dict) -> str:
+    """Le libellé sans le nom de l'employeur : un pays lu dans ce nom (« Swiss Re », « Bank of
+    America ») n'est pas celui de la question."""
+    company = str(job.get("company") or "").strip()
+    return re.sub(re.escape(company), " ", label, flags=re.I) if len(company) >= 3 else label
+
+
 def _yes_no(options: list[str], yes: bool) -> str | None:
     return _match_option(options, "Yes" if yes else "No")
 
@@ -480,8 +538,13 @@ class Planner:
         llm=None,
         today=None,
         documents: dict[str, str] | None = None,
+        rights: work_rights.Rights | None = None,
     ) -> None:
         self.profile = profile
+        # Les pays où le compte dit travailler sans visa / avec visa (Réglages, migration 090) :
+        # ils répondent au droit au travail là où le profil candidat est muet, et retiennent
+        # une réponse qui les contredit. None : seul le profil candidat répond.
+        self.rights = rights
         # Documents du profil quand ils ne sont pas des fichiers de cette machine (cloud) :
         # chemin du profil → nom du fichier déposé. None : chemins locaux (profil de Ben).
         self.documents = documents
@@ -489,7 +552,7 @@ class Planner:
         self.llm = llm  # client avec .complete(system, user) ou None
         self.today = today or datetime.now(UTC).date()
 
-    def _country_for(self, label: str, job: dict) -> tuple[str | None, bool]:
+    def _country_for(self, label: str, job: dict, closed: bool = False) -> tuple[str | None, bool]:
         """Le pays qui vaut pour une question de droit au travail : celui du poste. Un poste
         dans PLUSIEURS pays (« London, United Kingdom; New York, NY, United States ») : l'un
         d'eux seulement si le profil donne la même réponse pour tous — sinon aucun, et le
@@ -499,10 +562,23 @@ class Planner:
         places = job_countries(job)
         if country is not None or len(places) < 2:
             return country, False
-        answers = {prof.sensitive_answer(label, self.profile, c) for c in places}
+        answers = {self._sensitive_answer(label, c, closed).answer for c in places}
         if len(answers) == 1 and None not in answers:
             return places[0], False
         return None, None not in answers
+
+    def _sensitive_answer(
+        self, label: str, country: str | None, closed: bool
+    ) -> work_rights.Settled:
+        """La réponse à une question sensible : celle du profil candidat — et, pour une
+        question FERMÉE de droit au travail, tenue par les pays que le compte a déclarés
+        (`work_rights.Rights.settle`). Une question ouverte ne reçoit rien de plus : sa réponse
+        ne vit pas en base, donc ni une réponse tirée de ces pays ni une raison qui la dirait."""
+        answer = prof.sensitive_answer(label, self.profile, country)
+        if self.rights is None or not closed:
+            return work_rights.Settled(answer)
+        key = prof.sensitive_key(label, self.profile, country)
+        return self.rights.settle(key, prof.asked_country(label, country), answer)
 
     def _beyond_my_degree(self, label: str) -> str | None:
         """La question porte-t-elle sur un diplôme AU-DESSUS de celui que prépare le profil
@@ -743,15 +819,83 @@ class Planner:
             # dans le compartiment de l'utilisateur, jamais à un chemin lu dans le dossier.
             name = self.documents.get(dotted)
             if not name:
-                return _f(
-                    key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
-                )
-            return _f(key, q, "file", name, source, "high", None, filename=name)
+                return self._no_file(key, q, dotted)
+            return _f(key, q, "file", name, f"profile:{dotted}", "high", None, filename=name)
         if value is None or not Path(str(value)).exists():
-            return _f(
-                key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
-            )
+            return self._no_file(key, q, dotted)
         return _f(key, q, "file", str(value), source, "high", None, filename=Path(str(value)).name)
+
+    def _languages(self, key: str, q: Question) -> dict:
+        """Des cases de langues : celles du profil, quand une option les dit sans équivoque.
+        Aucune langue n'est supposée, aucune n'est rangée sous « Other »."""
+        source = "profile:spoken_languages"
+        flag = "a_remplir" if q.required else "optionnel"
+        spoken = [str(s) for s in (self.profile.get("spoken_languages") or []) if prof.known(s)]
+        if not spoken:
+            why = "Tes langues ne sont pas dans ton profil : coche-les ici."
+            return _f(key, q, "unknown", [], source, "low", flag, advice={"why": why})
+        chosen, left = languages.match(spoken, q.options)
+        if not chosen:
+            why = (
+                f"Aucune des langues de ton profil ({', '.join(spoken)}) n'est dans cette "
+                "liste telle quelle : coche ici."
+            )
+            return _f(key, q, "unknown", [], source, "low", flag, advice={"why": why})
+        doubts = []
+        if _RX_LANGUAGE_LEVEL.search(q.label):
+            # Le profil dit ses langues, pas son niveau dans chacune.
+            doubts.append(
+                "Cette question demande un niveau, que ton profil ne dit pas pour chaque langue : "
+                "décoche celles que tu ne parles pas à ce niveau."
+            )
+        if left:
+            doubts.append(
+                f"Pas cochée : {', '.join(left)} — aucune option de cette liste, ou plusieurs, "
+                "ne la dit."
+            )
+        if doubts:
+            advice = {"why": " ".join(doubts)}
+            return _f(key, q, "choice", chosen, source, "medium", "a_valider", advice=advice)
+        return _f(key, q, "choice", chosen, source, "high", None)
+
+    def _role(self, key: str, q: Question) -> dict | None:
+        """Une liste de programmes, d'équipes ou de postes : la préférence de rôle du profil
+        (`role_preference`). Toujours « à vérifier » — rapprocher un mot d'une option est une
+        lecture. None : pas de préférence, ou aucune ne dit rien de cette liste."""
+        prefs = roles.preferences(self.profile.get("role_preference"))
+        source = "profile:role_preference"
+        said = ", ".join(prefs)
+        many = q.type == "multi_value_multi_select"
+        if many and not _RX_ONLY_ONE.search(q.label):
+            chosen = roles.pick_all(q.options, prefs)
+            if not chosen:
+                return None
+            why = f"Tout ce qui correspond à ta préférence de rôle ({said}) dans cette liste."
+            return _f(key, q, "choice", chosen, source, "medium", "a_valider", advice={"why": why})
+        option, tied = roles.pick_one(q.options, prefs)
+        if option is not None:
+            why = (
+                f"La première option qui correspond à ta préférence de rôle ({said}) : une "
+                "seule réponse est attendue ici."
+            )
+            return self._picked(key, q, option, source, advice={"why": why})
+        if not tied:
+            return None
+        why = (
+            f"Ta préférence de rôle ({said}) désigne plusieurs options, et une seule réponse "
+            "est attendue : choisis."
+        )
+        advice = {"why": why, "choices": [{"label": o, "value": o} for o in tied]}
+        flag = "a_remplir" if q.required else "optionnel"
+        return _f(key, q, "unknown", [] if many else "", source, "low", flag, advice=advice)
+
+    def _no_file(self, key: str, q: Question, dotted: str) -> dict:
+        """Le document manque : le champ reste à la personne, avec où le déposer une fois pour
+        toutes. Jamais un autre document à sa place."""
+        flag = "a_remplir" if q.required else "optionnel"
+        why = _NO_DOCUMENT.get(dotted)
+        advice = {"advice": {"why": why}} if why else {}
+        return _f(key, q, "unknown", "", f"profile:{dotted}", "low", flag, **advice)
 
     def _free_text(self, key: str, q: Question, job: dict) -> dict:
         ident = _bank_for(q.label)
@@ -814,9 +958,16 @@ class Planner:
         if q.block in ("compliance", "demographic") or _RX_SENSITIVE.search(label):
             # Droit au travail / sponsoring : le pays que nomme la question, sinon celui du
             # poste (« in the country in which you are applying »).
-            country, split = self._country_for(label, job)
-            answer = prof.sensitive_answer(label, self.profile, country)
-            common = {"profile_key": prof.sensitive_key(label, self.profile, country)}
+            # Le nom de l'employeur n'est pas un pays (« Swiss Re » à Londres).
+            asked = _without_employer(label, job)
+            closed = q.type in _SELECT_TYPES and bool(q.options)
+            country, split = self._country_for(asked, job, closed)
+            settled = self._sensitive_answer(asked, country, closed)
+            answer = settled.answer
+            common = {"profile_key": prof.sensitive_key(asked, self.profile, country)}
+            if settled.why:
+                # Tirée des pays déclarés, ou retenue parce qu'elle les contredit : dit.
+                common["advice"] = {"why": settled.why}
             if split:
                 # Plusieurs pays, pas la même réponse pour tous : dit, sans la réponse.
                 common["advice"] = {
@@ -835,7 +986,8 @@ class Planner:
                     "sensitive",
                     chosen or "",
                     "profile:(local)",
-                    "high",
+                    # Tirée des pays déclarés : une lecture, « à vérifier » dans le panneau.
+                    "medium" if settled.derived and chosen is not None else "high",
                     "sensitive",
                     answered=chosen is not None,
                     **common,
@@ -850,7 +1002,7 @@ class Planner:
             # OUVERTE : seulement SI une réponse existe dans le profil local, jamais laquelle.
             # « Sans objet » (type de soutien quand le profil dit qu'aucun sponsoring n'est
             # requis dans ce pays) : drapeau optionnel — rien à régler, rien ne sera saisi.
-            moot = answer is None and prof.sensitive_moot(label, self.profile, country)
+            moot = answer is None and prof.sensitive_moot(asked, self.profile, country)
             return _f(
                 key,
                 q,
@@ -872,17 +1024,31 @@ class Planner:
             # de l'école écrit dans « upload your academic record… University Transcript »).
             if _RX["resume"].search(label):
                 return self._file(key, q, "documents.cv_general")
-            what = (
-                "ton relevé de notes"
-                if _RX_TRANSCRIPT.search(label)
-                else (
-                    "ta lettre de motivation"
-                    if _RX["cover_letter"].search(label)
-                    else "ce document"
-                )
-            )
+            if _RX_TRANSCRIPT.search(label):
+                # Série du 13/10, point 16 : le relevé se dépose comme le CV, s'il est au profil.
+                return self._file(key, q, "documents.transcript")
+            what = "ta lettre de motivation" if _RX["cover_letter"].search(label) else "ce document"
             why = f"Un document à joindre dans la page : {what}."
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+        if (
+            q.type == "multi_value_multi_select"
+            and _RX_LANGUAGES_ASKED.search(label)
+            and not _RX_CODING.search(label)
+            and languages.is_language_list(q.options)
+        ):
+            # Série du 13/10, point 19 : « Language Skill(s) (Check all that apply) » — des
+            # cases dont les options SONT des langues. C'est la liste qui le dit, pas le libellé.
+            return self._languages(key, q)
+        if (
+            q.type in _SELECT_TYPES
+            and _RX_ROLE_ASKED.search(label)
+            and not _RX_ROLE_FACT.search(label)
+        ):
+            # Série du 13/10, point 22 : « only apply to one internship » — sa préférence de
+            # rôle, si la liste sait la dire ; sinon la question suit son chemin habituel.
+            preferred = self._role(key, q)
+            if preferred is not None:
+                return preferred
         if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
             # Constat du banc : « If latest field of study is not listed, please specify »
             # recevait la discipline alors qu'elle venait d'être choisie dans la liste.

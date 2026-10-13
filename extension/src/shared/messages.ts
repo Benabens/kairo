@@ -15,7 +15,7 @@ export interface StoredFile {
   data: string;
 }
 
-export type FileKind = "cv" | "cover_letter";
+export type FileKind = "cv" | "cover_letter" | "transcript";
 
 /**
  * Script de page → service worker. Le remplissage visé est toujours celui de SON document.
@@ -25,7 +25,8 @@ export type FileKind = "cv" | "cover_letter";
 export type PageRequest =
   | { type: "page.hello" }
   | { type: "page.api"; method: Method; path: string; body?: unknown }
-  | { type: "page.file"; kind: FileKind }
+  /** `owner` : le prénom et le nom du dossier, pour nommer un document lu dans le profil. */
+  | { type: "page.file"; kind: FileKind; owner?: { first?: string | null; last?: string | null } }
   /** Sans valeur : lire. `null` : effacer (le clic n'a rien envoyé). */
   | { type: "page.stash"; value?: unknown }
   | { type: "page.notice"; notice: AgentNotice };
@@ -44,6 +45,9 @@ export type PanelRequest =
   | { type: "panel.command"; tabId: number; command: AgentCommand }
   | { type: "panel.file.set"; kind: FileKind; file: StoredFile }
   | { type: "panel.file.get"; kind: FileKind }
+  | { type: "panel.file.clear"; kind: FileKind }
+  /** Ce qui sera déposé : par document, le fichier de l'appareil et ce que le profil Kairo tient. */
+  | { type: "panel.documents" }
   /** Rouvre l'onglet d'un remplissage vivant (reprise). */
   | { type: "panel.open"; runId: string }
   /** Mode générique : le site de cet onglet attend-il le oui de la personne ? */

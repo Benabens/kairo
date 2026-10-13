@@ -31,7 +31,7 @@ const transport: Transport = {
   // Rien de la page ne voyage : le service worker lit l'adresse de ce document chez Chrome.
   hello: () => send({ type: "page.hello" }),
   api: (method, path, body) => send({ type: "page.api", method, path, ...(body === undefined ? {} : { body }) }),
-  file: async (kind) => toFile(await send<StoredFile | null>({ type: "page.file", kind })),
+  file: async (kind, owner) => toFile(await send<StoredFile | null>({ type: "page.file", kind, ...(owner ? { owner } : {}) })),
   stash: (value) => send<FieldOutcome[] | null>({ type: "page.stash", ...(value === undefined ? {} : { value }) }),
   notify: (notice) => void send({ type: "page.notice", notice }).catch(() => undefined),
   onCommand: (handler) => {

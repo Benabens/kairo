@@ -59,6 +59,9 @@ import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
 import type { AiQuota, QueueFacts } from "./send-queue";
+import { aggregatorOf } from "./ats";
+import { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, type OfficialCandidate } from "./official-form";
+import { officialTargets, type OfferLine } from "./official-form-db";
 import { MOCK_APPLY_STATS } from "./mock-data";
 import { isOwner } from "./owner";
 import { createDevOwnerSupabase } from "./supabase-dev";
@@ -584,12 +587,15 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
     const sb = await serverSupabase();
     if (!sb) return facts;
     const [flags, caps] = await Promise.all([
-      sb.from("my_opportunity").select("id,rank_flags").in("id", ids),
+      sb.from("my_opportunity").select("id,rank_flags,url,source,duplicate_of").in("id", ids),
       sb.from("opportunity").select("id,apply_limit,apply_limit_quote").in("id", ids).not("apply_limit", "is", null),
     ]);
-    for (const row of (flags.error ? [] : (flags.data ?? [])) as { id: string; rank_flags: unknown }[]) {
+    const offers = (flags.error ? [] : (flags.data ?? [])) as { id: string; rank_flags: unknown; url: string | null; source: string | null; duplicate_of: string | null }[];
+    for (const row of offers) {
       facts[row.id] = { rankFlags: Array.isArray(row.rank_flags) ? row.rank_flags.filter((f): f is string => typeof f === "string") : [] };
     }
+    // Offres vues sur un agrégateur : leur formulaire officiel, s'il est connu (lib/official-form.ts).
+    for (const [id, official] of await officialOf(sb, offers)) facts[id] = { ...facts[id], official };
     for (const row of (caps.error ? [] : (caps.data ?? [])) as { id: string; apply_limit: unknown; apply_limit_quote: unknown }[]) {
       const max = row.apply_limit;
       // Jamais un plafond sans la phrase de l'annonce qui le dit.
@@ -600,6 +606,92 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
     // Illisible : la file garde son ordre par note et échéance.
   }
   return facts;
+}
+
+/**
+ * Le formulaire officiel des offres SUIVIES de la liste (identifiant d'offre → cible), sous la
+ * RLS du compte : voir `officialTargets`.
+ */
+async function officialOf(sb: SupabaseClient, offers: OfferLine[]): Promise<Map<string, { url: string; source: string | null }>> {
+  const found = new Map<string, { url: string; source: string | null }>();
+  if (offers.length === 0) return found;
+  const read = await sb.from("application").select("id,opportunity_id").in("opportunity_id", offers.map((o) => o.id));
+  const apps = (read.error ? [] : (read.data ?? [])) as { id: string; opportunity_id: string }[];
+  const targets = await officialTargets(sb, apps, offers);
+  for (const app of apps) {
+    const target = targets.get(app.id);
+    if (target) found.set(app.opportunity_id, { url: target.url, source: target.source });
+  }
+  return found;
+}
+
+/** Ce que la fiche montre du formulaire officiel d'une offre vue sur un agrégateur. */
+export interface OfficialFormState {
+  /** L'adresse donnée par la personne pour cette candidature. */
+  chosen: string | null;
+  /** La même annonce, tenue d'une page carrière par le catalogue : c'est elle qui s'ouvrira. */
+  kept: { url: string; source: string | null } | null;
+  /** Les annonces officielles du même employeur, les plus proches d'abord — à choisir, jamais choisies pour elle. */
+  candidates: OfficialCandidate[];
+}
+
+/**
+ * Le formulaire officiel d'une candidature dont l'offre vient d'un agrégateur. null : rien à
+ * montrer (l'offre n'en vient pas, la migration 112 n'est pas appliquée, lecture impossible).
+ */
+/** Annonces officielles d'un employeur lues avant de les classer : assez pour un grand groupe, les six plus proches sont montrées. */
+const CANDIDATES_READ = 400;
+
+export async function fetchOfficialForm(applicationId: string | null, opportunityId: string): Promise<OfficialFormState | null> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) {
+      // Sans base (données d'exemple) : les autres annonces de la même société, pour voir le bloc.
+      const mock = MOCK_OPPORTUNITIES.find((o) => o.id === opportunityId);
+      if (!mock || aggregatorOf(mock.url) === null) return null;
+      const same = MOCK_OPPORTUNITIES.filter((o) => o.id !== mock.id && o.company === mock.company).map((o) => ({ id: o.id, title: o.title, location: o.location, url: o.url }));
+      return { chosen: null, kept: null, candidates: rankCandidates(mock, same).slice(0, 6) };
+    }
+    if ((applicationId !== null && !/^[0-9a-f-]{36}$/i.test(applicationId)) || !/^[0-9a-f-]{36}$/i.test(opportunityId)) return null;
+    const own = await sb.from("my_opportunity").select("id,title,location,url,source,duplicate_of,cluster_key").eq("id", opportunityId).maybeSingle();
+    const offer = own.data as (OfferLine & { title: string; location: string | null; cluster_key: string | null }) | null;
+    if (own.error || !offer || aggregatorOf(offer.url) === null) return null;
+    // Pas encore de candidature : rien n'a pu être donné, mais la table doit exister pour qu'on sache.
+    const given = await sb.from("application_official_form").select("url").eq("application_id", applicationId ?? "00000000-0000-4000-8000-000000000000").maybeSingle();
+    if (given.error) return null; // table absente (112) : la fiche n'en dit rien
+    const keptRow = offer.duplicate_of ? await sb.from("my_opportunity").select("id,url,source").eq("id", offer.duplicate_of).maybeSingle() : null;
+    const kept = officialTarget(offer, { kept: (keptRow?.data as OfferLine | null) ?? null });
+    const like = employerLikeOf(offer.cluster_key);
+    const same = like
+      ? await sb.from("my_opportunity").select("id,title,location,url").like("cluster_key", like).like("source", "ats:%").is("duplicate_of", null).neq("id", offer.id).limit(CANDIDATES_READ)
+      : null;
+    const candidates = rankCandidates(offer, ((same?.error ? [] : (same?.data ?? [])) as OfficialCandidate[])).slice(0, 6);
+    return { chosen: (given.data as { url: string } | null)?.url ?? null, kept: kept ? { url: kept.url, source: kept.source } : null, candidates };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * La personne dit où candidater (`url`), ou retire ce qu'elle avait dit (`null`). Vérifiée ici
+ * et par la base : https, jamais un agrégateur, seulement sur SA candidature (RLS, 112).
+ */
+export async function saveOfficialForm(applicationId: string, url: string | null): Promise<ActionResult> {
+  const problem = url === null ? null : officialUrlProblem(url);
+  if (problem) return { ok: false, error: problem };
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true };
+    if (!/^[0-9a-f-]{36}$/i.test(applicationId)) return { ok: false, error: "Candidature introuvable." };
+    const { error } =
+      url === null
+        ? await sb.from("application_official_form").delete().eq("application_id", applicationId)
+        : await sb.from("application_official_form").upsert({ application_id: applicationId, url: url.trim(), chosen_at: new Date().toISOString() }, { onConflict: "application_id" });
+    if (error) return { ok: false, error: "Cette adresse n'a pas pu être enregistrée. Réessaie dans un instant." };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Cette adresse n'a pas pu être enregistrée. Réessaie dans un instant." };
+  }
 }
 
 export type ApplyStatsResult =

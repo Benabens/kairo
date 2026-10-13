@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { openInCopilot, openQueue, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule, manualZipUrl, retainedAnswers, forgetRetainedAnswer } = await import("../copilot-client");
+const { copilotReady, openInCopilot, openQueue, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule, manualZipUrl, retainedAnswers, forgetRetainedAnswer } = await import("../copilot-client");
 
 const BATCH = "33333333-3333-4333-8333-333333333333";
 type Sent = { id: string; message: unknown };
@@ -109,6 +109,32 @@ describe("l'extension d'abord, le lot ensuite (test réel du 13/10 : un lot orph
     const result = await openInCopilot("app-1", d.deps);
     assert.equal(!result.ok && result.signedOut, true);
     assert.equal(d.requests.length, 0);
+  });
+});
+
+describe("offre pas encore suivie : l'extension est interrogée AVANT de créer la candidature (série du 13/10, point 15)", () => {
+  it("sans extension : c'est dit tout de suite, et rien n'est demandé au serveur — la fiche ne met pas l'offre en Wishlist pour rien", async () => {
+    const d = deps({ send: async () => null, present: () => false });
+    const ready = await copilotReady(d.deps);
+    assert.equal(!ready.ok && ready.missing, true);
+    assert.match(ready.ok ? "" : ready.message, /n'est pas installée/);
+    assert.equal(d.requests.length, 0);
+  });
+
+  it("extension là : elle est nommée, et l'ouverture qui suit ne la réinterroge pas", async () => {
+    const d = deps();
+    const ready = await copilotReady(d.deps);
+    assert.deepEqual(ready, { ok: true, extensionId: "ext-id" });
+    assert.deepEqual(await openInCopilot("app-1", d.deps, { fresh: true, extensionId: ready.ok ? ready.extensionId : undefined }), { ok: true, opened: 1 });
+    // Un seul ping pour tout le geste : avant la candidature, pas une seconde fois avant le lot.
+    assert.deepEqual(d.order, ["kairo:ping", "POST", "kairo:batch"]);
+  });
+
+  it("session du site perdue : dit avant tout, sans interroger l'extension", async () => {
+    const d = deps({ token: async () => null });
+    const ready = await copilotReady(d.deps);
+    assert.deepEqual(ready, { ok: false, message: "Reconnecte-toi à Kairo, puis réessaie." });
+    assert.equal(d.pings.length, 0);
   });
 });
 

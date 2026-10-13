@@ -24,15 +24,32 @@ export interface ApplyProfileData {
     start_year: number | null; /** Mois de début des études (1 à 12). */ start_month: number | null;
     graduation_year: number | null; /** Mois prévu du diplôme (1 à 12). */ graduation_month: number | null;
     high_school: string; high_school_country: string; high_school_year: number | null;
+    /** Sa moyenne telle qu'elle la donne, avec son échelle (« 5.2 / 6 »). */
+    gpa: string;
+    /** SES tables de conversion : sans elles, jamais de mention britannique ni de pourcentage. */
+    gpa_tables: GradeTable[];
   };
   employment: { current: string };
   spoken_languages: string[];
+  /** Les mots qui désignent les postes qu'elle préfère, dans l'ordre (« quant », « software »). */
+  role_preference: string[];
   /** `semester_end` / `next_semester_start` : fin du semestre en cours et reprise des cours (AAAA-MM-JJ) — questions de stage d'été. */
   availability: { earliest_start: string; relocation: YesNo; onsite: YesNo; semester_end: string; next_semester_start: string };
   /** Ce qu'elle répond de la même façon d'une candidature à l'autre : sa source habituelle, un proche chez l'employeur. */
   application: { heard_from: string; relative_at_employer: YesNo };
   documents: { cv_general: string };
 }
+
+/** Mentions britanniques, de la meilleure à la moins bonne (miroir : `UK_CLASSES`, scraper/apply/grades.py). */
+export const UK_CLASSES = ["first", "2:1", "2:2", "third"] as const;
+export type UkClass = (typeof UK_CLASSES)[number];
+export const UK_CLASS_LABELS: Record<UkClass, string> = { first: "First", "2:1": "2:1", "2:2": "2:2", third: "Third" };
+/**
+ * Une table de conversion écrite par la personne, vers UNE échelle : des points (sa note → la
+ * note convertie) vers une échelle de nombres (`to: 100` : un pourcentage), ou des seuils (à
+ * partir de quelle note → quelle mention) vers les mentions britanniques (`to: "uk"`).
+ */
+export type GradeTable = { name: string; to: number; points: [number, number][] } | { name: string; to: "uk"; points: [number, UkClass][] };
 
 export const MONTHS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"] as const;
 
@@ -104,9 +121,10 @@ export const CV_MAX_BYTES = 5 * 1024 * 1024;
 export const EMPTY_PROFILE: ApplyProfileData = {
   identity: { first_name: "", last_name: "", email: "", university_email: "", phone: "", city: "", country: "" },
   links: { linkedin: "", github: "", website: "" },
-  education: { school: "", degree: "", field: "", start_year: null, start_month: null, graduation_year: null, graduation_month: null, high_school: "", high_school_country: "", high_school_year: null },
+  education: { school: "", degree: "", field: "", start_year: null, start_month: null, graduation_year: null, graduation_month: null, high_school: "", high_school_country: "", high_school_year: null, gpa: "", gpa_tables: [] },
   employment: { current: "" },
   spoken_languages: [],
+  role_preference: [],
   availability: { earliest_start: "", relocation: "", onsite: "", semester_end: "", next_semester_start: "" },
   application: { heard_from: "", relative_at_employer: "" },
   documents: { cv_general: "" },
@@ -148,6 +166,81 @@ function day(value: unknown): string {
   return date.getUTCFullYear() === Number(at[1]) && date.getUTCMonth() === Number(at[2]) - 1 && date.getUTCDate() === Number(at[3]) ? raw : "";
 }
 
+/** Des mots, dans l'ordre, sans vide ni doublon (à la casse près). */
+function rolePreference(value: unknown): string[] {
+  const out: string[] = [];
+  for (const entry of Array.isArray(value) ? value : []) {
+    const word = text(entry, 60);
+    if (word && !out.some((kept) => kept.toLowerCase() === word.toLowerCase())) out.push(word);
+  }
+  return out.slice(0, 12);
+}
+
+const finite = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+const pairs = (value: unknown): unknown[][] => (Array.isArray(value) ? value.filter((pair): pair is unknown[] => Array.isArray(pair) && pair.length === 2).slice(0, 12) : []);
+
+/** Une table de mentions : au moins deux seuils, qui décroissent avec les mentions. Sinon rien. */
+function ukTableOf(name: string, raw: unknown): GradeTable | null {
+  const points = pairs(raw)
+    .map(([note, mention]) => [finite(note), mention] as const)
+    .sort((a, b) => (b[0] ?? 0) - (a[0] ?? 0));
+  if (points.length < 2 || points.some(([note, mention]) => note === null || !(UK_CLASSES as readonly unknown[]).includes(mention))) return null;
+  const ranks = points.map(([, mention]) => UK_CLASSES.indexOf(mention as UkClass));
+  const notes = points.map(([note]) => note as number);
+  const descending = ranks.every((rank, i) => i === 0 || rank > ranks[i - 1]) && notes.every((note, i) => i === 0 || note < notes[i - 1]);
+  return descending ? { name, to: "uk", points: points.map(([note, mention]) => [note as number, mention as UkClass]) } : null;
+}
+
+/** Une table de points vers une échelle de nombres : au moins deux, notes d'origine distinctes, dans l'échelle. */
+function numericTableOf(name: string, to: number, raw: unknown): GradeTable | null {
+  const points = pairs(raw).map(([from, converted]) => [finite(from), finite(converted)] as const);
+  if (points.length < 2 || points.some(([from, converted]) => from === null || converted === null || converted > to)) return null;
+  const clean = (points as [number, number][]).slice().sort((a, b) => a[0] - b[0]);
+  return new Set(clean.map(([from]) => from)).size === clean.length ? { name, to, points: clean.map(([from, converted]) => [from, converted]) } : null;
+}
+
+/** Ses tables de conversion : bien formées, ou ignorées — jamais réparées. Une par échelle d'arrivée. */
+function gradeTables(value: unknown): GradeTable[] {
+  const out: GradeTable[] = [];
+  for (const entry of Array.isArray(value) ? value.slice(0, 12) : []) {
+    const table = obj(entry);
+    const name = text(table.name, 60);
+    const to = typeof table.to === "string" ? table.to.trim().toLowerCase() : table.to;
+    const made = to === "uk" ? ukTableOf(name, table.points) : typeof to === "number" && Number.isFinite(to) && to > 0 && to <= 1000 ? numericTableOf(name, to, table.points) : null;
+    if (made && !out.some((kept) => kept.to === made.to)) out.push(made);
+  }
+  return out.slice(0, 6);
+}
+
+/** La table de mentions faite de ce qu'elle saisit (un seuil par mention, vide = non dit) ; null : pas une table. */
+export function ukTable(thresholds: Record<UkClass, number | null>): GradeTable | null {
+  return ukTableOf("", UK_CLASSES.filter((mention) => thresholds[mention] !== null).map((mention) => [thresholds[mention], mention]));
+}
+
+/** La table vers un pourcentage faite des lignes complètes qu'elle saisit ; null : pas une table. */
+export function percentTable(points: [number | null, number | null][]): GradeTable | null {
+  return numericTableOf("", 100, points.filter(([from, converted]) => from !== null && converted !== null));
+}
+
+/** Les seuils de sa table de mentions, tels qu'elle les a saisis. */
+export function ukThresholds(tables: GradeTable[]): Record<UkClass, number | null> {
+  const table = tables.find((t) => t.to === "uk");
+  const out = Object.fromEntries(UK_CLASSES.map((mention) => [mention, null])) as Record<UkClass, number | null>;
+  for (const [note, mention] of table?.to === "uk" ? table.points : []) out[mention] = note;
+  return out;
+}
+
+/** Les points de sa table vers un pourcentage. */
+export function percentPoints(tables: GradeTable[]): [number, number][] {
+  const table = tables.find((t) => t.to === 100);
+  return table && table.to !== "uk" ? table.points : [];
+}
+
+/** Ses tables, avec celle de cette échelle remplacée (ou retirée : `null`). Les autres restent. */
+export function withTable(tables: GradeTable[], to: GradeTable["to"], table: GradeTable | null): GradeTable[] {
+  return [...tables.filter((t) => t.to !== to), ...(table ? [table] : [])];
+}
+
 export function cleanProfile(input: unknown): ApplyProfileData {
   const p = obj(input);
   const [identity, links, education, employment, availability, application, documents] = ["identity", "links", "education", "employment", "availability", "application", "documents"].map((k) => obj(p[k]));
@@ -175,9 +268,12 @@ export function cleanProfile(input: unknown): ApplyProfileData {
       high_school: text(education.high_school, 160),
       high_school_country: text(education.high_school_country, 80),
       high_school_year: year(education.high_school_year),
+      gpa: text(education.gpa, 40),
+      gpa_tables: gradeTables(education.gpa_tables),
     },
     employment: { current: text(employment.current, 160) },
     spoken_languages: (Array.isArray(p.spoken_languages) ? p.spoken_languages : []).map((l) => text(l, 40)).filter(Boolean).slice(0, 12),
+    role_preference: rolePreference(p.role_preference),
     availability: {
       earliest_start: /^\d{4}-(0[1-9]|1[0-2])$/.test(start) ? start : "",
       relocation: yesNo(availability.relocation),

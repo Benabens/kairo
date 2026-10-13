@@ -42,6 +42,8 @@ const R = {
   pairingOne: await import("../../app/api/copilot/auth/pairings/[id]/route"),
   logout: await import("../../app/api/copilot/auth/logout/route"),
   attestations: await import("../../app/api/copilot/attestations/route"),
+  documents: await import("../../app/api/copilot/documents/route"),
+  document: await import("../../app/api/copilot/documents/[kind]/route"),
   attestation: await import("../../app/api/copilot/attestations/[type]/route"),
   retain: await import("../../app/api/copilot/runs/[id]/fields/[key]/retain/route"),
   answers: await import("../../app/api/copilot/answers/route"),
@@ -336,6 +338,76 @@ describe("POST /batches : un lot et ses remplissages", () => {
   });
 });
 
+describe("POST /batches : une offre vue sur un agrégateur s'ouvre sur son formulaire officiel (série du 13/10, point 14)", () => {
+  const KEPT = "0bbbbbbb-0000-4000-8000-00000000cafe";
+  const LEVER = "https://jobs.lever.co/optiver/0a1b2c3d-1111-4222-8333-444455556666";
+  const open = async (token = "tok-ben"): Promise<Row> => {
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [token === "tok-ben" ? APP_NO_FORM : APP_ALICE] }, token });
+    assert.equal(status, 201);
+    return (body.runs as Row[])[0];
+  };
+  const linkedin = (): Row => db.tables.my_opportunity.find((o) => o.id === OPP_NO_FORM)!;
+
+  it("sans rien de plus : l'adresse de l'offre, comme avant — rien n'est deviné", async () => {
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], ["https://www.linkedin.com/jobs/view/42", null]);
+  });
+
+  it("le catalogue tient la même annonce sur une page carrière : c'est elle qui s'ouvre, et le remplissage lui est rattaché", async () => {
+    db.tables.my_opportunity.push({ id: KEPT, source: "ats:greenhouse:optiver", url: "https://job-boards.greenhouse.io/optiver/jobs/42", title: "Quant Intern", company: "Optiver", location: "Amsterdam" });
+    linkedin().duplicate_of = KEPT;
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], ["https://job-boards.greenhouse.io/optiver/jobs/42", "optiver/42"]);
+    // Le poste montré reste celui que la personne suit.
+    assert.deepEqual(run.job, { title: "Quant Intern", company: "Optiver", location: "Amsterdam" });
+  });
+
+  it("une ligne gardée que ce compte ne voit pas ne mène nulle part", async () => {
+    db.tables.my_opportunity.push({ id: KEPT, source: "ats:greenhouse:optiver", url: "https://job-boards.greenhouse.io/optiver/jobs/42", only_for: ALICE });
+    linkedin().duplicate_of = KEPT;
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+  });
+
+  it("l'adresse que la personne a donnée passe devant, même devant le catalogue", async () => {
+    db.tables.my_opportunity.push({ id: KEPT, source: "ats:greenhouse:optiver", url: "https://job-boards.greenhouse.io/optiver/jobs/42" });
+    linkedin().duplicate_of = KEPT;
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: LEVER });
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], [`${LEVER}/apply`, "lever:optiver/0a1b2c3d-1111-4222-8333-444455556666"]);
+  });
+
+  it("un site que Kairo ne connaît pas : il s'ouvre, sans annonce reconnue (l'essentiel, après le oui de la personne)", async () => {
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: "https://careers.sig.com/job/123/Quant-Intern" });
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], ["https://careers.sig.com/job/123/Quant-Intern", null]);
+  });
+
+  it("l'adresse donnée par un autre compte n'est jamais lue ; une adresse d'agrégateur glissée en base non plus", async () => {
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: ALICE, url: LEVER });
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+    db.tables.copilot_run.length = 0;
+    db.tables.application_official_form.length = 0;
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: "https://fr.indeed.com/viewjob?jk=abc" });
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+  });
+
+  it("base d'avant la migration 112 : rien ne casse, l'adresse de l'offre s'ouvre", async () => {
+    db.without112 = true;
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+  });
+
+  it("l'adresse donnée passe aussi devant celle qu'un premier remplissage a laissée au dossier", async () => {
+    // Elle a d'abord rempli un formulaire trouvé à la main ; elle indique ensuite la bonne page.
+    const app = db.tables.application.find((a) => a.id === APP_NO_FORM)!;
+    app.dossier = { version: 2, job: { provider: "generic", board: "careers.old.example", gh_id: "9", title: "Quant Intern", company: "Optiver", location: "Amsterdam", url: "https://careers.old.example/jobs/9", apply_urls: ["https://careers.old.example/jobs/9/apply"] }, fields: [] };
+    assert.equal((await open()).openUrl, "https://careers.old.example/jobs/9/apply");
+    db.tables.copilot_run.length = 0;
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: LEVER });
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], [`${LEVER}/apply`, "lever:optiver/0a1b2c3d-1111-4222-8333-444455556666"]);
+  });
+});
+
 describe("POST /batches : un remplissage que personne n'a ouvert n'est pas repris indéfiniment (test réel du 13/10 : lot orphelin)", () => {
   const later = (minutes: number) => S.setCopilotDeps({ now: () => new Date(Date.parse(NOW) + minutes * 60_000) });
 
@@ -493,6 +565,53 @@ describe("POST /batches : le plafond de candidatures d'un employeur (« maximum 
     db.without111 = true;
     const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
     assert.equal(status, 201);
+  });
+});
+
+describe("GET /documents : le CV et le relevé du compte, pour que l'extension les dépose (série du 13/10, point 16)", () => {
+  const one = (kind: string, token = "tok-ben") => call(R.document.GET, "GET", `/documents/${kind}`, { params: { kind }, token });
+  beforeEach(() => {
+    db.files.add(`apply-documents/${BEN}/cv.pdf`);
+    db.files.add(`apply-documents/${BEN}/transcript.pdf`);
+    db.files.add(`apply-documents/${ALICE}/cv.pdf`);
+  });
+
+  it("dit ce que le compte a déposé, sans rien en lire", async () => {
+    assert.deepEqual(await call(R.documents.GET, "GET", "/documents"), [200, { documents: { cv: true, transcript: true } }]);
+    assert.deepEqual(await call(R.documents.GET, "GET", "/documents", { token: "tok-alice" }), [200, { documents: { cv: true, transcript: false } }]);
+  });
+
+  it("rend un lien de téléchargement COURT vers le document du compte — le fichier ne passe pas par Kairo", async () => {
+    const [status, body] = await one("cv");
+    assert.equal(status, 200);
+    // Rien d'autre que le lien : c'est l'extension qui nomme le fichier que l'employeur reçoit.
+    assert.deepEqual(Object.keys(body), ["url"]);
+    const url = new URL(String(body.url));
+    assert.equal(url.pathname, `/storage/v1/object/sign/apply-documents/${BEN}/cv.pdf`);
+    assert.equal(url.searchParams.get("ttl"), "60");
+    assert.match(String(((await one("transcript"))[1] as Row).url), new RegExp(`/${BEN}/transcript\\.pdf`));
+  });
+
+  it("jamais le document d'un autre compte : chacun le sien, par sa propre session", async () => {
+    const [, mine] = await one("cv");
+    const [, hers] = await one("cv", "tok-alice");
+    assert.match(String(mine.url), new RegExp(`/${BEN}/cv\\.pdf`));
+    assert.match(String(hers.url), new RegExp(`/${ALICE}/cv\\.pdf`));
+    // Alice n'a pas de relevé : celui de Ben ne lui est pas rendu.
+    assert.deepEqual(await one("transcript", "tok-alice"), [404, { error: { code: "not_found", message: "Pas de relevé de notes dans ton profil Kairo : dépose-le dans Réglages › Copilote, ou joins-le dans la page." } }]);
+  });
+
+  it("un document qui n'existe pas, un type inconnu, une tentative de chemin : 404, jamais un lien", async () => {
+    db.files.delete(`apply-documents/${BEN}/cv.pdf`);
+    assert.equal((await one("cv"))[0], 404);
+    for (const kind of ["cover_letter", "../" + ALICE + "/cv", "cv.pdf", ""]) assert.equal((await one(kind))[0], 404, kind);
+  });
+
+  it("sans session : rien ; stockage injoignable : « pas maintenant », pas « aucun document »", async () => {
+    assert.equal((await one("cv", null as never))[0], 401);
+    db.storageDown = true;
+    assert.equal((await one("cv"))[0], 503);
+    assert.equal((await call(R.documents.GET, "GET", "/documents"))[0], 503);
   });
 });
 

@@ -142,6 +142,24 @@ describe("file « À envoyer » : connexion demandée par le site (test réel Mi
   });
 });
 
+describe("file « À envoyer » : une offre d'agrégateur dont le formulaire officiel est connu (série du 13/10, point 14)", () => {
+  it("elle n'est plus un détour : la ligne dit la plateforme officielle, et l'IA y sert comme ailleurs", () => {
+    const pinterest = card({ url: "https://www.linkedin.com/jobs/view/1", source: "linkedin", score: 80 });
+    const sig = card({ url: "https://www.linkedin.com/jobs/view/2", source: "linkedin", score: 70 });
+    const unknown = card({ url: "https://www.linkedin.com/jobs/view/3", source: "linkedin", score: 90 });
+    const rows = queue([unknown, sig, pinterest], {
+      [pinterest.id]: { official: { url: "https://job-boards.greenhouse.io/pinterest/jobs/7001", source: "ats:greenhouse:pinterest" } },
+      [sig.id]: { official: { url: "https://careers.sig.com/job/123/Quant-Intern", source: null } },
+    });
+    const of = (c: Card) => rows.find((r) => r.id === c.id)!;
+    assert.deepEqual([of(pinterest).coverage, of(pinterest).platform], ["full", "Greenhouse"]);
+    assert.deepEqual([of(sig).coverage, of(sig).platform], ["basics", "Site de l'employeur"]);
+    assert.deepEqual([of(unknown).coverage, of(unknown).platform], ["detour", "LinkedIn"]);
+    // Sans formulaire officiel connu, elle reste derrière, quelle que soit sa note.
+    assert.deepEqual(rows.map((r) => r.id), [pinterest.id, sig.id, unknown.id]);
+  });
+});
+
 describe("file « À envoyer » : le plafond de candidatures d'un employeur (« maximum of 2 applications »)", () => {
   const QUOTE = "you may submit a maximum of 2 applications";
   const mlp = (id: string, over: Parameters<typeof card>[0] = {}) => card({ url: MLP(id), source: MLP_SOURCE, company: "Millennium", ...over });

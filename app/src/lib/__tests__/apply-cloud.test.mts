@@ -42,8 +42,50 @@ describe("profil candidat : rien ne passe du navigateur sans être nettoyé", ()
     assert.deepEqual(p.spoken_languages, ["French", "English"]);
     assert.deepEqual([p.availability.earliest_start, p.availability.relocation], ["2027-06", ""]);
     // Les réponses sensibles n'ont pas leur place dans la partie en clair.
-    assert.deepEqual(Object.keys(p).sort(), ["application", "availability", "documents", "education", "employment", "identity", "links", "spoken_languages"]);
+    assert.deepEqual(Object.keys(p).sort(), ["application", "availability", "documents", "education", "employment", "identity", "links", "role_preference", "spoken_languages"]);
     assert.equal("role" in p.identity, false);
+  });
+
+  it("préférence de rôle : des mots, dans l'ordre, sans vide ni doublon (série du 13/10, point 22)", () => {
+    const p = P.cleanProfile({ role_preference: ["  quant ", "", 4, "Quant", "software engineering", "x".repeat(200)] });
+    assert.deepEqual(p.role_preference.slice(0, 2), ["quant", "software engineering"]);
+    assert.equal(p.role_preference[2].length, 60);
+    assert.deepEqual(P.cleanProfile({ role_preference: "quant" }).role_preference, []);
+    assert.equal(P.cleanProfile({ role_preference: Array.from({ length: 40 }, (_, i) => `poste ${i}`) }).role_preference.length, 12);
+  });
+
+  it("notes : la moyenne telle qu'elle l'écrit, et SES tables de conversion — bien formées ou ignorées (point 18)", () => {
+    const uk = { name: "mon école", to: "uk", points: [[5.25, "first"], [4.75, "2:1"], [4.25, "2:2"]] };
+    const percent = { name: "mon école", to: 100, points: [[4, 50], [5, 70], [6, 100]] };
+    const p = P.cleanProfile({ education: { gpa: " 4.61 / 6 ", gpa_tables: [uk, percent] } });
+    assert.equal(p.education.gpa, "4.61 / 6");
+    assert.deepEqual(p.education.gpa_tables, [uk, percent]);
+    for (const bad of [
+      { to: "uk", points: [[5, "first"]] }, // un seul seuil
+      { to: "uk", points: [[5, "excellent"], [4, "2:1"]] }, // mention inconnue
+      { to: "uk", points: [[4, "first"], [5, "2:1"]] }, // une meilleure mention plus bas
+      { to: "uk", points: [[5, "first"], [5, "2:1"]] }, // même seuil
+      { to: 100, points: [[4, 50]] },
+      { to: 100, points: [[4, 50], [4, 60]] }, // même note d'origine
+      { to: 100, points: [[4, 50], [5, 140]] }, // au-dessus de l'échelle
+      { to: -3, points: [[4, 1], [5, 2]] },
+      { to: "us", points: [[4, 1], [5, 2]] },
+      "uk",
+    ]) assert.deepEqual(P.cleanProfile({ education: { gpa_tables: [bad] } }).education.gpa_tables, [], JSON.stringify(bad));
+  });
+
+  it("tables de conversion : de ce qu'elle saisit à la table, et retour", () => {
+    assert.deepEqual(P.ukTable({ first: 5.25, "2:1": 4.75, "2:2": null, third: 4 }), { name: "", to: "uk", points: [[5.25, "first"], [4.75, "2:1"], [4, "third"]] });
+    assert.equal(P.ukTable({ first: 5.25, "2:1": null, "2:2": null, third: null }), null);
+    assert.equal(P.ukTable({ first: 4, "2:1": 5, "2:2": null, third: null }), null);
+    assert.deepEqual(P.percentTable([[4, 50], [null, 70], [6, 100]]), { name: "", to: 100, points: [[4, 50], [6, 100]] });
+    assert.equal(P.percentTable([[4, 50], [null, null]]), null);
+    const tables = [P.ukTable({ first: 5.25, "2:1": 4.75, "2:2": null, third: null })!, P.percentTable([[4, 50], [6, 100]])!, { name: "barème", to: 4, points: [[6, 4], [4, 3]] as [number, number][] }];
+    assert.deepEqual(P.ukThresholds(tables), { first: 5.25, "2:1": 4.75, "2:2": null, third: null });
+    assert.deepEqual(P.percentPoints(tables), [[4, 50], [6, 100]]);
+    // Remplacer une table laisse les autres (une table vers 4, écrite ailleurs, n'est pas perdue).
+    assert.deepEqual(P.withTable(tables, "uk", null).map((t) => t.to), [100, 4]);
+    assert.deepEqual(P.withTable(tables, 100, P.percentTable([[4, 55], [6, 100]])).find((t) => t.to === 100)?.points[0], [4, 55]);
   });
 
   it("les faits ajoutés le 13/10 : mois d'études, lycée, semestre, provenance, proche chez l'employeur", () => {

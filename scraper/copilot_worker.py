@@ -34,8 +34,9 @@ import re
 import signal
 import socket
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -43,7 +44,7 @@ import apply_plan
 import db
 import fit
 import personal
-from apply import ats, cloud, copilot, fill, sealed
+from apply import ats, cloud, copilot, fill, sealed, work_rights
 from apply import profile as prof
 from apply.greenhouse import board_and_id, fetch_education, fetch_schema, valid_job
 from apply.planner import Planner
@@ -310,6 +311,8 @@ def handle(
     profile: dict,
     bank: dict,
     llm,
+    documents: dict[str, str] | None = None,
+    rights: work_rights.Rights | None = None,
     fetch=fetch_schema,
     fetch_education=fetch_education,
     log=print,
@@ -375,7 +378,9 @@ def handle(
         previous = _carried(app.get("dossier"), form)
         dossier = copilot.resolve(
             # Les brouillons déjà rédigés à la passe d'avant ne sont pas redemandés au modèle.
-            Planner(profile, bank, llm=None if attempt else llm),
+            Planner(
+                profile, bank, llm=None if attempt else llm, documents=documents, rights=rights
+            ),
             survey=survey,
             schema=schema,
             token=token,
@@ -456,6 +461,40 @@ class Account:
     application_id: str | None = None
     counted: bool = False  # la candidature est déjà dans le registre du mois
     month: str = ""
+    # Documents que la personne tient sur CETTE machine (profil local du propriétaire) : fait
+    # du profil → nom. Ceux qu'un compte a déposés dans Kairo s'y ajoutent à chaque tâche.
+    documents: dict[str, str] = field(default_factory=dict)
+
+
+def declared_rights(client, user: str) -> work_rights.Rights | None:
+    """Les pays où le compte dit travailler sans visa / avec visa (Réglages, `profile`,
+    migration 090). Illisibles ou jamais renseignés : None — le profil candidat répond seul.
+    Rien n'en est écrit au journal."""
+    try:
+        rows = (
+            client.table("profile")
+            .select("work_countries,visa_countries")
+            .eq("user_id", user)
+            .limit(1)
+            .execute()
+            .data
+        )
+    except Exception:  # noqa: BLE001 — base d'avant la 090, réseau : pas de pays déclarés
+        return None
+    row = rows[0] if rows else {}
+    rights = work_rights.Rights.declared(row.get("work_countries"), row.get("visa_countries"))
+    return rights if rights.work or rights.visa else None
+
+
+def _local_documents(profile: dict) -> dict[str, str]:
+    """Les documents du profil LOCAL dont le fichier existe sur cette machine : la personne
+    les choisit dans le panneau de l'extension. Seule l'existence est regardée."""
+    found = {}
+    for dotted in cloud.COPILOT_DOCUMENTS:
+        value, _ = prof.get(profile, dotted)
+        if value and Path(str(value)).is_file():
+            found[dotted] = Path(str(value)).name
+    return found
 
 
 def local_account(bank: dict, llm_client):
@@ -463,7 +502,8 @@ def local_account(bank: dict, llm_client):
     deux remplissages), et son abonnement."""
 
     def account(_client, _task: dict) -> Account:
-        return Account(prof.closed_profile(prof.load_profile()), bank, llm_client)
+        profile = prof.closed_profile(prof.load_profile())
+        return Account(profile, bank, llm_client, documents=_local_documents(profile))
 
     return account
 
@@ -697,6 +737,10 @@ def run_once(client_for, backend: str, worker: str, *, account, stranded=None, l
                 profile=served.profile,
                 bank=served.bank,
                 llm=served.llm,
+                # Ce que l'extension pourra déposer : les documents déposés dans Kairo (ils
+                # passent devant), sinon un fichier du profil local.
+                documents={**served.documents, **cloud.stored_documents(client, task["user_id"])},
+                rights=declared_rights(client, task["user_id"]),
                 log=log,
             )
             fields = {"status": "done", "result": result, "message": None}

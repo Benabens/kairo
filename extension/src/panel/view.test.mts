@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -53,7 +53,7 @@ test("après un envoi avec des champs non relus : dit lesquels, sans reproche", 
 test("pourquoi un champ n'est pas dans la page, en clair et sans jargon", () => {
   assert.equal(fieldNote(field("a", "check", { write: "skipped", writeReason: "no_mark" })), "Proposé ici, pas écrit dans la page.");
   assert.equal(fieldNote(field("a", "sure", { write: "skipped", writeReason: "occupied" })), "La page contient déjà une autre valeur : vérifie-la.");
-  assert.equal(fieldNote(field("a", "sure", { write: "failed", writeReason: "no_file", type: "input_file" })), "Ce document n'est pas sur cet appareil : choisis-le plus bas.");
+  assert.match(fieldNote(field("a", "sure", { write: "failed", writeReason: "no_file", type: "input_file" })) ?? "", /^Ce document n'est ni dans ton profil Kairo ni sur cet appareil/);
   assert.equal(fieldNote(field("a", "you", { note: "Case de consentement — à toi de la cocher dans la page." })), "Case de consentement — à toi de la cocher dans la page.");
   assert.equal(fieldNote(field("a", "sure")), null);
   for (const reason of ["no_option", "ambiguous", "verify_failed", "not_found", "hidden", "no_driver", "error"] as const) {
@@ -267,4 +267,25 @@ describe("« Retenir pour mes prochaines candidatures » (décision du 13/10)", 
     assert.equal(retainKept(), "Retenue pour tes prochaines candidatures.");
     assert.equal(retainKept("Pinterest"), "Retenue pour tes prochaines candidatures chez Pinterest.");
   });
+});
+
+test("documents : le panneau dit ce qui sera joint, et quoi faire quand rien ne l'est (série du 13/10, point 16)", () => {
+  // Un fichier choisi sur cet appareil passe devant celui du profil.
+  assert.deepEqual(documentLine("cv", { device: "ada-cv.pdf", profile: true }, true), { text: "CV : ada-cv.pdf · choisi sur cet appareil", source: "device" });
+  assert.deepEqual(documentLine("transcript", { device: null, profile: true }, true), { text: "Relevé de notes : celui de ton profil Kairo", source: "profile" });
+  assert.deepEqual(documentLine("cv", { device: null, profile: false }, true), {
+    text: "CV : aucun. Dépose-le dans Kairo › Réglages › Copilote, puis recharge la page du formulaire.", source: "none",
+  });
+  // Kairo injoignable : on ne dit pas « aucun », on ne sait pas.
+  assert.deepEqual(documentLine("transcript", { device: null, profile: false }, false), {
+    text: "Relevé de notes : Kairo est injoignable, impossible de lire ton profil pour l'instant.", source: "unknown",
+  });
+  assert.equal(documentLine("cv", { device: "ada-cv.pdf", profile: false }, false).source, "device");
+});
+
+test("un document absent : la note du champ dit où le déposer", () => {
+  assert.equal(
+    fieldNote(field("resume", "sure", { kind: "file", type: "input_file", write: "failed", writeReason: "no_file" })),
+    "Ce document n'est ni dans ton profil Kairo ni sur cet appareil : dépose-le dans Kairo › Réglages › Copilote, ou joins-le dans la page.",
+  );
 });

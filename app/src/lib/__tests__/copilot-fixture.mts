@@ -85,7 +85,7 @@ type Result = { data: unknown; error: PgError | null };
 const pgError = (code: string, message: string): PgError => ({ code, message, details: null, hint: null });
 const TERMINAL = ["submitted", "abandoned"];
 /** Tables dont chaque ligne appartient à un compte (`user_id = auth.uid()`). */
-const OWNED = ["application", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice", "copilot_answer"];
+const OWNED = ["application", "application_official_form", "copilot_batch", "copilot_run", "copilot_task", "copilot_field_outcome", "copilot_pairing", "attestation_choice", "copilot_answer"];
 /** Ce que la table des réponses retenues refuse dans un libellé (garde de la migration 116). */
 const NEVER_KEPT = /(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|entitled) to work|legally (able|eligible|entitled|permitted|allowed)|work (permit|visa|status)|sponsor|\bvisa\b|citizen|nationalit|immigra|asylum|refugee|green card|residen(ce|cy|t) (permit|status)|permanent resident|passport|national id|social security|\bgender\b|\bsexe?\b|pronoun|\b(fe)?male\b|\b(wo)?m[ae]n\b|non[- ]binary|transgender|lgbt|orientation|\brace\b|ethnic|hispanic|latin[oax]\b|person of colou?r|minorit|underrepresent|\bidentify as\b|veteran|military|disabilit|handicap|religio|marital|date of birth|birth ?date|\bage\b|pregnan|criminal|convict|felon|\beeo\b)/i;
 const ATTESTATION_TYPES = ["truthfulness", "privacy_notice", "data_processing", "data_retention", "talent_pool", "marketing", "background_check", "criminal_record", "sanctions", "non_compete", "acknowledgment"];
@@ -97,6 +97,7 @@ const GRANTS: Record<string, string[]> = {
   application: ["select", "insert", "update", "delete"],
   my_opportunity: ["select"],
   opportunity: ["select"],
+  application_official_form: ["select", "insert", "update", "delete"],
   copilot_batch: ["select", "insert", "update", "delete"],
   copilot_run: ["select", "insert", "update", "delete"],
   copilot_task: ["select"],
@@ -108,7 +109,7 @@ const GRANTS: Record<string, string[]> = {
 
 export class FakeDb {
   tables: Record<string, Row[]> = {
-    application: [], my_opportunity: [], opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
+    application: [], application_official_form: [], my_opportunity: [], opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
     copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [], attestation_choice: [], copilot_answer: [],
   };
   /** Base d'avant la migration 116 : la table des réponses retenues n'existe pas. */
@@ -133,6 +134,12 @@ export class FakeDb {
   calls: string[] = [];
   /** Plafond quotidien de tâches (081 : 300). */
   taskCap = 300;
+  /** Stockage privé (`<compartiment>/<compte>/<fichier>`) : les documents déposés par les comptes. */
+  files = new Set<string>();
+  /** Stockage injoignable : chaque appel rend une erreur. */
+  storageDown = false;
+  /** Base d'avant la migration 112 : la table des formulaires officiels n'existe pas. */
+  without112 = false;
   /** Base d'avant la migration 111 : `opportunity.apply_limit` n'existe pas. */
   without111 = false;
   /** Supabase Auth injoignable (panne réseau) : chaque appel d'auth rend une erreur passagère. */
@@ -162,6 +169,23 @@ export class FakeDb {
     const down = { data: { user: null, session: null }, error: { name: "AuthRetryableFetchError", message: "fetch failed", status: 0 } };
     return {
       from: (table: string) => new FakeQuery(this, table, account?.sub ?? null),
+      // Même règle que les politiques de la 050 : un compte ne lit que SON dossier.
+      storage: {
+        from: (bucket: string) => ({
+          list: async (folder: string) => {
+            if (this.storageDown) return { data: null, error: { message: "storage down" } };
+            const mine = account?.sub && folder === account.sub ? [...this.files].filter((f) => f.startsWith(`${bucket}/${folder}/`)) : [];
+            return { data: mine.map((f) => ({ name: f.split("/").pop()! })), error: null };
+          },
+          createSignedUrl: async (path: string, seconds: number) => {
+            if (this.storageDown) return { data: null, error: { message: "storage down" } };
+            const own = account?.sub && path.startsWith(`${account.sub}/`) && this.files.has(`${bucket}/${path}`);
+            return own
+              ? { data: { signedUrl: `https://test-project.supabase.co/storage/v1/object/sign/${bucket}/${path}?token=signe&ttl=${seconds}` }, error: null }
+              : { data: null, error: { message: "Object not found" } };
+          },
+        }),
+      },
       rpc: (name: string, args: Row = {}) => Promise.resolve(this.rpc(name, args, account?.sub ?? null, account?.session ?? null)),
       auth: {
         getClaims: async (jwt?: string) => {
@@ -383,7 +407,7 @@ class FakeQuery implements PromiseLike<Result> {
       db.failNext = null;
       return { data: null, error };
     }
-    if (!db.tables[table] || (table === "attestation_choice" && db.without083) || (table === "copilot_answer" && db.without116)) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
+    if (!db.tables[table] || (table === "attestation_choice" && db.without083) || (table === "copilot_answer" && db.without116) || (table === "application_official_form" && db.without112)) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
     if (table === "opportunity" && db.without111 && [...this.used, ...(this.columns ?? "").split(",")].includes("apply_limit")) return { data: null, error: pgError("42703", "column opportunity.apply_limit does not exist") };
     const op = this.op === "upsert" ? "insert" : this.op;
     if (!sub || !(GRANTS[table] ?? []).includes(op)) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };

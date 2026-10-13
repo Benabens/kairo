@@ -89,7 +89,6 @@ MISSING = {
     ),
     "availability.onsite": "Ton profil ne dit pas si tu peux venir au bureau.",
     "documents.cover_letter": "Pas de lettre de motivation dans ton profil : joins-la ici.",
-    "documents.cv_general": "Pas de CV dans ton profil : choisis-le dans le panneau.",
     "links.linkedin": "Ton profil LinkedIn n'est pas dans ton profil.",
     "links.github": "Ton profil GitHub n'est pas dans ton profil.",
     "links.website": "Ton site n'est pas dans ton profil.",
@@ -420,6 +419,77 @@ def _label_grade(p: grades.Proposal) -> str:
     return f"Convertir sur {scale} : {got}, tranche « {p.option} »"
 
 
+# Une liste de mentions ou de tranches en % dont le libellé parle de notes — et pas de celles
+# du lycée. Une question que le planificateur a déjà expliquée garde sa raison.
+_RX_GRADE_WORD = re.compile(
+    r"grade|classification|honou?rs|result|average|mark|degree class|percentage|\bnote|mention",
+    re.I,
+)
+_RX_SCHOOL_GRADES = re.compile(
+    r"high school|secondary|a[- ]?levels?|gcse|baccalaur|\bbac\b|lycée|abitur", re.I
+)
+
+
+def _grade_list(f: dict) -> bool:
+    label, options = str(f.get("label") or ""), f.get("options")
+    if not _listed(f) or f.get("advice") or _RX_SCHOOL_GRADES.search(label):
+        return False
+    if not (grades.is_uk_list(options) or grades.percent_scale(options) is not None):
+        return False
+    return bool(_RX_GRADE_WORD.search(label))
+
+
+def _no_table(grade: grades.Grade, what: str) -> str:
+    return (
+        f"Ce formulaire demande {what}. Je ne convertis jamais ta moyenne ({grade.text()}) "
+        "vers cette échelle sans ta table de conversion : ajoute-la à ton profil (Notes), ou "
+        "choisis ici."
+    )
+
+
+_RX_UK_SCALE = re.compile(r"\buk\b|u\.k\.|british|united kingdom", re.I)
+
+
+def _uk_only(f: dict) -> bool:
+    """Une liste de mentions britanniques, sans tranche de nombres à côté."""
+    options = f.get("options")
+    return _listed(f) and grades.is_uk_list(options) and not grades.has_brackets(options)
+
+
+def _uk_option(f: dict, grade: grades.Grade | None, tables: list) -> str | None:
+    """L'option de cette liste qui dit la mention que SA table donne à sa moyenne — si une
+    seule la dit. None : pas de table, moyenne sous son plus bas seuil, mention absente."""
+    mine = tables[0].grade_of(grade.value) if tables and grade is not None else None
+    hits = [str(o) for o in f.get("options") or [] if mine and grades.uk_class(o) == mine]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _uk_class(f: dict, raw: str | None, grade: grades.Grade | None, tables: list) -> None:
+    """Une liste de mentions britanniques : la mention que SA table donne à sa moyenne, si la
+    liste la propose. Sans table, sous son plus bas seuil, ou mention absente : à elle."""
+    if grade is None:
+        why = (
+            MISSING["education.gpa"]
+            if raw is None
+            else f"Je ne sais pas lire ta moyenne (« {raw} ») comme un nombre : choisis ici."
+        )
+        return _ask(f, why, _SOURCE_GPA)
+    option = _uk_option(f, grade, tables)
+    if option is None:
+        why = (
+            _no_table(grade, "ta mention britannique (First, 2:1, 2:2…)")
+            if not tables
+            else (
+                f"Ta table de mentions ne donne, pour ta moyenne ({grade.text()}), aucune des "
+                "options de cette liste : choisis ici."
+            )
+        )
+        return _ask(f, why, _SOURCE_GPA)
+    name = f"ta table « {tables[0].name} »" if tables[0].name else "ta table de mentions"
+    why = f"Ta moyenne ({grade.text()}), lue avec {name} : « {option} ». Vérifie."
+    _answer(f, option, _SOURCE_GPA, why=why)
+
+
 def grades_block(fields: list[dict], profile: dict) -> None:
     """La moyenne du profil dans les questions qui la demandent : la tranche et son échelle
     ensemble (toujours « à vérifier » : une conversion est une convention), le champ libre tel
@@ -427,13 +497,20 @@ def grades_block(fields: list[dict], profile: dict) -> None:
     asking = [
         f
         for f in fields
-        if _RX["gpa"].search(str(f.get("label") or ""))
+        if (_RX["gpa"].search(str(f.get("label") or "")) or _grade_list(f))
         and f.get("kind") not in ("sensitive", "attestation", "hidden", "file", "free_text")
     ]
     if not asking:
         return
     raw = _fact(profile, "education.gpa")
     grade = grades.parse(raw, _fact(profile, "education.gpa_scale"))
+    declared = (profile.get("education") or {}).get("gpa_tables")
+    classes = grades.class_tables(declared)
+    # Une liste de mentions britanniques SEULES ne passe jamais par les nombres.
+    for f in [f for f in asking if _uk_only(f)]:
+        asking.remove(f)
+        if not owned(f):
+            _uk_class(f, raw, grade, classes)
     lists = [f for f in asking if _listed(f)]
     scale_f = next(
         (
@@ -481,7 +558,7 @@ def grades_block(fields: list[dict], profile: dict) -> None:
         grade,
         (band_f or {}).get("options"),
         (scale_f or {}).get("options"),
-        grades.tables((profile.get("education") or {}).get("gpa_tables")),
+        grades.tables(declared),
     )
     # Ce que la personne a déjà choisi d'un côté tient l'autre.
     if band_f is not None and owned(band_f):
@@ -490,6 +567,8 @@ def grades_block(fields: list[dict], profile: dict) -> None:
         proposals = [p for p in proposals if p.scale_option == scale_f.get("value")]
     if not proposals:
         why = f"Je n'ai pas su placer ta moyenne ({grade.text()}) dans ces options : choisis."
+        if grades.percent_scale((band_f or {}).get("options")) is not None:
+            why = _no_table(grade, "un pourcentage")
         for f in open_lists:
             _ask(f, why, _SOURCE_GPA)
         return
@@ -504,6 +583,14 @@ def grades_block(fields: list[dict], profile: dict) -> None:
             }
             for p in rest
         ]
+        # Une liste qui mêle tranches et mentions britanniques : la mention que SA table donne
+        # est proposée d'abord parmi les autres réponses possibles, avec son échelle.
+        mention = _uk_option(band_f, grade, classes)
+        if mention is not None:
+            uk_scale = [o for o in (scale_f or {}).get("options") or [] if _RX_UK_SCALE.search(o)]
+            also = {scale_f["key"]: uk_scale[0]} if linked and len(uk_scale) == 1 else None
+            first_choice = {"label": f"Avec ta table de mentions : « {mention} »", "value": mention}
+            choices.insert(0, {**first_choice, **({"also": also} if also else {})})
         _answer(band_f, first.option, _SOURCE_GPA, why=_why_grade(first, grade), choices=choices)
     if scale_f is not None and not owned(scale_f) and first.scale_option:
         linked = band_f is not None and not owned(band_f)

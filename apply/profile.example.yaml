@@ -39,15 +39,27 @@ education:
   # devant et la proportion reste proposée. Une table par échelle d'arrivée :
   #   - { name: "barème de mon université", to: 4, points: [[6, 4.0], [5, 3.6], [4, 3.0]] }
   # (points : [note d'origine, note convertie] ; entre deux points, la droite qui les relie.)
+  # Deux échelles ne sont JAMAIS converties à la proportion — sans ta table, la question t'est
+  # posée :
+  #   - un pourcentage :          { name: "…", to: 100, points: [[4, 50], [5, 70], [6, 100]] }
+  #   - les mentions britanniques : { name: "…", to: uk, points: [[5.25, first], [4.75, "2:1"], [4.25, "2:2"], [4, third]] }
+  #     (points : [à partir de quelle note, quelle mention] — first, 2:1, 2:2, third.)
   gpa_tables: []
   coursework: []       # cours suivis qui comptent pour les postes visés, ex. [Algorithms, Probability]
 employment:
   current: ""          # employeur / poste actuel, ex. « EPFL — Teaching Assistant »
 spoken_languages: []   # ex. [French, English]
+# Les mots qui désignent les postes que tu préfères, dans l'ordre (ex. [quant, trading, software]).
+# « Un seul choix » dans un formulaire : le premier que sa liste sait dire (un mot qui désigne
+# plusieurs options est départagé par les suivants, sinon la question t'est posée) ; « plusieurs
+# choix » : tout ce qui correspond. Vide : la question t'est posée.
+role_preference: []
 documents:
   cv_general: ""       # chemin absolu du PDF
   cv_tech: ""          # variante tech si elle existe
   transcript: ""       # relevé de notes si disponible
+  # Le copilote joint le CV et le relevé déposés dans Kairo › Réglages › Copilote › Documents
+  # (ils passent devant ces chemins, qui ne servent plus qu'à l'essai à blanc sur ce Mac).
 work_authorization:    # défaut pré-rempli des questions sensibles fermées, modifiable dans la fiche
   visitor_visa_required: "À REMPLIR"   # visa ou autorisation d'entrée pour les entretiens : yes | no
   # Par pays (ISO-2). Le pays est celui que nomme la question, sinon celui du POSTE (lieu de
