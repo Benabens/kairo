@@ -760,10 +760,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   --col-min: 170px;   /* cinq colonnes ouvertes tiennent dans 898 px */
   --rail-w: 44px;     /* une colonne repliée */
   --lane-top: 40px;   /* en-tête des colonnes quand il y a des couloirs */
-  /* Traits du glisser-déposer : ils DISENT où la carte était et où elle va — 3:1 au moins sur
-     les panneaux (mesuré), plus que les bordures de repos qui ne font que séparer. */
-  --drop-line: color-mix(in oklab, var(--accent) 78%, var(--line));
-  --ghost-line: color-mix(in oklab, var(--ink-4) 78%, var(--line));
+  /* Traits du glisser-déposer : ils DISENT où la carte était et où elle va — même plancher
+     que le texte (4,5:1 sur les panneaux, mesuré), pas celui des bordures de repos. */
+  --drop-line: var(--accent-bright);
+  --ghost-line: var(--ink-3);
   display: grid; gap: 12px; height: 100%; align-items: stretch;
 }
 .col-k {
@@ -773,7 +773,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   border-radius: var(--r-4);
   padding: 11px 10px 10px; transition: border-color var(--t-fast), background var(--t-fast);
 }
-.col-k.dragover { border-color: var(--drop-line); background: color-mix(in oklab, var(--accent) 5%, var(--bg-panel)); }
+.col-k.dragover { border-color: var(--accent-line); background: color-mix(in oklab, var(--accent) 5%, var(--bg-panel)); }
 .col-top { flex: none; position: relative; }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px 12px; flex: none; }
 .col-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--col); flex: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--col) 16%, transparent); }
@@ -847,6 +847,8 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   color: var(--ink-2); transition: background var(--t-fast), color var(--t-fast);
 }
 .rail-btn:hover { background: var(--hover); color: var(--ink); }
+/* Survolée par une carte : pas d'emplacement à ouvrir ici, c'est son contour qui dit « ici ». */
+.col-k.rail.dragover { border-color: var(--drop-line); }
 .rail-btn:focus-visible { outline-offset: -3px; border-radius: var(--r-4); }
 .rail-in { position: sticky; top: 13px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .rail-label { writing-mode: vertical-rl; font-size: 1.25rem; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; }
@@ -935,7 +937,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .lane-rule { flex: 1; min-width: 12px; height: 1px; background: var(--line-soft); }
 .lane-tag { display: none; }
 
-@container board (min-width: 952px) {
+@container board (width >= 952px) {
   /* Couloirs, colonnes côte à côte. La grille du tableau porte les rangées (un en-tête
      de couloir, puis ses cellules) et chaque colonne les reprend (subgrid) : un couloir
      est à la même hauteur d'une colonne à l'autre. Chaque cellule est son propre panneau.
@@ -952,11 +954,11 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     background: none; border: 0; border-radius: 0; padding: 0;
   }
   .board[data-lanes] .col-top, .board[data-lanes] .col-cards { grid-column: 1; }
-  .board[data-lanes] > .col-k.rail { position: relative; z-index: 2; }   /* d'un seul tenant : les couloirs passent dessous */
+  .board[data-lanes] > .col-k.rail { position: relative; z-index: var(--z-sticky); }   /* d'un seul tenant : les couloirs passent dessous */
   /* L'en-tête des colonnes reste en vue : sa zone de grille couvre toute la colonne
      (un élément collant ne sort pas de sa zone), sa hauteur est celle de la première rangée. */
   .board[data-lanes] .col-top {
-    grid-row: 1 / -1; align-self: start; position: sticky; top: 0; z-index: 3;
+    grid-row: 1 / -1; align-self: start; position: sticky; top: 0; z-index: var(--z-sticky);
     display: flex; align-items: center; gap: 2px; height: var(--lane-top);
     background: var(--bg-app);
   }
@@ -973,26 +975,24 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     background: var(--bg-panel); border: 1px solid color-mix(in oklab, var(--line) 45%, var(--line-strong)); border-radius: var(--r-3);
     transition: border-color var(--t-fast), background var(--t-fast);
   }
-  .board[data-lanes] .col-cards[data-target] { border-color: var(--drop-line); background: color-mix(in oklab, var(--accent) 5%, var(--bg-panel)); }
-  .board[data-lanes] > .lane-head { position: relative; z-index: 1; padding: 12px 2px 6px; }
+  .board[data-lanes] .col-cards[data-target] { border-color: var(--accent-line); background: color-mix(in oklab, var(--accent) 5%, var(--bg-panel)); }
+  /* Positionné, sans z-index : au-dessus des colonnes (qu'il traverse), sous les en-têtes collants et les étiquettes. */
+  .board[data-lanes] > .lane-head { position: relative; padding: 12px 2px 6px; }
+  @media (pointer: coarse) {
+    .board { --lane-top: 48px; }
+    .board[data-lanes] .col-add { width: 44px; height: 44px; }
+  }
 }
 
-@container board (max-width: 951.98px) {
-  /* Bandes empilées : la page défile, chaque colonne est une bande, repliée en une ligne. */
+@container board (width < 952px) {
+  /* Bandes empilées : la page défile, chaque colonne est une bande, repliée en une ligne.
+     Les cartes restent en une colonne (l'emplacement de dépose s'ouvre comme sur grand écran). */
   .board-scroll { overflow-y: auto; }
   .boardwrap { flex: none; overflow: visible; }
   .board { display: flex; flex-direction: column; gap: 10px; height: auto; }
   .col-k { flex: none; }
   .col-fold { display: grid; }
-  .col-cards {
-    flex: none; min-height: 0; overflow: visible;
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); align-items: start;
-  }
-  .col-rest-empty { grid-column: 1 / -1; }
-  /* Sur plusieurs rangées de cartes, un emplacement fermé prendrait une case : il n'existe qu'ouvert. */
-  .card-slot { margin-bottom: 0; }
-  .card-slot .card { margin-bottom: 0; }
-  .card-slot:not([data-open]) { display: none; }
+  .col-cards { flex: none; min-height: 0; overflow: visible; }
   .rail-btn { flex-direction: row; min-height: 44px; padding: 0 12px; }
   .rail-btn:focus-visible { border-radius: var(--r-4); }
   .rail-in { position: static; flex: 1; flex-direction: row; gap: 8px; }
@@ -1004,6 +1004,15 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   .lane-tag { display: flex; margin: 2px 0 6px; }
   .lane-tag[data-empty], .lane-tag .lane-sum { display: none; }
   .col-cards + .lane-tag { margin-top: 10px; }
+}
+@container board (width >= 560px) and (width < 952px) {
+  /* Bandes larges (tablette, petite fenêtre) : plusieurs cartes par rangée. Un emplacement
+     fermé y prendrait une case : il n'existe qu'ouvert, et s'ouvre sans transition. */
+  .col-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: start; }
+  .col-rest-empty { grid-column: 1 / -1; }
+  .card-slot { margin-bottom: 0; }
+  .card-slot .card { margin-bottom: 0; }
+  .card-slot:not([data-open]) { display: none; }
 }
 
 .arch { flex: none; margin: 10px var(--gutter) 18px; }
@@ -1219,6 +1228,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .col-tools { margin: -13px -12px -13px auto; gap: 0; }
   .lane-head button, .lane-tag button { height: 44px; }
   .col-menu-item { height: 40px; }
+  /* L'appui long saisit la carte : il ne doit ouvrir ni l'aperçu du lien du titre ni une sélection de texte. */
+  .card { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .elig-met > summary { padding: 14px 0; }   /* 44 px, le triangle natif reste */
   .set-field .r-check, .welcome-field .r-check { min-height: 44px; }
   .iconbtn, .searchbtn { min-width: 44px; }

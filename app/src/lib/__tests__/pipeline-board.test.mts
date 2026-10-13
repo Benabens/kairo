@@ -24,7 +24,7 @@ test("réglages : ce qui n'a pas la bonne forme est écarté, le reste est gard�
       limits: { interview: 3, replied: null, saved: 0, applied: 2.5, offer: 100, rejected: 4, nimporte: 2 },
       collapsed: ["offer", "saved", "offer", "rejected", 7],
       lanes: "space",
-      laneOpen: { "space:jobs": true, "tier:top": false, "space:../x": true, "tier:good": "oui" },
+      laneOpen: { "space:jobs": true, "tier:top": false, "space:mars": true, "tier:good": "oui", all: true },
       autre: "ignoré",
     }),
     {

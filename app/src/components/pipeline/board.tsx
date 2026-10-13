@@ -31,6 +31,7 @@ import {
   type DragOverEvent,
   type DragStartEvent,
   type DropAnimation,
+  type DropAnimationSideEffects,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { toast } from "sonner";
@@ -82,28 +83,33 @@ const CHEVRON = (
   </svg>
 );
 
-/** Courbe et durée de la dépose : les mêmes que `--ease` et `--t-drop` (tokens.css). */
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-const DROP_MS = 220;
-/** Les voisines d'une carte partie referment son emplacement (`--t-med`). */
-const CLOSE_MS = 190;
+/**
+ * Courbe et durées des deux trajets lancés par script (la dépose, le glissement des
+ * voisines) : lues dans tokens.css, qui fait foi — jamais recopiées ici.
+ */
+function motionTokens(): { ease: string; drop: number; settle: number } {
+  const css = getComputedStyle(document.documentElement);
+  // Une durée CSS, en millisecondes : le build réécrit « 220ms » en « .22s ».
+  const ms = (name: string) => {
+    const value = css.getPropertyValue(name).trim();
+    const n = parseFloat(value) || 0;
+    return value.endsWith("ms") ? n : n * 1000;
+  };
+  return { ease: css.getPropertyValue("--ease").trim() || "ease-out", drop: ms("--t-drop"), settle: ms("--t-med") };
+}
 
 /**
  * La carte tenue en main rejoint sa place à plat : la couche qui la porte file vers la
  * vraie carte (cachée le temps du trajet) pendant que l'inclinaison et l'ombre retombent
  * (`[data-dropping]`, globals.css).
  */
-const DROP: DropAnimation = {
-  duration: DROP_MS,
-  easing: EASE,
-  sideEffects: (args) => {
-    args.dragOverlay.node.setAttribute("data-dropping", "");
-    const restore = defaultDropAnimationSideEffects({ styles: { active: { opacity: "0" } } })(args);
-    return () => {
-      restore?.();
-      args.dragOverlay.node.removeAttribute("data-dropping");
-    };
-  },
+const landFlat: DropAnimationSideEffects = (args) => {
+  args.dragOverlay.node.setAttribute("data-dropping", "");
+  const restore = defaultDropAnimationSideEffects({ styles: { active: { opacity: "0" } } })(args);
+  return () => {
+    restore?.();
+    args.dragOverlay.node.removeAttribute("data-dropping");
+  };
 };
 
 /** La colonne sous le pointeur ; entre deux colonnes, celle que la carte recouvre le plus. */
@@ -114,6 +120,9 @@ const underPointer: CollisionDetection = (args) => {
 
 function columnOf(status: ApplicationStatus): KanbanColumn | undefined {
   return KANBAN_COLUMNS.find((c) => c.statuses.includes(status));
+}
+function inColumn(col: KanbanColumn, o: OpportunityWithApplication): boolean {
+  return col.statuses.includes(o.application!.status);
 }
 function columnOfDroppable(id: UniqueIdentifier | undefined): KanbanColumn | undefined {
   return KANBAN_COLUMNS.find((c) => `col-${c.status}` === String(id));
@@ -154,11 +163,12 @@ function plural(n: number): string {
   return `${n} candidature${n > 1 ? "s" : ""}`;
 }
 
+/** L'état d'une limite, en un mot : le même pour le lecteur d'écran et le message de dépose. */
+const WIP_WORD: Record<WipState, string> = { none: "", under: "non atteinte", reached: "atteinte", over: "dépassée" };
+
 /** Ce que dit le compteur d'une colonne à qui ne le voit pas. */
 function countLabel(count: number, limit: number | null, wip: WipState): string {
-  if (limit === null) return plural(count);
-  const state = wip === "over" ? "dépassée" : wip === "reached" ? "atteinte" : "non atteinte";
-  return `${plural(count)}, limite d'en-cours de ${limit} ${state}`;
+  return limit === null ? plural(count) : `${plural(count)}, limite d'en-cours de ${limit} ${WIP_WORD[wip]}`;
 }
 
 /** Une carte saisie : sa colonne et son couloir de départ, la colonne survolée. */
@@ -179,11 +189,12 @@ function gripOf(event: Event, rect: { left: number; top: number; width: number; 
   return `${pct((point.clientX - rect.left) / rect.width)} ${pct((point.clientY - rect.top) / rect.height)}`;
 }
 
-/** Positions des cartes avant une dépose, pour faire glisser celles qu'elle déplace. */
-interface Moved {
-  /** La carte déposée (elle, c'est la couche tenue en main qui l'amène) et sa colonne de départ. */
-  skip: string;
-  from: ApplicationStatus;
+/** Où étaient les cartes quand celle qu'on tenait a été lâchée, pour faire glisser celles que cela déplace. */
+interface Release {
+  /** La carte lâchée : elle, c'est la couche tenue en main qui la ramène. */
+  held: string;
+  /** La colonne où elle doit arriver ; `null` : elle reprend sa place (annulation, dépose sans effet). */
+  into: ApplicationStatus | null;
   at: number;
   rects: Map<string, DOMRect>;
 }
@@ -202,7 +213,7 @@ export function Board() {
   const reduced = useReducedMotion();
   const mounted = useMounted();
   const boardRef = useRef<HTMLDivElement>(null);
-  const moved = useRef<Moved | null>(null);
+  const release = useRef<Release | null>(null);
   /** Élément à focaliser au prochain rendu (la carte déplacée au clavier, une colonne repliée ou dépliée). */
   const focusNext = useRef<string | null>(null);
 
@@ -220,7 +231,13 @@ export function Board() {
   const staleCount = active.filter((o) => stageAge(o) > 7).length;
   // Aucune carte : pas de couloirs à montrer, le tableau simple et ses colonnes vides.
   const view = active.length === 0 ? "none" : mode;
-  const lanes = buildLanes(view, active, space, prefs.laneOpen);
+  // « Replié par défaut » se décide à l'arrivée sur la vue : un couloir ouvert ne se replie
+  // pas tout seul parce qu'une de ses cartes est partie.
+  const firstLook = useMemo(
+    () => Object.fromEntries(buildLanes(view, active, space).map((l) => [l.id, l.open])),
+    [view, space], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const lanes = buildLanes(view, active, space, { ...firstLook, ...prefs.laneOpen });
   const order = active.map((o) => o.id);
   const collapsed = new Set(prefs.collapsed);
   const firstOpen = KANBAN_COLUMNS.findIndex((c) => !collapsed.has(c.status));
@@ -231,7 +248,13 @@ export function Board() {
     : [];
   const dragged = drag ? active.find((o) => o.id === drag.id) ?? null : null;
 
-  const countOf = (col: KanbanColumn) => active.filter((o) => col.statuses.includes(o.application!.status)).length;
+  // Une colonne compte ce qu'elle montre : l'espace courant, ou tous les espaces avec les couloirs par espace.
+  const countOf = (col: KanbanColumn) => active.filter((o) => inColumn(col, o)).length;
+  const dropAnimation = useMemo<DropAnimation | null>(() => {
+    if (reduced || !mounted) return null;
+    const { ease, drop } = motionTokens();
+    return { duration: drop, easing: ease, sideEffects: landFlat };
+  }, [reduced, mounted]);
 
   // Ce que dnd-kit annonce : en français, avec le nom de la candidature et de la colonne.
   const accessibility = useMemo(() => {
@@ -263,13 +286,15 @@ export function Board() {
     store.setStatus(id, col.status);
     // Le compteur passe en ambre : le message le dit aussi (il est lu par les lecteurs d'écran).
     const wip = wipState(count, limit);
-    const said = wip === "over" ? ` · limite d'en-cours dépassée (${count}/${limit})` : wip === "reached" ? ` · limite d'en-cours atteinte (${count}/${limit})` : "";
-    toast(`${state.opportunities[id].company} · ${verb} ${col.label}${said}`);
+    const limitNote = wip === "reached" || wip === "over" ? ` · limite d'en-cours ${WIP_WORD[wip]} (${count}/${limit})` : "";
+    toast(`${state.opportunities[id].company} · ${verb} ${col.label}${limitNote}`);
   }
 
-  // [ ] : déplacer la carte active (focus ou modal ouvert) d'une colonne.
+  // [ ] : déplacer la carte active (focus ou modal ouvert) d'une colonne. Un seul abonnement
+  // pour la vie de la page ; il appelle la règle du dernier rendu.
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
+    onKeyRef.current = function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement;
       if (el.matches("input, textarea")) return;
       if (e.key !== "[" && e.key !== "]") return;
@@ -278,17 +303,20 @@ export function Board() {
       if (!id) return;
       const app = state.applications[id];
       if (!app) return;
-      const i = KANBAN_COLUMNS.findIndex((c) => c.statuses.includes(app.status));
+      const i = KANBAN_COLUMNS.findIndex((c) => c === columnOf(app.status));
       const target = KANBAN_COLUMNS[i + (e.key === "]" ? 1 : -1)];
       if (!target) return;
       e.preventDefault();
       // La carte change de colonne : elle garde le focus, pour enchaîner (repliée, c'est sa colonne qui le prend).
       if (focused) focusNext.current = collapsed.has(target.status) ? `[data-col="${target.status}"] .rail-btn` : `.card[data-id="${id}"]`;
       move(id, target, "passé en");
-    }
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onKeyRef.current(e);
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   useEffect(() => {
     const selector = focusNext.current;
@@ -297,28 +325,50 @@ export function Board() {
     boardRef.current?.querySelector<HTMLElement>(selector)?.focus();
   });
 
-  // Après une dépose : les cartes que le départ de la carte a déplacées glissent jusqu'à
-  // leur nouvelle place au lieu d'y sauter (transform seul, hors mise en page).
+  // Après un lâcher (dépose, annulation, dépose sans effet) : l'emplacement ouvert se referme
+  // et la carte partie libère sa place — les cartes que cela déplace glissent jusqu'à leur
+  // nouvelle place au lieu d'y sauter (transform seul, hors mise en page).
   useLayoutEffect(() => {
-    const before = moved.current;
-    if (!before) return;
-    // Pas encore rangée dans sa nouvelle colonne : au rendu suivant (jamais avec un relevé périmé).
-    const status = state.applications[before.skip]?.status;
-    const landed = status !== undefined && columnOf(status)?.status !== before.from;
-    if (!landed && performance.now() - before.at < 500) return;
-    moved.current = null;
-    if (!landed) return;
+    const before = release.current;
+    if (!before || drag) return;
+    if (before.into) {
+      // Pas encore rangée dans sa nouvelle colonne : au rendu suivant (jamais avec un relevé périmé).
+      const status = state.applications[before.held]?.status;
+      const landed = status !== undefined && columnOf(status)?.status === before.into;
+      if (!landed && performance.now() - before.at < 500) return;
+    }
+    release.current = null;
+    const { ease, settle } = motionTokens();
     for (const [id, was] of before.rects) {
-      if (id === before.skip) continue;
+      if (id === before.held) continue;
       const el = boardRef.current?.querySelector<HTMLElement>(`.card[data-id="${id}"]`);
       if (!el) continue;
       const now = el.getBoundingClientRect();
       const dx = was.left - now.left;
       const dy = was.top - now.top;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: CLOSE_MS, easing: EASE });
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: settle, easing: ease });
     }
   });
+
+  // L'emplacement s'ouvre au rang où la carte sera rangée — parfois hors de vue, dans une
+  // colonne qui défile : une fois ouvert, la colonne l'amène en vue.
+  const overColumn = drag && drag.over !== drag.from ? drag.over : null;
+  useEffect(() => {
+    if (!overColumn) return;
+    const slot = boardRef.current?.querySelector<HTMLElement>(".card-slot[data-open]");
+    const cell = slot?.parentElement;
+    if (!slot || !cell) return;
+    const reveal = () => {
+      const s = slot.getBoundingClientRect();
+      const c = cell.getBoundingClientRect();
+      const dy = s.bottom > c.bottom ? s.bottom - c.bottom : s.top < c.top ? s.top - c.top : 0;
+      if (dy !== 0) cell.scrollBy({ top: dy, behavior: reduced ? "auto" : "smooth" });
+    };
+    reveal();
+    slot.addEventListener("transitionend", reveal);
+    return () => slot.removeEventListener("transitionend", reveal);
+  }, [overColumn, reduced]);
 
   useEffect(() => {
     if (!received) return;
@@ -343,21 +393,28 @@ export function Board() {
     const over = columnOfDroppable(e.over?.id)?.status ?? null;
     setDrag((d) => (d && d.over !== over ? { ...d, over } : d));
   }
+  /** La carte est lâchée : relève où sont les cartes, pour le glissement qui suit (rien en mouvement réduit). */
+  function letGo(held: string, into: ApplicationStatus | null) {
+    setDrag(null);
+    if (reduced || !boardRef.current) return;
+    const rects = new Map<string, DOMRect>();
+    for (const el of boardRef.current.querySelectorAll<HTMLElement>(".card[data-id]")) {
+      rects.set(el.dataset.id!, el.getBoundingClientRect());
+    }
+    release.current = { held, into, at: performance.now(), rects };
+  }
   function onDragEnd(e: DragEndEvent) {
     const d = drag;
-    setDrag(null);
+    if (!d) return;
     const col = columnOfDroppable(e.over?.id);
     // Hors de toute colonne, ou dans la sienne : la carte reprend sa place, rien ne change.
-    if (!d || !col || col.status === d.from || !state.applications[d.id]) return;
-    if (!reduced && boardRef.current) {
-      const rects = new Map<string, DOMRect>();
-      for (const el of boardRef.current.querySelectorAll<HTMLElement>(".card[data-id]")) {
-        rects.set(el.dataset.id!, el.getBoundingClientRect());
-      }
-      moved.current = { skip: d.id, from: d.from, at: performance.now(), rects };
-    }
+    if (!col || col.status === d.from || !state.applications[d.id]) return letGo(d.id, null);
+    letGo(d.id, col.status);
     if (collapsed.has(col.status)) setReceived(col.status);
     move(d.id, col, "déplacé vers");
+  }
+  function onDragCancel() {
+    if (drag) letGo(drag.id, null);
   }
 
   function toggleColumn(status: ApplicationStatus, fold: boolean) {
@@ -413,7 +470,7 @@ export function Board() {
           onDragStart={onDragStart}
           onDragOver={onDragOver}
           onDragEnd={onDragEnd}
-          onDragCancel={() => setDrag(null)}
+          onDragCancel={onDragCancel}
           accessibility={accessibility}
         >
           <div className="boardwrap">
@@ -458,7 +515,7 @@ export function Board() {
                     {folded
                       ? null
                       : lanes.map((lane, k) => {
-                          const cards = lane.cards.filter((o) => col.statuses.includes(o.application!.status));
+                          const cards = lane.cards.filter((o) => inColumn(col, o));
                           // L'emplacement de dépose : dans le couloir de la carte, au rang où le tableau la rangera.
                           const slotAt =
                             dragged && drag && drag.from !== col.status && drag.lane === lane.id
@@ -508,7 +565,7 @@ export function Board() {
           </div>
           {mounted
             ? createPortal(
-                <DragOverlay className="drag-layer" zIndex={40} dropAnimation={reduced ? null : DROP}>
+                <DragOverlay className="drag-layer" style={{ zIndex: "var(--z-drag)" }} dropAnimation={dropAnimation}>
                   {dragged ? (
                     <div className="lift-box" aria-hidden="true" inert>
                       <CardFace opp={dragged} colorVar={columnOf(dragged.application!.status)!.colorVar} className="lifted" origin={drag?.origin} />
@@ -572,7 +629,7 @@ function LaneToggle({
   // Replié, le couloir dit encore où sont ses cartes.
   const summary = KANBAN_COLUMNS.map((c) => ({
     label: c.label,
-    n: lane.cards.filter((o) => c.statuses.includes(o.application!.status)).length,
+    n: lane.cards.filter((o) => inColumn(c, o)).length,
   })).filter((c) => c.n > 0);
   return (
     <div className={`${className}${lane.open ? " open" : ""}`} style={style} data-empty={count === 0 ? "" : undefined}>
@@ -662,9 +719,9 @@ function Column({
   const { setNodeRef } = useDroppable({ id: `col-${col.status}` });
   const [adding, setAdding] = useState(false);
   const wip = wipState(count, limit);
-  const said = countLabel(count, limit, wip);
+  const spoken = countLabel(count, limit, wip);
   const counter = (
-    <span className="col-count" data-wip={wip === "none" ? undefined : wip} title={said} aria-hidden="true">
+    <span className="col-count" data-wip={wip === "none" ? undefined : wip} title={spoken} aria-hidden="true">
       {count}
       {limit !== null ? `/${limit}` : null}
     </span>
@@ -681,7 +738,7 @@ function Column({
   if (folded) {
     return (
       <section {...shared} className={`col-k rail${over ? " dragover" : ""}`}>
-        <button type="button" className="rail-btn" aria-expanded={false} aria-label={`Déplier la colonne ${col.label} : ${said}`} onClick={() => onFold(false)}>
+        <button type="button" className="rail-btn" aria-expanded={false} aria-label={`Déplier la colonne ${col.label} : ${spoken}`} onClick={() => onFold(false)}>
           <span className="rail-in">
             <span className="col-dot" />
             {counter}
@@ -700,7 +757,7 @@ function Column({
           <span className="col-dot" />
           <h2 className="col-title">{col.label}</h2>
           {counter}
-          <span className="sr-only">{said}</span>
+          <span className="sr-only">{spoken}</span>
           <span className="col-tools">
             {canFold ? (
               <button type="button" className="col-tool col-fold" aria-label={`Replier la colonne ${col.label}`} onClick={() => onFold(true)}>
@@ -750,7 +807,9 @@ function ColumnMenu({
   useClickOutside(ref, () => setOpen(false), open);
 
   useEffect(() => {
-    if (open) inputRef.current?.select();
+    if (!open) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
   }, [open]);
 
   function toggle() {
@@ -761,7 +820,7 @@ function ColumnMenu({
     setOpen(false);
     triggerRef.current?.focus();
   }
-  function type(value: string) {
+  function setLimitText(value: string) {
     const digits = value.replace(/\D/g, "").slice(0, 2);
     setDraft(digits);
     const n = Number(digits);
@@ -808,7 +867,7 @@ function ColumnMenu({
               placeholder="Aucune"
               value={draft}
               aria-describedby={`${id}-hint`}
-              onChange={(e) => type(e.target.value)}
+              onChange={(e) => setLimitText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter") return;
                 // preventDefault : le keypress qui suit irait au bouton qui reprend le focus, et rouvrirait le panneau.
@@ -816,7 +875,16 @@ function ColumnMenu({
                 close();
               }}
             />
-            <button type="button" className="btn btn-ghost btn-sm" disabled={limit === null} onClick={() => type("")}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={limit === null}
+              onClick={() => {
+                setLimitText("");
+                // Le bouton se désactive : le focus repart dans le champ, sinon il se perd (et Échap avec).
+                inputRef.current?.focus();
+              }}
+            >
               Retirer
             </button>
           </div>

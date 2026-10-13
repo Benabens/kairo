@@ -991,8 +991,10 @@ export class AppStore {
           undo: () => {
             if (this.state.pipelinePrefs === pipelinePrefs) this.set({ pipelinePrefs: this.pipelinePrefsSaved });
           },
+          // Rejouer ce réglage seulement si rien n'a été réglé depuis l'échec ; sinon c'est
+          // l'état d'aujourd'hui qui s'écrit, pas celui du message d'erreur.
           retry: () => {
-            apply();
+            if (this.state.pipelinePrefs === this.pipelinePrefsSaved) apply();
             write();
           },
         },

@@ -51,11 +51,14 @@ export function isColumn(value: unknown): value is ApplicationStatus {
   return typeof value === "string" && (COLUMN_IDS as string[]).includes(value);
 }
 
+/** Les couloirs qui existent : un par espace, un par palier de note. */
+const SPACE_LANES = SPACES.map((s) => ({ id: `space:${s.id}`, label: s.label, hint: null as string | null }));
+const TIER_LANES = [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => ({ id: `tier:${t.id}`, label: t.label, hint: t.range as string | null }));
+const LANE_IDS = new Set([...SPACE_LANES, ...TIER_LANES].map((l) => l.id));
+
 function isLimit(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= WIP_LIMIT_MAX;
 }
-
-const LANE_ID = /^(space|tier):[a-z]{1,20}$/;
 
 export function parsePipelinePrefs(raw: unknown): PipelinePrefs {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return DEFAULT_PIPELINE_PREFS;
@@ -71,7 +74,7 @@ export function parsePipelinePrefs(raw: unknown): PipelinePrefs {
   const laneOpen: Record<string, boolean> = {};
   if (typeof r.laneOpen === "object" && r.laneOpen !== null && !Array.isArray(r.laneOpen)) {
     for (const [lane, open] of Object.entries(r.laneOpen)) {
-      if (LANE_ID.test(lane) && typeof open === "boolean") laneOpen[lane] = open;
+      if (LANE_IDS.has(lane) && typeof open === "boolean") laneOpen[lane] = open;
     }
   }
   return { limits, collapsed, lanes, laneOpen };
@@ -123,8 +126,6 @@ interface LaneCard {
   score: number | null;
 }
 
-const TIER_LANES = [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => ({ id: `tier:${t.id}`, label: t.label, hint: t.range }));
-const SPACE_LANES = SPACES.map((s) => ({ id: `space:${s.id}`, label: s.label, hint: null }));
 
 export function laneIdOf(mode: LaneMode, card: LaneCard): string {
   if (mode === "space") return `space:${card.space}`;

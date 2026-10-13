@@ -222,14 +222,14 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     // Rien d'écrit : le tableau par défaut, pour l'une comme pour l'autre.
     assert.deepEqual((await data.supabaseBootstrapData(alice)).pipelinePrefs, board.DEFAULT_PIPELINE_PREFS);
     const mine = { limits: { interview: 2, replied: null }, collapsed: ["offer"], lanes: "space", laneOpen: { "space:jobs": true } };
-    assert.equal(await boardPrefs.writePipelinePrefs(alice, mine), true);
+    await boardPrefs.writePipelinePrefs(alice, mine);
     // Ce que l'app ne connaît pas n'entre pas en base.
-    assert.equal(await boardPrefs.writePipelinePrefs(ben, { lanes: "priority", inconnu: "écarté" }), true);
+    await boardPrefs.writePipelinePrefs(ben, { lanes: "priority", inconnu: "écarté" });
     assert.deepEqual((await data.supabaseBootstrapData(alice)).pipelinePrefs, mine);
     assert.deepEqual((await data.supabaseBootstrapData(ben)).pipelinePrefs, { ...board.DEFAULT_PIPELINE_PREFS, lanes: "priority" });
     assert.equal(psql(`select prefs::text from public.pipeline_pref where user_id = '${BEN}'`), '{"lanes": "priority", "limits": {}, "laneOpen": {}, "collapsed": []}');
     // Une seconde écriture remplace la ligne du compte : elle n'en crée pas une autre, et ne touche pas celle de Ben.
-    assert.equal(await boardPrefs.writePipelinePrefs(alice, { ...mine, collapsed: [] }), true);
+    await boardPrefs.writePipelinePrefs(alice, { ...mine, collapsed: [] });
     assert.deepEqual((await boardPrefs.readPipelinePrefs(alice)).collapsed, []);
     assert.equal(psql("select count(*) from public.pipeline_pref"), "2");
     assert.equal((await boardPrefs.readPipelinePrefs(ben)).lanes, "priority");

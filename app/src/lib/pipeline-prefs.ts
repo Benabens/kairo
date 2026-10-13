@@ -30,13 +30,12 @@ export async function readPipelinePrefs(sb: SupabaseClient): Promise<PipelinePre
 
 /**
  * Crée ou remplace la ligne du compte (`user_id` = `auth.uid()` par défaut de la colonne).
- * Rend faux quand la table n'existe pas encore : rien n'est gardé, et ce n'est pas une erreur.
+ * La ligne entière : deux onglets qui règlent en même temps, le dernier écrit l'emporte.
+ * Table pas encore là : rien n'est gardé, et ce n'est pas une erreur.
  */
-export async function writePipelinePrefs(sb: SupabaseClient, prefs: unknown): Promise<boolean> {
+export async function writePipelinePrefs(sb: SupabaseClient, prefs: unknown): Promise<void> {
   const { error } = await sb
     .from("pipeline_pref")
     .upsert({ prefs: parsePipelinePrefs(prefs), updated_at: new Date().toISOString() }, { onConflict: "user_id" });
-  if (!error) return true;
-  if (isMissingTable(error)) return false;
-  throw new Error(error.message);
+  if (error && !isMissingTable(error)) throw new Error(error.message);
 }
