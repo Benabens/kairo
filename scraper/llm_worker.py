@@ -26,7 +26,13 @@ Prend les jobs `queued` / `waiting` de SON backend dont `run_after` est passé, 
   un job resté `running` après un arrêt, et s'arrête proprement sur SIGTERM ;
 - classement (migration 100) : un job `rerank` (backend `none`) n'appelle aucune IA. Le worker
   `sdk` le prend pour tous les comptes, propriétaire compris, avant les jobs d'IA, et lance
-  `rerank.py --user-id` sans consulter ni routage ni quota.
+  `rerank.py --user-id` sans consulter ni routage ni quota ;
+- Capture du Réseau (migration 115) : un job `capture_extract` est la note qu'une personne
+  attend DEVANT SON ÉCRAN parce que Gemini n'a pas répondu. Il a sa voie rapide
+  (`serve_captures`, un fil à part : une longue passe de notation ne le fait pas patienter),
+  s'exécute dans le processus (un appel, `capture_extract.py`), et ne « retente plus tard »
+  jamais : lu tout de suite, ou échec dit à l'écran. `--captures` ne sert que cette voie
+  (LaunchAgent `com.ben.kairo-capture-worker` sur le Mac du propriétaire).
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+import capture_extract
 import db
 from scoring import llm, plans, routing
 from scoring.jobs import EX_PENDING, accumulate_usage, advance_progress
@@ -106,6 +113,15 @@ OWNER_ONLY_KINDS: tuple[str, ...] = ("score", "deadlines", "apply_plan")
 NO_LLM = "none"
 NO_LLM_KINDS: tuple[str, ...] = ("rerank",)
 NO_LLM_PASS_TIMEOUT_S = 900
+
+
+# Capture du Réseau (migration 115) : la voie rapide regarde la file toutes les 2 s (Railway)
+# ou 3 s (Mac), comme le worker du copilote ; le ménage des notes restées en file passe
+# toutes les 5 minutes.
+CAPTURE_POLL_S: dict[str, float] = {routing.SDK: 2.0, routing.CLI: 3.0}
+CAPTURE_PURGE_EVERY_MIN = 5
+CAPTURE_KEEP_MIN = 15
+_CAPTURE_COLUMNS = "id,user_id,kind,payload,backend,status,attempts,created_at"
 
 
 # Arrêt demandé (SIGTERM d'un redéploiement) : la passe en cours est interrompue et son job
@@ -309,6 +325,8 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     job_id = job["id"]
     if job["kind"] in NO_LLM_KINDS:
         return run_no_llm_job(client, job, max_attempts=max_attempts, log=log)
+    if job["kind"] == capture_extract.KIND:
+        return run_capture_job(client, job, backend, log=log)
     email = email_of(client, job["user_id"])
     wanted = routing.backend_for(email)
     if not email or wanted != backend:
@@ -642,6 +660,217 @@ def run_no_llm_job(client, job: dict, *, max_attempts: int = MAX_ATTEMPTS, log=p
     return "waiting"
 
 
+# --------------------------------------------------------------------------- #
+# Capture du Réseau : une note lue pendant que quelqu'un attend (migration 115)
+# --------------------------------------------------------------------------- #
+def _capture_age_s(job: dict) -> float:
+    """Secondes depuis la mise en file ; date illisible = à l'instant (on lit la note)."""
+    try:
+        created = datetime.fromisoformat(str(job.get("created_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return 0.0
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    return (now() - created).total_seconds()
+
+
+def _fail_capture(
+    client,
+    job: dict,
+    reason: str,
+    detail: str,
+    *,
+    log,
+    running: bool = False,
+    strip: bool = False,
+    retry_at: datetime | None = None,
+) -> str:
+    """La note ne sera pas lue : l'écran en reçoit la RAISON (`result.reason`, et pour un quota
+    la date à laquelle il se renouvelle), le détail reste dans la file. Jamais sur un job que
+    le compte a fermé entre-temps."""
+    result: dict = {"reason": reason}
+    if retry_at is not None:
+        result["retry_at"] = retry_at.isoformat()
+    fields: dict = {
+        "status": "failed",
+        "finished_at": now().isoformat(),
+        "result": result,
+        "last_error": detail[:300],
+    }
+    if strip:
+        fields["payload"] = {}
+    query = client.table("llm_job").update(fields).eq("id", job["id"])
+    query = query.eq("status", "running") if running else query.in_("status", ["queued", "waiting"])
+    query.execute()
+    who = str(job["user_id"])[:8]
+    log(f"  ✗ {job['id'][:8]} capture (compte {who}) : {reason} — {detail[:120]}")
+    return "failed"
+
+
+def _bound_capture_call(llm_client) -> None:
+    """Un appel court, sans longue série de nouvelles tentatives : l'écran attend une minute."""
+    backend = getattr(llm_client, "backend", None)
+    if hasattr(backend, "timeout"):  # CLI : durée du sous-processus `claude -p`
+        backend.timeout = capture_extract.CALL_TIMEOUT_S
+    sdk = getattr(backend, "client", None)
+    if hasattr(sdk, "with_options"):  # SDK anthropic : délai et tentatives de CET appel
+        backend.client = sdk.with_options(timeout=capture_extract.CALL_TIMEOUT_S, max_retries=1)
+
+
+def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
+    """Lit la note d'un job `capture_extract` — tout de suite ou pas du tout.
+
+    Même règle de routage que tout job d'IA (le propriétaire sur son abonnement, un autre
+    compte sur l'API, jamais l'inverse) ; pour l'API : interrupteur du service, plafond global,
+    plafond du compte et quota du jour vérifiés AVANT l'appel. Aucune attente « on réessaiera
+    dans 30 minutes » : backend indisponible, quota atteint ou erreur du modèle ferment le job
+    avec leur raison, que l'écran dit à la personne. Ni la note ni une adresse dans un journal."""
+    job_id = job["id"]
+    rows = client.table("llm_job").select(_CAPTURE_COLUMNS).eq("id", job_id).execute().data
+    job = rows[0] if rows else job
+    if job.get("status") not in ("queued", "waiting"):
+        log(f"  · {job_id[:8]} capture déjà prise ou fermée — ignorée")
+        return "skipped"
+    payload = job.get("payload") or {}
+    if _capture_age_s(job) > capture_extract.STALE_AFTER_S:
+        return _fail_capture(
+            client, job, "expired", "expirée : personne ne l'attend plus", log=log, strip=True
+        )
+    email = email_of(client, job["user_id"])
+    wanted = routing.backend_for(email)
+    if not email or wanted != backend:
+        who = "compte inconnu" if not email else f"compte → {wanted}"
+        detail = f"routage refusé : {who}, worker {backend}"
+        return _fail_capture(client, job, "error", detail, log=log)
+    note = str(payload.get("note") or "").strip()
+    if not note:
+        return _fail_capture(client, job, "error", "job sans note", log=log, strip=True)
+    try:
+        route = routing.resolve_for_user(email, failure_mode="none")
+        if route.backend == routing.SDK:
+            if not plans.capture_public_open():
+                return _fail_capture(
+                    client,
+                    job,
+                    "closed",
+                    f"Capture des comptes publics coupée ({plans.CAPTURE_PUBLIC_ENV}=0)",
+                    log=log,
+                )
+            routing.check_quota(
+                client,
+                job["user_id"],
+                estimated_usd=plans.estimate_usd(capture_extract.KIND, 1),
+                kind=capture_extract.KIND,
+                items=1,
+                engaged=routing.engaged_usd(client, exclude_job_id=job_id),
+            )
+    except routing.GlobalCapReached as e:
+        return _fail_capture(client, job, "cap", str(e), log=log)
+    except routing.QuotaExceeded as e:
+        return _fail_capture(client, job, "quota", str(e), log=log, retry_at=e.retry_at)
+    except (routing.BackendUnavailable, routing.RoutingError) as e:
+        return _fail_capture(client, job, "error", str(e), log=log)
+    if not _claim(
+        client,
+        job_id,
+        status="running",
+        attempts=int(job.get("attempts") or 0) + 1,
+        started_at=now().isoformat(),
+        last_error=None,
+        worker=f"{socket.gethostname()}:{os.getpid()}",
+    ):
+        log(f"  · {job_id[:8]} capture déjà prise par un autre worker — ignorée")
+        return "skipped"
+    log(f"  ▶ {job_id[:8]} capture (compte {str(job['user_id'])[:8]}, {backend})")
+    _bound_capture_call(route.client)
+    try:
+        extraction = capture_extract.extract(route.client, {**payload, "note": note})
+    except Exception as exc:  # noqa: BLE001 — quelle que soit la panne, l'écran doit le savoir
+        # Le message d'une panne ne cite pas la note ; on s'en assure quand même.
+        detail = f"{type(exc).__name__}: {exc}".replace(note, "[note]")
+        return _fail_capture(client, job, "error", detail, log=log, running=True)
+    finally:
+        try:
+            # Un appel payé est compté, que sa réponse ait servi ou non (sdk seulement).
+            routing.record_usage(
+                client,
+                route,
+                user_id=job["user_id"],
+                job_id=job_id,
+                kind=capture_extract.KIND,
+                items=1,
+            )
+        except Exception as exc:  # noqa: BLE001 — le comptage ne fait pas échouer la lecture
+            log(f"  ⚠ {job_id[:8]} usage non enregistré ({type(exc).__name__})")
+    # Seulement si le job tourne encore : fermé par le compte pendant l'appel (écran quitté,
+    # nouvelle note), sa ligne a été vidée et ne reçoit rien.
+    written = (
+        client.table("llm_job")
+        .update(
+            {
+                "status": "done",
+                "finished_at": now().isoformat(),
+                "last_error": None,
+                "result": {"extraction": extraction, "model": route.client.model},
+            }
+        )
+        .eq("id", job_id)
+        .eq("status", "running")
+        .execute()
+        .data
+    )
+    if not written:
+        log(f"  · {job_id[:8]} capture fermée pendant la lecture — rien n'est rendu")
+        return "skipped"
+    log(f"  ✓ {job_id[:8]} capture lue")
+    return "done"
+
+
+def pick_capture_jobs(client, backend: str, limit: int = 5) -> list[dict]:
+    """Les notes en file pour CE backend, les plus anciennes d'abord."""
+    return (
+        client.table("llm_job")
+        .select(_CAPTURE_COLUMNS)
+        .eq("backend", backend)
+        .eq("kind", capture_extract.KIND)
+        .in_("status", ["queued", "waiting"])
+        .order("created_at")
+        .limit(limit)
+        .execute()
+        .data
+    )
+
+
+def purge_captures(client, *, log=print) -> int:
+    """Ménage (RPC `capture_job_purge`, migration 115) : une note ne reste pas en file — celle
+    d'un écran fermé sans prévenir est effacée, son job annulé. Tous les comptes."""
+    swept = client.rpc("capture_job_purge", {"p_minutes": CAPTURE_KEEP_MIN}).execute().data
+    count = int(swept or 0)
+    if count:
+        log(f"  · ménage : {count} note(s) de Capture effacée(s) de la file")
+    return count
+
+
+def serve_captures(
+    client, backend: str, *, interval: float, stop: threading.Event, log=print
+) -> None:
+    """Voie rapide des notes de la Capture, jusqu'à l'arrêt. Un incident (réseau, base) ne
+    l'arrête pas : on repasse."""
+    next_purge = now()
+    while not stop.is_set():
+        try:
+            if now() >= next_purge:
+                next_purge = now() + timedelta(minutes=CAPTURE_PURGE_EVERY_MIN)
+                purge_captures(client, log=log)
+            for job in pick_capture_jobs(client, backend):
+                if stop.is_set():
+                    break
+                run_capture_job(client, job, backend, log=log)
+        except Exception as exc:  # noqa: BLE001
+            log(f"  ⚠ voie des captures interrompue ({type(exc).__name__}: {exc})")
+        stop.wait(interval)
+
+
 def requeue_stale(client, backend: str, *, log=print) -> int:
     """Un job `running` dont le worker a disparu (arrêt brutal, redéploiement) ne serait
     plus jamais repris : `pick_jobs` ne lit que queued / waiting. On le remet en file ;
@@ -734,8 +963,29 @@ def enqueue_daily(client, *, log=print) -> int:
     return queued
 
 
-def serve(client, backend: str, *, interval: float, limit: int, stop: threading.Event, log=print):
-    """Boucle du worker (Railway) : file, notation du jour, jusqu'à SIGTERM."""
+def serve(
+    client,
+    backend: str,
+    *,
+    interval: float,
+    limit: int,
+    stop: threading.Event,
+    log=print,
+    captures=None,
+):
+    """Boucle du worker (Railway) : file, notation du jour, jusqu'à SIGTERM. `captures` : un
+    second client de base — les notes de la Capture ont alors leur fil à elles, et cette
+    boucle les lui laisse."""
+    lane: tuple[str, ...] = ()
+    if captures is not None:
+        lane = (capture_extract.KIND,)
+        threading.Thread(
+            target=serve_captures,
+            args=(captures, backend),
+            kwargs={"interval": CAPTURE_POLL_S[backend], "stop": stop, "log": log},
+            name="captures",
+            daemon=True,
+        ).start()
     daily_done: str | None = None
     daily_retry = now()
     next_sweep = now()
@@ -763,6 +1013,8 @@ def serve(client, backend: str, *, interval: float, limit: int, stop: threading.
             for job in pick_jobs(client, backend, limit):
                 if stop.is_set():
                     break
+                if job["kind"] in lane:
+                    continue  # une note de la Capture : sa voie rapide s'en charge
                 run_job(client, job, backend, log=log)
         except Exception as exc:  # noqa: BLE001 — réseau / base : la boucle survit, on repasse
             log(f"  ⚠ passe interrompue ({type(exc).__name__}: {exc})")
@@ -775,11 +1027,16 @@ def main() -> None:
     ap.add_argument("--backend", required=True, choices=list(routing.BACKENDS))
     ap.add_argument("--once", action="store_true", help="une passe puis sortie (LaunchAgent / CI)")
     ap.add_argument("--loop", action="store_true", help="tourne en continu (Railway)")
+    ap.add_argument(
+        "--captures",
+        action="store_true",
+        help="en continu, les notes de la Capture seulement (Mac du propriétaire)",
+    )
     ap.add_argument("--interval", type=float, default=30.0, help="secondes entre deux passes")
     ap.add_argument("--limit", type=int, default=20, help="jobs par passe")
     args = ap.parse_args()
     stop = STOP
-    if args.loop:
+    if args.loop or args.captures:
         signal.signal(signal.SIGTERM, request_stop)
         signal.signal(signal.SIGINT, request_stop)
     if args.backend == routing.SDK and not os.environ.get("ANTHROPIC_API_KEY"):
@@ -787,10 +1044,29 @@ def main() -> None:
         if args.loop:
             stop.wait()  # reste en vie sans rien faire : pas de redémarrages en boucle
         return
-    if not routing.owner_email():
-        # Fail closed : sans propriétaire connu, impossible de garantir le routage.
-        raise SystemExit("ALLOWED_EMAIL manquant (scraper/.env ou app/.env.local) — worker refusé.")
+    if "@" not in routing.owner_email():
+        # Fail closed : sans propriétaire connu, impossible de garantir le routage. Vaut aussi
+        # pour un modèle de LaunchAgent installé sans avoir été rempli (`__ALLOWED_EMAIL__`).
+        raise SystemExit(
+            "ALLOWED_EMAIL manquant ou non rempli (LaunchAgent, scraper/.env ou app/.env.local) "
+            "— worker refusé."
+        )
     client = db.get_client()
+    if args.captures:
+        print(
+            f"▸ worker {args.backend} — notes de la Capture seulement, en continu · "
+            f"modèle {llm.default_model()}",
+            flush=True,
+        )
+        serve_captures(
+            client,
+            args.backend,
+            interval=CAPTURE_POLL_S[args.backend],
+            stop=stop,
+            log=lambda m: print(m, flush=True),
+        )
+        print("Arrêt demandé — worker arrêté proprement.", flush=True)
+        return
     if args.loop:
         print(
             f"▸ worker {args.backend} en continu (toutes les {args.interval:.0f} s) · "
@@ -805,6 +1081,7 @@ def main() -> None:
             limit=args.limit,
             stop=stop,
             log=lambda m: print(m, flush=True),
+            captures=db.get_client(),
         )
         print("Arrêt demandé — worker arrêté proprement.", flush=True)
         return
