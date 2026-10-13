@@ -1,9 +1,10 @@
 """Bout en bout — le scraper, deux comptes, à travers un VRAI PostgREST.
 
 Les tests SQL prouvent la base ; les faux clients prouvent la logique. Ici ce sont les
-vrais modules (`db`, `personal`, `rescore`, `requirements`, `alerts`, `apply_plan`…) avec
+vrais modules (`db`, `personal`, `rescore`, `requirements`, `apply_plan`…) avec
 le vrai client Supabase, contre la base de répétition servie par PostgREST : filtres,
 vue `my_opportunity`, en-tête `x-kairo-user`, plafond de 1 000 lignes par réponse.
+Les alertes e-mail ont leur fichier : tests/test_alerts_rest.py.
 
     cd scraper && ./tests/pg/embedded.sh up && ./tests/pg/rest.sh up     # affiche les deux variables
     KAIRO_TEST_REST_URL=http://127.0.0.1:54380 \\
@@ -262,22 +263,6 @@ def test_requirements_are_shared_and_eligibility_is_personal(clients, admin):
     mine = clients["alice"].table("my_opportunity").select("fit_verdict").eq("id", row["id"]).execute().data
     assert mine[0]["fit_verdict"] == fit.assess(extracted, {"identity": {"study_level": "phd"}}, today).verdict
     assert reading(admin, OWNER_ID, "Quantitative Intern") == (93, "quant", "keep")
-
-
-def test_alerts_go_to_each_account_once_for_its_own_scores(clients, admin):
-    import alerts
-
-    sent: list[dict] = []
-    ok = mock.Mock(raise_for_status=lambda: None)
-    with mock.patch.dict(os.environ, {"RESEND_API_KEY": "re_test", "KAIRO_ALERT_TO": "x@example.com"}), \
-         mock.patch.object(alerts.httpx, "post", side_effect=lambda *a, **k: sent.append(k["json"]) or ok):
-        assert alerts.send_alerts(clients["ben"], 75) == (1, [])  # « Quantitative Intern », 93
-        assert alerts.send_alerts(clients["ben"], 75) == (0, [])  # jamais deux fois
-        assert alerts.send_alerts(clients["alice"], 75) == (0, [])  # ses notes : 41 et 55
-        assert alerts.send_alerts(clients["alice"], 50) == (1, [])  # « Data Intern », 55
-    assert len(sent) == 2 and "Quantitative Intern" in sent[0]["text"] and "Data Intern" in sent[1]["text"]
-    admin.execute("select count(*) from public.opportunity_user where alerted_at is not null and user_id = %s", (OWNER_ID,))
-    assert admin.fetchone()[0] == 1
 
 
 def test_every_other_script_query_runs_and_stays_inside_its_account(clients, admin):

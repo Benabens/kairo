@@ -29,6 +29,7 @@ import {
   addManualOpportunity as addManualOpportunityAction,
   deleteApplication as deleteApplicationAction,
   fetchDescription as fetchDescriptionAction,
+  fetchEligibility as fetchEligibilityAction,
   saveActivity as saveActivityAction,
   enqueueLlmJob as enqueueLlmJobAction,
   fetchApplication as fetchApplicationAction,
@@ -791,6 +792,26 @@ export class AppStore {
   }
 
   /**
+   * Éligibilité du compte pour une offre, lue à l'ouverture de la fiche et gardée par le
+   * store. Silencieux en cas d'échec : la fiche s'affiche sans le bloc, et réessaie à la
+   * prochaine ouverture.
+   */
+  async loadEligibility(opportunityId: string): Promise<void> {
+    if (this.state.opportunities[opportunityId]?.eligibility !== undefined) return;
+    try {
+      const eligibility = await fetchEligibilityAction(opportunityId);
+      const current = this.state.opportunities[opportunityId];
+      if (current && current.eligibility === undefined) {
+        this.set({
+          opportunities: { ...this.state.opportunities, [opportunityId]: { ...current, eligibility } },
+        });
+      }
+    } catch (err) {
+      console.error("[store] lecture de l'éligibilité échouée", err);
+    }
+  }
+
+  /**
    * Contacts du Réseau liés à l'entreprise de l'offre, chargés à l'ouverture de la
    * fiche et mis en cache par entreprise (jamais un appel par ligne d'Inbox).
    * Silencieux si le rapprochement est indisponible : la fiche s'affiche sans bloc.
@@ -857,7 +878,10 @@ export class AppStore {
     let opportunities: Record<string, Opportunity> | null = null;
     for (const o of rows) {
       const known = this.state.opportunities[o.id];
-      const next = known ? { ...o, description: o.description ?? known.description } : o;
+      // Ce que la fiche a chargé (texte, éligibilité) ne revient pas avec une ligne de liste.
+      const next = known
+        ? { ...o, description: o.description ?? known.description, eligibility: o.eligibility ?? known.eligibility }
+        : o;
       if (known && sameOpportunity(known, next)) continue;
       opportunities ??= { ...this.state.opportunities };
       opportunities[o.id] = next;

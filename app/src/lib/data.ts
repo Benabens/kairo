@@ -26,6 +26,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS, tierOf } from "./constants";
 import { sanitizeDossier } from "./dossier";
+import { parseEligibility, type Eligibility } from "./eligibility";
 import { referenceNowMs } from "./format";
 import {
   buildInboxView,
@@ -273,6 +274,8 @@ interface ProfileRow {
   exclude_keywords: string[];
   locations: string[];
   alert_threshold: number;
+  // Migration 101 — absent tant qu'elle n'est pas appliquée.
+  alert_email?: boolean | null;
   // Migration 030 — absents tant qu'elle n'est pas appliquée.
   study_level?: string | null;
   earliest_start?: string | null;
@@ -576,6 +579,7 @@ function toProfile(row: ProfileRow): Profile {
     excludeKeywords: row.exclude_keywords,
     locations: row.locations,
     alertThreshold: row.alert_threshold,
+    alertEmail: row.alert_email === true,
     studyLevel: isStudyLevel(row.study_level) ? row.study_level : null,
     earliestStart: row.earliest_start ?? null,
     maxFullTimeMonths: row.max_full_time_months ?? null,
@@ -741,6 +745,20 @@ export async function supabaseOpportunitiesByIds(sb: SupabaseClient, ids: string
   return (await fetchOpportunitiesByIds(sb, ids)).map(toOpportunity);
 }
 
+/**
+ * Éligibilité du compte pour une offre, lue dans SA lecture (`my_opportunity`) à l'ouverture
+ * de la fiche. `null` : annonce jamais analysée pour lui, ou offre qu'il ne voit pas.
+ */
+export async function supabaseEligibility(sb: SupabaseClient, opportunityId: string): Promise<Eligibility | null> {
+  const { data, error } = await sb
+    .from(OPPORTUNITY_VIEW)
+    .select("fit_verdict,fit_gaps,fit_checked_at")
+    .eq("id", opportunityId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return parseEligibility(data);
+}
+
 /** Erreur PostgREST « fonction absente du cache de schéma » : la migration 025 n'est pas (encore) là. */
 function isMissingRpc(error: { code?: string; message: string } | null): boolean {
   return !!error && (error.code === "PGRST202" || error.code === "42883");
@@ -806,6 +824,7 @@ export const EMPTY_PROFILE: Profile = {
   excludeKeywords: [],
   locations: [],
   alertThreshold: 75,
+  alertEmail: false,
   studyLevel: null,
   earliestStart: null,
   maxFullTimeMonths: null,
@@ -1235,6 +1254,7 @@ export async function persistProfile(
     exclude_keywords: profile.excludeKeywords,
     locations: profile.locations,
     alert_threshold: profile.alertThreshold,
+    alert_email: profile.alertEmail,
     study_level: profile.studyLevel,
     earliest_start: profile.earliestStart,
     max_full_time_months: profile.maxFullTimeMonths,
@@ -1248,8 +1268,8 @@ export async function persistProfile(
   if (!prev) {
     // Premier profil de ce compte. `user_id` : la base le pose aussi (défaut), l'écrire
     // rend l'intention lisible — la RLS refuse toute autre valeur.
-    const { error: insertError } = await sb.from("profile").insert({ user_id: await sessionUserId(sb), ...fields });
-    if (insertError) throw new Error(insertError.message);
+    const userId = await sessionUserId(sb);
+    await writeProfileFields(fields, (row) => sb.from("profile").insert({ user_id: userId, ...row }));
     // Tout est à faire : première notation, et classement (copies d'une même annonce).
     return { rescore: true, rerank: true };
   }
@@ -1266,9 +1286,26 @@ export async function persistProfile(
     },
     { ...places, languages, studyLevel: profile.studyLevel },
   );
-  const { error: updateError } = await sb.from("profile").update(fields).eq("id", prev.id);
-  if (updateError) throw new Error(updateError.message);
+  await writeProfileFields(fields, (row) => sb.from("profile").update(row).eq("id", prev.id));
   return { rescore, rerank };
+}
+
+/**
+ * Écrit les champs d'un profil. Tant que la migration 101 n'est pas appliquée, la base n'a pas
+ * `alert_email` : le reste du profil s'écrit quand même (l'accueil et Réglages ne tombent
+ * pas), l'adhésion à l'e-mail du jour attend la colonne.
+ */
+export async function writeProfileFields<T extends { alert_email?: boolean }>(
+  fields: T,
+  write: (row: Omit<T, "alert_email"> & { alert_email?: boolean }) => PromiseLike<{ error: { message: string } | null }>,
+): Promise<void> {
+  let { error } = await write(fields);
+  if (error && error.message.includes("alert_email")) {
+    const rest: Omit<T, "alert_email"> & { alert_email?: boolean } = { ...fields };
+    delete rest.alert_email;
+    ({ error } = await write(rest));
+  }
+  if (error) throw new Error(error.message);
 }
 
 /* ------------------------------------------------------------------ */

@@ -415,6 +415,35 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .m-sect p { font-size: 1.25rem; line-height: 1.6; color: var(--ink-2); max-width: 64ch; }
 .m-sect p + p { margin-top: 9px; }
 
+/* Éligibilité (fiche) : le verdict du compte, ce qui se discute, ce qui est rempli. */
+.elig h3 { display: flex; align-items: center; gap: 8px; }
+.elig-verdict {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  font-size: 1.1rem; font-weight: 600; letter-spacing: 0; color: var(--ink-2);
+}
+.elig-verdict.is-ok { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 42%, var(--line)); }
+.elig-verdict.is-a_risque { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 42%, var(--line)); }
+.elig-verdict.is-hors_cible { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 48%, var(--line)); }
+.elig-list { list-style: none; margin: 10px 0 0; padding: 0; max-width: 64ch; }
+.elig-item { padding: 9px 0; border-top: 1px solid var(--line); }
+.elig-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.elig-req { min-width: 0; font-size: 1.25rem; line-height: 1.45; color: var(--ink); }
+.elig-status { flex: none; font-size: 1.15rem; font-weight: 500; color: var(--ink-3); }
+.elig-item.is-a_risque .elig-status { color: var(--warn); }
+.elig-item.is-hors_cible .elig-status { color: var(--danger); }
+.m-sect p.elig-note { margin-top: 2px; font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+.m-sect p.elig-note::first-letter { text-transform: uppercase; }
+.elig-quote {
+  margin: 6px 0 0; padding-left: 10px; border-left: 1px solid var(--line-strong);
+  font-size: 1.15rem; line-height: 1.5; color: var(--ink-3);
+}
+.elig-met { margin-top: 10px; max-width: 64ch; border-top: 1px solid var(--line); }
+.elig-met > summary { cursor: pointer; padding: 9px 0; font-size: 1.15rem; color: var(--ink-3); list-style-position: inside; }
+.elig-met > summary:hover { color: var(--ink-2); }
+.elig-met > .elig-list { margin-top: 0; }
+.m-sect p.elig-foot { margin-top: 10px; font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+
 /* Timeline d'activité */
 .timeline { position: relative; padding-left: 17px; }
 .timeline::before { content: ""; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 1px; background: var(--line-strong); }
@@ -964,6 +993,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 @media (pointer: coarse) {
   .btn, .filter, .tier, .iconbtn, .side-link, .side-me, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
   .tiers-reset, .tag-more, .col-add, .block-link, .field-in, .net-select { min-height: 44px; }
+  .elig-met > summary { padding: 14px 0; }   /* 44 px, le triangle natif reste */
+  .set-field .r-check { min-height: 44px; }
   .iconbtn, .searchbtn { min-width: 44px; }
   .btn-sm { min-height: 40px; }
   .tag { height: 32px; padding-left: 11px; }

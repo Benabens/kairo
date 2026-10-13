@@ -1,4 +1,4 @@
-# Scrape quotidien : sources → règles → scoring LLM (si clé) → Supabase → alertes.
+# Scrape quotidien : sources → règles → Supabase → classement (sans IA) → alertes.
 #
 # Secrets requis   : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (déjà posés).
 # Aucun appel LLM ici : le propriétaire est noté sur son Mac (abonnement), les autres
@@ -6,7 +6,8 @@
 # pas un secret de ce dépôt.
 # Secrets optionnels :
 #   RESEND_API_KEY    — envoi réel des alertes email (sinon : simulation loggée).
-#   KAIRO_ALERT_TO    — destinataire des alertes (défaut dans le code).
+#   KAIRO_ALERT_TO    — destinataire des alertes du propriétaire (défaut : l'adresse de son compte).
+# Variable de repo optionnelle : KAIRO_ALERT_MAX_MAILS — e-mails d'alerte par scan (défaut 50).
 # Variables de repo (plafonds de coût LLM, optionnelles) :
 #   KAIRO_MAX_NEW_SCORES     — nouveautés notées par run (défaut 500)
 #   KAIRO_MAX_RESCORE_STALE  — offres à ancienne stratégie renotées par run (défaut 100)
@@ -47,6 +48,10 @@ jobs:
       ALLOWED_EMAIL: ${{ vars.ALLOWED_EMAIL }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       KAIRO_ALERT_TO: ${{ secrets.KAIRO_ALERT_TO }}
+      # Expéditeur des alertes (domaine vérifié dans Resend, docs/EMAIL.md). Sans elle, le
+      # repli `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend lui-même.
+      KAIRO_ALERT_FROM: ${{ vars.KAIRO_ALERT_FROM }}
+      KAIRO_ALERT_MAX_MAILS: ${{ vars.KAIRO_ALERT_MAX_MAILS }}
       JSEARCH_API_KEY: ${{ secrets.JSEARCH_API_KEY }}
       # Plafonds de coût LLM ; variables de repo optionnelles (défauts 500 / 100).
       KAIRO_MAX_NEW_SCORES: ${{ vars.KAIRO_MAX_NEW_SCORES }}
@@ -105,14 +110,26 @@ jobs:
       # doublons entre sources, notes corrigées par la faisabilité. Déterministe, aucun
       # appel à une IA, idempotent. --scheduled : ne fait RIEN tant que le premier recalcul
       # n'a pas été lancé à la main (il réécrit toutes les lectures : c'est une décision).
-      # Placé en dernier : un échec rougit le run sans rien empêcher de ce qui précède.
+      # Placé après tout ce qui écrit le catalogue : un échec rougit le run sans rien
+      # empêcher de ce qui précède.
       # `!cancelled()` : c'est LE recalcul planifié de tous les comptes, hors du Mac ; il
       # tourne même si une étape d'avant a échoué (un scan partiel reste à classer, et un
       # profil modifié en base depuis la veille doit être rattrapé).
       - name: Classement — faisabilité et doublons, tous les comptes (sans IA)
+        id: rerank
         if: ${{ !cancelled() }}
         run: uv run python rerank.py --all --scheduled 2>&1 | tee rerank.log
 
+      # Alerte e-mail des comptes qui l'ont demandée (`profile.alert_email`, migration 101 ;
+      # avant elle : le compte du scan seul) : leurs offres vues depuis moins de 48 h dont la
+      # note CORRIGÉE atteint leur seuil, 20 lignes au plus et le décompte du reste. Après le
+      # classement, jamais avant : les doublons du jour sont élus (une copie cachée ne part
+      # pas) et les notes sont corrigées par la faisabilité. Si le classement a échoué, rien
+      # ne part : les offres du jour partiront demain, elles seront encore récentes.
+      # Sans RESEND_API_KEY : simulation.
+      - name: Alertes e-mail — offres récentes au-dessus du seuil
+        if: ${{ !cancelled() && steps.rerank.outcome == 'success' }}
+        run: uv run python alerts.py 2>&1 | tee alerts.log
 
       - name: Récapitulatif
         if: always()
@@ -135,5 +152,9 @@ jobs:
             echo "### Classement (sans IA)"
             echo '```'
             tail -n 12 rerank.log 2>/dev/null || echo "(non exécuté)"
+            echo '```'
+            echo "### Alertes e-mail"
+            echo '```'
+            tail -n 20 alerts.log 2>/dev/null || echo "(non exécutées)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

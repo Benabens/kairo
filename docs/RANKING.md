@@ -17,7 +17,8 @@ Une lecture (`opportunity_user`, une ligne par compte et par offre) porte deux n
 | `rank_flags` | ce que le calcul a relevé (voir § 4). | le classement |
 
 L'app ne change pas : elle affiche et trie `score` / `score_reason` (`my_opportunity`,
-`inbox_view`), les alertes partent sur `score`.
+`inbox_view`), les alertes partent sur `score` — la note corrigée, jamais une note brute
+(`docs/EMAIL.md`, « Alertes d'offres »).
 
 L'IA note l'intérêt, et seulement l'intérêt. Son prompt dit toujours « n'abaisse jamais une offre à
 cause de son pays » : c'est voulu, la faisabilité est calculée à part, de façon déterministe.
@@ -317,8 +318,11 @@ jour, soit 0,0025 $ par jour et 0,08 $ par mois s'il épuise son quota chaque jo
 au plus 0,025 $ le premier jour (50 annonces), puis les seules nouvelles entrées de sa tête de
 classement. Ce sont des estimations : aucun appel n'a été fait pour les établir.
 
-Le verdict (`fit_verdict`) est écrit dans la lecture du compte, mais l'app ne l'affiche pas
-encore : aujourd'hui, ce que le compte voit de ce travail, c'est son classement corrigé.
+Le verdict (`fit_verdict`) est écrit dans la lecture du compte, et la fiche de l'offre
+l'affiche (bloc « Éligibilité » : le verdict, ce qui se discute avec la phrase de l'annonce,
+puis les points sans difficulté, repliés ; lecture `app/src/lib/eligibility.ts`, chargée à
+l'ouverture de la fiche). Purement indicatif : rien n'est écarté. Une annonce jamais lue n'a
+pas de bloc — pas de verdict inventé.
 
 Reste ouvert : la décision sur les exigences communes à tous les comptes (`docs/TENANCY.md` § 9).
 
@@ -328,15 +332,14 @@ Reste ouvert : la décision sur les exigences communes à tous les comptes (`doc
   dit ni son niveau ni sa langue de travail, et `requirements.py --top` ne peut pas la lire. Au
   13/10, 31 des 50 premiers stages du compte de test propriétaire n'ont pas de texte (Stellantis,
   MBDA, Airbus, CEA, EDF…) : ils gardent leur note d'intérêt, alors que les annonces des mêmes
-  employeurs qui ont leur texte demandent presque toutes un Bac+5. La suite utile : aller
-  chercher le texte des offres de tête (une cinquantaine par jour), pas de tout le catalogue.
+  employeurs qui ont leur texte demandent presque toutes un Bac+5. Ce texte n'est pas à portée
+  d'une collecte : voir § 11 (mesure, et ce qui le débloque).
 - **Notes tassées** : les notes de l'IA se regroupent sur quelques valeurs (82, 85, 88). La
   médiane entre copies (§ 5) stabilise une annonce lue plusieurs fois ; resserrer l'échelle
   demanderait de refaire les notes avec un barème plus fin, donc de renoter.
 - **Type de contrat à la source** : la règle du contrat (§ 4) fait descendre une annonce mal
   rangée, elle ne la range pas dans l'espace des postes. Corriger l'espace au catalogue est une
   autre décision (le scan du lendemain la rangerait de nouveau en stage).
-- **Affichage de l'éligibilité** : `fit_verdict` n'est lu par aucun écran.
 - **Alias de sociétés** : la liste part des doublons observés le 12/10 ; elle s'étend à la main.
 
 ## 10. Mesure du 13/10 (étape B)
@@ -360,3 +363,42 @@ Ce qui arrive aux 470 stages à 80 et plus : 309 ne bougent pas, 108 étaient de
 32 demandent un niveau au-dessus (Natixis « Stage - 6 mois » 90 → 77, Doctolib « final year of a
 degree » 90 → 77), 20 prennent la médiane de leurs copies, 1 est un poste confirmé. 330 annonces
 portent une médiane ; 3 passent au-dessus de 80, 9 en dessous. Une seconde passe n'écrit rien.
+
+## 11. Le texte des offres de tête (mesure du 13/10)
+
+Lecture seule de la prod, compte de test propriétaire. La question : peut-on aller chercher le
+texte des offres de tête sur des sources publiques, robots.txt respecté, sans jamais lire
+LinkedIn ?
+
+| | |
+|---|---:|
+| Reprises LinkedIn visibles sans texte, dans tout le catalogue | 12 582 |
+| … dont notées 70 et plus | 644 |
+| … dont la même annonce existe ailleurs au catalogue avec son texte | 8 |
+| Offres sans texte parmi les 100 premiers stages | 58 |
+| … toutes des reprises LinkedIn | 58 |
+| … chez un employeur qui a déjà une source directe | 10 |
+
+Une offre sans texte est une reprise LinkedIn : la liste que rend LinkedIn ne porte pas le
+texte, et le lire demande d'ouvrir la page de chaque annonce (`linkedin_fetch_description`,
+laissé éteint ; consigne du 13/10 : jamais LinkedIn). Hors LinkedIn, ce texte n'existe
+que sur la page carrière de l'employeur. Or 48 des 58 offres viennent d'employeurs dont Kairo
+ne lit aucune page carrière (MBDA, Dassault Systèmes, CEA, Airbus, Stellantis, EDF, Sopra
+Steria, Framatome…), et pour les dix autres l'annonce n'est pas sur la page de l'employeur, ou
+y figure sous un autre lieu : une annonce à plusieurs lieux (« London, Paris, Zurich ») est
+une seule ligne côté employeur et une ligne par ville côté LinkedIn.
+
+**Conséquence : aucune collecte n'a été écrite** — elle n'aurait rien eu à lire. À la place :
+
+- `scraper/head_text.py` (lecture seule) dit, pour la tête d'un compte, chez quels employeurs
+  le texte manque et s'ils ont une source directe : c'est la liste des pages carrières à
+  ajouter au registre, la plus utile d'abord (`docs/SOURCES.md` : une source n'entre qu'après
+  lecture de ses conditions d'utilisation et décision) ;
+- la fiche montre l'éligibilité quand l'annonce a pu être lue (§ 8), et rien quand elle ne l'a
+  pas été : une offre sans texte n'a pas de verdict.
+
+Ce qui débloquerait le reste, par ordre d'effet : (1) les pages carrières de la vingtaine
+d'employeurs qui tiennent la tête ; (2) une règle du barème pour « texte absent, niveau non
+vérifié », qui ferait passer les annonces lues devant celles qui ne le sont pas — c'est un
+changement de barème, donc une décision ; (3) les annonces à plusieurs lieux dans l'élection
+des doublons (8 offres à 70 et plus aujourd'hui).

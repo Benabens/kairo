@@ -33,6 +33,7 @@ import {
   removeApplication,
   mockInboxView,
   mockTodaySlice,
+  supabaseEligibility,
   supabaseInboxView,
   supabaseSearchOpportunities,
   supabaseTodaySlice,
@@ -52,7 +53,8 @@ import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
 import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
 import { htmlToText } from "./html-text";
-import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
+import type { Eligibility } from "./eligibility";
+import { MOCK_ELIGIBILITY, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
@@ -253,6 +255,16 @@ export async function fetchDescription(opportunityId: string): Promise<string> {
     .maybeSingle();
   if (error) throw new Error(error.message);
   return htmlToText((data as { description: string | null } | null)?.description ?? "");
+}
+
+/**
+ * Éligibilité du compte pour une offre, lue à l'ouverture de la fiche (`lib/eligibility.ts`).
+ * `null` : annonce jamais analysée. Sans base (démo) : celle des fixtures.
+ */
+export async function fetchEligibility(opportunityId: string): Promise<Eligibility | null> {
+  const sb = await serverSupabase();
+  if (!sb) return MOCK_ELIGIBILITY[opportunityId] ?? null;
+  return supabaseEligibility(sb, opportunityId);
 }
 
 const TIER_IDS = new Set<string>([...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => t.id));

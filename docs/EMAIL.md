@@ -46,6 +46,51 @@ Les gabarits par défaut sont en anglais. À remplacer pour *Magic Link* et *Con
 
 Le lien pointe vers `/auth/confirm` de l'app (flux déjà en place), jamais vers `{{ .ConfirmationURL }}`.
 
+## Alertes d'offres (`scraper/alerts.py`)
+
+Une étape du scan quotidien, placée **après** le recalcul du classement (`scrape.yml`) : les
+doublons du jour sont élus et les notes corrigées par la faisabilité. Si le classement a
+échoué, l'étape ne tourne pas : les offres du jour partent le lendemain, encore récentes. Un
+`ingest.py` lancé à la main n'envoie plus rien : c'est `alerts.py` qui envoie.
+
+**Qui la reçoit** : les comptes qui l'ont demandée — case « E-mail du jour » de Réglages,
+`profile.alert_email` (migration 101), **éteinte par défaut**. Le compte du propriétaire, qui
+la recevait déjà, la garde. Chacun la reçoit à son adresse de connexion et à son seuil ;
+`KAIRO_ALERT_TO` ne redirige que celle du propriétaire. Le pied de l'e-mail renvoie à Réglages
+pour changer le seuil ou ne plus le recevoir. Avant la migration 101, seul le compte du scan
+la reçoit, comme avant elle.
+
+Ce qu'une alerte porte, pour tout compte :
+
+- des annonces **récentes seulement** : vues pour la première fois depuis moins de 48 h
+  (`RECENT_HOURS`, plus trois heures de marge : un scan ne part pas à l'heure dite et dure).
+  Aucun arriéré ne part, ni pour un compte qui vient de s'inscrire, ni après une période sans
+  clé d'envoi. La fenêtre couvre le scan, la notation de la nuit et les deux scans suivants ;
+  une offre notée plus tard que cela ne part pas ;
+- une annonce **déjà connue** du compte sous une autre source n'est pas une nouvelle : ni
+  celle qui est déjà partie sous sa première source, ni celle qu'une page carrière rejoint
+  alors qu'il la voyait depuis des semaines (une source qu'on ajoute ne rejoue pas l'arriéré) ;
+- la **note corrigée** (`rank_version` posé) : une note brute attend le classement ;
+- **jamais une copie** : ni une ligne cachée derrière une autre source, ni deux lignes de la
+  même annonce dans le même e-mail ;
+- ni une offre écartée par les règles du compte, ni une offre qu'il a ajoutée lui-même, ni
+  une offre qu'il a déjà triée (Wishlist, Ignorer) : elle n'est plus dans l'Inbox où l'e-mail
+  renvoie ;
+- **20 lignes au plus**, les mieux notées, puis « Et N autres dans ton Inbox ». Tout ce qui
+  est annoncé ou compté est marqué (`alerted_at`) : rien ne revient le lendemain.
+
+**Plafond** : au plus 50 e-mails d'alerte par scan (`KAIRO_ALERT_MAX_MAILS`, variable de
+dépôt). Le compte du scan passe d'abord, les autres à tour de rôle (`alerts.turn` : l'ordre
+avance d'un plafond par jour, ce ne sont jamais les mêmes qui attendent). La fenêtre couvrant
+deux scans, personne ne manque une offre tant que les comptes abonnés ne dépassent pas deux
+fois le plafond ; au-delà, passer à l'offre payante de Resend — son quota ci-dessous est
+partagé avec les liens de connexion. Sans `RESEND_API_KEY` : simulation, rien n'est marqué.
+Aperçu pour son compte, e-mail affiché en entier : `uv run python alerts.py --test`.
+
+Le journal du scan ne porte que des nombres : ni adresse, ni identifiant de compte, ni titre
+d'offre, ni raison d'une note — même en simulation. `scrape_run` (lu par le propriétaire) ne
+reçoit que le compte du scan.
+
 ## Plafonds à connaître
 
 - **Resend gratuit : 100 e-mails par jour, 3 000 par mois.** Chaque connexion par lien en consomme un. C'est le premier plafond atteint si l'ouverture marche : au-delà de ~60 connexions par jour, passer à l'offre payante (20 $/mois, 50 000 e-mails). Google ne consomme aucun e-mail.
