@@ -72,6 +72,8 @@ class BoardTarget:
     `all_titles` : board réservé aux étudiants — tout est collecté, sans filtre de titres.
     `owner_only` : source réservée au propriétaire (ses conditions interdisent la reprise) —
     ses offres ne sont jamais montrées à un autre compte ; c'est la base qui le tient (106).
+    `season` : page relue aussi dans la journée (`run.py --only season`), pour qu'un stage
+    qui s'ouvre soit vu le jour même.
     """
 
     provider: str
@@ -81,6 +83,7 @@ class BoardTarget:
     params: Mapping[str, Any] = field(default_factory=dict, hash=False, compare=False)
     all_titles: bool = False
     owner_only: bool = False
+    season: bool = False
 
     @property
     def source(self) -> str:

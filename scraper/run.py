@@ -6,6 +6,8 @@ nb après dédoublonnage, erreurs).
 
     cd scraper && uv run python run.py
     cd scraper && uv run python run.py --only boards   # les pages carrières du registre seules
+    cd scraper && uv run python run.py --only season   # la passe de la journée : les pages
+                                                       # marquées `season`, les seules nouvelles
 
 Pas de base de données, pas de scoring, pas d'alertes : c'est une passe de
 validation de la QUALITÉ des données brutes.
@@ -226,6 +228,26 @@ def boards_refresh_due(today: date | None = None) -> bool:
     return (today or date.today()).weekday() == 0
 
 
+def only_new(offers: list[RawOpportunity], known: registry.Known) -> list[RawOpportunity]:
+    """Passe « saison » : ce que le catalogue ne tient pas encore, ni par son adresse ni par
+    son empreinte d'upsert (la même annonce sous une adresse écrite autrement)."""
+    return [o for o in offers if o.url not in known.urls and _hash(o) not in known.hashes]
+
+
+def all_down(board_stats: dict[str, dict]) -> bool:
+    """Aucune des pages lues n'a répondu : une panne (réseau, relais de sortie), pas « rien
+    de nouveau »."""
+    return bool(board_stats) and all(board.get("error") for board in board_stats.values())
+
+
+def tell_workflow(name: str, value: object) -> None:
+    """Une sortie d'étape GitHub Actions (`steps.<id>.outputs.<name>`) ; rien hors d'un run."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{name}={value}\n")
+
+
 def write_csv(items: list[RawOpportunity], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     columns = RawOpportunity.csv_columns()
@@ -239,9 +261,11 @@ def write_csv(items: list[RawOpportunity], path: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Scan des sources (aucune écriture en base).")
     ap.add_argument(
-        "--only", choices=["boards"],
+        "--only", choices=["boards", "season"],
         help="boards : les pages carrières du registre seules (première collecte d'une "
-             "source, sans LinkedIn / Indeed ni les événements)",
+             "source, sans LinkedIn / Indeed ni les événements) ; season : la passe de la "
+             "journée — les pages marquées `season`, leurs listes et le détail des seules "
+             "annonces nouvelles, rien d'écrit quand rien n'est nouveau",
     )
     args = ap.parse_args()
 
@@ -264,7 +288,15 @@ def main() -> None:
 
     client = catalogue_client()
     targets = registry.targets(client)
-    known = set() if boards_refresh_due() else registry.known_urls(client)
+    season = args.only == "season"
+    seen = registry.Known()
+    if season:
+        # Jamais de relecture complète ici, même le lundi : c'est le scan quotidien qui la fait.
+        targets = [target for target in targets if target.season]
+        seen = registry.known_postings(client, [target.source for target in targets])
+        known = set(seen.urls)
+    else:
+        known = set() if boards_refresh_due() else registry.known_urls(client)
     print(f"Registre : {len(targets)} boards · {len(known)} annonce(s) déjà collectée(s) "
           "dont le détail n'est pas redemandé")
     # Le registre contient aussi des boards ajoutés par des comptes : les pages carrières
@@ -274,7 +306,7 @@ def main() -> None:
         config, targets=targets, known_urls=known, http=relay.enter_context(public_client())
     )
 
-    sources: list[Source] = [boards] if args.only == "boards" else [
+    sources: list[Source] = [boards] if args.only else [
         boards,
         JobSpySource(config),
         # Après JobSpy : sa contribution nette se mesure contre ATS + JobSpy.
@@ -305,7 +337,8 @@ def main() -> None:
 
     print("\n" + "-" * 64)
     print("Par source (avant dédoublonnage) :")
-    for site in sorted(set(sites) | set(per_source)):
+    # Une passe limitée aux pages carrières n'interroge pas les sites de la configuration.
+    for site in sorted((set() if args.only else set(sites)) | set(per_source)):
         n = per_source.get(site, 0)
         flag = "  ⚠ 0 résultat (bloqué / rate-limited ?)" if n == 0 else ""
         print(f"  {site:<12} : {n:>4}{flag}")
@@ -325,6 +358,21 @@ def main() -> None:
 
     deduped, removed, jsearch_contribution = dedupe_with_increment(raw, "jsearch:")
     print(f"\nAprès dédoublonnage : {len(deduped)}  ({removed} doublon(s) retiré(s))")
+    if season:
+        if all_down(board_stats):
+            # Une veille qui ne lit plus rien doit se voir : le run échoue.
+            for message in sorted(set(errors)):
+                print(f"  · {message}")
+            raise SystemExit("Passe saison : aucune page n'a répondu.")
+        listed = len(deduped)
+        deduped = only_new(deduped, seen)
+        print(f"Passe saison : {len(deduped)} annonce(s) nouvelle(s) sur {listed} lue(s)")
+        tell_workflow("new", len(deduped))
+        if not deduped:
+            # Rien de nouveau : ni CSV ni journal de scan. Les incidents restent dits ici.
+            for message in sorted(set(errors)):
+                print(f"  · {message}")
+            return
 
     # Date limite de candidature lue dans la description quand l'annonce la
     # donne en clair (« Application deadline: … », « Date limite : … ») — les
@@ -364,7 +412,12 @@ def main() -> None:
         "errors": errors[:50],
         "per_source": dict(per_source),
         # Par board du registre : annonces listées, gardées, déjà connues, requêtes, durée.
-        "source_metrics": {"jsearch": jsearch_metrics, "boards": boards.stats.get("boards", {})},
+        "source_metrics": {
+            "jsearch": jsearch_metrics,
+            "boards": boards.stats.get("boards", {}),
+            # Ce que le run a parcouru : tout (absent), ou les seules pages « saison ».
+            **({"scope": "season"} if season else {}),
+        },
         "raw_total": len(raw),
         "kept": len(deduped),
     }
