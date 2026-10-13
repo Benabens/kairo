@@ -56,6 +56,21 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
 5 ter. **Recalcul du classement** (job `rerank`, backend `none`, migration 100) : aucune IA, donc ni
    routage, ni quota, ni plafond. Le worker le prend pour TOUS les comptes, propriétaire compris,
    avant les jobs d'IA : un changement de profil dans l'app se voit en quelques secondes.
+5 quater. **Capture du Réseau** (job `capture_extract`, migration 115, `docs/LLM-ROUTING.md`) : la
+   note qu'une personne attend DEVANT SON ÉCRAN parce que Gemini n'a pas répondu (propriétaire), ou
+   parce que son compte n'a pas Gemini (tous les autres). Elle a sa voie rapide : un fil à part
+   regarde la file toutes les 2 s, pour qu'une longue passe de notation ne la fasse pas patienter.
+   Un appel, dans le processus (`capture_extract.py`), 45 s au plus. Avant l'appel : interrupteur
+   `KAIRO_CAPTURE_PUBLIC` (absent = ouvert ; `0` = plus aucune lecture pour les comptes publics,
+   l'écran dit de compléter à la main), plafond global, plafond du compte, quota du plan
+   (`capture_extractions_per_month` : 30 en gratuit, 300 en Pro — défaut du 13/10, à confirmer
+   par Ben). Refus, panne ou note de plus de 3 minutes : le job est fermé avec sa raison, jamais
+   « retenté plus tard ». Toutes les 5 minutes, `capture_job_purge` efface les notes restées en
+   file plus de 15 minutes. L'appel est compté (`llm_usage`, kind `capture_extract`).
+   **Le compte du propriétaire** passe par son abonnement : LaunchAgent
+   `scraper/com.ben.kairo-capture-worker.plist` sur son Mac (`llm_worker.py --backend claude-cli
+   --captures`, en continu, ce type de job seulement). Installation : en tête du fichier. Mac
+   endormi : passé une minute l'écran le dit et propose de relancer la lecture.
 6. Redéploiement ou arrêt : la passe en cours est interrompue, son job remis en file aussitôt ; un
    job resté « running » plus de 20 minutes (worker tué net) est remis en file, balayage toutes les
    10 minutes. Un lot déjà soumis est repris, pas repayé, et pèse dans le plafond global dès sa

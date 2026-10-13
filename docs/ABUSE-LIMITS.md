@@ -22,6 +22,7 @@ Rien de tout cela n'est dans le code : ce sont des réglages.
 | Action | Plafond | Branchée dans |
 |---|---|---|
 | `capture` | 30 par heure | `/api/reseau/extract` |
+| `capture_job` | 30 par heure | RPC `capture_job_enqueue` (migration 115) : note mise en file — bornée en base, un appel direct de la RPC n'y échappe pas |
 | `scan` | 4 par heure | `/api/scan` (réservée au propriétaire) |
 | `billing_checkout` | 10 par heure | `/api/billing/checkout` |
 | `billing_portal` | 20 par heure | `/api/billing/portal` |

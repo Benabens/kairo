@@ -9,28 +9,61 @@ crédits API (backend `sdk`, `ANTHROPIC_API_KEY`). Deux règles dures, codées e
    Zéro euro dépensé pour Ben.
 2. **Jamais un job d'utilisateur externe sur `claude-cli`.** L'abonnement est personnel.
 
-## Exception documentée : la Capture du Réseau (28/09/2026)
+## Exception documentée : la Capture du Réseau (28/09/2026, revue le 13/10/2026)
 
 **Seule** exception à « Vercel n'appelle jamais d'IA » : `POST /api/reseau/extract`
-(« Noter une rencontre »). Ben attend la fiche proposée dans la seconde (souvent au
-téléphone) ; une file traitée par le Mac toutes les 30 min ne convient pas.
+(« Noter une rencontre »). La personne attend la fiche proposée dans la seconde (souvent au
+téléphone). Vercel n'appelle que **Gemini**, et seulement pour le **propriétaire** (sa clé, son
+coût ; `LEGAL-TODO.md` § 4 : tant que la clé est sur l'offre gratuite, aucune note d'un autre
+compte ne doit y passer).
 
-- Fournisseur : **Gemini** via son endpoint compatible OpenAI — `LLM_BASE_URL`, `LLM_MODEL`
-  (défaut `gemini-flash-latest`), `LLM_API_KEY` (serveur seul, jamais `NEXT_PUBLIC_`, jamais
-  committée ; poussée par `deploy.sh` en variable **sensible**).
-- Surcharge (503 « high demand », 429) : le modèle de repli `LLM_MODEL_FALLBACK` (défaut
-  `gemini-flash-lite-latest`) est essayé dans le même budget de 50 s ; sinon extraction minimale.
-- Coût borné : route réservée au propriétaire (email du JWT = `ALLOWED_EMAIL`, en plus du
-  middleware), note ≤ 6 000 caractères, sortie ≤ 2 000 tokens, `maxDuration = 60`, budget
-  total 50 s. Un clic peut produire plusieurs tentatives uniquement sur surcharge/erreur serveur.
-  La route refait elle-même le contrôle de session **avant** fixtures et LLM : une preview sans
-  configuration Supabase ne peut donc pas consommer la clé Gemini. Exception : bypass de
-  développement explicitement activé, hors production et sur un hôte local seulement.
+- Fournisseur : Gemini via son endpoint compatible OpenAI — `LLM_BASE_URL`, `LLM_API_KEY`
+  (serveur seul, jamais `NEXT_PUBLIC_`, jamais committée ; poussée par `deploy.sh` en variable
+  **sensible**).
+- **Chaîne de modèles** (`lib/reseau/llm.ts`) : `LLM_MODEL` (défaut `gemini-flash-latest`),
+  `LLM_MODEL_FALLBACK` (défaut `gemini-flash-lite-latest`), puis des modèles STABLES nommés
+  (`LLM_MODEL_STABLE`, défaut `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`,
+  `gemini-3.1-flash-lite` — documentation Google du 13/10/2026). Une autre génération ne
+  partage pas le pic de demande de la dernière.
+- **Surcharge** (503 « high demand », 429, 5xx, réseau, réponse sans JSON, appel sans réponse) :
+  modèle suivant. Chaque appel a SON délai (18 s) ; trois tours au plus, douze appels au plus,
+  recul de 1 s puis 2,5 s entre deux tours (ou le `Retry-After` du fournisseur, 5 s au plus) ;
+  budget total 35 s, `maxDuration = 60`. Un modèle que Google refuse (404, 400) sort de la
+  chaîne sans la casser ; clé refusée (401, 403) : arrêt.
+- **Gemini muet, ou compte sans Gemini → la note part en file** : job `llm_job`
+  « `capture_extract` » (migration 115, RPC `capture_job_enqueue`). La route rend TOUT DE SUITE
+  une fiche minimale, déjà modifiable ; l'écran suit le job (`GET /api/reseau/extract/[id]`,
+  toutes les 2 s, une minute au plus) et complète ce que la personne n'a pas touché
+  (`mergeDraft`). Le job suit la règle de routage de tous les jobs : propriétaire → `claude-cli`
+  sur son Mac (LaunchAgent `com.ben.kairo-capture-worker`) ; autre compte → worker Railway
+  `sdk`, interrupteur `KAIRO_CAPTURE_PUBLIC`, plafond global, plafond du compte et quota du
+  plan vérifiés AVANT l'appel (`docs/LLM-WORKER.md` § Capture). Jamais « on réessaiera dans
+  30 minutes » : lu tout de suite, ou échec dit à l'écran (avec « Relancer la lecture » quand
+  cela peut aboutir).
+- **Un champ n'est rempli que s'il est dans la note**, quel que soit le lecteur
+  (`groundExtraction`) : nom, téléphone, e-mail, ville, organisation absents de la note sont
+  jetés (une organisation déjà connue du compte peut porter son nom de la base). Les citations
+  des liens restent vérifiées (`parseExtraction`).
+- **Le même prompt des deux côtés** : `systemPrompt` (app) et `capture_extract.system_prompt`
+  (worker) sont deux copies tenues par un fichier témoin,
+  `scraper/tests/fixtures/capture/prompt.json`. Du job ne partent que la note et son contexte
+  (date, contacts connus, tags), bornés par la RPC — jamais une règle ni un modèle.
+- **La note ne reste pas en file** (elle parle de tiers) : effacée quand l'écran ferme son job
+  (`DELETE /api/reseau/extract/[id]` → `capture_job_close`), à la note suivante du compte, et
+  par le ménage du worker au bout de 15 minutes (`capture_job_purge`). Elle n'apparaît dans
+  aucun journal.
+- Coût borné : cadence par compte (`capture` 30 / h sur la route, `capture_job` 30 / h dans la
+  RPC), note ≤ 6 000 caractères, sortie ≤ 2 000 tokens. La route refait elle-même le contrôle
+  de session **avant** fixtures et IA. Exception : bypass de développement explicitement
+  activé, hors production et sur un hôte local seulement.
 - Une notification LinkedIn courte (« X a commencé un nouveau poste chez Y ») est lue SANS
-  LLM (`lib/reseau/job-change.ts`). LLM absent ou en panne : extraction minimale, dite à Ben.
-- Rien n'est écrit par la route : elle renvoie un brouillon ; l'écriture attend la validation.
-- Code : `app/src/lib/reseau/llm.ts` (appel), `lib/reseau/capture.ts` (prompt, lecture
-  tolérante, citations vérifiées), `app/api/reseau/extract/route.ts`.
+  IA (`lib/reseau/job-change.ts`).
+- Rien n'est écrit par ces routes dans le Réseau : elles rendent un brouillon ; l'écriture
+  attend la validation.
+- Code : `app/src/lib/reseau/llm.ts` (chaîne Gemini), `capture-read.ts` (qui lit, ce que
+  l'écran apprend), `capture.ts` (prompt, garde-fous, fusion), `capture-server.ts`,
+  `app/api/reseau/extract/` ; `scraper/capture_extract.py`, `llm_worker.py` (`run_capture_job`,
+  `serve_captures`).
 
 Tout le reste de l'IA Kairo (notation, échéances, exigences, candidatures) reste dans la
 file `llm_job` exécutée par le Mac, comme décrit ci-dessous.

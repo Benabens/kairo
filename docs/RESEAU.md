@@ -18,11 +18,15 @@ Référence active de l'espace **Réseau** de Kairo (l'historique de sa construc
   partage (`manifest.ts`). Une notification LinkedIn collée (« X a commencé un nouveau poste
   chez Y ») est lue sans IA et produit une **proposition** de changement de poste.
   La note, jusqu'à 6 000 caractères, ainsi qu'un sous-ensemble des contacts existants sont
-  transmis à Gemini pour cette extraction lorsque l'IA est configurée. Ce transfert doit être
-  reflété dans l'information de confidentialité ; cette documentation technique ne constitue
-  pas une validation juridique. Sans session propriétaire valide, la route refuse la requête
-  avant les fixtures et avant tout appel facturé. Seul le bypass local explicite
-  `DEV_SKIP_AUTH=true` peut exercer les fixtures sans Supabase.
+  transmis à l'IA qui la lit : Gemini pour le propriétaire ; Claude (son abonnement) quand
+  Gemini ne répond pas ; Claude par l'API pour tout autre compte, dans son quota. Dans ces deux
+  derniers cas la note passe par la file (`llm_job` « capture_extract »), où elle ne reste
+  pas : la fiche minimale s'affiche tout de suite et se complète quand la lecture arrive, sans
+  rien reprendre de ce que la personne a tapé. Un champ n'est rempli que s'il est dans la note.
+  Ces transferts doivent être reflétés dans l'information de confidentialité (`lib/legal.ts`) ;
+  cette documentation technique ne constitue pas une validation juridique. Sans session valide,
+  les routes refusent la requête avant les fixtures et avant tout appel. Seul le bypass local
+  explicite `DEV_SKIP_AUTH=true` peut exercer les fixtures sans Supabase.
 - **Offres** : bloc « Ton réseau ici » dans la fiche d'offre ; bloc Réseau d'Aujourd'hui
   (rappels + « N signaux 70+ où tu as un contact ») ; filtre Inbox « Avec un contact »
   (`/inbox?reseau=1`).
@@ -48,8 +52,9 @@ RPC (`public`, security invoker, refusées à `anon`) :
   `contacts.ts`, `network-offers.ts`, `job-change.ts`, `dates.ts`, `phone.ts`) —
   `app/src/lib/__tests__/reseau.test.mts`.
 - Serveur : `lib/reseau/server.ts` (lectures tolérantes), `lib/reseau/actions.ts` (écritures,
-  journal d'annulation de la Capture), `app/api/reseau/extract/route.ts` (Gemini, propriétaire
-  seulement). Store client séparé : `lib/reseau/store.tsx`.
+  journal d'annulation de la Capture), `app/api/reseau/extract/` (lecture d'une note : Gemini
+  pour le propriétaire, sinon file ; suivi et fermeture du job — `docs/LLM-ROUTING.md`).
+  Store client séparé : `lib/reseau/store.tsx`.
 - Tests SQL (Postgres embarqué `scraper/tests/pg/embedded.sh`) :
   `test_reseau_db.py`, `test_reseau_bridge_db.py`, `test_migration_024_db.py`.
 

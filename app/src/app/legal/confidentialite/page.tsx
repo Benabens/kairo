@@ -78,7 +78,7 @@ export default function ConfidentialitePage() {
         <p>
           Le Réseau contient des données sur d&apos;autres personnes : nom, poste, organisation, coordonnées
           professionnelles, liens entre contacts, notes sur vos échanges. Elles viennent de vous, par saisie ou
-          par la Capture d&apos;un texte ou d&apos;une image.
+          par la Capture d&apos;un texte.
         </p>
         <ul>
           <li>
@@ -95,8 +95,9 @@ export default function ConfidentialitePage() {
             contacts d&apos;un autre utilisateur, ni utilisés pour contacter ces personnes à votre place.
           </li>
           <li>
-            <b>Capture.</b> Le texte ou l&apos;image collé est envoyé au modèle Gemini de Google pour en
-            extraire le contact, puis n&apos;est pas conservé par Kairo au-delà de l&apos;extraction.
+            <b>Capture.</b> Le texte collé est envoyé au modèle Claude d&apos;Anthropic pour en extraire le
+            contact. Kairo ne le garde que le temps de cette lecture, quinze minutes au plus, puis
+            l&apos;efface.
           </li>
           <li>
             <b>Durée.</b> Tant que vous gardez le contact ; tout est effacé avec votre compte.
@@ -112,8 +113,8 @@ export default function ConfidentialitePage() {
       <section>
         <h2>4. Intelligence artificielle</h2>
         <p>
-          La notation, l&apos;extraction des échéances et des exigences, et la préparation des dossiers passent
-          par le modèle Claude d&apos;Anthropic ; la Capture passe par Gemini de Google. Seuls les éléments
+          La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers et la
+          lecture des notes de la Capture passent par le modèle Claude d&apos;Anthropic. Seuls les éléments
           nécessaires à la tâche sont envoyés. Ces prestataires s&apos;engagent contractuellement à ne pas
           entraîner leurs modèles sur ces données. Aucune décision produisant un effet juridique n&apos;est prise
           automatiquement : une note classe des offres pour vous, c&apos;est vous qui décidez de postuler.
