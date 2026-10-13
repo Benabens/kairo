@@ -289,14 +289,15 @@ describe("capture — brouillon", () => {
     assert.deepEqual(d.changes.map((c) => [c.type, c.type === "add" ? c.orgId : c.type === "end" ? c.linkId : ""]), [["add", "o-gs"], ["end", "sg"]]);
     assert.equal(K.draftBlocker(d), null);
   });
-  it("slug inconnu = nouveau contact ; lien à préciser = enregistrement bloqué", () => {
+  it("slug inconnu = nouveau contact ; un lien à préciser ne bloque plus l'enregistrement (13/10)", () => {
     const ex = K.parseExtraction(
       { is_existing_contact: true, matched_slug: "fantome", descriptor: "Recruteuse du forum", organizations: [{ name: "Pictet", relation: "current", quote: "introuvable" }] },
       "Recruteuse Pictet du forum",
     );
     const d = K.draftFromExtraction(ex, "Recruteuse Pictet du forum", [paul], orgs, TODAY);
     assert.equal(d.mode, "new");
-    assert.equal(K.draftBlocker(d), "Précise le lien avec Pictet.");
+    assert.deepEqual(d.changes.map((c) => c.type === "add" && [c.name, c.relation]), [["Pictet", null]]);
+    assert.equal(K.draftBlocker(d), null);
     assert.equal(K.draftBlocker({ ...d, descriptor: "", firstName: "" }), "Donne un prénom ou un descripteur (« Recruteuse du forum ») au contact.");
   });
   it("rappel d'un événement : J-3, ou aujourd'hui s'il est proche, rien s'il est passé", () => {

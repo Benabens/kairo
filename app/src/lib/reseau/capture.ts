@@ -147,13 +147,15 @@ const REL_SHORT: Record<RelationKind, string> = {
   intern: "stage",
   knows_someone: "connaît quelqu'un",
 };
+/** Un lien enregistré sans type (la note ne le disait pas) : la prochaine note peut le dire. */
+const REL_UNSET = "à préciser";
 
 /** Une ligne par contact : le LLM reconnaît un contact existant et réutilise ses tags. */
 export function rosterLines(contacts: Contact[], limit = 150): string {
   return contacts
     .slice(0, limit)
     .map((c) => {
-      const orgs = c.affiliations.map((a) => `${a.orgName} (${REL_SHORT[a.relation]}${a.role ? `, ${a.role}` : ""})`);
+      const orgs = c.affiliations.map((a) => `${a.orgName} (${a.relation ? REL_SHORT[a.relation] : REL_UNSET}${a.role ? `, ${a.role}` : ""})`);
       const bits = [c.title, orgs.join(" ; ")].filter(Boolean).join(" — ");
       return `- ${c.name}${bits ? ` — ${bits}` : ""} (slug: ${c.slug})`;
     })
@@ -193,21 +195,26 @@ export function systemPrompt(ctx: PromptContext): string {
     "À partir d'une note en vrac (rencontre, message, profil collé, notification LinkedIn), tu produis une fiche structurée.",
     "",
     "Règles :",
+    "- La fiche est celle d'UNE personne : celle dont parle la note. Les autres personnes citées (un proche de l'auteur — « mon cousin Léo » —, un collègue) ne sont pas elle : jamais dans first_name / last_name, jamais leurs organisations comme si c'étaient les siennes. Ce qui les relie à la personne va dans met_context et facts.",
     "- N'INVENTE JAMAIS rien. first_name / last_name UNIQUEMENT si un vrai prénom / nom de personne est écrit. Sinon null.",
     "- Sans nom, remplis TOUJOURS descriptor : titre court et identifiant (« Maire de Bougy-Villars », « Trader croisé au ski »). Jamais dans first_name. Avec un nom, descriptor = null.",
-    "- summary_clean = reformulation propre (1 à 3 phrases) en français correct, fautes corrigées. PAS une copie du texte brut.",
-    "- title = le poste ACTUEL seul (« Analyste quant »), sans l'organisation ni la ville.",
-    "- organizations = une entrée par organisation citée (entreprise, école, club, événement), avec kind et le TYPE du lien de la personne :",
+    "- L'auteur de la note parle à la première personne : écris comme lui (« mon cousin », « m'a présenté »), jamais « l'utilisateur » ni un prénom pour le désigner.",
+    "- summary_clean = reformulation propre (1 à 3 phrases) en français correct, fautes corrigées. PAS une copie du texte brut. Garde QUI fait QUOI : chaque fait reste attaché à la personne dont la note le dit (« il était à Dauphine avec Sarah » : c'est la personne de la fiche qui était à Dauphine, avec Sarah) ; ne fonds jamais deux personnes en une.",
+    "- title = le poste ACTUEL seul (« Analyste quant »), sans l'organisation ni la ville ; null si la note ne dit pas le poste, même si l'organisation le laisse deviner.",
+    "- met_context = comment l'auteur connaît la personne ou l'a rencontrée, en quelques mots (« ami de mon cousin Léo », « forum EPFL, stand UBS ») ; null si la note ne le dit pas. Jamais une date seule.",
+    "- organizations = une entrée par organisation où la personne de la fiche est, a été, ou connaît quelqu'un (entreprise, école, club, événement), avec kind et le TYPE de son lien :",
     "    current = y travaille / y étudie aujourd'hui ; past = y a travaillé ou étudié ; intern = y fait ou y a fait un STAGE ;",
     "    knows_someone = n'y est pas mais y connaît quelqu'un.",
-    "  name = le nom tel qu'il est écrit dans la note (« QRT » reste « QRT » : ne développe pas un sigle, ne complète pas une raison sociale) ; pour une organisation d'un contact existant, son nom dans la liste.",
-    "  quote = l'extrait EXACT de la note, copié mot pour mot, qui justifie ce type (« a fait son stage chez Pictet en 2025 »). Si rien dans la note ne justifie le type : relation = null et quote = null.",
+    "  Le lien se LIT dans la note, même dit en deux mots — une note est tapée vite, sans accents ni majuscules (« a X » vaut « à X ») : « à X », « chez X », « bosse chez X » → current ; « était à X », « a fait X », « ancien de X », « ex-X », « diplômée de X » → past ; « stage chez X » → intern. Le lire n'est pas inventer.",
+    "  Seulement si ces mots parlent de la personne de la fiche : « sa sœur est chez X » dit où travaille sa sœur (knows_someone), pas elle.",
+    "  name = le nom écrit dans la note, majuscules d'usage rétablies (« ubs » → « UBS », « dauphine » → « Dauphine ») : ne développe pas un sigle, ne complète pas une raison sociale ; pour une organisation d'un contact existant, son nom dans la liste.",
+    "  quote = l'extrait EXACT de la note, copié mot pour mot, qui dit ce lien, nom de l'organisation compris (« a ubs », « il était à dauphine avec sarah », « a fait son stage chez Pictet en 2025 »). relation = null et quote = null seulement si la note cite l'organisation sans rien dire du lien.",
     "  start / end = « AAAA », « AAAA-MM » ou « AAAA-MM-JJ » seulement si la note les donne, sinon null. role = le poste dans CETTE organisation si connu.",
     "  new_position = true seulement si la note annonce un NOUVEAU poste (« a commencé un nouveau poste », « vient de rejoindre », « started a new position »).",
     "- is_interaction = true si la note raconte un échange réel avec la personne (rencontre, appel, message) ; false pour une information lue ou rapportée (notification LinkedIn, profil collé).",
     "- phone, email, city : UNIQUEMENT s'ils sont écrits dans la note, sinon null. phone = le numéro tel qu'écrit. phone_country_hint = code pays à 2 lettres : mention explicite, sinon contexte géographique, sinon CH.",
     "- birthday = « AAAA-MM-JJ » si l'année est connue, « --MM-JJ » sinon, null si absent.",
-    "- facts = les faits typés (joke, topic, preference, family, info) : ce qu'il faut garder en tête pour la relation.",
+    "- facts = les faits typés (joke, topic, preference, family, info) : ce qu'il faut garder en tête pour la relation. Un service rendu ou demandé — recommandation, referral, cooptation, mise en relation — y figure TOUJOURS (kind info), avec son objet (« m'a présenté à son manager »).",
     "- events = les événements datés à venir (date ISO AAAA-MM-JJ résolue depuis aujourd'hui, null si inconnue), avec un angle de rappel (reminder) si pertinent.",
     "- suggested_tags = 3 à 5 tags CONCRETS en minuscules (affiliations, domaine : ubs, epfl, quant…). Interdit : « réseau », « contact », « important », « networking ». Réutilise en priorité les tags existants.",
     "- Si la personne est un contact existant de la liste, is_existing_contact = true et matched_slug = son slug exact.",
@@ -217,7 +224,7 @@ export function systemPrompt(ctx: PromptContext): string {
     "Contacts existants :",
     ctx.roster || "(aucun)",
     "",
-    "Réponds UNIQUEMENT avec un objet JSON conforme à ce schéma (aucun texte autour, pas de bloc markdown) :",
+    "Réponds UNIQUEMENT avec UN objet JSON : la fiche. Ses clés sont directement celles de « properties » dans le schéma ci-dessous (is_existing_contact … suggested_tags), toutes présentes ; ne recopie ni « type », ni « properties », ni « required ». Aucun texte autour, pas de bloc markdown. Schéma :",
     JSON.stringify(EXTRACTION_SCHEMA),
   ].join("\n");
 }
@@ -226,35 +233,44 @@ export function systemPrompt(ctx: PromptContext): string {
 /* Vérification des citations                                         */
 /* ------------------------------------------------------------------ */
 
-function foldQuote(s: string): string {
-  return foldText(s)
-    .replace(/[’‘`´]/g, "'")
-    .replace(/[«»“”"]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+/** Mots qui, seuls à côté d'un nom d'organisation, ne disent rien : articles et « de ». */
+const EMPTY_WORDS = new Set(["l", "le", "la", "les", "d", "de", "du", "des", "un", "une", "the"]);
 
 /**
- * La citation figure-t-elle dans la note (casse, accents, apostrophes et
- * espaces près) ? Une ellipse (« … », « ... ») sépare des morceaux qui doivent
- * apparaître dans l'ordre. Moins de 3 caractères utiles : refusée.
+ * La citation figure-t-elle dans la note ? Comparaison mot à mot (casse, accents,
+ * apostrophes, ponctuation et espaces près), sur des mots ENTIERS : « a nlc » n'est pas
+ * dans « camilla nlc ». Une ellipse (« … », « ... ») sépare des morceaux qui doivent
+ * apparaître dans l'ordre.
+ *
+ * Un nom seul (« Pictet », « l'EDHEC », « Goldman Sachs ») ne justifie aucun type de lien :
+ * la citation doit porter au moins un autre mot. Puis :
+ * - deux mots et 8 caractères au moins ; ou bien
+ * - plus courte, mais elle NOMME l'organisation (`organization`) : « a nlc », « chez UBS »,
+ *   « ex-Veltis ». Une note tapée vite dit un poste en deux mots.
+ *
+ * Ce contrôle dit que les mots sont dans la note, pas ce qu'ils veulent dire ni de qui ils
+ * parlent : c'est le modèle qui lit le lien, le code vérifie sa citation.
  */
-export function quoteFound(note: string, quote: string | null | undefined): boolean {
+export function quoteFound(note: string, quote: string | null | undefined, organization?: string | null): boolean {
   if (!quote) return false;
-  const hay = foldQuote(note);
-  const parts = foldQuote(quote)
-    .replace(/^[\s.,;:!?'-]+|[\s.,;:!?'-]+$/g, "")
+  const parts = quote
     .split(/\s*(?:\.\.\.|…)\s*/)
-    .map((p) => p.replace(/^[\s.,;:!?'-]+|[\s.,;:!?'-]+$/g, ""))
+    .map(wordsKey)
     .filter(Boolean);
-  // Un nom seul (« Pictet », « UBS ») ne justifie aucun type de lien : au moins deux mots, 8 caractères.
-  const joined = parts.join(" ");
-  if (parts.length === 0 || joined.replace(/\s/g, "").length < 8 || joined.split(/\s+/).length < 2) return false;
+  if (parts.length === 0) return false;
+  const said = ` ${parts.join(" ")} `;
+  const name = organization ? wordsKey(organization) : "";
+  const names = name !== "" && said.includes(` ${name} `);
+  const others = (names ? said.replace(` ${name} `, " ") : said).split(" ").filter((w) => w && !EMPTY_WORDS.has(w));
+  if (others.length === 0) return false;
+  const long = said.replace(/ /g, "").length >= 8 && said.trim().split(" ").length >= 2;
+  if (!long && !names) return false;
+  const hay = ` ${wordsKey(note)} `;
   let from = 0;
   for (const p of parts) {
-    const at = hay.indexOf(p, from);
+    const at = hay.indexOf(` ${p} `, from);
     if (at < 0) return false;
-    from = at + p.length;
+    from = at + p.length + 1; // l'espace qui suit reste la frontière du morceau suivant
   }
   return true;
 }
@@ -304,9 +320,23 @@ export function parseBirthday(raw: unknown): { iso: string; hasYear: boolean } |
   return null;
 }
 
+/** La dernière clé de la fiche (`EXTRACTION_SCHEMA`) : sa présence dit que la réponse est allée au bout. */
+const LAST_KEY = "suggested_tags";
+
+/**
+ * Un modèle recopie parfois la FORME du schéma autour de sa réponse
+ * (`{"type":"object","properties":{…la fiche…}}` — une lecture sur cinq environ aux essais
+ * du 13/10) : la fiche est alors sous « properties ».
+ */
+function unwrapSchemaEcho(r: Record<string, unknown>): Record<string, unknown> {
+  const inner = r.properties;
+  const flat = "organizations" in r || "first_name" in r || "summary_clean" in r;
+  return !flat && inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Record<string, unknown>) : r;
+}
+
 /** JSON (déjà parsé) du LLM → extraction propre. Ne lève jamais : un champ illisible devient vide. */
 export function parseExtraction(raw: unknown, note: string): Extraction {
-  const r = obj(raw);
+  const r = unwrapSchemaEcho(obj(raw));
   const firstName = str(r.first_name);
   const organizations: ExtractedOrg[] = [];
   const seen = new Set<string>();
@@ -316,7 +346,7 @@ export function parseExtraction(raw: unknown, note: string): Extraction {
     if (!name) continue;
     const kind = ORG_KINDS.includes(o.kind as OrgKind) ? (o.kind as OrgKind) : "entreprise";
     const quote = str(o.quote);
-    const verified = quoteFound(note, quote);
+    const verified = quoteFound(note, quote, name);
     const claimed = RELATION_KINDS.includes(o.relation as RelationKind) ? (o.relation as RelationKind) : null;
     const key = `${orgNameKey(name)}|${verified ? claimed : "?"}`;
     if (seen.has(key)) continue;
@@ -371,11 +401,40 @@ export function jsonFromText(text: string): unknown {
   const start = t.indexOf("{");
   const end = t.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
+  const body = t.slice(start, end + 1);
   try {
-    return JSON.parse(t.slice(start, end + 1));
+    return JSON.parse(body);
   } catch {
-    return null;
+    // Fermetures oubliées en fin de réponse (vu aux essais du 13/10 : la fiche recopiée sous
+    // « properties », une accolade en moins). On les remet — mais seulement à une fiche
+    // ENTIÈRE : la réponse finit sur une fermeture et porte sa dernière clé. Une réponse
+    // coupée en route reste illisible : une fiche partielle ne passe pas pour complète.
+    const missing = end === t.length - 1 ? unclosed(body) : "";
+    if (!missing) return null;
+    try {
+      const repaired = JSON.parse(body + missing) as unknown;
+      return LAST_KEY in unwrapSchemaEcho(obj(repaired)) ? repaired : null;
+    } catch {
+      return null;
+    }
   }
+}
+
+/** Les fermetures qui manquent à la fin d'un JSON (hors chaînes), ou "" si rien ne manque. */
+function unclosed(json: string): string {
+  const open: string[] = [];
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const ch = json[i];
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{") open.push("}");
+    else if (ch === "[") open.push("]");
+    else if (ch === "}" || ch === "]") open.pop();
+  }
+  return inString ? "" : open.reverse().join("");
 }
 
 /* ------------------------------------------------------------------ */
@@ -490,7 +549,8 @@ export interface RetypeChange {
   type: "retype";
   linkId: string;
   orgName: string;
-  from: RelationKind;
+  /** null : le lien était enregistré « à préciser », la note dit enfin son type. */
+  from: RelationKind | null;
   to: RelationKind;
   endDate: string | null;
   evidence: string | null;
@@ -517,6 +577,8 @@ type ResolvedOrg = ExtractedOrg & { orgId: string | null };
  * note. Rien n'est appliqué ici : Ben coche, puis valide.
  *   - organisation inconnue du contact → ajout ;
  *   - même organisation, même type → rien (capture rejouée = idempotente) ;
+ *   - lien enregistré « à préciser » (type vide) et la note dit enfin son type → c'est CE
+ *     lien qui est précisé (« à préciser → y travaille »), jamais un second lien ;
  *   - « past » sur une organisation où il est « actuel » (et que la note ne
  *     dit pas actuel aussi) → requalification (actuel → ancien, date de fin) ;
  *   - autre type sur une organisation déjà liée → un lien de plus (stage puis
@@ -552,6 +614,23 @@ export function planAffiliationChanges(
       return;
     }
     if (o.relation === null || linked.some((a) => a.relation === o.relation)) return;
+    // Un lien laissé « à préciser » : c'est LUI que la note précise, pas un second lien.
+    const unset = linked.find((a) => a.relation === null && !retyped.has(a.linkId));
+    if (unset) {
+      retyped.add(unset.linkId);
+      changes.push({
+        key: `retype-${i}`,
+        type: "retype",
+        linkId: unset.linkId,
+        orgName: unset.orgName,
+        from: null,
+        to: o.relation,
+        endDate: o.relation === "current" ? null : o.end,
+        evidence: o.quote,
+        include: true,
+      });
+      return;
+    }
     const current = linked.find((a) => a.relation === "current" && !retyped.has(a.linkId));
     const sameOrg = (x: ResolvedOrg) => (o.orgId !== null && x.orgId === o.orgId) || orgNameKey(x.name) === orgNameKey(o.name);
     const alsoCurrent = orgs.some((x) => x !== o && x.relation === "current" && sameOrg(x));
@@ -744,13 +823,15 @@ export function mergeDraft(current: CaptureDraft, baseline: CaptureDraft, incomi
   };
 }
 
-/** Ce qui manque avant d'enregistrer (bouton désactivé + message). null = prêt. */
+/**
+ * Ce qui manque avant d'enregistrer (bouton désactivé + message). null = prêt.
+ * Un lien que la note ne dit pas n'en fait plus partie (13/10/2026) : il s'enregistre
+ * « à préciser » et se précise plus tard, dans la fiche ou par une autre note.
+ */
 export function draftBlocker(d: CaptureDraft): string | null {
   if (d.mode === "new" && !d.firstName.trim() && !d.descriptor.trim()) {
     return "Donne un prénom ou un descripteur (« Recruteuse du forum ») au contact.";
   }
-  const vague = d.changes.find((c) => c.type === "add" && c.include && c.relation === null);
-  if (vague && vague.type === "add") return `Précise le lien avec ${vague.name}.`;
   return null;
 }
 

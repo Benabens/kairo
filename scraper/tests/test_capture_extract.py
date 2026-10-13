@@ -281,7 +281,7 @@ class CaptureJobTests(unittest.TestCase):
     def test_what_a_failure_quotes_never_reaches_a_log_or_the_queue(self) -> None:
         """Le backend CLI cite la sortie de `claude` dans ses erreurs (« sortie non JSON
         ('…') ») : c'est la réponse du modèle, donc des noms tirés de la note."""
-        leak = RuntimeError("claude : sortie non JSON ('{\"first_name\": \"Lina\", \"last_na')")
+        leak = RuntimeError('claude : sortie non JSON (\'{"first_name": "Lina", "last_na\')')
         job = self._job(user="u0", backend=routing.CLI)
 
         self._run(job, FakeModel(billed=False, fail=leak))
@@ -312,6 +312,32 @@ class CaptureJobTests(unittest.TestCase):
         for answer in ("Voici la fiche demandée.", "[1, 2]"):
             job = self._job()
             self._run(job, FakeModel(answer, billed=True))
+            self.assertEqual((job["status"], job["result"]), ("failed", {"reason": "error"}))
+
+    def test_an_answer_that_forgot_its_closing_braces_is_read(self) -> None:
+        """Vu aux essais réels du 13/10 (claude-haiku-5-5, une lecture sur cinq) : la fiche
+        recopiée sous « type / properties », une accolade fermante en moins. Le worker remet
+        ce qui manque à la fin ; c'est l'app qui retire l'emballage (`parseExtraction`)."""
+        fiche = {**ANSWER, "suggested_tags": ["nordlys"]}
+        wrapped = '{"type":"object","additionalProperties":false,"properties":' + json.dumps(fiche)
+        job = self._job()
+        self.assertEqual(self._run(job, FakeModel(wrapped, billed=True)), "done")
+        self.assertEqual(job["result"]["extraction"]["properties"], fiche)
+
+    def test_an_answer_cut_short_is_never_closed_into_a_partial_fiche(self) -> None:
+        """Refermer ne vaut que pour une fiche entière : coupée après sa première
+        organisation, la réponse ferait un JSON « valide » — sans la suite de la fiche."""
+        whole = json.dumps({**ANSWER, "suggested_tags": ["nordlys"]})
+        cut = whole[: whole.index("}") + 1]  # s'arrête après la première organisation
+        for partial in (cut, '{"type":"object","properties":' + cut, whole[:-12]):
+            job = self._job()
+            self._run(job, FakeModel(partial, billed=True))
+            self.assertEqual((job["status"], job["result"]), ("failed", {"reason": "error"}))
+
+    def test_a_json_broken_elsewhere_stays_a_failure(self) -> None:
+        for broken in ('{"first_name": "Lina", "last_name": }', '{"first_name": "Lina'):
+            job = self._job()
+            self._run(job, FakeModel(broken, billed=True))
             self.assertEqual((job["status"], job["result"]), ("failed", {"reason": "error"}))
 
     def test_an_answer_wrapped_in_a_code_block_is_read(self) -> None:

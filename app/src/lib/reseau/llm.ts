@@ -154,8 +154,15 @@ export async function captureCompletion(
           signal: timeout(Math.min(CAPTURE_ATTEMPT_MS, left)),
         });
         if (res.ok) {
-          const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-          const text = data.choices?.[0]?.message?.content ?? "";
+          const data = (await res.json()) as { choices?: { finish_reason?: string; message?: { content?: string } }[] };
+          const choice = data.choices?.[0];
+          if (choice?.finish_reason === "length") {
+            // Coupée par la limite de sortie : une fiche partielle n'est pas une réponse.
+            last = `${model} : réponse coupée (limite de sortie)`;
+            logEvent("warn", "capture.gemini.skip", { model, why: "truncated" });
+            continue;
+          }
+          const text = choice?.message?.content ?? "";
           if (jsonFromText(text) !== null) return { text, model };
           last = `${model} : réponse sans JSON`;
           logEvent("warn", "capture.gemini.skip", { model, why: "no_json" });
