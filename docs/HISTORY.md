@@ -720,5 +720,9 @@ clair / sombre. Vérifié : tsc, eslint, 563 tests, build, captures 1440 / 390.
 **Landing v3** (branche `landing-v3`, pas republiée) : elle lisait le mot par une regex sur le `brand.tsx` de sa
 branche ; elle a maintenant ses propres masters (`mockups/landing/v3/brand/`) et les inline avec des ids par écran.
 
+**Retouche de Ben (13/10, après la mise en ligne)** : mot réduit à 74 % et centré verticalement sur la stèle, écart
+0,26 × ascendante (lockup 2 834,5 × 795, ratio 3,565) ; repris partout (composant, fichiers, OG, sidebar 32 / 8 / 23,
+landing nav 20 / 5 / 14,3), le mot seul ne change pas.
+
 **Leçon** : un asset partagé ne se lit pas dans le code d'un autre projet (la regex cassait au premier refactor) ;
 chaque surface porte sa copie des masters, et un seul générateur les reproduit.

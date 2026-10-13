@@ -16,10 +16,13 @@ const INK = "var(--ink)";
 
 // Boîte du wordmark, unités du générateur : ligne de base y = 0, y vers le bas.
 const WORD = { y: -759.6, w: 2492.5, h: 769.3 };
-// Boîte du lockup : la stèle (795 = 1,06 × ascendante) fixe la hauteur ; 225 d'écart (0,30 × ascendante).
-const LOCKUP = { y: -772.5, w: 3512.5, h: 795 };
+// Boîte du lockup : la stèle (795 = 1,06 × ascendante) fixe la hauteur ; 195 d'écart (0,26 × ascendante) ;
+// le mot est réduit à 74 % et centré verticalement sur la stèle (boîte ligne de base → ascendante).
+const LOCKUP = { y: -772.5, w: 2834.5, h: 795 };
 const MARK_SCALE = 8.2812; // 795 / 96
-const WORD_X = 1020; // 795 + 225
+const WORD_X = 990; // 795 + 195
+const WORD_SCALE = 0.74;
+const WORD_DY = -97.5; // -750 / 2 + 750 × 0,74 / 2
 
 /** Base d'identifiant sûre pour url(#…) : useId renvoie « : » ou « « » » selon React. */
 function useSvgId(): string {
@@ -122,7 +125,7 @@ export function KairoLockup({
       <g transform={`translate(0,${LOCKUP.y}) scale(${MARK_SCALE})`}>
         <rect width="96" height="96" rx="22" fill={INK} mask={`url(#${id}-cut)`} />
       </g>
-      <g transform={`translate(${WORD_X},0)`}>
+      <g transform={`translate(${WORD_X},${WORD_DY}) scale(${WORD_SCALE})`}>
         <Letters clipId={`${id}-k`} />
       </g>
     </svg>
@@ -131,7 +134,7 @@ export function KairoLockup({
 
 /**
  * Wordmark seul « kairo ». `height` = hauteur de la boîte (ascendante + dépassement du o).
- * À côté d'un KairoMark, garder les proportions du lockup : stèle 32 → mot 31, écart 9.
+ * À côté d'un KairoMark, garder les proportions du lockup : stèle 32 → écart 8 → mot 23 (boîte), centrés.
  */
 export function KairoWordmark({
   height = 15,

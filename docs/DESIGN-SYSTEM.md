@@ -13,8 +13,8 @@ l'app (composants, layout, glossaire) ; ce fichier dit ce qui est **partagé** e
 Un seul logo pour l'app et la landing : le lockup **« maison v9 »** (décision de Ben du 13/10/2026). La stèle (carré arrondi,
 i-comète gravé en réserve) est inchangée ; le mot « kairo » est dessiné à la main — aucune police, aucune licence — et son i
 est la gravure de la stèle. Monochrome, encre de l'interface (`var(--ink)` sur fond sombre, `#0a0b0e` sur fond clair).
-Proportions fixes : stèle 1 H → écart 0,283 H → mot (ascendante 0,943 H, hauteur d'x 0,642 H) ; lockup 4,418 : 1.
-Dans l'app : `KairoLockup` (connexion 28, pages légales 22), `KairoMark` + `KairoWordmark` dans la sidebar (32 / 9 / 31),
+Proportions fixes : stèle 1 H → écart 0,245 H → mot à 74 %, centré (ascendante 0,698 H, hauteur d'x 0,475 H) ; lockup 3,565 : 1.
+Dans l'app : `KairoLockup` (connexion 28, pages légales 22), `KairoMark` + `KairoWordmark` dans la sidebar (32 / 8 / 23),
 `KairoMark` seul dans les états vides. Sur la landing : le même mot en ligne dans les écrans de l'app
 (`mockups/landing/v3/brand/`). Tout le reste — construction, zone de protection, tailles minimales, fichiers, images de
 partage — est dans `docs/brand/LOGO.md`.

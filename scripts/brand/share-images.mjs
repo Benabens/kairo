@@ -28,8 +28,8 @@ p{margin:0}
 </style></head><body>${lockup}<p class="tagline">${tagline}</p><div class="rule"></div><p class="line">${line}</p></body></html>`;
 
 const JOBS = [
-  { out: "app/public/logo/og.png", w: 1200, h: 630, lockupH: 150, tagline: "Le bon stage, au bon moment.", line: "app.kairocareer.app" },
-  { out: "docs/brand/github-social-preview.png", w: 1280, h: 640, lockupH: 156, tagline: "Le bon stage, au bon moment.", line: "Career CRM · kairocareer.app" },
+  { out: "app/public/logo/og.png", w: 1200, h: 630, lockupH: 168, tagline: "Le bon stage, au bon moment.", line: "app.kairocareer.app" },
+  { out: "docs/brand/github-social-preview.png", w: 1280, h: 640, lockupH: 176, tagline: "Le bon stage, au bon moment.", line: "Career CRM · kairocareer.app" },
 ];
 
 const dir = mkdtempSync(join(tmpdir(), "kairo-share-"));

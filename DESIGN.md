@@ -34,7 +34,7 @@ c'est la bordure `--line-strong` qui porte le bord —, jamais en décoration ni
   `--score-low` ambre (55-74) · `--score-min` rouge (< 55). Un score de repli (heuristique) est **provisoire** : bord pointillé + tilde.
 - **Statuts pipeline** : Wishlist violet · Candidaté bleu · Réponse ambre · Entretien turquoise · Offre vert · archivés `--ink-4`.
 - **Tuiles logo** : initiales sur teinte dérivée du nom (`--th`), jamais d'image distante.
-- **Logo Kairo** : lockup « maison v9 » (13/10/2026) — stèle inchangée + mot dessiné sans police ; composants `KairoLockup` / `KairoWordmark` / `KairoMark` (`components/shell/brand.tsx`), sidebar = stèle 32 → écart 9 → mot 31 (proportions du lockup). Construction, tailles minimales, couleurs, fichiers : `docs/brand/LOGO.md`. Jamais le mot tapé dans une police.
+- **Logo Kairo** : lockup « maison v9 » (13/10/2026) — stèle inchangée + mot dessiné sans police ; composants `KairoLockup` / `KairoWordmark` / `KairoMark` (`components/shell/brand.tsx`), sidebar = stèle 32 → écart 8 → mot 23 centré (proportions du lockup : mot à 74 %). Construction, tailles minimales, couleurs, fichiers : `docs/brand/LOGO.md`. Jamais le mot tapé dans une police.
 - **Groupes (Réseau)** : `--grp-cyan` · `--grp-green` · `--grp-amber` · `--grp-coral` · `--grp-violet` — les hues des statuts,
   tempérées (texte ≥ 4.5:1 sur panel). Seul usage : le point d'un groupe et la teinte des types de fait.
 - **Tokens divers** : `--scrim` (voile du modal), `--hover` (survol de rangée, partout le même). Aucun dégradé décoratif : l'avatar est plat (`--accent-solid`), seules les tuiles d'initiales ont deux arrêts de la même teinte.
