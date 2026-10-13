@@ -7,8 +7,9 @@ import unittest
 
 import httpx
 
+from scoring.geo import city_key, countries_of
 from sources.boards import talentsoft
-from sources.boards.core import BoardTarget
+from sources.boards.core import BoardTarget, Stub
 from tests.boards_fixtures import load, replay
 
 _HOST = "www.emploi.cea.fr"
@@ -108,7 +109,7 @@ class TalentsoftDetailTests(unittest.TestCase):
             "infrarouge H/F",
         )
         self.assertEqual(offer.company, "CEA")
-        self.assertEqual(offer.location, "Grenoble, France")
+        self.assertEqual(offer.location, "Grenoble, Isère (38), Auvergne-Rhône-Alpes, France")
         self.assertEqual(offer.kind, "internship")
         self.assertEqual(offer.source, "ats:talentsoft:www.emploi.cea.fr")
         self.assertIsNone(offer.posted_at)  # la fiche ne donne pas de date de publication
@@ -124,6 +125,40 @@ class TalentsoftDetailTests(unittest.TestCase):
         self.assertIn("Diplôme préparé : Bac+5 - Diplôme École d'ingénieurs", text)
         self.assertIn("Disponibilité du poste : 01/02/2027", text)
         self.assertNotIn("<p>", text)
+
+    def test_le_lieu_d_une_fiche_sur_trois_sites(self) -> None:
+        """La ville (à défaut le site), puis la zone géographique du site, de la plus précise
+        à la plus large. Stellantis fait commencer sa zone par « Europe » ; Framatome n'a pas
+        de champ « Ville », seulement « Site »."""
+        places = {
+            "jobs.groupe-psa.com": (
+                "psa_offer_19972",
+                "POISSY, Yvelines (78), Ile-de-France, France, Europe",
+                "poissy",
+            ),
+            "framatome-career.talent-soft.com": (
+                "framatome_offer_27786",
+                "Le Creusot, Saône et loire (71), Bourgogne-Franche-Comté, France",
+                "le creusot",
+            ),
+        }
+        for host, (fixture, place, city) in places.items():
+            with self.subTest(host=host):
+
+                def site(request: httpx.Request, fixture: str = fixture) -> httpx.Response:
+                    return httpx.Response(200, text=load(f"talentsoft/{fixture}.html"))
+
+                http, _ = replay(site)
+                target = BoardTarget(
+                    provider="talentsoft", name="X", slug=host, params={"host": host}
+                )
+                url = f"https://{host}/offre-de-emploi/emploi-stage_1.aspx"
+                stub = Stub(id="1", title="Stage", location="", url=url)
+                offer = talentsoft.detail(http, target, stub)
+
+                self.assertEqual(offer.location, place)
+                self.assertEqual(city_key(offer.location), city)
+                self.assertEqual(countries_of(offer.location), ("FR",))
 
     def test_detection_et_identifiant(self) -> None:
         self.assertEqual(

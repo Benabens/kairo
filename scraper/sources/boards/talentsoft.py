@@ -15,6 +15,11 @@ contrats étudiants (« Stage », « Alternance », « Apprentissage », « Cont
 jamais les CDI ni les thèses. La fiche ne donne pas de date de publication : elle reste
 vide, jamais inventée. Aucun nom de personne n'est repris : un champ dont le libellé désigne
 un contact est laissé de côté.
+
+Le lieu d'une fiche : la ville (à défaut le site : chaque client nomme ses champs), puis la
+zone géographique du site, que la fiche donne de la plus large à la plus précise (« Europe,
+France, Ile-de-France, Yvelines (78) ») et qu'on retourne. La ville reste en tête, le pays
+s'y lit.
 """
 
 from __future__ import annotations
@@ -49,6 +54,10 @@ _FIELD_RE = re.compile(r"<h3>\s*(.*?)\s*</h3>(.*?)(?=<h[23][ >]|\Z)", re.S)
 _FIELD_ID_RE = re.compile(r'id="(fld\w+)"')
 _CONTACT_RE = re.compile(r"(?i)contact|recruteu|interlocuteur|manager|tuteur|e-?mail|téléphone")
 _OFFER_PATH_RE = re.compile(r"/[\w-]+_(\d+)\.aspx$")
+_CITY = "fldlocation_joblocation"
+_AREA = "fldlocation_location_geographicalareacollection"
+# Champ libre du bloc « lieu » qui tient lieu de ville quand le site n'a pas de champ « Ville ».
+_PLACE_LABEL_RE = re.compile(r"(?i)^(?:ville|site|lieu)\b")
 _SPACE_RE = re.compile(r"\s+")
 
 
@@ -131,6 +140,27 @@ def _fields(page: str) -> dict[str, tuple[str, str]]:
     return fields
 
 
+def _first_line(text: str) -> str:
+    return text.strip().splitlines()[0].strip() if text.strip() else ""
+
+
+def _place(fields: dict[str, tuple[str, str]]) -> str:
+    """Le lieu d'une fiche : ville ou site, puis la zone du site retournée (précise → large)."""
+    city = fields.get(_CITY, ("", ""))[1]
+    if not city:
+        city = next(
+            (
+                text
+                for name, (label, text) in fields.items()
+                if name.startswith("fldlocation_") and _PLACE_LABEL_RE.match(label)
+            ),
+            "",
+        )
+    area = _first_line(fields.get(_AREA, ("", ""))[1])
+    zones = [zone.strip() for zone in area.split(",")]
+    return ", ".join(part for part in (_first_line(city), *reversed(zones)) if part)
+
+
 def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
     parts = urlsplit(stub.url)
     fields = _fields(_get(http, target, parts.path))
@@ -140,9 +170,6 @@ def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
     def value(name: str) -> str:
         return fields.get(name, ("", ""))[1]
 
-    city = value("fldlocation_joblocation")
-    country = value("fldlocation_location_geographicalareacollection").split(",")[0].strip()
-    place = ", ".join(part for part in (city, country) if part)
     lines = [
         f"{label} : {text}"
         for name, (label, text) in fields.items()
@@ -151,7 +178,7 @@ def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
     return offer(
         target,
         title=value("fldjobdescription_jobtitle") or stub.title,
-        location=place or stub.location,
+        location=_place(fields) or stub.location,
         url=stub.url,
         description="\n".join(lines),
         employment_type=value("fldjobdescription_contract")
