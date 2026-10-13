@@ -10,7 +10,7 @@ export default function HelpLayout({ children }: Readonly<{ children: React.Reac
     <main className="legal-wrap">
       <article className="legal panel">
         <header className="legal-head">
-          <Link href="/" aria-label="Kairo — retour à l'app"><KairoLockup height={26} /></Link>
+          <Link href="/" aria-label="Kairo — retour à l'app"><KairoLockup height={22} /></Link>
         </header>
         {children}
       </article>

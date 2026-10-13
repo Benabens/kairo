@@ -37,7 +37,7 @@ export default async function LoginPage({
   return (
     <main className="login-wrap">
       <div className="login-card panel">
-        <KairoLockup height={30} />
+        <KairoLockup height={28} />
         <div>
           <h1>{open ? "Entrer dans Kairo" : "Connexion"}</h1>
           <p className="login-lede">

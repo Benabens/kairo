@@ -1,46 +1,101 @@
 /**
- * Logo Kairo — logo FINAL validé (lockup n°16).
- * Stèle pleine à coins arrondis avec le « i-comète » gravé en réserve (masque :
- * point + traînée + fût), et le wordmark « kairo » entièrement vectorisé — le
- * « i » du mot est lui aussi une comète (point + traînée + fût), en écho à la
- * stèle. Aucune dépendance de police (contours). Couleur pilotée par les tokens
- * (currentColor / var(--ink)) → net à toute taille, y compris 20px en sidebar.
+ * Logo Kairo — lockup « maison v9 » (décision de Ben du 13/10/2026, docs/brand/LOGO.md).
+ * La stèle ne change pas (carré arrondi, i-comète gravé en réserve : point, traînée,
+ * fût). Le wordmark « kairo » est dessiné à la main, sans aucune police ni licence :
+ * k à chevron séparé, a en un seul tuyau, i-comète = la gravure de la stèle, r en
+ * tuyau, o anneau. Une seule épaisseur de trait (137,7 = 27 % de la hauteur d'x),
+ * coupes nettes. Générateur : docs/brand/build_wordmark.py.
+ *
+ * Couleur : var(--ink) sur les pleins ET les traits → net à toute taille. Les ids SVG
+ * (masque de la stèle, découpe du chevron du k) sont uniques par instance (useId) :
+ * deux logos sur la même page ne se parasitent pas.
  */
+import { useId } from "react";
 
-// Découpe du i-comète dans la stèle (masque luminance : blanc = plein, noir = creux).
+const INK = "var(--ink)";
+
+// Boîte du wordmark, unités du générateur : ligne de base y = 0, y vers le bas.
+const WORD = { y: -759.6, w: 2492.5, h: 769.3 };
+// Boîte du lockup : la stèle (795 = 1,06 × ascendante) fixe la hauteur ; 225 d'écart (0,30 × ascendante).
+const LOCKUP = { y: -772.5, w: 3512.5, h: 795 };
+const MARK_SCALE = 8.2812; // 795 / 96
+const WORD_X = 1020; // 795 + 225
+
+/** Base d'identifiant sûre pour url(#…) : useId renvoie « : » ou « « » » selon React. */
+function useSvgId(): string {
+  return `kairo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Gravure du i-comète dans la stèle (masque luminance : blanc = plein, noir = creux). Coords 96 × 96. */
 function SteleMask({ id }: { id: string }) {
   return (
-    <defs>
-      <mask id={id}>
-        <rect width="96" height="96" fill="#fff" />
-        <circle cx="48" cy="25" r="8" fill="#000" />
-        <rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#000" />
-        <rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#000" />
-      </mask>
-    </defs>
+    <mask id={id}>
+      <rect width="96" height="96" fill="#fff" />
+      <circle cx="48" cy="25" r="8" fill="#000" />
+      <rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#000" />
+      <rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#000" />
+    </mask>
   );
 }
 
-// Wordmark « kairo » vectorisé (le « i » du mot = comète). Coords viewBox lockup.
-const WORD_KA =
-  "M7.48 0L2.60 0L2.60-28.92L7.48-28.92L7.48-12.08L15.04-21.04L20.76-21.04L13.72-12.88L21.16 0L15.56 0L10.60-9.32L7.48-6.32L7.48 0ZM28.72 0.48L28.72 0.48Q27.84 0.48 26.70 0.26Q25.56 0.04 24.50-0.56Q23.44-1.16 22.76-2.34Q22.08-3.52 22.08-5.44L22.08-5.44Q22.08-8.32 23.76-9.90Q25.44-11.48 28.40-12.12Q31.36-12.76 35.20-12.76L35.20-12.76L35.20-14.48Q35.20-15.84 34.54-16.76Q33.88-17.68 31.68-17.68L31.68-17.68Q29.44-17.68 28.66-16.92Q27.88-16.16 27.88-15.36L27.88-15.36L27.88-14.80L23.16-14.80Q23.12-15 23.12-15.20Q23.12-15.40 23.12-15.68L23.12-15.68Q23.12-18.40 25.48-19.96Q27.84-21.52 31.64-21.52L31.64-21.52Q35.92-21.52 38-19.76Q40.08-18 40.08-14.84L40.08-14.84L40.08-4.92Q40.08-4.16 40.52-3.84Q40.96-3.52 41.48-3.52L41.48-3.52L42.76-3.52L42.76-0.16Q42.36 0 41.60 0.22Q40.84 0.44 39.72 0.44L39.72 0.44Q38.16 0.44 37.10-0.32Q36.04-1.08 35.68-2.40L35.68-2.40L35.44-2.40Q34.40-1.12 32.80-0.32Q31.20 0.48 28.72 0.48ZM30.20-3.52L30.20-3.52Q32.60-3.52 33.90-4.88Q35.20-6.24 35.20-8.44L35.20-8.44L35.20-9.40Q33-9.40 31.14-9.12Q29.28-8.84 28.18-8.08Q27.08-7.32 27.08-5.92L27.08-5.92Q27.08-4.80 27.86-4.16Q28.64-3.52 30.20-3.52Z";
-const WORD_RO =
-  "M7.48 0L2.60 0L2.60-21.04L6.68-21.04L7.08-17.72L7.36-17.72Q7.92-19.24 9.02-20.38Q10.12-21.52 12.08-21.52L12.08-21.52Q12.72-21.52 13.26-21.40Q13.80-21.28 14.08-21.16L14.08-21.16L14.08-16.56L12.60-16.56Q7.48-16.56 7.48-10.84L7.48-10.84L7.48 0ZM26.04 0.48L26.04 0.48Q20.88 0.48 18.26-2.18Q15.64-4.84 15.64-10.52L15.64-10.52Q15.64-16.20 18.26-18.86Q20.88-21.52 26.04-21.52L26.04-21.52Q31.24-21.52 33.84-18.86Q36.44-16.20 36.44-10.52L36.44-10.52Q36.44-4.84 33.84-2.18Q31.24 0.48 26.04 0.48ZM26.04-3.52L26.04-3.52Q28.92-3.52 30.16-5.18Q31.40-6.84 31.40-10.24L31.40-10.24L31.40-10.80Q31.40-14.16 30.16-15.84Q28.92-17.52 26.04-17.52L26.04-17.52Q23.16-17.52 21.92-15.84Q20.68-14.16 20.68-10.80L20.68-10.80L20.68-10.24Q20.68-6.84 21.92-5.18Q23.16-3.52 26.04-3.52Z";
+/** Découpe du chevron du k : coupé net sur la hauteur d'x (510) et la ligne de base. */
+function KClip({ id }: { id: string }) {
+  return (
+    <clipPath id={id}>
+      <rect x="223.1" y="-510" width="530.4" height="510" />
+    </clipPath>
+  );
+}
 
-// Contenu du wordmark (ka + i-comète + ro), à placer dans un <g fill> teinté.
-function Wordmark() {
+/** Les cinq lettres, dans les unités du générateur. */
+function Letters({ clipId }: { clipId: string }) {
   return (
     <g>
-      <path transform="translate(68,36)" d={WORD_KA} />
-      <circle cx="119.98" cy="9" r="4" />
-      <rect x="117.46" y="16" width="5" height="6" rx="2.5" />
-      <rect x="117.46" y="25" width="5" height="11" rx="2.5" />
-      <path transform="translate(128.97,36)" d={WORD_RO} />
+      {/* k : fût, puis chevron « < » d'un seul trait, sommet rond */}
+      <rect x="63.3" y="-750" width="137.7" height="750" />
+      <path
+        d="M610.7,-573.8L291.9,-255L610.7,63.8"
+        fill="none"
+        stroke={INK}
+        strokeWidth="137.7"
+        strokeLinejoin="round"
+        clipPath={`url(#${clipId})`}
+      />
+      {/* a : un seul tuyau — le fût monte, se coude en haut à droite, fait le tour de la panse */}
+      <path
+        d="M1109.2,0L1109.2,-255A186.1,186.1 0 0,0 923.1,-441.1L923.1,-441.1A186.1,186.1 0 0,0 737,-255A186.1,186.1 0 0,0 923.1,-68.9A186.1,186.1 0 0,0 1109.1,-261.5L1109.2,-261.5"
+        fill="none"
+        stroke={INK}
+        strokeWidth="137.7"
+        strokeLinecap="butt"
+        strokeLinejoin="round"
+      />
+      {/* i-comète : exactement la gravure de la stèle (fût, traînée, point) */}
+      <rect x="1285.8" y="-269.7" width="110.3" height="269.7" rx="55.2" />
+      <rect x="1285.8" y="-490.3" width="110.3" height="147.1" rx="55.2" />
+      <circle cx="1340.9" cy="-661.9" r="98.1" />
+      {/* r : fût qui se coude vers la droite */}
+      <path
+        d="M1588.5,0L1588.5,-237.1A204,204 0 0,1 1792.5,-441.1L1843.5,-441.1"
+        fill="none"
+        stroke={INK}
+        strokeWidth="137.7"
+        strokeLinecap="butt"
+      />
+      {/* o : anneau */}
+      <path
+        fillRule="evenodd"
+        d="M1922,-255a264.6,264.6 0 1,0 529.3,0a264.6,264.6 0 1,0 -529.3,0ZM2059.7,-255a126.9,126.9 0 1,0 253.9,0a126.9,126.9 0 1,0 -253.9,0Z"
+      />
     </g>
   );
 }
 
-/** Lockup horizontal : stèle + « kairo ». `height` pilote toute l'échelle. */
+/** Lockup horizontal : stèle + « kairo ». `height` = hauteur de la stèle ; toute l'échelle en découle. */
 export function KairoLockup({
   height = 22,
   className,
@@ -48,29 +103,36 @@ export function KairoLockup({
   height?: number;
   className?: string;
 }) {
-  const width = (215 / 94) * height;
+  const id = useSvgId();
+  const width = round2((LOCKUP.w / LOCKUP.h) * height);
   return (
     <svg
       className={className}
       width={width}
       height={height}
-      viewBox="0 0 215 94"
-      fill="var(--ink)"
+      viewBox={`0 ${LOCKUP.y} ${LOCKUP.w} ${LOCKUP.h}`}
+      fill={INK}
       role="img"
       aria-label="Kairo"
     >
-      <SteleMask id="kairo-lockup-cut" />
-      <g transform="translate(24,24)">
-        <g transform="scale(0.4792)">
-          <rect width="96" height="96" rx="22" fill="var(--ink)" mask="url(#kairo-lockup-cut)" />
-        </g>
-        <Wordmark />
+      <defs>
+        <SteleMask id={`${id}-cut`} />
+        <KClip id={`${id}-k`} />
+      </defs>
+      <g transform={`translate(0,${LOCKUP.y}) scale(${MARK_SCALE})`}>
+        <rect width="96" height="96" rx="22" fill={INK} mask={`url(#${id}-cut)`} />
+      </g>
+      <g transform={`translate(${WORD_X},0)`}>
+        <Letters clipId={`${id}-k`} />
       </g>
     </svg>
   );
 }
 
-/** Wordmark seul « kairo » (contours) — pour la sidebar repliée. */
+/**
+ * Wordmark seul « kairo ». `height` = hauteur de la boîte (ascendante + dépassement du o).
+ * À côté d'un KairoMark, garder les proportions du lockup : stèle 32 → mot 31, écart 9.
+ */
 export function KairoWordmark({
   height = 15,
   className,
@@ -78,20 +140,22 @@ export function KairoWordmark({
   height?: number;
   className?: string;
 }) {
-  const width = (110 / 36) * height;
+  const id = useSvgId();
+  const width = round2((WORD.w / WORD.h) * height);
   return (
     <svg
       className={className}
       width={width}
       height={height}
-      viewBox="66 0 110 42"
-      fill="var(--ink)"
+      viewBox={`0 ${WORD.y} ${WORD.w} ${WORD.h}`}
+      fill={INK}
       role="img"
       aria-label="Kairo"
     >
-      <g transform="translate(0,0)">
-        <Wordmark />
-      </g>
+      <defs>
+        <KClip id={`${id}-k`} />
+      </defs>
+      <Letters clipId={`${id}-k`} />
     </svg>
   );
 }
@@ -104,18 +168,21 @@ export function KairoMark({
   size?: number;
   className?: string;
 }) {
+  const id = useSvgId();
   return (
     <svg
       className={className}
       width={size}
       height={size}
       viewBox="0 0 96 96"
-      fill="var(--ink)"
+      fill={INK}
       role="img"
       aria-label="Kairo"
     >
-      <SteleMask id="kairo-mark-cut" />
-      <rect width="96" height="96" rx="22" fill="var(--ink)" mask="url(#kairo-mark-cut)" />
+      <defs>
+        <SteleMask id={`${id}-cut`} />
+      </defs>
+      <rect width="96" height="96" rx="22" fill={INK} mask={`url(#${id}-cut)`} />
     </svg>
   );
 }

@@ -18,7 +18,7 @@ export default async function WelcomePage() {
   return (
     <main className="welcome-wrap">
       <div className="welcome">
-        <KairoLockup height={30} />
+        <KairoLockup height={28} />
         <header className="welcome-head">
           <h1>Dis à Kairo ce que tu cherches</h1>
           <p>
