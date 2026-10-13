@@ -59,7 +59,7 @@ Lisibilité de l'étiquette (WCAG 2.1 AA, revue du 13/10) — son dessin n'a pas
 |---|---|---|
 | 1.4.3 Contraste du texte | « À VÉRIFIER » / « À TOI » : 10,0:1 (11 px, graisse 600) ; coche et bulle : 17,0:1 | tenu |
 | 1.4.11 Contraste hors texte | liseré en deux tons accolés (10,0:1 entre eux, donc ≥ 3:1 contre tout fond) | tenu, inchangé |
-| 1.4.1 Pas la couleur seule | épaisseur, tirets, étiquette, coche ; étiquette absente : épaisseur et tirets distinguent encore les états | tenu |
+| 1.4.1 Pas la couleur seule | épaisseur, tirets, étiquette, coche ; étiquette absente : épaisseur et tirets distinguent encore « à vérifier », « à toi » et « sûr ». La coche d'un champ relu se pose à sa taille (18 px), donc presque toujours | tenu |
 | 1.4.4 / 1.4.10 Zoom, largeur étroite | place recalculée au redimensionnement ; aucun débordement horizontal ; éprouvé à 390 px | tenu |
 | 2.1.1, 2.4.3, 4.1.2 Clavier, lecteur d'écran | calque inerte, hors de l'ordre de tabulation, masqué aux lecteurs d'écran : c'est le panneau qui porte les états | inchangé |
 | 2.5.5 Taille de cible | sans objet : l'étiquette ne reçoit aucun clic | — |
@@ -75,7 +75,8 @@ première option (`drivers/native.ts`, ancre du groupe) — visible sur la captu
 
 **L'en-tête de section** (`extension/src/page/survey.ts`, `sectionOf`) : le `group` d'une question
 porte désormais le titre le plus proche avant elle et le texte d'explication posé dessous (400
-caractères). Chez Lever chaque carte a son titre (Palantir : 35 questions sur 36). Le formulaire
+caractères). Du texte seulement : un bloc qui est ou porte une partie de formulaire (un champ,
+même caché, une zone de dépôt, un bouton) n'y entre jamais — le relevé reste sans valeur. Chez Lever chaque carte a son titre (Palantir : 35 questions sur 36). Le formulaire
 Palantir du test n'est pas au banc : le témoin reprend le balisage de Lever relevé sur un vrai
 formulaire, avec le titre cité dans la note.
 
@@ -129,8 +130,8 @@ propriétaire garde son fichier).
   option cochée en nomme aussi un autre (« Java or Kotlin ») ou si la liste propose autre chose
   que des langages (« Excel ») ;
 - champ libre : sa liste, telle qu'elle l'a écrite ;
-- choix unique (« lequel préfères-tu ? ») : le seul des siens que la liste propose, à vérifier ;
-  plusieurs → « à toi », les siens proposés d'un clic ;
+- choix unique (« lequel préfères-tu ? ») : « à toi », toujours — une préférence n'est pas un
+  fait du profil ; la raison nomme ceux des siens que la liste propose ;
 - pas de langage dans le profil → la question est posée, et dit où les écrire.
 Une liste de langues parlées, de durées ou de niveaux n'est pas une liste de langages.
 
@@ -161,11 +162,12 @@ Rouges d'abord pour chaque point (le banc du point 24 : 47 cas rouges avant le c
 
 | Où | Quoi | Résultat |
 |---|---|---|
-| `extension/src/page/marks/place.test.mts` | géométrie de l'étiquette | 16 verts |
+| `extension/src/page/marks/place.test.mts` | géométrie de l'étiquette | 17 verts |
 | `extension/tests/page/marks-labels.spec.ts` | le calque sur un formulaire témoin : fenêtre large, étroite, redimensionnée, texte qui arrive et repart, défilement sans relecture | 6 verts |
 | `extension/bench/marks-labels.spec.ts` | 20 vrais formulaires + mode générique × 1440, 1280, 768, 390 px | 84 verts |
-| `extension/tests/page/survey-sections.spec.ts` | en-tête de section dans le relevé | 3 verts |
-| `scraper/tests/test_copilot_{links,figures,discipline,skills,study_months}.py` | le cerveau, point par point | 65 verts |
+| `extension/tests/page/survey-sections.spec.ts` | en-tête de section dans le relevé | 4 verts |
+| `scraper/tests/test_copilot_{links,figures,discipline,skills,study_months}.py` | le cerveau, point par point | 66 verts |
+| `extension/tests/e2e/` | la vraie extension chargée, un faux Kairo, le vrai cerveau | 61 verts |
 | `app/src/lib/__tests__/apply-profile-names.test.mts` | profil : listes de noms | 4 verts |
 | Suites entières | scraper (`uv run pytest`), app (`tsc`, `eslint`, 648 tests), extension (`tsc`, 99 tests unitaires, 86 tests de page) | vertes — voir la réserve ci-dessous |
 
