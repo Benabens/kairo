@@ -35,7 +35,7 @@ import re
 from datetime import UTC, datetime
 
 from apply import attestation as att
-from apply import fill
+from apply import fill, skills
 from apply import profile as prof
 from apply import retained as kept
 from apply.greenhouse import Question, apply_urls, job_summary, questions
@@ -510,6 +510,7 @@ def resolve(
     # « Que ça remplisse tout » : ce qu'une question seule ne tranche pas, puis le jugement.
     fill.education_block(dossier["fields"], planner.profile, education)
     fill.grades_block(dossier["fields"], planner.profile)
+    skills.block(dossier["fields"], planner.profile)
     fill.explain_gaps(dossier["fields"], planner.profile)
     if not generic:
         # Ce qu'elle a demandé de retenir passe avant tout le reste : c'est sa réponse.

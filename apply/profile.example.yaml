@@ -16,12 +16,20 @@ links:
   linkedin: ""
   github: ""
   website: ""
+skills:
+  # Tes langages de programmation, dans tes mots, ex. [Python, TypeScript, Java, C, C++, SQL].
+  # Une question à choix multiple qui les demande : tout ce qui correspond est coché, rien
+  # d'autre. Vide : la question t'est posée.
+  programming_languages: []
 education:
   school: ""
   school_aliases: []   # autres noms officiels, ex. [EPFL, École Polytechnique Fédérale de Lausanne]
   degree: ""           # ex. Bachelor of Science
   field: ""            # ex. Communication Systems
-  field_aliases: []    # intitulés équivalents acceptés par les listes des formulaires
+  # Les autres noms de ta discipline que tu acceptes de voir choisis, du préféré au moins
+  # préféré, ex. [Computer Science, Computer and Communication Sciences]. Une liste qui n'a ni
+  # ta discipline ni l'un d'eux : la question t'est posée — jamais une discipline voisine.
+  field_aliases: []
   start_year: null
   start_month: null    # mois de début des études (1 à 12) ; sans lui, la question t'est posée
   graduation_year: null

@@ -315,7 +315,7 @@ def _edu_degree(f: dict, profile: dict, lists: dict) -> None:
 
 def why_no_discipline(field: str, aliases: list[str]) -> str:
     """Ce qu'elle lit quand ni sa discipline ni ses autres noms ne sont dans la liste."""
-    never = "je ne choisis jamais une discipline voisine à ta place : choisis ici"
+    never = "je ne choisis jamais un domaine voisin à ta place : choisis ici"
     if aliases:
         named = ", ".join(f"« {a} »" for a in aliases[:4])
         return (
@@ -324,7 +324,7 @@ def why_no_discipline(field: str, aliases: list[str]) -> str:
         )
     return (
         f"« {field} » (ton profil) n'est pas dans cette liste, et {never}. Pour ne plus avoir à "
-        "le faire, ajoute les autres noms de ta discipline dans Réglages › Profil candidat."
+        "le faire, ajoute les autres noms de ton domaine dans Réglages › Profil candidat."
     )
 
 

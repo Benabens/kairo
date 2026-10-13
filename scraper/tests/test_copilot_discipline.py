@@ -18,6 +18,7 @@ import copy
 import unittest
 
 from apply import copilot
+from apply import profile as prof
 from apply.planner import Planner
 from tests.test_copilot_fill_all import (
     LISTS,
@@ -131,6 +132,20 @@ class TheEducationBlockTests(unittest.TestCase):
         old["reviewed_at"] = "2026-10-13T18:00:00+00:00"
         kept = fill(told(), previous=copy.deepcopy(before))[DISCIPLINE]
         self.assertEqual(kept["value"], NEIGHBOUR)
+
+
+class TheProfileOfAnyAccountTests(unittest.TestCase):
+    def test_names_declared_in_settings_reach_the_brain(self) -> None:
+        # Un compte qui n'est pas le propriétaire : son profil vient de la base (Réglages).
+        from apply import cloud
+
+        data = {
+            "education": {"field": "Communication Systems", "field_aliases": ["Computer Science"]}
+        }
+        loaded, _bank, _documents = cloud.profile_from_rows(
+            {"data": data}, None, user_id="u", key=None
+        )
+        self.assertEqual(prof.aliases_for("major", loaded), ["Computer Science"])
 
 
 def lever(options: list[str], label: str = "Field of study") -> dict:

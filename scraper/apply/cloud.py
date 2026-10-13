@@ -36,6 +36,7 @@ BUCKET_CAPTURES = "apply-captures"
 PLAIN_SECTIONS = (
     "identity",
     "links",
+    "skills",
     "education",
     "employment",
     "spoken_languages",

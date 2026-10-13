@@ -1,0 +1,221 @@
+"""Les langages de programmation viennent du profil (test réel du 13/10, point 26).
+
+Constat : seul « Python » coché, alors que la personne en pratique sept — le profil n'avait pas
+de place pour eux. Désormais `skills.programming_languages` : sur une question à choix multiple,
+TOUT ce qui correspond est coché ; dans un champ libre, sa liste telle quelle ; sur un choix
+unique (« lequel préfères-tu ? »), rien n'est deviné. Un langage n'en est jamais un autre :
+« Java » n'est pas « JavaScript », « C » n'est ni « C++ » ni « C# ». Profil fictif.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from apply import cloud, skills
+from apply import profile as prof
+from tests.copilot_forms import one, question, resolve
+from tests.test_copilot_fill_all import Model, profile
+
+MINE = ["Python", "TypeScript", "JavaScript", "Java", "C", "C++", "SQL", "Verilog", "Assembly"]
+SOURCE = "profile:skills.programming_languages"
+ASKED = "Which programming languages are you proficient in? (Select all that apply)"
+
+
+def coder(languages: list[str] | None = None) -> dict:
+    p = profile()
+    p["skills"] = {"programming_languages": MINE if languages is None else languages}
+    return p
+
+
+def many(key: str, label: str, options: list[str], **more) -> dict:
+    return question(
+        key, label, options, type="multi_value_multi_select", widget="checkbox_group", **more
+    )
+
+
+def left_to_her(test: unittest.TestCase, f: dict) -> None:
+    test.assertIn(f["value"], ("", None, []), f["label"])
+    test.assertEqual(f["kind"], "unknown", f["label"])
+    test.assertTrue((f.get("advice") or {}).get("why"), f["label"])
+
+
+class EverythingThatMatchesIsTickedTests(unittest.TestCase):
+    OPTIONS = ["C#", "C++", "Go", "Java", "JavaScript", "Python", "Rust", "SQL", "Other"]
+
+    def test_every_language_she_declared_is_ticked_and_no_other(self) -> None:
+        f = one(coder(), many("langs", ASKED, self.OPTIONS))
+        self.assertEqual(f["value"], ["C++", "Java", "JavaScript", "Python", "SQL"])
+        self.assertEqual(
+            (f["kind"], f["source"], f["confidence"], f["flag"]), ("choice", SOURCE, "high", None)
+        )
+        self.assertNotIn("advice", f)
+
+    def test_the_constat_only_python_was_ticked(self) -> None:
+        # Le modèle du 13/10 ne cochait que « Python » : il n'est plus consulté.
+        model = Model({"": ("Python", "Le plus courant.", [])})
+        f = one(coder(), many("langs", ASKED, self.OPTIONS), llm=model)
+        self.assertGreater(len(f["value"]), 1)
+        self.assertEqual(model.prompts, [])
+
+    def test_a_language_is_never_taken_for_another(self) -> None:
+        # Elle déclare Java et C : ni JavaScript, ni C++, ni C#, ni Objective-C.
+        f = one(
+            coder(["Java", "C"]),
+            many("langs", ASKED, ["C", "C#", "C++", "Java", "JavaScript", "Objective-C"]),
+        )
+        self.assertEqual(f["value"], ["C", "Java"])
+        # Et l'inverse : JavaScript seul ne coche pas Java.
+        f = one(coder(["JavaScript"]), many("langs", ASKED, ["Java", "JavaScript", "Python"]))
+        self.assertEqual(f["value"], ["JavaScript"])
+
+    def test_the_names_forms_give_to_a_language(self) -> None:
+        options = [
+            "C / C++",
+            "Golang",
+            "JS / TS",
+            "Python 3",
+            "Structured Query Language (SQL)",
+            "x86 Assembly",
+        ]
+        f = one(coder(), many("langs", ASKED, options))
+        self.assertEqual(
+            f["value"],
+            ["C / C++", "JS / TS", "Python 3", "Structured Query Language (SQL)", "x86 Assembly"],
+        )
+
+    def test_a_language_the_code_does_not_know_still_matches_its_own_name(self) -> None:
+        f = one(
+            coder(["Python", "Brainfuck"]),
+            many("langs", ASKED, ["Brainfuck", "Python", "Whitespace"]),
+        )
+        self.assertEqual(f["value"], ["Brainfuck", "Python"])
+
+    def test_an_option_that_names_a_language_she_did_not_declare_is_to_check(self) -> None:
+        # « Java or Kotlin » : elle a Java, pas Kotlin — cochée, mais à relire, avec sa raison.
+        f = one(coder(["Java"]), many("langs", ASKED, ["Java or Kotlin", "Python", "Go"]))
+        self.assertEqual(
+            (f["value"], f["confidence"], f["flag"]), (["Java or Kotlin"], "medium", "a_valider")
+        )
+        self.assertIn("Kotlin", f["advice"]["why"])
+
+    def test_none_of_hers_in_the_list(self) -> None:
+        f = one(coder(["Verilog"]), many("langs", ASKED, ["Go", "Rust", "Other"]))
+        left_to_her(self, f)
+        self.assertIn("Verilog", f["advice"]["why"])
+
+    def test_a_profile_without_languages_is_asked_and_says_where_to_put_them(self) -> None:
+        f = one(profile(), many("langs", ASKED, self.OPTIONS), llm=Model({"": ("Python", "x", [])}))
+        left_to_her(self, f)
+        self.assertIn("Réglages", f["advice"]["why"])
+        self.assertEqual(f["source"], SOURCE)
+
+    def test_what_she_ticked_herself_is_never_touched(self) -> None:
+        q = many("langs", ASKED, self.OPTIONS)
+        first = resolve(coder(), [q])
+        mine = first["langs"]
+        mine.update(value=["Python"], edited=True, source="ben")
+        again = resolve(coder(), [q], previous={"fields": list(first.values())})
+        self.assertEqual(again["langs"]["value"], ["Python"])
+
+
+class WhatAsksForProgrammingLanguagesTests(unittest.TestCase):
+    CODE = ["Python", "Java", "C++", "Go"]
+
+    def test_the_list_itself_says_it_when_the_label_does_not(self) -> None:
+        # « Languages » au-dessus d'une liste de langages : pas des langues parlées.
+        f = one(coder(), many("l", "Languages", self.CODE))
+        self.assertEqual(f["value"], ["Python", "Java", "C++"])
+
+    def test_spoken_languages_are_another_question(self) -> None:
+        p = coder()
+        p["spoken_languages"] = ["French", "English"]
+        f = one(p, many("l", "Which languages do you speak?", ["English", "French", "German"]))
+        self.assertNotEqual(f.get("source"), SOURCE)
+        self.assertNotIn("Python", str(f["value"]))
+        # Ni un libellé de code au-dessus d'une liste qui n'en est pas une.
+        f = one(
+            coder(), many("l", "Programming experience", ["0-1 years", "1-3 years", "3+ years"])
+        )
+        self.assertNotEqual(f.get("source"), SOURCE)
+
+    def test_recognised_as_such(self) -> None:
+        self.assertTrue(skills.asked("Programming language(s)", ["Python", "Other"]))
+        self.assertTrue(skills.asked("Langages de programmation maîtrisés", []))
+        self.assertTrue(skills.asked("Technical skills", ["Python", "SQL", "Excel"]))
+        self.assertFalse(skills.asked("Languages", ["English", "French"]))
+        self.assertFalse(
+            skills.asked(
+                "Which language would you like to be interviewed in?", ["English", "French"]
+            )
+        )
+        self.assertFalse(skills.asked("Why do you like programming?", []))
+
+
+class OneChoiceTests(unittest.TestCase):
+    LABEL = "Which programming language do you prefer for your coding interview?"
+
+    def test_several_of_hers_in_the_list_she_chooses(self) -> None:
+        model = Model({"": ("Python", "x", [])})
+        f = one(coder(), question("l", self.LABEL, ["C++", "Go", "Java", "Python"]), llm=model)
+        left_to_her(self, f)
+        self.assertEqual(model.prompts, [])
+        # Ses langages, parmi les options : proposés d'un clic, jamais choisis à sa place.
+        self.assertEqual([c["value"] for c in f["advice"]["choices"]], ["C++", "Java", "Python"])
+
+    def test_the_only_one_she_knows_in_the_list_is_proposed_to_check(self) -> None:
+        f = one(coder(), question("l", self.LABEL, ["Go", "Python", "Rust"]))
+        self.assertEqual(
+            (f["value"], f["confidence"], f["flag"]), ("Python", "medium", "a_valider")
+        )
+        self.assertIn("Python", f["advice"]["why"])
+
+
+class AFreeFieldTests(unittest.TestCase):
+    def test_her_list_as_she_wrote_it(self) -> None:
+        f = one(coder(), question("l", "List the programming languages you are comfortable with"))
+        self.assertEqual(
+            f["value"], "Python, TypeScript, JavaScript, Java, C, C++, SQL, Verilog, Assembly"
+        )
+        self.assertEqual((f["kind"], f["source"]), ("known", SOURCE))
+        area = question("l", "Programming languages", type="textarea", widget="textarea")
+        self.assertEqual(one(coder(), area)["value"].split(", ")[0], "Python")
+
+    def test_an_essay_about_programming_is_not_a_list_of_languages(self) -> None:
+        essay = question(
+            "l",
+            "Tell us about a project where you chose a programming language and why",
+            type="textarea",
+            widget="textarea",
+        )
+        self.assertNotEqual(one(coder(), essay).get("source"), SOURCE)
+
+
+class TheProfileCarriesThemTests(unittest.TestCase):
+    """Le fait a sa place dans le profil, pour tous les comptes : le fichier local (liste
+    blanche) comme le profil saisi dans Réglages (base)."""
+
+    def test_the_local_profile_file_may_declare_them(self) -> None:
+        p = coder()
+        self.assertIs(prof.closed_profile(p), p)
+        # Rien d'autre ne s'y glisse sous le même toit.
+        p["skills"]["salary_expectation"] = "100k"
+        with self.assertRaises(prof.ProfileNotAllowed):
+            prof.closed_profile(p)
+
+    def test_an_account_profile_from_the_base_reaches_the_brain(self) -> None:
+        row = {
+            "data": {"identity": {"first_name": "Ada"}, "skills": {"programming_languages": MINE}}
+        }
+        loaded, _bank, _documents = cloud.profile_from_rows(row, None, user_id="user-1", key=None)
+        self.assertEqual(skills.declared(loaded), MINE)
+
+    def test_what_is_not_a_list_of_names_is_no_language(self) -> None:
+        for raw in (None, "Python", {"0": "Python"}, ["", "À REMPLIR", None]):
+            p = profile()
+            p["skills"] = {"programming_languages": raw}
+            self.assertEqual(skills.declared(p), [], raw)
+        self.assertEqual(skills.declared(coder(["Python", "Python", " C++ "])), ["Python", "C++"])
+
+
+if __name__ == "__main__":
+    unittest.main()
