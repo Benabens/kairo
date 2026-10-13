@@ -323,6 +323,7 @@ export function sourceLabel(source: string): string {
       socgen: "Société Générale",
       google: "Google Careers",
       apple: "Apple",
+      talentsoft: "Talentsoft",
     };
     return ATS[provider] ?? (provider ? provider[0].toUpperCase() + provider.slice(1) : source);
   }

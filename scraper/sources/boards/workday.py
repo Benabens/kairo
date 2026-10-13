@@ -185,7 +185,13 @@ def detail(http: PoliteHttp, target: BoardTarget, stub: Stub) -> RawOpportunity:
 
 def posting_id(url: str) -> str | None:
     """Numéro de réquisition : ce qui suit le dernier `_` du chemin (`…_JR2027260-1`)."""
-    path = urlsplit(url).path if "://" in url else url.split("?", 1)[0]
+    if "://" in url:  # une adresse complète : seulement sur un hôte Workday
+        parts = urlsplit(url)
+        if not (parts.hostname or "").lower().endswith(".myworkdayjobs.com"):
+            return None
+        path = parts.path
+    else:  # le chemin seul, tel que la liste du site le donne
+        path = url.split("?", 1)[0]
     last = path.rstrip("/").rsplit("/", 1)[-1]
     return last.rsplit("_", 1)[1] if "/job/" in f"{path}/" and "_" in last else None
 

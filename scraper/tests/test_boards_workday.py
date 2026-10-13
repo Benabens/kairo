@@ -267,6 +267,15 @@ class WorkdayDetectTests(unittest.TestCase):
             workday.posting_id("https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite")
         )
 
+    def test_une_adresse_d_un_autre_site_n_est_pas_une_annonce_workday(self) -> None:
+        """`/job/…_<quelque chose>` existe ailleurs (Talentsoft en anglais) : seul un hôte
+        Workday porte un numéro de réquisition."""
+        self.assertIsNone(
+            workday.posting_id("https://www.emploi.cea.fr/job/job-internship-optics_42102.aspx")
+        )
+        # Le chemin seul, tel que la liste du site le donne, reste lu.
+        self.assertEqual(workday.posting_id("/job/Toulouse/Stage-2027_JR10427672"), "JR10427672")
+
 
 if __name__ == "__main__":
     unittest.main()

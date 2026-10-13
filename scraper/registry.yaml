@@ -48,15 +48,15 @@ sources:
   # ═════════════════════════════════════════════════════════════════════════════
   # SOURCES DE L'ÉTAPE B — état après les décisions de Ben du 13/10/2026
   # (conditions d'utilisation lues et citées : docs/CATALOGUE-PUBLIC.md).
-  #   ouvertes           Google (décision de Ben ; s'en remet à son robots.txt, respecté),
-  #                      Susquehanna (aucune interdiction trouvée dans ce qui a été lu —
-  #                      à confirmer par Ben)
+  #   ouvertes à tous    Google (s'en remet à son robots.txt, respecté), Susquehanna (aucune
+  #                      interdiction trouvée ; confirmée le 13/10, relayé par Cowork)
+  #   réservées au       Société Générale, G-Research, D. E. Shaw : reprise du contenu interdite
+  #   propriétaire       sans autorisation → collectées pour l'usage personnel du propriétaire,
+  #                      jamais visibles des autres comptes (`owner_only: true`, migration 106 ;
+  #                      décision de Ben du 13/10). NE PAS retirer `owner_only: true` : rouvrir
+  #                      une source est un acte explicite en base (docs/SOURCES.md § 9).
   #   éteintes           Apple, Two Sigma, Amazon : accès automatisé interdit — on n'y touche
   #                      plus (`enabled: false`)
-  #   éteintes, prêtes   Société Générale, G-Research, D. E. Shaw : reprise du contenu interdite
-  #   à être réservées   sans autorisation. `owner_only: true` : si Ben les active, leurs offres
-  #                      ne seront vues que du propriétaire (migration 106). Pour activer :
-  #                      retirer `enabled: false`, GARDER `owner_only: true`.
   # ═════════════════════════════════════════════════════════════════════════════
   # ── Jibe (sites carrière iCIMS) ──────────────────────────────────────────────
   # Catégories étudiantes du site : Interns + Co-ops, New Graduates, Student Discovery Program.
@@ -83,10 +83,10 @@ sources:
      careers_url: "https://www.amazon.jobs/en/"}
   # D. E. Shaw : toutes les annonces sont dans les données de sa page ; le site range lui-même
   # ses stages à part. Nom du catalogue (celui que LinkedIn emploie) : « The D. E. Shaw Group ».
-  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com, enabled: false, owner_only: true,
+  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com, owner_only: true,
      careers_url: "https://www.deshaw.com/careers/choose-your-path"}
   # G-Research : liste HTML du site, une page par annonce.
-  - {company: G-Research, provider: gresearch, slug: gresearch.com, enabled: false, owner_only: true,
+  - {company: G-Research, provider: gresearch, slug: gresearch.com, owner_only: true,
      careers_url: "https://www.gresearch.com/vacancies/"}
   # Google : la première page des stages, triés par date — son robots.txt interdit les suivantes.
   - {company: Google, provider: google, slug: google.com/careers,
@@ -95,12 +95,39 @@ sources:
   - {company: Apple, provider: apple, slug: jobs.apple.com, enabled: false,
      careers_url: "https://jobs.apple.com/en-us/search"}
   # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
-  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, enabled: false, owner_only: true,
+  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, owner_only: true,
      careers_url: "https://careers.societegenerale.com/rechercher"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
   - {company: Jane Street, provider: janestreet, slug: open-roles,
      careers_url: "https://www.janestreet.com/join-jane-street/open-roles/"}
+
+  # ═════════════════════════════════════════════════════════════════════════════
+  # ÉTAPE D (13/10/2026) — employeurs français de la tête du classement du propriétaire.
+  # Conditions d'utilisation lues AVANT de sonder (citations : docs/CATALOGUE-PUBLIC.md).
+  # Aucune n'autorise la reprise du contenu : toutes RÉSERVÉES AU PROPRIÉTAIRE
+  # (`owner_only: true`, migration 106). Ne pas retirer ce drapeau.
+  # Non inscrites, et pourquoi (docs/SOURCES.md § 10) : Dassault Systèmes (robots interdits par
+  # ses conditions), EDF (extraction interdite, 403), Safran et MBDA France (défi anti-robot),
+  # Thales (son robots.txt interdit son site Workday), Sopra Steria (connecteur non écrit).
+  # ═════════════════════════════════════════════════════════════════════════════
+  # Airbus : ÉTEINTE en attendant la décision de Ben. Les conditions d'airbus.com interdisent
+  # d'extraire ou de réutiliser le contenu de « notre Site » (airbus.com) ; les offres sont sur
+  # son site Workday, qui n'affiche pas d'autres conditions et dont le robots.txt autorise
+  # /Airbus/. Si Ben retient que ces conditions ne valent pas pour le site Workday : retirer
+  # `enabled: false` et GARDER `owner_only: true`. Facettes étudiantes du site : « Trainee /
+  # Student (Fixed Term) », « Apprentice (Fixed Term) » (713 offres le 13/10).
+  - {company: Airbus, provider: workday, slug: ag/Airbus, owner_only: true, enabled: false,
+     params: {host: ag.wd3.myworkdayjobs.com, tenant: ag, site: Airbus},
+     careers_url: "https://ag.wd3.myworkdayjobs.com/Airbus"}
+  # Talentsoft : la liste par contrat étudiant de chaque site (Stage, Alternance, VIE…).
+  - {company: CEA, provider: talentsoft, slug: www.emploi.cea.fr, owner_only: true,
+     params: {host: www.emploi.cea.fr}, careers_url: "https://www.emploi.cea.fr/"}
+  - {company: Stellantis, provider: talentsoft, slug: jobs.groupe-psa.com, owner_only: true,
+     params: {host: jobs.groupe-psa.com}, careers_url: "https://careers.stellantis.com/"}
+  - {company: Framatome, provider: talentsoft, slug: framatome-career.talent-soft.com,
+     owner_only: true, params: {host: framatome-career.talent-soft.com},
+     careers_url: "https://www.framatome.com/fr/candidats/"}
 
   # ── Greenhouse ───────────────────────────────────────────────────────────────
   - {company: Stripe, provider: greenhouse, slug: stripe}
@@ -154,6 +181,13 @@ sources:
   - {company: SpaceX, provider: greenhouse, slug: spacex}
   - {company: Neuralink, provider: greenhouse, slug: neuralink}
   - {company: Samsara, provider: greenhouse, slug: samsara}
+  # Étape D (13/10) : employeurs de la tête du classement dont l'offre sans texte figure sur
+  # leur board (présence constatée par l'API du fournisseur ; docs/SOURCES.md § 12). Ouverts à
+  # tous comme les autres boards de fournisseur ; les conditions du site de chaque employeur
+  # n'ont PAS été lues (docs/CATALOGUE-PUBLIC.md) : `owner_only: true` pour en réserver un.
+  - {company: Pinterest, provider: greenhouse, slug: pinterest}
+  - {company: MongoDB, provider: greenhouse, slug: mongodb}
+  - {company: Artefact, provider: greenhouse, slug: artefact}
 
   # ── Ashby ────────────────────────────────────────────────────────────────────
   - {company: OpenAI, provider: ashby, slug: openai}
@@ -168,10 +202,13 @@ sources:
   - {company: Mistral AI, provider: ashby, slug: mistral.ai}
   - {company: Cohere, provider: ashby, slug: cohere}
   - {company: Modal, provider: ashby, slug: modal}
+  - {company: Snowflake, provider: ashby, slug: snowflake}  # étape D
+  - {company: Pinely, provider: ashby, slug: pinely}  # étape D
 
   # ── Lever ────────────────────────────────────────────────────────────────────
   - {company: Spotify, provider: lever, slug: spotify}
   - {company: Palantir, provider: lever, slug: palantir}
+  - {company: RAI Institute, provider: lever, slug: rai}  # étape D
 
   # ── SmartRecruiters ──────────────────────────────────────────────────────────
   - {company: Ubisoft, provider: smartrecruiters, slug: Ubisoft2}

@@ -166,6 +166,55 @@ URL_KEY_CASES: list[tuple[str, str]] = [
         "https://jobs.apple.com/en-us/details/200686080-3435/manufacturing-design-program-manager-intern",
         "jobs.apple.com/details/200686080",
     ),
+    # 107 — Talentsoft : le numéro de l'offre, ni son titre en clair, ni la langue, ni la
+    # forme d'adresse des flux du site.
+    (
+        "https://www.emploi.cea.fr/offre-de-emploi/emploi-stage-suivi-experimental-du-"
+        "metabolisme-de-vegetaux-par-spectroscopie-infrarouge-h-f_42102.aspx",
+        "emploi.cea.fr/offre/42102",
+    ),
+    (
+        "https://www.emploi.cea.fr/offre-de-emploi/emploi-stage-titre-retouche_42102.aspx?LCID=1036",
+        "emploi.cea.fr/offre/42102",
+    ),
+    (
+        "https://www.emploi.cea.fr/Pages/Offre/detailoffre.aspx?idOffre=42102&idOrigine=502"
+        "&LCID=1036&offerReference=2026-42102",
+        "emploi.cea.fr/offre/42102",
+    ),
+    (
+        "https://www.emploi.cea.fr/job/job-internship-infrared-spectroscopy_42102.aspx?LCID=2057",
+        "emploi.cea.fr/offre/42102",
+    ),
+    (
+        "https://www.emploi.cea.fr/offre-de-emploi/emploi-stage-suivi-experimental_41650.aspx",
+        "emploi.cea.fr/offre/41650",
+    ),
+    (
+        "https://jobs.groupe-psa.com/offre-de-emploi/emploi-stage-distillation-de-modeles_19686.aspx",
+        "jobs.groupe-psa.com/offre/19686",
+    ),
+    (
+        "https://www.emploi.cea.fr/pages/offre/DetailOffre.aspx?idoffre=42102",
+        "emploi.cea.fr/offre/42102",
+    ),
+    # … et la page de liste du site garde son adresse.
+    (
+        "https://www.emploi.cea.fr/offre-de-emploi/liste-offres.aspx",
+        "emploi.cea.fr/offre-de-emploi/liste-offres.aspx",
+    ),
+    # Une adresse en `_<n>.aspx` qui n'a pas la forme d'une offre Talentsoft garde la sienne :
+    # deux annonces d'un autre site ASP.NET ne se confondent pas, une actualité n'est pas une offre.
+    (
+        "https://careers.example.com/JobDetail_2.aspx?JobID=101",
+        "careers.example.com/JobDetail_2.aspx?JobID=101",
+    ),
+    (
+        "https://careers.example.com/JobDetail_2.aspx?JobID=102",
+        "careers.example.com/JobDetail_2.aspx?JobID=102",
+    ),
+    ("https://www.example.com/news/article_15.aspx", "example.com/news/article_15.aspx"),
+    ("https://www.example.com/vacancies/role_15.aspx", "example.com/vacancies/role_15.aspx"),
     # G-Research : pas de numéro, le nom de page fait l'annonce (règle générale).
     (
         "https://www.gresearch.com/vacancies/hr-placement-year/",

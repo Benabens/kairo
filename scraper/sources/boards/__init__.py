@@ -21,6 +21,7 @@ from . import (
     jibe,
     oracle,
     socgen,
+    talentsoft,
     talnet,
     workday,
 )
@@ -42,6 +43,7 @@ CONNECTORS: dict[str, Connector] = {
         socgen,
         google,
         apple,
+        talentsoft,
     )
 }
 

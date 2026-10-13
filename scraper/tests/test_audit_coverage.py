@@ -156,6 +156,47 @@ class PartialCoverageTests(unittest.TestCase):
         self.assertNotIn("NON COUVERT", row.note)
 
 
+class ReservedSourceNoteTests(unittest.TestCase):
+    def test_une_source_reservee_au_proprietaire_est_dite_telle(self) -> None:
+        """Société Générale est collectée, mais pour le propriétaire seul : le rapport le dit,
+        pour qu'on ne lise pas sa couverture comme celle de tous les comptes."""
+        from sources.boards.core import BoardTarget
+        from tests.boards_fixtures import replay
+        from tests.test_boards_socgen import socgen_site
+
+        http, _ = replay(socgen_site)
+        company = {"name": "Société Générale",
+                   "careers_url": "https://careers.societegenerale.com/rechercher"}
+        target = BoardTarget("socgen", "Société Générale", "careers.societegenerale.com",
+                             owner_only=True)
+        row = audit.audit_company(http, company, [target], [])
+        self.assertIn("réservée au propriétaire", row.note)
+
+        open_target = BoardTarget("socgen", "Société Générale", "careers.societegenerale.com")
+        http, _ = replay(socgen_site)
+        self.assertNotIn("réservée", audit.audit_company(http, company, [open_target], []).note)
+
+
+class NoProbeTests(unittest.TestCase):
+    def test_un_site_qui_interdit_les_robots_n_est_pas_lu_par_l_audit(self) -> None:
+        """Les conditions d'Apple, de Dassault Systèmes… interdisent tout accès automatisé :
+        l'audit ne va pas lire leur page carrière pour y chercher une plateforme."""
+        from tests.boards_fixtures import replay
+
+        http, seen = replay(lambda request: None)
+        company = {
+            "name": "Dassault Systèmes",
+            "careers_url": "https://www.3ds.com/careers",
+            "probe": False,
+            "uncovered": "ses conditions interdisent robots et outils d'extraction",
+        }
+        row = audit.audit_company(http, company, [], [])
+
+        self.assertEqual(seen, [])
+        self.assertIn("non lue", row.platform)
+        self.assertIn("NON COUVERT — ses conditions interdisent robots", row.note)
+
+
 class ReportTests(unittest.TestCase):
     def test_tableau(self) -> None:
         rows = [

@@ -283,7 +283,10 @@ def audit_company(
     targets: list[BoardTarget],
     catalogue: list[dict[str, Any]],
 ) -> Row:
-    seen, page_note = fingerprints(http, company["careers_url"])
+    if company.get("probe", True):
+        seen, page_note = fingerprints(http, company["careers_url"])
+    else:  # site fermé aux robots (conditions d'utilisation, défi, pare-feu) : page non lue
+        seen, page_note = [], "page carrière non lue (site fermé aux robots)"
     stubs: list[Stub] | None = None
     notes: list[str] = []
     verified: list[str] = []
@@ -298,7 +301,8 @@ def audit_company(
             for stub in listed:
                 stub.student = True
         stubs = (stubs or []) + listed
-        notes.append(f"{target.source} : {len(listed)} annonce(s) listée(s)")
+        reserved = " — réservée au propriétaire" if target.owner_only else ""
+        notes.append(f"{target.source} : {len(listed)} annonce(s) listée(s){reserved}")
     if stubs is not None:  # une annonce présente sur deux boards n'est comptée qu'une fois
         unique: dict[str, Stub] = {}
         for stub in stubs:

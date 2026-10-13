@@ -192,10 +192,15 @@ def epoch_date(seconds: Any) -> str | None:
         return None
 
 
+def _intern(title: str, employment_type: str) -> bool:
+    """Stage ou alternance, d'après le titre ou le type de contrat, lus chacun pour lui-même :
+    « Stage » en type de contrat en est un quel que soit le titre."""
+    return bool(_INTERN_RE.search(title) or _INTERN_RE.search(employment_type))
+
+
 def classify(title: str, employment_type: str = "") -> str:
     """`internship`, `program` ou `job`, d'après le titre et le type de contrat."""
-    text = f"{title} {employment_type}"
-    if _INTERN_RE.search(text):
+    if _intern(title, employment_type):
         return "internship"
     return "program" if _PROGRAM_RE.search(title) else "job"
 
@@ -207,7 +212,7 @@ def is_student(title: str, employment_type: str = "") -> bool:
     if _NOT_STUDENT_RE.search(title):
         return False
     return bool(
-        _INTERN_RE.search(text)
+        _intern(title, employment_type)
         or _GRADUATE_RE.search(text)
         or _VIE_RE.search(title)
         or _PROGRAM_RE.search(title)
