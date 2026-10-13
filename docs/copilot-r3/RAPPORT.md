@@ -48,10 +48,11 @@ Mesures (banc, `extension/bench/marks-labels.spec.ts`, 20 vrais formulaires + mo
 dessous, pas de marge) : ils gardent le liseré. Le copilote tourne dans un Chrome de bureau ; 390
 px est la borne basse éprouvée, pas un usage.
 
-Captures avant / après (formulaires enregistrés du banc, mêmes champs marqués) :
-`docs/copilot-r3/captures/` — Greenhouse (Monzo, 1280 px ; Datadog, 390 px), Lever (Palantir,
-768 px), Ashby (OpenAI, 1280 px). Le mode générique passe avant comme après (libellés courts) ;
-sa preuve est le formulaire témoin à libellé long (`tests/page/marks-labels.spec.ts`).
+Captures avant / après (mêmes champs marqués), `docs/copilot-r3/captures/` : Greenhouse (Monzo,
+1440 et 1280 px ; Datadog, 390 px), Lever (Palantir, 768 px), Ashby (OpenAI, 1280 px) — de vrais
+formulaires enregistrés du banc. Hors plateforme (`generique-temoin-*`, 1280 et 390 px) : le
+formulaire témoin à libellés longs de `tests/page/marks-labels.spec.ts` ; le formulaire inconnu
+du banc, lui, a des libellés courts et passait déjà.
 
 Lisibilité de l'étiquette (WCAG 2.1 AA, revue du 13/10) — son dessin n'a pas changé, sa place si :
 
@@ -87,8 +88,12 @@ en-tête :
   profil, ni appel au modèle ;
 - un lien → seul un lien y entre (LinkedIn, GitHub, site du profil quand la question les
   demande) ; tout autre texte est retiré, d'où qu'il vienne.
-Étroit exprès : « your experience with video editing » ou une question qui cite une adresse
-restent ordinaires. Quand la règle s'applique à tort, elle demande — elle n'écrit rien.
+Étroit exprès : « your experience with video editing », une question qui cite une adresse, un
+service cité comme provenance (« LinkedIn, YouTube… ») restent ordinaires. Deux forces de preuve :
+le LIBELLÉ du champ et le TITRE de sa section valent pour tout ce qui pourrait y entrer ; l'AIDE
+d'une question et l'EXPLICATION sous un titre parlent souvent d'un lien sans en demander (« we
+will send you a link ») — elles n'écartent qu'un texte rédigé, jamais un fait du profil. Quand la
+règle s'applique à tort, elle demande : elle n'écrit rien.
 
 **Les chiffres** (`scraper/apply/figures.py`) :
 - l'adaptation d'un brouillon par le modèle est jetée si elle contient un nombre qui n'est ni
@@ -99,12 +104,17 @@ restent ordinaires. Quand la règle s'applique à tort, elle demande — elle n'
   « 35 career boards », « Indeed/LinkedIn », « 37k lines » retirés ; camp d'été à 80 enfants et 15
   animateurs (elle disait 100 et 20). **À valider par Ben** : ce sont ses mots.
 
-**Ce qui n'est PAS fait, et pourquoi.** « Ne citer que des chiffres du CV en vigueur » ne peut
-pas être vérifié par le code aujourd'hui : il n'a du CV que le PDF, et le worker du copilote
-n'ouvre pas les documents d'un compte (règle posée par la PR #38). Deux façons d'y arriver, à
-décider : (a) extraire le texte du CV au dépôt (Réglages › Documents), le garder à côté du
-profil, et refuser tout chiffre qui n'y est pas ; (b) en rester là — le brouillon nomme ses
-chiffres, la personne les vérifie. (a) est un petit chantier à part, après la fusion de la #38.
+**Ce qui n'est PAS tenu, et pourquoi.** « Ne citer que des chiffres du CV en vigueur » n'est pas
+vérifié par le code : il n'a du CV que le PDF, et le worker du copilote n'ouvre pas les documents
+d'un compte (règle posée par la PR #38). Un brouillon périmé serait donc encore écrit dans la
+page — « à vérifier », avec ses chiffres nommés, comme il était déjà « à valider » le 13/10.
+Trois issues, à décider :
+- (a) extraire le texte du CV au dépôt (Réglages › Documents), le garder à côté du profil, et
+  refuser tout chiffre qui n'y est pas : un petit chantier à part, après la fusion de la #38 ;
+- (b) en rester là : le brouillon nomme ses chiffres, la personne les vérifie ;
+- (c) le repli sûr, tout de suite : ne PAS écrire un brouillon qui cite un chiffre que le profil
+  ne confirme pas (la question devient « à toi », le brouillon reste lisible dans la raison).
+  Coût : presque tous les brouillons chiffrés ne seraient plus préremplis.
 
 ## 4. Point 25 — la discipline
 
@@ -112,7 +122,9 @@ chiffres, la personne les vérifie. (a) est un petit chantier à part, après la
 bloc « Education » de Greenhouse comme sur une liste ordinaire : la discipline du profil, puis
 ses autres noms déclarés (`education.field_aliases`) dans l'ordre où la personne les a écrits ;
 aucun n'est une option → « à toi », avec la raison (ses noms essayés, et où en ajouter). Une
-lecture du modèle posée par un dossier d'avant ne revient pas, sauf si elle l'a validée.
+option qui CONTIENT sa discipline n'est pas sa discipline (« Electrical Engineering and
+Communication Systems ») : égalité ou mêmes mots, rien d'autre. Une lecture du modèle posée par
+un dossier d'avant ne revient pas, sauf si elle l'a validée.
 
 **Remplace**, pour la discipline seulement, la décision du 13/10 au matin (« le modèle dit un
 fait du profil dans les mots d'une liste » — l'exemple était justement la discipline). Les tests
@@ -123,15 +135,17 @@ propriétaire garde son fichier).
 
 ## 5. Point 26 — les langages de programmation
 
-`scraper/apply/skills.py`, sans modèle. Une option est reconnue par les langages qu'elle NOMME
-(« C / C++ », « JS / TS », « Python 3 ») : « Java » n'est pas « JavaScript », « C » ni « C++ » ni
-« C# ».
+`scraper/apply/skills.py`, sans modèle. Une option compte quand elle n'est faite QUE de langages
+(« C / C++ », « JS / TS », « Python 3 », « Java or Kotlin ») : « Java » n'est pas « JavaScript »,
+« C » ni « C++ » ni « C# » ; une phrase qui en cite un (« I have no experience in Python »), un
+niveau (« Python (advanced) ») ou un mot qui y ressemble (« C-level », « Ruby on Rails ») n'est
+jamais cochée. Une envie (« which would you like to learn? ») n'est pas une question de profil.
 - choix multiple : toutes les options qui nomment un de ses langages ; « à vérifier » si une
   option cochée en nomme aussi un autre (« Java or Kotlin ») ou si la liste propose autre chose
   que des langages (« Excel ») ;
 - champ libre : sa liste, telle qu'elle l'a écrite ;
-- choix unique (« lequel préfères-tu ? ») : « à toi », toujours — une préférence n'est pas un
-  fait du profil ; la raison nomme ceux des siens que la liste propose ;
+- un seul demandé (choix unique, « ton plus fort », « ton préféré », liste ou champ libre) : « à
+  toi », toujours — une préférence n'est pas un fait du profil ; la raison nomme les siens ;
 - pas de langage dans le profil → la question est posée, et dit où les écrire.
 Une liste de langues parlées, de durées ou de niveaux n'est pas une liste de langages.
 
@@ -144,14 +158,23 @@ Audit de tous les lecteurs de `education.graduation_year` / `graduation_month`. 
 lot : bloc « Education », listes de dates (`_graduation`), champs « date de diplôme ». Ajouté
 (`scraper/apply/planner.py`, `dates.py`) :
 - une liste de MOIS hors du bloc « Education » (« Expected graduation month ») : le mois du
-  profil ; sans lui, « à toi ». Avant : la question partait au modèle avec l'année seule ;
+  profil ; sans lui, « à toi ». Seulement quand le libellé dit sans équivoque le début ou la fin
+  des ÉTUDES (« Undergraduate start month » n'est pas un mois de diplôme, « start month for the
+  Graduate Scheme » n'est pas un mois d'études) ;
+- **une liste de dates qui n'a pas la sienne** (« December 2027 / June 2028 / December 2028 »
+  pour un diplôme en janvier 2028) : « à toi ». Avant, la question partait au modèle avec l'année
+  seule, qui rendait « June 2028 » — le constat de la note, par un autre chemin. Les dates de ses
+  études sortent de ce qu'un modèle peut lire : une date se cherche par le calcul, ou se demande ;
 - le mois où elle peut COMMENCER à plein temps (Jane Street) n'est pas un fait du profil : « à
   toi » ;
 - « by June 2028, will you have completed… ? » : la même année, le mois tranche quand la question
   en nomme un et que le profil dit le sien ;
-- un champ qui écrit sa forme la reçoit (« MM/YYYY » → « 01/2028 ») ; une date au jour près
-  n'est jamais fabriquée ;
+- un champ qui écrit sa forme la reçoit (« MM/YYYY » → « 01/2028 », « (Month, Year) » →
+  « January 2028 ») ; une date au jour près n'est jamais fabriquée ;
 - la date de début des études s'écrit avec son mois (`education.start_month`).
+
+Au-delà de la demande stricte, mais du même audit : la date de début des études, « by June
+2028 », les formes « MM/YYYY ».
 
 Pas touché : un champ `<input type="date">` natif (il veut un jour ; le relevé ne le distingue
 pas d'un champ texte). Rien dans la note ne le montre ; à traiter si un formulaire le pose.
@@ -166,10 +189,10 @@ Rouges d'abord pour chaque point (le banc du point 24 : 47 cas rouges avant le c
 | `extension/tests/page/marks-labels.spec.ts` | le calque sur un formulaire témoin : fenêtre large, étroite, redimensionnée, texte qui arrive et repart, défilement sans relecture | 6 verts |
 | `extension/bench/marks-labels.spec.ts` | 20 vrais formulaires + mode générique × 1440, 1280, 768, 390 px | 84 verts |
 | `extension/tests/page/survey-sections.spec.ts` | en-tête de section dans le relevé | 4 verts |
-| `scraper/tests/test_copilot_{links,figures,discipline,skills,study_months}.py` | le cerveau, point par point | 66 verts |
+| `scraper/tests/test_copilot_{links,figures,discipline,skills,study_months}.py` | le cerveau, point par point | 85 verts (et 41 sous-cas) |
 | `extension/tests/e2e/` | la vraie extension chargée, un faux Kairo, le vrai cerveau | 61 verts |
 | `app/src/lib/__tests__/apply-profile-names.test.mts` | profil : listes de noms | 4 verts |
-| Suites entières | scraper (`uv run pytest`), app (`tsc`, `eslint`, 648 tests), extension (`tsc`, 99 tests unitaires, 86 tests de page) | vertes — voir la réserve ci-dessous |
+| Suites entières | scraper (`ruff`, `uv run pytest`), app (`tsc`, `eslint`, 648 tests, `next build`), extension (`tsc`, 100 tests unitaires, 87 tests de page, banc) | vertes — voir la réserve ci-dessous |
 
 Réserve : dans la suite de page de l'extension, deux tests échouent par intermittence quand toute
 la suite tourne en parallèle (`marks.spec.ts` « positionnement regroupé », `agent.spec.ts` « le
@@ -180,6 +203,24 @@ Balayage des 1 049 libellés réels des fixtures (schémas Greenhouse, relevés,
 « lien / vidéo » n'en retient qu'un (« LinkedIn profile URL », à raison) ; la règle « langages de
 programmation », deux (Jane Street, Datadog — à raison ; sur Datadog, les sept langages du profil
 présents dans la liste sont cochés, « .net » et « node.js » signalés).
+
+### Relecture en deux axes (avant la PR, puis sur elle)
+
+Deux relecteurs séparés, l'un sur les standards du dépôt, l'autre sur la conformité au brief ;
+chaque constat a été reproduit par un test avant d'être corrigé.
+
+| Constat | Suite |
+|---|---|
+| Le relevé pouvait reprendre, comme « explication » d'une section, ce qu'un bloc voisin AFFICHE (valeur d'une liste « maison », nom de fichier) | corrigé : tout bloc qui est ou porte une partie de formulaire est exclu |
+| Une liste de dates sans le mois du profil partait au modèle avec l'année seule (« June 2028 ») | corrigé : « à toi » ; les dates d'études ne sont plus lues par un modèle |
+| « Undergraduate start month », « start month for the Graduate Scheme » recevaient le mois de FIN, sûr | corrigé : début ou fin des études, sans équivoque, sinon rien |
+| Un e-mail vidé parce que son aide parlait d'« un lien » ; un prénom vidé sous une section dont l'explication parlait d'une vidéo | corrigé : deux forces de preuve (§ 3) |
+| « I have no experience in Python or Java » cochée ; « C-level » pris pour C ; « ton plus fort langage » rempli des neuf | corrigé : une option n'est faite QUE de langages ; un seul demandé = « à toi » |
+| Le seul langage commun proposé sur un choix unique | corrigé : « à toi » (une préférence n'est pas un fait) |
+| « Electrical Engineering and Communication Systems » choisie parce qu'elle contient la discipline | corrigé : égalité seulement |
+| La coche d'un champ relu cherchait la place d'une étiquette de texte | corrigé : elle se pose à sa taille |
+| Une valeur écrite à la main vidée par le dernier passage | pas un défaut dans le parcours réel (elle y arrive marquée comme la sienne) ; test ajouté, gardes alignées |
+| Les chiffres d'un brouillon ne sont pas comparés au CV | non corrigé : décision à prendre (§ 3) |
 
 ## 8. Gestes pour Cowork
 
