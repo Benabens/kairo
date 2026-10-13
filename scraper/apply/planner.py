@@ -208,6 +208,16 @@ _RX_BY_DATE = re.compile(
     r"september|october|november|december) )?(20\d\d)\b",
     re.I,
 )
+# Un document absent du profil : où le déposer une fois pour toutes (série du 13/10, point 16).
+_NO_DOCUMENT = {
+    "documents.cv_general": (
+        "Pas de CV dans ton profil : dépose-le dans Kairo › Réglages, ou joins-le dans la page."
+    ),
+    "documents.transcript": (
+        "Pas de relevé de notes dans ton profil : dépose-le dans Kairo › Réglages, "
+        "ou joins-le dans la page."
+    ),
+}
 # Niveaux de diplôme, du plus bas au plus haut, et comment un formulaire les écrit.
 _LEVEL_ORDER = ["bachelor", "master", "phd"]
 _LEVEL_RX = {
@@ -743,15 +753,19 @@ class Planner:
             # dans le compartiment de l'utilisateur, jamais à un chemin lu dans le dossier.
             name = self.documents.get(dotted)
             if not name:
-                return _f(
-                    key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
-                )
-            return _f(key, q, "file", name, source, "high", None, filename=name)
+                return self._no_file(key, q, dotted)
+            return _f(key, q, "file", name, f"profile:{dotted}", "high", None, filename=name)
         if value is None or not Path(str(value)).exists():
-            return _f(
-                key, q, "unknown", "", source, "low", "a_remplir" if q.required else "optionnel"
-            )
+            return self._no_file(key, q, dotted)
         return _f(key, q, "file", str(value), source, "high", None, filename=Path(str(value)).name)
+
+    def _no_file(self, key: str, q: Question, dotted: str) -> dict:
+        """Le document manque : le champ reste à la personne, avec où le déposer une fois pour
+        toutes. Jamais un autre document à sa place."""
+        flag = "a_remplir" if q.required else "optionnel"
+        why = _NO_DOCUMENT.get(dotted)
+        advice = {"advice": {"why": why}} if why else {}
+        return _f(key, q, "unknown", "", f"profile:{dotted}", "low", flag, **advice)
 
     def _free_text(self, key: str, q: Question, job: dict) -> dict:
         ident = _bank_for(q.label)
@@ -872,15 +886,10 @@ class Planner:
             # de l'école écrit dans « upload your academic record… University Transcript »).
             if _RX["resume"].search(label):
                 return self._file(key, q, "documents.cv_general")
-            what = (
-                "ton relevé de notes"
-                if _RX_TRANSCRIPT.search(label)
-                else (
-                    "ta lettre de motivation"
-                    if _RX["cover_letter"].search(label)
-                    else "ce document"
-                )
-            )
+            if _RX_TRANSCRIPT.search(label):
+                # Série du 13/10, point 16 : le relevé se dépose comme le CV, s'il est au profil.
+                return self._file(key, q, "documents.transcript")
+            what = "ta lettre de motivation" if _RX["cover_letter"].search(label) else "ce document"
             why = f"Un document à joindre dans la page : {what}."
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):

@@ -89,7 +89,6 @@ MISSING = {
     ),
     "availability.onsite": "Ton profil ne dit pas si tu peux venir au bureau.",
     "documents.cover_letter": "Pas de lettre de motivation dans ton profil : joins-la ici.",
-    "documents.cv_general": "Pas de CV dans ton profil : choisis-le dans le panneau.",
     "links.linkedin": "Ton profil LinkedIn n'est pas dans ton profil.",
     "links.github": "Ton profil GitHub n'est pas dans ton profil.",
     "links.website": "Ton site n'est pas dans ton profil.",

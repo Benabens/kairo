@@ -34,8 +34,9 @@ import re
 import signal
 import socket
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -310,6 +311,7 @@ def handle(
     profile: dict,
     bank: dict,
     llm,
+    documents: dict[str, str] | None = None,
     fetch=fetch_schema,
     fetch_education=fetch_education,
     log=print,
@@ -375,7 +377,7 @@ def handle(
         previous = _carried(app.get("dossier"), form)
         dossier = copilot.resolve(
             # Les brouillons déjà rédigés à la passe d'avant ne sont pas redemandés au modèle.
-            Planner(profile, bank, llm=None if attempt else llm),
+            Planner(profile, bank, llm=None if attempt else llm, documents=documents),
             survey=survey,
             schema=schema,
             token=token,
@@ -456,6 +458,20 @@ class Account:
     application_id: str | None = None
     counted: bool = False  # la candidature est déjà dans le registre du mois
     month: str = ""
+    # Documents que la personne tient sur CETTE machine (profil local du propriétaire) : fait
+    # du profil → nom. Ceux qu'un compte a déposés dans Kairo s'y ajoutent à chaque tâche.
+    documents: dict[str, str] = field(default_factory=dict)
+
+
+def _local_documents(profile: dict) -> dict[str, str]:
+    """Les documents du profil LOCAL dont le fichier existe sur cette machine : la personne
+    les choisit dans le panneau de l'extension. Seule l'existence est regardée."""
+    found = {}
+    for dotted in cloud.COPILOT_DOCUMENTS:
+        value, _ = prof.get(profile, dotted)
+        if value and Path(str(value)).is_file():
+            found[dotted] = Path(str(value)).name
+    return found
 
 
 def local_account(bank: dict, llm_client):
@@ -463,7 +479,8 @@ def local_account(bank: dict, llm_client):
     deux remplissages), et son abonnement."""
 
     def account(_client, _task: dict) -> Account:
-        return Account(prof.closed_profile(prof.load_profile()), bank, llm_client)
+        profile = prof.closed_profile(prof.load_profile())
+        return Account(profile, bank, llm_client, documents=_local_documents(profile))
 
     return account
 
@@ -697,6 +714,9 @@ def run_once(client_for, backend: str, worker: str, *, account, stranded=None, l
                 profile=served.profile,
                 bank=served.bank,
                 llm=served.llm,
+                # Ce que l'extension pourra déposer : les documents déposés dans Kairo (ils
+                # passent devant), sinon un fichier du profil local.
+                documents={**served.documents, **cloud.stored_documents(client, task["user_id"])},
                 log=log,
             )
             fields = {"status": "done", "result": result, "message": None}
