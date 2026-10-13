@@ -303,7 +303,8 @@ toujours) : c'est le worker qui crée le job, et qui en décide le budget.
 - **un interrupteur** : `KAIRO_ELIGIBILITY_TOP` sur le service Railway règle la taille de la tête
   (défaut 50) ; à 0, la chaîne est coupée — la notation n'enfile plus rien, un job resté en file
   attend, aucun appel de ce type ne part. Sans lui, fusionner suffit à la mettre en route : les
-  services Railway suivent main.
+  services Railway suivent main. Décision de Ben (13/10) : la chaîne part à la fusion,
+  l'interrupteur reste à son défaut.
 
 Deux écarts avec la proposition du 12/10, à savoir : un compte gratuit lit 5 annonces par jour
 (son quota), pas 50 à la première passe ; et les exigences lues pour un compte public vont au
