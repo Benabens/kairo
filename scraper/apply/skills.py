@@ -277,14 +277,19 @@ def _answer_list(f: dict, mine: list[str], options: list[str], one: bool) -> Non
 
 
 def block(fields: list[dict], profile: dict) -> None:
-    """Chaque question qui demande ses langages de programmation reçoit ceux de son profil. Ce
-    qu'elle a saisi ou corrigé n'est jamais touché ; une question sensible, une case de
-    consentement, un document, un brouillon déjà rédigé non plus."""
+    """Chaque question RESTÉE SANS RÉPONSE qui demande ses langages de programmation reçoit ceux
+    de son profil. Ce qu'elle a saisi ou corrigé n'est jamais touché ; une question sensible,
+    une case de consentement, un document, un brouillon déjà rédigé, la réponse d'une autre
+    règle non plus."""
     mine = declared(profile)
     for f in fields:
         # (Une zone de texte restée SANS brouillon est à remplir comme un champ ordinaire.)
         blank_draft = f.get("kind") == "free_text" and not f.get("value") and not f.get("edited")
         if fill.owned(f) and not blank_draft:
+            continue
+        if not fill._empty(f):
+            # Une autre règle y a déjà répondu depuis son profil (des langues parlées dans une
+            # liste qui mêle les deux) : ce module complète, il ne remplace jamais.
             continue
         options = [str(o) for o in f.get("options") or []]
         listed = fill._listed(f)

@@ -148,6 +148,20 @@ class WhatAsksForProgrammingLanguagesTests(unittest.TestCase):
         self.assertFalse(skills.asked("Why do you like programming?", []))
 
 
+class AnAnswerAlreadyGivenTests(unittest.TestCase):
+    """Après la fusion de la série de 9 (#38) : une liste qui mêle langues parlées et langages
+    est d'abord une liste de langues. Ce module complète ce que le profil n'a pas su dire ; il
+    ne remplace jamais la réponse d'une autre règle."""
+
+    def test_spoken_languages_ticked_by_their_own_rule_are_not_replaced(self) -> None:
+        p = coder()
+        p["spoken_languages"] = ["French", "English"]
+        options = ["English", "French", "German", "Spanish", "Python", "Java"]
+        f = one(p, many("l", "Languages", options))
+        self.assertEqual(sorted(f["value"]), ["English", "French"])
+        self.assertEqual(f["source"], "profile:spoken_languages")
+
+
 class AnOptionThatOnlyMentionsALanguageTests(unittest.TestCase):
     """Relecture du 13/10 : une option qui CITE un langage n'en est pas forcément un — « I have
     no experience in Python or Java » était cochée, sûre. Une option compte quand elle n'est

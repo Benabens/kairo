@@ -187,16 +187,6 @@ function day(value: unknown): string {
   return date.getUTCFullYear() === Number(at[1]) && date.getUTCMonth() === Number(at[2]) - 1 && date.getUTCDate() === Number(at[3]) ? raw : "";
 }
 
-/** Des mots, dans l'ordre, sans vide ni doublon (à la casse près). */
-function rolePreference(value: unknown): string[] {
-  const out: string[] = [];
-  for (const entry of Array.isArray(value) ? value : []) {
-    const word = text(entry, 60);
-    if (word && !out.some((kept) => kept.toLowerCase() === word.toLowerCase())) out.push(word);
-  }
-  return out.slice(0, 12);
-}
-
 const finite = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 const pairs = (value: unknown): unknown[][] => (Array.isArray(value) ? value.filter((pair): pair is unknown[] => Array.isArray(pair) && pair.length === 2).slice(0, 12) : []);
 
@@ -296,7 +286,7 @@ export function cleanProfile(input: unknown): ApplyProfileData {
     },
     employment: { current: text(employment.current, 160) },
     spoken_languages: (Array.isArray(p.spoken_languages) ? p.spoken_languages : []).map((l) => text(l, 40)).filter(Boolean).slice(0, 12),
-    role_preference: rolePreference(p.role_preference),
+    role_preference: names(p.role_preference, 60, 12),
     availability: {
       earliest_start: /^\d{4}-(0[1-9]|1[0-2])$/.test(start) ? start : "",
       relocation: yesNo(availability.relocation),
