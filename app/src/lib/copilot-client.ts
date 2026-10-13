@@ -355,7 +355,7 @@ export async function setConsentRule(type: AttestationType, choice: AttestationC
 }
 
 /* ------------------------------------------------------------------ */
-/* Réponses retenues (décision du 13/10, migration 115)                */
+/* Réponses retenues (décision du 13/10, migration 116)                */
 /* ------------------------------------------------------------------ */
 
 /** Une réponse que la personne a demandé de retenir, telle que Réglages la montre. */

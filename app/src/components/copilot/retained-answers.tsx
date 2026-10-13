@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { forgetRetainedAnswer, retainedAnswers, type RetainedAnswer } from "@/lib/copilot-client";
 
 /**
- * Réglages › Copilote › « Réponses retenues » (décision du 13/10, migration 115) : ce que la
+ * Réglages › Copilote › « Réponses retenues » (décision du 13/10, migration 116) : ce que la
  * personne a répondu dans le panneau du copilote et demandé de garder. Kairo ne devine plus un
  * fait sur elle : il le lui demande une fois, puis réutilise ce qu'elle a retenu. Ici elle
  * relit ces réponses et en oublie — la question lui sera alors reposée. Jamais une réponse

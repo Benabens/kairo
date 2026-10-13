@@ -352,7 +352,7 @@ describe("réponses retenues : les lire et en oublier une depuis Kairo (décisio
       ],
     });
     assert.deepEqual([d.requests[0].url, d.requests[0].init.method], ["/api/copilot/answers", "GET"]);
-    // Serveur sans la migration 115 : rien à montrer, et l'écran le sait.
+    // Serveur sans la migration 116 : rien à montrer, et l'écran le sait.
     assert.deepEqual(await retainedAnswers(answering(200, { available: false, answers: [] }).deps), { ok: true, available: false, answers: [] });
     assert.deepEqual(await retainedAnswers({ ...d.deps, token: async () => null }), { ok: false, message: "Reconnecte-toi à Kairo, puis réessaie." });
   });

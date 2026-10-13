@@ -1,5 +1,5 @@
 -- =============================================================================
--- 115 — Copilote : réponses retenues (décision de Ben du 13/10/2026, après le premier
+-- 116 — Copilote : réponses retenues (décision de Ben du 13/10/2026, après le premier
 --       vrai envoi : « il devine au lieu de demander »).
 --
 -- Le copilote ne devine plus un fait sur la personne (une date, un mois, une école, comment
@@ -24,7 +24,7 @@
 -- (apply_profile_secret, migration 050) et ne se règlent que dans Réglages.
 --
 -- Suppose : tenancy (030-036). ADDITIVE : rien d'existant n'est touché. Rejouable.
--- Retour arrière : supabase/rollback/115_copilot_answer_down.sql.
+-- Retour arrière : supabase/rollback/116_copilot_answer_down.sql.
 -- =============================================================================
 
 create table if not exists public.copilot_answer (

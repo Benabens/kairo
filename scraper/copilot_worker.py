@@ -276,14 +276,14 @@ def _account_memory(client, user: str, application_id: str) -> dict:
     return fill.remembered([r["dossier"] for r in rows or [] if r.get("dossier")])
 
 
-# Réponses retenues du compte (« retenir pour mes prochaines candidatures », migration 115).
+# Réponses retenues du compte (« retenir pour mes prochaines candidatures », migration 116).
 ANSWERS = "copilot_answer"
 MAX_ANSWERS = 500
 
 
 def _retained(client, user: str, log=print) -> list[dict]:
     """Ce que CE compte a demandé de retenir, le plus récent d'abord (`apply/retained.py`).
-    Table absente (115 pas encore appliquée) ou panne de lecture : rien de retenu, c'est tout —
+    Table absente (116 pas encore appliquée) ou panne de lecture : rien de retenu, c'est tout —
     ses questions lui sont alors posées, jamais devinées. Une panne se dit au journal (son nom
     seul) : « rien de retenu » ne doit pas cacher des droits manquants."""
     try:

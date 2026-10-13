@@ -500,7 +500,7 @@ class FillAllTests(unittest.TestCase):
         self.assertEqual(f[self.hrt.FULL_TIME]["value"], "August 2028")
 
     def test_without_the_table_of_retained_answers_the_form_is_filled_all_the_same(self) -> None:
-        # Migration 115 pas encore appliquée : rien de retenu, rien de cassé.
+        # Migration 116 pas encore appliquée : rien de retenu, rien de cassé.
         class NoTable(FakeDb):
             def table(self, name: str):
                 if name == "copilot_answer":

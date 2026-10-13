@@ -1,4 +1,4 @@
-"""Tests SQL des réponses retenues (migration 115) : « retenir pour mes prochaines
+"""Tests SQL des réponses retenues (migration 116) : « retenir pour mes prochaines
 candidatures » — ce que la personne a répondu dans le panneau du copilote et demandé de garder.
 
 Une table par compte : chacun n'y lit et n'y écrit que ses lignes ; le worker (service_role) les

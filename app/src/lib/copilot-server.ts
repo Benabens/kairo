@@ -944,7 +944,7 @@ export function reviewField(request: Request, id: string): Promise<Response> {
 /* ------------------------------------------------------------------ */
 /* Réponses retenues (décision du 13/10 : « il demande, il retient »)  */
 /* Ce que la personne a répondu elle-même et demande de garder vit     */
-/* dans `copilot_answer` (migration 115), écrit sous SON jeton : le    */
+/* dans `copilot_answer` (migration 116), écrit sous SON jeton : le    */
 /* cerveau le relit et répond à la même question la fois suivante.     */
 /* ------------------------------------------------------------------ */
 
@@ -955,7 +955,7 @@ const ANSWERS_FULL = "Tu as retenu 500 réponses, le maximum. Oublies-en dans Ka
 /**
  * `POST /runs/:id/fields/:key/retain {retain}` : garde la réponse qu'elle a donnée à ce champ
  * pour ses prochaines candidatures (ou l'oublie, `retain: false`). Seulement une réponse à
- * elle, à une question ordinaire (`retainRow`) : la base refuse le reste elle aussi (115). La
+ * elle, à une question ordinaire (`retainRow`) : la base refuse le reste elle aussi (116). La
  * réponse du dossier ne change pas : ni son empreinte ni le statut de préparation ne bougent.
  */
 export function retainField(request: Request, id: string): Promise<Response> {
@@ -995,7 +995,7 @@ export function retainField(request: Request, id: string): Promise<Response> {
 /** Ce que Réglages montre d'une réponse retenue (jamais la liste d'options ni le fait de profil). */
 interface AnswerRow { scope: string; question: string; label: string; value: unknown; updated_at: string }
 
-/** `GET /answers` : les réponses retenues du compte, la plus récente d'abord. Base sans la 115 : aucune, dit. */
+/** `GET /answers` : les réponses retenues du compte, la plus récente d'abord. Base sans la 116 : aucune, dit. */
 export function listAnswers(request: Request): Promise<Response> {
   return respond("GET answers", async () => {
     const sb = await sessionOf(request);

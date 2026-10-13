@@ -10,7 +10,7 @@ n'est écrit pour une personne, une école ou un employeur.
 | # | Demande | Cause (prouvée comment) | Ce qui change |
 |---|---|---|---|
 | 1a | Il devine au lieu de demander | Deux mécanismes : des règles qui supposaient (« le plus courant » : septembre / juin ; « j'ai supposé juin » pour la date à plein temps) et un modèle à qui l'on disait « réponds à TOUT, même quand les faits ne disent rien ». Tests rouges sur le VRAI formulaire de l'envoi, un par devinette (`scraper/tests/test_copilot_asks.py`) | Un fait sur la personne n'est jamais deviné. Mois et dates : la question est « à toi », avec sa raison et les options de la page. Le modèle ne fait plus que DIRE, dans les mots d'une liste, un fait du profil que le code a rattaché à la question (« France » → « Europe ») ; il ne reçoit que ce fait, et sa réponse reste « à vérifier », le fait brut à côté. Sans fait à lire : aucun appel. Voir § 2 |
-| 1b | Ce qu'elle répond est retenu | Rien ne retenait une réponse en dehors du dossier de la candidature | « Retenir pour mes prochaines candidatures » sous chaque réponse qu'elle donne dans le panneau ; table `copilot_answer` (migration 115) ; la fois suivante la même question a sa réponse, « sûre », sans être reposée. Voir § 3 |
+| 1b | Ce qu'elle répond est retenu | Rien ne retenait une réponse en dehors du dossier de la candidature | « Retenir pour mes prochaines candidatures » sous chaque réponse qu'elle donne dans le panneau ; table `copilot_answer` (migration 116) ; la fois suivante la même question a sa réponse, « sûre », sans être reposée. Voir § 3 |
 | 2 | Questions de diversité | Réglages écrivait « ne pas répondre » d'office (`emptySensitive`) et le modèle de profil aussi | Rubrique « Questions de diversité » : chaque réponse se choisit, « Ne pas répondre » compris ; « Non renseigné » = la question est posée dans le formulaire. Chiffré comme avant. Voir § 4 |
 | 3 | Champs de profil manquants | — | Mois de début, mois prévu du diplôme, lycée (nom, pays ; l'année existait), fin du semestre, reprise des cours, source habituelle des offres, proche chez l'employeur : dans le profil, dans Réglages, et lus par le planificateur. Voir § 5 |
 | 4 | Multi-sélection : écrire ajoute | **Pas le pilote** (il remplace : 5 tests verts sur un vrai formulaire du banc). Voir § 6 | La réponse d'une question sensible à choix multiple est gardée dans le dossier ; « ne pas répondre » ne va avec aucune autre réponse, dans le panneau comme dans la page |
@@ -90,7 +90,7 @@ moins — et plus rien n'y est faux.
 - **Jamais retenu** : une réponse sensible (diversité, identité, droit au travail, pronoms),
   une case de consentement, un document, un texte rédigé. Triple garde, sur le libellé de la
   question : l'app ne le propose pas (`retainRow`), la base le refuse (contrainte de la
-  migration 115), le cerveau ne le rejoue pas (`retained._open`). C'est LE MÊME motif aux trois
+  migration 116), le cerveau ne le rejoue pas (`retained._open`). C'est LE MÊME motif aux trois
   endroits, et un test le prouve (`OneRuleInThreeLanguagesTests`).
 - **Une réponse retenue puis corrigée est oubliée** (elle ne serait plus sa réponse, et serait
   rejouée « sûre » ailleurs) ; le panneau lui propose de retenir la nouvelle.
@@ -163,12 +163,15 @@ aussi la page (elle serait partie à l'envoi).
 
 ## 7. Migration à appliquer (Cowork)
 
-Une seule : **115** (`supabase/migrations/115_copilot_answer.sql`) — table `copilot_answer`.
+Une seule : **116** (`supabase/migrations/116_copilot_answer.sql`) — table `copilot_answer`.
+(Le brief donnait 115 comme premier numéro libre ; elle a été prise entre-temps par la Capture,
+PR #35, fusionnée le 13/10 : `115_capture_job.sql`. La mienne est donc la 116. Les PR ouvertes
+n'en prennent pas d'autre : #36 utilise la 107.)
 Additive, rejouable, testée sur Postgres local (`scraper/tests/test_copilot_answer_db.py`, deux
-comptes). Retour arrière : `supabase/rollback/115_copilot_answer_down.sql`.
+comptes). Retour arrière : `supabase/rollback/116_copilot_answer_down.sql`.
 
-Ordre : 115 → fusion → déploiement de l'app → les workers Railway suivent main → extension à
-reconstruire ET recharger (version inchangée, 0.3.0). Sans la 115, rien ne casse : « Retenir »
+Ordre : 116 → fusion → déploiement de l'app → les workers Railway suivent main → extension à
+reconstruire ET recharger (version inchangée, 0.3.0). Sans la 116, rien ne casse : « Retenir »
 répond 503 avec une phrase, la liste de Réglages dit qu'elle n'existe pas encore, les workers
 remplissent sans réponses retenues.
 
@@ -213,7 +216,7 @@ trancher ; revenir à la lecture étroite est un changement local (`fill.judge`)
 | Quoi | Résultat |
 |---|---|
 | Scraper : `ruff check`, `pytest` | vert : 1 342 tests, 262 sous-tests (421 ignorés : tests de base sans Postgres local) ; dont 35 nouveaux dans `tests/test_copilot_asks.py` |
-| Migration 115 sur Postgres local (stub auth), deux comptes | vert : 19 tests (`test_copilot_answer_db.py`) + 39 des tables voisines du copilote ; migration rejouée deux fois, retour arrière joué |
+| Migration 116 sur Postgres local (stub auth), deux comptes | vert : 19 tests (`test_copilot_answer_db.py`) + 39 des tables voisines du copilote ; migration rejouée deux fois, retour arrière joué |
 | App : `npm test`, `tsc`, `eslint`, `next build` | vert : 600 tests, typage, lint et build sans avertissement |
 | Extension : unitaires, page, bout en bout, banc (Playwright) | typage et 83 unitaires verts ; Playwright : 233 sur 234 à chaque passage complet, **1 échec intermittent** — voir sous le tableau |
 | Banc : contrôles justes du premier coup | Greenhouse 188 / 188 (14 témoins), Lever 34 / 34, Ashby 18 / 18 ; 0 valeur fausse dans un champ sûr |

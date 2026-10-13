@@ -1005,8 +1005,8 @@ describe("POST /runs/:id/fields/:key/retain : « Retenir pour mes prochaines can
     await retain(id, "q_hear");
     await put(id, "q_school", "ETH Zurich");
     assert.equal(kept().length, 1);
-    // Base sans la 115 : une correction passe toujours.
-    db.without115 = true;
+    // Base sans la 116 : une correction passe toujours.
+    db.without116 = true;
     assert.equal((await put(id, "q_hear", "Other"))[0], 200);
   });
 
@@ -1040,13 +1040,13 @@ describe("POST /runs/:id/fields/:key/retain : « Retenir pour mes prochaines can
     assert.deepEqual([kept()[0].scope, (body.field as Row).retain, (body.field as Row).retainFor], ["Pinterest", "kept", "Pinterest"]);
   });
 
-  it("base sans la migration 115 : dit en clair, rien n'est marqué ; d'un autre compte : 404 ; terminé : 409", async () => {
+  it("base sans la migration 116 : dit en clair, rien n'est marqué ; d'un autre compte : 404 ; terminé : 409", async () => {
     const [id] = await start();
     await put(id, "q_hear", "LinkedIn");
-    db.without115 = true;
+    db.without116 = true;
     assert.deepEqual(await retain(id, "q_hear"), [503, { error: { code: "server", message: "Kairo ne peut pas encore retenir de réponse. Réessaie plus tard." } }]);
     assert.equal(rawFieldOf("q_hear").retained_at, undefined);
-    db.without115 = false;
+    db.without116 = false;
     assert.deepEqual(await retain(id, "q_hear", { retain: true }, "tok-alice"), NOT_FOUND);
     assert.equal((await retain(id, "q_hear", { retain: true }, null as never))[0], 401);
     runRow(id).state = "submitted";
@@ -1088,8 +1088,8 @@ describe("GET et DELETE /answers : les réponses retenues, dans Réglages", () =
     assert.equal(db.tables.copilot_answer.length, 1);
   });
 
-  it("base sans la migration 115 : la liste est vide et le dit, sans erreur", async () => {
-    db.without115 = true;
+  it("base sans la migration 116 : la liste est vide et le dit, sans erreur", async () => {
+    db.without116 = true;
     assert.deepEqual(await list(), [200, { available: false, answers: [] }]);
   });
 });

@@ -374,7 +374,7 @@ class ProfileFactsAddedOnThe13thTests(unittest.TestCase):
 
 
 def kept(label: str, value: object, **more: object) -> dict:
-    """Une réponse retenue, telle que la base la rend (`copilot_answer`, migration 115)."""
+    """Une réponse retenue, telle que la base la rend (`copilot_answer`, migration 116)."""
     return {
         "label": label,
         "value": value,
@@ -538,7 +538,7 @@ class OneRuleInThreeLanguagesTests(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[2]
         self.re, self.retained = re, retained
-        self.sql = (root / "supabase/migrations/115_copilot_answer.sql").read_text("utf-8")
+        self.sql = (root / "supabase/migrations/116_copilot_answer.sql").read_text("utf-8")
         self.app = (root / "app/src/lib/copilot.ts").read_text("utf-8")
         self.fake = (root / "app/src/lib/__tests__/copilot-fixture.mts").read_text("utf-8")
 

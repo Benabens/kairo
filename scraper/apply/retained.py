@@ -1,7 +1,7 @@
 """Réponses retenues — « retenir pour mes prochaines candidatures » (décision de Ben du 13/10).
 
 Le copilote ne devine plus : il demande. Ce que la personne répond dans le panneau, et demande
-de garder, vit dans `copilot_answer` (migration 115) — une ligne par question : son libellé, sa
+de garder, vit dans `copilot_answer` (migration 116) — une ligne par question : son libellé, sa
 réponse, les options de la liste d'alors (None : un champ libre), l'employeur si la réponse lui
 est propre (`scope`), et le fait du profil que la question demandait (`profile_key`), s'il y en
 avait un. Module pur : ces lignes (les plus récentes d'abord), un profil, des champs.
@@ -33,7 +33,7 @@ from apply.planner import asks_relative_at_employer
 SOURCE = "retained"
 EMPLOYER = "employer"
 # Ce qu'aucune réponse retenue ne porte : diversité, identité, droit au travail. LE MÊME motif
-# que la base (contrainte `copilot_answer_label_check`, migration 115) et que l'app
+# que la base (contrainte `copilot_answer_label_check`, migration 116) et que l'app
 # (`NEVER_RETAINED`, app/src/lib/copilot.ts) : ce qui n'a pas pu être retenu n'est pas rejoué.
 _RX_NEVER_KEPT = re.compile(
     r"(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|"

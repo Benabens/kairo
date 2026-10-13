@@ -328,12 +328,12 @@ personne. Détail, mesures et tests à faire : `docs/copilot-q/RAPPORT.md`.
   code a rattaché à la question (« France » → « Europe »). Il ne reçoit que ce fait — ni l'offre,
   ni le reste du profil. Conséquence sur les coûts : moins de questions par appel, et aucun appel
   quand aucun fait n'est à lire (une candidature sans appel n'entre pas dans le quota).
-- **Réponses retenues** : table `copilot_answer` (migration 115), écrite par la personne sous
+- **Réponses retenues** : table `copilot_answer` (migration 116), écrite par la personne sous
   son jeton (`POST /api/copilot/runs/:id/fields/:key/retain`), lue par les deux workers
   (`copilot_worker._retained`). Elle se relit et se vide dans Réglages › Copilote › Réponses
-  retenues. Sans la 115 : « Retenir » répond 503 en clair, la liste dit qu'elle n'existe pas
+  retenues. Sans la 116 : « Retenir » répond 503 en clair, la liste dit qu'elle n'existe pas
   encore, les workers remplissent comme avant. Retour arrière :
-  `supabase/rollback/115_copilot_answer_down.sql` (les réponses retenues sont perdues ; rien
+  `supabase/rollback/116_copilot_answer_down.sql` (les réponses retenues sont perdues ; rien
   d'autre ne dépend de la table).
 - **Questions de diversité** : Réglages › Profil candidat › Questions de diversité. Chiffrées
   comme avant (`apply_profile_secret`), avec la marque `eeo_explicit`. Un chiffré d'avant le

@@ -915,7 +915,7 @@ function writeMirrors(f: DossierField): Pick<PanelField, "mirrors"> {
 /* « Retenir pour mes prochaines candidatures » (décision du 13/10)    */
 /* Le copilote ne devine plus un fait sur la personne : il le demande. */
 /* Ce qu'elle répond, et demande de garder, répond à la même question  */
-/* la fois suivante (`copilot_answer`, migration 115).                 */
+/* la fois suivante (`copilot_answer`, migration 116).                 */
 /* ------------------------------------------------------------------ */
 
 /** Une ligne de `copilot_answer`, telle que l'app l'écrit sous le jeton de la personne. */
@@ -939,7 +939,7 @@ const RETAINED_FACTS: readonly string[] = [
 ];
 /**
  * Ce qu'aucune réponse retenue ne porte : diversité, identité, droit au travail — ces réponses
- * ne vivent que chiffrées, dans le profil candidat. Même garde que la base (migration 115).
+ * ne vivent que chiffrées, dans le profil candidat. Même garde que la base (migration 116).
  */
 const NEVER_RETAINED = /(authori[sz]|eligib\w* to work|(right|permit|permission|permitted|allowed|entitled) to work|legally (able|eligible|entitled|permitted|allowed)|work (permit|visa|status)|sponsor|\bvisa\b|citizen|nationalit|immigra|asylum|refugee|green card|residen(ce|cy|t) (permit|status)|permanent resident|passport|national id|social security|\bgender\b|\bsexe?\b|pronoun|\b(fe)?male\b|\b(wo)?m[ae]n\b|non[- ]binary|transgender|lgbt|orientation|\brace\b|ethnic|hispanic|latin[oax]\b|person of colou?r|minorit|underrepresent|\bidentify as\b|veteran|military|disabilit|handicap|religio|marital|date of birth|birth ?date|\bage\b|pregnan|criminal|convict|felon|\beeo\b)/i;
 const MAX_RETAINED_CHARS = 2000;
