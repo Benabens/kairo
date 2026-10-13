@@ -274,6 +274,8 @@ interface ProfileRow {
   exclude_keywords: string[];
   locations: string[];
   alert_threshold: number;
+  // Migration 101 — absent tant qu'elle n'est pas appliquée.
+  alert_email?: boolean | null;
   // Migration 030 — absents tant qu'elle n'est pas appliquée.
   study_level?: string | null;
   earliest_start?: string | null;
@@ -577,6 +579,7 @@ function toProfile(row: ProfileRow): Profile {
     excludeKeywords: row.exclude_keywords,
     locations: row.locations,
     alertThreshold: row.alert_threshold,
+    alertEmail: row.alert_email === true,
     studyLevel: isStudyLevel(row.study_level) ? row.study_level : null,
     earliestStart: row.earliest_start ?? null,
     maxFullTimeMonths: row.max_full_time_months ?? null,
@@ -821,6 +824,7 @@ export const EMPTY_PROFILE: Profile = {
   excludeKeywords: [],
   locations: [],
   alertThreshold: 75,
+  alertEmail: false,
   studyLevel: null,
   earliestStart: null,
   maxFullTimeMonths: null,
@@ -1250,6 +1254,7 @@ export async function persistProfile(
     exclude_keywords: profile.excludeKeywords,
     locations: profile.locations,
     alert_threshold: profile.alertThreshold,
+    alert_email: profile.alertEmail,
     study_level: profile.studyLevel,
     earliest_start: profile.earliestStart,
     max_full_time_months: profile.maxFullTimeMonths,

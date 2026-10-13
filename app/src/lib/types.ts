@@ -343,6 +343,8 @@ export interface Profile {
   excludeKeywords: string[];
   locations: string[];
   alertThreshold: number; // score min pour alerte email
+  /** Le compte a demandé l'e-mail du jour (migration 101) ; faux tant qu'il ne l'a pas fait. */
+  alertEmail: boolean;
   /** Niveau d'études ; null = non renseigné (une offre au-dessus de ce niveau descend). */
   studyLevel: StudyLevel | null;
   /** Début possible au plus tôt, « AAAA-MM » ; null = non renseigné. */

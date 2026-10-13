@@ -994,6 +994,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .btn, .filter, .tier, .iconbtn, .side-link, .side-me, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
   .tiers-reset, .tag-more, .col-add, .block-link, .field-in, .net-select { min-height: 44px; }
   .elig-met > summary { padding: 14px 0; }   /* 44 px, le triangle natif reste */
+  .set-field .r-check { min-height: 44px; }
   .iconbtn, .searchbtn { min-width: 44px; }
   .btn-sm { min-height: 40px; }
   .tag { height: 32px; padding-left: 11px; }

@@ -1364,6 +1364,7 @@ export const MOCK_PROFILE: Profile = {
   excludeKeywords: ["sales", "PHP", "manager", "alternance"],
   locations: ["Paris", "Île-de-France", "Remote", "London", "Europe"],
   alertThreshold: 85,
+  alertEmail: true,
   studyLevel: "msc",
   earliestStart: null,
   maxFullTimeMonths: null,

@@ -205,6 +205,14 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     assert.equal((await data.supabaseBootstrapData(ben)).profile.headline, "Stage quant, profil de Ben");
   });
 
+  it("l'e-mail du jour se demande compte par compte : éteint par défaut, sans effet sur les notes", async () => {
+    const mine = (await data.supabaseBootstrapData(alice)).profile;
+    assert.equal(mine.alertEmail, false);
+    assert.deepEqual(await data.persistProfile(alice, { ...mine, alertEmail: true }), { rescore: false, rerank: false });
+    assert.equal((await data.supabaseBootstrapData(alice)).profile.alertEmail, true);
+    assert.equal(psql(`select alert_email from public.profile where user_id = '${BEN}'`), "f");
+  });
+
   it("une offre ajoutée à la main est privée ; une annonce du catalogue est réutilisée, chacun sa candidature", async () => {
     const added = await data.persistManualOpportunity(alice, { title: "Stage chez Tata", company: "Tata", location: "Paris", url: "https://ex.test/tata", space: "stages", status: "saved" });
     assert.equal(added.existed, false);

@@ -145,9 +145,23 @@ export function SettingsForm() {
             </Field>
           ) : null}
 
-          {/* Les alertes e-mail partent du scan du propriétaire, vers sa seule adresse : un
-              autre compte n'en reçoit pas encore, on ne lui montre pas un réglage sans effet. */}
-          {state.owner ? (
+          {/* L'e-mail du jour : chaque compte le demande (éteint par défaut, migration 101) ;
+              il part à son adresse de connexion, après le scan. */}
+          <Field
+            label="E-mail du jour"
+            effect="alerts"
+            help="Les nouvelles offres qui atteignent ton seuil, une fois par jour, à ton adresse de connexion. Décoche pour ne plus le recevoir."
+          >
+            <label className="r-check">
+              <input
+                type="checkbox"
+                checked={profile.alertEmail}
+                onChange={(e) => patch({ alertEmail: e.target.checked })}
+              />
+              <span>Recevoir l&apos;e-mail du jour</span>
+            </label>
+          </Field>
+          {profile.alertEmail ? (
             <Field
               label="Seuil d'alerte email"
               effect="alerts"
