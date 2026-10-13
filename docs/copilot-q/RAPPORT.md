@@ -55,6 +55,10 @@ Les quatre devinettes du 13/10, sur le formulaire de l'envoi :
 Une liste d'ANNÉES, elle, ne dépend pas du mois : elle reste répondue depuis l'année du profil
 (`dates.from_`).
 
+Une règle d'avant qui devinait aussi, trouvée à la relecture et corrigée : « Are you currently
+a student? » recevait « No » quand le profil n'avait pas d'école. L'absence d'un fait n'est pas
+un « non » : la question est posée.
+
 Effet mesuré sur ce formulaire (profil fictif des tests, 36 champs, avec modèle) : à profil
 égal, **25 → 17** champs remplis au premier passage. Les 8 de moins sont exactement ce qui était
 deviné : les 2 mois, la date à plein temps, quand et comment elle a connu l'entreprise, la
@@ -83,10 +87,15 @@ moins — et plus rien n'y est faux.
 - **Le compte du propriétaire** : son profil est un fichier local que l'app ne peut pas écrire.
   Ses réponses retenues vont dans la même table, que son worker (Mac) lit comme celui du cloud.
   Son fichier passe devant.
-- **Jamais retenu** : une réponse sensible (diversité, droit au travail, pronoms), une case de
-  consentement, un document, un texte rédigé. Triple garde : l'app ne le propose pas
-  (`retainRow`), la base le refuse (contrainte sur le libellé, migration 115), le cerveau ne le
-  rejoue pas (`retained._open`).
+- **Jamais retenu** : une réponse sensible (diversité, identité, droit au travail, pronoms),
+  une case de consentement, un document, un texte rédigé. Triple garde, sur le libellé de la
+  question : l'app ne le propose pas (`retainRow`), la base le refuse (contrainte de la
+  migration 115), le cerveau ne le rejoue pas (`retained._open`). C'est LE MÊME motif aux trois
+  endroits, et un test le prouve (`OneRuleInThreeLanguagesTests`).
+- **Une réponse retenue puis corrigée est oubliée** (elle ne serait plus sa réponse, et serait
+  rejouée « sûre » ailleurs) ; le panneau lui propose de retenir la nouvelle.
+- **Un mois n'est lu que dans un mois** : « September 2028 », retenu pour une date à plein
+  temps, ne devient jamais le mois du diplôme.
 - **Réglages › Copilote › Réponses retenues** : la liste, et « Oublier ».
 
 Écart assumé avec le brief (« proposé à l'enregistrement dans son profil ») : la réponse n'est
@@ -110,7 +119,9 @@ une liste n'est pas toujours le fait (voir « Europe »).
   Ces comptes verront donc « Non renseigné » là où ils n'avaient rien choisi.
 - **Remplie à fond** : la même réponse se retrouve sous d'autres mots (« Male » / « Man »,
   « White » / « White (Not Hispanic or Latino) »), seulement si UNE seule option la dit ;
-  « Cisgender man » ou « East Asian » ne sont pas devinés (`profile._EEO_SAME`).
+  « Cisgender man » ou « East Asian » ne sont pas devinés (`profile._EEO_SAME`). Une option qui
+  en dit plus que sa réponse (« … Not Hispanic or Latino ») n'est choisie que si elle a répondu
+  « non » à « hispanique ou latino ».
 - **Compte du propriétaire** : son `apply/profile.yaml` (bloc `eeo`) est lu tel quel, comme
   avant. Le modèle `apply/profile.example.yaml` ne propose plus de refus par défaut.
 
@@ -123,8 +134,8 @@ une liste n'est pas toujours le fait (voir « Europe »).
 | Lycée : nom, pays, année | `education.high_school*` | Lycée | règles existantes (nom / pays / année) |
 | Fin du semestre | `availability.semester_end` | Stage d'été | `_day` : champ libre « à vérifier », ou l'option d'une liste de dates qui la contient |
 | Reprise des cours | `availability.next_semester_start` | Stage d'été | idem |
-| Source habituelle des offres | `application.heard_from` | Questions fréquentes | « How did you hear… » (pas « When… ») ; passe avant la règle « LinkedIn » |
-| Proche chez l'employeur | `application.relative_at_employer` | Questions fréquentes (« Me demander à chaque entreprise » par défaut) | Oui / Non du profil ; sinon à toi, retenu pour cet employeur |
+| Source habituelle des offres | `application.heard_from` | Questions fréquentes | « How did you hear about… », « How did you find this job? » (pas « When… », pas « Where did you learn to code? ») ; passe avant la règle « LinkedIn » |
+| Proche chez l'employeur | `application.relative_at_employer` | Questions fréquentes (« Me demander à chaque entreprise » par défaut) | Oui / Non du profil, seulement quand la question parle d'un proche qui TRAVAILLE chez l'employeur (pas d'un proche dans l'administration ou chez un client) ; sinon à toi, retenu pour cet employeur |
 
 **Conflit signalé** : la spec du copilote (§ 7.2) interdit toute clé de famille dans le profil
 (`_FORBIDDEN_KEY`). La demande du 13/10 l'emporte, au plus étroit : un oui / non, jamais un nom
@@ -161,20 +172,97 @@ reconstruire ET recharger (version inchangée, 0.3.0). Sans la 115, rien ne cass
 répond 503 avec une phrase, la liste de Réglages dit qu'elle n'existe pas encore, les workers
 remplissent sans réponses retenues.
 
-## 8. Ce qui n'est pas fait, et ce qui est incertain
+## 8. À confirmer par Ben, ce qui n'est pas fait, ce qui est incertain
+
+**À confirmer.** Le brief dit « seules les correspondances d'interprétation restent à
+vérifier ». Je l'ai lu au sens large : le modèle ne répond plus à AUCUNE liste sans fait du
+profil à lire — y compris des déclarations Oui / Non qu'il proposait depuis le 09/10 (« Are you
+able to perform the essential functions of this role? »). Elles sont maintenant « à toi », et
+retenues si tu le demandes. Lecture étroite possible : ne retirer du modèle que les faits
+(dates, écoles, employeurs, provenance, proches, bureaux) et lui laisser les déclarations. Elle
+remplirait plus au premier passage, au prix de réponses plausibles mais non vérifiées. À toi de
+trancher ; revenir à la lecture étroite est un changement local (`fill.judge`).
+
+**Pas fait, ou limité.**
 
 - Une réponse de diversité donnée dans le panneau ne se retient pas depuis le panneau : elle se
   règle dans Réglages (le panneau le dit). Choix délibéré : pas de nouvelle route qui écrit le
   chiffré.
-- La fiche de l'app (hors copilote) montre toujours UNE réponse pour une question sensible à
-  choix multiple ; deux options choisies dans la page s'y lisent à la suite, et la fiche ne sait
-  pas les éditer séparément.
+- La garde « jamais retenu » est un motif sur le libellé : large (droit au travail, identité,
+  diversité, âge, casier), mais un libellé inédit peut lui échapper. La réponse serait alors
+  dans `copilot_answer` en clair sous la RLS du compte — jamais dans un prompt, jamais chez un
+  autre compte.
+- Une réponse retenue ne se rejoue qu'à libellé identique (à la casse et à la ponctuation
+  près), et jamais sur un formulaire inconnu (mode générique : périmètre réduit).
+- La fiche de l'app (hors copilote) : corriger une réponse retenue y retire la marque, mais pas
+  la ligne retenue (seules les routes du copilote l'oublient) ; et une question sensible à choix
+  multiple y montre ses options à la suite, sans pouvoir les éditer séparément.
 - L'exécuteur du cloud (`apply_runner`, essai à blanc) ne saisit qu'une réponse sensible : avec
   plusieurs options il n'en saisit aucune et signale le champ.
 - « Réponses retenues » dans Réglages : la liste remplie n'a pas été vue à l'écran (le mode
-  démonstration n'a pas de session) ; vues : l'état sans session et le reste de la page, en
-  1440 et 390.
-- Adaptateur Eightfold (Millennium) : hors de ce chantier. Les nouveaux faits du profil y
-  serviront, mais rien n'y est branché ici.
+  démonstration n'a pas de session) ; vus : l'état sans session et le reste de la page, en 1440
+  et 390.
+- Adaptateur Eightfold (Millennium) : hors de ce chantier.
 - Une question qui nomme l'employeur par un sigle qui n'est pas ses initiales n'est pas
-  reconnue comme propre à lui : sa réponse retenue vaudrait pour toute question au même libellé.
+  reconnue comme propre à lui.
+- Noms : `fill.judge` / `judged` ne « jugent » plus, ils lisent un fait. Gardés pour ne pas
+  renommer vingt appels dans cette PR.
+
+## 9. Vérifications
+
+| Quoi | Résultat |
+|---|---|
+| Scraper : `ruff check`, `pytest` | vert : 1 342 tests, 262 sous-tests (421 ignorés : tests de base sans Postgres local) ; dont 35 nouveaux dans `tests/test_copilot_asks.py` |
+| Migration 115 sur Postgres local (stub auth), deux comptes | vert : 19 tests (`test_copilot_answer_db.py`) + 39 des tables voisines du copilote ; migration rejouée deux fois, retour arrière joué |
+| App : `npm test`, `tsc`, `eslint`, `next build` | vert : 600 tests, typage, lint et build sans avertissement |
+| Extension : unitaires, page, bout en bout, banc (Playwright) | typage et 83 unitaires verts ; Playwright : 233 sur 234 à chaque passage complet, **1 échec intermittent** — voir sous le tableau |
+| Banc : contrôles justes du premier coup | Greenhouse 188 / 188 (14 témoins), Lever 34 / 34, Ashby 18 / 18 ; 0 valeur fausse dans un champ sûr |
+| Réglages à l'écran (mode démonstration) | 1440 et 390 : pas de débordement, aucune erreur de console, valeurs relues après rechargement |
+| Panneau à l'écran | captures `panneau-retenir.png` / `panneau-retenue.png` (test `retain.spec.ts`), contrastes et noms accessibles vérifiés par le test |
+
+**L'échec intermittent, dit tel quel.** Dans la suite Playwright complète (6 minutes), un des
+trois tests `witnesses-consent.spec.ts` échoue une fois par passage, sur un témoin différent
+(Cloudflare, puis JetBrains) : le remplissage reste « blocked ». Cet état est posé au démarrage
+de l'agent, quand le formulaire n'est pas prêt à temps (`agent.ts`, `adapter.ready()`), avant
+tout relevé — un chemin que cette branche ne touche pas. Rejoué seul : 12 passages sur 12
+verts. Je ne l'ai pas reproduit hors de la suite complète, donc pas expliqué avec certitude ;
+le test écrit maintenant la raison et la suite des appels quand il échoue. Les tests de
+l'extension ne sont pas dans la CI GitHub.
+
+## 10. Relecture (`mp-code-review`) : deux axes, avant la PR
+
+Deux relecteurs indépendants ont lu le diff, l'un contre les règles du dépôt, l'autre contre le
+brief. Chaque constat a été reproduit par un test rouge avant d'être corrigé.
+
+**Standards** — 1 violation, 4 bugs, 7 jugements.
+- Violation : la garde de `copilot_answer` laissait passer « allowed to work », « green card »,
+  « marital status », « Sexe ». → motif élargi, identique partout.
+- Bugs : mois du diplôme déduit d'une date à plein temps retenue ; plafond de 500 qui refusait
+  un remplacement (déclencheur « avant insertion » et upsert) ; réponse retenue périmée après
+  correction ; « White (Not Hispanic…) » choisi sans lire « hispanique ». → les quatre corrigés.
+- Jugements suivis : liste des mois en double, règle « proche » en double, panne de lecture
+  muette dans le worker, section `availability` admise sans usage, faits du 13/10 sans nom dans
+  le panneau. Laissés, dits au § 8 : les noms `judge` / `judged`, `retained.py` qui lit des
+  fonctions internes de `fill.py`, le nombre 500 écrit à plusieurs endroits.
+
+**Spec** — 3 implémentations fausses, 1 point partiel, 1 lecture à confirmer.
+- Faux : mes règles « proche » et « provenance » attrapaient des questions voisines (« related
+  to a government official » → « No ») ; date inventée par la rétention (le même que plus
+  haut) ; sensible retenu en clair (« person of color », « legally permitted to work »). → les
+  trois corrigés.
+- Partiel : « currently a student? » répondait « No » sans école au profil (règle d'avant ce
+  chantier). → corrigé.
+- À confirmer : la lecture large du brief (§ 8).
+
+## 11. Skills
+
+| Skill | Invoquée | Ce qu'elle a changé |
+|---|---|---|
+| `mp-tdd` | oui, avant tout code | Un test rouge par devinette constatée, sur le vrai formulaire de l'envoi, avant de toucher au cerveau ; tests aux interfaces (`copilot.resolve`, routes, base), jamais sur des fonctions internes ; le test du banc a montré que le pilote n'était PAS en cause, ce qui a déplacé le correctif du multi-select. Écart : la skill demande de faire confirmer les interfaces testées avant d'écrire ; je ne t'ai pas arrêté pour ça, le brief les fixait. |
+| `ux-copy` | oui, avant les textes | Une seule forme pour une question posée : ce que le profil ne dit pas, puis quoi faire (« Ton profil ne dit pas le mois de fin de tes études : choisis-le ici. ») ; un verbe en tête du geste (« Retenir pour mes prochaines candidatures »), son état ensuite (« Retenue… · Oublier ») ; « Non renseigné » partout plutôt qu'un second mot ; « Ne pas répondre » comme réponse et non comme état vide. |
+| `mp-code-review` | oui, avant la PR | § 10 : huit défauts réels trouvés et corrigés, dont deux qui auraient écrit une réponse fausse ou gardé une réponse sensible en clair. |
+
+Skills écartées : `prelaunch` — rien n'est mis en ligne par cette session ; à lancer avant le
+déploiement, la PR touche une table par compte et un écran de Réglages. Skills de design
+(`impeccable`, `no-slop-ui`…) : les écrans touchés reprennent les composants et les styles
+existants de Réglages et du panneau, sans nouvelle mise en page.
