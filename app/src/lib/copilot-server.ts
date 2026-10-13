@@ -62,6 +62,7 @@ import {
   type RunView,
 } from "./copilot";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
+import { officialTarget, type OfficialTarget } from "./official-form";
 import { fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";
@@ -305,6 +306,8 @@ interface OfferRow {
   title: string | null;
   company: string | null;
   location: string | null;
+  /** La ligne gardée de son groupe de doublons (091) : la même annonce, tenue d'une page carrière. */
+  duplicate_of?: string | null;
 }
 
 const JOB_COLUMNS = "id,opportunity_id,job:dossier->job";
@@ -333,11 +336,17 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
   const formUrl = (a: JobRow) => formUrlOf(a.job);
   const partial = apps.filter((a) => !formUrl(a) || !runJobRef(a.job, null) || !text(a.job?.title) || !text(a.job?.company) || !text(a.job?.location));
   const offers = partial.length
-    ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url,title,company,location").in("id", [...new Set(partial.map((a) => a.opportunity_id))]))
+    ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url,title,company,location,duplicate_of").in("id", [...new Set(partial.map((a) => a.opportunity_id))]))
     : [];
+  const official = await officialForms(sb, partial, offers);
   return runs.map((run) => {
     const app = apps.find((a) => a.id === run.application_id);
-    const offer = offers.find((o) => o.id === app?.opportunity_id);
+    const seen = offers.find((o) => o.id === app?.opportunity_id);
+    // Offre vue sur un agrégateur : c'est son formulaire officiel qu'on ouvre et auquel le
+    // remplissage se rattache (la personne l'a donné, ou le catalogue tient la même annonce).
+    // Le poste montré, lui, reste celui qu'elle suit.
+    const target = app ? official.get(app.id) : undefined;
+    const offer = seen && target ? { ...seen, source: target.source, url: target.url } : seen;
     return {
       id: run.id,
       applicationId: run.application_id,
@@ -360,6 +369,29 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
       createdAt: run.created_at,
     };
   });
+}
+
+/**
+ * Le formulaire officiel de chaque candidature dont l'offre vient d'un agrégateur (LinkedIn,
+ * Indeed — le copilote n'y lit ni n'y écrit rien) : l'adresse donnée par la personne
+ * (`application_official_form`, migration 112), sinon la même annonce tenue d'une page carrière
+ * par le catalogue (`duplicate_of`, 091), si CE compte la voit. Rien de connu : rien, l'adresse
+ * de l'offre reste. Table absente ou illisible : comme si personne n'avait rien donné.
+ */
+async function officialForms(sb: SupabaseClient, apps: JobRow[], offers: OfferRow[]): Promise<Map<string, OfficialTarget>> {
+  const found = new Map<string, OfficialTarget>();
+  if (apps.length === 0) return found;
+  const given = await sb.from("application_official_form").select("application_id,url").in("application_id", apps.map((a) => a.id));
+  const chosen = new Map(((given.error ? [] : (given.data ?? [])) as { application_id: string; url: string }[]).map((r) => [r.application_id, r.url]));
+  const keptIds = [...new Set(offers.map((o) => o.duplicate_of).filter((id): id is string => typeof id === "string"))];
+  const kept = keptIds.length ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url").in("id", keptIds)) : [];
+  for (const app of apps) {
+    const offer = offers.find((o) => o.id === app.opportunity_id);
+    if (!offer) continue;
+    const target = officialTarget(offer, { chosen: chosen.get(app.id), kept: kept.find((k) => k.id === offer.duplicate_of) });
+    if (target) found.set(app.id, target);
+  }
+  return found;
 }
 
 const RUN_MISSING = "Remplissage introuvable.";

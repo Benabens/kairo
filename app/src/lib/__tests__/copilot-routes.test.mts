@@ -336,6 +336,65 @@ describe("POST /batches : un lot et ses remplissages", () => {
   });
 });
 
+describe("POST /batches : une offre vue sur un agrégateur s'ouvre sur son formulaire officiel (série du 13/10, point 14)", () => {
+  const KEPT = "0bbbbbbb-0000-4000-8000-00000000cafe";
+  const LEVER = "https://jobs.lever.co/optiver/0a1b2c3d-1111-4222-8333-444455556666";
+  const open = async (token = "tok-ben"): Promise<Row> => {
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [token === "tok-ben" ? APP_NO_FORM : APP_ALICE] }, token });
+    assert.equal(status, 201);
+    return (body.runs as Row[])[0];
+  };
+  const linkedin = (): Row => db.tables.my_opportunity.find((o) => o.id === OPP_NO_FORM)!;
+
+  it("sans rien de plus : l'adresse de l'offre, comme avant — rien n'est deviné", async () => {
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], ["https://www.linkedin.com/jobs/view/42", null]);
+  });
+
+  it("le catalogue tient la même annonce sur une page carrière : c'est elle qui s'ouvre, et le remplissage lui est rattaché", async () => {
+    db.tables.my_opportunity.push({ id: KEPT, source: "ats:greenhouse:optiver", url: "https://job-boards.greenhouse.io/optiver/jobs/42", title: "Quant Intern", company: "Optiver", location: "Amsterdam" });
+    linkedin().duplicate_of = KEPT;
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], ["https://job-boards.greenhouse.io/optiver/jobs/42", "optiver/42"]);
+    // Le poste montré reste celui que la personne suit.
+    assert.deepEqual(run.job, { title: "Quant Intern", company: "Optiver", location: "Amsterdam" });
+  });
+
+  it("une ligne gardée que ce compte ne voit pas ne mène nulle part", async () => {
+    db.tables.my_opportunity.push({ id: KEPT, source: "ats:greenhouse:optiver", url: "https://job-boards.greenhouse.io/optiver/jobs/42", only_for: ALICE });
+    linkedin().duplicate_of = KEPT;
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+  });
+
+  it("l'adresse que la personne a donnée passe devant, même devant le catalogue", async () => {
+    db.tables.my_opportunity.push({ id: KEPT, source: "ats:greenhouse:optiver", url: "https://job-boards.greenhouse.io/optiver/jobs/42" });
+    linkedin().duplicate_of = KEPT;
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: LEVER });
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], [`${LEVER}/apply`, "lever:optiver/0a1b2c3d-1111-4222-8333-444455556666"]);
+  });
+
+  it("un site que Kairo ne connaît pas : il s'ouvre, sans annonce reconnue (l'essentiel, après le oui de la personne)", async () => {
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: "https://careers.sig.com/job/123/Quant-Intern" });
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], ["https://careers.sig.com/job/123/Quant-Intern", null]);
+  });
+
+  it("l'adresse donnée par un autre compte n'est jamais lue ; une adresse d'agrégateur glissée en base non plus", async () => {
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: ALICE, url: LEVER });
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+    db.tables.copilot_run.length = 0;
+    db.tables.application_official_form.length = 0;
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: "https://fr.indeed.com/viewjob?jk=abc" });
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+  });
+
+  it("base d'avant la migration 112 : rien ne casse, l'adresse de l'offre s'ouvre", async () => {
+    db.without112 = true;
+    assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
+  });
+});
+
 describe("POST /batches : un remplissage que personne n'a ouvert n'est pas repris indéfiniment (test réel du 13/10 : lot orphelin)", () => {
   const later = (minutes: number) => S.setCopilotDeps({ now: () => new Date(Date.parse(NOW) + minutes * 60_000) });
 
