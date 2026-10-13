@@ -41,7 +41,7 @@ from dotenv import load_dotenv
 
 import db
 import personal
-from dedupe import cluster_key, elect
+from dedupe import cluster_key, elect, gather
 from scoring import ranking, routing, signals
 
 ROOT = Path(__file__).resolve().parent
@@ -82,17 +82,11 @@ def plan_duplicates(rows: list[dict], described: set[str]) -> list[dict]:
     """Lignes du catalogue → [{id, duplicate_of}] pour celles dont le verdict change.
 
     `described` : ids des lignes qui ont leur texte. Une ligne sans clé (rien à comparer)
-    n'est jamais un doublon. Un fait du catalogue : ce qu'un compte suit à son kanban n'y
-    entre pas (`plan_readings`)."""
-    groups: dict[str, list[dict]] = defaultdict(list)
-    verdict: dict[str, str | None] = {}
-    for row in rows:
-        key = row.get("cluster_key")
-        if key:
-            groups[key].append({**row, "has_description": row["id"] in described})
-        else:
-            verdict[row["id"]] = None
-    for members in groups.values():
+    n'est jamais un doublon. Une annonce à plusieurs lieux réunit les lignes de chacune de
+    ses villes (`dedupe.gather`). Un fait du catalogue : ce qu'un compte suit à son kanban
+    n'y entre pas (`plan_readings`)."""
+    verdict: dict[str, str | None] = {row["id"]: None for row in rows}
+    for members in gather([{**row, "has_description": row["id"] in described} for row in rows]):
         verdict.update(elect(members))
     return [
         {"id": row["id"], "duplicate_of": verdict[row["id"]]}

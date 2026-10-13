@@ -16,7 +16,7 @@ import hashlib
 import re
 import unicodedata
 
-from scoring.geo import city_key, countries_of
+from scoring.geo import city_key, city_keys, countries_of
 
 
 def norm(s: str) -> str:
@@ -225,6 +225,47 @@ def cluster_key(title: str | None, company: str | None, location: str | None, sp
     return f"{company_part}|{title_part}|{city_key(location)}|{space}"
 
 
+def cluster_keys(cluster: str | None, location: str | None) -> tuple[str, ...]:
+    """Les clés sous lesquelles une ligne retrouve ses copies : la sienne, et — quand son
+    libellé liste plusieurs lieux — la même pour chacune de ses autres villes. Une page
+    carrière écrit « London, Paris, Tokyo » sur UNE ligne ; un agrégateur en fait trois."""
+    if not cluster:
+        return ()
+    cities = city_keys(location)
+    if len(cities) < 2:
+        return (cluster,)
+    head, _, space = cluster.rpartition("|")
+    stem = head.rpartition("|")[0]
+    return tuple(dict.fromkeys([cluster, *(f"{stem}|{city}|{space}" for city in cities)]))
+
+
+def gather(rows: list[dict]) -> list[list[dict]]:
+    """Les lignes du catalogue regroupées par annonce (`cluster_key`, `location`) : même clé,
+    ou la clé d'une des villes d'une annonce à plusieurs lieux. Une ligne sans clé n'est dans
+    aucun groupe."""
+    root: dict[str, str] = {}
+
+    def find(key: str) -> str:
+        while root[key] != key:
+            root[key] = root[root[key]]
+            key = root[key]
+        return key
+
+    keyed: list[tuple[str, dict]] = []
+    for row in rows:
+        keys = cluster_keys(row.get("cluster_key"), row.get("location"))
+        if not keys:
+            continue
+        for key in keys:
+            root.setdefault(key, key)
+            root[find(key)] = find(keys[0])
+        keyed.append((keys[0], row))
+    groups: dict[str, list[dict]] = {}
+    for key, row in keyed:
+        groups.setdefault(find(key), []).append(row)
+    return list(groups.values())
+
+
 def _keep_order(member: dict) -> tuple:
     """La ligne gardée : une ligne ouverte à tous les comptes d'abord (`owner_only` faux —
     le drapeau de la base fait foi, jamais le nom de la source : sinon un autre compte ne
@@ -251,26 +292,35 @@ def _elect_one_place(members: list[dict]) -> dict[str, str | None]:
 
 
 def elect(members: list[dict]) -> dict[str, str | None]:
-    """Pour les lignes d'une même clé : {id: None si elle reste visible, sinon l'id de la
-    ligne gardée}. Lignes : `id`, `source`, `owner_only`, `has_description`, `scraped_at`,
-    `location`.
+    """Pour les lignes d'une même annonce (`gather`) : {id: None si elle reste visible, sinon
+    l'id de la ligne gardée}. Lignes : `id`, `source`, `owner_only`, `has_description`,
+    `scraped_at`, `location`.
 
     Un fait du catalogue, le même pour tous les comptes : ce qu'un compte suit à son kanban
     n'y entre pas (`rerank.plan_readings` s'en charge, compte par compte).
 
     Deux lignes dont le pays se lit et diffère (« Cambridge, UK » / « Cambridge, MA ») ne
-    sont pas la même annonce ; une ligne sans pays lisible rejoint le groupe le plus nombreux.
+    sont pas la même annonce ; une annonce ouverte dans plusieurs pays réunit les lignes de
+    chacun ; une ligne sans pays lisible rejoint le groupe le plus nombreux.
     """
-    by_country: dict[str, list[dict]] = {}
+    by_country: list[tuple[set[str], list[dict]]] = []
     unplaced: list[dict] = []
     for member in members:
-        countries = countries_of(str(member.get("location") or ""))
-        (by_country.setdefault(countries[0], []) if countries else unplaced).append(member)
+        countries = set(countries_of(str(member.get("location") or "")))
+        if not countries:
+            unplaced.append(member)
+            continue
+        group = [member]
+        for other in [g for g in by_country if g[0] & countries]:
+            countries |= other[0]
+            group = other[1] + group
+            by_country.remove(other)
+        by_country.append((countries, group))
     if not by_country:
         return _elect_one_place(unplaced) if unplaced else {}
-    largest = min(by_country, key=lambda c: (-len(by_country[c]), c))
-    by_country[largest] += unplaced
+    largest = min(by_country, key=lambda g: (-len(g[1]), min(g[0])))
+    largest[1].extend(unplaced)
     verdict: dict[str, str | None] = {}
-    for group in by_country.values():
+    for _, group in by_country:
         verdict.update(_elect_one_place(group))
     return verdict

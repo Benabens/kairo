@@ -220,6 +220,15 @@ class ElectTests(unittest.TestCase):
         ]
         self.assertEqual(elect(members), {"uk": None, "us": None})
 
+    def test_a_posting_open_in_several_countries_gathers_the_rows_of_each(self) -> None:
+        members = [
+            row("gh", "ats:greenhouse:x", description=True, location="London, Paris, Tokyo"),
+            row("fr", "linkedin", location="Paris, Île-de-France, France"),
+            row("jp", "linkedin", location="Tokyo, Tokyo, Japan"),
+        ]
+        self.assertEqual(elect(members), {"gh": None, "fr": "gh", "jp": "gh"})
+        self.assertEqual(elect(list(reversed(members))), {"gh": None, "fr": "gh", "jp": "gh"})
+
     def test_alone_is_not_a_duplicate(self) -> None:
         self.assertEqual(elect([row("a", "linkedin")]), {"a": None})
 

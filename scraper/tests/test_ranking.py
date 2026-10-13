@@ -341,6 +341,11 @@ class PreselectionTests(unittest.TestCase):
 AMAZON = "2027 Software Dev Engineer Intern - Germany"
 
 
+# Les annonces de ces tests ont un texte : la règle « texte absent » a ses propres tests
+# (test_feasibility.py, test_signals.py) et ne doit pas peser sur ceux-ci.
+TEXT = "Join the team. You will build services with Python and ship them to production."
+
+
 def catalogue_row(id_: str, company: str, location: str, source: str, **over) -> dict:
     return {
         "id": id_,
@@ -351,7 +356,7 @@ def catalogue_row(id_: str, company: str, location: str, source: str, **over) ->
         "space": "internship",
         "scraped_at": "2026-10-01T06:00:00+00:00",
         "duplicate_of": None,
-        "description": None,
+        "description": TEXT,
         "requirements": None,
         "owner_only": not source.startswith(("ats:", "custom:")),
         **over,
@@ -364,6 +369,58 @@ def with_keys(rows: list[dict]) -> list[dict]:
         {**r, "cluster_key": facts[r["id"]]["cluster_key"], "signals": facts[r["id"]]["signals"]}
         for r in rows
     ]
+
+
+class SeveralPlacesPlanTests(unittest.TestCase):
+    """Une annonce ouverte dans plusieurs villes : UNE ligne sur la page carrière, une ligne
+    par ville chez un agrégateur. Les lignes par ville sont des copies de la première."""
+
+    LISTED = "London, Paris, Hong Kong, Tokyo"
+
+    def plan(self, rows: list[dict], described: set[str]) -> dict[str, str | None]:
+        changes = rerank.plan_duplicates(with_keys(rows), described)
+        return {c["id"]: c["duplicate_of"] for c in changes}
+
+    def test_the_rows_of_each_listed_city_hide_behind_the_careers_page(self) -> None:
+        rows = [
+            catalogue_row("gh", "Point72", self.LISTED, "ats:greenhouse:point72"),
+            catalogue_row("paris", "Point72", "Paris, Île-de-France, France", "linkedin"),
+            catalogue_row("tokyo", "Point72", "Tokyo, Tokyo, Japan", "linkedin"),
+            catalogue_row("zurich", "Point72", "Zurich, Zurich, Switzerland", "linkedin"),
+        ]
+        # Zurich n'est pas dans la liste : c'est une autre annonce, elle reste visible.
+        self.assertEqual(self.plan(rows, {"gh"}), {"paris": "gh", "tokyo": "gh"})
+
+    def test_without_the_careers_page_two_cities_stay_two_offers(self) -> None:
+        rows = [
+            catalogue_row("paris", "Point72", "Paris, Île-de-France, France", "linkedin"),
+            catalogue_row("tokyo", "Point72", "Tokyo, Tokyo, Japan", "linkedin"),
+        ]
+        self.assertEqual(self.plan(rows, set()), {})
+
+    def test_a_country_written_before_its_city_meets_the_city_rows(self) -> None:
+        rows = [
+            catalogue_row("wd", "NVIDIA", "Switzerland, Zurich", "ats:workday:nvidia"),
+            catalogue_row("li", "NVIDIA", "Zurich, Zurich, Switzerland", "linkedin"),
+        ]
+        self.assertEqual(self.plan(rows, {"wd"}), {"li": "wd"})
+
+    def test_running_again_changes_nothing(self) -> None:
+        rows = with_keys(
+            [
+                catalogue_row("gh", "Point72", self.LISTED, "ats:greenhouse:point72"),
+                catalogue_row("paris", "Point72", "Paris, Île-de-France, France", "linkedin"),
+            ]
+        )
+        verdict = {c["id"]: c["duplicate_of"] for c in rerank.plan_duplicates(rows, {"gh"})}
+        settled = [{**r, "duplicate_of": verdict.get(r["id"])} for r in rows]
+        self.assertEqual(rerank.plan_duplicates(settled, {"gh"}), [])
+
+    def test_the_kept_row_is_judged_on_the_best_of_its_places(self) -> None:
+        (listed,) = with_keys(
+            [catalogue_row("gh", "Point72", self.LISTED, "ats:greenhouse:point72")]
+        )
+        self.assertEqual(listed["signals"]["countries"], ["GB", "FR", "HK", "JP"])
 
 
 class CataloguePlanTests(unittest.TestCase):
@@ -422,6 +479,7 @@ def reading_row(id_: str, location: str, **over) -> dict:
         "location": location,
         "space": "internship",
         "source": "linkedin",
+        "description": TEXT,
         "scraped_at": "2026-10-01T06:00:00+00:00",
         "deadline": None,
         "duplicate_of": None,
