@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, webSearchUrl } = await import("../official-form");
+const { employerLikeOf, nothingToOpen, officialTarget, officialUrlProblem, rankCandidates, webSearchUrl } = await import("../official-form");
 
 const LINKEDIN = { url: "https://www.linkedin.com/jobs/view/4012345678", source: "linkedin" };
 const GREENHOUSE = { url: "https://job-boards.greenhouse.io/pinterest/jobs/7001", source: "ats:greenhouse:pinterest" };
@@ -89,5 +89,24 @@ describe("les annonces du même employeur se cherchent par la clé du catalogue,
 
   it("pas de clé, ou une clé sans société : aucune recherche", () => {
     for (const key of [null, undefined, "", "|intern|paris|internship", "sans-séparateur"]) assert.equal(employerLikeOf(key), null, String(key));
+  });
+});
+
+describe("rien à ouvrir : une offre d'agrégateur dont on ne connaît pas le formulaire officiel", () => {
+  const linkedin = { url: "https://www.linkedin.com/jobs/view/42", source: "linkedin" };
+  const direct = { url: "https://job-boards.greenhouse.io/acme/jobs/42", source: "ats:greenhouse:acme" };
+
+  it("ni adresse donnée, ni même annonce au catalogue : le copilote n'a rien à remplir là-bas", () => {
+    assert.equal(nothingToOpen(linkedin, { chosen: null, kept: null }), true);
+  });
+
+  it("dès qu'une adresse officielle est connue, il y a quelque chose à ouvrir", () => {
+    assert.equal(nothingToOpen(linkedin, { chosen: "https://careers.acme.com/jobs/42", kept: null }), false);
+    assert.equal(nothingToOpen(linkedin, { chosen: null, kept: direct }), false);
+  });
+
+  it("une offre directe s'ouvre toujours ; et sans savoir (base d'avant la 112, lecture ratée) on ne retient rien", () => {
+    assert.equal(nothingToOpen(direct, { chosen: null, kept: null }), false);
+    assert.equal(nothingToOpen(linkedin, null), false);
   });
 });

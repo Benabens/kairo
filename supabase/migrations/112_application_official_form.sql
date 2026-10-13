@@ -26,9 +26,10 @@ create table if not exists public.application_official_form (
   constraint application_official_form_url_check check (
     char_length(url) <= 2048
     -- https, un nom d'hôte à point, ni identifiants ni espace.
-    and url ~ '^https://[^/@[:space:]]+\.[^/@[:space:]]+(/[^[:space:]]*)?$'
+    and url ~ '^https://[^/@?#[:space:]]+\.[^/@?#[:space:]]+([/?#][^[:space:]]*)?$'
     -- Jamais un agrégateur : le copilote n'y lit ni n'y écrit rien (même table que l'app, lib/ats.ts).
-    and url !~* '^https://([^/]*\.)?(linkedin\.com|licdn\.com|lnkd\.in|indeed\.[a-z]{2,4}(\.[a-z]{2})?)(:[0-9]+)?(/|$)'
+    -- Ni sous un nom d'hôte à point final, ni avec des paramètres sans chemin.
+    and url !~* '^https://([^/?#]*\.)?(linkedin\.com|licdn\.com|lnkd\.in|indeed\.[a-z]{2,4}(\.[a-z]{2})?)\.?(:[0-9]+)?([/?#]|$)'
   )
 );
 

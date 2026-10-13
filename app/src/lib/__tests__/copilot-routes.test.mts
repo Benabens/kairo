@@ -395,6 +395,17 @@ describe("POST /batches : une offre vue sur un agrégateur s'ouvre sur son formu
     db.without112 = true;
     assert.equal((await open()).openUrl, "https://www.linkedin.com/jobs/view/42");
   });
+
+  it("l'adresse donnée passe aussi devant celle qu'un premier remplissage a laissée au dossier", async () => {
+    // Elle a d'abord rempli un formulaire trouvé à la main ; elle indique ensuite la bonne page.
+    const app = db.tables.application.find((a) => a.id === APP_NO_FORM)!;
+    app.dossier = { version: 2, job: { provider: "generic", board: "careers.old.example", gh_id: "9", title: "Quant Intern", company: "Optiver", location: "Amsterdam", url: "https://careers.old.example/jobs/9", apply_urls: ["https://careers.old.example/jobs/9/apply"] }, fields: [] };
+    assert.equal((await open()).openUrl, "https://careers.old.example/jobs/9/apply");
+    db.tables.copilot_run.length = 0;
+    db.tables.application_official_form.push({ application_id: APP_NO_FORM, user_id: BEN, url: LEVER });
+    const run = await open();
+    assert.deepEqual([run.openUrl, run.jobRef], [`${LEVER}/apply`, "lever:optiver/0a1b2c3d-1111-4222-8333-444455556666"]);
+  });
 });
 
 describe("POST /batches : un remplissage que personne n'a ouvert n'est pas repris indéfiniment (test réel du 13/10 : lot orphelin)", () => {

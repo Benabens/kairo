@@ -71,6 +71,15 @@ export function officialTarget(offer: OfferAddress, known: { chosen?: string | n
   return kept && isOfficial(kept.url) ? { url: kept.url, source: kept.source ?? null, via: "catalogue" } : null;
 }
 
+/**
+ * Rien à ouvrir : l'offre vient d'un agrégateur et l'on SAIT (`known` lu) qu'aucune adresse
+ * officielle n'est connue. Le copilote n'y remplirait rien : la fiche demande d'abord l'adresse.
+ * `known` null — on ne sait pas (base d'avant la 112, lecture ratée) : rien n'est retenu.
+ */
+export function nothingToOpen(offer: OfferAddress, known: { chosen?: string | null; kept?: OfferAddress | null } | null): boolean {
+  return known !== null && aggregatorOf(offer.url) !== null && officialTarget(offer, known) === null;
+}
+
 /** Une annonce officielle du même employeur, proposée à la personne. */
 export interface OfficialCandidate {
   id: string;

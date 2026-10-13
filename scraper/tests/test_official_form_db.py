@@ -84,6 +84,10 @@ def test_a_person_says_where_to_apply_for_her_own_application(cur) -> None:
         "https://www.linkedin.com/jobs/view/4012345678",
         "https://fr.indeed.com/viewjob?jk=abc",
         "https://lnkd.in/abc",
+        # Les mêmes, déguisées : point final du nom d'hôte, paramètres sans chemin.
+        "https://www.linkedin.com./jobs/view/4012345678",
+        "https://linkedin.com?currentJobId=42",
+        "https://www.indeed.com#apply",
         "http://careers.example.org/jobs/1",
         "https://user:secret@careers.example.org/jobs/1",
         "careers.example.org/jobs/1",

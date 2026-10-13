@@ -13,8 +13,10 @@ import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { OfficialForm } from "@/components/modal/official-form";
-import { loginFirst, platformOfOffer } from "@/lib/ats";
+import { AGGREGATOR_LABELS, aggregatorOf, loginFirst, platformOfOffer } from "@/lib/ats";
 import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
+import { fetchOfficialForm } from "@/lib/data-actions";
+import { nothingToOpen } from "@/lib/official-form";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
@@ -259,6 +261,14 @@ export function DetailModal() {
           if (fresh) store.follow(oppId);
           const target = app?.id ?? store.getState().applications[oppId]?.id;
           if (!target) return failed("Cette offre n'a pas pu être ajoutée à ta Wishlist. Réessaie dans un instant.");
+          // Offre vue sur un agrégateur dont on ne connaît pas le formulaire officiel : le copilote
+          // n'aurait rien à remplir là-bas. La candidature existe, la fiche montre « Formulaire
+          // officiel » ; rien n'est ouvert tant que l'adresse manque (série du 13/10, point 14).
+          const aggregator = aggregatorOf(opp.url);
+          if (aggregator && nothingToOpen(opp, await fetchOfficialForm(target, opp.id))) {
+            window.setTimeout(() => document.getElementById("formulaire-officiel")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
+            return failed(`${company} · cette offre vient de ${AGGREGATOR_LABELS[aggregator]}, où le copilote ne remplit rien. Indique la page de candidature de l'employeur dans « Formulaire officiel », dans cette fiche.`);
+          }
           const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId });
           if (!r.ok) {
             if (r.signedOut) setPairOpen(true);

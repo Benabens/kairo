@@ -348,7 +348,7 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
   const offers = partial.length
     ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url,title,company,location,duplicate_of").in("id", [...new Set(partial.map((a) => a.opportunity_id))]))
     : [];
-  const official = await officialForms(sb, partial, offers);
+  const official = await officialForms(sb, apps, offers);
   return runs.map((run) => {
     const app = apps.find((a) => a.id === run.application_id);
     const seen = offers.find((o) => o.id === app?.opportunity_id);
@@ -357,6 +357,10 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
     // Le poste montré, lui, reste celui qu'elle suit.
     const target = app ? official.get(app.id) : undefined;
     const offer = seen && target ? { ...seen, source: target.source, url: target.url } : seen;
+    // Ce qu'elle a DONNÉ passe devant tout, même devant l'adresse qu'un premier remplissage a
+    // laissée au dossier : c'est sa correction.
+    const given = target?.via === "chosen" ? { source: null, url: target.url } : null;
+    const jobRef = given ? runJobRef(null, given) : runJobRef(app?.job, offer);
     return {
       id: run.id,
       applicationId: run.application_id,
@@ -365,9 +369,11 @@ async function summariesOf(sb: SupabaseClient, runs: RunRow[], known?: JobRow[])
       state: run.state,
       blockedReason: run.blocked_reason,
       provider: run.provider,
-      openUrl: (app ? formUrl(app) : null) ?? onGreenhouse(offer?.url) ?? formOf(runJobRef(app?.job, offer), offer?.url) ?? webUrl(offer?.url),
+      openUrl: given
+        ? (onGreenhouse(given.url) ?? formOf(jobRef, given.url) ?? given.url)
+        : ((app ? formUrl(app) : null) ?? onGreenhouse(offer?.url) ?? formOf(jobRef, offer?.url) ?? webUrl(offer?.url)),
       formUrl: run.form_url,
-      jobRef: runJobRef(app?.job, offer),
+      jobRef,
       stepIndex: run.step_index,
       stepCount: run.step_count,
       counts: run.counts,
@@ -396,9 +402,9 @@ async function officialForms(sb: SupabaseClient, apps: JobRow[], offers: OfferRo
   const keptIds = [...new Set(offers.map((o) => o.duplicate_of).filter((id): id is string => typeof id === "string"))];
   const kept = keptIds.length ? await rows<OfferRow>(sb.from(OPPORTUNITY_VIEW).select("id,source,url").in("id", keptIds)) : [];
   for (const app of apps) {
+    // L'offre n'est lue que pour les dossiers incomplets : l'adresse donnée vaut sans elle.
     const offer = offers.find((o) => o.id === app.opportunity_id);
-    if (!offer) continue;
-    const target = officialTarget(offer, { chosen: chosen.get(app.id), kept: kept.find((k) => k.id === offer.duplicate_of) });
+    const target = officialTarget(offer ?? { url: null, source: null }, { chosen: chosen.get(app.id), kept: offer ? kept.find((k) => k.id === offer.duplicate_of) : null });
     if (target) found.set(app.id, target);
   }
   return found;

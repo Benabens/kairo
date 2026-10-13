@@ -647,7 +647,10 @@ export interface OfficialFormState {
  * Le formulaire officiel d'une candidature dont l'offre vient d'un agrégateur. null : rien à
  * montrer (l'offre n'en vient pas, la migration 112 n'est pas appliquée, lecture impossible).
  */
-export async function fetchOfficialForm(applicationId: string, opportunityId: string): Promise<OfficialFormState | null> {
+/** Annonces officielles d'un employeur lues avant de les classer : assez pour un grand groupe, les six plus proches sont montrées. */
+const CANDIDATES_READ = 400;
+
+export async function fetchOfficialForm(applicationId: string | null, opportunityId: string): Promise<OfficialFormState | null> {
   try {
     const sb = await serverSupabase();
     if (!sb) {
@@ -657,17 +660,18 @@ export async function fetchOfficialForm(applicationId: string, opportunityId: st
       const same = MOCK_OPPORTUNITIES.filter((o) => o.id !== mock.id && o.company === mock.company).map((o) => ({ id: o.id, title: o.title, location: o.location, url: o.url }));
       return { chosen: null, kept: null, candidates: rankCandidates(mock, same).slice(0, 6) };
     }
-    if (!/^[0-9a-f-]{36}$/i.test(applicationId) || !/^[0-9a-f-]{36}$/i.test(opportunityId)) return null;
+    if ((applicationId !== null && !/^[0-9a-f-]{36}$/i.test(applicationId)) || !/^[0-9a-f-]{36}$/i.test(opportunityId)) return null;
     const own = await sb.from("my_opportunity").select("id,title,location,url,source,duplicate_of,cluster_key").eq("id", opportunityId).maybeSingle();
     const offer = own.data as (OfferLine & { title: string; location: string | null; cluster_key: string | null }) | null;
     if (own.error || !offer || aggregatorOf(offer.url) === null) return null;
-    const given = await sb.from("application_official_form").select("url").eq("application_id", applicationId).maybeSingle();
+    // Pas encore de candidature : rien n'a pu être donné, mais la table doit exister pour qu'on sache.
+    const given = await sb.from("application_official_form").select("url").eq("application_id", applicationId ?? "00000000-0000-4000-8000-000000000000").maybeSingle();
     if (given.error) return null; // table absente (112) : la fiche n'en dit rien
     const keptRow = offer.duplicate_of ? await sb.from("my_opportunity").select("id,url,source").eq("id", offer.duplicate_of).maybeSingle() : null;
     const kept = officialTarget(offer, { kept: (keptRow?.data as OfferLine | null) ?? null });
     const like = employerLikeOf(offer.cluster_key);
     const same = like
-      ? await sb.from("my_opportunity").select("id,title,location,url").like("cluster_key", like).like("source", "ats:%").is("duplicate_of", null).neq("id", offer.id).limit(60)
+      ? await sb.from("my_opportunity").select("id,title,location,url").like("cluster_key", like).like("source", "ats:%").is("duplicate_of", null).neq("id", offer.id).limit(CANDIDATES_READ)
       : null;
     const candidates = rankCandidates(offer, ((same?.error ? [] : (same?.data ?? [])) as OfficialCandidate[])).slice(0, 6);
     return { chosen: (given.data as { url: string } | null)?.url ?? null, kept: kept ? { url: kept.url, source: kept.source } : null, candidates };
