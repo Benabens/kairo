@@ -29,6 +29,12 @@ export default function ConfidentialitePage() {
             vous identifier et sécuriser l&apos;accès. Base : exécution du contrat.
           </li>
           <li>
+            <b>E-mail du jour</b> — si vous cochez « Recevoir l&apos;e-mail du jour » (à l&apos;accueil ou dans
+            Réglages), votre adresse e-mail sert aussi à vous envoyer, une fois par jour au plus, les nouvelles
+            offres qui atteignent votre seuil. Rien n&apos;est envoyé sans ce choix. Base : votre consentement,
+            que vous retirez à tout moment en décochant la case dans Réglages.
+          </li>
+          <li>
             <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, niveau d&apos;études, dates,
             réglages d&apos;alerte. Pour trier et noter les offres. Base : exécution du contrat.
           </li>
