@@ -1,31 +1,69 @@
 "use client";
 
 import { venueOf } from "@/lib/user";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
-  PointerSensor,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  defaultDropAnimationSideEffects,
+  pointerWithin,
+  rectIntersection,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
+  type DragStartEvent,
+  type DropAnimation,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { toast } from "sonner";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { DropMenu, useClickOutside } from "@/components/reseau/ui";
 import {
   APPLICATION_STATUS_LABELS,
   isProvisionalScore,
   KANBAN_ARCHIVED_STATUSES,
   KANBAN_COLUMNS,
+  SPACE_IDS,
   SPACES,
+  type KanbanColumn,
 } from "@/lib/constants";
 import { daysSince, formatDateShort, daysUntil, referenceNowMs } from "@/lib/format";
 import { KANBAN_OF_STEP, STEP_LABELS, currentStepOf, nextActionFor } from "@/lib/timeline";
-import { selectTracked, useAppState, useAppStore } from "@/lib/store";
+import { selectTracked, useAppState, useAppStore, withStatus } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { otherSpacesWithApplications } from "@/lib/pipeline-spaces";
+import {
+  buildLanes,
+  landingIndex,
+  LANE_MODES,
+  laneIdOf,
+  limitOf,
+  WIP_LIMIT_MAX,
+  wipState,
+  withCollapsed,
+  withLaneOpen,
+  withLimit,
+  type Lane,
+  type WipState,
+} from "@/lib/pipeline-board";
 import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib/types";
 import { SendQueue } from "./send-queue";
 
@@ -38,22 +76,68 @@ const CLOCK = (
     <path d="M12 7.5v5l3 1.6" />
   </svg>
 );
+const CHEVRON = (
+  <svg className="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+);
 
-/** dnd-kit parle anglais par défaut et promet une barre d'espace qui n'existe pas
- *  (seul le pointeur glisse ici ; au clavier : [ et ]). Tout en français, et vrai. */
-const DND_A11Y = {
-  screenReaderInstructions: {
-    draggable: "Au clavier, les touches crochet ouvrant et crochet fermant déplacent la candidature active d'une colonne.",
-  },
-  announcements: {
-    onDragStart: ({ active }: { active: { id: string | number } }) => `Candidature ${active.id} saisie.`,
-    onDragOver: ({ active, over }: { active: { id: string | number }; over: { id: string | number } | null }) =>
-      over ? `Candidature ${active.id} au-dessus de la colonne ${over.id}.` : `Candidature ${active.id} hors de toute colonne.`,
-    onDragEnd: ({ active, over }: { active: { id: string | number }; over: { id: string | number } | null }) =>
-      over ? `Candidature ${active.id} déposée dans la colonne ${over.id}.` : `Candidature ${active.id} relâchée sans déplacement.`,
-    onDragCancel: ({ active }: { active: { id: string | number } }) => `Déplacement de ${active.id} annulé.`,
+/** Courbe et durée de la dépose : les mêmes que `--ease` et `--t-drop` (tokens.css). */
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+const DROP_MS = 220;
+/** Les voisines d'une carte partie referment son emplacement (`--t-med`). */
+const CLOSE_MS = 190;
+
+/**
+ * La carte tenue en main rejoint sa place à plat : la couche qui la porte file vers la
+ * vraie carte (cachée le temps du trajet) pendant que l'inclinaison et l'ombre retombent
+ * (`[data-dropping]`, globals.css).
+ */
+const DROP: DropAnimation = {
+  duration: DROP_MS,
+  easing: EASE,
+  sideEffects: (args) => {
+    args.dragOverlay.node.setAttribute("data-dropping", "");
+    const restore = defaultDropAnimationSideEffects({ styles: { active: { opacity: "0" } } })(args);
+    return () => {
+      restore?.();
+      args.dragOverlay.node.removeAttribute("data-dropping");
+    };
   },
 };
+
+/** La colonne sous le pointeur ; entre deux colonnes, celle que la carte recouvre le plus. */
+const underPointer: CollisionDetection = (args) => {
+  const hit = pointerWithin(args);
+  return hit.length > 0 ? hit : rectIntersection(args);
+};
+
+function columnOf(status: ApplicationStatus): KanbanColumn | undefined {
+  return KANBAN_COLUMNS.find((c) => c.statuses.includes(status));
+}
+function columnOfDroppable(id: UniqueIdentifier | undefined): KanbanColumn | undefined {
+  return KANBAN_COLUMNS.find((c) => `col-${c.status}` === String(id));
+}
+
+function subscribeReducedMotion(notify: () => void): () => void {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+/** Mouvement réduit demandé : ce que le CSS ne coupe pas (animations lancées par script) s'y plie. */
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+}
+
+const noSubscription = () => () => {};
+/** Vrai une fois dans le navigateur : la couche de la carte tenue en main vit dans `body`. */
+function useMounted(): boolean {
+  return useSyncExternalStore(noSubscription, () => true, () => false);
+}
 
 function stageAge(o: OpportunityWithApplication): number {
   const a = o.application!;
@@ -66,31 +150,122 @@ function shortLoc(o: OpportunityWithApplication): string {
   return o.remote ? "Remote" : o.location.split(/[,;|]/)[0].trim();
 }
 
+function plural(n: number): string {
+  return `${n} candidature${n > 1 ? "s" : ""}`;
+}
+
+/** Ce que dit le compteur d'une colonne à qui ne le voit pas. */
+function countLabel(count: number, limit: number | null, wip: WipState): string {
+  if (limit === null) return plural(count);
+  const state = wip === "over" ? "dépassée" : wip === "reached" ? "atteinte" : "non atteinte";
+  return `${plural(count)}, limite d'en-cours de ${limit} ${state}`;
+}
+
+/** Une carte saisie : sa colonne et son couloir de départ, la colonne survolée. */
+interface Drag {
+  id: string;
+  from: ApplicationStatus;
+  lane: string;
+  over: ApplicationStatus | null;
+  /** Là où elle est tenue (en % de la carte) : elle s'incline autour de ce point, pas de son centre. */
+  origin: string;
+}
+
+/** Le point de saisie, en pourcentage du rectangle de la carte (son centre si on ne sait pas). */
+function gripOf(event: Event, rect: { left: number; top: number; width: number; height: number } | null): string {
+  const point = "touches" in event ? (event as TouchEvent).touches[0] : (event as MouseEvent);
+  if (!rect || !point || typeof point.clientX !== "number") return "50% 50%";
+  const pct = (v: number) => `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
+  return `${pct((point.clientX - rect.left) / rect.width)} ${pct((point.clientY - rect.top) / rect.height)}`;
+}
+
+/** Positions des cartes avant une dépose, pour faire glisser celles qu'elle déplace. */
+interface Moved {
+  /** La carte déposée (elle, c'est la couche tenue en main qui l'amène) et sa colonne de départ. */
+  skip: string;
+  from: ApplicationStatus;
+  at: number;
+  rects: Map<string, DOMRect>;
+}
+
 export function Board() {
   const state = useAppState();
   const store = useAppStore();
   const { space, setSpace } = useSpace();
-  const [overCol, setOverCol] = useState<string | null>(null);
+  const prefs = state.pipelinePrefs;
+  const [drag, setDrag] = useState<Drag | null>(null);
   const [archOpen, setArchOpen] = useState(false);
+  /** Colonne repliée qui vient de recevoir une carte : son compteur le marque un instant. */
+  const [received, setReceived] = useState<ApplicationStatus | null>(null);
   // Entrée des cartes au premier montage seulement (un déplacement de colonne ne ré-anime pas).
   const entering = useEntrance();
+  const reduced = useReducedMotion();
+  const mounted = useMounted();
+  const boardRef = useRef<HTMLDivElement>(null);
+  const moved = useRef<Moved | null>(null);
+  /** Élément à focaliser au prochain rendu (la carte déplacée au clavier, une colonne repliée ou dépliée). */
+  const focusNext = useRef<string | null>(null);
 
+  // Souris : dès 5 px. Doigt : appui long, pour que faire défiler la page ne saisisse rien.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
   );
 
-  const tracked = selectTracked(state, space);
-  const active = tracked.filter((o) =>
-    KANBAN_COLUMNS.some((c) => c.statuses.includes(o.application!.status)),
-  );
-  const archived = tracked.filter((o) =>
-    KANBAN_ARCHIVED_STATUSES.includes(o.application!.status),
-  );
+  const mode = prefs.lanes;
+  // Couloirs par espace : tous les espaces sur un seul tableau, plutôt qu'un tableau par espace.
+  const shown = mode === "space" ? SPACE_IDS.flatMap((s) => selectTracked(state, s)) : selectTracked(state, space);
+  const active = shown.filter((o) => columnOf(o.application!.status));
+  const archived = shown.filter((o) => KANBAN_ARCHIVED_STATUSES.includes(o.application!.status));
   const staleCount = active.filter((o) => stageAge(o) > 7).length;
+  // Aucune carte : pas de couloirs à montrer, le tableau simple et ses colonnes vides.
+  const view = active.length === 0 ? "none" : mode;
+  const lanes = buildLanes(view, active, space, prefs.laneOpen);
+  const order = active.map((o) => o.id);
+  const collapsed = new Set(prefs.collapsed);
+  const firstOpen = KANBAN_COLUMNS.findIndex((c) => !collapsed.has(c.status));
+  const today = new Date(referenceNowMs()).toISOString().slice(0, 10);
   // Espace vide mais candidatures ailleurs : on le dit et on bascule en un clic.
-  const elsewhere = tracked.length === 0
+  const elsewhere = mode !== "space" && shown.length === 0
     ? otherSpacesWithApplications(state, space).map((s) => ({ ...s, label: SPACE_LABEL[s.id] }))
     : [];
+  const dragged = drag ? active.find((o) => o.id === drag.id) ?? null : null;
+
+  const countOf = (col: KanbanColumn) => active.filter((o) => col.statuses.includes(o.application!.status)).length;
+
+  // Ce que dnd-kit annonce : en français, avec le nom de la candidature et de la colonne.
+  const accessibility = useMemo(() => {
+    const card = (id: UniqueIdentifier) => {
+      const o = state.opportunities[String(id)];
+      return o ? `${o.company}, ${o.title}` : "Candidature";
+    };
+    const col = (over: { id: UniqueIdentifier } | null) => columnOfDroppable(over?.id)?.label;
+    return {
+      // Seul le pointeur glisse ; au clavier, ce sont [ et ] (dnd-kit promet par défaut une barre d'espace).
+      screenReaderInstructions: {
+        draggable: "Au clavier, les touches crochet ouvrant et crochet fermant déplacent la candidature active d'une colonne.",
+      },
+      announcements: {
+        onDragStart: ({ active: a }: { active: { id: UniqueIdentifier } }) => `${card(a.id)} : saisie.`,
+        onDragOver: ({ active: a, over }: { active: { id: UniqueIdentifier }; over: { id: UniqueIdentifier } | null }) =>
+          col(over) ? `${card(a.id)} : au-dessus de la colonne ${col(over)}.` : `${card(a.id)} : hors de toute colonne.`,
+        onDragEnd: ({ active: a, over }: { active: { id: UniqueIdentifier }; over: { id: UniqueIdentifier } | null }) =>
+          col(over) ? `${card(a.id)} : déposée dans la colonne ${col(over)}.` : `${card(a.id)} : relâchée, elle reprend sa place.`,
+        onDragCancel: ({ active: a }: { active: { id: UniqueIdentifier } }) => `${card(a.id)} : déplacement annulé, elle reprend sa place.`,
+      },
+    };
+  }, [state.opportunities]);
+
+  /** Change le statut et dit où en est la limite de la colonne d'arrivée. */
+  function move(id: string, col: KanbanColumn, verb: string) {
+    const limit = limitOf(prefs, col.status);
+    const count = countOf(col) + 1;
+    store.setStatus(id, col.status);
+    // Le compteur passe en ambre : le message le dit aussi (il est lu par les lecteurs d'écran).
+    const wip = wipState(count, limit);
+    const said = wip === "over" ? ` · limite d'en-cours dépassée (${count}/${limit})` : wip === "reached" ? ` · limite d'en-cours atteinte (${count}/${limit})` : "";
+    toast(`${state.opportunities[id].company} · ${verb} ${col.label}${said}`);
+  }
 
   // [ ] : déplacer la carte active (focus ou modal ouvert) d'une colonne.
   useEffect(() => {
@@ -107,155 +282,560 @@ export function Board() {
       const target = KANBAN_COLUMNS[i + (e.key === "]" ? 1 : -1)];
       if (!target) return;
       e.preventDefault();
-      store.setStatus(id, target.status);
-      toast(`${state.opportunities[id].company} · passé en ${target.label}`);
+      // La carte change de colonne : elle garde le focus, pour enchaîner (repliée, c'est sa colonne qui le prend).
+      if (focused) focusNext.current = collapsed.has(target.status) ? `[data-col="${target.status}"] .rail-btn` : `.card[data-id="${id}"]`;
+      move(id, target, "passé en");
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [state.drawerId, state.applications, state.opportunities, store]);
+  });
 
+  useEffect(() => {
+    const selector = focusNext.current;
+    if (!selector) return;
+    focusNext.current = null;
+    boardRef.current?.querySelector<HTMLElement>(selector)?.focus();
+  });
+
+  // Après une dépose : les cartes que le départ de la carte a déplacées glissent jusqu'à
+  // leur nouvelle place au lieu d'y sauter (transform seul, hors mise en page).
+  useLayoutEffect(() => {
+    const before = moved.current;
+    if (!before) return;
+    // Pas encore rangée dans sa nouvelle colonne : au rendu suivant (jamais avec un relevé périmé).
+    const status = state.applications[before.skip]?.status;
+    const landed = status !== undefined && columnOf(status)?.status !== before.from;
+    if (!landed && performance.now() - before.at < 500) return;
+    moved.current = null;
+    if (!landed) return;
+    for (const [id, was] of before.rects) {
+      if (id === before.skip) continue;
+      const el = boardRef.current?.querySelector<HTMLElement>(`.card[data-id="${id}"]`);
+      if (!el) continue;
+      const now = el.getBoundingClientRect();
+      const dx = was.left - now.left;
+      const dy = was.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: CLOSE_MS, easing: EASE });
+    }
+  });
+
+  useEffect(() => {
+    if (!received) return;
+    const t = setTimeout(() => setReceived(null), 160);
+    return () => clearTimeout(t);
+  }, [received]);
+
+  function onDragStart(e: DragStartEvent) {
+    const id = String(e.active.id);
+    const opp = active.find((o) => o.id === id);
+    const from = opp ? columnOf(opp.application!.status) : undefined;
+    if (!opp || !from) return;
+    // Un glissement d'après dépose encore en route fausserait les mesures de cette saisie
+    // (celles de dnd-kit viennent juste après cet appel).
+    for (const el of boardRef.current?.querySelectorAll<HTMLElement>(".card[data-id]") ?? []) {
+      for (const running of el.getAnimations()) if (!(running instanceof CSSAnimation)) running.finish();
+    }
+    const held = boardRef.current?.querySelector<HTMLElement>(`.card[data-id="${id}"]`)?.getBoundingClientRect() ?? null;
+    setDrag({ id, from: from.status, lane: laneIdOf(view, opp), over: from.status, origin: gripOf(e.activatorEvent, held) });
+  }
   function onDragOver(e: DragOverEvent) {
-    setOverCol(e.over ? String(e.over.id) : null);
+    const over = columnOfDroppable(e.over?.id)?.status ?? null;
+    setDrag((d) => (d && d.over !== over ? { ...d, over } : d));
   }
   function onDragEnd(e: DragEndEvent) {
-    setOverCol(null);
-    if (!e.over) return;
-    const status = String(e.over.id).replace("col-", "") as ApplicationStatus;
-    const id = String(e.active.id);
-    const app = state.applications[id];
-    if (!app || app.status === status) return;
-    const col = KANBAN_COLUMNS.find((c) => c.status === status);
-    store.setStatus(id, status);
-    if (col) toast(`${state.opportunities[id].company} · déplacé vers ${col.label}`);
+    const d = drag;
+    setDrag(null);
+    const col = columnOfDroppable(e.over?.id);
+    // Hors de toute colonne, ou dans la sienne : la carte reprend sa place, rien ne change.
+    if (!d || !col || col.status === d.from || !state.applications[d.id]) return;
+    if (!reduced && boardRef.current) {
+      const rects = new Map<string, DOMRect>();
+      for (const el of boardRef.current.querySelectorAll<HTMLElement>(".card[data-id]")) {
+        rects.set(el.dataset.id!, el.getBoundingClientRect());
+      }
+      moved.current = { skip: d.id, from: d.from, at: performance.now(), rects };
+    }
+    if (collapsed.has(col.status)) setReceived(col.status);
+    move(d.id, col, "déplacé vers");
   }
+
+  function toggleColumn(status: ApplicationStatus, fold: boolean) {
+    focusNext.current = fold ? `[data-col="${status}"] .rail-btn` : `[data-col="${status}"] .col-more`;
+    store.setPipelinePrefs(withCollapsed(prefs, status, fold));
+  }
+
+  // Rangées des couloirs : 1 = en-têtes des colonnes, puis 2 par couloir (son en-tête, ses cellules).
+  const boardStyle = {
+    gridTemplateColumns: KANBAN_COLUMNS.map((c) => (collapsed.has(c.status) ? "var(--rail-w)" : "minmax(var(--col-min), 1fr)")).join(" "),
+    "--lane-rows": 2 * lanes.length,
+  } as CSSProperties;
 
   return (
     <main className="board-page">
-      <div className="board-head">
-        <h1>Pipeline</h1>
-        <p className="board-note">
-          <b>{active.length} candidature{active.length > 1 ? "s" : ""}</b> actives — {SPACE_LABEL[space]}
-          {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
-        </p>
-      </div>
-
-      {elsewhere.length > 0 ? (
-        <div className="board-empty panel">
-          <span>Aucune candidature dans {SPACE_LABEL[space]}.</span>
-          {elsewhere.map((s) => (
-            <button key={s.id} className="btn btn-ghost btn-sm" onClick={() => setSpace(s.id)}>
-              {s.count} candidature{s.count > 1 ? "s" : ""} dans {s.label} — y aller
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {/* La Wishlist que le copilote sait ouvrir : à enchaîner une par une. */}
-      <SendQueue tracked={active} />
-
-      <DndContext id="pipeline-board" sensors={sensors} onDragOver={onDragOver} onDragEnd={onDragEnd} accessibility={DND_A11Y}>
-        <div className="boardwrap">
-          <div className="board">
-            {KANBAN_COLUMNS.map((col) => {
-              const cards = active.filter((o) => col.statuses.includes(o.application!.status));
-              return (
-                <Column
-                  key={col.status}
-                  droppableId={`col-${col.status}`}
-                  colorVar={col.colorVar}
-                  label={col.label}
-                  status={col.status}
-                  space={space}
-                  count={cards.length}
-                  over={overCol === `col-${col.status}`}
-                >
-                  {cards.map((o, i) => (
-                    <Card key={o.id} index={i} entering={entering} opp={o} colorVar={col.colorVar} onOpen={() => store.openDrawer(o.id)} />
-                  ))}
-                </Column>
-              );
-            })}
+      <div className="board-scroll">
+        <div className="board-head">
+          <h1>Pipeline</h1>
+          <p className="board-note">
+            <b>{plural(active.length)}</b> active{active.length > 1 ? "s" : ""} — {mode === "space" ? "tous les espaces" : SPACE_LABEL[space]}
+            {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
+          </p>
+          <div className="board-tools">
+            <DropMenu
+              label="Couloirs"
+              value={mode}
+              options={LANE_MODES}
+              onChange={(lanes) => store.setPipelinePrefs({ ...prefs, lanes })}
+              isDefault={mode === "none"}
+              align="right"
+            />
           </div>
         </div>
-      </DndContext>
 
-      <section className={`arch panel${archOpen ? " open" : ""}`}>
-        <button className="arch-head" onClick={() => setArchOpen((v) => !v)} aria-expanded={archOpen}>
-          <svg className="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="m9 6 6 6-6 6" /></svg>
-          Refusés et sans nouvelles <span className="mono">{archived.length}</span>
-        </button>
-        <div className="arch-body">
-          {archived.map((o) => (
+        {elsewhere.length > 0 ? (
+          <div className="board-empty panel">
+            <span>Aucune candidature dans {SPACE_LABEL[space]}.</span>
+            {elsewhere.map((s) => (
+              <button key={s.id} className="btn btn-ghost btn-sm" onClick={() => setSpace(s.id)}>
+                {plural(s.count)} dans {s.label} — y aller
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {/* La Wishlist que le copilote sait ouvrir : à enchaîner une par une. */}
+        <SendQueue tracked={active} />
+
+        <DndContext
+          id="pipeline-board"
+          sensors={sensors}
+          collisionDetection={underPointer}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDragEnd={onDragEnd}
+          onDragCancel={() => setDrag(null)}
+          accessibility={accessibility}
+        >
+          <div className="boardwrap">
             <div
-              className="arch-row"
-              key={o.id}
-              tabIndex={0}
-              onClick={() => store.openDrawer(o.id)}
-              onKeyDown={openOnKey(() => store.openDrawer(o.id))}
+              className="board"
+              ref={boardRef}
+              style={boardStyle}
+              data-lanes={view === "none" ? undefined : view}
+              data-dragging={drag ? "" : undefined}
             >
-              <Tile company={o.company} size={24} />
-              <span className="t"><TitleLink url={o.url}>{o.title}</TitleLink> — {o.company}</span>
-              <span className="st-label">
-                <span className="st-dot" style={{ "--st": "var(--st-archived)" } as CSSProperties} />
-                {APPLICATION_STATUS_LABELS[o.application!.status]}
-              </span>
-              <span className="mono">{o.application!.lastContactAt ? formatDateShort(o.application!.lastContactAt) : "—"}</span>
-              <span className="score" style={{ "--sc": "var(--st-archived)" } as CSSProperties}>{o.score ?? "—"}</span>
+              {view === "none"
+                ? null
+                : lanes.map((lane, k) => (
+                    <LaneToggle
+                      key={lane.id}
+                      className="lane-head"
+                      lane={lane}
+                      style={{ gridRow: 2 + 2 * k, gridColumn: `${Math.max(firstOpen, 0) + 1} / -1` }}
+                      onToggle={() => store.setPipelinePrefs(withLaneOpen(prefs, lane.id, !lane.open))}
+                    />
+                  ))}
+              {KANBAN_COLUMNS.map((col, i) => {
+                const count = countOf(col);
+                const limit = limitOf(prefs, col.status);
+                const folded = collapsed.has(col.status);
+                return (
+                  <Column
+                    key={col.status}
+                    col={col}
+                    index={i}
+                    space={space}
+                    count={count}
+                    limit={limit}
+                    folded={folded}
+                    // Toujours une colonne ouverte : cinq étiquettes ne font pas un tableau.
+                    canFold={collapsed.size < KANBAN_COLUMNS.length - 1}
+                    over={drag?.over === col.status}
+                    received={received === col.status}
+                    onFold={(fold) => toggleColumn(col.status, fold)}
+                    onLimit={(next) => store.setPipelinePrefs(withLimit(prefs, col.status, next))}
+                  >
+                    {folded
+                      ? null
+                      : lanes.map((lane, k) => {
+                          const cards = lane.cards.filter((o) => col.statuses.includes(o.application!.status));
+                          // L'emplacement de dépose : dans le couloir de la carte, au rang où le tableau la rangera.
+                          const slotAt =
+                            dragged && drag && drag.from !== col.status && drag.lane === lane.id
+                              ? landingIndex(order, cards.map((o) => o.id), drag.id)
+                              : -1;
+                          const slot =
+                            slotAt >= 0 && dragged ? (
+                              <div className="card-slot" key="slot" data-open={drag?.over === col.status ? "" : undefined} aria-hidden="true" inert>
+                                <div>
+                                  <CardFace
+                                    opp={{ ...dragged, application: withStatus(dragged.application!, col.status, today) }}
+                                    colorVar={col.colorVar}
+                                  />
+                                </div>
+                              </div>
+                            ) : null;
+                          const items: ReactNode[] = cards.map((o, i) => (
+                            <Card
+                              key={o.id}
+                              index={i}
+                              entering={entering}
+                              opp={o}
+                              colorVar={col.colorVar}
+                              held={drag?.id === o.id ? (drag.over === col.status ? "here" : "away") : null}
+                              onOpen={() => store.openDrawer(o.id)}
+                            />
+                          ));
+                          if (slot) items.splice(slotAt, 0, slot);
+                          return (
+                            <LaneCell
+                              key={lane.id}
+                              lane={lane}
+                              column={col.label}
+                              row={view === "none" ? undefined : 3 + 2 * k}
+                              count={cards.length}
+                              target={slotAt >= 0 && drag?.over === col.status}
+                              onToggle={() => store.setPipelinePrefs(withLaneOpen(prefs, lane.id, !lane.open))}
+                            >
+                              {items}
+                            </LaneCell>
+                          );
+                        })}
+                  </Column>
+                );
+              })}
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+          {mounted
+            ? createPortal(
+                <DragOverlay className="drag-layer" zIndex={40} dropAnimation={reduced ? null : DROP}>
+                  {dragged ? (
+                    <div className="lift-box" aria-hidden="true" inert>
+                      <CardFace opp={dragged} colorVar={columnOf(dragged.application!.status)!.colorVar} className="lifted" origin={drag?.origin} />
+                    </div>
+                  ) : null}
+                </DragOverlay>,
+                document.body,
+              )
+            : null}
+        </DndContext>
+
+        <section className={`arch panel${archOpen ? " open" : ""}`}>
+          <button className="arch-head" onClick={() => setArchOpen((v) => !v)} aria-expanded={archOpen}>
+            {CHEVRON}
+            Refusés et sans nouvelles <span className="mono">{archived.length}</span>
+          </button>
+          <div className="arch-body">
+            {archived.map((o) => (
+              <div
+                className="arch-row"
+                key={o.id}
+                tabIndex={0}
+                onClick={() => store.openDrawer(o.id)}
+                onKeyDown={openOnKey(() => store.openDrawer(o.id))}
+              >
+                <Tile company={o.company} size={24} />
+                <span className="t"><TitleLink url={o.url}>{o.title}</TitleLink> — {o.company}</span>
+                <span className="st-label">
+                  <span className="st-dot" style={{ "--st": "var(--st-archived)" } as CSSProperties} />
+                  {APPLICATION_STATUS_LABELS[o.application!.status]}
+                </span>
+                <span className="mono">{o.application!.lastContactAt ? formatDateShort(o.application!.lastContactAt) : "—"}</span>
+                <span className="score" style={{ "--sc": "var(--st-archived)" } as CSSProperties}>{o.score ?? "—"}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
     </main>
   );
 }
 
-function Column({
-  droppableId,
-  colorVar,
-  label,
-  status,
-  space,
+/**
+ * L'en-tête d'un couloir : il se replie et se déplie. Deux habillages du même bouton — la
+ * ligne qui traverse le tableau (colonnes côte à côte) et l'étiquette dans chaque bande
+ * (colonnes empilées) ; le CSS n'en montre qu'un.
+ */
+function LaneToggle({
+  lane,
+  className,
+  style,
+  count = lane.cards.length,
+  onToggle,
+}: {
+  lane: Lane<OpportunityWithApplication>;
+  className: string;
+  style?: CSSProperties;
+  count?: number;
+  onToggle: () => void;
+}) {
+  // Replié, le couloir dit encore où sont ses cartes.
+  const summary = KANBAN_COLUMNS.map((c) => ({
+    label: c.label,
+    n: lane.cards.filter((o) => c.statuses.includes(o.application!.status)).length,
+  })).filter((c) => c.n > 0);
+  return (
+    <div className={`${className}${lane.open ? " open" : ""}`} style={style} data-empty={count === 0 ? "" : undefined}>
+      <button type="button" aria-expanded={lane.open} onClick={onToggle}>
+        {CHEVRON}
+        <span className="lane-name">{lane.label}</span>
+        {lane.hint ? <span className="lane-hint mono">{lane.hint}</span> : null}
+        <span className="lane-count mono">
+          {count}
+          <span className="sr-only"> candidature{count > 1 ? "s" : ""}</span>
+        </span>
+      </button>
+      {lane.open ? null : (
+        <span className="lane-sum">{summary.map((c) => `${c.label} ${c.n}`).join(" · ")}</span>
+      )}
+      <span className="lane-rule" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** Une cellule du tableau : les cartes d'une colonne dans un couloir (un seul couloir sans couloirs). */
+function LaneCell({
+  lane,
+  column,
+  row,
   count,
-  over,
+  target,
+  onToggle,
   children,
 }: {
-  droppableId: string;
-  colorVar: string;
-  label: string;
-  status: ApplicationStatus;
+  lane: Lane<OpportunityWithApplication>;
+  column: string;
+  row: number | undefined;
+  count: number;
+  target: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const laned = row !== undefined;
+  return (
+    <>
+      {laned ? <LaneToggle className="lane-tag" lane={lane} count={count} onToggle={onToggle} /> : null}
+      {lane.open ? (
+        <div
+          className="col-cards"
+          style={laned ? { gridRow: row } : undefined}
+          data-target={target ? "" : undefined}
+          role={laned ? "group" : undefined}
+          aria-label={laned ? `${column}, ${lane.label}` : undefined}
+        >
+          {children}
+          {count === 0 && !laned ? <div className="col-rest-empty">Aucune candidature</div> : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function Column({
+  col,
+  index,
+  space,
+  count,
+  limit,
+  folded,
+  canFold,
+  over,
+  received,
+  onFold,
+  onLimit,
+  children,
+}: {
+  col: KanbanColumn;
+  /** Rang de la colonne : sa piste dans la grille (les en-têtes de couloir la traversent). */
+  index: number;
   space: Space;
   count: number;
+  limit: number | null;
+  folded: boolean;
+  canFold: boolean;
   over: boolean;
-  children: React.ReactNode;
+  received: boolean;
+  onFold: (fold: boolean) => void;
+  onLimit: (limit: number | null) => void;
+  children: ReactNode;
 }) {
-  const { setNodeRef } = useDroppable({ id: droppableId });
+  const { setNodeRef } = useDroppable({ id: `col-${col.status}` });
   const [adding, setAdding] = useState(false);
-  return (
-    <section
-      ref={setNodeRef}
-      className={`col-k${over ? " dragover" : ""}`}
-      style={{ "--col": colorVar } as CSSProperties}
-      aria-label={label}
-    >
-      <div className="col-head">
-        <span className="col-dot" />
-        <span className="col-title">{label}</span>
-        <span className="col-count">{count}</span>
-      </div>
-      {adding ? (
-        <AddCardForm label={label} status={status} space={space} onClose={() => setAdding(false)} />
-      ) : (
-        <button className="col-add" aria-label={`Ajouter une candidature dans ${label}`} onClick={() => setAdding(true)}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-          Ajouter
+  const wip = wipState(count, limit);
+  const said = countLabel(count, limit, wip);
+  const counter = (
+    <span className="col-count" data-wip={wip === "none" ? undefined : wip} title={said} aria-hidden="true">
+      {count}
+      {limit !== null ? `/${limit}` : null}
+    </span>
+  );
+  const shared = {
+    ref: setNodeRef,
+    style: { "--col": col.colorVar, gridColumn: index + 1 } as CSSProperties,
+    "data-col": col.status,
+    "data-received": received ? "" : undefined,
+    "aria-label": col.label,
+  };
+
+  // Repliée : une étiquette et son compteur. Elle reçoit toujours les cartes qu'on y dépose.
+  if (folded) {
+    return (
+      <section {...shared} className={`col-k rail${over ? " dragover" : ""}`}>
+        <button type="button" className="rail-btn" aria-expanded={false} aria-label={`Déplier la colonne ${col.label} : ${said}`} onClick={() => onFold(false)}>
+          <span className="rail-in">
+            <span className="col-dot" />
+            {counter}
+            <span className="rail-label">{col.label}</span>
+            {CHEVRON}
+          </span>
         </button>
-      )}
-      <div className="col-cards">
-        {children}
-        {count === 0 ? <div className="col-rest-empty">Aucune candidature</div> : null}
-        <div className="col-empty">Déposer ici</div>
+      </section>
+    );
+  }
+
+  return (
+    <section {...shared} className={`col-k${over ? " dragover" : ""}`}>
+      <div className="col-top">
+        <div className="col-head">
+          <span className="col-dot" />
+          <h2 className="col-title">{col.label}</h2>
+          {counter}
+          <span className="sr-only">{said}</span>
+          <span className="col-tools">
+            {canFold ? (
+              <button type="button" className="col-tool col-fold" aria-label={`Replier la colonne ${col.label}`} onClick={() => onFold(true)}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+              </button>
+            ) : null}
+            <ColumnMenu label={col.label} limit={limit} canFold={canFold} onLimit={onLimit} onFold={() => onFold(true)} />
+          </span>
+        </div>
+        {adding ? (
+          <AddCardForm label={col.label} status={col.status} space={space} onClose={() => setAdding(false)} />
+        ) : (
+          <button className="col-add" aria-label={`Ajouter une candidature dans ${col.label}`} onClick={() => setAdding(true)}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <span>Ajouter</span>
+          </button>
+        )}
       </div>
+      {children}
     </section>
+  );
+}
+
+/**
+ * Réglages d'une colonne : sa limite d'en-cours (elle prévient, elle ne bloque rien) et
+ * le repli. Petit panneau sous l'en-tête, fermé par Échap ou un clic ailleurs.
+ */
+function ColumnMenu({
+  label,
+  limit,
+  canFold,
+  onLimit,
+  onFold,
+}: {
+  label: string;
+  limit: number | null;
+  canFold: boolean;
+  onLimit: (limit: number | null) => void;
+  onFold: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const id = useId();
+  useClickOutside(ref, () => setOpen(false), open);
+
+  useEffect(() => {
+    if (open) inputRef.current?.select();
+  }, [open]);
+
+  function toggle() {
+    if (!open) setDraft(limit === null ? "" : String(limit));
+    setOpen((v) => !v);
+  }
+  function close() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+  function type(value: string) {
+    const digits = value.replace(/\D/g, "").slice(0, 2);
+    setDraft(digits);
+    const n = Number(digits);
+    // Champ vide : aucune limite. Zéro n'est pas une limite : on attend le chiffre suivant.
+    if (digits === "") onLimit(null);
+    else if (n >= 1 && n <= WIP_LIMIT_MAX) onLimit(n);
+  }
+
+  return (
+    <div
+      className="col-dd"
+      ref={ref}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation();
+        close();
+      }}
+      // Le focus quitte le panneau (Tab) : il se referme, comme au clic ailleurs.
+      onBlur={(e) => {
+        if (open && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className="col-tool col-more"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Réglages de la colonne ${label}`}
+        onClick={toggle}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+      </button>
+      {open ? (
+        <div className="col-menu" role="dialog" aria-label={`Réglages de la colonne ${label}`}>
+          <label htmlFor={id}>Limite d&apos;en-cours</label>
+          <div className="col-menu-row">
+            <input
+              id={id}
+              ref={inputRef}
+              className="field-in mono"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Aucune"
+              value={draft}
+              aria-describedby={`${id}-hint`}
+              onChange={(e) => type(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                // preventDefault : le keypress qui suit irait au bouton qui reprend le focus, et rouvrirait le panneau.
+                e.preventDefault();
+                close();
+              }}
+            />
+            <button type="button" className="btn btn-ghost btn-sm" disabled={limit === null} onClick={() => type("")}>
+              Retirer
+            </button>
+          </div>
+          <p id={`${id}-hint`}>Atteinte, le compteur passe en ambre. Rien n&apos;est bloqué.</p>
+          {canFold ? (
+            <button
+              type="button"
+              className="col-menu-item"
+              onClick={() => {
+                setOpen(false);
+                onFold();
+              }}
+            >
+              Replier la colonne
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -323,7 +903,7 @@ function AddCardForm({
       <input className="field-in" aria-label="Lien de l'annonce" placeholder="Lien de l'annonce" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} />
       <input className="field-in" aria-label="Lieu (ou Remote)" placeholder="Lieu (ou Remote)" value={location} onChange={(e) => setLocation(e.target.value)} />
       {error ? <p className="err" role="alert" id="col-add-err">{error}</p> : null}
-      <p className="hint">Offre pas encore notée : elle le sera au prochain rattrapage.</p>
+      <p className="hint">Dans {SPACE_LABEL[space]}. Offre pas encore notée : elle le sera au prochain rattrapage.</p>
       <div className="row">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={pending}>Annuler</button>
         <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Ajout…" : "Ajouter la candidature"}</button>
@@ -332,23 +912,10 @@ function AddCardForm({
   );
 }
 
-function Card({
-  opp,
-  index,
-  entering,
-  colorVar,
-  onOpen,
-}: {
-  opp: OpportunityWithApplication;
-  index: number;
-  entering: boolean;
-  colorVar: string;
-  onOpen: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: opp.id });
-  const app = opp.application!;
+/** Ce qu'une carte dit de sa candidature : sa ligne d'état, son âge dans l'étape, où elle reprend. */
+function useCardFacts(opp: OpportunityWithApplication) {
   const state = useAppState();
-  const store = useAppStore();
+  const app = opp.application!;
   const age = stageAge(opp);
   const events = state.events[app.id] ?? [];
   const step = currentStepOf(app, events);
@@ -361,32 +928,16 @@ function Card({
   const tone = next
     ? next.urgency === "overdue" ? "danger" : next.urgency === "today" ? "warn" : ""
     : legacyDu === null ? "" : legacyDu < 0 ? "danger" : legacyDu === 0 ? "warn" : "";
-  const place = shortLoc(opp);
-  // La carte entière reprend là où il faut (dossier à compléter, essai à lancer…).
-  const open = () =>
-    next && (next.resume === "dossier" || next.resume === "runner") ? store.resume(opp.id, next.resume) : onOpen();
+  return { age, line, tone, next, place: shortLoc(opp) };
+}
 
-  const style: CSSProperties = {
-    "--col": colorVar,
-    transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined,
-    animationDelay: entering ? `calc(${Math.min(index, 8)} * var(--t-stagger))` : undefined,
-  } as CSSProperties;
+type CardFacts = ReturnType<typeof useCardFacts>;
 
+/** Le contenu d'une carte — le même sur le tableau, en main et à l'emplacement de dépose. */
+function CardBody({ opp, facts }: { opp: OpportunityWithApplication; facts: CardFacts }) {
+  const { age, line, tone, place } = facts;
   return (
-    <article
-      ref={setNodeRef}
-      className={`card${entering ? " list-in" : ""}${isDragging ? " dragging" : ""}`}
-      style={style}
-      data-id={opp.id}
-      {...attributes}
-      {...listeners}
-      onClick={open}
-      // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui
-      // suit irait au bouton Fermer que la fiche vient de focaliser, et la
-      // refermerait aussitôt). Sur le lien du titre, c'est le lien qui joue.
-      onKeyDown={openOnKey(open)}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${isProvisionalScore(opp) ? " provisoire" : ""}`}`}
-    >
+    <>
       {/* Titre = vrai lien vers l'annonce ; le reste de la carte ouvre la fiche (ou se glisse). */}
       <div className="card-title"><TitleLink url={opp.url}>{opp.title}</TitleLink></div>
       {/* Société d'abord : le lieu se rogne avant elle (infobulle = lieu complet). */}
@@ -418,6 +969,78 @@ function Card({
           <ScoreBadge score={opp.score} provisional={isProvisionalScore(opp)} />
         </span>
       </div>
+    </>
+  );
+}
+
+/**
+ * Une carte qu'on ne saisit pas : la copie tenue en main, et l'emplacement de dépose —
+ * la carte telle qu'elle arrivera dans la colonne, donc exactement à sa taille.
+ */
+function CardFace({
+  opp,
+  colorVar,
+  className = "",
+  origin,
+}: {
+  opp: OpportunityWithApplication;
+  colorVar: string;
+  className?: string;
+  origin?: string;
+}) {
+  const facts = useCardFacts(opp);
+  return (
+    <article className={`card ${className}`.trim()} style={{ "--col": colorVar, transformOrigin: origin } as CSSProperties}>
+      <CardBody opp={opp} facts={facts} />
+    </article>
+  );
+}
+
+function Card({
+  opp,
+  index,
+  entering,
+  colorVar,
+  held,
+  onOpen,
+}: {
+  opp: OpportunityWithApplication;
+  index: number;
+  entering: boolean;
+  colorVar: string;
+  /** Saisie : la carte reste à sa place, vidée — c'est son emplacement. `here` : elle y reviendrait. */
+  held: "here" | "away" | null;
+  onOpen: () => void;
+}) {
+  const { attributes, listeners, setNodeRef } = useDraggable({ id: opp.id, attributes: { roleDescription: "carte déplaçable" } });
+  const store = useAppStore();
+  const facts = useCardFacts(opp);
+  const { next } = facts;
+  // La carte entière reprend là où il faut (dossier à compléter, essai à lancer…).
+  const open = () =>
+    next && (next.resume === "dossier" || next.resume === "runner") ? store.resume(opp.id, next.resume) : onOpen();
+
+  const style: CSSProperties = {
+    "--col": colorVar,
+    animationDelay: entering ? `calc(${Math.min(index, 8)} * var(--t-stagger))` : undefined,
+  } as CSSProperties;
+
+  return (
+    <article
+      ref={setNodeRef}
+      className={`card${entering ? " list-in" : ""}${held ? " ghost" : ""}${held === "here" ? " target" : ""}`}
+      style={style}
+      data-id={opp.id}
+      {...attributes}
+      {...listeners}
+      onClick={open}
+      // Entrée SUR LA CARTE ouvre la fiche (preventDefault : le keypress qui
+      // suit irait au bouton Fermer que la fiche vient de focaliser, et la
+      // refermerait aussitôt). Sur le lien du titre, c'est le lien qui joue.
+      onKeyDown={openOnKey(open)}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${isProvisionalScore(opp) ? " provisoire" : ""}`}`}
+    >
+      <CardBody opp={opp} facts={facts} />
     </article>
   );
 }
