@@ -41,7 +41,7 @@ import {
 import { supabaseConfigured } from "./supabase";
 import { matchesWords, SEARCH_LIMIT, searchWords } from "./search";
 import type { SessionUser } from "./user";
-import { isStudyLevel, NO_APPLY } from "./types";
+import { DEFAULT_ALERT_THRESHOLD, isStudyLevel, NO_APPLY } from "./types";
 import type {
   Activity,
   ActivityType,
@@ -823,7 +823,7 @@ export const EMPTY_PROFILE: Profile = {
   keywords: [],
   excludeKeywords: [],
   locations: [],
-  alertThreshold: 75,
+  alertThreshold: DEFAULT_ALERT_THRESHOLD,
   alertEmail: false,
   studyLevel: null,
   earliestStart: null,

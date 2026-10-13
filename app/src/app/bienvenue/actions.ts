@@ -26,6 +26,8 @@ export async function completeOnboarding(_prev: WelcomeState, formData: FormData
     workCountries: formData.getAll("workCountries").map(String),
     visaCountries: formData.getAll("visaCountries").map(String),
     languages: formData.getAll("languages").map(String),
+    // Une case non cochée n'est pas envoyée par le navigateur : absente = non.
+    alertEmail: formData.get("alertEmail") === "on",
   };
   const result = await finishOnboarding(input);
   if (!result.ok) return "errors" in result ? { errors: result.errors } : { failure: result.error };

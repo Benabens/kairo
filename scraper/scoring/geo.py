@@ -520,8 +520,29 @@ _SPLIT_PLACES = re.compile(r"\s*(?:;|\||\s/\s|\sor\s|\sou\s|\sand\s)\s*", re.IGN
 _SPLIT_SEGMENTS = re.compile(r"\s*(?:,|•|\s[-–—]\s|\(|\))\s*")
 
 
+# Lettres qui ne se décomposent pas en « lettre + accent » : sans cette table elles
+# disparaissaient (« Wrocław » → « wrocaw », « København » → « kbenhavn »).
+_PLAIN_LETTERS = str.maketrans(
+    {
+        "ł": "l",
+        "Ł": "L",
+        "ø": "o",
+        "Ø": "O",
+        "đ": "d",
+        "Đ": "D",
+        "ß": "ss",
+        "æ": "ae",
+        "Æ": "AE",
+        "œ": "oe",
+        "Œ": "OE",
+        "ı": "i",
+    }
+)
+
+
 def _fold(text: str) -> str:
     """Minuscules, sans accents, espaces compactés."""
+    text = text.translate(_PLAIN_LETTERS)
     plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"\s+", " ", plain).strip().lower()
 
@@ -589,21 +610,9 @@ def _country_of_place(place: str) -> str | None:
     return None
 
 
-@lru_cache(maxsize=8192)
-def countries_of(location: str | None) -> tuple[str, ...]:
-    """Pays (ISO-2) nommés par le libellé de lieu, dans l'ordre ; vide si rien ne se lit."""
-    found: list[str] = []
-    for place in _SPLIT_PLACES.split(location or ""):
-        country = _country_of_place(place)
-        if country and country not in found:
-            found.append(country)
-    return tuple(found)
-
-
-def city_key(location: str | None) -> str:
-    """Ville du premier lieu du libellé, sous un nom unique ; « remote » ; vide si rien."""
-    place = _SPLIT_PLACES.split(location or "")[0]
-    raw = _SPLIT_SEGMENTS.split(place)[0].strip()
+def _city(raw: str) -> str:
+    """Un segment de lieu sous un nom de ville unique ; « remote » ; vide si rien."""
+    raw = raw.strip()
     if raw in _NATIVE_CITIES:
         return _NATIVE_CITIES[raw]
     folded = _fold(raw) or raw.lower()
@@ -611,3 +620,86 @@ def city_key(location: str | None) -> str:
         return "remote"
     city = _DISTRICT_RE.sub("", _bare(folded))
     return _CITY_ALIASES.get(city, city)
+
+
+def _known_city(raw: str) -> str | None:
+    """La ville que ce segment NOMME, sans rien lui retirer : « San Francisco Bay Area » est
+    une région, pas San Francisco."""
+    raw = raw.strip()
+    city = _NATIVE_CITIES.get(raw)
+    if city is None:
+        folded = _DISTRICT_RE.sub("", _fold(raw))
+        city = _CITY_ALIASES.get(folded, folded)
+    return city if city in _COUNTRY_BY_CITY else None
+
+
+# Villes-États : leur nom est celui d'un pays, mais dans une liste de villes c'en est une.
+_CITY_STATES = {"hong kong": "HK", "singapore": "SG", "luxembourg": "LU", "monaco": "MC"}
+
+
+def _listed(place: str) -> list[tuple[str, str]] | None:
+    """(ville, pays) de chaque lieu d'un libellé écrit comme une LISTE — « London, Paris,
+    Hong Kong, Tokyo » : une page carrière met dans une ligne ce qu'un agrégateur éclate en
+    une ligne par ville. None pour un lieu seul (« Paris, Île-de-France, France »).
+
+    Une liste, c'est au moins deux villes connues de pays DIFFÉRENTS. Deux villes d'un même
+    pays ressemblent trop à « ville, région » (« Seattle, Washington », « Winterthur,
+    Zurich ») : dans le doute, un seul lieu. Après une première ville, le nom d'un État
+    américain est l'État (« Vancouver, Washington », « Rome, New York ») ; il ne redevient
+    une ville que dans un libellé que deux autres villes ont déjà établi comme une liste."""
+    named: list[tuple[str, str, bool]] = []  # (ville, pays, sans ambiguïté), dans l'ordre
+    segments = [s for s in _SPLIT_SEGMENTS.split(place) if s.strip()]
+    for position, segment in enumerate(segments):
+        folded = _fold(segment)
+        city = _known_city(segment)
+        if city:
+            named.append(
+                (city, _COUNTRY_BY_CITY[city], not position or folded not in _US_STATE_NAMES)
+            )
+        elif folded in _CITY_STATES:
+            named.append((folded, _CITY_STATES[folded], True))
+    sure = {(name, country) for name, country, unambiguous in named if unambiguous}
+    if len({name for name, _ in sure}) < 2 or len({country for _, country in sure}) < 2:
+        return None
+    return list(dict.fromkeys((name, country) for name, country, _ in named))
+
+
+def _one_city(place: str) -> str:
+    """Ville d'un lieu seul : son premier segment — sauf « Switzerland, Zurich » (le pays
+    d'abord, la ville ensuite), où c'est la ville."""
+    segments = _SPLIT_SEGMENTS.split(place)
+    first = segments[0].strip()
+    country = _COUNTRY_BY_NAME.get(_fold(first))
+    if country:
+        for other in segments[1:]:
+            city = _known_city(other)
+            if city and _COUNTRY_BY_CITY[city] == country:
+                return city
+    return _city(first)
+
+
+@lru_cache(maxsize=8192)
+def _places(location: str | None) -> tuple[tuple[str, str | None], ...]:
+    """(ville, pays) de chaque lieu nommé par le libellé, dans l'ordre."""
+    found: list[tuple[str, str | None]] = []
+    for place in _SPLIT_PLACES.split(location or ""):
+        listed = _listed(place)
+        found += listed if listed is not None else [(_one_city(place), _country_of_place(place))]
+    return tuple(dict.fromkeys(found))
+
+
+def countries_of(location: str | None) -> tuple[str, ...]:
+    """Pays (ISO-2) nommés par le libellé de lieu, dans l'ordre ; vide si rien ne se lit."""
+    return tuple(dict.fromkeys(country for _, country in _places(location) if country))
+
+
+def city_keys(location: str | None) -> tuple[str, ...]:
+    """Villes du libellé, chacune sous un nom unique : une annonce à plusieurs lieux en a
+    plusieurs. « remote » ; vide si rien."""
+    return tuple(dict.fromkeys(city for city, _ in _places(location) if city))
+
+
+def city_key(location: str | None) -> str:
+    """Ville du premier lieu du libellé, sous un nom unique ; « remote » ; vide si rien."""
+    places = _places(location)
+    return places[0][0] if places else ""

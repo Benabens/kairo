@@ -31,8 +31,9 @@ from .geo import countries_of
 # À incrémenter quand la lecture change : les annonces sont alors relues (rerank.py).
 # 2 (13/10/2026) : tournures françaises du niveau, stage de six mois en France, type de
 # contrat d'une annonce rangée en stage (`role`).
-VERSION = 2
+VERSION = 3
 
+_TEXT_EXPECTED = frozenset({"internship", "job"})  # espaces où une annonce a un texte
 _LEVEL_RANK = {"bsc": 1, "bsc_final": 2, "msc": 3, "phd": 4}
 _QUOTE_MAX = 160
 # Au-delà, ce n'est plus une phrase mais un bloc : deux mots éloignés n'y disent rien ensemble.
@@ -819,8 +820,16 @@ def read(offer: dict) -> dict:
     if language:
         facts["lang"], facts["lang_sure"] = language
     facts.update(_level(title, description, requirements, space, countries))
+    # « Bachelor Thesis », « Bac+3 » : le titre dit que le bachelor suffit. Rien à retenir
+    # comme exigence, mais le niveau n'est pas inconnu pour autant.
+    if "level" not in facts and _level_from_title(title) == (True, {}):
+        facts["level_open"] = True
     facts.update(_sponsorship(description, requirements))
     role = _role(space, title, description)
     if role:
         facts["role"] = role
+    # Une offre d'emploi ou de stage sans texte (reprise d'un agrégateur) : rien n'a pu être
+    # lu au-delà du titre. Un programme ou un événement n'a pas d'annonce à lire.
+    if space in _TEXT_EXPECTED and not description.strip():
+        facts["no_text"] = True
     return facts

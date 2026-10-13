@@ -819,3 +819,44 @@ incertaine ne s'active pas « en attendant confirmation » : la ligne s'écrit �
 clé SQL et les identifiants des connecteurs a arrêté une fausse lecture (Workday lisait `_42102.aspx` comme un numéro
 de réquisition) avant toute donnée ; il ne remplace pas un cas NÉGATIF écrit à la main (une adresse qui doit garder
 sa clé).
+
+## 13/10/2026 — Classement, suite 2 : annonce sans texte, annonces à plusieurs lieux, e-mail du jour à l'accueil (branche `ranking-4`)
+
+Cinq décisions de Ben après la PR #30. Aucune migration.
+
+- **Annonce sans texte** (`signals.no_text`, lecture v3 ; `feasibility._NO_TEXT_FACTOR`,
+  rank-v3) : × 0,90 (d'abord 0,85 ; décision de Ben sur la mesure) et `niveau:à-vérifier`,
+  jamais écartée, seulement pour un compte qui a
+  déclaré son niveau, et jamais quand le titre dit un niveau.
+- **Annonces à plusieurs lieux** (`scoring/geo.py`, `dedupe.gather`) : « London, Paris, Hong
+  Kong, Tokyo » était lue comme UN lieu, donc un seul pays — parfois le mauvais (Hong Kong,
+  hors zone, alors que Paris est dans la liste). Lue ville par ville, elle prend le meilleur
+  de ses pays et réunit les lignes par ville des agrégateurs. « Switzerland, Zurich » (Workday)
+  donne Zurich.
+- **Défaut ancien trouvé en passant** : « ł », « ø », « ß » disparaissaient du nom plié d'une
+  ville (« Wrocław » → « wrocaw », « København » → « kbenhavn », son alias jamais atteint).
+- **Accueil** : case « E-mail du jour », décochée. **Politique de confidentialité** : l'adresse
+  sert aussi à l'envoyer, sur consentement. **Resend** : le journal du scan prévient à partir
+  de 80 e-mails estimés sur 24 h.
+
+Mesure (hors ligne, vrai code, export en lecture seule ; `docs/RANKING.md` § 12) : parmi les
+50 premiers stages, 27 étaient sans texte, il en reste 2 ; stages à 80 et plus : 340 → 106 ;
+106 lignes par ville passent derrière l'annonce de la page carrière ; 32 annonces à plusieurs
+lieux remontent (Squarepoint « Intern Quant Researcher » 18 → 88).
+
+**Relecture avant la PR** (deux axes). Deux défauts sérieux, corrigés test d'abord :
+« Seattle, Washington, United States » était prise pour une liste de deux villes (Washington
+est aussi une ville) — une liste demande maintenant deux villes de pays différents ; et un
+titre qui dit « Bachelor » recevait quand même la pénalité « niveau non vérifié »
+(`level_open`). Aussi : dans un groupe, une ligne pouvait passer derrière une annonce qui ne
+nommait pas sa ville (l'élection garde l'annonce à plusieurs lieux et vérifie ville et
+pays) ; le doute « sans texte » se payait deux fois avec la langue devinée sur le titre ;
+le contrôle du quota était sauté sans abonné et son estimation se disait un majorant.
+**Trouvé à l'exécution** : l'accueil effaçait toute la saisie après une erreur de formulaire
+(React vide les champs non contrôlés après une action, même refusée) — défaut déjà en ligne,
+corrigé pour tout le formulaire.
+
+**Leçon.** Une règle qui dépend d'un format (« ville, région, pays ») doit être essayée sur
+les libellés des pages carrières, pas seulement sur ceux des agrégateurs : celles qui séparent
+leurs villes par des virgules étaient lues comme un seul lieu.
+

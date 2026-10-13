@@ -26,7 +26,9 @@ export default function ConfidentialitePage() {
         <ul>
           <li>
             <b>Compte</b> — adresse e-mail, identifiant Google si vous l&apos;utilisez, dates de connexion. Pour
-            vous identifier et sécuriser l&apos;accès. Base : exécution du contrat.
+            vous identifier et sécuriser l&apos;accès. Base : exécution du contrat. Et, si vous l&apos;avez
+            demandé à l&apos;accueil ou dans Réglages, pour vous envoyer l&apos;e-mail du jour (base : votre
+            consentement, retirable à tout moment dans Réglages).
           </li>
           <li>
             <b>Profil de recherche</b> — intitulés visés, mots-clés, lieux, niveau d&apos;études, dates,

@@ -336,6 +336,9 @@ export type StudyLevel = (typeof STUDY_LEVELS)[number];
 export const isStudyLevel = (v: unknown): v is StudyLevel =>
   typeof v === "string" && (STUDY_LEVELS as readonly string[]).includes(v);
 
+/** Seuil de l'e-mail du jour d'un compte qui n'a rien réglé (défaut de `profile.alert_threshold`). */
+export const DEFAULT_ALERT_THRESHOLD = 75;
+
 /** Profil de recherche (table `profile`, une ligne PAR COMPTE). */
 export interface Profile {
   headline: string;

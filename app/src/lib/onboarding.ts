@@ -35,6 +35,8 @@ export interface OnboardingInput {
   workCountries: string[];
   visaCountries: string[];
   languages: string[];
+  /** La personne a coché « Recevoir l'e-mail du jour » (décochée par défaut). */
+  alertEmail: boolean;
 }
 
 export type OnboardingField = "headline" | "keywords" | "locations" | "studyLevel" | "earliestStart" | "maxFullTimeMonths";
@@ -96,6 +98,7 @@ export function parseOnboarding(
       workCountries,
       visaCountries: cleanPlaces(input.visaCountries).filter((code) => !workCountries.includes(code)),
       languages: cleanLanguages(input.languages),
+      alertEmail: input.alertEmail === true,
       onboarded: true,
     },
   };

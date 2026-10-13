@@ -87,9 +87,18 @@ fois le plafond ; au-delà, passer à l'offre payante de Resend — son quota ci
 partagé avec les liens de connexion. Sans `RESEND_API_KEY` : simulation, rien n'est marqué.
 Aperçu pour son compte, e-mail affiché en entier : `uv run python alerts.py --test`.
 
+**Quota** : à partir de 80 e-mails estimés sur 24 h (`alerts.DAILY_WARN`), l'étape le dit,
+même si aucun compte n'a demandé l'e-mail du jour. L'estimation additionne les alertes de ce
+scan et les comptes connectés depuis 24 h. C'est un indice, pas un compteur : une connexion
+par Google n'envoie rien, un lien demandé sans suite n'est pas vu, deux liens pour un même
+compte comptent pour un. Le vrai chiffre est dans le tableau de bord de Resend. Où la ligne
+apparaît : le résumé et une annotation du run GitHub Actions, et `scrape_run.errors` en base
+(aucun écran de l'app ne l'affiche aujourd'hui). C'est le signal pour passer à l'offre
+payante ; décision de Ben du 13/10 : on reste en gratuit jusque-là.
+
 Le journal du scan ne porte que des nombres : ni adresse, ni identifiant de compte, ni titre
-d'offre, ni raison d'une note — même en simulation. `scrape_run` (lu par le propriétaire) ne
-reçoit que le compte du scan.
+d'offre, ni raison d'une note — même en simulation. `scrape_run` (lu par le propriétaire)
+reçoit le nombre d'offres annoncées au compte du scan, ses erreurs, et la ligne du quota.
 
 ## Plafonds à connaître
 

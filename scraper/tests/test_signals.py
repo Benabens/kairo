@@ -717,5 +717,48 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual(got, {"v": signals.VERSION})
 
 
+class NoTextTests(unittest.TestCase):
+    """Une annonce sans texte : rien n'a pu être lu au-delà du titre. Le fait est noté, pour
+    que le classement le dise (`feasibility._level`)."""
+
+    def offer(self, **over) -> dict:
+        return {
+            "title": "Stage Data Scientist",
+            "location": "Paris, Île-de-France, France",
+            "space": "internship",
+            "description": None,
+            **over,
+        }
+
+    def test_an_offer_without_its_text_says_so(self) -> None:
+        self.assertIs(signals.read(self.offer())["no_text"], True)
+        self.assertIs(signals.read(self.offer(description="  "))["no_text"], True)
+        self.assertIs(signals.read(self.offer(description="<p> </p>"))["no_text"], True)
+        self.assertIs(signals.read(self.offer(space="job"))["no_text"], True)
+
+    def test_any_text_is_a_text(self) -> None:
+        self.assertNotIn("no_text", signals.read(self.offer(description="Mission : modèles.")))
+
+    def test_a_title_that_names_the_bachelor_says_the_level_is_open(self) -> None:
+        for title in (
+            "Bachelor Thesis Intern",
+            "Undergraduate Research Intern",
+            "Stage Bac+3 développement",
+            "Software Engineer Intern (Bachelor/Master)",
+        ):
+            got = signals.read(self.offer(title=title))
+            self.assertIs(got.get("level_open"), True, title)
+            self.assertNotIn("level", got, title)
+        # Un titre muet, ou qui demande plus : rien d'ouvert à noter.
+        self.assertNotIn("level_open", signals.read(self.offer()))
+        self.assertNotIn("level_open", signals.read(self.offer(title="PhD Intern")))
+
+    def test_what_has_no_text_by_nature_is_left_alone(self) -> None:
+        # Un programme, un hackathon : pas d'annonce à lire. Une offre ajoutée à la main :
+        # c'est le compte qui la connaît.
+        self.assertNotIn("no_text", signals.read(self.offer(space="program")))
+        self.assertNotIn("no_text", signals.read(self.offer(added_by="someone")))
+
+
 if __name__ == "__main__":
     unittest.main()

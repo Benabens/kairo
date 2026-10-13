@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
 import type { Places } from "@/lib/feasibility";
 import { cleanTags, HEADLINE_MAX, STUDY_LEVEL_LABELS, TAGS_MAX, type OnboardingField } from "@/lib/onboarding";
-import { STUDY_LEVELS } from "@/lib/types";
+import { DEFAULT_ALERT_THRESHOLD, STUDY_LEVELS } from "@/lib/types";
 import { completeOnboarding, type WelcomeState } from "./actions";
 
 const INITIAL: WelcomeState = {};
@@ -37,8 +37,16 @@ export function WelcomeForm() {
     if (first) form.current?.querySelector<HTMLElement>(`[data-field="${first}"]`)?.focus();
   }, [state]);
 
+  // L'envoi est tenu ici, pas par `action=` : React vide les champs non contrôlés après une
+  // action, même refusée — une seule erreur effaçait toute la saisie (phrase, mots-clés, case).
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    startTransition(() => action(data));
+  };
+
   return (
-    <form ref={form} action={action} className="welcome-form" noValidate onInput={edit} onChange={edit}>
+    <form ref={form} onSubmit={submit} className="welcome-form" noValidate onInput={edit} onChange={edit}>
       <Field
         name="headline"
         label="Ce que tu cherches"
@@ -187,6 +195,21 @@ export function WelcomeForm() {
         </Field>
       </div>
 
+      {/* L'e-mail du jour : proposé, jamais coché à la place de la personne. */}
+      <Field
+        name="alertEmail"
+        label="E-mail du jour"
+        optional
+        help={`Les nouvelles offres notées ${DEFAULT_ALERT_THRESHOLD} ou plus, par e-mail, après le scan du jour. Ce choix et le seuil se changent dans Réglages.`}
+      >
+        {(ids) => (
+          <label className="r-check">
+            <input {...ids} type="checkbox" name="alertEmail" data-field="alertEmail" />
+            <span>Recevoir l&apos;e-mail du jour</span>
+          </label>
+        )}
+      </Field>
+
       {state.failure ? (
         <p className="login-msg error" role="alert">
           {state.failure}
@@ -209,7 +232,7 @@ function Field({
   children,
 }: {
   /** Les listes fermées (pays, langues) ne peuvent pas être refusées : pas d'erreur pour elles. */
-  name: OnboardingField | "workCountries" | "visaCountries" | "languages";
+  name: OnboardingField | "workCountries" | "visaCountries" | "languages" | "alertEmail";
   label: string;
   help: string;
   error?: string;
