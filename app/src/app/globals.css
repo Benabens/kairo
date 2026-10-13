@@ -994,7 +994,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
   .btn, .filter, .tier, .iconbtn, .side-link, .side-me, .searchbtn, .scanbtn, .ag-act, .group-head, .arch-head,
   .tiers-reset, .tag-more, .col-add, .block-link, .field-in, .net-select { min-height: 44px; }
   .elig-met > summary { padding: 14px 0; }   /* 44 px, le triangle natif reste */
-  .set-field .r-check { min-height: 44px; }
+  .set-field .r-check, .welcome-field .r-check { min-height: 44px; }
   .iconbtn, .searchbtn { min-width: 44px; }
   .btn-sm { min-height: 40px; }
   .tag { height: 32px; padding-left: 11px; }
@@ -1037,6 +1037,7 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .welcome-form { display: flex; flex-direction: column; gap: 20px; }
 .welcome-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .welcome-field label { font-size: 1.25rem; font-weight: 600; color: var(--ink); }
+.welcome-field label.r-check { font-weight: 400; color: var(--ink-2); }   /* le choix, pas le titre du champ */
 .welcome-opt { font-weight: 400; color: var(--ink-3); }
 .welcome-help { font-size: 1.15rem; color: var(--ink-3); line-height: 1.45; }
 .welcome-err { font-size: 1.15rem; color: var(--danger); line-height: 1.45; }

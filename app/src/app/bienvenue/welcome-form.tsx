@@ -187,6 +187,21 @@ export function WelcomeForm() {
         </Field>
       </div>
 
+      {/* L'e-mail du jour : proposé, jamais coché à la place de la personne. */}
+      <Field
+        name="alertEmail"
+        label="E-mail du jour"
+        optional
+        help="Les nouvelles offres notées 75 ou plus, une fois par jour, par e-mail. Ce choix et le seuil se changent dans Réglages."
+      >
+        {(ids) => (
+          <label className="r-check">
+            <input {...ids} type="checkbox" name="alertEmail" data-field="alertEmail" />
+            <span>Recevoir l&apos;e-mail du jour</span>
+          </label>
+        )}
+      </Field>
+
       {state.failure ? (
         <p className="login-msg error" role="alert">
           {state.failure}
@@ -209,7 +224,7 @@ function Field({
   children,
 }: {
   /** Les listes fermées (pays, langues) ne peuvent pas être refusées : pas d'erreur pour elles. */
-  name: OnboardingField | "workCountries" | "visaCountries" | "languages";
+  name: OnboardingField | "workCountries" | "visaCountries" | "languages" | "alertEmail";
   label: string;
   help: string;
   error?: string;
