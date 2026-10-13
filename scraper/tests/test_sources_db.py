@@ -689,3 +689,107 @@ def test_a_linkedin_copy_stays_owner_only_next_to_the_direct_offer(cur) -> None:
     as_user(cur, alice)
     cur.execute("select id::text from public.my_opportunity where id in (%s, %s)", (direct, copy))
     assert cur.fetchall() == [(direct,)]
+
+
+# --------------------------------------------------------------------------- #
+# 106 — source réservée au propriétaire (drapeau par source du registre)
+# --------------------------------------------------------------------------- #
+def reserved_board(cur, **cols) -> tuple[str, str]:
+    """Un board du registre réservé au propriétaire ; rend (id, source de ses offres)."""
+    slug = f"reserved-{uuid.uuid4().hex[:8]}.example.com"
+    board = add_board(cur, company="Banque Réservée", provider="socgen", slug=slug,
+                      params="{}", owner_only=True, **cols)
+    return board, f"ats:socgen:{slug}"
+
+
+def visible_to(cur, user_id: str, offer: str) -> bool:
+    as_user(cur, user_id)
+    cur.execute("select count(*) from public.my_opportunity where id = %s", (offer,))
+    return cur.fetchone()[0] == 1
+
+
+def test_offers_of_a_reserved_source_are_never_shown_to_another_account(cur) -> None:
+    """Une page carrière dont les conditions interdisent la reprise : collectée pour le
+    propriétaire seul. Sa source reste `ats:*` ; c'est le registre qui la dit réservée."""
+    alice = make_user(cur, ALICE)
+    _, source = reserved_board(cur)
+    reserved = catalogue_offer(cur, source=source, url=f"https://example.com/{uuid.uuid4()}")
+    open_one = catalogue_offer(cur, source="ats:greenhouse:acme",
+                               url=f"https://example.com/{uuid.uuid4()}")
+
+    assert not visible_to(cur, alice, reserved)
+    assert visible_to(cur, alice, open_one)  # les autres pages carrières restent ouvertes
+    as_owner(cur)
+    cur.execute("select count(*) from public.my_opportunity where id = %s", (reserved,))
+    assert cur.fetchone()[0] == 1
+
+
+def test_no_write_can_open_an_offer_of_a_reserved_source(cur) -> None:
+    """Même en service_role, même en écrivant le drapeau à faux : la base le repose."""
+    alice = make_user(cur, ALICE)
+    _, source = reserved_board(cur)
+    offer = catalogue_offer(cur, source=source, url=f"https://example.com/{uuid.uuid4()}")
+
+    as_service(cur)
+    cur.execute("update public.opportunity set owner_only = false where id = %s", (offer,))
+    cur.execute(
+        "update public.opportunity set title = 'Stage (retouché)', owner_only = false where id = %s",
+        (offer,),
+    )
+    as_admin(cur)
+    cur.execute("select owner_only from public.opportunity where id = %s", (offer,))
+    assert cur.fetchone()[0] is True
+    assert not visible_to(cur, alice, offer)
+
+
+def test_reserving_a_source_closes_the_offers_it_already_has(cur) -> None:
+    """La décision peut venir après la collecte : les offres déjà là se ferment aussitôt,
+    et se rouvrent si la source redevient ouverte."""
+    alice = make_user(cur, ALICE)
+    slug = f"late-{uuid.uuid4().hex[:8]}.example.com"
+    board = add_board(cur, company="Décidée Plus Tard", provider="gresearch", slug=slug, params="{}")
+    offer = catalogue_offer(cur, source=f"ats:gresearch:{slug}",
+                            url=f"https://example.com/{uuid.uuid4()}")
+    assert visible_to(cur, alice, offer)
+
+    as_service(cur)
+    cur.execute("update public.source_registry set owner_only = true where id = %s", (board,))
+    assert not visible_to(cur, alice, offer)
+
+    as_service(cur)
+    cur.execute("update public.source_registry set owner_only = false where id = %s", (board,))
+    assert visible_to(cur, alice, offer)
+
+
+def test_a_reserved_source_is_not_listed_to_other_accounts(cur) -> None:
+    """Le registre est lu par tous les comptes (« Entreprises suivies ») : une source
+    réservée n'y paraît que pour le propriétaire."""
+    alice = make_user(cur, ALICE)
+    board, _ = reserved_board(cur)
+    open_board = add_board(cur, company="Ouverte")
+
+    as_user(cur, alice)
+    cur.execute("select id::text from public.source_registry where id in (%s, %s)", (board, open_board))
+    assert [row[0] for row in cur.fetchall()] == [open_board]
+    as_owner(cur)
+    cur.execute("select count(*) from public.source_registry where id = %s", (board,))
+    assert cur.fetchone()[0] == 1
+
+
+def test_an_account_cannot_reserve_or_open_a_source(cur) -> None:
+    alice = make_user(cur, ALICE)
+    board, _ = reserved_board(cur)
+    open_board = add_board(cur, company="Ouverte")
+    as_user(cur, alice)
+    assert refused(cur, "update public.source_registry set owner_only = false where id = %s", (board,))
+    assert refused(cur, "update public.source_registry set owner_only = true where id = %s", (open_board,))
+
+
+def test_the_ingestion_can_ask_whether_a_source_is_closed(cur) -> None:
+    """Le garde-fou de l'ingestion : elle n'écrit les offres d'une source réservée que si
+    la base la dit fermée."""
+    _, source = reserved_board(cur)
+    as_service(cur)
+    cur.execute("select public.kairo_source_is_public(%s), public.kairo_source_is_public(%s), "
+                "public.kairo_source_is_public(%s)", (source, "ats:greenhouse:acme", "linkedin"))
+    assert cur.fetchone() == (False, True, False)
