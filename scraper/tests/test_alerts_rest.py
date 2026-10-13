@@ -344,3 +344,37 @@ def test_a_scan_never_sends_more_mails_than_its_cap_the_owner_first(admin, clien
     assert [m["to"] for m in outbox] == [[OWNER_TO]]
     assert any("plafond" in line for line in said)
     assert "Recent Intern" not in alerted(admin, ALICE_ID)  # elle l'aura au scan suivant
+
+
+def test_the_scan_journal_warns_when_the_day_nears_the_free_mail_quota(admin, clients, outbox):
+    import alerts
+
+    admin.execute("delete from public.scrape_run")
+    admin.execute(
+        "insert into public.scrape_run (started_at, finished_at, trigger, new_count, "
+        "scored_count, alerts_sent, errors) values (now() - interval '5 minutes', now(), "
+        "'cron', 3, 3, 0, '[]') returning id"
+    )
+    run_id = admin.fetchone()[0]
+    admin.execute(
+        "update auth.users set last_sign_in_at = %s where id in (%s, %s)",
+        (NOW - timedelta(hours=2), OWNER_ID, ALICE_ID),
+    )
+    for user_id in (OWNER_ID, ALICE_ID):
+        subscribe(admin, user_id, True)
+        forget(admin, user_id, "Recent Intern")
+    said: list[str] = []
+    # Loin du quota : le journal ne dit rien des e-mails.
+    alerts.run(clients["ben"], client_for=clients["for"], now=NOW, log=said.append)
+    admin.execute("select errors from public.scrape_run where id = %s", (run_id,))
+    assert admin.fetchone()[0] == []
+    # Deux connexions depuis 24 h et deux alertes : au seuil (abaissé pour le test), il le dit.
+    for user_id in (OWNER_ID, ALICE_ID):
+        forget(admin, user_id, "Recent Intern")
+    with mock.patch.object(alerts, "DAILY_WARN", 4):
+        alerts.run(clients["ben"], client_for=clients["for"], now=NOW, log=said.append)
+    admin.execute("select errors from public.scrape_run where id = %s", (run_id,))
+    (warning,) = admin.fetchone()[0]
+    assert "environ 4 sur 24 h (2 alerte(s) de ce scan, 2 connexion(s))" in warning
+    assert "100 par jour" in warning
+    assert any("quota gratuit" in line for line in said)

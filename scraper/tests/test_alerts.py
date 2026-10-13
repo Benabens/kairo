@@ -85,6 +85,14 @@ def test_an_offer_title_cannot_inject_markup_into_the_mail():
     assert "<script>" not in body and "&lt;script&gt;" in body
 
 
+def test_the_scan_says_so_when_the_day_nears_the_free_mail_quota():
+    assert alerts.quota_warning(40, 39) is None
+    said = alerts.quota_warning(50, 30)
+    assert said is not None
+    assert "environ 80 sur 24 h" in said and "50 alerte(s)" in said and "30 connexion(s)" in said
+    assert "100 par jour" in said
+
+
 class _Query:
     """Une requête sur `profile` ; `broken` = ce que la base répond au filtre d'adhésion."""
 

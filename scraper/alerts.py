@@ -51,6 +51,10 @@ RECENT_HOURS = 48  # un scan par jour : le scan, la notation de la nuit, deux sc
 _SCAN_SLACK = timedelta(hours=3)
 MAX_LISTED = 20
 MAX_MAILS = 50  # par scan ; `KAIRO_ALERT_MAX_MAILS` le règle
+# Resend gratuit : 100 e-mails par jour, alertes et liens de connexion confondus
+# (`docs/EMAIL.md`). À partir de DAILY_WARN sur 24 h, le scan le dit dans son journal.
+DAILY_QUOTA = 100
+DAILY_WARN = 80
 _PAGE = 1000
 _CHUNK = 80
 _RUN_WINDOW = timedelta(hours=3)  # le run du jour : celui que l'étape d'avant vient d'écrire
@@ -363,6 +367,33 @@ def _max_mails() -> int:
     return int(raw) if raw.isdigit() else MAX_MAILS
 
 
+def sign_ins(client, now: datetime) -> int:
+    """Comptes connectés depuis 24 h : au plus autant de liens de connexion envoyés (une
+    connexion par Google n'envoie rien). 0 si la vue n'est pas lisible."""
+    since = (now - timedelta(hours=24)).isoformat()
+    try:
+        rows = (
+            client.table("kairo_user_activity")
+            .select("id", count="exact")
+            .gte("last_sign_in_at", since)
+            .limit(1)
+            .execute()
+        )
+    except Exception:  # noqa: BLE001 — vue absente (041) : pas d'estimation, pas d'alerte
+        return 0
+    return int(rows.count or 0)
+
+
+def quota_warning(mails: int, logins: int) -> str | None:
+    """La ligne du journal quand le volume du jour approche le quota gratuit, sinon None."""
+    if mails + logins < DAILY_WARN:
+        return None
+    return (
+        f"e-mails : environ {mails + logins} sur 24 h ({mails} alerte(s) de ce scan, "
+        f"{logins} connexion(s)) — le quota gratuit de Resend est de {DAILY_QUOTA} par jour"
+    )
+
+
 def _journal(client, sent: int, errors: list[str], now: datetime) -> None:
     """Reporte l'envoi du compte du scan dans le run du jour (`scrape_run`), que l'ingestion
     vient d'écrire. Rien à reporter : le run n'est pas touché."""
@@ -410,7 +441,8 @@ def run(
     if not accounts:
         log("▸ alertes : aucun compte n'a demandé l'e-mail du jour")
         return 0
-    mails = failed = 0
+    mails = failed = scan_sent = 0
+    scan_errors: list[str] = []
     for position, (user_id, threshold) in enumerate(accounts):
         if mails >= cap:
             log(
@@ -428,15 +460,20 @@ def run(
         mails += bool(sent)
         failed += bool(errors) and not mine
         if mine:
-            for error in errors:
-                log(f"▸ {error}")
-            try:
-                _journal(client, sent, errors, datetime.now(UTC))
-            except Exception as exc:  # noqa: BLE001 — le journal ne fait pas échouer l'étape
-                log(f"▸ alertes : journal du run non mis à jour ({type(exc).__name__}: {exc})")
+            scan_sent, scan_errors = sent, errors
+    for error in scan_errors:
+        log(f"▸ {error}")
     if failed:
         log(f"▸ alertes : {failed} autre(s) compte(s) en échec")
     log(f"▸ alertes : {mails} e-mail(s) pour {len(accounts)} compte(s) qui l'ont demandé")
+    warning = quota_warning(mails, sign_ins(client, now))
+    if warning:
+        log(f"▸ {warning}")
+    try:
+        noted = [*scan_errors, *([warning] if warning else [])]
+        _journal(client, scan_sent, noted, datetime.now(UTC))
+    except Exception as exc:  # noqa: BLE001 — le journal ne fait pas échouer l'étape
+        log(f"▸ alertes : journal du run non mis à jour ({type(exc).__name__}: {exc})")
     return mails
 
 
