@@ -159,6 +159,54 @@ class BenAnswersInTheAppComeFirst(unittest.TestCase):
         self.assertNotEqual(prof.fingerprint(other), prof.fingerprint(PROFILE))
 
 
+MULTI = "multi_value_multi_select"
+IDENTITY_OPTIONS = ("Prefer not to say", "Man", "Non-binary", "Woman")
+SCHEMA_MULTI = {
+    **SCHEMA,
+    "questions": [
+        q("first_name", "First Name", "input_text", True),
+        q("q_identity", "How would you describe your gender identity?", MULTI, False, IDENTITY_OPTIONS),
+    ],
+}
+
+
+class MultipleChoiceSensitiveQuestions(unittest.TestCase):
+    """Question sensible fermée à CHOIX MULTIPLE (genre, origine sur certains formulaires) : la
+    réponse de la personne est la LISTE de ses options. Constat du 13/10 : elle était effacée à
+    la re-préparation, et la page gardait « ne pas répondre » à côté de sa vraie réponse."""
+
+    def build(self, previous: dict | None = None) -> dict:
+        profile = {"identity": {"first_name": "Test"}, "eeo": {"gender": "Prefer not to say"}}
+        return Planner(profile, {}).build(SCHEMA_MULTI, token="acme", job_id="1", previous=previous)
+
+    def answered(self, value: object) -> dict:
+        d = json.loads(json.dumps(self.build()))
+        by_key(d)["q_identity"].update(
+            value=value, edited=True, answered=bool(value), edited_at="2026-10-13T12:00:00.000Z"
+        )
+        return d
+
+    def test_her_answers_survive_a_replan_against_the_profile(self) -> None:
+        for mine in (["Man"], ["Man", "Non-binary"]):
+            with self.subTest(mine=mine):
+                f = by_key(self.build(previous=self.answered(mine)))["q_identity"]
+                self.assertEqual((f["value"], f["answered"], f["edited"]), (mine, True, True))
+                self.assertEqual(f["kind"], "sensitive")
+
+    def test_an_answer_she_cleared_is_not_refilled_from_the_profile(self) -> None:
+        f = by_key(self.build(previous=self.answered([])))["q_identity"]
+        self.assertEqual((f["value"], f["answered"], f["edited"]), ([], False, True))
+
+    def test_at_send_time_one_option_is_sent_and_several_are_left_to_her(self) -> None:
+        one = by_key(self.answered(["Man"]))["q_identity"]
+        self.assertEqual(apply_runner.sensitive_value(one, {}), "Man")
+        # L'exécuteur ne sait saisir qu'UNE réponse sensible : plusieurs, il n'en choisit aucune.
+        several = by_key(self.answered(["Man", "Non-binary"]))["q_identity"]
+        self.assertIsNone(apply_runner.sensitive_value(several, {}))
+        forged = by_key(self.answered(["Autre chose"]))["q_identity"]
+        self.assertIsNone(apply_runner.sensitive_value(forged, {}))
+
+
 class AtSendTime(unittest.TestCase):
     """Priorité : réponse donnée dans l'app > apply/profile.yaml > vide."""
 

@@ -564,6 +564,28 @@ describe("écritures, relecture et correction dans le dossier", () => {
     assert.deepEqual([good.value, good.answered, good.edited], ["Yes", true, true]);
   });
 
+  it("un sensible fermé à CHOIX MULTIPLE garde la ou les options que Ben donne (constat du 13/10 : sa réponse était effacée)", () => {
+    const options = ["Prefer not to say", "Man", "Non-binary", "Woman"];
+    const gender = (value: unknown) =>
+      one({ key: "q_gender", label: "Gender identity", type: "multi_value_multi_select", kind: "sensitive", value, options, source: "profile:(local)", flag: "sensitive", answered: true, profile_key: "eeo.gender", survey_key: "627", class: "eeo" });
+    const shown = (d: Dossier) => C.panelFields(d)[0];
+    // La réponse du profil (une option, écrite comme un texte) se lit comme la liste qu'attend la question.
+    assert.deepEqual([shown(gender("Prefer not to say")).value, shown(gender("Prefer not to say")).state], [["Prefer not to say"], "sure"]);
+    const one_ = C.withCorrection(gender("Prefer not to say"), "q_gender", ["Man"], "panel", AT);
+    assert.deepEqual([one_.fields[0].value, one_.fields[0].answered, one_.fields[0].edited], [["Man"], true, true]);
+    assert.deepEqual([shown(one_).value, shown(one_).state], [["Man"], "sure"]);
+    const two = C.withCorrection(gender("Prefer not to say"), "q_gender", ["Man", "Non-binary"], "page", AT);
+    assert.deepEqual(shown(two).value, ["Man", "Non-binary"]);
+    // Jamais un texte arbitraire : ce qui n'est pas une option du formulaire ne reste pas.
+    const forged = C.withCorrection(gender("Prefer not to say"), "q_gender", ["Man", "Autre chose"], "panel", AT);
+    assert.deepEqual(shown(forged).value, ["Man"]);
+    const none = C.withCorrection(gender("Prefer not to say"), "q_gender", ["Autre chose"], "panel", AT);
+    assert.deepEqual([none.fields[0].value, none.fields[0].answered, shown(none).state], [[], false, "you"]);
+    // Vidée exprès : rien à écrire, la question est à elle.
+    const emptied = C.withCorrection(gender("Prefer not to say"), "q_gender", [], "panel", AT);
+    assert.deepEqual([shown(emptied).value, shown(emptied).state], [[], "you"]);
+  });
+
   it("Ben peut vider sa réponse ; renvoyer la même valeur vaut « ok », pas une correction", () => {
     const emptied = C.withCorrection(dossier, "q_why", "", "panel", AT).fields.find((f) => f.key === "q_why")!;
     assert.deepEqual([emptied.value, emptied.edited], ["", true]);

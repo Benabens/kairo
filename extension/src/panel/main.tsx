@@ -16,7 +16,7 @@ import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
 import type { QueueView } from "../background/queue";
-import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, sentReport, statusLine, summaryLine, typo, unreviewed } from "./view";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -176,7 +176,7 @@ function Editor({ field, onSave }: { field: PanelField; onSave: (value: FieldVal
       <fieldset aria-label={label}>
         {field.options.map((o) => (
           <label key={o}>
-            <input type="checkbox" checked={chosen.has(o)} onChange={(e) => onSave(field.options.filter((x) => (x === o ? e.target.checked : chosen.has(x))))} />
+            <input type="checkbox" checked={chosen.has(o)} onChange={(e) => onSave(toggled(field.options, [...chosen], o, e.target.checked))} />
             {o}
           </label>
         ))}

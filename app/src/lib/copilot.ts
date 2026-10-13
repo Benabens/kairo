@@ -8,7 +8,7 @@
  * jamais une valeur ; un CHAMP = une ligne du dossier (question + réponse + source + état).
  * Les réponses vivent dans `application.dossier`, nulle part ailleurs.
  */
-import { fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveAnswer, withBenValue } from "./dossier";
+import { fieldOptions, isClosedSensitive, isEmptyValue, sanitizeDossier, sensitiveValue, withBenValue } from "./dossier";
 import type { Dossier, DossierField, DossierFieldKind, RunnerFieldReport, RunnerReport } from "./types";
 import { postingFromRef, postingOf } from "./ats";
 
@@ -676,6 +676,15 @@ function consentNote(f: DossierField): string {
   return "Case de consentement — à toi de la cocher dans la page.";
 }
 
+/**
+ * Cette option est-elle une façon de NE PAS répondre (« I don't wish to answer », « Decline to
+ * self-identify », « Prefer not to say ») ? Même motif que le cerveau (`_DECLINE_RX`,
+ * scraper/apply/profile.py). Dans un choix multiple, elle ne va avec aucune autre réponse.
+ */
+export function declines(option: string): boolean {
+  return /decline|prefer not|(do not|don.?t) wish|(do not|don.?t) want|not to (say|answer|disclose)|choose not/i.test(option);
+}
+
 /** Sensible OUVERT : sa réponse ne vit pas en base (profil local, coffre de l'extension). */
 function isOpenSensitive(f: DossierField): boolean {
   return f.kind === "sensitive" && !isClosedSensitive(f);
@@ -694,7 +703,7 @@ function youReason(d: Dossier, f: DossierField): YouReason | null {
   // si elle l'a décochée elle-même.
   if (f.kind === "attestation") return ruledConsent(f) || untickedByPerson(f) ? null : "attestation";
   if (isOpenSensitive(f)) return "local";
-  if (f.kind === "sensitive") return sensitiveAnswer(f) === "" ? "no_answer" : null;
+  if (f.kind === "sensitive") return isEmptyValue(sensitiveValue(f)) ? "no_answer" : null;
   if (f.kind === "file") return isEmptyValue(f.value) && !f.filename ? "no_file" : null;
   return isEmptyValue(f.value) ? "no_answer" : null;
 }
@@ -804,7 +813,7 @@ const YOU_NOTES: Record<YouReason, string> = {
 function panelValue(f: DossierField): FieldValue {
   // Une case : ce que SA règle a décidé (ou son propre refus) — sinon rien, jamais « cochée ».
   if (f.kind === "attestation") return ruledConsent(f) && (typeof f.value === "boolean" || Array.isArray(f.value) || typeof f.value === "string") ? f.value : false;
-  if (f.kind === "sensitive") return isClosedSensitive(f) ? sensitiveAnswer(f) : "";
+  if (f.kind === "sensitive") return isClosedSensitive(f) ? sensitiveValue(f) : "";
   if (f.kind === "file") return f.filename ?? (typeof f.value === "string" ? (f.value.split("/").pop() ?? "") : "");
   return f.value;
 }

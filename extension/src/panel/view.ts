@@ -4,7 +4,7 @@
  * de l'implémentation (« pilote », « widget »).
  */
 import type { BlockedReason, BrainNotice, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
-import { parsePairingCode } from "@kairo/lib/copilot";
+import { declines, parsePairingCode } from "@kairo/lib/copilot";
 
 /** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
 export function formatPairingCode(typed: string): string {
@@ -74,6 +74,16 @@ export function choiceWrites(fields: PanelField[], field: PanelField, choice: Fi
     return other ? [[key, shaped(other, value)]] : [];
   });
   return [[field.key, shaped(field, choice.value)], ...linked];
+}
+
+/**
+ * Un choix multiple après qu'elle a coché ou décoché `option` : les options choisies, dans
+ * l'ordre de la liste. « Ne pas répondre » ne va avec aucune autre réponse : cocher l'une retire
+ * l'autre (constat du 13/10 : les deux partaient ensemble).
+ */
+export function toggled(options: readonly string[], chosen: readonly string[], option: string, on: boolean): string[] {
+  const kept = on ? chosen.filter((c) => declines(c) === declines(option)) : chosen;
+  return options.filter((o) => (o === option ? on : kept.includes(o)));
 }
 
 /** « À vérifier » écrits dans la page et pas encore relus : ce que le compteur compte (spec § 9.5). */

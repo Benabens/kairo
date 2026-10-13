@@ -1106,7 +1106,14 @@ def _carry(f: dict, old: dict) -> tuple[dict, bool]:
     if kind == "sensitive":
         # La réponse donnée dans l'app passe avant le profil local (même vidée exprès).
         if is_closed_sensitive(f) and old.get("kind") == "sensitive" and old.get("edited"):
-            value = old.get("value") if isinstance(old.get("value"), str) else ""
+            # Une option — ou, sur une question à choix multiple, la LISTE de ses options
+            # (constat du 13/10 : sa liste était effacée, la page gardait la réponse du profil).
+            value = old.get("value")
+            many = f["type"] == "multi_value_multi_select"
+            if many and isinstance(value, list):
+                value = [v for v in value if isinstance(v, str)]
+            elif not isinstance(value, str):
+                value = [] if many else ""
             return {**f, "value": value, "answered": bool(value), "edited": True, **stamp}, True
         return f, False
     if old.get("kind") == "sensitive":

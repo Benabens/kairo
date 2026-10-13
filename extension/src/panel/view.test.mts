@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, summaryLine, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, summaryLine, toggled, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -219,5 +219,28 @@ describe("file « À envoyer » : les mots du panneau", () => {
     const { queueAction } = await import("./view.ts");
     assert.deepEqual(queueAction(false), { label: "Passer celle-ci", hint: "Elle reste à faire dans ta Wishlist.", primary: false });
     assert.deepEqual(queueAction(true), { label: "Ouvrir la suivante", hint: null, primary: true });
+  });
+});
+
+describe("choix multiple : cocher ou décocher une option", () => {
+  const OPTIONS = ["Prefer not to say", "Man", "Non-binary", "Woman"];
+
+  it("cocher ajoute l'option, dans l'ordre de la liste ; décocher la retire", () => {
+    assert.deepEqual(toggled(OPTIONS, ["Woman"], "Man", true), ["Man", "Woman"]);
+    assert.deepEqual(toggled(OPTIONS, ["Man", "Woman"], "Man", false), ["Woman"]);
+    assert.deepEqual(toggled(OPTIONS, [], "Non-binary", true), ["Non-binary"]);
+  });
+
+  it("« ne pas répondre » et une vraie réponse ne vont pas ensemble : la dernière cochée l'emporte (constat du 13/10)", () => {
+    assert.deepEqual(toggled(OPTIONS, ["Prefer not to say"], "Man", true), ["Man"]);
+    assert.deepEqual(toggled(OPTIONS, ["Man", "Woman"], "Prefer not to say", true), ["Prefer not to say"]);
+    // Les façons de ne pas répondre, d'un formulaire à l'autre.
+    for (const decline of ["I don't wish to answer", "Decline to self-identify", "I do not want to answer", "Prefer not to say", "Choose not to disclose"]) {
+      assert.deepEqual(toggled([decline, "Yes", "No"], [decline], "No", true), ["No"], decline);
+    }
+  });
+
+  it("une liste sans « ne pas répondre » reste un choix multiple ordinaire", () => {
+    assert.deepEqual(toggled(["French", "English", "German"], ["French"], "English", true), ["French", "English"]);
   });
 });
