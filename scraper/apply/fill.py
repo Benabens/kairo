@@ -9,7 +9,8 @@ qu'une question seule ne permet pas de trancher :
   champ libre « sans conversion » (`grades_block`) ;
 - les autres listes : la mémoire du compte, puis — seulement quand le profil porte le fait que
   la question demande et qu'aucune option ne le dit tel quel — sa LECTURE dans les mots de la
-  liste, par le modèle, vérifiée par le code (`judge`).
+  liste, par le modèle, vérifiée par le code (`judge`). Jamais la discipline : ses autres noms
+  sont ceux que la personne a déclarés, rien d'autre.
 
 Quatre règles valent partout ici :
 
@@ -193,9 +194,10 @@ def explain_gaps(fields: list[dict], profile: dict) -> None:
             f["advice"] = {"why": MISSING.get(dotted, _MISSING_DEFAULT)}
         elif f.get("wanted") not in ("", None, []):
             wanted = f["wanted"] if isinstance(f["wanted"], str) else ", ".join(f["wanted"])
-            f["advice"] = {
-                "why": f"« {wanted} » (ton profil) n'est pas une option de cette liste : choisis."
-            }
+            why = f"« {wanted} » (ton profil) n'est pas une option de cette liste : choisis."
+            if dotted == "education.field":
+                why = why_no_discipline(wanted, prof.aliases_for("major", profile))
+            f["advice"] = {"why": why}
 
 
 # --------------------------------------------------------------------------- #
@@ -311,9 +313,25 @@ def _edu_degree(f: dict, profile: dict, lists: dict) -> None:
     _answer(f, pick, source, sure=True, options=options, role="education_level", variants=[mine])
 
 
+def why_no_discipline(field: str, aliases: list[str]) -> str:
+    """Ce qu'elle lit quand ni sa discipline ni ses autres noms ne sont dans la liste."""
+    never = "je ne choisis jamais une discipline voisine à ta place : choisis ici"
+    if aliases:
+        named = ", ".join(f"« {a} »" for a in aliases[:4])
+        return (
+            f"Ni « {field} » ni ses autres noms dans ton profil ({named}) ne sont dans cette "
+            f"liste, et {never}."
+        )
+    return (
+        f"« {field} » (ton profil) n'est pas dans cette liste, et {never}. Pour ne plus avoir à "
+        "le faire, ajoute les autres noms de ta discipline dans Réglages › Profil candidat."
+    )
+
+
 def _edu_discipline(f: dict, profile: dict, lists: dict) -> None:
-    """La discipline du profil si elle est, telle quelle ou par un alias déclaré, une option de
-    la liste. Jamais une voisine ici : le choix au jugement (`judge`) peut en proposer une."""
+    """La discipline du profil si elle est, telle quelle ou par un autre nom DÉCLARÉ (dans
+    l'ordre où la personne les a écrits), une option de la liste. Jamais une voisine — ni ici,
+    ni par un modèle (`_FACTS`) : sinon la question est à elle."""
     field = _fact(profile, "education.field")
     source = "profile:education.field"
     if field is None:
@@ -329,7 +347,7 @@ def _edu_discipline(f: dict, profile: dict, lists: dict) -> None:
     exact = prof.best_option(options, prof.variants(field, aliases))
     if exact:
         return _answer(f, exact, source, sure=True, options=options, role="major")
-    _ask(f, f"« {field} » (ton profil) n'est pas dans la liste des disciplines.", source, options)
+    _ask(f, why_no_discipline(field, aliases), source, options)
     f.update(wanted=field, role="major")
 
 
@@ -618,17 +636,19 @@ def grades_block(fields: list[dict], profile: dict) -> None:
 # connu l'entreprise, un bureau préféré) n'est jamais devinée : sans le fait dans son profil,
 # elle est « à toi », avec sa raison et les options de la page. Le modèle ne sert plus qu'à
 # une chose : dire, dans les mots d'une liste, UN fait qu'elle a donné et que le code a rattaché
-# à la question (« Communication Systems » → une discipline de la liste ; « France » →
-# « Europe »). Il ne lit que ce fait, et sa réponse reste « à vérifier », le fait brut à côté.
+# à la question (« France » → « Europe » ; « Un ami m'en a parlé » → « Word of Mouth »). Il ne
+# lit que ce fait, et sa réponse reste « à vérifier », le fait brut à côté.
 # (Remplace la décision du 09/10, « le modèle propose sur toutes les listes ».)
 #
 # Faits du profil qu'un modèle peut lire (chemin → nom) : études, emploi, disponibilité,
 # provenance. Jamais l'identité (nom, e-mail, téléphone, adresse), le droit au travail, l'EEO,
-# la moyenne.
+# la moyenne — ni la DISCIPLINE (test réel du 13/10, point 25 : « Electrical Engineering » lu
+# pour « Communication Systems », que la personne refuse). Dire une discipline dans les mots
+# d'une liste, c'est en choisir une voisine : elle répond par son nom ou par ceux qu'elle a
+# déclarés (`education.field_aliases`), sinon la question est à elle.
 _FACTS = {
     "education.school": "École",
     "education.degree": "Diplôme préparé",
-    "education.field": "Discipline",
     "education.current_year": "Année en cours",
     "education.start_year": "Début des études",
     "education.start_month": "Mois de début des études",
@@ -646,8 +666,8 @@ _FACTS = {
 _READ_SYSTEM = (
     "Tu aides une personne à remplir un formulaire de candidature. Pour chaque question, on te "
     "donne UN FAIT qu'elle a écrit dans son profil et les options de la liste du formulaire. "
-    "Trouve l'option qui dit CE FAIT dans les mots de la liste (« Communication Systems » → "
-    "« Engineering » ; « France » → « Europe »). Elle relira chaque réponse avant d'envoyer "
+    "Trouve l'option qui dit CE FAIT dans les mots de la liste (« France » → « Europe » ; "
+    "« Un ami m'en a parlé » → « Word of Mouth »). Elle relira chaque réponse avant d'envoyer "
     "elle-même.\n"
     "Règles :\n"
     "- « option » est, mot pour mot, une des options de la question — ou null.\n"
