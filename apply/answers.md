@@ -7,11 +7,18 @@ faits du CV ; chaque texte généré cite ses sources (`answers:<id>` et `cv:<se
 Règles §8 rappelées : pas de « solo / built alone », pas de « RAG », diplôme = Communication
 Systems, aucun résultat Biosynex avant d'avoir commencé, jamais « fondateur de Flare AIO ».
 
+Relue contre le CV en vigueur (§9, passes des 29/09, 30/09 et 08/10) le 13/10/2026, après le
+test réel (point 23 : un brouillon citait des chiffres retirés du CV) : plus de « 16,000+ », de
+« 35 career boards », d'« Indeed/LinkedIn » ni de nombre de lignes pour Kairo ; camp d'été à 80
+enfants et 15 animateurs. Quand le CV change, cette banque change avec lui : le copilote liste
+les chiffres que cite un brouillon, il ne sait pas les comparer au PDF.
+
 ## why_company — brouillon — à valider par Ben
 <!-- id: why_company · sources: cv:§9 PROJECTS (Kairo), cv:§9 EDUCATION -->
 I am a third-year Communication Systems student at EPFL who spends most of his free time
-building systems end to end — a daily pipeline that aggregates and scores 16,000+
-opportunities, a public-transport journey planner over 258 MB of real timetables, an
+building systems end to end — a daily pipeline that crawls career boards and scores every
+opening against a user's profile, a public-transport journey planner over 258 MB of real
+timetables, an
 ML classifier written from scratch in NumPy. What attracts me to {{company}} is the
 combination of hard technical problems and small teams where an intern's code ships. I
 want to spend a summer learning from engineers who care about correctness and performance
@@ -28,18 +35,19 @@ where that mix of rigor and pragmatism is the daily standard.
 
 ## project — brouillon — à valider par Ben
 <!-- id: project · sources: cv:§9 PROJECTS (Kairo), cv:§8 (règle « pas de solo ») -->
-Kairo is a career CRM I designed and shipped: a daily pipeline (Python, Supabase,
-GitHub Actions) aggregates internships and programmes from 35 career boards, Indeed/LinkedIn
-and hackathon feeds, scores each one 0–100 with rules plus an LLM, and extracts deadlines and
-eligibility with verbatim quotes so nothing is invented. It is about 37k lines with 160+
-tests and a Next.js front end on Vercel; the code is written with AI agents, which I say
-openly, and I own every design decision and every test.
+Kairo is an internship search and application platform I designed and shipped: a daily
+pipeline (Python, Supabase, GitHub Actions) crawls career boards, programme and free-credit
+feeds, deduplicates every opening and scores it against the user's profile, and extracts
+deadlines and eligibility with verbatim quotes so nothing is invented. It tracks every
+deadline and pre-fills application forms, with 160+ tests, CI and a Next.js front end on
+Vercel; the code is written with AI agents, which I say openly, and I own every design
+decision and every test.
 
 ## anything_else — brouillon — à valider par Ben
 <!-- id: anything_else · sources: cv:§9 WORK EXPERIENCE (EPFL TA), cv:§9 LEADERSHIP -->
 Alongside my studies I am a Teaching Assistant for a 1,000+ student Mechanics course at
 EPFL (weekly 2-hour exercise session, Ed forum), and I co-directed a one-month summer camp
-for 100 children with a team of 20 counsellors. I am available for a full summer
+for 80 children with a team of 15 counsellors. I am available for a full summer
 internship in 2027, or a full semester from February 2027.
 
 ## availability — brouillon — à valider par Ben
