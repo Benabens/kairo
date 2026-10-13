@@ -172,14 +172,33 @@ async function reachable(deps: OpenDeps): Promise<{ ok: true; id: string } | Ope
   return { ok: true, id: found.id };
 }
 
+export type ReadyResult = { ok: true; extensionId: string } | OpenFailure;
+
+/**
+ * Peut-on ouvrir une candidature dans le copilote, là, maintenant ? À demander AVANT de créer
+ * quoi que ce soit — y compris la candidature d'une offre pas encore suivie : sans extension,
+ * l'offre ne part pas en Wishlist pour rien (série du 13/10). L'extension trouvée se passe à
+ * `openInCopilot` (`extensionId`), qui ne la réinterroge pas.
+ */
+export async function copilotReady(deps: OpenDeps = browserDeps()): Promise<ReadyResult> {
+  if (!(await deps.token())) return { ok: false, message: SIGNED_OUT_SITE };
+  const extension = await reachable(deps);
+  return extension.ok ? { ok: true, extensionId: extension.id } : extension;
+}
+
 /**
  * `fresh` : la candidature vient d'être créée par ce clic (offre pas encore suivie) ; son
  * écriture en base peut ne pas être finie — « introuvable » est alors redemandé quelques fois.
+ * `extensionId` : l'extension que `copilotReady` vient de trouver (pas de second ping).
  */
-export async function openInCopilot(applicationId: string, deps: OpenDeps = browserDeps(), { fresh = false }: { fresh?: boolean } = {}): Promise<OpenResult> {
+export async function openInCopilot(
+  applicationId: string,
+  deps: OpenDeps = browserDeps(),
+  { fresh = false, extensionId }: { fresh?: boolean; extensionId?: string } = {},
+): Promise<OpenResult> {
   const token = await deps.token();
   if (!token) return { ok: false, message: SIGNED_OUT_SITE };
-  const extension = await reachable(deps);
+  const extension = extensionId ? { ok: true as const, id: extensionId } : await reachable(deps);
   if (!extension.ok) return extension;
   let res: Response;
   let body: ({ batchId?: string | null; rulesSeeded?: unknown; resumed?: unknown; runs?: { id?: unknown; jobRef?: unknown }[] } & Partial<CopilotError>) | null;

@@ -13,7 +13,7 @@ import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { loginFirst, platformOfOffer } from "@/lib/ats";
-import { openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
+import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import {
   isProvisionalScore,
   KANBAN_COLUMNS,
@@ -228,43 +228,59 @@ export function DetailModal() {
         return;
       }
       case "open_copilot": {
-        // Offre pas encore suivie : la candidature se crée au clic (Wishlist), puis s'ouvre.
-        const fresh = !app;
-        if (fresh) store.follow(oppId);
-        const target = app?.id ?? store.getState().applications[oppId]?.id;
-        if (!target || copilotBusy.current) return;
+        if (copilotBusy.current) return;
         // Tout de suite : le clic a été pris (l'extension est cherchée, puis le remplissage créé).
         copilotBusy.current = true;
         const pending = toast.loading(`${company} · préparation du copilote…`);
+        // Le résultat REMPLACE ce toast d'attente (même identifiant). Le fermer puis en ouvrir un
+        // autre ne marche pas quand la réponse arrive dans l'instant — sans extension, justement :
+        // l'attente restait affichée pour toujours et masquait le message (série du 13/10, point 15).
+        // Un type explicite (réussite / échec) : sans lui le toast garderait son état « en attente »
+        // — la roue qui tourne, et aucune fermeture automatique.
+        const done = (message: string): void => void toast.success(message, { id: pending });
+        const failed = (message: string, help?: { label: string; url: string }): void => {
+          // Avec une action (« Guide d'installation », « Comment la recharger ») : le temps de la lire et de cliquer.
+          toast.error(message, { id: pending, ...(help ? { duration: 12_000, action: { label: help.label, onClick: () => window.open(help.url, "_blank", "noopener,noreferrer") } } : {}) });
+        };
         // Eightfold, Workday, Oracle : le site demande un compte candidat avant le formulaire.
         const gated = loginFirst(platformOfOffer(opp));
-        void openInCopilot(target, undefined, { fresh }).then((r) => {
-          copilotBusy.current = false;
-          toast.dismiss(pending);
-          if (r.ok) {
-            toast(
-              r.generic
-                ? // Plateforme que Kairo ne connaît pas : c'est la personne qui mène l'onglet jusqu'au formulaire.
-                  gated
-                  ? `${company} · annonce ouverte. Ce site demande une connexion : connecte-toi toi-même (Kairo ne le fait jamais à ta place), va jusqu'au formulaire, puis clique l'icône Kairo.`
-                  : `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
-                : r.resumed
-                  ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
-                  : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
-            );
-            // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
-            if (r.rulesSeeded) toast(RULES_SEEDED_NOTE);
-            return;
+        void (async () => {
+          // L'extension d'abord : sans elle rien n'est créé, pas même la candidature d'une offre
+          // pas encore suivie (elle ne part pas en Wishlist pour rien).
+          const ready = await copilotReady();
+          if (!ready.ok) {
+            // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
+            if (ready.signedOut) setPairOpen(true);
+            return failed(ready.message, ready.help);
           }
-          // L'extension est là mais pas connectée à ce compte : le code est proposé ici même.
-          if (r.signedOut) setPairOpen(true);
-          // Extension absente ou muette : l'action mène là où ça se règle (fiche du store, guide de l'app).
-          const help = r.help;
-          toast(r.message, help ? { action: { label: help.label, onClick: () => window.open(help.url, "_blank", "noopener,noreferrer") } } : undefined);
-        }, () => {
-          copilotBusy.current = false;
-          toast.dismiss(pending);
-        });
+          // Offre pas encore suivie : la candidature se crée maintenant (Wishlist), puis s'ouvre.
+          const fresh = !app;
+          if (fresh) store.follow(oppId);
+          const target = app?.id ?? store.getState().applications[oppId]?.id;
+          if (!target) return failed("Cette offre n'a pas pu être ajoutée à ta Wishlist. Réessaie dans un instant.");
+          const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId });
+          if (!r.ok) {
+            if (r.signedOut) setPairOpen(true);
+            // Extension muette, trop ancienne… : l'action mène là où ça se règle (guide de l'app, fiche du store).
+            return failed(r.message, r.help);
+          }
+          done(
+            r.generic
+              ? // Plateforme que Kairo ne connaît pas : c'est la personne qui mène l'onglet jusqu'au formulaire.
+                gated
+                ? `${company} · annonce ouverte. Ce site demande une connexion : connecte-toi toi-même (Kairo ne le fait jamais à ta place), va jusqu'au formulaire, puis clique l'icône Kairo.`
+                : `${company} · annonce ouverte. Va jusqu'au formulaire de candidature, puis clique l'icône Kairo : il remplit ce qu'il reconnaît.`
+              : r.resumed
+                ? `${company} · remplissage repris dans le copilote, là où tu l'avais laissé.`
+                : `${company} · formulaire ouvert dans le copilote. Relis, puis envoie toi-même.`,
+          );
+          // Ses règles viennent d'être écrites (première ouverture, ou nouveau type de case) — un réglage qu'on n'a pas vu n'est pas un choix.
+          if (r.rulesSeeded) toast(RULES_SEEDED_NOTE);
+        })()
+          .catch(() => failed("Le copilote n'a pas pu être ouvert. Réessaie dans un instant."))
+          .finally(() => {
+            copilotBusy.current = false;
+          });
         return;
       }
       case "connect_copilot":
