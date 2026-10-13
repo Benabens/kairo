@@ -148,6 +148,66 @@ class WhatAsksForProgrammingLanguagesTests(unittest.TestCase):
         self.assertFalse(skills.asked("Why do you like programming?", []))
 
 
+class AnOptionThatOnlyMentionsALanguageTests(unittest.TestCase):
+    """Relecture du 13/10 : une option qui CITE un langage n'en est pas forcément un — « I have
+    no experience in Python or Java » était cochée, sûre. Une option compte quand elle n'est
+    QUE des langages (« C / C++ », « Python 3 », « Java or Kotlin »)."""
+
+    def test_a_sentence_about_a_language_is_not_ticked(self) -> None:
+        options = ["Python", "Java", "I have no experience in Python or Java", "Java - none"]
+        f = one(coder(), many("l", ASKED, options))
+        self.assertEqual(f["value"], ["Python", "Java"])
+
+    def test_a_word_that_looks_like_a_language_is_not_one(self) -> None:
+        for option in (
+            "C-level stakeholder management",
+            "Ruby on Rails",
+            "Go-to-market strategy",
+            "R&D",
+            "Swift delivery of projects",
+        ):
+            with self.subTest(option=option):
+                self.assertEqual(skills.languages_of(option), [])
+        for option, names in (
+            ("C / C++", ["C", "C++"]),
+            ("Python 3", ["Python"]),
+            ("x86 Assembly", ["Assembly"]),
+            ("Java or Kotlin", ["Java", "Kotlin"]),
+            ("SQL, PL/SQL", ["SQL", "PL/SQL"]),
+            ("Structured Query Language (SQL)", ["SQL"]),
+            ("JavaScript (ES6+)", ["JavaScript"]),
+        ):
+            with self.subTest(option=option):
+                self.assertEqual(skills.languages_of(option), names)
+
+    def test_a_list_of_teams_or_stacks_is_not_a_list_of_languages(self) -> None:
+        teams = ["Python / Django backend team", "Java platform team", "C++ trading systems"]
+        f = one(coder(), many("t", "Which tech stack are you most interested in?", teams))
+        self.assertNotEqual(f.get("source"), SOURCE)
+        self.assertIn(f["value"], ("", None, []))
+
+    def test_what_she_would_like_is_not_what_she_knows(self) -> None:
+        # Une envie n'est pas un fait de son profil : rien n'est coché.
+        code = ["Python", "Java", "C++", "Go"]
+        for label in (
+            "Which programming languages are you most interested in learning?",
+            "Which programming languages would you like to work with?",
+        ):
+            with self.subTest(label=label):
+                f = one(coder(), many("l", label, code))
+                self.assertIn(f["value"], ("", None, []))
+
+    def test_her_strongest_language_is_asked_in_a_free_field_too(self) -> None:
+        for label in (
+            "What is your strongest programming language?",
+            "Preferred programming language for the interview",
+        ):
+            with self.subTest(label=label):
+                f = one(coder(), question("l", label))
+                left_to_her(self, f)
+                self.assertEqual(f["source"], SOURCE)
+
+
 class OneChoiceTests(unittest.TestCase):
     LABEL = "Which programming language do you prefer for your coding interview?"
 

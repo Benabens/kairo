@@ -132,6 +132,53 @@ class AVideoIsNeverWrittenTests(unittest.TestCase):
         self.assertNotIn("vidéo", str((f.get("advice") or {}).get("why") or ""))
 
 
+class AnOrdinaryQuestionNearbyTests(unittest.TestCase):
+    """Relecture du 13/10 : l'aide d'une question ou l'explication d'une section PARLENT souvent
+    d'un lien ou d'une vidéo sans en demander — des champs sûrs étaient vidés. Seuls le libellé
+    et le TITRE de la section font foi pour tout le champ ; l'aide et l'explication n'écartent
+    qu'un texte rédigé."""
+
+    def test_an_email_whose_help_mentions_a_link_keeps_its_answer(self) -> None:
+        q = question("e", "Email", help="We will send you a link to the online assessment.")
+        f = one(profile(), q)
+        self.assertEqual((f["value"], f["source"]), ("t@example.com", "profile:identity.email"))
+
+    def test_her_name_under_a_section_that_explains_a_video_step_keeps_its_answer(self) -> None:
+        section = "APPLICATION — Later in the process you will record a short video about yourself."
+        f = resolve(
+            profile(),
+            [question("fn", "First name", group=section), question("sc", "School", group=section)],
+        )
+        self.assertEqual(f["fn"]["value"], "Test")
+        self.assertEqual(f["sc"]["value"], "EPFL")
+
+    def test_a_draft_is_still_kept_out_on_that_evidence(self) -> None:
+        # Un texte rédigé, lui, ne part pas là où l'aide dit qu'on attend une vidéo ou un lien.
+        section = "APPLICATION — For each prompt, record a short video and paste its link."
+        f = one(
+            profile(),
+            area("p", "Tell us about a project you are proud of", group=section),
+            bank=BANK,
+        )
+        left_to_her(self, f)
+        self.assertIn("vidéo", f["advice"]["why"])
+
+    def test_the_title_of_the_section_binds_every_field_in_it(self) -> None:
+        f = one(profile(), question("sc", "Prompt 3: your school", group="VIDEO PROMPTS - URL"))
+        left_to_her(self, f)
+
+    def test_which_evidence_is_strong(self) -> None:
+        self.assertTrue(expects.wanted("Portfolio URL").strong)
+        self.assertTrue(expects.wanted("Prompt 1", "", "VIDEO PROMPTS - URL — whatever").strong)
+        self.assertFalse(expects.wanted("Prompt 1", "Paste a link to your video").strong)
+        self.assertFalse(
+            expects.wanted("Prompt 1", "", "Questions — paste a link to a video").strong
+        )
+        # Le libellé passe devant ce que dit le voisinage.
+        asked = expects.wanted("GitHub URL", "", "Profile — you may record a short video later")
+        self.assertEqual((asked.kind, asked.strong), (expects.LINK, True))
+
+
 class ALinkIsNeverATextTests(unittest.TestCase):
     def test_a_link_asked_by_the_label_gets_no_draft(self) -> None:
         for label in (

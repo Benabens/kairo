@@ -573,6 +573,8 @@ def _keep_what_is_expected(fields: list[dict], questions: dict[str, dict]) -> No
         reason = expects.refused(str(f.get("type") or ""), asked, value)
         if reason is None:
             continue
+        if not asked.strong and f.get("kind") != "free_text":
+            continue  # l'aide ou l'explication n'écartent qu'un texte rédigé, jamais un fait
         if value in ("", None) and (f.get("advice") or {}).get("why"):
             continue  # déjà à elle, avec sa raison (le lien qui manque à son profil)
         own_link = str(f.get("source") or "").startswith("profile:links.")

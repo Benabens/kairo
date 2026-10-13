@@ -645,15 +645,14 @@ def grades_block(fields: list[dict], profile: dict) -> None:
 # la moyenne — ni la DISCIPLINE (test réel du 13/10, point 25 : « Electrical Engineering » lu
 # pour « Communication Systems », que la personne refuse). Dire une discipline dans les mots
 # d'une liste, c'est en choisir une voisine : elle répond par son nom ou par ceux qu'elle a
-# déclarés (`education.field_aliases`), sinon la question est à elle.
+# déclarés (`education.field_aliases`), sinon la question est à elle. Ni les DATES de ses études
+# (point 27 : pour un diplôme en janvier 2028, une liste sans « janvier » lue avec l'année seule
+# rendait « June 2028 ») : une date se cherche dans une liste par le calcul (`apply/dates.py`),
+# ou se demande.
 _FACTS = {
     "education.school": "École",
     "education.degree": "Diplôme préparé",
     "education.current_year": "Année en cours",
-    "education.start_year": "Début des études",
-    "education.start_month": "Mois de début des études",
-    "education.graduation_year": "Fin des études (année)",
-    "education.graduation_month": "Fin des études (mois)",
     "education.high_school": "Lycée",
     "education.high_school_country": "Pays du lycée",
     "education.high_school_year": "Fin du lycée",

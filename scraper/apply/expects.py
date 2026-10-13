@@ -10,6 +10,12 @@ qui le disent.
 - Un LIEN : seul un lien y entre — celui de son profil (LinkedIn, GitHub, site) quand la question
   le demande ; tout autre texte est retiré, et la question lui revient avec sa raison.
 
+Deux forces de preuve (`Expected.strong`). Le LIBELLÉ du champ et le TITRE de sa section disent
+ce que le champ attend : ils valent pour tout ce qui pourrait y entrer. L'AIDE d'une question et
+l'EXPLICATION sous un titre parlent souvent d'un lien ou d'une vidéo sans en demander (« we
+will send you a link », « later you will record a video ») : elles n'écartent qu'un texte
+rédigé, jamais un fait du profil (relecture du 13/10 : un e-mail était vidé).
+
 Étroit exprès : une question qui PARLE de vidéo (« your experience with video editing ») ou qui
 cite une adresse (« more details here: https://… ») reste une question ordinaire. Dans le doute
 la règle ne s'applique pas — et quand elle s'applique à tort, elle demande : elle n'écrit rien.
@@ -26,10 +32,13 @@ _TEXT_TYPES = ("input_text", "textarea")
 
 
 class Expected(NamedTuple):
-    """Ce qu'une question attend (`VIDEO` ou `LINK`), et le passage de la page qui le dit."""
+    """Ce qu'une question attend (`VIDEO` ou `LINK`), le passage de la page qui le dit, et la
+    force de cette preuve : le libellé ou le titre de la section (`strong`), sinon l'aide ou
+    l'explication."""
 
     kind: str
     said: str
+    strong: bool
 
 
 # Une vidéo DEMANDÉE : « vidéo » avec ce qu'on en fait, ou un service où on la dépose AVEC ce
@@ -64,16 +73,17 @@ _RX_URL = re.compile(r"(https?://)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?", re.I
 
 
 def wanted(label: str, help_text: str = "", section: str = "") -> Expected | None:
-    """Ce que la question attend quand ce n'est pas un texte ordinaire — None sinon. Une vidéo
+    """Ce que la question attend quand ce n'est pas un texte ordinaire — None sinon. Le libellé
+    et le titre de la section passent devant l'aide et l'explication ; à force égale, une vidéo
     passe avant un lien (« YouTube URL »)."""
-    title = section.split(" — ", 1)[0]
-    texts = [t for t in (label, help_text, section) if t and t.strip()]
-    for kind, rx in ((VIDEO, _RX_VIDEO), (LINK, _RX_LINK)):
-        said = next((t for t in texts if rx.search(t)), None)
-        if said is None and kind == LINK and title and _RX_LINK_TITLE.fullmatch(title):
-            said = title
-        if said is not None:
-            return Expected(kind, said)
+    title, _, explained = section.partition(" — ")
+    for strong, texts in ((True, (label, title)), (False, (help_text, explained))):
+        for kind, rx in ((VIDEO, _RX_VIDEO), (LINK, _RX_LINK)):
+            said = next((t for t in texts if t.strip() and rx.search(t)), None)
+            if said is None and strong and kind == LINK and _RX_LINK_TITLE.fullmatch(title):
+                said = title
+            if said is not None:
+                return Expected(kind, said, strong)
     return None
 
 

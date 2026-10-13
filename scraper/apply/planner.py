@@ -66,7 +66,8 @@ _RX = {
         r"education level|highest (level of )?education|degree level", re.I
     ),
     "grad_year": re.compile(
-        r"graduat(e|ion) (year|date)|expected graduation|year (you )?graduate|"
+        r"graduat(e|ion) (year|date)|(year|date) of (your )?graduation|expected graduation|"
+        r"year (you )?graduate|"
         r"complete your (education|degree|studies)|degree end date|end date of (your )?degree",
         re.I,
     ),
@@ -186,6 +187,27 @@ _RX["semester_back"] = re.compile(
 )
 # Une question qui ne demande que l'ANNÉE d'un diplôme (pas sa date).
 _RX_YEAR_ONLY = re.compile(r"\byear\b|\bannée\b", re.I)
+_RX_MONTH_TOO = re.compile(r"\bmonth\b|\bdate\b|\bmois\b", re.I)
+# Une liste de MOIS : le début ou la fin de quoi ? Des études (jamais « underGRADUATe », jamais
+# « the Graduate Scheme ») — pas d'un poste, d'un stage ou d'une disponibilité.
+_RX_STUDY_START = re.compile(
+    r"\b(start(ed|ing|s)?|beg[ai]n(ning|s)?|enrol\w*|début\w*|commenc\w*|entrée)\b", re.I
+)
+_RX_STUDY_END = re.compile(
+    r"\bgraduat(ion|ing|e[ds]?)\b|\bfinish\w*|\bcomplet\w*|\bend(s|ing)?\b|\bfin\b|"
+    r"obtention|\bobt[ai][ie]n\w*|\bconferr\w*|\bdiplômée?\b",
+    re.I,
+)
+_RX_STUDIES = re.compile(
+    r"degree|stud(y|ies)|undergraduate|bachelor|master|universit|college|school|education|"
+    r"\bcourse|études|diplôme|cursus|formation",
+    re.I,
+)
+_RX_NOT_STUDIES = re.compile(
+    r"\bscheme\b|internship|\brole\b|\bposition\b|\bjob\b|employ|\bwork|\bstage\b|\bposte\b|"
+    r"availab|disponib|\bjoin\b",
+    re.I,
+)
 # Le mois que nomme « by June 2028 » (`_RX_BY_DATE` n'en garde que l'année).
 _RX_BY_MONTH = re.compile(r"\bby ([a-zéû]+)\.? 20\d\d\b", re.I)
 _RX_HIGH_SCHOOL = re.compile(r"high school|lycée|secondary school", re.I)
@@ -505,16 +527,26 @@ def field_role(f: dict) -> str:
     return role_of(q, f.get("source") or "", f.get("kind") or "")
 
 
+# Les faits dont une option qui les CONTIENT n'est pas eux : « Electrical Engineering and
+# Communication Systems » est une autre discipline que « Communication Systems » (point 25).
+_EXACT_ROLES = frozenset({"major"})
+
+
 def _match_option(
-    options: list[str], wanted: str | None, aliases: list[str] | tuple[str, ...] = ()
+    options: list[str],
+    wanted: str | None,
+    aliases: list[str] | tuple[str, ...] = (),
+    *,
+    exact: bool = False,
 ) -> str | None:
     """Option correspondant à la valeur du profil : égalité normalisée (accents, casse,
-    ponctuation) ou mêmes mots, alias compris ; à défaut, une option qui CONTIENT la
-    valeur (« French » → « French (native) ») seulement si elle est unique. Jamais deviné."""
+    ponctuation) ou mêmes mots, alias compris ; à défaut — sauf `exact` — une option qui
+    CONTIENT la valeur (« French » → « French (native) ») seulement si elle est unique. Jamais
+    deviné."""
     if not wanted:
         return None
     hit = prof.best_option(options, prof.variants(wanted, aliases))
-    if hit is not None:
+    if hit is not None or exact:
         return hit
     w = prof.normalize(wanted)
     if len(w) < 2:
@@ -617,7 +649,8 @@ class Planner:
             return _f(key, q, "unknown", "", source, "low", flag)
         if q.type in _SELECT_TYPES:
             role = _ROLE_BY_SOURCE.get(f"profile:{dotted}", "")
-            chosen = _match_option(q.options, str(value), prof.aliases_for(role, self.profile))
+            aliases = prof.aliases_for(role, self.profile)
+            chosen = _match_option(q.options, str(value), aliases, exact=role in _EXACT_ROLES)
             if chosen is None:
                 return _f(key, q, "unknown", "", source, "low", flag, wanted=str(value))
             return _f(key, q, "choice", chosen, source, confidence, None)
@@ -676,12 +709,16 @@ class Planner:
                 "Le mois où tu peux commencer à plein temps n'est pas dans ton profil : "
                 "choisis-le ici.",
             )
-        if _RX["degree_start"].search(q.label):
-            dotted = "education.start_month"
-        elif _RX["graduation"].search(q.label) or _RX["grad_year"].search(q.label):
-            dotted = "education.graduation_month"
-        else:
+        # Le début OU la fin de ses ÉTUDES, sans équivoque — « Undergraduate start month » n'est
+        # pas un mois de diplôme, « start month for the Graduate Scheme » n'est pas un mois
+        # d'études (relecture du 13/10 : « graduat » se lisait dans les deux). Dans le doute :
+        # pas de réponse d'ici.
+        starts, ends = _RX_STUDY_START.search(q.label), _RX_STUDY_END.search(q.label)
+        if _RX_NOT_STUDIES.search(q.label) or bool(starts) == bool(ends):
             return None
+        if starts and not _RX_STUDIES.search(q.label):
+            return None
+        dotted = "education.start_month" if starts else "education.graduation_month"
         month = dates.month_number(prof.get(self.profile, dotted)[0])
         if month is None:
             # (`fill.explain_gaps` dit pourquoi : le mois manque au profil.)
@@ -696,9 +733,9 @@ class Planner:
         dated = self._known(key, q, f"education.{which}_year", confidence="medium")
         if dated["kind"] != "known" or not str(dated["value"]).isdigit():
             return dated
-        if _RX_YEAR_ONLY.search(q.label) or (
-            which == "graduation" and not _RX["grad_year"].search(q.label)
-        ):
+        # (« Graduation Date (Month, Year) » demande les deux ; « Graduation year », l'année.)
+        only_year = _RX_YEAR_ONLY.search(q.label) and not _RX_MONTH_TOO.search(q.label)
+        if only_year or (which == "graduation" and not _RX["grad_year"].search(q.label)):
             return dated
         year, source = int(dated["value"]), f"profile:education.{which}_month"
         month = dates.month_number(prof.get(self.profile, f"education.{which}_month")[0])
@@ -725,9 +762,13 @@ class Planner:
         des mois ou des saisons, il faut le mois du profil — sans lui la question est à la
         personne : un mois n'est jamais supposé (constat du 13/10 : « August 2028 », en
         supposant juin). « Le plus tôt où tu peux commencer à plein temps » : la première
-        option après la fin d'études. None : pas une liste de dates, ou aucune option ne dit
-        cette date."""
+        option après la fin d'études. Une liste de dates qui n'a pas la sienne : la question
+        est à elle (jamais lue par un modèle avec l'année seule). None : pas une liste de dates,
+        ou une question sur le DÉBUT de ses études (« begin your undergraduate degree »)."""
         if len(dates.periods(q.options)) < 2:
+            return None
+        full_time = _RX["full_time_year"].search(q.label)
+        if not full_time and _RX_STUDY_START.search(q.label) and not _RX_STUDY_END.search(q.label):
             return None
         year, _ = prof.get(self.profile, "education.graduation_year")
         if year is None or not str(year).isdigit():
@@ -739,9 +780,13 @@ class Planner:
             return [{"label": p.option, "value": p.option} for p in found[:2]]
 
         def ask(why: str, asked: str) -> dict:
-            flag = "a_remplir" if q.required else "optionnel"
-            empty = [] if q.type == "multi_value_multi_select" else ""
-            return _f(key, q, "unknown", empty, asked, "low", flag, advice={"why": why})
+            return _to_her(key, q, why, asked)
+
+        def none_holds(when: str) -> str:
+            return (
+                f"La fin de tes études ({when}) n'est dans aucune option de cette liste : "
+                "choisis ici."
+            )
 
         if _RX["full_time_year"].search(q.label) or re.search(
             r"full[- ]?time.{0,60}(earliest|begin|start)|"
@@ -764,7 +809,11 @@ class Planner:
                     )
             after = dates.from_(q.options, year, month or 1)
             if not after:
-                return None
+                return ask(
+                    f"Aucune date de cette liste ne vient après la fin de tes études ({year}) : "
+                    "choisis ici.",
+                    "(aucune source)",
+                )
             when = f"{dates.MONTH_NAMES_FR[month - 1]} {year}" if month else str(year)
             why = f"La première date après la fin de tes études ({when})."
             advice = {"why": why, "choices": choices(after[1:])}
@@ -774,14 +823,16 @@ class Planner:
             return self._picked(key, q, whole[0].option, source)
         if month is None:
             if not dates.within(q.options, year):
-                return None
+                return ask(none_holds(str(year)), "(aucune source)")
             return ask(
                 "Ton profil ne dit pas le mois de fin de tes études : choisis ici.",
                 "profile:education.graduation_month",
             )
         found = dates.holding(q.options, year, month)
         if not found:
-            return None
+            # Relecture du 13/10 : sans option pour son mois, la question partait au modèle avec
+            # l'année seule, qui rendait « June 2028 » pour un diplôme en janvier.
+            return ask(none_holds(f"{dates.MONTH_NAMES_FR[month - 1]} {year}"), "(aucune source)")
         option = found[0].option
         if not _RX_SEASON_OPTION.search(option):
             return self._picked(key, q, option, source)
@@ -978,7 +1029,8 @@ class Planner:
     def _free_text(self, key: str, q: Question, job: dict) -> dict:
         asked = expects.wanted(q.label, q.description, q.section)
         if asked:
-            # Un champ qui attend un lien ne reçoit pas un texte rédigé (apply/expects.py).
+            # Un texte rédigé ne part jamais là où quoi que ce soit dit qu'on attend un lien ou
+            # une vidéo — même l'aide ou l'explication de la section (apply/expects.py).
             return _to_her(key, q, expects.why(asked))
         ident = _bank_for(q.label)
         entry = self.bank.get(ident or "")
@@ -1140,7 +1192,8 @@ class Planner:
             if preferred is not None:
                 return preferred
         asked = expects.wanted(label, q.description, q.section)
-        if asked and asked.kind == expects.VIDEO and q.type in ("input_text", "textarea"):
+        video = asked is not None and asked.strong and asked.kind == expects.VIDEO
+        if video and q.type in ("input_text", "textarea"):
             # Test réel du 13/10 (point 23) : les « Prompts » d'une carte « VIDEO PROMPTS… URL »
             # recevaient un texte rédigé. Une vidéo ne s'écrit pas : ni brouillon, ni fait du
             # profil, ni modèle — la question est à la personne.
@@ -1673,8 +1726,10 @@ def _corrected(f: dict, d: dict, profile: dict) -> dict:
             and value not in ("", None, [])
         ):
             wanted = value if isinstance(value, list) else [value]
-            aliases = prof.aliases_for(f.get("role") or "", profile)
-            hits = [_match_option(d["options"], str(v), aliases) for v in wanted]
+            role = f.get("role") or ""
+            aliases = prof.aliases_for(role, profile)
+            exact = role in _EXACT_ROLES
+            hits = [_match_option(d["options"], str(v), aliases, exact=exact) for v in wanted]
             if all(hits) and (many or len(hits) == 1):
                 f.update(value=hits if many else hits[0], kind="choice")
             else:

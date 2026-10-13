@@ -91,6 +91,102 @@ class AListOfMonthsTests(unittest.TestCase):
         self.assertNotEqual(f.get("source"), "profile:education.graduation_month")
 
 
+class TheRightQuestionTests(unittest.TestCase):
+    """Relecture du 13/10 : « graduat » se lit aussi dans « Undergraduate » et « Graduate
+    Scheme » — le mois de FIN partait, sûr, dans des questions qui demandent autre chose."""
+
+    def test_the_month_her_studies_began_is_not_her_graduation_month(self) -> None:
+        p = profile(graduation_month=1, start_month=9)
+        for label in ("Undergraduate start month", "Diplôme : mois de début"):
+            with self.subTest(label=label):
+                f = one(p, question("m", label, MONTHS))
+                self.assertEqual(
+                    (f["value"], f["source"]), ("September", "profile:education.start_month")
+                )
+        # Sans mois de début dans son profil : jamais celui de la fin à la place.
+        for label in ("Undergraduate start month", "Diplôme : mois de début"):
+            with self.subTest(label=label, start="absent"):
+                f = one(profile(graduation_month=1), question("m", label, MONTHS))
+                self.assertIn(f["value"], ("", None))
+
+    def test_the_month_a_job_starts_is_not_a_month_of_her_studies(self) -> None:
+        p = profile(graduation_month=1, start_month=9)
+        for label in (
+            "Earliest start month for the Graduate Scheme",
+            "Which month can you start your internship?",
+            "Preferred start month",
+        ):
+            with self.subTest(label=label):
+                # Sans modèle : aucune réponse d'ici, et jamais son mois de diplôme.
+                f = one(p, question("m", label, MONTHS))
+                self.assertIn(f["value"], ("", None))
+                # Avec : ce que le modèle peut lire est sa disponibilité, pas ses études.
+                f = one(p, question("m", label, MONTHS), llm=Model({"": ("June", "x", [])}))
+                self.assertFalse(str(f.get("source")).startswith("profile:education."), f)
+                for prompt in JUNE.prompts:
+                    self.assertNotIn("études", prompt)
+
+    def test_a_label_that_asks_month_and_year_gets_both(self) -> None:
+        p = profile(graduation_month=1)
+        f = one(p, question("d", "Graduation Date (Month, Year)"))
+        self.assertEqual(f["value"], "January 2028")
+        self.assertEqual(one(p, question("d", "Year of graduation"))["value"], "2028")
+
+
+class AListOfDatesTests(unittest.TestCase):
+    """Relecture du 13/10 : une liste de dates qui n'a PAS le mois du profil partait au modèle
+    avec l'année seule — il rendait « June 2028 ». C'est le constat de la note, par un autre
+    chemin."""
+
+    DATES = ["December 2027", "June 2028", "December 2028"]
+
+    def test_no_option_holds_her_month_so_it_is_asked_never_read_by_a_model(self) -> None:
+        model = Model({"": ("June 2028", "La fin d'une année d'études.", [])})
+        f = one(
+            profile(graduation_month=1),
+            question("d", "Expected graduation date", self.DATES),
+            llm=model,
+        )
+        left_to_her(self, f)
+        self.assertEqual(model.prompts, [])
+        self.assertIn("janvier 2028", f["advice"]["why"])
+        self.assertEqual(f["options"], self.DATES)
+
+    def test_no_option_holds_her_year(self) -> None:
+        model = Model({"": ("December 2027", "x", [])})
+        f = one(
+            profile(),
+            question("d", "Expected graduation date", ["June 2026", "December 2027"]),
+            llm=model,
+        )
+        left_to_her(self, f)
+        self.assertEqual(model.prompts, [])
+
+    def test_a_date_of_her_studies_is_never_read_by_a_model_anywhere(self) -> None:
+        # Même quand le libellé n'a rien d'une question de diplôme reconnue par le code.
+        model = Model({"": ("June 2028", "x", [])})
+        for label in ("When will your degree be conferred?", "Degree start date"):
+            with self.subTest(label=label):
+                f = one(
+                    profile(graduation_month=1, start_month=9),
+                    question("d", label, self.DATES),
+                    llm=model,
+                )
+                self.assertNotEqual(f.get("source"), "llm:choice")
+        self.assertEqual(model.prompts, [])
+
+    def test_a_list_of_years_about_the_start_of_her_studies_gets_her_start_year(self) -> None:
+        # « underGRADUATe » n'est pas « graduation » : la question demande le DÉBUT (Jane Street).
+        years = [str(y) for y in range(2020, 2030)]
+        q = question("y", "What year did you begin your undergraduate degree?", years)
+        f = one(profile(graduation_month=1), q)
+        self.assertEqual((f["value"], f["source"]), ("2024", "profile:education.start_year"))
+
+    def test_the_option_that_holds_her_month_is_still_hers(self) -> None:
+        f = one(profile(graduation_month=6), question("d", "Expected graduation date", self.DATES))
+        self.assertEqual(f["value"], "June 2028")
+
+
 class ByADateTests(unittest.TestCase):
     YES_NO = ["Yes", "No"]
 

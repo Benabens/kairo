@@ -43,6 +43,7 @@ _LANGUAGES: tuple[tuple[str, ...], ...] = (
     ("Go", "Golang"),
     ("Rust",),
     ("SQL", "Structured Query Language"),
+    ("PL/SQL", "PLSQL"),
     ("Verilog",),
     ("SystemVerilog",),
     ("VHDL",),
@@ -116,14 +117,66 @@ _RX_ESSAY = re.compile(
 )
 
 
+# Ce qu'elle AIMERAIT apprendre ou utiliser n'est pas ce qu'elle pratique.
+_RX_WISH = re.compile(
+    r"interested in|would (you )?like|want to (learn|use|work|try)|like to (learn|use|work|try)|"
+    r"excited|curious|hope to|souhait|aimerais|envie|intéress",
+    re.I,
+)
+# UN langage parmi les siens — le plus fort, le préféré : une préférence, pas un fait du profil.
+_RX_ONE = re.compile(
+    r"\b(strongest|favou?rite|prefer(red)?|primary|main|best|top|"
+    r"most (comfortable|proficient|experienced|familiar|fluent)|préfér\w*|principal\w*|"
+    r"meilleur\w*)\b",
+    re.I,
+)
+
+
 def named(text: str) -> list[str]:
     """Les langages qu'un texte NOMME, par leur nom, dans l'ordre (« C / C++ » → C, C++)."""
     return list(dict.fromkeys(_NAME[m.group(0).lower()] for m in _SCAN.finditer(text or "")))
 
 
+# Ce qui accompagne un nom de langage dans une option sans en faire autre chose : un mot de
+# liaison, une version, une architecture, le mot « langage ».
+_BESIDE_A_NAME = frozenset(
+    [
+        "and",
+        "or",
+        "et",
+        "ou",
+        "x86",
+        "x64",
+        "arm",
+        "risc",
+        "v",
+        "es",
+        "es6",
+        "net",
+        "dotnet",
+        "language",
+        "languages",
+        "langage",
+        "langages",
+        "programming",
+        "scripting",
+    ]
+)
+
+
+def languages_of(option: str) -> list[str]:
+    """Les langages qu'une option DÉSIGNE — quand elle n'est faite que de cela (« C / C++ »,
+    « Python 3 », « Java or Kotlin »). Une phrase qui en cite un (« I have no experience in
+    Python »), un niveau (« Python (advanced) »), un autre mot qui y ressemble (« C-level »,
+    « Ruby on Rails », « R&D ») : aucun — la cocher serait répondre autre chose."""
+    names = named(option)
+    words = re.findall(r"[^\W\d_]+\d*", _SCAN.sub(" ", option).lower())
+    return names if names and all(w in _BESIDE_A_NAME for w in words) else []
+
+
 def code_list(options: list[str] | None, at_least: int = 2) -> bool:
-    """Une liste de langages de programmation : `at_least` de ses options en nomment un."""
-    return sum(1 for o in options or [] if named(str(o))) >= at_least
+    """Une liste de langages de programmation : `at_least` de ses options en désignent un."""
+    return sum(1 for o in options or [] if languages_of(str(o))) >= at_least
 
 
 def asked(label: str, options: list[str] | None) -> bool:
@@ -131,8 +184,11 @@ def asked(label: str, options: list[str] | None) -> bool:
     seulement si c'en est une de langages — un langage au moins quand le libellé les nomme
     (« Programming languages » au-dessus de « Python, Other »), deux quand il ne dit que
     « Languages » ou « Skills » (au-dessus de « English, French », ce sont des langues ; au-dessus
-    de « 0-1 years », une durée). Un champ libre : seulement si le libellé les nomme et ne
-    demande pas un texte (« why… », « tell us… »)."""
+    de « 0-1 years », une durée ; au-dessus de noms d'équipes, des équipes). Un champ libre :
+    seulement si le libellé les nomme et ne demande pas un texte (« why… », « tell us… »).
+    Jamais une ENVIE (« which would you like to learn? ») : rien dans un profil n'y répond."""
+    if _RX_WISH.search(label):
+        return False
     if options:
         if _RX_NAMED.search(label):
             return code_list(options, 1)
@@ -156,10 +212,10 @@ def _matching(mine: list[str], options: list[str]) -> list[tuple[str, list[str]]
     own = {entry.casefold() for entry in mine if not named(entry)}
     out = []
     for option in options:
-        names = named(option)
+        names = languages_of(option)
         if any(n in known for n in names):
             out.append((option, [n for n in names if n not in known]))
-        elif not names and option.strip().casefold() in own:
+        elif not named(option) and option.strip().casefold() in own:
             out.append((option, []))
     return out
 
@@ -185,15 +241,16 @@ def _answer(f: dict, value: object, why: str | None = None) -> None:
         f["advice"] = {"why": why}
 
 
-def _answer_list(f: dict, mine: list[str], options: list[str]) -> None:
-    """Une liste. Choix multiple : tout ce qui correspond. Choix unique : la question est à
-    elle — lequel elle préfère n'est pas dans son profil (« il ne devine pas, il demande »)."""
+def _answer_list(f: dict, mine: list[str], options: list[str], one: bool) -> None:
+    """Une liste. Tout ce qui correspond — sauf quand la question n'en veut qu'UN (`one` : choix
+    unique, ou « ton plus fort », « ton préféré ») : lequel n'est pas dans son profil, la
+    question est à elle (« il ne devine pas, il demande »)."""
     hits = _matching(mine, options)
     if not hits:
         why = f"Aucun de tes langages ({_quoted(mine)}) n'est dans cette liste : choisis ici."
         return fill._ask(f, why, SOURCE, options)
     picked = [option for option, _ in hits]
-    if f.get("type") != "multi_value_multi_select":
+    if one:
         why = (
             f"Tu pratiques plusieurs langages de cette liste ({_quoted(picked)}) : choisis."
             if len(picked) > 1
@@ -202,7 +259,9 @@ def _answer_list(f: dict, mine: list[str], options: list[str]) -> None:
         )
         return fill._ask(f, why, SOURCE, options)
     extra = list(dict.fromkeys(n for _, others in hits for n in others))
-    rest = [o for o in options if o not in picked and not named(o) and not _RX_FILLER.search(o)]
+    rest = [
+        o for o in options if o not in picked and not languages_of(o) and not _RX_FILLER.search(o)
+    ]
     reasons = []
     if extra:
         reasons.append(
@@ -229,11 +288,21 @@ def block(fields: list[dict], profile: dict) -> None:
             continue
         options = [str(o) for o in f.get("options") or []]
         listed = fill._listed(f)
-        if not asked(str(f.get("label") or ""), options if listed else None):
+        label = str(f.get("label") or "")
+        if not asked(label, options if listed else None):
             continue
+        one = bool(_RX_ONE.search(label)) or (
+            listed and f.get("type") != "multi_value_multi_select"
+        )
         if not mine:
             fill._ask(f, WHY_MISSING, SOURCE, options or None)
         elif listed:
-            _answer_list(f, mine, options)
+            _answer_list(f, mine, options, one)
+        elif one:
+            why = (
+                f"Lequel de tes langages ({_quoted(mine)}) répond à cette question n'est pas "
+                "dans ton profil : écris-le ici."
+            )
+            fill._ask(f, why, SOURCE)
         else:
             _answer(f, ", ".join(mine))

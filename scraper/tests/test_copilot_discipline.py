@@ -199,6 +199,19 @@ class AnOrdinaryListTests(unittest.TestCase):
         self.assertEqual(model.prompts, [])
         self.assertIn("Communication Systems", f["advice"]["why"])
 
+    def test_an_option_that_contains_her_discipline_is_not_her_discipline(self) -> None:
+        # Relecture du 13/10 : « Electrical Engineering and Communication Systems » était choisie,
+        # sûre, parce qu'elle CONTIENT « Communication Systems » — une autre discipline.
+        options = ["Electrical Engineering and Communication Systems", "Mathematics", "Other"]
+        f = on_lever(profile(), options)
+        self.assertIn(f["value"], ("", None))
+        self.assertEqual(f["kind"], "unknown")
+        self.assertIn("Communication Systems", f["advice"]["why"])
+        # Pareil pour un de ses autres noms.
+        longer = ["Computer Science and Business", "Mathematics"]
+        f = on_lever(profile(field_aliases=["Computer Science"]), longer)
+        self.assertIn(f["value"], ("", None))
+
     def test_her_declared_name_answers_it(self) -> None:
         f = on_lever(profile(field_aliases=["Computer Science"]), self.OPTIONS)
         self.assertEqual(
