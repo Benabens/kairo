@@ -41,17 +41,24 @@ compte ne doit y passer).
   30 minutes » : lu tout de suite, ou échec dit à l'écran (avec « Relancer la lecture » quand
   cela peut aboutir).
 - **Un champ n'est rempli que s'il est dans la note**, quel que soit le lecteur
-  (`groundExtraction`) : nom, téléphone, e-mail, ville, organisation absents de la note sont
-  jetés (une organisation déjà connue du compte peut porter son nom de la base). Les citations
-  des liens restent vérifiées (`parseExtraction`).
+  (`groundExtraction`) : nom, téléphone, e-mail, ville, poste, rôle, année d'un lien,
+  anniversaire, organisation absents de la note sont jetés (une organisation déjà connue du
+  compte peut porter son nom de la base) ; un contact existant n'est reconnu que si la note le
+  nomme. Résumé, contexte, faits, événements et tags sont des reformulations, relues et cochées
+  une à une. Les citations des liens restent vérifiées (`parseExtraction`).
+- **Rien n'est repris à la personne** (`mergeDraft`) : un champ qu'elle a touché garde sa
+  valeur. Si la lecture reconnaît un contact existant alors qu'elle a déjà tapé un nom ou réglé
+  un lien, la fiche reste la sienne et l'écran propose « Compléter sa fiche ».
 - **Le même prompt des deux côtés** : `systemPrompt` (app) et `capture_extract.system_prompt`
   (worker) sont deux copies tenues par un fichier témoin,
   `scraper/tests/fixtures/capture/prompt.json`. Du job ne partent que la note et son contexte
   (date, contacts connus, tags), bornés par la RPC — jamais une règle ni un modèle.
 - **La note ne reste pas en file** (elle parle de tiers) : effacée quand l'écran ferme son job
   (`DELETE /api/reseau/extract/[id]` → `capture_job_close`), à la note suivante du compte, et
-  par le ménage du worker au bout de 15 minutes (`capture_job_purge`). Elle n'apparaît dans
-  aucun journal.
+  par le ménage du worker (`capture_job_purge` : passé 10 minutes, toutes les 5 — 15 minutes
+  en file au plus). Elle n'apparaît dans aucun journal : côté app, `logEvent` avec le modèle,
+  le statut et le code du fournisseur, jamais son texte libre (`docs/OBSERVABILITY.md`) ; côté
+  worker, d'une panne on ne garde que le type et le statut.
 - Coût borné : cadence par compte (`capture` 30 / h sur la route, `capture_job` 30 / h dans la
   RPC), note ≤ 6 000 caractères, sortie ≤ 2 000 tokens. La route refait elle-même le contrôle
   de session **avant** fixtures et IA. Exception : bypass de développement explicitement

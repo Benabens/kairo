@@ -13,7 +13,8 @@
 --
 --   kind    'capture_extract'  s'ajoute aux types de `llm_job` ;
 --   result  jsonb              ce que le worker rend : `{"extraction": …}` ou
---                              `{"reason": "quota" | "cap" | "closed" | "error"}`.
+--                              `{"reason": "quota" | "cap" | "closed" | "expired" | "error"}`
+--                              (quota : avec `retry_at`, la date de son renouvellement).
 --
 -- Une note de Capture parle de TIERS. Elle ne reste donc pas en file :
 --   · elle n'entre que par `capture_job_enqueue`, qui la borne (6 000 caractères) et ne
@@ -23,8 +24,10 @@
 --     par type, index de la 018) et vide ce que ses jobs finis tenaient encore ;
 --   · l'écran ferme son job dès qu'il a sa réponse ou qu'il n'attend plus
 --     (`capture_job_close`) : note et extraction sont effacées de la ligne ;
---   · un écran fermé sans prévenir : `capture_job_purge` (worker) vide tout job de plus
---     de 15 minutes et annule celui que personne n'attend plus.
+--   · un écran fermé sans prévenir : `capture_job_purge` (worker, toutes les 5 minutes)
+--     vide tout job de plus de 10 minutes et annule celui que personne n'attend plus —
+--     15 minutes en file au plus. `last_error` reste : il ne porte jamais de contenu
+--     (type de la panne, quota, routage sans adresse).
 --
 -- La cadence est bornée ICI (`rate_limit_hit`, 071, action `capture_job`), pas dans
 -- l'app : un compte qui appelle la RPC à la main ne fait pas tourner le worker en boucle.

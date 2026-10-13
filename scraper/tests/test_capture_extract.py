@@ -267,12 +267,46 @@ class CaptureJobTests(unittest.TestCase):
         self.assertEqual(len(self.store["llm_usage"]), 1)  # l'appel a eu lieu : il est compté
 
     def test_a_model_failure_is_said_once_and_not_retried_later(self) -> None:
-        job, model = self._job(), FakeModel(billed=True, fail=RuntimeError("529 overloaded"))
+        class Overloaded(RuntimeError):
+            status_code = 529
+
+        job, model = self._job(), FakeModel(billed=True, fail=Overloaded("overloaded"))
 
         self.assertEqual(self._run(job, model), "failed")
 
         self.assertEqual((job["status"], job["result"]), ("failed", {"reason": "error"}))
-        self.assertIn("529", job["last_error"])
+        # De la panne, la file garde le type et le statut — jamais le message (voir plus bas).
+        self.assertEqual(job["last_error"], "Overloaded 529")
+
+    def test_what_a_failure_quotes_never_reaches_a_log_or_the_queue(self) -> None:
+        """Le backend CLI cite la sortie de `claude` dans ses erreurs (« sortie non JSON
+        ('…') ») : c'est la réponse du modèle, donc des noms tirés de la note."""
+        leak = RuntimeError("claude : sortie non JSON ('{\"first_name\": \"Lina\", \"last_na')")
+        job = self._job(user="u0", backend=routing.CLI)
+
+        self._run(job, FakeModel(billed=False, fail=leak))
+
+        self.assertEqual(job["last_error"], "RuntimeError")
+        self.assertNotIn("lina", " ".join(self.logs).lower())
+
+    def test_a_routing_refusal_never_names_the_account(self) -> None:
+        job = self._job()
+        refusal = routing.RoutingError(f"backend imposé : interdit (sdk pour {EXT})")
+        with mock.patch.object(routing, "resolve_for_user", side_effect=refusal):
+            llm_worker.run_job(self.db, job, routing.SDK, log=self.logs.append)
+
+        said = f"{job['last_error']} {' '.join(self.logs)}"
+        self.assertNotIn(EXT, said)
+        self.assertIn("[compte]", job["last_error"])
+
+    def test_the_note_keeps_its_own_slot_so_a_long_scoring_pass_does_not_hold_it(self) -> None:
+        """Le budget global d'appels (deux à la fois) est tenu par les passes de notation :
+        la note de quelqu'un qui attend ne fait pas la queue derrière elles."""
+        job, model = self._job(), FakeModel(billed=True)
+        self._run(job, model)
+
+        self.assertEqual(model.limiter_config.slots, 1)
+        self.assertTrue(model.limiter_config.lock_dir.endswith("capture"))
 
     def test_an_answer_that_is_not_an_object_is_a_failure_not_an_extraction(self) -> None:
         for answer in ("Voici la fiche demandée.", "[1, 2]"):
@@ -361,7 +395,7 @@ class CaptureLaneTests(unittest.TestCase):
                 limit=5,
                 stop=stop,
                 log=lambda _m: None,
-                captures=lane_client,
+                capture_client=lane_client,
             )
 
         self.assertEqual(ran, [rescore["id"]])

@@ -60,13 +60,15 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
    note qu'une personne attend DEVANT SON ÉCRAN parce que Gemini n'a pas répondu (propriétaire), ou
    parce que son compte n'a pas Gemini (tous les autres). Elle a sa voie rapide : un fil à part
    regarde la file toutes les 2 s, pour qu'une longue passe de notation ne la fasse pas patienter.
-   Un appel, dans le processus (`capture_extract.py`), 45 s au plus. Avant l'appel : interrupteur
+   Un appel, dans le processus (`capture_extract.py`), 45 s au plus, avec son propre slot du
+   limiteur (il ne fait pas la queue derrière une passe de notation). Avant l'appel : interrupteur
    `KAIRO_CAPTURE_PUBLIC` (absent = ouvert ; `0` = plus aucune lecture pour les comptes publics,
    l'écran dit de compléter à la main), plafond global, plafond du compte, quota du plan
    (`capture_extractions_per_month` : 30 en gratuit, 300 en Pro — défaut du 13/10, à confirmer
    par Ben). Refus, panne ou note de plus de 3 minutes : le job est fermé avec sa raison, jamais
    « retenté plus tard ». Toutes les 5 minutes, `capture_job_purge` efface les notes restées en
-   file plus de 15 minutes. L'appel est compté (`llm_usage`, kind `capture_extract`).
+   file plus de 10 minutes. D'une panne, le journal et `last_error` ne gardent que le type et le
+   statut, jamais le message (il peut citer la réponse du modèle). L'appel est compté (`llm_usage`, kind `capture_extract`).
    **Le compte du propriétaire** passe par son abonnement : LaunchAgent
    `scraper/com.ben.kairo-capture-worker.plist` sur son Mac (`llm_worker.py --backend claude-cli
    --captures`, en continu, ce type de job seulement). Installation : en tête du fichier. Mac

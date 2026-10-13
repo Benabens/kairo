@@ -53,7 +53,7 @@ from dotenv import load_dotenv
 
 import capture_extract
 import db
-from scoring import llm, plans, routing
+from scoring import limiter, llm, plans, routing
 from scoring.jobs import EX_PENDING, accumulate_usage, advance_progress
 
 ROOT = Path(__file__).resolve().parent
@@ -120,7 +120,9 @@ NO_LLM_PASS_TIMEOUT_S = 900
 # toutes les 5 minutes.
 CAPTURE_POLL_S: dict[str, float] = {routing.SDK: 2.0, routing.CLI: 3.0}
 CAPTURE_PURGE_EVERY_MIN = 5
-CAPTURE_KEEP_MIN = 15
+# Une note reste en file 15 minutes au plus (c'est ce que dit la politique de confidentialité) :
+# effacée passé 10 minutes, par un ménage qui repasse toutes les 5.
+CAPTURE_KEEP_MIN = 10
 _CAPTURE_COLUMNS = "id,user_id,kind,payload,backend,status,attempts,created_at"
 
 
@@ -707,8 +709,22 @@ def _fail_capture(
     return "failed"
 
 
+def _capture_failure(exc: BaseException) -> str:
+    """Ce que la file et le journal gardent d'une panne du modèle : son TYPE et, s'il y en a
+    un, son statut HTTP. Jamais son message — le backend CLI y cite la sortie de `claude`,
+    donc la réponse du modèle, donc des noms tirés de la note."""
+    status = getattr(exc, "status_code", None)
+    return f"{type(exc).__name__} {status}" if isinstance(status, int) else type(exc).__name__
+
+
 def _bound_capture_call(llm_client) -> None:
-    """Un appel court, sans longue série de nouvelles tentatives : l'écran attend une minute."""
+    """Un appel court, sans longue série de nouvelles tentatives : l'écran attend une minute.
+    Et son propre slot d'appel : le budget global (deux appels à la fois) est tenu par les
+    passes de notation, derrière lesquelles la note de quelqu'un qui attend ne fait pas la
+    queue — au plus un appel de plus sur la machine."""
+    llm_client.limiter_config = limiter.LimiterConfig(
+        lock_dir=os.path.join(limiter.LOCK_DIR, "capture"), slots=1
+    )
     backend = getattr(llm_client, "backend", None)
     if hasattr(backend, "timeout"):  # CLI : durée du sous-processus `claude -p`
         backend.timeout = capture_extract.CALL_TIMEOUT_S
@@ -769,7 +785,8 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
     except routing.QuotaExceeded as e:
         return _fail_capture(client, job, "quota", str(e), log=log, retry_at=e.retry_at)
     except (routing.BackendUnavailable, routing.RoutingError) as e:
-        return _fail_capture(client, job, "error", str(e), log=log)
+        # Un refus de routage peut nommer le compte : jamais une adresse en file ni au journal.
+        return _fail_capture(client, job, "error", str(e).replace(email, "[compte]"), log=log)
     if not _claim(
         client,
         job_id,
@@ -786,9 +803,7 @@ def run_capture_job(client, job: dict, backend: str, *, log=print) -> str:
     try:
         extraction = capture_extract.extract(route.client, {**payload, "note": note})
     except Exception as exc:  # noqa: BLE001 — quelle que soit la panne, l'écran doit le savoir
-        # Le message d'une panne ne cite pas la note ; on s'en assure quand même.
-        detail = f"{type(exc).__name__}: {exc}".replace(note, "[note]")
-        return _fail_capture(client, job, "error", detail, log=log, running=True)
+        return _fail_capture(client, job, "error", _capture_failure(exc), log=log, running=True)
     finally:
         try:
             # Un appel payé est compté, que sa réponse ait servi ou non (sdk seulement).
@@ -971,17 +986,17 @@ def serve(
     limit: int,
     stop: threading.Event,
     log=print,
-    captures=None,
+    capture_client=None,
 ):
-    """Boucle du worker (Railway) : file, notation du jour, jusqu'à SIGTERM. `captures` : un
-    second client de base — les notes de la Capture ont alors leur fil à elles, et cette
+    """Boucle du worker (Railway) : file, notation du jour, jusqu'à SIGTERM. `capture_client` :
+    un second client de base — les notes de la Capture ont alors leur fil à elles, et cette
     boucle les lui laisse."""
     lane: tuple[str, ...] = ()
-    if captures is not None:
+    if capture_client is not None:
         lane = (capture_extract.KIND,)
         threading.Thread(
             target=serve_captures,
-            args=(captures, backend),
+            args=(capture_client, backend),
             kwargs={"interval": CAPTURE_POLL_S[backend], "stop": stop, "log": log},
             name="captures",
             daemon=True,
@@ -1081,7 +1096,7 @@ def main() -> None:
             limit=args.limit,
             stop=stop,
             log=lambda m: print(m, flush=True),
-            captures=db.get_client(),
+            capture_client=db.get_client(),
         )
         print("Arrêt demandé — worker arrêté proprement.", flush=True)
         return

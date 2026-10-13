@@ -26,7 +26,7 @@ KIND = "capture_extract"
 # Borne la sortie facturée ; le JSON attendu tient largement dans ce budget (comme côté app).
 MAX_OUTPUT_TOKENS = 2000
 # Quelqu'un attend devant son écran, une minute au plus (`WAIT_MS`, capture-flow.tsx) : passé
-# ce délai, lire la note serait payer une réponse que personne ne lira.
+# trois minutes, lire la note serait payer une réponse que personne ne lira.
 STALE_AFTER_S = 180
 # Durée d'UN appel : l'écran n'attend pas davantage.
 CALL_TIMEOUT_S = 45.0
