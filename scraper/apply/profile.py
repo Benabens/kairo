@@ -264,6 +264,14 @@ def _wa_entry(profile: dict | None, country: str) -> str:
     return "EU" if isinstance(wa.get("EU"), dict) else country
 
 
+def asked_country(label: str, country: str | None = None) -> str | None:
+    """Le pays que vise une question de droit au travail (ISO-2, ou « EU ») : celui que NOMME
+    le libellé, sinon celui du poste (`country`). Le pays lui-même — pas l'entrée du profil qui
+    en tient lieu (`_wa_entry`)."""
+    named = next((c for c, rx in _COUNTRY_RX if rx.search(label)), None) or named_country(label)
+    return named or country
+
+
 def sensitive_key(
     label: str, profile: dict | None = None, country: str | None = None
 ) -> str | None:

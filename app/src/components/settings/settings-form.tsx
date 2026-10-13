@@ -206,7 +206,7 @@ export function SettingsForm() {
             label="Pays sans visa"
             effect="score"
             count={profile.workCountries.length}
-            help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse."
+            help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse. Le copilote y répond aussi « autorisé·e, sans parrainage » quand un formulaire le demande."
           >
             <PlaceChoices list="workCountries" places={profile} onChange={patch} />
           </Field>
@@ -215,7 +215,7 @@ export function SettingsForm() {
             label="Pays avec visa"
             effect="score"
             count={profile.visaCountries.length}
-            help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis."
+            help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis. Le copilote y répond « parrainage de visa requis »."
           >
             <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
           </Field>

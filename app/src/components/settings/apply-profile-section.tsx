@@ -239,7 +239,7 @@ export function ApplyProfileSection() {
         </p>
       ) : null}
       <fieldset className="ap-fieldset" disabled={loaded.sensitiveState === "unavailable"} aria-labelledby="ap-sensitive">
-        <Row label="Droit au travail" help="Par pays du poste. Un pays de l'Union sans ligne propre suit « Union européenne ».">
+        <Row label="Droit au travail" help="Par pays du poste. Un pays de l'Union sans ligne propre suit « Union européenne ». Un pays sans réponse ici suit tes « Pays sans visa » et « Pays avec visa » ; si les deux se contredisent, la question t'est posée.">
           <div className="ap-table" role="group" aria-label="Droit au travail par pays">
             {WORK_COUNTRIES.map((c) => (
               <div className="ap-line" key={c}>

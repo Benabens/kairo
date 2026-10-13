@@ -138,6 +138,11 @@ def _countries(values: object) -> frozenset[str]:
     return frozenset(out)
 
 
+def country_label(code: str) -> str:
+    """Le pays tel qu'on le dit à la personne (« Royaume-Uni ») ; à défaut, son code."""
+    return _COUNTRY_LABEL.get(code, code)
+
+
 @dataclass(frozen=True, slots=True)
 class Seeker:
     """Ce qu'un compte déclare et que les règles lisent. Vide = aucune règle."""

@@ -44,7 +44,7 @@ import apply_plan
 import db
 import fit
 import personal
-from apply import ats, cloud, copilot, fill, sealed
+from apply import ats, cloud, copilot, fill, sealed, work_rights
 from apply import profile as prof
 from apply.greenhouse import board_and_id, fetch_education, fetch_schema, valid_job
 from apply.planner import Planner
@@ -312,6 +312,7 @@ def handle(
     bank: dict,
     llm,
     documents: dict[str, str] | None = None,
+    rights: work_rights.Rights | None = None,
     fetch=fetch_schema,
     fetch_education=fetch_education,
     log=print,
@@ -377,7 +378,9 @@ def handle(
         previous = _carried(app.get("dossier"), form)
         dossier = copilot.resolve(
             # Les brouillons déjà rédigés à la passe d'avant ne sont pas redemandés au modèle.
-            Planner(profile, bank, llm=None if attempt else llm, documents=documents),
+            Planner(
+                profile, bank, llm=None if attempt else llm, documents=documents, rights=rights
+            ),
             survey=survey,
             schema=schema,
             token=token,
@@ -461,6 +464,26 @@ class Account:
     # Documents que la personne tient sur CETTE machine (profil local du propriétaire) : fait
     # du profil → nom. Ceux qu'un compte a déposés dans Kairo s'y ajoutent à chaque tâche.
     documents: dict[str, str] = field(default_factory=dict)
+
+
+def declared_rights(client, user: str) -> work_rights.Rights | None:
+    """Les pays où le compte dit travailler sans visa / avec visa (Réglages, `profile`,
+    migration 090). Illisibles ou jamais renseignés : None — le profil candidat répond seul.
+    Rien n'en est écrit au journal."""
+    try:
+        rows = (
+            client.table("profile")
+            .select("work_countries,visa_countries")
+            .eq("user_id", user)
+            .limit(1)
+            .execute()
+            .data
+        )
+    except Exception:  # noqa: BLE001 — base d'avant la 090, réseau : pas de pays déclarés
+        return None
+    row = rows[0] if rows else {}
+    rights = work_rights.Rights.declared(row.get("work_countries"), row.get("visa_countries"))
+    return rights if rights.work or rights.visa else None
 
 
 def _local_documents(profile: dict) -> dict[str, str]:
@@ -717,6 +740,7 @@ def run_once(client_for, backend: str, worker: str, *, account, stranded=None, l
                 # Ce que l'extension pourra déposer : les documents déposés dans Kairo (ils
                 # passent devant), sinon un fichier du profil local.
                 documents={**served.documents, **cloud.stored_documents(client, task["user_id"])},
+                rights=declared_rights(client, task["user_id"]),
                 log=log,
             )
             fields = {"status": "done", "result": result, "message": None}

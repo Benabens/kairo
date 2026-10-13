@@ -26,7 +26,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from apply import dates, languages
+from apply import dates, languages, work_rights
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 
@@ -496,8 +496,13 @@ class Planner:
         llm=None,
         today=None,
         documents: dict[str, str] | None = None,
+        rights: work_rights.Rights | None = None,
     ) -> None:
         self.profile = profile
+        # Les pays où le compte dit travailler sans visa / avec visa (Réglages, migration 090) :
+        # ils répondent au droit au travail là où le profil candidat est muet, et retiennent
+        # une réponse qui les contredit. None : seul le profil candidat répond.
+        self.rights = rights
         # Documents du profil quand ils ne sont pas des fichiers de cette machine (cloud) :
         # chemin du profil → nom du fichier déposé. None : chemins locaux (profil de Ben).
         self.documents = documents
@@ -515,10 +520,19 @@ class Planner:
         places = job_countries(job)
         if country is not None or len(places) < 2:
             return country, False
-        answers = {prof.sensitive_answer(label, self.profile, c) for c in places}
+        answers = {self._sensitive_answer(label, c)[0] for c in places}
         if len(answers) == 1 and None not in answers:
             return places[0], False
         return None, None not in answers
+
+    def _sensitive_answer(self, label: str, country: str | None) -> tuple[str | None, str | None]:
+        """(réponse, raison) à une question sensible : celle du profil candidat, tenue par les
+        pays que le compte a déclarés pour le droit au travail (`work_rights.Rights.settle`)."""
+        answer = prof.sensitive_answer(label, self.profile, country)
+        if self.rights is None:
+            return answer, None
+        key = prof.sensitive_key(label, self.profile, country)
+        return self.rights.settle(key, prof.asked_country(label, country), answer)
 
     def _beyond_my_degree(self, label: str) -> str | None:
         """La question porte-t-elle sur un diplôme AU-DESSUS de celui que prépare le profil
@@ -853,8 +867,11 @@ class Planner:
             # Droit au travail / sponsoring : le pays que nomme la question, sinon celui du
             # poste (« in the country in which you are applying »).
             country, split = self._country_for(label, job)
-            answer = prof.sensitive_answer(label, self.profile, country)
+            answer, declared = self._sensitive_answer(label, country)
             common = {"profile_key": prof.sensitive_key(label, self.profile, country)}
+            if declared:
+                # Tirée des pays déclarés, ou retenue parce qu'elle les contredit : dit.
+                common["advice"] = {"why": declared}
             if split:
                 # Plusieurs pays, pas la même réponse pour tous : dit, sans la réponse.
                 common["advice"] = {
