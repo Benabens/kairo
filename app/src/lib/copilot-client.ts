@@ -5,7 +5,7 @@
  * relu côté serveur par l'extension : ni jeton ni réponse ne passent par ce message
  * (docs/COPILOT-SPEC.md § 12.1).
  */
-import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type AttestationType, type CopilotError, type PairedExtension } from "./copilot";
+import { ATTESTATION_TYPES, COPILOT_EXTENSION_ID, type AttestationChoice, type AttestationType, type CopilotError, type ExtensionReply, type PairedExtension } from "./copilot";
 
 /** Où mène l'action d'un message d'échec : la fiche du Chrome Web Store, ou le guide de l'app. */
 export interface OpenHelp {
@@ -23,8 +23,6 @@ export type OpenResult =
   | { ok: true; opened: number; rulesSeeded?: true; resumed?: true; generic?: true }
   | { ok: false; message: string; signedOut?: true; missing?: true; reload?: true; help?: OpenHelp };
 
-/** Ce qu'une extension répond au site. `paired` (ping, versions récentes) : connectée à un compte ou non. */
-type ExtensionReply = { ok?: boolean; opened?: number; queued?: number; code?: string; version?: string; paired?: boolean } | null;
 
 /** Ce qu'il faut pour parler à `/api/copilot/*` depuis le site : la session, et le réseau. */
 export interface ApiDeps {
@@ -35,7 +33,7 @@ export interface ApiDeps {
 
 export interface OpenDeps extends ApiDeps {
   /** Message à l'extension ; null : absente, ou sans réponse après `timeoutMs`. */
-  send: (extensionId: string, message: unknown, timeoutMs?: number) => Promise<ExtensionReply>;
+  send: (extensionId: string, message: unknown, timeoutMs?: number) => Promise<ExtensionReply | null>;
   /**
    * Une extension qui accepte les messages de ce site est-elle installée dans ce navigateur ?
    * Chrome n'expose `chrome.runtime.sendMessage` à une page que dans ce cas : présente et sans
@@ -156,7 +154,7 @@ async function locate(deps: OpenDeps): Promise<Located> {
 type OpenFailure = Extract<OpenResult, { ok: false }>;
 
 /** Aucune extension n'a répondu au ping : absente (l'installer) ou muette (la recharger). Rien n'a été créé. */
-function unreachable(deps: OpenDeps): OpenFailure {
+function noExtension(deps: OpenDeps): OpenFailure {
   if (deps.present?.()) return { ok: false, reload: true, message: MUTE, help: RELOAD_HELP };
   const help = deps.installUrl ? { label: "Installer l'extension", url: deps.installUrl } : { label: "Guide d'installation", url: INSTALL_GUIDE };
   return { ok: false, missing: true, message: NO_EXTENSION, help };
@@ -168,7 +166,7 @@ function unreachable(deps: OpenDeps): OpenFailure {
  */
 async function reachable(deps: OpenDeps): Promise<{ ok: true; id: string } | OpenFailure> {
   const found = await locate(deps);
-  if (!found) return unreachable(deps);
+  if (!found) return noExtension(deps);
   // Elle dit dès le ping qu'aucun compte ne lui est connecté : inutile de créer un lot qu'elle refusera.
   if (found.paired === false) return { ok: false, signedOut: true, message: NOT_PAIRED };
   return { ok: true, id: found.id };

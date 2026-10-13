@@ -12,10 +12,11 @@
  * puis ce que le plafond de candidatures d'un employeur retient hors du lot.
  */
 import { ficheActions } from "./actions";
-import { AGGREGATOR_LABELS, aggregatorOf, FILLED_BY_COPILOT, loginFirst, PLATFORM_LABELS, platformOfOffer, postingOf, type Platform } from "./ats";
+import { AGGREGATOR_LABELS, aggregatorOf, FILLED_BY_COPILOT, loginFirst, PLATFORM_LABELS, platformOfOffer, postingOf, profileStepAfterLogin, type Platform } from "./ats";
 import { MAX_BATCH } from "./copilot";
 import { isGreenhouse } from "./dossier";
-import { currentStepOf, type Step } from "./timeline";
+import { employerCaps, employerKey, isSentStep } from "./employer-limit";
+import { currentStepOf } from "./timeline";
 import type { ApplicationEvent, ApplyStatus, OpportunityWithApplication } from "./types";
 
 /**
@@ -75,8 +76,6 @@ const COVERAGE_RANK: Record<QueueCoverage, number> = { full: 0, basics: 1, detou
 const DOSSIER_RANK: Record<QueueDossier, number> = { ready: 0, draft: 1, none: 2 };
 /** Relevé du classement : l'annonce demande, preuve à l'appui, un niveau au-dessus du profil (`scraper/scoring/feasibility.py`). */
 const OVER_LEVEL_FLAG = "niveau:trop-haut";
-/** Une candidature partie chez l'employeur — refusée ou sans réponse, elle a compté. */
-const SENT_STEPS: readonly Step[] = ["sent", "followed_up", "replied", "oa", "phone_screen", "tech_interview", "final_round", "offer", "rejected", "ghosted"];
 
 function coverageOf(opp: OpportunityWithApplication): Pick<QueueRow, "coverage" | "platform" | "platformId" | "login"> {
   if (isGreenhouse(opp)) return { coverage: "full", platform: PLATFORM_LABELS.greenhouse, platformId: "greenhouse", login: false };
@@ -94,9 +93,6 @@ function dossierOf(status: ApplyStatus | null): QueueDossier {
   return status === "drafted" || status === "needs_human" ? "draft" : "none";
 }
 
-/** Le même employeur, écrit comme ses annonces l'écrivent : casse et espaces ne comptent pas. */
-const employerKey = (company: string): string => company.trim().replace(/\s+/g, " ").toLowerCase();
-
 /** Où se range une ligne : ce qui part d'abord, l'agrégateur, le niveau trop haut, puis ce que le plafond retient. */
 const groupOf = (r: QueueRow): number => (r.limit?.over ? 3 : r.overLevel ? 2 : r.coverage === "detour" ? 1 : 0);
 
@@ -113,21 +109,27 @@ function byPriority(a: QueueRow, b: QueueRow): number {
   );
 }
 
-/** Les candidatures de la file, dans l'ordre où les enchaîner. */
-export function sendQueue(tracked: OpportunityWithApplication[], events: Record<string, ApplicationEvent[]>, facts: QueueFacts = {}): QueueRow[] {
+/**
+ * Les candidatures de la file, dans l'ordre où les enchaîner. `tracked` : les cartes de l'écran.
+ * `everything` : TOUTES les offres suivies du compte (autres espaces et archivées comprises) —
+ * le plafond d'un employeur se compte sur elles, comme le fait le serveur ; défaut : `tracked`.
+ */
+export function sendQueue(
+  tracked: OpportunityWithApplication[],
+  events: Record<string, ApplicationEvent[]>,
+  facts: QueueFacts = {},
+  everything: OpportunityWithApplication[] = tracked,
+): QueueRow[] {
+  const caps = employerCaps(
+    everything.flatMap((opp) =>
+      opp.application ? [{ company: opp.company, applyLimit: facts[opp.id]?.applyLimit, sent: isSentStep(currentStepOf(opp.application, events[opp.application.id] ?? [])) }] : [],
+    ),
+  );
   const rows: QueueRow[] = [];
-  /** Par employeur : candidatures déjà envoyées, et le plafond le plus strict lu dans une de ses annonces. */
-  const sent = new Map<string, number>();
-  const caps = new Map<string, { max: number; quote: string }>();
   for (const opp of tracked) {
     const app = opp.application;
-    if (!app) continue;
-    const employer = employerKey(opp.company);
-    const cap = facts[opp.id]?.applyLimit;
-    if (cap && cap.max >= 1 && cap.max < (caps.get(employer)?.max ?? Infinity)) caps.set(employer, cap);
-    if (SENT_STEPS.includes(currentStepOf(app, events[app.id] ?? []))) sent.set(employer, (sent.get(employer) ?? 0) + 1);
     // Même règle que le bouton de la fiche : avant l'envoi, sur une annonce à l'adresse sûre.
-    if (!ficheActions(opp, app, events[app.id] ?? [], { canLinkNetwork: false }).copilot) continue;
+    if (!app || !ficheActions(opp, app, events[app.id] ?? [], { canLinkNetwork: false }).copilot) continue;
     // Le cloud est en train d'envoyer, ou a envoyé : ce n'est plus à enchaîner.
     if (app.applyStatus === "submitting" || app.applyStatus === "submitted") continue;
     rows.push({
@@ -149,9 +151,8 @@ export function sendQueue(tracked: OpportunityWithApplication[], events: Record<
     const employer = employerKey(row.company);
     const cap = caps.get(employer);
     if (!cap) continue;
-    const already = sent.get(employer) ?? 0;
     const used = taken.get(employer) ?? 0;
-    row.limit = { ...cap, sent: already, over: already + used >= cap.max };
+    row.limit = { max: cap.max, quote: cap.quote, sent: cap.sent, over: cap.sent + used >= cap.max };
     if (!row.limit.over) taken.set(employer, used + 1);
   }
   return rows.sort((a, b) => groupOf(a) - groupOf(b) || byPriority(a, b));
@@ -192,14 +193,10 @@ export function queueSummary(all: QueueRow[]): string {
   return `${head}, dont ${full} ${filled}.`;
 }
 
-/**
- * Ce que le site demande à la personne avant le formulaire, en mots ; null : rien. Eightfold :
- * après la connexion, une étape « crée ton profil » dont elle clique elle-même le bouton
- * (test réel du 13/10).
- */
+/** Ce que le site demande à la personne avant le formulaire, en mots ; null : rien (`lib/ats.ts`, `LOGIN_FIRST`). */
 function loginNote(row: QueueRow): string | null {
   if (!row.login) return null;
-  return row.platformId === "eightfold" ? "connexion requise, puis 1 clic de toi" : "connexion requise";
+  return profileStepAfterLogin(row.platformId) ? "connexion requise, puis 1 clic de toi" : "connexion requise";
 }
 
 /**

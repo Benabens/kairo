@@ -190,12 +190,23 @@ export function platformOfOffer(offer: { source?: string | null; url?: string | 
 }
 
 /**
- * Les plateformes qui demandent un compte candidat AVANT d'afficher le formulaire. La personne
- * s'y connecte elle-même : le copilote ne crée jamais de compte et ne tape jamais de mot de
- * passe. Eightfold : constaté le 13/10 (Millennium) ; Workday, Oracle : `docs/COPILOT-PLATFORMS.md`.
+ * Les plateformes qui demandent un compte candidat AVANT d'afficher le formulaire, et ce que ce
+ * compte demande en plus. La personne s'y connecte elle-même : le copilote ne crée jamais de
+ * compte et ne tape jamais de mot de passe. Eightfold : constaté le 13/10 (Millennium) — après
+ * la connexion, une étape « crée ton profil » dont elle clique elle-même le bouton ; Workday,
+ * Oracle : `docs/COPILOT-PLATFORMS.md`.
  */
-const LOGIN_FIRST: readonly Platform[] = ["workday", "oracle", "eightfold"];
+const LOGIN_FIRST: Partial<Record<Platform, { profileStep: boolean }>> = {
+  workday: { profileStep: false },
+  oracle: { profileStep: false },
+  eightfold: { profileStep: true },
+};
 
 export function loginFirst(platform: Platform | null | undefined): boolean {
-  return platform != null && LOGIN_FIRST.includes(platform);
+  return platform != null && platform in LOGIN_FIRST;
+}
+
+/** Après la connexion, le site demande encore un geste à la personne (« crée ton profil »). */
+export function profileStepAfterLogin(platform: Platform | null | undefined): boolean {
+  return platform != null && LOGIN_FIRST[platform]?.profileStep === true;
 }

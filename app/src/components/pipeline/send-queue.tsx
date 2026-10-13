@@ -8,7 +8,8 @@ import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import { formatDateShort } from "@/lib/format";
 import { fetchCopilotQuota, fetchQueueFacts } from "@/lib/data-actions";
 import { aiLine, aiPlan, heldRows, limitLine, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota, type QueueFacts } from "@/lib/send-queue";
-import { useAppState, useAppStore } from "@/lib/store";
+import { SPACES } from "@/lib/constants";
+import { selectTracked, useAppState, useAppStore } from "@/lib/store";
 import type { OpportunityWithApplication } from "@/lib/types";
 
 /**
@@ -32,8 +33,10 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   }, []);
   /** Relevés du classement et plafonds d'employeur des offres de la file ; vide tant que rien n'est lu. */
   const [facts, setFacts] = useState<QueueFacts>({});
-  // Les offres qui peuvent entrer dans la file (pas encore envoyées) : relues quand la liste change.
-  const factIds = tracked.filter((o) => o.application).map((o) => o.id).sort().join(",");
+  // TOUTES les offres suivies du compte (autres espaces et archivées comprises) : le plafond de
+  // candidatures d'un employeur se compte sur elles, comme le fait le serveur.
+  const everything = SPACES.flatMap((s) => selectTracked(state, s.id));
+  const factIds = everything.map((o) => o.id).sort().join(",");
   useEffect(() => {
     let live = true;
     if (factIds) void fetchQueueFacts(factIds.split(",")).then((f) => { if (live) setFacts(f); }, () => undefined);
@@ -52,7 +55,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [store]);
 
-  const rows = sendQueue(tracked, state.events, facts);
+  const rows = sendQueue(tracked, state.events, facts, everything);
   if (rows.length === 0) return null;
   const plan = queuePlan(rows);
   // Le plafond de candidatures d'un employeur : dit AVANT de partir, et ses lignes en trop restent hors du lot.
@@ -98,7 +101,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           {queueSummary(rows)}
           {plan.later > 0 ? ` Les ${plan.now.length} premières maintenant, ${plan.later} ensuite.` : ""}
           {aiNote ? <span className="sendq-ai">{aiNote}</span> : null}
-          {limitNote ? <span className="sendq-ai">{limitNote}</span> : null}
+          {limitNote ? <span className="sendq-limit">{limitNote}</span> : null}
         </p>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => void start()} disabled={busy || plan.now.length === 0}>
           {busy ? "Préparation…" : "Enchaîner avec le copilote"}
@@ -132,11 +135,11 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur">
             {held.map((r) => (
               <li key={r.id}>
-                <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit ? `L'annonce dit : « ${r.limit.quote} »` : undefined}>
+                <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
                   <span className="mono rank" aria-hidden="true">—</span>
                   <Tile company={r.company} size={24} />
                   <span className="t">{r.title} — {r.company}</span>
-                  <span className="note" data-coverage={r.coverage} data-held="true">{queueRowNote(r)}</span>
+                  <span className="note" data-coverage={r.coverage}>{queueRowNote(r)}</span>
                   <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
                   <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
                 </button>

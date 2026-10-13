@@ -22,6 +22,12 @@ export interface FormSpec {
   form: string | ((doc: Document) => Element | null);
   /** Bouton FINAL : jamais cliqué, survolé, ciblé ni marqué. Un sélecteur, ou « cet élément en est-il (dans) un ? ». */
   finalButton: string | ((el: Element) => boolean);
+  /**
+   * Cet élément est-il dans une étape qui n'est PAS l'envoi de la candidature (« Enregistrer »
+   * d'un « crée ton profil ») ? Son bouton reste couvert par `finalButton` — le copilote n'y
+   * touche jamais — mais le clic de la PERSONNE n'y est pas lu comme son envoi.
+   */
+  ownStep?: (el: Element) => boolean;
   /** Messages d'erreur de validation que la page affiche après un envoi refusé. */
   errors: string;
   /** L'annonce de cette adresse et ce qu'elle affiche ; null : pas une page de cette plateforme. */
@@ -149,13 +155,15 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
           if (!confirmation(true) && [...doc.querySelectorAll(spec.errors)].some(isVisible)) on({ type: "errors" });
         }, 2500);
       };
+      /** Une étape du compte (« crée ton profil ») : la valider n'envoie pas la candidature. */
+      const ownStep = (el: EventTarget | null): boolean => el instanceof Element && (spec.ownStep?.(el) ?? false);
       listen("click", (e) => {
-        if (e.isTrusted && e.target instanceof Element && isFinal(e.target)) final();
+        if (e.isTrusted && e.target instanceof Element && isFinal(e.target) && !ownStep(e.target)) final();
       });
       listen("submit", (e) => {
         // Un envoi du formulaire déclenché par un bouton qui ne fait qu'avancer (« Next ») n'est pas SON envoi.
         const by = (e as SubmitEvent).submitter;
-        if (e.isTrusted && !clicked && inForm(e) && (!by || isFinal(by))) final();
+        if (e.isTrusted && !clicked && inForm(e) && (!by || isFinal(by)) && !ownStep(by ?? e.target)) final();
       });
 
       let confirmed = false;

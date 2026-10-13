@@ -33,7 +33,7 @@ const NEVER = "input[type=password], input[autocomplete^=cc-], input[autocomplet
 
 /** Le formulaire déjà reconnu dans ce document (aucune marque n'est posée dans la page). */
 const recognized = new WeakMap<Document, WeakRef<HTMLFormElement>>();
-/** Ceux reconnus comme une étape « crée ton profil » : leur bouton n'envoie pas la candidature. */
+/** Ceux reconnus comme une étape « crée ton profil » : les valider n'envoie pas la candidature (`ownStep`). */
 const profiles = new WeakSet<HTMLFormElement>();
 
 const shownControls = (form: Element): Element[] => [...form.querySelectorAll(CONTROLS)].filter((el) => isVisible(el));
@@ -135,11 +135,13 @@ function isFinalButton(el: Element): boolean {
   const label = (button instanceof HTMLInputElement ? button.value : (button.textContent ?? "")).replace(/\s+/g, " ").trim();
   if (NAVIGATION.test(label)) return false;
   const submits = button.matches("input") || !button.hasAttribute("type") || button.getAttribute("type")?.toLowerCase() === "submit";
-  const form = applicationForm(el.ownerDocument);
-  // « Enregistrer » d'une étape « crée ton profil » : le copilote n'y touche pas davantage (il ne
-  // clique jamais rien ici), mais le clic de la PERSONNE n'est pas l'envoi de sa candidature.
-  if (form && profiles.has(form)) return false;
-  return submits && button.closest("form") === form;
+  return submits && button.closest("form") === applicationForm(el.ownerDocument);
+}
+
+/** Cet élément est-il dans une étape « crée ton profil » ? (Son bouton reste un bouton que le copilote ne touche jamais.) */
+function inProfileStep(el: Element): boolean {
+  const form = el.closest("form");
+  return form instanceof HTMLFormElement && profiles.has(form);
 }
 
 export const GENERIC: FormSpec = {
@@ -148,6 +150,7 @@ export const GENERIC: FormSpec = {
   // Retrouvé à chaque regard, sans rien écrire dans la page : aucune marque posée avant le oui de la personne.
   form: applicationForm,
   finalButton: isFinalButton,
+  ownStep: inProfileStep,
   errors: "[role=alert], .error, .error-message, .invalid-feedback, [aria-invalid=true]",
   // Aucune adresse ne désigne ici une annonce : pas de référence. Le rattachement se fait
   // ailleurs, par le oui de la personne (binding.ts).

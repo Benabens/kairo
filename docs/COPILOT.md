@@ -287,7 +287,8 @@ que ce soit : sans extension, aucun lot. Le ping rend la version et dit si une s
 gardée. L'extension répond à TOUTE demande (`unsupported`, `invalid`, `offline`, `server`) : un
 silence passait pour « extension absente ». Un remplissage `queued` que personne n'a ouvert
 depuis 30 minutes est abandonné au prochain appel du compte (`expireOrphans`,
-`app/src/lib/copilot-server.ts`) ; une file entamée n'est pas touchée. Détail et causes :
+`app/src/lib/copilot-server.ts`) ; une file entamée n'est pas touchée, ni un remplissage dont
+l'extension a ouvert l'onglet (elle le signale par un PATCH vide, état inchangé). Détail et causes :
 `docs/copilot-mlp/RAPPORT.md`.
 
 ## Ouvert

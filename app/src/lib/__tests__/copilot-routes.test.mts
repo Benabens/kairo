@@ -371,6 +371,21 @@ describe("POST /batches : un remplissage que personne n'a ouvert n'est pas repri
     }
   });
 
+  it("l'extension a ouvert l'onglet (signe de vie, sans changer d'état) : ce n'est plus un orphelin, même si la personne met une heure à se connecter sur le site", async () => {
+    const [run] = await start();
+    // Mode générique : aucun script de page ne parle avant le oui de la personne — c'est le service worker qui signale l'ouverture.
+    const [status] = await call(R.run.PATCH, "PATCH", `/runs/${run}`, { body: {}, params: { id: run } });
+    assert.deepEqual([status, runRow(run).state], [200, "queued"]);
+    const undo = later(75);
+    try {
+      const [, body] = await call(R.runs.GET, "GET", "/runs?live=1");
+      assert.deepEqual((body.runs as Row[]).map((r) => r.id), [run]);
+      assert.equal(runRow(run).state, "queued");
+    } finally {
+      undo();
+    }
+  });
+
   it("une file en cours n'est pas touchée : ses candidatures pas encore ouvertes attendent leur tour", async () => {
     const [first, second] = await start([APP_NO_FORM, APP]);
     await call(R.run.PATCH, "PATCH", `/runs/${first}`, { body: { state: "opening" }, params: { id: first } });
@@ -432,6 +447,24 @@ describe("POST /batches : le plafond de candidatures d'un employeur (« maximum 
     const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
     assert.deepEqual([status, body], [409, { error: { code: "employer_limit", message: "Pinterest accepte 2 candidatures au plus (son annonce : « you may submit a maximum of 2 applications »), et tu en as déjà envoyé 2. Cette candidature n'a pas été ouverte." } }]);
     assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [0, 0]);
+  });
+
+  it("le plafond lu dans une AUTRE annonce suivie du même employeur vaut aussi (même règle que la file)", async () => {
+    Object.assign(db.tables.opportunity.find((o) => o.id === OPP)!, { apply_limit: null, apply_limit_quote: null });
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, (body.error as Row).code], [409, "employer_limit"]);
+  });
+
+  it("un remplissage déjà ouvert chez cet employeur occupe une place : les fiches ne s'ouvrent pas une à une au-delà du plafond", async () => {
+    // Une candidature partie, une autre en cours de remplissage (pas encore envoyée) : la troisième attend.
+    Object.assign(db.tables.application.find((a) => a.id === APP_C)!, { status: "saved", current_step: "wishlist" });
+    await start([APP_C]);
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal(status, 409);
+    assert.equal((body.error as Row).message, "Pinterest accepte 2 candidatures au plus (son annonce : « you may submit a maximum of 2 applications »), et tu en as déjà envoyé 1 et 1 est en cours dans le copilote. Cette candidature n'a pas été ouverte : ferme d'abord un remplissage en cours.");
+    // Rouvrir CE remplissage en cours, lui, ne compte pas contre lui-même.
+    const [again, resumed] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_C] } });
+    assert.deepEqual([again, resumed.resumed], [200, true]);
   });
 
   it("tant que le plafond n'est pas atteint : ouverte comme les autres", async () => {

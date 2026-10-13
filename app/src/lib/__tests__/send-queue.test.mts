@@ -170,6 +170,16 @@ describe("file « À envoyer » : le plafond de candidatures d'un employeur (« 
     assert.match(Q.limitLine(rows)!, /^Millennium accepte 2 candidatures au plus .* et tu en as déjà envoyé 1 : la mieux classée part, l'autre attend\./);
   });
 
+  it("comptées sur TOUTES les offres suivies du compte, pas seulement celles de l'écran : une candidature refusée, archivée ou d'un autre espace a compté (comme le serveur)", () => {
+    const refused = mlp("8", { status: "rejected" });
+    const sent = mlp("9", { status: "applied", applyStatus: "submitted" });
+    const [a, b] = [mlp("1", { score: 90 }), mlp("2", { score: 50 })];
+    // L'écran ne montre que les deux cartes à envoyer ; le plafond est lu dans une annonce hors de l'écran.
+    const rows = Q.sendQueue([a, b], {}, { [sent.id]: { applyLimit: { max: 2, quote: QUOTE } } }, [a, b, sent, refused]);
+    assert.deepEqual(rows.map((r) => [r.id, r.limit?.sent, r.limit?.over]), [[a.id, 2, true], [b.id, 2, true]]);
+    assert.equal(Q.queueSummary(rows), "Rien à enchaîner : 2 candidatures attendent derrière le plafond de leur employeur.");
+  });
+
   it("le même employeur écrit autrement (casse, espaces) est le même ; un autre employeur n'est pas concerné", () => {
     const [a, b, c] = [mlp("1", { score: 90 }), mlp("2", { score: 80, company: " millennium " }), mlp("3", { score: 70, company: "Millennium Management" })];
     const rows = queue([a, b, c], { [a.id]: { applyLimit: { max: 1, quote: "a maximum of 1 application" } } });

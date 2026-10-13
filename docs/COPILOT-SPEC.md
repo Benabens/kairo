@@ -854,6 +854,11 @@ alias ; jamais de sous-chaîne ; plusieurs candidates → aucune).
 - **Connexion** (Workday) : l'adaptateur reconnaît la page de connexion ou de création de
   compte → `blocked: login_required`, panneau « Connecte-toi, je reprends ensuite ». Il n'écrit
   dans aucun champ de cette page. Dès que le formulaire apparaît, le remplissage reprend seul.
+  *(13/10, décision de Ben après le test réel Millennium)* Une étape « crée ton profil » d'un
+  compte déjà ouvert — un petit formulaire qui demande le nom, sans mot de passe — n'est pas une
+  page de connexion : le copilote y préremplit le nom (« à vérifier ») ; son bouton reste
+  interdit au copilote comme un bouton final, mais le clic de la personne n'y est pas lu comme
+  l'envoi de la candidature (`docs/COPILOT-PLATFORMS.md`, « Sites à compte candidat »).
 - **Annonce fermée**, **formulaire introuvable** : états dédiés, dits tels quels.
 
 ### 8.4 Ordre, et ce que disent les données de Ben

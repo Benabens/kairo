@@ -58,6 +58,7 @@ import {
   type RunSummary,
   type RunView,
 } from "./copilot";
+import { employerCaps, employerKey, isSentStep } from "./employer-limit";
 import { fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";
@@ -519,47 +520,62 @@ async function expireOrphans(sb: SupabaseClient): Promise<void> {
   }
 }
 
-/** Une candidature partie chez l'employeur — refusée ou sans réponse, elle a compté (même liste que la file, `lib/send-queue.ts`). */
-const SENT_STEPS = ["sent", "followed_up", "replied", "oa", "phone_screen", "tech_interview", "final_round", "offer", "rejected", "ghosted"];
-const employerKey = (company: unknown): string => String(company ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+/** Lecture par paquets : une liste d'identifiants trop longue ne tient pas dans une adresse. */
+async function byIds<T>(ids: string[], read: (chunk: string[]) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[] | null> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const res = await read(ids.slice(i, i + 100));
+    if (res.error) return null;
+    out.push(...((res.data ?? []) as T[]));
+  }
+  return out;
+}
 
 /**
  * Le plafond de candidatures d'un employeur (« maximum of N applications », lu dans l'annonce
  * avec sa citation — `opportunity.apply_limit`, migration 111). Ce que la file dit avant de
- * partir, le serveur le tient : rien ne s'ouvre au-delà de N. Colonne absente ou illisible :
- * aucun plafond connu, rien n'est refusé.
+ * partir, le serveur le tient, par la MÊME règle (`lib/employer-limit.ts`) : le plafond vaut pour
+ * toutes les offres suivies de l'employeur, et comptent les candidatures parties, plus celles
+ * dont un remplissage est déjà ouvert — sans quoi il suffirait d'ouvrir les fiches une à une.
+ * Colonne absente ou illisible : aucun plafond connu, rien n'est refusé.
  */
 async function refuseOverEmployerLimit(sb: SupabaseClient, apps: JobRow[]): Promise<void> {
-  const offerIds = [...new Set(apps.map((a) => a.opportunity_id))];
-  const read = await sb.from("opportunity").select("id,company,apply_limit,apply_limit_quote").in("id", offerIds);
-  if (read.error) return;
-  const offers = (read.data ?? []) as { id: string; company: string | null; apply_limit: number | null; apply_limit_quote: string | null }[];
-  const caps = new Map<string, { company: string; max: number; quote: string }>();
-  for (const o of offers) {
-    if (typeof o.apply_limit !== "number" || o.apply_limit < 1 || !text(o.apply_limit_quote)) continue;
-    const key = employerKey(o.company);
-    if (key && o.apply_limit < (caps.get(key)?.max ?? Infinity)) caps.set(key, { company: String(o.company).trim(), max: o.apply_limit, quote: o.apply_limit_quote!.trim() });
-  }
-  if (caps.size === 0) return;
-  // Les candidatures du compte déjà parties, et l'employeur de chacune.
-  const inBatch = new Set(apps.map((a) => a.id));
   const mine = await rows<{ id: string; opportunity_id: string; current_step: string | null; apply_status: string | null }>(
     sb.from("application").select("id,opportunity_id,current_step,apply_status").limit(5000),
   );
-  const gone = mine.filter((a) => !inBatch.has(a.id) && (SENT_STEPS.includes(a.current_step ?? "") || a.apply_status === "submitted"));
-  const goneOffers = gone.length
-    ? await rows<{ id: string; company: string | null }>(sb.from("opportunity").select("id,company").in("id", [...new Set(gone.map((a) => a.opportunity_id))]))
-    : [];
-  const employerOf = new Map([...offers, ...goneOffers].map((o) => [o.id, employerKey(o.company)]));
+  type Offer = { id: string; company: string | null; apply_limit: number | null; apply_limit_quote: string | null };
+  const offers = await byIds<Offer>([...new Set(mine.map((a) => a.opportunity_id))], (chunk) =>
+    sb.from("opportunity").select("id,company,apply_limit,apply_limit_quote").in("id", chunk),
+  );
+  if (!offers) return;
+  const offerOf = new Map(offers.map((o) => [o.id, o]));
+  const sent = (a: (typeof mine)[number]): boolean => isSentStep(a.current_step) || a.apply_status === "submitted";
+  const caps = employerCaps(
+    mine.map((a) => {
+      const o = offerOf.get(a.opportunity_id);
+      return { company: o?.company, applyLimit: typeof o?.apply_limit === "number" && text(o.apply_limit_quote) ? { max: o.apply_limit, quote: o.apply_limit_quote! } : null, sent: sent(a) };
+    }),
+  );
+  if (caps.size === 0) return;
+  const employerOf = (applicationId: string): string => employerKey(offerOf.get(mine.find((a) => a.id === applicationId)?.opportunity_id ?? "")?.company);
+  const inBatch = new Set(apps.map((a) => a.id));
+  // Remplissages déjà ouverts pour d'AUTRES candidatures (pas encore parties) : ils occupent une place.
+  const live = await rows<{ application_id: string }>(sb.from("copilot_run").select("application_id").not("state", "in", "(submitted,abandoned)"));
+  const gone = new Set(mine.filter(sent).map((a) => a.id));
+  const open = [...new Set(live.map((r) => r.application_id))].filter((id) => !inBatch.has(id) && !gone.has(id));
   for (const [key, cap] of caps) {
-    const sent = gone.filter((a) => employerOf.get(a.opportunity_id) === key).length;
-    const wanted = apps.filter((a) => employerOf.get(a.opportunity_id) === key).length;
-    if (sent + wanted <= cap.max) continue;
+    const wanted = apps.filter((a) => employerOf(a.id) === key).length;
+    if (wanted === 0) continue;
+    const running = open.filter((id) => employerOf(id) === key).length;
+    if (cap.sent + running + wanted <= cap.max) continue;
     const s = (n: number): string => (n > 1 ? "s" : "");
     const head = `${cap.company} accepte ${cap.max} candidature${s(cap.max)} au plus (son annonce : « ${cap.quote} »)`;
-    const left = Math.max(0, cap.max - sent);
-    if (wanted === 1) refuse(409, "employer_limit", `${head}, et tu en as déjà envoyé ${sent}. Cette candidature n'a pas été ouverte.`);
-    refuse(409, "employer_limit", `${head}${sent > 0 ? `, et tu en as déjà envoyé ${sent}` : ""} : ce lot en compte ${wanted}. Gardes-en ${left === 0 ? "aucune" : left}, puis relance.`);
+    const already = [cap.sent > 0 ? `tu en as déjà envoyé ${cap.sent}` : "", running > 0 ? `${running} ${running > 1 ? "sont" : "est"} en cours dans le copilote` : ""].filter(Boolean).join(" et ");
+    if (wanted === 1) {
+      refuse(409, "employer_limit", `${head}, et ${already}. Cette candidature n'a pas été ouverte${running > 0 ? " : ferme d'abord un remplissage en cours" : ""}.`);
+    }
+    const left = Math.max(0, cap.max - cap.sent - running);
+    refuse(409, "employer_limit", `${head}${already ? `, et ${already}` : ""} : ce lot en compte ${wanted}. Gardes-en ${left === 0 ? "aucune" : left}, puis relance.`);
   }
 }
 
@@ -590,9 +606,10 @@ export function postBatch(request: Request): Promise<Response> {
     // Sous la RLS du compte : la candidature d'un autre n'est pas dans la réponse.
     const apps = await rows<JobRow>(sb.from("application").select(JOB_COLUMNS).in("id", ids));
     if (apps.length !== ids.length) refuse(404, "not_found", "Candidature introuvable.");
-    await refuseOverEmployerLimit(sb, apps);
-    // Un remplissage jamais ouvert depuis longtemps n'est pas « vivant » : il ne se reprend pas.
+    // Un remplissage jamais ouvert depuis longtemps n'est pas « vivant » : il ne se reprend pas,
+    // et n'occupe pas une place sous le plafond d'un employeur.
     await expireOrphans(sb);
+    await refuseOverEmployerLimit(sb, apps);
 
     // Les remplissages encore vivants de ces candidatures. Sous la RLS du compte : jamais celui d'un autre.
     const living = () => rows<RunRow>(sb.from("copilot_run").select(RUN_COLUMNS).in("application_id", ids).not("state", "in", "(submitted,abandoned)"));

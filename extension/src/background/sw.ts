@@ -142,6 +142,10 @@ async function openRun(run: RunSummary): Promise<number | null> {
   if (tab.id === undefined) return null;
   // Rattaché à l'onglet, pas encore à un document : celui qui s'y présentera devra être cette annonce.
   await bind(tab.id, { runId: run.id, jobRef: run.jobRef });
+  // Signe de vie, sans changer l'état : l'onglet de ce remplissage est ouvert. Sur un site que
+  // Kairo ne connaît pas, aucun script de page ne parle avant le oui de la personne — sans ce
+  // signe, le remplissage passerait pour jamais ouvert pendant qu'elle se connecte (30 min, serveur).
+  void api("PATCH", `/runs/${run.id}`, {});
   return tab.id;
 }
 

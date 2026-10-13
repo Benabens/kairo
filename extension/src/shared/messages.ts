@@ -92,11 +92,5 @@ export type ExternalRequest =
   | { type: "kairo:queue"; batchId: string }
   | { type: "kairo:run"; runId: string };
 
-/**
- * Ce que l'extension répond au site — TOUJOURS quelque chose : un silence passait pour « pas
- * d'extension » (test réel du 13/10). `unsupported` : cette version ne connaît pas la demande.
- * `paired` (ping) : une session Kairo est gardée ici.
- */
-export type ExternalReply =
-  | { ok: true; version?: string; paired?: boolean; opened?: number; queued?: number }
-  | { ok: false; code: string; version?: string };
+/** Ce que l'extension répond au site : un seul type, partagé avec lui (`app/src/lib/copilot.ts`). */
+export type { ExtensionReply as ExternalReply } from "@kairo/lib/copilot";

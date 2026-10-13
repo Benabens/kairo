@@ -99,3 +99,13 @@ test("Chrome vient d'être relancé (plus de jeton d'accès) et Kairo est injoig
   // Une panne de réseau n'est pas une déconnexion : rien n'est effacé, aucun code ne sera redemandé.
   expect(await ext.sw.evaluate(async () => (await chrome.storage.local.get("refresh_token")).refresh_token)).toBe("rafraichissement-banc");
 });
+
+test("ouvrir un lot : l'extension donne un signe de vie pour le remplissage dont elle ouvre l'onglet, sans en changer l'état", async ({ ext }) => {
+  // Sans lui, un remplissage en mode générique (aucun script de page avant le oui de la personne)
+  // passerait pour jamais ouvert, et serait abandonné pendant qu'elle se connecte sur le site.
+  await ext.context.route("https://boards.greenhouse.io/**", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Annonce</title>" }));
+  const say = await fromKairo(ext);
+  expect((await say({ type: "kairo:batch", batchId: BATCH })).reply).toMatchObject({ ok: true, opened: 1 });
+  // Un PATCH vide : le serveur y lit « vivant », l'état du remplissage ne bouge pas (c'est la page qui le fera avancer).
+  await expect.poll(() => kairo.calls.filter((c) => c.method === "PATCH").map((c) => c.body), { timeout: 5000 }).toContainEqual({});
+});
