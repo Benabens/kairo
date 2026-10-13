@@ -110,6 +110,31 @@ class RegistryFileTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
 
 
+class ReservedSourcesTests(unittest.TestCase):
+    def test_les_sources_que_le_fichier_reserve_activees_ou_non(self) -> None:
+        rows = [
+            {"company": "Société Générale", "provider": "socgen",
+             "slug": "careers.societegenerale.com", "owner_only": True},
+            {"company": "G-Research", "provider": "gresearch", "slug": "gresearch.com",
+             "owner_only": True, "enabled": False},
+            {"company": "DRW", "provider": "greenhouse", "slug": "drweng"},
+        ]
+        self.assertEqual(
+            registry.reserved_sources(rows),
+            {"ats:socgen:careers.societegenerale.com", "ats:gresearch:gresearch.com"},
+        )
+
+    def test_celles_du_fichier_reel(self) -> None:
+        self.assertEqual(
+            registry.reserved_sources(),
+            {
+                "ats:socgen:careers.societegenerale.com",
+                "ats:gresearch:gresearch.com",
+                "ats:deshaw:deshaw.com",
+            },
+        )
+
+
 class RegistryMergeTests(unittest.TestCase):
     FILE = [BoardTarget("greenhouse", "Acme", "acme")]
 

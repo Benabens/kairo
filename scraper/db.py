@@ -412,7 +412,24 @@ def _save(
     personal.write(client, notes)
 
 
-def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
+def _unconfirmed_reserved(client: Client, sources: set[str]) -> set[str]:
+    """Parmi ces sources réservées au propriétaire, celles que la BASE ne tient pas pour
+    fermées : migration 106 absente, registre pas encore synchronisé, base muette. Dans le
+    doute la source est rendue — aucune de ses offres n'est écrite."""
+    doubtful: set[str] = set()
+    for source in sorted(sources):
+        try:
+            public = client.rpc("kairo_source_is_public", {"p_source": source}).execute().data
+        except Exception:  # noqa: BLE001 — pas de réponse : pas de confirmation
+            public = None
+        if public is not False:
+            doubtful.add(source)
+    return doubtful
+
+
+def upsert_opportunities(
+    client: Client, rows: list[dict], *, reserved: set[str] | None = None
+) -> UpsertReport:
     """Upsert idempotent sur dedupe_hash. Ne réécrit que les lignes qui changent.
 
     Une même annonce peut revenir avec un titre ou un lieu reformulés (donc un
@@ -421,11 +438,29 @@ def upsert_opportunities(client: Client, rows: list[dict]) -> UpsertReport:
     dans le catalogue à chaque run. En dernier recours, par leur clé d'annonce
     (`_fetch_by_posting`) : la même annonce sous une autre forme d'adresse.
 
+    Les offres d'une source réservée au propriétaire que la base ne confirme pas fermée ne
+    sont pas écrites (`reserved` : ces sources, par défaut celles du fichier du registre).
+
     Les faits de l'annonce vont au catalogue ; la note, sa raison et le verdict
     des règles vont à la lecture du compte du client (`personal`). Chaque moitié
     n'est écrite que si ELLE a changé.
     """
     report = UpsertReport()
+    # Sources que le fichier du registre réserve au propriétaire (106) : écrites seulement
+    # si la base les tient pour fermées — sinon leurs offres entreraient OUVERTES. Retenues,
+    # elles reviennent au scan suivant.
+    if reserved is None:
+        from sources.registry import reserved_sources  # import tardif : sources lit dedupe
+
+        reserved = reserved_sources()
+    doubtful = _unconfirmed_reserved(client, reserved & {str(r.get("source")) for r in rows})
+    for source in sorted(doubtful):
+        count = sum(1 for r in rows if r.get("source") == source)
+        report.errors.append(
+            f"{source} — {count} offre(s) retenue(s) : source réservée au propriétaire que la "
+            "base ne tient pas pour fermée (migration 106, `registry_jobs.py sync`)"
+        )
+    rows = [r for r in rows if r.get("source") not in doubtful]
     if any(_has_reading(r) for r in rows):
         personal.user_of(client)  # compte inconnu : on refuse AVANT d'écrire quoi que ce soit
     existing = _fetch_by(client, "dedupe_hash", [r["dedupe_hash"] for r in rows])

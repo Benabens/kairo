@@ -118,22 +118,6 @@ def rank_readings(payloads: list[dict], ranker: ranking.Ranker) -> None:
             payload.update(ranker.reading(payload["score"], payload["score_reason"], payload))
 
 
-def withhold_unconfirmed(
-    client, payloads: list[dict], *, rows: list[dict] | None = None
-) -> tuple[list[dict], dict[str, int]]:
-    """Retient les offres d'une source réservée au propriétaire tant que la base ne la tient
-    pas pour fermée (`registry_jobs.unconfirmed_reserved`) : écrites maintenant, elles
-    entreraient au catalogue OUVERTES. Rend les offres à écrire et, par source retenue, le
-    nombre d'offres mises de côté — elles reviendront au scan suivant."""
-    doubtful = registry_jobs.unconfirmed_reserved(
-        client, {str(p.get("source") or "") for p in payloads}, rows=rows
-    )
-    if not doubtful:
-        return payloads, {}
-    withheld = Counter(p["source"] for p in payloads if p.get("source") in doubtful)
-    return [p for p in payloads if p.get("source") not in doubtful], dict(withheld)
-
-
 def _read_meta_file(path: Path) -> dict:
     """Lit un `.meta.json` (erreurs de scrape, coût LLM…), tolérant."""
     try:
@@ -205,17 +189,8 @@ def main() -> None:
 
         rank_readings(payloads, ranking.load(client, personal.user_of(client)))
 
-        payloads, withheld = withhold_unconfirmed(client, payloads)
-        for source, count in withheld.items():
-            print(f"⚠ {source} : {count} offre(s) retenue(s) — source réservée au propriétaire "
-                  "que la base ne tient pas pour fermée (migration 106, `registry_jobs.py sync`)")
-
         print(f"▸ opportunity : upsert de {len(payloads)} offres…")
         report = db.upsert_opportunities(client, payloads)
-        report.errors.extend(
-            f"{source} — {count} offre(s) retenue(s) : source réservée non confirmée par la base"
-            for source, count in withheld.items()
-        )
 
         # Chantier 3 : alerte les NOUVELLES offres au-dessus du seuil du profil
         # (le seuil réglé dans l'app fait foi ; repli sur profile.yaml).
