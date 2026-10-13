@@ -69,6 +69,8 @@ Ce que chaque plateforme a appris :
 
 La table `source_registry` (095) reçoit le fichier (`registry_jobs.py sync`, à chaque scan) et les sources que les comptes ont fait ajouter (`origin = 'user'`). Le collecteur lit le fichier puis ce que la table ajoute ; sur un doublon le fichier fait foi. Table absente : le fichier suffit, la collecte ne dépend d'aucune migration.
 
+`season: true` : la page est relue aussi dans la journée (§ 13).
+
 Ajouter une entreprise auditée : une ligne dans le fichier, puis `uv run python audit_coverage.py --only "<Entreprise>"` (ajouter d'abord l'entreprise à `audit/reference.yaml`) pour prouver que la source répond.
 
 Le nom d'entreprise du registre est celui sous lequel le catalogue la connaît déjà (« JPMorganChase », « Tower Research Capital »…) : c'est ce qui permet à une offre directe et à sa reprise LinkedIn de se rapprocher.
@@ -443,3 +445,27 @@ Trois enseignements :
 3. **Les boards de fournisseur rapportent plus que le connecteur maison, pour une requête par jour** (4 offres de tête contre 3) : avant d'écrire un connecteur, demander aux trois API (Greenhouse, Lever, Ashby) si l'employeur y est.
 
 Audit de couverture rejoué en répétition le 13/10 (catalogue réel + listes à blanc ; fait AVANT la relecture : Airbus y figure comme collectée, les six boards de fournisseur n'y sont pas) : 2 967 offres étudiantes retrouvées sur 2 985 à la source, 29 entreprises mesurées sur 47, 376 requêtes — `docs/audits/coverage-2026-10-13-apres-etape-d-repetition.md`. Sans Airbus : 2 254 sur 2 270, 28 entreprises.
+
+## 13. La passe « saison » : un stage qui s'ouvre, vu le jour même
+
+Décision de Ben du 13/10 (à la place d'un service de surveillance de pages) : les pages carrières marquées `season: true` au registre sont relues **toutes les 3 h en journée**, par un workflow à part du scan (`.github/workflows/season.yml`, 08:23 → 20:23 UTC). Au départ : Jane Street, Hudson River Trading, Optiver, IMC, Jump Trading, DRW, Millennium (site campus), Susquehanna. Citadel n'y est pas (défi anti-robot, § 10), Two Sigma non plus (éteinte). Ajouter une page : `season: true` sur sa ligne.
+
+```bash
+cd scraper && uv run python run.py --only season   # listes, puis le détail des seules nouvelles
+```
+
+Ce que fait une passe :
+
+1. **garde** : si le scan quotidien tourne ou attend, la passe se saute (la suivante vient dans 3 h) ; de son côté le scan attend la fin d'une passe en cours. Deux passes à la fois doubleraient le débit vers un même site. Pas de groupe de concurrence commun : GitHub ne garde qu'un run en attente par groupe, une passe en attente y ferait annuler un scan en attente ;
+2. **collecte** : les listes des pages « saison », par le client poli (1 requête/s par hôte, robots.txt, `KairoBot`), jamais de relecture complète (même le lundi : c'est le scan qui la fait) ; puis ce que le catalogue ne tient pas encore, ni par son adresse ni par son empreinte d'upsert ;
+3. **rien de nouveau** : ni notation, ni ingestion, ni ligne au journal des scans ; **du nouveau** : règles seules, ingestion (le run porte `source_metrics.scope = "season"`), et la notation du propriétaire est enfilée pour son Mac ;
+4. **classement** du compte du scan (`rerank.py --stale-facts` : les seules annonces à relire) ;
+5. **alerte** (`alerts.py --scan-account-only`) : à chaque passe, même sans rien de nouveau — c'est elle qui annonce ce qui a été noté depuis la passe d'avant.
+
+**Coût, mesuré le 13/10** (une vraie passe, catalogue à jour) : **19 requêtes, 33 secondes**, 0 annonce nouvelle sur 417 lues. Par site : Millennium 6, Susquehanna 5 (son délai de 5 s fait l'essentiel de la durée), Jane Street 2, une par board Greenhouse. Cinq passes par jour : ≈ 95 requêtes, 30 au plus chez un même site. Une annonce nouvelle coûte une requête de plus chez Millennium, aucune ailleurs (le texte est dans la liste). Côté GitHub Actions (estimation, à lire sur les premiers runs) : 2 à 3 minutes facturées par passe, soit 300 à 450 minutes par mois sur un dépôt privé.
+
+**Délai réel jusqu'à l'e-mail** : une annonce est vue à la passe qui suit sa parution (3 h au plus en journée), notée par le Mac du propriétaire dans la demi-heure (s'il est éveillé), et annoncée à la passe d'après : entre 3 et 6 h en journée. Une annonce parue le soir est annoncée le lendemain. L'alerte suit les règles de toujours (`docs/EMAIL.md`) : note corrigée au-dessus du seuil du compte, une seule fois par annonce.
+
+**Qui reçoit l'e-mail de la journée** : le seul compte du scan, s'il a demandé l'e-mail. Les autres comptes ont coché « E-mail du jour » — un par jour : il part au scan quotidien, avec ce que la journée a apporté. Leur ouvrir l'alerte de la journée demanderait une adhésion à part (une case de Réglages, une colonne) : pas faite.
+
+**Limite connue : le cron de GitHub.** Le scan dit « 06:00 UTC » est parti entre 11:56 et 14:28 UTC du 8 au 13/10 : le retard des lancements planifiés atteint six à huit heures sur ce dépôt. Les passes sont planifiées hors de la minute 0 (la plus chargée), mais rien ne garantit leur heure, ni même qu'aucune ne saute. Si la mesure des premiers jours le confirme, la passe doit être déclenchée d'ailleurs (un cron Railway sur le projet existant, qui appelle `workflow_dispatch`, ou qui lance la passe lui-même).

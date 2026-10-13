@@ -53,6 +53,12 @@ doublons du jour sont élus et les notes corrigées par la faisabilité. Si le c
 échoué, l'étape ne tourne pas : les offres du jour partent le lendemain, encore récentes. Un
 `ingest.py` lancé à la main n'envoie plus rien : c'est `alerts.py` qui envoie.
 
+**Dans la journée** (`season.yml`, `alerts.py --scan-account-only`, `docs/SOURCES.md` § 13) : la passe
+« saison » relance l'alerte toutes les 3 h, pour le SEUL compte du scan et s'il a demandé l'e-mail.
+Les autres comptes ont demandé un e-mail par jour : rien ne leur part en dehors du scan quotidien.
+Mêmes règles, même marque `alerted_at` : une annonce n'est jamais annoncée deux fois. Au plus cinq
+e-mails de plus par jour sur le quota.
+
 **Qui la reçoit** : les comptes qui l'ont demandée — case « E-mail du jour » de Réglages,
 `profile.alert_email` (migration 101), **éteinte par défaut**. Le compte du propriétaire, qui
 la recevait déjà, la garde. Chacun la reçoit à son adresse de connexion et à son seuil ;
