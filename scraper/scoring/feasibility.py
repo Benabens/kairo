@@ -45,8 +45,9 @@ _PLACE_UNKNOWN_FACTOR = 0.9
 # Niveau demandé au-dessus de celui du compte, par nombre de crans d'écart.
 _LEVEL_GAP_FACTORS = {1: 0.7, 2: 0.4, 3: 0.2}
 _LEVEL_UNSURE_FACTOR = 0.85
-# Annonce sans texte : le niveau n'a pas pu être vérifié. Autant qu'un niveau incertain.
-_NO_TEXT_FACTOR = 0.85
+# Annonce sans texte : le niveau n'a pas pu être vérifié. 0,90 : décision de Ben du 13/10,
+# sur la mesure de `docs/RANKING.md` § 12 (0,85 retirait deux fois plus d'offres du palier 70).
+_NO_TEXT_FACTOR = 0.9
 _FOREIGN_LANGUAGE_FACTOR = 0.3
 _LANGUAGE_UNSURE_FACTOR = 0.85
 # Annonce rangée en stage dont ni le titre ni le texte ne parlent de stage : la moitié, soit
@@ -266,10 +267,11 @@ def _assess(signals: dict | None, seeker: Seeker) -> tuple[float, list[str], lis
             notes.append(note)
         flags += rule_flags
     # Une annonce sans texte ne paie qu'une fois ce qu'on n'a pas pu y lire : la langue
-    # devinée sur le titre seul et le niveau non vérifié sont le même manque.
+    # devinée sur le titre seul et le niveau non vérifié sont le même manque. Des deux
+    # facteurs, le plus sévère reste : la règle de la langue ne s'en trouve jamais adoucie.
     unread = {"niveau:à-vérifier", "langue:à-vérifier"} <= set(flags)
     if unread and (signals or {}).get("no_text") and (signals or {}).get("level") is None:
-        factor /= _LANGUAGE_UNSURE_FACTOR
+        factor /= max(_NO_TEXT_FACTOR, _LANGUAGE_UNSURE_FACTOR)
     return factor, notes, flags
 
 

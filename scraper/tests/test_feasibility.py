@@ -247,7 +247,7 @@ class NoTextTests(unittest.TestCase):
 
     def test_a_posting_without_its_text_is_flagged_and_moderately_lowered(self) -> None:
         got = rerank(95, BASE, facts("FR", no_text=True), SEEKER)
-        self.assertEqual(got.score, 81)
+        self.assertEqual(got.score, 86)  # 95 × 0,90
         self.assertEqual(got.flags, ("niveau:à-vérifier",))
         self.assertIn("annonce sans texte : niveau non vérifié", got.reason)
         self.assertIn("intérêt 95", got.reason)
@@ -277,7 +277,9 @@ class NoTextTests(unittest.TestCase):
     def test_what_could_not_be_read_is_charged_once(self) -> None:
         # Langue devinée sur le titre ET niveau non vérifié : le même manque, pas de texte.
         got = rerank(90, BASE, facts("DE", no_text=True, lang="de", lang_sure=False), SEEKER)
-        self.assertEqual(got.score, 77)  # 90 × 0,85, pas × 0,72
+        # Un seul facteur, le plus sévère des deux : 90 × 0,85 — ni × 0,90 × 0,85, ni × 0,90
+        # (la langue incertaine pèserait alors moins qu'avant cette règle).
+        self.assertEqual(got.score, 77)
         self.assertEqual(got.flags, ("niveau:à-vérifier", "langue:à-vérifier"))
         # Avec son texte, une langue incertaine garde son propre poids.
         read = rerank(90, BASE, facts("DE", lang="de", lang_sure=False), SEEKER)
@@ -286,7 +288,7 @@ class NoTextTests(unittest.TestCase):
     def test_it_adds_to_the_other_rules(self) -> None:
         # Sans texte ET sans mention de stage dans le titre : les deux doutes se cumulent.
         got = rerank(90, BASE, facts("FR", no_text=True, role="unmarked"), SEEKER)
-        self.assertEqual(got.score, 38)  # 90 × 0,85 × 0,5
+        self.assertEqual(got.score, 41)  # 90 × 0,90 × 0,5
         self.assertEqual(got.flags, ("niveau:à-vérifier", "type:à-vérifier"))
 
 

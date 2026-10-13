@@ -131,7 +131,7 @@ tombe jamais à 0 (palier réservé aux offres écartées).
 | | deux crans (master demandé à un bachelor) | × 0,4 | `niveau:trop-haut` |
 | | trois crans et plus (doctorat demandé à un bachelor) | × 0,2 | `niveau:trop-haut` |
 | | formulation ambiguë | × 0,85 | `niveau:à-vérifier` |
-| | annonce sans texte, aucun niveau lu dans le titre (`no_text`) | × 0,85 | `niveau:à-vérifier` |
+| | annonce sans texte, aucun niveau lu dans le titre (`no_text`) | × 0,90 | `niveau:à-vérifier` |
 | Langue | annonce dans une langue non déclarée | × 0,3 | `langue:non-parlée` |
 | | langue seulement suggérée par le titre | × 0,85 | `langue:à-vérifier` |
 | Contrat | annonce rangée en stage, sans mention de stage (`role` = `unmarked`) | × 0,5 | `type:à-vérifier` |
@@ -154,7 +154,8 @@ texte : niveau non vérifié ». La règle ne joue que pour un compte qui a déc
 plus haut, c'est la règle du niveau qui juge, seule ; s'il dit que le bachelor suffit
 (`level_open`), rien n'est retiré. Ce qu'une annonce sans texte n'a pas permis de lire ne se
 paie qu'une fois : quand la langue n'est devinée que sur le titre (`langue:à-vérifier`), les
-deux relevés s'affichent mais un seul facteur s'applique.
+deux relevés s'affichent mais un seul facteur s'applique, le plus sévère des deux (× 0,85) :
+la règle de la langue ne s'en trouve jamais adoucie.
 
 La présélection des offres que l'IA lit sous quota (`scoring/account.py`) trie sur ce même
 facteur : à note égale, une annonce sans texte passe après celles qui en ont un.
@@ -446,24 +447,24 @@ Ce qui débloque le reste, par ordre d'effet :
 
 ## 12. Mesure du 13/10 (lecture v3, barème rank-v3)
 
-Hors ligne, par le vrai code du job, sur un export en lecture seule (25 259 annonces, lectures
+Hors ligne, par le vrai code du job, sur un export en lecture seule (25 267 annonces, lectures
 du compte de test propriétaire, même profil simulé qu'au § 10). Avant = ce qui est en prod
 (lecture v2, rank-v2). Une seconde passe n'écrit rien.
 
 | Espace Stages | Avant | Après |
 |---|---:|---:|
 | 90 et plus | 19 | 12 |
-| 80 et plus | 340 | 98 |
-| 70 et plus | 820 | 406 |
+| 80 et plus | 340 | 106 |
+| 70 et plus | 820 | 550 |
 | Offres sans texte parmi les 25 premières | 8 | 0 |
-| … parmi les 50 premières | 27 | 1 |
-| … parmi les 100 premières | 58 | 3 |
+| … parmi les 50 premières | 27 | 2 |
+| … parmi les 100 premières | 58 | 8 |
 | `niveau:à-vérifier` (toutes offres) | 159 | 11 175 |
 
 - **Annonce sans texte** : 12 719 offres de stage ou d'emploi n'ont pas de texte. Les
-  premières d'hier passent juste sous 80 (Stellantis 95 → 81, MBDA 92 → 78, Airbus 91 → 77) :
-  elles restent dans le palier « Bon », avec leur raison. La tête n'est presque plus faite
-  que d'annonces lues ; les sans-texte qui y restent ont un titre qui dit leur niveau.
+  premières d'hier descendent derrière les annonces lues (Stellantis 95 → 86, MBDA 92 → 83,
+  Airbus 91 → 82) et gardent leur palier, avec leur raison. Les 25 premières sont toutes des
+  annonces lues ; il reste 2 sans-texte parmi les 50 premières.
 - **Annonces à plusieurs lieux** : 573 au catalogue, dont 561 viennent de pages carrières.
   106 lignes par ville passent derrière l'annonce de la page carrière ; aucune ligne cachée
   ne redevient visible. 32 annonces remontent parce que leurs pays sont enfin lus : « Intern
@@ -476,9 +477,9 @@ même export, pour les stages :
 | Facteur | 80 et plus | 70 et plus | Sans texte dans les 50 / 100 premières |
 |---|---:|---:|---|
 | aucun (aujourd'hui) | 340 | 820 | 27 / 58 |
-| × 0,95 | 216 | 739 | 6 / 36 |
-| × 0,90 | 106 | 570 | 2 / 8 |
-| **× 0,85 (retenu)** | 98 | 406 | 1 / 3 |
+| × 0,95 | 210 | 696 | 6 / 35 |
+| **× 0,90 (retenu)** | 106 | 550 | 2 / 8 |
+| × 0,85 | 98 | 406 | 1 / 3 |
 
-0,85 est le facteur du relevé `niveau:à-vérifier` déjà en place pour une formulation ambiguë :
-un même relevé, un même poids.
+Décision de Ben du 13/10 : 0,90. Presque la même tête qu'à 0,85, en retirant deux fois moins
+d'offres du palier 70.

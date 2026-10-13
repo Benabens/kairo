@@ -825,7 +825,8 @@ sa clé).
 Cinq décisions de Ben après la PR #30. Aucune migration.
 
 - **Annonce sans texte** (`signals.no_text`, lecture v3 ; `feasibility._NO_TEXT_FACTOR`,
-  rank-v3) : × 0,85 et `niveau:à-vérifier`, jamais écartée, seulement pour un compte qui a
+  rank-v3) : × 0,90 (d'abord 0,85 ; décision de Ben sur la mesure) et `niveau:à-vérifier`,
+  jamais écartée, seulement pour un compte qui a
   déclaré son niveau, et jamais quand le titre dit un niveau.
 - **Annonces à plusieurs lieux** (`scoring/geo.py`, `dedupe.gather`) : « London, Paris, Hong
   Kong, Tokyo » était lue comme UN lieu, donc un seul pays — parfois le mauvais (Hong Kong,
@@ -839,7 +840,7 @@ Cinq décisions de Ben après la PR #30. Aucune migration.
   de 80 e-mails estimés sur 24 h.
 
 Mesure (hors ligne, vrai code, export en lecture seule ; `docs/RANKING.md` § 12) : parmi les
-50 premiers stages, 27 étaient sans texte, il en reste 1 ; stages à 80 et plus : 340 → 98 ;
+50 premiers stages, 27 étaient sans texte, il en reste 2 ; stages à 80 et plus : 340 → 106 ;
 106 lignes par ville passent derrière l'annonce de la page carrière ; 32 annonces à plusieurs
 lieux remontent (Squarepoint « Intern Quant Researcher » 18 → 88).
 
