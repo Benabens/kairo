@@ -26,7 +26,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from apply import dates, languages, work_rights
+from apply import dates, languages, roles, work_rights
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 
@@ -214,6 +214,22 @@ _RX_LANGUAGES_ASKED = re.compile(
     r"\blanguages?\b|\blangues?\b|sprach(en|kenntnisse)|\bidiomas?\b", re.I
 )
 _RX_CODING = re.compile(r"programm|coding|computer|software|langages?\b", re.I)
+# Une liste de programmes, d'équipes ou de postes entre lesquels choisir (préférence de rôle).
+_ROLE_NOUN = (
+    r"(program(me)?|internship|role|position|team|track|desk|division|department|stream|"
+    r"pathway|function|business area|area|poste|équipe|filière|domaine)s?"
+)
+_RX_ROLE_ASKED = re.compile(
+    rf"\b(which|what) (\w+ ){{0,3}}{_ROLE_NOUN}\b|\bpreferred {_ROLE_NOUN}\b|"
+    rf"\b{_ROLE_NOUN}\(?s?\)? (of interest|preferences?)\b|\bmost interested in\b|"
+    rf"\bquel(le)?s? {_ROLE_NOUN}\b",
+    re.I,
+)
+_RX_ONLY_ONE = re.compile(
+    r"\bonly (apply (to|for) |select |choose |pick )?one\b|\b(select|choose|pick) (only )?one\b|"
+    r"\bone (program(me)?|role|position|option|internship) only\b|\bune? seule?\b",
+    re.I,
+)
 # Un document absent du profil : où le déposer une fois pour toutes (série du 13/10, point 16).
 _NO_DOCUMENT = {
     "documents.cv_general": (
@@ -797,6 +813,37 @@ class Planner:
             return _f(key, q, "unknown", [], source, "low", flag, advice={"why": why})
         return _f(key, q, "choice", chosen, source, "high", None)
 
+    def _role(self, key: str, q: Question) -> dict | None:
+        """Une liste de programmes, d'équipes ou de postes : la préférence de rôle du profil
+        (`role_preference`). Toujours « à vérifier » — rapprocher un mot d'une option est une
+        lecture. None : pas de préférence, ou aucune ne dit rien de cette liste."""
+        prefs = roles.preferences(self.profile.get("role_preference"))
+        source = "profile:role_preference"
+        said = ", ".join(prefs)
+        many = q.type == "multi_value_multi_select"
+        if many and not _RX_ONLY_ONE.search(q.label):
+            chosen = roles.pick_all(q.options, prefs)
+            if not chosen:
+                return None
+            why = f"Tout ce qui correspond à ta préférence de rôle ({said}) dans cette liste."
+            return _f(key, q, "choice", chosen, source, "medium", "a_valider", advice={"why": why})
+        option, tied = roles.pick_one(q.options, prefs)
+        if option is not None:
+            why = (
+                f"La première option qui correspond à ta préférence de rôle ({said}) : une "
+                "seule réponse est attendue ici."
+            )
+            return self._picked(key, q, option, source, advice={"why": why})
+        if not tied:
+            return None
+        why = (
+            f"Ta préférence de rôle ({said}) désigne plusieurs options, et une seule réponse "
+            "est attendue : choisis."
+        )
+        advice = {"why": why, "choices": [{"label": o, "value": o} for o in tied]}
+        flag = "a_remplir" if q.required else "optionnel"
+        return _f(key, q, "unknown", [] if many else "", source, "low", flag, advice=advice)
+
     def _no_file(self, key: str, q: Question, dotted: str) -> dict:
         """Le document manque : le champ reste à la personne, avec où le déposer une fois pour
         toutes. Jamais un autre document à sa place."""
@@ -942,6 +989,12 @@ class Planner:
             # Série du 13/10, point 19 : « Language Skill(s) (Check all that apply) » — des
             # cases dont les options SONT des langues. C'est la liste qui le dit, pas le libellé.
             return self._languages(key, q)
+        if q.type in _SELECT_TYPES and _RX_ROLE_ASKED.search(label):
+            # Série du 13/10, point 22 : « only apply to one internship » — sa préférence de
+            # rôle, si la liste sait la dire ; sinon la question suit son chemin habituel.
+            preferred = self._role(key, q)
+            if preferred is not None:
+                return preferred
         if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
             # Constat du banc : « If latest field of study is not listed, please specify »
             # recevait la discipline alors qu'elle venait d'être choisie dans la liste.

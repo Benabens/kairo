@@ -39,6 +39,7 @@ PLAIN_SECTIONS = (
     "education",
     "employment",
     "spoken_languages",
+    "role_preference",
     "availability",
     "documents",
     "application",
