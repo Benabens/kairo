@@ -203,6 +203,18 @@ describe("état d'un champ : sûr, à vérifier, à toi (spec § 7.4)", () => {
     }
   });
 
+  it("une réponse de droit au travail TIRÉE des pays déclarés est à vérifier, pas sûre (série du 13/10, point 21)", () => {
+    const closed = { kind: "sensitive", type: "multi_value_single_select", options: ["Yes", "No"], value: "Yes", answered: true, profile_key: "work_authorization.GB.sponsorship_required" };
+    // Sa propre réponse à cette question : sûre, comme avant.
+    assert.equal(stateOf({ ...closed, confidence: "high" }), "sure");
+    // Lue dans ses « Pays avec visa » : le panneau la lui fait relire.
+    assert.equal(stateOf({ ...closed, confidence: "medium" }), "check");
+    // Corrigée par elle : c'est la sienne.
+    assert.equal(stateOf({ ...closed, confidence: "medium", edited: true }), "sure");
+    // Sans réponse : à elle, quelle que soit la confiance.
+    assert.equal(stateOf({ ...closed, value: "", answered: false, confidence: "medium" }), "you");
+  });
+
   it("sensible ouvert : à toi, même si le profil local a la réponse ; fermé : sûr avec une option, sinon à toi", () => {
     const closed = { kind: "sensitive", type: "multi_value_single_select", options: ["Yes", "No"] };
     assert.equal(stateOf({ kind: "sensitive", value: "note d'avant", answered: true }), "you");

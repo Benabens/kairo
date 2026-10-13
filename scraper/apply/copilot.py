@@ -437,7 +437,16 @@ def resolve(
         "apply_urls": form_urls or apply_urls(token, str(job_id)),
     }
     # Passe sans modèle : elle ne sert qu'à relier chaque question à son contrôle.
-    probe = Planner(planner.profile, planner.bank, llm=None, today=planner.today)
+    # Elle classe aussi les questions que SEULE la page pose : mêmes documents, mêmes pays
+    # déclarés que la passe principale (une question sensible y suit la même règle).
+    probe = Planner(
+        planner.profile,
+        planner.bank,
+        llm=None,
+        today=planner.today,
+        documents=planner.documents,
+        rights=planner.rights,
+    )
     base = [probe.field_for(q, job) for q in qs]
     matches = match_questions(base, survey)
     page = to_page(survey, base, matches, gh_id=job_id, url=url)

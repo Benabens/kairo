@@ -33,6 +33,16 @@ def country_label(code: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class Settled:
+    """La réponse retenue pour une question, et ce qu'il faut en dire à la personne."""
+
+    answer: str | None
+    why: str | None = None
+    derived: bool = False
+    """Tirée des pays déclarés, pas de sa réponse à cette question : « à vérifier »."""
+
+
+@dataclass(frozen=True, slots=True)
 class Rights:
     """Les pays déclarés par le compte, groupes développés (« EU » = ses États membres)."""
 
@@ -57,32 +67,32 @@ class Rights:
             return None
         return dict(_WITHOUT_VISA if works else _WITH_VISA)
 
-    def settle(
-        self, key: str | None, country: str | None, answer: str | None
-    ) -> tuple[str | None, str | None]:
-        """(réponse, raison) pour une question de droit au travail ou de sponsoring.
+    def settle(self, key: str | None, country: str | None, answer: str | None) -> Settled:
+        """Ce que vaut la réponse d'une question FERMÉE de droit au travail ou de sponsoring.
 
         `key` : le chemin du profil que vise la question (`work_authorization.<pays>.<quoi>`) ;
         `country` : le pays qu'elle vise vraiment ; `answer` : « Yes » / « No » du profil
         candidat, ou None. Toute autre question sensible ressort telle quelle."""
         what = (key or "").rsplit(".", 1)[-1]
         if not country or what not in (AUTHORIZED, SPONSORSHIP):
-            return answer, None
+            return Settled(answer)
         mine = self.of(country)
         if mine is None:
-            return answer, None
+            return Settled(answer)
         declared = "Yes" if mine[what] == "yes" else "No"
         where = country_label(country)
         if answer is None:
             visa = "avec visa" if mine[SPONSORSHIP] == "yes" else "sans visa"
-            return declared, (
+            why = (
                 f"Ton profil candidat ne dit rien pour ce pays : réponse tirée des pays que tu "
                 f"as déclarés dans Réglages ({where} : {visa}). Vérifie-la."
             )
+            return Settled(declared, why, derived=True)
         if answer == declared:
-            return answer, None
-        return None, (
+            return Settled(answer)
+        return Settled(
+            None,
             f"Ton profil se contredit pour ce pays ({where}) : la réponse de ton profil candidat "
             "ne s'accorde pas avec les pays que tu as déclarés dans Réglages (avec ou sans "
-            "visa). Réponds ici, puis corrige l'un des deux."
+            "visa). Réponds ici, puis corrige l'un des deux.",
         )

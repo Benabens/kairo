@@ -14,10 +14,11 @@ import unittest
 from unittest import mock
 
 import copilot_worker as worker
-from apply import work_rights
+from apply import copilot, work_rights
 from apply.planner import Planner, Question
 from tests.fakes import FakeDb
 from tests.test_apply_pinterest import BANK, PROFILE
+from tests.test_copilot_resolve import SCHEMA, SURVEY, question
 from tests.test_copilot_worker import (
     TASK,
     USER,
@@ -144,6 +145,61 @@ class PlannerTests(unittest.TestCase):
         with_rights = Planner(p, {}, llm=None, rights=RIGHTS).field_for(q, LONDON)
         without = Planner(p, {}, llm=None).field_for(q, LONDON)
         self.assertEqual(with_rights, without)
+
+
+class ReviewTests(unittest.TestCase):
+    """Ce que la relecture a trouvé (13/10) : chaque cas, rouge d'abord."""
+
+    def test_a_derived_answer_is_to_be_checked_never_sure(self) -> None:
+        # Tirée des pays déclarés : une lecture, pas la réponse qu'elle a donnée à cette
+        # question. Le panneau la montre « à vérifier » (confiance moyenne).
+        derived = ask(SPONSOR, LONDON, p=profile())
+        self.assertEqual((derived["value"], derived["confidence"]), ("Yes", "medium"))
+        # Sa propre réponse du profil candidat, elle, reste sûre.
+        own = ask(
+            SPONSOR, LONDON, p=profile(GB={"authorized": "no", "sponsorship_required": "yes"})
+        )
+        self.assertEqual((own["value"], own["confidence"]), ("Yes", "high"))
+
+    def test_the_name_of_the_employer_is_not_the_country_of_the_question(self) -> None:
+        # « Swiss Re » à Londres : la question porte sur le pays du poste, pas sur la Suisse.
+        job = {**LONDON, "company": "Swiss Re"}
+        label = "Will you require sponsorship to work for Swiss Re?"
+        f = ask(label, job, p=profile())
+        self.assertEqual(f["profile_key"], "work_authorization.GB.sponsorship_required")
+        self.assertEqual(f["value"], "Yes")
+        # Le pays que la question NOMME, hors du nom de l'employeur, vaut toujours.
+        named = "Will you require sponsorship to work for Swiss Re in Switzerland?"
+        self.assertEqual(ask(named, job, p=profile())["value"], "No")
+
+    def test_an_open_question_keeps_nothing_of_the_declared_countries(self) -> None:
+        # Une question ouverte : sa réponse ne vit pas en base — ni tirée des pays déclarés,
+        # ni dite dans une raison.
+        q = Question(label=SPONSOR, name="q", type="input_text", required=True, options=[])
+        with_rights = Planner(profile(), {}, llm=None, rights=RIGHTS).field_for(q, LONDON)
+        without = Planner(profile(), {}, llm=None).field_for(q, LONDON)
+        self.assertEqual(with_rights, without)
+        self.assertNotIn("advice", with_rights)
+
+    def test_a_question_only_the_page_asks_follows_the_same_rule(self) -> None:
+        # Greenhouse : une question que l'API ne donne pas, lue dans la page. Le poste est aux
+        # États-Unis (déclarés « avec visa ») et le profil candidat n'en dit rien.
+        p = copy.deepcopy(PROFILE)
+        p["work_authorization"] = {"EU": {"authorized": "yes", "sponsorship_required": "no"}}
+        survey = copy.deepcopy(SURVEY)
+        survey["questions"].append(
+            question("page_sponsor", "Will you require visa sponsorship to work here?")
+        )
+        dossier = copilot.resolve(
+            Planner(p, BANK, llm=None, rights=RIGHTS),
+            survey=survey,
+            schema=SCHEMA,
+            token="pinterest",
+            job_id="7838577",
+            url="https://job-boards.greenhouse.io/pinterest/jobs/7838577",
+        )
+        f = next(f for f in dossier["fields"] if f.get("survey_key") == "page_sponsor")
+        self.assertEqual((f["kind"], f["value"], f["answered"]), ("sensitive", "Yes", True))
 
 
 class WorkerTests(unittest.TestCase):

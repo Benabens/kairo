@@ -511,6 +511,13 @@ def _match_option(
     return contains[0] if len(contains) == 1 else None
 
 
+def _without_employer(label: str, job: dict) -> str:
+    """Le libellé sans le nom de l'employeur : un pays lu dans ce nom (« Swiss Re », « Bank of
+    America ») n'est pas celui de la question."""
+    company = str(job.get("company") or "").strip()
+    return re.sub(re.escape(company), " ", label, flags=re.I) if len(company) >= 3 else label
+
+
 def _yes_no(options: list[str], yes: bool) -> str | None:
     return _match_option(options, "Yes" if yes else "No")
 
@@ -545,7 +552,7 @@ class Planner:
         self.llm = llm  # client avec .complete(system, user) ou None
         self.today = today or datetime.now(UTC).date()
 
-    def _country_for(self, label: str, job: dict) -> tuple[str | None, bool]:
+    def _country_for(self, label: str, job: dict, closed: bool = False) -> tuple[str | None, bool]:
         """Le pays qui vaut pour une question de droit au travail : celui du poste. Un poste
         dans PLUSIEURS pays (« London, United Kingdom; New York, NY, United States ») : l'un
         d'eux seulement si le profil donne la même réponse pour tous — sinon aucun, et le
@@ -555,17 +562,21 @@ class Planner:
         places = job_countries(job)
         if country is not None or len(places) < 2:
             return country, False
-        answers = {self._sensitive_answer(label, c)[0] for c in places}
+        answers = {self._sensitive_answer(label, c, closed).answer for c in places}
         if len(answers) == 1 and None not in answers:
             return places[0], False
         return None, None not in answers
 
-    def _sensitive_answer(self, label: str, country: str | None) -> tuple[str | None, str | None]:
-        """(réponse, raison) à une question sensible : celle du profil candidat, tenue par les
-        pays que le compte a déclarés pour le droit au travail (`work_rights.Rights.settle`)."""
+    def _sensitive_answer(
+        self, label: str, country: str | None, closed: bool
+    ) -> work_rights.Settled:
+        """La réponse à une question sensible : celle du profil candidat — et, pour une
+        question FERMÉE de droit au travail, tenue par les pays que le compte a déclarés
+        (`work_rights.Rights.settle`). Une question ouverte ne reçoit rien de plus : sa réponse
+        ne vit pas en base, donc ni une réponse tirée de ces pays ni une raison qui la dirait."""
         answer = prof.sensitive_answer(label, self.profile, country)
-        if self.rights is None:
-            return answer, None
+        if self.rights is None or not closed:
+            return work_rights.Settled(answer)
         key = prof.sensitive_key(label, self.profile, country)
         return self.rights.settle(key, prof.asked_country(label, country), answer)
 
@@ -947,12 +958,16 @@ class Planner:
         if q.block in ("compliance", "demographic") or _RX_SENSITIVE.search(label):
             # Droit au travail / sponsoring : le pays que nomme la question, sinon celui du
             # poste (« in the country in which you are applying »).
-            country, split = self._country_for(label, job)
-            answer, declared = self._sensitive_answer(label, country)
-            common = {"profile_key": prof.sensitive_key(label, self.profile, country)}
-            if declared:
+            # Le nom de l'employeur n'est pas un pays (« Swiss Re » à Londres).
+            asked = _without_employer(label, job)
+            closed = q.type in _SELECT_TYPES and bool(q.options)
+            country, split = self._country_for(asked, job, closed)
+            settled = self._sensitive_answer(asked, country, closed)
+            answer = settled.answer
+            common = {"profile_key": prof.sensitive_key(asked, self.profile, country)}
+            if settled.why:
                 # Tirée des pays déclarés, ou retenue parce qu'elle les contredit : dit.
-                common["advice"] = {"why": declared}
+                common["advice"] = {"why": settled.why}
             if split:
                 # Plusieurs pays, pas la même réponse pour tous : dit, sans la réponse.
                 common["advice"] = {
@@ -971,7 +986,8 @@ class Planner:
                     "sensitive",
                     chosen or "",
                     "profile:(local)",
-                    "high",
+                    # Tirée des pays déclarés : une lecture, « à vérifier » dans le panneau.
+                    "medium" if settled.derived and chosen is not None else "high",
                     "sensitive",
                     answered=chosen is not None,
                     **common,
@@ -986,7 +1002,7 @@ class Planner:
             # OUVERTE : seulement SI une réponse existe dans le profil local, jamais laquelle.
             # « Sans objet » (type de soutien quand le profil dit qu'aucun sponsoring n'est
             # requis dans ce pays) : drapeau optionnel — rien à régler, rien ne sera saisi.
-            moot = answer is None and prof.sensitive_moot(label, self.profile, country)
+            moot = answer is None and prof.sensitive_moot(asked, self.profile, country)
             return _f(
                 key,
                 q,
