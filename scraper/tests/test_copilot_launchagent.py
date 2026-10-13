@@ -11,6 +11,8 @@ import plistlib
 import unittest
 from pathlib import Path
 
+import copilot_worker
+
 PLIST = Path(__file__).resolve().parents[1] / "com.ben.kairo-copilot-worker.plist"
 
 
@@ -37,11 +39,40 @@ class LaunchAgentTests(unittest.TestCase):
         self.assertEqual(self.agent["EnvironmentVariables"]["PYTHONUNBUFFERED"], "1")
 
     def test_it_carries_no_secret(self) -> None:
-        # Les clés restent dans le `.env` du dépôt (ignoré par git), lu par le worker.
+        # Les clés restent dans le `.env` du dépôt (ignoré par git), lu par le worker. Seule
+        # variable en plus : l'identité du propriétaire, qui n'est pas un secret.
         self.assertEqual(
-            sorted(self.agent["EnvironmentVariables"]), ["HOME", "PATH", "PYTHONUNBUFFERED"]
+            sorted(self.agent["EnvironmentVariables"]),
+            ["ALLOWED_EMAIL", "HOME", "PATH", "PYTHONUNBUFFERED"],
         )
+
+    def test_it_names_the_owner_without_carrying_anyones_address(self) -> None:
+        """Incident du 13/10 : lancé depuis un checkout sans `app/.env.local`, le worker ne
+        savait pas pour qui il travaillait (RoutingError). Le modèle porte donc la variable
+        d'identité — vide de toute adresse : l'installation la remplit (docs/COPILOT.md)."""
+        placeholder = self.agent["EnvironmentVariables"]["ALLOWED_EMAIL"]
+        self.assertEqual(placeholder, copilot_worker.OWNER_PLACEHOLDER)
+        self.assertNotIn("@", PLIST.read_text(encoding="utf-8"))
 
     def test_the_worker_it_starts_is_in_its_working_directory(self) -> None:
         self.assertTrue(self.agent["WorkingDirectory"].endswith("/scraper"))
         self.assertTrue((PLIST.parent / "copilot_worker.py").is_file())
+
+
+class OwnerIdentityTests(unittest.TestCase):
+    """Ce que le worker du Mac exige avant de servir : savoir qui est le propriétaire."""
+
+    def test_a_known_owner_is_no_problem(self) -> None:
+        self.assertIsNone(copilot_worker.owner_identity_problem("ada.martin@example.org"))
+
+    def test_no_address_or_the_unfilled_template_is_said_plainly_with_what_to_do(self) -> None:
+        for missing in ("", "   ", copilot_worker.OWNER_PLACEHOLDER, "pas-une-adresse"):
+            problem = copilot_worker.owner_identity_problem(missing)
+            self.assertIsNotNone(problem, missing)
+            self.assertIn("ALLOWED_EMAIL", problem)
+            self.assertIn("docs/COPILOT.md", problem)
+
+    def test_the_message_never_prints_an_address(self) -> None:
+        # Un journal ne porte jamais d'e-mail : même une valeur refusée n'y est pas recopiée.
+        refused = "pas-une-adresse"
+        self.assertNotIn(refused, copilot_worker.owner_identity_problem(refused))

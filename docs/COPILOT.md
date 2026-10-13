@@ -57,13 +57,26 @@ relance s'il s'arrête (au plus toutes les 15 s) ; journal dans `~/Library/Logs/
 Installation (Cowork, une fois — le checkout principal doit être à jour de main) :
 
 ```bash
-cd ~/Projects/kairo/scraper && uv run python copilot_worker.py --check   # « Profil admis »
+cd ~/Projects/kairo/scraper && uv run python copilot_worker.py --check   # « Profil admis », puis « Propriétaire reconnu »
 mkdir -p ~/Library/Logs/kairo
-cp ~/Projects/kairo/scraper/com.ben.kairo-copilot-worker.plist ~/Library/LaunchAgents/
+# Le fichier du dépôt est un MODÈLE : son ALLOWED_EMAIL (l'adresse du compte du propriétaire —
+# une identité, pas un secret, mais aucune n'est commitée) se remplit à l'installation.
+OWNER=$(grep '^ALLOWED_EMAIL=' ~/Projects/kairo/app/.env.local | cut -d= -f2- | tr -d "\"'")
+sed "s|__ALLOWED_EMAIL__|$OWNER|" ~/Projects/kairo/scraper/com.ben.kairo-copilot-worker.plist \
+  > ~/Library/LaunchAgents/com.ben.kairo-copilot-worker.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-copilot-worker.plist
 launchctl print gui/$(id -u)/com.ben.kairo-copilot-worker | grep -E "state|last exit"   # state = running
 tail -3 ~/Library/Logs/kairo/copilot-worker.log                                        # « ▸ worker du copilote (claude-cli) »
 ```
+
+**Qui est le propriétaire** (incident du 13/10). Le worker du Mac route vers l'abonnement du
+propriétaire : il doit connaître son adresse (`ALLOWED_EMAIL`). Il la lit dans son environnement
+(le LaunchAgent ci-dessus, ou `scraper/.env`), sinon dans `app/.env.local` du checkout d'où il
+tourne. Lancé depuis un checkout qui n'a pas ce fichier (`kairo-run`), il plantait au premier
+remplissage (`RoutingError`), après un `--check` qui disait « Profil admis ». Désormais le modèle
+porte la variable, `--check` dit « Propriétaire reconnu » ou s'arrête, et un worker qui ne sait
+pas pour qui il travaille s'arrête en une phrase au lieu de planter. Une installation déjà
+faite à la main (variable ajoutée dans `~/Library/LaunchAgents`) n'a rien à refaire.
 
 Arrêter : `launchctl bootout gui/$(id -u)/com.ben.kairo-copilot-worker`. Après une mise à jour de
 main : `launchctl kickstart -k gui/$(id -u)/com.ben.kairo-copilot-worker` (il repart sur le code neuf).

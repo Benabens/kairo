@@ -715,6 +715,28 @@ def _request_stop(*_a) -> None:
     _stop = True
 
 
+# Ce que porte le modèle du LaunchAgent (`com.ben.kairo-copilot-worker.plist`) tant que
+# l'installation ne l'a pas rempli : aucune adresse n'est commitée.
+OWNER_PLACEHOLDER = "__ALLOWED_EMAIL__"
+
+
+def owner_identity_problem(email: str | None) -> str | None:
+    """Le worker du Mac sert le compte du PROPRIÉTAIRE par son abonnement : il doit savoir qui
+    c'est (`routing.owner_email`). None : il le sait. Sinon la phrase à dire — sans jamais
+    recopier une adresse (un journal n'en porte pas).
+
+    Incident du 13/10 : lancé depuis un checkout sans `app/.env.local`, il ne le savait pas et
+    plantait au premier remplissage (RoutingError), après un `--check` qui disait « admis »."""
+    value = (email or "").strip()
+    if "@" in value and value.lower() != OWNER_PLACEHOLDER.lower():
+        return None
+    return (
+        "Propriétaire inconnu : ALLOWED_EMAIL est absente, ou le modèle du LaunchAgent n'a pas "
+        "été rempli. Le worker la lit dans son environnement (LaunchAgent, scraper/.env), sinon "
+        "dans app/.env.local du checkout d'où il tourne — docs/COPILOT.md, « Le worker du Mac »."
+    )
+
+
 def main() -> None:
     load_dotenv(db.ROOT / ".env")
     ap = argparse.ArgumentParser(description="Worker de la file copilot_task.")
@@ -746,15 +768,23 @@ def main() -> None:
             profile = prof.closed_profile(prof.load_profile())
         except prof.ProfileNotAllowed as e:
             raise SystemExit(f"Profil local refusé — {e}") from None
+        unknown_owner = owner_identity_problem(routing.owner_email())
         if args.check:
             missing = [p for p in prof.missing_fields(profile) if not p.startswith("eeo")]
             print(
                 f"Profil admis ({prof.PROFILE_PATH.name}). "
                 f"À remplir : {', '.join(missing) or 'rien'}."
             )
+            if unknown_owner:
+                raise SystemExit(unknown_owner)
+            print("Propriétaire reconnu (ALLOWED_EMAIL).")
             return
         llm_client = None
         if not args.no_llm:
+            # Sans propriétaire connu, la route vers son abonnement ne se résout pas : le dire
+            # en une phrase, tout de suite, plutôt que planter au premier remplissage.
+            if unknown_owner:
+                raise SystemExit(unknown_owner)
             try:
                 llm_client = routing.resolve_for_user(
                     model=llm.default_model(), failure_mode="none"

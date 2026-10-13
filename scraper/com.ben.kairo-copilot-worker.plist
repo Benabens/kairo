@@ -7,9 +7,12 @@
        launchd le relance s'il s'arrête (KeepAlive), au plus toutes les 15 s (ThrottleInterval).
        Le Mac endormi ne répond pas : passé 20 s, le service du cloud remplit par les règles
        seules (scraper/copilot_worker.py, mac_fallback) et le panneau le dit.
-       Installer (une fois, docs/COPILOT.md § « Le worker du Mac ») :
+       Installer (une fois, docs/COPILOT.md § « Le worker du Mac ») : ce fichier est un MODÈLE,
+       son ALLOWED_EMAIL est à remplir à l'installation (aucune adresse n'est commitée) :
          mkdir -p ~/Library/Logs/kairo
-         cp scraper/com.ben.kairo-copilot-worker.plist ~/Library/LaunchAgents/
+         OWNER=$(grep '^ALLOWED_EMAIL=' ~/Projects/kairo/app/.env.local | cut -d= -f2- | tr -d "\"'")
+         sed "s|__ALLOWED_EMAIL__|$OWNER|" scraper/com.ben.kairo-copilot-worker.plist \
+           > ~/Library/LaunchAgents/com.ben.kairo-copilot-worker.plist
          launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-copilot-worker.plist
        Arrêter : launchctl bootout gui/$(id -u)/com.ben.kairo-copilot-worker -->
   <key>Label</key>
@@ -41,6 +44,12 @@
     <string>/opt/homebrew/bin:/Users/abensurbenjamin/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
     <key>HOME</key>
     <string>/Users/abensurbenjamin</string>
+    <!-- Qui est le propriétaire : l'adresse de son compte Kairo. Une identité, pas un secret —
+         mais le modèle n'en porte aucune : l'installation remplace cette valeur. Sans elle, le
+         worker ne la trouvait que dans app/.env.local du checkout d'où il tourne, et plantait
+         ailleurs (13/10). Non remplie : il s'arrête en le disant. -->
+    <key>ALLOWED_EMAIL</key>
+    <string>__ALLOWED_EMAIL__</string>
     <!-- Le journal s'écrit ligne à ligne (sinon il reste dans le tampon de Python). -->
     <key>PYTHONUNBUFFERED</key>
     <string>1</string>

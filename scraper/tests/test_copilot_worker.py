@@ -587,7 +587,9 @@ class CommandLineTests(unittest.TestCase):
     """La commande elle-même, telle que la personne la lance (mode d'emploi, étapes 2 et 4) :
     aucun autre test n'entrait dans `main()` — elle plantait avant de lire ses options."""
 
-    def run_main(self, *argv: str, profile=PROFILE) -> tuple[str, list]:
+    def run_main(
+        self, *argv: str, profile=PROFILE, owner: str = "ada.martin@example.org"
+    ) -> tuple[str, list]:
         passes: list = []
 
         def run_once(_client_for, backend, _worker, *, account, stranded=None, log=print):
@@ -602,6 +604,7 @@ class CommandLineTests(unittest.TestCase):
         with (
             mock.patch("sys.argv", ["copilot_worker.py", *argv]),
             mock.patch.object(worker, "load_dotenv", lambda *_a, **_k: None),
+            mock.patch.object(worker.routing, "owner_email", lambda: owner),
             mock.patch.object(worker.prof, "load_profile", lambda: copy.deepcopy(profile)),
             mock.patch.object(worker.prof, "load_answer_bank", lambda: BANK),
             mock.patch.object(worker, "run_once", run_once),
@@ -615,6 +618,26 @@ class CommandLineTests(unittest.TestCase):
         out, passes = self.run_main("--check")
         self.assertIn("Profil admis", out)
         self.assertEqual(passes, [])
+
+    def test_check_also_says_whether_the_owner_is_known(self) -> None:
+        """Incident du 13/10 : `--check` disait « Profil admis », puis le worker plantait au
+        lancement (RoutingError) — lancé depuis un checkout sans `app/.env.local`, il ne savait
+        pas qui est le propriétaire. La vérification le dit désormais, sans jamais l'adresse."""
+        out, _passes = self.run_main("--check")
+        self.assertIn("Propriétaire reconnu", out)
+        self.assertNotIn("ada.martin", out)
+        for missing in ("", worker.OWNER_PLACEHOLDER):
+            with self.assertRaises(SystemExit) as stop:
+                self.run_main("--check", owner=missing)
+            self.assertIn("ALLOWED_EMAIL", str(stop.exception))
+
+    def test_without_a_known_owner_the_worker_stops_with_a_sentence_not_a_traceback(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main("--once", owner="")
+        self.assertIn("Propriétaire inconnu", str(stop.exception))
+        # Sans modèle, il n'a pas besoin de savoir pour qui router : les règles seules servent.
+        _out, passes = self.run_main("--once", "--no-llm", owner="")
+        self.assertEqual(len(passes), 1)
 
     def test_check_admits_a_profile_with_grades_coursework_and_availability_limit(self) -> None:
         richer = copy.deepcopy(PROFILE)

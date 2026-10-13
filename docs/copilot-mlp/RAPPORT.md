@@ -1,8 +1,9 @@
 # Copilote — les 11 blocages du test réel Millennium (13/10/2026)
 
-Branche `copilot-mlp`. Source : la note du vault « Copilote — test réel Millennium (2026-10-13) ».
-Rien n'est appliqué ni déployé par cette session : migrations **110** et **111** à appliquer par
-Cowork, puis fusion, déploiement, reconstruction de l'extension (§ 4). Valable pour tous les
+Branche `copilot-mlp`, PR #29. Source : la note du vault « Copilote — test réel Millennium
+(2026-10-13) ». Rien n'est appliqué ni déployé par cette session ; les migrations **110** et
+**111** ont été appliquées par Cowork le 13/10. Restent : fusion, déploiement, rattrapage des
+plafonds, reconstruction de l'extension (§ 4). Valable pour tous les
 comptes : rien n'est écrit pour une personne, une école ou un employeur.
 
 ## 1. Point par point
@@ -111,8 +112,8 @@ session est gardée. Côté site : vivante au ping mais muette sur la demande, o
 
 ## 4. Gestes de Cowork, dans l'ordre
 
-1. **Migrations** (additives, rejouables, éprouvées sur Postgres local rejoué de zéro dans
-   l'ordre 001 → 105 → 110 → 111 — 326 tests SQL verts) :
+1. **Migrations** — **appliquées en prod le 13/10 par Cowork** (additives, rejouables, éprouvées
+   sur Postgres local rejoué de zéro dans l'ordre 001 → 106 → 110 → 111) :
    `110_reconcile_keeps_notes.sql` puis `111_apply_limit.sql`. Le code marche sans elles : sans la
    110 la réconciliation garde son défaut ; sans la 111 aucun plafond n'est connu, rien n'est refusé.
 2. (Au choix) la requête de réparation du § 2.
@@ -169,6 +170,22 @@ site (le panneau porte l'employeur en titre, juste au-dessus) et n'a pas de bout
 (un bouton du panneau ne rend pas à l'extension l'accès à l'onglet : c'est le clic sur l'icône
 qui le fait) ; la fiche d'une offre n'affiche pas le plafond (la file et le refus du serveur le
 disent).
+
+## 6 bis. Le LaunchAgent du worker du Mac (demande de Cowork du 13/10, confirmée)
+
+Constat de Cowork : le worker installé depuis le modèle du dépôt plantait (`RoutingError`). Cause
+lue dans son journal : le premier lancement tournait depuis le checkout `kairo-run`, qui n'a pas
+d'`app/.env.local` — or le worker ne connaissait l'adresse du propriétaire que par ce repli
+implicite, et `--check` répondait « Profil admis » sans la vérifier. Correction : le modèle porte
+`ALLOWED_EMAIL` (une marque à remplir à l'installation — aucune adresse n'est commitée),
+`--check` dit « Propriétaire reconnu » ou s'arrête, et le worker s'arrête en une phrase quand il
+ne sait pas pour qui il travaille (`owner_identity_problem`, jamais d'adresse dans un journal).
+L'installation déjà faite à la main n'a rien à refaire. Installation : `docs/COPILOT.md`.
+
+Vu en passant dans ce journal, non traité ici : pendant la coupure réseau de la nuit du 13/10 le
+worker du Mac est sorti sur chaque erreur de connexion et launchd l'a relancé toutes les 15 s
+(1 742 fois, 9 Mo de traces dans `copilot-worker.err`). Il se rétablit seul, mais sa boucle
+devrait survivre à une panne de réseau comme celle du worker du cloud.
 
 ## 7. Limites, dites telles quelles
 
