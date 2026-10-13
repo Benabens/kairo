@@ -312,8 +312,8 @@ class ConsentRulesTests(unittest.TestCase):
 
 class FillAllTests(unittest.TestCase):
     """« Que ça remplisse tout » (09/10), vu du worker : sur le vrai formulaire du premier
-    essai, il va chercher les listes du bloc « Education » du board et pose au modèle, une
-    fois, les listes que le profil ne tranche pas."""
+    essai, il va chercher les listes du bloc « Education » du board et fait lire au modèle, une
+    fois, les faits du profil qu'aucune option ne dit tels quels (13/10 : jamais sans fait)."""
 
     def setUp(self) -> None:
         from tests import test_copilot_fill_all as hrt
@@ -337,11 +337,11 @@ class FillAllTests(unittest.TestCase):
         self.asked.append((token, list(names)))
         return {**self.hrt.LISTS, "schools": ["Ecole Polytechnique Fédérale de Lausanne"]}
 
-    def run_task(self, db, *, llm=None, fetch=None, lists=None):
+    def run_task(self, db, *, llm=None, fetch=None, lists=None, profile=None):
         return worker.handle(
             db,
             TASK,
-            profile=self.hrt.profile(),
+            profile=profile or self.hrt.profile(),
             bank=BANK,
             llm=llm,
             fetch=fetch or (lambda _token, _job: self.hrt.SCHEMA),
@@ -396,7 +396,7 @@ class FillAllTests(unittest.TestCase):
 
     def test_the_model_is_asked_once_even_when_the_dossier_moves_under_the_worker(self) -> None:
         db = NetworkDb(self.rows)
-        model = self.hrt.Model(self.hrt.CANDIDATE)
+        model = self.hrt.Model(self.hrt.READINGS)
         row = db.store["application"][0]
         moved = []
 
@@ -407,15 +407,15 @@ class FillAllTests(unittest.TestCase):
                 row["updated_at"] = "2026-10-09T11:21:00+00:00"
             return self.hrt.SCHEMA
 
-        self.run_task(db, llm=model, fetch=someone_writes_meanwhile)
+        self.run_task(db, llm=model, fetch=someone_writes_meanwhile, profile=self.hrt.told())
         self.assertEqual(len(model.prompts), 1)
         f = fields(db)
         self.assertEqual(
             (f[self.hrt.HOW_HEARD]["value"], f[self.hrt.HOW_HEARD]["source"]),
-            ("HRT Job Board", "llm:choice"),
+            ("Word of Mouth", "llm:choice"),
         )
         self.assertEqual(
-            f[self.hrt.OFFICE]["advice"]["choices"], [{"label": "New York", "value": "New York"}]
+            f[self.hrt.HOW_HEARD]["advice"]["choices"], [{"label": "Other", "value": "Other"}]
         )
 
     def test_what_the_account_answered_on_another_application_is_reused(self) -> None:
@@ -425,7 +425,7 @@ class FillAllTests(unittest.TestCase):
         from apply.planner import Planner
 
         elsewhere = brain.resolve(
-            Planner(self.hrt.profile(), {}, llm=self.hrt.Model(self.hrt.CANDIDATE)),
+            Planner(self.hrt.profile(), {}, llm=None),
             survey=self.hrt.SURVEY,
             schema=self.hrt.SCHEMA,
             token="wehrtyou",
@@ -434,9 +434,10 @@ class FillAllTests(unittest.TestCase):
             education=self.hrt.LISTS,
         )
         stranger = copy.deepcopy(elsewhere)
-        for f in stranger["fields"]:
-            if f["key"] == self.hrt.OFFICE:
-                f.update(value="Singapore", edited=True)
+        for mine, office in ((elsewhere, "London"), (stranger, "Singapore")):
+            for f in mine["fields"]:
+                if f["key"] == self.hrt.OFFICE:
+                    f.update(kind="choice", value=office, edited=True)
         row = {"opportunity_id": "opp-x", "status": "saved", "apply_status": None}
         self.rows["application"] += [
             {
@@ -458,13 +459,57 @@ class FillAllTests(unittest.TestCase):
         model = self.hrt.Model({"": ("Other", "x", [])})
         self.run_task(db, llm=model)
         f = fields(db)
+        # Sa réponse sur l'autre candidature — jamais celle de l'autre compte (« Singapore »).
         self.assertEqual(
-            (f[self.hrt.HOW_HEARD]["value"], f[self.hrt.HOW_HEARD]["source"]),
-            ("HRT Job Board", "memory"),
+            (f[self.hrt.OFFICE]["value"], f[self.hrt.OFFICE]["source"]), ("London", "memory")
         )
-        self.assertEqual(f[self.hrt.OFFICE]["value"], "London")  # jamais « Singapore »
         asked = {q["question"] for batch in model.asked for q in batch}
-        self.assertNotIn(f[self.hrt.HOW_HEARD]["label"], asked)
+        self.assertNotIn(f[self.hrt.OFFICE]["label"], asked)
+
+    def test_what_the_account_retained_is_read_and_answers_without_asking(self) -> None:
+        # « Retenir pour mes prochaines candidatures » : les lignes de CE compte seulement.
+        mine = {
+            "label": "When did you first hear about HRT?",
+            "value": "University Program",
+            "scope": "Hudson River Trading",
+            "options": None,
+            "profile_key": None,
+            "updated_at": "2026-10-13T15:00:00+00:00",
+        }
+        month = {
+            "label": "End date month",
+            "value": "July",
+            "scope": "",
+            "options": ["June", "July"],
+            "profile_key": "education.graduation_month",
+            "updated_at": "2026-10-13T15:01:00+00:00",
+        }
+        theirs = {**mine, "value": "High School", "updated_at": "2026-10-13T16:00:00+00:00"}
+        self.rows["copilot_answer"] = [
+            {"user_id": USER, **mine},
+            {"user_id": USER, **month},
+            {"user_id": "user-bob", **theirs},
+        ]
+        db = FakeDb(self.rows)
+        self.run_task(db)
+        f = fields(db)
+        when = f[self.hrt.WHEN_HEARD]
+        self.assertEqual((when["value"], when["source"]), ("University Program", "retained"))
+        # Le mois retenu complète le profil : le bloc « Education » et la date qui en découle.
+        self.assertEqual(f["page:end-month--0"]["value"], "July")
+        self.assertEqual(f[self.hrt.FULL_TIME]["value"], "August 2028")
+
+    def test_without_the_table_of_retained_answers_the_form_is_filled_all_the_same(self) -> None:
+        # Migration 115 pas encore appliquée : rien de retenu, rien de cassé.
+        class NoTable(FakeDb):
+            def table(self, name: str):
+                if name == "copilot_answer":
+                    raise RuntimeError("PGRST205")
+                return super().table(name)
+
+        db = NoTable(self.rows)
+        self.run_task(db)
+        self.assertEqual(fields(db)["first_name"]["value"], "Test")
 
     def test_the_journal_and_the_task_result_carry_no_answer(self) -> None:
         logs: list[str] = []
@@ -472,17 +517,18 @@ class FillAllTests(unittest.TestCase):
         result = worker.handle(
             db,
             TASK,
-            profile=self.hrt.profile(gpa="5.4", gpa_scale=6),
+            profile=self.hrt.told(gpa="5.4", gpa_scale=6),
             bank=BANK,
-            llm=self.hrt.Model(self.hrt.CANDIDATE),
+            llm=self.hrt.Model(self.hrt.READINGS),
             fetch=lambda _t, _j: self.hrt.SCHEMA,
             fetch_education=self.lists,
             log=logs.append,
         )
         out = json.dumps(result) + " ".join(logs)
         for answer in (
-            "HRT Job Board",
-            'London"',
+            "Word of Mouth",
+            "Europe",
+            "Un ami",
             "4.26",
             "5.4",
             "Bachelor",
@@ -492,8 +538,10 @@ class FillAllTests(unittest.TestCase):
             self.assertNotIn(answer, out, answer)
         self.assertEqual(result["fields"], 36)
         # 36 moins : CV et lettre (pas de document ici), GitHub, lycée et handicap (absents de ce
-        # profil de test), prénom d'usage, quatre facultatifs sans objet, l'accusé de lecture.
-        self.assertEqual(result["resolved"], 25)
+        # profil de test), prénom d'usage, quatre facultatifs sans objet, l'accusé de lecture —
+        # et, depuis le 13/10, ce qui n'est plus deviné : les deux mois d'études, la date à plein
+        # temps qui en dépend, quand elle a connu l'entreprise, son bureau préféré.
+        self.assertEqual(result["resolved"], 20)
 
 
 class _Queue:

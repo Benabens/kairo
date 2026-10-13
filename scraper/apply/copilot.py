@@ -19,9 +19,14 @@ réinventé ; ce module ajoute seulement :
   échelle, puis le choix au jugement des listes restantes — `apply/fill.py`. Tout ce qui n'est
   pas un fait du profil y est « à vérifier », avec sa raison et ses alternatives (`advice`).
 
+- « il ne devine plus : il demande, il retient » (décision du 13/10) : un fait que le profil
+  ne dit pas est demandé à la personne ; ce qu'elle demande de retenir (`apply/retained.py`)
+  complète son profil et répond aux mêmes questions la fois suivante.
+
 Sans API (annonce retirée, ATS sans API) : les questions viennent du relevé lui-même.
-Le modèle ne sert qu'à deux choses : adapter un texte libre (planificateur) et choisir une
-option d'une liste ordinaire (`fill.judge`) — jamais un sensible, une attestation, un diplôme.
+Le modèle ne sert qu'à deux choses : adapter un texte libre (planificateur) et dire un fait du
+profil dans les mots d'une liste (`fill.judge`) — jamais un sensible, une attestation, un
+diplôme, jamais sans fait à lire.
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ from datetime import UTC, datetime
 from apply import attestation as att
 from apply import fill
 from apply import profile as prof
+from apply import retained as kept
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 from apply.planner import (
     _RX_ATTESTATION,
@@ -394,6 +400,7 @@ def resolve(
     judge: object = fill,
     provider: str | None = None,
     form_urls: list[str] | None = None,
+    retained: list[dict] | None = None,
 ) -> dict:
     """Le dossier de la candidature pour l'étape relevée. `schema` : la réponse de l'API
     Greenhouse, ou None (les questions viennent alors du relevé). `previous` : le dossier
@@ -402,7 +409,17 @@ def resolve(
     empreinte → {type, checked_means}}`) ; sans elles, aucune case n'est jamais cochée.
     `education` : les listes du board pour le bloc « Education » (`degrees`, `disciplines`,
     `schools`). `judge` : le client du modèle pour le choix au jugement des listes restantes
-    (par défaut celui du planificateur ; None : aucun choix au jugement)."""
+    (par défaut celui du planificateur ; None : aucun choix au jugement). `retained` : les
+    réponses que le compte a demandé de retenir (`copilot_answer`, `apply/retained.py`) — elles
+    complètent le profil là où il est muet, puis répondent aux mêmes questions sans les reposer."""
+    if retained:
+        planner = Planner(
+            kept.overlay(planner.profile, retained),
+            planner.bank,
+            llm=planner.llm,
+            today=planner.today,
+            documents=planner.documents,
+        )
     if schema is not None:
         job, qs = job_summary(schema), questions(schema)
     else:
@@ -449,6 +466,7 @@ def resolve(
             "mirrors",
             "reviewed_at",
             "attestation",
+            "scope",
         ):
             f.pop(stale, None)
         own = f["key"][5:] if f["key"].startswith("page:") else None
@@ -484,16 +502,20 @@ def resolve(
     fill.grades_block(dossier["fields"], planner.profile)
     fill.explain_gaps(dossier["fields"], planner.profile)
     if not generic:
+        # Ce qu'elle a demandé de retenir passe avant tout le reste : c'est sa réponse.
+        kept.apply(dossier["fields"], retained, company=job.get("company"))
         fill.judge(
             dossier["fields"],
-            job=job,
             profile=planner.profile,
             llm=planner.llm if judge is fill else judge,
             previous=previous,
-            today=planner.today,
         )
     for f in dossier["fields"]:
         f["class"] = field_class(f)
+        # Une réponse propre à cet employeur (elle le nomme, ou demande un lien avec lui) : si
+        # la personne la retient, elle ne vaudra que pour lui.
+        if kept.employer_scoped(str(f.get("label") or ""), job.get("company")):
+            f["scope"] = kept.EMPLOYER
         hints = {**_hints(f, planner.profile), **(f.get("hints") or {})}
         if hints:
             f["hints"] = hints

@@ -41,6 +41,7 @@ PLAIN_SECTIONS = (
     "spoken_languages",
     "availability",
     "documents",
+    "application",
 )
 SEALED_SECTIONS = ("work_authorization", "eeo")
 # Documents du profil : chemin du profil → rôle du champ de formulaire qui le reçoit.

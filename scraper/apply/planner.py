@@ -129,6 +129,39 @@ _RX["graduation"] = re.compile(
     r"fin de (tes|vos) études|diplôm",
     re.I,
 )
+# Comment elle a connu l'offre ou l'entreprise — pas QUAND (« When did you first hear… »), qui
+# est une autre question, sans fait du profil pour y répondre.
+_RX["heard"] = re.compile(
+    r"how (did|have) you (first )?(hear|heard|find out|learn|come across|discover)|"
+    r"where did you (first )?(hear|learn|find out|see)|how you (heard|found out)|"
+    r"comment (as-tu|avez-vous) (connu|entendu parler)",
+    re.I,
+)
+# Un proche chez l'employeur (« relatives employed by… », « related to a current employee »).
+_RX["relative"] = re.compile(
+    r"\b(relatives?|family members?|members? of your family)\b.{0,80}"
+    r"\b(work|works|working|employ\w*)\b|\bare you related to\b|"
+    r"\bun (proche|membre de (ta|votre) famille)\b.{0,60}(travaille|employ)",
+    re.I,
+)
+# Questions de stage d'été : la fin du semestre en cours, la reprise des cours.
+_RX["semester_end"] = re.compile(
+    r"(semester|term|school year|academic year|classes|exams?|finals?) (ends?|finish\w*)|"
+    r"when (do|does|will) (your )?(current )?(classes|semester|term|school|exams?|finals?)"
+    r"( year)? (end|finish)|last day of (your )?(class|classes|school|exams?|finals?|the "
+    r"semester|term)|end (date )?of (your |the )?(current )?(semester|term|academic year|"
+    r"school year)|fin (du|de ton|de votre) semestre",
+    re.I,
+)
+_RX["semester_back"] = re.compile(
+    r"(return|go back|be back|back) (to|at|on) (school|university|campus|college|class|classes)|"
+    r"(classes|school|semester|term) (resumes?|restarts?|starts? again)|"
+    r"start (date )?of (your |the )?next (semester|term|academic year|school year)|"
+    r"reprise des cours|date de (ta|votre) rentrée",
+    re.I,
+)
+# Une question qui ne demande que l'ANNÉE d'un diplôme (pas sa date).
+_RX_YEAR_ONLY = re.compile(r"\byear\b|\bannée\b", re.I)
 _RX_HIGH_SCHOOL = re.compile(r"high school|lycée|secondary school", re.I)
 _RX_SEASON_OPTION = re.compile(r"spring|summer|fall|autumn|winter|printemps|automne|hiver", re.I)
 _RX_NOT_RESIDENT = re.compile(
@@ -340,6 +373,7 @@ _ROLE_BY_SOURCE = {
     "profile:spoken_languages": "languages",
     "profile:availability.earliest_start": "start_date",
     "profile:availability.relocation": "relocation",
+    "profile:application.heard_from": "hear_about",
 }
 
 
@@ -518,10 +552,11 @@ class Planner:
     def _graduation(self, key: str, q: Question) -> dict | None:
         """La fin d'études du profil dans une liste MAISON de dates (années, mois, saisons,
         périodes). L'année seule suffit quand une option la contient en entier : un fait. Avec
-        des mois ou des saisons, il faut le mois du profil — sans lui, juin est supposé et dit,
-        les autres options de l'année en alternative. « Le plus tôt où tu peux commencer à
-        plein temps » : la première option après la fin d'études. None : pas une liste de dates,
-        ou aucune option ne dit cette date."""
+        des mois ou des saisons, il faut le mois du profil — sans lui la question est à la
+        personne : un mois n'est jamais supposé (constat du 13/10 : « August 2028 », en
+        supposant juin). « Le plus tôt où tu peux commencer à plein temps » : la première
+        option après la fin d'études. None : pas une liste de dates, ou aucune option ne dit
+        cette date."""
         if len(dates.periods(q.options)) < 2:
             return None
         year, _ = prof.get(self.profile, "education.graduation_year")
@@ -529,11 +564,15 @@ class Planner:
             return None
         year, source = int(year), "profile:education.graduation_year"
         month = dates.month_number(prof.get(self.profile, "education.graduation_month")[0])
-        when = f"{dates.MONTH_NAMES_FR[(month or 6) - 1]} {year}"
-        assumed = "" if month else " Ton profil ne dit pas le mois : j'ai supposé juin."
 
         def choices(found: list) -> list[dict]:
             return [{"label": p.option, "value": p.option} for p in found[:2]]
+
+        def ask(why: str) -> dict:
+            flag = "a_remplir" if q.required else "optionnel"
+            empty = [] if q.type == "multi_value_multi_select" else ""
+            asked = "profile:education.graduation_month"
+            return _f(key, q, "unknown", empty, asked, "low", flag, advice={"why": why})
 
         if _RX["full_time_year"].search(q.label) or re.search(
             r"full[- ]?time.{0,60}(earliest|begin|start)|"
@@ -541,23 +580,40 @@ class Planner:
             q.label,
             re.I,
         ):
-            after = dates.from_(q.options, year, month or 6)
+            if month is None:
+                # Le mois ne change rien quand, quel qu'il soit, la même date vient après.
+                firsts = {
+                    (found[0].option if (found := dates.from_(q.options, year, m)) else None)
+                    for m in range(1, 13)
+                }
+                if len(firsts) != 1:
+                    return ask(
+                        "Cette date dépend du mois de fin de tes études, que ton profil ne dit "
+                        "pas : choisis-la ici."
+                    )
+            after = dates.from_(q.options, year, month or 1)
             if not after:
                 return None
-            why = f"La première date après la fin de tes études ({when}).{assumed}"
+            when = f"{dates.MONTH_NAMES_FR[month - 1]} {year}" if month else str(year)
+            why = f"La première date après la fin de tes études ({when})."
             advice = {"why": why, "choices": choices(after[1:])}
             return self._picked(key, q, after[0].option, source, advice=advice)
         whole = dates.holding(q.options, year, None)
         if whole and month is None:
             return self._picked(key, q, whole[0].option, source)
-        found = dates.holding(q.options, year, month or 6)
+        if month is None:
+            if not dates.within(q.options, year):
+                return None
+            return ask("Ton profil ne dit pas le mois de fin de tes études : choisis ici.")
+        found = dates.holding(q.options, year, month)
         if not found:
             return None
         option = found[0].option
-        if month and not _RX_SEASON_OPTION.search(option):
+        if not _RX_SEASON_OPTION.search(option):
             return self._picked(key, q, option, source)
         others = [p for p in dates.within(q.options, year) if p.option != option]
-        why = f"La fin de tes études ({when}) tombe dans « {option} ».{assumed}"
+        when = f"{dates.MONTH_NAMES_FR[month - 1]} {year}"
+        why = f"La fin de tes études ({when}) tombe dans « {option} »."
         return self._picked(key, q, option, source, advice={"why": why, "choices": choices(others)})
 
     def _located(self, key: str, q: Question, job: dict) -> dict | None:
@@ -632,6 +688,26 @@ class Planner:
         )
         field = self._choice(key, q, chosen, source)
         return {**field, **extra, "confidence": "medium" if chosen else field["confidence"]}
+
+    def _day(self, key: str, q: Question, dotted: str) -> dict:
+        """Une date du profil (AAAA-MM-JJ : fin du semestre, reprise des cours). Dans un champ
+        libre : telle quelle, toujours « à vérifier » (une date s'écrit de dix façons). Dans une
+        liste de dates : l'option qui la contient, sa valeur brute à côté. Absente du profil :
+        à la personne."""
+        value, source = prof.get(self.profile, dotted)
+        flag = "a_remplir" if q.required else "optionnel"
+        if value is None:
+            return _f(key, q, "unknown", "", source, "low", flag)
+        day = str(value).strip()
+        if q.type not in _SELECT_TYPES:
+            return _f(key, q, "known", day, source, "medium", None)
+        at = re.fullmatch(r"(20\d\d)-(\d\d)(?:-\d\d)?", day)
+        found = dates.holding(q.options, int(at[1]), int(at[2])) if at else []
+        if not found:
+            return _f(key, q, "unknown", "", source, "low", flag, wanted=day)
+        option = found[0].option
+        why = f"Ton profil dit {day} : dans cette liste, « {option} »."
+        return self._picked(key, q, option, source, advice={"why": why})
 
     def _file(self, key: str, q: Question, dotted: str) -> dict:
         value, source = prof.get(self.profile, dotted)
@@ -826,6 +902,23 @@ class Planner:
                 "low",
                 "a_remplir" if q.required else "optionnel",
             )
+        if _RX["heard"].search(label):
+            # Sa source habituelle, telle qu'elle l'a écrite — avant « LinkedIn », qu'un libellé
+            # de provenance cite en exemple (son adresse LinkedIn n'est pas une provenance).
+            return self._known(key, q, "application.heard_from")
+        if (
+            _RX["relative"].search(label)
+            and q.type in _SELECT_TYPES
+            and _yes_no(q.options, True) is not None
+        ):
+            # Un proche chez l'employeur : sa réponse (oui / non), jamais un « non » par défaut.
+            near, source = prof.get(self.profile, "application.relative_at_employer")
+            chosen = _yes_no(q.options, prof.yes(near)) if near is not None else None
+            return self._choice(key, q, chosen, source)
+        if _RX["semester_end"].search(label):
+            return self._day(key, q, "availability.semester_end")
+        if _RX["semester_back"].search(label):
+            return self._day(key, q, "availability.next_semester_start")
         if _RX["linkedin"].search(label):
             return self._known(key, q, "links.linkedin")
         if _RX["github"].search(label):
@@ -918,7 +1011,17 @@ class Planner:
         if _RX["degree_start"].search(label):
             return self._known(key, q, "education.start_year", confidence="medium")
         if _RX["full_time_year"].search(label) or _RX["grad_year"].search(label):
-            return self._known(key, q, "education.graduation_year", confidence="medium")
+            dated = self._known(key, q, "education.graduation_year", confidence="medium")
+            month = dates.month_number(prof.get(self.profile, "education.graduation_month")[0])
+            if (
+                month
+                and dated["kind"] == "known"
+                and _RX["grad_year"].search(label)
+                and not _RX_YEAR_ONLY.search(label)
+            ):
+                # La question demande une DATE : le mois avec l'année, quand le profil le dit.
+                dated["value"] = f"{dates.MONTH_NAMES_EN[month - 1]} {dated['value']}"
+            return dated
         if _RX["employer"].search(label):
             return self._known(key, q, "employment.current", confidence="medium")
         if _RX["languages"].search(label) and q.type in _SELECT_TYPES:

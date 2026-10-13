@@ -165,7 +165,7 @@ SCHEMA_MULTI = {
     **SCHEMA,
     "questions": [
         q("first_name", "First Name", "input_text", True),
-        q("q_identity", "How would you describe your gender identity?", MULTI, False, IDENTITY_OPTIONS),
+        q("q_identity", "Gender identity", MULTI, False, IDENTITY_OPTIONS),
     ],
 }
 

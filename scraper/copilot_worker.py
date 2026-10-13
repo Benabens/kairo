@@ -276,6 +276,30 @@ def _account_memory(client, user: str, application_id: str) -> dict:
     return fill.remembered([r["dossier"] for r in rows or [] if r.get("dossier")])
 
 
+# Réponses retenues du compte (« retenir pour mes prochaines candidatures », migration 115).
+ANSWERS = "copilot_answer"
+MAX_ANSWERS = 500
+
+
+def _retained(client, user: str) -> list[dict]:
+    """Ce que CE compte a demandé de retenir, le plus récent d'abord (`apply/retained.py`).
+    Table absente (115 pas encore appliquée) ou panne de lecture : rien de retenu, c'est tout —
+    ses questions lui sont alors posées, jamais devinées."""
+    try:
+        rows = (
+            client.table(ANSWERS)
+            .select("label,value,options,scope,profile_key,updated_at")
+            .eq("user_id", user)
+            .order("updated_at", desc=True)
+            .limit(MAX_ANSWERS)
+            .execute()
+            .data
+        )
+    except Exception:  # noqa: BLE001
+        return []
+    return rows or []
+
+
 def handle(
     client,
     task: dict,
@@ -336,6 +360,8 @@ def handle(
     # réponse d'un formulaire à l'autre), puis le modèle, une fois par tâche quel que soit le
     # nombre de passes (ses réponses sont gardées par question).
     judge = fill.Memo(llm, _account_memory(client, user, app["id"]))
+    # Ce qu'elle a demandé de retenir : complète son profil, répond aux mêmes questions.
+    answers = _retained(client, user)
     # Ouvrir le copilote sur une offre hors cible, c'est décider d'y candidater quand même.
     elig["forced"] = elig["verdict"] == fit.HORS_CIBLE
     drafts: dict[str, object] = {}
@@ -360,6 +386,7 @@ def handle(
             judge=judge,
             provider=form.provider,
             form_urls=list(form.urls) if form.urls else None,
+            retained=answers,
         )
         for f in dossier["fields"]:
             if f.get("kind") != "free_text" or f.get("edited"):

@@ -316,16 +316,15 @@ class GraduationRulesTests(unittest.TestCase):
             self.assertEqual(
                 (f["value"], f["source"]), (expected, "profile:education.graduation_year"), label
             )
-        # Sans le mois dans le profil : juin supposé, dit, avec les autres options de l'année.
-        guess = self.pick(cases[0][0], cases[0][1])
+        # Sans le mois dans le profil : il n'est jamais supposé (décision du 13/10) — la question
+        # est à la personne, qui lit pourquoi.
+        asked = self.pick(cases[0][0], cases[0][1])
         self.assertEqual(
-            (guess["value"], guess["confidence"], guess["flag"]),
-            ("Spring 2028", "medium", "a_valider"),
+            (asked["value"], asked["kind"], asked["flag"]), ("", "unknown", "a_remplir")
         )
-        self.assertIn("juin", guess["advice"]["why"])
-        self.assertEqual(
-            [c["value"] for c in guess["advice"]["choices"]], ["Summer 2028", "Fall 2028"]
-        )
+        self.assertEqual(asked["source"], "profile:education.graduation_month")
+        self.assertIn("mois", asked["advice"]["why"])
+        self.assertNotIn("choices", asked["advice"])
         # Une liste d'années reste sûre même sans le mois.
         self.assertEqual(
             self.pick(
