@@ -10,6 +10,7 @@
  * Aucune IA n'est appelée ici ; la RLS ne montre à un compte que ses jobs.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { logEvent } from "@/lib/log";
 import { captureJobView } from "@/lib/reseau/capture-read";
 import { captureSession, closeCaptureJob, loadCaptureNetwork, readCaptureJob } from "@/lib/reseau/capture-server";
 
@@ -27,11 +28,13 @@ export async function GET(request: NextRequest, { params }: Context) {
   if (!session.sb || !UUID.test(id)) return NextResponse.json({ error: "Lecture introuvable." }, { status: 404 });
   try {
     const job = await readCaptureJob(session.sb, id);
-    // Le réseau du compte ne sert qu'à bâtir la fiche : pas avant que la lecture soit là.
-    const network = job?.status === "done" ? await loadCaptureNetwork(session.sb) : { contacts: [], organizations: [] };
+    // Le réseau du compte ne sert qu'à bâtir la fiche : seulement quand la lecture est là,
+    // jamais pour un job en attente, échoué ou déjà vidé (un écran qui redemanderait en boucle).
+    const readable = job?.status === "done" && Boolean(job.payload?.note) && Boolean(job.result?.extraction);
+    const network = readable ? await loadCaptureNetwork(session.sb) : { contacts: [], organizations: [] };
     return NextResponse.json(captureJobView(job, network));
   } catch (err) {
-    console.error("[capture] job illisible :", err instanceof Error ? err.message : err);
+    logEvent("error", "capture.job.unreadable", { why: err instanceof Error ? err.message : "inconnu" });
     return NextResponse.json({ error: "Lecture indisponible." }, { status: 503 });
   }
 }
@@ -45,7 +48,7 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     await closeCaptureJob(session.sb, id);
   } catch (err) {
     // Rien à dire à la personne : le ménage du worker (`capture_job_purge`) repassera.
-    console.warn("[capture] job non fermé :", err instanceof Error ? err.message : err);
+    logEvent("warn", "capture.job.not_closed", { why: err instanceof Error ? err.message : "inconnu" });
   }
   return new NextResponse(null, { status: 204 });
 }

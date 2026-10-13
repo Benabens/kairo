@@ -81,7 +81,7 @@ describe("Capture en file (PostgREST réel)", { skip: REST && DB ? false : "KAIR
       update public.kairo_config set signup_open = true;
       insert into auth.users (id, email) values ('${CAROLE}', 'carole-capture@example.com');
       update public.kairo_config set signup_open = false;`);
-    ben = await signedIn(BEN, "abensur.benjamin@gmail.com");
+    ben = await signedIn(BEN, "proprietaire@example.com"); // la base reconnaît le propriétaire à son identifiant
     carole = await signedIn(CAROLE, "carole-capture@example.com");
   });
   after(() => {

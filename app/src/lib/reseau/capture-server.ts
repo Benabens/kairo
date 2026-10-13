@@ -6,6 +6,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { devAuthEnabled } from "@/lib/dev-auth";
+import { logEvent } from "@/lib/log";
 import type { PromptContext } from "./capture";
 import type { CaptureJobRow, CaptureNetwork } from "./capture-read";
 import { mockNetworkSnapshot } from "./mock";
@@ -45,7 +46,7 @@ export async function loadCaptureNetwork(sb: SupabaseClient | null): Promise<Cap
     reseauSchema(sb).from("organization").select("id, name, kind"),
   ]);
   if (persons.error || orgs.error) {
-    console.warn("[capture] contacts indisponibles :", persons.error?.message ?? orgs.error?.message);
+    logEvent("warn", "capture.network.unavailable", { why: persons.error?.message ?? orgs.error?.message });
     return { contacts: [], organizations: [] };
   }
   return {

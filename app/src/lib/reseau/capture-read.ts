@@ -21,6 +21,7 @@ import {
   type CaptureDraft,
   type PromptContext,
 } from "./capture";
+import { logEvent } from "../log";
 import { extractionFromNotice, parseJobChangeNotice } from "./job-change";
 import type { Contact, Organization } from "./types";
 
@@ -93,29 +94,39 @@ export async function readCapture(input: ReadCaptureInput): Promise<CaptureReadi
       const { text, model } = await input.gemini(systemPrompt(context), note);
       const answer = jsonFromText(text);
       if (answer === null) throw new Error("réponse sans JSON");
-      console.info(`[capture] extraction ${model} en ${Date.now() - started} ms`);
+      logEvent("info", "capture.read", { model, ms: Date.now() - started });
       return { draft: draftFromAnswer(answer, note, input, todayIso), source: "llm", warning: null, pending: null };
     } catch (err) {
-      console.error("[capture] Gemini n'a pas lu la note :", err instanceof Error ? err.message : err);
+      // Le message vient de `captureCompletion` : modèle, statut, code — jamais la note.
+      logEvent("error", "capture.gemini.failed", { why: err instanceof Error ? err.message : "inconnu" });
     }
   }
   const draft = draftFromExtraction(fallbackExtraction(note), note, contacts, organizations, todayIso);
   if (input.enqueue) {
     try {
       const id = await input.enqueue(note, context);
+      logEvent("info", "capture.queued", { after_gemini: input.gemini !== null });
       return { draft, source: "fallback", warning: null, pending: { id } };
     } catch (err) {
-      console.error("[capture] note non mise en file :", err instanceof Error ? err.message : err);
+      // Message de la RPC (`capture_job_enqueue`) ou de PostgREST : jamais le contenu envoyé.
+      logEvent("error", "capture.queue.failed", { why: err instanceof Error ? err.message : "inconnu" });
     }
   }
   return { draft, source: "fallback", warning: CAPTURE_COPY.manual, pending: null };
 }
 
+/**
+ * Pourquoi le worker n'a pas lu la note (`result.reason`, `scraper/llm_worker.py`) :
+ * quota du compte, plafond de dépense, Capture coupée pour les comptes publics, note que
+ * plus personne n'attendait, ou panne.
+ */
+export type CaptureRefusal = "quota" | "cap" | "closed" | "expired" | "error";
+
 /** Ce que la route lit d'un job `capture_extract` (RLS : celui du compte). */
 export interface CaptureJobRow {
   status: string;
   payload: { note?: unknown; today_iso?: unknown } | null;
-  result: { extraction?: unknown; reason?: unknown; retry_at?: unknown } | null;
+  result: { extraction?: unknown; reason?: CaptureRefusal | (string & {}); retry_at?: unknown } | null;
 }
 
 export type CaptureJobView =

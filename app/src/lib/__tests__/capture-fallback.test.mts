@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 // Le journal de la lecture (modèle, durée, panne — jamais la note) n'a pas à remplir la sortie des tests.
-console.info = () => {};
+console.log = () => {};
 console.error = () => {};
 
 const K = await import("../reseau/capture");
@@ -133,6 +133,62 @@ describe("capture — un champ n'est rempli que s'il est dans la note", () => {
     const d = read({ is_existing_contact: true, matched_slug: "paul-martin", first_name: "Paulo", organizations: [] }, "revu paulo hier", [contact()]);
     assert.deepEqual([d.mode, d.firstName, d.lastName], ["existing", "Paul", "Martin"]);
   });
+
+  it("un contact existant n'est reconnu que si la note le nomme : sinon la note irait sur la fiche d'un autre", () => {
+    const answer = { is_existing_contact: true, matched_slug: "paul-martin", first_name: "Lina", last_name: "Moreau", organizations: [] };
+    const d = read(answer, NOTE, [contact()]);
+    assert.deepEqual([d.mode, d.personId, d.firstName, d.lastName], ["new", null, "Lina", "Moreau"]);
+    // Un nom de famille seul, ou un diminutif, suffit à le reconnaître.
+    assert.equal(read(answer, "croisé martin au forum", [contact()]).mode, "existing");
+    assert.equal(read(answer, "pau m'a rappelé", [contact()]).mode, "existing");
+  });
+
+  it("un sigle reste le sigle écrit, sans être développé", () => {
+    const note = "lina moreau, a nlc, edhec";
+    const d = read(
+      {
+        first_name: "Lina", last_name: "Moreau",
+        organizations: [
+          { name: "NLC", kind: "entreprise", relation: "current", quote: "lina moreau, a nlc" },
+          { name: "Nordlys Capital", kind: "entreprise", relation: "current", quote: "lina moreau, a nlc" },
+        ],
+      },
+      note,
+    );
+    assert.deepEqual(d.changes.map((c) => c.type === "add" && [c.name, c.relation]), [["NLC", "current"]]);
+  });
+
+  it("poste, rôle, dates et anniversaire : seulement ceux que la note donne", () => {
+    const note = "Lina Moreau, analyste quant chez Nordlys depuis 2024, stage chez Pictet. Son anniversaire : le 2 février.";
+    const org = (over: Record<string, unknown>) => ({ kind: "entreprise", relation: "current", quote: "analyste quant chez Nordlys depuis 2024", ...over });
+    const said = read(
+      {
+        first_name: "Lina", last_name: "Moreau", title: "Analyste quant", birthday: "--02-02",
+        organizations: [org({ name: "Nordlys", role: "Quant analyste", start: "2024" })],
+      },
+      note,
+    );
+    assert.equal(said.title, "Analyste quant");
+    assert.deepEqual(said.birthday, { iso: "2000-02-02", hasYear: false });
+    assert.deepEqual(said.changes.map((c) => c.type === "add" && [c.role, c.start]), [["Quant analyste", "2024-01-01"]]);
+
+    const invented = read(
+      {
+        first_name: "Lina", last_name: "Moreau", title: "Directrice des risques", birthday: "1998-06-14",
+        organizations: [
+          org({ name: "Nordlys", role: "Associée", start: "2021", end: "2023-05" }),
+          { name: "Pictet", kind: "entreprise", relation: "intern", quote: "stage chez Pictet", start: "2022" },
+        ],
+      },
+      note,
+    );
+    assert.equal(invented.title, "");
+    assert.equal(invented.birthday, null);
+    assert.deepEqual(invented.changes.map((c) => c.type === "add" && [c.name, c.role, c.start, c.end]), [
+      ["Nordlys", null, null, null],
+      ["Pictet", null, null, null],
+    ]);
+  });
 });
 
 describe("capture — la fiche se complète sans rien reprendre à la personne", () => {
@@ -188,11 +244,41 @@ describe("capture — la fiche se complète sans rien reprendre à la personne",
     ]);
   });
 
-  it("l'IA reconnaît un contact existant : la fiche bascule sur lui, sans perdre la saisie", () => {
-    const base = minimal();
-    const ai = read({ is_existing_contact: true, matched_slug: "paul-martin", first_name: "Paul", organizations: [] }, NOTE, [contact()]);
-    const merged = K.mergeDraft({ ...base, city: "Lyon" }, base, ai);
-    assert.deepEqual([merged.mode, merged.personId, merged.personName, merged.city], ["existing", "p1", "Paul Martin", "Lyon"]);
+  describe("l'IA reconnaît un contact existant", () => {
+    const note = "revu paul martin hier, il part chez Pictet";
+    const base = K.draftFromExtraction(K.fallbackExtraction(note), note, [], ORGS, TODAY);
+    const ai = read(
+      {
+        is_existing_contact: true, matched_slug: "paul-martin", first_name: "Paul",
+        organizations: [{ name: "Pictet", kind: "entreprise", relation: "current", new_position: true, quote: "il part chez Pictet" }],
+      },
+      note,
+      [contact()],
+    );
+
+    it("rien de ce qu'elle a tapé n'y perdrait : la fiche bascule sur lui", () => {
+      const edited = { ...base, city: "Lyon" };
+      assert.equal(K.switchWouldDropTyping(edited, base, ai), false);
+      const merged = K.mergeDraft(edited, base, ai);
+      assert.deepEqual([merged.mode, merged.personId, merged.personName, merged.city], ["existing", "p1", "Paul Martin", "Lyon"]);
+      assert.deepEqual(merged.changes.map((c) => c.type), ["add", "end"]);
+    });
+
+    it("elle a tapé un nom ou réglé un lien : la fiche reste la sienne, et se complète quand même", () => {
+      const edited = { ...base, firstName: "Paul", lastName: "MARTIN-DUVAL", city: "Lyon" };
+      assert.equal(K.switchWouldDropTyping(edited, base, ai), true);
+      const merged = K.mergeDraft(edited, base, ai);
+      assert.deepEqual([merged.mode, merged.personId, merged.firstName, merged.lastName, merged.city], ["new", null, "Paul", "MARTIN-DUVAL", "Lyon"]);
+      assert.deepEqual(merged.changes, base.changes, "ses liens : ceux d'un contact existant ne s'y transposent pas");
+      assert.equal(merged.summary, ai.summary);
+    });
+
+    it("elle choisit de compléter la fiche existante : alors seulement la fiche bascule", () => {
+      const edited = { ...base, firstName: "Paul", lastName: "MARTIN-DUVAL", city: "Lyon" };
+      const merged = K.mergeDraft(edited, base, ai, { switchContact: true });
+      assert.deepEqual([merged.mode, merged.personId, merged.personName, merged.city], ["existing", "p1", "Paul Martin", "Lyon"]);
+      assert.deepEqual(merged.changes, ai.changes);
+    });
   });
 });
 
@@ -217,7 +303,6 @@ describe("capture — le prompt, écrit une fois", () => {
       return;
     }
     assert.equal(K.systemPrompt(golden.context), golden.system);
-    assert.equal(K.buildSystemPrompt([paul], TODAY_LABEL, TODAY), K.systemPrompt(K.promptContext([paul], TODAY_LABEL, TODAY)));
   });
 
   it("le prompt demande le nom tel qu'il est écrit, sans développer un sigle", () => {

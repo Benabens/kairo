@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReseauResult } from "@/lib/reseau/actions";
-import { draftBlocker, mergeDraft, type AffiliationChange, type CaptureDraft } from "@/lib/reseau/capture";
+import { draftBlocker, mergeDraft, switchWouldDropTyping, type AffiliationChange, type CaptureDraft } from "@/lib/reseau/capture";
 import { CAPTURE_COPY, type CaptureJobView, type CaptureReading } from "@/lib/reseau/capture-read";
 import { dayMonth, shortDate } from "@/lib/reseau/dates";
 import { periodLabel, RELATION_LABELS, relationLabel } from "@/lib/reseau/relations";
@@ -70,6 +70,9 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
   const [rereading, setRereading] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
+  // La lecture reconnaît un contact existant, mais basculer la fiche écarterait ce que la
+  // personne a tapé : on le lui propose, elle décide.
+  const [recognized, setRecognized] = useState<CaptureDraft | null>(null);
   const baseline = useRef<CaptureDraft | null>(null);
   const latest = useRef<CaptureDraft | null>(null);
   latest.current = draft;
@@ -90,6 +93,7 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
     const base = baseline.current;
     const touched = Boolean(current && base && JSON.stringify(current) !== JSON.stringify(base));
     setDraft(current && base ? mergeDraft(current, base, read) : read);
+    setRecognized(current && base && switchWouldDropTyping(current, base, read) ? read : null);
     setSource("llm");
     setWarning(null);
     setCanRetry(false);
@@ -159,6 +163,12 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
     }
   }, [phase]);
 
+  /** « Compléter sa fiche » : la personne choisit de basculer sur le contact reconnu. */
+  function switchToRecognized() {
+    if (draft && baseline.current && recognized) setDraft(mergeDraft(draft, baseline.current, recognized, { switchContact: true }));
+    setRecognized(null);
+  }
+
   async function read() {
     const text = note.trim();
     if (!text) return;
@@ -166,6 +176,7 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
     setError(null);
     setDone(null);
     setCanRetry(false);
+    setRecognized(null);
     try {
       const reading = await postNote(text);
       baseline.current = reading.source === "fallback" ? reading.draft : null;
@@ -220,6 +231,7 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
     setWarning(null);
     setDone(null);
     setCanRetry(false);
+    setRecognized(null);
     setPhase("write");
   }
 
@@ -318,6 +330,7 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
       waiting={pending !== null || rereading}
       done={done}
       onRetry={canRetry ? () => void reread() : null}
+      recognized={recognized ? { name: recognized.personName, onSwitch: switchToRecognized } : null}
       error={error}
       busy={phase === "saving"}
       today={today}
@@ -325,6 +338,7 @@ export function CaptureFlow({ seed = "", onSave, onOpen, onClose }: CaptureFlowP
       onBack={() => {
         closeJob();
         setDone(null);
+        setRecognized(null);
         setPhase("write");
       }}
     />
@@ -348,6 +362,7 @@ function Review({
   waiting,
   done,
   onRetry,
+  recognized,
   error,
   busy,
   today,
@@ -364,6 +379,8 @@ function Review({
   done: string | null;
   /** Relancer la lecture, quand cela peut aboutir. */
   onRetry: (() => void) | null;
+  /** Contact existant reconnu par la lecture, non appliqué pour ne rien écarter de la saisie. */
+  recognized: { name: string; onSwitch: () => void } | null;
   error: string | null;
   busy: boolean;
   today: string;
@@ -405,6 +422,14 @@ function Review({
           </>
         ) : null}
       </p>
+      {recognized ? (
+        <p className="cap-tip">
+          C&apos;est peut-être {recognized.name}, déjà dans ton réseau.{" "}
+          <button type="button" className="r-linkbtn" onClick={recognized.onSwitch}>
+            Compléter sa fiche
+          </button>
+        </p>
+      ) : null}
       {warning && !waiting ? (
         <p className="cap-warn" role="alert">
           {warning}

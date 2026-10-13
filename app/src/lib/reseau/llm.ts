@@ -14,6 +14,7 @@
  * et ce qui échoue quand même part en file (`lib/reseau/capture-read.ts`).
  */
 import "server-only";
+import { logEvent } from "../log";
 import { jsonFromText } from "./capture";
 
 /** Budget total de la chaîne Gemini ; la route a `maxDuration` = 60 s, le reste sert à l'accès et au repli. */
@@ -72,6 +73,21 @@ const KEY_REFUSED = new Set([401, 403]);
 /** Surcharge, quota, panne du fournisseur : le modèle garde sa place pour le tour suivant. */
 const TRANSIENT = new Set([408, 429, 500, 502, 503, 504]);
 
+/**
+ * Le code d'erreur du fournisseur (« UNAVAILABLE », « NOT_FOUND »…), s'il en donne un. Jamais
+ * son texte libre : un message d'erreur peut citer la requête, donc la note.
+ */
+function providerCode(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    const node = (Array.isArray(parsed) ? parsed[0] : parsed) as { error?: { status?: unknown } } | null;
+    const code = node?.error?.status;
+    return typeof code === "string" && /^[A-Z_]{3,40}$/.test(code) ? code : "";
+  } catch {
+    return "";
+  }
+}
+
 function retryAfterMs(res: Response): number {
   const seconds = Number(res.headers.get("retry-after"));
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1_000, RETRY_AFTER_MAX_MS) : 0;
@@ -84,7 +100,8 @@ function retryAfterMs(res: Response): number {
  * appel sans réponse, panne réseau ou réponse sans JSON → modèle suivant ; un
  * modèle que le fournisseur refuse (nom retiré, requête rejetée) sort de la
  * chaîne ; clé refusée → arrêt. Rien n'a répondu : l'erreur dit le dernier échec
- * (jamais la note).
+ * — modèle, statut, code du fournisseur : jamais un texte libre, jamais la note.
+ * Journal (`logEvent`) : `capture.gemini.skip`, `capture.gemini.key_refused`.
  */
 export async function captureCompletion(
   system: string,
@@ -141,29 +158,28 @@ export async function captureCompletion(
           const text = data.choices?.[0]?.message?.content ?? "";
           if (jsonFromText(text) !== null) return { text, model };
           last = `${model} : réponse sans JSON`;
-          console.warn(`[capture] ${last} — modèle suivant`);
+          logEvent("warn", "capture.gemini.skip", { model, why: "no_json" });
           continue;
         }
       } catch (err) {
         // Délai dépassé ou réseau : ce modèle n'a rien dit, le suivant a sa chance.
         const name = err instanceof Error ? err.name : "";
-        last = `${model} : ${name === "TimeoutError" || name === "AbortError" ? "sans réponse (délai dépassé)" : "réseau"}`;
-        console.warn(`[capture] ${last} — modèle suivant`);
+        const silent = name === "TimeoutError" || name === "AbortError";
+        last = `${model} : ${silent ? "sans réponse (délai dépassé)" : "réseau"}`;
+        logEvent("warn", "capture.gemini.skip", { model, why: silent ? "timeout" : "network" });
         continue;
       }
-      const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
-      last = `${model} : HTTP ${res.status}${detail ? ` — ${detail}` : ""}`;
+      const code = providerCode(await res.text().catch(() => ""));
+      last = `${model} : HTTP ${res.status}${code ? ` ${code}` : ""}`;
       if (KEY_REFUSED.has(res.status)) {
-        console.error(`[capture] ${last} — clé refusée, arrêt`);
+        logEvent("error", "capture.gemini.key_refused", { model, status: res.status, code });
         break rounds;
       }
-      if (TRANSIENT.has(res.status)) {
-        wait = Math.max(wait, retryAfterMs(res));
-        console.warn(`[capture] ${last} — modèle suivant`);
-      } else {
-        chain = chain.filter((m) => m !== model);
-        console.warn(`[capture] ${last} — modèle retiré de la chaîne`);
-      }
+      // `removed` : le fournisseur refuse ce modèle (nom retiré, requête rejetée) — à corriger dans la chaîne.
+      const removed = !TRANSIENT.has(res.status);
+      if (removed) chain = chain.filter((m) => m !== model);
+      else wait = Math.max(wait, retryAfterMs(res));
+      logEvent("warn", "capture.gemini.skip", { model, why: "http", status: res.status, code, removed });
     }
   }
   throw new Error(`LLM indisponible après ${attempts} appel(s) (${last})`);

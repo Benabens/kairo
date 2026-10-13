@@ -25,7 +25,7 @@ const ANSWER = '{"first_name":"Lina","last_name":"Moreau"}';
 const ok = (content: string = ANSWER, ms = 900): Step => ({ status: 200, body: { choices: [{ message: { content } }] }, ms });
 const overloaded = (retryAfter?: string): Step => ({
   status: 503,
-  body: { error: { code: 503, message: "This model is currently experiencing high demand." } },
+  body: [{ error: { code: 503, message: "This model is currently experiencing high demand.", status: "UNAVAILABLE" } }],
   ms: 300,
   retryAfter,
 });
@@ -96,7 +96,7 @@ describe("Gemini saturé : la Capture interroge la suite de la chaîne", () => {
 describe("Gemini saturé : la chaîne reste bornée", () => {
   it("tout répond 503 : douze appels au plus, un recul entre deux tours, puis l'échec est dit — dans le budget", async () => {
     const g = gemini(() => overloaded());
-    await assert.rejects(captureCompletion("système", "note", g.deps), /LLM indisponible après 12 appel\(s\) \(.*HTTP 503/);
+    await assert.rejects(captureCompletion("système", "note", g.deps), /LLM indisponible après 12 appel\(s\) \(gemini-3\.1-flash-lite : HTTP 503 UNAVAILABLE\)$/);
     assert.equal(g.calls.length, 12);
     // Six modèles, deux tours : aucune pause avant un tour qui n'aura pas lieu.
     assert.deepEqual(g.pauses, [1_000]);
@@ -166,10 +166,17 @@ describe("la chaîne des modèles", () => {
     assert.equal(g.calls.length, 1);
   });
 
-  it("la note et la clé ne sont jamais dans l'erreur", async () => {
-    const g = gemini(() => overloaded());
+  it("ni la note, ni la clé, ni le texte libre du fournisseur ne sont dans l'erreur ou le journal", async () => {
+    // Un fournisseur peut citer la requête dans son message d'erreur : seul son code est gardé.
+    const echo = { status: 400, body: { error: { message: "Invalid value: Lina Moreau, 06 12 34 56 78", status: "INVALID_ARGUMENT" } } };
+    const g = gemini(() => echo);
+    const logged: string[] = [];
+    console.warn = console.error = (...args: unknown[]) => void logged.push(args.join(" "));
     const err = await captureCompletion("système", "Lina Moreau, 06 12 34 56 78", g.deps).catch((e: Error) => e);
     assert.ok(err instanceof Error);
-    assert.doesNotMatch(err.message, /Lina|06 12|clé-de-test/);
+    assert.match(err.message, /HTTP 400 INVALID_ARGUMENT/);
+    assert.ok(logged.length > 0, "chaque modèle écarté est journalisé");
+    for (const text of [err.message, ...logged]) assert.doesNotMatch(text, /Lina|Moreau|06 12|clé-de-test|Invalid value/);
+    assert.match(logged[0], /"event":"capture\.gemini\.skip".*"removed":true/);
   });
 });
