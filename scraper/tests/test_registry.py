@@ -55,40 +55,44 @@ class RegistryFileTests(unittest.TestCase):
         self.assertEqual((main.name, main.params["domain"]), ("Millennium", "mlp.com"))
         self.assertFalse(main.all_titles)
 
-    def test_les_sources_de_l_etape_b_sont_pretes_et_eteintes(self) -> None:
-        """Huit sources écrites le 13/10, livrées éteintes : leurs conditions d'utilisation
-        ont été lues, les ouvrir à tous les comptes est une décision de Ben. Éteinte = hors de
-        la liste que le collecteur parcourt."""
-        collected = {(t.provider, t.slug) for t in registry.load_file()}
-        ready = {
-            (row["provider"], row["slug"]): row
-            for row in registry.rows()
-            if not row.get("enabled", True)
-        }
+    def test_les_sources_de_l_etape_b_apres_les_decisions_de_ben(self) -> None:
+        """13/10 : Google et Susquehanna sont collectées ; Apple, Two Sigma et Amazon restent
+        éteintes (accès automatisé interdit) ; Société Générale, G-Research et D. E. Shaw sont
+        éteintes et, si on les active, réservées au propriétaire (reprise interdite)."""
+        collected = {(t.provider, t.slug): t for t in registry.load_file()}
+        rows = {(row["provider"], row["slug"]): row for row in registry.rows()}
+        off = {key for key, row in rows.items() if not row.get("enabled", True)}
+
+        self.assertEqual(collected[("google", "google.com/careers")].name, "Google")
         self.assertEqual(
-            set(ready),
+            collected[("jibe", "careers.sig.com")].name, "Susquehanna International Group"
+        )
+        self.assertFalse(any(target.owner_only for target in collected.values()))
+        self.assertEqual(
+            off,
             {
-                ("jibe", "careers.sig.com"),
+                ("apple", "jobs.apple.com"),
                 ("avature", "careers.twosigma.com"),
                 ("amazon", "amazon.jobs"),
-                ("deshaw", "deshaw.com"),
-                ("gresearch", "gresearch.com"),
-                ("google", "google.com/careers"),
-                ("apple", "jobs.apple.com"),
                 ("socgen", "careers.societegenerale.com"),
+                ("gresearch", "gresearch.com"),
+                ("deshaw", "deshaw.com"),
             },
         )
-        self.assertEqual(set(ready) & collected, set())
-        # Prêtes : chacune a son connecteur, et le nom que le catalogue connaît.
-        self.assertTrue(all(provider in registry.providers() for provider, _ in ready))
-        self.assertEqual(ready[("deshaw", "deshaw.com")]["company"], "The D. E. Shaw Group")
+        reserved = {key for key, row in rows.items() if row.get("owner_only")}
         self.assertEqual(
-            ready[("avature", "careers.twosigma.com")]["params"]["listing_path"],
-            "/careers/OpenRoles",
+            reserved,
+            {
+                ("socgen", "careers.societegenerale.com"),
+                ("gresearch", "gresearch.com"),
+                ("deshaw", "deshaw.com"),
+            },
         )
+        self.assertTrue(all(provider in registry.providers() for provider, _ in rows))
+        self.assertEqual(rows[("deshaw", "deshaw.com")]["company"], "The D. E. Shaw Group")
         # Le site campus de Morgan Stanley (tal.net) sert un défi anti-robot depuis le 13/10 :
         # il n'est plus au registre du tout (un défi ne se contourne pas et ne se resonde pas).
-        self.assertFalse(any(row["provider"] == "talnet" for row in registry.rows()))
+        self.assertFalse(any(provider == "talnet" for provider, _ in rows))
 
     def test_les_boards_d_avant_y_sont_toujours(self) -> None:
         keys = {(t.provider, t.slug) for t in registry.load_file()}

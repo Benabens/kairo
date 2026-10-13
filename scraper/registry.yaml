@@ -46,16 +46,20 @@ sources:
      careers_url: "https://www.jpmorganchase.com/careers"}
 
   # ═════════════════════════════════════════════════════════════════════════════
-  # ÉTAPE B (13/10/2026) — huit sources PRÊTES et ÉTEINTES (`enabled: false`).
-  # Leurs conditions d'utilisation ont été lues le 13/10 (docs/CATALOGUE-PUBLIC.md) : Apple et
-  # Two Sigma interdisent tout accès automatisé à leur site ; Société Générale, G-Research et
-  # D. E. Shaw interdisent de reproduire leur contenu ; Google s'en remet à son robots.txt ;
-  # celles d'Amazon et de Susquehanna n'ont pas été trouvées. Ouvrir une source à tous les
-  # comptes est une décision de Ben : pour l'activer, retirer `enabled: false` de sa ligne.
+  # SOURCES DE L'ÉTAPE B — état après les décisions de Ben du 13/10/2026
+  # (conditions d'utilisation lues et citées : docs/CATALOGUE-PUBLIC.md).
+  #   ouvertes           Google (s'en remet à son robots.txt, respecté), Susquehanna (aucune
+  #                      interdiction dans ses conditions)
+  #   éteintes           Apple, Two Sigma, Amazon : accès automatisé interdit — on n'y touche
+  #                      plus (`enabled: false`)
+  #   éteintes, prêtes   Société Générale, G-Research, D. E. Shaw : reprise du contenu interdite
+  #   à être réservées   sans autorisation. `owner_only: true` : si Ben les active, leurs offres
+  #                      ne seront vues que du propriétaire (migration 106). Pour activer :
+  #                      retirer `enabled: false`, GARDER `owner_only: true`.
   # ═════════════════════════════════════════════════════════════════════════════
   # ── Jibe (sites carrière iCIMS) ──────────────────────────────────────────────
   # Catégories étudiantes du site : Interns + Co-ops, New Graduates, Student Discovery Program.
-  - {company: Susquehanna International Group, provider: jibe, slug: careers.sig.com, enabled: false,
+  - {company: Susquehanna International Group, provider: jibe, slug: careers.sig.com,
      params: {host: careers.sig.com}, careers_url: "https://careers.sig.com/jobs"}
 
   # ── Avature ──────────────────────────────────────────────────────────────────
@@ -78,19 +82,19 @@ sources:
      careers_url: "https://www.amazon.jobs/en/"}
   # D. E. Shaw : toutes les annonces sont dans les données de sa page ; le site range lui-même
   # ses stages à part. Nom du catalogue (celui que LinkedIn emploie) : « The D. E. Shaw Group ».
-  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com, enabled: false,
+  - {company: The D. E. Shaw Group, provider: deshaw, slug: deshaw.com, enabled: false, owner_only: true,
      careers_url: "https://www.deshaw.com/careers/choose-your-path"}
   # G-Research : liste HTML du site, une page par annonce.
-  - {company: G-Research, provider: gresearch, slug: gresearch.com, enabled: false,
+  - {company: G-Research, provider: gresearch, slug: gresearch.com, enabled: false, owner_only: true,
      careers_url: "https://www.gresearch.com/vacancies/"}
   # Google : la première page des stages, triés par date — son robots.txt interdit les suivantes.
-  - {company: Google, provider: google, slug: google.com/careers, enabled: false,
+  - {company: Google, provider: google, slug: google.com/careers,
      careers_url: "https://www.google.com/about/careers/applications/jobs/results"}
   # Apple : l'équipe « Students: Internships » de jobs.apple.com.
   - {company: Apple, provider: apple, slug: jobs.apple.com, enabled: false,
      careers_url: "https://jobs.apple.com/en-us/search"}
   # Société Générale : le sitemap du site carrière, puis la page de chaque offre retenue.
-  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, enabled: false,
+  - {company: Société Générale, provider: socgen, slug: careers.societegenerale.com, enabled: false, owner_only: true,
      careers_url: "https://careers.societegenerale.com/rechercher"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
