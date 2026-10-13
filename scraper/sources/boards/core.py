@@ -70,6 +70,8 @@ class BoardTarget:
     (`ats:<fournisseur>:<slug>`) : il ne change jamais une fois des offres collectées.
     `params` porte ce que la plateforme demande en plus (hôte, domaine, site…).
     `all_titles` : board réservé aux étudiants — tout est collecté, sans filtre de titres.
+    `owner_only` : source réservée au propriétaire (ses conditions interdisent la reprise) —
+    ses offres ne sont jamais montrées à un autre compte ; c'est la base qui le tient (106).
     """
 
     provider: str
@@ -78,6 +80,7 @@ class BoardTarget:
     region: str = "global"
     params: Mapping[str, Any] = field(default_factory=dict, hash=False, compare=False)
     all_titles: bool = False
+    owner_only: bool = False
 
     @property
     def source(self) -> str:

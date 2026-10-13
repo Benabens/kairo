@@ -45,6 +45,7 @@ def target_of(row: dict[str, Any]) -> BoardTarget | None:
         region=str(row.get("region") or params.get("region") or "global").strip().lower(),
         params=params,
         all_titles=bool(row.get("all_titles", False)),
+        owner_only=bool(row.get("owner_only", False)),
     )
 
 

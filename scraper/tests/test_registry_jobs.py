@@ -69,6 +69,22 @@ class FollowRequestTests(unittest.TestCase):
         self.assertEqual((done["status"], done["registry_id"]), ("accepted", board["id"]))
         self.assertIsNotNone(done["processed_at"])
 
+    def test_une_source_reservee_au_proprietaire_ne_se_suit_pas(self) -> None:
+        """Le board est au registre, mais réservé (106) : un autre compte ne peut pas le
+        suivre — il ne verrait aucune de ses offres. Rien n'est écrit pour lui."""
+        db = FakeDb({
+            "source_request": [request(NVIDIA_JOB)],
+            "source_registry": [
+                {"id": "reg-1", "provider": "workday", "slug": "nvidia/NVIDIAExternalCareerSite",
+                 "company": "NVIDIA", "status": "active", "origin": "audit", "owner_only": True},
+            ],
+        })
+        verdicts = run(db, nvidia)
+
+        self.assertEqual([v["status"] for v in verdicts], ["rejected"])
+        self.assertIn("pas ouverte", verdicts[0]["reason"])
+        self.assertEqual(db.store.get("company_follow", []), [])
+
     def test_un_site_eightfold_heberge_par_eightfold_est_accepte(self) -> None:
         url = "https://morganstanley.eightfold.ai/careers?domain=morganstanley.com"
         db = FakeDb({"source_request": [request(url)]})
@@ -286,6 +302,99 @@ class RegistrySyncTests(unittest.TestCase):
         # Elle revient dans le fichier : elle repart.
         jobs.sync_registry(db, rows=self.FILE)
         self.assertEqual({row["status"] for row in db.store["source_registry"]}, {"active"})
+
+
+class ReservedSourceSyncTests(unittest.TestCase):
+    """`owner_only: true` dans le fichier : la source est réservée au propriétaire (106)."""
+
+    RESERVED = {"company": "Société Générale", "provider": "socgen",
+                "slug": "careers.societegenerale.com", "owner_only": True}
+    OPEN = {"company": "DRW", "provider": "greenhouse", "slug": "drweng"}
+
+    def test_le_drapeau_du_fichier_entre_dans_la_table(self) -> None:
+        db = FakeDb({"source_registry": []})
+        jobs.sync_registry(db, rows=[self.RESERVED, self.OPEN])
+
+        by_slug = {row["slug"]: row for row in db.store["source_registry"]}
+        self.assertIs(by_slug["careers.societegenerale.com"]["owner_only"], True)
+        # Une ligne ouverte n'écrit pas la colonne : la synchronisation tient sans la 106.
+        self.assertNotIn("owner_only", by_slug["drweng"])
+        self.assertEqual(jobs.sync_registry(db, rows=[self.RESERVED, self.OPEN])["unchanged"], 2)
+
+    def test_reserver_puis_rouvrir_une_source_deja_au_registre(self) -> None:
+        db = FakeDb({"source_registry": []})
+        jobs.sync_registry(db, rows=[{**self.RESERVED, "owner_only": False}])
+        (row,) = db.store["source_registry"]
+        row["owner_only"] = False  # la base a la colonne (106 appliquée)
+
+        self.assertEqual(jobs.sync_registry(db, rows=[self.RESERVED])["updated"], 1)
+        self.assertIs(row["owner_only"], True)
+        self.assertEqual(
+            jobs.sync_registry(db, rows=[{**self.RESERVED, "owner_only": False}])["updated"], 1
+        )
+        self.assertIs(row["owner_only"], False)
+
+
+class ReservedSourceGuardTests(unittest.TestCase):
+    """Fermé par défaut : l'ingestion n'écrit les offres d'une source que le FICHIER réserve
+    au propriétaire que si la BASE la tient pour fermée (migration 106 appliquée et registre
+    synchronisé). Dans le doute, rien n'est écrit — sinon ces offres entreraient ouvertes."""
+
+    FILE = [
+        {"company": "Société Générale", "provider": "socgen",
+         "slug": "careers.societegenerale.com", "owner_only": True},
+        {"company": "G-Research", "provider": "gresearch", "slug": "gresearch.com",
+         "owner_only": True, "enabled": False},
+        {"company": "DRW", "provider": "greenhouse", "slug": "drweng"},
+    ]
+    SOCGEN = "ats:socgen:careers.societegenerale.com"
+
+    class Base:
+        def __init__(self, answer) -> None:
+            self.answer, self.asked = answer, []
+
+        def rpc(self, name: str, params: dict):
+            assert name == "kairo_source_is_public", name
+            self.asked.append(params["p_source"])
+
+            def execute():
+                if isinstance(self.answer, Exception):
+                    raise self.answer
+                return type("R", (), {"data": self.answer})()
+
+            return type("Q", (), {"execute": staticmethod(execute)})()
+
+    def test_les_sources_que_le_fichier_reserve(self) -> None:
+        self.assertEqual(
+            jobs.reserved_sources(self.FILE), {self.SOCGEN, "ats:gresearch:gresearch.com"}
+        )
+
+    def test_la_base_la_tient_fermee_les_offres_passent(self) -> None:
+        base = self.Base(False)
+        sources = {self.SOCGEN, "ats:greenhouse:drweng", "linkedin"}
+        self.assertEqual(jobs.unconfirmed_reserved(base, sources, rows=self.FILE), set())
+        self.assertEqual(base.asked, [self.SOCGEN])  # seule la source réservée est demandée
+
+    def test_la_base_la_croit_ouverte_ou_ne_repond_pas(self) -> None:
+        for answer in (True, None, RuntimeError("PGRST202: Could not find the function")):
+            base = self.Base(answer)
+            self.assertEqual(
+                jobs.unconfirmed_reserved(base, {self.SOCGEN}, rows=self.FILE), {self.SOCGEN}
+            )
+
+    def test_l_ingestion_retient_les_offres_d_une_source_non_confirmee(self) -> None:
+        import ingest
+
+        payloads = [
+            {"source": self.SOCGEN, "title": "Stage Contrôle de Gestion"},
+            {"source": "ats:greenhouse:drweng", "title": "Quant Intern"},
+        ]
+        kept, withheld = ingest.withhold_unconfirmed(self.Base(True), payloads, rows=self.FILE)
+        self.assertEqual([p["title"] for p in kept], ["Quant Intern"])
+        self.assertEqual(withheld, {self.SOCGEN: 1})
+
+        kept, withheld = ingest.withhold_unconfirmed(self.Base(False), payloads, rows=self.FILE)
+        self.assertEqual((len(kept), withheld), (2, {}))
 
 
 class HealthTests(unittest.TestCase):

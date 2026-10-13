@@ -57,6 +57,7 @@ REVIEW = (
 ROBOTS = "Ce site demande aux robots de ne pas le lire (robots.txt) : Kairo ne le collecte pas."
 CHALLENGE = "Ce site est protégé contre les robots : Kairo ne le collecte pas."
 UNREACHABLE = "Page injoignable pour l'instant. Réessaie plus tard."
+RESERVED = "Cette page carrière n'est pas ouverte au suivi pour l'instant."
 
 # Adresses des plateformes lues par `sources/ats.py`. Groupe 1 : `eu.` si le board est
 # hébergé en Europe (Lever), groupe 2 : la clé du board.
@@ -176,7 +177,7 @@ def detect_board(http: PoliteHttp, url: str) -> tuple[dict[str, Any], str] | Non
 def _existing_board(client: Any, provider: str, slug: str) -> dict | None:
     rows = (
         client.table(registry.TABLE)
-        .select("id,provider,slug,company,status")
+        .select("*")  # `owner_only` n'existe qu'après la migration 106
         .eq("provider", provider)
         .eq("slug", slug)
         .execute()
@@ -213,6 +214,11 @@ def _decide(
     provider, slug, params = found["provider"], found["slug"], dict(found.get("params") or {})
 
     known = _existing_board(client, provider, slug)
+    # Source réservée au propriétaire (106), dans la table ou seulement dans le fichier :
+    # un autre compte ne verrait aucune de ses offres, il ne la suit pas.
+    reserved = f"ats:{provider}:{slug}" in reserved_sources()
+    if (known and known.get("owner_only")) or reserved:
+        return verdict("rejected", RESERVED)
     if known:
         _follow(client, request["user_id"], known["id"])
         return verdict("accepted", registry_id=known["id"])
@@ -301,7 +307,7 @@ def sync_registry(client: Any, *, rows: list[dict] | None = None) -> dict[str, i
     existing = {
         (row["provider"], row["slug"]): row
         for row in client.table(registry.TABLE)
-        .select("id,provider,slug,company,params,all_titles,careers_url,origin,status")
+        .select("*")  # `owner_only` n'existe qu'après la migration 106 : on lit ce qu'il y a
         .execute()
         .data
     }
@@ -324,6 +330,11 @@ def sync_registry(client: Any, *, rows: list[dict] | None = None) -> dict[str, i
             "status": "active",
         }
         known = existing.get((target.provider, target.slug))
+        # Source réservée au propriétaire (106). La colonne n'est écrite que pour réserver
+        # une source, ou quand la base la porte déjà : sans la 106 et sans ligne réservée,
+        # la synchronisation ne la nomme jamais.
+        if target.owner_only or "owner_only" in (known or {}):
+            wanted["owner_only"] = target.owner_only
         if known is None:
             client.table(registry.TABLE).insert({
                 "id": str(uuid.uuid4()), "provider": target.provider, "slug": target.slug,
@@ -342,6 +353,30 @@ def sync_registry(client: Any, *, rows: list[dict] | None = None) -> dict[str, i
             ).execute()
             report["paused"] += 1
     return report
+
+
+def reserved_sources(rows: list[dict] | None = None) -> set[str]:
+    """Les sources que le fichier réserve au propriétaire (`owner_only: true`), activées ou
+    non : leurs offres ne doivent jamais être montrées à un autre compte."""
+    targets = (registry.target_of(row) for row in (registry.rows() if rows is None else rows))
+    return {target.source for target in targets if target is not None and target.owner_only}
+
+
+def unconfirmed_reserved(
+    client: Any, sources: set[str], *, rows: list[dict] | None = None
+) -> set[str]:
+    """Parmi ces sources, celles que le fichier réserve au propriétaire et que la BASE ne
+    tient pas pour fermées : migration 106 absente, registre pas encore synchronisé, base
+    muette. Dans le doute la source est rendue — l'appelant n'en écrit aucune offre."""
+    doubtful: set[str] = set()
+    for source in sorted(sources & reserved_sources(rows)):
+        try:
+            public = client.rpc("kairo_source_is_public", {"p_source": source}).execute().data
+        except Exception:  # noqa: BLE001 — pas de réponse : pas de confirmation
+            public = None
+        if public is not False:
+            doubtful.add(source)
+    return doubtful
 
 
 def record_health(client: Any, boards: dict[str, dict], *, now: str | None = None) -> int:
