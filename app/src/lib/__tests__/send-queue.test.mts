@@ -9,13 +9,13 @@ const { NO_APPLY } = await import("../types");
 
 type Card = Parameters<typeof Q.sendQueue>[0][number];
 let n = 0;
-function card(over: { url?: string; source?: string; score?: number | null; deadline?: string | null; status?: string; applyStatus?: string | null; title?: string } = {}): Card {
+function card(over: { url?: string; source?: string; score?: number | null; deadline?: string | null; status?: string; applyStatus?: string | null; title?: string; company?: string } = {}): Card {
   n += 1;
   const id = `opp-${n}`;
   return {
     id,
     title: over.title ?? `Poste ${n}`,
-    company: `Société ${n}`,
+    company: over.company ?? `Société ${n}`,
     url: over.url ?? "https://job-boards.greenhouse.io/acme/jobs/1",
     source: over.source ?? "ats:greenhouse:acme",
     score: over.score === undefined ? 80 : over.score,
@@ -24,7 +24,10 @@ function card(over: { url?: string; source?: string; score?: number | null; dead
   } as unknown as Card;
 }
 const LEVER = "https://jobs.lever.co/palantir/0a1b2c3d-1111-4222-8333-444455556666";
-const queue = (cards: Card[]) => Q.sendQueue(cards, {});
+type Facts = NonNullable<Parameters<typeof Q.sendQueue>[2]>;
+const queue = (cards: Card[], facts: Facts = {}) => Q.sendQueue(cards, {}, facts);
+const MLP = (id: string) => `https://campusjobs.mlp.com/careers/job/${id}`;
+const MLP_SOURCE = "ats:eightfold:campusjobs.mlp.com";
 
 describe("file « À envoyer » : qui en fait partie", () => {
   it("la Wishlist que le copilote sait ouvrir, et rien d'autre", () => {
@@ -82,21 +85,128 @@ describe("file « À envoyer » : ce que chaque ligne dit", () => {
   });
 });
 
-describe("file « À envoyer » : l'ordre", () => {
-  it("d'abord ce qui va le plus vite : plateforme remplie en entier, dossier prêt ; l'agrégateur en dernier", () => {
+describe("file « À envoyer » : l'ordre (décision de Ben du 13/10 : la note, puis l'échéance)", () => {
+  it("la meilleure note d'abord, quelle que soit la plateforme ; l'agrégateur en dernier, le copilote n'y remplit rien", () => {
     const linkedin = card({ url: "https://www.linkedin.com/jobs/view/1", source: "linkedin", score: 99 });
     const home = card({ url: "https://careers.example.org/apply/42", source: "custom:x", score: 95 });
     const fresh = card({ score: 90 });
     const ready = card({ score: 60, applyStatus: "approved" });
-    assert.deepEqual(queue([linkedin, home, fresh, ready]).map((r) => r.id), [ready.id, fresh.id, home.id, linkedin.id]);
+    assert.deepEqual(queue([linkedin, ready, fresh, home]).map((r) => r.id), [home.id, fresh.id, ready.id, linkedin.id]);
   });
 
-  it("à égalité, l'échéance la plus proche passe devant, puis la meilleure note ; sans échéance ni note : à la fin", () => {
-    const late = card({ deadline: "2026-12-01", score: 95 });
-    const soon = card({ deadline: "2026-10-20", score: 50 });
-    const best = card({ score: 90 });
-    const unscored = card({ score: null });
-    assert.deepEqual(queue([unscored, best, late, soon]).map((r) => r.id), [soon.id, late.id, best.id, unscored.id]);
+  it("à note égale, l'échéance la plus proche passe devant ; sans note : après les notées", () => {
+    const late = card({ deadline: "2026-12-01", score: 80 });
+    const soon = card({ deadline: "2026-10-20", score: 80 });
+    const open = card({ score: 80 });
+    const best = card({ score: 90, deadline: "2027-01-15" });
+    const unscored = card({ score: null, deadline: "2026-10-14" });
+    assert.deepEqual(queue([unscored, open, late, best, soon]).map((r) => r.id), [best.id, soon.id, late.id, open.id, unscored.id]);
+  });
+
+  it("à note et échéance égales, ce qui va le plus vite : plateforme remplie en entier, puis dossier prêt", () => {
+    const home = card({ url: "https://careers.example.org/apply/42", source: "custom:x" });
+    const fresh = card();
+    const ready = card({ applyStatus: "approved" });
+    assert.deepEqual(queue([home, fresh, ready]).map((r) => r.id), [ready.id, fresh.id, home.id]);
+  });
+
+  it("le test réel du 13/10 : un stage qui exige un niveau au-dessus du profil passe derrière tout le reste, et sa ligne le dit", () => {
+    // Trois stages « PhD » sur Greenhouse devançaient quatre offres Millennium (site d'employeur).
+    const phd = card({ title: "PhD Machine Learning Internship", score: 3 });
+    const phdUnranked = card({ title: "PhD Data Science Internship", score: 91 });
+    const mlp = card({ url: MLP("755957778850"), source: MLP_SOURCE, score: null });
+    const linkedin = card({ url: "https://www.linkedin.com/jobs/view/1", source: "linkedin", score: 70 });
+    const facts: Facts = { [phd.id]: { rankFlags: ["geo:visa", "niveau:trop-haut"] }, [phdUnranked.id]: { rankFlags: ["niveau:trop-haut"] }, [mlp.id]: { rankFlags: [] } };
+    const rows = queue([phd, phdUnranked, linkedin, mlp], facts);
+    // Même pas encore notée, l'offre faisable passe devant ; la note de l'IA ne rattrape pas un niveau trop haut.
+    assert.deepEqual(rows.map((r) => r.id), [mlp.id, linkedin.id, phdUnranked.id, phd.id]);
+    assert.deepEqual(rows.map((r) => r.overLevel), [false, false, true, true]);
+    assert.equal(Q.queueRowNote(rows[3]), "Greenhouse · niveau demandé au-dessus du tien");
+    // Un niveau seulement « à vérifier » ne rétrograde rien : il n'y a pas de preuve dans l'annonce.
+    assert.equal(queue([card()], { "opp-x": { rankFlags: ["niveau:à-vérifier"] } })[0].overLevel, false);
+  });
+});
+
+describe("file « À envoyer » : connexion demandée par le site (test réel Millennium, 13/10)", () => {
+  it("Millennium est reconnu par sa SOURCE (Eightfold sur le domaine de l'employeur), et la ligne dit qu'il faut se connecter d'abord", () => {
+    const [row] = queue([card({ url: MLP("755957778850"), source: MLP_SOURCE })]);
+    assert.deepEqual([row.coverage, row.platform, row.login], ["basics", "Eightfold", true]);
+    assert.equal(Q.queueRowNote(row), "Eightfold · connexion requise, puis 1 clic de toi · l'essentiel seulement");
+  });
+
+  it("Workday et Oracle : connexion requise ; Greenhouse, Lever, un site inconnu : rien à dire", () => {
+    const workday = queue([card({ url: "https://nvidia.wd5.myworkdayjobs.com/en-US/x/job/y/Intern_JR1", source: "ats:workday:nvidia" })])[0];
+    assert.equal(Q.queueRowNote(workday), "Workday · connexion requise · l'essentiel seulement");
+    assert.equal(queue([card({ url: "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/1", source: "ats:oracle:jpmc" })])[0].login, true);
+    assert.deepEqual(queue([card(), card({ url: LEVER, source: "linkedin" }), card({ url: "https://careers.example.org/a", source: "custom:x" })]).map((r) => r.login), [false, false, false]);
+  });
+});
+
+describe("file « À envoyer » : le plafond de candidatures d'un employeur (« maximum of 2 applications »)", () => {
+  const QUOTE = "you may submit a maximum of 2 applications";
+  const mlp = (id: string, over: Parameters<typeof card>[0] = {}) => card({ url: MLP(id), source: MLP_SOURCE, company: "Millennium", ...over });
+
+  it("au-delà de N, les candidatures restent hors du lot : les mieux classées partent, les autres attendent, et chaque ligne le dit", () => {
+    const [paris, zug, dublin, ai] = [mlp("1", { score: 86 }), mlp("2", { score: 80, deadline: "2026-11-01" }), mlp("3", { score: 80 }), mlp("4", { score: 70 })];
+    const other = card({ score: 10 });
+    // L'annonce de Paris porte la phrase ; le plafond vaut pour l'employeur, donc pour ses quatre offres.
+    const rows = queue([ai, dublin, other, zug, paris], { [paris.id]: { applyLimit: { max: 2, quote: QUOTE } } });
+    assert.deepEqual(rows.map((r) => r.id), [paris.id, zug.id, other.id, dublin.id, ai.id]);
+    assert.deepEqual(rows.map((r) => r.limit?.over ?? null), [false, false, null, true, true]);
+    // Une ligne qui part ne répète pas le plafond : il est dit une fois, au-dessus de la file.
+    assert.equal(Q.queueRowNote(rows[0]), "Eightfold · connexion requise, puis 1 clic de toi · l'essentiel seulement");
+    assert.equal(Q.queueRowNote(rows[4]), "Hors file · Millennium accepte 2 candidatures au plus");
+    const plan = Q.queuePlan(rows);
+    assert.deepEqual(plan.now, [paris, zug, other].map((c) => c.application!.id));
+    assert.deepEqual([plan.later, plan.held], [0, 2]);
+    assert.equal(Q.limitLine(rows), "Millennium accepte 2 candidatures au plus (son annonce : « you may submit a maximum of 2 applications ») : les 2 mieux classées partent, les 2 autres attendent. Pour en choisir d'autres, ouvre leur fiche ou retire-les de ta Wishlist.");
+  });
+
+  it("les candidatures déjà envoyées chez cet employeur comptent : il n'en reste que N moins celles-là", () => {
+    const sent = mlp("9", { status: "applied", applyStatus: "submitted" });
+    const [a, b] = [mlp("1", { score: 90 }), mlp("2", { score: 50 })];
+    const rows = queue([sent, b, a], { [a.id]: { applyLimit: { max: 2, quote: QUOTE } } });
+    assert.deepEqual(rows.map((r) => [r.id, r.limit?.sent, r.limit?.over]), [[a.id, 1, false], [b.id, 1, true]]);
+    assert.match(Q.limitLine(rows)!, /^Millennium accepte 2 candidatures au plus .* et tu en as déjà envoyé 1 : la mieux classée part, l'autre attend\./);
+  });
+
+  it("comptées sur TOUTES les offres suivies du compte, pas seulement celles de l'écran : une candidature refusée, archivée ou d'un autre espace a compté (comme le serveur)", () => {
+    const refused = mlp("8", { status: "rejected" });
+    const sent = mlp("9", { status: "applied", applyStatus: "submitted" });
+    const [a, b] = [mlp("1", { score: 90 }), mlp("2", { score: 50 })];
+    // L'écran ne montre que les deux cartes à envoyer ; le plafond est lu dans une annonce hors de l'écran.
+    const rows = Q.sendQueue([a, b], {}, { [sent.id]: { applyLimit: { max: 2, quote: QUOTE } } }, [a, b, sent, refused]);
+    assert.deepEqual(rows.map((r) => [r.id, r.limit?.sent, r.limit?.over]), [[a.id, 2, true], [b.id, 2, true]]);
+    assert.equal(Q.queueSummary(rows), "Rien à enchaîner : 2 candidatures attendent derrière le plafond de leur employeur.");
+  });
+
+  it("le même employeur écrit autrement (casse, espaces) est le même ; un autre employeur n'est pas concerné", () => {
+    const [a, b, c] = [mlp("1", { score: 90 }), mlp("2", { score: 80, company: " millennium " }), mlp("3", { score: 70, company: "Millennium Management" })];
+    const rows = queue([a, b, c], { [a.id]: { applyLimit: { max: 1, quote: "a maximum of 1 application" } } });
+    assert.deepEqual(rows.map((r) => [r.id, r.limit?.over ?? null]), [[a.id, false], [c.id, null], [b.id, true]]);
+  });
+
+  it("le résumé ne compte que ce qui part ; tout retenu : il le dit au lieu de promettre une file", () => {
+    const [a, b] = [mlp("1", { score: 90 }), mlp("2", { score: 80 })];
+    const cap = { applyLimit: { max: 1, quote: "a maximum of 1 application" } };
+    assert.equal(Q.queueSummary(queue([a, b], { [a.id]: cap })), "1 candidature prête à enchaîner. Le copilote y remplit l'essentiel, le reste est à toi.");
+    const sent = mlp("9", { status: "applied", applyStatus: "submitted" });
+    assert.equal(Q.queueSummary(queue([sent, a, b], { [a.id]: cap })), "Rien à enchaîner : 2 candidatures attendent derrière le plafond de leur employeur.");
+  });
+
+  it("sans plafond lu dans une annonce : rien n'est retenu, rien n'est dit", () => {
+    const rows = queue([mlp("1"), mlp("2"), mlp("3")]);
+    assert.deepEqual(rows.map((r) => r.limit), [undefined, undefined, undefined]);
+    assert.equal(Q.limitLine(rows), null);
+    assert.equal(Q.queuePlan(rows).held, 0);
+  });
+
+  it("qui aura l'IA : seules les candidatures qui partent comptent, pas celles que le plafond retient", () => {
+    const [a, b, c] = [card({ score: 90, company: "Acme" }), card({ score: 80, company: "Acme" }), card({ score: 70, company: "Acme" })];
+    const rows = queue([a, b, c], { [a.id]: { applyLimit: { max: 1, quote: "a maximum of 1 application" } } });
+    const plan = Q.aiPlan(rows, { unlimited: false, limit: 3, aided: [] });
+    assert.deepEqual(plan.rows.map((r) => r.id), [a.id]);
+    assert.equal(plan.withAi, 1);
   });
 });
 
@@ -187,8 +297,8 @@ describe("file « À envoyer » : qui aura l'IA ce mois-ci (décision de Ben du 
   });
 
   it("la ligne d'une candidature hors quota le dit, sans changer ce que disent les autres", () => {
-    const p = plan([card({ score: 90 }), card({ score: 80, applyStatus: "approved" })], { unlimited: false, limit: 1, aided: [] });
-    // Le dossier prêt passe devant ; il prend la seule unité.
+    const p = plan([card({ score: 80 }), card({ score: 90, applyStatus: "approved" })], { unlimited: false, limit: 1, aided: [] });
+    // La mieux notée passe devant ; elle prend la seule unité.
     assert.deepEqual(p.rows.map((r) => Q.queueRowNote(r)), ["Greenhouse · dossier prêt", "Greenhouse · règles seules, sans IA"]);
   });
 });

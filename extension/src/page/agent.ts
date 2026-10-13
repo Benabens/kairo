@@ -509,6 +509,10 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     }
     if (match.stage === "closed" || match.stage === "login") {
       await patch({ state: "blocked", blockedReason: match.stage === "closed" ? "posting_closed" : "login_required" });
+      transport.notify({ type: "changed" });
+      // Connexion : c'est la personne qui se connecte — rien n'est relevé ni écrit ici. Dès que
+      // la page montre autre chose (le formulaire, une étape du compte), le remplissage reprend seul.
+      if (match.stage === "login") awaitLogin();
       return;
     }
     cleanups.push(adapter.watch(onPageEvent), transport.onCommand(onCommand));
@@ -531,6 +535,29 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     // Ce que ces premières écritures ont fait apparaître (bloc révélé par une réponse) a changé
     // le formulaire pendant qu'elles couraient — donc sans être regardé : on le regarde ici.
     onPageEvent({ type: "form_changed" });
+  }
+
+  /** Observe la page de connexion, sans y toucher, jusqu'à ce qu'elle laisse place à la suite. */
+  function awaitLogin(): void {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const done = (): void => {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+    const check = (): void => {
+      timer = null;
+      if (stopped) return done();
+      const next = adapter.match();
+      if (!next || next.stage === "login") return;
+      done();
+      void attached(next).catch(() => undefined);
+    };
+    // Regroupé sur 400 ms ; sans requestAnimationFrame (inerte dans un onglet caché).
+    const observer = new MutationObserver(() => {
+      timer ??= setTimeout(check, 400);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
+    cleanups.push(done);
   }
 
   function anchor(key: string): Element | null {

@@ -9,7 +9,7 @@
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
 import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
-import type { ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
+import type { ExternalReply, ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
 import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
@@ -51,9 +51,20 @@ const fail = (code: string, message: string): Reply<never> => ({ ok: false, code
  * fois ; soit Kairo ne reconnaît plus cette session (déconnectée depuis l'app) — alors on ne
  * garde pas un jeton refusé, et le panneau redemande un code.
  */
+const OFFLINE = "Kairo est injoignable. Vérifie ta connexion.";
+
 async function api<T>(method: string, path: string, body?: unknown, anonymous = false): Promise<Reply<T>> {
-  let token = anonymous ? null : await session.accessToken();
-  if (!anonymous && !token) return fail("unauthenticated", "Connecte l'extension à Kairo dans le panneau.");
+  let token: string | null = null;
+  if (!anonymous) {
+    // Au réveil de Chrome il n'y a plus de jeton d'accès : il se redemande, par le réseau. Une
+    // panne à ce moment-là est une panne — ni une exception sans réponse, ni une déconnexion.
+    try {
+      token = await session.accessToken();
+    } catch {
+      return fail("offline", OFFLINE);
+    }
+    if (!token) return fail("unauthenticated", "Connecte l'extension à Kairo dans le panneau.");
+  }
   for (let attempt = 0; ; attempt += 1) {
     let res: Response;
     try {
@@ -63,12 +74,16 @@ async function api<T>(method: string, path: string, body?: unknown, anonymous = 
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
-      return fail("offline", "Kairo est injoignable. Vérifie ta connexion.");
+      return fail("offline", OFFLINE);
     }
     const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
     if (res.ok) return { ok: true, data: data as T };
     if (res.status === 401 && !anonymous) {
-      token = attempt === 0 ? await session.forceRefresh() : null;
+      try {
+        token = attempt === 0 ? await session.forceRefresh() : null;
+      } catch {
+        return fail("offline", OFFLINE);
+      }
       if (token) continue;
       const message = data?.error?.message ?? "Reconnecte l'extension à Kairo.";
       await session.signOut();
@@ -127,6 +142,10 @@ async function openRun(run: RunSummary): Promise<number | null> {
   if (tab.id === undefined) return null;
   // Rattaché à l'onglet, pas encore à un document : celui qui s'y présentera devra être cette annonce.
   await bind(tab.id, { runId: run.id, jobRef: run.jobRef });
+  // Signe de vie, sans changer l'état : l'onglet de ce remplissage est ouvert. Sur un site que
+  // Kairo ne connaît pas, aucun script de page ne parle avant le oui de la personne — sans ce
+  // signe, le remplissage passerait pour jamais ouvert pendant qu'elle se connecte (30 min, serveur).
+  void api("PATCH", `/runs/${run.id}`, {});
   return tab.id;
 }
 
@@ -350,42 +369,48 @@ async function openFollower(queue: Queue, runId: string, live: RunSummary[]): Pr
   return null;
 }
 
-// Le site ne peut dire que trois choses : « ce lot existe » (spec § 12.1), « enchaîne ce lot,
-// une candidature à la fois » et « reprends ce remplissage ». L'identifiant est relu côté
-// serveur, sous la session de l'extension.
-chrome.runtime.onMessageExternal.addListener((req: ExternalRequest, sender, respond) => {
+// Le site ne peut dire que quatre choses : « es-tu là ? », « ce lot existe » (spec § 12.1),
+// « enchaîne ce lot, une candidature à la fois » et « reprends ce remplissage ». L'identifiant est
+// relu côté serveur, sous la session de l'extension.
+const ID = /^[0-9a-f-]{36}$/i;
+const idOf = (value: unknown): string | null => (typeof value === "string" && ID.test(value) ? value : null);
+
+/**
+ * La réponse à une demande du site. TOUTE demande en reçoit une : un message inconnu de cette
+ * version (`unsupported`), mal formé (`invalid`), une panne — jamais le silence, que le site
+ * ne sait pas distinguer d'une extension absente.
+ */
+async function answerSite(req: ExternalRequest | null): Promise<ExternalReply> {
+  const type = (req as { type?: unknown } | null)?.type;
+  if (type === "kairo:ping") return { ok: true, version: VERSION, paired: await session.paired() };
+  if (type === "kairo:run") {
+    const runId = idOf((req as { runId?: unknown }).runId);
+    return runId ? resumeRun(runId) : { ok: false, code: "invalid", version: VERSION };
+  }
+  if (type !== "kairo:batch" && type !== "kairo:queue") return { ok: false, code: "unsupported", version: VERSION };
+  const batchId = idOf((req as { batchId?: unknown }).batchId);
+  if (!batchId) return { ok: false, code: "invalid", version: VERSION };
+  const live = await liveOf(batchId);
+  if (!live.ok) return { ok: false, code: live.code };
+  if (type === "kairo:queue") {
+    const started = startQueue(batchId, live.data.runs);
+    if (!started) return { ok: true, opened: 0, queued: 0 };
+    let queue: Queue | null = started.queue;
+    // La première n'a pas d'adresse sûre : la file commence à la suivante qui en a une.
+    if (!(await showRun(started.first))) queue = await openFollower(started.queue, started.first.id, live.data.runs);
+    if (queue) await chrome.storage.session.set({ [QUEUE_KEY]: queue });
+    return { ok: true, opened: queue ? 1 : 0, queued: queue ? started.queue.total : 0 };
+  }
+  let opened = 0;
+  // Un lot peut reprendre un remplissage déjà ouvert (il l'a rejoint côté Kairo) : son onglet revient devant.
+  for (const run of live.data.runs) if (await showRun(run)) opened += 1;
+  return { ok: true, opened };
+}
+
+chrome.runtime.onMessageExternal.addListener((req: ExternalRequest | null, sender, respond) => {
+  // Seul le site de Kairo est écouté (`externally_connectable`) : à tout autre, rien.
   if (!sender.url || new URL(sender.url).origin !== new URL(API_BASE).origin) return false;
-  if (req.type === "kairo:ping") {
-    respond({ ok: true, version: VERSION });
-    return false;
-  }
-  if (req.type === "kairo:run" && typeof req.runId === "string" && /^[0-9a-f-]{36}$/i.test(req.runId)) {
-    void resumeRun(req.runId).then(respond, () => respond({ ok: false, code: "server" }));
-    return true;
-  }
-  if ((req.type !== "kairo:batch" && req.type !== "kairo:queue") || typeof req.batchId !== "string" || !/^[0-9a-f-]{36}$/i.test(req.batchId)) return false;
-  if (req.type === "kairo:queue") {
-    void (async () => {
-      const live = await liveOf(req.batchId);
-      if (!live.ok) return respond({ ok: false, code: live.code });
-      const started = startQueue(req.batchId, live.data.runs);
-      if (!started) return respond({ ok: true, opened: 0, queued: 0 });
-      let queue: Queue | null = started.queue;
-      // La première n'a pas d'adresse sûre : la file commence à la suivante qui en a une.
-      if (!(await showRun(started.first))) queue = await openFollower(started.queue, started.first.id, live.data.runs);
-      if (queue) await chrome.storage.session.set({ [QUEUE_KEY]: queue });
-      respond({ ok: true, opened: queue ? 1 : 0, queued: queue ? started.queue.total : 0 });
-    })().catch(() => respond({ ok: false, code: "server" }));
-    return true;
-  }
-  void (async () => {
-    const live = await api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${req.batchId}`);
-    if (!live.ok) return respond({ ok: false, code: live.code });
-    let opened = 0;
-    // Un lot peut reprendre un remplissage déjà ouvert (il l'a rejoint côté Kairo) : son onglet revient devant.
-    for (const run of live.data.runs) if (await showRun(run)) opened += 1;
-    respond({ ok: true, opened });
-  })();
+  void answerSite(req).then(respond, () => respond({ ok: false, code: "server", version: VERSION } satisfies ExternalReply));
   return true;
 });
 

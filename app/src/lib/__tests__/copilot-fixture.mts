@@ -94,6 +94,7 @@ const PAIRING_SELECTOR = /^[0-9A-HJKMNP-TV-Z]{3}$/;
 const GRANTS: Record<string, string[]> = {
   application: ["select", "insert", "update", "delete"],
   my_opportunity: ["select"],
+  opportunity: ["select"],
   copilot_batch: ["select", "insert", "update", "delete"],
   copilot_run: ["select", "insert", "update", "delete"],
   copilot_task: ["select"],
@@ -104,7 +105,7 @@ const GRANTS: Record<string, string[]> = {
 
 export class FakeDb {
   tables: Record<string, Row[]> = {
-    application: [], my_opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
+    application: [], my_opportunity: [], opportunity: [], copilot_batch: [], copilot_run: [], copilot_task: [],
     copilot_field_outcome: [], application_event: [], activity: [], copilot_pairing: [], attestation_choice: [],
   };
   /** Le compte du propriétaire (`kairo_is_owner()`). */
@@ -127,6 +128,8 @@ export class FakeDb {
   calls: string[] = [];
   /** Plafond quotidien de tâches (081 : 300). */
   taskCap = 300;
+  /** Base d'avant la migration 111 : `opportunity.apply_limit` n'existe pas. */
+  without111 = false;
   /** Supabase Auth injoignable (panne réseau) : chaque appel d'auth rend une erreur passagère. */
   authDown = false;
   /** Erreur que PostgREST rendra à la prochaine requête (une fois) : jeton refusé, panne… */
@@ -348,6 +351,8 @@ class FakeQuery implements PromiseLike<Result> {
   eq(col: string, v: unknown) { this.used.push(col); this.filters.push((r) => r[col] === v); return this; }
   is(col: string, v: null) { this.used.push(col); this.filters.push((r) => (r[col] ?? null) === v); return this; }
   in(col: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[col])); return this; }
+  /** Strictement avant — des dates : comparées comme des instants, pas comme du texte. */
+  lt(col: string, v: string) { this.used.push(col); this.filters.push((r) => r[col] != null && Date.parse(String(r[col])) < Date.parse(v)); return this; }
   not(col: string, op: string, v: string | null) {
     this.used.push(col);
     if (op === "is" && v === null) { this.filters.push((r) => (r[col] ?? null) !== null); return this; }
@@ -374,6 +379,7 @@ class FakeQuery implements PromiseLike<Result> {
       return { data: null, error };
     }
     if (!db.tables[table] || (table === "attestation_choice" && db.without083)) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
+    if (table === "opportunity" && db.without111 && [...this.used, ...(this.columns ?? "").split(",")].includes("apply_limit")) return { data: null, error: pgError("42703", "column opportunity.apply_limit does not exist") };
     const op = this.op === "upsert" ? "insert" : this.op;
     if (!sub || !(GRANTS[table] ?? []).includes(op)) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };
     if (COLUMNS[table]) {

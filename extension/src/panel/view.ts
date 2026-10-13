@@ -116,7 +116,8 @@ export function fieldNote(f: PanelField): string | null {
 }
 
 const BLOCKED: Record<BlockedReason, string> = {
-  login_required: "Connecte-toi sur le site, je reprends ensuite.",
+  // Jamais de compte créé ni de mot de passe saisi par le copilote (spec § 1) : il le dit, et dit quoi faire si rien ne repart.
+  login_required: "Ce site demande une connexion avant le formulaire. Connecte-toi (ou crée ton compte) toi-même : je ne le fais jamais à ta place. Je reprends dès que le formulaire s'affiche ; si rien ne repart, reclique l'icône Kairo.",
   posting_closed: "Cette annonce est fermée.",
   no_form: "Formulaire introuvable sur cette page.",
   needs_permission: "Kairo n'a pas accès à ce site.",

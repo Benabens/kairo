@@ -73,3 +73,21 @@ test("un échange forcé et un appel ordinaire en même temps ne consomment le j
   assert.deepEqual(await Promise.all([s.forceRefresh(), s.accessToken()]), ["access-2", "access-2"]);
   assert.equal(calls, 1);
 });
+
+test("« connectée » : un jeton de rafraîchissement suffit (au réveil de Chrome, le jeton d'accès n'est plus là) — sans appel réseau", async () => {
+  let calls = 0;
+  const refresh = async (): Promise<Tokens | null> => { calls += 1; return null; };
+  assert.equal(await createSession(memory({ refresh_token: "refresh-1" }), refresh, () => NOW).paired(), true);
+  assert.equal(await createSession(memory(fresh(1)), refresh, () => NOW).paired(), true);
+  assert.equal(await createSession(memory(), refresh, () => NOW).paired(), false);
+  assert.equal(calls, 0);
+});
+
+test("une panne de réseau pendant l'échange n'est pas une déconnexion : l'erreur remonte, rien n'est effacé", async () => {
+  const store = memory({ refresh_token: "refresh-1", email: "ada@example.org" });
+  const s = createSession(store, async () => { throw new TypeError("Failed to fetch"); }, () => NOW);
+  await assert.rejects(() => s.accessToken(), /Failed to fetch/);
+  assert.equal(store.state.refresh_token, "refresh-1");
+  // L'échange suivant repart de zéro : l'échec n'est pas gardé en mémoire.
+  await assert.rejects(() => s.accessToken(), /Failed to fetch/);
+});

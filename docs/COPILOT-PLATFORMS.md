@@ -38,7 +38,7 @@ Ce que ça dit :
 | **Lever** | oui | **oui** (12/10) | **3 formulaires, 34 / 34 contrôles justes**, 0 écriture ratée | voir « Lever » |
 | **Ashby** | oui | **oui** (13/10) | **3 formulaires, 18 / 18 contrôles justes**, 0 écriture ratée | lieu à suggestions, sélecteur de date et choix multiples en cases : relevés, laissés à la personne — voir « Ashby » |
 | Workday | oui | non | 0 | plusieurs étapes derrière un compte par employeur. Jamais de création de compte à la place de la personne : elle se connecte, le copilote suit les étapes. Aucun formulaire public à enregistrer au-delà de la première page |
-| Eightfold | oui (hôte `eightfold.ai`) | non | 0 | les domaines d'employeurs (`campusjobs.mlp.com`) ne se reconnaissent pas à l'hôte : c'est le registre de la session « sources » qui le sait |
+| Eightfold | oui : par la SOURCE de l'offre (`ats:eightfold:…`, 13/10), sinon l'hôte `eightfold.ai` | non (mode générique après connexion) | 0 — derrière un compte candidat, non enregistrable | la personne se connecte elle-même ; mur de connexion et « crée ton profil » reconnus sur un portail fictif seulement — voir « Sites à compte candidat » |
 | SmartRecruiters | oui | non | 0 | composants à DOM fantôme, formulaire derrière DataDome (constat de la spec) |
 | iCIMS, Oracle, SuccessFactors, Teamtailor, Workable, Personio | oui | non | 0 | volume mesuré nul en adresse directe ; à faire après le mode générique |
 | Formulaire inconnu (portail maison, ou la page où mène le « Postuler » d'un agrégateur) | — | **oui, périmètre réduit** (12/10) | un formulaire fictif, de bout en bout ; aucun vrai portail enregistré | mesure sur de vrais portails (objectif de la spec : ≥ 60 % sur 10) ; plusieurs étapes |
@@ -150,6 +150,31 @@ l'analyse d'Ashby).
   (brouillon, demande de dépôt du fichier) est coupé, rien ne sort. Le dépôt réel du CV n'est donc
   éprouvé que jusqu'au champ, pas jusqu'au serveur.
 
+## Sites à compte candidat : connexion, « crée ton profil » (13/10)
+
+Test réel du 13/10 (Millennium, Eightfold sur `campusjobs.mlp.com`) : « Postuler » mène à un mur
+de connexion, puis à « Créez votre profil » (nom, Enregistrer), puis au formulaire. Règle de
+toujours (spec § 1) : le copilote ne crée jamais de compte, ne tape jamais de mot de passe.
+
+- **Avant de partir** : `platformOfOffer` (`app/src/lib/ats.ts`) lit la plateforme dans la source
+  de l'offre, puis dans son adresse. Eightfold, Workday, Oracle (`loginFirst`) : la file dit
+  « connexion requise » (Eightfold : « puis 1 clic de toi »), la fiche aussi. C'est une
+  étiquette : elle n'ouvre aucun droit, le périmètre se décide toujours sur la page.
+- **Sur la page** (mode générique, donc après le oui de la personne pour ce site —
+  `extension/src/page/adapters/generic.ts`) : une page de connexion (mot de passe visible, ou
+  identifiant à côté d'un bouton qui connecte) → `blocked` / `login_required`. Rien n'y est
+  relevé, écrit ni cliqué ; l'agent l'observe, et reprend seul quand elle laisse place à la suite.
+  Un simple lien « Sign in » d'en-tête n'est pas un mur.
+- **« Crée ton profil »** : un petit formulaire qui demande le nom, sous un titre qui le dit. Le
+  nom est prérempli (« à vérifier ») ; son bouton reste à la personne, et son clic n'est pas pris
+  pour l'envoi de la candidature.
+
+Éprouvé de bout en bout (`extension/tests/e2e/login-wall.spec.ts` : vraie extension, vrai
+cerveau) sur un portail FICTIF à page unique. **Pas vu face au vrai Eightfold** (derrière un
+compte : rien n'est enregistrable) : premier essai réel à faire par Ben. Limites : écrans hors
+d'un `<form>` non vus par le mode générique ; après une connexion qui passe par un autre site
+(Google), l'accès à l'onglet est perdu — la personne reclique l'icône Kairo, le panneau le dit.
+
 ## Une seule table des plateformes
 
 `app/src/lib/ats.ts` (app + extension) et son miroir `scraper/apply/ats.py` (worker) lisent les
@@ -227,7 +252,9 @@ qu'elle y aurait tapé elle-même —, jamais ses réponses sensibles.
 
 ## Ce que la file « À envoyer » en dit à la personne
 
-La file du Pipeline (chantier 3, `docs/COPILOT.md`) range chaque candidature d'après ce tableau :
+La file du Pipeline (chantier 3, `docs/COPILOT.md`) nomme chaque candidature d'après ce tableau
+(depuis le 13/10 l'ORDRE est la note puis l'échéance, et la plateforme se lit d'abord dans la
+source de l'offre) :
 « rempli en entier » pour une plateforme de `FILLED_BY_COPILOT` (Greenhouse, Lever), « l'essentiel
 seulement » pour tout autre formulaire (mode générique), « passe par le site de l'employeur » pour
 LinkedIn et Indeed. Une plateforme reconnue mais pas encore remplie en entier (Workday, SmartRecruiters…)
@@ -247,7 +274,8 @@ désormais unique (`aggregatorOf`, `app/src/lib/ats.ts`), partagée par l'app et
    (`tests/e2e/generic.spec.ts`). **Workday et Oracle** : derrière un compte par employeur, donc
    aucun vrai formulaire enregistré ; ils passent aujourd'hui par le mode générique, périmètre
    réduit, non mesurés.
-3. **Ashby** : fait le 13/10 (voir « Ashby »). Ensuite **Eightfold** avec le registre de « sources »,
-   puis le reste par volume.
+3. **Ashby** : fait le 13/10 (voir « Ashby »). **Eightfold** : reconnu par la source, connexion
+   et profil gérés (13/10) ; son formulaire, lui, reste au mode générique — un adaptateur
+   demande de le voir après connexion. Puis le reste par volume.
 4. Migration à prévoir quand une plateforme hors de la liste sera remplie : la contrainte
    `copilot_run.provider` (080) n'admet que greenhouse, lever, ashby, workday, smartrecruiters, generic.

@@ -22,6 +22,12 @@ export interface FormSpec {
   form: string | ((doc: Document) => Element | null);
   /** Bouton FINAL : jamais cliqué, survolé, ciblé ni marqué. Un sélecteur, ou « cet élément en est-il (dans) un ? ». */
   finalButton: string | ((el: Element) => boolean);
+  /**
+   * Cet élément est-il dans une étape qui n'est PAS l'envoi de la candidature (« Enregistrer »
+   * d'un « crée ton profil ») ? Son bouton reste couvert par `finalButton` — le copilote n'y
+   * touche jamais — mais le clic de la PERSONNE n'y est pas lu comme son envoi.
+   */
+  ownStep?: (el: Element) => boolean;
   /** Messages d'erreur de validation que la page affiche après un envoi refusé. */
   errors: string;
   /** L'annonce de cette adresse et ce qu'elle affiche ; null : pas une page de cette plateforme. */
@@ -32,6 +38,11 @@ export interface FormSpec {
   closed: RegExp;
   /** Sans formulaire, la page n'est PAS de cette plateforme (mode générique : aucune adresse ne le dit). */
   formRequired?: boolean;
+  /**
+   * Pas de formulaire, mais une page de CONNEXION : le site demande un compte candidat d'abord.
+   * La page est alors reconnue, à l'étape « login » — rien n'y est relevé ni écrit.
+   */
+  loginWall?: (doc: Document) => boolean;
   /**
    * Application à page unique (Ashby) : le formulaire arrive APRÈS le chargement. Quand
    * l'adresse dit « formulaire », elle fait foi — `ready()` l'attend ; s'il ne vient pas, la
@@ -70,6 +81,7 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
       if (!at) return null;
       if (at.stage === "confirmation") return { jobRef: at.jobRef, stage: "confirmation" };
       if (form() || (spec.lateForm && at.stage === "form")) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "form" };
+      if (spec.loginWall?.(doc)) return { jobRef: at.jobRef, stage: "login" };
       if (spec.formRequired) return null;
       if (spec.closed.test(textOf(doc.body).slice(0, 4000))) return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "closed" };
       return { jobRef: at.jobRef, formUrl: at.formUrl, stage: "posting" };
@@ -143,13 +155,15 @@ export function createFormAdapter(page: PageInfo, spec: FormSpec): Adapter {
           if (!confirmation(true) && [...doc.querySelectorAll(spec.errors)].some(isVisible)) on({ type: "errors" });
         }, 2500);
       };
+      /** Une étape du compte (« crée ton profil ») : la valider n'envoie pas la candidature. */
+      const ownStep = (el: EventTarget | null): boolean => el instanceof Element && (spec.ownStep?.(el) ?? false);
       listen("click", (e) => {
-        if (e.isTrusted && e.target instanceof Element && isFinal(e.target)) final();
+        if (e.isTrusted && e.target instanceof Element && isFinal(e.target) && !ownStep(e.target)) final();
       });
       listen("submit", (e) => {
         // Un envoi du formulaire déclenché par un bouton qui ne fait qu'avancer (« Next ») n'est pas SON envoi.
         const by = (e as SubmitEvent).submitter;
-        if (e.isTrusted && !clicked && inForm(e) && (!by || isFinal(by))) final();
+        if (e.isTrusted && !clicked && inForm(e) && (!by || isFinal(by)) && !ownStep(by ?? e.target)) final();
       });
 
       let confirmed = false;

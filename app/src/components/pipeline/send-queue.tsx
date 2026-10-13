@@ -6,9 +6,10 @@ import { PairExtension } from "@/components/copilot/pair-extension";
 import { Tile } from "@/components/ui/atoms";
 import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import { formatDateShort } from "@/lib/format";
-import { fetchCopilotQuota } from "@/lib/data-actions";
-import { aiLine, aiPlan, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota } from "@/lib/send-queue";
-import { useAppState, useAppStore } from "@/lib/store";
+import { fetchCopilotQuota, fetchQueueFacts } from "@/lib/data-actions";
+import { aiLine, aiPlan, heldRows, limitLine, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota, type QueueFacts } from "@/lib/send-queue";
+import { SPACES } from "@/lib/constants";
+import { selectTracked, useAppState, useAppStore } from "@/lib/store";
 import type { OpportunityWithApplication } from "@/lib/types";
 
 /**
@@ -30,6 +31,17 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
     void fetchCopilotQuota().then((q) => { if (live) setQuota(q); }, () => undefined);
     return () => { live = false; };
   }, []);
+  /** Relevés du classement et plafonds d'employeur des offres de la file ; vide tant que rien n'est lu. */
+  const [facts, setFacts] = useState<QueueFacts>({});
+  // TOUTES les offres suivies du compte (autres espaces et archivées comprises) : le plafond de
+  // candidatures d'un employeur se compte sur elles, comme le fait le serveur.
+  const everything = SPACES.flatMap((s) => selectTracked(state, s.id));
+  const factIds = everything.map((o) => o.id).sort().join(",");
+  useEffect(() => {
+    let live = true;
+    if (factIds) void fetchQueueFacts(factIds.split(",")).then((f) => { if (live) setFacts(f); }, () => undefined);
+    return () => { live = false; };
+  }, [factIds]);
   /** Les offres de la file en cours : relues en base quand la personne revient sur Kairo. */
   const running = useRef<string[]>([]);
 
@@ -43,9 +55,12 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [store]);
 
-  const rows = sendQueue(tracked, state.events);
+  const rows = sendQueue(tracked, state.events, facts, everything);
   if (rows.length === 0) return null;
   const plan = queuePlan(rows);
+  // Le plafond de candidatures d'un employeur : dit AVANT de partir, et ses lignes en trop restent hors du lot.
+  const limitNote = limitLine(rows);
+  const held = heldRows(rows);
   // Qui aura l'IA ce mois-ci, dit AVANT de partir : hors quota = règles seules, jamais de refus.
   const ai = aiPlan(rows, quota);
   const aiNote = quota ? aiLine(ai, quota.limit) : null;
@@ -56,7 +71,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
     const result = await openQueue(plan.now);
     setBusy(false);
     if (result.ok) {
-      running.current = rows.slice(0, plan.now.length).map((r) => r.id);
+      running.current = rows.filter((r) => plan.now.includes(r.applicationId)).map((r) => r.id);
       toast(
         result.queued > 1
           ? `File ouverte : ${result.queued} candidatures, une à la fois. Relis, envoie toi-même, puis demande la suivante dans le panneau du copilote.`
@@ -70,8 +85,9 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
       setPairOpen(true);
       setOpen(true);
     }
-    const install = result.missing || result.outdated ? result.installUrl : undefined;
-    toast(result.message, install ? { action: { label: result.outdated ? "Mettre à jour" : "Installer l'extension", onClick: () => window.open(install, "_blank", "noopener,noreferrer") } } : undefined);
+    // Extension absente, muette ou trop ancienne : l'action mène là où ça se règle (fiche du store, guide de l'app).
+    const help = result.help;
+    toast(result.message, help ? { action: { label: help.label, onClick: () => window.open(help.url, "_blank", "noopener,noreferrer") } } : undefined);
   }
 
   return (
@@ -79,15 +95,16 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
       <div className="sendq-head">
         <button type="button" className="arch-head" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={bodyId}>
           <svg className="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
-          À envoyer <span className="mono">{rows.length}</span>
+          À envoyer <span className="mono">{rows.length - held.length}</span>
         </button>
         <p className="sendq-sum">
           {queueSummary(rows)}
           {plan.later > 0 ? ` Les ${plan.now.length} premières maintenant, ${plan.later} ensuite.` : ""}
           {aiNote ? <span className="sendq-ai">{aiNote}</span> : null}
+          {limitNote ? <span className="sendq-limit">{limitNote}</span> : null}
         </p>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => void start()} disabled={busy}>
-          {busy ? "Ouverture…" : "Enchaîner avec le copilote"}
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void start()} disabled={busy || plan.now.length === 0}>
+          {busy ? "Préparation…" : "Enchaîner avec le copilote"}
         </button>
       </div>
       <div className="arch-body" id={bodyId}>
@@ -114,6 +131,22 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           ))}
         </ol>
         {plan.later > 0 ? <p className="sendq-more">Et {plan.later} autre{plan.later > 1 ? "s" : ""} ensuite, au prochain tour.</p> : null}
+        {held.length > 0 ? (
+          <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur">
+            {held.map((r) => (
+              <li key={r.id}>
+                <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
+                  <span className="mono rank" aria-hidden="true">—</span>
+                  <Tile company={r.company} size={24} />
+                  <span className="t">{r.title} — {r.company}</span>
+                  <span className="note" data-coverage={r.coverage}>{queueRowNote(r)}</span>
+                  <span className="mono">{r.deadline ? formatDateShort(r.deadline) : "—"}</span>
+                  <span className="score" style={{ "--sc": "var(--st-wishlist)" } as CSSProperties}>{r.score ?? "—"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
     </section>
   );

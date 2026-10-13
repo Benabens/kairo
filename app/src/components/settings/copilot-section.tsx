@@ -2,7 +2,7 @@
 
 import { ConsentRules } from "@/components/copilot/consent-rules";
 import { PairExtension } from "@/components/copilot/pair-extension";
-import { installUrl } from "@/lib/copilot-client";
+import { INSTALL_GUIDE, installUrl } from "@/lib/copilot-client";
 
 /**
  * Réglages → « Copilote » : installer l'extension Chrome du copilote, la connecter à ce
@@ -23,7 +23,8 @@ export function CopilotSection() {
           {install ? (
             <a className="tlink" href={install} target="_blank" rel="noopener noreferrer">Installe l&apos;extension depuis le Chrome Web Store</a>
           ) : (
-            <>Installe l&apos;extension Kairo dans Chrome.</>
+            // Pas encore sur le Chrome Web Store : le guide dit comment l'installer à la main.
+            <a className="tlink" href={INSTALL_GUIDE} target="_blank" rel="noopener noreferrer">Installe l&apos;extension Kairo dans Chrome (guide, 2 minutes)</a>
           )}
         </li>
         <li>Connecte-la à ton compte : Kairo affiche un code, tu le tapes dans son panneau.</li>

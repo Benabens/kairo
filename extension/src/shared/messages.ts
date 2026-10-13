@@ -91,3 +91,6 @@ export type ExternalRequest =
   /** Le même lot, mais une candidature à la fois (file « À envoyer »). */
   | { type: "kairo:queue"; batchId: string }
   | { type: "kairo:run"; runId: string };
+
+/** Ce que l'extension répond au site : un seul type, partagé avec lui (`app/src/lib/copilot.ts`). */
+export type { ExtensionReply as ExternalReply } from "@kairo/lib/copilot";

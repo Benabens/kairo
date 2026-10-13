@@ -366,10 +366,28 @@ export type CopilotErrorCode =
   | "quota_exceeded"
   | "run_not_live"
   | "already_running"
+  /** L'employeur plafonne ses candidatures (« maximum of N applications ») et le compte y est. */
+  | "employer_limit"
   | "extension_too_old"
   | "brain_unavailable"
   | "unsupported"
   | "server";
+
+/**
+ * Ce que l'extension répond au site de Kairo (`externally_connectable`) — TOUJOURS quelque chose
+ * depuis la 0.3.0 : un silence passait pour « pas d'extension » (test réel du 13/10). Lu par le
+ * site (`copilot-client.ts`), écrit par le service worker (`extension/src/background/sw.ts`).
+ * `paired` (ping) : une session Kairo est gardée dans l'extension. `code` : `unauthenticated`,
+ * `unsupported` (demande inconnue de cette version), `invalid`, `offline`, `server`…
+ */
+export interface ExtensionReply {
+  ok?: boolean;
+  code?: string;
+  version?: string;
+  paired?: boolean;
+  opened?: number;
+  queued?: number;
+}
 
 export interface CopilotError {
   error: { code: CopilotErrorCode; message: string };

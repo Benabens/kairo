@@ -60,6 +60,14 @@ export function createSession(store: TokenStore, refresh: Refresh, now: () => nu
     async forceRefresh(): Promise<string | null> {
       return renew((await store.read()).refresh_token);
     },
+    /**
+     * Une session est-elle gardée ici ? Sans appel réseau : c'est ce que le ping du site demande,
+     * et il doit répondre tout de suite. (Kairo peut l'avoir fermée depuis : le prochain appel le dira.)
+     */
+    async paired(): Promise<boolean> {
+      const t = await store.read();
+      return Boolean(t.refresh_token || t.access_token);
+    },
     async signIn(tokens: Tokens, email: string): Promise<void> {
       await store.write(tokens, email);
     },

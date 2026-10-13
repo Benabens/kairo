@@ -55,7 +55,7 @@ import { MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } 
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
-import type { AiQuota } from "./send-queue";
+import type { AiQuota, QueueFacts } from "./send-queue";
 import { MOCK_APPLY_STATS } from "./mock-data";
 import { isOwner } from "./owner";
 import { createDevOwnerSupabase } from "./supabase-dev";
@@ -529,6 +529,39 @@ export async function fetchCopilotQuota(): Promise<AiQuota | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Ce que la file « À envoyer » lit de ses offres en plus de leur carte, sous la RLS du compte :
+ * les relevés de SON classement (`rank_flags`, migration 092 — un stage qui exige un niveau
+ * au-dessus du sien passe derrière) et le plafond de candidatures que l'annonce énonce
+ * (`apply_limit`, migration 111). Ce qui ne se lit pas (panne, migration pas encore appliquée)
+ * manque, simplement : la file n'en dit alors rien.
+ */
+export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFacts> {
+  const ids = [...new Set(opportunityIds)].filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 500);
+  const facts: QueueFacts = {};
+  if (ids.length === 0) return facts;
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return facts;
+    const [flags, caps] = await Promise.all([
+      sb.from("my_opportunity").select("id,rank_flags").in("id", ids),
+      sb.from("opportunity").select("id,apply_limit,apply_limit_quote").in("id", ids).not("apply_limit", "is", null),
+    ]);
+    for (const row of (flags.error ? [] : (flags.data ?? [])) as { id: string; rank_flags: unknown }[]) {
+      facts[row.id] = { rankFlags: Array.isArray(row.rank_flags) ? row.rank_flags.filter((f): f is string => typeof f === "string") : [] };
+    }
+    for (const row of (caps.error ? [] : (caps.data ?? [])) as { id: string; apply_limit: unknown; apply_limit_quote: unknown }[]) {
+      const max = row.apply_limit;
+      // Jamais un plafond sans la phrase de l'annonce qui le dit.
+      if (typeof max !== "number" || !Number.isInteger(max) || max < 1 || typeof row.apply_limit_quote !== "string" || !row.apply_limit_quote.trim()) continue;
+      facts[row.id] = { ...facts[row.id], applyLimit: { max, quote: row.apply_limit_quote.trim() } };
+    }
+  } catch {
+    // Illisible : la file garde son ordre par note et échéance.
+  }
+  return facts;
 }
 
 export type ApplyStatsResult =

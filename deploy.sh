@@ -84,7 +84,8 @@ OPTIONAL_VARS=(
   SENTRY_DSN                    # suivi des erreurs côté serveur (src/lib/error-tracking.ts, docs/OBSERVABILITY.md) — inerte si absente
   KAIRO_LEGACY_HOSTS            # anciennes adresses à rediriger vers la principale — défaut LEGACY_REDIRECT_HOSTS
   NEXT_PUBLIC_KAIRO_EXTENSION_ID  # copilote : identifiant de l'extension publiée au Chrome Web Store (plusieurs : virgules) — sans elle, l'app ne parle qu'à la version chargée à la main (extension/store/PUBLIER.md)
-  NEXT_PUBLIC_KAIRO_EXTENSION_URL # copilote : fiche du Chrome Web Store, pour le lien « Installer l'extension » — absente : pas de lien
+  NEXT_PUBLIC_KAIRO_EXTENSION_URL # copilote : fiche du Chrome Web Store, pour le lien « Installer l'extension » — absente : le lien mène au guide /aide/extension
+  NEXT_PUBLIC_KAIRO_EXTENSION_ZIP # copilote : adresse https (ou /downloads/….zip) du paquet « unpacked » à installer à la main — absente : le guide n'a pas de lien de téléchargement
   TURNSTILE_SITE_KEY            # CAPTCHA de /login (clé de SITE Cloudflare Turnstile, publique par nature) — sans elle, pas de CAPTCHA ; va de pair avec le réglage Supabase (docs/ABUSE-LIMITS.md)
 )
 # Stockées « sensibles » côté Vercel : illisibles après dépôt (dashboard, CLI).
