@@ -28,7 +28,6 @@ import apply_limits
 import db
 import personal
 import registry_jobs
-from alerts import send_alerts
 from dedupe import offer_hash
 from scoring import ranking
 
@@ -196,22 +195,9 @@ def main() -> None:
         # un fait du catalogue, écrit avec sa citation (migration 111). N'arrête jamais le run.
         apply_limits.sync(client, payloads)
 
-        # Chantier 3 : alerte les NOUVELLES offres au-dessus du seuil du profil
-        # (le seuil réglé dans l'app fait foi ; repli sur profile.yaml).
-        prof_rows = (
-            client.table("profile")
-            .select("alert_threshold")
-            .eq("user_id", personal.user_of(client))
-            .limit(1)
-            .execute()
-            .data
-        )
-        threshold = (
-            int(prof_rows[0]["alert_threshold"])
-            if prof_rows
-            else int(load_profile().get("alert_threshold", 70))
-        )
-        alerts_sent, alert_errors = send_alerts(client, threshold)
+        # L'alerte e-mail ne part plus d'ici : `alerts.py` l'envoie APRÈS le recalcul du
+        # classement (doublons du jour élus, notes corrigées) et reporte son compte dans
+        # ce run (`scrape_run.alerts_sent`).
 
         # Quasi-doublons (même titre + société + VILLE, URL différente) : l'ingestion
         # ne fait qu'un DRY-RUN — elle journalise ce qui fusionnerait mais ne
@@ -249,7 +235,6 @@ def main() -> None:
         all_errors = (
             run_meta.get("errors", [])
             + score_meta.get("llm_errors", [])
-            + alert_errors
             + report.errors
         )[:30]
 
@@ -260,7 +245,7 @@ def main() -> None:
             "trigger": args.trigger,
             "new_count": report.inserted,
             "scored_count": scored_count,
-            "alerts_sent": alerts_sent,
+            "alerts_sent": 0,
             "cost_usd": float(score_meta.get("cost_usd") or 0),
             "source_metrics": run_meta.get("source_metrics") or {},
             "errors": all_errors,
