@@ -10,6 +10,11 @@ alternative. La personne peut déclarer dans son profil la TABLE de conversion r
 échelle (des points note d'origine → note convertie) : elle passe alors devant la proportion,
 qui reste proposée.
 
+Deux échelles ne se convertissent JAMAIS à la proportion (série du 13/10, point 18) : les
+mentions britanniques (First, 2:1, 2:2, Third) et les pourcentages. Là, seule la table de la
+personne parle — des seuils sur son échelle pour les mentions (`ClassTable`), des points pour
+le pourcentage (`Table` vers 100). Sans table : rien n'est proposé, la question est à elle.
+
 Module pur : ni profil, ni dossier — des nombres et des libellés d'options.
 """
 
@@ -106,6 +111,85 @@ def tables(raw: object) -> list[Table]:
     return out
 
 
+PERCENT = 100.0
+# Mentions britanniques, de la meilleure à la moins bonne, et comment un formulaire les écrit.
+UK_CLASSES = ("first", "2:1", "2:2", "third")
+_UK_RX = (
+    ("2:1", r"\b2\s*[:.]\s*1\b|upper second|second[- ]class[^;]*\bupper\b|\b2i\b"),
+    ("2:2", r"\b2\s*[:.]\s*2\b|lower second|second[- ]class[^;]*\blower\b|\b2ii\b"),
+    ("first", r"^\s*(first|1st)\b(?!\s+(year|semester|term))|\bfirst[- ]class\b"),
+    ("third", r"^\s*(third|3rd)\b(?!\s+(year|semester|term))|\bthird[- ]class\b"),
+)
+
+
+def uk_class(option: object) -> str | None:
+    """La mention britannique que dit cette option (« Upper Second Class (2:1) » → « 2:1 »),
+    ou None. Une tranche de nombres (« 2.1 - 2.5 ») n'est pas une mention."""
+    text = str(option or "")
+    if _bounds(text) is not None:
+        return None
+    return next((name for name, rx in _UK_RX if re.search(rx, text, re.I)), None)
+
+
+def is_uk_list(options: list[str] | None) -> bool:
+    """Cette liste propose-t-elle des mentions britanniques ? Au moins deux, différentes."""
+    return len({c for o in options or [] if (c := uk_class(o)) is not None}) >= 2
+
+
+def has_brackets(options: list[str] | None) -> bool:
+    """Cette liste propose-t-elle des tranches de nombres (« 3.51 - 3.75 », « 80%+ ») ?"""
+    return any(_bounds(str(o)) is not None for o in options or [])
+
+
+def percent_scale(options: list[str] | None) -> float | None:
+    """100 quand ces tranches sont des pourcentages (au moins deux le disent : « 60% - 69% »)."""
+    marked = [o for o in options or [] if "%" in str(o) and _bounds(str(o)) is not None]
+    return PERCENT if len(marked) >= 2 else None
+
+
+@dataclass(frozen=True, slots=True)
+class ClassTable:
+    """Table de mentions déclarée par la personne : à partir de quelle note, sur SON échelle,
+    elle a quelle mention."""
+
+    name: str
+    to: str
+    points: tuple[tuple[float, str], ...]
+    """(seuil, mention), du seuil le plus haut au plus bas."""
+
+    def grade_of(self, value: float) -> str | None:
+        """La mention de cette note ; sous le plus bas seuil déclaré : rien."""
+        return next((name for threshold, name in self.points if value >= threshold), None)
+
+
+def class_tables(raw: object) -> list[ClassTable]:
+    """Les tables de mentions du profil (`education.gpa_tables` : `{name, to: "uk", points:
+    [[seuil, mention], …]}`). Une table mal formée — mention inconnue, deux mentions au même
+    seuil, une meilleure mention à un seuil plus bas — est ignorée, jamais réparée."""
+    out: list[ClassTable] = []
+    for entry in raw if isinstance(raw, list) else []:
+        if not isinstance(entry, dict) or str(entry.get("to") or "").strip().lower() != "uk":
+            continue
+        try:
+            points = sorted(
+                ((_number(str(a)), uk_class(b)) for a, b in entry.get("points") or []),
+                key=lambda point: -point[0],
+            )
+        except (TypeError, ValueError):
+            continue
+        names = [name for _, name in points]
+        thresholds = [threshold for threshold, _ in points]
+        if len(points) < 2 or None in names or len(set(thresholds)) != len(thresholds):
+            continue
+        # Les seuils décroissent : les mentions doivent décroître avec eux, sans doublon.
+        ranks = [UK_CLASSES.index(str(name)) for name in names]
+        if ranks != sorted(set(ranks)):
+            continue
+        name = str(entry.get("name") or "").strip()
+        out.append(ClassTable(name, "uk", tuple((t, str(n)) for t, n in points)))
+    return out
+
+
 def parse(raw: object, scale: object = None) -> Grade | None:
     """La moyenne du profil. `raw` porte son échelle (« 5.4 / 6 ») ou `scale` la donne (« 6 »,
     « 0 - 6 », « 1-6 » : son maximum). None : ce n'est pas une moyenne."""
@@ -142,7 +226,7 @@ def scales(options: list[str] | None) -> list[tuple[str, float]]:
 
 def _bounds(option: str) -> tuple[float, float] | None:
     """Bornes d'une tranche ; None : l'option n'en est pas une (« First-Class Honours »)."""
-    text = str(option)
+    text = str(option).replace("%", " ")
     between = _RANGE.match(text)
     if between:
         low, high = _number(between.group(1)), _number(between.group(2))
@@ -183,19 +267,23 @@ def propose(
         return []
     targets: list[tuple[str | None, float]] = list(scales(scale_options))
     if not targets:
-        # Pas de question d'échelle : les tranches disent la leur (leur plus haute borne finie).
+        # Pas de question d'échelle : les tranches disent la leur — un pourcentage, sinon leur
+        # plus haute borne finie.
         tops = [high for _, _, high in numeric if high != float("inf")]
-        if not tops:
+        percent = percent_scale(options)
+        if percent is None and not tops:
             return []
-        targets = [(None, max(tops))]
+        targets = [(None, percent if percent is not None else max(tops))]
     out: list[Proposal] = []
     for scale_option, target in targets:
         within = [(o, low, min(high, target)) for o, low, high in numeric if low <= target]
         same = target == grade.scale
-        converted = round(grade.value * target / grade.scale, 2)
-        option = _place(converted, within)
-        if option is not None:
-            out.append(Proposal(scale_option, target, converted, option, same_scale=same))
+        # Vers un pourcentage : jamais la proportion (4 sur 6 n'est pas 67 %). Sa table, ou rien.
+        if same or target != PERCENT:
+            converted = round(grade.value * target / grade.scale, 2)
+            option = _place(converted, within)
+            if option is not None:
+                out.append(Proposal(scale_option, target, converted, option, same_scale=same))
         for table in declared if not same else ():
             via = table.convert(grade.value) if table.to == target else None
             placed = _place(via, within) if via is not None else None
