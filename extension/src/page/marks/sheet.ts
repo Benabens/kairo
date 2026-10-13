@@ -31,7 +31,9 @@ const FONT = `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-
 /**
  * L'état ne repose jamais sur la couleur seule : épaisseur (2 px / 4 px), trait plein ou
  * tirets, étiquette, coche. Aucune animation, aucun clic capté — `!important` partout où une
- * règle plus précise pourrait les rétablir par erreur.
+ * règle plus précise pourrait les rétablir par erreur. L'étiquette et la bulle n'ont ici que
+ * leur dessin : leur place vient de la géométrie (`place.ts`), posée par le CSSOM ; une étiquette
+ * qui n'a nulle part où se poser sans recouvrir la page est masquée (`hidden`).
  */
 export const SHEET = `
 * { box-sizing: border-box; pointer-events: none !important; transition: none !important; animation: none !important; forced-color-adjust: none; }
@@ -41,21 +43,18 @@ export const SHEET = `
 .m[data-state="check"], .m[data-state="failed"] { box-shadow: 0 0 0 ${RING}px ${NIGHT}; outline: 2px solid ${AMBER}; outline-offset: 1px; }
 .m[data-state="failed"] { outline-style: dashed; }
 .tag {
-  position: absolute; z-index: 1; bottom: 100%; display: none; height: ${TAG_HEIGHT}px; max-width: ${TAG_MAX}px; padding: 0 6px; overflow: hidden;
+  position: absolute; z-index: 1; display: none; height: ${TAG_HEIGHT}px; max-width: ${TAG_MAX}px; padding: 0 6px; overflow: hidden;
   border: 1px solid ${NIGHT}; border-radius: 4px; background: ${AMBER}; color: ${NIGHT};
   font: 600 11px/16px ${FONT}; letter-spacing: 0.06em; white-space: nowrap;
 }
-.m[data-tag="below"] .tag { top: 100%; bottom: auto; }
 .m[data-state="check"] .tag, .m[data-state="failed"] .tag { display: block; }
 .m[data-state="reviewed"] .tag { display: grid; place-items: center; width: ${TAG_HEIGHT}px; padding: 0; border-color: ${INK}; background: ${NIGHT}; }
+.m[data-state] .tag[hidden] { display: none; }
 .tip {
-  position: absolute; z-index: 2; top: calc(100% + ${TIP_GAP}px); display: none; width: max-content; padding: 6px 9px;
+  position: absolute; z-index: 2; display: none; width: max-content; padding: 6px 9px;
   border: 1px solid ${INK}; border-radius: 6px; background: ${NIGHT}; color: ${INK};
   font: 500 12px/16px ${FONT}; letter-spacing: 0; white-space: normal;
 }
-.m[data-tag="below"] .tip { top: calc(100% + ${TAG_HEIGHT + 3}px); }
-.m[data-tip="above"] .tip { top: auto; bottom: calc(100% + ${TAG_HEIGHT + 3}px); }
-.m[data-tag="below"][data-tip="above"] .tip { bottom: calc(100% + ${TIP_GAP}px); }
 .m[data-open] .tip { display: block; }
 .tag svg { width: 12px; height: 12px; fill: none; stroke: ${INK}; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 `;

@@ -15,6 +15,20 @@ export interface Scene {
   height: number;
   /** Boutons de la page : rien ne se dessine jamais par-dessus (spec § 9.5). */
   buttons: Box[];
+  /**
+   * Ce que la page MONTRE autour des champs : lignes de texte, contrôles, autres champs marqués,
+   * étiquettes déjà posées. Une étiquette ne le recouvre jamais (test réel du 13/10, point 24 :
+   * posée sur la fin d'un libellé long, on ne lisait plus la question).
+   */
+  shown: Box[];
+}
+
+/** Une étiquette : où elle se tient, son haut, et le bord de la boîte sur lequel elle est calée, à tant de px (l'autre : null). */
+export interface Tag {
+  at: "beside" | "under" | "over";
+  top: number;
+  left: number | null;
+  right: number | null;
 }
 
 /** Où et comment dessiner une marque. Les décalages sont relatifs à la boîte, posée sur l'ancre. */
@@ -24,25 +38,24 @@ export interface Frame {
   width: number;
   height: number;
   radius: string;
-  /** Étiquette au-dessus du champ, ou dessous ; calée sur un bord de la boîte, à tant de px (l'autre : null). */
-  below: boolean;
-  left: number | null;
-  right: number | null;
-  /** Bulle : montrée ou non ; sous le champ, ou au-dessus ; calée comme l'étiquette. */
+  /** null : marque sans étiquette, ou aucune place où la poser sans rien recouvrir — le liseré reste seul. */
+  tag: Tag | null;
+  /** Bulle : montrée ou non ; sous le champ ou au-dessus, à `gap` px de son bord ; calée comme une étiquette. */
   open: boolean;
-  tipAbove: boolean;
-  tipLeft: number | null;
-  tipRight: number | null;
-  tipMax: number;
+  tip: { above: boolean; gap: number; left: number | null; right: number | null; max: number };
   /** Ce qui reste visible de la marque : `none`, ou un tracé qui évite les boutons et ce qu'un conteneur rogne. */
   clip: string;
 }
 
 /** Marge gardée entre une plaque et le bord de la page. */
 const EDGE = 8;
+/** Marge gardée entre une étiquette et ce que la page montre : elle ne le frôle pas non plus. */
+const PAD = 2;
+/** À droite d'un champ haut (zone de texte, groupe de cases), l'étiquette se tient à hauteur de sa première ligne. */
+const BESIDE_DROP = 11;
 
 const round = (n: number): number => Math.round(n * 100) / 100;
-const meets = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+export const meets = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const within = (a: Box, b: Box): boolean => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
 const free = (box: Box, scene: Scene): boolean => box.top >= 0 && box.bottom <= scene.height && !scene.buttons.some((b) => meets(box, b));
 
@@ -57,28 +70,69 @@ function across(a: Box, max: number, inset: number, onRight: boolean, scene: Sce
 }
 
 /**
- * L'étiquette est posée SUR le bord du champ, à l'extérieur : elle ne masque jamais la valeur.
- * En haut à droite, en retrait du coin ; sur un champ étroit, à gauche ; dessous quand le haut
- * de la page n'a pas la place ou qu'un bouton s'y trouve. La bulle se tient sous le champ
- * (sous l'étiquette si elle y est), au-dessus quand le bas est pris.
+ * Les places d'une étiquette, de la préférée à la dernière. Toutes sont HORS du champ, collées à
+ * son bord — elle ne masque jamais la valeur : à droite du champ, à sa hauteur ; dessous (calée
+ * à droite, puis à gauche) ; dessus (de même).
  */
-export function frameOf(a: Box, radius: string, open: boolean, scene: Scene, visible: Box | null): Frame {
-  const tag = across(a, TAG_MAX, TAG_INSET, a.right - a.left >= TAG_MAX + 2 * TAG_INSET, scene);
-  const above = { left: tag.from, right: tag.to, top: a.top - TAG_HEIGHT, bottom: a.top };
-  const under = { left: tag.from, right: tag.to, top: a.bottom, bottom: a.bottom + TAG_HEIGHT };
-  const below = !free(above, scene) && (free(under, scene) || above.top < 0);
+function spots(a: Box, scene: Scene): Tag[] {
+  const [width, height] = [a.right - a.left, a.bottom - a.top];
+  const edges = [across(a, TAG_MAX, TAG_INSET, width >= TAG_MAX + 2 * TAG_INSET, scene), across(a, TAG_MAX, TAG_INSET, false, scene)];
+  const along = (at: "under" | "over", top: number): Tag[] => edges.map((e) => ({ at, top, left: e.left, right: e.right }));
+  return [{ at: "beside", top: Math.min((height - TAG_HEIGHT) / 2, BESIDE_DROP), left: width, right: null }, ...along("under", height), ...along("over", -TAG_HEIGHT)];
+}
+
+/** La place qu'une étiquette occupe dans la page — sa largeur est bornée, pas lue. */
+export function tagBox(a: Box, tag: Tag): Box {
+  const left = tag.left !== null ? a.left + tag.left : a.right - (tag.right ?? 0) - TAG_MAX;
+  return { left, top: a.top + tag.top, right: left + TAG_MAX, bottom: a.top + tag.top + TAG_HEIGHT };
+}
+
+/** Tout ce qu'une étiquette peut occuper autour de son ancre, marge comprise : ce qui est plus loin ne la gêne jamais. */
+export function tagReach(a: Box): Box {
+  return { left: a.left - TAG_MAX - PAD, top: a.top - TAG_HEIGHT - PAD, right: a.right + TAG_MAX + PAD, bottom: a.bottom + TAG_HEIGHT + PAD };
+}
+
+/**
+ * La première place où l'étiquette ne recouvre RIEN : ni un bouton, ni ce que la page montre
+ * (à `PAD` px près), ni le dehors de la page ; et pas là où un conteneur à défilement la
+ * rognerait de côté. Ce qui est dans le champ, ou ce qui le contient (un décor), n'est pas
+ * « autour » de lui. Aucune place : pas d'étiquette — mieux vaut le liseré seul qu'une question illisible.
+ */
+function tagOf(a: Box, scene: Scene, visible: Box | null): Tag | null {
+  const around = scene.shown.filter((b) => !within(b, a) && !within(a, b));
+  // Un bouton du champ lui-même (la flèche d'une liste, une paire Oui / Non) est relevé avec son
+  // pixel de garde, arrondi au pixel entier : il dépasse du champ de 2 px au plus. L'étiquette,
+  // dehors, ne le touche pas pour autant.
+  const own = { left: a.left - 2, top: a.top - 2, right: a.right + 2, bottom: a.bottom + 2 };
+  const buttons = scene.buttons.filter((b) => !within(b, own));
+  return spots(a, scene).find((tag) => {
+    const box = tagBox(a, tag);
+    if (box.left < 0 || box.right > scene.width || box.top < 0 || box.bottom > scene.height) return false;
+    if (visible && (box.left < visible.left || box.right > visible.right)) return false;
+    const kept = { left: box.left - PAD, top: box.top - PAD, right: box.right + PAD, bottom: box.bottom + PAD };
+    return !buttons.some((b) => meets(box, b)) && !around.some((b) => meets(kept, b));
+  }) ?? null;
+}
+
+/**
+ * De la mesure d'une ancre à ce qui se dessine. `tagged` : la marque montre une étiquette
+ * (« À VÉRIFIER », « À TOI », la coche). La bulle se tient sous le champ (sous l'étiquette si
+ * elle y est), au-dessus quand le bas est pris.
+ */
+export function frameOf(a: Box, radius: string, open: boolean, scene: Scene, visible: Box | null, tagged: boolean): Frame {
+  const tag = tagged ? tagOf(a, scene, visible) : null;
 
   const tipMax = Math.min(TIP_MAX, scene.width - 2 * EDGE);
   const tip = across(a, tipMax, -RING, true, scene);
-  const down = a.bottom + (below ? TAG_HEIGHT + 3 : TIP_GAP);
-  const up = a.top - (below ? TIP_GAP : TAG_HEIGHT + 3);
-  const tipAbove =
-    !free({ left: tip.from, right: tip.to, top: down, bottom: down + TIP_HEIGHT }, scene) &&
-    free({ left: tip.from, right: tip.to, top: up - TIP_HEIGHT, bottom: up }, scene);
+  const down = tag?.at === "under" ? TAG_HEIGHT + 3 : TIP_GAP;
+  const up = tag?.at === "over" ? TAG_HEIGHT + 3 : TIP_GAP;
+  const above =
+    !free({ left: tip.from, right: tip.to, top: a.bottom + down, bottom: a.bottom + down + TIP_HEIGHT }, scene) &&
+    free({ left: tip.from, right: tip.to, top: a.top - up - TIP_HEIGHT, bottom: a.top - up }, scene);
 
   return {
     x: round(a.left), y: round(a.top), width: round(a.right - a.left), height: round(a.bottom - a.top), radius,
-    below, left: tag.left, right: tag.right, open, tipAbove, tipLeft: tip.left, tipRight: tip.right, tipMax,
+    tag, open, tip: { above, gap: above ? up : down, left: tip.left, right: tip.right, max: tipMax },
     clip: clipOf(a, scene, visible),
   };
 }
