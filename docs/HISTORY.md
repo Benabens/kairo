@@ -622,10 +622,18 @@ ne pose aucune interdiction → activée ; D. E. Shaw interdit l'usage commercia
 
 **Livré** (rien en prod) : migration 106 — `source_registry.owner_only`, `kairo_source_is_public` devient la liste
 blanche MOINS les sources réservées, réserver une source ferme aussitôt ses offres, la ligne est cachée aux autres
-comptes ; côté scraper, le drapeau du fichier va dans la table, l'ingestion retient les offres d'une source réservée
-que la base ne tient pas pour fermée, une demande de suivi est refusée. Société Générale, G-Research et D. E. Shaw
-restent éteintes, marquées `owner_only: true` : Ben tranchera. 53 boards collectés.
+comptes, ne se renomme ni ne se supprime ; côté scraper, le drapeau du fichier monte dans la table (jamais
+l'inverse), l'écriture du catalogue retient les offres d'une source réservée que la base ne tient pas pour fermée,
+une demande de suivi est refusée, son texte n'entre pas dans l'offre d'un autre compte. Société Générale,
+G-Research et D. E. Shaw restent éteintes, marquées `owner_only: true` : Ben tranchera. 53 boards collectés.
 
-**Leçon** : une condition d'utilisation se lit en deux questions — peut-on LIRE le site par un robot, peut-on
+**Relecture** : la première version de l'option tenait la promesse en base mais pas autour — une relecture
+indépendante orientée « trouve le chemin qui ouvre » a sorti neuf chemins (ligne éteinte jamais réservée, second
+point d'écriture sans garde-fou, enrichissement des ajouts à la main, clés voisines, renommage, retour arrière qui
+rouvrait tout). Tous fermés avant la PR.
+
+**Leçons** : (1) une garantie « jamais visible » se prouve en cherchant ce qui écrit ou lit À CÔTÉ du chemin
+principal (un autre script, une offre privée, un retour arrière), pas seulement le chemin lui-même ; fermer par
+défaut veut dire qu'un oubli retient, pas qu'il expose. (2) Une condition d'utilisation se lit en deux questions — peut-on LIRE le site par un robot, peut-on
 REMONTRER ce qu'on y a lu — et chacune a sa réponse technique (pas de collecte ; collecte réservée au propriétaire).
 

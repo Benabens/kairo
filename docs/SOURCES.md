@@ -257,11 +257,14 @@ group by 1 having count(*) > 1 order by 2 desc limit 20;
 Décisions de Ben du 13/10 (`docs/CATALOGUE-PUBLIC.md`). La fusion active deux sources ; le scan quotidien les lira de lui-même.
 
 ```bash
-# 1. Migration 106_reserved_sources.sql — avant ou après la fusion : le code tient sans elle
-#    tant qu'aucune source réservée n'est activée (c'est le cas). Rien n'est retiré ; sans
-#    ligne réservée au registre, elle ne change rien pour personne.
+# 1. Migration 106_reserved_sources.sql, de préférence AVANT la fusion. Elle remplace
+#    `kairo_source_is_public` (070) et resserre la politique de lecture du registre (095) ;
+#    sans ligne réservée au registre, rien ne change pour personne. Le code tient sans elle :
+#    la synchronisation n'écrit alors pas le drapeau (`reserved_not_synced: 3` dans son compte
+#    rendu) et rejouera quand elle sera là.
 
-# 2. Après la fusion : Google et Susquehanna entrent (53 boards)
+# 2. Après la fusion : Google et Susquehanna entrent (53 boards collectés) ; les trois sources
+#    réservées sont inscrites EN PAUSE avec leur drapeau (la base les connaît déjà comme réservées)
 cd scraper && uv run python registry_jobs.py sync
 uv run python run.py --only boards        # Google : 2 requêtes ; Susquehanna : 5 (délai de 5 s)
 uv run python score.py --backend none
@@ -269,22 +272,34 @@ uv run python ingest.py --trigger manual
 uv run python rerank.py
 ```
 
-**Activer plus tard une source réservée** (Société Générale, G-Research, D. E. Shaw — si Ben le décide) :
+**Activer plus tard une source réservée** (Société Générale, G-Research, D. E. Shaw — si Ben le décide) : la 106 étant appliquée, retirer `enabled: false` de sa ligne dans `scraper/registry.yaml` en GARDANT `owner_only: true`, fusionner, puis `registry_jobs.py sync` et un scan.
 
-1. la migration 106 doit être appliquée ;
-2. retirer `enabled: false` de sa ligne dans `scraper/registry.yaml` en GARDANT `owner_only: true`, fusionner ;
-3. `registry_jobs.py sync` (pose le drapeau dans la table), puis un scan.
+Ce qui tient la réserve, fermé par défaut à chaque étage :
 
-Fermé par défaut à chaque étage : la base ferme toute offre de cette source quoi qu'écrive l'ingestion ; l'ingestion retient les offres si la base ne tient pas la source pour fermée (106 absente, registre pas synchronisé) et le dit dans `scrape_run.errors` ; un compte qui demande à la suivre est refusé. Son texte n'entre pas dans l'offre qu'un autre compte a ajoutée à la main ; sa ligne ne se supprime pas du registre sans avoir été rouverte. Contrôle (lecture seule) :
+- **la base** ferme toute offre de la source, à l'insertion comme à toute mise à jour, quoi qu'on lui écrive ; réserver une source ferme aussitôt les offres qu'elle a déjà ;
+- **l'écriture du catalogue** (`db.upsert_opportunities`, par où passent l'ingestion et `add_postings.py`) n'écrit les offres d'une source que le fichier réserve que si la base la tient pour fermée ; sinon elles sont retenues et l'erreur est au journal (`scrape_run.errors`) ;
+- **la synchronisation** porte le drapeau pour toute ligne du fichier, activée ou non, et ne fait que le MONTER : une ligne retouchée par erreur ne rouvre rien (`reserved_in_base_only` compte ces écarts) ;
+- **les comptes** : la ligne est cachée dans le registre qu'ils lisent ; une demande de suivi de cette source, ou d'une clé voisine (autre casse, autre site du même hôte), est refusée ; son texte n'entre pas dans une offre qu'un autre compte a ajoutée à la main ;
+- **le registre** : une ligne réservée ne se renomme pas et ne se supprime pas.
+
+**Rouvrir** une source réservée est un acte explicite, en base, puis dans le fichier :
 
 ```sql
-select r.company, r.owner_only, count(o.*) as offres, count(*) filter (where not o.owner_only) as ouvertes
-from public.source_registry r
-left join public.opportunity o on o.source = 'ats:' || r.provider || ':' || r.slug and o.added_by is null
-where r.owner_only group by 1, 2;     -- « ouvertes » doit valoir 0 partout
+update public.source_registry set owner_only = false where provider = '<fournisseur>' and slug = '<board>';
 ```
 
-Rouvrir une source réservée (retirer `owner_only: true`) rouvre ses offres, mais leur texte et leurs exigences ne les suivent pas (règle de la 072) : ils reviennent au scan complet suivant (`KAIRO_BOARDS_REFRESH=1`).
+Ses offres redeviennent visibles SANS ce qui a été lu pendant la réserve (texte, exigences, faits dérivés) ; tout revient au scan complet suivant (`KAIRO_BOARDS_REFRESH=1`). Retirer ensuite `owner_only: true` de la ligne du fichier.
+
+Contrôle (lecture seule) — « ouvertes » doit valoir 0 partout :
+
+```sql
+select r.company, r.status, count(o.id) as offres, count(o.id) filter (where not o.owner_only) as ouvertes
+from public.source_registry r
+left join public.opportunity o on o.source = 'ats:' || r.provider || ':' || r.slug and o.added_by is null
+where r.owner_only group by 1, 2;
+```
+
+Limites connues : un compte connecté qui devine la clé d'une source peut apprendre qu'elle est réservée (`kairo_source_is_public` lui répond) — rien d'autre. Une ingestion lancée à l'instant même où la synchronisation réserve une source peut écrire une offre que la base n'a pas vue se fermer : le contrôle ci-dessus la montrerait, la réécrire la ferme.
 
 Ce que chaque source coûte et rapporte : § 8. Projection toutes sources activées : `docs/audits/coverage-2026-10-13-apres-etape-b-repetition.md`.
 
