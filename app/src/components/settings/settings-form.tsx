@@ -151,7 +151,7 @@ export function SettingsForm() {
             <Field
               label="Seuil d'alerte email"
               effect="alerts"
-              help="Score minimum pour recevoir un email tout de suite."
+              help="Note à partir de laquelle une nouvelle offre part dans l'e-mail du jour."
             >
               <div className="thr">
                 <input

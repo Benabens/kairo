@@ -735,3 +735,33 @@ chaque erreur de connexion (prise de tâche), launchd le relançait toutes les 1
 plus longtemps (2 s → 1 min), reprend seule, dit la panne une fois et son retour, entend un arrêt
 dans la seconde ; le client de la file se crée dans la boucle (Mac allumé hors ligne). Éprouvé
 aussi pour de vrai face à une adresse injoignable. `docs/COPILOT.md`, « Panne de réseau ou de base ».
+
+## 13/10/2026 — Classement, suite : alertes récentes, éligibilité dans la fiche, texte des offres de tête (branche `ranking-3`)
+
+Trois demandes de Ben après la fusion de l'étape B. Aucune migration.
+
+- **Alertes e-mail** (`scraper/alerts.py`, `docs/EMAIL.md`). Avant : toute offre jamais alertée
+  au-dessus du seuil partait, jusqu'à 500 d'un coup (1 392 en attente le jour où la clé Resend
+  a été posée ; Cowork avait marqué tout l'existant). Maintenant : offres vues depuis moins de
+  48 h, note corrigée par la faisabilité, jamais une copie (ligne cachée, annonce déjà partie
+  sous une autre source, deux lignes de la même annonce), ni offre écartée, ni ajout à la
+  main ; 20 lignes et le décompte. L'envoi quitte `ingest.py` pour une étape du scan placée
+  après le classement. Chaque compte reçoit à son adresse ; l'adresse codée en dur a disparu.
+- **Défaut trouvé en passant** : `scrape.yml` ne transmettait pas `KAIRO_ALERT_FROM` ; les
+  alertes seraient parties de `onboarding@resend.dev`.
+- **Éligibilité dans la fiche** (`app/src/lib/eligibility.ts`, `eligibility-section.tsx`) : le
+  verdict du compte, ce qui se discute avec la phrase de l'annonce, ce qui est rempli (replié).
+  Lue à l'ouverture de la fiche dans la lecture du compte ; rien quand l'annonce n'a jamais été
+  analysée.
+- **Texte des offres de tête** : pas de collecte. Mesure en lecture seule (`docs/RANKING.md`
+  § 11) : les offres sans texte sont des reprises LinkedIn (58 des 100 premiers stages), 48
+  viennent d'employeurs dont Kairo ne lit aucune page carrière, et LinkedIn n'est jamais lu.
+  À la place, `scraper/head_text.py` liste les employeurs qui retiennent la tête : ce sont les
+  pages carrières à ajouter au registre.
+
+**Leçons.** (1) Avant de proposer « aller chercher X », mesurer où X existe : la proposition
+du rapport de l'étape B (« chercher le texte des offres de tête ») supposait une source qui
+n'existe pas. (2) Une étape qui dépend d'une élection (doublons) se place après elle dans le
+scan, pas dans le script qui écrit le catalogue. (3) Une variable de dépôt posée n'est pas une
+variable transmise : la relire dans le `env:` du workflow.
+
