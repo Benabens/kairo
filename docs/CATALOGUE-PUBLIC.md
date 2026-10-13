@@ -81,6 +81,14 @@ Lues AVANT de sonder les sites. Règle appliquée (décision de Ben, relayée pa
 
 Comment ces pages ont été lues : par notre robot pour CEA, Stellantis, Framatome, Sopra Steria, Dassault Systèmes et MBDA (citations vérifiées mot pour mot sur la page servie) ; sur une copie fournie par un outil de lecture web pour Airbus (son robots.txt interdit la page de conditions aux robots), Thales (page vide sans navigateur), EDF et Safran (403).
 
+**Boards de fournisseur (Greenhouse, Lever, Ashby)** — six ajoutés à l'étape D (Pinterest, MongoDB, Artefact, Snowflake, Pinely, RAI Institute), ouverts à tous comme les boards du même type déjà collectés. Ces annonces sont servies par l'API publique du fournisseur, pas par le site de l'employeur. Ce que disent les documentations de ces API, lues le 13/10 par notre robot :
+
+- Greenhouse (`docs.greenhouse.io/job-board.html`) : « Job Board data is publicly available, so authentication is not required for any GET endpoints. »
+- Lever (`github.com/lever/postings-api`) : « Note that all job postings in the `published` state are publicly viewable. These jobs may be scraped by third parties. »
+- Ashby (`developers.ashbyhq.com/docs/public-job-posting-api`) : « This API allows you to get data for all currently published Job Postings for your organization. If you host your own careers page, you can use this data to populate it. »
+
+Ce sont des documentations d'API, pas des autorisations de reprise : aucune n'interdit l'accès automatisé, aucune n'accorde de licence à un tiers (Lever dit seulement que cela arrive). Les conditions du site de chaque employeur n'ont pas été lues pour ces boards, ni pour les 43 qui les précèdent. Pour en réserver un au propriétaire : `owner_only: true` sur sa ligne du registre.
+
 Les quatre plateformes de l'étape A (Eightfold, Workday, Oracle Recruiting Cloud, Jane Street) : leurs conditions n'avaient pas été lues par la session ; Ben a accepté leur collecte le 12/10.
 
 ## Reste à vérifier avant l'ouverture
