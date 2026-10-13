@@ -288,8 +288,14 @@ def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudg
 def extraction_budget(client, user_id: str, now: datetime | None = None) -> int:
     """Annonces dont les exigences peuvent être lues MAINTENANT pour ce compte : le reste de
     son quota du jour d'extractions (5 en gratuit, 50 en Pro), au plus la tête de son
-    classement. Décidé ICI, jamais par le payload du job. Quota épuisé → QuotaExceeded,
-    reprise demain."""
+    classement (`plans.eligibility_top`). Décidé ICI, jamais par le payload du job. Quota
+    épuisé, ou chaîne coupée par le réglage → QuotaExceeded, reprise demain."""
+    top = plans.eligibility_top()
+    if top <= 0:
+        raise QuotaExceeded(
+            f"éligibilité des comptes publics coupée ({plans.ELIGIBILITY_TOP_ENV}=0)",
+            next_period_start("day", now),
+        )
     sub = subscription_for(client, user_id)
     plan = sub["plan"] or plans.FREE
     quota_key, period = plans.QUOTA_BY_KIND["requirements"]
@@ -301,7 +307,7 @@ def extraction_budget(client, user_id: str, now: datetime | None = None) -> int:
             f"quota {plan} atteint : {used} annonce(s) analysée(s) aujourd'hui sur {limit}",
             next_period_start(period, now),
         )
-    return min(limit - used, plans.ELIGIBILITY_TOP)
+    return min(limit - used, top)
 
 
 def engaged_usd(client, exclude_job_id: str | None = None) -> float:

@@ -175,6 +175,14 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     );
     assert.deepEqual(await data.persistProfile(alice, { ...abroad, workCountries: ["CH", "EU"] }), { rescore: false, rerank: false });
     assert.deepEqual(await data.persistProfile(alice, { ...abroad, studyLevel: "bsc" }), { rescore: false, rerank: true });
+    // Un profil posé en base avec une autre écriture du groupe (« UE ») et un code que les
+    // listes de l'app ne proposent pas : un enregistrement sans rapport ne retire rien, et ne
+    // demande aucun recalcul (« UE » et « EU » sont le même groupe pour le barème).
+    psql(`update public.profile set work_countries = '{UE,CH,ZZ}' where user_id = '${ALICE}'`);
+    const seeded = (await data.supabaseBootstrapData(alice)).profile;
+    assert.deepEqual(seeded.workCountries, ["UE", "CH", "ZZ"]);
+    assert.deepEqual(await data.persistProfile(alice, { ...seeded, locations: ["Lyon"] }), { rescore: false, rerank: false });
+    assert.equal(psql(`select work_countries::text from public.profile where user_id = '${ALICE}'`), "{EU,CH,ZZ}");
     assert.equal(psql("select count(*) from public.profile"), "2");
     assert.equal((await data.supabaseBootstrapData(ben)).profile.headline, "Stage quant, profil de Ben");
   });

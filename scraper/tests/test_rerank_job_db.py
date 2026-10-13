@@ -101,6 +101,32 @@ def test_ten_profile_changes_in_a_row_make_one_rerank(cur):
     assert rescore[0] != rerank[0]
 
 
+def test_a_change_made_while_the_rerank_runs_asks_it_to_run_again(cur):
+    """Le job tourne déjà quand le profil change encore : pas de second job (un seul ouvert),
+    mais le job en cours est marqué « à refaire » — le worker le relance en finissant, au lieu
+    de dire « à jour » sur un classement calculé avec le profil d'avant."""
+    alice = make_user(cur, "alice@example.com")
+    as_user(cur, alice)
+    cur.execute(ENQUEUE, ("rerank",))
+    job_id = cur.fetchone()[0]
+    cur.execute("select payload from public.llm_job_enqueue('rerank')")
+    assert "again" not in cur.fetchone()[0]  # pas encore lancé : il lira le dernier profil
+
+    as_service(cur)
+    cur.execute("update public.llm_job set status = 'running' where id = %s", (job_id,))
+    as_user(cur, alice)
+    cur.execute("select id::text, payload from public.llm_job_enqueue('rerank')")
+    same_id, payload = cur.fetchone()
+    assert (same_id, payload.get("again")) == (job_id, True)
+    # Une notation en cours n'est pas concernée : elle lit son budget, pas ce drapeau.
+    cur.execute(ENQUEUE, ("rescore",))
+    as_service(cur)
+    cur.execute("update public.llm_job set status = 'running' where kind = 'rescore'")
+    as_user(cur, alice)
+    cur.execute("select payload from public.llm_job_enqueue('rescore')")
+    assert "again" not in cur.fetchone()[0]
+
+
 def test_cadence_is_bounded_in_the_database_whatever_the_client_does(cur):
     alice = make_user(cur, "alice@example.com")
     bob = make_user(cur, "bob@example.com")

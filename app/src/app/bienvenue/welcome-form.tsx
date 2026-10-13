@@ -137,7 +137,7 @@ export function WelcomeForm() {
         name="visaCountries"
         label="Pays avec visa"
         optional
-        help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs."
+        help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis."
       >
         {(ids) => (
           <ChoiceTags

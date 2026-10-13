@@ -51,7 +51,8 @@ Coûts et quotas : `docs/PRICING-DECISIONS.md`. Règles de routage : `docs/LLM-R
    peut pas l'enfiler). Il lit les exigences des annonces en tête de SON classement, dans le reste
    de son quota du jour d'extractions (5 en gratuit, 50 en Pro), plafonds de dépense vérifiés
    avant l'appel, avec le profil que le compte a déclaré dans l'app. Puis il enfile le recalcul de
-   son classement.
+   son classement. Interrupteur : variable `KAIRO_ELIGIBILITY_TOP` du service (taille de la tête,
+   défaut 50 ; 0 = chaîne coupée, aucun appel de ce type).
 5 ter. **Recalcul du classement** (job `rerank`, backend `none`, migration 100) : aucune IA, donc ni
    routage, ni quota, ni plafond. Le worker le prend pour TOUS les comptes, propriétaire compris,
    avant les jobs d'IA : un changement de profil dans l'app se voit en quelques secondes.

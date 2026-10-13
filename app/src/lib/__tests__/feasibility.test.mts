@@ -58,9 +58,20 @@ describe("ce qu'un compte peut déclarer", () => {
 });
 
 describe("saisie nettoyée avant la base (mêmes bornes que la migration 090)", () => {
-  it("codes connus seulement, en majuscules, sans doublon", () => {
-    assert.deepEqual(cleanPlaces(["ch", "EU", "CH", " fr ", "Suisse", "ZZ", ""]), ["CH", "EU", "FR"]);
-    assert.deepEqual(cleanLanguages(["FR", "en", "fr", "klingon", "xx"]), ["fr", "en"]);
+  it("des codes, en majuscules pour les pays, sans doublon ; un nom n'est pas un code", () => {
+    assert.deepEqual(cleanPlaces(["ch", "EU", "CH", " fr ", "Suisse", ""]), ["CH", "EU", "FR"]);
+    assert.deepEqual(cleanLanguages(["FR", "en", "fr", "klingon"]), ["fr", "en"]);
+  });
+
+  it("ce qui est déjà en base n'est jamais retiré en silence par un enregistrement", () => {
+    // Un profil posé en base peut porter un code que les listes de l'app ne proposent pas,
+    // ou une autre écriture du groupe que le barème accepte (`feasibility._GROUPS`). Le
+    // garder : il s'affiche tel quel et se retire comme un autre.
+    assert.deepEqual(cleanPlaces(["UE", "CH", "ZZ"]), ["EU", "CH", "ZZ"]);
+    assert.deepEqual(cleanPlaces(["EEE", "EEA", "EU"]), ["EU"]);
+    assert.deepEqual(cleanLanguages(["fr", "xx", "gsw"]), ["fr", "xx", "gsw"]);
+    assert.equal(placeLabel("ZZ"), "ZZ");
+    assert.equal(feasibilityChanged({ ...base, workCountries: ["UE", "CH"] }, base), false);
   });
 
   it("80 pays et 30 langues au plus", () => {

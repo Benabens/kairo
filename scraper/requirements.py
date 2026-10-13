@@ -803,17 +803,24 @@ def judge_head(
     client, me: dict, *, kinds: tuple[str, ...], top: int, today: date | None = None
 ) -> int:
     """Dans la tête du classement du compte, les annonces DÉJÀ lues (leurs exigences sont un
-    fait du catalogue, lues pour un autre compte) mais jamais jugées pour celui-ci : son
-    verdict est calculé avec SON profil. Aucun appel LLM, rien à payer. Rend leur nombre."""
+    fait du catalogue, lues pour ce compte ou pour un autre) : le verdict est calculé avec SON
+    profil, et écrit quand il manque ou qu'il n'est plus celui de son profil d'aujourd'hui
+    (il a changé son niveau, ses pays…). Aucun appel LLM, rien à payer. Rend le nombre de
+    verdicts écrits."""
     today = today or date.today()
-    columns = "id,requirements,requirements_checked_at,fit_checked_at"
+    columns = (
+        "id,requirements,requirements_checked_at,fit_checked_at,fit_verdict,fit_gaps,skill_gaps"
+    )
     head = _head(client, columns, kinds=kinds, top=top, today=today)
     done = 0
     for row in head:
-        if not row.get("requirements_checked_at") or row.get("fit_checked_at"):
+        if not row.get("requirements_checked_at"):
             continue
-        verdict = fit.assess(row.get("requirements") or {}, me, today)
-        payload = {**verdict.to_columns(), "fit_checked_at": datetime.now(UTC).isoformat()}
+        verdict = fit.assess(row.get("requirements") or {}, me, today).to_columns()
+        current = {k: row.get(k) or ([] if k != "fit_verdict" else None) for k in verdict}
+        if row.get("fit_checked_at") and current == verdict:
+            continue
+        payload = {**verdict, "fit_checked_at": datetime.now(UTC).isoformat()}
         db.update_offer(client, row["id"], payload)
         done += 1
     return done
@@ -1084,20 +1091,29 @@ def main() -> None:
         f"{limiter.workers_note(args.workers, workers)} — Ctrl-C reprend au prochain run"
     )
     report = RunReport()
+    written = 0
+    inner = make_writer(client)
+
+    def write(*row_and_verdict) -> None:
+        nonlocal written
+        inner(*row_and_verdict)
+        written += 1
+
     try:
         report = check_rows(
             rows,
             llm_client,
-            make_writer(client),
+            write,
             me=me,
             workers=workers,
             batch_size=bs,
             max_failures=args.max_failures,
         )
     finally:
-        # sdk seulement. Même si la passe casse : un appel payé est compté dans le quota et
-        # dans les plafonds du compte, sinon la reprise le repaierait sans le voir.
-        routing.record_usage_env(route, "requirements", items=report.checked)
+        # sdk seulement. Même si la passe casse en route : le coût ET les annonces déjà
+        # écrites comptent dans les plafonds et dans le quota du jour du compte, sinon la
+        # reprise les repaierait sans les voir.
+        routing.record_usage_env(route, "requirements", items=max(report.checked, written))
 
     st = llm_client.stats
     print(

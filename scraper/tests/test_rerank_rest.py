@@ -353,8 +353,32 @@ def test_what_an_account_asks_from_the_app_is_done_by_the_worker_without_any_ai(
     done = hers.table("llm_job").select("status,last_error").eq("id", asked["id"]).execute().data
     assert done == [{"status": "done", "last_error": None}]  # ce que Réglages relit
 
-    admin.execute("update public.profile set study_level = 'msc' where user_id = %s", (ALICE_ID,))
-    run(clients, dry_run=False, facts=False)  # état d'avant, pour les tests qui suivent
+    # Elle change encore son profil PENDANT que le recalcul suivant tourne : la RPC ne crée pas
+    # de second job, elle marque celui-ci « à refaire » ; le worker ne le dit pas terminé, il
+    # le remet en file, et la passe suivante lit le dernier profil.
+    asked = hers.rpc("llm_job_enqueue", {"p_kind": "rerank", "p_payload": {}}).execute().data
+    real_run = llm_worker.subprocess.run
+
+    def run_while_she_changes_her_mind(cmd, **kw):
+        result = real_run(cmd, **kw)
+        admin.execute(
+            "update public.profile set study_level = 'msc' where user_id = %s", (ALICE_ID,)
+        )
+        again = hers.rpc("llm_job_enqueue", {"p_kind": "rerank", "p_payload": {}}).execute().data
+        assert (again["id"], again["payload"].get("again")) == (asked["id"], True)
+        return result
+
+    (job,) = llm_worker.pick_jobs(client, routing.SDK, 20)
+    with mock.patch.object(
+        llm_worker.subprocess, "run", side_effect=run_while_she_changes_her_mind
+    ):
+        assert llm_worker.run_job(client, job, routing.SDK, log=lambda _m: None) == "waiting"
+    state = hers.table("llm_job").select("status,payload").eq("id", asked["id"]).execute().data
+    assert state == [{"status": "queued", "payload": {}}]
+    (job,) = llm_worker.pick_jobs(client, routing.SDK, 20)
+    assert llm_worker.run_job(client, job, routing.SDK, log=lambda _m: None) == "done"
+    stage = readings(admin, ALICE_ID)[STAGE]
+    assert (stage["base"], stage["score"], stage["flags"]) == (86, 86, [])  # lu en master
     admin.execute("delete from public.llm_job")
 
 
@@ -512,7 +536,13 @@ def test_eligibility_is_judged_with_the_profile_of_the_account_not_the_owner_fil
     assert requirements.judge_head(hers, me, kinds=(), top=10) == 1
     assert fit_of(admin, ALICE_ID, "Sagemcom") == ("ok", True)  # elle est en master
     assert fit_of(admin, OWNER_ID, "Sagemcom") == owner_before  # le verdict de Ben : le sien
-    assert requirements.judge_head(hers, me, kinds=(), top=10) == 0  # déjà jugée
+    assert requirements.judge_head(hers, me, kinds=(), top=10) == 0  # déjà jugée, rien à écrire
+    # Son profil change : le verdict d'une annonce déjà jugée suit, toujours sans appel.
+    bachelor = fit.me_from_profile({"study_level": "bsc", "work_countries": ["EU", "CH"]})
+    assert requirements.judge_head(hers, bachelor, kinds=(), top=10) == 1
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == ("a_risque", True)
+    assert requirements.judge_head(hers, me, kinds=(), top=10) == 1
+    assert fit_of(admin, ALICE_ID, "Sagemcom") == ("ok", True)
 
     # Ce qui reste à lire dans SA tête de classement, borné par le budget du worker.
     rows, head = requirements.fetch_top(hers, kinds=(), top=10)

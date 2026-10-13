@@ -111,6 +111,24 @@ class RerankJobTests(unittest.TestCase):
         status, _calls = self._run(job, rc=1)
         self.assertEqual((status, job["status"]), ("failed", "failed"))
 
+    def test_a_profile_changed_while_it_ran_puts_the_job_back_instead_of_done(self) -> None:
+        # La RPC a marqué le job « à refaire » pendant sa passe (migration 100) : il n'est pas
+        # dit terminé, il repart tout de suite — sans user une tentative, sans le drapeau.
+        job = self._job()
+
+        def changed_meanwhile(cmd, **_kw):
+            job["payload"] = {"reason": "profile_changed", "again": True}
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(llm_worker.subprocess, "run", side_effect=changed_meanwhile):
+            status = llm_worker.run_job(self.db, job, routing.SDK, log=lambda _m: None)
+        self.assertEqual((status, job["status"], job["attempts"]), ("waiting", "queued", 0))
+        self.assertEqual(job["payload"], {"reason": "profile_changed"})
+        self.assertLessEqual(datetime.fromisoformat(job["run_after"]), datetime.now(UTC))
+        # Passe suivante, plus rien n'a changé : terminé.
+        status, _calls = self._run(job)
+        self.assertEqual((status, job["status"]), ("done", "done"))
+
     def test_a_job_already_taken_is_not_run_twice(self) -> None:
         job = self._job(status="running")
         status, calls = self._run(job)

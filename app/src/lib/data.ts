@@ -1238,7 +1238,8 @@ export async function persistProfile(
     study_level: profile.studyLevel,
     earliest_start: profile.earliestStart,
     max_full_time_months: profile.maxFullTimeMonths,
-    // Codes du barème seulement (la base refuse le reste, migration 090).
+    // Des codes bien formés seulement (la base refuse le reste, migration 090) ; un code déjà
+    // en base que les listes de l'app ne proposent pas est gardé, jamais retiré en silence.
     work_countries: places.workCountries,
     visa_countries: places.visaCountries,
     languages,

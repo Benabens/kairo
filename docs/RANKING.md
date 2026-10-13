@@ -208,7 +208,9 @@ L'ancien nettoyage `dedupe_cleanup.py --apply`, qui supprime, n'est plus utile p
   (Railway) le prend pour tous les comptes, propriétaire compris, avant les jobs d'IA, et lance
   `rerank.py --user-id <compte> --stale-facts`. Ni routage, ni quota, ni plafond : rien n'est
   payé. Un seul job ouvert par compte ; au plus 20 par heure et par compte, borné en base
-  (`rate_limit_rule`, action `rerank`) ; ce que le compte écrit dans le payload est jeté.
+  (`rate_limit_rule`, action `rerank`) ; ce que le compte écrit dans le payload est jeté. Si le
+  profil change encore pendant que le job tourne, la RPC le marque « à refaire » : le worker ne
+  le dit terminé que si ce drapeau est absent, sinon il le relance aussitôt.
 
 ## 7. Exploitation
 
@@ -289,8 +291,17 @@ toujours) : c'est le worker qui crée le job, et qui en décide le budget.
   est inconnu, jamais supposé : pas de niveau « bachelor » par défaut, pas de durée maximale de
   six mois, pas de compétences « manquantes » pour quelqu'un dont on ne sait rien ;
 - **une annonce déjà lue ne coûte rien au compte suivant** : les exigences sont un fait du
-  catalogue ; son verdict est calculé sans appel, avec son profil (`requirements.judge_head`) ;
-- appels directs (pas de lot) : la passe finit dans la minute et n'a rien à reprendre.
+  catalogue ; son verdict est calculé sans appel, avec son profil (`requirements.judge_head`), et
+  refait à la passe suivante quand son profil a changé ;
+- appels directs (pas de lot) : la passe finit dans la minute et n'a rien à reprendre ;
+- **un interrupteur** : `KAIRO_ELIGIBILITY_TOP` sur le service Railway règle la taille de la tête
+  (défaut 50) ; à 0, la chaîne est coupée — la notation n'enfile plus rien, un job resté en file
+  attend, aucun appel de ce type ne part. Sans lui, fusionner suffit à la mettre en route : les
+  services Railway suivent main.
+
+Deux écarts avec la proposition du 12/10, à savoir : un compte gratuit lit 5 annonces par jour
+(son quota), pas 50 à la première passe ; et les exigences lues pour un compte public vont au
+catalogue commun, alors que la décision sur ce point reste ouverte (`docs/TENANCY.md` § 9).
 
 Coût, d'après la grille de `scoring/models.py` (`claude-haiku-5-5`) et les tokens de
 `scoring/plans.py` (600 en entrée, 340 en sortie par annonce) : 0,0003 $ par annonce, plutôt
@@ -324,9 +335,8 @@ Reste ouvert : la décision sur les exigences communes à tous les comptes (`doc
 ## 10. Mesure du 13/10 (étape B)
 
 Hors ligne, par le vrai code du job, sur un export en lecture seule (23 897 offres ouvertes non
-cachées, profil du compte de test propriétaire : UE + EEE et Suisse sans visa ; États-Unis,
-Canada, Royaume-Uni avec visa ; français et anglais ; bachelor). « Avant » = ce qui est en prod
-après le recalcul du 12/10.
+cachées, lectures du compte de test propriétaire, même profil simulé que `docs/ranking-1210.md`).
+« Avant » = ce qui est en prod après le recalcul du 12/10.
 
 | | Avant | Après |
 |---|---:|---:|

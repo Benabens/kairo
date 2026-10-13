@@ -8,7 +8,8 @@
  *
  * - pays : codes ISO-2, ou le groupe `EU` (Union européenne + EEE) ;
  * - langues : codes ISO 639-1 ;
- * - un champ vide éteint sa règle : aucune note ne bouge.
+ * - un champ vide éteint sa règle : aucune note ne bouge ;
+ * - l'app ne propose que ses listes, mais garde tout code bien formé déjà en base.
  */
 import { COUNTRY_ROWS, LANGUAGE_ROWS } from "./places-data";
 import type { Profile } from "./types";
@@ -46,23 +47,34 @@ export function languageLabel(code: string): string {
   return LANGUAGE_LABELS.get(code) ?? code;
 }
 
-function clean(codes: readonly string[], known: ReadonlyMap<string, string>, fold: (s: string) => string, max: number): string[] {
+/** Forme d'un code, telle que la base la vérifie (migration 090). */
+const PLACE_FORMAT = /^[A-Z]{2,3}$/;
+const LANGUAGE_FORMAT = /^[a-z]{2,3}$/;
+/** Autres écritures du groupe que le barème accepte (`feasibility._GROUPS`) : une seule ici. */
+const GROUP_ALIASES = new Set(["UE", "EEA", "EEE"]);
+
+function clean(codes: readonly string[], format: RegExp, fold: (s: string) => string, max: number): string[] {
   const out: string[] = [];
   for (const raw of codes) {
     const code = fold(String(raw).trim());
-    if (known.has(code) && !out.includes(code)) out.push(code);
+    if (format.test(code) && !out.includes(code)) out.push(code);
     if (out.length === max) break;
   }
   return out;
 }
 
-/** Pays et groupe connus seulement, en majuscules, sans doublon, bornés. */
+/**
+ * Des codes de pays (ou le groupe), en majuscules, sans doublon, bornés. Un code bien formé
+ * que les listes de l'app ne proposent pas (posé en base) est GARDÉ : un enregistrement ne
+ * retire jamais en silence ce qu'il n'a pas affiché comme retirable.
+ */
 export function cleanPlaces(codes: readonly string[]): string[] {
-  return clean(codes, PLACE_LABELS, (s) => s.toUpperCase(), COUNTRIES_MAX);
+  const fold = (s: string) => (GROUP_ALIASES.has(s.toUpperCase()) ? WORK_GROUP.code : s.toUpperCase());
+  return clean(codes, PLACE_FORMAT, fold, COUNTRIES_MAX);
 }
 
 export function cleanLanguages(codes: readonly string[]): string[] {
-  return clean(codes, LANGUAGE_LABELS, (s) => s.toLowerCase(), LANGUAGES_MAX);
+  return clean(codes, LANGUAGE_FORMAT, (s) => s.toLowerCase(), LANGUAGES_MAX);
 }
 
 export type PlaceList = "workCountries" | "visaCountries";
@@ -94,8 +106,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 export function feasibilityChanged(prev: FeasibilityFields, next: FeasibilityFields): boolean {
   return (
     prev.studyLevel !== next.studyLevel ||
-    !sameSet(prev.workCountries, next.workCountries) ||
-    !sameSet(prev.visaCountries, next.visaCountries) ||
-    !sameSet(prev.languages, next.languages)
+    !sameSet(cleanPlaces(prev.workCountries), cleanPlaces(next.workCountries)) ||
+    !sameSet(cleanPlaces(prev.visaCountries), cleanPlaces(next.visaCountries)) ||
+    !sameSet(cleanLanguages(prev.languages), cleanLanguages(next.languages))
   );
 }

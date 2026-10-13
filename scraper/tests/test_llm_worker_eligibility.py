@@ -119,6 +119,25 @@ class EligibilityJobTests(unittest.TestCase):
         self.assertEqual(calls[0][0][2:6], ["--top", "50", "--limit", "50"])
         self.assertEqual(plans.ELIGIBILITY_TOP, 50)
 
+    def test_the_head_size_is_a_setting_and_zero_switches_the_whole_chain_off(self) -> None:
+        # `KAIRO_ELIGIBILITY_TOP` sur le service : régler ou couper sans redéployer du code.
+        self.store["subscription"].append(
+            {"user_id": "u1", "plan": "pro", "status": "active", "limits": None}
+        )
+        with mock.patch.dict(os.environ, {"KAIRO_ELIGIBILITY_TOP": "10"}):
+            _status, calls = self._run(self._job("requirements"))
+        self.assertEqual(calls[0][0][2:6], ["--top", "10", "--limit", "10"])
+        self.store["llm_job"].clear()
+        with mock.patch.dict(os.environ, {"KAIRO_ELIGIBILITY_TOP": "0"}):
+            self.assertEqual(self._run(self._job("rescore"))[0], "done")
+            self.assertEqual(self._open("requirements"), [])  # la notation n'enfile plus rien
+            waiting = self._job("requirements")  # un job resté en file d'avant la coupure
+            status, calls = self._run(waiting)
+        self.assertEqual((status, calls), ("waiting", []))  # aucun appel
+        self.assertIn("KAIRO_ELIGIBILITY_TOP", waiting["last_error"])
+        for unreadable in ("", "beaucoup", "-3"):
+            self.assertEqual(plans.eligibility_top({"KAIRO_ELIGIBILITY_TOP": unreadable}), 50)
+
     def test_quota_spent_means_no_call_and_a_retry_tomorrow(self) -> None:
         self._used("requirements", 3)
         self._used("deadlines", 2)  # même quota : extractions du jour
@@ -147,6 +166,25 @@ class EligibilityJobTests(unittest.TestCase):
         # Déjà demandé (changement de profil entre-temps) : pas de second job, pas d'erreur.
         self.assertEqual(self._run(self._job("requirements"))[0], "done")
         self.assertEqual(len(self._open("rerank")), 1)
+
+    def test_nothing_read_means_no_ranking_to_recompute(self) -> None:
+        job = self._job("requirements")
+
+        def nothing_to_read(cmd, **_kw):
+            usage = Path(cmd[cmd.index("--usage-json") + 1])
+            usage.write_text('{"scored": 0, "remaining": 0, "nothing_to_do": true}', "utf-8")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        client = mock.Mock(spec=llm.SDKClient)
+        client.billed = True
+        route = routing.Route(EXT, routing.SDK, client, [])
+        with (
+            mock.patch.object(routing, "resolve_for_user", return_value=route),
+            mock.patch.object(llm_worker.subprocess, "run", side_effect=nothing_to_read),
+        ):
+            status = llm_worker.run_job(self.db, job, routing.SDK, log=lambda _m: None)
+        self.assertEqual(status, "done")
+        self.assertEqual(self._open("rerank"), [])
 
     def test_the_scoring_of_an_account_is_followed_by_the_reading_of_its_head(self) -> None:
         self.assertEqual(self._run(self._job("rescore"))[0], "done")

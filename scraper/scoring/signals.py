@@ -283,23 +283,36 @@ def _level(
 # Un mot qui dit qu'on s'adresse à un étudiant ou à un stagiaire, dans les langues du
 # catalogue. « Graduate » n'en est pas un : un « graduate program » est un premier emploi.
 _CJK_INTERN = r"实习|實習|インターン|인턴"
+# Stagiaire, dans les langues où le mot se compose ou se décline (« Pflichtpraktikum »,
+# « stażysta », « harjoittelijana ») : le radical suffit, sans limite de mot. Un vrai stage
+# pris pour un poste salarié perdrait la moitié de sa note — on préfère en laisser passer.
+_INTERN_STEMS = (
+    r"praktik|praktyk|werkstudent|praxissemester|sta[żz]yst|\bsta[żz]\b|st[áa]ž|stagiu|"
+    r"harjoittel|kesäty|gyakornok|stajyer|\bstaj\b|estagi[áa]ri|tirocin|pasant[íi]a|"
+    r"\bpasante\b|studentermedhj|studiejob|exjobb|examensarbete|sommarjobb|sommerjobb?|"
+    r"стаж[её]р|стажировк|πρακτικ"
+)
 _INTERN_TITLE_RE = re.compile(
-    r"\b(?:interns?|internships?|stages?|stagiaires?|praktikum|praktikant(?:in)?|"
-    r"werkstudent(?:in)?|trainees?|traineeship|co\s?-\s?op|placement|apprenti(?:e|s|es)?|"
-    r"apprentice(?:ship)?|apprentissage|alternance|alternant(?:e)?|thesis|th[èe]se|"
-    r"(?:master|bachelor|abschluss|diplom)arbeit|students?|studentische|[ée]tudiant\w*|"
-    r"summer|pfe|tfe|stagista|tirocinio|becari[oa]|pr[áa]cticas|est[áa]gio|stagiair|"
-    r"afstudeer\w*|fellowship|residency|doctorant\w*|ph\.?\s?d|off[- ]cycle|c[ée]sure)\b|"
+    r"\b(?:interns?|internships?|stages?|stagiaires?|trainees?|traineeship|co\s?-\s?op|"
+    r"placement|apprenti(?:e|s|es)?|apprentice(?:ship)?|apprentissage|alternance|"
+    r"alternant(?:e)?|thesis|th[èe]se|(?:master|bachelor|abschluss|diplom)arbeit|students?|"
+    r"studentische|[ée]tudiant\w*|summer|pfe|tfe|hiwi|stagista|becari[oa]|pr[áa]cticas|"
+    r"est[áa]gio|stagiair|afstudeer\w*|fellowship|residency|doctorant\w*|ph\.?\s?d|"
+    r"off[- ]cycle|c[ée]sure|spring week|vacation scheme|year in industry)\b|"
+    + _INTERN_STEMS
+    + "|"
     + _CJK_INTERN,
     re.IGNORECASE,
 )
 # Dans un TEXTE, seuls les mots sans double sens : une offre d'emploi parle aussi de « stage »
 # (étape), de « students » (ses clients), de « PhD » (souhaité), de « summer ».
 _INTERN_TEXT_RE = re.compile(
-    r"\b(?:interns?|internships?|stagiaires?|praktikum|praktikant(?:in)?|werkstudent(?:in)?|"
-    r"traineeship|co\s?-\s?op|apprenti(?:e|s|es)?|apprentice(?:ship)?|alternance|"
-    r"working student|convention de stage|stage (?:de\b|conventionn|d['’])|"
-    r"(?:ce|le|du|un|notre|votre) stage)\b|" + _CJK_INTERN,
+    r"\b(?:interns?|internships?|stagiaires?|traineeship|co\s?-\s?op|apprenti(?:e|s|es)?|"
+    r"apprentice(?:ship)?|alternance|working student|convention de stage|"
+    r"stage (?:de\b|conventionn|d['’])|(?:ce|le|du|un|notre|votre) stage)\b|"
+    + _INTERN_STEMS
+    + "|"
+    + _CJK_INTERN,
     re.IGNORECASE,
 )
 _SENIOR_RE = re.compile(

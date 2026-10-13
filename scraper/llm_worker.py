@@ -155,7 +155,7 @@ def account_command(budget: routing.ScoreBudget, usage_path: Path | None) -> lis
 def eligibility_command(limit: int, usage_path: Path | None) -> list[str]:
     """Exigences des annonces en tête du classement d'un compte : au plus `limit` nouvelles
     lectures (le reste de son quota du jour), décidé par le worker, jamais par le payload."""
-    cmd = [sys.executable, "requirements.py", "--top", str(plans.ELIGIBILITY_TOP)]
+    cmd = [sys.executable, "requirements.py", "--top", str(plans.eligibility_top())]
     cmd += ["--limit", str(limit), "--kind", "all"]
     if usage_path is not None:
         cmd += ["--usage-json", str(usage_path)]
@@ -201,8 +201,8 @@ def follow_up(client, job: dict, *, log=print) -> None:
     nxt = {"rescore": ("requirements", routing.SDK), "requirements": ("rerank", NO_LLM)}.get(
         job["kind"]
     )
-    if nxt is None:
-        return
+    if nxt is None or (nxt[0] == "requirements" and plans.eligibility_top() <= 0):
+        return  # rien à enchaîner, ou éligibilité coupée par le réglage du service
     try:
         if enqueue_for(client, job["user_id"], nxt[0], nxt[1], f"after_{job['kind']}"):
             log(f"  · {job['id'][:8]} → {nxt[0]} enfilé pour le compte")
@@ -522,7 +522,10 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     if res.returncode == 0:
         _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
         log(f"  ✓ {job_id[:8]} terminé — {progress.get('scored', 0)} traitée(s)")
-        if public:
+        # Aucune exigence lue (tête du classement déjà connue) : rien n'a changé au catalogue,
+        # donc rien à reclasser.
+        nothing_read = job["kind"] == "requirements" and bool((usage or {}).get("nothing_to_do"))
+        if public and not nothing_read:
             follow_up(client, job, log=log)
         return "done"
     return _settle_failure(client, job_id, res, attempts, max_attempts, log)
@@ -592,11 +595,36 @@ def run_no_llm_job(client, job: dict, *, max_attempts: int = MAX_ATTEMPTS, log=p
         )
         log(f"  · {job_id[:8]} interrompu par l'arrêt du worker — remis en file")
         return "waiting"
-    if res.returncode == 0:
-        _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
+    if res.returncode != 0:
+        return _settle_failure(client, job_id, res, attempts, max_attempts, log)
+    # Terminé — sauf si le profil a encore changé pendant la passe : la RPC a alors marqué le
+    # job « à refaire » (`payload.again`, migration 100) au lieu d'en créer un second. Un seul
+    # UPDATE conditionnel : soit il passe à « done », soit le drapeau y est et il repart ;
+    # jamais « à jour » sur un classement calculé avec le profil d'avant.
+    finished = (
+        client.table("llm_job")
+        .update({"status": "done", "finished_at": now().isoformat(), "last_error": None})
+        .eq("id", job_id)
+        .is_("payload->>again", "null")
+        .execute()
+        .data
+    )
+    if finished:
         log(f"  ✓ {job_id[:8]} terminé")
         return "done"
-    return _settle_failure(client, job_id, res, attempts, max_attempts, log)
+    rows = client.table("llm_job").select("payload").eq("id", job_id).execute().data
+    payload = {k: v for k, v in ((rows[0].get("payload") if rows else None) or {}).items()}
+    payload.pop("again", None)
+    _update(
+        client,
+        job_id,
+        status="queued",
+        attempts=attempts - 1,
+        run_after=now().isoformat(),
+        payload=payload,
+    )
+    log(f"  · {job_id[:8]} profil modifié pendant la passe — relancé")
+    return "waiting"
 
 
 def requeue_stale(client, backend: str, *, log=print) -> int:

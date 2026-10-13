@@ -43,6 +43,11 @@ class _FakeTable:
         self._filters.append((col + "<=", val))
         return self
 
+    def is_(self, col, val):
+        """`col IS NULL` (val = "null") ; `col` peut être une clé jsonb (« payload->>again »)."""
+        self._filters.append((col + " is", val))
+        return self
+
     def or_(self, *_a):
         return self  # visibilité (catalogue / offres privées) : prouvée en SQL, pas ici
 
@@ -67,7 +72,12 @@ class _FakeTable:
 
     def _matches(self, r: dict) -> bool:
         for c, v in self._filters:
-            if c.endswith(">="):
+            if c.endswith(" is"):
+                base, _, key = c[:-3].partition("->>")
+                value = (r.get(base) or {}).get(key) if key else r.get(base)
+                if (value is None) != (v == "null"):
+                    return False
+            elif c.endswith(">="):
                 if not str(r.get(c[:-2], "")) >= str(v):
                     return False
             elif c.endswith("<="):

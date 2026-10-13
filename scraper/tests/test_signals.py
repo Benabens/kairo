@@ -335,6 +335,46 @@ class ContractTypeTests(unittest.TestCase):
         ):
             self.assertNotIn("role", read(title, space="internship"), title)
 
+    def test_a_real_internship_is_never_flagged_for_being_written_in_another_language(
+        self,
+    ) -> None:
+        # Mots composés et langues du nord et de l'est de l'Europe : un vrai stage qui serait
+        # pris pour un poste salarié perdrait la moitié de sa note.
+        for title in (
+            "Pflichtpraktikum Softwareentwicklung (m/w/d)",
+            "Auslandspraktikum im Bereich Data Science",
+            "Praktikant/in Machine Learning",
+            "Werkstudententätigkeit Backend",
+            "HiWi (m/w/d) Machine Learning",
+            "Praxissemester Embedded Systems",
+            "Exjobb inom maskininlärning",
+            "Examensarbete 30 hp - Datorseende",
+            "Sommarjobb 2027 - Utvecklare",
+            "Praktik i softwareudvikling",
+            "Studentermedhjælper til dataanalyse",
+            "Harjoittelija, ohjelmistokehitys",
+            "Kesätyö 2027: ohjelmistokehittäjä",
+            "Staż w dziale IT",
+            "Praktyki letnie - programista",
+            "Stáž - vývojář softwaru",
+            "Stagiu de practică - Inginer software",
+            "Estagiário de Engenharia de Dados",
+            "Pasantía en Ciencia de Datos",
+            "Tirocinante sviluppo software",
+            "Staj - Yazılım Mühendisi",
+            "Gyakornok - szoftverfejlesztő",
+            "Стажер-разработчик",
+            "Spring Week 2027 - Technology",
+            "Year in Industry - Software Engineering",
+        ):
+            self.assertNotIn("role", read(title, space="internship"), title)
+        for text in (
+            "Wir suchen eine Praktikantin oder einen Praktikanten im Pflichtpraktikum.",
+            "Jako stażysta dołączysz do zespołu backendowego na trzy miesiące.",
+            "Harjoittelijana pääset mukaan tuotekehitystiimiin kesän ajaksi.",
+        ):
+            self.assertNotIn("role", read("Software Developer", text, space="internship"), text)
+
     def test_the_text_can_say_it_when_the_title_does_not(self) -> None:
         said = (
             "This is a 12-week internship. Interns are paired with a mentor and ship a project "

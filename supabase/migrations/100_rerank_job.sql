@@ -95,6 +95,14 @@ begin
    where user_id = v_uid and kind = p_kind and status in ('queued','waiting','running')
    order by created_at limit 1;
   if found then
+    -- Le recalcul tourne déjà et le profil vient encore de changer : pas de second job (un
+    -- seul ouvert), mais celui-ci est marqué « à refaire ». Le worker ne le dit terminé que
+    -- si ce drapeau est absent (UPDATE conditionnel), sinon il le relance aussitôt.
+    if p_kind = 'rerank' and v_job.status = 'running' then
+      update public.llm_job set payload = payload || '{"again": true}'::jsonb
+       where id = v_job.id
+      returning * into v_job;
+    end if;
     return v_job;
   end if;
   if p_kind = 'rerank' then

@@ -991,7 +991,8 @@ export class AppStore {
       return;
     }
     setTimeout(async () => {
-      const job = await fetchLlmJobAction(jobId);
+      // Réseau coupé le temps d'une relecture : on réessaie à la suivante, sans rien casser.
+      const job = await fetchLlmJobAction(jobId).catch(() => null);
       if (job) this.upsertLlmJob(job);
       if (job && (job.status === "done" || job.status === "failed")) this.followed.delete(jobId);
       else this.followJob(jobId, attempt + 1);
