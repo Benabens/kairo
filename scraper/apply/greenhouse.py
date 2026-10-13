@@ -41,6 +41,9 @@ class Question:
     options: list[str] = field(default_factory=list)
     description: str = ""
     block: str = "questions"  # questions | compliance | demographic | location
+    # L'en-tête de la section où la page pose la question (relevé du copilote, `group`) : c'est
+    # parfois lui seul qui dit ce qu'on attend (« VIDEO PROMPTS - URL », apply/expects.py).
+    section: str = ""
 
 
 def board_and_id(source: str | None, url: str | None) -> tuple[str | None, str | None]:

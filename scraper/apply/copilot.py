@@ -35,7 +35,7 @@ import re
 from datetime import UTC, datetime
 
 from apply import attestation as att
-from apply import fill, skills
+from apply import expects, fill, skills
 from apply import profile as prof
 from apply import retained as kept
 from apply.greenhouse import Question, apply_urls, job_summary, questions
@@ -172,6 +172,7 @@ def survey_questions(survey: dict) -> list[Question]:
             required=bool(q.get("required")),
             options=list(q.get("options") or []),
             description=q.get("help") or "",
+            section=q.get("group") or "",
         )
         for q in survey.get("questions") or []
         if q.get("visible") and q.get("type") != "checkbox"
@@ -521,6 +522,8 @@ def resolve(
             llm=planner.llm if judge is fill else judge,
             previous=previous,
         )
+    # Dernier mot : un champ qui attend une vidéo ou un lien ne garde jamais un texte.
+    expects.guard(dossier["fields"], by_key)
     for f in dossier["fields"]:
         f["class"] = field_class(f)
         # Une réponse propre à cet employeur (elle le nomme, ou demande un lien avec lui) : si
@@ -530,7 +533,13 @@ def resolve(
         hints = {**_hints(f, planner.profile), **(f.get("hints") or {})}
         if hints:
             f["hints"] = hints
-        if fill.owned(f) and f.get("kind") != "sensitive":
+        # (Un brouillon qui n'est pas d'elle garde sa raison : les chiffres qu'il cite.)
+        hers = f.get("edited") or hand_written(f)
+        if (
+            fill.owned(f)
+            and f.get("kind") != "sensitive"
+            and (hers or f.get("kind") != "free_text")
+        ):
             f.pop("advice", None)
         was = old.get(f["key"])
         if was and was.get("reviewed_at") and was.get("value") == f.get("value"):

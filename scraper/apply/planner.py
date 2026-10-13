@@ -26,7 +26,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from apply import dates, languages, roles, work_rights
+from apply import dates, expects, figures, languages, roles, work_rights
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
 
@@ -966,6 +966,12 @@ class Planner:
         return _f(key, q, "unknown", "", f"profile:{dotted}", "low", flag, **advice)
 
     def _free_text(self, key: str, q: Question, job: dict) -> dict:
+        asked = expects.wanted(q.label, q.description, q.section)
+        if asked:
+            # Un champ qui attend un lien ne reçoit pas un texte rédigé (apply/expects.py).
+            flag = "a_remplir" if q.required else "optionnel"
+            why = expects.why(*asked)
+            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         ident = _bank_for(q.label)
         entry = self.bank.get(ident or "")
         gate = {"degree_gate": True} if ident == "degree_program" and q.required else {}
@@ -988,6 +994,8 @@ class Planner:
             adapted = self._adapt(q, text, job)
             if adapted:
                 text, confidence = adapted, "medium"
+        # « À vérifier » dit QUOI vérifier : les chiffres que le texte cite (apply/figures.py).
+        cites = figures.why_draft(text, self.profile)
         return _f(
             key,
             q,
@@ -997,6 +1005,7 @@ class Planner:
             confidence,
             "a_valider",
             sources=sources,
+            **({"advice": {"why": cites}} if cites else {}),
             **gate,
         )
 
@@ -1017,6 +1026,11 @@ class Planner:
         try:
             out = self.llm.complete(system, user, 1200).strip()
         except Exception:  # noqa: BLE001 — repli : brouillon brut
+            return None
+        # La consigne interdit tout chiffre nouveau ; ici c'est vérifié : un nombre qui n'est ni
+        # dans le brouillon ni dans l'offre jette l'adaptation (test réel du 13/10, point 23).
+        offer = f"{job.get('company')} {job.get('title')} {job.get('location')} {q.label}"
+        if figures.added(out, draft, offer, q.description):
             return None
         return out if 40 <= len(out) <= 1500 else None
 
@@ -1117,6 +1131,13 @@ class Planner:
             preferred = self._role(key, q)
             if preferred is not None:
                 return preferred
+        asked = expects.wanted(label, q.description, q.section)
+        if asked and asked[0] == expects.VIDEO and q.type in ("input_text", "textarea"):
+            # Test réel du 13/10 (point 23) : les « Prompts » d'une carte « VIDEO PROMPTS… URL »
+            # recevaient un texte rédigé. Une vidéo ne s'écrit pas : ni brouillon, ni fait du
+            # profil, ni modèle — la question est à la personne.
+            why = expects.why(*asked)
+            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
             # Constat du banc : « If latest field of study is not listed, please specify »
             # recevait la discipline alors qu'elle venait d'être choisie dans la liste.
