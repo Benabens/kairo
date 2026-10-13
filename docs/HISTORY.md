@@ -908,13 +908,22 @@ second tableau. Pour tous les comptes.
   `parsePipelinePrefs` ; lus avec le chargement du shell, écrits par une action (file d'écriture
   du store). Tests : SQL à deux comptes, et à travers PostgREST (`tenancy-rest`).
 
-Mesuré dans Chrome (48 faits, `docs/kanban/RAPPORT.md`) : emplacement et carte arrivée au même
+Mesuré dans Chrome (56 faits, `docs/kanban/RAPPORT.md`) : emplacement et carte arrivée au même
 rectangle au dixième de pixel, aucune carte ne bouge à la saisie ni pendant le survol, aucun
-défilement horizontal de 320 à 1440 px, traits du glisser-déposer à 3,4:1 et plus.
+défilement horizontal de 320 à 1440 px, traits du glisser-déposer à 5,4:1 et plus.
+
+**Relecture avant la PR** (deux axes). Défauts corrigés : « Réessayer » d'un réglage en échec
+réécrivait un réglage plus récent ; « Retirer » la limite perdait le focus (le bouton se
+désactivait sous lui) ; un emplacement pouvait s'ouvrir hors de vue dans une colonne qui
+défile ; Échap au-dessus d'une autre colonne faisait sauter les cartes ; un couloir se repliait
+tout seul quand une carte le quittait ; z-index en dur.
 
 **Leçons.** Un élément collant dans une grille ne sort pas de sa zone : pour un en-tête collant,
 lui donner toute la colonne et réserver sa rangée à hauteur fixe. Un élément qui couvre toutes
 les rangées chasse ses voisins dans une seconde colonne si on laisse le placement automatique.
 Entrée dans un champ qui rend le focus à un bouton rouvre ce bouton (`keypress`) :
 `preventDefault`. Turbopack a servi deux fois une ancienne feuille après une réécriture du
-fichier par script : vérifier la feuille servie avant de conclure d'une capture.
+fichier par script : vérifier la feuille servie avant de conclure d'une capture. Une durée lue
+dans le CSS par script n'a pas l'unité du fichier source : le build réécrit « 220ms » en
+« .22s » — le trajet de dépose durait 0,22 ms, vu seulement en rejouant la vérification sur le
+build de production.

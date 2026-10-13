@@ -90,7 +90,9 @@ async function over(page, col, dy = 200) {
 
   // 3. Dépose : la carte arrive exactement dans l'emplacement.
   await page.mouse.up();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(70);
+  check("dépose : la carte tenue rejoint sa place en un trajet (elle est encore en route à 70 ms)", await page.locator(".drag-layer .card.lifted").count() === 1);
+  await page.waitForTimeout(530);
   const landed = await box(page.locator(`.card[data-id="${id}"]`));
   check("dépose : la carte est dans la colonne Entretien", await colOf(page, id) === "interview");
   check("dépose : la carte occupe exactement l'emplacement (aucun saut)", same(slot, landed), `emplacement ${slot} · carte ${landed}`);
@@ -142,8 +144,9 @@ async function over(page, col, dy = 200) {
   check("limite posée sur Wishlist : 1/3 ; Échap referme", await count(page, "saved") === "1/3" && await page.locator(".col-menu").count() === 0);
   await page.locator('[data-col="saved"] .col-more').click();
   await page.getByRole("button", { name: "Retirer" }).click();
+  const backInField = await page.evaluate(() => document.activeElement?.tagName === "INPUT");
   await page.keyboard.press("Escape");
-  check("limite retirée : compteur seul", await count(page, "saved") === "1");
+  check("limite retirée : compteur seul, le focus repart dans le champ, Échap ferme", await count(page, "saved") === "1" && backInField && await page.locator(".col-menu").count() === 0);
 
   // 6. Colonne repliée : étiquette, compteur, dépose, clavier.
   await page.locator('[data-col="offer"] .col-more').click();
@@ -224,6 +227,45 @@ async function over(page, col, dy = 200) {
   await page.close();
 }
 
+/* --------------- lâcher sans dépose, emplacement hors de vue --------------- */
+{
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  watch(page, "lâcher");
+  await open(page);
+  const steady = await rects(page);
+  // La carte d'Entretien (la mieux notée) au-dessus de Candidaté : l'emplacement s'ouvre en tête, deux cartes descendent.
+  await grab(page, page.locator('[data-col="interview"] .card').first());
+  await over(page, "applied", 200);
+  await page.waitForTimeout(350);
+  const pushed = await page.locator('[data-col="applied"] .card[data-id]').first().boundingBox();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.waitForTimeout(40);
+  const gliding = await page.locator('[data-col="applied"] .card[data-id]').first().evaluate((el) => el.getAnimations().some((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)));
+  await page.waitForTimeout(500);
+  check("Échap au-dessus d'une autre colonne : les cartes poussées glissent à leur place (pas de saut)", pushed.y > steady[Object.keys(steady).find((k) => steady[k][0] === Math.round(pushed.x * 10) / 10)]?.[1] && gliding && same(steady, await rects(page)), `en route : ${gliding}`);
+  await page.close();
+}
+{
+  // Fenêtre basse : la colonne Candidaté défile ; la carte la moins bien notée y arrive en queue, hors de vue.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 640 } });
+  watch(page, "hors de vue");
+  await open(page);
+  await grab(page, page.locator('[data-col="saved"] .card').first());
+  await over(page, "applied", 120);
+  await page.waitForTimeout(900);
+  const seen = await page.evaluate(() => {
+    const slot = document.querySelector('[data-col="applied"] .card-slot[data-open] .card').getBoundingClientRect();
+    const cell = document.querySelector('[data-col="applied"] .col-cards');
+    const c = cell.getBoundingClientRect();
+    return { scrollable: cell.scrollHeight > cell.clientHeight + 1, scrolled: Math.round(cell.scrollTop), inView: slot.top >= c.top - 1 && slot.bottom <= c.bottom + 1 };
+  });
+  check("emplacement hors de vue : la colonne défile pour le montrer", seen.scrollable && seen.scrolled > 0 && seen.inView, JSON.stringify(seen));
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.close();
+}
+
 /* ------------------------- mouvement réduit ------------------------- */
 {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
@@ -275,11 +317,13 @@ async function over(page, col, dy = 200) {
   await touch("touchEnd", 0, 0);
   await page.waitForTimeout(300);
   const b2 = await card.boundingBox();
+  const atRest390 = await rects(page);
   await touch("touchStart", b2.x + 80, b2.y + 40);
   await page.waitForTimeout(320);
   await touch("touchMove", b2.x + 82, b2.y + 46);
   await page.waitForTimeout(80);
   check("390 : un appui long saisit la carte", await page.locator(".drag-layer .card.lifted").count() === 1);
+  check("390 : à la saisie aucune carte ne bouge, les emplacements fermés ne prennent aucune place", same(atRest390, await rects(page)) && await page.locator(".card-slot").first().evaluate((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height === 0));
   const target = await page.locator('[data-col="applied"]').boundingBox();
   for (let i = 1; i <= 8; i++) await touch("touchMove", b2.x + 82, b2.y + 46 + ((target.y + 60 - b2.y - 46) * i) / 8);
   await page.waitForTimeout(250);
@@ -292,7 +336,7 @@ async function over(page, col, dy = 200) {
 }
 
 /* --------------------- largeurs intermédiaires --------------------- */
-for (const width of [1280, 1100, 768, 320]) {
+for (const width of [1280, 1100, 768, 600, 320]) {
   const page = await browser.newPage({ viewport: { width, height: 800 } });
   watch(page, String(width));
   await open(page);

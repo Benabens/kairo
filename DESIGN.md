@@ -62,7 +62,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   en-tête Pipeline qui s'enroule ; ≤ 640 le sélecteur d'espace (GlassMenu) quitte la topbar et devient un dock fixe bas-centré
   (les pages réservent 92 px en bas). Le kanban ne défile jamais horizontalement : il se range selon la largeur de SA page
   (requête de conteneur, pas la fenêtre) — colonnes côte à côte dès 952 px (≥ 170 px chacune, repliables en étiquette de
-  44 px), bandes empilées en dessous (une bande repliée = une ligne).
+  44 px), bandes empilées en dessous (une bande repliée = une ligne ; cartes en une colonne sous 560 px, en grille au-dessus).
 - Écrans tactiles (`pointer: coarse`) : cibles ≥ 44 px (boutons, filtres, chips, liens de navigation), sans changer le rendu souris.
 
 ## Components
@@ -80,7 +80,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   (palier de surface, pas d'ombre). Saisie : la carte reste à sa place, vidée (trait pointillé) — c'est son emplacement ;
   on tient une copie dans une couche au-dessus de la page (`--z-drag`), soulevée (`--sh-3`), inclinée de 3° autour du point
   de saisie. L'emplacement de dépose est la carte telle qu'elle arrivera (même contenu, donc même taille), vidée ; il
-  s'ouvre une fois, au rang où le tableau la rangera. Traits du glisser-déposer ≥ 3:1 (`--drop-line`, `--ghost-line`).
+  s'ouvre une fois, au rang où le tableau la rangera (la colonne défile pour le montrer s'il est hors de vue). Traits du
+  glisser-déposer au plancher du texte, 4,5:1 (`--drop-line`, `--ghost-line`).
 - **En-tête de colonne** : point, titre (`h2`), compteur mono — « n/limite » quand la colonne a une limite d'en-cours,
   ambre dès qu'elle est atteinte (un signal, jamais un blocage) —, réglages « ⋯ » (limite, replier). Colonne repliée :
   étiquette verticale + compteur, toujours cible de dépose.
@@ -135,9 +136,11 @@ CSS uniquement, une courbe (`--ease` ease-out-quint) et une échelle : `--t-fast
 `--t-modal` 180 · `--t-stagger` 26 ms. Transition de page = crossfade + 6 px ; entrée de liste = fade + 4 px, décalage plafonné
 à 8 items ; rangée triée = glissement latéral 160 ms ; modal = scale 0.98 → 1. Transform/opacity seulement (le flou du voile
 est posé, pas animé). `prefers-reduced-motion` : tout passe en instantané.
-Deux exceptions, au Pipeline seulement : la carte tenue en main se soulève sur un ressort court (`--spring`, `--t-spring`
-290 ms, rebond 0,3) puis rejoint sa place en `--t-drop` 220 ms (`--ease`) ; l'emplacement de dépose anime sa hauteur
-(rangée de grille 0fr → 1fr, 160 ms) parce que la colonne doit grandir. Rien n'est animé pour un déplacement au clavier.
+Exceptions, au Pipeline seulement. La carte tenue en main se soulève sur un ressort court (`--spring`, `--t-spring` 290 ms,
+rebond 0,3). L'emplacement de dépose anime sa hauteur (rangée de grille 0fr → 1fr, 160 ms) parce que la colonne doit
+grandir. Deux trajets sont lancés par script, en `transform` seul, et lisent leur durée et leur courbe dans `tokens.css`
+(jamais recopiées en JS ; le build réécrit « 220ms » en « .22s ») : la carte lâchée qui rejoint sa place (`--t-drop`) et
+les cartes voisines qui glissent quand un emplacement se referme (`--t-med`). Rien n'est animé pour un déplacement au clavier.
 
 ## Interdits
 
