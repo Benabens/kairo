@@ -743,8 +743,7 @@ def test_no_write_can_open_an_offer_of_a_reserved_source(cur) -> None:
 
 
 def test_reserving_a_source_closes_the_offers_it_already_has(cur) -> None:
-    """La décision peut venir après la collecte : les offres déjà là se ferment aussitôt,
-    et se rouvrent si la source redevient ouverte."""
+    """La décision peut venir après la collecte : les offres déjà là se ferment aussitôt."""
     alice = make_user(cur, ALICE)
     slug = f"late-{uuid.uuid4().hex[:8]}.example.com"
     board = add_board(cur, company="Décidée Plus Tard", provider="gresearch", slug=slug, params="{}")
@@ -756,9 +755,29 @@ def test_reserving_a_source_closes_the_offers_it_already_has(cur) -> None:
     cur.execute("update public.source_registry set owner_only = true where id = %s", (board,))
     assert not visible_to(cur, alice, offer)
 
+
+def test_reopening_a_reserved_source_leaves_its_text_behind(cur) -> None:
+    """Rouvrir est un acte explicite. Les offres redeviennent visibles, mais ce qui a été lu
+    pendant la réserve — texte, exigences, faits dérivés et leurs citations — ne les suit pas."""
+    alice = make_user(cur, ALICE)
+    board, source = reserved_board(cur)
+    offer = catalogue_offer(cur, source=source, description="Le texte lu pendant la réserve.",
+                            url=f"https://example.com/{uuid.uuid4()}")
+    as_admin(cur)
+    cur.execute(
+        "update public.opportunity set signals = %s::jsonb, requirements = %s::jsonb where id = %s",
+        ('{"quote": "lu pendant la réserve"}', '{"items": []}', offer),
+    )
+
     as_service(cur)
     cur.execute("update public.source_registry set owner_only = false where id = %s", (board,))
+
     assert visible_to(cur, alice, offer)
+    as_admin(cur)
+    cur.execute(
+        "select description, requirements, signals from public.opportunity where id = %s", (offer,)
+    )
+    assert cur.fetchone() == (None, None, None)
 
 
 def test_a_reserved_source_is_not_listed_to_other_accounts(cur) -> None:
@@ -834,18 +853,15 @@ def test_a_reserved_registry_line_cannot_be_deleted(cur) -> None:
     assert cur.fetchone()[0] is True
 
 
-def test_renaming_a_reserved_board_moves_the_reservation(cur) -> None:
-    """La réserve tient à la source (`ats:<fournisseur>:<board>`) : si la clé du board change,
-    les offres de la nouvelle clé se ferment, celles de l'ancienne se rouvrent."""
-    alice = make_user(cur, ALICE)
-    board, old_source = reserved_board(cur)
-    new_slug = f"renamed-{uuid.uuid4().hex[:8]}.example.com"
-    under_old = catalogue_offer(cur, source=old_source, url=f"https://example.com/{uuid.uuid4()}")
-    under_new = catalogue_offer(cur, source=f"ats:socgen:{new_slug}",
-                                url=f"https://example.com/{uuid.uuid4()}")
-    assert visible_to(cur, alice, under_new)
-
+def test_a_reserved_registry_line_cannot_be_renamed(cur) -> None:
+    """La réserve tient à la clé de la source (`ats:<fournisseur>:<board>`). Changer cette clé
+    laisserait derrière elle des offres qui ne sont plus couvertes : refusé tant que la ligne
+    est réservée."""
+    board, source = reserved_board(cur)
+    offer = catalogue_offer(cur, source=source, url=f"https://example.com/{uuid.uuid4()}")
     as_service(cur)
-    cur.execute("update public.source_registry set slug = %s where id = %s", (new_slug, board))
-    assert not visible_to(cur, alice, under_new)
-    assert visible_to(cur, alice, under_old)
+    assert refused(cur, "update public.source_registry set slug = 'ailleurs.example.com' where id = %s", (board,))
+    assert refused(cur, "update public.source_registry set provider = 'gresearch' where id = %s", (board,))
+    as_admin(cur)
+    cur.execute("select owner_only from public.opportunity where id = %s", (offer,))
+    assert cur.fetchone()[0] is True

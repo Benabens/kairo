@@ -12,7 +12,8 @@
 --                                   (`owner_only: true` dans scraper/registry.yaml)
 --   kairo_source_is_public(source)  la liste blanche de la 070, MOINS les sources réservées
 --   déclencheurs sur le registre    réserver une source ferme aussitôt les offres qu'elle a
---                                   déjà ; la rouvrir les rouvre ; une ligne réservée ne se
+--                                   déjà ; la rouvrir les rouvre SANS ce qui a été lu pendant
+--                                   la réserve ; une ligne réservée ne se renomme pas et ne se
 --                                   supprime pas (il faut d'abord la rouvrir)
 --
 -- Le drapeau des offres reste posé EN BASE par le déclencheur de la 070 / 072, qui interroge
@@ -22,9 +23,14 @@
 -- Une source réservée ne paraît pas non plus dans le registre lu par les autres comptes
 -- (« Entreprises suivies »).
 --
--- PRÉREQUIS : 070 (liste blanche), 095 (registre). Rien n'est retiré. Sans ligne réservée au
--- registre (c'est l'état à l'application : aucune), rien ne change pour personne.
--- Retour arrière : supabase/rollback/106_reserved_sources_down.sql.
+-- PRÉREQUIS : 070 (liste blanche), 072, 091, 095 (registre). Aucune colonne, table ni droit
+-- n'est retiré, mais ce n'est pas un simple ajout : elle REMPLACE `kairo_source_is_public`
+-- (070 : `immutable`, droits de l'appelant → `stable`, `security definer` ; aucun index,
+-- colonne calculée, vue ni politique ne s'en sert, seulement les déclencheurs de 072 et 091) et
+-- resserre la politique de lecture du registre (095). Sans ligne réservée au registre (c'est
+-- l'état à l'application : aucune), rien ne change pour personne.
+-- Retour arrière : supabase/rollback/106_reserved_sources_down.sql — à jouer AVANT celui de
+-- la 095 (la règle lit le registre).
 -- =============================================================================
 
 do $$
@@ -44,17 +50,17 @@ comment on column public.source_registry.owner_only is
   'Source réservée au propriétaire : ses offres ne sont jamais montrées à un autre compte (106).';
 
 -- Les comptes ne lisent le registre que colonne par colonne (095) : `owner_only` n'est pas
--- dans leur liste, et la politique ci-dessous leur cache la ligne entière.
-drop policy if exists source_registry_read on public.source_registry;
-create policy source_registry_read on public.source_registry
-  for select to authenticated
+-- dans leur liste, et la politique leur cache la ligne entière. Une seule instruction : la
+-- politique n'est jamais absente.
+alter policy source_registry_read on public.source_registry
   using (not owner_only or (select public.kairo_is_owner()));
 
 -- -----------------------------------------------------------------------------
 -- La liste blanche, moins les sources réservées
 -- -----------------------------------------------------------------------------
 -- `stable` (elle lit le registre) et `security definer` : la réponse ne dépend pas de qui
--- la demande — un compte ne voit pas la ligne réservée du registre, la règle si.
+-- la demande — un compte ne voit pas la ligne réservée du registre, la règle si. Un compte
+-- connecté peut donc apprendre qu'une source dont il devine la clé est réservée ; rien d'autre.
 create or replace function public.kairo_source_is_public(p_source text)
 returns boolean
 language sql
@@ -78,12 +84,11 @@ comment on function public.kairo_source_is_public(text) is
   'Vrai si une offre de cette source peut être montrée à un compte non propriétaire (liste blanche, moins les sources réservées du registre).';
 
 -- -----------------------------------------------------------------------------
--- Réserver (ou rouvrir) une source : ses offres suivent aussitôt
+-- Réserver une source ferme ses offres ; la rouvrir est un acte explicite
 -- -----------------------------------------------------------------------------
--- Seul un VRAI changement compte : la synchronisation du registre réécrit ses lignes, drapeau
--- compris, sans que rien ne change — une offre d'une source ouverte fermée à la main (070)
--- doit le rester. Rouvrir passe par le déclencheur de la 072 : le texte et les exigences
--- d'une offre qui s'ouvre ne la suivent pas (ils reviennent au scan complet suivant).
+-- Seul un VRAI changement du drapeau agit : la synchronisation du registre réécrit ses
+-- lignes sans que rien ne change — une offre d'une source ouverte fermée à la main (070)
+-- doit le rester.
 create or replace function public.kairo_registry_visibility()
 returns trigger
 language plpgsql
@@ -91,22 +96,20 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_new text := 'ats:' || new.provider || ':' || new.slug;
-  v_old text := case when tg_op = 'UPDATE' then 'ats:' || old.provider || ':' || old.slug end;
-  v_was boolean := tg_op = 'UPDATE' and old.owner_only;
+  v_source       text := 'ats:' || new.provider || ':' || new.slug;
+  v_was_reserved boolean := tg_op = 'UPDATE' and old.owner_only;
 begin
-  -- La source vient d'être réservée (ou la réserve vient de passer sur cette clé).
-  if new.owner_only and (not v_was or v_old <> v_new) then
+  if new.owner_only and not v_was_reserved then
     update public.opportunity o
        set owner_only = true
-     where o.added_by is null and o.source = v_new and not o.owner_only;
-  end if;
-  -- La réserve vient de quitter l'ancienne clé : ses offres redeviennent des pages carrières.
-  if v_was and (not new.owner_only or v_old <> v_new) then
+     where o.added_by is null and o.source = v_source and not o.owner_only;
+  elsif v_was_reserved and not new.owner_only then
+    -- La source redevient une page carrière ouverte. Ce qui a été lu pendant la réserve ne
+    -- suit pas : le déclencheur de la 072 retire texte et exigences de l'offre qui s'ouvre,
+    -- les faits dérivés (et leurs citations) sont retirés ici. Tout revient au scan suivant.
     update public.opportunity o
-       set owner_only = false
-     where o.added_by is null and o.source = v_old and o.owner_only
-       and public.kairo_source_is_public(o.source);
+       set owner_only = false, signals = null
+     where o.added_by is null and o.source = v_source and o.owner_only;
   end if;
   return null;
 end $$;
@@ -115,29 +118,34 @@ revoke all on function public.kairo_registry_visibility() from public, anon, aut
 
 drop trigger if exists source_registry_visibility on public.source_registry;
 create trigger source_registry_visibility
-  after insert or update of owner_only, provider, slug on public.source_registry
+  after insert or update of owner_only on public.source_registry
   for each row execute function public.kairo_registry_visibility();
 
--- Supprimer la ligne d'une source réservée ferait disparaître la réserve sans rien dire : ses
--- offres, toujours `ats:*`, s'ouvriraient à la première écriture. Il faut d'abord la rouvrir.
+-- La réserve tient à la clé de la source. Renommer ou supprimer la ligne d'une source
+-- réservée ferait disparaître la réserve sans rien dire : ses offres, toujours `ats:*`,
+-- s'ouvriraient à la première écriture. Il faut d'abord la rouvrir, explicitement.
 create or replace function public.kairo_registry_keep_reserved()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  if old.owner_only then
-    raise exception '106 : % est réservée au propriétaire — la rouvrir (owner_only = false) avant de la supprimer du registre',
+  if old.owner_only and (
+       tg_op = 'DELETE'
+       or new.provider is distinct from old.provider
+       or new.slug is distinct from old.slug
+     ) then
+    raise exception '106 : % est réservée au propriétaire — la rouvrir (owner_only = false) avant de la renommer ou de la supprimer du registre',
       'ats:' || old.provider || ':' || old.slug;
   end if;
-  return old;
+  return case when tg_op = 'DELETE' then old else new end;
 end $$;
 
 revoke all on function public.kairo_registry_keep_reserved() from public, anon, authenticated;
 
 drop trigger if exists source_registry_keep_reserved on public.source_registry;
 create trigger source_registry_keep_reserved
-  before delete on public.source_registry
+  before delete or update of provider, slug on public.source_registry
   for each row execute function public.kairo_registry_keep_reserved();
 
 notify pgrst, 'reload schema';
