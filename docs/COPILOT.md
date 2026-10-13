@@ -83,6 +83,18 @@ main : `launchctl kickstart -k gui/$(id -u)/com.ben.kairo-copilot-worker` (il re
 Un worker lancé à la main dans un terminal fait doublon : le fermer (les deux se partagent la file
 sans se marcher dessus, mais un seul suffit).
 
+**Panne de réseau ou de base** (13/10). La boucle des deux workers (Mac et cloud) ne sort plus
+sur une erreur : elle attend 2 s, 5 s, 15 s, 30 s, puis une minute au plus entre deux essais, et
+reprend son rythme dès que la file répond (`serve`, `scraper/copilot_worker.py`). Le journal dit
+la panne une fois (« passe interrompue », avec le type de l'erreur), la rappelle toutes les
+vingt tentatives, dit son retour (« service rétabli ») — jamais une trace par essai, jamais le
+message de l'erreur. Un
+arrêt demandé est entendu dans la seconde, même pendant une attente. Avant, le processus sortait
+et launchd le relançait toutes les 15 s : 1 743 relances et 9 Mo dans `copilot-worker.err`
+pendant la coupure de la nuit du 13/10 (ce fichier peut être vidé : `: > ~/Library/Logs/kairo/copilot-worker.err`).
+Un Mac allumé hors ligne ne fait plus sortir le worker non plus : le client de la file se crée
+dans la boucle. `--once` reste une passe unique, qui dit sa panne.
+
 **Quand le Mac ne répond pas** (endormi, éteint, hors ligne) — N = **20 secondes**, le même délai des
 deux côtés (`BRAIN_WAIT_MS` dans l'app, `MAC_WAIT_SECONDS` dans le worker ; réglable sur Railway
 par `KAIRO_COPILOT_MAC_WAIT_SECONDS`) :
