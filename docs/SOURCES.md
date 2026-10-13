@@ -320,8 +320,8 @@ Limites connues : un compte connecté qui devine la clé d'une source peut appre
 Décisions de Ben du 13/10 (usage personnel, jamais visible des autres comptes). Six sources réservées au propriétaire sont collectées après la fusion : Société Générale, G-Research, D. E. Shaw (étape C, activées) ; CEA, Stellantis, Framatome (nouvelles). Une septième, Airbus, est écrite au registre, réservée et ÉTEINTE : elle attend une décision (§ 10). S'y ajoutent six boards de fournisseur, ouverts à tous comme les autres boards Greenhouse / Lever / Ashby : Pinterest, MongoDB, Artefact (Greenhouse), Snowflake, Pinely (Ashby), RAI Institute (Lever) — une requête par board et par jour. 65 boards collectés.
 
 ```bash
-# 1. Migration 107_url_key_talentsoft.sql (facultative pour le code : sans elle la clé d'une
-#    offre Talentsoft reste son adresse). Pas un simple ajout : comme la 105, elle remplace le
+# 1. Migration 107_url_key_talentsoft.sql — APPLIQUÉE le 13/10 (Cowork), avant la fusion.
+#    Facultative pour le code : sans elle la clé d'une offre Talentsoft reste son adresse. Pas un simple ajout : comme la 105, elle remplace le
 #    corps de `kairo_url_key` (même signature ; 105 + la règle Talentsoft) et recalcule la clé
 #    stockée des seules lignes à l'adresse Talentsoft (aucune au catalogue avant la collecte).
 #    Retour arrière : supabase/rollback/107_url_key_talentsoft_down.sql.
