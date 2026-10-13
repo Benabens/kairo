@@ -15,7 +15,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   loadApplyProfile,
-  registerCv,
   saveApplyProfile,
   saveApplySensitive,
   type ApplyProfileState,
@@ -29,13 +28,12 @@ import {
   MONTHS_FR,
   WORK_COUNTRIES,
   WORK_COUNTRY_LABELS,
-  cvProblem,
   profileGaps,
   type ApplyProfileData,
   type ApplySensitive,
   type YesNo,
 } from "@/lib/apply-profile";
-import { getSupabase, supabaseConfigured } from "@/lib/supabase";
+import { DocumentControl } from "@/components/copilot/documents";
 
 /** Pays de résidence proposés (ISO-2) : ceux que l'exécuteur sait lire dans une liste de formulaire. */
 const COUNTRIES: [string, string][] = [
@@ -168,11 +166,8 @@ export function ApplyProfileSection() {
       </Row>
 
       <Row label="CV" help="Un PDF de 5 Mo au plus. Joint à chaque candidature.">
-        <CvField
-          userId={loaded.userId}
-          present={profile.documents.cv_general === CV_NAME}
-          onChange={(present) => edit({ ...profile, documents: { cv_general: present ? CV_NAME : "" } })}
-        />
+        {/* Le même document que dans Copilote › Documents : un dépôt fait là se lit ici. */}
+        <DocumentControl kind="cv" onChange={(present) => edit({ ...profile, documents: { cv_general: present ? CV_NAME : "" } })} />
       </Row>
 
       <Row label="Liens et situation" help="Facultatif. Laisse vide ce qui ne s'applique pas.">
@@ -406,79 +401,6 @@ function Choice<T extends string>({
           </option>
         ))}
       </select>
-    </div>
-  );
-}
-
-function CvField({ userId, present, onChange }: { userId: string | null; present: boolean; onChange: (present: boolean) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const errorId = useId();
-
-  async function upload(file: File) {
-    setError(null);
-    const problem = cvProblem(file, new Uint8Array(await file.slice(0, 5).arrayBuffer()));
-    if (problem) return setError(problem);
-    setBusy(true);
-    try {
-      // Du navigateur au stockage privé du compte, sous sa session : le serveur de l'app ne voit pas le fichier.
-      if (supabaseConfigured && userId) {
-        const { error: failed } = await getSupabase()
-          .storage.from("apply-documents")
-          .upload(`${userId}/${CV_NAME}`, file, { upsert: true, contentType: "application/pdf" });
-        if (failed) throw new Error(failed.message);
-      }
-      const done = await registerCv(true);
-      if (!done.ok) throw new Error(done.error);
-      onChange(true);
-      toast.success("CV déposé");
-    } catch {
-      setError("Le CV n'a pas pu être déposé. Réessaie.");
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
-  }
-
-  async function remove() {
-    setBusy(true);
-    const done = await registerCv(false);
-    setBusy(false);
-    if (!done.ok) return setError("Le CV n'a pas pu être retiré. Réessaie.");
-    onChange(false);
-  }
-
-  return (
-    <div className="ap-cv">
-      <p className="set-static">
-        <span className={present ? "" : "dim"}>{present ? "CV déposé (PDF)" : "Aucun CV déposé"}</span>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => input.current?.click()} aria-describedby={error ? errorId : undefined}>
-          {busy ? "Dépôt…" : present ? "Remplacer" : "Déposer un PDF"}
-        </button>
-        {present ? (
-          <button type="button" className="btn btn-subtle btn-sm" disabled={busy} onClick={() => void remove()}>
-            Retirer
-          </button>
-        ) : null}
-      </p>
-      <input
-        ref={input}
-        type="file"
-        accept="application/pdf,.pdf"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label="Fichier du CV (PDF)"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void upload(file);
-        }}
-      />
-      {error ? (
-        <p className="ap-error" id={errorId} role="alert">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }

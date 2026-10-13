@@ -1,13 +1,15 @@
 "use client";
 
 import { ConsentRules } from "@/components/copilot/consent-rules";
+import { Documents } from "@/components/copilot/documents";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { RetainedAnswers } from "@/components/copilot/retained-answers";
 import { INSTALL_GUIDE, installUrl } from "@/lib/copilot-client";
 
 /**
  * Réglages → « Copilote » : installer l'extension Chrome du copilote, la connecter à ce
- * compte, voir celles qui le sont, les déconnecter ; les règles de cases de consentement,
+ * compte, voir celles qui le sont, les déconnecter ; les documents qu'il joint (CV, relevé de
+ * notes — ancre `#documents`, que le panneau ouvre aussi) ; les règles de cases de consentement,
  * type par type ; et les réponses que la personne a demandé de retenir (décision du 13/10).
  * L'ancre `#copilote` est celle que le panneau de l'extension ouvre.
  */
@@ -33,6 +35,8 @@ export function CopilotSection() {
         <li>Ouvre une offre et clique sur « Candidater avec le copilote ».</li>
       </ol>
       <PairExtension />
+      <h3 className="consent-heading" id="documents">Documents</h3>
+      <Documents />
       <h3 className="consent-heading" id="cases-de-consentement">Cases de consentement</h3>
       <ConsentRules />
       <h3 className="consent-heading" id="reponses-retenues">Réponses retenues</h3>

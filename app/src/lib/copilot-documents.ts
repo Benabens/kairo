@@ -58,10 +58,10 @@ export function documentsIn(names: Iterable<string>): Record<DocumentKind, boole
   return { cv: present.has(DOCUMENTS.cv.stored), transcript: present.has(DOCUMENTS.transcript.stored) };
 }
 
-/** Pourquoi ce fichier ne peut pas être déposé ; null : il peut l'être. */
-export function documentProblem(file: { type: string; size: number }): string | null {
-  if (file.type !== "application/pdf") return "Il faut un fichier PDF.";
+/** Pourquoi ce fichier ne peut pas être déposé ; null : il peut l'être. `head` : ses premiers octets. */
+export function documentProblem(file: { type: string; size: number }, head: Uint8Array): string | null {
   if (file.size > DOCUMENT_MAX_BYTES) return "Ce fichier dépasse 5 Mo.";
-  if (file.size === 0) return "Ce fichier est vide.";
+  // Le type annoncé ne suffit pas : un PDF commence par « %PDF- ».
+  if (file.type !== "application/pdf" || String.fromCharCode(...head.slice(0, 5)) !== "%PDF-") return "Il faut un fichier PDF.";
   return null;
 }

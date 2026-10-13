@@ -1784,6 +1784,11 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .consent-choice input { accent-color: var(--accent-solid); margin: 0; }
 .consent-choice:has(input:checked) { color: var(--ink); }
 .consent-help { font-size: 1.15rem; line-height: 1.5; color: var(--ink-3); max-width: 72ch; margin: 10px 0 6px; }
+/* Réglages › Copilote › Documents : une ligne par document (son nom, son état, ses gestes). */
+.doc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-soft); }
+.doc-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 2px 18px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line-soft); }
+.doc-label { font-size: 1.25rem; font-weight: 550; color: var(--ink); }
+@media (max-width: 640px) { .doc-row { grid-template-columns: minmax(0, 1fr); padding: 8px 0 3px; } }
 /* Réglages › Copilote › Réponses retenues : une ligne par question (la question, sa réponse, « Oublier »). */
 .kept-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-soft); }
 .kept-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 18px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
