@@ -7,16 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ChoiceTags } from "@/components/ui/choice-tags";
-import {
-  COUNTRIES_MAX,
-  LANGUAGE_GROUPS,
-  LANGUAGES_MAX,
-  PLACE_GROUPS,
-  languageLabel,
-  placeLabel,
-  withPlace,
-} from "@/lib/feasibility";
+import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
 import { formatDateShort, formatRelative } from "@/lib/format";
 import { rankStatus } from "@/lib/llm-jobs";
 import { useAppState, useAppStore } from "@/lib/store";
@@ -203,16 +194,7 @@ export function SettingsForm() {
             count={profile.workCountries.length}
             help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse."
           >
-            <ChoiceTags
-              value={profile.workCountries}
-              groups={PLACE_GROUPS}
-              labelOf={placeLabel}
-              max={COUNTRIES_MAX}
-              placeholder="Ajouter un pays…"
-              ariaLabel="Ajouter un pays sans visa"
-              onAdd={(code) => patch(withPlace(profile, "workCountries", code))}
-              onRemove={(code) => patch({ workCountries: profile.workCountries.filter((c) => c !== code) })}
-            />
+            <PlaceChoices list="workCountries" places={profile} onChange={patch} />
           </Field>
 
           <Field
@@ -221,16 +203,7 @@ export function SettingsForm() {
             count={profile.visaCountries.length}
             help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis."
           >
-            <ChoiceTags
-              value={profile.visaCountries}
-              groups={PLACE_GROUPS}
-              labelOf={placeLabel}
-              max={COUNTRIES_MAX}
-              placeholder="Ajouter un pays…"
-              ariaLabel="Ajouter un pays avec visa"
-              onAdd={(code) => patch(withPlace(profile, "visaCountries", code))}
-              onRemove={(code) => patch({ visaCountries: profile.visaCountries.filter((c) => c !== code) })}
-            />
+            <PlaceChoices list="visaCountries" places={profile} onChange={patch} />
           </Field>
 
           <Field
@@ -239,16 +212,7 @@ export function SettingsForm() {
             count={profile.languages.length}
             help="Une annonce écrite dans une autre langue descend."
           >
-            <ChoiceTags
-              value={profile.languages}
-              groups={LANGUAGE_GROUPS}
-              labelOf={languageLabel}
-              max={LANGUAGES_MAX}
-              placeholder="Ajouter une langue…"
-              ariaLabel="Ajouter une langue de travail"
-              onAdd={(code) => patch({ languages: [...profile.languages, code] })}
-              onRemove={(code) => patch({ languages: profile.languages.filter((c) => c !== code) })}
-            />
+            <LanguageChoices value={profile.languages} onChange={(languages) => patch({ languages })} />
           </Field>
 
           <Field

@@ -54,7 +54,8 @@ class _FakeTable:
     def order(self, *_a, **_k):
         return self
 
-    def limit(self, *_a):
+    def limit(self, n, *_a):
+        self._limit = int(n)
         return self
 
     def range(self, start, end):
@@ -110,7 +111,7 @@ class _FakeTable:
             return mock.Mock(data=touched)
         found = [r for r in rows if self._matches(r)]
         start, end = getattr(self, "_range", (0, len(found)))
-        return mock.Mock(data=found[start : end + 1])
+        return mock.Mock(data=found[start : end + 1][: getattr(self, "_limit", None)])
 
 
 class FakeDb:

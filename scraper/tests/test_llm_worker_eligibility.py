@@ -167,12 +167,11 @@ class EligibilityJobTests(unittest.TestCase):
         self.assertEqual(self._run(self._job("requirements"))[0], "done")
         self.assertEqual(len(self._open("rerank")), 1)
 
-    def test_nothing_read_means_no_ranking_to_recompute(self) -> None:
+    def _run_with_usage(self, usage_json: str) -> str:
         job = self._job("requirements")
 
-        def nothing_to_read(cmd, **_kw):
-            usage = Path(cmd[cmd.index("--usage-json") + 1])
-            usage.write_text('{"scored": 0, "remaining": 0, "nothing_to_do": true}', "utf-8")
+        def pass_writing_its_usage(cmd, **_kw):
+            Path(cmd[cmd.index("--usage-json") + 1]).write_text(usage_json, "utf-8")
             return mock.Mock(returncode=0, stdout="", stderr="")
 
         client = mock.Mock(spec=llm.SDKClient)
@@ -180,11 +179,20 @@ class EligibilityJobTests(unittest.TestCase):
         route = routing.Route(EXT, routing.SDK, client, [])
         with (
             mock.patch.object(routing, "resolve_for_user", return_value=route),
-            mock.patch.object(llm_worker.subprocess, "run", side_effect=nothing_to_read),
+            mock.patch.object(llm_worker.subprocess, "run", side_effect=pass_writing_its_usage),
         ):
-            status = llm_worker.run_job(self.db, job, routing.SDK, log=lambda _m: None)
+            return llm_worker.run_job(self.db, job, routing.SDK, log=lambda _m: None)
+
+    def test_nothing_read_means_no_ranking_to_recompute(self) -> None:
+        status = self._run_with_usage('{"scored": 0, "remaining": 0, "nothing_to_do": true}')
         self.assertEqual(status, "done")
         self.assertEqual(self._open("rerank"), [])
+
+    def test_what_counts_is_what_was_read_not_what_is_left_to_read(self) -> None:
+        # Trois annonces lues, plus rien en file : le classement est quand même à refaire.
+        status = self._run_with_usage('{"scored": 3, "remaining": 0, "nothing_to_do": true}')
+        self.assertEqual(status, "done")
+        self.assertEqual(len(self._open("rerank")), 1)
 
     def test_the_scoring_of_an_account_is_followed_by_the_reading_of_its_head(self) -> None:
         self.assertEqual(self._run(self._job("rescore"))[0], "done")

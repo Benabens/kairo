@@ -1013,6 +1013,11 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .welcome-form select.field-in { appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%); background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .welcome-form input[type="month"].field-in { color-scheme: dark; }
 ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (accueil, pays, langues) */
+/* Choix dans une liste fermée : la liste, puis « Ajouter » à sa hauteur (components/ui/choice-tags). */
+.choice-add { display: flex; gap: 8px; }
+.choice-add .field-in { flex: 1; min-width: 0; }
+.choice-add .btn { flex: none; height: 34px; }
+@media (pointer: coarse) { .choice-add .btn { height: auto; } }
 .welcome-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 16px; }
 .welcome-go { height: 38px; margin-top: 6px; }
 @media (max-width: 640px) {

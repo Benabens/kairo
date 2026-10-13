@@ -4,6 +4,7 @@ deux sorties séparées — jamais `score`. Cas de référence : l'annonce Sony.
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from datetime import date
 from pathlib import Path
@@ -523,6 +524,46 @@ class AccountProfileTests(unittest.TestCase):
         f = fit.assess(req, fit.me_from_profile(self.ROW), TODAY)
         self.assertEqual(f.verdict, fit.A_RISQUE)
         self.assertEqual(f.fit_gaps[0].note, "toi : pays d'inscription non renseigné")
+
+    def test_enrolment_part_time_and_every_language_the_app_offers(self) -> None:
+        # L'app ne demande ni l'inscription à l'université ni le temps partiel : ni « inscrit
+        # en continu » ni « temps partiel possible toute l'année » ne sont affirmés. Et une
+        # langue déclarée dans l'app est reconnue, quelle qu'elle soit parmi celles proposées.
+        me = fit.me_from_profile({**self.ROW, "languages": ["sv", "ko", "fr"]})
+        req = _req(
+            enrollment_required={"value": True, "quote": "must be enrolled at a university"},
+            commitment={"value": "part_time", "quote": "20 hours per week"},
+            languages=[{"name": "Korean", "hard": True, "quote": "Korean speaker"}],
+            spoken_languages=[
+                {"name": "Swedish", "level": "fluent", "quote": "fluent Swedish"},
+                {"name": "Suédois", "level": "", "quote": "suédois courant"},
+                {"name": "German", "level": "", "quote": "German"},
+                {"name": "Klingon", "level": "", "quote": "Klingon"},
+            ],
+        )
+        f = fit.assess(req, me, TODAY)
+        self.assertEqual(f.verdict, fit.OK)
+        self.assertNotIn("inscription", [g.categorie for g in f.fit_gaps])
+        engagement = next(g for g in f.fit_gaps if g.categorie == "engagement")
+        self.assertEqual((engagement.statut, engagement.niveau), (fit.PARTIEL, fit.OK))
+        self.assertNotIn("toute l'année", engagement.note)
+        self.assertEqual(
+            {g.exigence: g.statut for g in f.skill_gaps},
+            {
+                "Korean": fit.ACQUIS,
+                "Swedish (fluent)": fit.ACQUIS,
+                "Suédois": fit.ACQUIS,
+                "German": fit.MANQUANT,  # une langue connue qu'il n'a pas déclarée
+                # « Klingon » : langue que l'app ne propose pas, donc ni acquise ni manquante.
+            },
+        )
+        # Toute langue que l'app propose a son nom ici : la liste est lue dans le générateur de
+        # l'app, pour que l'une ne change pas sans l'autre.
+        generator = Path(__file__).resolve().parents[2] / "app/scripts/gen-places.mjs"
+        block = re.search(r"const LANGUAGES = \[(.*?)\];", generator.read_text("utf-8"), re.S)
+        offered = sorted(re.findall(r'"([a-z]{2,3})"', block.group(1)))
+        self.assertGreaterEqual(len(offered), 40)
+        self.assertEqual(sorted(set(fit.LANGUAGE_CODES.values())), offered)
 
     def test_the_owner_file_is_read_as_before(self) -> None:
         self.assertEqual(fit.Profile(ME).level, "bsc")

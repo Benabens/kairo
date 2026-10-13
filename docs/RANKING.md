@@ -80,8 +80,10 @@ dans `opportunity.signals` (migration 091) — un fait de l'annonce, valable pou
   recherche qui l'a trouvée (« internship » sur LinkedIn ou Indeed rend aussi des postes
   salariés), pas de l'annonce. `unmarked` : ni le titre ni le texte ne parlent de stage, de
   stagiaire, d'étudiant, d'alternance, de thèse… dans les langues du catalogue ; `senior` : le
-  titre nomme un poste confirmé (Senior, Staff, Lead, Head of…). Absent : rien à signaler, ou
-  autre espace ;
+  titre nomme un poste confirmé (Senior, Staff, Lead, Head of…), sauf si le texte dit que le
+  poste est un stage, ou si le mot désigne quelqu'un d'autre (« Assistant to the Head of… »).
+  Absent : rien à signaler, ou autre espace. Jamais pour une offre ajoutée à la main : c'est le
+  compte qui l'a rangée, pas une recherche ;
 - `sponsor`, `sponsor_quote` : `refused` quand une négation précède le sponsoring dans la même
   proposition (« unable to sponsor », « without sponsorship », « must be authorized to work ») ;
   `offered` quand l'annonce le propose. Ni l'un ni l'autre pour une question du formulaire, un
@@ -210,7 +212,8 @@ L'ancien nettoyage `dedupe_cleanup.py --apply`, qui supprime, n'est plus utile p
   payé. Un seul job ouvert par compte ; au plus 20 par heure et par compte, borné en base
   (`rate_limit_rule`, action `rerank`) ; ce que le compte écrit dans le payload est jeté. Si le
   profil change encore pendant que le job tourne, la RPC le marque « à refaire » : le worker ne
-  le dit terminé que si ce drapeau est absent, sinon il le relance aussitôt.
+  le dit terminé que si ce drapeau est absent, sinon il le relance aussitôt. Une relance compte
+  dans la même cadence qu'un job neuf.
 
 ## 7. Exploitation
 
@@ -289,7 +292,10 @@ toujours) : c'est le worker qui crée le job, et qui en décide le budget.
   au propriétaire et, à tout autre compte, ce qu'il a déclaré dans l'app (`fit.me_from_profile` :
   niveau, début au plus tôt, durée maximale, pays sans visa, langues). Ce qu'il n'a pas déclaré
   est inconnu, jamais supposé : pas de niveau « bachelor » par défaut, pas de durée maximale de
-  six mois, pas de compétences « manquantes » pour quelqu'un dont on ne sait rien ;
+  six mois, pas de compétences « manquantes » pour quelqu'un dont on ne sait rien, et ni
+  l'inscription à l'université ni le temps partiel — que l'app ne demande pas — ne sont jugés ;
+- **jamais une offre qu'il a ajoutée à la main** : son texte ne part ni vers le modèle ni dans
+  le journal du worker (`docs/TENANCY.md` § 9) ;
 - **une annonce déjà lue ne coûte rien au compte suivant** : les exigences sont un fait du
   catalogue ; son verdict est calculé sans appel, avec son profil (`requirements.judge_head`), et
   refait à la passe suivante quand son profil a changé ;

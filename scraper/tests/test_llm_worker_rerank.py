@@ -143,6 +143,16 @@ class RerankJobTests(unittest.TestCase):
         picked = llm_worker.pick_jobs(self.db, routing.CLI, 20)
         self.assertEqual([j["id"] for j in picked], [mac["id"]])
 
+    def test_a_rerank_does_not_wait_behind_a_long_queue_of_ai_jobs(self) -> None:
+        # Plus de jobs d'IA en attente que le worker n'en relit par passe : le recalcul d'un
+        # compte, arrivé le dernier, passe quand même en premier.
+        for n in range(llm_worker.PICK_POOL + 30):
+            self._job("rescore", user_id=f"client-{n}")
+        rerank = self._job("rerank")
+        picked = llm_worker.pick_jobs(self.db, routing.SDK, 20)
+        self.assertEqual(picked[0]["id"], rerank["id"])
+        self.assertEqual(len(picked), 20)
+
 
 if __name__ == "__main__":
     unittest.main()

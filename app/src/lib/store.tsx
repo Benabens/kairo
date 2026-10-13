@@ -307,7 +307,8 @@ export class AppStore {
   }
 
   private debounces = new Map<string, ReturnType<typeof setTimeout>>();
-  private followed = new Set<string>();
+  /** Jobs suivis (`followJob`) : job → numéro du suivi en cours. */
+  private followed = new Map<string, number>();
 
   /**
    * Regroupe les écritures nées de la frappe (notes, réglages) : une seule
@@ -980,23 +981,31 @@ export class AppStore {
 
   /**
    * Relit un job jusqu'à ce qu'il soit terminé ou abandonné, à intervalles qui s'allongent
-   * (2 s → 10 s, deux minutes au plus : au-delà, l'état se lira au prochain chargement).
-   * Un seul suivi par job.
+   * (2 s → 15 s, deux minutes au plus : au-delà, l'état se lira au prochain chargement).
+   * Un seul suivi par job : un nouvel enregistrement qui rend le même job (encore ouvert, ou
+   * marqué « à refaire ») REPART de zéro — l'ancien suivi s'arrête de lui-même, pour que
+   * l'état ne reste pas figé si le premier suivi touchait à sa fin.
    */
-  private followJob(jobId: string, attempt = 0): void {
-    if (attempt === 0 && this.followed.has(jobId)) return;
-    this.followed.add(jobId);
-    if (attempt >= JOB_FOLLOW_DELAYS_MS.length) {
-      this.followed.delete(jobId);
-      return;
-    }
-    setTimeout(async () => {
-      // Réseau coupé le temps d'une relecture : on réessaie à la suivante, sans rien casser.
-      const job = await fetchLlmJobAction(jobId).catch(() => null);
-      if (job) this.upsertLlmJob(job);
-      if (job && (job.status === "done" || job.status === "failed")) this.followed.delete(jobId);
-      else this.followJob(jobId, attempt + 1);
-    }, JOB_FOLLOW_DELAYS_MS[attempt]);
+  private followJob(jobId: string): void {
+    const generation = (this.followed.get(jobId) ?? 0) + 1;
+    this.followed.set(jobId, generation);
+    const current = () => this.followed.get(jobId) === generation;
+    const step = (attempt: number): void => {
+      if (attempt >= JOB_FOLLOW_DELAYS_MS.length) {
+        if (current()) this.followed.delete(jobId);
+        return;
+      }
+      setTimeout(async () => {
+        if (!current()) return;
+        // Réseau coupé le temps d'une relecture : on réessaie à la suivante, sans rien casser.
+        const job = await fetchLlmJobAction(jobId).catch(() => null);
+        if (!current()) return;
+        if (job) this.upsertLlmJob(job);
+        if (job && (job.status === "done" || job.status === "failed")) this.followed.delete(jobId);
+        else step(attempt + 1);
+      }, JOB_FOLLOW_DELAYS_MS[attempt]);
+    };
+    step(0);
   }
 
   /** Remplace (ou ajoute en tête) un job de la file `llm_job`. */

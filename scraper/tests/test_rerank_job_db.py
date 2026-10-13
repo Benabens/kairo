@@ -101,6 +101,36 @@ def test_ten_profile_changes_in_a_row_make_one_rerank(cur):
     assert rescore[0] != rerank[0]
 
 
+def test_asking_a_running_rerank_to_run_again_is_bounded_like_a_new_one(cur):
+    """Sans cela, un compte qui rappelle la RPC pendant chaque passe ferait tourner le worker
+    sans fin pour un seul recalcul compté."""
+    alice = make_user(cur, "alice@example.com")
+    as_admin(cur)
+    cur.execute("update public.rate_limit_rule set max_hits = 2 where scope = 'rerank'")
+    again = "select id::text, payload from public.llm_job_enqueue('rerank')"
+
+    def worker(sql: str, job_id: str) -> None:
+        as_service(cur)
+        cur.execute(sql, (job_id,))
+        as_user(cur, alice)
+
+    as_user(cur, alice)
+    cur.execute(ENQUEUE, ("rerank",))  # 1er compté
+    job_id = cur.fetchone()[0]
+    worker("update public.llm_job set status = 'running' where id = %s", job_id)
+    cur.execute(again)  # 2e compté : marqué
+    assert cur.fetchone()[1].get("again") is True
+    cur.execute(again)  # déjà marqué : rendu tel quel, pas compté
+    assert cur.fetchone()[1].get("again") is True
+    # Le worker le relance (drapeau retiré), elle rappelle : plafond atteint, plus de relance.
+    worker("update public.llm_job set payload = payload - 'again' where id = %s", job_id)
+    cur.execute(again)
+    same_id, payload = cur.fetchone()
+    assert (same_id, "again" in payload) == (job_id, False)
+    worker("update public.llm_job set status = 'done' where id = %s", job_id)
+    assert "trop de recalculs" in refused(cur, ENQUEUE, ("rerank",))
+
+
 def test_a_change_made_while_the_rerank_runs_asks_it_to_run_again(cur):
     """Le job tourne déjà quand le profil change encore : pas de second job (un seul ouvert),
     mais le job en cours est marqué « à refaire » — le worker le relance en finissant, au lieu

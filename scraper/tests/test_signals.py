@@ -423,9 +423,69 @@ class ContractTypeTests(unittest.TestCase):
             read("Technical Leadership Associate", space="internship").get("role"), "unmarked"
         )
 
+    def test_a_senior_word_does_not_outweigh_a_posting_that_says_internship(self) -> None:
+        # « Mentor our interns » ne fait pas un stage ; « this is an internship » si.
+        for title, text in (
+            (
+                "Assistant(e) Directeur Marketing H/F",
+                "Stage de 6 mois. Convention de stage obligatoire.",
+            ),
+            ("Assistant to the Head of Sales", "This is a 6-month internship based in London."),
+        ):
+            self.assertNotIn("role", read(title, text, space="internship"), title)
+        # Sans texte, l'assistant d'un directeur n'est pas un poste confirmé : à vérifier.
+        for title in ("Assistant(e) Directeur Marketing H/F", "Assistant to the Head of Sales"):
+            self.assertEqual(read(title, space="internship").get("role"), "unmarked", title)
+
+    def test_compound_and_student_words_are_internships_too(self) -> None:
+        for title in (
+            "Meewerkstage Marketing",
+            "Onderzoeksstage Data Science",
+            "Masterand (m/w/d) Machine Learning",
+            "Beca de formación en Ingeniería de Datos",
+            "Undergraduate Research Assistant",
+            "Teaching Assistant - Algorithms",
+        ):
+            self.assertNotIn("role", read(title, space="internship"), title)
+        text = "Wir bieten eine Masterarbeit im Bereich Reinforcement Learning an."
+        self.assertNotIn("role", read("Software Developer", text, space="internship"))
+
     def test_other_spaces_and_private_offers_are_left_alone(self) -> None:
         for extra in ({"space": "job"}, {"space": "program"}, {}):
             self.assertNotIn("role", read("Senior Data Scientist", **extra), extra)
+        # Ajoutée à la main : c'est le compte qui l'a rangée en stage, pas une recherche. Ni le
+        # type de contrat ni la durée ne sont lus, à la notation comme au recalcul.
+        mine = read(
+            "Data Scientist - 6 mois",
+            location="Paris, France",
+            space="internship",
+            added_by="a11ce000-0000-4000-8000-0000000a11ce",
+        )
+        self.assertNotIn("role", mine)
+        self.assertNotIn("level", mine)
+
+
+class LevelCueGuardTests(unittest.TestCase):
+    """Phrases qui ressemblaient à une exigence de niveau et n'en sont pas (relecture du 13/10)."""
+
+    def test_sentences_that_only_look_like_a_level(self) -> None:
+        for text in (
+            "In the last year, we grew our team from 20 to 60 engineers.",
+            "Vous êtes en charge de la gestion de Master Data et de sa qualité.",
+            "Vous êtes en mesure de travailler avec des équipes de niveau international.",
+            "Actuellement en forte croissance, nous recrutons un Master Data Manager.",
+        ):
+            self.assertNotIn("level", read("Software Engineer Intern", text), text)
+
+    def test_a_range_or_an_experience_is_not_a_six_month_internship(self) -> None:
+        paris = "Paris, Île-de-France, France"
+        for title, text in (
+            ("Stage entre 4 et 6 mois - Data Engineer", None),
+            ("Stage Data", "Une première expérience de 6 mois minimum est demandée."),
+            ("Stage Data", "At least 6 months of experience with Python is expected."),
+        ):
+            got = read(title, text, location=paris, space="internship")
+            self.assertNotIn("level", got, (title, text))
 
 
 class LanguageTests(unittest.TestCase):

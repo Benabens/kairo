@@ -42,7 +42,7 @@ _BATCH = 20
 _LIGHT = (
     "id,title,company,location,kind,space,scraped_at,deadline,score_version,signals,duplicate_of"
 )
-_FULL = "id,title,company,location,kind,space,description,signals"
+_FULL = "id,title,company,location,kind,space,description,signals,added_by"
 
 Writer = Callable[[str, list[dict]], None]
 

@@ -86,7 +86,7 @@ _MSC_TITLE = (
 # Dans une phrase : « master » comme diplôme (« un master », « master en »), jamais comme
 # verbe (« you master Excel ») ; « MS » comme diplôme, jamais « MS Office ».
 _MSC_TEXT = (
-    _MSC_TITLE + r"|(?:\b(?:en|un|une|de|niveau|ou|or|a|an)\s+|/\s*)master\b|"
+    _MSC_TITLE + r"|(?:\b(?:en|un|une|de|niveau|ou|or|a|an)\s+|/\s*)master\b(?!\s+data)|"
     r"\bmaster\s*(?:/|program|programme|recherche|ou\b|or\b|in\b|en\b|of\b)|"
     r"\b(?:an?|or|pursuing)\s+ms\b|\bms\s+in\b|(?<!under)graduate (?:degree|program|school)|"
     r"derni[èe]re ann[ée]e d['’ ]\s?[ée]cole|"
@@ -122,10 +122,14 @@ _CUE_RE = re.compile(
     r"recherchons\W+(?:[\w'’-]+\W+){0,4}(?:[ée]tudiant|candidat)|"
     # Tournures des annonces françaises (13/10) : « Actuellement en Bac+5 », « Vous êtes
     # étudiant.e BAC+5 », « Vous suivez un cursus de niveau… », « Profil : M1 ou M2 ».
-    r"\bactuellement\s+(?:en\b|[ée]tudiant|inscrit|[ée]l[èe]ve)|"
-    r"\bvous\s+[êe]tes\s+(?:actuellement\s+)?(?:en\b|[ée]tudiant|inscrit|[ée]l[èe]ve)|"
+    # « en » doit ouvrir sur des études (« en Bac+5 », « en dernière année »), pas sur « en
+    # charge de », « en forte croissance ».
+    r"\b(?:vous\s+[êe]tes\s+(?:actuellement\s+)?|actuellement\s+)"
+    r"(?:en\s+(?:derni[èe]re|\d|bac\b|master\s+[12]|m[12]\b|licence|[ée]cole|formation|cycle|"
+    r"fin\s+d|cours\s+d|ann[ée]e)|[ée]tudiant|inscrit|[ée]l[èe]ve)|"
     r"\bvous\s+suivez\b|\bcursus\s+(?:de\s+)?niveau\b|\bprofil\s*(?:recherch[ée]+\s*)?:|"
-    r"\bin\s+(?:the|your|their)\s+(?:final|last)\s+year\b",
+    # « in the last year, we grew » parle de l'entreprise : il faut « year of ».
+    r"\bin\s+(?:the|your|their)\s+(?:final|last)\s+year\s+of\b",
     re.IGNORECASE,
 )
 _CUE_WINDOW = 110
@@ -151,14 +155,15 @@ _SOFT_RE = re.compile(
     re.IGNORECASE,
 )
 # « In the final year of a degree » : dernière année, sans dire de quel diplôme. Signalé.
-_FINAL_YEAR_RE = re.compile(r"\b(?:final|last)[- ]year\b", re.IGNORECASE)
-# Stage de six mois : la durée seule, jamais une fourchette (« 4 à 6 mois ») ni une
-# expérience demandée (« 6 mois d'expérience »).
+_FINAL_YEAR_RE = re.compile(r"\bfinal[- ]year\b|\blast[- ]year\s+of\b", re.IGNORECASE)
+# Stage de six mois : la durée seule, jamais une fourchette (« 4 à 6 mois », « entre 4 et
+# 6 mois ») ni une expérience demandée (« 6 mois d'expérience », « expérience de 6 mois »).
 _SIX_MONTHS_RE = re.compile(
-    r"(?P<range>\d\s*(?:à|a|-|–|/|ou|or|to)\s*)?\b(?:6|six)[ -]?(?:mois|months?)\b"
-    r"(?P<experience>\s+(?:d['’]\s?exp[ée]rience|of\s+experience))?",
+    r"(?P<range>\d\s*(?:à|a|-|–|/|ou|or|to|et|and)\s*)?\b(?:6|six)[ -]?(?:mois|months?)\b"
+    r"(?P<experience>\s+(?:d['’]\s?exp[ée]rience|of\s+(?:\w+\s+)?experience))?",
     re.IGNORECASE,
 )
+_EXPERIENCE_BEFORE_RE = re.compile(r"exp[ée]rience\W+(?:\w+\W+){0,3}$", re.IGNORECASE)
 _ABBREVIATIONS = (
     (re.compile(r"\bph\.\s?d\.?", re.IGNORECASE), "PhD"),
     (re.compile(r"\bm\.\s?sc\.?", re.IGNORECASE), "MSc"),
@@ -248,8 +253,11 @@ def _six_months(title: str, description: str) -> str | None:
     """Les mots de l'annonce qui disent « six mois », hors fourchette et hors expérience."""
     for text in (title, description):
         for m in _SIX_MONTHS_RE.finditer(text):
-            if not m.group("range") and not m.group("experience"):
-                return m.group(0)
+            if m.group("range") or m.group("experience"):
+                continue
+            if _EXPERIENCE_BEFORE_RE.search(text[max(0, m.start() - 40) : m.start()]):
+                continue
+            return m.group(0)
     return None
 
 
@@ -287,39 +295,43 @@ _CJK_INTERN = r"实习|實習|インターン|인턴"
 # « stażysta », « harjoittelijana ») : le radical suffit, sans limite de mot. Un vrai stage
 # pris pour un poste salarié perdrait la moitié de sa note — on préfère en laisser passer.
 _INTERN_STEMS = (
-    r"praktik|praktyk|werkstudent|praxissemester|sta[żz]yst|\bsta[żz]\b|st[áa]ž|stagiu|"
+    r"praktik|praktyk|werkstudent|praxissemester|masterand|bachelorand|doktorand|"
+    r"(?:master|bachelor|abschluss|diplom)arbeit|sta[żz]yst|\bsta[żz]\b|st[áa]ž|stagiu|"
+    r"meewerkstage|onderzoeksstage|afstudeer|stageplaats|stagevergoeding|stagiair|"
     r"harjoittel|kesäty|gyakornok|stajyer|\bstaj\b|estagi[áa]ri|tirocin|pasant[íi]a|"
     r"\bpasante\b|studentermedhj|studiejob|exjobb|examensarbete|sommarjobb|sommerjobb?|"
     r"стаж[её]р|стажировк|πρακτικ"
 )
-_INTERN_TITLE_RE = re.compile(
-    r"\b(?:interns?|internships?|stages?|stagiaires?|trainees?|traineeship|co\s?-\s?op|"
-    r"placement|apprenti(?:e|s|es)?|apprentice(?:ship)?|apprentissage|alternance|"
-    r"alternant(?:e)?|thesis|th[èe]se|(?:master|bachelor|abschluss|diplom)arbeit|students?|"
-    r"studentische|[ée]tudiant\w*|summer|pfe|tfe|hiwi|stagista|becari[oa]|pr[áa]cticas|"
-    r"est[áa]gio|stagiair|afstudeer\w*|fellowship|residency|doctorant\w*|ph\.?\s?d|"
-    r"off[- ]cycle|c[ée]sure|spring week|vacation scheme|year in industry)\b|"
-    + _INTERN_STEMS
-    + "|"
-    + _CJK_INTERN,
-    re.IGNORECASE,
-)
-# Dans un TEXTE, seuls les mots sans double sens : une offre d'emploi parle aussi de « stage »
-# (étape), de « students » (ses clients), de « PhD » (souhaité), de « summer ».
-_INTERN_TEXT_RE = re.compile(
-    r"\b(?:interns?|internships?|stagiaires?|traineeship|co\s?-\s?op|apprenti(?:e|s|es)?|"
+# Ce qui, dans un TEXTE, dit sans double sens que le poste est un stage : une offre d'emploi
+# parle aussi de « stage » (étape), de « students » (ses clients), de « PhD » (souhaité).
+_INTERN_PLAIN = (
+    r"\b(?:internships?|stagiaires?|traineeship|co\s?-\s?op|apprenti(?:e|s|es)?|"
     r"apprentice(?:ship)?|alternance|working student|convention de stage|"
     r"stage (?:de\b|conventionn|d['’])|(?:ce|le|du|un|notre|votre) stage)\b|"
     + _INTERN_STEMS
     + "|"
-    + _CJK_INTERN,
+    + _CJK_INTERN
+)
+# Dans un TITRE, plus large : le mot composé qui finit par « stage » (« Meewerkstage »),
+# l'étudiant, l'été, l'assistant de recherche ou d'enseignement, la bourse.
+_INTERN_TITLE_RE = re.compile(
+    r"\b(?:interns?|\w*stages?|trainees?|placement|apprentissage|alternant(?:e)?|thesis|"
+    r"th[èe]se|students?|studentische|[ée]tudiant\w*|undergraduate|"
+    r"(?:research|teaching)\s+assistant|summer|pfe|tfe|hiwi|stagista|becas?|becari[oa]|"
+    r"pr[áa]cticas|est[áa]gio|fellowship|residency|doctorant\w*|ph\.?\s?d|off[- ]cycle|"
+    r"c[ée]sure|spring week|vacation scheme|year in industry)\b|" + _INTERN_PLAIN,
     re.IGNORECASE,
 )
+_INTERN_TEXT_RE = re.compile(r"\binterns?\b|" + _INTERN_PLAIN, re.IGNORECASE)
+# « Mentor our interns » ne fait pas un stage : pour lever un titre de poste confirmé, le
+# texte doit dire que LE POSTE est un stage.
+_THIS_IS_AN_INTERNSHIP_RE = re.compile(_INTERN_PLAIN, re.IGNORECASE)
 _SENIOR_RE = re.compile(
     r"\b(?:senior|sr|staff|principal|lead|head\s+of|director|directeur|directrice|vp|chief|"
     r"experienced|confirm[ée]e?|exp[ée]riment[ée]e?)\b",
     re.IGNORECASE,
 )
+_ASSISTANT_RE = re.compile(r"\bassistant(?:e|\(e\))?\b|\badjoint(?:e|\(e\))?\b", re.IGNORECASE)
 
 
 def _role(space: str, title: str, description: str) -> str | None:
@@ -329,8 +341,12 @@ def _role(space: str, title: str, description: str) -> str | None:
     texte ne parlent de stage ; None : rien à signaler (ou autre espace)."""
     if space != "internship" or _INTERN_TITLE_RE.search(title):
         return None
-    if _SENIOR_RE.search(title):
-        return "senior"
+    # « Assistant to the Head of Sales », « Assistant(e) Directeur » : le mot de séniorité
+    # désigne quelqu'un d'autre. Et un texte qui dit « this is an internship » l'emporte sur
+    # le titre — pas un texte où un senior « mentors our interns ».
+    senior = _SENIOR_RE.search(title) and not _ASSISTANT_RE.search(title)
+    if senior:
+        return None if _THIS_IS_AN_INTERNSHIP_RE.search(description) else "senior"
     return None if _INTERN_TEXT_RE.search(description) else "unmarked"
 
 
@@ -792,7 +808,9 @@ def read(offer: dict) -> dict:
     title = str(offer.get("title") or "")
     description = _plain(str(offer.get("description") or ""))
     requirements = offer.get("requirements") if isinstance(offer.get("requirements"), dict) else {}
-    space = str(offer.get("space") or "")
+    # Une offre ajoutée à la main (`added_by`) : c'est le compte qui l'a rangée, pas une
+    # recherche. Ni la durée du stage ni le type de contrat n'y sont lus.
+    space = "" if offer.get("added_by") else str(offer.get("space") or "")
     countries = _countries(str(offer.get("location") or ""), title, description)
     facts: dict = {"v": VERSION}
     if countries:

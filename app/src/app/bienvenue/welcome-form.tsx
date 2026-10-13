@@ -1,17 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { ChoiceTags } from "@/components/ui/choice-tags";
-import {
-  COUNTRIES_MAX,
-  LANGUAGE_GROUPS,
-  LANGUAGES_MAX,
-  PLACE_GROUPS,
-  languageLabel,
-  placeLabel,
-  withPlace,
-  type Places,
-} from "@/lib/feasibility";
+import { LanguageChoices, PlaceChoices } from "@/components/ui/feasibility-fields";
+import type { Places } from "@/lib/feasibility";
 import { cleanTags, HEADLINE_MAX, STUDY_LEVEL_LABELS, TAGS_MAX, type OnboardingField } from "@/lib/onboarding";
 import { STUDY_LEVELS } from "@/lib/types";
 import { completeOnboarding, type WelcomeState } from "./actions";
@@ -117,18 +108,13 @@ export function WelcomeForm() {
         help="Là où tu peux travailler sans démarche. Ailleurs, la note baisse ; aucune offre n'est écartée."
       >
         {(ids) => (
-          <ChoiceTags
+          <PlaceChoices
+            list="workCountries"
+            places={places}
+            onChange={setPlaces}
+            name="workCountries"
             id={ids.id}
             describedBy={ids["aria-describedby"]}
-            name="workCountries"
-            value={places.workCountries}
-            groups={PLACE_GROUPS}
-            labelOf={placeLabel}
-            max={COUNTRIES_MAX}
-            placeholder="Ajouter un pays…"
-            ariaLabel="Ajouter un pays sans visa"
-            onAdd={(code) => setPlaces(withPlace(places, "workCountries", code))}
-            onRemove={(code) => setPlaces({ ...places, workCountries: places.workCountries.filter((c) => c !== code) })}
           />
         )}
       </Field>
@@ -140,18 +126,13 @@ export function WelcomeForm() {
         help="Là où tu partirais si l'employeur sponsorise ton visa : la note y baisse moins qu'ailleurs. Ne compte que si les pays sans visa sont remplis."
       >
         {(ids) => (
-          <ChoiceTags
+          <PlaceChoices
+            list="visaCountries"
+            places={places}
+            onChange={setPlaces}
+            name="visaCountries"
             id={ids.id}
             describedBy={ids["aria-describedby"]}
-            name="visaCountries"
-            value={places.visaCountries}
-            groups={PLACE_GROUPS}
-            labelOf={placeLabel}
-            max={COUNTRIES_MAX}
-            placeholder="Ajouter un pays…"
-            ariaLabel="Ajouter un pays avec visa"
-            onAdd={(code) => setPlaces(withPlace(places, "visaCountries", code))}
-            onRemove={(code) => setPlaces({ ...places, visaCountries: places.visaCountries.filter((c) => c !== code) })}
           />
         )}
       </Field>
@@ -163,18 +144,12 @@ export function WelcomeForm() {
         help="Une annonce écrite dans une autre langue descend."
       >
         {(ids) => (
-          <ChoiceTags
+          <LanguageChoices
+            value={languages}
+            onChange={setLanguages}
+            name="languages"
             id={ids.id}
             describedBy={ids["aria-describedby"]}
-            name="languages"
-            value={languages}
-            groups={LANGUAGE_GROUPS}
-            labelOf={languageLabel}
-            max={LANGUAGES_MAX}
-            placeholder="Ajouter une langue…"
-            ariaLabel="Ajouter une langue de travail"
-            onAdd={(code) => setLanguages([...languages, code])}
-            onRemove={(code) => setLanguages(languages.filter((c) => c !== code))}
           />
         )}
       </Field>

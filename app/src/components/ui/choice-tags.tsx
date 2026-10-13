@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { Choice } from "@/lib/feasibility";
 
 export interface ChoiceGroup {
@@ -10,8 +11,10 @@ export interface ChoiceGroup {
 
 /**
  * Plusieurs choix dans une liste FERMÉE (pays, langues) : ceux qui sont faits en
- * étiquettes, une liste native pour en ajouter un. Native à dessein : recherche au
- * clavier, roue du téléphone, lecteur d'écran — rien à réinventer pour 250 pays.
+ * étiquettes ; pour en ajouter un, une liste native puis le bouton « Ajouter ». Native à
+ * dessein : recherche au clavier, roue du téléphone, lecteur d'écran — rien à réinventer
+ * pour 250 pays. Le bouton, parce qu'une liste native dit « changé » à chaque option
+ * parcourue (flèches du clavier sous Windows, roue d'iOS) : choisir n'est pas encore ajouter.
  *
  * Contrôlé (`value` / `onAdd` / `onRemove`). `name` : chaque choix part aussi dans un champ
  * caché du formulaire (accueil d'un nouveau compte, envoyé d'un bloc).
@@ -23,7 +26,7 @@ export function ChoiceTags({
   onAdd,
   onRemove,
   placeholder,
-  ariaLabel,
+  what,
   max,
   name,
   id,
@@ -34,20 +37,27 @@ export function ChoiceTags({
   labelOf: (code: string) => string;
   onAdd: (code: string) => void;
   onRemove: (code: string) => void;
-  /** Première option de la liste : « Ajouter un pays… ». */
+  /** Première option de la liste : « Choisir un pays… ». */
   placeholder: string;
-  ariaLabel: string;
+  /** Ce qu'on ajoute, avec son article : « un pays sans visa » (noms de la liste et du bouton). */
+  what: string;
   max: number;
   name?: string;
   id?: string;
   describedBy?: string;
 }) {
+  const [draft, setDraft] = useState("");
   const full = value.length >= max;
   const option = (choice: Choice) => (
     <option key={choice.code} value={choice.code} disabled={value.includes(choice.code)}>
       {choice.label}
     </option>
   );
+  const add = () => {
+    if (!draft || value.includes(draft)) return;
+    onAdd(draft);
+    setDraft("");
+  };
 
   return (
     <div className="choice-tags">
@@ -66,29 +76,31 @@ export function ChoiceTags({
           ))}
         </ul>
       ) : null}
-      {/* Toujours revenue à sa première option : choisir, c'est ajouter. */}
-      <select
-        id={id}
-        className="field-in"
-        aria-label={ariaLabel}
-        aria-describedby={describedBy}
-        value=""
-        disabled={full}
-        onChange={(e) => {
-          if (e.target.value) onAdd(e.target.value);
-        }}
-      >
-        <option value="">{full ? `${max} au plus` : placeholder}</option>
-        {groups.map((group) =>
-          group.label ? (
-            <optgroup key={group.label} label={group.label}>
-              {group.choices.map(option)}
-            </optgroup>
-          ) : (
-            group.choices.map(option)
-          ),
-        )}
-      </select>
+      <div className="choice-add">
+        <select
+          id={id}
+          className="field-in"
+          aria-label={`Choisir ${what}`}
+          aria-describedby={describedBy}
+          value={draft}
+          disabled={full}
+          onChange={(e) => setDraft(e.target.value)}
+        >
+          <option value="">{full ? `${max} au plus` : placeholder}</option>
+          {groups.map((group) =>
+            group.label ? (
+              <optgroup key={group.label} label={group.label}>
+                {group.choices.map(option)}
+              </optgroup>
+            ) : (
+              group.choices.map(option)
+            ),
+          )}
+        </select>
+        <button type="button" className="btn btn-ghost" aria-label={`Ajouter ${what}`} disabled={!draft || full} onClick={add}>
+          Ajouter
+        </button>
+      </div>
     </div>
   );
 }

@@ -231,19 +231,54 @@ def load_me(path: Path = ME_PATH) -> dict:
         return yaml.safe_load(fh) or {}
 
 
-# Codes ISO 639-1 du profil d'un compte → nom canonique de `_SPOKEN`.
-_SPOKEN_BY_CODE = {
-    "ar": "arabe",
-    "de": "allemand",
-    "en": "anglais",
-    "es": "espagnol",
-    "fr": "français",
-    "he": "hébreu",
-    "it": "italien",
-    "ja": "japonais",
-    "nl": "néerlandais",
-    "pt": "portugais",
-    "zh": "mandarin",
+# Nom d'une langue dans une annonce (anglais, français, quelques noms d'origine) → son code
+# ISO 639-1. Toutes les langues que l'app propose (`app/scripts/gen-places.mjs`) : le profil
+# d'un compte les déclare par code, une exigence les nomme.
+_LANGUAGE_NAMES: dict[str, tuple[str, ...]] = {
+    "ar": ("arabic", "arabe"),
+    "bg": ("bulgarian", "bulgare"),
+    "bn": ("bengali", "bangla"),
+    "ca": ("catalan",),
+    "cs": ("czech", "tchèque", "tcheque"),
+    "da": ("danish", "danois", "dansk"),
+    "de": ("german", "allemand", "deutsch"),
+    "el": ("greek", "grec"),
+    "en": ("english", "anglais"),
+    "es": ("spanish", "espagnol", "español", "castellano"),
+    "et": ("estonian", "estonien"),
+    "fa": ("persian", "farsi", "persan"),
+    "fi": ("finnish", "finnois", "suomi"),
+    "fr": ("french", "français", "francais"),
+    "he": ("hebrew", "hébreu", "hebreu"),
+    "hi": ("hindi",),
+    "hr": ("croatian", "croate"),
+    "hu": ("hungarian", "hongrois"),
+    "id": ("indonesian", "indonésien", "indonesien"),
+    "it": ("italian", "italien", "italiano"),
+    "ja": ("japanese", "japonais"),
+    "ko": ("korean", "coréen", "coreen"),
+    "lt": ("lithuanian", "lituanien"),
+    "lv": ("latvian", "letton"),
+    "ms": ("malay", "malais"),
+    "nl": ("dutch", "néerlandais", "neerlandais", "nederlands", "flemish"),
+    "no": ("norwegian", "norvégien", "norvegien", "norsk"),
+    "pl": ("polish", "polonais", "polski"),
+    "pt": ("portuguese", "portugais", "português"),
+    "ro": ("romanian", "roumain"),
+    "ru": ("russian", "russe"),
+    "sk": ("slovak", "slovaque"),
+    "sl": ("slovenian", "slovene", "slovène"),
+    "sr": ("serbian", "serbe"),
+    "sv": ("swedish", "suédois", "suedois", "svenska"),
+    "th": ("thai", "thaï"),
+    "tr": ("turkish", "turc"),
+    "uk": ("ukrainian", "ukrainien"),
+    "ur": ("urdu", "ourdou"),
+    "vi": ("vietnamese", "vietnamien"),
+    "zh": ("chinese", "chinois", "mandarin", "cantonese", "cantonais"),
+}
+LANGUAGE_CODES: dict[str, str] = {
+    name: code for code, names in _LANGUAGE_NAMES.items() for name in names
 }
 
 
@@ -253,12 +288,9 @@ def me_from_profile(row: dict | None) -> dict:
 
     Ce que le compte n'a pas déclaré est INCONNU, jamais supposé : sans niveau d'études la
     règle du niveau ne joue pas, sans durée maximale aucune durée n'est trop longue, et ses
-    compétences, ses documents et son pays d'inscription ne sont jugés contre rien."""
+    compétences, ses documents, son pays d'inscription, son inscription à l'université et sa
+    disponibilité à temps partiel — que l'app ne demande pas — ne sont jugés contre rien."""
     row = row or {}
-    spoken = [
-        {"name": _SPOKEN_BY_CODE.get(str(code), str(code)), "level": "courant"}
-        for code in row.get("languages") or []
-    ]
     return {
         "declared_in_app": True,
         "identity": {"study_level": row.get("study_level") or None},
@@ -267,7 +299,7 @@ def me_from_profile(row: dict | None) -> dict:
             "max_full_time_months": row.get("max_full_time_months") or None,
         },
         "work_rights": [str(c) for c in row.get("work_countries") or []],
-        "spoken_languages": spoken,
+        "spoken_codes": [str(c).lower() for c in row.get("languages") or []],
     }
 
 
@@ -321,7 +353,10 @@ class Profile:
         self.level: str = str(ident.get("study_level") or ("" if self.declared else "bsc"))
         self.level_now: str = str(ident.get("level_now") or "")
         self.final_year_from = _ym(ident.get("final_year_from"))
-        self.enrolled: bool = bool(ident.get("enrolled", True))
+        # None = inconnu (profil de l'app, qui ne le demande pas) : la règle ne juge rien.
+        self.enrolled: bool | None = (
+            None if self.declared else bool(ident.get("enrolled", True))
+        )
         # Pays d'inscription (ISO-2) : une annonce qui exige d'être inscrit dans un
         # programme d'un AUTRE pays est un blocage administratif.
         self.enrollment_country: str = str(ident.get("enrollment_country") or "").strip().upper()
@@ -333,7 +368,11 @@ class Profile:
         self.max_full_time_months: float = float(
             avail.get("max_full_time_months") or (float("inf") if self.declared else 6)
         )
-        self.part_time: bool = bool(avail.get("part_time", True))
+        self.part_time: bool | None = (
+            None if self.declared else bool(avail.get("part_time", True))
+        )
+        # Langues déclarées dans l'app, par code ; `spoken` (me.yaml) les nomme avec un niveau.
+        self.spoken_codes: set[str] = {str(c) for c in me.get("spoken_codes") or []}
         self.earliest_start = _ym(avail.get("earliest_start"))
         self.commitments: list[tuple[tuple, tuple, str]] = []
         for b in avail.get("commitments") or avail.get("busy") or []:
@@ -418,7 +457,16 @@ class Profile:
         acad = self.academic_status(name, phrase=phrase)
         return acad if acad is not None else self.skill_status(name)
 
-    def spoken_status(self, name: str) -> tuple[str, str]:
+    def spoken_status(self, name: str) -> tuple[str, str] | None:
+        """(statut, note) d'une langue demandée ; None quand on ne peut pas le dire — profil de
+        l'app et langue que l'app ne propose pas : ni acquise ni manquante."""
+        if self.declared:
+            code = LANGUAGE_CODES.get(_norm(name))
+            if code is None:
+                return None
+            if code in self.spoken_codes:
+                return ACQUIS, "déclarée dans ton profil"
+            return MANQUANT, "langue non déclarée dans ton profil"
         key = _SPOKEN.get(_norm(name), _norm(name))
         level = self.spoken.get(key)
         if level is None:
@@ -508,6 +556,9 @@ def _engagement(req: dict, prof: Profile, today: date) -> Gap | None:
     feasible = "faisable" if prof.declared else "faisable en libérant un semestre"
 
     if commitment == "part_time":
+        if prof.part_time is None:
+            # L'app ne demande pas si le compte peut travailler à temps partiel : dit, pas jugé.
+            return Gap("engagement", exigence, PARTIEL, quotes, note="temps partiel demandé")
         if prof.part_time:
             return Gap(
                 "engagement", exigence, ACQUIS, quotes, note="temps partiel possible toute l'année"
@@ -591,7 +642,7 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
 
     # 2) Inscription universitaire pendant le stage.
     enr = req.get("enrollment_required") or {}
-    if enr.get("value") is True:
+    if enr.get("value") is True and prof.enrolled is not None:
         fit_gaps.append(
             Gap(
                 "inscription",
@@ -678,10 +729,12 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
             name = " ".join(str(item.get("name") or "").split())
             if not name:
                 continue
-            if (
-                _norm(name) in _SPOKEN
-            ):  # « Dutch » rangé par le LLM dans les langages : langue parlée
-                statut, note = prof.spoken_status(name)
+            # « Dutch » rangé par le LLM dans les langages : langue parlée.
+            if _norm(name) in _SPOKEN or _norm(name) in LANGUAGE_CODES:
+                spoken = prof.spoken_status(name)
+                if spoken is None:
+                    continue
+                statut, note = spoken
                 quote = item.get("quote") or ""
                 soft = bool(_SOFT_RE.search(quote))
                 skill_gaps.append(
@@ -716,7 +769,10 @@ def assess(requirements: dict | None, me: dict, today: date | None = None) -> Fi
             continue
         level = " ".join(str(item.get("level") or "").split())
         quote = item.get("quote") or ""
-        statut, note = prof.spoken_status(name)
+        spoken = prof.spoken_status(name)
+        if spoken is None:
+            continue
+        statut, note = spoken
         soft = bool(_SOFT_RE.search(f"{level} {quote}"))
         skill_gaps.append(
             Gap(

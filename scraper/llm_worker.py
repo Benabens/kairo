@@ -246,28 +246,38 @@ def subscribers(client, user_ids: set[str]) -> set[str]:
     }
 
 
+def backends_of(backend: str) -> list[str]:
+    """Les backends dont un worker prend les jobs : le sien, et — pour le worker toujours
+    allumé (sdk) — les jobs sans IA de tous les comptes."""
+    return [backend, NO_LLM] if backend == routing.SDK else [backend]
+
+
 def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     """Les jobs dus, les plus anciens d'abord. Pour le backend facturé, ceux des abonnés
     passent devant (à plan égal, l'ordre d'arrivée est gardé) : un compte qui paie n'attend
     pas derrière la file des comptes gratuits. Le worker facturé prend aussi les jobs sans
-    IA de tous les comptes, en premier."""
-    backends = [backend, NO_LLM] if backend == routing.SDK else [backend]
-    rows = (
-        client.table("llm_job")
-        .select("id,user_id,kind,payload,backend,status,attempts,progress,usage")
-        .in_("backend", backends)
-        .in_("status", ["queued", "waiting"])
-        .lte("run_after", now().isoformat())
-        .order("created_at")
-        .limit(max(limit, PICK_POOL))
-        .execute()
-        .data
-    )
+    IA de tous les comptes, en premier — lus à part, pour qu'une longue file de jobs d'IA ne
+    les repousse pas hors de la fenêtre relue."""
+
+    def due(job_backend: str, count: int) -> list[dict]:
+        return (
+            client.table("llm_job")
+            .select("id,user_id,kind,payload,backend,status,attempts,progress,usage")
+            .eq("backend", job_backend)
+            .in_("status", ["queued", "waiting"])
+            .lte("run_after", now().isoformat())
+            .order("created_at")
+            .limit(count)
+            .execute()
+            .data
+        )
+
+    first = due(NO_LLM, limit) if NO_LLM in backends_of(backend) else []
+    rows = due(backend, max(limit, PICK_POOL))
     if backend == routing.SDK and len(rows) > 1:
-        pro = subscribers(client, {r["user_id"] for r in rows if r["backend"] != NO_LLM})
-        # Tri stable : les jobs sans IA d'abord, puis les abonnés, puis l'ordre d'arrivée.
-        rows = sorted(rows, key=lambda r: (r["backend"] != NO_LLM, r["user_id"] not in pro))
-    return rows[:limit]
+        pro = subscribers(client, {r["user_id"] for r in rows})
+        rows = sorted(rows, key=lambda r: r["user_id"] not in pro)  # tri stable
+    return [*first, *rows][:limit]
 
 
 def email_of(client, user_id: str) -> str | None:
@@ -522,9 +532,14 @@ def run_job(client, job: dict, backend: str, *, max_attempts: int = MAX_ATTEMPTS
     if res.returncode == 0:
         _update(client, job_id, status="done", finished_at=now().isoformat(), last_error=None)
         log(f"  ✓ {job_id[:8]} terminé — {progress.get('scored', 0)} traitée(s)")
-        # Aucune exigence lue (tête du classement déjà connue) : rien n'a changé au catalogue,
-        # donc rien à reclasser.
-        nothing_read = job["kind"] == "requirements" and bool((usage or {}).get("nothing_to_do"))
+        # Aucune exigence lue pendant ce job (tête du classement déjà connue) : rien n'a changé
+        # au catalogue, donc rien à reclasser. Ce qui compte est ce qui a été LU (`scored`,
+        # cumulé sur les passes), pas ce qui reste à lire.
+        nothing_read = (
+            job["kind"] == "requirements"
+            and usage is not None
+            and int(progress.get("scored") or 0) == 0
+        )
         if public and not nothing_read:
             follow_up(client, job, log=log)
         return "done"
@@ -641,7 +656,7 @@ def requeue_stale(client, backend: str, *, log=print) -> int:
                 "last_error": "worker disparu en cours de passe — remis en file",
             }
         )
-        .in_("backend", [backend, NO_LLM] if backend == routing.SDK else [backend])
+        .in_("backend", backends_of(backend))
         .eq("status", "running")
         .lte("started_at", cutoff)
         .execute()

@@ -60,8 +60,10 @@ as $$
 declare
   v_uid uuid := public.kairo_uid();
   v_job public.llm_job;
+  v_marked public.llm_job;
   v_payload jsonb := coalesce(p_payload, '{}'::jsonb);
   v_backend text;
+  v_counted boolean := false;
 begin
   if v_uid is null then
     raise exception 'llm_job_enqueue : session sans utilisateur';
@@ -95,20 +97,35 @@ begin
    where user_id = v_uid and kind = p_kind and status in ('queued','waiting','running')
    order by created_at limit 1;
   if found then
+    if p_kind <> 'rerank' or v_job.status <> 'running' or v_job.payload ? 'again' then
+      return v_job;
+    end if;
     -- Le recalcul tourne déjà et le profil vient encore de changer : pas de second job (un
     -- seul ouvert), mais celui-ci est marqué « à refaire ». Le worker ne le dit terminé que
-    -- si ce drapeau est absent (UPDATE conditionnel), sinon il le relance aussitôt.
-    if p_kind = 'rerank' and v_job.status = 'running' then
-      update public.llm_job set payload = payload || '{"again": true}'::jsonb
-       where id = v_job.id
-      returning * into v_job;
+    -- si ce drapeau est absent (UPDATE conditionnel), sinon il le relance aussitôt. Une
+    -- relance est un recalcul : elle compte dans la même cadence qu'un job neuf, sinon un
+    -- compte qui rappelle la RPC à chaque passe ferait tourner le worker sans fin. Cadence
+    -- dépassée : pas de relance, le scan suivant mettra le classement à jour.
+    if auth.uid() is not null then
+      if not (select allowed from public.rate_limit_hit('rerank')) then
+        return v_job;
+      end if;
+      v_counted := true;
     end if;
-    return v_job;
+    update public.llm_job set payload = payload || '{"again": true}'::jsonb
+     where id = v_job.id and status = 'running'
+    returning * into v_marked;
+    if found then
+      return v_marked;
+    end if;
+    -- Terminé entre la lecture et l'écriture : le drapeau n'a rien marqué, et un job fini ne
+    -- sera jamais relancé. On en crée un neuf plus bas (déjà compté ci-dessus).
   end if;
   if p_kind = 'rerank' then
     v_payload := jsonb_strip_nulls(jsonb_build_object('reason', left(v_payload->>'reason', 40)));
     -- Compté seulement quand un job va naître ; un worker (sans session) n'est pas borné.
-    if auth.uid() is not null and not (select allowed from public.rate_limit_hit('rerank')) then
+    if auth.uid() is not null and not v_counted
+       and not (select allowed from public.rate_limit_hit('rerank')) then
       raise exception 'llm_job_enqueue : trop de recalculs demandés, le prochain scan mettra le classement à jour'
         using errcode = '54000';
     end if;

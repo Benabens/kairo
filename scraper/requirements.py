@@ -767,13 +767,19 @@ def profile_for(client) -> dict:
 
 def _head(client, columns: str, *, kinds: tuple[str, ...], top: int, today: date) -> list[dict]:
     """La tête du classement du compte : les `top` offres ouvertes les mieux notées (note
-    corrigée par la faisabilité) qui ont leur texte, quelle que soit leur échéance."""
+    corrigée par la faisabilité) qui ont leur texte, quelle que soit leur échéance.
+
+    Pour un autre compte que le propriétaire, jamais une offre qu'il a ajoutée à la main : son
+    texte est le sien, il ne quitte pas sa lecture (docs/TENANCY.md § 9) — ni vers un modèle,
+    ni vers le journal du worker."""
     q = (
         personal.without_copies(client.table(personal.VIEW).select(columns))
         .gt("score", 0)
         .not_.is_("description", "null")
         .or_(f"deadline.is.null,deadline.gte.{today.isoformat()}")
     )
+    if not getattr(client, "kairo_is_owner", False):
+        q = q.is_("added_by", "null")
     if kinds:
         q = q.in_("kind", list(kinds))
     return q.order("score", desc=True).order("id").limit(max(0, top)).execute().data
@@ -1144,7 +1150,11 @@ def main() -> None:
     for e in list(dict.fromkeys(st.errors))[:3]:
         print(f"  ⚠ {e}")
     print_examples(report, args.show)
-    remaining = count_candidates(client, days=days, kinds=kinds)
+    # Ce qui reste à lire dans CE périmètre : la tête du classement, ou la fenêtre d'échéances.
+    if args.top > 0 and not ids:
+        remaining = max(0, len(rows) - report.checked)
+    else:
+        remaining = count_candidates(client, days=days, kinds=kinds)
     if remaining is not None:
         print(
             f"\nReste dans le périmètre : {remaining} annonce(s) jamais analysée(s)"

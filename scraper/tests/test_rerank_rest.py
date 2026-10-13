@@ -522,7 +522,7 @@ def test_eligibility_is_judged_with_the_profile_of_the_account_not_the_owner_fil
     me = requirements.profile_for(hers)
     assert me["declared_in_app"] is True
     assert (me["identity"]["study_level"], me["work_rights"]) == ("msc", ["EU", "CH"])
-    assert [lang["name"] for lang in me["spoken_languages"]] == ["français", "anglais"]
+    assert me["spoken_codes"] == ["fr", "en"]
     assert requirements.profile_for(client) == fit.load_me()  # le propriétaire : son fichier
 
     # Sagemcom a déjà été lue (par la passe du propriétaire) : master demandé.
@@ -544,9 +544,26 @@ def test_eligibility_is_judged_with_the_profile_of_the_account_not_the_owner_fil
     assert requirements.judge_head(hers, me, kinds=(), top=10) == 1
     assert fit_of(admin, ALICE_ID, "Sagemcom") == ("ok", True)
 
+    # Une offre qu'elle a ajoutée à la main, très bien notée, avec son texte : son texte est le
+    # sien, il ne part ni vers un modèle ni dans le journal du worker (docs/TENANCY.md § 9).
+    admin.execute(
+        "insert into public.opportunity (space, kind, title, company, location, url, "
+        "dedupe_hash, description, source, added_by) values ('internship', 'internship', "
+        "'Stage chez un ami', 'Atelier privé', 'Paris, France', 'https://exemple.test/prive', "
+        "'rk-rest-prive', 'Ce que mon ami m''a dit du poste.', 'manual', %s) returning id",
+        (ALICE_ID,),
+    )
+    private_id = admin.fetchone()[0]
+    admin.execute(
+        "insert into public.opportunity_user (user_id, opportunity_id, score, base_score) "
+        "values (%s, %s, 99, 99)",
+        (ALICE_ID, private_id),
+    )
+
     # Ce qui reste à lire dans SA tête de classement, borné par le budget du worker.
     rows, head = requirements.fetch_top(hers, kinds=(), top=10)
     assert head == 2 and [r["company"] for r in rows] == ["Acme"]  # Sagemcom est lue
+    admin.execute("delete from public.opportunity where id = %s", (private_id,))
     assert requirements.fetch_top(hers, kinds=(), top=10, limit=0)[0] == rows
     admin.execute(
         "update public.opportunity set requirements_checked_at = null where company = 'Sagemcom'"
