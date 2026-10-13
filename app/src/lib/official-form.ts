@@ -105,6 +105,18 @@ export function rankCandidates<T extends OfficialCandidate>(offer: { title: stri
     .map((entry) => entry.c);
 }
 
+/**
+ * Le motif `like` des annonces du MÊME employeur, d'après la clé de doublons du catalogue
+ * (`opportunity.cluster_key`, 091 : `société|titre|ville|espace`, écrite par le scraper). Un
+ * préfixe exact — jamais une ressemblance ; `%` et `_` de la société sont neutralisés. null :
+ * pas de clé, pas de recherche.
+ */
+export function employerLikeOf(clusterKey: string | null | undefined): string | null {
+  const parts = String(clusterKey ?? "").split("|");
+  const company = parts.length >= 2 ? parts[0] : "";
+  return company ? `${company.replace(/[\\%_]/g, (c) => `\\${c}`)}|%` : null;
+}
+
 /** Une recherche que la personne lance elle-même, dans un nouvel onglet : Kairo n'en lit rien. */
 export function webSearchUrl(offer: { company: string; title: string }): string {
   const q = `"${offer.company.trim()}" "${offer.title.trim()}" careers apply`;

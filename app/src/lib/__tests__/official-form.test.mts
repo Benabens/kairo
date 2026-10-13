@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { officialTarget, officialUrlProblem, rankCandidates, webSearchUrl } = await import("../official-form");
+const { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, webSearchUrl } = await import("../official-form");
 
 const LINKEDIN = { url: "https://www.linkedin.com/jobs/view/4012345678", source: "linkedin" };
 const GREENHOUSE = { url: "https://job-boards.greenhouse.io/pinterest/jobs/7001", source: "ats:greenhouse:pinterest" };
@@ -78,5 +78,16 @@ describe("chercher soi-même : Kairo ouvre une recherche, il ne lit rien", () =>
     const url = new URL(webSearchUrl({ company: "Susquehanna (SIG)", title: "Quant Trader Intern — 2027" }));
     assert.equal(url.origin + url.pathname, "https://duckduckgo.com/");
     assert.equal(url.searchParams.get("q"), '"Susquehanna (SIG)" "Quant Trader Intern — 2027" careers apply');
+  });
+});
+
+describe("les annonces du même employeur se cherchent par la clé du catalogue, jamais par ressemblance", () => {
+  it("la société de la clé de doublons (091), en préfixe exact — ses caractères spéciaux ne deviennent pas des jokers", () => {
+    assert.equal(employerLikeOf("pinterest|machine learning intern 2027|dublin|internship"), "pinterest|%");
+    assert.equal(employerLikeOf("c3_ai 100%|intern|paris|internship"), "c3\\_ai 100\\%|%");
+  });
+
+  it("pas de clé, ou une clé sans société : aucune recherche", () => {
+    for (const key of [null, undefined, "", "|intern|paris|internship", "sans-séparateur"]) assert.equal(employerLikeOf(key), null, String(key));
   });
 });

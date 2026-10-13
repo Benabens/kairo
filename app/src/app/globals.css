@@ -1563,6 +1563,23 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .dossier-state.st-to_fix, .dossier-state.st-to_complete { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 40%, var(--line)); }
 .dossier-state.st-to_validate { color: var(--accent-bright); border-color: var(--accent-line); }
 .dossier-state.st-validated, .dossier-state.st-ready_to_send, .dossier-state.st-sent { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 35%, var(--line)); }
+/* Fiche — « Formulaire officiel » d'une offre vue sur un agrégateur (gabarit des lignes de Réglages). */
+.m-sect p.official-url { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+.m-sect p.official-url a { font-family: var(--font-mono); font-size: 1.15rem; overflow-wrap: anywhere; }
+.m-sect p.official-hint { margin-top: 12px; font-size: 1.15rem; color: var(--ink-3); }
+.official-list { list-style: none; margin: 6px 0 0; padding: 0; max-width: 64ch; }
+.official-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; min-height: 34px; padding: 7px 8px; border-top: 1px solid var(--line-soft); font-size: 1.2rem; color: var(--ink-2); text-align: left; }
+.official-list li:first-child .official-row { border-top: 0; }
+.official-row:hover:not(:disabled) { background: color-mix(in oklab, var(--bg-card) 55%, transparent); color: var(--ink); }
+.official-row:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.official-row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.official-row .loc { font-size: 1.1rem; color: var(--ink-3); white-space: nowrap; }
+.src-form.official-form { grid-template-columns: minmax(0, 1fr) auto; margin: 12px 0 0; max-width: 64ch; }
+@media (max-width: 640px) {
+  .official-row { grid-template-columns: minmax(0, 1fr); gap: 2px; min-height: 44px; }
+  .official-row .t { white-space: normal; }
+}
+
 .m-sect p.dossier-line { font-size: 1.25rem; color: var(--ink-2); margin: -2px 0 10px; }
 /* L'annonce Greenhouse que le dossier vise (type de contrat, durée), sous le résumé. */
 .m-sect p.dossier-job { font-size: 1.15rem; color: var(--ink-3); margin: -6px 0 10px; }

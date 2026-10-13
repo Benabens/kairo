@@ -12,6 +12,7 @@ import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
+import { OfficialForm } from "@/components/modal/official-form";
 import { loginFirst, platformOfOffer } from "@/lib/ats";
 import { copilotReady, openInCopilot, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import {
@@ -360,6 +361,8 @@ export function DetailModal() {
                   <button type="button" className="tlink-btn" onClick={() => setPairOpen(false)}>Fermer</button>
                 </div>
               ) : null}
+              {/* Offre vue sur un agrégateur, pas encore envoyée : où candidater pour de bon. */}
+              {app && actions.copilot ? <OfficialForm opp={opp} app={app} /> : null}
               <OfferNetwork opp={opp} linkOpen={linkOpen} onLinkClose={() => setLinkOpen(false)} />
               <ApplyDossier opp={opp} app={app} focusRequest={focusRequest} />
               {cloud && app ? <ApplyCloud opp={opp} app={app} dryRunRequest={dryRunRequest} onCopilot={actions.copilot ? () => run("open_copilot") : undefined} /> : null}

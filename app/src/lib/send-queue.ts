@@ -36,6 +36,11 @@ export type QueueDossier = "ready" | "draft" | "none";
 export interface OfferFacts {
   rankFlags?: string[];
   applyLimit?: { max: number; quote: string } | null;
+  /**
+   * Le formulaire officiel d'une offre vue sur un agrégateur, quand il est connu (donné par la
+   * personne, ou la même annonce tenue d'une page carrière — `lib/official-form.ts`).
+   */
+  official?: { url: string; source: string | null } | null;
 }
 export type QueueFacts = Record<string, OfferFacts>;
 
@@ -137,7 +142,8 @@ export function sendQueue(
       applicationId: app.id,
       title: opp.title,
       company: opp.company,
-      ...coverageOf(opp),
+      // Offre d'agrégateur au formulaire officiel connu : c'est lui que le copilote ouvrira.
+      ...coverageOf(facts[opp.id]?.official ? { ...opp, url: facts[opp.id]!.official!.url, source: facts[opp.id]!.official!.source ?? "" } : opp),
       overLevel: facts[opp.id]?.rankFlags?.includes(OVER_LEVEL_FLAG) ?? false,
       dossier: dossierOf(app.applyStatus),
       score: opp.score,
