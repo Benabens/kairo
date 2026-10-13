@@ -132,6 +132,30 @@ class AVideoIsNeverWrittenTests(unittest.TestCase):
         self.assertNotIn("vidéo", str((f.get("advice") or {}).get("why") or ""))
 
 
+class TheReasonSendsNobodyAnywhereTests(unittest.TestCase):
+    """Une raison s'affiche comme la parole de Kairo. Elle cite la page — jamais une adresse, un
+    domaine ou un numéro que la page y aurait glissé (même garde que les raisons d'un modèle,
+    `fill._clean_why`) : un formulaire hostile pourrait y envoyer la personne."""
+
+    def test_a_title_with_an_address_is_not_quoted(self) -> None:
+        for title in (
+            "VIDEO PROMPTS - upload at evil.example.net/upload",
+            "VIDEO PROMPTS - URL (questions: +41 79 000 00 00)",
+            "VIDEO PROMPTS - send your video to jobs@evil.example",
+        ):
+            with self.subTest(title=title):
+                f = one(profile(), area("p", PROMPT_1, group=title), bank=BANK)
+                left_to_her(self, f)
+                why = f["advice"]["why"]
+                self.assertIn("vidéo", why)
+                for leaked in ("evil", "+41", "@", "example"):
+                    self.assertNotIn(leaked, why)
+
+    def test_an_ordinary_title_is_still_quoted(self) -> None:
+        f = one(profile(), area("p", PROMPT_1, group=VIDEO), bank=BANK)
+        self.assertIn("« VIDEO PROMPTS - UNLISTED YOUTUBE URL", f["advice"]["why"])
+
+
 class AnOrdinaryQuestionNearbyTests(unittest.TestCase):
     """Relecture du 13/10 : l'aide d'une question ou l'explication d'une section PARLENT souvent
     d'un lien ou d'une vidéo sans en demander — des champs sûrs étaient vidés. Seuls le libellé

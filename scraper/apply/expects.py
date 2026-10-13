@@ -92,16 +92,26 @@ def is_link(value: object) -> bool:
     return isinstance(value, str) and bool(_RX_URL.fullmatch(value.strip()))
 
 
+# Ce qui, cité dans une raison, enverrait la personne ailleurs : une adresse, un domaine, un
+# e-mail, un numéro (même garde que `fill._RX_ELSEWHERE` pour les raisons d'un modèle).
+_RX_ELSEWHERE = re.compile(
+    r"https?://|www\.|@|\b[a-z0-9-]+\.[a-z]{2,}\b(?!\.)|\d[\d .-]{7,}\d", re.I
+)
+
+
 def why(asked: Expected) -> str:
-    """Ce que la personne lit : ce qu'on attend d'elle, et ce qui, dans la page, le dit."""
+    """Ce que la personne lit : ce qu'on attend d'elle, et ce qui, dans la page, le dit. Le
+    passage de la page n'est cité que s'il n'envoie nulle part : cette phrase s'affiche comme la
+    parole de Kairo, et c'est la page qui l'a écrite."""
     quoted = re.sub(r"\s+", " ", asked.said).strip()
     quoted = quoted if len(quoted) <= 90 else quoted[:89].rstrip() + "…"
+    said = "" if _RX_ELSEWHERE.search(asked.said) else f" (« {quoted} »)"
     if asked.kind == VIDEO:
         return (
-            f"Cette question attend une vidéo, pas un texte (« {quoted} ») : enregistre-la, "
+            f"Cette question attend une vidéo, pas un texte{said} : enregistre-la, "
             "puis colle son lien ici."
         )
-    return f"Ce champ attend un lien, pas un texte (« {quoted} ») : colle-le ici."
+    return f"Ce champ attend un lien, pas un texte{said} : colle-le ici."
 
 
 def refused(q_type: str, asked: Expected | None, value: object) -> str | None:
