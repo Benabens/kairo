@@ -60,7 +60,19 @@ Trois points à savoir :
 dans `opportunity.signals` (migration 091) — un fait de l'annonce, valable pour tous les comptes :
 
 - `countries` : pays du poste, lus dans le libellé de lieu (`scoring/geo.py`). Sinon dans un lieu
-  nommé en fin de titre, sinon dans la phrase « authorized to work in … » de la description ;
+  nommé en fin de titre, sinon dans la phrase « authorized to work in … » de la description.
+  Une annonce à plusieurs lieux les donne tous : « London, Paris, Hong Kong, Tokyo » est une
+  liste de villes, pas « ville, région, pays ». Une liste, c'est au moins deux villes connues
+  de pays **différents** (Hong Kong, Singapour, Luxembourg et Monaco comptent comme des
+  villes). Deux villes d'un même pays ressemblent trop à « ville, région » pour trancher :
+  « Seattle, Washington, United States », « Winterthur, Zurich, Switzerland » et « Berlin,
+  Munich, Germany » restent un seul lieu. Après une première ville, le nom d'un État
+  américain est l'État (« Vancouver, Washington ») ;
+- `no_text` : l'annonce d'un stage ou d'un emploi n'a pas de texte (reprise d'un agrégateur).
+  Rien n'a pu être lu au-delà du titre. Jamais posé pour un programme, un événement ou une
+  offre ajoutée à la main ;
+- `level_open` : le titre dit que le bachelor suffit (« Bachelor Thesis », « Bac+3 »,
+  « Bachelor/Master »). Aucune exigence à retenir, mais le niveau n'est pas inconnu ;
 - `lang`, `lang_sure` : langue de l'annonce. Sûre quand l'écriture le montre (coréen, japonais,
   chinois, hébreu, arabe) ou le texte de la description. Pas sûre quand seuls des mots du titre
   la suggèrent (« (m/w/d) », « Stage », « Werkstudent ») : une telle annonce est souvent en
@@ -119,6 +131,7 @@ tombe jamais à 0 (palier réservé aux offres écartées).
 | | deux crans (master demandé à un bachelor) | × 0,4 | `niveau:trop-haut` |
 | | trois crans et plus (doctorat demandé à un bachelor) | × 0,2 | `niveau:trop-haut` |
 | | formulation ambiguë | × 0,85 | `niveau:à-vérifier` |
+| | annonce sans texte, aucun niveau lu dans le titre (`no_text`) | × 0,85 | `niveau:à-vérifier` |
 | Langue | annonce dans une langue non déclarée | × 0,3 | `langue:non-parlée` |
 | | langue seulement suggérée par le titre | × 0,85 | `langue:à-vérifier` |
 | Contrat | annonce rangée en stage, sans mention de stage (`role` = `unmarked`) | × 0,5 | `type:à-vérifier` |
@@ -132,6 +145,19 @@ pour tous les comptes. La moitié, c'est sous le plafond des postes salariés du
 (`scoring/llm.JOB_CEILING`, 49) même pour la meilleure note. Elle ne joue que dans l'espace des
 stages : un compte qui cherche un emploi garde ses notes dans l'espace des postes. Au 13/10,
 3 750 lignes sans mention de stage viennent de LinkedIn et d'Indeed, 16 des pages carrières.
+
+**Annonce sans texte** (décision de Ben du 13/10). Elle garde la note d'intérêt que l'IA a
+donnée sur le titre seul, sans que ni le niveau ni le reste aient pu être vérifiés : elle
+passe derrière les annonces lues, sans jamais être écartée. Raison affichée : « annonce sans
+texte : niveau non vérifié ». La règle ne joue que pour un compte qui a déclaré son niveau
+(champ vide = règle éteinte) et se tait dès que le titre dit un niveau : s'il en demande un
+plus haut, c'est la règle du niveau qui juge, seule ; s'il dit que le bachelor suffit
+(`level_open`), rien n'est retiré. Ce qu'une annonce sans texte n'a pas permis de lire ne se
+paie qu'une fois : quand la langue n'est devinée que sur le titre (`langue:à-vérifier`), les
+deux relevés s'affichent mais un seul facteur s'applique.
+
+La présélection des offres que l'IA lit sous quota (`scoring/account.py`) trie sur ce même
+facteur : à note égale, une annonce sans texte passe après celles qui en ont un.
 
 Une annonce multi-lieux prend le meilleur de ses pays. Exemples réels : Meta à New York 96 → 53 ;
 NVIDIA à Taipei 92 → 18 ; NAVER Cloud à Séoul, en coréen, 92 → 6 ; « stage de fin d'études » à
@@ -158,8 +184,9 @@ Par-dessus, `scraper/dedupe.py` calcule une clé de rapprochement, `opportunity.
   sources nomment différemment le même employeur → on ajoute une ligne à la liste ;
 - **titre** : sans accents, sans mention de genre (H/F, m/w/d). L'année, la saison et l'équipe
   restent : elles distinguent deux annonces ;
-- **ville** : premier segment du lieu sous un nom unique (`geo.city_key` : Zürich = Zurich,
-  Warszawa = Warsaw, « Paris 1er » = Paris, « 上海市 » = Shanghai) ;
+- **ville** : la ville du premier lieu sous un nom unique (`geo.city_key` : Zürich = Zurich,
+  Warszawa = Warsaw, « Paris 1er » = Paris, « 上海市 » = Shanghai ; « Switzerland, Zurich », le
+  pays d'abord comme l'écrit Workday, donne Zurich) ;
 - **espace** : un stage et un poste salarié de même titre restent deux offres.
 
 Par clé, `dedupe.elect` garde une ligne : une ligne ouverte à tous les comptes d'abord (le
@@ -167,6 +194,17 @@ drapeau `owner_only` de la base fait foi, pas le nom de la source), puis celle q
 puis la plus ancienne. Les autres reçoivent `duplicate_of` = la ligne gardée. Restent deux offres :
 deux annonces de la même page carrières (un ATS liste chaque poste une fois), deux lignes dont le
 pays diffère. C'est un fait du catalogue, le même pour tous.
+
+**Annonce à plusieurs lieux** (13/10). Une page carrière écrit sur UNE ligne une annonce
+ouverte dans plusieurs villes (« London, Paris, Hong Kong, Tokyo ») ; un agrégateur en fait une
+ligne par ville, sans texte. `dedupe.gather` regroupe les lignes qui partagent la clé d'une
+des villes de l'annonce (`dedupe.cluster_keys` : la clé enregistrée reste celle de la première
+ville, rien ne change en base). Dans un tel groupe, `elect` garde l'annonce à plusieurs
+lieux, et une ligne ne passe derrière elle que si elle en nomme **tous** les lieux, ville et
+pays (« Cambridge, MA » n'est pas le Cambridge d'une liste anglaise). Jamais une ligne
+ouverte à tous derrière une annonce réservée au propriétaire, ni une autre annonce de la
+même page carrières. Tout le reste s'élit comme avant, clé par clé : sans page carrière deux
+villes restent deux offres, et une ville que la liste ne nomme pas reste visible.
 
 Rien n'est supprimé. La ligne cachée garde son URL. Ce que voit chaque compte se décide dans sa
 lecture (`rerank.plan_readings`) :
@@ -397,8 +435,50 @@ une seule ligne côté employeur et une ligne par ville côté LinkedIn.
 - la fiche montre l'éligibilité quand l'annonce a pu être lue (§ 8), et rien quand elle ne l'a
   pas été : une offre sans texte n'a pas de verdict.
 
-Ce qui débloquerait le reste, par ordre d'effet : (1) les pages carrières de la vingtaine
-d'employeurs qui tiennent la tête ; (2) une règle du barème pour « texte absent, niveau non
-vérifié », qui ferait passer les annonces lues devant celles qui ne le sont pas — c'est un
-changement de barème, donc une décision ; (3) les annonces à plusieurs lieux dans l'élection
-des doublons (8 offres à 70 et plus aujourd'hui).
+Ce qui débloque le reste, par ordre d'effet :
+
+1. les pages carrières de la vingtaine d'employeurs qui tiennent la tête : confié à la
+   session sources (décision de Ben du 13/10) ;
+2. **fait le 13/10** — la règle du barème « annonce sans texte, niveau non vérifié » (§ 4) :
+   les annonces lues passent devant celles qui ne le sont pas ;
+3. **fait le 13/10** — les annonces à plusieurs lieux dans l'élection des doublons (§ 5), et
+   leur lecture : une telle annonce était lue comme un seul pays, parfois le mauvais (§ 3).
+
+## 12. Mesure du 13/10 (lecture v3, barème rank-v3)
+
+Hors ligne, par le vrai code du job, sur un export en lecture seule (25 259 annonces, lectures
+du compte de test propriétaire, même profil simulé qu'au § 10). Avant = ce qui est en prod
+(lecture v2, rank-v2). Une seconde passe n'écrit rien.
+
+| Espace Stages | Avant | Après |
+|---|---:|---:|
+| 90 et plus | 19 | 12 |
+| 80 et plus | 340 | 98 |
+| 70 et plus | 820 | 406 |
+| Offres sans texte parmi les 25 premières | 8 | 0 |
+| … parmi les 50 premières | 27 | 1 |
+| … parmi les 100 premières | 58 | 3 |
+| `niveau:à-vérifier` (toutes offres) | 159 | 11 175 |
+
+- **Annonce sans texte** : 12 719 offres de stage ou d'emploi n'ont pas de texte. Les
+  premières d'hier passent juste sous 80 (Stellantis 95 → 81, MBDA 92 → 78, Airbus 91 → 77) :
+  elles restent dans le palier « Bon », avec leur raison. La tête n'est presque plus faite
+  que d'annonces lues ; les sans-texte qui y restent ont un titre qui dit leur niveau.
+- **Annonces à plusieurs lieux** : 573 au catalogue, dont 561 viennent de pages carrières.
+  106 lignes par ville passent derrière l'annonce de la page carrière ; aucune ligne cachée
+  ne redevient visible. 32 annonces remontent parce que leurs pays sont enfin lus : « Intern
+  Quant Researcher » chez Squarepoint (« London, Paris, New York… ») était lue hors zone et
+  notée 18 ; elle est à 88.
+
+Le facteur de la règle « sans texte » se règle en une constante (`_NO_TEXT_FACTOR`). Sur le
+même export, pour les stages :
+
+| Facteur | 80 et plus | 70 et plus | Sans texte dans les 50 / 100 premières |
+|---|---:|---:|---|
+| aucun (aujourd'hui) | 340 | 820 | 27 / 58 |
+| × 0,95 | 216 | 739 | 6 / 36 |
+| × 0,90 | 106 | 570 | 2 / 8 |
+| **× 0,85 (retenu)** | 98 | 406 | 1 / 3 |
+
+0,85 est le facteur du relevé `niveau:à-vérifier` déjà en place pour une formulation ambiguë :
+un même relevé, un même poids.
