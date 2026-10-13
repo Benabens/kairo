@@ -783,3 +783,27 @@ n'existe pas. (2) Une étape qui dépend d'une élection (doublons) se place apr
 scan, pas dans le script qui écrit le catalogue. (3) Une variable de dépôt posée n'est pas une
 variable transmise : la relire dans le `env:` du workflow.
 
+## 13/10/2026 — Sources directes, étape D : sources réservées activées, employeurs de la tête du classement (session sources, branche `sources-4`)
+
+**Brief** (Cowork, décisions prises pour Ben) : activer Société Générale, G-Research et D. E. Shaw pour le propriétaire
+seul ; lire les pages carrières des employeurs qui tiennent la tête du classement sans texte (MBDA, Dassault Systèmes,
+CEA, Airbus, Stellantis, EDF, Sopra Steria, Framatome, Thales, Safran…), plateforme vérifiée et conditions lues pour
+chacun ; mesurer avant / après sur les 100 premiers stages.
+
+**Livré** (rien en prod) : les trois sources réservées activées ; connecteur **Talentsoft** (CEA, Stellantis,
+Framatome) ; Airbus par le connecteur Workday ; les quatre réservés au propriétaire. Dassault Systèmes, EDF, Safran,
+MBDA : pas de collecte (conditions ou défi anti-robot). Thales (Phenom) et Sopra Steria (Attrax) : identifiés,
+connecteur non écrit. Six boards de fournisseur ajoutés (Pinterest, MongoDB, Artefact, Snowflake, Pinely, RAI
+Institute). Migration 107 (clé d'une offre Talentsoft = son numéro). L'audit ne lit plus la page carrière d'un site
+fermé aux robots (`probe: false`). 66 boards collectés, 7 réservés.
+
+**Mesure** (`docs/SOURCES.md` § 12) : 58 des 100 premiers stages sans texte avant ; 50 projetés après. Sur les dix
+offres de tête des quatre employeurs français désormais lus, six ne sont plus publiées chez l'employeur.
+
+**Leçons** : (1) une offre de tête sans texte est souvent une annonce FERMÉE que LinkedIn garde : lire la page carrière
+ne la rend pas, la mesure le dit avant d'écrire le connecteur suivant. (2) Avant un connecteur maison, demander aux
+API de Greenhouse, Lever et Ashby si l'employeur y a un board : six requêtes ont rapporté autant que le connecteur
+Talentsoft. (3) Sur une plateforme où chaque client nomme ses champs (Talentsoft), enregistrer une fiche par client
+avant de croire le lieu : « Europe » pour pays chez l'un, pas de ville chez l'autre, vus seulement à la répétition.
+(4) Le test d'accord entre la clé SQL et les identifiants des connecteurs a arrêté une fausse lecture (Workday lisait
+`_42102.aspx` comme un numéro de réquisition) avant toute donnée.
