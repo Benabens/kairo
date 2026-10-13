@@ -19,20 +19,21 @@ Masters dans ce dossier ; dans l'app, `app/src/components/shell/brand.tsx` ; fic
 | Grandeur | Valeur | En fraction de la stèle (H) |
 |---|---|---|
 | Hauteur de la stèle dans le lockup | 795 (= 1,06 × ascendante) | 1 H |
-| Ascendante (k, point du i) | 750 | 0,943 H |
-| Hauteur d'x | 510 | 0,642 H |
-| Épaisseur de trait (toutes les lettres) | 137,7 (= 0,27 × hauteur d'x) | 0,173 H |
-| Fût du i-comète (= celui de la stèle) | 110,3 ; traînée 147,1 ; point r 98,1 | 0,139 H |
-| Écart stèle → mot | 225 (= 0,30 × ascendante) | 0,283 H |
-| Chasse du mot | 2 492,5 | 3,135 H |
-| Lockup complet | 3 512,5 × 795 | ratio **4,418 : 1** |
+| Mot dans le lockup | réduit à **74 %**, **centré verticalement** sur la stèle (boîte ligne de base → ascendante) | — |
+| Ascendante (k, point du i) | 750 (555 dans le lockup) | 0,698 H |
+| Hauteur d'x | 510 (377 dans le lockup) | 0,475 H |
+| Épaisseur de trait (toutes les lettres) | 137,7 (= 0,27 × hauteur d'x ; 102 dans le lockup) | 0,128 H |
+| Fût du i-comète (= celui de la stèle) | 110,3 ; traînée 147,1 ; point r 98,1 (× 0,74 dans le lockup) | 0,103 H |
+| Écart stèle → mot | 195 (= 0,26 × ascendante) | 0,245 H |
+| Chasse du mot | 2 492,5 (1 844,5 dans le lockup) | 2,320 H |
+| Lockup complet | 2 834,5 × 795 | ratio **3,565 : 1** |
 | Mot seul (boîte, dépassement du o compris) | 2 492,5 × 769,3 | ratio **3,240 : 1** |
 
-Dans l'app, la stèle et le mot sont deux SVG côte à côte (la sidebar replie le mot en rail) : **stèle 32 px → écart 9 px
-→ mot 31 px** reproduit le lockup au pixel près (`globals.css`, `.brand`). Partout ailleurs, `<KairoLockup height={H}>`
+Dans l'app, la stèle et le mot sont deux SVG côte à côte, centrés (la sidebar replie le mot en rail) : **stèle 32 px →
+écart 8 px → mot 23 px** (boîte du mot = 0,716 H) reproduit le lockup au pixel près (`globals.css`, `.brand`). Partout ailleurs, `<KairoLockup height={H}>`
 (H = hauteur de la stèle) : connexion et accueil 28, pages légales et aide 22.
 
-Régénérer les masters : `cd docs/brand && AVAR=1 python3 build_wordmark.py` (écrit `kairo-lockup-p1.svg` et
+Régénérer les masters : `cd docs/brand && AVAR=1 WS=0.74 python3 build_wordmark.py` (écrit `kairo-lockup-p1.svg` et
 `kairo-wordmark-p1.svg`, identiques aux masters à la ligne `<title>` près). Images de partage :
 `node scripts/brand/share-images.mjs` (OG 1200 × 630 de l'app + aperçu GitHub 1280 × 640, Chrome headless, police
 Overused Grotesk OFL en ligne).
@@ -40,8 +41,9 @@ Overused Grotesk OFL en ligne).
 ## 3. Zone de protection et tailles minimales
 
 - **Zone de protection** : la moitié de la hauteur de la stèle (½ H) de tous côtés, rien dedans. Elle suit l'échelle.
-- **Tailles minimales à l'écran** : lockup **20 px** de haut (stèle 20, hauteur d'x 13) · mot seul **14 px** de boîte ·
-  stèle seule **16 px** (favicon : `favicon.svg`, même dessin). En dessous, la gravure du i se bouche : on ne descend pas.
+- **Tailles minimales à l'écran** : lockup **20 px** de haut (stèle 20, hauteur d'x du mot 9,5 : la nav de la landing) ·
+  mot seul **14 px** de boîte · stèle seule **16 px** (favicon : `favicon.svg`, même dessin). En dessous, la gravure du i
+  se bouche : on ne descend pas.
 - Un seul réglage pilote tout : la hauteur. Jamais de largeur imposée (le ratio est fixe).
 
 ## 4. Couleur

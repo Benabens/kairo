@@ -69,7 +69,7 @@ export function Sidebar() {
     <aside className="sidebar">
       <Link className="brand" href="/" aria-label="Kairo — accueil">
         <KairoMark className="mark" size={32} />
-        <KairoWordmark className="wordmark" height={31} />
+        <KairoWordmark className="wordmark" height={23} />
       </Link>
 
       <nav className="side-sec" aria-label="Navigation">

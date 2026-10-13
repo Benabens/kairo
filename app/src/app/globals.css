@@ -91,14 +91,14 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   background: var(--bg-side);
   border-right: 1px solid var(--line);
 }
-/* Logo : stèle + mot aux proportions du lockup v9 (stèle 32 → écart 9 → mot 31, docs/brand/LOGO.md). */
+/* Logo : stèle + mot aux proportions du lockup v9 (stèle 32 → écart 8 → mot 23 centré, docs/brand/LOGO.md). */
 .brand {
-  display: flex; align-items: center; gap: 9px;
+  display: flex; align-items: center; gap: 8px;
   padding: 4px 8px 4px 6px; margin-bottom: 16px;
   font-size: 1.45rem; font-weight: 600; letter-spacing: -0.015em;
 }
 .brand .mark { flex: none; display: grid; place-items: center; width: 32px; height: 32px; }
-.brand .wordmark { flex: none; height: 31px; width: auto; }
+.brand .wordmark { flex: none; height: 23px; width: auto; }
 
 .side-sec { display: flex; flex-direction: column; gap: 1px; }
 .side-sec + .side-sec { margin-top: 14px; }   /* Réglages : un lien, pas de titre de section */

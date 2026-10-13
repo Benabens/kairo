@@ -1,5 +1,5 @@
 # Générateur du wordmark « maison v9 » (copie versionnée de design-refs/fonts/kairo-sans/build_v9.py, dossier gitignoré).
-# Usage : cd docs/brand && AVAR=1 python3 build_wordmark.py  → écrit kairo-lockup-p1.svg et kairo-wordmark-p1.svg (= les masters, à renommer).
+# Usage : cd docs/brand && AVAR=1 WS=0.74 python3 build_wordmark.py  → écrit kairo-lockup-p1.svg et kairo-wordmark-p1.svg (= les masters, à renommer).
 """Kairo — wordmark dessiné maison (aucune police tierce : uniquement cercles, rectangles, traits).
 Principe : UNE seule épaisseur de trait pour toutes les lettres = le fût du i-comète de la stèle.
 Hauteurs dérivées de la stèle (base fût 9) : tiret 12 + écart 6 + fût 22 = hauteur d'x ; + écart 6 + point 16 = ascendante.
@@ -91,7 +91,7 @@ for fn in (k, a, i, r, o):
     x = fn(x)
 WORD_W = x
 
-MARK = ASC * 1.06; GAP = 0.30 * ASC
+MARK = ASC * 1.06; WS = float(__import__('os').environ.get('WS', '0.74')); GAP = 0.26 * ASC
 def mark(mx, my, mid):
     s = MARK / 96
     return (f'<g transform="translate({mx:.1f},{my:.1f}) scale({s:.4f})"><mask id="{mid}"><rect width="96" height="96" fill="#fff"/>'
@@ -100,10 +100,11 @@ def mark(mx, my, mid):
             f'<rect width="96" height="96" rx="22" fill="currentColor" mask="url(#{mid})"/></g>')
 defs = "<defs>" + "".join(clips) + "</defs>"
 body = "\n  ".join(parts)
-my = -(ASC / 2 + MARK / 2)
-top = min(my, -ASC - OV); h = max(my + MARK, OV) - top
-lock = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {top:.1f} {MARK+GAP+WORD_W:.1f} {h:.1f}" role="img" aria-label="Kairo" fill="currentColor">\n  '
-        f'{defs}\n  {mark(0, my, "kairo-cut")}\n  <g transform="translate({MARK+GAP:.1f},0)">\n  {body}\n  </g>\n</svg>\n')
+my = -(ASC / 2 + MARK / 2)                      # stèle : centre à y = -ASC/2
+dy = -ASC / 2 + ASC * WS / 2                     # mot réduit (WS) et centré verticalement sur la stèle (boîte ligne de base → ascendante)
+top = my; h = MARK
+lock = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {top:.1f} {MARK+GAP+WORD_W*WS:.1f} {h:.1f}" role="img" aria-label="Kairo" fill="currentColor">\n  '
+        f'{defs}\n  {mark(0, my, "kairo-cut")}\n  <g transform="translate({MARK+GAP:.1f},{dy:.1f}) scale({WS:.4f})">\n  {body}\n  </g>\n</svg>\n')
 word = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {-ASC-OV:.1f} {WORD_W:.1f} {ASC+2*OV:.1f}" role="img" aria-label="Kairo" fill="currentColor">\n  '
         f'{defs}\n  {body}\n</svg>\n')
 tag = f"-p{AVAR}"

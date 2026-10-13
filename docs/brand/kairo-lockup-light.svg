@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -772.5 3512.5 795.0" role="img" aria-label="Kairo" fill="#0a0b0e">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -772.5 2834.5 795.0" role="img" aria-label="Kairo" fill="#0a0b0e">
   <title>Kairo</title>
   <defs><clipPath id="clipk0"><rect x="223.1" y="-510.0" width="530.4" height="510.0"/></clipPath></defs>
   <g transform="translate(0.0,-772.5) scale(8.2812)"><mask id="kairo-cut"><rect width="96" height="96" fill="#fff"/><circle cx="48" cy="25" r="8" fill="#000"/><rect x="43.5" y="39" width="9" height="12" rx="4.5" fill="#000"/><rect x="43.5" y="57" width="9" height="22" rx="4.5" fill="#000"/></mask><rect width="96" height="96" rx="22" fill="#0a0b0e" mask="url(#kairo-cut)"/></g>
-  <g transform="translate(1020.0,0)">
+  <g transform="translate(990.0,-97.5) scale(0.7400)">
   <rect x="63.3" y="-750.0" width="137.7" height="750.0" rx="0.0"/>
   <path d="M610.7,-573.8L291.9,-255.0L610.7,63.8" fill="none" stroke="#0a0b0e" stroke-width="137.7" stroke-linejoin="round" clip-path="url(#clipk0)"/>
   <path d="M1109.2,0L1109.2,-255.0A186.1,186.1 0 0,0 923.1,-441.1L923.1,-441.1A186.1,186.1 0 0,0 737.0,-255.0A186.1,186.1 0 0,0 923.1,-68.9A186.1,186.1 0 0,0 1109.1,-261.5L1109.2,-261.5" fill="none" stroke="#0a0b0e" stroke-width="137.7" stroke-linecap="butt" stroke-linejoin="round"/>
