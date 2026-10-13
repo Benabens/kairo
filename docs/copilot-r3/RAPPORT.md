@@ -1,6 +1,6 @@
 # Copilote — points 23 à 27 du test réel (13/10/2026 au soir)
 
-Branche `copilot-r3`. Source : le brief de Cowork du 13/10 au soir et la note du test réel
+Branche `copilot-r3`, PR #39. Source : le brief de Cowork du 13/10 au soir et la note du test réel
 (« Série de 9 », lignes 23 à 27). Rien n'est appliqué ni déployé par cette session. Valable pour
 tous les comptes : rien n'est écrit pour une personne, une école ou un employeur — les valeurs
 de Ben sont dans son profil. **Aucune migration** (117 à 119 restent libres).
