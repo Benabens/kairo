@@ -23,9 +23,13 @@ import re
 VIDEO, LINK = "video", "link"
 _TEXT_TYPES = ("input_text", "textarea")
 
-# Une vidéo DEMANDÉE : un service où on la dépose, ou « vidéo » avec ce qu'on en fait.
+# Une vidéo DEMANDÉE : « vidéo » avec ce qu'on en fait, ou un service où on la dépose AVEC ce
+# qu'on en attend (« YouTube URL ») — cité seul, c'est une provenance (« LinkedIn, YouTube… »).
+_HOSTS = r"(youtube|vimeo|loom)"
+_ASKED = r"(urls?|links?|liens?|vid[eé]os?)"
 _RX_VIDEO = re.compile(
-    r"\byoutube\b|\bvimeo\b|\bloom\b|\bunlisted\b|non[- ]répertoriée?|"
+    rf"\b{_HOSTS}\b[^.?!]{{0,30}}\b{_ASKED}\b|\b{_ASKED}\b[^.?!]{{0,30}}\b{_HOSTS}\b|"
+    r"\bunlisted\b|non[- ]répertoriée?|"
     r"\bvid[eé]os? (prompt|response|introduction|intro|submission|answer|pitch|presentation|"
     r"interview|url|link|de présentation)s?\b|"
     r"\b(record|film|submit|upload|share|send|provide|attach|make|enregistre\w*|envoie\w*|"

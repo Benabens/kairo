@@ -85,6 +85,9 @@ class AVideoIsNeverWrittenTests(unittest.TestCase):
         for label in (
             "Tell us about your experience with video editing",
             "Why do you want to work on our video games?",
+            # Un service cité comme provenance n'est pas une vidéo demandée.
+            "How did you hear about us? (LinkedIn, YouTube, job board, friend)",
+            "Jane Street Tech Talk on YouTube",
         ):
             with self.subTest(label=label):
                 self.assertIsNone(expects.wanted(label))
