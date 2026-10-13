@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unittest
 
-from scoring.geo import countries_of
+from scoring.geo import city_key, city_keys, countries_of
 
 
 class CountryNameTests(unittest.TestCase):
@@ -115,6 +115,70 @@ class SeveralPlacesTests(unittest.TestCase):
 
     def test_same_country_once(self) -> None:
         self.assertEqual(countries_of("Chicago or New York"), ("US",))
+
+
+class CityListTests(unittest.TestCase):
+    """Une annonce à plusieurs lieux : une page carrière les écrit dans UN libellé, séparés
+    par des virgules, là où un agrégateur fait une ligne par ville."""
+
+    def test_a_list_of_cities_names_every_country(self) -> None:
+        self.assertEqual(countries_of("London, Paris, Hong Kong, Tokyo"), ("GB", "FR", "HK", "JP"))
+        self.assertEqual(countries_of("New York, London, or Paris"), ("US", "GB", "FR"))
+        self.assertEqual(
+            countries_of("London, Paris, Wrocław, Zurich, Dubai, Aarhus, Amsterdam"),
+            ("GB", "FR", "PL", "CH", "AE", "DK", "NL"),
+        )
+        self.assertEqual(countries_of("New York, NY, London"), ("US", "GB"))
+        self.assertEqual(countries_of("Hong Kong, Singapore"), ("HK", "SG"))
+
+    def test_every_city_of_a_list_is_a_place_of_the_posting(self) -> None:
+        self.assertEqual(
+            city_keys("London, Paris, Hong Kong, Tokyo"), ("london", "paris", "hong kong", "tokyo")
+        )
+        self.assertEqual(city_keys("New York, London, or Paris"), ("new york", "london", "paris"))
+        self.assertEqual(city_keys("Berlin, Munich, Germany"), ("berlin", "munich"))
+        self.assertEqual(city_keys("Shanghai or Hong Kong"), ("shanghai", "hong kong"))
+        self.assertEqual(city_key("London, Paris, Hong Kong, Tokyo"), "london")
+
+    def test_a_city_with_its_region_and_country_stays_one_place(self) -> None:
+        for label, country, city in (
+            ("Zurich, Zurich, Switzerland", "CH", "zurich"),
+            ("Paris, Île-de-France, France", "FR", "paris"),
+            ("New York, New York, United States", "US", "new york"),
+            ("London, England, United Kingdom", "GB", "london"),
+            ("Berlin, BE, DE", "DE", "berlin"),
+            ("Dublin, County Dublin, Ireland", "IE", "dublin"),
+            ("Montreal, Quebec, Canada", "CA", "montreal"),
+            ("Toronto, CA", "CA", "toronto"),
+            # Un nom de ville connu ailleurs, suivi de son vrai pays : le pays tranche.
+            ("Cambridge, Massachusetts, United States", "US", "cambridge"),
+            ("Cambridge, United States", "US", "cambridge"),
+            ("San Jose, Costa Rica", "CR", "san jose"),
+            # Une région qui porte le nom d'une ville n'est pas une seconde ville.
+            ("Santa Clara, San Francisco Bay Area", "US", "santa clara"),
+            ("Greater London, England, UK", "GB", "london"),
+        ):
+            self.assertEqual(countries_of(label), (country,), label)
+            self.assertEqual(city_keys(label), (city,), label)
+
+    def test_a_country_written_before_its_city_gives_the_city(self) -> None:
+        # Workday : « Pays, Ville ».
+        self.assertEqual(city_key("Switzerland, Zurich"), "zurich")
+        self.assertEqual(city_key("Poland, Warsaw"), "warsaw")
+        self.assertEqual(city_key("Germany, Munich"), "munich")
+        self.assertEqual(countries_of("Switzerland, Zurich"), ("CH",))
+        self.assertEqual(city_key("United States, California"), "united states")
+
+    def test_letters_that_do_not_decompose_are_kept(self) -> None:
+        # « ł », « ø » ne sont pas « l + accent » : elles disparaissaient du nom.
+        self.assertEqual(city_key("Wrocław, Dolnośląskie, Poland"), city_key("Wroclaw, PL"))
+        self.assertEqual(city_key("København, Capital Region, Denmark"), "copenhagen")
+        self.assertEqual(countries_of("Wrocław"), ("PL",))
+
+    def test_no_place_gives_no_city(self) -> None:
+        self.assertEqual(city_keys(""), ())
+        self.assertEqual(city_keys(None), ())
+        self.assertEqual(city_keys("Remote"), ("remote",))
 
 
 class UnknownTests(unittest.TestCase):
