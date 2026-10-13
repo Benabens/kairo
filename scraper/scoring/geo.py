@@ -633,37 +633,35 @@ def _known_city(raw: str) -> str | None:
     return city if city in _COUNTRY_BY_CITY else None
 
 
+# Villes-États : leur nom est celui d'un pays, mais dans une liste de villes c'en est une.
+_CITY_STATES = {"hong kong": "HK", "singapore": "SG", "luxembourg": "LU", "monaco": "MC"}
+
+
 def _listed(place: str) -> list[tuple[str, str]] | None:
     """(ville, pays) de chaque lieu d'un libellé écrit comme une LISTE — « London, Paris,
     Hong Kong, Tokyo » : une page carrière met dans une ligne ce qu'un agrégateur éclate en
     une ligne par ville. None pour un lieu seul (« Paris, Île-de-France, France »).
 
-    Une liste, c'est au moins deux villes connues, de pays différents ou sans rien d'autre
-    autour qu'un pays ; ou seulement des pays (« Hong Kong, Singapore »). Une ville suivie
-    de sa région ou de son vrai pays reste un lieu : « Cambridge, Massachusetts, United
-    States » n'est pas Cambridge au Royaume-Uni."""
-    named: list[tuple[str, str, bool]] = []  # (nom, pays, c'est une ville), dans l'ordre
-    plain = True  # rien d'autre que des villes et des pays
-    for segment in _SPLIT_SEGMENTS.split(place):
-        if not segment.strip():
-            continue
+    Une liste, c'est au moins deux villes connues de pays DIFFÉRENTS. Deux villes d'un même
+    pays ressemblent trop à « ville, région » (« Seattle, Washington », « Winterthur,
+    Zurich ») : dans le doute, un seul lieu. Après une première ville, le nom d'un État
+    américain est l'État (« Vancouver, Washington », « Rome, New York ») ; il ne redevient
+    une ville que dans un libellé que deux autres villes ont déjà établi comme une liste."""
+    named: list[tuple[str, str, bool]] = []  # (ville, pays, sans ambiguïté), dans l'ordre
+    segments = [s for s in _SPLIT_SEGMENTS.split(place) if s.strip()]
+    for position, segment in enumerate(segments):
+        folded = _fold(segment)
         city = _known_city(segment)
-        country = None if city else _COUNTRY_BY_NAME.get(_fold(segment))
         if city:
-            named.append((city, _COUNTRY_BY_CITY[city], True))
-        elif country:
-            named.append((_fold(segment), country, False))
-        else:
-            plain = False
-    cities = {name for name, _, is_city in named if is_city}
-    covered = {country for _, country, is_city in named if is_city}
-    if len(cities) >= 2 and (len(covered) >= 2 or plain):
-        # Le pays écrit après ses villes (« Berlin, Munich, Germany ») n'est pas un lieu de plus.
-        kept = [(n, c) for n, c, is_city in named if is_city or c not in covered]
-        return list(dict.fromkeys(kept))
-    if not cities and plain and len({country for _, country, _ in named}) >= 2:
-        return list(dict.fromkeys((n, c) for n, c, _ in named))
-    return None
+            named.append(
+                (city, _COUNTRY_BY_CITY[city], not position or folded not in _US_STATE_NAMES)
+            )
+        elif folded in _CITY_STATES:
+            named.append((folded, _CITY_STATES[folded], True))
+    sure = {(name, country) for name, country, unambiguous in named if unambiguous}
+    if len({name for name, _ in sure}) < 2 or len({country for _, country in sure}) < 2:
+        return None
+    return list(dict.fromkeys((name, country) for name, country, _ in named))
 
 
 def _one_city(place: str) -> str:

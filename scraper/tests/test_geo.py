@@ -129,14 +129,16 @@ class CityListTests(unittest.TestCase):
             ("GB", "FR", "PL", "CH", "AE", "DK", "NL"),
         )
         self.assertEqual(countries_of("New York, NY, London"), ("US", "GB"))
+        # Une ville-État compte comme une ville.
         self.assertEqual(countries_of("Hong Kong, Singapore"), ("HK", "SG"))
+        self.assertEqual(countries_of("London, Singapore"), ("GB", "SG"))
+        self.assertEqual(countries_of("London, Paris, New York"), ("GB", "FR", "US"))
 
     def test_every_city_of_a_list_is_a_place_of_the_posting(self) -> None:
         self.assertEqual(
             city_keys("London, Paris, Hong Kong, Tokyo"), ("london", "paris", "hong kong", "tokyo")
         )
         self.assertEqual(city_keys("New York, London, or Paris"), ("new york", "london", "paris"))
-        self.assertEqual(city_keys("Berlin, Munich, Germany"), ("berlin", "munich"))
         self.assertEqual(city_keys("Shanghai or Hong Kong"), ("shanghai", "hong kong"))
         self.assertEqual(city_key("London, Paris, Hong Kong, Tokyo"), "london")
 
@@ -157,9 +159,25 @@ class CityListTests(unittest.TestCase):
             # Une région qui porte le nom d'une ville n'est pas une seconde ville.
             ("Santa Clara, San Francisco Bay Area", "US", "santa clara"),
             ("Greater London, England, UK", "GB", "london"),
+            ("Seattle, Washington, United States", "US", "seattle"),
+            ("Redmond, Washington, United States", "US", "redmond"),
+            ("Seattle, Washington", "US", "seattle"),
+            ("Winterthur, Zurich, Switzerland", "CH", "winterthur"),
+            ("Courbevoie, Paris, France", "FR", "courbevoie"),
+            # Deux villes d'un même pays : trop proche de « ville, région » pour trancher.
+            ("Berlin, Munich, Germany", "DE", "berlin"),
+            # Un territoire et son pays ne sont pas deux lieux.
+            ("Hong Kong, China", "HK", "hong kong"),
         ):
             self.assertEqual(countries_of(label), (country,), label)
             self.assertEqual(city_keys(label), (city,), label)
+
+    def test_a_state_named_like_a_city_abroad_is_not_a_second_city(self) -> None:
+        # « Vancouver, Washington » est aux États-Unis : Washington y est l'État, et ce
+        # libellé se lit comme avant — jamais comme deux villes de deux pays.
+        self.assertEqual(city_keys("Vancouver, Washington"), ("vancouver",))
+        self.assertEqual(city_keys("Rome, New York, United States"), ("rome",))
+        self.assertEqual(countries_of("Rome, New York, United States"), ("US",))
 
     def test_a_country_written_before_its_city_gives_the_city(self) -> None:
         # Workday : « Pays, Ville ».

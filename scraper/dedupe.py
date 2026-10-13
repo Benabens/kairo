@@ -291,36 +291,72 @@ def _elect_one_place(members: list[dict]) -> dict[str, str | None]:
     return verdict
 
 
+def _same_key(members: list[dict]) -> dict[str, str | None]:
+    """L'élection entre lignes d'une même clé : deux lignes dont le pays se lit et diffère
+    (« Cambridge, UK » / « Cambridge, MA ») ne sont pas la même annonce ; une ligne sans pays
+    lisible rejoint le groupe le plus nombreux."""
+    by_country: dict[str, list[dict]] = {}
+    unplaced: list[dict] = []
+    for member in members:
+        countries = countries_of(str(member.get("location") or ""))
+        (by_country.setdefault(countries[0], []) if countries else unplaced).append(member)
+    if not by_country:
+        return _elect_one_place(unplaced) if unplaced else {}
+    largest = min(by_country, key=lambda c: (-len(by_country[c]), c))
+    by_country[largest] += unplaced
+    verdict: dict[str, str | None] = {}
+    for group in by_country.values():
+        verdict.update(_elect_one_place(group))
+    return verdict
+
+
+def _lists(hub: dict, member: dict) -> bool:
+    """L'annonce à plusieurs lieux `hub` nomme-t-elle tous les lieux de `member` (villes, et
+    pays quand ils se lisent : « Cambridge, MA » n'est pas le Cambridge d'une liste anglaise) ?"""
+    hub_place, place = str(hub.get("location") or ""), str(member.get("location") or "")
+    cities = set(city_keys(place))
+    return (
+        bool(cities)
+        and cities <= set(city_keys(hub_place))
+        and set(countries_of(place)) <= set(countries_of(hub_place))
+    )
+
+
 def elect(members: list[dict]) -> dict[str, str | None]:
     """Pour les lignes d'une même annonce (`gather`) : {id: None si elle reste visible, sinon
     l'id de la ligne gardée}. Lignes : `id`, `source`, `owner_only`, `has_description`,
-    `scraped_at`, `location`.
+    `scraped_at`, `location`, `cluster_key`.
 
     Un fait du catalogue, le même pour tous les comptes : ce qu'un compte suit à son kanban
     n'y entre pas (`rerank.plan_readings` s'en charge, compte par compte).
 
-    Deux lignes dont le pays se lit et diffère (« Cambridge, UK » / « Cambridge, MA ») ne
-    sont pas la même annonce ; une annonce ouverte dans plusieurs pays réunit les lignes de
-    chacun ; une ligne sans pays lisible rejoint le groupe le plus nombreux.
+    Une annonce à plusieurs lieux reste, et une ligne ne passe derrière elle que si elle en
+    nomme tous les lieux — jamais une ligne ouverte à tous derrière une annonce réservée, ni
+    une autre annonce de la même page carrières. Le reste s'élit clé par clé (`_same_key`).
     """
-    by_country: list[tuple[set[str], list[dict]]] = []
-    unplaced: list[dict] = []
-    for member in members:
-        countries = set(countries_of(str(member.get("location") or "")))
-        if not countries:
-            unplaced.append(member)
-            continue
-        group = [member]
-        for other in [g for g in by_country if g[0] & countries]:
-            countries |= other[0]
-            group = other[1] + group
-            by_country.remove(other)
-        by_country.append((countries, group))
-    if not by_country:
-        return _elect_one_place(unplaced) if unplaced else {}
-    largest = min(by_country, key=lambda g: (-len(g[1]), min(g[0])))
-    largest[1].extend(unplaced)
     verdict: dict[str, str | None] = {}
-    for _, group in by_country:
-        verdict.update(_elect_one_place(group))
+    rest = list(members)
+    while True:
+        hubs = [m for m in rest if len(city_keys(str(m.get("location") or ""))) > 1]
+        if not hubs:
+            break
+        hub = min(hubs, key=_keep_order)
+        verdict[str(hub["id"])] = None
+        source = str(hub.get("source") or "")
+        left: list[dict] = []
+        for member in rest:
+            if member is hub:
+                continue
+            same_board = source.startswith("ats:") and member.get("source") == source
+            exposed = bool(hub.get("owner_only")) and not member.get("owner_only")
+            if _lists(hub, member) and not same_board and not exposed:
+                verdict[str(member["id"])] = str(hub["id"])
+            else:
+                left.append(member)
+        rest = left
+    by_key: dict[str, list[dict]] = {}
+    for member in rest:
+        by_key.setdefault(str(member.get("cluster_key") or ""), []).append(member)
+    for group in by_key.values():
+        verdict.update(_same_key(group))
     return verdict

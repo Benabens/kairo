@@ -229,6 +229,78 @@ class ElectTests(unittest.TestCase):
         self.assertEqual(elect(members), {"gh": None, "fr": "gh", "jp": "gh"})
         self.assertEqual(elect(list(reversed(members))), {"gh": None, "fr": "gh", "jp": "gh"})
 
+    def test_a_row_only_hides_behind_a_posting_that_lists_its_city(self) -> None:
+        # Une liste récente, une page « Paris » plus ancienne d'un autre board, une ligne
+        # Tokyo d'un agrégateur : Tokyo ne passe jamais derrière l'annonce de Paris.
+        members = [
+            row(
+                "list",
+                "ats:greenhouse:x",
+                description=True,
+                seen="2026-10-05",
+                location="London, Paris, Tokyo",
+            ),
+            row(
+                "paris",
+                "ats:lever:x",
+                description=True,
+                seen="2026-09-01",
+                location="Paris, France",
+            ),
+            row("tokyo", "linkedin", location="Tokyo, Tokyo, Japan"),
+            row("zurich", "linkedin", location="Zurich, Zurich, Switzerland"),
+        ]
+        want = {"list": None, "paris": "list", "tokyo": "list", "zurich": None}
+        self.assertEqual(elect(members), want)
+        self.assertEqual(elect(list(reversed(members))), want)
+
+    def test_a_reserved_list_never_hides_a_row_open_to_everyone(self) -> None:
+        members = [
+            row(
+                "list",
+                "ats:greenhouse:x",
+                description=True,
+                owner_only=True,
+                location="London, Paris, Tokyo",
+            ),
+            row("paris", "custom:board", description=True, location="Paris, France"),
+            row("tokyo", "linkedin", location="Tokyo, Tokyo, Japan"),
+        ]
+        self.assertEqual(elect(members), {"list": None, "paris": None, "tokyo": "list"})
+
+    def test_a_list_that_names_another_city_is_another_posting(self) -> None:
+        # Deux annonces à plusieurs lieux, de deux boards : la seconde nomme Zurich, que la
+        # première n'a pas. Elle reste, et la ligne de Zurich passe derrière ELLE.
+        members = [
+            row(
+                "one",
+                "ats:greenhouse:x",
+                description=True,
+                seen="2026-09-01",
+                location="London, Paris",
+            ),
+            row(
+                "two", "ats:lever:x", description=True, seen="2026-10-01", location="Paris, Zurich"
+            ),
+            row("zurich", "linkedin", location="Zurich, Zurich, Switzerland"),
+            row("paris", "linkedin", location="Paris, Île-de-France, France"),
+        ]
+        self.assertEqual(
+            elect(members), {"one": None, "two": None, "zurich": "two", "paris": "one"}
+        )
+
+    def test_the_same_city_name_in_another_country_is_not_listed(self) -> None:
+        members = [
+            row(
+                "list",
+                "ats:greenhouse:x",
+                description=True,
+                location="Cambridge, England, UK; Paris, France",
+            ),
+            row("us", "linkedin", location="Cambridge, MA"),
+        ]
+        self.assertEqual(elect(members), {"list": None, "us": None})
+
     def test_alone_is_not_a_duplicate(self) -> None:
         self.assertEqual(elect([row("a", "linkedin")]), {"a": None})
 
