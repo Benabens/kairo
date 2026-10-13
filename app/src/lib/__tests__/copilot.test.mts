@@ -1025,7 +1025,7 @@ describe("« Retenir pour mes prochaines candidatures » (décision du 13/10 : i
 
   it("une réponse propre à l'employeur n'est retenue que pour lui, et le dit", () => {
     const own = one({ key: "q_w", label: "When did you first hear about Pinterest?", type: "multi_value_single_select", kind: "choice", value: "University", options: ["High School", "University"], source: "(aucune source)", edited: true, scope: "employer", survey_key: "q_w" });
-    assert.deepEqual([C.retainRow(own, own.fields[0])!.scope, C.retainRow(own, own.fields[0])!.profile_key], ["pinterest", null]);
+    assert.deepEqual([C.retainRow(own, own.fields[0])!.scope, C.retainRow(own, own.fields[0])!.profile_key], ["Pinterest", null]);
     assert.deepEqual([C.panelFields(own)[0].retain, C.panelFields(own)[0].retainFor], ["offer", "Pinterest"]);
     // Sans nom d'employeur dans le dossier : rien à quoi la rattacher, donc pas retenue.
     const nameless = { ...own, job: { ...own.job, company: null } };

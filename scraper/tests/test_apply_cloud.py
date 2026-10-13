@@ -515,3 +515,35 @@ def test_the_reasons_the_copilot_can_take_over_are_the_ones_the_app_knows():
     in_app = set(re.findall(r"^\s+([a-z_]+): \"", block, re.M))
     assert in_app <= set(apply_worker.REASONS.values()) | {"login_required"}
     assert {"captcha", "handover", "send_closed", "unsupported", "unreachable", "crash"} <= in_app
+
+
+# --------------------------------------------------------------------------- #
+# Questions de diversité : une réponse CHOISIE, jamais un refus par défaut (13/10)
+# --------------------------------------------------------------------------- #
+def diversity(eeo: dict, *, explicit: bool) -> dict:
+    opened = {"eeo": eeo, **({"eeo_explicit": True} if explicit else {})}
+    secret = {"sealed": sealed.seal(opened, ALICE, KEY)}
+    profile, _, _ = cloud.profile_from_rows(
+        profile_rows()["apply_profile"][0], secret, user_id=ALICE, key=KEY
+    )
+    return profile.get("eeo") or {}
+
+
+def test_a_refusal_written_by_default_before_the_13th_is_not_her_answer():
+    # Avant le 13/10, Réglages enregistrait « ne pas répondre » partout, sans rien demander :
+    # ce refus-là n'a jamais été choisi. Ses vraies réponses, elles, restent.
+    legacy = {
+        "gender": "Male",
+        "race": "Decline to self-identify",
+        "veteran": "I don't wish to answer",
+        "disability": "I do not want to answer",
+    }
+    assert diversity(legacy, explicit=False) == {"gender": "Male"}
+
+
+def test_a_refusal_she_chose_is_an_answer_like_any_other():
+    chosen = {"gender": "Decline to self-identify", "race": "White", "veteran": ""}
+    assert diversity(chosen, explicit=True) == {
+        "gender": "Decline to self-identify",
+        "race": "White",
+    }

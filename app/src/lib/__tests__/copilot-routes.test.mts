@@ -1018,7 +1018,7 @@ describe("POST /runs/:id/fields/:key/retain : « Retenir pour mes prochaines can
     const [id] = await start();
     await put(id, "q_when", "University");
     const [, body] = await retain(id, "q_when");
-    assert.deepEqual([kept()[0].scope, (body.field as Row).retain, (body.field as Row).retainFor], ["pinterest", "kept", "Pinterest"]);
+    assert.deepEqual([kept()[0].scope, (body.field as Row).retain, (body.field as Row).retainFor], ["Pinterest", "kept", "Pinterest"]);
   });
 
   it("base sans la migration 115 : dit en clair, rien n'est marqué ; d'un autre compte : 404 ; terminé : 409", async () => {

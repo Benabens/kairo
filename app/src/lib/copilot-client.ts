@@ -353,3 +353,38 @@ export async function setConsentRule(type: AttestationType, choice: AttestationC
   const reply = await call("PUT", `attestations/${encodeURIComponent(type)}`, deps, "Ce réglage n'a pas pu être enregistré. Réessaie dans un instant.", { choice });
   return reply.ok ? { ok: true } : reply;
 }
+
+/* ------------------------------------------------------------------ */
+/* Réponses retenues (décision du 13/10, migration 115)                */
+/* ------------------------------------------------------------------ */
+
+/** Une réponse que la personne a demandé de retenir, telle que Réglages la montre. */
+export interface RetainedAnswer {
+  /** '' : vaut pour toutes ses candidatures ; sinon l'employeur à qui elle est propre. */
+  scope: string;
+  question: string;
+  label: string;
+  /** Sa réponse, en un texte (plusieurs choix : à la suite). */
+  value: string;
+}
+
+export type RetainedAnswers = { ok: true; available: boolean; answers: RetainedAnswer[] } | { ok: false; message: string };
+
+/** Les réponses retenues du compte, la plus récente d'abord. `available` faux : cette mémoire n'existe pas encore sur ce serveur. */
+export async function retainedAnswers(deps: ApiDeps = browserDeps()): Promise<RetainedAnswers> {
+  const reply = await call("GET", "answers", deps, "Tes réponses retenues n'ont pas pu être lues. Recharge la page.");
+  if (!reply.ok) return reply;
+  const rows = Array.isArray(reply.body.answers) ? (reply.body.answers as Record<string, unknown>[]) : [];
+  const answers = rows.flatMap((r): RetainedAnswer[] => {
+    const value = Array.isArray(r.value) ? r.value.filter((v) => typeof v === "string").join(", ") : typeof r.value === "string" ? r.value : "";
+    if (typeof r.question !== "string" || typeof r.label !== "string" || value === "") return [];
+    return [{ scope: typeof r.scope === "string" ? r.scope : "", question: r.question, label: r.label, value }];
+  });
+  return { ok: true, available: reply.body.available !== false, answers };
+}
+
+/** Oublie une réponse retenue : la question sera reposée la prochaine fois. */
+export async function forgetRetainedAnswer(answer: Pick<RetainedAnswer, "scope" | "question">, deps: ApiDeps = browserDeps()): Promise<{ ok: true } | { ok: false; message: string }> {
+  const reply = await call("DELETE", "answers", deps, "Cette réponse n'a pas pu être oubliée. Réessaie dans un instant.", { scope: answer.scope, question: answer.question });
+  return reply.ok ? { ok: true } : reply;
+}

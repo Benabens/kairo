@@ -2,12 +2,14 @@
 
 import { ConsentRules } from "@/components/copilot/consent-rules";
 import { PairExtension } from "@/components/copilot/pair-extension";
+import { RetainedAnswers } from "@/components/copilot/retained-answers";
 import { INSTALL_GUIDE, installUrl } from "@/lib/copilot-client";
 
 /**
  * Réglages → « Copilote » : installer l'extension Chrome du copilote, la connecter à ce
- * compte, voir celles qui le sont, les déconnecter ; et les règles de cases de consentement,
- * type par type. L'ancre `#copilote` est celle que le panneau de l'extension ouvre.
+ * compte, voir celles qui le sont, les déconnecter ; les règles de cases de consentement,
+ * type par type ; et les réponses que la personne a demandé de retenir (décision du 13/10).
+ * L'ancre `#copilote` est celle que le panneau de l'extension ouvre.
  */
 export function CopilotSection() {
   const install = installUrl();
@@ -33,6 +35,8 @@ export function CopilotSection() {
       <PairExtension />
       <h3 className="consent-heading" id="cases-de-consentement">Cases de consentement</h3>
       <ConsentRules />
+      <h3 className="consent-heading" id="reponses-retenues">Réponses retenues</h3>
+      <RetainedAnswers />
     </section>
   );
 }

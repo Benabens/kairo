@@ -799,7 +799,7 @@ class Planner:
             if q.type in _SELECT_TYPES and q.options:
                 # FERMÉE : le défaut du profil local, s'il est une option du formulaire
                 # (jamais forcé, jamais deviné) ; Ben le lit et le corrige dans la fiche.
-                chosen = prof.sensitive_option(q.options, answer)
+                chosen = prof.sensitive_option(q.options, answer, key=common["profile_key"])
                 return _f(
                     key,
                     q,

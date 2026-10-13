@@ -916,7 +916,7 @@ function writeMirrors(f: DossierField): Pick<PanelField, "mirrors"> {
 
 /** Une ligne de `copilot_answer`, telle que l'app l'écrit sous le jeton de la personne. */
 export interface RetainedRow {
-  /** '' : vaut pour toutes ses candidatures ; sinon l'employeur, normalisé. */
+  /** '' : vaut pour toutes ses candidatures ; sinon le nom de l'employeur (le cerveau le compare normalisé). */
   scope: string;
   /** La question, normalisée : la clé de la ligne. */
   question: string;
@@ -941,7 +941,7 @@ const NEVER_RETAINED = /(gender|\bsex\b|pronoun|\brace\b|ethnic|hispanic|latin[o
 const MAX_RETAINED_CHARS = 2000;
 const MAX_RETAINED_ITEMS = 50;
 
-/** Une question ou un employeur, normalisés (accents, casse, ponctuation) : même forme que le cerveau (`profile.normalize`). */
+/** Une question, normalisée (accents, casse, ponctuation) : même forme que le cerveau (`profile.normalize`). */
 export function questionKey(text: string): string {
   return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -961,8 +961,8 @@ export function retainRow(d: Dossier, f: DossierField | undefined): RetainedRow 
   if (!question) return null;
   // Propre à l'employeur (posé par le cerveau) : rattachée à lui, ou pas retenue du tout.
   const own = f.extras?.scope === "employer";
-  const scope = own ? questionKey(d.job.company ?? "").slice(0, 120) : "";
-  if (own && !scope) return null;
+  const scope = own ? (d.job.company ?? "").trim().slice(0, 120) : "";
+  if (own && !questionKey(scope)) return null;
   const listed = SELECT_TYPES.has(f.type);
   const fact = f.source.startsWith("profile:") ? f.source.slice("profile:".length) : "";
   return {

@@ -207,6 +207,76 @@ class MultipleChoiceSensitiveQuestions(unittest.TestCase):
         self.assertIsNone(apply_runner.sensitive_value(forged, {}))
 
 
+class DiversityAnswersInTheWordsOfTheFormTests(unittest.TestCase):
+    """Questions de diversité (décision du 13/10 : « remplie à fond ») : la réponse qu'elle a
+    choisie UNE fois se dit de plusieurs façons d'un formulaire à l'autre (« Male » / « Man »).
+    L'option est retenue seulement si elle est SEULE à dire sa réponse — sinon la question lui
+    est posée. Sans réponse choisie : rien n'est écrit, jamais un refus à sa place."""
+
+    def pick(self, key: str, answer: str, options: list[str]) -> str | None:
+        return prof.sensitive_option(options, answer, key=key)
+
+    def test_her_answer_is_found_under_another_wording(self) -> None:
+        decline = "I don't wish to answer"
+        cases = [
+            ("eeo.gender", "Male", ["Man", "Woman", "Non-binary", decline], "Man"),
+            ("eeo.gender", "Female", ["Man", "Woman", "Non-binary", decline], "Woman"),
+            ("eeo.gender", "Man", ["Male", "Female", "Decline To Self Identify"], "Male"),
+            (
+                "eeo.race",
+                "White",
+                ["Asian (Not Hispanic or Latino)", "White (Not Hispanic or Latino)", decline],
+                "White (Not Hispanic or Latino)",
+            ),
+            (
+                "eeo.race",
+                "Two or More Races",
+                ["White", "Two or More Races (Not Hispanic or Latino)", decline],
+                "Two or More Races (Not Hispanic or Latino)",
+            ),
+            (
+                "eeo.veteran",
+                "I am not a protected veteran",
+                ["I am not a veteran", "I am a veteran", decline],
+                "I am not a veteran",
+            ),
+            (
+                "eeo.disability",
+                "No, I do not have a disability and have not had one in the past",
+                ["Yes, I have a disability", "No, I don't have a disability", decline],
+                "No, I don't have a disability",
+            ),
+        ]
+        for key, answer, options, expected in cases:
+            with self.subTest(answer=answer, options=options):
+                self.assertEqual(self.pick(key, answer, options), expected)
+
+    def test_two_options_that_could_be_hers_are_never_chosen_between(self) -> None:
+        self.assertIsNone(self.pick("eeo.gender", "Male", ["Cisgender man", "Transgender man"]))
+        self.assertIsNone(
+            self.pick("eeo.race", "Asian", ["East Asian", "South Asian", "Southeast Asian"])
+        )
+        self.assertIsNone(self.pick("eeo.race", "White", ["White British", "White Irish"]))
+        # Une réponse qu'aucune famille ne connaît : mot pour mot, ou rien.
+        self.assertIsNone(self.pick("eeo.gender", "Agender", ["Man", "Woman"]))
+        # Et jamais hors des questions de diversité : le droit au travail reste mot pour mot.
+        self.assertIsNone(prof.sensitive_option(["Man", "Woman"], "Male"))
+
+    def test_choosing_not_to_answer_is_an_answer_she_gave(self) -> None:
+        options = ["Man", "Woman", "Prefer not to say"]
+        self.assertEqual(
+            self.pick("eeo.gender", "Decline to self-identify", options), "Prefer not to say"
+        )
+
+    def test_without_an_answer_of_hers_nothing_is_written_on_the_form(self) -> None:
+        schema = {**SCHEMA, "questions": [q("q_g", "Gender", SELECT, False, ("Man", "Woman"))]}
+        for eeo in ({}, {"gender": "À REMPLIR"}, {"gender": ""}):
+            f = Planner({"eeo": eeo}, {}).build(schema, token="acme", job_id="1")["fields"][0]
+            self.assertEqual((f["value"], f["answered"], f["kind"]), ("", False, "sensitive"))
+        said = Planner({"eeo": {"gender": "Male"}}, {}).build(schema, token="acme", job_id="1")
+        self.assertEqual(said["fields"][0]["value"], "Man")
+
+
 class AtSendTime(unittest.TestCase):
     """Priorité : réponse donnée dans l'app > apply/profile.yaml > vide."""
 

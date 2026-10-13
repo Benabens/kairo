@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const { openInCopilot, openQueue, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule, manualZipUrl } = await import("../copilot-client");
+const { openInCopilot, openQueue, requestPairingCode, connectedExtensions, disconnectExtension, consentRules, setConsentRule, manualZipUrl, retainedAnswers, forgetRetainedAnswer } = await import("../copilot-client");
 
 const BATCH = "33333333-3333-4333-8333-333333333333";
 type Sent = { id: string; message: unknown };
@@ -324,6 +324,45 @@ describe("cases de consentement : lire et changer ses règles depuis Kairo", () 
     assert.deepEqual([d.requests[0].url, d.requests[0].init.method, JSON.parse(String(d.requests[0].init.body))], ["/api/copilot/attestations/marketing", "PUT", { choice: "leave" }]);
     const refused = answering(400, { error: { code: "invalid", message: "Ce réglage n'existe pas." } });
     assert.deepEqual(await setConsentRule("marketing", "ask", refused.deps), { ok: false, message: "Ce réglage n'existe pas." });
+  });
+});
+
+describe("réponses retenues : les lire et en oublier une depuis Kairo (décision du 13/10)", () => {
+  const answering = (status: number, body: unknown) => {
+    const requests: { url: string; init: RequestInit }[] = [];
+    return { requests, deps: { token: async () => "jeton-du-site" as string | null, fetch: async (url: string, init: RequestInit) => { requests.push({ url, init }); return new Response(JSON.stringify(body), { status }); } } };
+  };
+
+  it("lit ses réponses : la question, la réponse en un texte, l'employeur si elle lui est propre", async () => {
+    const d = answering(200, {
+      available: true,
+      answers: [
+        { scope: "Hudson River Trading", question: "when did you first hear about hrt", label: "When did you first hear about HRT?", value: "University Program", updatedAt: "2026-10-13T12:00:00+00:00" },
+        { scope: "", question: "languages", label: "Languages", value: ["French", "English"], updatedAt: "2026-10-13T11:00:00+00:00" },
+        { scope: "", question: "illisible", label: "Illisible", value: { a: 1 } },
+        "n'importe quoi",
+      ],
+    });
+    assert.deepEqual(await retainedAnswers(d.deps), {
+      ok: true,
+      available: true,
+      answers: [
+        { scope: "Hudson River Trading", question: "when did you first hear about hrt", label: "When did you first hear about HRT?", value: "University Program" },
+        { scope: "", question: "languages", label: "Languages", value: "French, English" },
+      ],
+    });
+    assert.deepEqual([d.requests[0].url, d.requests[0].init.method], ["/api/copilot/answers", "GET"]);
+    // Serveur sans la migration 115 : rien à montrer, et l'écran le sait.
+    assert.deepEqual(await retainedAnswers(answering(200, { available: false, answers: [] }).deps), { ok: true, available: false, answers: [] });
+    assert.deepEqual(await retainedAnswers({ ...d.deps, token: async () => null }), { ok: false, message: "Reconnecte-toi à Kairo, puis réessaie." });
+  });
+
+  it("oublie une réponse : DELETE avec sa clé (employeur, question)", async () => {
+    const d = answering(200, { ok: true });
+    assert.deepEqual(await forgetRetainedAnswer({ scope: "Hudson River Trading", question: "when did you first hear about hrt" }, d.deps), { ok: true });
+    assert.deepEqual([d.requests[0].url, d.requests[0].init.method, JSON.parse(String(d.requests[0].init.body))], ["/api/copilot/answers", "DELETE", { scope: "Hudson River Trading", question: "when did you first hear about hrt" }]);
+    const refused = answering(400, { error: { code: "invalid", message: "Cette réponse n'existe pas." } });
+    assert.deepEqual(await forgetRetainedAnswer({ scope: "", question: "" }, refused.deps), { ok: false, message: "Cette réponse n'existe pas." });
   });
 });
 
