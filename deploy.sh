@@ -80,6 +80,7 @@ OPTIONAL_VARS=(
   LLM_BASE_URL                  # Capture du Réseau : endpoint compatible OpenAI (Gemini) — EXCEPTION documentée (docs/LLM-ROUTING.md)
   LLM_MODEL                     # Capture du Réseau : modèle (ex. gemini-flash-latest)
   LLM_MODEL_FALLBACK            # Capture du Réseau : modèle de repli si surcharge (défaut gemini-flash-lite-latest)
+  LLM_MODEL_STABLE              # Capture du Réseau : modèles stables essayés ensuite, séparés par des virgules (défaut dans lib/reseau/llm.ts)
   LLM_API_KEY                   # Capture du Réseau : clé Gemini — serveur seul, jamais committée
   SENTRY_DSN                    # suivi des erreurs côté serveur (src/lib/error-tracking.ts, docs/OBSERVABILITY.md) — inerte si absente
   KAIRO_LEGACY_HOSTS            # anciennes adresses à rediriger vers la principale — défaut LEGACY_REDIRECT_HOSTS
