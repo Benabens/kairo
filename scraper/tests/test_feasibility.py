@@ -261,7 +261,8 @@ class NoTextTests(unittest.TestCase):
         got = rerank(90, BASE, facts("FR", no_text=True, level="msc"), SEEKER)
         self.assertEqual(got.flags, ("niveau:trop-haut",))
         self.assertNotIn("sans texte", got.reason)
-        within = rerank(90, BASE, facts("FR", no_text=True, level="bsc"), SEEKER)
+        # « Bachelor Thesis » : le titre dit que le bachelor suffit (`level_open`).
+        within = rerank(90, BASE, facts("FR", no_text=True, level_open=True), SEEKER)
         self.assertEqual((within.score, within.flags), (90, ()))
 
     def test_an_account_that_declared_no_level_is_not_concerned(self) -> None:
@@ -272,6 +273,15 @@ class NoTextTests(unittest.TestCase):
     def test_nothing_is_above_a_doctoral_account(self) -> None:
         doctor = Seeker.from_profile({**PROFILE, "study_level": "phd"})
         self.assertEqual(rerank(95, BASE, facts("FR", no_text=True), doctor).score, 95)
+
+    def test_what_could_not_be_read_is_charged_once(self) -> None:
+        # Langue devinée sur le titre ET niveau non vérifié : le même manque, pas de texte.
+        got = rerank(90, BASE, facts("DE", no_text=True, lang="de", lang_sure=False), SEEKER)
+        self.assertEqual(got.score, 77)  # 90 × 0,85, pas × 0,72
+        self.assertEqual(got.flags, ("niveau:à-vérifier", "langue:à-vérifier"))
+        # Avec son texte, une langue incertaine garde son propre poids.
+        read = rerank(90, BASE, facts("DE", lang="de", lang_sure=False), SEEKER)
+        self.assertEqual((read.score, read.flags), (77, ("langue:à-vérifier",)))
 
     def test_it_adds_to_the_other_rules(self) -> None:
         # Sans texte ET sans mention de stage dans le titre : les deux doutes se cumulent.

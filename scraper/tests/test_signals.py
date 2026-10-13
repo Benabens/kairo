@@ -739,6 +739,20 @@ class NoTextTests(unittest.TestCase):
     def test_any_text_is_a_text(self) -> None:
         self.assertNotIn("no_text", signals.read(self.offer(description="Mission : modèles.")))
 
+    def test_a_title_that_names_the_bachelor_says_the_level_is_open(self) -> None:
+        for title in (
+            "Bachelor Thesis Intern",
+            "Undergraduate Research Intern",
+            "Stage Bac+3 développement",
+            "Software Engineer Intern (Bachelor/Master)",
+        ):
+            got = signals.read(self.offer(title=title))
+            self.assertIs(got.get("level_open"), True, title)
+            self.assertNotIn("level", got, title)
+        # Un titre muet, ou qui demande plus : rien d'ouvert à noter.
+        self.assertNotIn("level_open", signals.read(self.offer()))
+        self.assertNotIn("level_open", signals.read(self.offer(title="PhD Intern")))
+
     def test_what_has_no_text_by_nature_is_left_alone(self) -> None:
         # Un programme, un hackathon : pas d'annonce à lire. Une offre ajoutée à la main :
         # c'est le compte qui la connaît.

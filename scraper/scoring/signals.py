@@ -820,6 +820,10 @@ def read(offer: dict) -> dict:
     if language:
         facts["lang"], facts["lang_sure"] = language
     facts.update(_level(title, description, requirements, space, countries))
+    # « Bachelor Thesis », « Bac+3 » : le titre dit que le bachelor suffit. Rien à retenir
+    # comme exigence, mais le niveau n'est pas inconnu pour autant.
+    if "level" not in facts and _level_from_title(title) == (True, {}):
+        facts["level_open"] = True
     facts.update(_sponsorship(description, requirements))
     role = _role(space, title, description)
     if role:

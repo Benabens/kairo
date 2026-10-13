@@ -212,7 +212,8 @@ def _level(signals: dict, seeker: Seeker) -> tuple[float, str | None, list[str]]
     asked = signals.get("level")
     if seeker.level is None:
         return 1.0, None, []
-    if asked is None and signals.get("no_text") and LEVELS[seeker.level] < LEVELS["phd"]:
+    unread = signals.get("no_text") and not signals.get("level_open")
+    if asked is None and unread and LEVELS[seeker.level] < LEVELS["phd"]:
         # Ni le titre ni un texte ne disent le niveau : l'annonce passe derrière celles
         # qu'on a pu lire, sans être écartée.
         return _NO_TEXT_FACTOR, "annonce sans texte : niveau non vérifié", ["niveau:à-vérifier"]
@@ -264,6 +265,11 @@ def _assess(signals: dict | None, seeker: Seeker) -> tuple[float, list[str], lis
         if note:
             notes.append(note)
         flags += rule_flags
+    # Une annonce sans texte ne paie qu'une fois ce qu'on n'a pas pu y lire : la langue
+    # devinée sur le titre seul et le niveau non vérifié sont le même manque.
+    unread = {"niveau:à-vérifier", "langue:à-vérifier"} <= set(flags)
+    if unread and (signals or {}).get("no_text") and (signals or {}).get("level") is None:
+        factor /= _LANGUAGE_UNSURE_FACTOR
     return factor, notes, flags
 
 
