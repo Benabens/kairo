@@ -34,6 +34,24 @@ test("une section sans titre n'en hérite d'aucune autre", async ({ kit }) => {
   expect(q["cards[cccc][field0]"].group).toBeNull();
 });
 
+test("ce qu'un bloc voisin AFFICHE comme réponse n'entre jamais dans le relevé", async ({ kit, page }) => {
+  // Une liste « maison » (valeur dans un champ caché, affichée à côté), une zone de dépôt, un
+  // bouton : des parties de formulaire, pas un texte d'explication — même sans `input` visible.
+  await page.evaluate(() => {
+    const instructions = document.querySelector(".card-instructions")!;
+    instructions.insertAdjacentHTML(
+      "afterend",
+      `<div class="standard-dropdown"><input type="hidden" class="dropdown-selection" value="Zurich"><span class="preview-box">Zurich-Témoin</span></div>
+       <div class="file-upload"><span>cv-de-la-personne.pdf</span></div>
+       <div><button type="button">Remove Zurich-Bouton</button></div>`,
+    );
+  });
+  const survey = (await kit.call<Survey | null>("pageSurvey"))!;
+  expect(JSON.stringify(survey)).not.toContain("Zurich");
+  expect(JSON.stringify(survey)).not.toContain("cv-de-la-personne");
+  expect(byKey(survey)["cards[aaaa][field0]"].group).toMatch(/^VIDEO PROMPTS - UNLISTED YOUTUBE URL — Record a short/);
+});
+
 test("un titre masqué n'est pas un titre, et un titre démesuré est coupé", async ({ kit, page }) => {
   await page.evaluate(() => {
     const [links, video] = [...document.querySelectorAll("h4")].filter((h) => /Links|Video/.test(h.textContent ?? ""));

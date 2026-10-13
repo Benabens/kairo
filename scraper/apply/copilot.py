@@ -522,8 +522,7 @@ def resolve(
             llm=planner.llm if judge is fill else judge,
             previous=previous,
         )
-    # Dernier mot : un champ qui attend une vidéo ou un lien ne garde jamais un texte.
-    expects.guard(dossier["fields"], by_key)
+    _keep_what_is_expected(dossier["fields"], by_key)
     for f in dossier["fields"]:
         f["class"] = field_class(f)
         # Une réponse propre à cet employeur (elle le nomme, ou demande un lien avec lui) : si
@@ -554,6 +553,32 @@ def resolve(
     ]
     dossier["hash"] = dossier_hash(dossier)
     return dossier
+
+
+def _keep_what_is_expected(fields: list[dict], questions: dict[str, dict]) -> None:
+    """Dernier passage : un champ qui attend une vidéo ou un lien (`apply/expects.py`) ne garde
+    jamais un texte, d'où qu'il vienne — brouillon, fait du profil, mémoire, modèle. Ce que la
+    personne a saisi, corrigé, écrit à la main ou demandé de retenir n'est jamais touché.
+    `questions` : le relevé, par clé — c'est lui qui porte l'aide et l'en-tête de section."""
+    for f in fields:
+        if f.get("edited") or hand_written(f) or f.get("source") == kept.SOURCE:
+            continue
+        if f.get("kind") in ("sensitive", "attestation", "hidden", "file"):
+            continue
+        q = questions.get(str(f.get("survey_key") or "")) or {}
+        asked = expects.wanted(
+            str(f.get("label") or ""), str(q.get("help") or ""), str(q.get("group") or "")
+        )
+        value = f.get("value")
+        reason = expects.refused(str(f.get("type") or ""), asked, value)
+        if reason is None:
+            continue
+        if value in ("", None) and (f.get("advice") or {}).get("why"):
+            continue  # déjà à elle, avec sa raison (le lien qui manque à son profil)
+        own_link = str(f.get("source") or "").startswith("profile:links.")
+        fill._ask(f, reason, None if own_link else "(aucune source)")
+        for stale in ("sources", "wanted", "answered", "degree_gate"):
+            f.pop(stale, None)
 
 
 GENERIC = "generic"

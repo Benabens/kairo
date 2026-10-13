@@ -7,8 +7,8 @@ désormais leur fait : `skills.programming_languages`, une liste, dans ses mots.
 Ce module répond aux questions qui les demandent, sans modèle :
 - choix MULTIPLE : tout ce qui correspond est coché, rien d'autre ;
 - champ libre : sa liste, telle qu'elle l'a écrite ;
-- choix UNIQUE (« lequel préfères-tu ? ») : une préférence n'est pas dans le profil — le seul
-  de ses langages que la liste propose, à vérifier ; plusieurs : à elle, les siens proposés.
+- choix UNIQUE (« lequel préfères-tu ? ») : une préférence n'est pas un fait de son profil —
+  la question est à elle, toujours ; la raison nomme ceux des siens que la liste propose.
 
 Un langage n'en est jamais un autre : « Java » n'est pas « JavaScript », « C » n'est ni « C++ »
 ni « C# ». Une option est reconnue par les langages qu'elle NOMME (« C / C++ », « JS / TS »,
@@ -22,11 +22,10 @@ import re
 
 from apply import fill
 from apply import profile as prof
-from apply.planner import hand_written
 
 DOTTED = "skills.programming_languages"
 SOURCE = f"profile:{DOTTED}"
-MISSING = (
+WHY_MISSING = (
     "Tes langages de programmation ne sont pas dans ton profil : ajoute-les dans Réglages › "
     "Profil candidat, ou réponds ici."
 )
@@ -170,7 +169,7 @@ def _quoted(items: list[str], limit: int = 4) -> str:
     return shown + ("…" if len(items) > limit else "")
 
 
-def _answer(f: dict, value: object, *, why: str | None = None, choices: list[dict] = ()) -> None:
+def _answer(f: dict, value: object, why: str | None = None) -> None:
     """Sa réponse, depuis son profil : sûre, ou « à vérifier » avec sa raison."""
     listed = fill._listed(f)
     f.update(
@@ -183,26 +182,25 @@ def _answer(f: dict, value: object, *, why: str | None = None, choices: list[dic
     for stale in ("wanted", "advice", "sources", "degree_gate"):
         f.pop(stale, None)
     if why:
-        f["advice"] = {"why": why, **({"choices": list(choices)} if choices else {})}
+        f["advice"] = {"why": why}
 
 
-def _answer_one(f: dict, mine: list[str], options: list[str]) -> None:
-    """Une liste : tout ce qui correspond (choix multiple), le seul qui correspond (choix
-    unique), ou la question à elle."""
+def _answer_list(f: dict, mine: list[str], options: list[str]) -> None:
+    """Une liste. Choix multiple : tout ce qui correspond. Choix unique : la question est à
+    elle — lequel elle préfère n'est pas dans son profil (« il ne devine pas, il demande »)."""
     hits = _matching(mine, options)
     if not hits:
         why = f"Aucun de tes langages ({_quoted(mine)}) n'est dans cette liste : choisis ici."
         return fill._ask(f, why, SOURCE, options)
     picked = [option for option, _ in hits]
     if f.get("type") != "multi_value_multi_select":
-        if len(picked) > 1:
-            # Lequel elle préfère n'est pas dans son profil : les siens, d'un clic.
-            why = f"Tu pratiques plusieurs langages de cette liste ({_quoted(picked)}) : choisis."
-            fill._ask(f, why, SOURCE, options)
-            f["advice"]["choices"] = [{"label": o, "value": o} for o in picked]
-            return None
-        why = f"« {picked[0]} » est le seul de tes langages que cette liste propose."
-        return _answer(f, picked[0], why=why)
+        why = (
+            f"Tu pratiques plusieurs langages de cette liste ({_quoted(picked)}) : choisis."
+            if len(picked) > 1
+            else f"« {picked[0]} » est le seul de tes langages que cette liste propose : "
+            "choisis-le si c'est bien ta réponse."
+        )
+        return fill._ask(f, why, SOURCE, options)
     extra = list(dict.fromkeys(n for _, others in hits for n in others))
     rest = [o for o in options if o not in picked and not named(o) and not _RX_FILLER.search(o)]
     reasons = []
@@ -216,7 +214,7 @@ def _answer_one(f: dict, mine: list[str], options: list[str]) -> None:
             "complète si besoin."
         )
     why = ("J'ai coché tes langages. " + " ".join(reasons)) if reasons else None
-    return _answer(f, picked, why=why)
+    return _answer(f, picked, why)
 
 
 def block(fields: list[dict], profile: dict) -> None:
@@ -225,19 +223,17 @@ def block(fields: list[dict], profile: dict) -> None:
     consentement, un document, un brouillon déjà rédigé non plus."""
     mine = declared(profile)
     for f in fields:
-        if f.get("edited") or hand_written(f):
-            continue
-        if f.get("kind") in ("sensitive", "attestation", "hidden", "file"):
-            continue
-        if f.get("kind") == "free_text" and f.get("value"):
+        # (Une zone de texte restée SANS brouillon est à remplir comme un champ ordinaire.)
+        blank_draft = f.get("kind") == "free_text" and not f.get("value") and not f.get("edited")
+        if fill.owned(f) and not blank_draft:
             continue
         options = [str(o) for o in f.get("options") or []]
         listed = fill._listed(f)
         if not asked(str(f.get("label") or ""), options if listed else None):
             continue
         if not mine:
-            fill._ask(f, MISSING, SOURCE, options or None)
+            fill._ask(f, WHY_MISSING, SOURCE, options or None)
         elif listed:
-            _answer_one(f, mine, options)
+            _answer_list(f, mine, options)
         else:
             _answer(f, ", ".join(mine))

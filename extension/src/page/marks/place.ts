@@ -29,6 +29,8 @@ export interface Tag {
   top: number;
   left: number | null;
   right: number | null;
+  /** La largeur qu'elle peut prendre au plus (une étiquette de texte, ou la coche) : bornée, pas lue. */
+  width: number;
 }
 
 /** Où et comment dessiner une marque. Les décalages sont relatifs à la boîte, posée sur l'ancre. */
@@ -56,6 +58,10 @@ const BESIDE_DROP = 11;
 
 const round = (n: number): number => Math.round(n * 100) / 100;
 export const meets = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+/** Ce que deux rectangles ont en commun — vide (droite ≤ gauche, bas ≤ haut) s'ils ne se touchent pas. */
+export const shared = (a: Box, b: Box): Box => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
+/** Un rectangle agrandi de `by` px sur chaque bord. */
+const grown = (b: Box, by: number): Box => ({ left: b.left - by, top: b.top - by, right: b.right + by, bottom: b.bottom + by });
 const within = (a: Box, b: Box): boolean => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
 const free = (box: Box, scene: Scene): boolean => box.top >= 0 && box.bottom <= scene.height && !scene.buttons.some((b) => meets(box, b));
 
@@ -74,17 +80,17 @@ function across(a: Box, max: number, inset: number, onRight: boolean, scene: Sce
  * son bord — elle ne masque jamais la valeur : à droite du champ, à sa hauteur ; dessous (calée
  * à droite, puis à gauche) ; dessus (de même).
  */
-function spots(a: Box, scene: Scene): Tag[] {
+function spots(a: Box, scene: Scene, max: number): Tag[] {
   const [width, height] = [a.right - a.left, a.bottom - a.top];
-  const edges = [across(a, TAG_MAX, TAG_INSET, width >= TAG_MAX + 2 * TAG_INSET, scene), across(a, TAG_MAX, TAG_INSET, false, scene)];
-  const along = (at: "under" | "over", top: number): Tag[] => edges.map((e) => ({ at, top, left: e.left, right: e.right }));
-  return [{ at: "beside", top: Math.min((height - TAG_HEIGHT) / 2, BESIDE_DROP), left: width, right: null }, ...along("under", height), ...along("over", -TAG_HEIGHT)];
+  const edges = [across(a, max, TAG_INSET, width >= max + 2 * TAG_INSET, scene), across(a, max, TAG_INSET, false, scene)];
+  const along = (at: "under" | "over", top: number): Tag[] => edges.map((e) => ({ at, top, left: e.left, right: e.right, width: max }));
+  return [{ at: "beside", top: Math.min((height - TAG_HEIGHT) / 2, BESIDE_DROP), left: width, right: null, width: max }, ...along("under", height), ...along("over", -TAG_HEIGHT)];
 }
 
 /** La place qu'une étiquette occupe dans la page — sa largeur est bornée, pas lue. */
 export function tagBox(a: Box, tag: Tag): Box {
-  const left = tag.left !== null ? a.left + tag.left : a.right - (tag.right ?? 0) - TAG_MAX;
-  return { left, top: a.top + tag.top, right: left + TAG_MAX, bottom: a.top + tag.top + TAG_HEIGHT };
+  const left = tag.left !== null ? a.left + tag.left : a.right - (tag.right ?? 0) - tag.width;
+  return { left, top: a.top + tag.top, right: left + tag.width, bottom: a.top + tag.top + TAG_HEIGHT };
 }
 
 /** Tout ce qu'une étiquette peut occuper autour de son ancre, marge comprise : ce qui est plus loin ne la gêne jamais. */
@@ -98,29 +104,30 @@ export function tagReach(a: Box): Box {
  * rognerait de côté. Ce qui est dans le champ, ou ce qui le contient (un décor), n'est pas
  * « autour » de lui. Aucune place : pas d'étiquette — mieux vaut le liseré seul qu'une question illisible.
  */
-function tagOf(a: Box, scene: Scene, visible: Box | null): Tag | null {
+function tagOf(a: Box, scene: Scene, visible: Box | null, max: number): Tag | null {
   const around = scene.shown.filter((b) => !within(b, a) && !within(a, b));
   // Un bouton du champ lui-même (la flèche d'une liste, une paire Oui / Non) est relevé avec son
   // pixel de garde, arrondi au pixel entier : il dépasse du champ de 2 px au plus. L'étiquette,
   // dehors, ne le touche pas pour autant.
-  const own = { left: a.left - 2, top: a.top - 2, right: a.right + 2, bottom: a.bottom + 2 };
+  const own = grown(a, 2);
   const buttons = scene.buttons.filter((b) => !within(b, own));
-  return spots(a, scene).find((tag) => {
+  return spots(a, scene, max).find((tag) => {
     const box = tagBox(a, tag);
     if (box.left < 0 || box.right > scene.width || box.top < 0 || box.bottom > scene.height) return false;
     if (visible && (box.left < visible.left || box.right > visible.right)) return false;
-    const kept = { left: box.left - PAD, top: box.top - PAD, right: box.right + PAD, bottom: box.bottom + PAD };
+    const kept = grown(box, PAD);
     return !buttons.some((b) => meets(box, b)) && !around.some((b) => meets(kept, b));
   }) ?? null;
 }
 
 /**
- * De la mesure d'une ancre à ce qui se dessine. `tagged` : la marque montre une étiquette
- * (« À VÉRIFIER », « À TOI », la coche). La bulle se tient sous le champ (sous l'étiquette si
- * elle y est), au-dessus quand le bas est pris.
+ * De la mesure d'une ancre à ce qui se dessine. `tagWidth` : la largeur que peut prendre ce que
+ * la marque montre à côté du champ — `TAG_MAX` pour « À VÉRIFIER » et « À TOI », `TAG_HEIGHT`
+ * pour la coche d'un champ relu (carrée), null quand elle ne montre rien. La bulle se tient sous
+ * le champ (sous l'étiquette si elle y est), au-dessus quand le bas est pris.
  */
-export function frameOf(a: Box, radius: string, open: boolean, scene: Scene, visible: Box | null, tagged: boolean): Frame {
-  const tag = tagged ? tagOf(a, scene, visible) : null;
+export function frameOf(a: Box, radius: string, open: boolean, scene: Scene, visible: Box | null, tagWidth: number | null): Frame {
+  const tag = tagWidth === null ? null : tagOf(a, scene, visible, tagWidth);
 
   const tipMax = Math.min(TIP_MAX, scene.width - 2 * EDGE);
   const tip = across(a, tipMax, -RING, true, scene);
@@ -150,7 +157,7 @@ function reach(a: Box): Box {
  */
 function clipOf(a: Box, scene: Scene, visible: Box | null): string {
   const all = reach(a);
-  const outer = visible ? { left: Math.max(all.left, visible.left), top: Math.max(all.top, visible.top), right: Math.min(all.right, visible.right), bottom: Math.min(all.bottom, visible.bottom) } : all;
+  const outer = visible ? shared(all, visible) : all;
   const near = scene.buttons.filter((b) => meets(b, outer));
   // Un trou dans un trou se rebouche (pair-impair) : seul le plus grand compte.
   const holes = near.filter((b, i) => !near.some((o, j) => j !== i && within(b, o) && (j < i || !within(o, b))));

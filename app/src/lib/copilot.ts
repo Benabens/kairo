@@ -73,6 +73,8 @@ export type Widget =
   | "contenteditable"
   | "unknown";
 
+/** Longueur maximale de `group` (un en-tête de section et son explication) : l'extension coupe, le serveur borne. */
+export const MAX_SURVEY_GROUP = 400;
 /** Au-delà, les options d'une liste ne voyagent pas dans le relevé (`optionsState: "truncated"`). */
 export const MAX_SURVEY_OPTIONS = 400;
 /** Taille maximale d'un relevé accepté par `POST /runs/:id/survey` (octets, JSON). */
@@ -98,7 +100,12 @@ export interface SurveyQuestion {
   optionsState: "complete" | "truncated" | "remote" | "none";
   required: boolean;
   visible: boolean;
-  /** Titre du bloc (fieldset, section) ; libellé parent d'une date en plusieurs parties. */
+  /**
+   * Titre du bloc : la légende d'un `fieldset`, le libellé parent d'une date en plusieurs parties,
+   * ou l'en-tête de la SECTION où la page pose la question, suivi du texte d'explication posé
+   * dessous (« VIDEO PROMPTS - URL — Record a short video… ») — c'est parfois lui seul qui dit ce
+   * qu'on attend (scraper/apply/expects.py). Du texte de la page, jamais une valeur.
+   */
   group: string | null;
   dependsOn: { key: string } | null;
   /** La page a mis une valeur elle-même (analyse du CV par l'ATS) — un booléen, jamais la valeur. */
@@ -499,8 +506,7 @@ export function runJobRef(
 /** Questions par étape au-delà desquelles un relevé est refusé (Workday : ~60 par étape). */
 export const MAX_SURVEY_QUESTIONS = 500;
 /** Bornes des chaînes d'un relevé (caractères). */
-// `group` : le titre d'une section et le texte d'explication posé dessous (400 dans le relevé de l'extension).
-const SURVEY_TEXT = { key: 200, label: 500, help: 1000, option: 300, group: 400, title: 200 } as const;
+const SURVEY_TEXT = { key: 200, label: 500, help: 1000, option: 300, group: MAX_SURVEY_GROUP, title: 200 } as const;
 
 function isOneOf<T extends string>(list: readonly T[], v: unknown): v is T {
   return typeof v === "string" && (list as readonly string[]).includes(v);

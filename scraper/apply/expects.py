@@ -19,9 +19,18 @@ Rien n'est propre à une plateforme ou à un employeur.
 from __future__ import annotations
 
 import re
+from typing import NamedTuple
 
 VIDEO, LINK = "video", "link"
 _TEXT_TYPES = ("input_text", "textarea")
+
+
+class Expected(NamedTuple):
+    """Ce qu'une question attend (`VIDEO` ou `LINK`), et le passage de la page qui le dit."""
+
+    kind: str
+    said: str
+
 
 # Une vidéo DEMANDÉE : « vidéo » avec ce qu'on en fait, ou un service où on la dépose AVEC ce
 # qu'on en attend (« YouTube URL ») — cité seul, c'est une provenance (« LinkedIn, YouTube… »).
@@ -54,17 +63,17 @@ _RX_LINK_TITLE = re.compile(
 _RX_URL = re.compile(r"(https?://)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?", re.I)
 
 
-def wanted(label: str, helped: str = "", section: str = "") -> tuple[str, str] | None:
-    """Ce que la question attend, et le passage qui le dit : (`video` | `link`, ce passage). None :
-    un texte ordinaire. Une vidéo passe avant un lien (« YouTube URL »)."""
+def wanted(label: str, help_text: str = "", section: str = "") -> Expected | None:
+    """Ce que la question attend quand ce n'est pas un texte ordinaire — None sinon. Une vidéo
+    passe avant un lien (« YouTube URL »)."""
     title = section.split(" — ", 1)[0]
-    texts = [t for t in (label, helped, section) if t and t.strip()]
+    texts = [t for t in (label, help_text, section) if t and t.strip()]
     for kind, rx in ((VIDEO, _RX_VIDEO), (LINK, _RX_LINK)):
         said = next((t for t in texts if rx.search(t)), None)
         if said is None and kind == LINK and title and _RX_LINK_TITLE.fullmatch(title):
             said = title
         if said is not None:
-            return kind, said
+            return Expected(kind, said)
     return None
 
 
@@ -73,11 +82,11 @@ def is_link(value: object) -> bool:
     return isinstance(value, str) and bool(_RX_URL.fullmatch(value.strip()))
 
 
-def why(kind: str, said: str) -> str:
+def why(asked: Expected) -> str:
     """Ce que la personne lit : ce qu'on attend d'elle, et ce qui, dans la page, le dit."""
-    quoted = re.sub(r"\s+", " ", said).strip()
+    quoted = re.sub(r"\s+", " ", asked.said).strip()
     quoted = quoted if len(quoted) <= 90 else quoted[:89].rstrip() + "…"
-    if kind == VIDEO:
+    if asked.kind == VIDEO:
         return (
             f"Cette question attend une vidéo, pas un texte (« {quoted} ») : enregistre-la, "
             "puis colle son lien ici."
@@ -85,50 +94,10 @@ def why(kind: str, said: str) -> str:
     return f"Ce champ attend un lien, pas un texte (« {quoted} ») : colle-le ici."
 
 
-def refused(q_type: str, label: str, helped: str, section: str, value: object) -> str | None:
+def refused(q_type: str, asked: Expected | None, value: object) -> str | None:
     """La raison pour laquelle cette valeur n'a PAS sa place dans ce champ — None : elle l'a.
     Seulement pour un champ de saisie : une liste ou une case de la même section répond
     autrement."""
-    if q_type not in _TEXT_TYPES:
+    if asked is None or q_type not in _TEXT_TYPES:
         return None
-    asked = wanted(label, helped, section)
-    if asked is None:
-        return None
-    kind, said = asked
-    return None if kind == LINK and is_link(value) else why(kind, said)
-
-
-def guard(fields: list[dict], questions: dict[str, dict]) -> None:
-    """Dernier passage sur le dossier : aucun champ qui attend une vidéo ou un lien ne garde un
-    texte, d'où qu'il vienne (brouillon, fait du profil, mémoire, modèle). Ce que la personne a
-    saisi, corrigé ou demandé de retenir n'est jamais touché. `questions` : le relevé, par clé —
-    c'est lui qui porte l'aide et l'en-tête de section."""
-    for f in fields:
-        if f.get("edited") or f.get("kind") in ("sensitive", "attestation", "hidden", "file"):
-            continue
-        if str(f.get("source") or "").startswith("retained"):
-            continue
-        q = questions.get(str(f.get("survey_key") or "")) or {}
-        value = f.get("value")
-        reason = refused(
-            str(f.get("type") or ""),
-            str(f.get("label") or ""),
-            str(q.get("help") or ""),
-            str(q.get("group") or ""),
-            value,
-        )
-        if reason is None:
-            continue
-        if value in ("", None) and (f.get("advice") or {}).get("why"):
-            continue  # déjà à elle, avec sa raison (le lien qui manque à son profil)
-        f.update(
-            kind="unknown",
-            value="",
-            confidence="low",
-            flag="a_remplir" if f.get("required") else "optionnel",
-            advice={"why": reason},
-        )
-        for stale in ("sources", "wanted", "answered", "degree_gate"):
-            f.pop(stale, None)
-        if not str(f.get("source") or "").startswith("profile:links."):
-            f["source"] = "(aucune source)"
+    return None if asked.kind == LINK and is_link(value) else why(asked)

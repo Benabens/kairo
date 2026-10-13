@@ -35,14 +35,14 @@ ASKED = question(
 class WhatAFigureIsTests(unittest.TestCase):
     def test_the_numbers_a_text_cites_as_written(self) -> None:
         self.assertEqual(
-            figures.cited(PROJECT),
+            figures.added(PROJECT),
             ["35", "0", "100", "37k", "160+", "5.75", "6", "258", "3,600", "2027"],
         )
 
     def test_a_code_or_a_name_is_not_a_figure(self) -> None:
         # Un nombre collé à des lettres est un nom (un cours, un processeur), pas un chiffre.
-        self.assertEqual(figures.cited("CS-233, x86 and MATH-111 in H2O"), [])
-        self.assertEqual(figures.cited("5-fold CV, 20% faster, <3% errors"), ["5", "20%", "3%"])
+        self.assertEqual(figures.added("CS-233, x86 and MATH-111 in H2O"), [])
+        self.assertEqual(figures.added("5-fold CV, 20% faster, <3% errors"), ["5", "20%", "3%"])
 
     def test_the_same_number_written_two_ways_is_the_same(self) -> None:
         self.assertEqual(

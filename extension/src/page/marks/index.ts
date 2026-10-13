@@ -22,8 +22,8 @@
 
 import { isForbidden } from "../drivers";
 import { isVisible } from "../drivers/dom";
-import { frameOf, meets, tagBox, tagReach, type Box, type Frame } from "./place";
-import { LABELS, SHEET, TIP } from "./sheet";
+import { frameOf, meets, shared, tagBox, tagReach, type Box, type Frame } from "./place";
+import { LABELS, SHEET, TAG_HEIGHT, TAG_MAX, TIP } from "./sheet";
 
 export type MarkState = "sure" | "check" | "reviewed" | "failed";
 
@@ -212,7 +212,7 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
       if ((style.overflowX !== "visible" || style.overflowY !== "visible") && style.display !== "inline") {
         const r = el.getBoundingClientRect();
         const own = inDoc(new DOMRect(r.left + el.clientLeft, r.top + el.clientTop, el.clientWidth, el.clientHeight));
-        box = outer ? { left: Math.max(own.left, outer.left), top: Math.max(own.top, outer.top), right: Math.min(own.right, outer.right), bottom: Math.min(own.bottom, outer.bottom) } : own;
+        box = outer ? shared(own, outer) : own;
       }
       seen.set(el, box);
       return box;
@@ -237,14 +237,16 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
       const a = m.anchor;
       if (!isVisible(a)) return null;
       const open = m.state === "check" && pointed.includes(key) && !a.matches(EXPANDED) && a.querySelector(EXPANDED) === null;
-      return { box: inDoc(a.getBoundingClientRect()), radius: getComputedStyle(a).borderRadius, open, visible: visible(a), tagged: m.state !== "sure" };
+      // Ce que la marque montre à côté du champ : rien (sûr), la coche (relu), une étiquette de texte.
+      const tagWidth = m.state === "sure" ? null : m.state === "reviewed" ? TAG_HEIGHT : TAG_MAX;
+      return { box: inDoc(a.getBoundingClientRect()), radius: getComputedStyle(a).borderRadius, open, visible: visible(a), tagWidth };
     });
     // Ce qu'une étiquette ne recouvre pas : ce que la page montre, les champs marqués, les étiquettes déjà posées.
-    shown ??= sights(fields.flatMap((f) => (f?.tagged ? [tagReach(f.box)] : [])), inDoc, inside, visible);
+    shown ??= sights(fields.flatMap((f) => (f && f.tagWidth !== null ? [tagReach(f.box)] : [])), inDoc, inside, visible);
     const taken = [...shown, ...fields.flatMap((f) => (f ? [f.box] : []))];
     return fields.map((f) => {
       if (!f) return null;
-      const frame = frameOf(f.box, f.radius, f.open, { ...scene, shown: taken }, f.visible, f.tagged);
+      const frame = frameOf(f.box, f.radius, f.open, { ...scene, shown: taken }, f.visible, f.tagWidth);
       if (frame.tag) taken.push(tagBox(f.box, frame.tag));
       return frame;
     });
@@ -269,7 +271,7 @@ export function createMarks(doc: Document, options: MarksOptions = {}): Marks {
       let b = inDoc(r);
       if (!zones.some((z) => meets(b, z)) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return;
       const c = cut();
-      if (c) b = { left: Math.max(b.left, c.left), top: Math.max(b.top, c.top), right: Math.min(b.right, c.right), bottom: Math.min(b.bottom, c.bottom) };
+      if (c) b = shared(b, c);
       if (b.right - b.left > 2 && b.bottom - b.top > 2) out.push(b);
     };
     const range = doc.createRange();

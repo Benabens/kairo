@@ -23,7 +23,7 @@ import re
 
 # Un nombre tel qu'on l'écrit : milliers séparés ou non, décimales, « k » / « M », « % », « + ».
 # Jamais au milieu d'un mot ni d'un identifiant (« CS-233 », « x86 », « v1.2 »).
-_RX = re.compile(
+_RX_NUMBER = re.compile(
     r"(?<![A-Za-z\d_.\-])"
     r"(?P<whole>\d{1,3}(?:[,'  ]\d{3})+|\d+)"
     r"(?:[.,](?P<part>\d+))?"
@@ -50,20 +50,18 @@ def _is_year(m: re.Match) -> bool:
     return plain and re.fullmatch(r"(19|20)\d\d", m.group("whole")) is not None
 
 
-def cited(text: str) -> list[str]:
-    """Les nombres qu'un texte cite, comme il les écrit, dans l'ordre, sans doublon."""
-    return list(dict.fromkeys(m.group(0) for m in _RX.finditer(text or "")))
-
-
 def _values(*texts: str) -> set[str]:
-    return {_value(m) for text in texts for m in _RX.finditer(text or "")}
+    return {_value(m) for text in texts for m in _RX_NUMBER.finditer(text or "")}
 
 
 def added(new: str, *known: str) -> list[str]:
-    """Les nombres de `new` qui ne sont dans aucun des textes connus (le brouillon, l'offre)."""
+    """Les nombres de `new`, comme il les écrit, qui ne sont dans aucun des textes connus (le
+    brouillon, l'offre) — dans l'ordre, sans doublon. Sans texte connu : tous ceux qu'il cite."""
     allowed = _values(*known)
     return list(
-        dict.fromkeys(m.group(0) for m in _RX.finditer(new or "") if _value(m) not in allowed)
+        dict.fromkeys(
+            m.group(0) for m in _RX_NUMBER.finditer(new or "") if _value(m) not in allowed
+        )
     )
 
 
@@ -81,7 +79,7 @@ def unbacked(text: str, profile: dict) -> list[str]:
     return list(
         dict.fromkeys(
             m.group(0)
-            for m in _RX.finditer(text or "")
+            for m in _RX_NUMBER.finditer(text or "")
             if not _is_year(m) and _value(m) not in known
         )
     )

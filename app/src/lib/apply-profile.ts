@@ -171,7 +171,7 @@ function names(value: unknown, max: number, count: number): string[] {
   }
   return out.slice(0, count);
 }
-/** Une liste de noms telle qu'on la saisit dans un champ (« Python, C++ ») — rangée comme elle sera enregistrée —, et telle qu'on la relit. */
+/** Une liste de noms telle qu'on la saisit dans un champ (« Python, C++ ») : sans vide ni doublon — les bornes propres à chaque liste sont posées à l'enregistrement (`cleanProfile`) —, et telle qu'on la relit. */
 export function namesFromText(value: string): string[] {
   return names(value.split(","), 120, 30);
 }

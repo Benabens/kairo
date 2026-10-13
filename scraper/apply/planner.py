@@ -186,6 +186,8 @@ _RX["semester_back"] = re.compile(
 )
 # Une question qui ne demande que l'ANNÉE d'un diplôme (pas sa date).
 _RX_YEAR_ONLY = re.compile(r"\byear\b|\bannée\b", re.I)
+# Le mois que nomme « by June 2028 » (`_RX_BY_DATE` n'en garde que l'année).
+_RX_BY_MONTH = re.compile(r"\bby ([a-zéû]+)\.? 20\d\d\b", re.I)
 _RX_HIGH_SCHOOL = re.compile(r"high school|lycée|secondary school", re.I)
 _RX_SEASON_OPTION = re.compile(r"spring|summer|fall|autumn|winter|printemps|automne|hiver", re.I)
 _RX_NOT_RESIDENT = re.compile(
@@ -479,6 +481,15 @@ def role_of(q: Question, source: str, kind: str) -> str:
     return q.name
 
 
+def _to_her(key: str, q: Question, why: str | None, source: str = "(aucune source)") -> dict:
+    """Une question laissée à la personne : rien n'est écrit, et elle lit pourquoi (`why` ; sans
+    lui, `fill.explain_gaps` dit quel fait manque au profil, d'après `source`)."""
+    flag = "a_remplir" if q.required else "optionnel"
+    empty = [] if q.type == "multi_value_multi_select" else ""
+    advice = {"advice": {"why": why}} if why else {}
+    return _f(key, q, "unknown", empty, source, "low", flag, **advice)
+
+
 def field_role(f: dict) -> str:
     """Rôle d'un champ DÉJÀ dans un dossier, recalculé avec les règles du jour (un dossier
     préparé avant une correction de `role_of` garde l'ancien rôle en base)."""
@@ -658,13 +669,13 @@ class Planner:
         months = dates.month_options(q.options)
         if months is None:
             return None
-        flag = "a_remplir" if q.required else "optionnel"
         if _RX["full_time_year"].search(q.label):
-            why = (
+            return _to_her(
+                key,
+                q,
                 "Le mois où tu peux commencer à plein temps n'est pas dans ton profil : "
-                "choisis-le ici."
+                "choisis-le ici.",
             )
-            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         if _RX["degree_start"].search(q.label):
             dotted = "education.start_month"
         elif _RX["graduation"].search(q.label) or _RX["grad_year"].search(q.label):
@@ -674,7 +685,7 @@ class Planner:
         month = dates.month_number(prof.get(self.profile, dotted)[0])
         if month is None:
             # (`fill.explain_gaps` dit pourquoi : le mois manque au profil.)
-            return _f(key, q, "unknown", "", f"profile:{dotted}", "low", flag)
+            return _to_her(key, q, None, f"profile:{dotted}")
         return self._picked(key, q, months[month], f"profile:{dotted}")
 
     def _study_date(self, key: str, q: Question, which: str) -> dict:
@@ -692,16 +703,15 @@ class Planner:
         year, source = int(dated["value"]), f"profile:education.{which}_month"
         month = dates.month_number(prof.get(self.profile, f"education.{which}_month")[0])
         shape = dates.asked_format(q.label)
-        flag = "a_remplir" if q.required else "optionnel"
         if shape and shape[0] == "day":
             why = (
                 "Ce champ demande une date au jour près : ton profil dit le mois et l'année, "
                 "pas le jour — écris-la ici."
             )
-            return _f(key, q, "unknown", "", source, "low", flag, advice={"why": why})
+            return _to_her(key, q, why, source)
         if month is None:
             # Une forme avec le mois ne s'écrit pas sans lui (`fill.explain_gaps` le dit).
-            return _f(key, q, "unknown", "", source, "low", flag) if shape else dated
+            return _to_her(key, q, None, source) if shape else dated
         dated["value"] = (
             dates.written(year, month, *shape)
             if shape
@@ -831,7 +841,7 @@ class Planner:
             # La même année : c'est le mois qui tranche, quand la question en nomme un ET que
             # le profil dit le sien (« by June 2028 », diplôme en janvier 2028 : oui). Jamais
             # un mois supposé, d'un côté ni de l'autre.
-            named = re.search(r"\bby ([a-zéû]+)\.? 20\d\d\b", q.label, re.I)
+            named = _RX_BY_MONTH.search(q.label)
             by_month = dates.month_number(named.group(1)) if named else None
             my_month = dates.month_number(prof.get(self.profile, "education.graduation_month")[0])
             same_year = my_month <= by_month if by_month and my_month else None
@@ -969,9 +979,7 @@ class Planner:
         asked = expects.wanted(q.label, q.description, q.section)
         if asked:
             # Un champ qui attend un lien ne reçoit pas un texte rédigé (apply/expects.py).
-            flag = "a_remplir" if q.required else "optionnel"
-            why = expects.why(*asked)
-            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+            return _to_her(key, q, expects.why(asked))
         ident = _bank_for(q.label)
         entry = self.bank.get(ident or "")
         gate = {"degree_gate": True} if ident == "degree_program" and q.required else {}
@@ -1132,12 +1140,11 @@ class Planner:
             if preferred is not None:
                 return preferred
         asked = expects.wanted(label, q.description, q.section)
-        if asked and asked[0] == expects.VIDEO and q.type in ("input_text", "textarea"):
+        if asked and asked.kind == expects.VIDEO and q.type in ("input_text", "textarea"):
             # Test réel du 13/10 (point 23) : les « Prompts » d'une carte « VIDEO PROMPTS… URL »
             # recevaient un texte rédigé. Une vidéo ne s'écrit pas : ni brouillon, ni fait du
             # profil, ni modèle — la question est à la personne.
-            why = expects.why(*asked)
-            return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
+            return _to_her(key, q, expects.why(asked))
         if q.type in ("input_text", "textarea") and _RX_FOLLOWUP.search(label):
             # Constat du banc : « If latest field of study is not listed, please specify »
             # recevait la discipline alors qu'elle venait d'être choisie dans la liste.

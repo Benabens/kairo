@@ -17,6 +17,7 @@ from __future__ import annotations
 import unittest
 
 from tests.copilot_forms import one, question
+from tests.test_copilot_asks import left_to_her
 from tests.test_copilot_fill_all import Model, profile
 
 MONTHS = [
@@ -35,12 +36,6 @@ MONTHS = [
 ]
 # Le modèle du 13/10 : « le plus courant ».
 JUNE = Model({"": ("June", "La plupart des diplômes finissent en juin.", [])})
-
-
-def left_to_her(test: unittest.TestCase, f: dict) -> None:
-    test.assertIn(f["value"], ("", None, []), f["label"])
-    test.assertEqual(f["kind"], "unknown", f["label"])
-    test.assertTrue((f.get("advice") or {}).get("why"), f["label"])
 
 
 class AListOfMonthsTests(unittest.TestCase):

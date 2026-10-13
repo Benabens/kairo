@@ -15,6 +15,7 @@ import unittest
 
 from apply import expects
 from tests.copilot_forms import one, question, resolve
+from tests.test_copilot_asks import left_to_her
 from tests.test_copilot_fill_all import Model, profile
 
 VIDEO = (
@@ -32,12 +33,6 @@ PROMPT_2 = "Prompt 2: Why do you want to join us?"
 
 def area(key: str, label: str, **more) -> dict:
     return question(key, label, type="textarea", widget="textarea", **more)
-
-
-def left_to_her(test: unittest.TestCase, f: dict) -> None:
-    test.assertIn(f["value"], ("", None), f["label"])
-    test.assertEqual(f["kind"], "unknown", f["label"])
-    test.assertTrue((f.get("advice") or {}).get("why"), f["label"])
 
 
 class AVideoIsNeverWrittenTests(unittest.TestCase):
@@ -106,6 +101,20 @@ class AVideoIsNeverWrittenTests(unittest.TestCase):
         again = resolve(profile(), [q], bank=BANK, previous={"fields": list(first.values())})
         self.assertEqual(again["p1"]["value"], "https://youtu.be/abc123")
 
+    def test_what_she_wrote_by_hand_without_the_edited_mark_stays_too(self) -> None:
+        # Une réponse écrite hors de la fiche (directement en base) n'a pas la marque « edited » :
+        # elle est d'elle quand même — un lien comme un texte. Jamais remplacée par du vide.
+        q = area("p1", PROMPT_1, group=VIDEO)
+        for hers in ("https://youtu.be/abc123", "Je la tourne ce soir."):
+            with self.subTest(value=hers):
+                first = resolve(profile(), [q], bank=BANK)
+                first["p1"].update(value=hers, kind="unknown")
+                first["p1"].pop("edited", None)
+                again = resolve(
+                    profile(), [q], bank=BANK, previous={"fields": list(first.values())}
+                )
+                self.assertEqual(again["p1"]["value"], hers)
+
     def test_a_text_written_by_an_earlier_version_does_not_survive(self) -> None:
         # Un dossier préparé avant ce correctif portait le brouillon : il n'est pas d'elle.
         q = area("p1", PROMPT_1, group=VIDEO)
@@ -168,7 +177,7 @@ class ALinkIsNeverATextTests(unittest.TestCase):
         f = one(profile(), area("r", label), bank=BANK)
         self.assertEqual(f["kind"], "free_text")
 
-    def test_what_looks_like_a_link(self) -> None:
+    def test_only_an_address_in_one_piece_counts_as_a_link(self) -> None:
         for value in ("https://youtu.be/abc", "linkedin.com/in/test", "www.example.org/a?b=1"):
             self.assertTrue(expects.is_link(value), value)
         for value in ("I built a planner.", "EPFL", "see example.org for more", ""):

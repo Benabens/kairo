@@ -19,8 +19,8 @@ const LONG_LABEL = box(340, 476, 600, 18);
 const HELP_BELOW = box(340, 546, 600, 18);
 
 /** La boîte de l'étiquette dans la page ; null : aucune n'est posée. */
-function tagOf(a: Box, s: Scene, visible: Box | null = null): Box | null {
-  const f = frameOf(a, "6px", false, s, visible, true);
+function tagOf(a: Box, s: Scene, visible: Box | null = null, width = TAG_MAX): Box | null {
+  const f = frameOf(a, "6px", false, s, visible, width);
   return f.tag && tagBox(a, f.tag);
 }
 
@@ -79,8 +79,20 @@ test("aucune place sans recouvrir un texte : pas d'étiquette — le liseré res
   const s = scene(390, [box(16, 476, 358, 18), box(16, 546, 358, 18)]);
   assert.equal(tagOf(narrow, s), null);
   // La boîte, elle, est toujours sur le champ.
-  const f = frameOf(narrow, "6px", false, s, null, true);
+  const f = frameOf(narrow, "6px", false, s, null, TAG_MAX);
   assert.deepEqual([f.x, f.y, f.width, f.height], [16, 500, 358, 40]);
+});
+
+test("la coche d'un champ relu est petite : elle trouve sa place là où une étiquette n'en a pas", () => {
+  // Même champ, mêmes textes, mais 30 px libres à droite du libellé et de l'aide : trop peu pour
+  // « À VÉRIFIER » (100 px), assez pour la coche (18 px) — « relu » ne se confond pas avec « sûr ».
+  const narrow = box(16, 500, 358, 40);
+  const s = scene(390, [box(16, 476, 320, 18), box(16, 546, 320, 18)]);
+  assert.equal(tagOf(narrow, s), null);
+  const tick = tagOf(narrow, s, null, TAG_HEIGHT);
+  assert.ok(tick);
+  assert.equal(tick.right - tick.left, TAG_HEIGHT);
+  assert.ok(tick.left >= 338 && tick.right <= 390, JSON.stringify(tick));
 });
 
 test("une étiquette ne frôle pas un texte : 2 px de marge au moins", () => {
@@ -130,7 +142,7 @@ test("dans un conteneur à défilement : l'étiquette ne se pose pas là où il 
 });
 
 test("une marque sans étiquette (champ sûr) n'en réserve aucune", () => {
-  assert.equal(frameOf(FIELD, "6px", false, scene(1280), null, false).tag, null);
+  assert.equal(frameOf(FIELD, "6px", false, scene(1280), null, null).tag, null);
 });
 
 test("la boîte de l'étiquette est bornée : 18 px de haut, 100 px de large au plus", () => {
@@ -140,13 +152,13 @@ test("la boîte de l'étiquette est bornée : 18 px de haut, 100 px de large au 
 });
 
 test("la bulle se tient sous le champ — sous l'étiquette quand elle y est —, au-dessus quand le bas est pris", () => {
-  const beside = frameOf(FIELD, "6px", true, scene(1280), null, true);
+  const beside = frameOf(FIELD, "6px", true, scene(1280), null, TAG_MAX);
   assert.deepEqual([beside.tip.above, beside.tip.gap], [false, 7]);
   const narrow = box(16, 500, 358, 40);
-  const under = frameOf(narrow, "6px", true, scene(390), null, true);
+  const under = frameOf(narrow, "6px", true, scene(390), null, TAG_MAX);
   assert.deepEqual([under.tip.above, under.tip.gap], [false, TAG_HEIGHT + 3]);
   // Un bouton sous le champ : la bulle passe au-dessus.
-  const blocked = frameOf(FIELD, "6px", true, scene(1280, [], [box(340, 545, 600, 60)]), null, true);
+  const blocked = frameOf(FIELD, "6px", true, scene(1280, [], [box(340, 545, 600, 60)]), null, TAG_MAX);
   assert.equal(blocked.tip.above, true);
 });
 

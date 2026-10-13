@@ -11,7 +11,7 @@
  * astérisque du libellé de son bloc ; l'astérisque d'un libellé de GROUPE (« Approximately
  * when… * » au-dessus de Month / Year) vaut pour ses parties quand elles n'en portent pas.
  */
-import { MAX_SURVEY_OPTIONS, type Provider, type QuestionType, type Survey, type SurveyQuestion, type Widget } from "@kairo/lib/copilot";
+import { MAX_SURVEY_GROUP, MAX_SURVEY_OPTIONS, type Provider, type QuestionType, type Survey, type SurveyQuestion, type Widget } from "@kairo/lib/copilot";
 import { computeAccessibleName } from "dom-accessibility-api";
 import { anchorOf, driverFor, isForbidden, readControl } from "./drivers";
 import { isVisible, textOf } from "./drivers/dom";
@@ -83,8 +83,12 @@ function isMarked(label: Element | null, recipe: SurveyRecipe): boolean {
 
 /** Ce qu'une page pose au-dessus d'un groupe de questions pour le nommer. */
 const HEADINGS = "h1, h2, h3, h4, h5, h6, [role=heading]";
-const QUESTIONS = "input:not([type=hidden]), select, textarea";
-const MAX_SECTION = 400;
+/**
+ * Toute PARTIE de formulaire — un champ (même caché : la valeur d'une liste « maison »), une zone
+ * de dépôt, un bouton, une liste. Un bloc qui en porte une montre peut-être une RÉPONSE : son
+ * texte n'entre jamais dans le relevé (structure seulement, aucune valeur).
+ */
+const FORM_PARTS = "input, select, textarea, button, output, [contenteditable], [role=combobox], [role=listbox], [role=option], .file-upload";
 
 /**
  * L'en-tête de section d'une question (test réel du 13/10, point 23 : chez Lever, les
@@ -102,10 +106,12 @@ function sectionOf(el: Element, root: Element): string | null {
         const title = isVisible(prev) ? cleanLabel(textOf(prev)) : "";
         if (!title) return null;
         const whole = [title, ...said].join(" — ");
-        return whole.length > MAX_SECTION ? `${whole.slice(0, MAX_SECTION - 1)}…` : whole;
+        return whole.length > MAX_SURVEY_GROUP ? `${whole.slice(0, MAX_SURVEY_GROUP - 1)}…` : whole;
       }
-      // Un frère qui porte des questions est une autre question (ou un autre groupe), pas une explication.
-      if (prev.querySelector(QUESTIONS) === null && isVisible(prev)) said.unshift(textOf(prev));
+      // Une explication est du texte, rien d'autre : un frère qui est ou qui porte une partie de
+      // formulaire est une autre question (ou ce qu'elle affiche), jamais repris.
+      const explains = !prev.matches(FORM_PARTS) && prev.querySelector(FORM_PARTS) === null && isVisible(prev);
+      if (explains && textOf(prev)) said.unshift(textOf(prev));
     }
   }
   return null;

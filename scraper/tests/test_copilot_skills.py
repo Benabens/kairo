@@ -3,8 +3,10 @@
 Constat : seul « Python » coché, alors que la personne en pratique sept — le profil n'avait pas
 de place pour eux. Désormais `skills.programming_languages` : sur une question à choix multiple,
 TOUT ce qui correspond est coché ; dans un champ libre, sa liste telle quelle ; sur un choix
-unique (« lequel préfères-tu ? »), rien n'est deviné. Un langage n'en est jamais un autre :
-« Java » n'est pas « JavaScript », « C » n'est ni « C++ » ni « C# ». Profil fictif.
+unique (« lequel préfères-tu ? »), rien n'est choisi à sa place — même quand un seul de ses
+langages est dans la liste : une préférence n'est pas un fait de son profil. Un langage n'en est
+jamais un autre : « Java » n'est pas « JavaScript », « C » n'est ni « C++ » ni « C# ». Profil
+fictif.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import unittest
 from apply import cloud, skills
 from apply import profile as prof
 from tests.copilot_forms import one, question, resolve
+from tests.test_copilot_asks import left_to_her
 from tests.test_copilot_fill_all import Model, profile
 
 MINE = ["Python", "TypeScript", "JavaScript", "Java", "C", "C++", "SQL", "Verilog", "Assembly"]
@@ -33,12 +36,6 @@ def many(key: str, label: str, options: list[str], **more) -> dict:
     )
 
 
-def left_to_her(test: unittest.TestCase, f: dict) -> None:
-    test.assertIn(f["value"], ("", None, []), f["label"])
-    test.assertEqual(f["kind"], "unknown", f["label"])
-    test.assertTrue((f.get("advice") or {}).get("why"), f["label"])
-
-
 class EverythingThatMatchesIsTickedTests(unittest.TestCase):
     OPTIONS = ["C#", "C++", "Go", "Java", "JavaScript", "Python", "Rust", "SQL", "Other"]
 
@@ -50,7 +47,7 @@ class EverythingThatMatchesIsTickedTests(unittest.TestCase):
         )
         self.assertNotIn("advice", f)
 
-    def test_the_constat_only_python_was_ticked(self) -> None:
+    def test_the_model_that_ticked_python_alone_is_no_longer_consulted(self) -> None:
         # Le modèle du 13/10 ne cochait que « Python » : il n'est plus consulté.
         model = Model({"": ("Python", "Le plus courant.", [])})
         f = one(coder(), many("langs", ASKED, self.OPTIONS), llm=model)
@@ -138,7 +135,7 @@ class WhatAsksForProgrammingLanguagesTests(unittest.TestCase):
         )
         self.assertNotEqual(f.get("source"), SOURCE)
 
-    def test_recognised_as_such(self) -> None:
+    def test_a_label_or_a_list_of_languages_makes_the_question_nothing_else_does(self) -> None:
         self.assertTrue(skills.asked("Programming language(s)", ["Python", "Other"]))
         self.assertTrue(skills.asked("Langages de programmation maîtrisés", []))
         self.assertTrue(skills.asked("Technical skills", ["Python", "SQL", "Excel"]))
@@ -159,15 +156,18 @@ class OneChoiceTests(unittest.TestCase):
         f = one(coder(), question("l", self.LABEL, ["C++", "Go", "Java", "Python"]), llm=model)
         left_to_her(self, f)
         self.assertEqual(model.prompts, [])
-        # Ses langages, parmi les options : proposés d'un clic, jamais choisis à sa place.
-        self.assertEqual([c["value"] for c in f["advice"]["choices"]], ["C++", "Java", "Python"])
+        # La raison nomme ses langages parmi les options ; aucun n'est choisi à sa place.
+        for hers in ("C++", "Java", "Python"):
+            self.assertIn(hers, f["advice"]["why"])
+        self.assertNotIn("Go", f["advice"]["why"])
 
-    def test_the_only_one_she_knows_in_the_list_is_proposed_to_check(self) -> None:
+    def test_even_the_only_one_she_knows_in_the_list_is_not_chosen_for_her(self) -> None:
+        # Lequel elle PRÉFÈRE n'est pas un fait de son profil (règle « il ne devine pas ») : la
+        # question lui est posée, et la raison dit lequel des siens la liste propose.
         f = one(coder(), question("l", self.LABEL, ["Go", "Python", "Rust"]))
-        self.assertEqual(
-            (f["value"], f["confidence"], f["flag"]), ("Python", "medium", "a_valider")
-        )
-        self.assertIn("Python", f["advice"]["why"])
+        left_to_her(self, f)
+        self.assertIn("« Python »", f["advice"]["why"])
+        self.assertEqual(f["options"], ["Go", "Python", "Rust"])
 
 
 class AFreeFieldTests(unittest.TestCase):
