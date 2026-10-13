@@ -14,7 +14,7 @@ export default function LegalLayout({ children }: Readonly<{ children: React.Rea
     <main className="legal-wrap">
       <article className="legal panel">
         <header className="legal-head">
-          <Link href="/login" aria-label="Kairo — connexion"><KairoLockup height={26} /></Link>
+          <Link href="/login" aria-label="Kairo — connexion"><KairoLockup height={22} /></Link>
           <p className="legal-updated">Dernière mise à jour : <time dateTime={LEGAL_UPDATED}>{UPDATED}</time></p>
         </header>
         {children}
