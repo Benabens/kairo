@@ -177,6 +177,26 @@ class ReservedSourceNoteTests(unittest.TestCase):
         self.assertNotIn("réservée", audit.audit_company(http, company, [open_target], []).note)
 
 
+class NoProbeTests(unittest.TestCase):
+    def test_un_site_qui_interdit_les_robots_n_est_pas_lu_par_l_audit(self) -> None:
+        """Les conditions d'Apple, de Dassault Systèmes… interdisent tout accès automatisé :
+        l'audit ne va pas lire leur page carrière pour y chercher une plateforme."""
+        from tests.boards_fixtures import replay
+
+        http, seen = replay(lambda request: None)
+        company = {
+            "name": "Dassault Systèmes",
+            "careers_url": "https://www.3ds.com/careers",
+            "probe": False,
+            "uncovered": "ses conditions interdisent robots et outils d'extraction",
+        }
+        row = audit.audit_company(http, company, [], [])
+
+        self.assertEqual(seen, [])
+        self.assertIn("non lue", row.platform)
+        self.assertIn("NON COUVERT — ses conditions interdisent robots", row.note)
+
+
 class ReportTests(unittest.TestCase):
     def test_tableau(self) -> None:
         rows = [

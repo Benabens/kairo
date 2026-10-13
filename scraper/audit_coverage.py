@@ -283,7 +283,10 @@ def audit_company(
     targets: list[BoardTarget],
     catalogue: list[dict[str, Any]],
 ) -> Row:
-    seen, page_note = fingerprints(http, company["careers_url"])
+    if company.get("probe", True):
+        seen, page_note = fingerprints(http, company["careers_url"])
+    else:  # site fermé aux robots (conditions d'utilisation, défi, pare-feu) : page non lue
+        seen, page_note = [], "page carrière non lue (site fermé aux robots)"
     stubs: list[Stub] | None = None
     notes: list[str] = []
     verified: list[str] = []

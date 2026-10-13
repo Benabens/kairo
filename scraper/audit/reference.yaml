@@ -9,6 +9,8 @@
 # l'audit ne lit pas son site, et affiche son `uncovered`.
 # Une source réservée au propriétaire (`owner_only: true` au registre) est mesurée comme les
 # autres ; le rapport la dit réservée (ses offres ne sont vues que du propriétaire).
+# `probe: false` : site fermé aux robots (ses conditions interdisent l'accès automatisé, ou il
+# sert un défi / un pare-feu) — l'audit ne lit pas sa page carrière.
 # Les sources d'une entreprise sont les lignes de `registry.yaml` qui portent un de ses noms.
 companies:
   # ── Quant / trading ────────────────────────────────────────────────────────────
@@ -24,10 +26,12 @@ companies:
   - name: Citadel
     aliases: [Citadel]
     careers_url: "https://www.citadel.com/careers/open-opportunities/"
+    probe: false
     uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
   - name: Citadel Securities
     aliases: [Citadel Securities]
     careers_url: "https://www.citadelsecurities.com/careers/open-opportunities/"
+    probe: false
     uncovered: "défi anti-robot (403) pour un robot déclaré : non contourné"
   - name: IMC
     aliases: [IMC Trading, IMC Financial Markets, IMC]
@@ -47,6 +51,7 @@ companies:
   - name: Two Sigma
     aliases: [Two Sigma]
     careers_url: "https://careers.twosigma.com/careers/OpenRoles"
+    probe: false
     uncovered: "éteinte (décision de Ben du 13/10/2026) : ses conditions interdisent tout accès automatisé sans accord écrit — connecteur gardé, on n'y touche plus"
   - name: D. E. Shaw
     aliases: [The D. E. Shaw Group, D. E. Shaw, D. E. Shaw Research, D. E. Shaw India Private Limited]
@@ -93,10 +98,12 @@ companies:
   - name: Meta
     aliases: [Meta]
     careers_url: "https://www.metacareers.com/jobs"
+    probe: false
     uncovered: "les Conditions de service de Meta interdisent de collecter des données sur ses produits par des moyens automatisés sans autorisation préalable : aucun connecteur"
   - name: Apple
     aliases: [Apple]
     careers_url: "https://jobs.apple.com/en-us/search"
+    probe: false
     uncovered: "éteinte (décision de Ben du 13/10/2026) : ses conditions interdisent tout accès automatisé au site — connecteur gardé, on n'y touche plus"
   - name: Microsoft
     aliases: [Microsoft]
@@ -104,6 +111,7 @@ companies:
   - name: Amazon
     aliases: [Amazon, Amazon Web Services (AWS), Amazon Science, Amazon Business, Amazon Music]
     careers_url: "https://www.amazon.jobs/en/"
+    probe: false
     uncovered: "éteinte : les Conditions of Use d'Amazon interdisent « any use of data mining, robots, or similar data gathering and extraction tools » — connecteur gardé"
   - name: NVIDIA
     aliases: [NVIDIA, NVIDIA AI]
@@ -123,10 +131,12 @@ companies:
   - name: Jefferies
     aliases: [Jefferies]
     careers_url: "https://www.jefferies.com/careers/"
+    probe: false
     uncovered: "tal.net (jefferies.tal.net) : défi anti-robot « Quick Check Needed » avant la liste"
   - name: BNP Paribas
     aliases: [BNP Paribas, BNP Paribas CIB, BNP Paribas Asset Management]
     careers_url: "https://group.bnpparibas/emploi-carriere/toutes-offres-emploi"
+    probe: false
     uncovered: "pare-feu applicatif : « Access Denied » (403) pour un robot déclaré"
   - name: Société Générale
     aliases: [Société Générale, Societe Generale,
@@ -141,3 +151,48 @@ companies:
     aliases: [UBS]
     careers_url: "https://www.ubs.com/global/en/careers.html"
     uncovered: "BrassRing (jobs.ubs.com) : la recherche demande une session et un jeton anti-falsification, pas de sitemap des offres"
+  # ── Employeurs français de la tête du classement du propriétaire (étape D, 13/10/2026) ──
+  # Conditions d'utilisation lues avant de sonder : docs/CATALOGUE-PUBLIC.md.
+  - name: Airbus
+    aliases: [Airbus, Airbus Aircraft, Airbus Defence and Space, Airbus Protect, AIRBUS PROTECT,
+              Airbus Helicopters]
+    careers_url: "https://ag.wd3.myworkdayjobs.com/Airbus"
+  - name: CEA
+    aliases: [CEA, "Cea - Commissariat à l'Energie Atomique"]
+    careers_url: "https://www.emploi.cea.fr/"
+  - name: Stellantis
+    aliases: [Stellantis]
+    careers_url: "https://jobs.groupe-psa.com/offre-de-emploi/liste-offres.aspx"
+  - name: Framatome
+    aliases: [Framatome]
+    careers_url: "https://framatome-career.talent-soft.com/"
+  - name: MBDA
+    aliases: [MBDA]
+    careers_url: "https://www.mbda-systems.com/careers"
+    probe: false
+    uncovered: "mbda-systems.com sert un défi anti-robot (403) ; chez Workday, son robots.txt n'autorise que le board britannique (MBDA-UK), pas de board français"
+  - name: Dassault Systèmes
+    aliases: [Dassault Systèmes, DASSAULT SYSTEMES]
+    careers_url: "https://www.3ds.com/careers"
+    probe: false
+    uncovered: "ses conditions interdisent « the use of robots, data mining or any other similar data collection and/or extraction tool »"
+  - name: EDF
+    aliases: [EDF]
+    careers_url: "https://www.edf.fr/edf-recrute"
+    probe: false
+    uncovered: "ses conditions interdisent toute extraction de ses bases de données ; le site répond 403 à un robot déclaré"
+  - name: Safran
+    aliases: [Safran]
+    careers_url: "https://www.safran-group.com/fr/offres"
+    probe: false
+    uncovered: "défi anti-robot (403) pour un robot déclaré"
+  - name: Thales
+    aliases: [Thales]
+    careers_url: "https://careers.thalesgroup.com/global/en"
+    probe: false
+    uncovered: "le robots.txt de son site Workday interdit /Careers/ ; son site carrière (Phenom) est lisible par sitemap et pages d'offre, connecteur non écrit"
+  - name: Sopra Steria
+    aliases: [Sopra Steria]
+    careers_url: "https://careers.soprasteria.fr/"
+    probe: false
+    uncovered: "site carrière Attrax, reprise du contenu interdite (réservable au propriétaire) ; connecteur non écrit"
