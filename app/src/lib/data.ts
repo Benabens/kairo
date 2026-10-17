@@ -18,6 +18,7 @@ import {
   LAST_VISIT_AT,
   MOCK_ACTIVITIES,
   MOCK_APPLICATIONS,
+  MOCK_EVENTS,
   MOCK_OPPORTUNITIES,
   MOCK_LLM_JOBS,
   MOCK_PROFILE,
@@ -667,7 +668,7 @@ export function mockBootstrapData(): BootstrapData {
     opportunities: MOCK_OPPORTUNITIES,
     applications: MOCK_APPLICATIONS,
     activities: MOCK_ACTIVITIES,
-    events: [],
+    events: MOCK_EVENTS,
     runs: [...MOCK_SCRAPE_RUNS].sort((a, b) =>
       a.startedAt < b.startedAt ? 1 : -1,
     ),

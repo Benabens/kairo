@@ -1,128 +1,98 @@
 "use client";
 
-import { venueOf } from "@/lib/user";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+/**
+ * Aujourd'hui (refonte « Kravio », choix de Ben du 17/10/2026) : utile et sobre — « pas de
+ * bling-bling, pas de théâtre de productivité ». Aucun chiffre décoratif, aucun graphique.
+ * Ce qu'on voit d'un coup d'œil, et chaque ligne mène à sa fiche :
+ *   Meilleures offres · À faire · Où j'en suis · Échéances · Agenda · Réseau.
+ * Données : la tranche de l'espace lue au serveur (échéances, meilleurs signaux), le store
+ * (candidatures, étapes), le Réseau, et la liste « À faire » (use-todos.ts).
+ */
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
+import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
+import { APPLICATION_STATUS_LABELS, isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import {
-  APPLICATION_STATUS_LABELS,
-  compareByScore,
-  isProvisionalScore,
-  isRelevant,
-  KANBAN_ARCHIVED_STATUSES,
-  KIND_TAG_LABELS,
-  SPACES,
-} from "@/lib/constants";
-import {
-  daysUntil,
-  formatCount,
-  formatDateShort,
-  referenceNowMs,
-} from "@/lib/format";
+  agendaItems,
+  bestOffers,
+  dayLabel,
+  daysBetween,
+  DEADLINE_HORIZON,
+  dueActions,
+  groupByDay,
+  nextDays,
+  outcomeCounts,
+  progressFeed,
+  shortDeadlines,
+  weekdayLabel,
+  type AgendaItem,
+  type AgendaKind,
+  type DeadlineItem,
+  type Outcome,
+  type ProgressItem,
+} from "@/lib/dashboard";
+import { formatDateShort, formatRelative, referenceNowMs } from "@/lib/format";
 import type { TodaySlice } from "@/lib/data";
 import { fetchTodaySlice } from "@/lib/data-actions";
 import { relevantCount } from "@/lib/inbox-view";
 import { useSpace } from "@/lib/space";
 import { firstRead } from "@/lib/first-read";
-import { selectInboxCounts, selectLastRun, useAppState, useAppStore } from "@/lib/store";
-import { URGENCY_LABEL, URGENCY_ORDER, fmtDay, nextActionFor, type NextAction } from "@/lib/timeline";
-import type { Application, Opportunity, Space } from "@/lib/types";
+import { selectReminders, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
+import { selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
+import { autoTasks, type AutoTask } from "@/lib/todo";
+import type { TodoRead } from "@/lib/todo-db";
+import type { Opportunity, Space } from "@/lib/types";
+import { venueOf } from "@/lib/user";
+import { TodoList } from "./todo-list";
+import { useTodos } from "./use-todos";
 
-/** Entrée du bloc Échéances — la sémantique n'est jamais confondue. */
-interface Echeance {
-  o: Opportunity;
-  /** Jours restants (≥ 0). */
-  du: number;
-  /** Date limite de candidature, début d'événement, ou événement en cours (fin). */
-  what: "candidature" | "debut" | "en_cours";
-}
-
-// La date limite de candidature est le cas courant : la rangée ne le répète pas.
-const WHAT_LABEL: Record<Echeance["what"], string | null> = {
-  candidature: null,
-  debut: "début de l'événement",
-  en_cours: "en cours, se termine",
-};
-
-/** Type évident dans son espace (« Stage » dans Stages) : pas répété sur chaque rangée. */
-const MAIN_KIND: Record<Space, string | null> = { stages: "Stage", jobs: "Emploi", programmes: null };
-
-/** « auj. », « demain », « 3 j » : plus lisible qu'un « 0 j ». */
-function inDays(du: number): string {
-  return du <= 0 ? "auj." : du === 1 ? "demain" : `${du} j`;
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${formatCount(n)} ${n > 1 ? many : one}`;
-}
-
-function whenDate(e: Echeance): string {
-  if (e.what === "candidature") return e.o.deadline!;
-  if (e.what === "debut") return e.o.startsAt!;
-  return e.o.endsAt ?? e.o.startsAt!;
-}
-
-const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "Europe/Paris",
-});
-const TIME_FMT = new Intl.DateTimeFormat("fr-FR", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Paris",
-});
+const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-
-// Décalage d'entrée, plafonné pour que les longues listes ne traînent pas ;
-// rien après la fenêtre d'entrée (les listes ne se ré-animent pas).
 function delay(i: number, entering: boolean): CSSProperties | undefined {
   return entering ? { animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` } : undefined;
 }
 
+/** Type évident dans son espace (« Stage » dans Stages) : pas répété sur chaque ligne. */
+const MAIN_KIND: Record<Space, string | null> = { stages: "Stage", jobs: "Emploi", programmes: null };
+const OUTCOME_LABEL: Record<Outcome | "all", string> = { all: "Tout", yes: "Oui", no: "Non", pending: "En cours" };
+const OUTCOME_ICON: Record<Outcome, IconName> = { yes: "check", no: "x", pending: "clock" };
+const AGENDA_ICON: Record<AgendaKind, IconName> = { interview: "users", test: "note", deadline: "flag", event: "today", reminder: "bell" };
+const PROGRESS_SHOWN = 7;
+const DEADLINES_SHOWN = 7;
 
-/** Signaux montrés dans « À trier ». */
-const SIGNALS_SHOWN = 4;
-
-export function Today({ seed = null }: { seed?: TodaySlice | null }) {
+export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | null; todoSeed?: TodoRead | null }) {
   const state = useAppState();
   const store = useAppStore();
+  const net = useNetworkState();
+  const netStore = useNetworkStore();
   const { space } = useSpace();
   const entering = useEntrance();
   const rowClass = entering ? " list-in" : "";
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
+  const nowMs = referenceNowMs();
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const nowIso = new Date(nowMs).toISOString();
 
-  // Tranche de l'espace : ses signaux à échéance et ses meilleurs signaux à
-  // trier, lus au serveur (servis avec la page pour l'espace du cookie, demandés
-  // au changement d'espace). Le store ne porte que les cartes du kanban et les
-  // lignes déjà affichées — plus le catalogue.
+  // --- Tranche de l'espace (échéances, meilleurs signaux) : servie avec la page, redemandée
+  // au changement d'espace et quand ce qu'on montrait a été trié.
   const [slices, setSlices] = useState<Partial<Record<Space, TodaySlice>>>(() => (seed ? { [seed.space]: seed } : {}));
   const [failedSpace, setFailedSpace] = useState<Space | null>(null);
-  // Nombre de candidatures au moment de la dernière lecture de chaque espace :
-  // on ne relit une tranche épuisée que si quelque chose a été trié depuis.
   const readAt = useRef<Partial<Record<Space, number>>>(seed ? { [seed.space]: Object.keys(state.applications).length } : {});
   const applicationCount = Object.keys(state.applications).length;
   const slice = slices[space] ?? null;
   useEffect(() => {
     if (seed) store.absorb([...seed.deadlines, ...seed.signals]);
   }, [seed, store]);
-  // Signaux de la tranche encore à trier : en dessous de ce qu'on montre, on relit
-  // (ceux d'avant sont partis en Wishlist ou ignorés).
   const counts = selectInboxCounts(state, space);
   const signalsTotal = relevantCount(counts);
-  // Rien de noté pour ce compte dans cet espace (nouveau compte) : « pas encore lu », pas « rien à trier ».
   const unread = firstRead({ relevant: signalsTotal, dropped: counts.dropped, unscored: counts.unscored }, state.llmJobs);
-  const sliceSignalsLeft = slice ? slice.signals.filter((o) => !state.applications[o.id]).length : 0;
-  const stale =
-    slice !== null &&
-    sliceSignalsLeft < Math.min(SIGNALS_SHOWN, signalsTotal) &&
-    readAt.current[space] !== applicationCount;
+  const sliceLeft = slice ? slice.signals.filter((o) => !state.applications[o.id]).length : 0;
+  const stale = slice !== null && sliceLeft < 3 && sliceLeft < signalsTotal && readAt.current[space] !== applicationCount;
   useEffect(() => {
     if ((slice && !stale) || failedSpace === space) return;
     let cancelled = false;
@@ -144,286 +114,325 @@ export function Today({ seed = null }: { seed?: TodaySlice | null }) {
       cancelled = true;
     };
   }, [space, slice, stale, failedSpace, store]);
+  const loading = slice === null && failedSpace !== space;
+  const failed = failedSpace === space;
 
-  // Aujourd'hui suit l'espace du sélecteur (Stages par défaut, choix mémorisé) :
-  // échéances, signaux à trier et compteurs du chapeau portent sur cet espace.
-  // Les relances, elles, concernent toutes les candidatures.
-  // Offres de l'espace à considérer : la tranche lue au serveur (complète pour
-  // les signaux à échéance) et ce que le store connaît (cartes du kanban, lignes
-  // triées à l'instant) — une même offre n'y figure qu'une fois.
-  const opportunities = useMemo(() => {
-    const pool = new Map<string, Opportunity>();
-    for (const o of Object.values(state.opportunities)) if (o.space === space) pool.set(o.id, o);
-    for (const o of slice ? [...slice.deadlines, ...slice.signals] : []) if (!pool.has(o.id)) pool.set(o.id, o);
-    return Array.from(pool.values());
+  // --- Offres connues de l'espace : la tranche et ce que le store porte, une seule fois chacune.
+  const pool = useMemo(() => {
+    const m = new Map<string, Opportunity>();
+    for (const o of Object.values(state.opportunities)) if (o.space === space) m.set(o.id, o);
+    for (const o of slice ? [...slice.deadlines, ...slice.signals] : []) if (!m.has(o.id)) m.set(o.id, o);
+    return [...m.values()];
   }, [state.opportunities, slice, space]);
-  const lastRun = selectLastRun(state);
-  const scanTime = lastRun ? TIME_FMT.format(new Date(lastRun.startedAt)) : "—";
 
-  // Deux sémantiques distinctes, jamais déduites l'une de l'autre :
-  // - `deadline`  : date limite de CANDIDATURE / inscription (CFP, clôture…) ;
-  // - `startsAt`/`endsAt` : fenêtre d'un ÉVÉNEMENT (hackathon, conf, soumissions).
-  // Une offre avec une deadline dans les 12 j remonte comme « candidature » ;
-  // sinon un événement qui débute dans les 12 j (« début ») ou déjà commencé
-  // et pas terminé (« en cours »). Sans aucune date : rien — jamais inventé.
-  // Les compteurs portent sur la liste complète ; on n'affiche que les plus
-  // proches.
-  const deadlinesAll: Echeance[] = (slice ? opportunities : [])
-    .filter((o) => {
-      const app = state.applications[o.id];
-      // Une candidature morte (refusée/ghostée/ignorée) ne remonte plus. Hors
-      // pipeline, seules les offres pertinentes (score > 0, comme l'Inbox par
-      // défaut) méritent l'alerte — ni les écartées, ni les non-scorées.
-      return app ? !KANBAN_ARCHIVED_STATUSES.includes(app.status) : isRelevant(o.score);
-    })
-    .flatMap((o): Echeance[] => {
-      if (o.deadline) {
-        const du = daysUntil(o.deadline);
-        if (du >= 0 && du <= 12) return [{ o, du, what: "candidature" }];
-      }
-      if (o.startsAt) {
-        const start = daysUntil(o.startsAt);
-        const end = o.endsAt ? daysUntil(o.endsAt) : start;
-        if (start >= 0 && start <= 12) return [{ o, du: start, what: "debut" }];
-        if (start < 0 && end >= 0) return [{ o, du: end, what: "en_cours" }];
-      }
-      return [];
-    })
-    // Les dates limites de CANDIDATURE d'abord (c'est là qu'on peut rater
-    // quelque chose), puis les événements ; à égalité, la plus proche, puis le score.
-    .sort(
-      (a, b) =>
-        Number(a.what !== "candidature") - Number(b.what !== "candidature") ||
-        a.du - b.du ||
-        compareByScore(a.o, b.o),
-    );
-  const deadlines = deadlinesAll.slice(0, 8);
-  const candidatureCount = deadlinesAll.filter((e) => e.what === "candidature").length;
+  const best = useMemo(() => (slice ? bestOffers(pool, state.applications) : []), [slice, pool, state.applications]);
+  const deadlines = useMemo(() => (slice ? shortDeadlines(pool, state.applications, today) : []), [slice, pool, state.applications, today]);
+  const progress = useMemo(() => progressFeed(state.applications, state.events, state.opportunities), [state.applications, state.events, state.opportunities]);
+  const { owner } = state;
+  const actions = useMemo(
+    () => dueActions(state.applications, state.events, state.opportunities, today, venueOf({ owner })),
+    [state.applications, state.events, state.opportunities, today, owner],
+  );
+  const autos = useMemo(() => autoTasks({ actions, deadlines, today }), [actions, deadlines, today]);
+  const reminders = useMemo(
+    () => (net.available ? selectReminders(net).map((r) => ({ id: r.id, personId: r.personId, title: r.title, detail: r.detail, dueDate: r.dueDate })) : []),
+    [net],
+  );
+  const agenda = useMemo(
+    () => agendaItems({ deadlines, applications: state.applications, events: state.events, opportunities: state.opportunities, reminders, today, days: DEADLINE_HORIZON }),
+    [deadlines, state.applications, state.events, state.opportunities, reminders, today],
+  );
 
-  // « Ce qui t'attend » : la prochaine action de CHAQUE candidature (préparation,
-  // relance J+10, OA, entretien, offre…), triée par urgence — en retard, aujourd'hui,
-  // cette semaine. Les relances en font partie (même logique J+10, lib/timeline.ts).
-  const todayIso = new Date(referenceNowMs()).toISOString().slice(0, 10);
-  const relancesAll = Object.values(state.applications)
-    .map((a) => {
-      const o = state.opportunities[a.opportunityId];
-      if (!o) return null;
-      const next = nextActionFor(a, state.events[a.id] ?? [], todayIso, venueOf(state));
-      return next ? { o, a, next } : null;
-    })
-    .filter((x): x is { o: Opportunity; a: Application; next: NextAction } => x !== null)
-    .sort((x, y) => URGENCY_ORDER[x.next.urgency] - URGENCY_ORDER[y.next.urgency] || (x.next.dueAt ?? "9").localeCompare(y.next.dueAt ?? "9"));
-  const relances = relancesAll.slice(0, 6);
-  const overdueCount = relancesAll.filter((x) => x.next.urgency === "overdue").length;
-
-  // À trier = les signaux pertinents sans candidature de l'espace courant
-  // (même règle et même effectif que l'Inbox et la sidebar : comptés en base) ;
-  // on affiche les 4 meilleurs — ceux de la tranche, qui est le haut du classement.
-  const signaux = slice
-    ? opportunities
-        .filter((o) => !state.applications[o.id] && isRelevant(o.score))
-        .sort(compareByScore)
-        .slice(0, SIGNALS_SHOWN)
-    : [];
-  const signauxFresh = counts.fresh;
-  const loadingSlice = slice === null && failedSpace !== space;
-
-  const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
+  const todos = useTodos(todoSeed, state.user.email ?? "local");
+  const openAuto = (t: AutoTask) => (t.open.focus ? store.resume(t.open.opportunityId, t.open.focus) : store.openDrawer(t.open.opportunityId));
 
   return (
     <div className="scroll">
-      <main className="today">
-        <div className="today-head">
-          <p className="today-date">{todayLabel} · {spaceLabel}</p>
+      <main className="dash">
+        <header className="dash-head">
           <h1>Aujourd&apos;hui</h1>
-          <p className="today-lede">
-            <b>{slice ? plural(deadlinesAll.length, "échéance", "échéances") : "… échéances"}</b> à venir, <b>{plural(relancesAll.length, "action", "actions")}</b> à mener{overdueCount ? ` (${overdueCount} en retard)` : ""},{" "}
-            <b>{plural(signalsTotal, "signal", "signaux")}</b> à trier dans {spaceLabel}
-            {signauxFresh ? ` — ${plural(signauxFresh, "nouveau", "nouveaux")} depuis le scan de ${scanTime}` : ""}.
+          <p className="dash-sub">
+            {cap(DATE_HEADER.format(new Date(nowMs)))}
+            <span className="sep" aria-hidden="true">·</span>
+            {spaceLabel}
           </p>
+        </header>
+
+        <div className="today-board">
+          <BestOffers
+            best={best}
+            today={today}
+            loading={loading}
+            failed={failed}
+            empty={unread ? `${unread.title} ${unread.body}` : `Rien de neuf à trier dans ${spaceLabel}.`}
+            rowClass={rowClass}
+            entering={entering}
+            onOpen={(id) => store.openDrawer(id)}
+          />
+          <TodoList todos={todos} autos={autos} today={today} nowIso={nowIso} onOpen={openAuto} />
+          <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          <Deadlines items={deadlines} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          <TodayNetwork className="tb-network" />
+          <Agenda
+            items={agenda}
+            today={today}
+            loading={loading}
+            onOpen={(it) => (it.open.type === "offer" ? store.openDrawer(it.open.id) : netStore.openContact(it.open.id))}
+          />
         </div>
-
-        <div className="today-grid">
-          {/* Colonne principale — Échéances */}
-          <div className="today-main">
-            <section className="block" aria-labelledby="dl-title">
-              <div className="block-head">
-                <h2 id="dl-title">Échéances</h2>
-                {slice ? <span className="block-count">{formatCount(deadlinesAll.length)}</span> : null}
-                {/* La répartition ne s'affiche que si les deux sortes sont là. */}
-                {candidatureCount > 0 && candidatureCount < deadlinesAll.length ? (
-                  <span className="block-note">
-                    dont {plural(deadlinesAll.length - candidatureCount, "événement", "événements")}
-                  </span>
-                ) : null}
-              </div>
-              <div className="agenda">
-                {slice === null && (
-                  <p className="block-empty" role="status">
-                    {loadingSlice ? "Chargement des échéances…" : "Échéances non chargées — recharge la page."}
-                  </p>
-                )}
-                {slice !== null && deadlines.length === 0 && (
-                  <p className="block-empty">
-                    Aucune date limite ni événement dans les 12 prochains jours — rien ne presse.{" "}
-                    <Link className="block-link" href="/inbox">
-                      Trier l&apos;Inbox
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                    </Link>
-                  </p>
-                )}
-                {/* Clic sur le TITRE : l'annonce d'origine (vrai lien) ; clic
-                    ailleurs dans la ligne : la fiche (score, raison, description,
-                    Wishlist / Ignorer) — comme dans l'Inbox et le Pipeline. */}
-                {deadlines.map((e, i) => {
-                  const { o, du, what } = e;
-                  const app = state.applications[o.id];
-                  // Seul ce qui distingue la rangée : l'étape d'une candidature suivie, un
-                  // type hors de l'espace courant, un événement (pas une date limite).
-                  const stateLabel = app ? APPLICATION_STATUS_LABELS[app.status] : null;
-                  const kindLabel = KIND_TAG_LABELS[o.kind];
-                  const showKind = kindLabel !== MAIN_KIND[o.space];
-                  const meta = [stateLabel, WHAT_LABEL[what]].filter(Boolean) as string[];
-                  const tone = du <= 3 ? "danger" : du <= 7 ? "warn" : "";
-                  const open = () => store.openDrawer(o.id);
-                  return (
-                    <div
-                      className={`ag-row ag-row-scored${rowClass}`}
-                      style={delay(i, entering)}
-                      key={`${o.id}-${what}`}
-                      tabIndex={0}
-                      onClick={open}
-                      onKeyDown={openOnKey(open)}
-                    >
-                      <Tile company={o.company} />
-                      <div className="ag-body">
-                        <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
-                        <div className="ag-meta">
-                          {o.company}
-                          {showKind ? (
-                            <>
-                              <span className="sep full">·</span>
-                              <span className="full">{kindLabel}</span>
-                            </>
-                          ) : null}
-                          {meta.map((m) => (
-                            <span key={m}>
-                              <span className="sep">·</span>
-                              {m}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
-                      <div className={`ag-when ${tone}`}>
-                        <b>{inDays(du)}</b>
-                        <span className="sub">{formatDateShort(whenDate(e))}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-
-          {/* Colonne droite — Relances puis À trier */}
-          <div className="today-side">
-            <section className="block" aria-labelledby="rl-title">
-              <div className="block-head">
-                <h2 id="rl-title">Ce qui t&apos;attend</h2>
-                <span className="block-count">{relancesAll.length}</span>
-              </div>
-              <div className="agenda">
-                {relances.length === 0 && (
-                  <p className="block-empty">
-                    Rien à faire — tes candidatures sont à jour.{" "}
-                    <Link className="block-link" href="/pipeline">
-                      Voir le Pipeline
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                    </Link>
-                  </p>
-                )}
-                {relances.map(({ o, a, next }, i) => {
-                  const tone = next.urgency === "overdue" ? "danger" : next.urgency === "today" ? "warn" : "";
-                  const open = () => store.resume(o.id, next.resume === "dossier" || next.resume === "runner" ? next.resume : null);
-                  return (
-                    <div
-                      className={`ag-row ag-row-act${rowClass}`}
-                      style={delay(i, entering)}
-                      key={a.id}
-                      tabIndex={0}
-                      onClick={open}
-                      onKeyDown={openOnKey(open)}
-                    >
-                      <Tile company={o.company} />
-                      <div className="ag-body">
-                        <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
-                        <div className="ag-meta">
-                          {o.company}<span className="sep">·</span>
-                          <span className={`ag-next ${tone}`}>{next.label}</span>
-                        </div>
-                      </div>
-                      {/* La rangée entière reprend ; seul un lien externe (OA, entretien) garde son bouton. */}
-                      {next.resume === "link" && next.link ? (
-                        <a className="ag-act" href={next.link} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}>Ouvrir</a>
-                      ) : null}
-                      <div className={`ag-when ${tone}`}>
-                        <b>{next.dueAt ? fmtDay(next.dueAt) : "—"}</b>
-                        <span className="sub">{URGENCY_LABEL[next.urgency] || "sans date"}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Réseau : rappels des contacts + signaux bien notés où Ben a un contact. */}
-            <TodayNetwork rowClass={rowClass} delay={(i) => delay(i, entering)} />
-
-            <section className="block" aria-labelledby="sig-title">
-              <div className="block-head">
-                <h2 id="sig-title">À trier</h2>
-                <span className="block-count">{formatCount(signalsTotal)}</span>
-                <Link className="block-link" href="/inbox">
-                  Ouvrir l&apos;Inbox
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                </Link>
-              </div>
-              <div className="agenda">
-                {signaux.length === 0 && (
-                  <p className="block-empty" role={slice ? undefined : "status"}>
-                    {unread
-                      ? `${unread.title} ${unread.body}`
-                      : slice || signalsTotal === 0
-                      ? "Rien de neuf à trier — l'horizon est dégagé."
-                      : loadingSlice
-                        ? "Chargement des signaux…"
-                        : "Signaux non chargés — recharge la page."}
-                  </p>
-                )}
-                {signaux.map((o, i) => (
-                  <div
-                    className={`ag-row ag-row-sm${rowClass}`}
-                    style={delay(i, entering)}
-                    key={o.id}
-                    tabIndex={0}
-                    onClick={() => store.openDrawer(o.id)}
-                    onKeyDown={openOnKey(() => store.openDrawer(o.id))}
-                  >
-                    <Tile company={o.company} size={24} />
-                    <div className="ag-body">
-                      <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
-                      <div className="ag-meta">{o.company}</div>
-                    </div>
-                    <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        </div>
-        {/* Un écran, une commande : « Scanner » vit dans la topbar (et ⌘K), plus de ligne de pied. */}
       </main>
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- */
+
+function CardHead({ id, icon, title, count, children }: { id: string; icon: IconName; title: string; count?: number | null; children?: ReactNode }) {
+  return (
+    <div className="dcard-head">
+      <Icon name={icon} size={15} className="dcard-ico" />
+      <h2 id={id}>{title}</h2>
+      {count != null ? <span className="dcount">{count}</span> : null}
+      {children}
+    </div>
+  );
+}
+
+function BestOffers({ best, today, loading, failed, empty, rowClass, entering, onOpen }: { best: Opportunity[]; today: string; loading: boolean; failed: boolean; empty: string; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+  const id = useId();
+  return (
+    <section className="dcard tb-best" aria-labelledby={id} aria-busy={loading}>
+      <CardHead id={id} icon="zap" title="Meilleures offres">
+        <Link className="block-link" href="/inbox">
+          Ouvrir l&apos;Inbox
+          <Icon name="arrow" size={13} strokeWidth={2} />
+        </Link>
+      </CardHead>
+      <div className="agenda dlist">
+        {best.length === 0 ? (
+          <p className="dempty" role={loading ? "status" : undefined}>
+            {loading ? "Chargement des signaux…" : failed ? "Signaux non chargés : recharge la page." : empty}
+          </p>
+        ) : null}
+        {best.map((o, i) => {
+          const kind = KIND_TAG_LABELS[o.kind];
+          const left = o.deadline ? daysBetween(today, o.deadline) : null;
+          const tone = left === null ? "" : left <= 1 ? "danger" : left <= 3 ? "warn" : "";
+          const open = () => onOpen(o.id);
+          return (
+            <div key={o.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+              <Tile company={o.company} />
+              <div className="ag-body">
+                <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
+                <div className="ag-meta">
+                  {o.company}
+                  {o.location ? <><span className="sep">·</span>{o.location}</> : null}
+                  {kind !== MAIN_KIND[o.space] ? <><span className="sep">·</span>{kind}</> : null}
+                </div>
+              </div>
+              <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
+              <div className={`ag-when ${tone}`} title={o.deadline ? `Date limite : ${formatDateShort(o.deadline)}` : undefined}>
+                {left !== null ? (
+                  <>
+                    <b>{left === 0 ? "aujourd'hui" : left === 1 ? "demain" : `${left} j`}</b>
+                    <span className="sub">{formatDateShort(o.deadline!)}</span>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+  const id = useId();
+  const [filter, setFilter] = useState<Outcome | "all">("all");
+  const counts = outcomeCounts(items);
+  const shown = items.filter((p) => filter === "all" || p.outcome === filter).slice(0, PROGRESS_SHOWN);
+  return (
+    <section className="dcard tb-progress" aria-labelledby={id}>
+      <CardHead id={id} icon="pipeline" title="Où j'en suis">
+        <div className="seg" role="group" aria-label="Filtrer par réponse">
+          {(["all", "yes", "no", "pending"] as const).map((k) => (
+            <button key={k} type="button" className={filter === k ? "on" : undefined} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+              {OUTCOME_LABEL[k]}
+              <i>{k === "all" ? items.length : counts[k]}</i>
+            </button>
+          ))}
+        </div>
+      </CardHead>
+      <div className="agenda dlist">
+        {shown.length === 0 ? (
+          <p className="dempty">
+            {items.length === 0 ? (
+              <>
+                Aucune candidature envoyée pour l&apos;instant.{" "}
+                <Link className="block-link" href="/pipeline">
+                  Voir le Pipeline
+                  <Icon name="arrow" size={13} strokeWidth={2} />
+                </Link>
+              </>
+            ) : (
+              `Aucune candidature « ${OUTCOME_LABEL[filter]} ».`
+            )}
+          </p>
+        ) : null}
+        {shown.map((p, i) => {
+          const open = () => onOpen(p.o.id);
+          return (
+            <div key={p.a.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+              <Tile company={p.o.company} />
+              <div className="ag-body">
+                <div className="ag-title">{p.o.company}</div>
+                <div className="ag-meta">{p.o.title}</div>
+              </div>
+              <span className={`outcome o-${p.outcome}`}>
+                <Icon name={OUTCOME_ICON[p.outcome]} size={12} strokeWidth={2.2} />
+                {p.label}
+                <span className="sr-only"> ({OUTCOME_LABEL[p.outcome]})</span>
+              </span>
+              <div className="ag-when">
+                <time dateTime={p.at}>{formatRelative(p.at)}</time>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {items.length > PROGRESS_SHOWN ? (
+        <div className="dcard-foot">
+          <Link className="block-link" href="/pipeline">
+            Toutes les candidatures
+            <Icon name="arrow" size={13} strokeWidth={2} />
+          </Link>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { items: DeadlineItem[]; loading: boolean; failed: boolean; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+  const id = useId();
+  const shown = items.slice(0, DEADLINES_SHOWN);
+  return (
+    <section className="dcard tb-deadlines" aria-labelledby={id} aria-busy={loading}>
+      <CardHead id={id} icon="flag" title="Échéances" count={loading ? null : items.length}>
+        <span className="dcard-hint">{DEADLINE_HORIZON} prochains jours</span>
+      </CardHead>
+      <div className="agenda dlist">
+        {shown.length === 0 ? (
+          <p className="dempty" role={loading ? "status" : undefined}>
+            {loading ? "Chargement des échéances…" : failed ? "Échéances non chargées : recharge la page." : `Aucune date limite dans les ${DEADLINE_HORIZON} prochains jours.`}
+          </p>
+        ) : null}
+        {shown.map((d, i) => {
+          const tone = d.days <= 1 ? "danger" : d.days <= 3 ? "warn" : "";
+          const tracked = d.app ? APPLICATION_STATUS_LABELS[d.app.status] : null;
+          const what = d.what === "candidature" ? null : d.what === "debut" ? "début" : "se termine";
+          const open = () => onOpen(d.o.id);
+          return (
+            <div key={`${d.o.id}-${d.what}`} className={`ag-row ag-row-sm${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+              <Tile company={d.o.company} size={24} />
+              <div className="ag-body">
+                <div className="ag-title"><TitleLink url={d.o.url}>{d.o.title}</TitleLink></div>
+                <div className="ag-meta">
+                  {d.o.company}
+                  {tracked ? <><span className="sep">·</span>{tracked}</> : null}
+                  {what ? <><span className="sep">·</span>{what}</> : null}
+                </div>
+              </div>
+              <div className={`ag-when ${tone}`}>
+                <b>{d.days === 0 ? "aujourd'hui" : d.days === 1 ? "demain" : `${d.days} j`}</b>
+                <span className="sub">{formatDateShort(d.day)}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {items.length > DEADLINES_SHOWN ? (
+        <div className="dcard-foot">
+          <span className="dcard-hint">et {items.length - DEADLINES_SHOWN} autres dans l&apos;agenda</span>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today: string; loading: boolean; onOpen: (it: AgendaItem) => void }) {
+  const id = useId();
+  const [view, setView] = useState<"week" | "list">("week");
+  const week = nextDays(today, 7);
+  const inWeek = items.filter((it) => week.includes(it.day));
+  const byDay = groupByDay(items);
+  return (
+    <section className="dcard tb-agenda" aria-labelledby={id} aria-busy={loading}>
+      <CardHead id={id} icon="clock" title="Agenda">
+        <div className="seg" role="group" aria-label="Vue de l'agenda">
+          <button type="button" className={view === "week" ? "on" : undefined} aria-pressed={view === "week"} onClick={() => setView("week")}>
+            Semaine
+          </button>
+          <button type="button" className={view === "list" ? "on" : undefined} aria-pressed={view === "list"} onClick={() => setView("list")}>
+            {DEADLINE_HORIZON} jours
+          </button>
+        </div>
+      </CardHead>
+      {view === "week" ? (
+        <>
+          <ol className="wk" aria-label="Les 7 prochains jours">
+            {week.map((day) => {
+              const list = inWeek.filter((it) => it.day === day);
+              return (
+                <li key={day} className={`wk-day${day === today ? " today" : ""}${list.length === 0 ? " empty" : ""}`}>
+                  <p className="wk-head">
+                    <span aria-hidden="true">{weekdayLabel(day)}</span>
+                    <b aria-hidden="true">{new Date(`${day}T12:00:00Z`).getUTCDate()}</b>
+                    <span className="sr-only">{dayLabel(day, today)}</span>
+                  </p>
+                  {list.length ? (
+                    <ul>
+                      {list.map((it) => (
+                        <li key={it.id}>
+                          <button type="button" className={`wk-item k-${it.kind}`} onClick={() => onOpen(it)} title={[it.title, it.detail, it.time].filter(Boolean).join(" · ")}>
+                            <Icon name={AGENDA_ICON[it.kind]} size={12} strokeWidth={2} />
+                            <span className="wk-text">
+                              <b>{it.title}</b>
+                              {it.detail || it.time ? <span>{[it.time, it.detail].filter(Boolean).join(" · ")}</span> : null}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+          {inWeek.length === 0 && !loading ? <p className="dempty">Rien de daté cette semaine.</p> : null}
+        </>
+      ) : (
+        <div className="agenda dlist">
+          {byDay.length === 0 ? <p className="dempty">Rien de daté dans les {DEADLINE_HORIZON} prochains jours.</p> : null}
+          {byDay.map((g) => (
+            <div key={g.day} className="ag-daygroup" role="group" aria-label={dayLabel(g.day, today)}>
+              <p className="ag-day" aria-hidden="true">{dayLabel(g.day, today)}</p>
+              {g.items.map((it) => (
+                <button key={it.id} type="button" className={`ag-row ag-line k-${it.kind}`} onClick={() => onOpen(it)}>
+                  <span className="ag-kind" aria-hidden="true">
+                    <Icon name={AGENDA_ICON[it.kind]} size={13} strokeWidth={2} />
+                  </span>
+                  <span className="ag-body">
+                    <span className="ag-title">{it.title}</span>
+                    {it.detail ? <span className="ag-meta">{it.detail}</span> : null}
+                  </span>
+                  <span className="ag-when">{it.time ? <b>{it.time}</b> : null}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

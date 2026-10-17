@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Topbar (refonte « Kravio », 17/10/2026) : fil d'Ariane « espace / écran » à gauche ; à droite le
+ * sélecteur d'espace (GlassMenu, gardé) et « Scanner » (propriétaire). Ni cloche ni engrenage (choix
+ * de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar. La recherche aussi.
+ */
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
@@ -8,7 +13,17 @@ import { runScan } from "@/lib/scan";
 import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
+import { Icon } from "@/components/ui/icons";
 import { GlassMenu } from "./glass-menu";
+
+const PAGE_NAMES: [string, string][] = [
+  ["/inbox", "Inbox"],
+  ["/pipeline", "Pipeline"],
+  ["/reseau", "Réseau"],
+  ["/capture", "Capture"],
+  ["/reglages", "Réglages"],
+  ["/aide", "Aide"],
+];
 
 export function Topbar() {
   const pathname = usePathname();
@@ -22,6 +37,10 @@ export function Topbar() {
   // l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
   const global = pathname.startsWith("/reglages") || pathname.startsWith("/reseau") || pathname.startsWith("/capture");
   const { openId } = useNetworkState();
+  const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
+  const pageName = PAGE_NAMES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Aujourd'hui";
+
+
   // Raccourcis 1 · 2 · 3 = espaces (les chiffres du menu verre dépoli sont réels) :
   // hors saisie, sans modificateur, fiche d'offre ou de contact fermée, écran à espace.
   const modalOpen = state.drawerId !== null || openId !== null;
@@ -42,15 +61,16 @@ export function Topbar() {
 
   return (
     <header className="topbar">
-      {global ? (
-        <span className="seg-static" title="Couvre les 3 espaces">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-            <path d="m12 3 9 4.5-9 4.5-9-4.5z" />
-            <path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5" />
-          </svg>
-          <span className="label">Tous les espaces</span>
-        </span>
-      ) : (
+      <nav className="crumbs" aria-label="Fil d'Ariane">
+        <Icon name="grid" size={14} className="crumb-ico" />
+        <span className="crumb">{global ? "Tous les espaces" : spaceLabel}</span>
+        <span className="slash" aria-hidden="true">/</span>
+        <b className="crumb" aria-current="page">{pageName}</b>
+      </nav>
+
+      <div className="spacer" />
+
+      {global ? null : (
         <GlassMenu
           className="space-menu"
           label="Espace"
@@ -65,34 +85,14 @@ export function Topbar() {
         />
       )}
 
-      <div className="spacer" />
-
-      <button
-        className="searchbtn"
-        onClick={() => window.dispatchEvent(new Event("kairo:open-cmdk"))}
-        aria-label="Rechercher (Cmd K)"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-4.2-4.2" />
-        </svg>
-        <span className="label">Rechercher…</span>
-      </button>
-
       {state.owner ? (
-        <button
-          className={`scanbtn${scanning ? " scanning" : ""}`}
-          onClick={() => runScan(store)}
-          disabled={scanning}
-          title="Scanner maintenant"
-        >
+        <button className={`scanbtn${scanning ? " scanning" : ""}`} onClick={() => runScan(store)} disabled={scanning} title="Scanner maintenant">
           <span className="scan-dot" aria-hidden="true" />
           <span>{scanning ? "Scan en cours…" : "Scanner"}</span>
           {lastRun && !scanning ? <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time> : null}
         </button>
       ) : lastRun ? (
-        // Le scan tourne chaque matin pour tout le monde : un autre compte en lit la date,
-        // il ne le déclenche pas.
+        // Le scan tourne chaque matin pour tout le monde : un autre compte en lit la date, il ne le déclenche pas.
         <p className="scanbtn scan-info">
           <span className="scan-dot" aria-hidden="true" />
           <span>Dernier scan</span>

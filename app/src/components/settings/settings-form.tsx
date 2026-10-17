@@ -20,6 +20,7 @@ import { SubscriptionSection } from "./subscription-section";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
 import { isStudyLevel, STUDY_LEVELS, type Profile } from "@/lib/types";
 import { Switch } from "@/components/ui/switch";
+import { setTheme, useTheme } from "@/lib/theme-client";
 
 /* ------------------------------------------------------------------ */
 /* Effet d'un champ sur le catalogue (brief 17/09, « ne rien louper »)  */
@@ -59,6 +60,7 @@ export function SettingsForm() {
   const [profile, setProfile] = useState<Profile>(state.profile);
 
   const rank = rankStatus(state.llmJobs);
+  const theme = useTheme();
 
   function patch(next: Partial<Profile>) {
     const merged = { ...profile, ...next };
@@ -73,6 +75,17 @@ export function SettingsForm() {
           <h1>Réglages</h1>
           <p>Enregistré automatiquement.</p>
         </div>
+
+        {/* Apparence (refonte 17/10) : sombre par défaut, le clair est fidèle à la référence Kravio. Choix gardé sur cet appareil. */}
+        <section className="set-sect" aria-labelledby="set-apparence">
+          <h2 id="set-apparence">Apparence</h2>
+          <Switch
+            label="Thème clair"
+            hint="Sombre par défaut. Le choix reste sur cet appareil."
+            checked={theme === "light"}
+            onChange={(e) => setTheme(e.currentTarget.checked ? "light" : "dark")}
+          />
+        </section>
 
         <section className="set-sect">
           <h2>Profil de notation</h2>
@@ -279,7 +292,9 @@ export function SettingsForm() {
           </section>
         )}
 
-        <SourcesSection />
+        <div id="sources">
+          <SourcesSection />
+        </div>
 
         <ApplyProfileSection />
 

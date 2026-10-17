@@ -1,0 +1,24 @@
+
+== dark ==
+  aujourdhui       2 champs, minimum 3.72
+  reseau           2 champs, minimum 3.72
+  contact          8 champs, minimum 3.5
+  capture          2 champs, minimum 3.72
+  reglages        11 champs, minimum 3.5
+  login            1 champs, minimum 5.27
+  pipeline-ajout   5 champs, minimum 3.5
+  fiche-suivie     2 champs, minimum 3.5
+  capture-rapide   1 champs, minimum 5.27
+
+== light ==
+  aujourdhui       2 champs, minimum 3.35
+  reseau           2 champs, minimum 3.35
+  contact          8 champs, minimum 3.35
+  capture          2 champs, minimum 3.35
+  reglages        11 champs, minimum 3.35
+  login            1 champs, minimum 6.88
+  pipeline-ajout   5 champs, minimum 3.35
+  fiche-suivie     2 champs, minimum 3.35
+  capture-rapide   1 champs, minimum 6.58
+
+minimum général : 3.35 — 0 champ(s) sous 3:1

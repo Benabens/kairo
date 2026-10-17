@@ -26,17 +26,24 @@ Tailwind) et **copié** vers la landing par `scripts/design/sync-tokens.sh` → 
 (en-tête « COPIE GÉNÉRÉE, ne pas éditer »). La landing ne peut pas importer le fichier de l'app (maquette autonome,
 ouverte en `file://` ou servie depuis un labo), d'où la copie. **Règle : on édite la source, on relance le script.**
 
+**Deux thèmes (17/10/2026, refonte « Kravio »).** Le fichier porte le sombre (`:root`, défaut) et le clair
+(`:root[data-theme="light"]`, mêmes noms, autres valeurs : page 98,4 %, cartes blanches, encres ≥ 4,5:1, accent périwinkle
+assombri). Un composant ne lit QUE des tokens : il n'a jamais à savoir quel thème est posé. Deux tokens nouveaux, présents
+dans les deux thèmes : `--bg-inset` (en-têtes de segment, corps des colonnes du Pipeline en clair) et `--glass-ink-active`
+(texte de l'item actif du menu verre). La landing reçoit le bloc clair par la copie mais ne pose jamais `data-theme` : il y est inerte.
+Détail et mesures : `DESIGN.md` › Theme, `docs/refonte/contrastes.txt`.
+
 Le fichier ne contient que des tokens **indépendants de la taille de racine** : l'app a `1rem = 10px`
 (`--fs-root` 62.5 %), la landing `1rem = 16px`. Les tailles de police sont donc propres à chaque surface (§ 3).
 
 | Famille | Tokens | App | Landing |
 |---|---|---|---|
-| Fonds | `--bg-app` 15 % · `--bg-side` 17 % · `--bg-panel` 20.2 % · `--bg-card` 23 % · `--bg-raised` 26.5 % (oklch, hue 264) | tels quels | **scène** `--bg` #07080c, `--bg-2` #0b0d12, `--bg-3` #0c0e14 (le poster et les halos sont étalonnés dessus) — voir labo, décision 8 |
-| Lignes | `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % | tels quels | tels quels (`--line-2` = `--line-strong`) ; `--field-line` oklch(46 %) pour le bord du champ e-mail (≥ 3:1, WCAG 1.4.11) |
+| Fonds | `--bg-app` 15 % · `--bg-side` 17 % · `--bg-panel` 20.2 % · `--bg-card` 23 % · `--bg-raised` 26.5 % · `--bg-inset` 17 % (oklch, hue 264 ; clair : 98,4 / 97,1 / blanc / blanc / blanc / 97,1) | tels quels | **scène** `--bg` #07080c, `--bg-2` #0b0d12, `--bg-3` #0c0e14 (le poster et les halos sont étalonnés dessus) — voir labo, décision 8 |
+| Lignes | `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % · **`--field-line` 55 %** (clair 62 % : bord des champs, ≥ 3:1) | tels quels | tels quels (`--line-2` = `--line-strong`) ; `--field-line` oklch(46 %) pour le bord du champ e-mail (≥ 3:1, WCAG 1.4.11) |
 | Textes | `--ink` 95 % · `--ink-2` 78.5 % · `--ink-3` 64.5 % · `--ink-4` 60 % | règle de contraste dans le fichier | `--muted` = `--ink-3`, `--muted-2` = `--ink-4` ; l'encre chaude #edebe6 a disparu |
 | Accent | `--accent` périwinkle oklch(66 % .155 274) + bright / solid / soft / line / ink | actions, sélection, focus | **pas encore** : la landing garde le sable `--sand` #d6c19a sur la scène et les CTA — c'est la décision 3 du labo |
 | Sémantique | `--danger` · `--warn` · `--ok` ; paliers `--score-*` ; statuts `--st-*` ; groupes `--grp-*` | tels quels | `--keep` = `--ok` (coches du log), `--danger` sur un champ invalide |
-| Rayons | `--r-0` 4 · `--r-1` 6 · `--r-2` 8 · `--r-3` 10 · `--r-4` 14 · **`--r-pill` 999** | boutons/champs `--r-2`, cartes `--r-3`, panneaux/modal `--r-4`, compteurs `--r-pill` | nav-link `--r-1`, CTA de nav et badge `--r-2`, log `--r-4` ; **la pilule du formulaire waitlist (`--r-pill`) est la seule pilule** (décision v3 de Ben) |
+| Rayons | `--r-0` 4 · `--r-1` 6 · `--r-2` 8 · `--r-3` 10 · `--r-4` 12 (14 jusqu'au 17/10) · **`--r-pill` 999** | boutons/champs `--r-2`, cartes kanban `--r-3`, cartes d'écran/panneaux/modal `--r-4`, compteurs `--r-pill` | nav-link `--r-1`, CTA de nav et badge `--r-2`, log `--r-4` ; **la pilule du formulaire waitlist (`--r-pill`) est la seule pilule** (décision v3 de Ben) |
 | Ombres | `--sh-1` 1/2 · `--sh-2` 4/12 · `--sh-3` 12/32 | surfaces flottantes seulement | aucune (la scène porte la sienne) |
 | Mouvement | `--ease` (ease-out-quint) · `--t-fast` 120 · `--t-med` 190 · `--t-page` 200 · `--t-enter` 220 · `--t-modal` 180 · `--t-stagger` 26 · **`--t-sort` 160** · interrupteur : `--ease-spring` (ressort échantillonné), `--t-switch` 320, `--t-switch-lag` 35, `--t-press` 80 | CSS seulement, transform/opacity | `--t` = `--t-med` pour les survols ; GSAP pour l'entrée du hero et les révélations (une seule fois, `expo.out`) |
 | Z-index | `--z-sticky` 2 · `--z-nav` 10 · dropdown 30 · drag 40 · overlay 50 · modal 60 · cmdk 70 · toast 80 | | `--z-nav` pour la nav sticky et le dock, `--z-skip` 20 local |

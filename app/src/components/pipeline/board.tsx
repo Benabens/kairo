@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -53,6 +54,7 @@ import { useSpace } from "@/lib/space";
 import { otherSpacesWithApplications } from "@/lib/pipeline-spaces";
 import {
   buildLanes,
+  isColumn,
   landingIndex,
   LANE_MODES,
   laneIdOf,
@@ -213,6 +215,21 @@ export function Board() {
   const reduced = useReducedMotion();
   const mounted = useMounted();
   const boardRef = useRef<HTMLDivElement>(null);
+  // Sidebar → `/pipeline?col=<étape>` : la colonne demandée se montre (bandes empilées : on y défile)
+  // et se signale un instant. Rien d'écrit dans les réglages du compte.
+  const focusCol = useSearchParams().get("col");
+  useEffect(() => {
+    if (!isColumn(focusCol)) return;
+    const el = boardRef.current?.querySelector<HTMLElement>(`[data-col="${focusCol}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    el.classList.add("col-focus");
+    const t = setTimeout(() => el.classList.remove("col-focus"), 1600);
+    return () => {
+      clearTimeout(t);
+      el.classList.remove("col-focus");
+    };
+  }, [focusCol]);
   const release = useRef<Release | null>(null);
   /** Élément à focaliser au prochain rendu (la carte déplacée au clavier, une colonne repliée ou dépliée). */
   const focusNext = useRef<string | null>(null);

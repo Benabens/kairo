@@ -10,7 +10,18 @@ Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/h
 
 ## Theme
 
-Dark uniquement. Gris-bleuté profond (teinte 264), jamais de noir pur. Cinq niveaux de fond :
+**Deux thèmes (refonte « Kravio », choix de Ben du 17/10/2026 — `docs/refonte/RAPPORT.md`).** **Sombre par défaut**
+(ci-dessous) ; **clair** au choix, dans la carte du compte (bas de la sidebar) et Réglages › Apparence. Mécanique : `data-theme`
+sur `<html>` (`lib/theme.ts`, `lib/theme-client.ts`), choix gardé sur l'appareil (localStorage `kairo-theme`), posé par un script
+inline avant le premier rendu (aucun flash) ; `?theme=light|dark` dans l'adresse impose un thème à une page sans rien garder.
+Pendant la bascule, les transitions sont coupées le temps d'un rendu (sauf l'interrupteur actionné) : l'écran change d'un coup.
+Les tokens du clair sont dans `tokens.css` › `:root[data-theme="light"]` — mêmes NOMS, autres valeurs : page oklch 98,4 %,
+sidebar et `--bg-inset` 97,1 %, cartes blanches, bords 91,5 %, encres ink 21 % → ink-4 52 % (≥ 4,5:1 mesuré), **accent =
+le périwinkle de Kairo** assombri (oklch 48-50 % 0.17-0.18 274 ; blanc dessus 6,2:1), sémantique, paliers de score, statuts
+et groupes assombris pour tenir sur blanc. Aucun composant ne connaît le thème, sauf trois retouches de surface en CSS
+(colonnes du Pipeline sur l'inset, voile plus léger, tuiles sans liseré). Mesures : `docs/refonte/contrastes.txt`.
+
+Dark (défaut). Gris-bleuté profond (teinte 264), jamais de noir pur. Cinq niveaux de fond :
 `--bg-app` (fond de page et topbar) < `--bg-side` (sidebar) < `--bg-panel` (panneaux, colonnes, modal, chips) <
 `--bg-card` (cartes kanban, inputs, widget scraper) < `--bg-raised` (menus, ⌘K, toasts, survol des cartes).
 Les séparations se font par bordures 1 px (`--line`, `--line-soft`, `--line-strong`), pas par ombres.
@@ -48,14 +59,16 @@ décoratives des tuiles (aria-hidden) descendent en dessous. Poids : 500 courant
 **Titres de section en casse normale** (Linear, Raycast) : 13 px / 600 / `ink-2` dans la fiche (Description / Activité / Notes /
 Ton réseau ici) et les Réglages ; 11.5 px / 500 / `ink-3` pour les groupes de ⌘K ; l'étiquette du callout
 « Pourquoi ce score » en 11.5 px / 600 accent. Les **capitales espacées sont réservées aux badges** (« provisoire », effet d'un
-réglage « Exclut des offres », « poste principal »), jamais à un titre. La sidebar n'a pas de titre de section.
+réglage « Exclut des offres », « poste principal »), jamais à un titre — **une exception, décidée par Ben le 17/10 (refonte) :
+les trois titres de section de la sidebar** (NAVIGATION · ANALYSE · SUPPORT), petites capitales 11 px / 600 / `ink-4`, comme la
+référence. Nulle part ailleurs.
 Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70 % ≥ 1728 px) — c'est le seul point où la typo dépend du viewport.
 
 ## Layout
 
 - Shell fixe : sidebar 234 px (250 ≥ 1440) + zone principale ; le scroll vit dans chaque page (`.scroll`), jamais sur `body`.
 - Contenu centré `--content-max` 1120 px (1500 ≥ 1440, 1580 ≥ 1728), gouttières `--gutter`.
-- Rayons : `--r-0` 4 · `--r-1` 6 · `--r-2` 8 (boutons, inputs, rangées) · `--r-3` 10 (cartes, notes) · `--r-4` 14 (panneaux, modal, ⌘K).
+- Rayons : `--r-0` 4 · `--r-1` 6 · `--r-2` 8 (boutons, inputs, rangées) · `--r-3` 10 (cartes kanban, notes) · `--r-4` 12 (cartes d'écran, panneaux, modal, ⌘K ; 14 → 12 le 17/10).
 - Z-index sémantique : `--z-sticky` 2 · `--z-nav` 10 · `--z-dropdown` 30 · `--z-drag` 40 · `--z-overlay` 50 · `--z-modal` 60 · `--z-cmdk` 70 · `--z-toast` 80.
 - Responsive structurel : ≤ 1080 recherche en icône ; ≤ 920 sidebar en rail d'icônes (libellés `.sr-only`, jamais `display:none`) ;
   ≤ 860 rangées Inbox sans échéance ni actions flottantes ; ≤ 720 fiche en une colonne (méta d'abord), Réglages en une colonne,
@@ -73,8 +86,30 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   sans date : rien — « Rolling » ne se lit que dans la fiche). Sélection clavier = `--accent-soft` + barre accent 2 px (inset).
   Actions (Wishlist / Ignorer / Annonce) au survol ou à la sélection, ≥ 861 px seulement ; ≥ 1100 px elles se posent à gauche
   de l'échéance, qui reste lisible. **Barre de filtres (13/10, décision de Ben : « une ligne »)** : « Filtrer » (sections Score, Type, Source, Échéance, Et aussi) · « Affichage » (Tri, Grouper) · à droite « N affichés · N mis de côté » (lien vers la ligne sous la liste) ; les filtres actifs en **chips retirables** sous la barre + « Effacer les filtres » (le seul mot, partagé avec le Réseau). Le score est un filtre comme les autres : un seuil (défaut **70+**), « toutes les notées », ou une corbeille (écartées, non notées) — jamais cumulés ; les en-têtes de groupe sont les seuls repères de palier. Chapeau : « N nouveaux depuis ton dernier passage », jamais le total du catalogue. Plus de rangée de pastilles.
-- **Rangée agenda (Aujourd'hui)** : même grille, sans panneau — la respiration vient de l'espace. Variantes `.ag-row-scored`,
-  `.ag-row-act` (bouton Relancer), `.ag-row-sm` (tuile compacte).
+- **Carte d'écran (`.dcard`, refonte du 17/10)** : `--bg-panel` + bord 1 px `--line` + `--r-4`, aucune ombre. En-tête de 50 px :
+  icône monoligne `ink-3`, titre 13 / 600, compteur mono, à droite un lien (« Ouvrir l'Inbox → ») ou un segment. Dedans, des
+  rangées agenda (`.dlist .ag-row`) — **jamais de carte dans une carte**. Pied facultatif (`.dcard-foot`). États vides en phrase
+  (`.dempty`) : ce qui manque et où aller. Réglages : chaque section est une carte ; une section dans une section redevient un filet.
+- **Segment (`.seg`)** : pilule sur `--bg-inset`, bouton actif en accent plein (texte blanc), compteur mono facultatif ; `aria-pressed`.
+  Sert à filtrer une carte (Où j'en suis : Tout · Oui · Non · En cours) ou à changer sa vue (Agenda : Semaine · 12 jours).
+- **Rangée agenda** : même grille que l'Inbox, sans panneau propre — `.ag-row-scored` (score puis échéance), `.ag-row-act`
+  (bouton), `.ag-row-sm` (tuile compacte). Clic = la fiche, titre = l'annonce, Entrée / Espace au clavier.
+- **Aujourd'hui (choix de Ben du 17/10 : « pas de bling-bling, pas de théâtre de productivité »)** : titre « Aujourd'hui » + la date
+  et l'espace ; aucun chiffre décoratif, aucun graphique. Six cartes, dans l'ordre de lecture : **Meilleures offres** (les signaux les
+  mieux notés pas encore triés, jours restants avant la date limite) · **À faire** · **Où j'en suis** (candidatures envoyées, dernières
+  nouvelles d'abord ; l'issue en pastille icône + mot : oui = entretien / offre, non = refus / sans nouvelles, en cours) ·
+  **Échéances** (12 prochains jours : date limite tant qu'on n'a pas postulé, événements) · **Réseau** (encart : signaux 70+ où tu as
+  un contact, trois rappels) · **Agenda** (pleine largeur : semaine en sept colonnes, aujourd'hui en pastille accent, ou liste sur
+  12 jours ; entretiens, tests en ligne, dates limites, rappels — les relances vivent dans À faire). Deux colonnes 7 / 5 ≥ 1100 px,
+  une en dessous ; ≤ 760 px la semaine devient une liste (jours vides tus). Logique pure : `lib/dashboard.ts` (tests).
+- **À faire** : une saisie (« Ajouter une tâche… », Entrée), puis les tâches **auto** (relance due, dossier à valider ou à envoyer,
+  réponse à traiter, offre, test en ligne, entretien du jour ou du lendemain, date limite demain — marquées d'un éclair `ink-3`, elles
+  disparaissent quand la chose est faite) et les tâches écrites. **Case** (pas un interrupteur : on atteste une tâche, règle des
+  interrupteurs du 17/10) : vraie case native invisible au-dessus d'un dessin qui ne capte pas le pointeur ; elle se remplit d'accent,
+  la coche se trace (`stroke-dashoffset`, 180 ms), le texte se barre (couleur de la rature, 160 ms), puis la ligne se replie (rangée de
+  grille 1fr → 0fr, après 320 ms) et rejoint « Terminées » (repliable). Supprimer et cocher une tâche auto : toast avec « Annuler ».
+  Stockage : table `todo` (migration 130, par compte) quand elle existe, sinon ce navigateur (« sur cet appareil ») ; la liste du
+  navigateur passe en base d'elle-même. Logique pure : `lib/todo.ts` (tests).
 - **Carte kanban** : `--bg-card` + bordure, barre de statut 3 px à gauche (modèle Huntr), titre 13/600 sur 2 lignes,
   société (prioritaire) · lieu (rogné), badge d'âge mono ou « N j sans action », score. Survol = `--bg-raised` + `--line-strong`
   (palier de surface, pas d'ombre). Saisie : la carte reste à sa place, vidée (trait pointillé) — c'est son emplacement ;
@@ -93,16 +128,23 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   « Pourquoi ce score », « Ton réseau ici » (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
   (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
 - **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
-- **Topbar** : sélecteur d'espace, recherche ⌘K (sans badge de raccourci), **un seul bouton « Scanner »** (statut + dernier scan). Pas d'aide « ? » ni de
-  badge kbd décoratif : les raccourcis fonctionnent, ils ne s'affichent pas. La sidebar ne montre que « Dernier scan … », sans bouton. Pied de sidebar :
-  le bloc profil (avatar plat + intitulé court, table `profile`) est **l'entrée des Réglages** (lien, état actif comme la nav) ; la déconnexion est à côté. Réglages n'est pas dans la nav.
+- **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Réglages), à
+  droite le sélecteur d'espace (menu verre) et **un seul bouton « Scanner »** (statut + dernier scan). **Ni cloche ni engrenage**
+  (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.
+- **Sidebar (refonte du 17/10)** : logo ; **recherche** « Rechercher… ⌘K » (ouvre la palette) ; sections titrées Navigation (Aujourd'hui,
+  Inbox, Pipeline, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
+  **le Pipeline se déplie en étapes** (une par colonne, effectif de l'espace, lien `/pipeline?col=` qui montre la colonne) — dépliées
+  sur le Pipeline, repliées ailleurs, un chevron les ouvre. Item actif = carte `--bg-panel` bordée (plus de barre accent). « Dernier
+  scan … » sans bouton. **Carte du compte** en pied : avatar plat, nom / e-mail, badge du plan (« Owner »), menu (thème clair,
+  Réglages, Aide, déconnexion ; Échap le ferme et rend le focus).
 - **Réglages** : chips neutres (`--bg-card` + `--line`) ; le badge d'effet du champ porte seul la couleur ; le « × » d'un mot-clé
   exclu rougit au survol.
 - **Menus de filtre** : `role="menu"` / `menuitemradio`, ↑/↓, Échap rend le focus au bouton. Les menus à sections de l'Inbox (`FilterMenu`) : sections `role="group"` titrées (11,5 px / 500 / `ink-3`, comme les groupes de ⌘K), compteur mono à droite, cases `menuitemcheckbox` qui laissent le menu ouvert. Aucune animation.
 - **Boutons** : `.btn` 32 px (`.btn-sm` 27), `.btn-primary` accent-solid, `.btn-ghost` bordé, `.btn-subtle` nu, `.btn-block` pleine largeur.
   Une seule vocabulaire d'icônes : SVG monoligne (jamais de flèche/coche en texte, jamais d'emoji).
-- **Champs** : `.field-in` sur `--bg-card`, placeholder `ink-3`, focus = bordure `--accent-line` **et** anneau `:focus-visible` global
-  (accent 75 %, 2 px, offset 1 px) — la bordure seule ne tient pas 3:1.
+- **Champs** : `.field-in` sur `--bg-card`, **bord `--field-line` (≥ 3:1 sur tout fond, deux thèmes, mesuré : `docs/refonte/bords-champs.txt`)**,
+  `ink-3` au survol, placeholder `ink-3`, focus = bord `--accent` **et** anneau `:focus-visible` global (accent 75 %, 2 px, offset 1 px).
+  Même bord pour les notes, les réponses modifiables du dossier et la recherche de la sidebar.
 - **Toast** : sonner bas-centre, classes `.toast*` à tokens (`--bg-raised`, `--line-strong`, `--sh-2`), action « Annuler » pour Ignorer / Wishlist / Archiver.
 - **Squelette** : `.sk` pendant le bootstrap Supabase.
 - **Réseau (28/09)** — même grammaire que l'Inbox et la fiche d'offre, pas de design propre :
@@ -127,8 +169,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     la page légère hors shell (réécriture selon l'appareil) ; `n` y mène depuis tout écran ; saisie → lecture → validation
     champ par champ (cases à cocher, lien à préciser en pointillé ambre, « déduit : … » pour une fin de poste proposée) →
     « Créer la fiche » / « Ajouter à la fiche » ; barre d'action collante opaque.
-  - **Aujourd'hui** : bloc « Réseau » dans la colonne droite (rangées agenda avec avatar rond) + bandeau accent
-    « N signaux bien notés (70+) où tu as un contact → » vers l'Inbox filtrée (`?reseau=1`, filtre « Avec un contact »).
+  - **Aujourd'hui** : l'encart « Réseau » (carte) : « N signaux bien notés (70+) où tu as un contact → » vers l'Inbox filtrée
+    (`?reseau=1`, filtre « Avec un contact »), puis les trois rappels les plus proches (« Fait » / « Ouvrir »).
 
 ## Motion
 

@@ -84,6 +84,8 @@ import type {
 import { toLlmJob } from "./data";
 import type { PipelinePrefs } from "./pipeline-board";
 import { writePipelinePrefs } from "./pipeline-prefs";
+import type { TodoItem } from "./todo";
+import { deleteTodo, insertTodo, readTodos, seeAutoTask, unseeAutoTasks, updateTodoDone, type TodoRead } from "./todo-db";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
@@ -336,6 +338,39 @@ export async function fetchTodaySlice(space: Space): Promise<TodaySlice> {
   const sb = await serverSupabase();
   if (!sb) return mockTodaySlice(space);
   return supabaseTodaySlice(sb, space);
+}
+
+/* ------------------------------------------------------------------ */
+/* « À faire » d'Aujourd'hui (table `todo`, migration 130)             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Les tâches du compte. `available: false` : pas de base (fixtures) ou table pas encore là —
+ * l'écran garde alors la liste dans le navigateur.
+ */
+export async function fetchTodos(): Promise<TodoRead> {
+  const sb = await serverSupabase();
+  return sb ? readTodos(sb) : { available: false };
+}
+
+export async function addTodoAction(item: TodoItem): Promise<ActionResult> {
+  return attempt((sb) => insertTodo(sb, item));
+}
+
+export async function setTodoDoneAction(id: string, doneAt: string | null): Promise<ActionResult> {
+  return attempt((sb) => updateTodoDone(sb, id, doneAt));
+}
+
+export async function deleteTodoAction(id: string): Promise<ActionResult> {
+  return attempt((sb) => deleteTodo(sb, id));
+}
+
+export async function seeAutoTaskAction(key: string): Promise<ActionResult> {
+  return attempt((sb) => seeAutoTask(sb, key));
+}
+
+export async function unseeAutoTasksAction(keys: string[]): Promise<ActionResult> {
+  return attempt((sb) => unseeAutoTasks(sb, Array.isArray(keys) ? keys : []));
 }
 
 /**

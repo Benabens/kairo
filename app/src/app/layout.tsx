@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { siteUrl } from "@/lib/site-url";
+import { DEFAULT_THEME, THEME_BOOT } from "@/lib/theme";
 import "./globals.css";
 
 // Décisions actées : Inter (UI) + JetBrains Mono (données), dark uniquement.
@@ -78,8 +79,11 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    // `data-theme` : sombre par défaut ; le script inline le remplace par le choix du compte avant le
+    // premier rendu (lib/theme.ts) — d'où suppressHydrationWarning sur <html> seulement.
+    <html lang="fr" className={`${inter.variable} ${jetbrainsMono.variable}`} data-theme={DEFAULT_THEME} suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {children}
         <Toaster
           position="bottom-center"
