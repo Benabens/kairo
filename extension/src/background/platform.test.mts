@@ -5,7 +5,6 @@ import { unhandledPlatform } from "./platform.ts";
 test("une plateforme d'ATS connue que le copilote ne remplit pas encore (point 31, Workday)", () => {
   assert.equal(unhandledPlatform("https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/System-Software-Engineering-Intern_JR2000000"), "workday");
   assert.equal(unhandledPlatform("https://jobs.smartrecruiters.com/Acme/123-intern"), "smartrecruiters");
-  assert.equal(unhandledPlatform("https://acme.eightfold.ai/careers/job/123"), "eightfold");
 });
 
 test("celles qu'il remplit, et un site d'employeur (mode générique au clic) : rien à dire", () => {
@@ -14,6 +13,8 @@ test("celles qu'il remplit, et un site d'employeur (mode générique au clic) : 
     "https://jobs.lever.co/acme/42/apply",
     "https://jobs.ashbyhq.com/acme/0b5e/application",
     "https://www.janestreet.com/join-jane-street/apply/1/",
+    // Eightfold : le mode générique, après la connexion de la personne (Millennium, 13/10).
+    "https://acme.eightfold.ai/careers/job/123",
     "",
     null,
   ]) {
