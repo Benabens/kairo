@@ -81,6 +81,10 @@ try {
           }
           if (!clipped) bad.push(`${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join(".")}`);
         }
+        // Le juge final : la largeur défilable du conteneur de page (un texte caché positionné en absolu échappe au
+        // rognage de son titre et n'apparaît pas dans la boucle ci-dessus — vu en prod le 17/10).
+        const sc = document.querySelector(".scroll, .board-scroll");
+        if (sc && sc.scrollWidth > sc.clientWidth + 1) bad.unshift(`conteneur défilable +${sc.scrollWidth - sc.clientWidth}px`);
         return bad.slice(0, 6);
       });
       report[`${s.id}-${vp.tag}`] = { overflowX: overflow };
