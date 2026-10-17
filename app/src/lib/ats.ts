@@ -50,6 +50,17 @@ export const AGGREGATOR_LABELS = { linkedin: "LinkedIn", indeed: "Indeed" } as c
 /** Les plateformes dont le copilote sait remplir le formulaire aujourd'hui. */
 export const FILLED_BY_COPILOT: readonly Provider[] = ["greenhouse", "lever", "ashby"];
 
+/**
+ * Les plateformes que le copilote ne remplit PAS, même au clic (mode générique) : Workday —
+ * formulaire en étapes, listes maison, compte par employeur (test du 17/10, NVIDIA, points 31 et
+ * 41 ; `docs/copilot-s5/WORKDAY.md`). La file le dit avant de partir, le panneau dès l'ouverture.
+ */
+export const NOT_FILLED: readonly Platform[] = ["workday"];
+
+export function notFilled(platform: Platform | null | undefined): boolean {
+  return platform != null && NOT_FILLED.includes(platform);
+}
+
 export type PostingStage = "posting" | "form" | "confirmation";
 
 export interface Posting {

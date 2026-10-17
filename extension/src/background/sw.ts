@@ -300,6 +300,11 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       return { ok: true, data: null };
     case "panel.run":
       return { ok: true, data: (await bindingOf(req.tabId))?.runId ?? null };
+    case "panel.unhandled": {
+      // L'adresse n'est lisible qu'après le clic sur l'icône (qui ouvre ce panneau), ou sur un hôte déclaré.
+      const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      return { ok: true, data: unhandledPlatform(tab?.url) };
+    }
     case "panel.api":
       return panelPath(req.path) ? api(req.method, req.path, req.body) : fail("invalid", "Appel refusé.");
     case "panel.command": {

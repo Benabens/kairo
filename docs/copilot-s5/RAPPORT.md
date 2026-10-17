@@ -79,19 +79,20 @@ plan, 7 SQL de la 121.
 
 | # | Constat | Ce qui change |
 |---|---|---|
-| 31 | NVIDIA (Workday) : panneau « Ouverture du formulaire… » à vie | À l'ouverture, Workday (et SmartRecruiters) passent tout de suite en « pas encore pris en charge » ; Workday dit aussi que le site demande un compte par entreprise et que la connexion est à elle (« connecte-toi toi-même dans cet onglet (je ne le fais jamais), puis remplis le formulaire dans la page »). Filet pour tout autre site : un formulaire qui ne s'est pas présenté au bout d'une minute dit quoi faire. Eightfold garde le mode générique après connexion |
+| 31 | NVIDIA (Workday) : panneau « Ouverture du formulaire… » à vie | Une seule table `NOT_FILLED` (Workday) partagée app + extension : la file « À envoyer » dit « pas encore pris en charge, à remplir toi-même » ; le panneau le dit dès l'ouverture, quand l'onglet arrive sur Workday en route (« Postuler » d'un agrégateur) et sur un onglet Workday sans rattachement — avec la connexion à faire par elle, et « une fois envoyée, passe la candidature en « postulé » » (la 121 ferme alors le remplissage). Jamais « Remplir cette page ? » sur Workday. Filet pour tout autre site : une minute d'attente vue par le panneau → il dit quoi faire. Eightfold, SmartRecruiters, Oracle gardent le mode générique |
 | 41 | Adaptateur Workday (notes de l'agent) | **Pas écrit** : aucun formulaire Workday à éprouver (tout est derrière un compte par employeur ; le banc n'enregistre rien avec une session) et une autorisation d'hôte nouvelle à décider. Plan détaillé, note par note : `docs/copilot-s5/WORKDAY.md` |
 
 Extension 0.4.4. Tests : extension 118 unitaires, e2e Greenhouse / file / générique verts.
 
 ### Décisions de Ben (P3)
-- (a) Autoriser l'enregistrement d'un vrai formulaire Workday avec SA session, sans envoi
-  (exception à la règle du banc, comme Ashby le 12/10) ?
-- (b) Ajouter l'autorisation d'hôte `*.myworkdayjobs.com` (avertissement à la mise à jour, revue
-  du Web Store) ?
-Avec les deux : l'adaptateur suit `WORKDAY.md`, mesuré au seuil du banc (≥ 95 %) sur trois
+- (a) **Bloquante** : autoriser l'enregistrement d'un vrai formulaire Workday avec SA session,
+  sans envoi (exception à la règle du banc, comme Ashby le 12/10) ?
+- (b) Peut attendre : déclarer l'hôte `*.myworkdayjobs.com` (évite le clic sur l'icône à chaque
+  étape ; avertissement à la mise à jour, revue du Web Store).
+Avec (a) : l'adaptateur suit `WORKDAY.md`, mesuré au seuil du banc (≥ 95 %) sur trois
 formulaires.
 
 ### Ce que Ben doit tester (P3)
-Ouvrir une offre Workday avec le copilote : le panneau dit tout de suite « pas encore pris en
-charge » et « connecte-toi » ; l'onglet reste ouvert, la candidature reste suivie.
+Dans la file « À envoyer », une offre Workday dit « pas encore pris en charge, à remplir toi-même ».
+L'ouvrir avec le copilote : le panneau dit tout de suite « pas encore pris en charge » et
+« connecte-toi » ; l'onglet reste ouvert. Une fois envoyée à la main, la passer en « postulé ».

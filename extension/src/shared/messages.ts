@@ -41,6 +41,8 @@ export type PanelRequest =
   | { type: "panel.logout" }
   /** Le remplissage de cet onglet, s'il y en a un. */
   | { type: "panel.run"; tabId: number }
+  /** La plateforme de l'onglet, si le copilote ne la remplit pas (Workday) ; null sinon. */
+  | { type: "panel.unhandled"; tabId: number }
   | { type: "panel.api"; method: Method; path: string; body?: unknown }
   | { type: "panel.command"; tabId: number; command: AgentCommand }
   | { type: "panel.file.set"; kind: FileKind; file: StoredFile }

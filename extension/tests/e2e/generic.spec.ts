@@ -200,3 +200,13 @@ test("arrivée sur Workday en route (le « Postuler » d'un agrégateur) : pas d
   await expect(panel.getByText("Workday n'est pas encore pris en charge par le copilote.", { exact: false })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Remplir cette page" })).toHaveCount(0);
 });
+
+test("un onglet Workday que rien ne rattache (ouvert à part par un agrégateur) : le panneau dit « pas encore pris en charge », pas « aucune candidature » (point 31)", async ({ ext }) => {
+  await ext.context.route("https://acme.wd5.myworkdayjobs.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Workday</title><h1>Sign in</h1>" }));
+  const page = await ext.context.newPage();
+  await page.goto("https://acme.wd5.myworkdayjobs.com/en-US/External/job/Zurich/Intern_JR1/apply");
+  await page.waitForTimeout(1000);
+  const panel = await ext.panel(page);
+  await expect(panel.getByText("Workday n'est pas encore pris en charge par le copilote.", { exact: false })).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByText("Aucune candidature Kairo sur cette page")).toHaveCount(0);
+});

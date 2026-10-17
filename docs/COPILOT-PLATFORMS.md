@@ -37,7 +37,7 @@ Ce que ça dit :
 | Greenhouse (+ pages d'employeurs, Jane Street) | oui | **oui** | 14 formulaires, 196 / 196 contrôles justes | — |
 | **Lever** | oui | **oui** (12/10) | **3 formulaires, 34 / 34 contrôles justes**, 0 écriture ratée | voir « Lever » |
 | **Ashby** | oui | **oui** (13/10) | **3 formulaires, 18 / 18 contrôles justes**, 0 écriture ratée | lieu à suggestions, sélecteur de date et choix multiples en cases : relevés, laissés à la personne — voir « Ashby » |
-| Workday | oui | non | 0 | plusieurs étapes derrière un compte par employeur. Jamais de création de compte à la place de la personne : elle se connecte, le copilote suit les étapes. Aucun formulaire public à enregistrer au-delà de la première page |
+| Workday | oui | **non, et pas de mode générique** (17/10, `NOT_FILLED`) : la file dit « pas encore pris en charge, à remplir toi-même », le panneau le dit dès l'ouverture (et sur un onglet Workday sans rattachement), avec la connexion à faire par la personne | 0 | plusieurs étapes derrière un compte par employeur. Jamais de création de compte à la place de la personne. Aucun formulaire public à enregistrer au-delà de la première page : plan et décisions dans `docs/copilot-s5/WORKDAY.md` |
 | Eightfold | oui : par la SOURCE de l'offre (`ats:eightfold:…`, 13/10), sinon l'hôte `eightfold.ai` | non (mode générique après connexion) | 0 — derrière un compte candidat, non enregistrable | la personne se connecte elle-même ; mur de connexion et « crée ton profil » reconnus sur un portail fictif seulement — voir « Sites à compte candidat » |
 | SmartRecruiters | oui | non | 0 | composants à DOM fantôme, formulaire derrière DataDome (constat de la spec) |
 | iCIMS, Oracle, SuccessFactors, Teamtailor, Workable, Personio | oui | non | 0 | volume mesuré nul en adresse directe ; à faire après le mode générique |
@@ -160,7 +160,8 @@ toujours (spec § 1) : le copilote ne crée jamais de compte, ne tape jamais de 
 
 - **Avant de partir** : `platformOfOffer` (`app/src/lib/ats.ts`) lit la plateforme dans la source
   de l'offre, puis dans son adresse. Eightfold, Workday, Oracle (`loginFirst`) : la file dit
-  « connexion requise » (Eightfold : « puis 1 clic de toi »), la fiche aussi. C'est une
+  « connexion requise » (Eightfold : « puis 1 clic de toi » ; Workday : « pas encore pris en
+  charge, à remplir toi-même »), la fiche aussi. C'est une
   étiquette : elle n'ouvre aucun droit, le périmètre se décide toujours sur la page.
 - **Sur la page** (mode générique, donc après le oui de la personne pour ce site —
   `extension/src/page/adapters/generic.ts`) : une page de connexion (mot de passe visible, ou
@@ -273,9 +274,11 @@ désormais unique (`aggregatorOf`, `app/src/lib/ats.ts`), partagée par l'app et
    relevée et remplie quand LA PERSONNE avance ; le copilote ne clique jamais « Next » ni aucun
    bouton ; un bouton d'envoi qui ne fait qu'avancer n'est pas pris pour l'envoi ; il s'arrête
    avant le bouton final. Éprouvé sur un portail fictif à trois étapes
-   (`tests/e2e/generic.spec.ts`). **Workday et Oracle** : derrière un compte par employeur, donc
-   aucun vrai formulaire enregistré ; ils passent aujourd'hui par le mode générique, périmètre
-   réduit, non mesurés.
+   (`tests/e2e/generic.spec.ts`). **Oracle** : derrière un compte par employeur, aucun vrai
+   formulaire enregistré ; il passe par le mode générique, périmètre réduit, non mesuré.
+   **Workday** : plus de mode générique depuis le test du 17/10 (formulaire en étapes, listes
+   maison) — « pas encore pris en charge » partout (`NOT_FILLED`, `app/src/lib/ats.ts`) en
+   attendant son adaptateur (`docs/copilot-s5/WORKDAY.md`).
 3. **Ashby** : fait le 13/10 (voir « Ashby »). **Eightfold** : reconnu par la source, connexion
    et profil gérés (13/10) ; son formulaire, lui, reste au mode générique — un adaptateur
    demande de le voir après connexion. Puis le reste par volume.

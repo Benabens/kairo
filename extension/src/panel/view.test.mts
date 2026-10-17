@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, unhandledLine, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -308,12 +308,14 @@ describe("plus jamais « Ouverture du formulaire… » à vie (point 31 du test 
   it("Workday : pas encore pris en charge, et la connexion est à elle — dit tout de suite", () => {
     assert.equal(
       statusLine(view({ state: "blocked", blockedReason: "unsupported", provider: "workday" }), at(1)),
-      "Workday n'est pas encore pris en charge par le copilote. Ce site demande un compte par entreprise : connecte-toi toi-même dans cet onglet (je ne le fais jamais), puis remplis le formulaire dans la page. Ta candidature reste suivie dans Kairo.",
+      "Workday n'est pas encore pris en charge par le copilote. Ce site demande un compte par entreprise : connecte-toi toi-même dans cet onglet (je ne le fais jamais), puis remplis le formulaire dans la page. Une fois envoyée, passe la candidature en « postulé » dans Kairo.",
     );
     assert.equal(
       statusLine(view({ state: "blocked", blockedReason: "unsupported" }), at(1)),
-      "Ce site n'est pas encore géré par le copilote. Remplis le formulaire dans la page : ta candidature reste suivie dans Kairo.",
+      "Ce site n'est pas encore géré par le copilote. Remplis le formulaire dans la page ; une fois envoyée, passe la candidature en « postulé » dans Kairo.",
     );
+    // Un onglet Workday que rien ne rattache (ouvert par le « Postuler » d'un agrégateur) : même phrase.
+    assert.equal(unhandledLine("workday"), statusLine(view({ state: "blocked", blockedReason: "unsupported", provider: "workday" }), at(1)));
   });
 
   it("un formulaire qui ne s'est pas présenté après une minute d'attente VUE par le panneau : la phrase dit quoi faire", () => {
