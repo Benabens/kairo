@@ -24,6 +24,7 @@ MIGRATION = (
     / "migrations"
     / "121_copilot_run_closes_with_application.sql"
 )
+ROLLBACK = MIGRATION.parents[1] / "rollback" / "121_copilot_run_closes_with_application_down.sql"
 
 
 @pytest.fixture
@@ -74,12 +75,14 @@ def set_status(cur, application_id: str, status: str) -> None:
     cur.execute("update public.application set status = %s where id = %s", (status, application_id))
 
 
-def test_posee_envoyee_a_la_main_un_remplissage_relu_devient_envoye(db, world):
+def test_posee_envoyee_a_la_main_un_remplissage_relu_se_ferme_sans_etre_dit_envoye(db, world):
+    # « submitted » = confirmation vue par le copilote (080, 093) : un statut posé à la main ne le
+    # prouve pas. Le remplissage se ferme, sans date d'envoi inventée.
     cur = db.cursor()
     as_owner(cur)
     run = run_in(cur, world["app_ben"], "review")
     set_status(cur, world["app_ben"], "applied")
-    assert state_of(cur, run) == ("submitted", None, True)
+    assert state_of(cur, run) == ("abandoned", None, False)
 
 
 def test_un_remplissage_pas_alle_au_bout_est_abandonne(db, world):
@@ -128,7 +131,7 @@ def test_la_candidature_d_alice_ne_ferme_que_son_remplissage(db, world):
     as_user(cur, world["alice"])
     hers = run_in(cur, world["app_alice"], "review")
     set_status(cur, world["app_alice"], "applied")
-    assert state_of(cur, hers)[0] == "submitted"
+    assert state_of(cur, hers)[0] == "abandoned"
     as_owner(cur)
     assert state_of(cur, mine)[0] == "review"
     # Elle ne touche pas à la candidature du propriétaire (RLS) : rien ne bouge chez lui.
@@ -136,6 +139,16 @@ def test_la_candidature_d_alice_ne_ferme_que_son_remplissage(db, world):
     set_status(cur, world["app_ben"], "applied")
     as_owner(cur)
     assert state_of(cur, mine)[0] == "review"
+
+
+def test_le_retour_arriere_retire_le_declencheur(db, world):
+    cur = db.cursor()
+    as_admin(cur)
+    cur.execute(ROLLBACK.read_text(encoding="utf-8"))
+    as_owner(cur)
+    run = run_in(cur, world["app_ben"], "review")
+    set_status(cur, world["app_ben"], "applied")
+    assert state_of(cur, run)[0] == "review"
 
 
 def test_le_rattrapage_ferme_ce_qui_etait_reste_vivant(db, world):
@@ -149,4 +162,4 @@ def test_le_rattrapage_ferme_ce_qui_etait_reste_vivant(db, world):
     cur.execute("alter table public.application enable trigger copilot_run_close_with_application")
     assert state_of(cur, stale)[0] == "review"
     cur.execute(MIGRATION.read_text(encoding="utf-8"))
-    assert state_of(cur, stale) == ("submitted", None, True)
+    assert state_of(cur, stale) == ("abandoned", None, False)

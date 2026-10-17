@@ -46,8 +46,9 @@ const transport: Transport = {
 // ou le oui de la personne pour ce site (`sw.retry`), vaut encore.
 // Après un rechargement de l'extension, le script d'avant est mort (son contexte est invalidé)
 // mais ce qu'il a posé ici peut rester : le script réinjecté prend sa place (point 28).
+// Une version d'avant (0.4.2 et avant) y laissait `true` : ce script-là est mort avec elle.
 type Holder = { alive: () => boolean; dispose: () => void };
-const world = globalThis as unknown as { __kairoAgent?: Holder; __kairoListens?: () => boolean };
+const world = globalThis as unknown as { __kairoAgent?: Holder | true; __kairoListens?: (() => boolean) | true };
 // Le moteur de CE script : celui d'un script mort n'a plus d'identifiant.
 const runtime = chrome.runtime;
 const alive = (): boolean => {
@@ -59,12 +60,15 @@ const alive = (): boolean => {
 };
 
 async function attach(): Promise<void> {
-  const held = world.__kairoAgent;
+  const held = typeof world.__kairoAgent === "object" ? world.__kairoAgent : null;
   if (held?.alive()) return;
-  if (held) {
-    held.dispose();
-    world.__kairoAgent = undefined;
+  try {
+    // Le calque et l'agent du script mort : son code à lui, qui peut échouer — jamais bloquant.
+    held?.dispose();
+  } catch {
+    // Volontairement muet : il ne reste qu'à prendre sa place.
   }
+  world.__kairoAgent = undefined;
   const adapter = pickAdapter({ url: new URL(location.href), doc: document });
   if (!adapter) return;
   let agent: Agent | null = null;
@@ -92,7 +96,8 @@ async function attach(): Promise<void> {
 }
 
 // L'écoute posée par un script mort n'entend plus rien : le script vivant pose la sienne.
-if (!world.__kairoListens?.()) {
+const listens = world.__kairoListens;
+if (!(typeof listens === "function" && listens())) {
   world.__kairoListens = alive;
   chrome.runtime.onMessage.addListener((message: PageRetry) => {
     if (message?.type === "sw.retry") void attach();

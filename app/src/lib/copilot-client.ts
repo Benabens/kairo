@@ -136,8 +136,8 @@ function browserDeps(): OpenDeps {
 /** L'extension qui répond, et ce qu'elle dit d'elle au ping ; null : aucune. */
 type Located = { id: string; paired: boolean | undefined; version?: string } | null;
 
-/** « 0.4.10 » après « 0.4.9 » ; une version illisible passe après toute autre. */
-function newer(a: string | undefined, b: string | undefined): number {
+/** Comparateur de versions : « 0.4.10 » après « 0.4.9 » ; une version illisible passe après toute autre. */
+function compareVersions(a: string | undefined, b: string | undefined): number {
   const parts = (v: string | undefined): number[] | null => (v && /^\d+(\.\d+)*$/.test(v) ? v.split(".").map(Number) : null);
   const [x, y] = [parts(a), parts(b)];
   if (!x || !y) return x ? 1 : y ? -1 : 0;
@@ -156,13 +156,21 @@ const pairedRank = (paired: boolean | undefined): number => (paired === true ? 2
  * se réveille sur le premier message.
  */
 async function locate(deps: OpenDeps): Promise<Located> {
+  const best = (found: NonNullable<Located>[]): Located =>
+    found.length ? found.reduce((b, x) => ((pairedRank(x.paired) - pairedRank(b.paired) || compareVersions(x.version, b.version)) > 0 ? x : b)) : null;
+  let found: NonNullable<Located>[] = [];
   for (const timeoutMs of [PING_MS, PING_RETRY_MS]) {
     const replies = await Promise.all(deps.extensionIds.map(async (id) => ({ id, reply: await deps.send(id, { type: "kairo:ping" }, timeoutMs) })));
-    const found = replies.flatMap(({ id, reply }) => (reply ? [{ id, paired: reply.paired, version: reply.version }] : []));
-    if (found.length) return found.reduce((best, x) => (pairedRank(x.paired) - pairedRank(best.paired) || newer(x.version, best.version)) > 0 ? x : best);
-    if (!deps.present?.()) return null;
+    const heard = replies.flatMap(({ id, reply }) => (reply ? [{ id, paired: reply.paired, version: reply.version }] : []));
+    found = [...found.filter((f) => !heard.some((h) => h.id === f.id)), ...heard];
+    // Une extension a répondu sans se dire « pas connectée » : c'est elle. Si la meilleure se dit
+    // pas connectée, celle qui l'est dormait peut-être (son service worker se réveille sur le
+    // premier message) : un second tour, plus patient.
+    const chosen = best(found);
+    if (chosen && chosen.paired !== false) return chosen;
+    if (!deps.present?.() && !found.length) return null;
   }
-  return null;
+  return best(found);
 }
 
 type OpenFailure = Extract<OpenResult, { ok: false }>;

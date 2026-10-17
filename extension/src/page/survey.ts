@@ -94,9 +94,10 @@ const FORM_PARTS = "input, select, textarea, button, output, [contenteditable], 
  * L'en-tête de section d'une question (test réel du 13/10, point 23 : chez Lever, les
  * « Prompts » d'une carte « VIDEO PROMPTS… URL » sont des champs texte comme les autres — seul le
  * titre de la carte dit ce qu'on y attend). C'est le titre le plus proche AVANT elle : un frère
- * aîné de la question ou d'un de ses ancêtres, jusqu'au formulaire — jamais le titre d'une autre
- * section, qui est DANS un bloc voisin. Avec lui, le texte d'explication posé entre ce titre et
- * les questions. Un titre masqué n'en est pas un. Texte seulement, borné.
+ * aîné de la question ou d'un de ses ancêtres, jusqu'au formulaire — ou un bloc d'en-tête frère
+ * qui le porte avec sa description (Ashby), jamais un bloc qui porte aussi un champ (une autre
+ * section, une autre question). Avec lui, le texte d'explication posé entre ce titre et les
+ * questions. Un titre masqué n'en est pas un. Texte seulement, borné.
  */
 function sectionOf(el: Element, root: Element): string | null {
   for (let node: Element | null = el; node && node !== root; node = node.parentElement) {

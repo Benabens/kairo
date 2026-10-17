@@ -414,3 +414,19 @@ test("l'extension rechargée pendant que le formulaire est ouvert : l'envoi est 
   await expect(page.getByText("Thank you for applying.")).toBeVisible();
   await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("submitted");
 });
+
+test("mise à jour depuis une version d'avant : le script réinjecté prend la place de l'ancien, même avec ses drapeaux d'avant (point 28)", async ({ ext }) => {
+  const page = await openForm(ext);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  const surveys = (): number => kairo.calls.filter((c) => c.path.endsWith("/survey")).length;
+  const before = surveys();
+  // Ce qu'un script de page de la 0.4.2 (ou avant) laisse dans le monde isolé de l'extension.
+  await ext.sw.evaluate(async (url) => {
+    const [tab] = (await chrome.tabs.query({})).filter((t) => t.url === url);
+    await chrome.scripting.executeScript({ target: { tabId: tab.id! }, world: "ISOLATED", func: () => { Object.assign(globalThis, { __kairoAgent: true, __kairoListens: true }); } });
+    // La réinjection que fait `onInstalled` après une mise à jour.
+    await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ["content.js"] });
+  }, page.url());
+  // Le nouvel agent s'est branché : il relève le formulaire à son tour.
+  await expect.poll(surveys, { timeout: 15_000 }).toBeGreaterThan(before);
+});

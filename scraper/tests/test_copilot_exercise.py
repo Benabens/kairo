@@ -47,6 +47,35 @@ class ExerciseTests(unittest.TestCase):
         ):
             self.assertEqual(expects.minutes(text), minutes, text)
 
+    def test_a_deadline_is_not_the_time_it_takes(self) -> None:
+        for text in (
+            "Please complete the assignment within 48 hours of receiving it",
+            "Submit your take-home by Friday; you have 7 days",
+        ):
+            self.assertIsNone(expects.minutes(text), text)
+        self.assertEqual(
+            expects.minutes("Submit within 48 hours. It should take about 30 minutes."), 30
+        )
+
+    def test_the_instructions_under_the_title_count_too(self) -> None:
+        ex = expects.exercise(
+            "Exercise link", "", "Perplexity Exercise — Create a thread, then paste the shared URL"
+        )
+        self.assertIsNotNone(ex)
+        # Une consigne seule, sous un autre titre : créer quelque chose, puis en coller le lien.
+        ex = expects.exercise(
+            "Thread", "", "Your turn — Create a Perplexity thread and paste its URL below"
+        )
+        self.assertIsNotNone(ex)
+
+    def test_a_video_keeps_its_own_reason(self) -> None:
+        section = "VIDEO PROMPTS — Record a short video for each prompt and paste its link below."
+        self.assertIsNone(expects.exercise("Prompt 1: Tell us about you", "", section))
+
+    def test_a_name_that_points_elsewhere_is_not_quoted(self) -> None:
+        ex = expects.Exercise(name="Exercise at www.acme-tests.example", minutes=None, expects=None)
+        self.assertNotIn("acme-tests", expects.why_exercise(ex))
+
     def test_a_question_that_only_talks_about_a_challenge_is_ordinary(self) -> None:
         for label in (
             "Tell us about a challenge you overcame",

@@ -279,6 +279,23 @@ describe("deux extensions dans le même navigateur (test réel du 17/10, point 2
     assert.equal(asked.at(-1), "kairo:batch@unpacked");
   });
 
+  it("la connectée dormait : seule l'autre répond au premier tour — un second tour, plus patient, la trouve", async () => {
+    const asked: string[] = [];
+    const d = deps({
+      extensionIds: ["store", "unpacked"],
+      present: () => true,
+      send: async (id: string, message: unknown, timeoutMs?: number) => {
+        const type = (message as { type: string }).type;
+        asked.push(`${type}@${id}`);
+        if (type !== "kairo:ping") return { ok: true, opened: 1 };
+        if (id === "store") return { ok: true, version: "0.3.0", paired: false };
+        return (timeoutMs ?? 0) > 1000 ? { ok: true, version: "0.4.1", paired: true } : null;
+      },
+    });
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1 });
+    assert.equal(asked.at(-1), "kairo:batch@unpacked");
+  });
+
   it("aucune connectée : on propose de la connecter, sans rien créer", async () => {
     const { d } = two({ store: { ok: true, version: "0.3.0", paired: false }, unpacked: { ok: true, version: "0.4.1", paired: false } });
     const result = await openInCopilot("app-1", d.deps);

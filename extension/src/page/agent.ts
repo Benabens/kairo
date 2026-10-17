@@ -27,6 +27,7 @@ import type { FileKind } from "../shared/messages";
 import type { Adapter, PageEvent } from "./adapters/types";
 import { anchorOf, readControl, type WriteHints } from "./drivers";
 import { sleep } from "./drivers/dom";
+import { sentByHer } from "./confirm";
 import { markAppeared } from "./survey";
 import { sameShown } from "./text";
 
@@ -566,8 +567,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       // Une adresse de confirmation ne prouve rien (c'est l'auteur du lien qui la choisit) :
       // l'envoi n'est marqué que si SON clic a été observé — l'état l'a dit, ou la marque
       // laissée au clic est là (la page s'est déchargée avant que l'état ne parte).
-      const clicked = view.run.state === "unconfirmed" || (view.run.state === "review" && (await transport.stash()) !== null);
-      if (clicked) {
+      if (sentByHer(view.run.state, (await transport.stash()) !== null)) {
         await submitted({ url: location.href, text: (document.querySelector("main") ?? document.body).innerText.replace(/\s+/g, " ").trim().slice(0, 300) });
       }
       return;
