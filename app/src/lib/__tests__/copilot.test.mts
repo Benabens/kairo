@@ -498,6 +498,9 @@ describe("envoi automatique : jamais sur un choix du modèle pas encore relu (d�
   it("un formulaire qui porte un choix du modèle « à vérifier » ne part pas tout seul, et dit pourquoi", () => {
     assert.equal(blocker([sure, picked()]), "Envoi automatique suspendu : 1 réponse choisie par Kairo attend ta relecture.");
     assert.equal(blocker([sure, picked(), picked({ key: "q_office", survey_key: "q_office", source: "memory" })]), "Envoi automatique suspendu : 2 réponses choisies par Kairo attendent ta relecture.");
+    // Un texte écrit pour la question par le modèle (point 35 du test réel) : pas plus.
+    const written = picked({ key: "q_why", survey_key: "q_why", type: "textarea", kind: "free_text", value: "I like markets.", options: [], source: "answers:(rédigé)" });
+    assert.equal(blocker([sure, written]), "Envoi automatique suspendu : 1 réponse choisie par Kairo attend ta relecture.");
   });
 
   it("relu, corrigé par la personne, ou sans choix du modèle : rien ne le retient", () => {

@@ -801,10 +801,10 @@ const PROFILE_FACTS: Record<string, string> = {
   "application.relative_at_employer": "proche chez l'employeur",
 };
 
-/** D'où vient la réponse d'un champ, en clair (dépliage du champ dans le panneau). */
 /** Source d'un texte écrit pour la question posée, depuis la banque et le profil (`planner._compose`). */
 const COMPOSED = "(rédigé)";
 
+/** D'où vient la réponse d'un champ, en clair (dépliage du champ dans le panneau). */
 export function sourceLabel(f: DossierField): string {
   // Une case de consentement dit QUELLE règle de la personne a joué, et dans quel sens.
   const ruled = ruledConsent(f);
@@ -1115,7 +1115,7 @@ export function runCounts(fields: PanelField[]): RunCounts {
  */
 export function autoSubmitBlocker(fields: PanelField[]): string | null {
   const waiting = fields.filter(
-    (f) => f.surveyKey !== null && f.state === "check" && f.reviewedAt === null && (f.source === "llm:choice" || f.source === "memory"),
+    (f) => f.surveyKey !== null && f.state === "check" && f.reviewedAt === null && (f.source === "llm:choice" || f.source === "memory" || f.source === `answers:${COMPOSED}`),
   ).length;
   if (waiting === 0) return null;
   return waiting === 1

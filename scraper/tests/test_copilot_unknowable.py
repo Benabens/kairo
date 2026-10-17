@@ -123,6 +123,48 @@ class BankSenseTests(unittest.TestCase):
         )
         self.assertIn(QUANT, writer.prompts[0])
 
+    def test_a_written_answer_with_a_year_or_a_grade_is_thrown_away_too(self) -> None:
+        for text in (
+            "I have loved probability since 2019, and want to apply it to markets.",
+            "My GPA of 4.61 shows I can handle stochastic calculus and time series.",
+        ):
+            p = profile(gpa="4.61 / 6")
+            q = question("q_text", QUANT, type="textarea", widget="textarea")
+            f = one(p, q, bank=BANK, job=QRT, llm=Writer(text))
+            self.assertEqual(f["value"], "", text)
+
+    def test_a_question_of_fact_is_never_written_by_a_model(self) -> None:
+        writer = Writer("No, I have never applied to this firm before and have no conflict.")
+        for label in (
+            "Have you applied to QRT before?",
+            "Please describe any potential conflict of interest.",
+            "What is your notice period?",
+            "Do you have relatives working at QRT?",
+        ):
+            f = essay(label, llm=writer)
+            self.assertEqual(f["value"], "", label)
+        self.assertEqual(writer.prompts, [])
+
+    def test_nothing_sensitive_and_no_grade_reaches_the_model(self) -> None:
+        p = profile(gpa="4.61 / 6", coursework=["Algorithms (5.5/6)", "Analysis: 5.25"])
+        p["eeo"] = {"gender": "Prefer to self-describe as Zorblax"}
+        writer = Writer(
+            "Stochastic calculus and time-series models, which I met in my coursework and "
+            "want to test on real market data."
+        )
+        q = question("q_text", QUANT, type="textarea", widget="textarea")
+        one(p, q, bank=BANK, job=QRT, llm=writer)
+        (prompt,) = writer.prompts
+        for secret in ("4.61", "5.5", "5.25", "Zorblax", "sponsorship", "Lausanne"):
+            self.assertNotIn(secret, prompt.split("MATÉRIAU", 1)[1], secret)
+        self.assertIn("Algorithms", prompt)
+
+    def test_an_acronym_is_read_with_its_case(self) -> None:
+        # « Imperial Technologies » → « IT » ne fait pas de « about it? » une question sur lui.
+        q = question("q_text", "What excites you about it?", type="textarea", widget="textarea")
+        job = {**QRT, "company": "Imperial Technologies"}
+        self.assertNotEqual(one(profile(), q, bank=BANK, job=job)["source"], "answers:why_company")
+
     def test_a_written_answer_with_a_figure_from_nowhere_is_thrown_away(self) -> None:
         # « 258 » est dans la banque, pas dans le profil ni dans la question : jamais repris.
         f = essay(QUANT, llm=Writer("I processed 258 MB of timetables with Kalman filters."))

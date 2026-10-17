@@ -525,7 +525,7 @@ def resolve(
         )
     # Le lieu qu'elle a choisi dans ce formulaire répond au droit au travail d'une offre à
     # plusieurs pays (point 37 du test réel).
-    planner.place_block(dossier["fields"], job)
+    planner.rights_from_chosen_place(dossier["fields"], job)
     _keep_what_is_expected(dossier["fields"], by_key)
     for f in dossier["fields"]:
         f["class"] = field_class(f)

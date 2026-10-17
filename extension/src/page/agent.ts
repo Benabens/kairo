@@ -397,7 +397,17 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     // Ses gestes d'avant cette lecture sont pris en compte (ceux arrivés pendant attendent la suivante).
     for (const key of seen) touched.delete(key);
     if (changed) transport.notify({ type: "changed" });
-    if (decided && !frozen && !stopped) await surveyAndFill();
+    await rereadIf(decided);
+  }
+
+  /**
+   * Une réponse qui en décide d'autres vient de changer (`decides`) : le cerveau relit le
+   * formulaire. Même plafond que les nouveaux relevés que la page provoque d'elle-même.
+   */
+  async function rereadIf(decided: boolean): Promise<void> {
+    if (!decided || frozen || stopped || resurveys >= 5) return;
+    resurveys += 1;
+    await surveyAndFill();
   }
 
   /**
@@ -527,7 +537,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         }
       }
       await fill(view.fields);
-      if (decided && !frozen && !stopped) await surveyAndFill();
+      await rereadIf(decided);
     }).catch(() => undefined);
   }
 
