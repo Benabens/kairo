@@ -128,6 +128,7 @@ def collect(
     limit: int = 1000,
     known: frozenset[str] | set[str] = frozenset(),
     counts: dict[str, Any] | None = None,
+    listed: list[str] | None = None,
 ) -> list[RawOpportunity]:
     """Liste puis détail des annonces voulues d'un board.
 
@@ -138,9 +139,12 @@ def collect(
     l'appelant de décider (le collecteur le note et passe au board suivant).
 
     `known` : adresses d'annonces déjà au catalogue — leur détail n'est pas redemandé.
-    `counts` reçoit ce que la liste a rendu (`listed`) et ce qui était connu (`known`)."""
+    `counts` reçoit ce que la liste a rendu (`listed`) et ce qui était connu (`known`) ;
+    `listed`, les adresses de toutes les annonces de la liste (avant tout filtre)."""
     offers: list[RawOpportunity] = []
     stubs = connector.listing(http, target)
+    if listed is not None:
+        listed.extend(stub.url for stub in stubs)
     skipped = 0
     for stub in stubs:
         if len(offers) >= limit:

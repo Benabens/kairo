@@ -115,6 +115,17 @@ jobs:
             --trigger "${{ github.event_name == 'workflow_dispatch' && 'manual' || 'cron' }}" \
             2>&1 | tee ingest.log
 
+      # Offres mortes (migration 125, docs/OFFERS-HEALTH.md) : une annonce absente de la liste
+      # entière de son board à ce scan est expirée ; puis la tête de l'Inbox de chaque compte et
+      # sa file « À envoyer » sont interrogées une par une (PoliteHttp, robots.txt, KairoBot ;
+      # LinkedIn / Indeed jamais lus). Aucune IA. Avant le classement : une offre retirée ne
+      # remonte ni dans l'Inbox ni dans une alerte. Sans la 125, la passe se saute (exit 0).
+      - name: Offres mortes — absentes de leur board, puis tête de l'Inbox (sans IA)
+        continue-on-error: true
+        run: |
+          uv run python offers_health.py boards 2>&1 | tee health.log
+          uv run python offers_health.py head 2>&1 | tee -a health.log
+
       # Vercel et la CI n'appellent jamais de LLM pour le propriétaire : ils ENFILENT.
       # Le job (idempotent : un seul ouvert par type) est consommé sur le Mac par
       # llm_worker.py (LaunchAgent) ou nightly_update.sh, sur l'abonnement.
@@ -169,6 +180,10 @@ jobs:
             echo "### Ingestion"
             echo '```'
             tail -n 45 ingest.log 2>/dev/null || echo "(non exécutée)"
+            echo '```'
+            echo "### Offres mortes"
+            echo '```'
+            grep -E "^(Offres mortes|Bilan|  ✗)" health.log 2>/dev/null | tail -n 25 || echo "(non exécutée)"
             echo '```'
             echo "### Classement (sans IA)"
             echo '```'
