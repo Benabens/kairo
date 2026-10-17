@@ -299,3 +299,28 @@ describe("un exercice demandé par l'employeur (point 40 du test réel)", () => 
     assert.equal(taskTime({ minutes: null }), null);
   });
 });
+
+describe("plus jamais « Ouverture du formulaire… » à vie (point 31 du test réel)", () => {
+  const view = (run: Partial<RunView["run"]>): RunView =>
+    ({ run: { state: "opening", blockedReason: null, provider: null, createdAt: "2026-10-17T18:00:00.000Z", ...run } as RunView["run"], version: "v", brain: "idle", fields: [] });
+  const at = (seconds: number): number => Date.parse("2026-10-17T18:00:00.000Z") + seconds * 1000;
+
+  it("Workday : pas encore pris en charge, et la connexion est à elle — dit tout de suite", () => {
+    assert.equal(
+      statusLine(view({ state: "blocked", blockedReason: "unsupported", provider: "workday" }), at(1)),
+      "Workday n'est pas encore pris en charge par le copilote. Ce site demande un compte par entreprise : connecte-toi toi-même dans cet onglet (je ne le fais jamais), puis remplis le formulaire dans la page. Ta candidature reste suivie dans Kairo.",
+    );
+    assert.equal(
+      statusLine(view({ state: "blocked", blockedReason: "unsupported" }), at(1)),
+      "Ce site n'est pas encore géré par le copilote. Remplis le formulaire dans la page : ta candidature reste suivie dans Kairo.",
+    );
+  });
+
+  it("un formulaire qui ne s'est pas présenté après une minute : la phrase dit quoi faire", () => {
+    assert.equal(statusLine(view({}), at(30)), "Ouverture du formulaire…");
+    assert.equal(
+      statusLine(view({}), at(61)),
+      "Le formulaire ne s'est pas présenté au copilote. S'il demande une connexion, connecte-toi toi-même ; sinon recharge la page ou clique l'icône Kairo sur son onglet.",
+    );
+  });
+});

@@ -174,15 +174,29 @@ const BLOCKED: Record<BlockedReason, string> = {
   posting_closed: "Offre retirée : l'annonce n'est plus en ligne.",
   no_form: "Formulaire introuvable sur cette page.",
   needs_permission: "Kairo n'a pas accès à ce site.",
-  unsupported: "Ce site n'est pas encore géré par le copilote.",
+  unsupported: "Ce site n'est pas encore géré par le copilote. Remplis le formulaire dans la page : ta candidature reste suivie dans Kairo.",
   error: "Le remplissage s'est arrêté. Recharge la page pour le reprendre.",
 };
 
+/** Une plateforme qui demande un compte par entreprise, que le copilote ne remplit pas encore (point 31). */
+const UNSUPPORTED_WITH_LOGIN: Partial<Record<string, string>> = {
+  workday: "Workday n'est pas encore pris en charge par le copilote. Ce site demande un compte par entreprise : connecte-toi toi-même dans cet onglet (je ne le fais jamais), puis remplis le formulaire dans la page. Ta candidature reste suivie dans Kairo.",
+};
+/** Au-delà, un formulaire qui ne s'est pas présenté au copilote ne garde pas « Ouverture… » (point 31). */
+export const OPENING_PATIENCE_MS = 60_000;
+const NOT_SHOWN_UP = "Le formulaire ne s'est pas présenté au copilote. S'il demande une connexion, connecte-toi toi-même ; sinon recharge la page ou clique l'icône Kairo sur son onglet.";
+
 /** L'état du remplissage, en une phrase ; null : la liste des champs parle d'elle-même. */
-export function statusLine(view: RunView): string | null {
+export function statusLine(view: RunView, now: number = Date.now()): string | null {
   const { state, blockedReason } = view.run;
-  if (state === "blocked") return BLOCKED[blockedReason ?? "error"];
-  if (state === "queued" || state === "opening") return "Ouverture du formulaire…";
+  if (state === "blocked") {
+    const withLogin = blockedReason === "unsupported" && view.run.provider ? UNSUPPORTED_WITH_LOGIN[view.run.provider] : undefined;
+    return withLogin ?? BLOCKED[blockedReason ?? "error"];
+  }
+  if (state === "queued" || state === "opening") {
+    const since = Date.parse(view.run.createdAt ?? "");
+    return Number.isFinite(since) && now - since > OPENING_PATIENCE_MS ? NOT_SHOWN_UP : "Ouverture du formulaire…";
+  }
   if (state === "reading") return "Lecture du formulaire…";
   if (state === "resolving" || view.brain !== "idle") {
     // Le compte du propriétaire est servi par son Mac ; tous les autres par le service de Kairo.

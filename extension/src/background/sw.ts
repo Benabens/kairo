@@ -8,13 +8,14 @@
  * Il ne clique rien, n'écrit dans aucune page : il relaie.
  */
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
-import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
+import { PROVIDERS, runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
 import { isProfileKind, PROFILE_KINDS, profileFile, type DocumentsState, type Owner, type ProfileKind } from "../shared/documents";
 import type { ExternalReply, ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
 import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
+import { unhandledPlatform } from "./platform";
 import { advance, followerOf, queueView, readQueue, startQueue, type Queue } from "./queue";
 import { createSession, type Tokens } from "./session";
 
@@ -154,6 +155,15 @@ async function openRun(run: RunSummary): Promise<number | null> {
   if (tab.id === undefined) return null;
   // Rattaché à l'onglet, pas encore à un document : celui qui s'y présentera devra être cette annonce.
   await bind(tab.id, { runId: run.id, jobRef: run.jobRef });
+  // Une plateforme d'ATS que le copilote ne remplit pas encore (Workday…) : aucun script de page
+  // n'y parlera — le panneau le dit tout de suite au lieu de « Ouverture… » à vie (point 31).
+  // L'onglet reste ouvert : elle remplit à la main, la candidature reste suivie.
+  const unhandled = unhandledPlatform(run.openUrl);
+  if (unhandled) {
+    const provider = (PROVIDERS as readonly string[]).includes(unhandled) ? { provider: unhandled } : {};
+    void api("PATCH", `/runs/${run.id}`, { state: "blocked", blockedReason: "unsupported", ...provider });
+    return tab.id;
+  }
   // Signe de vie, sans changer l'état : l'onglet de ce remplissage est ouvert. Sur un site que
   // Kairo ne connaît pas, aucun script de page ne parle avant le oui de la personne — sans ce
   // signe, le remplissage passerait pour jamais ouvert pendant qu'elle se connecte (30 min, serveur).
