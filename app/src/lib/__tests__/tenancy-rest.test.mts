@@ -40,6 +40,8 @@ if (REST) {
 }
 const data = await import("../data");
 const { defaultInboxQuery } = data;
+const board = await import("../pipeline-board");
+const boardPrefs = await import("../pipeline-prefs");
 
 function psql(sql: string): string {
   return execFileSync("psql", [DB!, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"], { input: sql, encoding: "utf8" }).trim();
@@ -56,7 +58,7 @@ async function signedIn(userId: string, email: string): Promise<SupabaseClient> 
 }
 
 const CLEAN = `truncate public.opportunity cascade; delete from public.profile; delete from public.scrape_run;
-  delete from public.llm_job; delete from auth.users where id = '${ALICE}';`;
+  delete from public.llm_job; delete from public.pipeline_pref; delete from auth.users where id = '${ALICE}';`;
 
 describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_REST_URL / KAIRO_TEST_REST_DB_URL absents" }, () => {
   let ben: SupabaseClient;
@@ -214,6 +216,28 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     assert.deepEqual(await data.persistProfile(alice, { ...mine, alertEmail: true }), { rescore: false, rerank: false });
     assert.equal((await data.supabaseBootstrapData(alice)).profile.alertEmail, true);
     assert.equal(psql(`select alert_email from public.profile where user_id = '${BEN}'`), "f");
+  });
+
+  it("les réglages du tableau du Pipeline se gardent compte par compte", async () => {
+    // Rien d'écrit : le tableau par défaut, pour l'une comme pour l'autre.
+    assert.deepEqual((await data.supabaseBootstrapData(alice)).pipelinePrefs, board.DEFAULT_PIPELINE_PREFS);
+    const mine = { limits: { interview: 2, replied: null }, collapsed: ["offer"], lanes: "space", laneOpen: { "space:jobs": true } };
+    await boardPrefs.writePipelinePrefs(alice, mine);
+    // Ce que l'app ne connaît pas n'entre pas en base.
+    await boardPrefs.writePipelinePrefs(ben, { lanes: "priority", inconnu: "écarté" });
+    assert.deepEqual((await data.supabaseBootstrapData(alice)).pipelinePrefs, mine);
+    assert.deepEqual((await data.supabaseBootstrapData(ben)).pipelinePrefs, { ...board.DEFAULT_PIPELINE_PREFS, lanes: "priority" });
+    assert.equal(psql(`select prefs::text from public.pipeline_pref where user_id = '${BEN}'`), '{"lanes": "priority", "limits": {}, "laneOpen": {}, "collapsed": []}');
+    // Une seconde écriture remplace la ligne du compte : elle n'en crée pas une autre, et ne touche pas celle de Ben.
+    await boardPrefs.writePipelinePrefs(alice, { ...mine, collapsed: [] });
+    assert.deepEqual((await boardPrefs.readPipelinePrefs(alice)).collapsed, []);
+    assert.equal(psql("select count(*) from public.pipeline_pref"), "2");
+    assert.equal((await boardPrefs.readPipelinePrefs(ben)).lanes, "priority");
+    // Sans session : rien à lire (le tableau par défaut), rien à écrire.
+    const anon = createClient(REST!, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+    assert.deepEqual(await boardPrefs.readPipelinePrefs(anon), board.DEFAULT_PIPELINE_PREFS);
+    await assert.rejects(boardPrefs.writePipelinePrefs(anon, mine), /permission denied/);
+    assert.equal(psql("select count(*) from public.pipeline_pref"), "2");
   });
 
   it("une offre ajoutée à la main est privée ; une annonce du catalogue est réutilisée, chacun sa candidature", async () => {

@@ -6,6 +6,7 @@ import type { Places } from "@/lib/feasibility";
 import { cleanTags, HEADLINE_MAX, STUDY_LEVEL_LABELS, TAGS_MAX, type OnboardingField } from "@/lib/onboarding";
 import { DEFAULT_ALERT_THRESHOLD, STUDY_LEVELS } from "@/lib/types";
 import { completeOnboarding, type WelcomeState } from "./actions";
+import { Switch } from "@/components/ui/switch";
 
 const INITIAL: WelcomeState = {};
 /** Ordre de lecture du formulaire : le premier champ en erreur reçoit le focus. */
@@ -203,10 +204,7 @@ export function WelcomeForm() {
         help={`Les nouvelles offres notées ${DEFAULT_ALERT_THRESHOLD} ou plus, par e-mail, après le scan du jour. Ce choix et le seuil se changent dans Réglages.`}
       >
         {(ids) => (
-          <label className="r-check">
-            <input {...ids} type="checkbox" name="alertEmail" data-field="alertEmail" />
-            <span>Recevoir l&apos;e-mail du jour</span>
-          </label>
+          <Switch {...ids} name="alertEmail" data-field="alertEmail" label="Recevoir l'e-mail du jour" />
         )}
       </Field>
 

@@ -63,6 +63,8 @@ import type {
 } from "./types";
 import { profileMakesScoresStale } from "./llm-jobs";
 import { cleanLanguages, cleanPlaces, feasibilityChanged } from "./feasibility";
+import { DEFAULT_PIPELINE_PREFS, type PipelinePrefs } from "./pipeline-board";
+import { readPipelinePrefs } from "./pipeline-prefs";
 
 /* ------------------------------------------------------------------ */
 /* Correspondance colonnes Postgres (snake_case) → domaine (camelCase) */
@@ -637,6 +639,8 @@ export interface BootstrapData {
    */
   owner: boolean;
   lastVisitAt: string;
+  /** Réglages du tableau du Pipeline (table `pipeline_pref`, 120) ; tableau par défaut sans elle. */
+  pipelinePrefs: PipelinePrefs;
   /**
    * Effectifs de la boîte par espace (signaux sans candidature, par palier, et
    * nouveaux pertinents) : badge de la sidebar, chapeau d'Aujourd'hui, paliers de
@@ -672,6 +676,7 @@ export function mockBootstrapData(): BootstrapData {
     user: MOCK_USER,
     owner: true, // démo : tout l'écran, comme le voit Ben
     lastVisitAt: LAST_VISIT_AT,
+    pipelinePrefs: DEFAULT_PIPELINE_PREFS,
     inboxCounts: mockInboxCounts(),
   };
 }
@@ -875,7 +880,7 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan] = await Promise.all([
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -900,6 +905,8 @@ export async function supabaseBootstrapData(
     sb.rpc("kairo_is_owner"),
     // Date du dernier scan, pour un compte qui ne lit pas le journal (032).
     sb.rpc("catalog_last_scan"),
+    // Réglages du tableau du Pipeline (120) : jamais bloquant — table absente → tableau par défaut.
+    readPipelinePrefs(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -923,6 +930,7 @@ export async function supabaseBootstrapData(
     user,
     owner: !ownerRpc.error && ownerRpc.data === true,
     lastVisitAt,
+    pipelinePrefs,
     inboxCounts,
   };
 }

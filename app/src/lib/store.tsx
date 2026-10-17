@@ -37,6 +37,7 @@ import {
   saveEvent as saveEventAction,
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
+  savePipelinePrefs as savePipelinePrefsAction,
   type ActionResult,
   fetchOfferContacts as fetchOfferContactsAction,
   fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
@@ -48,6 +49,7 @@ import { supabaseConfigured } from "./supabase";
 import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./constants";
 import { relevantCount, type InboxCounts } from "./inbox-view";
+import type { PipelinePrefs } from "./pipeline-board";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import type {
@@ -101,6 +103,8 @@ export interface AppState {
   /** Jobs LLM récents (file `llm_job`) : état de la re-notation dans Réglages. */
   llmJobs: LlmJob[];
   profile: Profile;
+  /** Réglages du tableau du Pipeline : limites d'en-cours, colonnes repliées, couloirs. */
+  pipelinePrefs: PipelinePrefs;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
   user: SessionUser;
   /**
@@ -166,6 +170,8 @@ function newId(): string {
 export class AppStore {
   private state: AppState;
   private listeners = new Set<() => void>();
+  /** Derniers réglages du tableau que la base a gardés (là où revient une écriture en échec). */
+  private pipelinePrefsSaved: PipelinePrefs;
 
   constructor(initial: BootstrapData) {
     this.state = {
@@ -196,6 +202,7 @@ export class AppStore {
       runs: initial.runs,
       llmJobs: initial.llmJobs,
       profile: initial.profile,
+      pipelinePrefs: initial.pipelinePrefs,
       user: initial.user,
       owner: initial.owner,
       lastVisitAt: initial.lastVisitAt,
@@ -203,6 +210,7 @@ export class AppStore {
       drawerId: null,
       offerNetwork: { available: null, contacts: {}, organizations: null },
     };
+    this.pipelinePrefsSaved = initial.pipelinePrefs;
     // Timeline : plus récent d'abord.
     for (const list of Object.values(this.state.activities)) {
       list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -633,16 +641,7 @@ export class AppStore {
   setStatus(opportunityId: string, status: ApplicationStatus): void {
     const app = this.state.applications[opportunityId];
     if (!app || app.status === status) return;
-    const updated: Application = {
-      ...app,
-      status,
-      appliedAt:
-        status === "applied" && app.appliedAt === null
-          ? nowIso().slice(0, 10)
-          : app.appliedAt,
-      lastContactAt: nowIso().slice(0, 10),
-    };
-    this.upsertApplication(updated);
+    this.upsertApplication(withStatus(app, status, nowIso().slice(0, 10)));
     this.pushActivity(
       app.id,
       "status_change",
@@ -970,6 +969,39 @@ export class AppStore {
     });
   }
 
+  /**
+   * Réglages du tableau du Pipeline : appliqués tout de suite, écrits une fois que la
+   * personne a fini de régler (une limite se tape chiffre après chiffre).
+   */
+  setPipelinePrefs(pipelinePrefs: PipelinePrefs): void {
+    const apply = () => this.set({ pipelinePrefs });
+    apply();
+    const write = (): void =>
+      this.persistDebounced(
+        "pipeline-prefs",
+        async () => {
+          const sent = this.state.pipelinePrefs;
+          await run(savePipelinePrefsAction(sent));
+          this.pipelinePrefsSaved = sent;
+        },
+        {
+          label: "Réglages du tableau",
+          // Plusieurs réglages changés d'affilée ne font qu'une écriture : en cas d'échec,
+          // on revient à ce que la base a gardé, pas à l'avant-dernier clic.
+          undo: () => {
+            if (this.state.pipelinePrefs === pipelinePrefs) this.set({ pipelinePrefs: this.pipelinePrefsSaved });
+          },
+          // Rejouer ce réglage seulement si rien n'a été réglé depuis l'échec ; sinon c'est
+          // l'état d'aujourd'hui qui s'écrit, pas celui du message d'erreur.
+          retry: () => {
+            if (this.state.pipelinePrefs === this.pipelinePrefsSaved) apply();
+            write();
+          },
+        },
+      );
+    write();
+  }
+
   saveProfile(profile: Profile): void {
     const prev = this.state.profile;
     const apply = () => this.set({ profile });
@@ -1107,6 +1139,19 @@ function compareCards(a: Opportunity, b: Opportunity): number {
   }
   if (a.scrapedAt !== b.scrapedAt) return a.scrapedAt < b.scrapedAt ? 1 : -1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * La candidature telle qu'un changement de statut la laisse : `setStatus` l'écrit, le
+ * tableau la montre d'avance à l'emplacement de dépose (même carte, même taille).
+ */
+export function withStatus(app: Application, status: ApplicationStatus, today: string): Application {
+  return {
+    ...app,
+    status,
+    appliedAt: status === "applied" && app.appliedAt === null ? today : app.appliedAt,
+    lastContactAt: today,
+  };
 }
 
 /** Kanban : avec candidature (tous statuts, l'UI répartit). */
