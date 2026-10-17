@@ -1,16 +1,16 @@
 "use client";
 
 /**
- * Aujourd'hui — bloc « Réseau » (section dédiée, à côté de « Ce qui t'attend »
- * qui ne parle que des candidatures : rien n'est dupliqué). Les rappels du
- * Réseau en retard, du jour ou de la semaine, et le nombre de signaux bien
- * notés (70+) de l'espace chez une organisation où Ben a un contact, avec le
- * lien vers l'Inbox filtrée.
+ * Aujourd'hui — l'encart « Réseau » (un clin d'œil, pas une page) : les signaux bien notés de
+ * l'espace chez une organisation où tu as un contact (vers l'Inbox filtrée), puis les trois
+ * rappels les plus proches (en retard, du jour, de la semaine), « Fait » ou « Ouvrir ». Rien
+ * d'autre : le Réseau a sa page. Sans Réseau lisible ou sans contact, l'encart ne s'affiche pas.
  */
 import Link from "next/link";
-import { useMemo, type CSSProperties } from "react";
+import { useId, useMemo } from "react";
 import { toast } from "sonner";
 import { openOnKey } from "@/components/ui/atoms";
+import { Icon } from "@/components/ui/icons";
 import { formatCount } from "@/lib/format";
 import { strongSignalsWithContact, STRONG_SCORE } from "@/lib/reseau/network-offers";
 import { isDerivedReminder } from "@/lib/reseau/reminders";
@@ -19,9 +19,10 @@ import { useSpace } from "@/lib/space";
 import { useAppState } from "@/lib/store";
 import { Avatar } from "./ui";
 
-const KIND_NOTE = { birthday: "anniversaire", follow_up: "relance", event: "rappel" } as const;
+const SHOWN = 3;
 
-export function TodayNetwork({ rowClass = "", delay }: { rowClass?: string; delay?: (i: number) => CSSProperties | undefined }) {
+export function TodayNetwork({ className = "" }: { className?: string }) {
+  const titleId = useId();
   const net = useNetworkState();
   const store = useNetworkStore();
   const state = useAppState();
@@ -32,52 +33,39 @@ export function TodayNetwork({ rowClass = "", delay }: { rowClass?: string; dela
     [net.links, state.opportunities, state.applications, space],
   );
   if (!net.available || net.contacts.length === 0) return null;
-  const shown = reminders.slice(0, 5);
+  const shown = reminders.slice(0, SHOWN);
   const hasStrong = net.linksAvailable && strong.length > 0;
-  // Épure (28/09) : un bloc qui n'a rien à dire ne s'affiche pas.
-  if (shown.length === 0 && !hasStrong) return null;
 
   return (
-    <section className="block" aria-labelledby="net-title">
-      <div className="block-head">
-        <h2 id="net-title">Réseau</h2>
-        {reminders.length ? <span className="block-count">{reminders.length}</span> : null}
+    <section className={`dcard ${className}`.trim()} aria-labelledby={titleId}>
+      <div className="dcard-head">
+        <Icon name="users" size={15} className="dcard-ico" />
+        <h2 id={titleId}>Réseau</h2>
+        {reminders.length ? <span className="dcount">{reminders.length}</span> : null}
         <Link className="block-link" href="/reseau">
-          Ouvrir le Réseau
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M5 12h14m-6-6 6 6-6 6" />
-          </svg>
+          Ouvrir
+          <Icon name="arrow" size={13} strokeWidth={2} />
         </Link>
       </div>
-      <div className="agenda">
+      <div className="agenda dlist">
         {hasStrong ? (
           <Link className="r-strong" href="/inbox?reseau=1">
             <b>{formatCount(strong.length)}</b>
-            {strong.length > 1 ? ` signaux bien notés (${STRONG_SCORE}+)` : ` signal bien noté (${STRONG_SCORE}+)`} où tu as un contact
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M5 12h14m-6-6 6 6-6 6" />
-            </svg>
+            {strong.length > 1 ? ` signaux bien notés (${STRONG_SCORE}+) où tu as un contact` : ` signal bien noté (${STRONG_SCORE}+) où tu as un contact`}
+            <Icon name="arrow" size={13} strokeWidth={2} />
           </Link>
         ) : null}
-        {shown.map((r, i) => {
+        {shown.map((r) => {
           const c = selectContact(net, r.personId);
           if (!c) return null;
           const tone = r.days < 0 ? "danger" : r.days === 0 ? "warn" : "";
           const open = () => store.openContact(c.id);
           return (
-            <div key={r.id} className={`ag-row ag-row-act r-agrow${rowClass}`} style={delay?.(i)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+            <div key={r.id} className="ag-row ag-row-act r-agrow" tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
               <Avatar contact={c} />
               <div className="ag-body">
                 <div className="ag-title">{r.title}</div>
-                <div className="ag-meta">
-                  {KIND_NOTE[r.kind]}
-                  {r.detail ? (
-                    <>
-                      <span className="sep">·</span>
-                      <span className="r-ellip">{r.detail}</span>
-                    </>
-                  ) : null}
-                </div>
+                {r.detail ? <div className="ag-meta">{r.detail}</div> : null}
               </div>
               {isDerivedReminder(r.id) ? (
                 <button
@@ -109,6 +97,7 @@ export function TodayNetwork({ rowClass = "", delay }: { rowClass?: string; dela
             </div>
           );
         })}
+        {!hasStrong && shown.length === 0 ? <p className="dempty">Personne à relancer cette semaine.</p> : null}
       </div>
     </section>
   );
