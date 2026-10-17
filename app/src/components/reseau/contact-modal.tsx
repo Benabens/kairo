@@ -33,6 +33,7 @@ import type {
 import { FACT_KINDS, INTERACTION_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
 import { Avatar, Icon, RelationSelect, Section, useClickOutside } from "./ui";
 import { useModalAccessibility } from "@/components/modal/use-modal-accessibility";
+import { Switch } from "@/components/ui/switch";
 
 const CADENCES = [0, 1, 2, 3, 6, 12];
 
@@ -282,10 +283,7 @@ function IdentityForm({ c, onDone }: { c: Contact; onDone: () => void }) {
           <span>Anniversaire</span>
           <input className="field-in" type="date" value={f.birthday} onChange={set("birthday")} />
         </label>
-        <label className="r-check">
-          <input type="checkbox" checked={f.birthdayHasYear} onChange={(e) => setF({ ...f, birthdayHasYear: e.target.checked })} />
-          Année de naissance connue
-        </label>
+        <Switch label="Année de naissance connue" checked={f.birthdayHasYear} onChange={(e) => setF({ ...f, birthdayHasYear: e.target.checked })} />
         {field("metAt", "Rencontré·e", { placeholder: "Au forum EPFL" })}
         {field("metContext", "Contexte de la rencontre")}
       </div>

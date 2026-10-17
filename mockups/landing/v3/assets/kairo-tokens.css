@@ -112,10 +112,19 @@
   --t-sort: 160ms;   /* glissement latéral d'une rangée triée */
   --t-drop: 220ms;   /* une carte déposée rejoint sa place     */
   /* Ressort court, SEULE exception à la courbe unique : l'objet tenu en main (la carte
-     saisie du Pipeline). Durée perçue 280 ms, rebond 0,3 (amortissement 0,7) ; la courbe
-     est celle du ressort, échantillonnée — pas dessinée à la main. */
+     saisie du Pipeline). Durée perçue 240 ms, rebond 0,3 (amortissement 0,7) ; la courbe
+     est celle du ressort, échantillonnée jusqu'à son repos — pas dessinée à la main. */
   --spring: linear(0, 0.06, 0.198, 0.368, 0.537, 0.688, 0.811, 0.904, 0.969, 1.011, 1.035, 1.045, 1.046, 1.041, 1.034, 1.026, 1.019, 1.012, 1.007, 1.003, 1);
-  --t-spring: 340ms;
+  --t-spring: 290ms;
+  /* Interrupteur (components/ui/switch.tsx) : ressort court, période 220 ms, rebond 0,38 (dépassement 8,4 %,
+     soit ≈ 1,2 px sur ses 14 px de course), échantillonné jusqu'à 0,5 % du repos par scripts/design/spring.mjs
+     (`node scripts/design/spring.mjs 220 0.38 32`) ; --t-switch est la durée de cet échantillon, la queue au-delà
+     de 220 ms est sous le pixel. Le bord arrière de la pastille part --t-switch-lag après le bord avant : c'est ce
+     retard qui l'étire. --t-press : la pastille s'élargit dès l'appui. */
+  --ease-spring: linear(0, 0.036, 0.127, 0.251, 0.388, 0.527, 0.656, 0.771, 0.866, 0.943, 1, 1.041, 1.066, 1.08, 1.084, 1.081, 1.073, 1.063, 1.051, 1.04, 1.029, 1.019, 1.011, 1.005, 1, 0.997, 0.995, 0.993, 0.993, 0.993, 0.994, 0.995, 0.996);
+  --t-switch: 320ms;
+  --t-switch-lag: 35ms;
+  --t-press: 80ms;
 
   /* --- Verre dépoli : SEULE exception au « pas de glass » (décision de Ben, 28/09).
      Un seul composant, GlassMenu (sélecteur de vue), rare. Texte à 78 % :

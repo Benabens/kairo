@@ -20,6 +20,7 @@ import type { FactKind, OrgKind, RelationKind } from "@/lib/reseau/types";
 import { FACT_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
 import { FACT_LABELS, ORG_KIND_LABELS, todayIso } from "@/lib/reseau/labels";
 import { Icon } from "./ui";
+import { Switch } from "@/components/ui/switch";
 
 type Phase = "write" | "reading" | "review" | "saving" | "saved";
 type Source = CaptureReading["source"];
@@ -573,13 +574,13 @@ function Review({
         </form>
       </section>
 
-      <label className="r-check cap-inter">
-        <input type="checkbox" checked={draft.isInteraction} onChange={(e) => set("isInteraction", e.target.checked)} />
-        <span>
-          C&apos;était un échange avec la personne
-          <small>{draft.isInteraction ? "Le dernier échange passe à aujourd'hui." : "Info lue ailleurs : le dernier échange ne bouge pas."}</small>
-        </span>
-      </label>
+      <Switch
+        className="cap-inter"
+        label="C'était un échange avec la personne"
+        hint={draft.isInteraction ? "Le dernier échange passe à aujourd'hui." : "Info lue ailleurs : le dernier échange ne bouge pas."}
+        checked={draft.isInteraction}
+        onChange={(e) => set("isInteraction", e.target.checked)}
+      />
 
       {error ? (
         <p className="cap-error" role="alert">

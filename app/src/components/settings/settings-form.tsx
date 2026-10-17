@@ -19,6 +19,7 @@ import { SourcesSection } from "./sources-section";
 import { SubscriptionSection } from "./subscription-section";
 import { STUDY_LEVEL_LABELS } from "@/lib/onboarding";
 import { isStudyLevel, STUDY_LEVELS, type Profile } from "@/lib/types";
+import { Switch } from "@/components/ui/switch";
 
 /* ------------------------------------------------------------------ */
 /* Effet d'un champ sur le catalogue (brief 17/09, « ne rien louper »)  */
@@ -152,14 +153,11 @@ export function SettingsForm() {
             effect="alerts"
             help="Les nouvelles offres qui atteignent ton seuil, une fois par jour, par e-mail. Décoche pour ne plus le recevoir."
           >
-            <label className="r-check">
-              <input
-                type="checkbox"
-                checked={profile.alertEmail}
-                onChange={(e) => patch({ alertEmail: e.target.checked })}
-              />
-              <span>Recevoir l&apos;e-mail du jour</span>
-            </label>
+            <Switch
+              label="Recevoir l'e-mail du jour"
+              checked={profile.alertEmail}
+              onChange={(e) => patch({ alertEmail: e.target.checked })}
+            />
           </Field>
           {profile.alertEmail ? (
             <Field
