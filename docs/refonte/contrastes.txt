@@ -33,7 +33,7 @@
  OK    5.78  11.9px  élément d'agenda (détail)
  OK    6.19  13px  aujourd'hui (pastille)
  OK     6.3  14px  contour de la case (non coché)
-FAIL   1.28  13.5px  contour du champ
+ OK    3.65  13.5px  contour du champ
 
 == dark ==
  OK    4.84  11.9px  titre de section (sidebar)
@@ -69,4 +69,4 @@ FAIL   1.28  13.5px  contour du champ
  OK    5.82  11.9px  élément d'agenda (détail)
  OK    5.93  13px  aujourd'hui (pastille)
  OK    5.47  14px  contour de la case (non coché)
-FAIL   1.23  13.5px  contour du champ
+ OK    3.72  13.5px  contour du champ
