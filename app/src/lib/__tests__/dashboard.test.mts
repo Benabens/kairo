@@ -1,28 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  activityFeed,
-  answeredPerDay,
-  countPerDay,
-  dayKeys,
+  agendaItems,
+  bestOffers,
+  dayLabel,
+  daysBetween,
   dueActions,
-  dueNowCount,
-  filterFeed,
-  matchesFeed,
+  groupByDay,
+  nextDays,
+  outcomeCounts,
+  progressFeed,
   remainingLabel,
-  responseStats,
-  sentPerDay,
-  sparkArea,
-  sparkPath,
-  weekDelta,
+  shortDeadlines,
+  timeOf,
   weekdayLabel,
 } from "../dashboard.ts";
 import { NO_APPLY } from "../types.ts";
-import type { Activity, Application, Opportunity, ScrapeRun } from "../types.ts";
+import type { Application, ApplicationEvent, Opportunity } from "../types.ts";
 
-const TODAY = "2026-07-13";
+const TODAY = "2026-07-13"; // un lundi
 
-const app = (id: string, over: Partial<Application>): Application => ({
+const app = (id: string, over: Partial<Application> = {}): Application => ({
   id: `app-${id}`,
   opportunityId: id,
   status: "applied",
@@ -56,99 +54,145 @@ const opp = (id: string, over: Partial<Opportunity> = {}): Opportunity => ({
   deadline: null,
   startsAt: null,
   endsAt: null,
-  score: 88,
+  score: 80,
   scoreReason: "ok",
-  scrapedAt: "2026-07-13T06:10:00Z",
+  scrapedAt: "2026-07-12T06:10:00Z",
   ...over,
 });
+const ev = (id: string, applicationId: string, step: string, occurredAt: string, over: Partial<ApplicationEvent> = {}): ApplicationEvent => ({
+  id,
+  applicationId,
+  step,
+  occurredAt,
+  dueAt: null,
+  note: null,
+  link: null,
+  source: "manual",
+  createdAt: "2026-07-10T09:00:00Z",
+  ...over,
+});
+const byId = (list: Opportunity[]) => Object.fromEntries(list.map((o) => [o.id, o]));
 
-test("jours : 14 clés qui finissent aujourd'hui, libellés français", () => {
-  const days = dayKeys(TODAY, 14);
-  assert.equal(days.length, 14);
-  assert.equal(days[13], TODAY);
-  assert.equal(days[0], "2026-06-30");
+test("jours : écarts, libellés, heures", () => {
+  assert.equal(daysBetween(TODAY, "2026-07-15"), 2);
+  assert.equal(daysBetween(TODAY, "2026-07-12T23:30:00Z"), 0); // 01:30 à Paris le 13
+  assert.deepEqual(nextDays(TODAY, 3), ["2026-07-13", "2026-07-14", "2026-07-15"]);
   assert.equal(weekdayLabel(TODAY), "Lun");
-  assert.equal(weekdayLabel("2026-07-19"), "Dim");
+  assert.equal(dayLabel(TODAY, TODAY), "Aujourd'hui");
+  assert.equal(dayLabel("2026-07-14", TODAY), "Demain");
+  assert.equal(dayLabel("2026-07-15", TODAY), "Mer. 15 juil.");
+  assert.equal(timeOf("2026-07-15T08:30:00Z"), "10:30");
+  assert.equal(timeOf("2026-07-15"), null);
+  assert.equal(timeOf("2026-07-14T22:00:00Z"), null); // minuit à Paris : pas d'heure
 });
 
-test("effectif par jour : lu au jour de Paris, hors fenêtre ignoré", () => {
-  const days = dayKeys(TODAY, 3);
-  // 23:30 UTC le 12 = 01:30 à Paris le 13.
-  assert.deepEqual(countPerDay(["2026-07-12T23:30:00Z", "2026-07-11", "2026-07-11T08:00:00Z", "2026-01-01", null], days), [2, 0, 1]);
+test("échéance en clair", () => {
+  assert.deepEqual(remainingLabel("2026-07-15", TODAY), { text: "2 j restants", tone: "warn" });
+  assert.deepEqual(remainingLabel("2026-07-25", TODAY), { text: "12 j restants", tone: "" });
+  assert.deepEqual(remainingLabel(TODAY, TODAY), { text: "aujourd'hui", tone: "danger" });
+  assert.deepEqual(remainingLabel("2026-07-14T09:00:00Z", TODAY), { text: "demain", tone: "warn" });
+  assert.deepEqual(remainingLabel("2026-07-10", TODAY), { text: "en retard de 3 j", tone: "danger" });
+  assert.deepEqual(remainingLabel(null, TODAY), { text: "sans date", tone: "" });
 });
 
-test("envoyées, réponses et taux : la Wishlist et l'ignoré ne comptent pas", () => {
-  const apps = [
-    app("a", { status: "applied", appliedAt: "2026-07-13" }),
-    app("b", { status: "replied", appliedAt: "2026-07-10", lastContactAt: "2026-07-12" }),
-    app("c", { status: "saved", appliedAt: null }),
-    app("d", { status: "ignored", appliedAt: "2026-07-01" }),
-    app("e", { status: "rejected", appliedAt: "2026-07-02", lastContactAt: "2026-07-05" }),
-    app("f", { status: "ghosted", appliedAt: "2026-06-20" }),
+test("meilleures offres : les mieux notées, pas encore triées", () => {
+  const pool = [opp("a", { score: 72 }), opp("b", { score: 95 }), opp("c", { score: 88 }), opp("d", { score: 0 }), opp("e", { score: null }), opp("f", { score: 99 })];
+  const apps = { f: app("f", { status: "saved" }) };
+  assert.deepEqual(bestOffers(pool, apps, 2).map((o) => o.id), ["b", "c"]);
+  assert.deepEqual(bestOffers(pool, apps).map((o) => o.id), ["b", "c", "a"]);
+});
+
+test("échéances courtes : date limite tant qu'on n'a pas postulé, événements, rien de mort", () => {
+  const pool = [
+    opp("sig", { deadline: "2026-07-16" }), // signal, dans 3 j
+    opp("wish", { deadline: "2026-07-14" }), // Wishlist, demain
+    opp("sent", { deadline: "2026-07-15" }), // déjà envoyée : la date limite ne compte plus
+    opp("dead", { deadline: "2026-07-15" }), // refusée
+    opp("far", { deadline: "2026-08-30" }), // trop loin
+    opp("low", { deadline: "2026-07-15", score: 0 }), // écartée par les règles
+    opp("hack", { kind: "hackathon", space: "programmes", startsAt: "2026-07-20", endsAt: "2026-07-22" }),
+    opp("now", { kind: "conference", space: "programmes", startsAt: "2026-07-10", endsAt: "2026-07-14" }),
   ];
-  const days = dayKeys(TODAY, 14);
-  assert.equal(sentPerDay(apps, days).reduce((s, v) => s + v, 0), 3); // « f » est hors des 14 jours
-  assert.deepEqual(responseStats(apps), { sent: 4, answered: 2, rate: 50 });
-  assert.equal(answeredPerDay(apps, days)[days.indexOf("2026-07-12")], 1);
-  assert.deepEqual(responseStats([]), { sent: 0, answered: 0, rate: null });
+  const apps = { wish: app("wish", { status: "saved" }), sent: app("sent", { status: "applied" }), dead: app("dead", { status: "rejected" }) };
+  const items = shortDeadlines(pool, apps, TODAY);
+  assert.deepEqual(
+    items.map((d) => [d.o.id, d.what, d.days]),
+    [
+      ["wish", "candidature", 1],
+      ["now", "en_cours", 1],
+      ["sig", "candidature", 3],
+      ["hack", "debut", 7],
+    ],
+  );
+  assert.equal(items[0].app?.status, "saved");
+  assert.equal(items[2].app, null);
 });
 
-test("semaine contre semaine : un écart en effectif", () => {
-  assert.deepEqual(weekDelta([1, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 3]), { thisWeek: 5, lastWeek: 2, delta: 3 });
-  assert.deepEqual(weekDelta([4, 4, 4]), { thisWeek: 12, lastWeek: 0, delta: 12 });
+test("où j'en suis : oui, non, en cours — les dernières nouvelles d'abord, sans la Wishlist", () => {
+  const opps = byId([opp("a"), opp("b"), opp("c"), opp("d"), opp("e")]);
+  const apps = {
+    a: app("a", { status: "interview", appliedAt: "2026-07-01" }),
+    b: app("b", { status: "rejected", appliedAt: "2026-06-20", lastContactAt: "2026-07-12" }),
+    c: app("c", { status: "applied", appliedAt: "2026-07-08" }),
+    d: app("d", { status: "saved" }),
+    e: app("e", { status: "offer", appliedAt: "2026-06-01", lastContactAt: "2026-07-05" }),
+  };
+  // L'entretien est prévu dans le futur : il compte à sa date de saisie (le 11).
+  const events = { "app-a": [ev("e1", "app-a", "tech_interview", "2026-07-15T08:00:00Z", { createdAt: "2026-07-11T10:00:00Z" })] };
+  const feed = progressFeed(apps, events, opps);
+  assert.deepEqual(
+    feed.map((p) => [p.o.id, p.outcome, p.label]),
+    [
+      ["b", "no", "Refus"],
+      ["a", "yes", "Entretien technique"],
+      ["c", "pending", "Envoyée"],
+      ["e", "yes", "Offre"],
+    ],
+  );
+  assert.deepEqual(outcomeCounts(feed), { yes: 2, no: 1, pending: 1 });
 });
 
-test("prochaines actions : l'urgence d'abord, la cloche compte retard + aujourd'hui", () => {
+test("prochaines actions : l'urgence d'abord, avec l'étape", () => {
   const apps = {
     "op-1": app("op-1", { status: "applied", appliedAt: "2026-06-20" }), // relance due le 30/06 : en retard
     "op-2": app("op-2", { status: "applied", appliedAt: "2026-07-03" }), // relance le 13/07 : aujourd'hui
     "op-3": app("op-3", { status: "applied", appliedAt: "2026-07-10" }), // le 20/07 : cette semaine
     "op-4": app("op-4", { status: "rejected", appliedAt: "2026-07-01" }), // rien
   };
-  const opps = Object.fromEntries(Object.keys(apps).map((id) => [id, opp(id)]));
-  const actions = dueActions(apps, {}, opps, TODAY, "local");
-  assert.deepEqual(actions.map((x) => x.o.id), ["op-1", "op-2", "op-3"]);
-  assert.deepEqual(actions.map((x) => x.next.urgency), ["overdue", "today", "week"]);
-  assert.equal(dueNowCount(actions), 2);
+  const actions = dueActions(apps, {}, byId(Object.keys(apps).map((id) => opp(id))), TODAY, "local");
+  assert.deepEqual(actions.map((x) => [x.o.id, x.step, x.next.urgency]), [
+    ["op-1", "sent", "overdue"],
+    ["op-2", "sent", "today"],
+    ["op-3", "sent", "week"],
+  ]);
 });
 
-test("échéance en clair", () => {
-  assert.deepEqual(remainingLabel("2026-07-15", TODAY), { text: "2 j restants", tone: "warn" });
-  assert.deepEqual(remainingLabel("2026-07-25", TODAY), { text: "12 j restants", tone: "" });
-  assert.deepEqual(remainingLabel("2026-07-13", TODAY), { text: "aujourd'hui", tone: "danger" });
-  assert.deepEqual(remainingLabel("2026-07-14T09:00:00Z", TODAY), { text: "demain", tone: "warn" });
-  assert.deepEqual(remainingLabel("2026-07-10", TODAY), { text: "en retard de 3 j", tone: "danger" });
-  assert.deepEqual(remainingLabel(null, TODAY), { text: "sans date", tone: "" });
-});
-
-test("fil d'activité : journaux, scans et nouveaux signaux, du plus récent au plus ancien", () => {
-  const applications = { "op-1": app("op-1", { status: "interview", appliedAt: "2026-07-04" }) };
-  const opportunities = { "op-1": opp("op-1", { company: "Mistral AI" }), "op-9": opp("op-9", { score: 93, company: "Figma", scrapedAt: "2026-07-13T06:10:00Z" }), "op-8": opp("op-8", { score: 65, scrapedAt: "2026-07-13T06:10:00Z" }) };
-  const activities: Record<string, Activity[]> = {
-    "app-op-1": [
-      { id: "act-1", applicationId: "app-op-1", type: "reply", content: "Créneau proposé.", createdAt: "2026-07-11T14:22:00Z" },
-      { id: "act-2", applicationId: "app-op-1", type: "status_change", content: "Passé en Entretien → Entretien.", createdAt: "2026-07-11T14:25:00Z" },
-    ],
+test("agenda : entretiens, tests, dates limites, rappels — dans la fenêtre, par jour", () => {
+  const opps = byId([opp("a", { company: "Mistral AI" }), opp("b", { company: "Cohere" }), opp("x", { deadline: "2026-07-15", company: "Figma" })]);
+  const apps = { a: app("a", { status: "interview" }), b: app("b", { status: "replied" }) };
+  const events = {
+    "app-a": [ev("e1", "app-a", "tech_interview", "2026-07-15T08:30:00Z"), ev("e0", "app-a", "phone_screen", "2026-07-08T08:30:00Z")],
+    "app-b": [ev("e2", "app-b", "oa", "2026-07-12T10:00:00Z", { dueAt: "2026-07-14" })],
   };
-  const runs: ScrapeRun[] = [{ id: "run-1", startedAt: "2026-07-13T06:00:00Z", finishedAt: null, trigger: "cron", newCount: 12, scoredCount: 12, alertsSent: 0, errors: [] }];
-  const feed = activityFeed({ activities, applications, opportunities, signals: [opportunities["op-9"], opportunities["op-8"]], runs, lastVisitAt: "2026-07-07T12:00:00Z" });
-  assert.deepEqual(feed.map((f) => f.id), ["sig-op-9", "run-run-1", "act-2", "act-1"]);
-  assert.equal(feed[0].title, "Nouveau signal 93 · Figma");
-  assert.equal(feed[1].detail, "12 nouvelles offres");
-  assert.equal(feed[2].title, "Entretien · Mistral AI");
-  assert.equal(feed[2].detail, "Passé en Entretien");
-  assert.equal(feed[3].title, "Réponse de Mistral AI");
-  // Périodes et recherche.
-  assert.deepEqual(filterFeed(feed, "today", TODAY).map((f) => f.id), ["sig-op-9", "run-run-1"]);
-  assert.deepEqual(filterFeed(feed, "yesterday", TODAY), []);
-  assert.equal(filterFeed(feed, "week", TODAY).length, 4);
-  assert.equal(feed.filter((f) => matchesFeed(f, "mistral")).length, 2);
-  assert.equal(feed.filter((f) => matchesFeed(f, "")).length, 4);
-});
-
-test("courbe : un chemin par point, l'aplat se referme sur la ligne de base", () => {
-  assert.equal(sparkPath([], 10, 10), "");
-  assert.equal(sparkPath([2], 10, 10), "M5.0 2.0");
-  assert.equal(sparkPath([0, 2, 1], 100, 20, 0), "M0.0 20.0 L50.0 0.0 L100.0 10.0");
-  assert.equal(sparkArea([0, 2], 100, 20, 0), "M0.0 20.0 L100.0 0.0 L100 20 L0 20 Z");
+  const deadlines = shortDeadlines(Object.values(opps), apps, TODAY);
+  const items = agendaItems({
+    deadlines,
+    applications: apps,
+    events,
+    opportunities: opps,
+    reminders: [{ id: "r1", personId: "p1", title: "Anniversaire de Léa", detail: "", dueDate: "2026-07-19" }, { id: "r2", personId: "p2", title: "Loin", detail: "", dueDate: "2026-08-19" }],
+    today: TODAY,
+    days: 7,
+  });
+  assert.deepEqual(
+    items.map((i) => [i.day, i.kind, i.title, i.detail, i.time]),
+    [
+      ["2026-07-14", "test", "Test en ligne", "Cohere", null],
+      ["2026-07-15", "interview", "Entretien technique", "Mistral AI", "10:30"],
+      ["2026-07-15", "deadline", "Date limite", "Figma", null],
+      ["2026-07-19", "reminder", "Anniversaire de Léa", "", null],
+    ],
+  );
+  assert.deepEqual(items[3].open, { type: "contact", id: "p1" });
+  assert.deepEqual(groupByDay(items).map((g) => [g.day, g.items.length]), [["2026-07-14", 1], ["2026-07-15", 2], ["2026-07-19", 1]]);
 });
