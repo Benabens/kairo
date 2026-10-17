@@ -1,99 +1,85 @@
 "use client";
 
 /**
- * Aujourd'hui = le tableau de bord (refonte « Kravio », 17/10/2026, docs/refonte/RAPPORT.md) :
- * « Bonjour » + trois cartes de chiffres (à regarder, envoyées cette semaine, taux de réponse,
- * chacune avec sa courbe), le graphique des 7 ou 14 derniers jours, la colonne « Activité »
- * (Aujourd'hui / Hier / 7 jours, recherche) et le tableau des candidatures en cours, avec un
- * second onglet pour les échéances des signaux. Toutes les données sont réelles : la tranche de
- * l'espace (lue au serveur, comme avant), la série des signaux par jour (lib/data.ts), le store.
+ * Aujourd'hui (refonte « Kravio », choix de Ben du 17/10/2026) : utile et sobre — « pas de
+ * bling-bling, pas de théâtre de productivité ». Aucun chiffre décoratif, aucun graphique.
+ * Ce qu'on voit d'un coup d'œil, et chaque ligne mène à sa fiche :
+ *   Meilleures offres · À faire · Où j'en suis · Échéances · Agenda · Réseau.
+ * Données : la tranche de l'espace lue au serveur (échéances, meilleurs signaux), le store
+ * (candidatures, étapes), le Réseau, et la liste « À faire » (use-todos.ts).
  */
-import { venueOf } from "@/lib/user";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/components/ui/atoms";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
-import { DropMenu } from "@/components/reseau/ui";
-import { APPLICATION_STATUS_LABELS, compareByScore, isProvisionalScore, isRelevant, KANBAN_COLUMNS, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
+import { APPLICATION_STATUS_LABELS, isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import {
-  activityFeed,
-  answeredPerDay,
-  DASH_SIGNAL_MIN,
-  dayKeys,
+  agendaItems,
+  bestOffers,
+  dayLabel,
+  daysBetween,
+  DEADLINE_HORIZON,
   dueActions,
-  FEED_PERIODS,
-  filterFeed,
-  isLive,
-  matchesFeed,
-  remainingLabel,
-  responseStats,
-  sentPerDay,
-  SERIES_DAYS,
-  sparkArea,
-  sparkPath,
-  timeLabel,
-  weekDelta,
+  groupByDay,
+  nextDays,
+  outcomeCounts,
+  progressFeed,
+  shortDeadlines,
   weekdayLabel,
-  type ActivityKind,
-  type DueAction,
-  type FeedPeriod,
+  type AgendaItem,
+  type AgendaKind,
+  type DeadlineItem,
+  type Outcome,
+  type ProgressItem,
 } from "@/lib/dashboard";
-import { daysUntil, formatCount, formatDateShort, referenceNowMs } from "@/lib/format";
-import type { DashboardSeries, TodaySlice } from "@/lib/data";
-import { fetchDashboardSeries, fetchTodaySlice } from "@/lib/data-actions";
+import { formatDateShort, formatRelative, referenceNowMs } from "@/lib/format";
+import type { TodaySlice } from "@/lib/data";
+import { fetchTodaySlice } from "@/lib/data-actions";
 import { relevantCount } from "@/lib/inbox-view";
 import { useSpace } from "@/lib/space";
 import { firstRead } from "@/lib/first-read";
-import { selectInboxCounts, selectLastRun, useAppState, useAppStore } from "@/lib/store";
-import type { ApplicationStatus, Opportunity, Space } from "@/lib/types";
+import { selectReminders, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
+import { selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
+import { autoTasks, type AutoTask } from "@/lib/todo";
+import type { TodoRead } from "@/lib/todo-db";
+import type { Opportunity, Space } from "@/lib/types";
+import { venueOf } from "@/lib/user";
+import { TodoList } from "./todo-list";
+import { useTodos } from "./use-todos";
 
 const DATE_HEADER = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
-const TIME_FMT = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-function plural(n: number, one: string, many: string): string {
-  return `${formatCount(n)} ${n > 1 ? many : one}`;
-}
 function delay(i: number, entering: boolean): CSSProperties | undefined {
   return entering ? { animationDelay: `calc(${Math.min(i, 8)} * var(--t-stagger))` } : undefined;
 }
-/** Prénom de la salutation : le nom que la session porte (Google), sinon rien — jamais deviné depuis l'e-mail. */
-function firstName(user: { name: string | null }): string | null {
-  const name = user.name?.trim();
-  return name ? cap(name.split(/\s+/)[0]) : null;
-}
 
-const FEED_ICON: Record<ActivityKind, IconName> = { signal: "zap", reply: "reply", status: "flag", email: "mail", note: "note", scan: "radar", offer: "check" };
-const SERIES_OPTIONS = [
-  { id: "signals", label: `Signaux ${DASH_SIGNAL_MIN}+` },
-  { id: "sent", label: "Candidatures" },
-] as const;
-type SeriesId = (typeof SERIES_OPTIONS)[number]["id"];
-const PERIOD_OPTIONS = [
-  { id: "7", label: "7 jours" },
-  { id: "14", label: "14 jours" },
-] as const;
-type PeriodId = (typeof PERIOD_OPTIONS)[number]["id"];
-type TableTab = "candidatures" | "echeances";
-type SortKey = "company" | "score" | "status" | "appliedAt" | "due";
+/** Type évident dans son espace (« Stage » dans Stages) : pas répété sur chaque ligne. */
+const MAIN_KIND: Record<Space, string | null> = { stages: "Stage", jobs: "Emploi", programmes: null };
+const OUTCOME_LABEL: Record<Outcome | "all", string> = { all: "Tout", yes: "Oui", no: "Non", pending: "En cours" };
+const OUTCOME_ICON: Record<Outcome, IconName> = { yes: "check", no: "x", pending: "clock" };
+const AGENDA_ICON: Record<AgendaKind, IconName> = { interview: "users", test: "note", deadline: "flag", event: "today", reminder: "bell" };
+const PROGRESS_SHOWN = 7;
+const DEADLINES_SHOWN = 7;
 
-const STATUS_COLOR: Record<ApplicationStatus, string> = Object.fromEntries(
-  KANBAN_COLUMNS.flatMap((c) => c.statuses.map((s) => [s, c.colorVar])),
-) as Record<ApplicationStatus, string>;
-
-export function Today({ seed = null, seriesSeed = null }: { seed?: TodaySlice | null; seriesSeed?: DashboardSeries | null }) {
+export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | null; todoSeed?: TodoRead | null }) {
   const state = useAppState();
   const store = useAppStore();
+  const net = useNetworkState();
+  const netStore = useNetworkStore();
   const { space } = useSpace();
   const entering = useEntrance();
   const rowClass = entering ? " list-in" : "";
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
-  const todayIso = new Date(referenceNowMs()).toISOString().slice(0, 10);
+  const nowMs = referenceNowMs();
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const nowIso = new Date(nowMs).toISOString();
 
-  // --- Tranche de l'espace (échéances, meilleurs signaux) : servie avec la page, redemandée au changement d'espace.
+  // --- Tranche de l'espace (échéances, meilleurs signaux) : servie avec la page, redemandée
+  // au changement d'espace et quand ce qu'on montrait a été trié.
   const [slices, setSlices] = useState<Partial<Record<Space, TodaySlice>>>(() => (seed ? { [seed.space]: seed } : {}));
   const [failedSpace, setFailedSpace] = useState<Space | null>(null);
   const readAt = useRef<Partial<Record<Space, number>>>(seed ? { [seed.space]: Object.keys(state.applications).length } : {});
@@ -105,8 +91,8 @@ export function Today({ seed = null, seriesSeed = null }: { seed?: TodaySlice | 
   const counts = selectInboxCounts(state, space);
   const signalsTotal = relevantCount(counts);
   const unread = firstRead({ relevant: signalsTotal, dropped: counts.dropped, unscored: counts.unscored }, state.llmJobs);
-  const sliceSignalsLeft = slice ? slice.signals.filter((o) => !state.applications[o.id]).length : 0;
-  const stale = slice !== null && sliceSignalsLeft < Math.min(4, signalsTotal) && readAt.current[space] !== applicationCount;
+  const sliceLeft = slice ? slice.signals.filter((o) => !state.applications[o.id]).length : 0;
+  const stale = slice !== null && sliceLeft < 3 && sliceLeft < signalsTotal && readAt.current[space] !== applicationCount;
   useEffect(() => {
     if ((slice && !stale) || failedSpace === space) return;
     let cancelled = false;
@@ -128,437 +114,71 @@ export function Today({ seed = null, seriesSeed = null }: { seed?: TodaySlice | 
       cancelled = true;
     };
   }, [space, slice, stale, failedSpace, store]);
+  const loading = slice === null && failedSpace !== space;
+  const failed = failedSpace === space;
 
-  // --- Série des signaux par jour (14 jours) : servie avec la page, redemandée au changement d'espace.
-  const [seriesBySpace, setSeriesBySpace] = useState<Partial<Record<Space, DashboardSeries>>>(() => (seriesSeed ? { [seriesSeed.space]: seriesSeed } : {}));
-  const [seriesFailed, setSeriesFailed] = useState<Space | null>(null);
-  const series = seriesBySpace[space] ?? null;
-  useEffect(() => {
-    if (series || seriesFailed === space) return;
-    let cancelled = false;
-    fetchDashboardSeries(space)
-      .then((s) => {
-        if (!cancelled) setSeriesBySpace((prev) => ({ ...prev, [space]: s }));
-      })
-      .catch((err) => {
-        console.error("[today] lecture de la série échouée", err);
-        if (!cancelled) setSeriesFailed(space);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [space, series, seriesFailed]);
-
-  // --- Offres connues de l'espace : la tranche + ce que le store porte (cartes, lignes triées).
-  const opportunities = useMemo(() => {
-    const pool = new Map<string, Opportunity>();
-    for (const o of Object.values(state.opportunities)) if (o.space === space) pool.set(o.id, o);
-    for (const o of slice ? [...slice.deadlines, ...slice.signals] : []) if (!pool.has(o.id)) pool.set(o.id, o);
-    return Array.from(pool.values());
+  // --- Offres connues de l'espace : la tranche et ce que le store porte, une seule fois chacune.
+  const pool = useMemo(() => {
+    const m = new Map<string, Opportunity>();
+    for (const o of Object.values(state.opportunities)) if (o.space === space) m.set(o.id, o);
+    for (const o of slice ? [...slice.deadlines, ...slice.signals] : []) if (!m.has(o.id)) m.set(o.id, o);
+    return [...m.values()];
   }, [state.opportunities, slice, space]);
 
-  // --- Chiffres. Tout vient d'une date réelle ; rien n'est extrapolé.
-  const days = useMemo(() => dayKeys(todayIso, SERIES_DAYS), [todayIso]);
-  const applications = useMemo(() => Object.values(state.applications), [state.applications]);
-  const sentSeries = useMemo(() => sentPerDay(applications, days), [applications, days]);
-  const answered = useMemo(() => answeredPerDay(applications, days), [applications, days]);
-  const sentWeek = weekDelta(sentSeries);
-  const response = responseStats(applications);
-  const toLook = counts.top + counts.great + counts.good; // signaux 70+ à trier dans l'espace
+  const best = useMemo(() => (slice ? bestOffers(pool, state.applications) : []), [slice, pool, state.applications]);
+  const deadlines = useMemo(() => (slice ? shortDeadlines(pool, state.applications, today) : []), [slice, pool, state.applications, today]);
+  const progress = useMemo(() => progressFeed(state.applications, state.events, state.opportunities), [state.applications, state.events, state.opportunities]);
   const { owner } = state;
   const actions = useMemo(
-    () => dueActions(state.applications, state.events, state.opportunities, todayIso, venueOf({ owner })),
-    [state.applications, state.events, state.opportunities, todayIso, owner],
+    () => dueActions(state.applications, state.events, state.opportunities, today, venueOf({ owner })),
+    [state.applications, state.events, state.opportunities, today, owner],
   );
-  const lastRun = selectLastRun(state);
-
-  // --- Graphique : 7 ou 14 jours, signaux ou candidatures.
-  const [seriesId, setSeriesId] = useState<SeriesId>("signals");
-  const [period, setPeriod] = useState<PeriodId>("7");
-  const n = period === "7" ? 7 : 14;
-  const fullSeries = seriesId === "signals" ? series?.signals ?? null : sentSeries;
-  const shown = fullSeries ? fullSeries.slice(-n) : null;
-  const shownDays = days.slice(-n);
-  const total = shown ? shown.reduce((s, v) => s + v, 0) : null;
-  const previous = fullSeries && n === 7 ? fullSeries.slice(-14, -7).reduce((s, v) => s + v, 0) : null;
-  const [hover, setHover] = useState<number | null>(null);
-  const activeBar = hover ?? n - 1;
-
-  // --- Activité.
-  const [feedPeriod, setFeedPeriod] = useState<FeedPeriod>("today");
-  const [feedQuery, setFeedQuery] = useState("");
-  const feed = useMemo(
-    () =>
-      activityFeed({
-        activities: state.activities,
-        applications: state.applications,
-        opportunities: state.opportunities,
-        signals: slice?.signals ?? [],
-        runs: state.runs,
-        lastVisitAt: state.lastVisitAt,
-      }),
-    [state.activities, state.applications, state.opportunities, state.runs, state.lastVisitAt, slice],
+  const autos = useMemo(() => autoTasks({ actions, deadlines, today }), [actions, deadlines, today]);
+  const reminders = useMemo(
+    () => (net.available ? selectReminders(net).map((r) => ({ id: r.id, personId: r.personId, title: r.title, detail: r.detail, dueDate: r.dueDate })) : []),
+    [net],
   );
-  const feedToday = useMemo(() => filterFeed(feed, "today", todayIso).length, [feed, todayIso]);
-  const feedShown = useMemo(() => filterFeed(feed, feedPeriod, todayIso).filter((it) => matchesFeed(it, feedQuery)), [feed, feedPeriod, todayIso, feedQuery]);
-
-  // --- Tableau : candidatures en cours (toutes, triées par urgence puis note) ou échéances des signaux.
-  const [tab, setTab] = useState<TableTab>("candidatures");
-  const [tableQuery, setTableQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | ApplicationStatus>("all");
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "due", dir: 1 });
-  const live = useMemo(() => {
-    const byApp = new Map(actions.map((x) => [x.a.id, x]));
-    return Object.values(state.applications)
-      .filter(isLive)
-      .map((a) => ({ a, o: state.opportunities[a.opportunityId], next: byApp.get(a.id)?.next ?? null }))
-      .filter((r): r is { a: typeof r.a; o: Opportunity; next: DueAction["next"] | null } => r.o !== undefined);
-  }, [state.applications, state.opportunities, actions]);
-  const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const rows = useMemo(() => {
-    const q = fold(tableQuery.trim());
-    const list = live.filter((r) => (statusFilter === "all" || r.a.status === statusFilter) && (q === "" || fold(`${r.o.company} ${r.o.title}`).includes(q)));
-    const cmp = (x: (typeof list)[number], y: (typeof list)[number]): number => {
-      switch (sort.key) {
-        case "company":
-          return x.o.company.localeCompare(y.o.company, "fr");
-        case "score":
-          return compareByScore(x.o, y.o);
-        case "status":
-          return KANBAN_COLUMNS.findIndex((c) => c.statuses.includes(x.a.status)) - KANBAN_COLUMNS.findIndex((c) => c.statuses.includes(y.a.status));
-        case "appliedAt":
-          return (y.a.appliedAt ?? "").localeCompare(x.a.appliedAt ?? "");
-        default:
-          return (x.next?.dueAt ?? "9").localeCompare(y.next?.dueAt ?? "9") || compareByScore(x.o, y.o);
-      }
-    };
-    return list.sort((x, y) => cmp(x, y) * sort.dir);
-  }, [live, tableQuery, statusFilter, sort]);
-  const deadlines = useMemo(
-    () =>
-      (slice ? opportunities : [])
-        .filter((o) => !state.applications[o.id] && isRelevant(o.score) && o.deadline && daysUntil(o.deadline) >= 0 && daysUntil(o.deadline) <= 12)
-        .sort((a, b) => daysUntil(a.deadline!) - daysUntil(b.deadline!) || compareByScore(a, b)),
-    [slice, opportunities, state.applications],
+  const agenda = useMemo(
+    () => agendaItems({ deadlines, applications: state.applications, events: state.events, opportunities: state.opportunities, reminders, today, days: DEADLINE_HORIZON }),
+    [deadlines, state.applications, state.events, state.opportunities, reminders, today],
   );
-  const setSortKey = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
-  const ariaSort = (key: SortKey) => (sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : "none");
 
-  const name = firstName(state.user);
-  const todayLabel = cap(DATE_HEADER.format(new Date(referenceNowMs())));
-  const scanTime = lastRun ? TIME_FMT.format(new Date(lastRun.startedAt)) : null;
-  const dueNow = actions.filter((x) => x.next.urgency === "overdue" || x.next.urgency === "today").length;
+  const todos = useTodos(todoSeed, state.user.email ?? "local");
+  const openAuto = (t: AutoTask) => (t.open.focus ? store.resume(t.open.opportunityId, t.open.focus) : store.openDrawer(t.open.opportunityId));
 
   return (
     <div className="scroll">
       <main className="dash">
         <header className="dash-head">
-          <div>
-            <h1>
-              Bonjour{name ? ` ${name}` : ""} <span className="wave" aria-hidden="true">👋</span>
-            </h1>
-            <p className="dash-sub">
-              {dueNow ? <><b>{plural(dueNow, "action", "actions")}</b> à mener aujourd&apos;hui, </> : null}
-              <b>{plural(toLook, "signal", "signaux")}</b> à regarder dans {spaceLabel}
-              {counts.fresh && scanTime ? ` — ${plural(counts.fresh, "nouveau", "nouveaux")} depuis le scan de ${scanTime}` : ""}.
-            </p>
-          </div>
-          <p className="dash-date">
-            <Icon name="clock" size={14} />
-            {todayLabel}
+          <h1>Aujourd&apos;hui</h1>
+          <p className="dash-sub">
+            {cap(DATE_HEADER.format(new Date(nowMs)))}
+            <span className="sep" aria-hidden="true">·</span>
+            {spaceLabel}
           </p>
         </header>
 
-        {/* ---- Trois cartes de chiffres ---- */}
-        <section className="kpi-row" aria-label="Chiffres du jour">
-          <Kpi
-            title="À regarder"
-            icon="eye"
-            value={formatCount(toLook)}
-            delta={counts.fresh > 0 ? { text: `+${formatCount(counts.fresh)} depuis ton dernier passage`, tone: "up" } : { text: unread ? unread.title : "rien de neuf depuis ton dernier passage", tone: "" }}
-            spark={series?.signals ?? null}
-            sparkLabel={`Signaux ${DASH_SIGNAL_MIN}+ arrivés par jour, 14 jours`}
-            href="/inbox"
+        <div className="today-board">
+          <BestOffers
+            best={best}
+            today={today}
+            loading={loading}
+            failed={failed}
+            empty={unread ? `${unread.title} ${unread.body}` : `Rien de neuf à trier dans ${spaceLabel}.`}
+            rowClass={rowClass}
+            entering={entering}
+            onOpen={(id) => store.openDrawer(id)}
           />
-          <Kpi
-            title="Envoyées cette semaine"
-            icon="send"
-            value={formatCount(sentWeek.thisWeek)}
-            delta={sentWeek.delta === 0 ? { text: `comme la semaine dernière (${formatCount(sentWeek.lastWeek)})`, tone: "" } : { text: `${sentWeek.delta > 0 ? "+" : "−"}${formatCount(Math.abs(sentWeek.delta))} vs semaine dernière`, tone: sentWeek.delta > 0 ? "up" : "down" }}
-            spark={sentSeries}
-            sparkLabel="Candidatures envoyées par jour, 14 jours"
-            href="/pipeline"
+          <TodoList todos={todos} autos={autos} today={today} nowIso={nowIso} onOpen={openAuto} />
+          <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          <Deadlines items={deadlines} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          <TodayNetwork className="tb-network" />
+          <Agenda
+            items={agenda}
+            today={today}
+            loading={loading}
+            onOpen={(it) => (it.open.type === "offer" ? store.openDrawer(it.open.id) : netStore.openContact(it.open.id))}
           />
-          <Kpi
-            title="Taux de réponse"
-            icon="reply"
-            value={response.rate === null ? "—" : `${response.rate} %`}
-            delta={{ text: response.sent ? `${plural(response.answered, "réponse", "réponses")} sur ${plural(response.sent, "envoyée", "envoyées")}` : "aucune candidature envoyée", tone: "" }}
-            spark={answered}
-            sparkLabel="Réponses reçues par jour, 14 jours"
-            href="/pipeline"
-          />
-        </section>
-
-        <div className="dash-grid">
-          {/* ---- Graphique ---- */}
-          <section className="dcard chart-card" aria-labelledby="chart-title">
-            <div className="dcard-head">
-              <Icon name="chart" size={15} className="dcard-ico" />
-              <h2 id="chart-title">{seriesId === "signals" ? `Signaux ${DASH_SIGNAL_MIN}+ par jour` : "Candidatures envoyées par jour"}</h2>
-              <div className="dcard-tools">
-                <div className="seg" role="group" aria-label="Série">
-                  {SERIES_OPTIONS.map((o) => (
-                    <button key={o.id} type="button" className={seriesId === o.id ? "on" : undefined} aria-pressed={seriesId === o.id} onClick={() => setSeriesId(o.id)}>
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-                <DropMenu label="Période" value={period} options={[...PERIOD_OPTIONS]} onChange={setPeriod} isDefault={period === "7"} align="right" />
-              </div>
-            </div>
-            <div className="chart-sum">
-              <b className="chart-big">{total === null ? "…" : formatCount(total)}</b>
-              <span className="chart-unit">{seriesId === "signals" ? (total === 1 ? "signal" : "signaux") : total === 1 ? "candidature" : "candidatures"} sur {n} jours</span>
-              {total !== null && previous !== null ? (
-                <span className={`chart-delta ${total - previous > 0 ? "up" : total - previous < 0 ? "down" : ""}`}>
-                  {total - previous === 0 ? "· comme les 7 jours précédents" : `· ${total - previous > 0 ? "+" : "−"}${formatCount(Math.abs(total - previous))} vs 7 jours précédents`}
-                </span>
-              ) : total !== null ? null : seriesFailed === space ? (
-                <span className="chart-delta">série non chargée — recharge la page</span>
-              ) : null}
-            </div>
-            {shown ? <Bars values={shown} days={shownDays} active={activeBar} onHover={setHover} label={seriesId === "signals" ? "signaux" : "candidatures"} /> : <div className="chart-empty" aria-busy="true" />}
-          </section>
-
-          {/* ---- Activité ---- */}
-          <section className="dcard updates" aria-labelledby="upd-title">
-            <div className="dcard-head">
-              <Icon name="activity" size={15} className="dcard-ico" />
-              <h2 id="upd-title">Activité</h2>
-            </div>
-            <div className="seg seg-full" role="group" aria-label="Période de l'activité">
-              {FEED_PERIODS.map((p) => (
-                <button key={p.id} type="button" className={feedPeriod === p.id ? "on" : undefined} aria-pressed={feedPeriod === p.id} onClick={() => setFeedPeriod(p.id)}>
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <label className="dsearch">
-              <Icon name="search" size={14} />
-              <input className="field-in" type="search" placeholder="Chercher dans l'activité" aria-label="Chercher dans l'activité" value={feedQuery} onChange={(e) => setFeedQuery(e.target.value)} />
-            </label>
-            <p className="upd-count">
-              <b>{formatCount(feedToday)}</b> {feedToday > 1 ? "nouveautés" : "nouveauté"} aujourd&apos;hui
-            </p>
-            <ul className="upd-list">
-              {feedShown.length === 0 ? (
-                <li className="upd-empty">
-                  {feedQuery ? "Rien ne correspond." : feedPeriod === "today" ? "Rien de nouveau aujourd'hui." : feedPeriod === "yesterday" ? "Rien hier." : "Rien ces 7 derniers jours."}
-                  {feedPeriod !== "week" && !feedQuery ? (
-                    <button type="button" className="tlink-btn" onClick={() => setFeedPeriod("week")}>
-                      Voir les 7 jours
-                    </button>
-                  ) : null}
-                </li>
-              ) : null}
-              {feedShown.slice(0, 12).map((it, i) => {
-                const open = it.open?.type === "drawer" ? () => store.openDrawer((it.open as { id: string }).id) : null;
-                const inner = (
-                  <>
-                    <span className={`upd-ico k-${it.kind}`} aria-hidden="true">
-                      <Icon name={FEED_ICON[it.kind]} size={14} />
-                    </span>
-                    <span className="upd-body">
-                      <b>{it.title}</b>
-                      <span>{it.detail}</span>
-                    </span>
-                    <time className="upd-time" dateTime={it.at}>{timeLabel(it.at)}</time>
-                  </>
-                );
-                return (
-                  <li key={it.id} className={`upd-row${rowClass}`} style={delay(i, entering)}>
-                    {open ? (
-                      <button type="button" className="upd-btn" onClick={open}>
-                        {inner}
-                      </button>
-                    ) : it.open?.type === "inbox" ? (
-                      <Link className="upd-btn" href="/inbox">
-                        {inner}
-                      </Link>
-                    ) : (
-                      <div className="upd-btn">{inner}</div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        </div>
-
-        {/* ---- Tableau ---- */}
-        <section className="dcard tbl-card" id="candidatures" aria-labelledby="tbl-title">
-          <div className="dcard-head">
-            <Icon name="table" size={15} className="dcard-ico" />
-            <h2 id="tbl-title" className="sr-only">{tab === "candidatures" ? "Candidatures en cours" : "Échéances à venir"}</h2>
-            <div className="seg seg-tabs" role="tablist" aria-label="Contenu du tableau">
-              <button type="button" role="tab" aria-selected={tab === "candidatures"} className={tab === "candidatures" ? "on" : undefined} onClick={() => setTab("candidatures")}>
-                Candidatures en cours <i>{formatCount(live.length)}</i>
-              </button>
-              <button type="button" role="tab" aria-selected={tab === "echeances"} className={tab === "echeances" ? "on" : undefined} onClick={() => setTab("echeances")}>
-                Échéances <i>{slice ? formatCount(deadlines.length) : "…"}</i>
-              </button>
-            </div>
-            <span className="dcard-hint">{tab === "candidatures" ? "tous les espaces" : spaceLabel}</span>
-            <div className="dcard-tools">
-              {tab === "candidatures" ? (
-                <>
-                  <label className="dsearch dsearch-sm">
-                    <Icon name="search" size={14} />
-                    <input className="field-in" type="search" placeholder="Entreprise, poste" aria-label="Chercher une candidature" value={tableQuery} onChange={(e) => setTableQuery(e.target.value)} />
-                  </label>
-                  <DropMenu
-                    label="Filtrer"
-                    value={statusFilter}
-                    options={[{ id: "all", label: "Toutes les étapes" }, ...KANBAN_COLUMNS.map((c) => ({ id: c.status, label: c.label }))]}
-                    onChange={setStatusFilter}
-                    isDefault={statusFilter === "all"}
-                    align="right"
-                  />
-                </>
-              ) : (
-                <Link className="block-link" href="/inbox">
-                  Ouvrir l&apos;Inbox
-                  <Icon name="arrow" size={13} strokeWidth={2} />
-                </Link>
-              )}
-            </div>
-          </div>
-
-          {tab === "candidatures" ? (
-            <div className="tbl-wrap">
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <Th label="Entreprise" sort={ariaSort("company")} onClick={() => setSortKey("company")} />
-                    <Th label="Poste" className="c-title" />
-                    <Th label="Score" sort={ariaSort("score")} onClick={() => setSortKey("score")} className="c-score" />
-                    <Th label="Étape" sort={ariaSort("status")} onClick={() => setSortKey("status")} className="c-status" />
-                    <Th label="Candidaté le" sort={ariaSort("appliedAt")} onClick={() => setSortKey("appliedAt")} className="c-date" />
-                    <Th label="Prochaine action" className="c-next" />
-                    <Th label="Échéance" sort={ariaSort("due")} onClick={() => setSortKey("due")} className="c-due" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="tbl-empty">
-                        {live.length === 0 ? (
-                          <>
-                            Aucune candidature en cours dans {spaceLabel}.{" "}
-                            <Link className="block-link" href="/inbox">
-                              Trier l&apos;Inbox
-                              <Icon name="arrow" size={13} strokeWidth={2} />
-                            </Link>
-                          </>
-                        ) : (
-                          "Rien ne correspond à ce filtre."
-                        )}
-                      </td>
-                    </tr>
-                  ) : null}
-                  {rows.map(({ a, o, next }, i) => {
-                    const rem = next ? remainingLabel(next.dueAt, todayIso) : null;
-                    const open = () => store.resume(o.id, next && (next.resume === "dossier" || next.resume === "runner") ? next.resume : null);
-                    return (
-                      <tr key={a.id} className={`tbl-row${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
-                        <td>
-                          <span className="tbl-co">
-                            <Tile company={o.company} size={24} />
-                            <span>{o.company}</span>
-                          </span>
-                        </td>
-                        <td className="c-title">
-                          <span className="tbl-title"><TitleLink url={o.url}>{o.title}</TitleLink></span>
-                        </td>
-                        <td className="c-score">
-                          <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
-                        </td>
-                        <td className="c-status">
-                          <span className="st-label" style={{ "--st": STATUS_COLOR[a.status] ?? "var(--st-archived)" } as CSSProperties}>
-                            <span className="st-dot" aria-hidden="true" />
-                            {APPLICATION_STATUS_LABELS[a.status]}
-                          </span>
-                        </td>
-                        <td className="c-date mono">{a.appliedAt ? formatDateShort(a.appliedAt) : "—"}</td>
-                        <td className="c-next">{next ? next.label : <span className="dim">rien à faire</span>}</td>
-                        <td className={`c-due ${rem?.tone ?? ""}`}>{rem ? <b>{rem.text}</b> : <span className="dim">—</span>}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="tbl-wrap">
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <Th label="Entreprise" />
-                    <Th label="Poste" className="c-title" />
-                    <Th label="Score" className="c-score" />
-                    <Th label="Type" className="c-date" />
-                    <Th label="Date limite" className="c-next" />
-                    <Th label="Reste" className="c-due" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {slice === null ? (
-                    <tr>
-                      <td colSpan={6} className="tbl-empty" role="status">
-                        {failedSpace === space ? "Échéances non chargées — recharge la page." : "Chargement des échéances…"}
-                      </td>
-                    </tr>
-                  ) : deadlines.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="tbl-empty">Aucune date limite dans les 12 prochains jours — rien ne presse.</td>
-                    </tr>
-                  ) : null}
-                  {deadlines.slice(0, 10).map((o, i) => {
-                    const du = daysUntil(o.deadline!);
-                    const tone = du <= 3 ? "danger" : du <= 7 ? "warn" : "";
-                    const open = () => store.openDrawer(o.id);
-                    return (
-                      <tr key={o.id} className={`tbl-row${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
-                        <td>
-                          <span className="tbl-co">
-                            <Tile company={o.company} size={24} />
-                            <span>{o.company}</span>
-                          </span>
-                        </td>
-                        <td className="c-title">
-                          <span className="tbl-title"><TitleLink url={o.url}>{o.title}</TitleLink></span>
-                        </td>
-                        <td className="c-score">
-                          <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
-                        </td>
-                        <td className="c-date">{KIND_TAG_LABELS[o.kind]}</td>
-                        <td className="c-next mono">{formatDateShort(o.deadline!)}</td>
-                        <td className={`c-due ${tone}`}>
-                          <b>{du === 0 ? "aujourd'hui" : du === 1 ? "demain" : `${du} j restants`}</b>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {/* Réseau : rappels des contacts + signaux bien notés où tu as un contact (bloc gardé tel quel). */}
-        <div className="dcard dcard-plain">
-          <TodayNetwork rowClass={rowClass} delay={(i) => delay(i, entering)} />
         </div>
       </main>
     </div>
@@ -567,104 +187,252 @@ export function Today({ seed = null, seriesSeed = null }: { seed?: TodaySlice | 
 
 /* ---------------------------------------------------------------- */
 
-function Kpi({ title, icon, value, delta, spark, sparkLabel, href }: { title: string; icon: IconName; value: string; delta: { text: string; tone: "up" | "down" | "" }; spark: number[] | null; sparkLabel: string; href: string }) {
-  const W = 120;
-  const H = 40;
+function CardHead({ id, icon, title, count, children }: { id: string; icon: IconName; title: string; count?: number | null; children?: ReactNode }) {
   return (
-    <Link className="kpi" href={href}>
-      <span className="kpi-top">
-        <span className="kpi-title">{title}</span>
-        <span className="kpi-ico" aria-hidden="true">
-          <Icon name={icon} size={14} />
-        </span>
-      </span>
-      <span className="kpi-body">
-        <span className="kpi-main">
-          <b className="kpi-val">{value}</b>
-          <span className={`kpi-delta ${delta.tone}`}>{delta.text}</span>
-        </span>
-        {spark && spark.some((v) => v > 0) ? (
-          <svg className={`spark ${delta.tone}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${sparkLabel} : ${spark.join(", ")}`}>
-            <path className="spark-area" d={sparkArea(spark, W, H, 3)} />
-            <path className="spark-line" d={sparkPath(spark, W, H, 3)} />
-          </svg>
-        ) : (
-          <span className="spark spark-none" aria-hidden="true" />
-        )}
-      </span>
-    </Link>
-  );
-}
-
-/** Barres des 7 ou 14 derniers jours : fines, bouts arrondis, repère pointillé à la moyenne, infobulle sur la barre active. */
-function Bars({ values, days, active, onHover, label }: { values: number[]; days: string[]; active: number; onHover: (i: number | null) => void; label: string }) {
-  const W = 640;
-  const H = 220;
-  const PAD = { top: 34, right: 44, bottom: 26, left: 8 };
-  const max = Math.max(1, ...values);
-  // Graduations « rondes » : 4 pas au plus.
-  const step = Math.max(1, Math.ceil(max / 4));
-  const top = Math.max(step * 4, max);
-  const innerW = W - PAD.left - PAD.right;
-  const innerH = H - PAD.top - PAD.bottom;
-  const slot = innerW / values.length;
-  const barW = Math.min(44, slot * 0.56);
-  const y = (v: number) => PAD.top + innerH - (v / top) * innerH;
-  const avg = values.reduce((s, v) => s + v, 0) / values.length;
-  const ticks = [0, 1, 2, 3, 4].map((k) => k * step);
-  const ax = PAD.left + active * slot + slot / 2;
-  return (
-    <div className="bars" onMouseLeave={() => onHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label={`${label} par jour : ${values.map((v, i) => `${weekdayLabel(days[i])} ${v}`).join(", ")}`}>
-        {ticks.map((t) => (
-          <g key={t}>
-            <line className="grid" x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} />
-            <text className="tick" x={W - PAD.right + 8} y={y(t) + 3.5}>{t}</text>
-          </g>
-        ))}
-        <line className="avg" x1={PAD.left} x2={W - PAD.right} y1={y(avg)} y2={y(avg)} />
-        {values.map((v, i) => {
-          const x = PAD.left + i * slot + (slot - barW) / 2;
-          const h = Math.max(v > 0 ? 3 : 0, (v / top) * innerH);
-          return (
-            <g key={days[i]} className={i === active ? "bar on" : "bar"} onMouseEnter={() => onHover(i)}>
-              {/* zone de survol plus large que la barre */}
-              <rect className="hit" x={PAD.left + i * slot} y={PAD.top} width={slot} height={innerH} />
-              <rect className="fill" x={x} y={y(0) - h} width={barW} height={h} rx={4} />
-              <text className="day" x={PAD.left + i * slot + slot / 2} y={H - 8}>{weekdayLabel(days[i])}</text>
-            </g>
-          );
-        })}
-        <g className="tip" transform={`translate(${ax} ${y(values[active]) - 14})`}>
-          <rect x={-36} y={-20} width={72} height={22} rx={6} />
-          <text y={-5}>{`${weekdayLabel(days[active])} · ${values[active]}`}</text>
-        </g>
-      </svg>
-      <table className="sr-only">
-        <caption>{label} par jour</caption>
-        <tbody>
-          {values.map((v, i) => (
-            <tr key={days[i]}>
-              <th scope="row">{days[i]}</th>
-              <td>{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="dcard-head">
+      <Icon name={icon} size={15} className="dcard-ico" />
+      <h2 id={id}>{title}</h2>
+      {count != null ? <span className="dcount">{count}</span> : null}
+      {children}
     </div>
   );
 }
 
-function Th({ label, sort, onClick, className }: { label: string; sort?: "ascending" | "descending" | "none"; onClick?: () => void; className?: string }) {
-  if (!onClick) return <th scope="col" className={className}>{label}</th>;
+function BestOffers({ best, today, loading, failed, empty, rowClass, entering, onOpen }: { best: Opportunity[]; today: string; loading: boolean; failed: boolean; empty: string; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+  const id = useId();
   return (
-    <th scope="col" className={className} aria-sort={sort}>
-      <button type="button" className={`th-btn${sort && sort !== "none" ? " on" : ""}`} onClick={onClick}>
-        {label}
-        <Icon name="sort" size={11} strokeWidth={2} />
-      </button>
-    </th>
+    <section className="dcard tb-best" aria-labelledby={id} aria-busy={loading}>
+      <CardHead id={id} icon="zap" title="Meilleures offres">
+        <Link className="block-link" href="/inbox">
+          Ouvrir l&apos;Inbox
+          <Icon name="arrow" size={13} strokeWidth={2} />
+        </Link>
+      </CardHead>
+      <div className="agenda dlist">
+        {best.length === 0 ? (
+          <p className="dempty" role={loading ? "status" : undefined}>
+            {loading ? "Chargement des signaux…" : failed ? "Signaux non chargés : recharge la page." : empty}
+          </p>
+        ) : null}
+        {best.map((o, i) => {
+          const kind = KIND_TAG_LABELS[o.kind];
+          const left = o.deadline ? daysBetween(today, o.deadline) : null;
+          const tone = left === null ? "" : left <= 1 ? "danger" : left <= 3 ? "warn" : "";
+          const open = () => onOpen(o.id);
+          return (
+            <div key={o.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+              <Tile company={o.company} />
+              <div className="ag-body">
+                <div className="ag-title"><TitleLink url={o.url}>{o.title}</TitleLink></div>
+                <div className="ag-meta">
+                  {o.company}
+                  {o.location ? <><span className="sep">·</span>{o.location}</> : null}
+                  {kind !== MAIN_KIND[o.space] ? <><span className="sep">·</span>{kind}</> : null}
+                </div>
+              </div>
+              <ScoreBadge score={o.score} provisional={isProvisionalScore(o)} />
+              <div className={`ag-when ${tone}`} title={o.deadline ? `Date limite : ${formatDateShort(o.deadline)}` : undefined}>
+                {left !== null ? (
+                  <>
+                    <b>{left === 0 ? "aujourd'hui" : left === 1 ? "demain" : `${left} j`}</b>
+                    <span className="sub">{formatDateShort(o.deadline!)}</span>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
-export type { ReactNode };
+function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+  const id = useId();
+  const [filter, setFilter] = useState<Outcome | "all">("all");
+  const counts = outcomeCounts(items);
+  const shown = items.filter((p) => filter === "all" || p.outcome === filter).slice(0, PROGRESS_SHOWN);
+  return (
+    <section className="dcard tb-progress" aria-labelledby={id}>
+      <CardHead id={id} icon="pipeline" title="Où j'en suis">
+        <div className="seg" role="group" aria-label="Filtrer par réponse">
+          {(["all", "yes", "no", "pending"] as const).map((k) => (
+            <button key={k} type="button" className={filter === k ? "on" : undefined} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+              {OUTCOME_LABEL[k]}
+              <i>{k === "all" ? items.length : counts[k]}</i>
+            </button>
+          ))}
+        </div>
+      </CardHead>
+      <div className="agenda dlist">
+        {shown.length === 0 ? (
+          <p className="dempty">
+            {items.length === 0 ? (
+              <>
+                Aucune candidature envoyée pour l&apos;instant.{" "}
+                <Link className="block-link" href="/pipeline">
+                  Voir le Pipeline
+                  <Icon name="arrow" size={13} strokeWidth={2} />
+                </Link>
+              </>
+            ) : (
+              `Aucune candidature « ${OUTCOME_LABEL[filter]} ».`
+            )}
+          </p>
+        ) : null}
+        {shown.map((p, i) => {
+          const open = () => onOpen(p.o.id);
+          return (
+            <div key={p.a.id} className={`ag-row ag-row-scored${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+              <Tile company={p.o.company} />
+              <div className="ag-body">
+                <div className="ag-title">{p.o.company}</div>
+                <div className="ag-meta">{p.o.title}</div>
+              </div>
+              <span className={`outcome o-${p.outcome}`}>
+                <Icon name={OUTCOME_ICON[p.outcome]} size={12} strokeWidth={2.2} />
+                {p.label}
+                <span className="sr-only"> ({OUTCOME_LABEL[p.outcome]})</span>
+              </span>
+              <div className="ag-when">
+                <time dateTime={p.at}>{formatRelative(p.at)}</time>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {items.length > PROGRESS_SHOWN ? (
+        <div className="dcard-foot">
+          <Link className="block-link" href="/pipeline">
+            Toutes les candidatures
+            <Icon name="arrow" size={13} strokeWidth={2} />
+          </Link>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { items: DeadlineItem[]; loading: boolean; failed: boolean; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+  const id = useId();
+  const shown = items.slice(0, DEADLINES_SHOWN);
+  return (
+    <section className="dcard tb-deadlines" aria-labelledby={id} aria-busy={loading}>
+      <CardHead id={id} icon="flag" title="Échéances" count={loading ? null : items.length}>
+        <span className="dcard-hint">{DEADLINE_HORIZON} prochains jours</span>
+      </CardHead>
+      <div className="agenda dlist">
+        {shown.length === 0 ? (
+          <p className="dempty" role={loading ? "status" : undefined}>
+            {loading ? "Chargement des échéances…" : failed ? "Échéances non chargées : recharge la page." : `Aucune date limite dans les ${DEADLINE_HORIZON} prochains jours.`}
+          </p>
+        ) : null}
+        {shown.map((d, i) => {
+          const tone = d.days <= 1 ? "danger" : d.days <= 3 ? "warn" : "";
+          const tracked = d.app ? APPLICATION_STATUS_LABELS[d.app.status] : null;
+          const what = d.what === "candidature" ? null : d.what === "debut" ? "début" : "se termine";
+          const open = () => onOpen(d.o.id);
+          return (
+            <div key={`${d.o.id}-${d.what}`} className={`ag-row ag-row-sm${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+              <Tile company={d.o.company} size={24} />
+              <div className="ag-body">
+                <div className="ag-title"><TitleLink url={d.o.url}>{d.o.title}</TitleLink></div>
+                <div className="ag-meta">
+                  {d.o.company}
+                  {tracked ? <><span className="sep">·</span>{tracked}</> : null}
+                  {what ? <><span className="sep">·</span>{what}</> : null}
+                </div>
+              </div>
+              <div className={`ag-when ${tone}`}>
+                <b>{d.days === 0 ? "aujourd'hui" : d.days === 1 ? "demain" : `${d.days} j`}</b>
+                <span className="sub">{formatDateShort(d.day)}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {items.length > DEADLINES_SHOWN ? (
+        <div className="dcard-foot">
+          <span className="dcard-hint">et {items.length - DEADLINES_SHOWN} autres dans l&apos;agenda</span>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Agenda({ items, today, loading, onOpen }: { items: AgendaItem[]; today: string; loading: boolean; onOpen: (it: AgendaItem) => void }) {
+  const id = useId();
+  const [view, setView] = useState<"week" | "list">("week");
+  const week = nextDays(today, 7);
+  const inWeek = items.filter((it) => week.includes(it.day));
+  const byDay = groupByDay(items);
+  return (
+    <section className="dcard tb-agenda" aria-labelledby={id} aria-busy={loading}>
+      <CardHead id={id} icon="clock" title="Agenda">
+        <div className="seg" role="group" aria-label="Vue de l'agenda">
+          <button type="button" className={view === "week" ? "on" : undefined} aria-pressed={view === "week"} onClick={() => setView("week")}>
+            Semaine
+          </button>
+          <button type="button" className={view === "list" ? "on" : undefined} aria-pressed={view === "list"} onClick={() => setView("list")}>
+            {DEADLINE_HORIZON} jours
+          </button>
+        </div>
+      </CardHead>
+      {view === "week" ? (
+        <>
+          <ol className="wk" aria-label="Les 7 prochains jours">
+            {week.map((day) => {
+              const list = inWeek.filter((it) => it.day === day);
+              return (
+                <li key={day} className={`wk-day${day === today ? " today" : ""}${list.length === 0 ? " empty" : ""}`}>
+                  <p className="wk-head">
+                    <span aria-hidden="true">{weekdayLabel(day)}</span>
+                    <b aria-hidden="true">{new Date(`${day}T12:00:00Z`).getUTCDate()}</b>
+                    <span className="sr-only">{dayLabel(day, today)}</span>
+                  </p>
+                  {list.length ? (
+                    <ul>
+                      {list.map((it) => (
+                        <li key={it.id}>
+                          <button type="button" className={`wk-item k-${it.kind}`} onClick={() => onOpen(it)} title={[it.title, it.detail, it.time].filter(Boolean).join(" · ")}>
+                            <Icon name={AGENDA_ICON[it.kind]} size={12} strokeWidth={2} />
+                            <span className="wk-text">
+                              <b>{it.title}</b>
+                              {it.detail || it.time ? <span>{[it.time, it.detail].filter(Boolean).join(" · ")}</span> : null}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+          {inWeek.length === 0 && !loading ? <p className="dempty">Rien de daté cette semaine.</p> : null}
+        </>
+      ) : (
+        <div className="agenda dlist">
+          {byDay.length === 0 ? <p className="dempty">Rien de daté dans les {DEADLINE_HORIZON} prochains jours.</p> : null}
+          {byDay.map((g) => (
+            <div key={g.day} className="ag-daygroup" role="group" aria-label={dayLabel(g.day, today)}>
+              <p className="ag-day" aria-hidden="true">{dayLabel(g.day, today)}</p>
+              {g.items.map((it) => (
+                <button key={it.id} type="button" className={`ag-row ag-line k-${it.kind}`} onClick={() => onOpen(it)}>
+                  <span className="ag-kind" aria-hidden="true">
+                    <Icon name={AGENDA_ICON[it.kind]} size={13} strokeWidth={2} />
+                  </span>
+                  <span className="ag-body">
+                    <span className="ag-title">{it.title}</span>
+                    {it.detail ? <span className="ag-meta">{it.detail}</span> : null}
+                  </span>
+                  <span className="ag-when">{it.time ? <b>{it.time}</b> : null}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
