@@ -1522,6 +1522,12 @@ class Planner:
         if _RX_ATTESTATION.search(label) and q.type in _SELECT_TYPES:
             return _f(key, q, "attestation", "", "ben", "high", "attestation")
         flag = "a_remplir" if q.required else "optionnel"
+        drill = expects.exercise(label, q.description, q.section)
+        if drill is not None and q.type in ("input_text", "textarea", "input_file"):
+            # Test réel du 17/10 (point 40) : un exercice à FAIRE (« create a thread… paste the
+            # shared URL ») est une tâche, avec la durée que la page annonce — jamais rempli.
+            task = {"task": {"minutes": drill.minutes}, "employer_bound": True}
+            return {**_to_her(key, q, expects.why_exercise(drill)), **task}
         if q.type == "input_file" and name not in ("resume", "cover_letter"):
             # Un champ de FICHIER ne reçoit jamais un texte du profil (constat du banc : le nom
             # de l'école écrit dans « upload your academic record… University Transcript »).

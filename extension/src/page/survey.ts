@@ -102,15 +102,19 @@ function sectionOf(el: Element, root: Element): string | null {
   for (let node: Element | null = el; node && node !== root; node = node.parentElement) {
     const said: string[] = [];
     for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
-      if (prev.matches(HEADINGS)) {
-        const title = isVisible(prev) ? cleanLabel(textOf(prev)) : "";
-        if (!title) return null;
-        const whole = [title, ...said].join(" — ");
-        return whole.length > MAX_SURVEY_GROUP ? `${whole.slice(0, MAX_SURVEY_GROUP - 1)}…` : whole;
-      }
       // Une explication est du texte, rien d'autre : un frère qui est ou qui porte une partie de
       // formulaire est une autre question (ou ce qu'elle affiche), jamais repris.
       const explains = !prev.matches(FORM_PARTS) && prev.querySelector(FORM_PARTS) === null && isVisible(prev);
+      // Le titre lui-même, ou un bloc d'en-tête qui le porte avec sa description (Ashby : `div` >
+      // `h2` + texte, test du 17/10, point 40) — jamais un bloc qui porte aussi un champ.
+      const heading = prev.matches(HEADINGS) ? prev : explains ? prev.querySelector(HEADINGS) : null;
+      if (heading) {
+        const title = isVisible(heading) ? cleanLabel(textOf(heading)) : "";
+        if (!title) return null;
+        const below = heading === prev ? "" : textOf(prev).replace(textOf(heading), "").trim();
+        const whole = [title, ...(below ? [below] : []), ...said].join(" — ");
+        return whole.length > MAX_SURVEY_GROUP ? `${whole.slice(0, MAX_SURVEY_GROUP - 1)}…` : whole;
+      }
       if (explains && textOf(prev)) said.unshift(textOf(prev));
     }
   }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -288,4 +288,14 @@ test("un document absent : la note du champ dit où le déposer", () => {
     fieldNote(field("resume", "sure", { kind: "file", type: "input_file", write: "failed", writeReason: "no_file" })),
     "Ce document n'est ni dans ton profil Kairo ni sur cet appareil : dépose-le dans Kairo › Réglages › Copilote, ou joins-le dans la page.",
   );
+});
+
+describe("un exercice demandé par l'employeur (point 40 du test réel)", () => {
+  it("sa durée telle que la page l'annonce, lisible d'un coup d'œil ; rien si elle n'en dit rien", () => {
+    assert.equal(taskTime({ minutes: 2 }), "≈ 2 min");
+    assert.equal(taskTime({ minutes: 45 }), "≈ 45 min");
+    assert.equal(taskTime({ minutes: 60 }), "≈ 1 h");
+    assert.equal(taskTime({ minutes: 90 }), "≈ 1 h 30");
+    assert.equal(taskTime({ minutes: null }), null);
+  });
 });

@@ -121,3 +121,80 @@ def refused(q_type: str, asked: Expected | None, value: object) -> str | None:
     if asked is None or q_type not in _TEXT_TYPES:
         return None
     return None if asked.kind == LINK and is_link(value) else why(asked)
+
+
+# --------------------------------------------------------------------------- #
+# Un EXERCICE à faire (test réel du 17/10, point 40 : « create a Perplexity thread… paste the
+# shared URL »)
+# --------------------------------------------------------------------------- #
+class Exercise(NamedTuple):
+    """Un exercice demandé par l'employeur : son nom (titre de section, sinon libellé), la durée
+    que la page annonce (minutes, ou None), et ce qu'on colle ensuite (`LINK` ou None)."""
+
+    name: str
+    minutes: int | None
+    expects: str | None
+
+
+# Le NOM d'un exercice dans le libellé ou le titre de section…
+_RX_EXERCISE = re.compile(
+    r"\b(exercises?|assignments?|(coding |technical )?challenges?|take[- ]home|case stud(y|ies)|"
+    r"puzzles?|quiz(zes)?|problem sets?)\b",
+    re.I,
+)
+# … et ce qu'on y RENDS : un lien, un fichier, une solution (« paste the shared URL below »).
+_RX_HANDED = re.compile(
+    r"\bsubmission\b|"
+    r"\b(paste|submit|share|upload|provide|enter|attach)\b[^.?!]{0,60}"
+    r"\b(urls?|links?|thread|files?|repo(sitory)?|solution|answers?|notebook|document)\b|"
+    r"\b(link|url) to (your|the) (repo(sitory)?|solution|thread|notebook|submission)\b",
+    re.I,
+)
+# Une durée : « 2 minutes or less », « 30-45 minutes », « 1.5 hours », « 2 h ».
+_RX_DURATION = re.compile(
+    r"(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:[.,]\d+)?))?\s*"
+    r"(minutes?|mins?|hours?|hrs?|h)\b",
+    re.I,
+)
+
+
+def minutes(text: str) -> int | None:
+    """La durée que le texte annonce, en minutes (la borne haute d'une fourchette) ; None : il
+    n'en dit rien. Jamais une durée supposée."""
+    m = _RX_DURATION.search(text or "")
+    if m is None:
+        return None
+    value = float((m.group(2) or m.group(1)).replace(",", "."))
+    hours = m.group(3).lower().startswith("h")
+    return round(value * 60) if hours else round(value)
+
+
+def exercise(label: str, help_text: str = "", section: str | None = None) -> Exercise | None:
+    """L'exercice que cette question demande de RENDRE — None pour une question ordinaire (« Tell
+    us about a challenge you overcame » parle d'un défi, n'en demande pas)."""
+    title = (section or "").split(" — ", 1)[0]
+    named = _RX_EXERCISE.search(label) or _RX_EXERCISE.search(title)
+    handed = _RX_HANDED.search(label) or _RX_HANDED.search(help_text or "")
+    if named is None or handed is None:
+        return None
+    said = " ".join(x for x in (label, help_text or "", section or "") if x)
+    asked = wanted(label, help_text or "", section or "")
+    return Exercise(
+        name=title if _RX_EXERCISE.search(title) else label,
+        minutes=minutes(said),
+        expects=asked.kind if asked else None,
+    )
+
+
+def why_exercise(ex: Exercise) -> str:
+    """Ce que la personne lit : une tâche à faire, avec la durée que la page annonce."""
+    took = (
+        f"environ {ex.minutes} min d'après la page"
+        if ex.minutes is not None
+        else "la page ne dit pas combien de temps"
+    )
+    then = "colle ici son lien" if ex.expects == LINK else "dépose ici ce qu'elle demande"
+    return (
+        f"Exercice demandé par l'employeur (« {ex.name} ») : à faire toi-même, {took}. "
+        f"Fais-le, puis {then}."
+    )

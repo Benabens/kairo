@@ -17,7 +17,7 @@ import { PROFILE_KINDS, base64, type DocumentsState, type ProfileKind } from "..
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
 import type { QueueView } from "../background/queue";
-import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -247,7 +247,12 @@ function FieldRow({ field, showState, lit, frozen, onSave, onReview, onChoose, o
           <span>
             {field.label}
             {field.required ? <span className="req" aria-label="requis"> *</span> : null}
-            {showState && field.state === "you" && !field.optional ? <> <span className="badge you">À TOI</span></> : null}
+            {showState && field.task ? (
+              <>
+                {" "}<span className="badge you">EXERCICE</span>
+                {taskTime(field.task) ? <span className="task-time"> {taskTime(field.task)}</span> : null}
+              </>
+            ) : showState && field.state === "you" && !field.optional ? <> <span className="badge you">À TOI</span></> : null}
             {showState && field.optional ? <> <span className="badge opt">FACULTATIF</span></> : null}
             {showState && field.state === "check" && !relu ? <> <span className="badge check">À VÉRIFIER</span></> : null}
           </span>

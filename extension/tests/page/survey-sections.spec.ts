@@ -63,3 +63,11 @@ test("un titre masqué n'est pas un titre, et un titre démesuré est coupé", a
   expect(q["cards[aaaa][field0]"].group!.length).toBeLessThanOrEqual(400);
   expect(q["cards[aaaa][field0]"].group).toMatch(/^VIDEO PROMPTS - UNLISTED YOUTUBE URL — x+…$/);
 });
+
+test("chez Ashby, le titre de section est dans un bloc d'en-tête : il voyage aussi, avec sa description (point 40)", async ({ kit }) => {
+  await kit.open("ashby-exercise.html", "https://jobs.ashbyhq.com/acme/0b5e1c8c-0000-4000-8000-000000000001/application");
+  const q = byKey((await kit.call<Survey | null>("pageSurvey"))!);
+  expect(q["ex-1"].group).toMatch(/^Perplexity Exercise — Before the interview process.*take 2 minutes or less/);
+  // La première section n'a pas de titre : elle n'emprunte pas celui d'une autre.
+  expect(q._systemfield_name.group).toBeNull();
+});
