@@ -215,18 +215,18 @@ describe("offre dont Kairo ne connaît pas la plateforme (mode générique)", ()
 });
 
 describe("l'extension du Web Store et celle chargée à la main n'ont pas le même identifiant", () => {
-  it("celle qui est installée répond : les identifiants connus sont essayés dans l'ordre, le premier qui répond suffit", async () => {
+  it("celle qui est installée répond : tous les identifiants connus sont essayés, la demande va à celle qui a répondu", async () => {
     const asked: string[] = [];
     const d = deps({
-      extensionIds: ["id-du-store", "id-non-empaquete", "jamais-essaye"],
+      extensionIds: ["id-du-store", "id-non-empaquete", "absente"],
       send: async (id: string) => {
         asked.push(id);
         return id === "id-non-empaquete" ? { ok: true, opened: 1 } : null;
       },
     });
     assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1 });
-    // Le ping cherche qui est là ; la demande ne va qu'à celle qui a répondu.
-    assert.deepEqual(asked, ["id-du-store", "id-non-empaquete", "id-non-empaquete"]);
+    // Le ping cherche qui est là (toutes, point 29) ; la demande ne va qu'à celle qui a répondu.
+    assert.deepEqual(asked, ["id-du-store", "id-non-empaquete", "absente", "id-non-empaquete"]);
     // Le lot n'est créé qu'une fois, quel que soit le nombre d'identifiants essayés.
     assert.equal(d.requests.length, 1);
   });
@@ -238,7 +238,7 @@ describe("l'extension du Web Store et celle chargée à la main n'ont pas le mê
     assert.deepEqual(d.pings.map((p) => p.id), ["a", "b"]);
   });
 
-  it("une extension qui répond « pas connectée » : on ne va pas voir plus loin, c'est elle", async () => {
+  it("deux extensions qui répondent sans dire si elles sont connectées : la première ; son refus de compte se dit", async () => {
     const asked: string[] = [];
     const d = deps({
       extensionIds: ["a", "b"],
@@ -249,8 +249,41 @@ describe("l'extension du Web Store et celle chargée à la main n'ont pas le mê
     });
     const result = await openInCopilot("app-1", d.deps);
     assert.equal(!result.ok && result.signedOut, true);
-    // Le ping, puis la demande : toujours à « a », jamais à « b ».
-    assert.deepEqual(asked, ["a", "a"]);
+    // Les deux pings, puis la demande : à « a », jamais à « b ».
+    assert.deepEqual(asked, ["a", "b", "a"]);
+  });
+});
+
+describe("deux extensions dans le même navigateur (test réel du 17/10, point 29)", () => {
+  const two = (replies: Record<string, unknown>) => {
+    const asked: string[] = [];
+    const d = deps({
+      extensionIds: ["store", "unpacked"],
+      send: async (id: string, message: unknown) => {
+        asked.push(`${(message as { type: string }).type}@${id}`);
+        return (message as { type: string }).type === "kairo:ping" ? (replies[id] as never) : { ok: true, opened: 1 };
+      },
+    });
+    return { d, asked };
+  };
+
+  it("celle qui est connectée au compte passe devant celle du Web Store qui ne l'est pas", async () => {
+    const { d, asked } = two({ store: { ok: true, version: "0.3.0", paired: false }, unpacked: { ok: true, version: "0.4.1", paired: true } });
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: true, opened: 1 });
+    assert.deepEqual(asked, ["kairo:ping@store", "kairo:ping@unpacked", "kairo:batch@unpacked"]);
+  });
+
+  it("toutes deux connectées : la plus récente", async () => {
+    const { d, asked } = two({ store: { ok: true, version: "0.4.9", paired: true }, unpacked: { ok: true, version: "0.4.10", paired: true } });
+    await openInCopilot("app-1", d.deps);
+    assert.equal(asked.at(-1), "kairo:batch@unpacked");
+  });
+
+  it("aucune connectée : on propose de la connecter, sans rien créer", async () => {
+    const { d } = two({ store: { ok: true, version: "0.3.0", paired: false }, unpacked: { ok: true, version: "0.4.1", paired: false } });
+    const result = await openInCopilot("app-1", d.deps);
+    assert.equal(!result.ok && result.signedOut, true);
+    assert.equal(d.requests.length, 0);
   });
 });
 
