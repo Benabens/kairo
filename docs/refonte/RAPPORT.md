@@ -43,8 +43,8 @@ légales, 404. Le kanban et le copilote gardent leur fonctionnement ; seul le vi
 
 - `tsc`, `eslint`, `npm test`, `next build` : voir la PR (CI).
 - Tests SQL du scraper (`-k "db or tenancy"`, base locale avec 001→130) : 435 passés.
-- Contrastes mesurés sur le rendu, deux thèmes : `docs/refonte/contrastes.txt` (texte ≥ 4,5:1 partout ; seul le bord des champs
-  de saisie reste sous 3:1, comme dans toute l'app — le champ se reconnaît à son texte indicatif et à son bouton).
+- Contrastes mesurés sur le rendu, deux thèmes : `docs/refonte/contrastes.txt` (texte ≥ 4,5:1 partout). Bords des champs de
+  saisie (`--field-line`, 17/10) : ≥ 3:1 partout dans l'app, 3,35:1 au plus faible — `docs/refonte/bords-champs.txt`.
 - Clavier : tout Aujourd'hui se parcourt à la touche Tab, focus visible sur chaque élément (0 manquant).
 - Captures : `docs/refonte/captures/{sombre,clair}/<écran>-{1440,390}.png` (`docs/refonte/captures.mjs`).
 
