@@ -1,67 +1,76 @@
 "use client";
 
+/**
+ * Sidebar (refonte « Kravio », 17/10/2026 — docs/refonte/RAPPORT.md) : logo, recherche ⌘K,
+ * trois sections titrées (Navigation, Analyse, Support), le Pipeline déplié en arborescence
+ * par étape, et la carte du compte en pied (avatar, nom, e-mail, menu : thème, Réglages,
+ * Aide, déconnexion). Rien de nouveau n'est inventé : chaque entrée mène à un écran qui existe.
+ */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SPACES } from "@/lib/constants";
+import { useEffect, useRef, useState } from "react";
+import { KANBAN_COLUMNS, SPACES } from "@/lib/constants";
 import { formatCount, formatDateShort, formatRelative } from "@/lib/format";
-import {
-  selectLastRun,
-  selectTracked,
-  useAppState,
-} from "@/lib/store";
+import { selectLastRun, selectTracked, useAppState } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
 import { supabaseConfigured } from "@/lib/supabase";
+import { setTheme, useTheme } from "@/lib/theme-client";
 import { userInitials, userPrimaryLine, userSecondaryLine } from "@/lib/user";
+import { useClickOutside } from "@/components/reseau/ui";
+import { Switch } from "@/components/ui/switch";
+import { Icon, type IconName } from "@/components/ui/icons";
 import { KairoMark, KairoWordmark } from "./brand";
 
-// Icônes monolignes 24×24 (trait 1.7 à 16 px). `pipeline` reprend le glyphe
-// Lucide `workflow` (licence ISC) : deux étapes reliées pour le suivi de
-// candidatures — choisi sur rendu à 16 px (brief 17/09).
-const ICON = {
-  today: (
-    <path d="M3 18h18M7.5 18a4.5 4.5 0 0 1 9 0M12 3.5v2.5M4.6 8.6l1.6 1.6M19.4 8.6l-1.6 1.6" />
-  ),
-  inbox: <path d="M4 13h4l2 3h4l2-3h4M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" />,
-  pipeline: (
-    <>
-      <rect x="3" y="3" width="8" height="8" rx="2" />
-      <path d="M7 11v4a2 2 0 0 0 2 2h4" />
-      <rect x="13" y="13" width="8" height="8" rx="2" />
-    </>
-  ),
-  // Lucide `users` (ISC) : deux silhouettes — le Réseau (contacts, capture, groupes).
-  reseau: (
-    <>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-    </>
-  ),
-  // Lucide `square-pen` (ISC) : une page et un stylo — la Capture (noter une rencontre).
-  capture: (
-    <>
-      <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-      <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
-    </>
-  ),
-};
+function SideLink({ href, icon, label, active, count, title, children }: { href: string; icon: IconName; label: string; active: boolean; count?: number | null; title?: string; children?: React.ReactNode }) {
+  return (
+    <Link className={`side-link${active ? " active" : ""}`} href={href} aria-current={active ? "page" : undefined} title={title}>
+      <Icon name={icon} />
+      <span className="side-label">{label}</span>
+      {count != null ? <span className="side-count">{formatCount(count)}</span> : null}
+      {children}
+    </Link>
+  );
+}
 
 export function Sidebar() {
   const pathname = usePathname();
   const state = useAppState();
   const { space } = useSpace();
-
-  const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
-  const pipelineCount = selectTracked(state, space).length;
   const network = useNetworkState();
   const lastRun = selectLastRun(state);
-  // Pied de sidebar : lu depuis la session et la table `profile`, jamais en dur.
+  const theme = useTheme();
+
+  const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
+  const tracked = selectTracked(state, space);
+  const byColumn = KANBAN_COLUMNS.map((c) => ({ col: c, n: tracked.filter((o) => o.application && c.statuses.includes(o.application.status)).length }));
+  // Pied : lu depuis la session et la table `profile`, jamais en dur.
   const primary = userPrimaryLine(state.user, state.profile.headline);
   const secondary = userSecondaryLine(state.user, state.profile.headline);
 
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const onPipeline = isActive("/pipeline");
+  // L'arborescence du Pipeline s'ouvre d'elle-même sur le Pipeline, se replie ailleurs ; le chevron la commande.
+  const [treeOpen, setTreeOpen] = useState<boolean | null>(null);
+  const expanded = treeOpen ?? onPipeline;
+
+  // Menu du compte : Échap et clic extérieur le ferment, le focus revient au bouton.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  useClickOutside(cardRef, () => setMenuOpen(false), menuOpen);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        moreRef.current?.focus();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+  useEffect(() => setMenuOpen(false), [pathname]);
 
   return (
     <aside className="sidebar">
@@ -70,35 +79,58 @@ export function Sidebar() {
         <KairoWordmark className="wordmark" height={23} />
       </Link>
 
+      <button className="side-search" type="button" onClick={() => window.dispatchEvent(new Event("kairo:open-cmdk"))} aria-label="Rechercher (Cmd K)">
+        <Icon name="search" size={15} />
+        <span className="side-label">Rechercher…</span>
+        <kbd aria-hidden="true">⌘K</kbd>
+      </button>
+
       <nav className="side-sec" aria-label="Navigation">
-        <Link className={`side-link${isActive("/") ? " active" : ""}`} href="/" aria-current={isActive("/") ? "page" : undefined}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.today}</svg>
-          <span>Aujourd&apos;hui</span>
-        </Link>
-        <Link className={`side-link${isActive("/inbox") ? " active" : ""}`} href="/inbox" aria-current={isActive("/inbox") ? "page" : undefined}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.inbox}</svg>
-          <span>Inbox</span>
-          {/* Pas de compteur : c'est un chiffre de volume (décision de Ben, 13/10) — le chapeau de l'Inbox dit les nouveaux. */}
-        </Link>
-        <Link className={`side-link${isActive("/pipeline") ? " active" : ""}`} href="/pipeline" aria-current={isActive("/pipeline") ? "page" : undefined}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.pipeline}</svg>
-          <span>Pipeline</span>
-          <span className="side-count" title={`${formatCount(pipelineCount)} candidatures suivies dans ${spaceLabel}`}>{formatCount(pipelineCount)}</span>
-        </Link>
-        <Link className={`side-link${isActive("/reseau") ? " active" : ""}`} href="/reseau" aria-current={isActive("/reseau") ? "page" : undefined}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.reseau}</svg>
-          <span>Réseau</span>
-          {network.available ? (
-            <span className="side-count" title={`${formatCount(network.contacts.length)} contacts dans ton réseau`}>{formatCount(network.contacts.length)}</span>
-          ) : null}
-        </Link>
-        <Link className={`side-link${isActive("/capture") ? " active" : ""}`} href="/capture" aria-current={isActive("/capture") ? "page" : undefined} title="Noter une rencontre (n)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICON.capture}</svg>
-          <span>Capture</span>
-        </Link>
+        <p className="side-title" aria-hidden="true">Navigation</p>
+        <SideLink href="/" icon="today" label="Aujourd'hui" active={isActive("/")} />
+        <SideLink href="/inbox" icon="inbox" label="Inbox" active={isActive("/inbox")} />
+        {/* Pipeline : le lien navigue, le chevron déplie les étapes (une par colonne du tableau). */}
+        <div className="side-parent">
+          <SideLink href="/pipeline" icon="pipeline" label="Pipeline" active={onPipeline} count={tracked.length} title={`${formatCount(tracked.length)} candidatures suivies dans ${spaceLabel}`} />
+          <button
+            type="button"
+            className="side-chev"
+            aria-expanded={expanded}
+            aria-controls="side-pipeline-tree"
+            aria-label={expanded ? "Replier les étapes du Pipeline" : "Déplier les étapes du Pipeline"}
+            onClick={() => setTreeOpen(!expanded)}
+          >
+            <Icon name="chevron" size={13} strokeWidth={2} />
+          </button>
+        </div>
+        <ul id="side-pipeline-tree" className="side-tree" hidden={!expanded}>
+          {byColumn.map(({ col, n }) => (
+            <li key={col.status}>
+              <Link className="side-sub" href={`/pipeline?col=${col.status}`} title={`${col.label} : ${formatCount(n)} dans ${spaceLabel}`}>
+                <span className="side-label">{col.label}</span>
+                <span className="side-sub-n">{formatCount(n)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <SideLink href="/reseau" icon="users" label="Réseau" active={isActive("/reseau")} count={network.available ? network.contacts.length : null} title={network.available ? `${formatCount(network.contacts.length)} contacts dans ton réseau` : undefined} />
+        <SideLink href="/capture" icon="pen" label="Capture" active={isActive("/capture")} title="Noter une rencontre (n)" />
+      </nav>
+
+      <nav className="side-sec" aria-label="Analyse">
+        <p className="side-title" aria-hidden="true">Analyse</p>
+        {/* Les deux écrans d'analyse vivent dans Réglages (sections) : on y mène directement. */}
+        <SideLink href="/reglages#candidater-plateformes" icon="chart" label="Candidatures" active={false} title="Réussite du copilote par plateforme (Réglages)" />
+        <SideLink href="/reglages#sources" icon="sources" label="Sources" active={false} title="Entreprises suivies et historique des scans (Réglages)" />
       </nav>
 
       <div className="side-foot">
+        <nav className="side-sec" aria-label="Support">
+          <p className="side-title" aria-hidden="true">Support</p>
+          <SideLink href="/aide/extension" icon="help" label="Aide" active={isActive("/aide")} />
+          <SideLink href="/reglages" icon="settings" label="Réglages" active={isActive("/reglages")} />
+        </nav>
+
         {/* État du scraper seulement : la commande « Scanner » vit dans la topbar et ⌘K. */}
         <p className={`scan-last${state.scanning ? " scanning" : ""}`} aria-live="polite">
           <span className="scan-dot" aria-hidden="true" />
@@ -115,14 +147,9 @@ export function Sidebar() {
             )}
           </span>
         </p>
-        <div className="side-user">
-          {/* Le bloc profil est l'entrée des Réglages (pas d'entrée dans la nav). */}
-          <Link
-            className={`side-me${isActive("/reglages") ? " active" : ""}`}
-            href="/reglages"
-            aria-current={isActive("/reglages") ? "page" : undefined}
-            title={`Réglages — ${[primary, secondary].filter(Boolean).join(" · ")}`}
-          >
+
+        <div className="side-card" ref={cardRef}>
+          <Link className="side-me" href="/reglages" title={`Réglages — ${[primary, secondary].filter(Boolean).join(" · ")}`}>
             <span className="avatar" aria-hidden="true">{userInitials(state.user)}</span>
             <span className="who">
               <b>{primary}</b>
@@ -130,19 +157,33 @@ export function Sidebar() {
             </span>
             <span className="sr-only">Réglages</span>
           </Link>
-          {supabaseConfigured ? (
-            <a
-              className="iconbtn side-logout"
-              href="/auth/signout"
-              aria-label="Se déconnecter"
-              title="Se déconnecter"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <path d="M16 17l5-5-5-5" />
-                <path d="M21 12H9" />
-              </svg>
-            </a>
+          {state.owner ? <span className="plan" title="Compte du propriétaire : abonnement Claude, jamais facturé">Owner</span> : null}
+          <button ref={moreRef} type="button" className="side-more" aria-expanded={menuOpen} aria-haspopup="true" aria-label="Menu du compte" onClick={() => setMenuOpen((v) => !v)}>
+            <Icon name="updown" size={14} strokeWidth={2} />
+          </button>
+          {menuOpen ? (
+            <div className="side-menu" role="group" aria-label="Compte">
+              <Switch
+                label="Thème clair"
+                hint="Sombre par défaut"
+                checked={theme === "light"}
+                onChange={(e) => setTheme(e.currentTarget.checked ? "light" : "dark")}
+              />
+              <Link className="side-menu-item" href="/reglages">
+                <Icon name="settings" size={15} />
+                Réglages
+              </Link>
+              <Link className="side-menu-item" href="/aide/extension">
+                <Icon name="help" size={15} />
+                Aide
+              </Link>
+              {supabaseConfigured ? (
+                <a className="side-menu-item" href="/auth/signout">
+                  <Icon name="logout" size={15} />
+                  Se déconnecter
+                </a>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>
