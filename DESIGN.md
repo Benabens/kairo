@@ -141,6 +141,12 @@ rebond 0,3). L'emplacement de dépose anime sa hauteur (rangée de grille 0fr �
 grandir. Deux trajets sont lancés par script, en `transform` seul, et lisent leur durée et leur courbe dans `tokens.css`
 (jamais recopiées en JS ; le build réécrit « 220ms » en « .22s ») : la carte lâchée qui rejoint sa place (`--t-drop`) et
 les cartes voisines qui glissent quand un emplacement se referme (`--t-med`). Rien n'est animé pour un déplacement au clavier.
+Seconde exception, l'interrupteur (`components/ui/switch.tsx`, demande de Ben du 17/10) : ressort court `--ease-spring`
+(période 220 ms, rebond 0,38 → ≈ 1 px de dépassement sur sa course de 14 px ; `--t-switch` 320 ms, la queue au-delà de 220 ms
+est sous le pixel ; échantillonné par `scripts/design/spring.mjs`). La pastille glisse en `transform` et s'étire en LARGEUR
+du côté où elle va (jamais `scaleX`, qui déformerait ses bouts ronds) : ses deux bords sont deux longueurs animées, le bord
+arrière part `--t-switch-lag` (35 ms) après l'avant. À l'appui elle s'élargit de 5 px en `--t-press` (80 ms) ; relâcher hors
+de l'étiquette annule. Mouvement réduit : bascule nette, ni étirement ni rebond. Labo : `docs/kanban/interrupteurs/labo.html`.
 
 ## Interdits
 

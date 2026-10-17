@@ -1,0 +1,56 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Kairo — interrupteurs animés (démo)</title>
+<style>
+:root{--bg:#0e1018;--card:#151824;--line:#272c3b;--ink:#eceef4;--ink2:#9aa0ae;--accent:oklch(66% .155 274);--rail:#2a2f40}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,Inter,sans-serif;padding:28px}
+h1{font-size:16px;font-weight:600;margin:0 0 4px}.sub{color:var(--ink2);margin:0 0 22px;max-width:680px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 18px;max-width:560px;margin-bottom:16px}
+.row{display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.row b{font-weight:500}.row small{display:block;color:var(--ink2);font-size:12.5px}
+.sw{--h:24px;--w:42px;--p:3px;--t:calc(var(--h) - 2*var(--p));position:relative;width:var(--w);height:var(--h);border-radius:999px;background:var(--rail);
+  border:0;padding:0;cursor:pointer;transition:background-color .18s ease;flex:none;-webkit-tap-highlight-color:transparent}
+.sw[aria-checked="true"]{background:var(--accent)}
+.sw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sw .th{position:absolute;top:var(--p);left:0;height:var(--t);width:var(--t);border-radius:999px;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.18);will-change:transform,width}
+.sw.lg{--h:30px;--w:54px}.sw.sm{--h:18px;--w:32px;--p:2px}
+.ctl{display:flex;gap:10px;align-items:center;color:var(--ink2);font-size:12.5px;margin:6px 0 18px}
+.ctl button{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+.legend{color:var(--ink2);font-size:12.5px;max-width:560px}.legend li{margin:4px 0}
+</style></head><body>
+<h1>Interrupteurs animés — démo</h1>
+<p class="sub">Clique, appuie longtemps, ou utilise Tab puis Espace. La pastille glisse, s'élargit en gardant son arrondi, rebondit d'1 à 2 px et réagit dès l'appui. Glisse le pointeur hors de l'interrupteur avant de relâcher : rien ne change.</p>
+<div class="ctl"><button id="slow">Ralenti ×4 : non</button><button id="rm">Réduire les animations : non</button></div>
+<div class="card">
+ <div class="row"><div><b>Envoi automatique</b><small>Le copilote soumet sans attendre ton clic</small></div><button class="sw" role="switch" aria-checked="false" aria-label="Envoi automatique"><span class="th"></span></button></div>
+ <div class="row"><div><b>Résumé du matin</b><small>Un e-mail à 8 h avec les offres à regarder</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Résumé du matin"><span class="th"></span></button></div>
+ <div class="row"><div><b>Afficher les offres écartées</b><small>Dans l'Inbox, après les autres</small></div><button class="sw" role="switch" aria-checked="false" aria-label="Afficher les offres écartées"><span class="th"></span></button></div>
+</div>
+<div class="card"><div class="row"><div><b>Tailles</b><small>petite · normale · grande</small></div><div style="display:flex;gap:14px;align-items:center">
+ <button class="sw sm" role="switch" aria-checked="false" aria-label="petit"><span class="th"></span></button>
+ <button class="sw" role="switch" aria-checked="true" aria-label="normal"><span class="th"></span></button>
+ <button class="sw lg" role="switch" aria-checked="false" aria-label="grand"><span class="th"></span></button></div></div></div>
+<ul class="legend"><li><b>Glisse</b> : la pastille se déplace (translateX), pas de saut.</li><li><b>S'élargit</b> : sa largeur grandit vers la destination (largeur animée, pas une mise à l'échelle) : l'arrondi reste parfait.</li><li><b>Rebondit</b> : dépassement d'environ 1,5 px puis retour.</li><li><b>Appui</b> : la pastille s'élargit en 80 ms dès qu'on appuie ; relâcher hors de l'interrupteur annule.</li><li><b>Mouvement réduit</b> : bascule nette, sans étirement ni rebond.</li></ul>
+<script>
+let SLOW=1, RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const geo=sw=>{const cs=getComputedStyle(sw),p=parseFloat(cs.getPropertyValue('--p')),t=sw.clientHeight-2*p,w=sw.clientWidth;return{p,t,off:p,on:w-p-t,stretch:t*1.45,press:t*1.3}};
+function place(sw,on,width){const g=geo(sw),th=sw.querySelector('.th'),w=width??g.t;const x=on?g.on-(w-g.t):g.off;th.style.width=w+'px';th.style.transform=`translateX(${x}px)`;}
+function toggle(sw){const on=sw.getAttribute('aria-checked')!=='true';sw.setAttribute('aria-checked',on);const th=sw.querySelector('.th'),g=geo(sw);
+ th.getAnimations().forEach(a=>a.cancel());
+ if(RM){place(sw,on);return;}
+ const w0=parseFloat(th.style.width)||g.t,x0=parseFloat((th.style.transform.match(/-?[\d.]+/)||[g.off])[0]);
+ const s=g.stretch,ov=1.5;
+ const k=on?[{width:w0+'px',transform:`translateX(${x0}px)`},{width:s+'px',transform:`translateX(${g.off}px)`,offset:.32},{width:g.t+'px',transform:`translateX(${g.on+ov}px)`,offset:.78},{width:g.t+'px',transform:`translateX(${g.on}px)`}]
+           :[{width:w0+'px',transform:`translateX(${x0}px)`},{width:s+'px',transform:`translateX(${g.on-(s-g.t)}px)`,offset:.32},{width:g.t+'px',transform:`translateX(${g.off-ov}px)`,offset:.78},{width:g.t+'px',transform:`translateX(${g.off}px)`}];
+ const a=th.animate(k,{duration:340*SLOW,easing:'cubic-bezier(.3,.7,.25,1)'});a.onfinish=()=>place(sw,on);place(sw,on);}
+function press(sw,down){if(RM)return;const g=geo(sw),th=sw.querySelector('.th'),on=sw.getAttribute('aria-checked')==='true';const w=down?g.press:g.t;
+ const x=on?g.on-(w-g.t):g.off;th.animate([{width:th.style.width,transform:th.style.transform},{width:w+'px',transform:`translateX(${x}px)`}],{duration:80*SLOW,easing:'ease-out',fill:'forwards'}).onfinish=function(){place(sw,on,w);this.cancel();};}
+document.querySelectorAll('.sw').forEach(sw=>{place(sw,sw.getAttribute('aria-checked')==='true');let inside=false,down=false;
+ sw.addEventListener('pointerdown',e=>{down=inside=true;sw.setPointerCapture(e.pointerId);press(sw,true);});
+ sw.addEventListener('pointermove',e=>{if(!down)return;const r=sw.getBoundingClientRect();const now=e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;if(now!==inside){inside=now;press(sw,now);}});
+ sw.addEventListener('pointerup',()=>{if(!down)return;down=false;if(inside)toggle(sw);else press(sw,false);});
+ sw.addEventListener('pointercancel',()=>{down=false;press(sw,false);});
+ sw.addEventListener('click',e=>{if(e.detail===0)toggle(sw);});   // clavier (Espace / Entrée)
+});
+document.getElementById('slow').onclick=e=>{SLOW=SLOW===1?4:1;e.target.textContent='Ralenti ×4 : '+(SLOW===4?'oui':'non');};
+document.getElementById('rm').onclick=e=>{RM=!RM;e.target.textContent='Réduire les animations : '+(RM?'oui':'non');};
+</script></body></html>
