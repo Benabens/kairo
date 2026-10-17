@@ -1,95 +1,200 @@
 /**
- * Tableau de bord d'Aujourd'hui (refonte « Kravio », 17/10/2026) — fonctions PURES, testées seules :
- * séries par jour, chiffres des trois cartes, prochaines actions, fil d'activité, chemins SVG.
- * Rien n'est inventé : chaque chiffre vient d'une date réelle (candidature, activité, scan,
- * signal) ; quand une donnée manque, la carte le dit au lieu d'afficher une tendance.
+ * Aujourd'hui (refonte « Kravio », choix de Ben du 17/10/2026) — fonctions PURES, testées seules :
+ * meilleures offres, échéances courtes, « Où j'en suis », agenda de la semaine, prochaines actions.
+ * Pas de chiffre décoratif : chaque ligne vient d'une date réelle et mène à une fiche.
  */
-import { APPLICATION_STATUS_LABELS, isRelevant, KANBAN_ARCHIVED_STATUSES } from "./constants";
-import { nextActionFor, URGENCY_ORDER, type NextAction } from "./timeline";
+import { compareByScore, isRelevant, KANBAN_ARCHIVED_STATUSES } from "./constants";
+import { currentStepOf, nextActionFor, STEP_LABELS, URGENCY_ORDER, type NextAction, type Step } from "./timeline";
 import type { Venue } from "./user";
-import type { Activity, Application, ApplicationEvent, ApplicationStatus, Opportunity, ScrapeRun } from "./types";
+import type { Application, ApplicationEvent, ApplicationStatus, Opportunity } from "./types";
 
 const DAY_MS = 86_400_000;
 const PARIS_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" });
+const PARIS_TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const WEEKDAY = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "UTC" });
-const TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const DAY_MONTH = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/** Seuil des signaux « à regarder » : celui du filtre par défaut de l'Inbox (70+, décision du 13/10). */
-export const DASH_SIGNAL_MIN = 70;
-/** Longueur des séries : 14 jours (7 affichés + 7 de comparaison). */
-export const SERIES_DAYS = 14;
+/** Horizon des échéances courtes (jours), le même que la tranche lue au serveur (`TODAY_HORIZON_DAYS`). */
+export const DEADLINE_HORIZON = 12;
+/** Combien de meilleures offres on montre. */
+export const BEST_SHOWN = 6;
 
-/** Jour civil (Paris) d'un horodatage ou d'une date ISO. */
+/** Jour civil (Paris) d'un horodatage ; une date ISO seule est gardée telle quelle. */
 export function parisDay(iso: string): string {
   return iso.length === 10 ? iso : PARIS_DAY.format(new Date(iso));
 }
 
-/** Les `n` derniers jours (dates ISO), du plus ancien à `today` inclus. */
-export function dayKeys(today: string, n: number = SERIES_DAYS): string[] {
-  const end = Date.parse(`${today}T00:00:00Z`);
-  return Array.from({ length: n }, (_, i) => new Date(end - (n - 1 - i) * DAY_MS).toISOString().slice(0, 10));
+export function addDays(day: string, n: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** « Lun », « Mar »… d'une date ISO (la majuscule est à nous : Intl donne « lun. »). */
-export function weekdayLabel(iso: string): string {
-  const raw = WEEKDAY.format(new Date(`${iso}T12:00:00Z`)).replace(".", "");
+/** Jours de `from` à `to` (négatif si `to` est avant). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${parisDay(to)}T00:00:00Z`) - Date.parse(`${parisDay(from)}T00:00:00Z`)) / DAY_MS);
+}
+
+/** Les `n` jours qui commencent aujourd'hui. */
+export function nextDays(today: string, n: number): string[] {
+  return Array.from({ length: n }, (_, i) => addDays(today, i));
+}
+
+/** « Lun », « Mar »… (Intl donne « lun. » : la majuscule et le point sont à nous). */
+export function weekdayLabel(day: string): string {
+  const raw = WEEKDAY.format(new Date(`${day}T12:00:00Z`)).replace(".", "");
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
-export function timeLabel(iso: string): string {
-  return TIME.format(new Date(iso));
+/** « Aujourd'hui », « Demain », sinon « Mer. 15 juil. ». */
+export function dayLabel(day: string, today: string): string {
+  const d = daysBetween(today, day);
+  if (d === 0) return "Aujourd'hui";
+  if (d === 1) return "Demain";
+  return `${weekdayLabel(day)}. ${DAY_MONTH.format(new Date(`${day}T12:00:00Z`))}`;
 }
 
-/** Effectif par jour d'une liste d'horodatages, sur les jours donnés (hors fenêtre : ignoré). */
-export function countPerDay(dates: Iterable<string | null | undefined>, days: string[]): number[] {
-  const index = new Map(days.map((d, i) => [d, i]));
-  const out = new Array<number>(days.length).fill(0);
-  for (const d of dates) {
-    if (!d) continue;
-    const i = index.get(parisDay(d));
-    if (i !== undefined) out[i] += 1;
-  }
-  return out;
+/** Heure (Paris) d'un horodatage, ou null quand il n'en porte pas (minuit pile, date seule). */
+export function timeOf(iso: string): string | null {
+  if (iso.length === 10) return null;
+  const t = PARIS_TIME.format(new Date(iso));
+  return t === "00:00" ? null : t;
 }
 
-/** Candidatures ENVOYÉES par jour (date `appliedAt`, statut qui a quitté la Wishlist). */
-export function sentPerDay(applications: Application[], days: string[]): number[] {
-  return countPerDay(
-    applications.filter((a) => a.appliedAt && a.status !== "saved" && a.status !== "ignored").map((a) => a.appliedAt),
-    days,
-  );
+/** « 2 j restants », « aujourd'hui », « en retard de 3 j » — une échéance en clair, et son ton. */
+export function remainingLabel(dueIso: string | null, today: string): { text: string; tone: "danger" | "warn" | "" } {
+  if (!dueIso) return { text: "sans date", tone: "" };
+  const d = daysBetween(today, dueIso);
+  if (d < 0) return { text: `en retard de ${-d} j`, tone: "danger" };
+  if (d === 0) return { text: "aujourd'hui", tone: "danger" };
+  if (d === 1) return { text: "demain", tone: "warn" };
+  return { text: `${d} j restants`, tone: d <= 3 ? "warn" : "" };
 }
 
-/** Somme des 7 derniers jours contre les 7 précédents. `delta` est en effectif, jamais en % sur de petits nombres. */
-export function weekDelta(series: number[]): { thisWeek: number; lastWeek: number; delta: number } {
-  const n = series.length;
-  const sum = (from: number, to: number) => series.slice(Math.max(0, from), Math.max(0, to)).reduce((s, v) => s + v, 0);
-  const thisWeek = sum(n - 7, n);
-  const lastWeek = sum(n - 14, n - 7);
-  return { thisWeek, lastWeek, delta: thisWeek - lastWeek };
+/* ------------------------------------------------------------------ */
+/* Meilleures offres                                                   */
+/* ------------------------------------------------------------------ */
+
+/** Les signaux les mieux notés que la personne n'a pas encore triés (ni Wishlist, ni ignorés). */
+export function bestOffers(pool: Opportunity[], applications: Record<string, Application>, n: number = BEST_SHOWN): Opportunity[] {
+  return pool
+    .filter((o) => !applications[o.id] && isRelevant(o.score))
+    .sort(compareByScore)
+    .slice(0, n);
 }
 
-/** Statuts qui veulent dire « l'entreprise a répondu » (positivement ou non). */
-export const ANSWERED: ApplicationStatus[] = ["replied", "interview", "offer", "rejected"];
+/* ------------------------------------------------------------------ */
+/* Échéances courtes                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface DeadlineItem {
+  o: Opportunity;
+  /** La candidature suivie, s'il y en a une. */
+  app: Application | null;
+  /** Le jour de l'échéance (date ISO). */
+  day: string;
+  /** Date limite de candidature, début d'un événement, ou fin d'un événement en cours. */
+  what: "candidature" | "debut" | "en_cours";
+  /** Jours restants (≥ 0). */
+  days: number;
+}
 
 /**
- * Taux de réponse : réponses reçues / candidatures envoyées. « Sans nouvelles » compte comme
- * envoyée sans réponse ; la Wishlist et l'ignoré ne comptent pas. `rate` null si rien d'envoyé.
+ * Ce qui tombe dans les `horizon` prochains jours. Deux sémantiques, jamais déduites l'une de
+ * l'autre : la date limite de CANDIDATURE (qui ne compte plus une fois la candidature envoyée) et
+ * la fenêtre d'un ÉVÉNEMENT (hackathon, conférence). Une candidature morte (refus, sans nouvelles,
+ * ignorée) ne remonte plus ; hors suivi, seules les offres pertinentes. Rien n'est inventé : sans
+ * date, rien.
  */
-export function responseStats(applications: Application[]): { sent: number; answered: number; rate: number | null } {
-  const sent = applications.filter((a) => a.appliedAt && a.status !== "saved" && a.status !== "ignored");
-  const answered = sent.filter((a) => ANSWERED.includes(a.status));
-  return { sent: sent.length, answered: answered.length, rate: sent.length ? Math.round((answered.length / sent.length) * 100) : null };
+export function shortDeadlines(pool: Opportunity[], applications: Record<string, Application>, today: string, horizon: number = DEADLINE_HORIZON): DeadlineItem[] {
+  const seen = new Set<string>();
+  const out: DeadlineItem[] = [];
+  for (const o of pool) {
+    if (seen.has(o.id)) continue;
+    seen.add(o.id);
+    const app = applications[o.id] ?? null;
+    if (app ? KANBAN_ARCHIVED_STATUSES.includes(app.status) : !isRelevant(o.score)) continue;
+    const within = (day: string) => {
+      const d = daysBetween(today, day);
+      return d >= 0 && d <= horizon ? d : null;
+    };
+    // La date limite de candidature ne compte que tant qu'on n'a pas postulé.
+    if (o.deadline && (!app || app.status === "saved")) {
+      const d = within(o.deadline);
+      if (d !== null) {
+        out.push({ o, app, day: parisDay(o.deadline), what: "candidature", days: d });
+        continue;
+      }
+    }
+    if (o.startsAt) {
+      const start = daysBetween(today, o.startsAt);
+      const end = o.endsAt ? daysBetween(today, o.endsAt) : start;
+      if (start >= 0 && start <= horizon) out.push({ o, app, day: parisDay(o.startsAt), what: "debut", days: start });
+      else if (start < 0 && end >= 0 && end <= horizon) out.push({ o, app, day: parisDay(o.endsAt ?? o.startsAt), what: "en_cours", days: end });
+    }
+  }
+  return out.sort((a, b) => a.days - b.days || Number(a.what !== "candidature") - Number(b.what !== "candidature") || compareByScore(a.o, b.o));
 }
 
-/** Réponses reçues par jour : la date du dernier échange des candidatures qui ont une réponse. */
-export function answeredPerDay(applications: Application[], days: string[]): number[] {
-  return countPerDay(applications.filter((a) => ANSWERED.includes(a.status)).map((a) => a.lastContactAt), days);
+/* ------------------------------------------------------------------ */
+/* Où j'en suis                                                        */
+/* ------------------------------------------------------------------ */
+
+/** Oui (entretien, offre), non (refus, sans nouvelles), en cours (envoyée, relancée, réponse reçue). */
+export type Outcome = "yes" | "no" | "pending";
+
+export const OUTCOME_OF: Partial<Record<ApplicationStatus, Outcome>> = {
+  applied: "pending",
+  followed_up: "pending",
+  replied: "pending",
+  interview: "yes",
+  offer: "yes",
+  rejected: "no",
+  ghosted: "no",
+};
+
+export interface ProgressItem {
+  o: Opportunity;
+  a: Application;
+  outcome: Outcome;
+  /** L'étape en clair (« Entretien technique », « Refus », « Réponse reçue »…). */
+  label: string;
+  /** Quand c'est arrivé : la dernière étape notée, le dernier échange, sinon l'envoi. */
+  at: string;
 }
+
+/**
+ * Le suivi des candidatures ENVOYÉES, les dernières nouvelles d'abord. La Wishlist n'y est pas
+ * (rien n'est parti) ; une étape datée dans le futur (entretien prévu) compte à sa date de saisie.
+ */
+export function progressFeed(applications: Record<string, Application>, events: Record<string, ApplicationEvent[]>, opportunities: Record<string, Opportunity>): ProgressItem[] {
+  const out: ProgressItem[] = [];
+  for (const a of Object.values(applications)) {
+    const outcome = OUTCOME_OF[a.status];
+    const o = opportunities[a.opportunityId];
+    if (!outcome || !o) continue;
+    const evs = events[a.id] ?? [];
+    const step: Step = currentStepOf(a, evs);
+    const stamps = [a.appliedAt, a.lastContactAt, ...evs.map((e) => e.createdAt)].filter((x): x is string => !!x);
+    if (stamps.length === 0) continue;
+    const at = stamps.reduce((m, s) => (parisDay(s) > parisDay(m) || (parisDay(s) === parisDay(m) && s > m) ? s : m));
+    out.push({ o, a, outcome, label: STEP_LABELS[step], at });
+  }
+  return out.sort((x, y) => (parisDay(y.at) === parisDay(x.at) ? y.at.localeCompare(x.at) : parisDay(y.at).localeCompare(parisDay(x.at))));
+}
+
+export function outcomeCounts(items: ProgressItem[]): Record<Outcome, number> {
+  const c: Record<Outcome, number> = { yes: 0, no: 0, pending: 0 };
+  for (const it of items) c[it.outcome] += 1;
+  return c;
+}
+
+/* ------------------------------------------------------------------ */
+/* Prochaines actions (la source des tâches « auto »)                  */
+/* ------------------------------------------------------------------ */
 
 export interface DueAction {
   o: Opportunity;
   a: Application;
+  step: Step;
   next: NextAction;
 }
 
@@ -105,123 +210,92 @@ export function dueActions(
     .map((a) => {
       const o = opportunities[a.opportunityId];
       if (!o) return null;
-      const next = nextActionFor(a, events[a.id] ?? [], today, venue);
-      return next ? { o, a, next } : null;
+      const evs = events[a.id] ?? [];
+      const next = nextActionFor(a, evs, today, venue);
+      return next ? { o, a, step: currentStepOf(a, evs), next } : null;
     })
     .filter((x): x is DueAction => x !== null)
     .sort((x, y) => URGENCY_ORDER[x.next.urgency] - URGENCY_ORDER[y.next.urgency] || (x.next.dueAt ?? "9").localeCompare(y.next.dueAt ?? "9"));
 }
 
-/** Actions en retard ou du jour : le compteur de la cloche. */
-export function dueNowCount(actions: DueAction[]): number {
-  return actions.filter((x) => x.next.urgency === "overdue" || x.next.urgency === "today").length;
-}
+/* ------------------------------------------------------------------ */
+/* Agenda                                                              */
+/* ------------------------------------------------------------------ */
 
-/** « 2 j restants », « aujourd'hui », « en retard de 3 j » — pour une échéance en clair. */
-export function remainingLabel(dueIso: string | null, today: string): { text: string; tone: "danger" | "warn" | "" } {
-  if (!dueIso) return { text: "sans date", tone: "" };
-  const d = Math.round((Date.parse(`${parisDay(dueIso)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS);
-  if (d < 0) return { text: `en retard de ${-d} j`, tone: "danger" };
-  if (d === 0) return { text: "aujourd'hui", tone: "danger" };
-  if (d === 1) return { text: "demain", tone: "warn" };
-  return { text: `${d} j restants`, tone: d <= 3 ? "warn" : "" };
-}
+export type AgendaKind = "interview" | "test" | "deadline" | "event" | "reminder";
 
-export type ActivityKind = "signal" | "reply" | "status" | "email" | "note" | "scan" | "offer";
-
-export interface FeedItem {
+export interface AgendaItem {
   id: string;
-  kind: ActivityKind;
+  day: string;
+  kind: AgendaKind;
+  /** « Entretien technique », « Date limite », « Anniversaire de Paul »… */
+  title: string;
+  /** L'entreprise (ou le détail du rappel). */
+  detail: string;
+  /** Heure (Paris) quand elle est connue. */
+  time: string | null;
+  open: { type: "offer"; id: string } | { type: "contact"; id: string };
+}
+
+const INTERVIEW_STEPS: Step[] = ["phone_screen", "tech_interview", "final_round"];
+
+/** Le rappel du Réseau tel que l'agenda le lit (sous-ensemble de `ReminderItem`). */
+export interface AgendaReminder {
+  id: string;
+  personId: string;
   title: string;
   detail: string;
-  /** ISO datetime (Paris pour l'heure affichée). */
-  at: string;
-  /** Ce que la ligne ouvre : une fiche d'offre, ou l'Inbox. */
-  open: { type: "drawer"; id: string } | { type: "inbox" } | null;
+  dueDate: string;
 }
 
 /**
- * Fil d'activité : les journaux des candidatures (réponse, étape, mail, note), les scans, et
- * les signaux bien notés arrivés depuis le dernier passage. Du plus récent au plus ancien.
+ * Ce qui est daté dans les `days` prochains jours : entretiens, tests en ligne à rendre, dates
+ * limites et événements, rappels du Réseau. Les relances n'y sont pas : elles vivent dans « À faire ».
  */
-export function activityFeed(input: {
-  activities: Record<string, Activity[]>;
+export function agendaItems(input: {
+  deadlines: DeadlineItem[];
   applications: Record<string, Application>;
+  events: Record<string, ApplicationEvent[]>;
   opportunities: Record<string, Opportunity>;
-  signals: Opportunity[];
-  runs: ScrapeRun[];
-  lastVisitAt: string;
-}): FeedItem[] {
-  const byApp = new Map(Object.values(input.applications).map((a) => [a.id, a]));
-  const items: FeedItem[] = [];
-  for (const list of Object.values(input.activities)) {
-    for (const act of list) {
-      const app = byApp.get(act.applicationId);
-      const o = app ? input.opportunities[app.opportunityId] : undefined;
-      if (!app || !o) continue;
-      const kind: ActivityKind = act.type === "reply" ? "reply" : act.type === "email_sent" ? "email" : act.type === "note" ? "note" : app.status === "offer" && /offre/i.test(act.content) ? "offer" : "status";
-      const title =
-        kind === "reply" ? `Réponse de ${o.company}` :
-        kind === "email" ? `Mail envoyé à ${o.company}` :
-        kind === "note" ? `Note · ${o.company}` :
-        kind === "offer" ? `Offre reçue · ${o.company}` :
-        `${APPLICATION_STATUS_LABELS[app.status]} · ${o.company}`;
-      items.push({ id: act.id, kind, title, detail: act.content.replace(/\s*(?:→|->).*$/, ""), at: act.createdAt, open: { type: "drawer", id: o.id } });
+  reminders: AgendaReminder[];
+  today: string;
+  days: number;
+}): AgendaItem[] {
+  const { today, days } = input;
+  const inWindow = (day: string) => {
+    const d = daysBetween(today, day);
+    return d >= 0 && d < days;
+  };
+  const byAppId = new Map(Object.values(input.applications).map((a) => [a.id, a]));
+  const out: AgendaItem[] = [];
+  for (const [appId, evs] of Object.entries(input.events)) {
+    const a = byAppId.get(appId);
+    const o = a ? input.opportunities[a.opportunityId] : undefined;
+    if (!a || !o || KANBAN_ARCHIVED_STATUSES.includes(a.status)) continue;
+    for (const e of evs) {
+      if (INTERVIEW_STEPS.includes(e.step as Step) && inWindow(parisDay(e.occurredAt))) {
+        out.push({ id: `ev-${e.id}`, day: parisDay(e.occurredAt), kind: "interview", title: STEP_LABELS[e.step as Step], detail: o.company, time: timeOf(e.occurredAt), open: { type: "offer", id: o.id } });
+      } else if (e.step === "oa" && e.dueAt && inWindow(parisDay(e.dueAt))) {
+        out.push({ id: `ev-${e.id}`, day: parisDay(e.dueAt), kind: "test", title: "Test en ligne", detail: o.company, time: timeOf(e.dueAt), open: { type: "offer", id: o.id } });
+      }
     }
   }
-  for (const o of input.signals) {
-    if (input.applications[o.id] || !isRelevant(o.score) || (o.score ?? 0) < DASH_SIGNAL_MIN || o.scrapedAt <= input.lastVisitAt) continue;
-    items.push({ id: `sig-${o.id}`, kind: "signal", title: `Nouveau signal ${o.score} · ${o.company}`, detail: o.title, at: o.scrapedAt, open: { type: "drawer", id: o.id } });
+  for (const d of input.deadlines) {
+    if (!inWindow(d.day)) continue;
+    const title = d.what === "candidature" ? "Date limite" : d.what === "debut" ? "Début" : "Fin";
+    out.push({ id: `dl-${d.o.id}`, day: d.day, kind: d.what === "candidature" ? "deadline" : "event", title, detail: d.o.company, time: null, open: { type: "offer", id: d.o.id } });
   }
-  for (const r of input.runs) {
-    const detail = `${r.newCount} ${r.newCount > 1 ? "nouvelles offres" : "nouvelle offre"}${r.errors.length ? ` · ${r.errors.length} erreur${r.errors.length > 1 ? "s" : ""}` : ""}`;
-    items.push({ id: `run-${r.id}`, kind: "scan", title: r.trigger === "manual" ? "Scan lancé à la main" : "Scan du matin", detail, at: r.startedAt, open: { type: "inbox" } });
+  for (const r of input.reminders) {
+    if (!inWindow(r.dueDate)) continue;
+    out.push({ id: `rm-${r.id}`, day: parisDay(r.dueDate), kind: "reminder", title: r.title, detail: r.detail, time: null, open: { type: "contact", id: r.personId } });
   }
-  return items.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+  const order: Record<AgendaKind, number> = { interview: 0, test: 1, deadline: 2, event: 3, reminder: 4 };
+  return out.sort((x, y) => x.day.localeCompare(y.day) || (x.time ?? "99").localeCompare(y.time ?? "99") || order[x.kind] - order[y.kind]);
 }
 
-export type FeedPeriod = "today" | "yesterday" | "week";
-export const FEED_PERIODS: { id: FeedPeriod; label: string }[] = [
-  { id: "today", label: "Aujourd'hui" },
-  { id: "yesterday", label: "Hier" },
-  { id: "week", label: "7 jours" },
-];
-
-export function filterFeed(items: FeedItem[], period: FeedPeriod, today: string): FeedItem[] {
-  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
-  const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * DAY_MS).toISOString().slice(0, 10);
-  return items.filter((it) => {
-    const d = parisDay(it.at);
-    if (period === "today") return d === today;
-    if (period === "yesterday") return d === yesterday;
-    return d >= weekAgo && d <= today;
-  });
-}
-
-/** Texte cherché dans le titre et le détail (sans accents ni casse). */
-export function matchesFeed(it: FeedItem, query: string): boolean {
-  const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const q = fold(query.trim());
-  return q === "" || fold(`${it.title} ${it.detail}`).includes(q);
-}
-
-/** Candidature vivante du tableau : tout ce qui est sur le tableau du Pipeline. */
-export function isLive(a: Application): boolean {
-  return !KANBAN_ARCHIVED_STATUSES.includes(a.status);
-}
-
-/** Chemin SVG d'une courbe (ligne brisée), dans une boîte `w × h`, marge verticale `pad`. */
-export function sparkPath(values: number[], w: number, h: number, pad = 2): string {
-  if (values.length === 0) return "";
-  const max = Math.max(1, ...values);
-  const n = values.length;
-  const x = (i: number) => (n === 1 ? w / 2 : (i / (n - 1)) * w);
-  const y = (v: number) => h - pad - (v / max) * (h - 2 * pad);
-  return values.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
-}
-
-/** Le même chemin refermé sur la ligne de base (pour l'aplat sous la courbe). */
-export function sparkArea(values: number[], w: number, h: number, pad = 2): string {
-  const line = sparkPath(values, w, h, pad);
-  return line ? `${line} L${w} ${h} L0 ${h} Z` : "";
+/** L'agenda rangé par jour, dans l'ordre (les jours sans rien n'y sont pas). */
+export function groupByDay(items: AgendaItem[]): { day: string; items: AgendaItem[] }[] {
+  const groups = new Map<string, AgendaItem[]>();
+  for (const it of items) groups.set(it.day, [...(groups.get(it.day) ?? []), it]);
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, list]) => ({ day, items: list }));
 }
