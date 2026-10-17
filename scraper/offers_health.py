@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
@@ -111,7 +112,9 @@ def _day(value: Any) -> date | None:
         return None
 
 
-def aggregator_verdict(row: dict, direct: list[dict], *, today: date) -> Verdict:
+def aggregator_verdict(
+    row: dict, direct: list[dict], *, today: date, max_age: int = AGGREGATOR_MAX_AGE_DAYS
+) -> Verdict:
     """Une reprise LinkedIn / Indeed : jamais lue. Sa copie directe (annonce d'une page
     carrière tenue pour la même) en décide ; sans copie, son âge — la plus récente de sa
     date de publication et de sa première vue."""
@@ -124,7 +127,7 @@ def aggregator_verdict(row: dict, direct: list[dict], *, today: date) -> Verdict
     if not seen:
         return Verdict("unknown", evidence="reprise d'agrégateur sans date")
     age = (today - max(seen)).days
-    if age > AGGREGATOR_MAX_AGE_DAYS:
+    if age > max_age:
         platform = _PLATFORMS.get(_provider(row.get("source") or ""), "d'agrégateur")
         return Verdict(
             "expired",
@@ -241,6 +244,7 @@ def run_head(
     per_account: int = HEAD_PER_ACCOUNT,
     limit: int = HEAD_LIMIT,
     today: date | None = None,
+    max_age: int = AGGREGATOR_MAX_AGE_DAYS,
     dry_run: bool = False,
 ) -> Counter:
     today = today or date.today()
@@ -251,7 +255,8 @@ def run_head(
     for row in (rows or [])[:limit]:
         source = row.get("source") or ""
         if is_aggregator(row.get("url"), source):
-            verdict = aggregator_verdict(row, _direct_copies(client, row), today=today)
+            verdict = aggregator_verdict(row, _direct_copies(client, row), today=today,
+                                         max_age=max_age)
         else:
             verdict = check_offer(http, row.get("url") or "", source=source,
                                   target=targets.get(source))
@@ -300,6 +305,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--per-account", type=int, default=HEAD_PER_ACCOUNT)
     ap.add_argument("--limit", type=int, default=HEAD_LIMIT)
     ap.add_argument("--verify", type=int, default=VERIFY_PER_BOARD)
+    ap.add_argument(
+        "--aggregator-days", type=int,
+        default=int(os.environ.get("KAIRO_AGGREGATOR_MAX_AGE_DAYS") or AGGREGATOR_MAX_AGE_DAYS),
+        help="âge au-delà duquel une reprise LinkedIn / Indeed sans annonce directe est expirée",
+    )
     ap.add_argument("--offer", help="identifiant d'une offre (passe check)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
@@ -329,7 +339,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Offres mortes — tête de l'Inbox et file « À envoyer » "
                   f"({args.per_account} par compte)")
             report = run_head(client, http, targets, per_account=args.per_account,
-                              limit=args.limit, dry_run=args.dry_run)
+                              limit=args.limit, max_age=args.aggregator_days,
+                              dry_run=args.dry_run)
         else:
             if not args.offer:
                 ap.error("--offer est requis pour la passe check")

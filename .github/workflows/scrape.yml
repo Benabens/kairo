@@ -67,6 +67,9 @@ jobs:
       # Offres ajoutées à la main que le catalogue a rejointes (docs/SOURCES.md § 6) : comptées
       # à chaque scan ; reliées seulement si cette variable de repo vaut 1.
       KAIRO_RECONCILE_APPLY: ${{ vars.KAIRO_RECONCILE_APPLY }}
+      # Offres mortes : âge (jours) au-delà duquel une reprise LinkedIn / Indeed sans annonce
+      # directe est expirée — variable de repo optionnelle (défaut 60, offers_health.py).
+      KAIRO_AGGREGATOR_MAX_AGE_DAYS: ${{ vars.KAIRO_AGGREGATOR_MAX_AGE_DAYS }}
     steps:
       - uses: actions/checkout@v4
 
@@ -115,7 +118,7 @@ jobs:
             --trigger "${{ github.event_name == 'workflow_dispatch' && 'manual' || 'cron' }}" \
             2>&1 | tee ingest.log
 
-      # Offres mortes (migration 125, docs/OFFERS-HEALTH.md) : une annonce absente de la liste
+      # Offres mortes (migration 125, docs/offers-health/RAPPORT.md) : une annonce absente de la liste
       # entière de son board à ce scan est expirée ; puis la tête de l'Inbox de chaque compte et
       # sa file « À envoyer » sont interrogées une par une (PoliteHttp, robots.txt, KairoBot ;
       # LinkedIn / Indeed jamais lus). Aucune IA. Avant le classement : une offre retirée ne

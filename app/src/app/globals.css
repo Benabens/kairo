@@ -475,9 +475,16 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .process-acts { display: flex; gap: 8px; margin-top: 10px; }
 .process-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--warn) 32%, var(--line)); border-radius: var(--r-2); background: color-mix(in oklab, var(--warn) 7%, transparent); font-size: 1.2rem; line-height: 1.45; color: var(--ink-2); }
 .process-confirm .dim, .offer-retired .dim { color: var(--ink-4); }
+.process-confirm .process-acts { flex-direction: column; gap: 6px; }
+.process-confirm .process-acts .btn { width: 100%; justify-content: center; }
+.process-confirm p + p { margin-top: 2px; }
 .offer-retired h3 { display: flex; align-items: center; gap: 8px; }
 .offer-retired p + p { margin-top: 4px; }
-.f-meta .state-badge, .co .state-badge { height: 16px; margin-left: 6px; }
+.f-meta .state-badge { height: 16px; margin-left: 6px; }
+/* Carte du Pipeline : le badge ne se rogne jamais ; la société se rogne avant lui, le lieu d'abord. */
+.card-org .state-badge { height: 16px; flex: none; }
+.card-org:has(.state-badge) .co { flex: 0 1 auto; }
+.card-org:has(.state-badge) :is(.sep, .where) { display: none; }   /* le lieu reste dans l'infobulle */
 @media (max-width: 560px) { .process-form .process-fields { grid-template-columns: minmax(0, 1fr); } }
 
 .reason {
