@@ -46,6 +46,7 @@ if (REST) {
 const K = await import("../reseau/capture");
 const R = await import("../reseau/capture-read");
 const S = await import("../reseau/capture-server");
+const SRV = await import("../reseau/server");
 
 function psql(sql: string): string {
   return execFileSync("psql", [DB!, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"], { input: sql, encoding: "utf8" }).trim();
@@ -67,6 +68,7 @@ const ANSWER = {
   organizations: [{ name: "Nordlys", kind: "entreprise", relation: "current", quote: "lina moreau, a nordlys" }],
 };
 const NETWORK = { contacts: [], organizations: [] };
+// Supprimer le compte emporte ses contacts, ses organisations et ses liens (clés étrangères en cascade).
 const CLEAN = `delete from public.llm_job where kind = 'capture_extract';
   delete from public.rate_limit_counter where scope = 'capture_job'; delete from auth.users where id = '${CAROLE}';`;
 
@@ -117,6 +119,28 @@ describe("Capture en file (PostgREST réel)", { skip: REST && DB ? false : "KAIR
     assert.equal(psql(`select status from public.llm_job where id = '${id}'`), "queued");
     await S.closeCaptureJob(ben, id);
     assert.equal(psql(`select status || '|' || payload::text from public.llm_job where id = '${id}'`), "failed|{}");
+  });
+
+  it("un lien que la note ne dit pas s'enregistre « à préciser » et se relit tel quel, jamais « y travaille »", async () => {
+    // Ce que fait `saveCapture` (insertLink) depuis la migration 117, puis ce que lit la fiche.
+    const reseau = SRV.reseauSchema(carole);
+    const person = await reseau.from("person").insert({ slug: "lina-moreau-rest", first_name: "Lina", last_name: "Moreau" }).select("id").single();
+    const org = await reseau.from("organization").insert({ name: "NLC (test REST)" }).select("id").single();
+    assert.equal(person.error ?? org.error, null);
+    const link = await reseau
+      .from("person_organization")
+      .insert({ person_id: person.data!.id, org_id: org.data!.id, relation_kind: null, evidence: null })
+      .select("id, relation_kind")
+      .single();
+    assert.equal(link.error, null);
+    assert.equal(link.data!.relation_kind, null, "vide en base : pas le défaut « current »");
+
+    const read = await reseau.from("person").select(SRV.PERSON_SELECT).eq("id", person.data!.id).single();
+    const contact = SRV.toContact(read.data as unknown as import("../reseau/server").PersonRow);
+    assert.deepEqual(contact.affiliations.map((a) => [a.orgName, a.relation]), [["NLC (test REST)", null]]);
+    // Un autre compte n'en voit rien.
+    const other = await SRV.reseauSchema(ben).from("person_organization").select("id").eq("id", link.data!.id);
+    assert.deepEqual(other.data, []);
   });
 
   it("une note que la base refuse lève une erreur : la route rend alors la fiche à compléter à la main", async () => {

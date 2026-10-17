@@ -122,6 +122,13 @@ describe("Gemini saturé : la chaîne reste bornée", () => {
     assert.equal(out.model, "gemini-flash-lite-latest");
   });
 
+  it("une réponse coupée par la limite de sortie n'est pas une réponse : modèle suivant", async () => {
+    const cut: Step = { status: 200, body: { choices: [{ finish_reason: "length", message: { content: '{"first_name":"Lina"}' } }] } };
+    const g = gemini([cut, ok()]);
+    const out = await captureCompletion("système", "note", g.deps);
+    assert.deepEqual([out.model, out.text], ["gemini-flash-lite-latest", ANSWER]);
+  });
+
   it("un 200 sans JSON n'est pas une réponse : modèle suivant", async () => {
     const g = gemini([ok("Désolé, je ne peux pas."), ok(""), ok()]);
     const out = await captureCompletion("système", "note", g.deps);

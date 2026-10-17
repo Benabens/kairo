@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -284,3 +285,94 @@ def test_groups_owner_isolation(world):
     assert cur.fetchone()[0] == 0
     cur.execute("select count(*) from reseau.person_group_member")
     assert cur.fetchone()[0] == 0
+
+
+# --- migration 117 : un lien peut rester « à préciser » ----------------------------------
+
+SQL_117 = Path(__file__).resolve().parents[2] / "supabase"
+
+
+def unset_link(world, slug: str = "ines", first: str = "Inès") -> str:
+    """Un contact du compte A lié à la Société Générale SANS type : la note ne le disait pas."""
+    cur = world["cur"]
+    as_admin(cur)
+    cur.execute(
+        "select is_nullable from information_schema.columns where table_schema = 'reseau' "
+        "and table_name = 'person_organization' and column_name = 'relation_kind'"
+    )
+    if cur.fetchone()[0] != "YES":
+        pytest.skip("migration 117 non appliquée à cette base")
+    as_user(cur, world["a"])
+    cur.execute(
+        "insert into reseau.person (slug, first_name) values (%s, %s) returning id", (slug, first)
+    )
+    person = cur.fetchone()[0]
+    cur.execute(
+        "insert into reseau.person_organization (person_id, org_id, relation_kind, role) "
+        "values (%s, %s, null, 'Analyste') returning id",
+        (person, world["sg"]),
+    )
+    return cur.fetchone()[0]
+
+
+def test_a_link_can_be_saved_without_a_kind_and_a_given_kind_is_still_checked(world):
+    cur = world["cur"]
+    link = unset_link(world)
+    cur.execute("select relation_kind from reseau.person_organization where id = %s", (link,))
+    assert cur.fetchone() == (None,)
+    cur.execute("savepoint s")
+    with pytest.raises(Exception, match="relation_kind_check"):
+        cur.execute(
+            "update reseau.person_organization set relation_kind = 'ami' where id = %s", (link,)
+        )
+    cur.execute("rollback to savepoint s")
+    # Il se précise plus tard, comme le fait le sélecteur de la fiche.
+    cur.execute(
+        "update reseau.person_organization set relation_kind = 'current' where id = %s", (link,)
+    )
+
+
+def test_an_unset_link_is_shown_as_such_and_is_not_a_current_job(world):
+    cur, o = world["cur"], world["opps"]
+    unset_link(world)
+    as_user(cur, world["a"])
+    rows = v2(cur, o["sg_good"])
+    # Postes actuels, stages et anciens postes d'abord ; le lien à préciser vient avec les
+    # liens indirects (l'app le range derrière eux : `relationRank`).
+    assert [r[0] for r in rows[:3]] == ["Paul", "Léa", "Max"]
+    assert sorted(r[0] for r in rows[3:]) == ["Inès", "Zoé"]
+    assert ("Inès", None, "Analyste", None, None, None) in rows
+    assert v1(cur, o["sg_good"]) == ["Paul"]  # « postes actuels » : il n'en est pas un
+    cur.execute("select relation_kind from public.reseau_network_opportunities()")
+    kinds = [r[0] for r in cur.fetchall()]
+    assert None in kinds
+    as_user(cur, world["b"])
+    assert v2(cur, o["sg_good"]) == []
+
+
+def test_117_rollback_removes_unset_links_only_then_migration_again(world):
+    cur = world["cur"]
+    link = unset_link(world)
+    as_admin(cur)
+    cur.execute("select count(*) from reseau.person_organization")
+    before = cur.fetchone()[0]
+    cur.execute((SQL_117 / "rollback/117_reseau_link_unset_down.sql").read_text(encoding="utf-8"))
+    cur.execute("select count(*) from reseau.person_organization where id = %s", (link,))
+    assert cur.fetchone()[0] == 0
+    cur.execute("select count(*) from reseau.person_organization")
+    assert cur.fetchone()[0] == before - 1
+    insert = (
+        "insert into reseau.person_organization (person_id, org_id, relation_kind) "
+        "values (%s, %s, null)"
+    )
+    as_user(cur, world["a"])
+    cur.execute("savepoint s")
+    with pytest.raises(Exception, match='"relation_kind"'):
+        cur.execute(insert, (world["people"]["paul"], world["sg"]))
+    cur.execute("rollback to savepoint s")
+    as_admin(cur)
+    migration = (SQL_117 / "migrations/117_reseau_link_unset.sql").read_text(encoding="utf-8")
+    cur.execute(migration)
+    cur.execute(migration)  # ré-exécutable
+    as_user(cur, world["a"])
+    cur.execute(insert, (world["people"]["paul"], world["sg"]))

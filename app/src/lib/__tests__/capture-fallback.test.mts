@@ -305,8 +305,8 @@ describe("capture — le prompt, écrit une fois", () => {
     assert.equal(K.systemPrompt(golden.context), golden.system);
   });
 
-  it("le prompt demande le nom tel qu'il est écrit, sans développer un sigle", () => {
-    assert.match(K.systemPrompt(K.promptContext([], TODAY_LABEL, TODAY)), /tel qu'il est écrit dans la note/);
+  it("le prompt demande le nom écrit dans la note, sans développer un sigle", () => {
+    assert.match(K.systemPrompt(K.promptContext([], TODAY_LABEL, TODAY)), /le nom écrit dans la note.*ne développe pas un sigle/);
   });
 });
 

@@ -21,6 +21,7 @@ import { createServerSupabase } from "../supabase-server";
 import type { Opportunity } from "../types";
 import { displayName } from "./contacts";
 import { mockNetworkSnapshot } from "./mock";
+import { relationFromDb } from "./relations";
 import type {
   Affiliation,
   Contact,
@@ -38,7 +39,7 @@ import type {
   ReminderStatus,
   StoredReminder,
 } from "./types";
-import { GROUP_TONES, ORG_KINDS, RELATION_KINDS } from "./types";
+import { GROUP_TONES, ORG_KINDS } from "./types";
 
 /** Client du contexte : bypass dev → session du propriétaire ; sinon session ; sans config → null (démo). */
 export async function reseauClient(): Promise<SupabaseClient | null> {
@@ -104,9 +105,11 @@ const PERSON_SELECT =
 
 export const orgKindOf = (k: string): OrgKind => (ORG_KINDS.includes(k as OrgKind) ? (k as OrgKind) : "entreprise");
 
-function relationOf(r: LinkRow): RelationKind {
-  if (r.relation_kind && RELATION_KINDS.includes(r.relation_kind as RelationKind)) return r.relation_kind as RelationKind;
-  return r.end_date ? "past" : "current";
+function relationOf(r: LinkRow): RelationKind | null {
+  // Colonne absente (schéma d'avant la 023) : le type se déduit de la date de fin. Colonne
+  // présente et vide : lien « à préciser » (migration 117), jamais « y travaille » par défaut.
+  if (r.relation_kind === undefined) return r.end_date ? "past" : "current";
+  return relationFromDb(r.relation_kind);
 }
 
 export function toAffiliation(r: LinkRow): Affiliation | null {
@@ -196,7 +199,7 @@ type NetworkLinkRow = {
   person_id: string;
   organization_id: string;
   organization_name: string;
-  relation_kind: string;
+  relation_kind: string | null;
 };
 
 /** Page de PostgREST (`max_rows`, 1 000 par défaut) : la RPC est lue page par page, jamais tronquée. */
@@ -257,7 +260,7 @@ export async function readNetwork(sb: SupabaseClient, opts: { links?: boolean } 
         personId: l.person_id,
         organizationId: l.organization_id,
         organizationName: l.organization_name,
-        relation: RELATION_KINDS.includes(l.relation_kind as RelationKind) ? (l.relation_kind as RelationKind) : "current",
+        relation: relationFromDb(l.relation_kind),
       }))
     : [];
 

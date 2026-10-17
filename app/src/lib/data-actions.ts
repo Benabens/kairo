@@ -67,7 +67,8 @@ import { isOwner } from "./owner";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
-import { ORG_KINDS, RELATION_KINDS } from "./reseau/types";
+import { relationFromDb, relationRank } from "./reseau/relations";
+import { ORG_KINDS } from "./reseau/types";
 import type {
   Activity,
   ApplicationEvent,
@@ -401,7 +402,7 @@ interface OfferContactRow {
   person_name: string;
   organization_id: string;
   organization_name: string;
-  relation_kind: string;
+  relation_kind: string | null;
   start_date: string | null;
   end_date: string | null;
   evidence: string | null;
@@ -422,7 +423,7 @@ function mapOfferContact(r: OfferContactRow): OfferContact {
     name: r.person_name,
     organizationId: r.organization_id,
     organizationName: r.organization_name,
-    relationKind: RELATION_KINDS.find((k) => k === r.relation_kind) ?? "current",
+    relationKind: relationFromDb(r.relation_kind),
     startDate: r.start_date,
     endDate: r.end_date,
     evidence: r.evidence,
@@ -457,7 +458,10 @@ export async function fetchOfferContacts(opportunityId: string): Promise<OfferCo
       console.warn("[reseau] contacts de l'offre indisponibles :", error.message);
       return { available: false, contacts: [] };
     }
-    return { available: true, contacts: ((data ?? []) as OfferContactRow[]).map(mapOfferContact) };
+    // L'ordre vient de la base ; un lien « à préciser » (117) y est rangé avec les liens
+    // indirects — on le passe derrière eux (tri stable : le reste de l'ordre ne bouge pas).
+    const contacts = ((data ?? []) as OfferContactRow[]).map(mapOfferContact);
+    return { available: true, contacts: contacts.sort((a, b) => relationRank(a.relationKind) - relationRank(b.relationKind)) };
   } catch (err) {
     console.warn("[reseau] contacts de l'offre indisponibles :", err);
     return { available: false, contacts: [] };

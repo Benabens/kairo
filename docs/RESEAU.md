@@ -34,7 +34,10 @@ Référence active de l'espace **Réseau** de Kairo (l'historique de sa construc
 ## Données (schéma Postgres `reseau`)
 `person`, `organization`, `person_organization` (+ `relation_kind`, `evidence`),
 `organization_alias`, `fact`, `interaction`, `reminder`, `person_link`, `person_group`,
-`person_group_member`. RLS propriétaire `owner_id = (select auth.uid())`. Migrations
+`person_group_member`. Un lien sans type (`relation_kind` vide, migration 117) est un lien « à
+préciser » : la note citait l'organisation sans dire le lien. Il n'est jamais lu comme « y
+travaille » (`relationFromDb`), se précise par le sélecteur de la fiche ou par une note suivante,
+et vient après les liens connus (`relationRank`). RLS propriétaire `owner_id = (select auth.uid())`. Migrations
 013 → 024 (024 = nom définitif du schéma et des RPC) ; le schéma doit être exposé au Data API
 (`db_schema`) pour que l'app le lise.
 

@@ -46,6 +46,36 @@ compte ne doit y passer).
   compte peut porter son nom de la base) ; un contact existant n'est reconnu que si la note le
   nomme. Résumé, contexte, faits, événements et tags sont des reformulations, relues et cochées
   une à une. Les citations des liens restent vérifiées (`parseExtraction`).
+- **Le lien d'une organisation se LIT dans la note** (13/10, second retour de Ben) : « à X »,
+  « chez X » → y travaille ; « était à l'X », « ancien de X » → y a travaillé / étudié ; seulement
+  si la phrase parle de la personne de la fiche (« sa sœur est chez X » → connaît quelqu'un).
+  Le modèle rend le type avec sa citation ; le code la vérifie (`quoteFound`) : ses mots sont
+  dans la note, en mots entiers, et elle porte autre chose que le nom de l'organisation (un nom
+  seul ne dit aucun lien). Deux mots et 8 caractères, ou plus courte si elle nomme
+  l'organisation (« a qrt » était jetée avant le 13/10 : c'était la cause des liens restés « à
+  préciser »). **Limite assumée** : le code ne juge ni le sens des mots ni de QUI parle la
+  phrase — c'est le modèle ; une citation exacte mais mal attribuée passerait. Aucune règle du
+  code ne déduit un lien.
+- **Un lien que la note ne dit pas reste « à préciser »** : il s'enregistre tel quel (colonne
+  vide, migration 117) et ne bloque plus la création de la fiche. Il se précise dans la fiche,
+  ou par une note suivante (« à préciser → y travaille », sur le même lien, sans doublon). Il
+  n'est jamais lu comme « y travaille » ni pris pour un poste principal.
+- **Qui fait quoi** : le résumé garde chaque fait attaché à la personne dont la note le dit
+  et parle comme l'auteur (« mon cousin », « m'a présenté ») ; un proche cité n'est ni la
+  personne de la fiche ni une fiche à créer ; `met_context` (« Rencontre ») dit comment
+  l'auteur la connaît ; une recommandation (referral, cooptation) est toujours notée dans les
+  faits, type « Contexte » ; le poste reste vide si la note ne le dit pas.
+- **Une réponse mal formée** : fiche recopiée sous « properties » (la forme du schéma), une
+  fermeture en moins — deux lectures sur six avec le prompt d'avant, aucune depuis la consigne
+  « à plat » (essais réels du 13/10). La tolérance reste (`unwrapSchemaEcho`, `jsonFromText`,
+  `capture_extract.parse_answer`), mais on ne referme qu'une fiche ENTIÈRE : la réponse finit
+  sur une fermeture et porte sa dernière clé. Une réponse coupée en route — ou que Gemini dit
+  coupée par sa limite de sortie (`finish_reason: length`) — n'est pas une réponse.
+- **Essayer le prompt sur le vrai modèle** : `cd scraper && uv run python capture_probe.py
+  --runs 5` (notes fictives, backend du propriétaire, rien de facturé). Les tests disent ce que
+  le code fait d'une réponse, pas ce que le modèle répond. Les exemples du prompt ne reprennent
+  aucune note d'essai (sinon le modèle récite l'exemple). Gemini ne se teste pas hors de
+  Vercel : pas de clé en local.
 - **Rien n'est repris à la personne** (`mergeDraft`) : un champ qu'elle a touché garde sa
   valeur. Si la lecture reconnaît un contact existant alors qu'elle a déjà tapé un nom ou réglé
   un lien, la fiche reste la sienne et l'écran propose « Compléter sa fiche ».

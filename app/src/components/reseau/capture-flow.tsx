@@ -625,7 +625,7 @@ function ChangeRow({ ch, today, onChange }: { ch: AffiliationChange; today: stri
         {toggle}
         <div className="cap-ch-body">
           <b>
-            {ch.orgName} : {RELATION_LABELS[ch.from]} → {RELATION_LABELS[ch.to]}
+            {ch.orgName} : {relationLabel(ch.from)} → {relationLabel(ch.to)}
           </b>
           <span className="r-hint">{ch.endDate ? `Fin le ${shortDate(ch.endDate, today)}` : "Sans date de fin"}</span>
           {ch.evidence ? <blockquote className="r-quote">« {ch.evidence} »</blockquote> : null}
@@ -678,7 +678,7 @@ function ChangeRow({ ch, today, onChange }: { ch: AffiliationChange; today: stri
         {ch.evidence ? (
           <blockquote className="r-quote">« {ch.evidence} »</blockquote>
         ) : (
-          <span className="r-hint">Aucune phrase de la note ne dit le lien : choisis-le.</span>
+          <span className="r-hint">La note ne dit pas ce lien. Choisis-le ici, ou plus tard dans sa fiche.</span>
         )}
       </div>
     </li>

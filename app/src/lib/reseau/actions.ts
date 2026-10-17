@@ -24,6 +24,7 @@ import {
   type CaptureDraft,
   type CaptureHistoryItem,
 } from "./capture";
+import { primaryToSet } from "./relations";
 import { slugFor } from "./contacts";
 import { mockCaptureHistory, mockContactDetail } from "./mock";
 import { normalizePhone } from "./phone";
@@ -78,6 +79,11 @@ function friendly(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (/person_group_owner_name_idx|23505.*person_group/i.test(msg)) return "Un groupe porte déjà ce nom.";
   if (/organization_owner_name_idx/i.test(msg)) return "Une organisation porte déjà ce nom.";
+  // Base d'avant la migration 117 : elle refuse un lien sans type. Rien n'est enregistré
+  // (tout ou rien) ; la personne peut choisir le lien et réessayer.
+  if (/relation_kind/i.test(msg) && /not-null|null value/i.test(msg)) {
+    return "Cette base n'accepte pas encore un lien « à préciser » (migration 117) : choisis le lien de chaque organisation, puis réessaie.";
+  }
   if (/relation_kind/i.test(msg) && /column|colonne/i.test(msg)) return "La migration 023 n'est pas encore appliquée.";
   return msg;
 }
@@ -412,7 +418,8 @@ export interface AffiliationInput {
   orgId?: string | null;
   orgName?: string | null;
   orgKind?: OrgKind;
-  relation: RelationKind;
+  /** null : lien « à préciser » (la note ne dit pas son type) — colonne vide, migration 117. */
+  relation: RelationKind | null;
   role?: string | null;
   startDate?: string | null;
   endDate?: string | null;
@@ -426,7 +433,7 @@ async function insertLink(
   cache?: Map<string, string>,
   undo?: Undo[],
 ): Promise<string> {
-  if (!relationOk(a.relation)) throw new Error("Type de lien invalide.");
+  if (a.relation !== null && !relationOk(a.relation)) throw new Error("Type de lien invalide.");
   const orgId = a.orgId ?? (a.orgName ? await ensureOrg(c, a.orgName, a.orgKind ?? "entreprise", cache, undo) : null);
   if (!orgId) throw new Error("Organisation manquante.");
   let isPrimary = false;
@@ -465,10 +472,10 @@ async function ensurePrimary(c: Ctx, personId: string): Promise<void> {
       .select("id, relation_kind, is_primary")
       .eq("person_id", personId)
       .order("created_at"),
-  )) as { id: string; relation_kind?: string; is_primary: boolean }[];
-  const current = links.filter((l) => (l.relation_kind ?? "current") === "current");
-  if (current.length > 0 && !current.some((l) => l.is_primary)) {
-    await exec("lien", () => reseauSchema(c.sb).from("person_organization").update({ is_primary: true }).eq("id", current[0].id));
+  )) as { id: string; relation_kind: string | null; is_primary: boolean }[];
+  const promote = primaryToSet(links);
+  if (promote) {
+    await exec("lien", () => reseauSchema(c.sb).from("person_organization").update({ is_primary: true }).eq("id", promote));
   }
 }
 
@@ -567,7 +574,7 @@ async function applyChanges(c: Ctx, personId: string, changes: AffiliationChange
   }
   for (const ch of changes) {
     if (!ch.include || ch.type !== "add") continue;
-    if (!ch.relation) throw new Error(`Précise le lien avec ${ch.name}.`);
+    // Lien que la note ne dit pas : enregistré « à préciser », il se précise dans la fiche.
     await insertLink(
       c,
       personId,
