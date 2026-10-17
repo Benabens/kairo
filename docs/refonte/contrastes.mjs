@@ -1,0 +1,51 @@
+// Contrastes mesurés sur le rendu (thème clair et sombre) : texte / fond composé, WCAG 2.1.
+//   node docs/refonte/contrastes.mjs http://127.0.0.1:3141
+import { createRequire } from "node:module";
+const require = createRequire("/Users/abensurbenjamin/Projects/kairo-landing-v6/mockups/landing/v6/package.json");
+const puppeteer = require("puppeteer-core");
+const BASE = process.argv[2] ?? "http://127.0.0.1:3141";
+const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
+const PAIRS = [
+  ["titre de section (sidebar)", ".side-title"], ["lien de la sidebar", ".side-link:not(.active) .side-label"], ["lien actif", ".side-link.active .side-label"],
+  ["sous-étape", ".side-sub .side-label"], ["e-mail de la carte", ".side-card .who span"], ["fil d'Ariane", ".crumbs .crumb"],
+  ["sous-titre d'Aujourd'hui", ".dash-sub"], ["titre de carte KPI", ".kpi-title"], ["variation KPI (vert)", ".kpi-delta.up"], ["variation KPI (rouge)", ".kpi-delta.down"],
+  ["variation KPI (neutre)", ".kpi-delta:not(.up):not(.down)"], ["segment actif", ".seg button.on"], ["segment inactif", ".seg button:not(.on)"],
+  ["en-tête de tableau", ".tbl th"], ["cellule", ".tbl td.c-next"], ["échéance rouge", ".tbl .c-due.danger b"], ["échéance ambre", ".tbl .c-due.warn b"],
+  ["activité : détail", ".upd-body span"], ["activité : heure", ".upd-time"], ["score (pill)", ".score"], ["badge de la cloche", ".iconbtn .badge"],
+  ["placeholder recherche", ".dsearch .field-in"], ["infobulle du graphique", ".bars .tip text"], ["graduation", ".bars .tick"],
+];
+for (const theme of ["light", "dark"]) {
+  const p = await b.newPage();
+  await p.evaluateOnNewDocument((t) => { try { localStorage.setItem("kairo-theme", t); } catch {} }, theme);
+  await p.setViewport({ width: 1440, height: 900 });
+  await p.goto(`${BASE}/`, { waitUntil: "networkidle0" });
+  await p.waitForSelector(".dash");
+  await new Promise((r) => setTimeout(r, 800));
+  const rows = await p.evaluate((PAIRS) => {
+    // Les couleurs calculées sont en oklch() / color() : on les fait convertir par un canvas (sRGB + alpha).
+    const cv = document.createElement("canvas"); cv.width = cv.height = 1; const ctx = cv.getContext("2d", { willReadFrequently: true });
+    const parse = (s) => { if (!s) return null; ctx.fillStyle = "#010203"; ctx.fillStyle = s; if (ctx.fillStyle === "#010203" && !/#010203/i.test(s)) return null; ctx.clearRect(0, 0, 1, 1); ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; if (d[3] === 0) return null; return [d[0], d[1], d[2], d[3] / 255]; };
+    const lum = ([r, g, bb]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(bb); };
+    const ratio = (a, c) => { const la = lum(a), lb = lum(c); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+    // Fond composé : on remonte les parents jusqu'à un fond opaque, en composant les alphas.
+    const bgOf = (el) => { let acc = null; for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (!c || c[3] === 0) continue; if (!acc) acc = c; else { const a = acc[3]; acc = [0, 1, 2].map((i) => Math.round(acc[i] * a + c[i] * (1 - a))).concat([Math.min(1, a + c[3] * (1 - a))]); } if (acc[3] >= 0.999) return acc; } return acc ? [0, 1, 2].map((i) => Math.round(acc[i] * acc[3] + 255 * (1 - acc[3]))) : [255, 255, 255]; };
+    const out = [];
+    for (const [label, sel] of PAIRS) {
+      const el = document.querySelector(sel);
+      if (!el) { out.push({ label, sel, ratio: null }); continue; }
+      const cs = getComputedStyle(el);
+      let fg = parse(sel.includes("field-in") ? getComputedStyle(el, "::placeholder").color : el.tagName === "text" ? cs.fill : cs.color);
+      let bg = bgOf(el.tagName === "text" ? el.parentElement.querySelector("rect") ?? el : el);
+      if (el.tagName === "text") { const rect = el.parentElement.querySelector("rect"); if (rect) bg = parse(getComputedStyle(rect).fill) ?? bg; else bg = bgOf(el.closest(".dcard")); }
+      if (!fg || !bg) { out.push({ label, sel, ratio: null }); continue; }
+      if (fg[3] < 1) fg = [0, 1, 2].map((i) => Math.round(fg[i] * fg[3] + bg[i] * (1 - fg[3])));
+      const size = parseFloat(cs.fontSize); const bold = parseInt(cs.fontWeight) >= 700;
+      out.push({ label, ratio: Number(ratio(fg, bg).toFixed(2)), px: Number(size.toFixed(1)), need: size >= 18 || (bold && size >= 14) ? 3 : 4.5 });
+    }
+    return out;
+  }, PAIRS);
+  console.log(`\n== ${theme} ==`);
+  for (const r of rows) console.log(`${r.ratio === null ? "  ?  " : (r.ratio >= r.need ? " OK " : "FAIL")}  ${String(r.ratio ?? "—").padStart(5)}  ${r.px ?? ""}px  ${r.label}`);
+  await p.close();
+}
+await b.close();

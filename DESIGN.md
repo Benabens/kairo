@@ -10,7 +10,17 @@ Références : `design-refs/linear-issue-detail-dark.png` (vibe), `design-refs/h
 
 ## Theme
 
-Dark uniquement. Gris-bleuté profond (teinte 264), jamais de noir pur. Cinq niveaux de fond :
+**Refonte « Kravio » (branche `ux-refonte-kravio`, test du 17/10/2026 — `docs/refonte/RAPPORT.md`)** : deux thèmes.
+Sombre par défaut (ci-dessous, inchangé) ; **clair** posé par `data-theme="light"` sur `<html>` (`lib/theme.ts`, choix
+dans la carte du compte et Réglages › Apparence, clé localStorage `kairo-theme`, script inline sans flash). Le clair suit la
+référence : page ≈ 98 %, sidebar ≈ 97 %, cartes blanches, bords ≈ 91 %, un seul accent = l'encre foncée (oklch 29 % 0.045 265),
+textes ≥ 4,5:1 (ink-3 49 %, ink-4 52 %), couleurs de score et de statut assombries (`tokens.css` › `:root[data-theme="light"]`).
+Rayon des cartes `--r-4` 14 → 12. Shell : sidebar à sections titrées (Navigation · Analyse · Support, petites capitales — écart
+assumé, décision en labo), recherche ⌘K dans la sidebar, Pipeline déplié par étape, carte du compte ; topbar = fil d'Ariane +
+menu verre + Scanner + cloche (actions du jour) + Réglages. Aujourd'hui = tableau de bord (`.dash*`, `.kpi*`, `.dcard`, `.seg`,
+`.bars`, `.upd-*`, `.tbl`) : cartes blanches / panel, en-tête de tableau sur `--bg-inset`, segment actif en accent plein.
+
+Dark (défaut). Gris-bleuté profond (teinte 264), jamais de noir pur. Cinq niveaux de fond :
 `--bg-app` (fond de page et topbar) < `--bg-side` (sidebar) < `--bg-panel` (panneaux, colonnes, modal, chips) <
 `--bg-card` (cartes kanban, inputs, widget scraper) < `--bg-raised` (menus, ⌘K, toasts, survol des cartes).
 Les séparations se font par bordures 1 px (`--line`, `--line-soft`, `--line-strong`), pas par ombres.

@@ -1,0 +1,52 @@
+
+== light ==
+ OK    5.06  11.9px  titre de section (sidebar)
+ OK    9.99  14px  lien de la sidebar
+ OK   17.78  14px  lien actif
+ OK    5.78  13px  sous-étape
+ OK    5.51  11.9px  e-mail de la carte
+ OK    6.03  13.5px  fil d'Ariane
+ OK    6.03  14px  sous-titre d'Aujourd'hui
+ OK   10.88  13.5px  titre de carte KPI
+ OK    5.58  12.4px  variation KPI (vert)
+ OK    6.08  12.4px  variation KPI (rouge)
+ OK     6.3  12.4px  variation KPI (neutre)
+ OK   13.78  12.4px  segment actif
+ OK    5.78  12.4px  segment inactif
+ OK    5.78  12.4px  en-tête de tableau
+ OK   10.88  13.5px  cellule
+ OK    6.08  13.5px  échéance rouge
+ OK       5  13.5px  échéance ambre
+ OK     6.3  12.4px  activité : détail
+ OK    5.51  11.9px  activité : heure
+ OK    4.85  12.4px  score (pill)
+ OK    5.92  11.9px  badge de la cloche
+ OK     6.3  13.5px  placeholder recherche
+ OK   17.78  11px  infobulle du graphique
+ OK    5.51  11px  graduation
+
+== dark ==
+ OK    4.84  11.9px  titre de section (sidebar)
+ OK    9.74  14px  lien de la sidebar
+ OK   15.51  14px  lien actif
+ OK    5.82  13px  sous-étape
+ OK    4.55  11.9px  e-mail de la carte
+ OK    5.98  13.5px  fil d'Ariane
+ OK    5.98  14px  sous-titre d'Aujourd'hui
+ OK    9.14  13.5px  titre de carte KPI
+ OK    7.69  12.4px  variation KPI (vert)
+ OK    5.34  12.4px  variation KPI (rouge)
+ OK    5.47  12.4px  variation KPI (neutre)
+ OK    5.93  12.4px  segment actif
+ OK    5.82  12.4px  segment inactif
+ OK    5.82  12.4px  en-tête de tableau
+ OK    9.14  13.5px  cellule
+ OK    5.34  13.5px  échéance rouge
+ OK    9.15  13.5px  échéance ambre
+ OK    5.47  12.4px  activité : détail
+ OK    4.55  11.9px  activité : heure
+ OK    5.78  12.4px  score (pill)
+FAIL   3.28  11.9px  badge de la cloche
+ OK    5.47  13.5px  placeholder recherche
+ OK   15.51  11px  infobulle du graphique
+ OK    4.55  11px  graduation
