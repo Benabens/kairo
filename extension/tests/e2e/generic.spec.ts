@@ -188,3 +188,15 @@ test("plusieurs étapes dans la même page : le copilote remplit chaque étape q
   await page.getByRole("button", { name: "Submit application" }).click();
   await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("submitted");
 });
+
+test("arrivée sur Workday en route (le « Postuler » d'un agrégateur) : pas de « Remplir cette page », mais « pas encore pris en charge » (point 31)", async ({ ext }) => {
+  const page = await openFromKairo(ext);
+  const workday = "https://acme.wd5.myworkdayjobs.com/en-US/External/job/Zurich/Intern_JR1/apply";
+  await ext.context.route("https://acme.wd5.myworkdayjobs.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Workday</title><h1>Sign in</h1>" }));
+  await page.goto(workday);
+  await page.waitForTimeout(1500);
+  const panel = await ext.panel(page);
+  await expect.poll(() => kairo.state(), { timeout: 10_000 }).toBe("blocked");
+  await expect(panel.getByText("Workday n'est pas encore pris en charge par le copilote.", { exact: false })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Remplir cette page" })).toHaveCount(0);
+});

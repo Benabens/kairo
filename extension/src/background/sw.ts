@@ -149,6 +149,12 @@ async function badge(tabId: number, view: RunView | undefined): Promise<void> {
   await chrome.action.setBadgeBackgroundColor({ tabId, color: "#3b3f4a" }).catch(() => undefined);
 }
 
+/** Le remplissage est sur une plateforme que le copilote ne sait pas remplir : le panneau le dit. */
+async function markUnhandled(runId: string, platform: string): Promise<void> {
+  const provider = (PROVIDERS as readonly string[]).includes(platform) ? { provider: platform } : {};
+  await api("PATCH", `/runs/${runId}`, { state: "blocked", blockedReason: "unsupported", ...provider });
+}
+
 async function openRun(run: RunSummary): Promise<number | null> {
   if (!run.openUrl || !/^https:\/\//.test(run.openUrl)) return null;
   const tab = await chrome.tabs.create({ url: run.openUrl, active: true });
@@ -160,8 +166,7 @@ async function openRun(run: RunSummary): Promise<number | null> {
   // L'onglet reste ouvert : elle remplit à la main, la candidature reste suivie.
   const unhandled = unhandledPlatform(run.openUrl);
   if (unhandled) {
-    const provider = (PROVIDERS as readonly string[]).includes(unhandled) ? { provider: unhandled } : {};
-    void api("PATCH", `/runs/${run.id}`, { state: "blocked", blockedReason: "unsupported", ...provider });
+    void markUnhandled(run.id, unhandled);
     return tab.id;
   }
   // Signe de vie, sans changer l'état : l'onglet de ce remplissage est ouvert. Sur un site que
@@ -212,6 +217,12 @@ async function documentsState(): Promise<DocumentsState> {
 // --- messages ---------------------------------------------------------------------------
 async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: number, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const bound = await bindingOf(tabId);
+  if (req.type === "page.hello" && bound && unhandledPlatform(sender.url)) {
+    // Le script de page posé (au clic) sur une plateforme que le copilote ne mène pas au bout
+    // (Workday) : il ne sert aucun remplissage, et le panneau dit pourquoi (point 31).
+    await markUnhandled(bound.runId, unhandledPlatform(sender.url)!);
+    return { ok: true, data: null };
+  }
   if (req.type === "page.hello") {
     // Mode générique : la personne a dit oui à CE site pour ce remplissage (qui n'a pas d'annonce
     // reconnue) — document principal, https, même origine. Toutes les règles : binding.ts.
@@ -312,8 +323,16 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
     case "panel.site": {
       // L'adresse de l'onglet n'est lisible qu'après le clic sur l'icône (ou sur un hôte déclaré).
       const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      // Arrivée en route sur une plateforme que même le mode générique ne mène pas au bout
+      // (Workday, depuis le « Postuler » d'un agrégateur — point 31) : rien à proposer, on le dit.
+      const unhandled = unhandledPlatform(tab?.url);
+      const bound = await freshBinding(req.tabId);
+      if (unhandled && bound) {
+        await markUnhandled(bound.runId, unhandled);
+        return { ok: true, data: null };
+      }
       // D'après ce que le SERVEUR dit maintenant de l'annonce du remplissage ; injoignable : rien à proposer.
-      const site = pendingSite(await freshBinding(req.tabId), tab?.url);
+      const site = pendingSite(bound, tab?.url);
       // Un agrégateur ne se confirme jamais : le panneau dit d'aller d'abord chez l'employeur.
       return { ok: true, data: site ? { site, aggregator: isAggregator(tab?.url) } : null };
     }

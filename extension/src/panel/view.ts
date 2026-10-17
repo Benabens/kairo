@@ -186,17 +186,18 @@ const UNSUPPORTED_WITH_LOGIN: Partial<Record<string, string>> = {
 export const OPENING_PATIENCE_MS = 60_000;
 const NOT_SHOWN_UP = "Le formulaire ne s'est pas présenté au copilote. S'il demande une connexion, connecte-toi toi-même ; sinon recharge la page ou clique l'icône Kairo sur son onglet.";
 
-/** L'état du remplissage, en une phrase ; null : la liste des champs parle d'elle-même. */
-export function statusLine(view: RunView, now: number = Date.now()): string | null {
+/**
+ * L'état du remplissage, en une phrase ; null : la liste des champs parle d'elle-même.
+ * `waitedMs` : depuis quand le panneau voit ce remplissage « en ouverture » (pas depuis sa
+ * création : un remplissage d'un lot s'ouvre parfois bien après).
+ */
+export function statusLine(view: RunView, waitedMs = 0): string | null {
   const { state, blockedReason } = view.run;
   if (state === "blocked") {
     const withLogin = blockedReason === "unsupported" && view.run.provider ? UNSUPPORTED_WITH_LOGIN[view.run.provider] : undefined;
     return withLogin ?? BLOCKED[blockedReason ?? "error"];
   }
-  if (state === "queued" || state === "opening") {
-    const since = Date.parse(view.run.createdAt ?? "");
-    return Number.isFinite(since) && now - since > OPENING_PATIENCE_MS ? NOT_SHOWN_UP : "Ouverture du formulaire…";
-  }
+  if (state === "queued" || state === "opening") return waitedMs > OPENING_PATIENCE_MS ? NOT_SHOWN_UP : "Ouverture du formulaire…";
   if (state === "reading") return "Lecture du formulaire…";
   if (state === "resolving" || view.brain !== "idle") {
     // Le compte du propriétaire est servi par son Mac ; tous les autres par le service de Kairo.

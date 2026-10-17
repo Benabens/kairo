@@ -403,13 +403,23 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
     return () => chrome.runtime.onMessage.removeListener(listener);
   }, [refresh]);
 
+  // Depuis quand CE panneau voit le remplissage « en ouverture » : au-delà d'une minute, la ligne
+  // dit quoi faire au lieu d'attendre (point 31). Relu à chaque interrogation (toutes les 2 s).
+  const openingSince = useRef<number | null>(null);
+  const opening = view?.run.state === "queued" || view?.run.state === "opening";
+  useEffect(() => {
+    if (!opening) openingSince.current = null;
+    else openingSince.current ??= Date.now();
+  }, [opening, view]);
+
   if (!view) return <p className="status" role="status">{error ?? "Chargement…"}</p>;
 
+  const waitedMs = opening && openingSince.current !== null ? Date.now() - openingSince.current : 0;
   const { run, fields } = view;
   const frozen = run.state === "unconfirmed" || terminal;
   const groups = grouped(fields);
   const left = unreviewed(fields);
-  const status = statusLine(view);
+  const status = statusLine(view, waitedMs);
   const notice = noticeOf(view);
   const save = async (key: string, value: FieldValue): Promise<void> => {
     const reply = await api("PUT", `/runs/${runId}/fields/${encodeURIComponent(key)}`, { value, where: "panel" });

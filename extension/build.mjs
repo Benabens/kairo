@@ -35,7 +35,9 @@ const out = path.join(root, bench ? "dist-bench" : store ? "dist-store" : "dist"
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 /** Sites d'employeurs servis d'office dans le build du banc (voir l'en-tête). */
 // Les deux derniers : des sites fictifs « inconnus de Kairo », pour éprouver le mode générique.
-const BENCH_HOSTED = ["https://www.janestreet.com/*", "https://careers.example.org/*", "https://other.example.net/*"];
+// Banc seulement. Workday : simule l'accès que donne, en vrai, le clic sur l'icône (activeTab) —
+// le paquet distribué ne déclare aucun hôte Workday.
+const BENCH_HOSTED = ["https://www.janestreet.com/*", "https://careers.example.org/*", "https://other.example.net/*", "https://acme.wd5.myworkdayjobs.com/*"];
 const ICON_SIZES = [16, 32, 48, 128];
 /** Textes du manifeste (≤ 132 caractères pour la description : limite du Web Store). */
 const LOCALES = {

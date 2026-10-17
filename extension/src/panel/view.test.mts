@@ -302,8 +302,8 @@ describe("un exercice demandé par l'employeur (point 40 du test réel)", () => 
 
 describe("plus jamais « Ouverture du formulaire… » à vie (point 31 du test réel)", () => {
   const view = (run: Partial<RunView["run"]>): RunView =>
-    ({ run: { state: "opening", blockedReason: null, provider: null, createdAt: "2026-10-17T18:00:00.000Z", ...run } as RunView["run"], version: "v", brain: "idle", fields: [] });
-  const at = (seconds: number): number => Date.parse("2026-10-17T18:00:00.000Z") + seconds * 1000;
+    ({ run: { state: "opening", blockedReason: null, provider: null, createdAt: "2026-10-07T10:00:00.000Z", ...run } as RunView["run"], version: "v", brain: "idle", fields: [] });
+  const at = (seconds: number): number => seconds * 1000;
 
   it("Workday : pas encore pris en charge, et la connexion est à elle — dit tout de suite", () => {
     assert.equal(
@@ -316,7 +316,9 @@ describe("plus jamais « Ouverture du formulaire… » à vie (point 31 du test 
     );
   });
 
-  it("un formulaire qui ne s'est pas présenté après une minute : la phrase dit quoi faire", () => {
+  it("un formulaire qui ne s'est pas présenté après une minute d'attente VUE par le panneau : la phrase dit quoi faire", () => {
+    // Créé il y a dix jours (lot ouvert tard) : l'attente se compte depuis que le panneau la voit.
+    assert.equal(statusLine(view({})), "Ouverture du formulaire…");
     assert.equal(statusLine(view({}), at(30)), "Ouverture du formulaire…");
     assert.equal(
       statusLine(view({}), at(61)),

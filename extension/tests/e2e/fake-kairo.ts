@@ -91,6 +91,8 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   const retained = new Map<string, RetainedRow>();
   /** Pourquoi le remplissage attend (comme la base : seulement tant qu'il est « blocked »). */
   let blockedReason: RunSummary["blockedReason"] = null;
+  // La plateforme que la page (ou le service worker) a dite, comme le serveur la garde.
+  let provider: RunSummary["provider"] = options.provider ?? "greenhouse";
   const now = (): string => new Date().toISOString();
 
   const others = new Map((options.queue ?? []).map((q, i) => [q.id, { ...q, position: i + 1, state: "queued" as RunState }]));
@@ -98,7 +100,7 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
   const batchId = BATCH;
   const summary = (): RunSummary => ({
     id: RUN, applicationId: "22222222-2222-4222-8222-222222222222", batchId, position: 0, state, blockedReason: state === "blocked" ? blockedReason : null,
-    provider: options.provider ?? "greenhouse", openUrl: options.openUrl, formUrl: null, jobRef: options.jobRef, stepIndex: 0, stepCount: 1,
+    provider, openUrl: options.openUrl, formUrl: null, jobRef: options.jobRef, stepIndex: 0, stepCount: 1,
     counts: dossier ? runCounts(panelFields(dossier)) : null, job: options.job, createdAt: "2026-10-07T10:00:00.000Z",
   });
   const view = (): RunView => ({ run: summary(), version: String(version), brain: thinking ? "pending" : "idle", fields: dossier ? panelFields(dossier) : [] });
@@ -153,6 +155,7 @@ export async function startFakeKairo(options: FakeOptions): Promise<FakeKairo> {
       if (!patch) return [400, { error: { code: "invalid", message: "Requête illisible." } }];
       if (patch.state) state = patch.state;
       if (patch.blockedReason !== undefined) blockedReason = patch.blockedReason;
+      if (patch.provider !== undefined) provider = patch.provider;
       if (patch.writes && dossier) change(withWrites(dossier, patch.writes, now()));
       return [200, { run: summary() }];
     }
