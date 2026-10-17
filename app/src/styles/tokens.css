@@ -172,14 +172,16 @@
   --ink-3: oklch(49% 0.012 264);
   --ink-4: oklch(52% 0.012 264);
 
-  /* Accent = l'encre foncée de la référence (un seul accent), pas le périwinkle. */
-  --accent:        oklch(30% 0.045 265);
-  --accent-bright: oklch(30% 0.045 265);
-  --accent-solid:  oklch(29% 0.045 265);
-  --accent-solid-h:oklch(36% 0.045 265);
+  /* Accent = le périwinkle de Kairo (choix de Ben du 17/10, décision 2 du labo), assombri pour
+     tenir sur blanc (mesurés) : accent 6,9:1, texte accent-bright 8,2:1, blanc sur accent-solid
+     6,2:1 et sur son survol 7,7:1. */
+  --accent:        oklch(48% 0.17 274);
+  --accent-bright: oklch(44% 0.17 274);
+  --accent-solid:  oklch(50% 0.18 274);
+  --accent-solid-h:oklch(45% 0.18 274);
   --accent-ink:    oklch(99% 0 0);
-  --accent-soft:   color-mix(in oklab, var(--accent) 8%, transparent);
-  --accent-line:   color-mix(in oklab, var(--accent) 38%, var(--line));
+  --accent-soft:   color-mix(in oklab, var(--accent) 10%, transparent);
+  --accent-line:   color-mix(in oklab, var(--accent) 40%, var(--line));
 
   /* Sémantique et paliers : les mêmes teintes, assombries pour tenir 4,5:1 sur blanc. */
   --danger: oklch(52% 0.19 24);
@@ -206,8 +208,8 @@
   --sh-2: 0 4px 12px oklch(0% 0 0 / 0.08);
   --sh-3: 0 12px 32px oklch(0% 0 0 / 0.12);
 
-  /* Verre dépoli en clair : blanc translucide, item actif = l'encre foncée (le segment
-     « Today » de la référence), texte actif blanc. */
+  /* Verre dépoli en clair : blanc translucide, item actif = l'accent plein (comme le segment
+     actif « Today » de la référence), texte actif blanc. */
   --glass-bg:          oklch(100% 0 0 / 0.6);
   --glass-bg-fallback: oklch(98% 0.002 264 / 0.96);
   --glass-line:        oklch(0% 0 0 / 0.08);
