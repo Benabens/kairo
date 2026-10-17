@@ -123,7 +123,7 @@ test("« Ouvrir dans le copilote » : le site dit qu'un lot existe, l'extension 
   expect(await say({ type: "kairo:batch", batchId: "33333333-3333-4333-8333-333333333333" })).toEqual({ ok: true, opened: 1 });
   const page = await opening;
   // L'onglet est rattaché au remplissage et à SON annonce dès l'ouverture, à aucun document encore.
-  const bound = await ext.sw.evaluate(async () => Object.entries(await chrome.storage.session.get(null)).filter(([key]) => key.startsWith("tab:")).map(([, value]) => value));
+  const bound = await ext.sw.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([key]) => key.startsWith("tab:")).map(([, value]) => value));
   expect(bound).toEqual([{ runId: kairo.view().run.id, jobRef: "acme/4012345" }]);
   // Playwright ne sert pas la PREMIÈRE navigation d'un onglet ouvert par l'extension (hors
   // ligne : page d'erreur). On y charge l'adresse que l'extension a demandée.
@@ -174,7 +174,7 @@ test("« Ouvrir dans le copilote » sur un remplissage encore vivant : son ongle
   const reopening = ext.context.waitForEvent("page");
   expect(await say({ type: "kairo:run", runId: kairo.runId })).toEqual({ ok: true, opened: 1 });
   const again = await reopening;
-  const bound = await ext.sw.evaluate(async () => Object.entries(await chrome.storage.session.get(null)).filter(([key]) => key.startsWith("tab:")).map(([, value]) => value));
+  const bound = await ext.sw.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([key]) => key.startsWith("tab:")).map(([, value]) => value));
   expect(bound).toEqual([{ runId: kairo.runId, jobRef: "acme/4012345" }]);
   await again.goto(FORM);
   await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
@@ -395,4 +395,22 @@ test("une réponse que le cerveau retire (lieux en désaccord) quitte aussi la p
   await page.locator("#question_1").fill("Paris, London");
   await expect.poll(() => kairo.calls.filter((c) => c.path.endsWith("/survey")).length, { timeout: 15_000 }).toBe(2);
   await expect(page.locator("#first_name")).toHaveValue("", { timeout: 15_000 });
+});
+
+test("l'extension rechargée pendant que le formulaire est ouvert : l'envoi est quand même vu (point 28)", async ({ ext }) => {
+  const page = await openForm(ext);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  // Ce qu'un rechargement de l'extension (mise à jour, « Recharger » de chrome://extensions) fait
+  // au service worker : sa mémoire de session est vidée. (Le rechargement lui-même fait
+  // disparaître, dans ce Chromium de banc, une extension chargée en ligne de commande.)
+  await ext.sw.evaluate(async () => {
+    const keep = await chrome.storage.session.get(["access_token", "expires_at"]);
+    await chrome.storage.session.clear();
+    await chrome.storage.session.set(keep);
+  });
+  await page.bringToFront();
+  await page.locator("#gdpr_demographic_data_consent_given").check();
+  await page.getByRole("button", { name: "Submit application" }).click();
+  await expect(page.getByText("Thank you for applying.")).toBeVisible();
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("submitted");
 });
