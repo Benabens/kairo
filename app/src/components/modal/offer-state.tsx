@@ -12,8 +12,8 @@
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { fetchOfferExpiry } from "@/lib/data-actions";
-import { confirmQuestion, IN_PROCESS_BADGE, processLine, processOf, type CompanyProcess } from "@/lib/company-process";
-import { expiryHeadline, expiryWhy, type OfferExpiry } from "@/lib/offer-health";
+import { confirmQuestion, IN_PROCESS_BADGE, localToday as today, processDetail, processOf, type CompanyProcess } from "@/lib/company-process";
+import { EXPIRED_BADGE, expiryHeadline, expiryWhy, type OfferExpiry } from "@/lib/offer-health";
 import { useAppState, useAppStore } from "@/lib/store";
 
 /** L'expiration de l'offre, lue à l'ouverture de la fiche ; `undefined` tant qu'elle n'est pas lue. */
@@ -35,7 +35,7 @@ export function RetiredNotice({ expiry }: { expiry: OfferExpiry }) {
   return (
     <div className="m-sect offer-retired" role="status">
       <h3>
-        <span className="state-badge retired">Retirée</span> {expiryHeadline(expiry)}
+        <span className="state-badge retired">{EXPIRED_BADGE}</span> {expiryHeadline(expiry)}
       </h3>
       <p>{expiryWhy(expiry)}{expiry.evidence ? <span className="dim"> Vu : {expiry.evidence}.</span> : null}</p>
       <p className="dim">Kairo l&apos;a sortie de ton Inbox et de la file « À envoyer ». Elle reste ici et au Pipeline.</p>
@@ -49,7 +49,6 @@ export function useCompanyProcess(company: string | null | undefined): CompanyPr
   return processOf(company, state.companyProcesses);
 }
 
-const today = (): string => new Date().toISOString().slice(0, 10);
 
 /**
  * La ligne « En process chez X depuis le … » et son formulaire. `editRequest` : compteur que
@@ -112,7 +111,7 @@ export function CompanyProcessLine({ company, editRequest }: { company: string; 
   return (
     <div className="process-line">
       <span className="state-badge process">{IN_PROCESS_BADGE}</span>
-      <span className="process-text">{processLine(process).replace(/^En process /, "")}</span>
+      <span className="process-text">{processDetail(process)}</span>
       <button type="button" className="tlink-btn" onClick={() => { setSince(process.since); setNote(process.note ?? ""); setEditing(true); }}>Modifier</button>
       <button type="button" className="tlink-btn" onClick={() => void remove()} disabled={busy}>Retirer</button>
     </div>

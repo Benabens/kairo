@@ -36,6 +36,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from dedupe import direct_posting
 from liveness import Verdict, check_offer, is_aggregator
 from sources.ats import Listing
 from sources.boards import posting_id_of
@@ -170,13 +171,13 @@ def _expire(client: Any, items: list[dict], dry_run: bool) -> int:
     return done
 
 
-def _call(client: Any, name: str, ids: list[str], dry_run: bool) -> int:
+def _rpc_ids(client: Any, name: str, ids: list[str], dry_run: bool) -> int:
     if not ids or dry_run:
         return len(ids)
     return int(client.rpc(name, {"p_ids": ids}).execute().data or 0)
 
 
-def _item(row: dict, verdict: Verdict) -> dict[str, str]:
+def _expiry_item(row: dict, verdict: Verdict) -> dict[str, str]:
     return {"id": row["id"], "reason": verdict.reason or "", "evidence": verdict.evidence}
 
 
@@ -205,7 +206,7 @@ def run_boards(
             verdict = check_offer(http, row["url"], source=source, target=targets.get(source))
             report[f"vérifiées:{verdict.state}"] += 1
             if verdict.state == "expired":
-                expire.append(_item(row, verdict))
+                expire.append(_expiry_item(row, verdict))
             else:
                 checked.append(row["id"])
         report["à vérifier plus tard"] += max(0, len(plan.verify) - verify_per_board)
@@ -213,8 +214,8 @@ def run_boards(
             1 for item in expire if item["reason"] == "absent_from_board"
         )
         report["lignes expirées (avec copies)"] += _expire(client, expire, dry_run)
-        report["rouvertes"] += _call(client, "kairo_offer_reopen", plan.reopen, dry_run)
-        _call(client, "kairo_offer_checked", checked, dry_run)
+        report["rouvertes"] += _rpc_ids(client, "kairo_offer_reopen", plan.reopen, dry_run)
+        _rpc_ids(client, "kairo_offer_checked", checked, dry_run)
         if expire or plan.reopen:
             print(f"  {source:<48} expirées={len(expire):>4} rouvertes={len(plan.reopen):>3}"
                   + (f" à vérifier={len(plan.verify)}" if plan.verify else ""))
@@ -222,18 +223,36 @@ def run_boards(
 
 
 def _direct_copies(client: Any, row: dict) -> list[dict]:
-    """Les annonces directes tenues pour la même que cette reprise (091 : `duplicate_of`)."""
+    """Les annonces directes (`dedupe.direct_posting`) tenues pour la même que cette reprise
+    (091 : `duplicate_of`, dans un sens ou dans l'autre)."""
     ids = [row["duplicate_of"]] if row.get("duplicate_of") else []
+    columns = "id,source,url,expired_at"
     found = (
-        client.table("opportunity").select("id,source,expired_at").eq("duplicate_of", row["id"])
-        .execute().data
+        client.table("opportunity").select(columns).eq("duplicate_of", row["id"]).execute().data
     ) or []
     if ids:
-        found += (
-            client.table("opportunity").select("id,source,expired_at").in_("id", ids)
-            .execute().data
-        ) or []
-    return [c for c in found if str(c.get("source") or "").startswith("ats:")]
+        found += (client.table("opportunity").select(columns).in_("id", ids).execute().data) or []
+    return [c for c in found if direct_posting(c.get("source"), c.get("url"))]
+
+
+def _verdict(
+    client: Any, http: Any, row: dict, targets: dict[str, BoardTarget], *, today: date,
+    max_age: int,
+) -> Verdict:
+    """Le verdict d'une offre : une reprise d'agrégateur n'est jamais lue (sa copie directe ou
+    son âge), toute autre annonce est interrogée (`liveness.check_offer`)."""
+    source = row.get("source") or ""
+    if is_aggregator(row.get("url"), source):
+        return aggregator_verdict(row, _direct_copies(client, row), today=today, max_age=max_age)
+    return check_offer(http, row.get("url") or "", source=source, target=targets.get(source))
+
+
+def _shown(row: dict) -> str:
+    """Ce que le journal (public dans la CI) dit d'une offre : l'annonce du catalogue par son
+    nom, une offre ajoutée par un compte par son seul identifiant."""
+    if row.get("added_by"):
+        return f"offre privée {str(row.get('id'))[:8]}"
+    return f"{row.get('company')} — {row.get('title')}"
 
 
 def run_head(
@@ -253,31 +272,25 @@ def run_head(
     expire: list[dict] = []
     checked: list[str] = []
     for row in (rows or [])[:limit]:
-        source = row.get("source") or ""
-        if is_aggregator(row.get("url"), source):
-            verdict = aggregator_verdict(row, _direct_copies(client, row), today=today,
-                                         max_age=max_age)
-        else:
-            verdict = check_offer(http, row.get("url") or "", source=source,
-                                  target=targets.get(source))
+        verdict = _verdict(client, http, row, targets, today=today, max_age=max_age)
         report[verdict.state] += 1
         if verdict.state == "expired":
-            expire.append(_item(row, verdict))
-            print(f"  ✗ {row.get('company')} — {row.get('title')} : {verdict.evidence}")
+            expire.append(_expiry_item(row, verdict))
+            print(f"  ✗ {_shown(row)} : {verdict.evidence}")
         else:
             checked.append(row["id"])
             if verdict.state == "unknown":
-                print(f"  ? {row.get('company')} — {row.get('title')} : {verdict.evidence}")
+                print(f"  ? {_shown(row)} : {verdict.evidence}")
     report["lignes expirées (avec copies)"] = _expire(client, expire, dry_run)
-    _call(client, "kairo_offer_checked", checked, dry_run)
+    _rpc_ids(client, "kairo_offer_checked", checked, dry_run)
     return report
 
 
 def run_check(client: Any, http: Any, offer_id: str, targets: dict[str, BoardTarget],
-              *, dry_run: bool = False) -> Verdict:
+              *, max_age: int = AGGREGATOR_MAX_AGE_DAYS, dry_run: bool = False) -> Verdict:
     found = (
         client.table("opportunity").select("id,url,source,company,title,posted_at,scraped_at,"
-                                           "duplicate_of,expired_at")
+                                           "duplicate_of,added_by,expired_at")
         .eq("id", offer_id).execute().data
     ) or []
     if not found:
@@ -285,16 +298,11 @@ def run_check(client: Any, http: Any, offer_id: str, targets: dict[str, BoardTar
     row = found[0]
     if row.get("expired_at"):
         return Verdict("expired", evidence="déjà expirée")
-    source = row.get("source") or ""
-    if is_aggregator(row.get("url"), source):
-        verdict = aggregator_verdict(row, _direct_copies(client, row), today=date.today())
-    else:
-        verdict = check_offer(http, row.get("url") or "", source=source,
-                              target=targets.get(source))
+    verdict = _verdict(client, http, row, targets, today=date.today(), max_age=max_age)
     if verdict.state == "expired":
-        _expire(client, [_item(row, verdict)], dry_run)
+        _expire(client, [_expiry_item(row, verdict)], dry_run)
     elif verdict.state == "open":
-        _call(client, "kairo_offer_checked", [row["id"]], dry_run)
+        _rpc_ids(client, "kairo_offer_checked", [row["id"]], dry_run)
     return verdict
 
 
@@ -344,7 +352,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if not args.offer:
                 ap.error("--offer est requis pour la passe check")
-            verdict = run_check(client, http, args.offer, targets, dry_run=args.dry_run)
+            verdict = run_check(client, http, args.offer, targets, max_age=args.aggregator_days,
+                                dry_run=args.dry_run)
             print(f"{args.offer} : {verdict.state} {verdict.reason or ''} {verdict.evidence}")
             return 0
     took = (datetime.now() - started).total_seconds()

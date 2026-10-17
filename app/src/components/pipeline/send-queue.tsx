@@ -56,7 +56,11 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   }, [store]);
 
   // Entreprises où la personne est déjà en process (126) : leurs lignes restent hors du lot.
-  const rows = sendQueue(tracked, state.events, facts, everything, state.companyProcesses);
+  // Les annonces retirées connues dès le chargement (125) comptent avant que les faits arrivent.
+  const known = Object.keys(state.offerExpiries).length
+    ? Object.fromEntries([...new Set([...Object.keys(facts), ...Object.keys(state.offerExpiries)])].map((id) => [id, { ...facts[id], expired: facts[id]?.expired ?? state.offerExpiries[id] ?? null }]))
+    : facts;
+  const rows = sendQueue(tracked, state.events, known, everything, state.companyProcesses);
   if (rows.length === 0) return null;
   const plan = queuePlan(rows);
   // Le plafond de candidatures d'un employeur : dit AVANT de partir, et ses lignes en trop restent hors du lot.

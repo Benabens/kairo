@@ -617,6 +617,33 @@ describe("GET /runs/:id : une annonce retirée pendant le remplissage", () => {
     assert.deepEqual([runRow(id).state, runRow(id).blocked_reason], ["blocked", "posting_closed"]);
   });
 
+  it("déjà bloqué pour une autre raison (« Formulaire introuvable » sur une page morte) : il dit maintenant « offre retirée »", async () => {
+    const [id] = await start();
+    Object.assign(runRow(id), { state: "blocked", blocked_reason: "no_form" });
+    Object.assign(db.tables.my_opportunity.find((o) => o.id === OPP)!, { expired_at: "2026-10-17T06:12:00.000Z", expired_reason: "http_gone" });
+    const [, body] = await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } });
+    assert.deepEqual([(body.run as Row).state, (body.run as Row).blockedReason], ["blocked", "posting_closed"]);
+  });
+
+  it("« retirée » tient : ni la page ni un relevé ne relancent le remplissage tant que l'annonce est retirée", async () => {
+    const [id] = await start();
+    Object.assign(db.tables.my_opportunity.find((o) => o.id === OPP)!, { expired_at: "2026-10-17T06:12:00.000Z", expired_reason: "http_gone" });
+    await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } });
+    const [status, body] = await call(R.run.PATCH, "PATCH", `/runs/${id}`, { body: { state: "filling" }, params: { id } });
+    assert.equal(status, 200);
+    assert.deepEqual([(body.run as Row).state, runRow(id).state, runRow(id).blocked_reason], ["blocked", "blocked", "posting_closed"]);
+    const [surveyed, refused] = await call(R.survey.POST, "POST", `/runs/${id}/survey`, { params: { id }, body: { step: 0, survey: surveyOf([question()]) } });
+    assert.deepEqual([surveyed, (refused.error as Row).code], [409, "offer_expired"]);
+    assert.equal(db.tables.copilot_task.length, 0);
+  });
+
+  it("fermée par la page seule (l'extension a vu l'annonce close), mais ouverte pour Kairo : la page peut la relancer", async () => {
+    const [id] = await start();
+    Object.assign(runRow(id), { state: "blocked", blocked_reason: "posting_closed" });
+    const [, body] = await call(R.run.PATCH, "PATCH", `/runs/${id}`, { body: { state: "filling" }, params: { id } });
+    assert.equal((body.run as Row).state, "filling");
+  });
+
   it("annonce ouverte, ou base d'avant la 125 : rien ne change", async () => {
     const [id] = await start();
     db.without125 = true;

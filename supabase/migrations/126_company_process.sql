@@ -33,8 +33,6 @@ create table if not exists public.company_process (
              constraint company_process_company_check
              check (btrim(company) <> '' and char_length(company) <= 200),
   match_key  text not null,
-  status     text not null default 'in_process'
-             constraint company_process_status_check check (status in ('in_process')),
   since      date not null default current_date
              constraint company_process_since_check check (since <= current_date + 1),
   note       text
@@ -98,11 +96,11 @@ $$;
 -- alias de l'organisation du Réseau que ce nom désigne (alias explicites seulement).
 -- -----------------------------------------------------------------------------
 create or replace function public.company_process_list()
-returns table (id uuid, company text, status text, since date, note text, keys text[])
+returns table (id uuid, company text, since date, note text, keys text[])
 language sql stable security invoker
 set search_path = pg_catalog, public, reseau, extensions
 as $$
-  select p.id, p.company, p.status, p.since, p.note,
+  select p.id, p.company, p.since, p.note,
          array(
            select distinct k from (
              select p.match_key as k

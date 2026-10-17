@@ -474,8 +474,29 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .process-form .process-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; font-size: 1.2rem; color: var(--ink-3); }
 .process-acts { display: flex; gap: 8px; margin-top: 10px; }
 .process-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--warn) 32%, var(--line)); border-radius: var(--r-2); background: color-mix(in oklab, var(--warn) 7%, transparent); font-size: 1.2rem; line-height: 1.45; color: var(--ink-2); }
-.process-confirm .dim, .offer-retired .dim { color: var(--ink-4); }
+/* ink-3 : le fond teinté de l'encadré est trop clair pour ink-4 (DESIGN.md, contrastes). */
+.process-confirm .dim, .offer-retired .dim { color: var(--ink-3); }
 .process-confirm .process-acts { flex-direction: column; gap: 6px; }
+/* Pipeline › En process : liste et ajout dans le même panneau (pas un menu : il porte un formulaire). */
+.process-menu { width: min(340px, calc(100vw - 32px)); padding: 10px 12px; }
+.process-list { display: grid; gap: 6px; margin-bottom: 10px; }
+.process-list li { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; color: var(--ink-2); }
+.process-list .process-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.process-empty, .process-help { font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+.process-empty { margin-bottom: 10px; }
+.process-help { margin-top: 8px; }
+.process-add { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 1.2rem; color: var(--ink-3); }
+.process-add .btn { grid-column: 2; justify-self: start; }
+.process-menu.r-menu { max-height: min(480px, 70vh); }
+/* Dans ce panneau, les boutons ne sont pas des entrées de menu (pleine largeur) : lien et bouton d'envoi gardent leur forme. */
+.process-menu button.tlink-btn { flex: none; width: auto; height: auto; min-height: 24px; padding: 0 2px; background: none; }
+.process-menu .process-add button[type="submit"] { width: auto; justify-content: center; }
+/* Téléphone : le bouton est à gauche, le panneau ne tient pas aligné à droite — feuille en bas d'écran. */
+@media (max-width: 560px) {
+  .process-menu.r-menu { position: fixed; left: 16px; right: 16px; bottom: 16px; top: auto; width: auto; z-index: var(--z-dropdown); }
+  .process-add { grid-template-columns: minmax(0, 1fr); }
+  .process-add .btn { grid-column: 1; }
+}
 .process-confirm .process-acts .btn { width: 100%; justify-content: center; }
 .process-confirm p + p { margin-top: 2px; }
 .offer-retired h3 { display: flex; align-items: center; gap: 8px; }

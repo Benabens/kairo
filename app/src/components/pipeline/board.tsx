@@ -69,6 +69,7 @@ import {
 } from "@/lib/pipeline-board";
 import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib/types";
 import { SendQueue } from "./send-queue";
+import { ProcessMenu } from "./process-menu";
 import { IN_PROCESS_BADGE, processLine, processOf } from "@/lib/company-process";
 import { EXPIRED_BADGE, expiryHeadline } from "@/lib/offer-health";
 
@@ -457,6 +458,7 @@ export function Board() {
             {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
           </p>
           <div className="board-tools">
+            <ProcessMenu />
             <DropMenu
               label="Couloirs"
               value={mode}

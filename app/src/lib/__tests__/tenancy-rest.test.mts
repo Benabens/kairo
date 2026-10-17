@@ -42,6 +42,8 @@ const data = await import("../data");
 const { defaultInboxQuery } = data;
 const board = await import("../pipeline-board");
 const boardPrefs = await import("../pipeline-prefs");
+const processDb = await import("../company-process-db");
+const offerHealthDb = await import("../offer-health-db");
 
 function psql(sql: string): string {
   return execFileSync("psql", [DB!, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"], { input: sql, encoding: "utf8" }).trim();
@@ -58,7 +60,8 @@ async function signedIn(userId: string, email: string): Promise<SupabaseClient> 
 }
 
 const CLEAN = `truncate public.opportunity cascade; delete from public.profile; delete from public.scrape_run;
-  delete from public.llm_job; delete from public.pipeline_pref; delete from auth.users where id = '${ALICE}';`;
+  delete from public.llm_job; delete from public.pipeline_pref; delete from public.company_process;
+  delete from auth.users where id = '${ALICE}';`;
 
 describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_REST_URL / KAIRO_TEST_REST_DB_URL absents" }, () => {
   let ben: SupabaseClient;
@@ -238,6 +241,38 @@ describe("deux comptes, une app (PostgREST réel)", { skip: REST && DB ? false :
     assert.deepEqual(await boardPrefs.readPipelinePrefs(anon), board.DEFAULT_PIPELINE_PREFS);
     await assert.rejects(boardPrefs.writePipelinePrefs(anon, mine), /permission denied/);
     assert.equal(psql("select count(*) from public.pipeline_pref"), "2");
+  });
+
+  it("« en process » par entreprise (126) : chaque compte ses entreprises, alias de SON Réseau seulement", async () => {
+    await processDb.writeCompanyProcess(alice, { company: "Qube Research & Technologies", since: "2026-10-12", note: "OA" });
+    await processDb.writeCompanyProcess(ben, { company: "Squarepoint Capital", since: null, note: null });
+    // La même écrite autrement : la même ligne.
+    await processDb.writeCompanyProcess(alice, { company: "qube  research & technologies", since: "2026-10-14", note: null });
+    const hers = await processDb.readCompanyProcesses(alice);
+    assert.deepEqual(hers.map((p) => [p.company, p.since, p.keys]), [["qube research & technologies", "2026-10-14", ["qube research technologies"]]]);
+    assert.deepEqual((await processDb.readCompanyProcesses(ben)).map((p) => p.company), ["Squarepoint Capital"]);
+    // Le chargement du shell la porte, pour l'Inbox et le copilote.
+    assert.equal((await data.supabaseBootstrapData(alice)).companyProcesses.length, 1);
+    // Ben ne retire pas la ligne d'Alice ; Alice retire la sienne.
+    await processDb.deleteCompanyProcess(ben, hers[0].id);
+    assert.equal(psql("select count(*) from public.company_process"), "2");
+    await processDb.deleteCompanyProcess(alice, hers[0].id);
+    assert.deepEqual(await processDb.readCompanyProcesses(alice), []);
+    // Sans session : rien à lire, rien à écrire.
+    const anon = createClient(REST!, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+    assert.deepEqual(await processDb.readCompanyProcesses(anon), []);
+    await assert.rejects(processDb.writeCompanyProcess(anon, { company: "X", since: null, note: null }));
+  });
+
+  it("une annonce retirée (125) se lit par chaque compte qui voit l'offre, jamais écrite par lui", async () => {
+    psql(`update public.opportunity set expired_at = now(), expired_reason = 'http_gone', expired_evidence = 'HTTP 404' where id = '${offer.shared}'`);
+    const seen = await offerHealthDb.readOfferExpiries(alice, [offer.shared, offer.top]);
+    assert.deepEqual(Object.keys(seen), [offer.shared]);
+    assert.equal(seen[offer.shared].reason, "http_gone");
+    assert.deepEqual(Object.keys(await offerHealthDb.readOfferExpiries(ben, [offer.shared])), [offer.shared]);
+    const { error } = await alice.from("opportunity").update({ expired_at: null, expired_reason: null }).eq("id", offer.shared).select("id");
+    assert.equal(psql(`select expired_reason from public.opportunity where id = '${offer.shared}'`), "http_gone", error?.message ?? "aucune ligne écrite");
+    psql(`update public.opportunity set expired_at = null, expired_reason = null, expired_evidence = null where id = '${offer.shared}'`);
   });
 
   it("une offre ajoutée à la main est privée ; une annonce du catalogue est réutilisée, chacun sa candidature", async () => {

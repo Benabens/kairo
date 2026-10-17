@@ -162,7 +162,7 @@ const BLOCKED: Record<BlockedReason, string> = {
   // Jamais de compte créé ni de mot de passe saisi par le copilote (spec § 1) : il le dit, et dit quoi faire si rien ne repart.
   login_required: "Ce site demande une connexion avant le formulaire. Connecte-toi (ou crée ton compte) toi-même : je ne le fais jamais à ta place. Je reprends dès que le formulaire s'affiche ; si rien ne repart, reclique l'icône Kairo.",
   // Annonce retirée par l'employeur (passe de nuit de Kairo, migration 125 ; test réel du 17/10).
-  posting_closed: "Offre retirée : l'annonce n'est plus en ligne. Kairo l'a sortie de ton Inbox et de la file « À envoyer ».",
+  posting_closed: "Offre retirée : l'annonce n'est plus en ligne.",
   no_form: "Formulaire introuvable sur cette page.",
   needs_permission: "Kairo n'a pas accès à ce site.",
   unsupported: "Ce site n'est pas encore géré par le copilote.",

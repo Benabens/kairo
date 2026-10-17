@@ -45,6 +45,12 @@ describe("en process par entreprise : alias explicites seulement", () => {
     assert.equal(P.processOf(null, list), null);
   });
 
+  it("la liste du Pipeline, et la date du jour à l'heure de la personne", () => {
+    assert.equal(P.processSummary(qrt), "QRT · depuis le 12 oct. · OA envoyé");
+    // 00:30 le 18 octobre à l'heure locale : c'est le 18, même si UTC dit encore le 17.
+    assert.equal(P.localToday(new Date(2026, 9, 18, 0, 30)), "2026-10-18");
+  });
+
   it("la ligne de la fiche et la question avant le copilote", () => {
     assert.equal(P.processLine(qrt), "En process chez QRT depuis le 12 oct. · OA envoyé");
     assert.equal(P.processLine({ ...qrt, note: null }), "En process chez QRT depuis le 12 oct.");

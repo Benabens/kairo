@@ -15,7 +15,10 @@ Branche `offers-health`, migrations **125** et **126** (écrites, testées en lo
   (`<title>Poste @ Société</title>`, og:title) ; une annonce retirée rend la coquille seule
   (`<title>Jobs</title>`) — c'est le « Page not found » que Ben a vu, en 200.
   Toujours `PoliteHttp` (1 req/s par hôte, robots.txt, KairoBot) par `public_client()`. Défi anti-robot,
-  robots.txt fermé, panne : verdict « inconnu », **jamais** « retirée ». LinkedIn / Indeed jamais lus.
+  robots.txt fermé, panne, réponse illisible : verdict « inconnu », **jamais** « retirée ». LinkedIn / Indeed
+  jamais lus. Workday / Eightfold : 404 de leur API, ou API qui ne rend plus rien pour l'annonce (« liste
+  vide ») = retirée ; une adresse Workday ajoutée par un compte (sans board au registre) se lit aussi par
+  l'API, la plateforme étant reconnue à l'adresse.
 - **Absente du board = expirée** : chaque board liste maintenant TOUTES ses annonces au scan, avant le
   filtre de titres (`ATSBoardsSource.listings` → `run.py` écrit `*.listing.json`). Greenhouse, Lever,
   Ashby rendent leur liste entière : une annonce du catalogue qui n'y est plus est expirée. Un connecteur
@@ -38,9 +41,11 @@ Branche `offers-health`, migrations **125** et **126** (écrites, testées en lo
   copilote. **Pipeline** : badge RETIRÉE sur la carte (le lieu s'efface, la société se rogne avant le badge).
 - **Copilote** : `POST /batches` refuse une offre retirée (409 `offer_expired`, rien n'est créé) ;
   `GET /runs/:id` passe un remplissage vivant en `blocked` / `posting_closed` si l'annonce est retirée
-  depuis ; le panneau dit « Offre retirée : l'annonce n'est plus en ligne. Kairo l'a sortie de ton Inbox et
-  de la file « À envoyer ». » (coordonné avec la session `copilot-s5` : elle ne touche ni `postBatch`, ni
-  `getRun`, ni cette ligne).
+  depuis — même déjà bloqué pour une autre raison (« Formulaire introuvable » sur une page morte) ; tant que
+  la base dit l'annonce retirée, ni la page (`PATCH`) ni un relevé (`POST survey`, 409 `offer_expired`) ne
+  le relancent ; fermé par la page seule (l'extension a vu l'annonce close, Kairo non), il reste rouvrable.
+  Le panneau dit « Offre retirée : l'annonce n'est plus en ligne. » (coordonné avec la session `copilot-s5` :
+  elle ne touche ni `postBatch`, ni `getRun`, ni cette ligne).
 
 ### « En process » par entreprise (#38)
 
@@ -50,7 +55,8 @@ Branche `offers-health`, migrations **125** et **126** (écrites, testées en lo
   nom + les alias de l'organisation du Réseau que ce nom désigne (« QRT » ↔ « Qube Research &
   Technologies » si Ben les a liés dans le Réseau) ; jamais par ressemblance (« Qube » seul ne marche pas).
 - **Saisie à la main** : fiche › Plus › « Je suis en process chez X » (date, note) ; Modifier / Retirer sur
-  la ligne. Depuis le Pipeline : la carte ouvre la fiche (même menu).
+  la ligne. **Pipeline › « En process »** (à côté de « Couloirs ») : la liste, Retirer, et « Ajouter » une
+  entreprise par son nom — même sans offre dans Kairo (téléphone : feuille en bas d'écran).
 - **Inbox** : badge EN PROCESS sur les offres de l'entreprise (infobulle : depuis quand, note).
   **Pipeline** : même badge ; la file « À envoyer » garde ces lignes **hors du lot**, avec la raison.
 - **Copilote** : la fiche pose la question avant (« Tu es déjà en process chez QRT (depuis le 12 oct.).
@@ -125,6 +131,13 @@ de Ben seulement au début), quelle fréquence (la passe de nuit), et l'accord e
 
 ## 7. Limites connues
 
+- **À l'ouverture d'une fiche** (« si c'est peu coûteux ») : pas de vérification en direct. Vercel ne lit jamais
+  une adresse externe (règle du dépôt) et la politesse (robots.txt, 1 req/s) vit dans le scraper ; la fiche lit
+  le verdict de la nuit. Le moins coûteux et le plus juste serait l'extension : elle a déjà la vraie page
+  ouverte et sait la dire close (`posting_closed`) — lui faire signaler ce cas à Kairo (`offers_health.py
+  check --offer` côté worker) fermerait l'offre pour tous. À décider avec la session copilote.
+- SmartRecruiters (Ubisoft, seul board, robots.txt fermé) ne donne pas de liste : seule la passe de tête.
+
 - Workday / Eightfold / sites maison : une annonce de tête qui n'est pas dans une liste du jour est
   vérifiée par le `detail()` du connecteur ; une page en JavaScript sans API reste « inconnue ».
 - Une offre d'un board sorti du registre (Jane Street et DeepMind sur Greenhouse) n'est plus listée nulle
@@ -143,4 +156,21 @@ uv run python offers_health.py boards|head [--dry-run] · check --offer <id>
 ```
 
 Captures (données de démonstration) : `captures/` — Inbox (badge), fiche en process (ligne, formulaire,
-question 1440 et 390), fiche d'une offre retirée, Pipeline.
+question 1440 et 390), fiche d'une offre retirée, Pipeline (badge RETIRÉE, menu « En process » 1440 et 390).
+
+## 9. Relecture avant la PR (mp-code-review, deux axes)
+
+Corrigé : contraste du texte secondaire dans l'encadré de la question (ink-3) ; `company_process` dans
+`docs/TENANCY.md` § 2 et test à deux comptes par un vrai PostgREST (`tenancy-rest.test.mts`) ; colonne
+`status` (jamais lue) retirée de la 126 ; annonce directe reconnue par `dedupe.direct_posting` ; le journal
+de la CI ne nomme jamais une offre ajoutée par un compte ; `check` respecte le seuil d'âge ; lecture des
+expirations par paquets de 100 (une adresse GET de 500 identifiants dépassait) ; date du formulaire à l'heure
+locale ; remplissage « retirée » collant et pris même s'il était bloqué ; une exception d'un connecteur ne
+coupe plus la passe ; Workday « liste vide » et adresses sans board ; entrée depuis le Pipeline ; la file
+« À envoyer » connaît les annonces retirées dès le chargement ; phrase du panneau juste aussi quand c'est
+l'extension qui voit l'annonce close. Gardé (justifié) : la file garde hors du lot les entreprises en process
+(sinon le lot entier serait refusé par le serveur) ; badge RETIRÉE au Pipeline et échéances d'Aujourd'hui
+filtrées (« sortie de l'Inbox » vaut pour tout ce qui sert à trier) ; réouverture automatique quand l'annonce
+revient (sinon une absence passagère d'un board fermerait une offre pour toujours) ; seuil d'âge réglable
+(décision à Ben) ; `getRun` écrit l'état bloqué (le remplissage doit vraiment s'arrêter, pas seulement
+s'afficher arrêté) ; une lecture par clé à chaque interrogation du panneau (toutes les 2 s, coût négligeable).

@@ -646,6 +646,21 @@ async function refuseOverEmployerLimit(sb: SupabaseClient, apps: JobRow[]): Prom
   }
 }
 
+const RETIRED_RUN = "Offre retirée : l'annonce n'est plus en ligne. Rien n'est rempli.";
+
+/** Le remplissage est arrêté sur « annonce fermée » (par Kairo ou par la page). */
+const isRetiredRun = (run: RunRow): boolean => run.state === "blocked" && run.blocked_reason === "posting_closed";
+
+/** L'annonce de cette offre est retirée pour Kairo (passe de nuit, 125) ; sans la 125 : non. */
+async function retiredOffer(sb: SupabaseClient, opportunityId: string): Promise<boolean> {
+  return Boolean((await readOfferExpiries(sb, [opportunityId]))[opportunityId]);
+}
+
+async function retiredOfRun(sb: SupabaseClient, run: RunRow): Promise<boolean> {
+  const [app] = await rows<{ opportunity_id: string }>(sb.from("application").select("opportunity_id").eq("id", run.application_id));
+  return app ? retiredOffer(sb, app.opportunity_id) : false;
+}
+
 /**
  * Test réel du 17/10 (#32, #38). Une offre dont l'annonce est retirée (passe de nuit,
  * migration 125) n'est jamais préparée : le panneau chargeait à vide. Une entreprise où la
@@ -833,8 +848,9 @@ export function getRun(request: Request, id: string): Promise<Response> {
     let run = await runOf(sb, id);
     const app = await applicationOf(sb, run.application_id);
     // L'annonce a été retirée depuis l'ouverture (passe de nuit, 125) : le panneau ne charge
-    // plus un formulaire mort, il dit « offre retirée » (raison `posting_closed`, 080).
-    if (!["submitted", "abandoned", "blocked"].includes(run.state) && (await readOfferExpiries(sb, [app.opportunity_id]))[app.opportunity_id]) {
+    // plus un formulaire mort, il dit « offre retirée » (raison `posting_closed`, 080) — même
+    // bloqué pour une autre raison (« Formulaire introuvable » sur une page morte).
+    if (!TERMINAL_STATES.includes(run.state) && !isRetiredRun(run) && (await retiredOffer(sb, app.opportunity_id))) {
       const [closed] = await rows<RunRow>(
         sb.from("copilot_run").update({ state: "blocked", blocked_reason: "posting_closed" }).eq("id", run.id).select(RUN_COLUMNS),
       );
@@ -867,6 +883,9 @@ export function patchRun(request: Request, id: string): Promise<Response> {
     if (state === "blocked" && !blockedReason) refuse(400, "invalid", "Un remplissage bloqué dit pourquoi.");
     if (patch.blockedReason && state !== "blocked") refuse(400, "invalid", "Une raison de blocage va avec l'état « blocked ».");
 
+    // « Retirée » tient tant que la base dit l'annonce retirée (125) : la page n'y relance rien.
+    // Fermée par la page seule (l'extension l'a vue close) : elle peut la rouvrir.
+    const keepClosed = isRetiredRun(run) && !(state === "blocked" && blockedReason === "posting_closed") && (await retiredOfRun(sb, run));
     const now = deps.now().toISOString();
     const writes = patch.writes ?? {};
     const { app, dossier } = await changeDossier(sb, run.application_id, (d) => {
@@ -874,8 +893,8 @@ export function patchRun(request: Request, id: string): Promise<Response> {
       return next === d ? null : { dossier: next };
     });
     const updated = await updateRun(sb, run, {
-      state,
-      blocked_reason: blockedReason,
+      state: keepClosed ? "blocked" : state,
+      blocked_reason: keepClosed ? "posting_closed" : blockedReason,
       heartbeat_at: now,
       ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
       ...(patch.formUrl !== undefined ? { form_url: patch.formUrl } : {}),
@@ -902,6 +921,8 @@ export function postSurvey(request: Request, id: string): Promise<Response> {
     const sb = await sessionOf(request);
     const run = await runOf(sb, id);
     mustBeLive(run);
+    // Une annonce retirée (125) ne se résout plus : aucune tâche n'est déposée pour elle.
+    if (isRetiredRun(run) && (await retiredOfRun(sb, run))) refuse(409, "offer_expired", RETIRED_RUN);
     // Le corps brut peut dépasser le relevé assaini (clés jetées) : garde large ici, exacte ensuite.
     const body = await bodyOf(request, MAX_SURVEY_BYTES * 2, SURVEY_TOO_BIG);
     const read = sanitizeSurvey(body.survey) ?? refuse(400, "invalid", "Relevé illisible.");

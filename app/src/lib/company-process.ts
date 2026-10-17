@@ -47,8 +47,23 @@ export function processOf(company: string | null | undefined, list: readonly Com
 
 const day = (since: string): string => formatDateShort(`${since.slice(0, 10)}T12:00:00Z`);
 
+/** « chez QRT depuis le 12 oct. · OA envoyé » — ce qui suit le badge EN PROCESS. */
+export function processDetail(p: CompanyProcess): string {
+  return `chez ${p.company} depuis le ${day(p.since)}${p.note ? ` · ${p.note}` : ""}`;
+}
+
+/** « QRT · depuis le 12 oct. · OA envoyé » — une ligne de la liste du Pipeline. */
+export function processSummary(p: CompanyProcess): string {
+  return `${p.company} · depuis le ${day(p.since)}${p.note ? ` · ${p.note}` : ""}`;
+}
+
+/** Aujourd'hui, à l'heure de la personne (AAAA-MM-JJ) — pas en UTC : à 1 h à Lausanne, c'est déjà demain. */
+export function localToday(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 export function processLine(p: CompanyProcess): string {
-  return `En process chez ${p.company} depuis le ${day(p.since)}${p.note ? ` · ${p.note}` : ""}`;
+  return `En process ${processDetail(p)}`;
 }
 
 /** La question avant que le copilote prépare une candidature dans l'entreprise. */

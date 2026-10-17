@@ -186,3 +186,49 @@ def test_une_panne_du_site_ne_dit_rien():
     verdict = check_offer(http, url)
     assert verdict.state == "unknown"
     assert "503" in verdict.evidence or "injoignable" in verdict.evidence
+
+
+WORKDAY_URL = (
+    "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/"
+    "US-CA-Santa-Clara/Fake-Intern_JR0000001"
+)
+
+
+def test_une_adresse_workday_sans_board_du_registre_se_lit_quand_meme_par_son_api():
+    """Une offre ajoutée par un compte (pas de cible au registre) : la plateforme se reconnaît
+    à l'adresse, son API répond — jamais la coquille JavaScript de la page."""
+    http, seen = replay(
+        route(
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/job/",
+            404,
+            body=fixture("workday_job_gone.json"),
+        )
+    )
+    verdict = check_offer(http, WORKDAY_URL, source="manual")
+    assert (verdict.state, verdict.reason) == ("expired", "api_gone")
+    assert all("/wday/cxs/" in r.url.path for r in seen)
+
+
+def test_une_api_qui_ne_rend_plus_rien_pour_l_annonce():
+    """« Liste vide » : l'API répond 200 sans titre ni texte pour l'annonce."""
+    http, _ = replay(
+        route(
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/job/",
+            200,
+            body='{"jobPostingInfo": {}}',
+        )
+    )
+    verdict = check_offer(http, WORKDAY_URL, source=NVIDIA.source, target=NVIDIA)
+    assert (verdict.state, verdict.reason) == ("expired", "api_gone")
+
+
+def test_une_reponse_illisible_d_un_connecteur_ne_dit_rien():
+    http, _ = replay(
+        route(
+            "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/job/",
+            200,
+            body="[1, 2]",
+        )
+    )
+    verdict = check_offer(http, WORKDAY_URL, source=NVIDIA.source, target=NVIDIA)
+    assert verdict.state == "unknown"

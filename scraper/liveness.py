@@ -94,11 +94,26 @@ def check_offer(
     if is_aggregator(url, source):
         return Verdict("unknown", evidence="agrégateur : jamais lu par Kairo")
     try:
-        return _check(http, url, target)
+        return _check(http, url, target or _target_of(url))
     except Blocked as exc:
         return Verdict("unknown", evidence=str(exc)[:200])
     except (RuntimeError, httpx.HTTPError) as exc:
         return Verdict("unknown", evidence=f"injoignable — {str(exc)[:160]}")
+    except Exception as exc:  # noqa: BLE001 — une réponse illisible ne dit rien, et n'arrête pas la passe
+        return Verdict("unknown", evidence=f"réponse illisible — {type(exc).__name__}")
+
+
+def _target_of(url: str) -> BoardTarget | None:
+    """Une adresse d'une plateforme de connecteur sans board au registre (offre ajoutée par un
+    compte) : la plateforme se reconnaît à l'adresse seule (`detect`), pour lire son API."""
+    for provider, connector in CONNECTORS.items():
+        if not connector.posting_id(url):
+            continue
+        found = connector.detect(url, "")
+        if found:
+            return BoardTarget(provider=provider, name="", slug=found["slug"],
+                               params=found.get("params") or {})
+    return None
 
 
 def _check(http: PoliteHttp, url: str, target: BoardTarget | None) -> Verdict:
@@ -115,14 +130,18 @@ def _check(http: PoliteHttp, url: str, target: BoardTarget | None) -> Verdict:
     connector = CONNECTORS.get(target.provider) if target is not None else None
     if connector is not None and target is not None:
         posting = connector.posting_id(url) or url
+        site = target.name or "de l'employeur"
         try:
-            connector.detail(http, target, Stub(id=posting, title="", location="", url=url))
+            found = connector.detail(http, target, Stub(id=posting, title="", location="", url=url))
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             if status in (404, 410):
-                evidence = f"le site {target.name} ne connaît plus l'annonce"
-                return Verdict("expired", "api_gone", evidence)
+                return Verdict("expired", "api_gone", f"le site {site} ne connaît plus l'annonce")
             return Verdict("unknown", evidence=f"HTTP {status}")
+        # « Liste vide » : l'API répond, mais plus rien pour cette annonce (ni titre ni texte).
+        if not found.title.strip() and not (found.description or "").strip():
+            evidence = f"le site {site} ne rend plus rien pour l'annonce"
+            return Verdict("expired", "api_gone", evidence)
         return Verdict("open")
     return read_page(url, http.get(url))
 

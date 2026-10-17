@@ -189,3 +189,18 @@ def test_la_passe_des_boards_expire_les_absentes_et_rouvre_les_revenues():
     assert db.calls["reopen"] == ["back"]
     assert report["rouvertes"] == 1
     assert seen == []  # une liste complète suffit : aucune requête
+
+
+def test_le_journal_ne_nomme_jamais_une_offre_ajoutee_par_un_compte(capsys):
+    """Le bilan de la passe part dans le résumé public de la CI : une offre privée n'y est
+    désignée que par son identifiant."""
+    head = [{"id": "5e1f0000-0000-4000-8000-000000000001", "url": PINELY, "source": "manual",
+             "company": "Startup secrète", "title": "Stage confidentiel", "posted_at": None,
+             "scraped_at": "2026-10-13T06:00:00+00:00", "duplicate_of": None,
+             "added_by": "a11ce000-0000-4000-8000-0000000a11ce"}]
+    db = recording_db(head=head)
+    http, _ = replay(route(PINELY, 200, body=fixture("ashby_job_empty.html")))
+    run_head(db, http, {}, today=SCAN)
+    out = capsys.readouterr().out
+    assert "offre privée 5e1f0000" in out
+    assert "Startup secrète" not in out and "Stage confidentiel" not in out
