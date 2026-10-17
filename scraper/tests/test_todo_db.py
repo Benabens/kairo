@@ -71,7 +71,10 @@ def test_chacun_ne_voit_et_ne_touche_que_ses_taches(db, people):
     # Ni n'écrit une ligne au nom d'Alice.
     refused(
         db,
-        lambda c: (as_user(c, bob), c.execute("insert into public.todo (user_id, text) values (%s, 'x')", (alice,))),
+        lambda c: (
+            as_user(c, bob),
+            c.execute("insert into public.todo (user_id, text) values (%s, 'x')", (alice,)),
+        ),
         why="row-level security",
     )
     as_user(cur, alice)
@@ -109,9 +112,18 @@ def test_formes_refusees(db, people):
     bad = [
         ("insert into public.todo (text) values ('   ')", "todo_text_check"),
         ("insert into public.todo (text) values (repeat('x', 281))", "todo_text_check"),
-        ("insert into public.todo (auto_key, done_at) values ('Relance:x', now())", "todo_auto_key_check"),
-        ("insert into public.todo (auto_key, done_at) values ('relance:a b', now())", "todo_auto_key_check"),
-        ("insert into public.todo (text, auto_key, done_at) values ('x', 'offre:a', now())", "todo_kind_check"),
+        (
+            "insert into public.todo (auto_key, done_at) values ('Relance:x', now())",
+            "todo_auto_key_check",
+        ),
+        (
+            "insert into public.todo (auto_key, done_at) values ('relance:a b', now())",
+            "todo_auto_key_check",
+        ),
+        (
+            "insert into public.todo (text, auto_key, done_at) values ('x', 'offre:a', now())",
+            "todo_kind_check",
+        ),
         ("insert into public.todo (done_at) values (now())", "todo_kind_check"),
         ("insert into public.todo (auto_key) values ('offre:a')", "todo_seen_check"),
     ]
@@ -123,7 +135,9 @@ def test_mille_lignes_au_plus(db, people):
     alice, bob = people
     cur = db.cursor()
     as_user(cur, alice)
-    cur.execute("insert into public.todo (text) select 'tâche ' || g from generate_series(1, 1000) g")
+    cur.execute(
+        "insert into public.todo (text) select 'tâche ' || g from generate_series(1, 1000) g"
+    )
     refused(db, lambda c: (as_user(c, alice), c.execute(ADD, ("une de trop",))), why="todo_cap")
     # La limite est par compte : Bob écrit.
     as_user(cur, bob)
