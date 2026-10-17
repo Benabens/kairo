@@ -3,50 +3,70 @@
  OK    5.06  11.9px  titre de section (sidebar)
  OK    9.99  14px  lien de la sidebar
  OK   17.78  14px  lien actif
- OK    5.78  13px  sous-étape
- OK    5.51  11.9px  e-mail de la carte
+ OK    5.51  11.9px  e-mail de la carte du compte
  OK    6.03  13.5px  fil d'Ariane
- OK    6.03  14px  sous-titre d'Aujourd'hui
- OK   10.88  13.5px  titre de carte KPI
- OK    5.58  12.4px  variation KPI (vert)
- OK    6.08  12.4px  variation KPI (rouge)
- OK     6.3  12.4px  variation KPI (neutre)
- OK   13.78  12.4px  segment actif
+ OK    7.22  12.4px  espace inactif (menu verre)
+ OK    6.19  12.4px  espace actif (menu verre)
+ OK    6.03  14px  date d'Aujourd'hui
+ OK   17.78  14px  titre de carte
+ OK     6.3  11.9px  compteur de carte
+ OK     6.3  12.4px  indication de carte
+ OK     6.3  13px  lien de carte
+ OK   17.78  14.6px  titre de ligne
+ OK    5.51  13px  méta de ligne
+ OK     6.3  14px  jours restants
+ OK    5.51  11.9px  date sous les jours
+ OK    5.02  12.4px  score (pill)
+ OK    6.19  12.4px  segment actif
  OK    5.78  12.4px  segment inactif
- OK    5.78  12.4px  en-tête de tableau
- OK   10.88  13.5px  cellule
- OK    6.08  13.5px  échéance rouge
- OK       5  13.5px  échéance ambre
- OK     6.3  12.4px  activité : détail
- OK    5.51  11.9px  activité : heure
- OK    4.85  12.4px  score (pill)
- OK    5.92  11.9px  badge de la cloche
- OK     6.3  13.5px  placeholder recherche
- OK   17.78  11px  infobulle du graphique
- OK    5.51  11px  graduation
+ OK    4.91  12.4px  issue « oui »
+ OK   10.88  12.4px  issue « en cours »
+ OK     6.3  12.4px  date relative
+ OK   17.78  14px  tâche
+ OK     6.3  12.4px  détail de tâche
+ OK    6.08  12.4px  échéance de tâche (rouge)
+ OK       5  12.4px  échéance de tâche (ambre)
+ OK     6.3  13.5px  placeholder de la saisie
+  ?        —  px  texte vide
+ OK     6.3  13.5px  jour de l'agenda
+ OK   16.33  12.4px  élément d'agenda (titre)
+ OK    5.78  11.9px  élément d'agenda (détail)
+ OK    6.19  13px  aujourd'hui (pastille)
+ OK     6.3  14px  contour de la case (non coché)
+FAIL   1.28  13.5px  contour du champ
 
 == dark ==
  OK    4.84  11.9px  titre de section (sidebar)
  OK    9.74  14px  lien de la sidebar
  OK   15.51  14px  lien actif
- OK    5.82  13px  sous-étape
- OK    4.55  11.9px  e-mail de la carte
+ OK    4.55  11.9px  e-mail de la carte du compte
  OK    5.98  13.5px  fil d'Ariane
- OK    5.98  14px  sous-titre d'Aujourd'hui
- OK    9.14  13.5px  titre de carte KPI
- OK    7.69  12.4px  variation KPI (vert)
- OK    5.34  12.4px  variation KPI (rouge)
- OK    5.47  12.4px  variation KPI (neutre)
+ OK   12.15  12.4px  espace inactif (menu verre)
+ OK   18.11  12.4px  espace actif (menu verre)
+ OK    5.98  14px  date d'Aujourd'hui
+ OK   15.51  14px  titre de carte
+ OK    5.47  11.9px  compteur de carte
+ OK    5.47  12.4px  indication de carte
+ OK    5.47  13px  lien de carte
+ OK   15.51  14.6px  titre de ligne
+ OK    4.55  13px  méta de ligne
+ OK    5.47  14px  jours restants
+ OK    4.55  11.9px  date sous les jours
+ OK    6.43  12.4px  score (pill)
  OK    5.93  12.4px  segment actif
  OK    5.82  12.4px  segment inactif
- OK    5.82  12.4px  en-tête de tableau
- OK    9.14  13.5px  cellule
- OK    5.34  13.5px  échéance rouge
- OK    9.15  13.5px  échéance ambre
- OK    5.47  12.4px  activité : détail
- OK    4.55  11.9px  activité : heure
- OK    5.78  12.4px  score (pill)
-FAIL   3.28  11.9px  badge de la cloche
- OK    5.47  13.5px  placeholder recherche
- OK   15.51  11px  infobulle du graphique
- OK    4.55  11px  graduation
+ OK    6.68  12.4px  issue « oui »
+ OK    9.14  12.4px  issue « en cours »
+ OK    5.47  12.4px  date relative
+ OK   15.51  14px  tâche
+ OK    5.47  12.4px  détail de tâche
+ OK    5.34  12.4px  échéance de tâche (rouge)
+ OK    9.15  12.4px  échéance de tâche (ambre)
+ OK    5.47  13.5px  placeholder de la saisie
+  ?        —  px  texte vide
+ OK    5.47  13.5px  jour de l'agenda
+ OK   16.52  12.4px  élément d'agenda (titre)
+ OK    5.82  11.9px  élément d'agenda (détail)
+ OK    5.93  13px  aujourd'hui (pastille)
+ OK    5.47  14px  contour de la case (non coché)
+FAIL   1.23  13.5px  contour du champ
