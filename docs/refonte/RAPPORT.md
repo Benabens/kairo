@@ -1,7 +1,8 @@
 # Refonte UX « Kravio » — état au 17/10/2026 (branche `ux-refonte-kravio`)
 
 Référence : `design-refs/refonte/reference-kravio-crop.jpg`. Briefs : `docs/prompts/PROMPT-REFONTE-KRAVIO.md` (labo),
-`docs/prompts/PROMPT-REFONTE-SUITE.md` (choix et suite). **Rien en ligne, rien fusionné, aucune migration appliquée.**
+`docs/prompts/PROMPT-REFONTE-SUITE.md` (choix et suite). **En prod depuis le 17/10 au soir** (PR #46 et #47, main `fea4d29`) ;
+migration 130 appliquée et enregistrée par Cowork ; audit `PRELAUNCH-AUDIT-2026-10-17-refonte.md`.
 
 ## Choix de Ben (labo du 17/10), appliqués
 
@@ -29,7 +30,7 @@ ne sont jamais stockées : elles disparaissent quand c'est fait ; cochée à la 
 
 **Stockage** : migration additive `supabase/migrations/130_todo.sql` (table `todo` par compte, RLS `(select auth.uid())`,
 1 000 lignes au plus) + retour arrière `supabase/rollback/130_todo_down.sql` + tests SQL à deux comptes
-(`scraper/tests/test_todo_db.py`). **Non appliquée : à appliquer par Cowork après validation de Ben.** Sans elle, la liste vit
+(`scraper/tests/test_todo_db.py`). **Appliquée et enregistrée en prod (Cowork, 17/10).** Sans elle, la liste vivrait
 dans le navigateur (« sur cet appareil ») et passe en base d'elle-même quand la table apparaît (`components/today/use-todos.ts`).
 
 ## Toute l'app dans ce langage
