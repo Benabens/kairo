@@ -334,7 +334,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* Titre = VRAI lien vers l'annonce (⌘-clic, clic milieu, nouvel onglet) ;
    le reste de la ligne ouvre la fiche. Souligné au survol, jamais avant. */
-.tlink { color: inherit; cursor: pointer; }
+/* position: relative — le lien est le repère de son texte caché (« annonce, nouvel onglet », .sr-only en absolu) :
+   sans lui, ce texte prend pour repère la rangée, échappe au rognage du titre et, au bout d'un titre long, élargit
+   la page (défilement horizontal vu en prod le 17/10). */
+.tlink { position: relative; color: inherit; cursor: pointer; }
 .tlink:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-bright); }
 .tlink:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
 /* Bouton-lien inline (« Réessayer », « Recharger la page ») : même voix que .tlink, cible ≥ 24 px. */
