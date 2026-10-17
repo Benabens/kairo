@@ -20,7 +20,7 @@ import unittest
 
 from apply import copilot, fill
 from apply import retained as kept
-from apply.planner import WHY_COMPOSED, Planner
+from apply.planner import MAX_COMPOSED, WHY_COMPOSED, Planner
 from tests.copilot_forms import URL, one, question, resolve
 from tests.test_copilot_fill_all import Model, profile
 
@@ -238,6 +238,19 @@ class BankSenseTests(unittest.TestCase):
             (again["value"], again["source"], again["flag"], again["advice"]["why"]),
             (text, "answers:(rédigé)", "a_valider", WHY_COMPOSED),
         )
+
+    def test_the_model_writes_a_bounded_number_of_texts_per_form(self) -> None:
+        # Un formulaire à vingt zones de texte sans bloc ne coûte pas vingt appels.
+        writer = Writer("Stochastic calculus and time-series models, tested on real market data.")
+        qs = [
+            question(
+                f"q{i}", f"Which modeling methods interest you most, part {i}?", type="textarea"
+            )
+            for i in range(20)
+        ]
+        fields = resolve(profile(), qs, bank=BANK, job=QRT, llm=writer)
+        self.assertEqual(len(writer.prompts), MAX_COMPOSED)
+        self.assertEqual(sum(bool(f["value"]) for f in fields.values()), MAX_COMPOSED)
 
     def test_a_written_answer_with_a_figure_from_nowhere_is_thrown_away(self) -> None:
         # « 258 » est dans la banque, pas dans le profil ni dans la question : jamais repris.

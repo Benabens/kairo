@@ -674,6 +674,9 @@ def _yes_no(options: list[str], yes: bool) -> str | None:
 
 
 WHY_NO_BLOCK = "Aucune réponse de ta banque ne traite cette question : écris-la ici."
+# Textes écrits pour la question, au plus, par formulaire relevé (une tâche) : le coût d'un
+# dossier reste borné, quel que soit le nombre de zones de texte (audit du 17/10).
+MAX_COMPOSED = 4
 WHY_COMPOSED = (
     "Rédigé pour cette question à partir de ta banque de réponses et de ton profil : relis-le."
 )
@@ -842,6 +845,7 @@ class Planner:
         self.bank = bank
         self.llm = llm  # client avec .complete(system, user) ou None
         self.today = today or datetime.now(UTC).date()
+        self._composed = 0  # textes écrits pour la question par ce planificateur (`_compose`)
 
     def _country_for(self, label: str, job: dict, closed: bool = False) -> tuple[str | None, bool]:
         """Le pays qui vaut pour une question de droit au travail : celui du poste. Un poste
@@ -1401,6 +1405,9 @@ class Planner:
         l'offre ne portent (un chiffre de la banque peut dater : point 35 du test réel)."""
         if not _RX_ESSAY.search(q.label) or _RX_FACT_TOPIC.search(q.label):
             return None  # une question de fait n'est jamais écrite par un modèle
+        if self._composed >= MAX_COMPOSED:
+            return None
+        self._composed += 1
         material = _material(self.bank, self.profile, job)
         if not material:
             return None
