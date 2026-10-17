@@ -142,8 +142,9 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 - **Menus de filtre** : `role="menu"` / `menuitemradio`, ↑/↓, Échap rend le focus au bouton. Les menus à sections de l'Inbox (`FilterMenu`) : sections `role="group"` titrées (11,5 px / 500 / `ink-3`, comme les groupes de ⌘K), compteur mono à droite, cases `menuitemcheckbox` qui laissent le menu ouvert. Aucune animation.
 - **Boutons** : `.btn` 32 px (`.btn-sm` 27), `.btn-primary` accent-solid, `.btn-ghost` bordé, `.btn-subtle` nu, `.btn-block` pleine largeur.
   Une seule vocabulaire d'icônes : SVG monoligne (jamais de flèche/coche en texte, jamais d'emoji).
-- **Champs** : `.field-in` sur `--bg-card`, placeholder `ink-3`, focus = bordure `--accent-line` **et** anneau `:focus-visible` global
-  (accent 75 %, 2 px, offset 1 px) — la bordure seule ne tient pas 3:1.
+- **Champs** : `.field-in` sur `--bg-card`, **bord `--field-line` (≥ 3:1 sur tout fond, deux thèmes, mesuré : `docs/refonte/bords-champs.txt`)**,
+  `ink-3` au survol, placeholder `ink-3`, focus = bord `--accent` **et** anneau `:focus-visible` global (accent 75 %, 2 px, offset 1 px).
+  Même bord pour les notes, les réponses modifiables du dossier et la recherche de la sidebar.
 - **Toast** : sonner bas-centre, classes `.toast*` à tokens (`--bg-raised`, `--line-strong`, `--sh-2`), action « Annuler » pour Ignorer / Wishlist / Archiver.
 - **Squelette** : `.sk` pendant le bootstrap Supabase.
 - **Réseau (28/09)** — même grammaire que l'Inbox et la fiche d'offre, pas de design propre :
