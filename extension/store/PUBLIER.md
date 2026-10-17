@@ -25,6 +25,47 @@ Rien ici ne peut être fait par une session : compte personnel, paiement, envoi 
 6. « Submit for review ». Délai annoncé par Google : quelques jours, plus long pour un nouveau
    compte développeur.
 
+## Mettre à jour la version en ligne (0.3.0 → 0.4.x, point 30 du test du 17/10)
+
+La fiche existe déjà : c'est une mise à jour, pas un nouvel élément.
+1. `cd extension && npm run package` → `release/kairo-copilot-<version>-webstore.zip` (sans `key` :
+   le Web Store garde son propre identifiant).
+2. Tableau de bord › l'élément Kairo › **Package** › « Upload new package » : téléverser ce zip.
+   La version du manifeste doit être plus grande que celle en ligne (sinon Google refuse).
+3. **Privacy practices** : recoller la ligne `storage` de [PERMISSIONS.md](PERMISSIONS.md) (elle a
+   changé : documents du compte par lien court, onglet ↔ candidature). Rien d'autre ne change :
+   aucune autorisation nouvelle depuis la 0.3.0.
+4. « Submit for review ». Les notes de version, si on veut les donner : [VERSIONS.md](VERSIONS.md).
+5. Après acceptation : rien à reposer côté Vercel (même identifiant). Désinstaller la version
+   chargée à la main si les deux sont dans le même Chrome — l'app choisit déjà celle qui est
+   connectée (point 29), mais une seule évite toute confusion.
+
+## Publier par l'API (documenté, PAS branché)
+
+Google expose l'API Chrome Web Store **v2** (`developer.chrome.com/docs/webstore/using-api`,
+vérifié le 17/10/2026). Elle permettrait à une action GitHub de pousser chaque version. Rien
+n'est branché : il faut d'abord des identifiants que seul Ben peut créer, et ils n'iront jamais
+dans le dépôt.
+
+Ce que Ben ferait, une fois :
+1. Google Cloud (projet Kairo) : activer « Chrome Web Store API » ; écran de consentement OAuth
+   (type External) ; client OAuth « Web application » avec l'adresse de redirection
+   `https://developers.google.com/oauthplayground`.
+2. OAuth Playground : obtenir un jeton de rafraîchissement pour ce client (portée Chrome Web
+   Store), avec le compte Google qui publie (validation en deux étapes obligatoire).
+3. Tableau de bord du Web Store › Publisher › Settings : relever le **Publisher ID** ; l'**ID de
+   l'élément** est dans l'adresse de sa fiche.
+4. Poser cinq secrets GitHub (jamais ailleurs) : `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`,
+   `CWS_REFRESH_TOKEN`, `CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID`.
+
+Ce que l'action ferait ensuite, à chaque version (trois appels) :
+- jeton d'accès : `POST https://oauth2.googleapis.com/token` (client + jeton de rafraîchissement) ;
+- téléverser le zip : `POST https://chromewebstore.googleapis.com/upload/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:upload` ;
+- publier : `POST https://chromewebstore.googleapis.com/v2/publishers/$CWS_PUBLISHER_ID/items/$CWS_EXTENSION_ID:publish`,
+  puis suivre `…:fetchStatus`.
+Chaque version repasse par la revue de Google. Décision à prendre par Ben : brancher l'action
+(déclenchée sur une étiquette `extension-v*`), ou garder le geste à la main ci-dessus.
+
 ## Quand Google a accepté
 
 1. Copier l'**identifiant** de l'extension (32 lettres, dans l'adresse de sa fiche) et l'adresse de
