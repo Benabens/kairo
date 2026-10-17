@@ -39,7 +39,7 @@ Le fichier ne contient que des tokens **indépendants de la taille de racine** :
 | Famille | Tokens | App | Landing |
 |---|---|---|---|
 | Fonds | `--bg-app` 15 % · `--bg-side` 17 % · `--bg-panel` 20.2 % · `--bg-card` 23 % · `--bg-raised` 26.5 % · `--bg-inset` 17 % (oklch, hue 264 ; clair : 98,4 / 97,1 / blanc / blanc / blanc / 97,1) | tels quels | **scène** `--bg` #07080c, `--bg-2` #0b0d12, `--bg-3` #0c0e14 (le poster et les halos sont étalonnés dessus) — voir labo, décision 8 |
-| Lignes | `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % | tels quels | tels quels (`--line-2` = `--line-strong`) ; `--field-line` oklch(46 %) pour le bord du champ e-mail (≥ 3:1, WCAG 1.4.11) |
+| Lignes | `--line` 28 % · `--line-soft` 24 % · `--line-strong` 35 % · **`--field-line` 55 %** (clair 62 % : bord des champs, ≥ 3:1) | tels quels | tels quels (`--line-2` = `--line-strong`) ; `--field-line` oklch(46 %) pour le bord du champ e-mail (≥ 3:1, WCAG 1.4.11) |
 | Textes | `--ink` 95 % · `--ink-2` 78.5 % · `--ink-3` 64.5 % · `--ink-4` 60 % | règle de contraste dans le fichier | `--muted` = `--ink-3`, `--muted-2` = `--ink-4` ; l'encre chaude #edebe6 a disparu |
 | Accent | `--accent` périwinkle oklch(66 % .155 274) + bright / solid / soft / line / ink | actions, sélection, focus | **pas encore** : la landing garde le sable `--sand` #d6c19a sur la scène et les CTA — c'est la décision 3 du labo |
 | Sémantique | `--danger` · `--warn` · `--ok` ; paliers `--score-*` ; statuts `--st-*` ; groupes `--grp-*` | tels quels | `--keep` = `--ok` (coches du log), `--danger` sur un champ invalide |
