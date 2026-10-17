@@ -332,16 +332,28 @@ class EducationBlockTests(unittest.TestCase):
         renumbered = copy.deepcopy(SURVEY)
         for q in renumbered["questions"]:
             q["key"] = q["key"].replace("--0", "--1")
-        f = fill(survey=renumbered)
+        p = profile(start_month=9, graduation_month=1, field_aliases=["Computer Science"])
+        f = fill(p, survey=renumbered)
         self.assertEqual(
             {
                 key: (f[f"page:{key}--1"]["value"], f[f"page:{key}--1"]["source"])
-                for key in ("school", "degree", "start-year", "end-year")
+                for key in (
+                    "school",
+                    "degree",
+                    "discipline",
+                    "start-month",
+                    "start-year",
+                    "end-month",
+                    "end-year",
+                )
             },
             {
                 "school": ("EPFL", "profile:education.school"),
                 "degree": ("Bachelor's Degree", "profile:education.degree"),
+                "discipline": ("Computer Science", "profile:education.field"),
+                "start-month": ("September", "profile:education.start_month"),
                 "start-year": ("2024", "profile:education.start_year"),
+                "end-month": ("January", "profile:education.graduation_month"),
                 "end-year": ("2028", "profile:education.graduation_year"),
             },
         )

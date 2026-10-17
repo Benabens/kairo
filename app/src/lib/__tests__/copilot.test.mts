@@ -738,6 +738,15 @@ describe("une réponse qui en décide d'autres (lieu choisi, point 37 du test r�
     assert.equal(byKey.q_place.decides, true);
     assert.equal("decides" in byKey.q_other, false);
   });
+
+  it("une réponse retirée par le cerveau (lieux en désaccord) le dit au script de page", () => {
+    const d = toDossier(
+      rawDossier({
+        fields: [rawField({ key: "q_visa", type: "multi_value_single_select", kind: "sensitive", value: "", options: ["Yes", "No"], source: "profile:(local)", withdrawn: true })],
+      }),
+    )!;
+    assert.equal(C.panelFields(d)[0].withdrawn, true);
+  });
 });
 
 describe("formulaire hébergé par l'employeur", () => {

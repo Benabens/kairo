@@ -1,0 +1,295 @@
+{
+ "step": {
+  "count": 1,
+  "index": 0,
+  "title": null
+ },
+ "provider": "greenhouse",
+ "questions": [
+  {
+   "key": "first_name",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "input_text",
+   "group": null,
+   "label": "First Name",
+   "widget": "text",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": true,
+   "optionsState": "none"
+  },
+  {
+   "key": "last_name",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "input_text",
+   "group": null,
+   "label": "Last Name",
+   "widget": "text",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": true,
+   "optionsState": "none"
+  },
+  {
+   "key": "email",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "input_text",
+   "group": null,
+   "label": "Email",
+   "widget": "text",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": true,
+   "optionsState": "none"
+  },
+  {
+   "key": "phone",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "input_text",
+   "group": null,
+   "label": "Phone",
+   "widget": "phone_intl",
+   "visible": true,
+   "required": false,
+   "dependsOn": null,
+   "prefilled": true,
+   "optionsState": "none"
+  },
+  {
+   "key": "candidate-location",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "Location (City)",
+   "widget": "combobox_remote",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": true,
+   "optionsState": "remote"
+  },
+  {
+   "key": "resume",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "input_file",
+   "group": null,
+   "label": "Resume/CV",
+   "widget": "file",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": false,
+   "optionsState": "none"
+  },
+  {
+   "key": "school--1",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "School",
+   "widget": "combobox_remote",
+   "visible": true,
+   "required": true,
+   "dependsOn": {
+    "key": "candidate-location"
+   },
+   "prefilled": false,
+   "optionsState": "remote"
+  },
+  {
+   "key": "degree--1",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "Degree",
+   "widget": "react_select",
+   "visible": true,
+   "required": true,
+   "dependsOn": {
+    "key": "candidate-location"
+   },
+   "prefilled": true,
+   "optionsState": "none"
+  },
+  {
+   "key": "end-month--1",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "End date month",
+   "widget": "react_select",
+   "visible": true,
+   "required": true,
+   "dependsOn": {
+    "key": "candidate-location"
+   },
+   "prefilled": false,
+   "optionsState": "none"
+  },
+  {
+   "key": "end-year--1",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "input_text",
+   "group": null,
+   "label": "End date year",
+   "widget": "text",
+   "visible": true,
+   "required": true,
+   "dependsOn": {
+    "key": "candidate-location"
+   },
+   "prefilled": true,
+   "optionsState": "none"
+  },
+  {
+   "key": "question_34213293002[]",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_multi_select",
+   "group": "What is your preferred work location?",
+   "label": "What is your preferred work location?",
+   "widget": "checkbox_group",
+   "options": [
+    "New York",
+    "London",
+    "Paris"
+   ],
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": false,
+   "optionsState": "complete"
+  },
+  {
+   "key": "question_27043263002",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "Have you previously applied to work at Point72?",
+   "widget": "react_select",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": false,
+   "optionsState": "none"
+  },
+  {
+   "key": "question_27043264002",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "Are you legally authorized to work in the United States?",
+   "widget": "react_select",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": true,
+   "optionsState": "none"
+  },
+  {
+   "key": "question_27043265002",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "Will you now or in the future require sponsorship for employment visa status?",
+   "widget": "react_select",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": false,
+   "optionsState": "none"
+  },
+  {
+   "key": "question_27043266002",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "Have you served in the military?",
+   "widget": "react_select",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": false,
+   "optionsState": "none"
+  },
+  {
+   "key": "question_27043267002",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "multi_value_single_select",
+   "group": null,
+   "label": "Privacy",
+   "widget": "react_select",
+   "visible": true,
+   "required": true,
+   "dependsOn": null,
+   "prefilled": false,
+   "optionsState": "none"
+  },
+  {
+   "key": "question_27043268002",
+   "from": [
+    "dom"
+   ],
+   "help": "",
+   "type": "textarea",
+   "group": null,
+   "label": "Note to Hiring Manager",
+   "widget": "textarea",
+   "visible": true,
+   "required": false,
+   "dependsOn": null,
+   "prefilled": false,
+   "optionsState": "none"
+  }
+ ]
+}

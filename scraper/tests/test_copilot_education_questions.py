@@ -8,10 +8,20 @@ personne, avec sa raison. Profil fictif ; rien n'est codé pour une personne ou 
 
 from __future__ import annotations
 
+import copy
+import json
 import unittest
+from pathlib import Path
 
+from apply import copilot
+from apply.planner import Planner
 from tests.copilot_forms import one, question
 from tests.test_copilot_fill_all import profile
+
+FIX = Path(__file__).parent / "fixtures"
+POINT72 = json.loads((FIX / "copilot" / "point72_7297666002_survey.json").read_text("utf-8"))
+POINT72_API = json.loads((FIX / "greenhouse_point72_7297666002.json").read_text("utf-8"))
+POINT72_LISTS = json.loads((FIX / "copilot" / "point72_education.json").read_text("utf-8"))
 
 SCHOOLS = [
     "Other",
@@ -63,6 +73,48 @@ class DegreeListTests(unittest.TestCase):
         # Une étudiante en Bachelor n'a peut-être encore aucun diplôme du supérieur.
         f = one(profile(), question("q_highest", "Highest degree obtained", DEGREES))
         self.assertNotEqual(f["value"], "Bachelor's Degree")
+
+
+class RealFormTests(unittest.TestCase):
+    """Le VRAI relevé du 17/10 (Point72, structure seule, tel que l'extension l'a posté après le
+    dépôt du CV : le bloc renuméroté en `--1`), son schéma public et les listes du board. Le
+    profil est fictif."""
+
+    def resolve(self, previous: dict | None = None) -> dict[str, dict]:
+        p = profile(start_month=9, graduation_month=1)
+        dossier = copilot.resolve(
+            Planner(p, {}, llm=None),
+            survey=POINT72,
+            schema=POINT72_API,
+            token="point72",
+            job_id="7297666002",
+            url="https://boards.greenhouse.io/embed/job_app?for=point72&token=7297666002",
+            education=POINT72_LISTS,
+            previous=previous,
+        )
+        return {f.get("survey_key") or f["key"]: f for f in dossier["fields"]}
+
+    def test_the_renumbered_block_is_filled_from_the_profile(self) -> None:
+        f = self.resolve()
+        self.assertEqual(
+            {k: f[k]["value"] for k in ("school--1", "degree--1", "end-month--1", "end-year--1")},
+            {
+                "school--1": "Ecole Polytechnique Fédérale de Lausanne",
+                "degree--1": "Bachelor's Degree",
+                "end-month--1": "January",
+                "end-year--1": "2028",
+            },
+        )
+
+    def test_paris_chosen_in_the_form_answers_the_sponsorship_question(self) -> None:
+        first = self.resolve()
+        visa = "question_27043265002"
+        self.assertEqual(first[visa]["value"], "")
+        previous = {"fields": [copy.deepcopy(x) for x in first.values()]}
+        for x in previous["fields"]:
+            if x.get("survey_key") == "question_34213293002[]":
+                x.update(value=["Paris"], edited=True, kind="choice")
+        self.assertEqual(self.resolve(previous)[visa]["value"], "No")
 
 
 if __name__ == "__main__":

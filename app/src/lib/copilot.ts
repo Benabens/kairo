@@ -219,6 +219,11 @@ export interface PanelField {
    */
   decides?: true;
   /**
+   * Le cerveau a retiré la réponse qu'il avait tirée d'un choix d'avant (le lieu) : ce que le
+   * copilote avait écrit dans la page s'en va aussi, si la page le montre encore tel quel.
+   */
+  withdrawn?: true;
+  /**
    * Clés de relevé qui reçoivent la MÊME valeur, écrites avec le champ (confirmation d'e-mail).
    * Posées par le cerveau ; un miroir qui ne prend pas, et le champ est « écriture ratée ».
    */
@@ -1087,6 +1092,7 @@ export function panelFields(d: Dossier): PanelField[] {
         ...writeHints(f),
         ...writeMirrors(f),
         ...(f.extras?.decides === true ? { decides: true as const } : {}),
+        ...(f.extras?.withdrawn === true && isEmptyValue(f.value) ? { withdrawn: true as const } : {}),
         ...(wholeIn(rank, 0, MAX_SURVEY_QUESTIONS) ? { rank } : {}),
         ...(f.kind !== "sensitive" && report?.write === "ok" && report.chosen && report.chosen !== f.value ? { shown: report.chosen } : {}),
       };

@@ -479,6 +479,7 @@ def resolve(
             "attestation",
             "scope",
             "decides",
+            "withdrawn",
         ):
             f.pop(stale, None)
         own = f["key"][5:] if f["key"].startswith("page:") else None

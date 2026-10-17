@@ -28,7 +28,7 @@ import re
 
 from apply import fill
 from apply import profile as prof
-from apply.planner import asks_relative_at_employer
+from apply.planner import asks_relative_at_employer, event_or_referral
 
 SOURCE = "retained"
 EMPLOYER = "employer"
@@ -130,7 +130,11 @@ _RX_THIS_EMPLOYER = re.compile(
 def employer_scoped(label: str, company: str | None) -> bool:
     """La réponse à cette question est-elle propre à l'employeur ? Par ce qu'elle demande, ou
     parce qu'elle le nomme — en toutes lettres, ou par ses initiales en capitales (« HRT »)."""
-    if asks_relative_at_employer(label or "") or _RX_THIS_EMPLOYER.search(label or ""):
+    if (
+        asks_relative_at_employer(label or "")
+        or _RX_THIS_EMPLOYER.search(label or "")
+        or event_or_referral(label or "")  # son événement, son référent : chez lui seulement
+    ):
         return True
     name = prof.normalize(company or "")
     if len(name) >= 3 and f" {name} " in f" {prof.normalize(label or '')} ":

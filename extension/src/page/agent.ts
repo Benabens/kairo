@@ -251,10 +251,12 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         if (anchor) marks.mark(f.key, anchor, "reviewed");
         continue;
       }
-      // Elle a retiré sa réponse dans le panneau : ce que le copilote avait écrit ne reste pas dans
-      // la page (il partirait à l'envoi). Seulement si la page le montre encore tel quel — une
-      // autre saisie est la sienne.
-      if (f.surveyKey && isEmpty(f.value) && t.written && !isEmpty(t.last) && t.correctedIn === "panel" && reportable(f) && !touched.has(f.key)) {
+      // Elle a retiré sa réponse dans le panneau, ou le cerveau a retiré celle qu'il avait tirée
+      // d'un choix d'avant (`withdrawn` : lieux en désaccord, point 37) : ce que le copilote avait
+      // écrit ne reste pas dans la page (il partirait à l'envoi). Seulement si la page le montre
+      // encore tel quel — une autre saisie est la sienne.
+      const withdrawn = t.correctedIn === "panel" || (f.withdrawn === true && t.correctedIn !== "page");
+      if (f.surveyKey && isEmpty(f.value) && t.written && !isEmpty(t.last) && withdrawn && reportable(f) && !touched.has(f.key)) {
         const el = adapter.locate(f.surveyKey);
         if (el && sameShown(readControl(el), t.last)) {
           const [res] = await adapter.write([{ key: f.surveyKey, value: Array.isArray(t.last) ? [] : "" }]);

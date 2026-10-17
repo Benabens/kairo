@@ -15,9 +15,13 @@ Profil fictif ; rien n'est codé pour une personne, une école ou un employeur."
 
 from __future__ import annotations
 
+import copy
 import unittest
 
-from tests.copilot_forms import one, question
+from apply import copilot, fill
+from apply import retained as kept
+from apply.planner import WHY_COMPOSED, Planner
+from tests.copilot_forms import URL, one, question, resolve
 from tests.test_copilot_fill_all import Model, profile
 
 EVENT = (
@@ -56,6 +60,30 @@ class EventAndReferralTests(unittest.TestCase):
         q = question("q_ref", "Were you referred by a current employee?", ["Yes", "No"])
         f = one(profile(), q, llm=model)
         self.assertEqual((f["value"], model.asked), ("", []))
+
+    def test_her_answer_elsewhere_is_never_reused_here(self) -> None:
+        # « Yes » chez un autre employeur ne dit rien de celui-ci (revue du 17/10).
+        q = question("q_ref", "Were you referred by a current employee?", ["Yes", "No"])
+        elsewhere = {
+            "fields": [{**q, "kind": "choice", "value": "Yes", "edited": True, "source": "ben"}]
+        }
+        dossier = copilot.resolve(
+            Planner(profile(), {}, llm=None),
+            survey={"provider": "lever", "step": {"index": 0}, "questions": [q]},
+            schema=None,
+            token="acme",
+            job_id="42",
+            url=URL,
+            provider="lever",
+            form_urls=[URL],
+            judge=fill.Memo(None, fill.remembered([elsewhere])),
+        )
+        (f,) = dossier["fields"]
+        self.assertEqual((f["value"], f["source"]), ("", "(aucune source)"))
+
+    def test_a_retained_answer_to_it_is_bound_to_its_employer(self) -> None:
+        for label in (EVENT, "Were you referred by a current employee?"):
+            self.assertTrue(kept.employer_scoped(label, "Acme"), label)
 
     def test_the_idiom_in_the_event_is_not_an_event(self) -> None:
         f = one(
@@ -107,6 +135,39 @@ class BankSenseTests(unittest.TestCase):
             "Why QRT?",
         ):
             self.assertEqual(essay(label)["source"], "answers:why_company", label)
+
+    def test_every_block_answers_only_its_own_question(self) -> None:
+        from apply.planner import _bank_for
+
+        cases = {
+            "Tell us about a project you are proud of": "project",
+            "Tell us about a project where you used video codecs": "project",
+            "What are you hoping to accomplish during this internship?": None,
+            "Is there anything else you would like us to know?": "anything_else",
+            "Additional information": "anything_else",
+            "Extra": "anything_else",
+            "Describe your extracurricular activities": None,
+            "When can you start?": "availability",
+            "Please describe your availability": "availability",
+            "Have you ever worked at a startup?": None,
+        }
+        for label, ident in cases.items():
+            self.assertEqual(_bank_for(label, "Acme"), ident, label)
+
+    def test_a_long_employer_name_is_still_the_employer(self) -> None:
+        from apply.planner import _bank_for
+
+        for label, company in (
+            ("Why do you want to join Point72?", "Point72 Asset Management"),
+            ("Why Goldman Sachs?", "The Goldman Sachs Group, Inc."),
+            ("Why do you want to work at Jane Street?", "Jane Street Capital"),
+        ):
+            self.assertEqual(_bank_for(label, company), "why_company", label)
+
+    def test_a_preference_is_a_fact_never_written_by_a_model(self) -> None:
+        writer = Writer("Paris, because I speak French and want to stay close to my family.")
+        f = essay("Which of our offices would you prefer, and why?", llm=writer)
+        self.assertEqual((f["value"], writer.prompts), ("", []))
 
     def test_with_a_model_it_writes_for_the_question_asked_without_a_new_figure(self) -> None:
         writer = Writer(
@@ -164,6 +225,19 @@ class BankSenseTests(unittest.TestCase):
         q = question("q_text", "What excites you about it?", type="textarea", widget="textarea")
         job = {**QRT, "company": "Imperial Technologies"}
         self.assertNotEqual(one(profile(), q, bank=BANK, job=job)["source"], "answers:why_company")
+
+    def test_a_written_answer_kept_across_surveys_keeps_what_it_says_of_itself(self) -> None:
+        # Un nouveau relevé (sans modèle à la seconde passe) reprend le texte : il reste « à
+        # vérifier », rédigé — jamais « écris-la ici » sur un texte déjà là.
+        q = question("q_text", QUANT, type="textarea", widget="textarea")
+        text = "Stochastic calculus and time-series models, met in my coursework, tested on data."
+        first = resolve(profile(), [q], bank=BANK, job=QRT, llm=Writer(text))
+        previous = {"fields": [copy.deepcopy(f) for f in first.values()]}
+        again = resolve(profile(), [q], bank=BANK, job=QRT, previous=previous)["q_text"]
+        self.assertEqual(
+            (again["value"], again["source"], again["flag"], again["advice"]["why"]),
+            (text, "answers:(rédigé)", "a_valider", WHY_COMPOSED),
+        )
 
     def test_a_written_answer_with_a_figure_from_nowhere_is_thrown_away(self) -> None:
         # « 258 » est dans la banque, pas dans le profil ni dans la question : jamais repris.

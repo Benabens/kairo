@@ -87,6 +87,52 @@ class ChosenPlaceTests(unittest.TestCase):
             "réponds pour celui que tu vises.",
         )
 
+    def test_a_deduced_answer_that_no_longer_holds_is_withdrawn_from_the_page(self) -> None:
+        # Paris coché : « No » écrit dans la page. Elle coche aussi London : le dossier se vide, et
+        # le champ dit au script de page de retirer ce qu'il y avait écrit (`withdrawn`).
+        first = fields(dossier_with(["Paris"]))
+        previous = {"fields": [copy.deepcopy(f) for f in first.values()]}
+        for f in previous["fields"]:
+            if f["key"] == "q_place[]":
+                f.update(value=["Paris", "London"], edited=True)
+        visa = fields(previous)["q_visa"]
+        self.assertEqual((visa["value"], visa.get("withdrawn")), ("", True))
+        self.assertFalse(first["q_visa"].get("withdrawn"))
+
+    def test_only_a_list_of_places_where_she_would_work_counts(self) -> None:
+        live = question("q_live", "Which city do you currently live in?", ["Paris", "London"])
+        remote = question(
+            "q_remote", "Do you prefer to work in an office or remotely?", ["Office", "Remote"]
+        )
+        plural = question(
+            "q_pref",
+            "Location preferences",
+            ["New York", "London", "Paris"],
+            type="multi_value_multi_select",
+            widget="checkbox_group",
+        )
+        for q, counts in ((live, False), (remote, False), (plural, True)):
+            first = resolve(profile(), [q, VISA], job=JOB)
+            self.assertEqual(bool(first[q["key"]].get("decides")), counts, q["label"])
+        # Une question bureau / télétravail cochée ne bloque pas la vraie question du lieu.
+        previous = {
+            "fields": [
+                copy.deepcopy(f)
+                for f in resolve(profile(), [remote, PLACE, VISA], job=JOB).values()
+            ]
+        }
+        for f in previous["fields"]:
+            if f["key"] == "q_remote":
+                f.update(value="Office", edited=True)
+            if f["key"] == "q_place[]":
+                f.update(value=["Paris"], edited=True)
+        self.assertEqual(
+            resolve(profile(), [remote, PLACE, VISA], job=JOB, previous=previous)["q_visa"][
+                "value"
+            ],
+            "No",
+        )
+
     def test_a_question_that_names_its_country_keeps_it(self) -> None:
         before = fields()["q_us"]["value"]
         self.assertEqual(fields(dossier_with(["Paris"]))["q_us"]["value"], before)

@@ -774,6 +774,7 @@ def judged(f: dict) -> bool:
         or not key
         or len(options) > MAX_JUDGED_OPTIONS
         or f.get("degree_gate")
+        or f.get("employer_bound")
     ):
         return False
     if _EDU_KEY.match(key):

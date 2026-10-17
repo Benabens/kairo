@@ -429,6 +429,8 @@ _BANK_SENSE = (
             r"\bwhy\b[^.?!]{0,40}\b(join(ing)?|work(ing)?\s+(at|for|with)|appl(y|ying)\s+to|"
             r"interested\s+in|choose|chose|choosing)\s+{E}\b",
             r"\binterested\s+in\s+(joining|working\s+(at|for|with))\s+{E}\b",
+            # « Why do you want to join Point72? » quand l'annonce dit « Point72 Asset Management ».
+            r"\bwhy\b[^.?!]{0,40}\b(join|work\s+(at|for|with))\s+(?-i:[A-Z][\w&.'-]*)",
             r"\battract(s|ed)?\s+you\s+to\s+{E}\b",
         ),
     ),
@@ -440,14 +442,40 @@ _BANK_SENSE = (
             r"\binterested\s+in\s+{R}\b",
         ),
     ),
-    ("project", (r"project|proud|built|accomplish",)),
-    ("anything_else", (r"anything else|additional information|extra",)),
-    ("availability", (r"availab|start",)),
+    (
+        "project",
+        (
+            r"\b(describe|tell (us|me)|walk (us|me) through|talk about|share)\b"
+            r".{0,40}\bprojects?\b",
+            r"\bprojects?\b.{0,60}\b(proud|built|worked on|led|favou?rite)\b",
+            r"\bproud\b",
+            r"\bsomething (that )?you (have )?(built|made|created)\b",
+            r"\b(biggest|greatest|most significant) (accomplishment|achievement)s?\b",
+        ),
+    ),
+    (
+        "anything_else",
+        (
+            r"\banything else\b",
+            r"\badditional (information|comments?)\b",
+            r"\bis there anything\b",
+            # Le libellé n'est que la case (« Extra », Jane Street) : ce qu'elle veut ajouter.
+            r"^\W*(extra|additional|other|comments?)\W*$",
+        ),
+    ),
+    (
+        "availability",
+        (
+            r"\b(when|what date) (can|could|would) you (start|begin)\b",
+            r"\b(earliest |preferred |possible )?start date\b",
+            r"\bavailab(le|ility)\b",
+        ),
+    ),
 )
 # Ce qu'on retire du nom d'un employeur pour le nom court qu'un formulaire emploie.
 _CORPORATE = re.compile(
-    r"\b(capital|group|inc|llc|ltd|limited|plc|ag|sa|gmbh|holdings?|partners|securities|"
-    r"technologies|trading|financial|management|investments?|llp|lp|co)\b\.?",
+    r"^the\b|\b(capital|group|inc|llc|ltd|limited|plc|ag|sa|gmbh|holdings?|partners|securities|"
+    r"technologies|trading|financial|management|investments?|assets?|llp|lp|co)\b\.?",
     re.I,
 )
 _SELECT_TYPES = ("multi_value_single_select", "multi_value_multi_select")
@@ -675,9 +703,10 @@ _RX_ESSAY = re.compile(
     re.I,
 )
 _RX_FACT_TOPIC = re.compile(
-    r"conflicts? of interest|relatives?|family|previous(ly)?|before\b|salary|compensation|"
-    r"notice period|criminal|convict|disab|visa|sponsor|citizen|non-?compete|refer|recommend|"
-    r"\bevents?\b|address|phone|e-?mail|date|when\b|how (many|much|long|old)|available",
+    r"conflicts? of interest|\brelatives?\b|\bfamily\b|\bprevious(ly)?\b|\bbefore\b|salary|"
+    r"compensation|notice period|criminal|convict|disab|\bvisa\b|sponsor|citizen|non-?compete|"
+    r"\brefer|\brecommend|\bevents?\b|\baddress\b|\bphone\b|e-?mail|\bdates?\b|\bwhen\b|"
+    r"how (many|much|long|old)|\bavailab|\bprefer\w*|\boffices?\b|\blocations?\b|relocat",
     re.I,
 )
 
@@ -719,12 +748,25 @@ def _material(bank: dict, profile: dict, job: dict) -> str:
 
 _RX_WORK_RIGHT = re.compile(r"authori|sponsor|visa|permit|right to work|citizen|immigration", re.I)
 # Une question qui demande OÙ elle veut travailler (« What is your preferred work location? »,
-# « First Preferred Location »), pas où elle vit (« Location (City) »).
+# « First Preferred Location », « Location preferences »), pas où elle vit (« Location (City) »,
+# « Which city do you currently live in? ») ni bureau / télétravail.
 _RX_PLACE_ASKED = re.compile(
-    r"\b(preferred|preference|prefer)\b[^?]{0,40}\b(location|office|city|site)s?\b|"
-    r"\b(location|office|site)\s+preference\b|\bwhich (office|location|city)\b",
+    r"\b(preferred|preferences?|prefer)\b[^?]{0,40}\b(location|office|city|site)s?\b|"
+    r"\b(location|office|site)s?\s+preferences?\b|\bwhich (office|location|city)\b",
     re.I,
 )
+_RX_NOT_WORKPLACE = re.compile(
+    r"\b(live|living|reside|resident|based|home|current(ly)?|remote(ly)?|hybrid|on-?site)\b", re.I
+)
+
+
+def place_question(f: dict) -> bool:
+    """Une question qui demande où elle veut travailler, en liste de LIEUX (deux options au
+    moins dont le pays se lit) — jamais où elle vit, jamais bureau / télétravail."""
+    label = str(f.get("label") or "")
+    if not _RX_PLACE_ASKED.search(label) or _RX_NOT_WORKPLACE.search(label):
+        return False
+    return sum(len(geo.countries_of(str(o))) == 1 for o in f.get("options") or []) >= 2
 
 
 def chosen_places(fields: list[dict]) -> tuple[list[str], list[str]] | None:
@@ -734,11 +776,7 @@ def chosen_places(fields: list[dict]) -> tuple[list[str], list[str]] | None:
     countries: list[str] = []
     for f in fields:
         hers = f.get("edited") or str(f.get("source") or "").startswith("retained")
-        if (
-            not hers
-            or not f.get("options")
-            or not _RX_PLACE_ASKED.search(str(f.get("label") or ""))
-        ):
+        if not hers or not place_question(f):
             continue
         value = f.get("value")
         for place in [v for v in (value if isinstance(value, list) else [value]) if v]:
@@ -840,14 +878,7 @@ class Planner:
         (sa table, ses pays déclarés), « à vérifier » avec sa raison. Plusieurs lieux choisis
         qui ne donnent pas la même réponse : à elle, et elle lit pourquoi. Le lieu n'est jamais
         choisi ici (un fait sur elle) ; sa réponse à la question n'est jamais remplacée."""
-        asking = next(
-            (
-                f
-                for f in fields
-                if f.get("options") and _RX_PLACE_ASKED.search(str(f.get("label") or ""))
-            ),
-            None,
-        )
+        asking = next((f for f in fields if place_question(f)), None)
         if asking is None or job_country(job) is not None:
             return  # pas de lieu à choisir, ou un seul pays : la question a déjà sa réponse
         chosen = chosen_places(fields)
@@ -864,19 +895,26 @@ class Planner:
             if f.get("edited") or f.get("value") not in ("", None, []) or not f.get("options"):
                 continue
             if not chosen:
-                f["advice"] = {
-                    "why": "La réponse dépend du lieu que tu choisis dans ce formulaire "
-                    f"(« {asking.get('label')} ») : choisis-le d'abord."
-                }
+                f.update(
+                    withdrawn=True,
+                    advice={
+                        "why": "La réponse dépend du lieu que tu choisis dans ce formulaire "
+                        f"(« {asking.get('label')} ») : choisis-le d'abord."
+                    },
+                )
                 continue
             places, countries = chosen
             answers = {self._sensitive_answer(asked, c, True).answer for c in countries}
             named = ", ".join(places)
             if len(answers) > 1:
-                f["advice"] = {
-                    "why": f"Les lieux que tu as choisis ({named}) n'appellent pas la même "
-                    "réponse : réponds pour celui que tu vises."
-                }
+                # Une réponse tirée d'un choix d'avant ne tient plus : la page doit la perdre aussi.
+                f.update(
+                    withdrawn=True,
+                    advice={
+                        "why": f"Les lieux que tu as choisis ({named}) n'appellent pas la même "
+                        "réponse : réponds pour celui que tu vises."
+                    },
+                )
                 continue
             if None in answers:
                 continue  # son profil ne répond pas pour ce pays : `explain_gaps` le dira
@@ -1521,7 +1559,8 @@ class Planner:
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
         unknown = event_or_referral(label)
         if unknown:
-            return _to_her(key, q, unknown)
+            # Propre à CET employeur : ni la mémoire du compte, ni un modèle (`fill.judged`).
+            return {**_to_her(key, q, unknown), "employer_bound": True}
         if q.type == "textarea" and _bank_for(label, job.get("company")):
             # Un texte libre qui a son bloc de réponse passe AVANT les faits courts du profil
             # (« describe your PhD program… area of study » n'est pas la majeure).
@@ -1895,7 +1934,13 @@ def _carry(f: dict, old: dict) -> tuple[dict, bool]:
         return {**f, **mine, **stamp}, True
     if kind == "free_text" and old.get("kind") == "free_text" and old.get("value"):
         # Le brouillon déjà relu (adapté ou non) ne dépend pas du profil : on le garde.
-        return {**f, "value": old.get("value")}, False
+        if f.get("value"):
+            return {**f, "value": old.get("value")}, False
+        # Replanifié vide (passe sans modèle) : le brouillon garde ce qu'il dit de lui — d'où il
+        # vient, quoi relire —, jamais « écris-la ici » sur un texte déjà là.
+        said = ("source", "sources", "confidence", "flag", "advice")
+        carried = {**{k: v for k, v in f.items() if k not in said}, "value": old.get("value")}
+        return {**carried, **{k: old[k] for k in said if k in old}}, False
     return f, False
 
 
