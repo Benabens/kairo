@@ -37,10 +37,14 @@ class SchoolListTests(unittest.TestCase):
         neighbours = [s for s in SCHOOLS if "EPFL" not in s]
         f = one(profile(), question("q_school", "Current School Name", neighbours))
         self.assertEqual((f["value"], f["kind"]), ("", "unknown"))
-        self.assertIn("« EPFL » (ton profil) n'est pas une option de cette liste", f["advice"]["why"])
+        self.assertIn(
+            "« EPFL » (ton profil) n'est pas une option de cette liste", f["advice"]["why"]
+        )
 
     def test_a_yes_no_question_about_a_school_is_not_a_list_of_schools(self) -> None:
-        f = one(profile(), question("q_partner", "Is your university a partner school?", ["Yes", "No"]))
+        f = one(
+            profile(), question("q_partner", "Is your university a partner school?", ["Yes", "No"])
+        )
         self.assertNotEqual(f["value"], "EPFL")
 
 

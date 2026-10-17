@@ -1,0 +1,133 @@
+"""Points 34 et 35 du test réel (17/10, QRT) : ce que le profil ne peut pas savoir n'est jamais
+rempli — et une réponse de la banque ne sert qu'à la question qu'elle traite.
+
+34 — « Which QRT campus event did you attend? Please specify which university… » recevait le
+nom de l'école (le mot « university » la rattachait à l'école). Un événement, un référent, une
+recommandation : sans fait du profil, la question est à la personne, avec sa raison.
+
+35 — « Which quantitative techniques… are you most interested in applying to financial markets,
+and why? » recevait le bloc « why_company » (« interested in » suffisait), avec un chiffre du
+CV de l'époque. Un bloc ne sert qu'à la question qui demande la même chose ; sinon le modèle
+rédige pour la question posée, sans aucun chiffre que ni le profil ni la question ne portent ;
+sans modèle, la question est à la personne.
+
+Profil fictif ; rien n'est codé pour une personne, une école ou un employeur."""
+
+from __future__ import annotations
+
+import unittest
+
+from tests.copilot_forms import one, question
+from tests.test_copilot_fill_all import Model, profile
+
+EVENT = (
+    "Which QRT campus event did you attend? Please specify which university and the name of "
+    "the event. Please enter N/A if not applicable."
+)
+
+
+class EventAndReferralTests(unittest.TestCase):
+    def test_an_event_question_is_never_answered_with_her_school(self) -> None:
+        f = one(profile(), question("q_event", EVENT, type="textarea", widget="textarea"))
+        self.assertEqual((f["value"], f["kind"]), ("", "unknown"))
+        self.assertEqual(
+            f["advice"]["why"],
+            "Ton profil ne dit rien des événements de l'employeur auxquels tu as participé : "
+            "réponds ici. Sinon, écris « N/A », comme le demande la question.",
+        )
+
+    def test_a_referral_is_never_supposed(self) -> None:
+        for q in (
+            question("q_ref", "Were you referred by a current employee?", ["Yes", "No"]),
+            question("q_who", "Name of the person who referred you"),
+            question("q_rec", "Who recommended you for this position?"),
+        ):
+            f = one(profile(), q)
+            self.assertIn(f["value"], ("", []), q["label"])
+            self.assertEqual(
+                f["advice"]["why"],
+                "Ton profil ne nomme aucune recommandation ni aucun contact chez l'employeur : "
+                "réponds ici.",
+                q["label"],
+            )
+
+    def test_no_model_is_asked_either(self) -> None:
+        model = Model({"Were you referred": ("Yes", "Probablement.", ["No"])})
+        q = question("q_ref", "Were you referred by a current employee?", ["Yes", "No"])
+        f = one(profile(), q, llm=model)
+        self.assertEqual((f["value"], model.asked), ("", []))
+
+    def test_the_idiom_in_the_event_is_not_an_event(self) -> None:
+        f = one(
+            profile(),
+            question("q_start", "In the event of an offer, which university do you attend?"),
+        )
+        self.assertEqual(f["value"], "EPFL")
+
+
+QUANT = (
+    "Which quantitative techniques or modeling methodologies are you most interested in "
+    "applying to financial markets, and why?"
+)
+WHY_US = "I like hard problems and small teams; 258 MB of timetables taught me a lot."
+BANK = {"why_company": {"title": "why_company", "text": WHY_US, "sources": ["cv"]}}
+QRT = {"title": "Quant Research Intern", "company": "QRT", "location": "Paris"}
+
+
+class Writer:
+    """Faux modèle qui rédige : rend `text`, garde ce qu'il a reçu."""
+
+    def __init__(self, text: str) -> None:
+        self.text, self.prompts = text, []
+
+    def complete(self, system: str, user: str, _max: int = 0, schema=None) -> str:
+        self.prompts.append(system + "\n" + user)
+        return self.text
+
+
+def essay(label: str, **kwargs) -> dict:
+    q = question("q_text", label, type="textarea", widget="textarea")
+    return one(profile(), q, bank=BANK, job=QRT, **kwargs)
+
+
+class BankSenseTests(unittest.TestCase):
+    def test_a_block_is_never_pasted_on_a_question_that_asks_something_else(self) -> None:
+        f = essay(QUANT)
+        self.assertEqual((f["value"], f["kind"]), ("", "free_text"))
+        self.assertEqual(
+            f["advice"]["why"],
+            "Aucune réponse de ta banque ne traite cette question : écris-la ici.",
+        )
+
+    def test_the_block_answers_the_questions_that_ask_the_same_thing(self) -> None:
+        for label in (
+            "What makes QRT an attractive choice for your internship?",
+            "Why do you want to join us?",
+            "Why are you interested in working at QRT?",
+            "Why QRT?",
+        ):
+            self.assertEqual(essay(label)["source"], "answers:why_company", label)
+
+    def test_with_a_model_it_writes_for_the_question_asked_without_a_new_figure(self) -> None:
+        writer = Writer(
+            "Stochastic calculus and time-series models, which I met in Probability & "
+            "Statistics and want to test on real market data."
+        )
+        f = essay(QUANT, llm=writer)
+        self.assertEqual(f["value"], writer.text)
+        self.assertEqual((f["kind"], f["flag"]), ("free_text", "a_valider"))
+        self.assertEqual(
+            f["advice"]["why"],
+            "Rédigé pour cette question à partir de ta banque de réponses et de ton profil : "
+            "relis-le.",
+        )
+        self.assertIn(QUANT, writer.prompts[0])
+
+    def test_a_written_answer_with_a_figure_from_nowhere_is_thrown_away(self) -> None:
+        # « 258 » est dans la banque, pas dans le profil ni dans la question : jamais repris.
+        f = essay(QUANT, llm=Writer("I processed 258 MB of timetables with Kalman filters."))
+        self.assertEqual(f["value"], "")
+
+
+if __name__ == "__main__":
+    unittest.main()
