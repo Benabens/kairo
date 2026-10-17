@@ -106,11 +106,11 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .side-search {
   flex: none; display: flex; align-items: center; gap: 8px;
   height: 32px; padding: 0 8px 0 10px; margin-bottom: 4px;
-  border: 1px solid var(--line); border-radius: var(--r-2);
+  border: 1px solid var(--field-line); border-radius: var(--r-2);
   background: var(--bg-panel); color: var(--ink-3); font-size: 1.25rem;
   transition: border-color var(--t-fast), color var(--t-fast);
 }
-.side-search:hover { border-color: var(--line-strong); color: var(--ink-2); }
+.side-search:hover { border-color: var(--ink-3); color: var(--ink-2); }
 .side-search svg { flex: none; }
 .side-search .side-label { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-search kbd { flex: none; font-family: var(--font-mono); font-size: 1.1rem; line-height: 1; color: var(--ink-4); border: 1px solid var(--line); border-radius: var(--r-0); padding: 3px 4px 2px; background: var(--bg-side); }
@@ -518,11 +518,11 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 .notes {
   width: 100%; min-height: 68px; resize: vertical; margin-top: 2px;
-  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-3);
+  padding: 10px 12px; border: 1px solid var(--field-line); border-radius: var(--r-3);
   background: var(--bg-card); color: var(--ink); font-size: 1.25rem; line-height: 1.5; font-family: inherit;
 }
 .notes::placeholder { color: var(--ink-3); }   /* sur bg-card : ink-3 mini */
-.notes:focus { border-color: var(--accent-line); }   /* l'anneau :focus-visible global reste visible */
+.notes:focus { border-color: var(--accent); }   /* l'anneau :focus-visible global reste visible */
 
 /* Colonne méta (droite) — façon Linear */
 .m-score { display: flex; align-items: baseline; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
@@ -1071,8 +1071,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .set-field:first-of-type { border-top: 0; }
 .set-field .lab b { display: block; font-size: 1.25rem; font-weight: 600; color: var(--ink); }
 .set-field .lab span { display: block; font-size: 1.15rem; color: var(--ink-4); margin-top: 2px; line-height: 1.45; }
-.field-in { width: 100%; height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-card); color: var(--ink); font-size: 1.25rem; }
-.field-in:focus { border-color: var(--accent-line); }   /* + anneau :focus-visible global (accent-line seule = 2.9:1) */
+/* Bord des champs à --field-line (≥ 3:1 sur tout fond, deux thèmes : 17/10) ; au focus, l'accent plein + l'anneau global. */
+.field-in { width: 100%; height: 34px; padding: 0 11px; border: 1px solid var(--field-line); border-radius: var(--r-2); background: var(--bg-card); color: var(--ink); font-size: 1.25rem; transition: border-color var(--t-fast); }
+.field-in:hover { border-color: var(--ink-3); }
+.field-in:focus { border-color: var(--accent); }
 textarea.field-in { height: auto; min-height: 70px; padding: 9px 11px; resize: vertical; line-height: 1.5; font-family: inherit; }
 /* Réglages (17/09) : effet d'un champ sur le catalogue + Intitulé multi-lignes + listes repliables */
 .set-effect, .set-field .lab .set-effect {
@@ -1301,9 +1303,8 @@ textarea.field-area { display: block; min-height: calc(1.5em * 5 + 18px); resize
 .welcome-help { font-size: 1.15rem; color: var(--ink-3); line-height: 1.45; }
 .welcome-err { font-size: 1.15rem; color: var(--danger); line-height: 1.45; }
 .welcome-form .field-in::placeholder { color: var(--ink-3); }
-.welcome-form .field-in[aria-invalid="true"] { border-color: color-mix(in oklab, var(--danger) 60%, var(--line)); }
+.welcome-form .field-in[aria-invalid="true"] { border-color: var(--danger); }
 .welcome-form select.field-in { appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%); background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
-.welcome-form input[type="month"].field-in { color-scheme: dark; }
 ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (accueil, pays, langues) */
 /* Choix dans une liste fermée : la liste, puis « Ajouter » à sa hauteur (components/ui/choice-tags). */
 .choice-add { display: flex; gap: 8px; }
@@ -1931,10 +1932,10 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 /* Réponse modifiable : l'allure d'un champ (choix de Ben, labo épure). Même boîte que l'éditeur
    (.df-input) : l'ouvrir ne déplace ni le cadre ni le texte. Une réponse non modifiable reste du texte nu. */
 .df-value.editable {
-  margin-left: 0; padding: 4px 30px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-2);
+  margin-left: 0; padding: 4px 30px 4px 8px; border: 1px solid var(--field-line); border-radius: var(--r-2);
   background: var(--bg-card); cursor: text; transition: border-color var(--t-fast);
 }
-.df-value.editable:hover { border-color: var(--line-strong); }
+.df-value.editable:hover { border-color: var(--ink-3); }
 .df-sensitive .df-value { color: var(--ink-3); }
 /* Le crayon vit dans le cadre, à droite (repère au survol et au focus ; toujours visible au doigt). */
 .df-edit {
