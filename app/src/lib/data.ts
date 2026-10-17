@@ -18,6 +18,7 @@ import {
   LAST_VISIT_AT,
   MOCK_ACTIVITIES,
   MOCK_APPLICATIONS,
+  MOCK_EVENTS,
   MOCK_OPPORTUNITIES,
   MOCK_LLM_JOBS,
   MOCK_PROFILE,
@@ -28,7 +29,6 @@ import { APPLICATION_STATUS_LABELS, compareByScore, isRelevant, SPACE_IDS, tierO
 import { sanitizeDossier } from "./dossier";
 import { parseEligibility, type Eligibility } from "./eligibility";
 import { referenceNowMs } from "./format";
-import { countPerDay, DASH_SIGNAL_MIN, dayKeys, SERIES_DAYS } from "./dashboard";
 import {
   buildInboxView,
   emptyInboxCounts,
@@ -668,7 +668,7 @@ export function mockBootstrapData(): BootstrapData {
     opportunities: MOCK_OPPORTUNITIES,
     applications: MOCK_APPLICATIONS,
     activities: MOCK_ACTIVITIES,
-    events: [],
+    events: MOCK_EVENTS,
     runs: [...MOCK_SCRAPE_RUNS].sort((a, b) =>
       a.startedAt < b.startedAt ? 1 : -1,
     ),
@@ -1079,45 +1079,6 @@ export function mockTodaySlice(space: Space): TodaySlice {
   const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
   const rows = MOCK_OPPORTUNITIES.filter((o) => o.space === space && !tracked.has(o.id) && isRelevant(o.score));
   return { space, deadlines: rows, signals: [...rows].sort(compareByScore).slice(0, TODAY_SIGNALS) };
-}
-
-/* ------------------------------------------------------------------ */
-/* Tableau de bord (Aujourd'hui, refonte 17/10) : signaux par jour     */
-/* ------------------------------------------------------------------ */
-
-/**
- * Signaux bien notés (70+) ARRIVÉS chaque jour dans un espace, sur les 14 derniers jours :
- * la courbe de la carte « À regarder » et le graphique d'Aujourd'hui. Lu au serveur (la
- * session ne porte pas le catalogue) : seules les dates d'arrivée voyagent, jamais les lignes.
- */
-export interface DashboardSeries {
-  space: Space;
-  /** Dates ISO, du plus ancien à aujourd'hui. */
-  days: string[];
-  /** Signaux 70+ arrivés ce jour-là. */
-  signals: number[];
-}
-
-export async function supabaseDashboardSeries(sb: SupabaseClient, space: Space): Promise<DashboardSeries> {
-  const days = dayKeys(viewClock().today, SERIES_DAYS);
-  const rows = await fetchAllRows<{ scraped_at: string }>((from, to) =>
-    sb
-      .from(OPPORTUNITY_VIEW)
-      .select("scraped_at", { count: "exact" })
-      .eq("space", DB_SPACE[space])
-      .gte("score", DASH_SIGNAL_MIN)
-      .gte("scraped_at", `${days[0]}T00:00:00Z`)
-      .order("scraped_at", { ascending: true })
-      .range(from, to),
-  );
-  return { space, days, signals: countPerDay(rows.map((r) => r.scraped_at), days) };
-}
-
-/** Fixtures : la même série, en mémoire. */
-export function mockDashboardSeries(space: Space): DashboardSeries {
-  const days = dayKeys(viewClock().today, SERIES_DAYS);
-  const rows = MOCK_OPPORTUNITIES.filter((o) => o.space === space && (o.score ?? 0) >= DASH_SIGNAL_MIN);
-  return { space, days, signals: countPerDay(rows.map((o) => o.scrapedAt), days) };
 }
 
 /* ------------------------------------------------------------------ */
