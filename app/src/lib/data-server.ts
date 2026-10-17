@@ -26,6 +26,9 @@ import {
   mockBootstrapData,
   mockInboxView,
   mockTodaySlice,
+  mockDashboardSeries,
+  supabaseDashboardSeries,
+  type DashboardSeries,
   supabaseBootstrapData,
   supabaseInboxView,
   supabaseTodaySlice,
@@ -209,4 +212,8 @@ export function getServerInboxSeed(space: Space): Promise<InboxSeed | null> {
 
 export function getServerTodaySlice(space: Space): Promise<TodaySlice | null> {
   return pageRead("today", (sb) => (sb ? supabaseTodaySlice(sb, space) : mockTodaySlice(space)));
+}
+
+export function getServerDashboardSeries(space: Space): Promise<DashboardSeries | null> {
+  return pageRead("dashboard", (sb) => (sb ? supabaseDashboardSeries(sb, space) : mockDashboardSeries(space)));
 }

@@ -33,6 +33,9 @@ import {
   removeApplication,
   mockInboxView,
   mockTodaySlice,
+  mockDashboardSeries,
+  supabaseDashboardSeries,
+  type DashboardSeries,
   supabaseEligibility,
   supabaseInboxView,
   supabaseSearchOpportunities,
@@ -336,6 +339,14 @@ export async function fetchTodaySlice(space: Space): Promise<TodaySlice> {
   const sb = await serverSupabase();
   if (!sb) return mockTodaySlice(space);
   return supabaseTodaySlice(sb, space);
+}
+
+/** Signaux 70+ arrivés par jour (14 jours) : la courbe et le graphique d'Aujourd'hui. */
+export async function fetchDashboardSeries(space: Space): Promise<DashboardSeries> {
+  if (!isSpace(space)) throw new Error("espace inconnu");
+  const sb = await serverSupabase();
+  if (!sb) return mockDashboardSeries(space);
+  return supabaseDashboardSeries(sb, space);
 }
 
 /**
