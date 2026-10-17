@@ -2,20 +2,17 @@
 
 /**
  * Topbar (refonte « Kravio », 17/10/2026) : fil d'Ariane « espace / écran » à gauche ; à droite le
- * sélecteur d'espace (GlassMenu, gardé), « Scanner » (propriétaire), la cloche des actions du jour
- * (en retard + aujourd'hui, vers Aujourd'hui) et les Réglages. La recherche vit dans la sidebar.
+ * sélecteur d'espace (GlassMenu, gardé) et « Scanner » (propriétaire). Ni cloche ni engrenage (choix
+ * de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar. La recherche aussi.
  */
-import { useEffect, useMemo } from "react";
-import Link from "next/link";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { SPACES } from "@/lib/constants";
-import { dueActions, dueNowCount } from "@/lib/dashboard";
-import { formatCount, formatRelative, referenceNowMs } from "@/lib/format";
+import { formatRelative } from "@/lib/format";
 import { runScan } from "@/lib/scan";
 import { selectLastRun, useAppState, useAppStore } from "@/lib/store";
 import { useSpace } from "@/lib/space";
 import { useNetworkState } from "@/lib/reseau/store";
-import { venueOf } from "@/lib/user";
 import { Icon } from "@/components/ui/icons";
 import { GlassMenu } from "./glass-menu";
 
@@ -43,13 +40,6 @@ export function Topbar() {
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pageName = PAGE_NAMES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Aujourd'hui";
 
-  // La cloche : actions en retard ou du jour, toutes candidatures confondues (comme Aujourd'hui).
-  const todayIso = new Date(referenceNowMs()).toISOString().slice(0, 10);
-  const { applications, events, opportunities, owner } = state;
-  const dueNow = useMemo(
-    () => dueNowCount(dueActions(applications, events, opportunities, todayIso, venueOf({ owner }))),
-    [applications, events, opportunities, todayIso, owner],
-  );
 
   // Raccourcis 1 · 2 · 3 = espaces (les chiffres du menu verre dépoli sont réels) :
   // hors saisie, sans modificateur, fiche d'offre ou de contact fermée, écran à espace.
@@ -109,15 +99,6 @@ export function Topbar() {
           <time dateTime={lastRun.startedAt}>{formatRelative(lastRun.startedAt)}</time>
         </p>
       ) : null}
-
-      {/* La cloche dit ce qui t'attend aujourd'hui et mène au tableau (section « Candidatures en cours »). */}
-      <Link className="iconbtn bell" href="/#candidatures" aria-label={dueNow ? `${formatCount(dueNow)} action${dueNow > 1 ? "s" : ""} à mener aujourd'hui` : "Aucune action en attente aujourd'hui"} title={dueNow ? `${formatCount(dueNow)} action${dueNow > 1 ? "s" : ""} à mener aujourd'hui` : "Rien d'urgent aujourd'hui"}>
-        <Icon name="bell" size={16} />
-        {dueNow ? <span className="badge" aria-hidden="true">{dueNow > 9 ? "9+" : dueNow}</span> : null}
-      </Link>
-      <Link className="iconbtn" href="/reglages" aria-label="Réglages" title="Réglages">
-        <Icon name="settings" size={16} />
-      </Link>
     </header>
   );
 }
