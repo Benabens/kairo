@@ -12,6 +12,7 @@
 import type {
   Activity,
   Application,
+  ApplicationEvent,
   LlmJob,
   Opportunity,
   Profile,
@@ -1136,6 +1137,35 @@ export const MOCK_APPLICATIONS: Application[] = RAW_APPLICATIONS.map((raw) => ({
   ...raw,
   id: `app-${raw.opportunityId}`,
 }));
+
+/* ------------------------------------------------------------------ */
+/* Étapes datées (timeline des candidatures) : l'agenda d'Aujourd'hui  */
+/* ------------------------------------------------------------------ */
+
+export const MOCK_EVENTS: ApplicationEvent[] = [
+  {
+    id: "ev-001",
+    applicationId: "app-op-001", // Mistral — entretien technique dans 2 jours
+    step: "tech_interview",
+    occurredAt: isoDateTime(2, 13, 0),
+    dueAt: null,
+    note: "45 min, scaling laws et attention",
+    link: null,
+    source: "manual",
+    createdAt: isoDateTime(-2, 14, 30),
+  },
+  {
+    id: "ev-002",
+    applicationId: "app-op-019", // Stripe Dublin — test en ligne à rendre demain
+    step: "oa",
+    occurredAt: isoDateTime(-1, 10, 0),
+    dueAt: isoDate(1),
+    note: "HackerRank, 90 min",
+    link: null,
+    source: "manual",
+    createdAt: isoDateTime(-1, 10, 5),
+  },
+];
 
 /* ------------------------------------------------------------------ */
 /* Timeline d'activité (vue détail)                                   */
