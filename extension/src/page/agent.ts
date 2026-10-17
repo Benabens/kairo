@@ -357,6 +357,9 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
    */
   async function reconcile(): Promise<void> {
     let changed = false;
+    // Une réponse qui en décide d'autres (le lieu choisi, point 37 du test réel) : le cerveau
+    // doit relire le formulaire, sinon la question qui en dépend reste sans réponse.
+    let decided = false;
     const seen = [...touched];
     for (const t of tracks.values()) {
       const f = t.field;
@@ -386,6 +389,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       t.reported = true;
       t.correctedIn = "page";
       changed = true;
+      if (f.decides) decided = true;
       await api("PUT", `/fields/${encodeURIComponent(f.key)}`, { value: shown, where: "page" });
       const anchor = anchorOf(el);
       if (anchor) marks.mark(f.key, anchor, "reviewed");
@@ -393,6 +397,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     // Ses gestes d'avant cette lecture sont pris en compte (ceux arrivés pendant attendent la suivante).
     for (const key of seen) touched.delete(key);
     if (changed) transport.notify({ type: "changed" });
+    if (decided && !frozen && !stopped) await surveyAndFill();
   }
 
   /**
@@ -513,11 +518,16 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       const view = await api<RunView>("GET", "");
       // Le panneau n'envoie « sync » qu'après un geste de la personne : une valeur du dossier
       // qui n'est plus celle de la page est SA correction, faite dans le panneau.
+      let decided = false;
       for (const f of view.fields) {
         const t = tracks.get(f.key);
-        if (t && reportable(f) && !sameShown(t.last, f.value)) t.correctedIn = "panel";
+        if (t && reportable(f) && !sameShown(t.last, f.value)) {
+          t.correctedIn = "panel";
+          if (f.decides) decided = true;
+        }
       }
       await fill(view.fields);
+      if (decided && !frozen && !stopped) await surveyAndFill();
     }).catch(() => undefined);
   }
 

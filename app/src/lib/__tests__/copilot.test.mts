@@ -721,6 +721,22 @@ describe("champs écrits avec un autre (confirmation d'e-mail)", () => {
   });
 });
 
+describe("une réponse qui en décide d'autres (lieu choisi, point 37 du test réel)", () => {
+  it("le drapeau `decides` du cerveau suit le champ jusqu'au script de page, et lui seul", () => {
+    const d = toDossier(
+      rawDossier({
+        fields: [
+          rawField({ key: "q_place", type: "multi_value_multi_select", value: [], options: ["Paris", "London"], decides: true }),
+          rawField({ key: "q_other", value: "x", decides: "oui" }),
+        ],
+      }),
+    )!;
+    const byKey = Object.fromEntries(C.panelFields(d).map((f) => [f.key, f]));
+    assert.equal(byKey.q_place.decides, true);
+    assert.equal("decides" in byKey.q_other, false);
+  });
+});
+
 describe("formulaire hébergé par l'employeur", () => {
   const JANE = "https://www.janestreet.com/join-jane-street/apply/8589868002/?gh_jid=8589868002";
   const EMBED = "https://boards.greenhouse.io/embed/job_app?for=janestreet&token=8589868002";
