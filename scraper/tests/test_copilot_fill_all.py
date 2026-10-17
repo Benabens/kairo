@@ -326,6 +326,26 @@ class EducationBlockTests(unittest.TestCase):
         )
         self.assertIn(fill(survey=second)["page:school--1"]["value"], ("", None))
 
+    def test_a_block_renumbered_by_the_page_is_still_the_first_one(self) -> None:
+        # Test réel du 17/10 (point 33) : le CV déposé, Greenhouse le lit et recrée le bloc —
+        # `school--1`, `degree--1`… sans plus aucun `--0`. C'est toujours le premier diplôme.
+        renumbered = copy.deepcopy(SURVEY)
+        for q in renumbered["questions"]:
+            q["key"] = q["key"].replace("--0", "--1")
+        f = fill(survey=renumbered)
+        self.assertEqual(
+            {
+                key: (f[f"page:{key}--1"]["value"], f[f"page:{key}--1"]["source"])
+                for key in ("school", "degree", "start-year", "end-year")
+            },
+            {
+                "school": ("EPFL", "profile:education.school"),
+                "degree": ("Bachelor's Degree", "profile:education.degree"),
+                "start-year": ("2024", "profile:education.start_year"),
+                "end-year": ("2028", "profile:education.graduation_year"),
+            },
+        )
+
 
 class WorkAuthorizationTests(unittest.TestCase):
     def test_a_post_in_two_countries_with_the_same_answer_in_the_profile_is_answered(self) -> None:

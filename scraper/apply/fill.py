@@ -203,7 +203,11 @@ def explain_gaps(fields: list[dict], profile: dict) -> None:
 # --------------------------------------------------------------------------- #
 # Bloc « Education » de Greenhouse
 # --------------------------------------------------------------------------- #
-_EDU_KEY = re.compile(r"^(school|degree|discipline|start-month|start-year|end-month|end-year)--0$")
+# L'indice d'un diplôme n'est pas son rang : Greenhouse recrée le bloc quand il lit le CV déposé
+# (`school--1` sans plus de `--0`, test réel du 17/10). Le premier = le plus petit indice relevé.
+_EDU_KEY = re.compile(
+    r"^(school|degree|discipline|start-month|start-year|end-month|end-year)--(\d+)$"
+)
 _MONTHS = {
     "en": dates.MONTH_NAMES_EN,
     "fr": dates.MONTH_NAMES_FR,
@@ -382,14 +386,15 @@ def _edu_year(f: dict, profile: dict, which: str) -> None:
 
 
 def education_block(fields: list[dict], profile: dict, lists: dict | None = None) -> None:
-    """Le premier diplôme du bloc « Education » (`school--0`, `degree--0`…), depuis
-    `profile.education`. `lists` : les listes du board (`degrees`, `disciplines`, et les
-    écoles trouvées pour celle du profil) ; sans elles, la valeur du profil est essayée, avec
-    ses autres noms. Un deuxième diplôme (`--1`) n'est jamais inventé."""
+    """Le premier diplôme du bloc « Education » (`school--0`, `degree--0`…, ou le plus petit
+    indice que la page porte), depuis `profile.education`. `lists` : les listes du board
+    (`degrees`, `disciplines`, et les écoles trouvées pour celle du profil) ; sans elles, la
+    valeur du profil est essayée, avec ses autres noms. Un deuxième diplôme n'est jamais inventé."""
     lists = lists or {}
-    for f in fields:
-        m = _EDU_KEY.match(str(f.get("survey_key") or ""))
-        if m is None or owned(f):
+    found = [(f, _EDU_KEY.match(str(f.get("survey_key") or ""))) for f in fields]
+    first = min((int(m.group(2)) for _, m in found if m), default=None)
+    for f, m in found:
+        if m is None or int(m.group(2)) != first or owned(f):
             continue
         part = m.group(1)
         if part == "school":

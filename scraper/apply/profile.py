@@ -458,8 +458,9 @@ def variants(value: str, aliases: list[str] | tuple[str, ...] = ()) -> list[str]
 def best_option(options: list[str], wanted: list[str]) -> str | None:
     """Option du formulaire qui correspond à l'une des variantes, sans jamais deviner.
 
-    1. égalité après normalisation ; 2. mêmes mots (hors mots vides). Pas de
-    sous-chaîne : « Ecole Polytechnique » n'est PAS l'EPFL. Aucune → None."""
+    1. égalité après normalisation ; 2. mêmes mots (hors mots vides) ; 3. « Nom (SIGLE) » dont
+    les deux parties sont des variantes. Pas de sous-chaîne : « Ecole Polytechnique » n'est PAS
+    l'EPFL. Aucune → None."""
     by_norm: dict[str, str] = {}
     for o in options:
         by_norm.setdefault(normalize(o), o)
@@ -475,7 +476,17 @@ def best_option(options: list[str], wanted: list[str]) -> str | None:
         hits = by_tokens.get(toks) if toks else None
         if hits and len(hits) == 1:
             return hits[0]
-    return None
+    # 3. « Nom (SIGLE) » : les DEUX parties sont des noms de la liste demandée (« École
+    # Polytechnique Fédérale de Lausanne (EPFL) » pour qui a déclaré les deux).
+    names = {normalize(w) for w in wanted if normalize(w)}
+    paired = [
+        o
+        for o in options
+        if (m := re.fullmatch(r"(.+?)\s*\(([^()]+)\)\s*", str(o)))
+        and normalize(m.group(1)) in names
+        and normalize(m.group(2)) in names
+    ]
+    return paired[0] if len(paired) == 1 else None
 
 
 def aliases_for(role: str, profile: dict) -> list[str]:

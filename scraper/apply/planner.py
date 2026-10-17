@@ -123,7 +123,11 @@ _RX["located"] = re.compile(
 )
 _RX["degree_pursued"] = re.compile(
     r"degree (are you|you are) (currently )?(pursuing|studying)|pursuing .{0,20}degree|"
-    r"degree .{0,30}(currently )?(enrolled|pursuing)",
+    r"degree .{0,30}(currently )?(enrolled|pursuing)|"
+    # Le libellé n'est que le diplôme : « Current Academic Degree », « Degree type » (point 33
+    # du test réel, 17/10). Pas « highest » ni « obtained » : ce serait un diplôme DÉJÀ obtenu.
+    r"^\s*(your |current |academic |current academic )*degree( type)?\s*[?*:]?\s*$|"
+    r"^\s*type of degree\s*[?*:]?\s*$",
     re.I,
 )
 _RX["graduation"] = re.compile(
@@ -529,7 +533,7 @@ def field_role(f: dict) -> str:
 
 # Les faits dont une option qui les CONTIENT n'est pas eux : « Electrical Engineering and
 # Communication Systems » est une autre discipline que « Communication Systems » (point 25).
-_EXACT_ROLES = frozenset({"major"})
+_EXACT_ROLES = frozenset({"major", "school"})
 
 
 def _match_option(
@@ -1350,7 +1354,11 @@ class Planner:
             )
         if _RX["major"].search(label):
             return self._known(key, q, "education.field")
-        if _RX["school"].search(label) and q.type not in _SELECT_TYPES:
+        if _RX["school"].search(label) and (
+            q.type not in _SELECT_TYPES or _yes_no(q.options, True) is None
+        ):
+            # Une liste d'écoles de l'employeur (« Current School Name ») : son école par un
+            # de ses noms déclarés, sinon à elle (point 33 du test réel, 17/10).
             return self._known(key, q, "education.school")
         if _RX["degree_start"].search(label):
             return self._study_date(key, q, "start")
