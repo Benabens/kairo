@@ -2,7 +2,7 @@
 
 /** Côté client du thème (lib/theme.ts) : lire, changer, suivre. */
 import { useSyncExternalStore } from "react";
-import { DEFAULT_THEME, isTheme, THEME_KEY, type Theme } from "./theme";
+import { DEFAULT_THEME, isTheme, THEME_COLOR, THEME_KEY, type Theme } from "./theme";
 
 const EVENT = "kairo:theme";
 
@@ -13,8 +13,24 @@ export function getTheme(): Theme {
   return isTheme(t) ? t : DEFAULT_THEME;
 }
 
+/**
+ * Change de thème d'un coup : sans cela, chaque élément qui a une transition de couleur (survols,
+ * bordures, interrupteurs) changerait à sa vitesse et l'écran passerait par des états mélangés.
+ * On coupe les transitions le temps d'un rendu, puis on les rend — sauf celles de l'interrupteur
+ * qui vient d'être actionné : sa pastille glisse comme d'habitude.
+ */
 export function setTheme(theme: Theme): void {
+  const freeze = document.createElement("style");
+  freeze.dataset.kairoTheme = "freeze";
+  freeze.textContent = "*:not(.sw-track):not(.sw-thumb),*::before,*::after{transition:none!important}";
+  document.head.appendChild(freeze);
   document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
+  void window.getComputedStyle(document.body).backgroundColor; // applique le thème maintenant
+  // Deux images plus tard, ou 120 ms au plus (un onglet caché ne rend pas d'image).
+  const thaw = () => freeze.remove();
+  requestAnimationFrame(() => requestAnimationFrame(thaw));
+  setTimeout(thaw, 120);
   try {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
