@@ -568,6 +568,63 @@ describe("POST /batches : le plafond de candidatures d'un employeur (« maximum 
   });
 });
 
+describe("POST /batches : offre retirée et entreprise en process (test réel du 17/10, points 32 et 38)", () => {
+  const RETIRED = { company: "Pinterest", expired_at: "2026-10-17T06:12:00.000Z", expired_reason: "http_gone", expired_evidence: "HTTP 404" };
+
+  it("une offre dont l'annonce est retirée n'est pas préparée : rien n'est créé", async () => {
+    Object.assign(db.tables.my_opportunity.find((o) => o.id === OPP)!, RETIRED);
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, body], [409, { error: { code: "offer_expired", message: "Pinterest · offre retirée : l'annonce n'est plus en ligne (vu le 17 oct.). Rien n'a été préparé." } }]);
+    assert.deepEqual([db.tables.copilot_batch.length, db.tables.copilot_run.length], [0, 0]);
+  });
+
+  it("base d'avant la migration 125 (colonnes absentes) : le copilote marche comme avant", async () => {
+    db.without125 = true;
+    const [status] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal(status, 201);
+  });
+
+  it("entreprise où la personne est en process : refusé sans sa confirmation, préparé avec", async () => {
+    db.processes.set(BEN, [{ id: "11111111-0000-4000-8000-000000000001", company: "Pinterest", status: "in_process", since: "2026-10-12", note: "OA envoyé", keys: ["pinterest"] }]);
+    const [status, body] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.deepEqual([status, body], [409, { error: { code: "company_in_process", message: "Tu es déjà en process chez Pinterest (depuis le 12 oct.). Confirme pour préparer une nouvelle candidature." } }]);
+    assert.equal(db.tables.copilot_run.length, 0);
+    const [confirmed] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP], confirm_in_process: true } });
+    assert.equal(confirmed, 201);
+    // Seul `true` confirme.
+    const [other] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_NO_FORM], confirm_in_process: "oui" } });
+    assert.equal(other, 201); // Optiver n'est pas en process
+  });
+
+  it("les entreprises en process d'un compte ne touchent pas les autres ; sans la migration 126, rien n'est refusé", async () => {
+    db.processes.set(BEN, [{ id: "11111111-0000-4000-8000-000000000001", company: "Pinterest", status: "in_process", since: "2026-10-12", note: null, keys: ["pinterest"] }]);
+    const [alice] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP_ALICE] }, token: "tok-alice" });
+    assert.equal(alice, 201);
+    db.processes.delete(BEN);
+    db.without126 = true;
+    const [ben] = await call(R.batches.POST, "POST", "/batches", { body: { application_ids: [APP] } });
+    assert.equal(ben, 201);
+  });
+});
+
+describe("GET /runs/:id : une annonce retirée pendant le remplissage", () => {
+  it("le panneau ne charge plus : le remplissage passe « bloqué », raison « posting_closed »", async () => {
+    const [id] = await start();
+    Object.assign(db.tables.my_opportunity.find((o) => o.id === OPP)!, { expired_at: "2026-10-17T06:12:00.000Z", expired_reason: "not_found_page", expired_evidence: "page Ashby vide" });
+    const [status, body] = await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } });
+    assert.equal(status, 200);
+    assert.deepEqual([(body.run as Row).state, (body.run as Row).blockedReason], ["blocked", "posting_closed"]);
+    assert.deepEqual([runRow(id).state, runRow(id).blocked_reason], ["blocked", "posting_closed"]);
+  });
+
+  it("annonce ouverte, ou base d'avant la 125 : rien ne change", async () => {
+    const [id] = await start();
+    db.without125 = true;
+    const [, body] = await call(R.run.GET, "GET", `/runs/${id}`, { params: { id } });
+    assert.equal((body.run as Row).state, "queued");
+  });
+});
+
 describe("GET /documents : le CV et le relevé du compte, pour que l'extension les dépose (série du 13/10, point 16)", () => {
   const one = (kind: string, token = "tok-ben") => call(R.document.GET, "GET", `/documents/${kind}`, { params: { kind }, token });
   beforeEach(() => {

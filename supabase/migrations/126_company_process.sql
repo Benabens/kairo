@@ -22,7 +22,7 @@
 --
 -- Suppose : tenancy (030-036), Réseau (024). ADDITIVE : rien d'existant n'est touché.
 -- Rejouable. Sans elle, l'app tourne : aucune entreprise en process, le bouton répond
--- « indisponible » (app/src/lib/company-process-store.ts).
+-- « indisponible » (app/src/lib/company-process-db.ts).
 -- Retour arrière : supabase/rollback/126_company_process_down.sql.
 -- =============================================================================
 

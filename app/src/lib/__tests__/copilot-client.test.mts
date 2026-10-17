@@ -184,6 +184,27 @@ describe("ouvrir une candidature dans le copilote", () => {
   });
 });
 
+describe("entreprise en process, offre retirée (test réel du 17/10)", () => {
+  it("la confirmation de la personne part avec la demande ; sans elle, rien n'est ajouté", async () => {
+    const d = deps();
+    await openInCopilot("app-1", d.deps, { confirmInProcess: true });
+    assert.deepEqual(JSON.parse(String(d.requests[0].init.body)), { application_ids: ["app-1"], confirm_in_process: true });
+  });
+
+  it("le serveur voit un process en cours : la fiche le sait (pour poser la question), l'extension n'est pas sollicitée", async () => {
+    const message = "Tu es déjà en process chez QRT (depuis le 12 oct.). Confirme pour préparer une nouvelle candidature.";
+    const d = deps({ fetch: async () => new Response(JSON.stringify({ error: { code: "company_in_process", message } }), { status: 409 }) });
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: false, inProcess: true, message });
+    assert.equal(d.sent.length, 0);
+  });
+
+  it("une offre retirée : le message du serveur, tel quel", async () => {
+    const message = "Pinely · offre retirée : l'annonce n'est plus en ligne (vu le 17 oct.). Rien n'a été préparé.";
+    const d = deps({ fetch: async () => new Response(JSON.stringify({ error: { code: "offer_expired", message } }), { status: 409 }) });
+    assert.deepEqual(await openInCopilot("app-1", d.deps), { ok: false, message });
+  });
+});
+
 describe("offre dont Kairo ne connaît pas la plateforme (mode générique)", () => {
   it("le remplissage n'a pas d'annonce reconnue : la fiche le sait, pour dire quoi faire dans l'onglet", async () => {
     const d = deps({ fetch: async () => new Response(JSON.stringify({ batchId: BATCH, runs: [{ id: "r1", jobRef: null }] }), { status: 201 }) });

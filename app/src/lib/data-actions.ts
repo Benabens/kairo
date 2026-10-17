@@ -86,6 +86,10 @@ import type { PipelinePrefs } from "./pipeline-board";
 import { writePipelinePrefs } from "./pipeline-prefs";
 import type { TodoItem } from "./todo";
 import { deleteTodo, insertTodo, readTodos, seeAutoTask, unseeAutoTasks, updateTodoDone, type TodoRead } from "./todo-db";
+import type { CompanyProcess } from "./company-process";
+import { deleteCompanyProcess, readCompanyProcesses, writeCompanyProcess } from "./company-process-db";
+import type { OfferExpiry } from "./offer-health";
+import { readOfferExpiries } from "./offer-health-db";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
@@ -218,6 +222,47 @@ export async function savePipelinePrefs(prefs: PipelinePrefs): Promise<ActionRes
   return attempt(async (sb) => {
     await writePipelinePrefs(sb, prefs);
   });
+}
+
+/**
+ * L'annonce de cette offre est-elle retirée (migration 125) ? Lu à l'ouverture de la fiche ;
+ * null : ouverte, ou illisible (sans la 125, aucune offre n'est retirée).
+ */
+export async function fetchOfferExpiry(opportunityId: string): Promise<OfferExpiry | null> {
+  const sb = await serverSupabase();
+  if (!sb) return null;
+  return (await readOfferExpiries(sb, [opportunityId]))[opportunityId] ?? null;
+}
+
+/** Les entreprises où le compte est en process (126), relues après une écriture. */
+export type ProcessActionResult = { ok: true; processes: CompanyProcess[] } | { ok: false; error: string };
+
+/** Fiche / Pipeline : « je suis en process ici » — date (aujourd'hui par défaut) et note. */
+export async function saveCompanyProcess(company: string, since: string | null, note: string | null): Promise<ProcessActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, processes: [] };
+    const name = company.trim();
+    if (!name || name.length > 200) return { ok: false, error: "Nom d'entreprise invalide." };
+    if (since !== null && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return { ok: false, error: "Date invalide." };
+    if (note !== null && note.length > 500) return { ok: false, error: "La note fait 500 caractères au plus." };
+    await writeCompanyProcess(sb, { company: name, since, note });
+    return { ok: true, processes: await readCompanyProcesses(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function removeCompanyProcess(id: string): Promise<ProcessActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, processes: [] };
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Entrée introuvable." };
+    await deleteCompanyProcess(sb, id);
+    return { ok: true, processes: await readCompanyProcesses(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** Relit un job du compte : Réglages suit le recalcul du classement jusqu'à sa fin. */
@@ -634,9 +679,11 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
   try {
     const sb = await serverSupabase();
     if (!sb) return facts;
-    const [flags, caps] = await Promise.all([
+    const [flags, caps, expiries] = await Promise.all([
       sb.from("my_opportunity").select("id,rank_flags,url,source,duplicate_of").in("id", ids),
       sb.from("opportunity").select("id,apply_limit,apply_limit_quote").in("id", ids).not("apply_limit", "is", null),
+      // Annonces retirées (125) : elles sortent de la file. Sans la 125 : aucune.
+      readOfferExpiries(sb, ids),
     ]);
     const offers = (flags.error ? [] : (flags.data ?? [])) as { id: string; rank_flags: unknown; url: string | null; source: string | null; duplicate_of: string | null }[];
     for (const row of offers) {
@@ -650,6 +697,7 @@ export async function fetchQueueFacts(opportunityIds: string[]): Promise<QueueFa
       if (typeof max !== "number" || !Number.isInteger(max) || max < 1 || typeof row.apply_limit_quote !== "string" || !row.apply_limit_quote.trim()) continue;
       facts[row.id] = { ...facts[row.id], applyLimit: { max, quote: row.apply_limit_quote.trim() } };
     }
+    for (const [id, expired] of Object.entries(expiries)) facts[id] = { ...facts[id], expired };
   } catch {
     // Illisible : la file garde son ordre par note et échéance.
   }

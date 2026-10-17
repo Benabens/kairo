@@ -15,7 +15,9 @@ import { ficheActions } from "./actions";
 import { AGGREGATOR_LABELS, aggregatorOf, FILLED_BY_COPILOT, loginFirst, PLATFORM_LABELS, platformOfOffer, postingOf, profileStepAfterLogin, type Platform } from "./ats";
 import { MAX_BATCH } from "./copilot";
 import { isGreenhouse } from "./dossier";
+import { heldLine, processOf, type CompanyProcess } from "./company-process";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
+import type { OfferExpiry } from "./offer-health";
 import { currentStepOf } from "./timeline";
 import type { ApplicationEvent, ApplyStatus, OpportunityWithApplication } from "./types";
 
@@ -41,6 +43,8 @@ export interface OfferFacts {
    * personne, ou la même annonce tenue d'une page carrière — `lib/official-form.ts`).
    */
   official?: { url: string; source: string | null } | null;
+  /** L'annonce est retirée (migration 125) : l'offre sort de la file. */
+  expired?: OfferExpiry | null;
 }
 export type QueueFacts = Record<string, OfferFacts>;
 
@@ -72,6 +76,8 @@ export interface QueueRow {
   overLevel: boolean;
   /** Présent quand l'employeur plafonne ses candidatures. */
   limit?: QueueLimit;
+  /** La personne est déjà en process dans l'entreprise (126) : la ligne reste hors du lot. */
+  inProcess?: CompanyProcess;
   dossier: QueueDossier;
   score: number | null;
   deadline: string | null;
@@ -98,8 +104,11 @@ function dossierOf(status: ApplyStatus | null): QueueDossier {
   return status === "drafted" || status === "needs_human" ? "draft" : "none";
 }
 
-/** Où se range une ligne : ce qui part d'abord, l'agrégateur, le niveau trop haut, puis ce que le plafond retient. */
-const groupOf = (r: QueueRow): number => (r.limit?.over ? 3 : r.overLevel ? 2 : r.coverage === "detour" ? 1 : 0);
+/** Retenue hors du lot : le plafond de l'employeur, ou une entreprise où la personne est déjà en process. */
+const isHeld = (r: QueueRow): boolean => Boolean(r.limit?.over || r.inProcess);
+
+/** Où se range une ligne : ce qui part d'abord, l'agrégateur, le niveau trop haut, puis ce qui est retenu. */
+const groupOf = (r: QueueRow): number => (isHeld(r) ? 3 : r.overLevel ? 2 : r.coverage === "detour" ? 1 : 0);
 
 function byPriority(a: QueueRow, b: QueueRow): number {
   return (
@@ -118,12 +127,14 @@ function byPriority(a: QueueRow, b: QueueRow): number {
  * Les candidatures de la file, dans l'ordre où les enchaîner. `tracked` : les cartes de l'écran.
  * `everything` : TOUTES les offres suivies du compte (autres espaces et archivées comprises) —
  * le plafond d'un employeur se compte sur elles, comme le fait le serveur ; défaut : `tracked`.
+ * `processes` : les entreprises où le compte est déjà en process (`company_process_list`).
  */
 export function sendQueue(
   tracked: OpportunityWithApplication[],
   events: Record<string, ApplicationEvent[]>,
   facts: QueueFacts = {},
   everything: OpportunityWithApplication[] = tracked,
+  processes: readonly CompanyProcess[] = [],
 ): QueueRow[] {
   const caps = employerCaps(
     everything.flatMap((opp) =>
@@ -137,6 +148,9 @@ export function sendQueue(
     if (!app || !ficheActions(opp, app, events[app.id] ?? [], { canLinkNetwork: false }).copilot) continue;
     // Le cloud est en train d'envoyer, ou a envoyé : ce n'est plus à enchaîner.
     if (app.applyStatus === "submitting" || app.applyStatus === "submitted") continue;
+    // L'annonce est retirée (passe de nuit, 125) : plus rien à remplir.
+    if (facts[opp.id]?.expired) continue;
+    const inProcess = processOf(opp.company, processes);
     rows.push({
       id: opp.id,
       applicationId: app.id,
@@ -148,12 +162,14 @@ export function sendQueue(
       dossier: dossierOf(app.applyStatus),
       score: opp.score,
       deadline: opp.deadline,
+      ...(inProcess ? { inProcess } : {}),
     });
   }
   rows.sort((a, b) => groupOf(a) - groupOf(b) || byPriority(a, b));
   // Le plafond d'un employeur : ses mieux classées prennent les places qui restent, les autres attendent.
   const taken = new Map<string, number>();
   for (const row of rows) {
+    if (row.inProcess) continue; // déjà retenue : elle ne prend pas de place sous le plafond
     const employer = employerKey(row.company);
     const cap = caps.get(employer);
     if (!cap) continue;
@@ -164,8 +180,8 @@ export function sendQueue(
   return rows.sort((a, b) => groupOf(a) - groupOf(b) || byPriority(a, b));
 }
 
-/** Ce qui peut partir : tout sauf ce que le plafond d'un employeur retient. */
-const sendable = (rows: QueueRow[]): QueueRow[] => rows.filter((r) => !r.limit?.over);
+/** Ce qui peut partir : tout sauf ce que le plafond d'un employeur ou un process en cours retient. */
+const sendable = (rows: QueueRow[]): QueueRow[] => rows.filter((r) => !isHeld(r));
 
 /**
  * Ce qui part maintenant (un lot : `MAX_BATCH` au plus), combien attendent le tour suivant, et
@@ -176,9 +192,9 @@ export function queuePlan(rows: QueueRow[]): { now: string[]; later: number; hel
   return { now: open.slice(0, MAX_BATCH).map((r) => r.applicationId), later: Math.max(0, open.length - MAX_BATCH), held: rows.length - open.length };
 }
 
-/** Les lignes que le plafond d'un employeur retient : montrées, jamais ouvertes par la file. */
+/** Les lignes retenues (plafond d'un employeur, process en cours) : montrées, jamais ouvertes par la file. */
 export function heldRows(rows: QueueRow[]): QueueRow[] {
-  return rows.filter((r) => r.limit?.over);
+  return rows.filter(isHeld);
 }
 
 /** La file en une phrase : ce qui part, pas ce que le plafond d'un employeur retient. */
@@ -187,9 +203,11 @@ export function queueSummary(all: QueueRow[]): string {
   const n = rows.length;
   if (n === 0) {
     const held = all.length;
-    return held === 0
-      ? "Aucune candidature à enchaîner : ajoute des offres à ta Wishlist."
-      : `Rien à enchaîner : ${held} candidature${held > 1 ? "s attendent" : " attend"} derrière le plafond de ${held > 1 ? "leur" : "son"} employeur.`;
+    if (held === 0) return "Aucune candidature à enchaîner : ajoute des offres à ta Wishlist.";
+    const waits = `${held} candidature${held > 1 ? "s attendent" : " attend"}`;
+    return all.every((r) => r.limit?.over)
+      ? `Rien à enchaîner : ${waits} derrière le plafond de ${held > 1 ? "leur" : "son"} employeur.`
+      : `Rien à enchaîner : ${waits} hors de la file.`;
   }
   const full = rows.filter((r) => r.coverage === "full").length;
   const head = `${n} candidature${n > 1 ? "s" : ""} prête${n > 1 ? "s" : ""} à enchaîner`;
@@ -210,6 +228,7 @@ function loginNote(row: QueueRow): string | null {
  * en est son dossier, si l'IA n'y sera pas — et ce qui la fait passer derrière.
  */
 export function queueRowNote(row: QueueRow | PlannedRow): string {
+  if (row.inProcess) return `Hors file · ${heldLine(row.inProcess)}`;
   if (row.limit?.over) return `Hors file · ${row.company.trim()} accepte ${row.limit.max} candidature${row.limit.max > 1 ? "s" : ""} au plus`;
   const parts: string[] = [row.platform];
   if (row.coverage === "detour") parts.push("passe par le site de l'employeur");

@@ -459,6 +459,27 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .m-title { font-size: 2.1rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.22; text-wrap: balance; }
 .m-org { margin-top: 4px; font-size: 1.3rem; line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }
 
+/* État de l'offre hors d'elle (test réel du 17/10) : annonce retirée (125), « en process »
+   dans l'entreprise (126). Badge = seules capitales permises (DESIGN.md), 11 px. */
+.state-badge {
+  display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: var(--r-1);
+  font-size: 1.1rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+  line-height: 1; white-space: nowrap; vertical-align: 1px;
+}
+.state-badge.process { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, transparent); }
+.state-badge.retired { color: var(--ink-3); border-style: dashed; border-color: var(--line-strong); }
+.process-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: 1.2rem; color: var(--ink-3); }
+.process-line .process-text { min-width: 0; overflow-wrap: anywhere; }
+.process-form .process-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; font-size: 1.2rem; color: var(--ink-3); }
+.process-acts { display: flex; gap: 8px; margin-top: 10px; }
+.process-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--warn) 32%, var(--line)); border-radius: var(--r-2); background: color-mix(in oklab, var(--warn) 7%, transparent); font-size: 1.2rem; line-height: 1.45; color: var(--ink-2); }
+.process-confirm .dim, .offer-retired .dim { color: var(--ink-4); }
+.offer-retired h3 { display: flex; align-items: center; gap: 8px; }
+.offer-retired p + p { margin-top: 4px; }
+.f-meta .state-badge, .co .state-badge { height: 16px; margin-left: 6px; }
+@media (max-width: 560px) { .process-form .process-fields { grid-template-columns: minmax(0, 1fr); } }
+
 .reason {
   display: flex; gap: 10px; align-items: flex-start;
   margin-top: 16px; padding: 12px 14px; border-radius: var(--r-3);

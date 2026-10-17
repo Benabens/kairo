@@ -10,6 +10,8 @@ import { MoreMenu } from "./more-menu";
 import { TimelineSection } from "./timeline-section";
 import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
+import { CompanyProcessLine, ProcessConfirm, RetiredNotice, useOfferExpiry } from "./offer-state";
+import { processOf } from "@/lib/company-process";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { OfficialForm } from "@/components/modal/official-form";
@@ -90,13 +92,24 @@ export function DetailModal() {
   const copilotBusy = useRef(false);
   // Demande « va au champ à régler » adressée au dossier (compteur : un 2e clic rejoue).
   const [focusRequest, setFocusRequest] = useState(0);
+  // « En process » dans l'entreprise (126) : formulaire ouvert par le menu « Plus » (compteur),
+  // question avant le copilote, et la réponse « Préparer quand même » pour le prochain envoi.
+  const [processEdit, setProcessEdit] = useState(0);
+  const [processAsk, setProcessAsk] = useState<{ message?: string } | null>(null);
+  const processConfirmed = useRef(false);
   const [dryRunRequest, setDryRunRequest] = useState(0);
   useEffect(() => {
     if (open && opp) setNotes(opp.application?.notes ?? "");
     setStepPicker(false);
     setLinkOpen(false);
     setFocusRequest(0);
+    setProcessEdit(0);
+    setProcessAsk(null);
+    processConfirmed.current = false;
   }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Annonce retirée (passe de nuit, 125) : lue à l'ouverture ; le copilote ne la prépare plus.
+  const expiry = useOfferExpiry(open && opp ? opp.id : null);
 
   // Texte de l'annonce : absent du snapshot initial (trop lourd), chargé à
   // l'ouverture de la fiche et mis en cache par le store. Une carte suivie
@@ -156,7 +169,10 @@ export function DetailModal() {
   const stepCol = step ? KANBAN_COLUMNS.find((c) => c.statuses.includes(KANBAN_OF_STEP[step])) : undefined;
   const stepColor = stepCol?.colorVar ?? "var(--st-archived)";
   const cloud = venueOf(state) === "cloud";
-  const actions = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp), cloud });
+  const ficheActs = ficheActions(opp, app, events, { canLinkNetwork: canLinkNetwork(state, opp), cloud });
+  // Une offre retirée ne s'ouvre plus dans le copilote : le bandeau dit pourquoi.
+  const actions = expiry ? { ...ficheActs, copilot: false } : ficheActs;
+  const process = processOf(opp.company, state.companyProcesses);
   const place = opp.remote || opp.location.trim() ? cityOf(opp) : "";
 
   function close() {
@@ -232,6 +248,13 @@ export function DetailModal() {
       }
       case "open_copilot": {
         if (copilotBusy.current) return;
+        // Déjà en process dans l'entreprise (126) : la question d'abord, jamais en silence.
+        if (processOf(company, state.companyProcesses) && !processConfirmed.current) {
+          setProcessAsk({});
+          return;
+        }
+        const confirmInProcess = processConfirmed.current;
+        processConfirmed.current = false;
         // Tout de suite : le clic a été pris (l'extension est cherchée, puis le remplissage créé).
         copilotBusy.current = true;
         const pending = toast.loading(`${company} · préparation du copilote…`);
@@ -269,9 +292,15 @@ export function DetailModal() {
             window.setTimeout(() => document.getElementById("formulaire-officiel")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
             return failed(`${company} · cette offre vient de ${AGGREGATOR_LABELS[aggregator]}, où le copilote ne remplit rien. Indique la page de candidature de l'employeur dans « Formulaire officiel », dans cette fiche.`);
           }
-          const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId });
+          const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId, confirmInProcess });
           if (!r.ok) {
             if (r.signedOut) setPairOpen(true);
+            // Le serveur sait un process que cette fiche ignorait (autre onglet) : la question, ici.
+            if (r.inProcess) {
+              toast.dismiss(pending);
+              setProcessAsk({ message: r.message });
+              return;
+            }
             // Extension muette, trop ancienne… : l'action mène là où ça se règle (guide de l'app, fiche du store).
             return failed(r.message, r.help);
           }
@@ -345,6 +374,8 @@ export function DetailModal() {
                 {opp.company}
                 {place ? <> <span aria-hidden="true">·</span> {place}</> : null}
               </p>
+              <CompanyProcessLine company={opp.company} editRequest={processEdit} />
+              {expiry ? <RetiredNotice expiry={expiry} /> : null}
 
               {tracked ? null : (
                 <div className="reason">
@@ -516,6 +547,18 @@ export function DetailModal() {
                     {ACTION_LABELS.open_copilot}
                   </button>
                 ) : null}
+                {processAsk ? (
+                  <ProcessConfirm
+                    process={process}
+                    message={processAsk.message}
+                    onConfirm={() => {
+                      processConfirmed.current = true;
+                      setProcessAsk(null);
+                      run("open_copilot");
+                    }}
+                    onCancel={() => setProcessAsk(null)}
+                  />
+                ) : null}
                 <div className="m-actions-row">
                   {actions.secondary ? (
                     <button className="btn btn-ghost" onClick={() => run(actions.secondary!)}>
@@ -523,12 +566,19 @@ export function DetailModal() {
                     </button>
                   ) : null}
                   <MoreMenu
-                    items={actions.more.map((id) => ({
-                      id,
-                      label: ACTION_LABELS[id],
-                      danger: id === "abandon_dossier" || id === "archive",
-                      onSelect: () => run(id),
-                    }))}
+                    items={[
+                      ...actions.more.map((id) => ({
+                        id,
+                        label: ACTION_LABELS[id],
+                        danger: id === "abandon_dossier" || id === "archive",
+                        onSelect: () => run(id),
+                      })),
+                      {
+                        id: "company_process",
+                        label: process ? "Modifier « en process »" : `Je suis en process chez ${opp.company}`,
+                        onSelect: () => setProcessEdit((n) => n + 1),
+                      },
+                    ]}
                   />
                 </div>
               </div>

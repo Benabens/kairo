@@ -38,6 +38,8 @@ import {
   saveApplication as saveApplicationAction,
   saveProfile as saveProfileAction,
   savePipelinePrefs as savePipelinePrefsAction,
+  saveCompanyProcess as saveCompanyProcessAction,
+  removeCompanyProcess as removeCompanyProcessAction,
   type ActionResult,
   fetchOfferContacts as fetchOfferContactsAction,
   fetchLinkableOrganizations as fetchLinkableOrganizationsAction,
@@ -50,6 +52,8 @@ import { referenceNowMs } from "./format";
 import { APPLICATION_STATUS_LABELS, isRelevant, SPACE_IDS, tierOf } from "./constants";
 import { relevantCount, type InboxCounts } from "./inbox-view";
 import type { PipelinePrefs } from "./pipeline-board";
+import type { CompanyProcess } from "./company-process";
+import type { OfferExpiry } from "./offer-health";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
 import type {
@@ -105,6 +109,10 @@ export interface AppState {
   profile: Profile;
   /** Réglages du tableau du Pipeline : limites d'en-cours, colonnes repliées, couloirs. */
   pipelinePrefs: PipelinePrefs;
+  /** Entreprises où le compte est déjà en process (126) : badge de l'Inbox, file, copilote. */
+  companyProcesses: CompanyProcess[];
+  /** Offres suivies dont l'annonce est retirée (125), lues au chargement : badge du Pipeline. */
+  offerExpiries: Record<string, OfferExpiry>;
   /** Session affichée dans le pied de la sidebar (email, nom éventuel). */
   user: SessionUser;
   /**
@@ -203,6 +211,8 @@ export class AppStore {
       llmJobs: initial.llmJobs,
       profile: initial.profile,
       pipelinePrefs: initial.pipelinePrefs,
+      companyProcesses: initial.companyProcesses ?? [],
+      offerExpiries: initial.offerExpiries ?? {},
       user: initial.user,
       owner: initial.owner,
       lastVisitAt: initial.lastVisitAt,
@@ -1000,6 +1010,29 @@ export class AppStore {
         },
       );
     write();
+  }
+
+  /**
+   * « Je suis en process ici » (fiche, Pipeline) : la base rend la liste à jour, avec les clés
+   * qui désignent chaque entreprise (alias explicites du Réseau). Rend le message d'erreur, ou null.
+   */
+  async saveCompanyProcess(company: string, since: string | null, note: string | null): Promise<string | null> {
+    const res = await saveCompanyProcessAction(company, since, note);
+    if (!res.ok) return res.error;
+    this.set({ companyProcesses: res.processes });
+    return null;
+  }
+
+  async removeCompanyProcess(id: string): Promise<string | null> {
+    const before = this.state.companyProcesses;
+    this.set({ companyProcesses: before.filter((p) => p.id !== id) });
+    const res = await removeCompanyProcessAction(id);
+    if (!res.ok) {
+      this.set({ companyProcesses: before });
+      return res.error;
+    }
+    this.set({ companyProcesses: res.processes });
+    return null;
   }
 
   saveProfile(profile: Profile): void {

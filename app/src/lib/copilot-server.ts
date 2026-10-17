@@ -62,6 +62,10 @@ import {
   type RunView,
 } from "./copilot";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
+import { inProcessRefusal, processOf } from "./company-process";
+import { readCompanyProcesses } from "./company-process-db";
+import { expiredRefusal } from "./offer-health";
+import { readOfferExpiries } from "./offer-health-db";
 import { officialTargets } from "./official-form-db";
 import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
 import { fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
@@ -643,7 +647,33 @@ async function refuseOverEmployerLimit(sb: SupabaseClient, apps: JobRow[]): Prom
 }
 
 /**
- * `POST /batches {application_ids, label?}` : un lot et un remplissage par candidature, dans
+ * Test réel du 17/10 (#32, #38). Une offre dont l'annonce est retirée (passe de nuit,
+ * migration 125) n'est jamais préparée : le panneau chargeait à vide. Une entreprise où la
+ * personne est déjà en process (126 : saisie à la main, alias explicites du Réseau) ne reçoit
+ * pas de nouvelle candidature sans sa confirmation explicite (`confirm_in_process: true`).
+ * Colonnes ou fonction absentes : rien n'est connu, rien n'est refusé.
+ */
+async function refuseRetiredOrInProcess(sb: SupabaseClient, apps: JobRow[], confirmed: boolean): Promise<void> {
+  const offerIds = [...new Set(apps.map((a) => a.opportunity_id))];
+  const [expiries, offers] = await Promise.all([
+    readOfferExpiries(sb, offerIds),
+    rows<{ id: string; company: string | null }>(sb.from(OPPORTUNITY_VIEW).select("id,company").in("id", offerIds)),
+  ]);
+  const companyOf = (app: JobRow): string => text(offers.find((o) => o.id === app.opportunity_id)?.company) ?? text(app.job?.company) ?? "Cette offre";
+  for (const app of apps) {
+    const expiry = expiries[app.opportunity_id];
+    if (expiry) refuse(409, "offer_expired", expiredRefusal(companyOf(app), expiry));
+  }
+  if (confirmed) return;
+  const processes = await readCompanyProcesses(sb);
+  for (const app of apps) {
+    const process = processOf(companyOf(app), processes);
+    if (process) refuse(409, "company_in_process", inProcessRefusal(process));
+  }
+}
+
+/**
+ * `POST /batches {application_ids, label?, confirm_in_process?}` : un lot et un remplissage par candidature, dans
  * l'ordre donné. Une candidature dont le remplissage vit encore (onglet fermé, page rechargée
  * ailleurs, bloqué…) ne bloque rien : ce remplissage est REPRIS — seul, il est rendu tel quel
  * (`resumed`) ; parmi d'autres, il rejoint le nouveau lot. Tout ou rien pour ce qui naît : le
@@ -672,6 +702,7 @@ export function postBatch(request: Request): Promise<Response> {
     // Un remplissage jamais ouvert depuis longtemps n'est pas « vivant » : il ne se reprend pas,
     // et n'occupe pas une place sous le plafond d'un employeur.
     await expireOrphans(sb);
+    await refuseRetiredOrInProcess(sb, apps, body.confirm_in_process === true);
     await refuseOverEmployerLimit(sb, apps);
 
     // Les remplissages encore vivants de ces candidatures. Sous la RLS du compte : jamais celui d'un autre.
@@ -799,8 +830,16 @@ export function listRuns(request: Request): Promise<Response> {
 export function getRun(request: Request, id: string): Promise<Response> {
   return respond("GET run", async () => {
     const sb = await sessionOf(request);
-    const run = await runOf(sb, id);
+    let run = await runOf(sb, id);
     const app = await applicationOf(sb, run.application_id);
+    // L'annonce a été retirée depuis l'ouverture (passe de nuit, 125) : le panneau ne charge
+    // plus un formulaire mort, il dit « offre retirée » (raison `posting_closed`, 080).
+    if (!["submitted", "abandoned", "blocked"].includes(run.state) && (await readOfferExpiries(sb, [app.opportunity_id]))[app.opportunity_id]) {
+      const [closed] = await rows<RunRow>(
+        sb.from("copilot_run").update({ state: "blocked", blocked_reason: "posting_closed" }).eq("id", run.id).select(RUN_COLUMNS),
+      );
+      if (closed) run = closed;
+    }
     const dossier = toDossier(app.dossier);
     const view: RunView = {
       run: await summaryOf(sb, run, app, dossier),
