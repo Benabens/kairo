@@ -1,6 +1,6 @@
 # Copilote — points 23 à 27 du test réel (13/10/2026 au soir)
 
-Branche `copilot-r3`, PR #39, rebasée le 13/10 au soir sur `main` après la fusion de la #38.
+Branche `copilot-r3`, PR #39, rebasée le 13/10 au soir sur `main` après la fusion de la #38, puis **fusionnée le 13/10 au soir** (main `937e5c5`).
 Décisions de Ben du 13/10 au soir, reportées plus bas : pas d'étiquette quand il n'y a pas la
 place — d'accord ; chiffres d'un brouillon contre le CV — on garde la règle actuelle, le reste
 est le ticket #40. Source : le brief de Cowork du 13/10 au soir et la note du test réel
@@ -251,7 +251,7 @@ Dans l'ordre. Aucune migration à appliquer.
 1. ~~Fusionner la PR #38 d'abord~~ — fait le 13/10 au soir ; cette branche est rebasée dessus
    (trois arrêts, résolus en gardant les deux lots : profil candidat et Réglages, planificateur,
    version de l'extension — 0.4.1, après la 0.4.0 de la #38).
-2. Fusionner cette PR, déployer l'app (`./deploy.sh` depuis un worktree propre) : Réglages gagne
+2. ~~Fusionner cette PR~~ (fait le 13/10 au soir) ; déployer l'app (`./deploy.sh` depuis un worktree propre) : Réglages gagne
    « Autres noms de ton domaine » et « Langages de programmation ».
 3. Workers : Railway suit main. Le Mac : mettre à jour le checkout qui sert le worker (il lit
    `apply/answers.md`, qui a changé) puis relancer `com.ben.kairo-copilot-worker`.
