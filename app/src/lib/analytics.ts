@@ -4,9 +4,11 @@
  * hors de la garde d'auth (matcher de middleware.ts).
  *
  * Chemin fixe, pas celui que Vercel tire au build (« Resilient Intake » de @vercel/analytics 2) :
- * un chemin inconnu d'avance passerait par le middleware, qui renvoie vers /login un visiteur sans
- * session — la page de connexion et les pages légales, où arrive la landing, ne seraient pas comptées.
- * La landing (mockups/landing/v6/src/head.html) sert le même chemin.
+ * celui-ci est servi par Vercel avant le middleware (vérifié en prod le 18/10 : 200 sans session),
+ * alors qu'un chemin inconnu d'avance ne se vérifie qu'une fois déployé — s'il passait par la garde
+ * d'auth, la page de connexion et les pages légales, où arrive la landing, ne seraient pas comptées.
+ * Contrepartie : un bloqueur qui filtre ce chemin n'est pas compté. La landing
+ * (mockups/landing/v6/src/head.html) sert le même chemin.
  *
  * Rien de personnel ne part : l'adresse de la page est envoyée sans ses paramètres ni son ancre,
  * comme pour le suivi d'erreurs (error-tracking.ts) — sans cela `/capture?text=…` (le partage vers
