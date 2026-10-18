@@ -2,9 +2,11 @@
  * Pages légales — données partagées (dates, éditeur, hébergeurs, sous-traitants,
  * points à compléter). Les `[À COMPLÉTER PAR BEN]` sont listés dans
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
- * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
+ * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici ; seul le nom de la landing
+ * (autre site, qui renvoie vers ces pages) en est une.
  */
 export const LEGAL_UPDATED = "2026-10-26";
+export const LANDING_HOST = "kairocareer.app";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
 
@@ -78,10 +80,10 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     host: true,
   },
   {
-    // Vercel Web Analytics (lib/analytics.ts), sur l'app et sur la landing kairocareer.app, qui renvoie ici.
+    // Vercel Web Analytics (lib/analytics.ts), sur l'app et sur la landing, qui renvoie ici.
     name: "Vercel Inc. (Web Analytics)",
-    role: "mesure d'audience de l'application et du site kairocareer.app, hébergée par Vercel : des statistiques anonymes et agrégées, sans cookie ni identifiant persistant",
-    data: "page visitée, site de provenance, pays et ville, type d'appareil, système et navigateur ; une visite n'est reconnue que par une empreinte de la requête effacée au bout de 24 heures, et n'est rattachée ni à votre compte ni à votre adresse IP",
+    role: `mesure d'audience de l'application et du site ${LANDING_HOST}, hébergée par Vercel : des statistiques anonymes et agrégées, sans cookie ni identifiant persistant`,
+    data: "page visitée (sans ses paramètres dans l'application), site de provenance, pays, région et ville, type d'appareil, système et navigateur avec leurs versions ; une visite n'est reconnue que par une empreinte de la requête effacée au bout de 24 heures, et n'est rattachée ni à votre compte ni à votre adresse IP",
     location: "société établie aux États-Unis (clauses contractuelles types, Data Privacy Framework)",
     address: "440 N Barranca Ave #4133, Covina, CA 91723, États-Unis",
     url: "https://vercel.com/docs/analytics/privacy-policy",

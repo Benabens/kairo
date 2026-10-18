@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { isPublicPath } = await import("../auth-guard");
-const { EDITOR, HOSTS, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
+const { EDITOR, HOSTS, LANDING_HOST, LEGAL_LINKS, LEGAL_PATHS, LEGAL_UPDATED, MEDIATOR, MEDIATOR_PENDING, SUBPROCESSORS, checkoutConsentText, sellingBlockers } = await import("../legal");
 
 const LEGAL_DIR = new URL("../../app/legal/", import.meta.url);
 const page = (slug: string) => readFileSync(new URL(`${slug}/page.tsx`, LEGAL_DIR), "utf8");
@@ -51,7 +51,9 @@ describe("pages légales", () => {
     const analytics = SUBPROCESSORS.find((s) => s.name.includes("Web Analytics"));
     assert.ok(analytics, "Vercel Web Analytics dans les sous-traitants");
     assert.match(analytics.role, /anonymes et agrégées, sans cookie ni identifiant persistant/);
-    assert.match(analytics.role, /kairocareer\.app/, "la landing renvoie vers cette politique");
+    assert.equal(LANDING_HOST, "kairocareer.app");
+    assert.ok(analytics.role.includes(LANDING_HOST), "la landing renvoie vers cette politique");
+    for (const slug of ["cookies", "confidentialite"]) assert.ok(page(slug).includes("{LANDING_HOST}"), slug);
     assert.match(page("confidentialite"), /Mesure d&apos;audience<\/b>[\s\S]*Base : intérêt légitime/);
     assert.match(page("cookies"), /Vercel Web Analytics/);
     assert.match(page("cookies"), /ne dépose aucun cookie/);

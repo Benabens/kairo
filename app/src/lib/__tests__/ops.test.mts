@@ -3,7 +3,7 @@
  * Sans réseau ni base. Lancer : `npm test`.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { canonicalRedirect, legacyHosts } = await import("../canonical-host");
@@ -132,8 +132,10 @@ describe("suivi des erreurs", () => {
   });
 });
 
-const { scrubPageview } = await import("../analytics");
-const source = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+const { INSIGHTS, scrubPageview } = await import("../analytics");
+const { config: middlewareConfig } = await import("../../middleware");
+const SRC = new URL("../../", import.meta.url);
+const readSource = (path: string) => readFileSync(new URL(path, SRC), "utf8");
 
 describe("mesure d'audience", () => {
   it("envoie la page sans ses paramètres ni son ancre", () => {
@@ -143,9 +145,20 @@ describe("mesure d'audience", () => {
     assert.equal(scrubPageview({ type: "pageview", url: "https://app.kairocareer.app/login?error=session" }).url, "https://app.kairocareer.app/login");
     assert.equal(scrubPageview({ type: "pageview", url: "https://app.kairocareer.app/reseau" }).url, "https://app.kairocareer.app/reseau");
   });
-  it("est posée une fois, dans le layout racine, avec ce filtre, et n'est jamais renvoyée vers /login", () => {
-    assert.match(source("app/layout.tsx"), /import \{ Analytics \} from "@\/components\/analytics"[\s\S]*<Analytics \/>/);
-    assert.match(source("components/analytics.tsx"), /<VercelAnalytics beforeSend=\{scrubPageview\} \/>/);
-    assert.match(source("middleware.ts"), /\(\?!_next\/static\|_next\/image\|_vercel\//);
+  it("est posée une seule fois, dans le layout racine, avec ce filtre et un chemin fixe", () => {
+    const layout = readSource("app/layout.tsx");
+    assert.match(layout, /import \{ Analytics \} from "@\/components\/analytics";/);
+    assert.equal(layout.match(/<Analytics \/>/g)?.length, 1);
+    const users = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__") && readSource(f).includes("@vercel/analytics"));
+    assert.deepEqual(users.sort(), ["components/analytics.tsx", "lib/analytics.ts"]);
+    const component = readSource("components/analytics.tsx");
+    assert.match(component, /scriptSrc=\{`\$\{INSIGHTS\}\/script\.js`\} viewEndpoint=\{`\$\{INSIGHTS\}\/view`\} beforeSend=\{scrubPageview\}/);
+    assert.match(component, /NODE_ENV !== "production"\) return null/);
+  });
+  it("son script et ses envois échappent à la garde d'auth (un visiteur sans session n'est pas renvoyé vers /login)", () => {
+    const guarded = (path: string) => middlewareConfig.matcher.some((m) => new RegExp(`^${m}$`).test(path));
+    for (const path of [`${INSIGHTS}/script.js`, `${INSIGHTS}/view`]) assert.equal(guarded(path), false, path);
+    for (const path of ["/login", "/legal/cookies", "/inbox", "/capture"]) assert.equal(guarded(path), true, path);
   });
 });

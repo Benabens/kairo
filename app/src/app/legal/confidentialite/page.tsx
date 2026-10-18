@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_EMAIL, EDITOR, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
+import { CONTACT_EMAIL, EDITOR, LANDING_HOST, LEGAL_PATHS, SUBPROCESSORS } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Politique de confidentialité" };
 
@@ -103,10 +103,10 @@ export default function ConfidentialitePage() {
             Base : intérêt légitime.
           </li>
           <li>
-            <b>Mesure d&apos;audience</b> — pages vues, provenance, pays, type d&apos;appareil et de navigateur, en
-            statistiques anonymes et agrégées, sans cookie ni identifiant persistant (Vercel Web Analytics, sur
-            l&apos;application et sur kairocareer.app). Pour savoir quelles pages servent et d&apos;où viennent les
-            visites. Base : intérêt légitime.
+            <b>Mesure d&apos;audience</b> — pages vues, site de provenance, pays, région et ville, type
+            d&apos;appareil, système et navigateur, en statistiques anonymes et agrégées, sans cookie ni identifiant
+            persistant (Vercel Web Analytics, sur l&apos;application et sur {LANDING_HOST}). Pour savoir quelles pages
+            servent et d&apos;où viennent les visites. Base : intérêt légitime.
           </li>
         </ul>
         <p>

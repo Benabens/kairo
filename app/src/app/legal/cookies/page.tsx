@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CONTACT_EMAIL, LEGAL_PATHS } from "@/lib/legal";
+import { CONTACT_EMAIL, LANDING_HOST, LEGAL_PATHS } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Cookies" };
 
@@ -40,10 +40,11 @@ export default function CookiesPage() {
       <section>
         <h2>Mesure d&apos;audience</h2>
         <p>
-          Kairo compte ses visites, sur l&apos;application et sur kairocareer.app, avec Vercel Web Analytics. Cet
-          outil ne dépose aucun cookie et ne garde aucun identifiant d&apos;un jour à l&apos;autre : il ne produit
-          que des statistiques anonymes et agrégées (pages vues, provenance, pays, type d&apos;appareil). Le détail
-          est dans la <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
+          Kairo compte ses visites, sur l&apos;application et sur {LANDING_HOST}, avec Vercel Web Analytics. Cet
+          outil ne dépose aucun cookie et ne garde aucun identifiant au-delà de 24 heures : il ne produit que des
+          statistiques anonymes et agrégées (pages vues, site de provenance, pays, région et ville, type
+          d&apos;appareil, système et navigateur). Le détail est dans la{" "}
+          <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
         </p>
       </section>
       <section>
