@@ -1,8 +1,15 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
+import {
+  ATTRIBUTION_COOKIE,
+  ATTRIBUTION_COOKIE_MAX_AGE,
+  ATTRIBUTION_META_KEY,
+  attributionFromForm,
+  toCookie,
+} from "@/lib/attribution";
 import { googleProviderEnabled } from "@/lib/auth-providers";
 import { logEvent } from "@/lib/log";
 import { turnstileSiteKey } from "@/lib/captcha";
@@ -61,11 +68,15 @@ export async function sendMagicLink(
 
   const origin = await requestOrigin();
   const supabase = await createServerSupabase();
+  // Source de la visite (utm, ref) : métadonnées écrites par Supabase à la CRÉATION du
+  // compte seulement (un compte existant n'est pas touché). Relue par /auth/confirm.
+  const attribution = open ? attributionFromForm(formData) : null;
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
       shouldCreateUser: open,
       emailRedirectTo: `${origin}/auth/confirm`,
+      ...(attribution ? { data: { [ATTRIBUTION_META_KEY]: attribution } } : {}),
       ...(captchaToken ? { captchaToken } : {}),
     },
   });
@@ -88,7 +99,7 @@ export async function sendMagicLink(
  * Tant que le fournisseur n'est pas activé dans Supabase, on refuse ici avec
  * un message clair au lieu de laisser Supabase répondre un JSON brut.
  */
-export async function signInWithGoogle(): Promise<LoginState> {
+export async function signInWithGoogle(_prev?: LoginState, formData?: FormData): Promise<LoginState> {
   if (!supabaseConfigured) return { error: NOT_CONFIGURED };
   if (!signupOpen() && !ownerEmail()) return { error: NO_ALLOWLIST };
 
@@ -110,6 +121,18 @@ export async function signInWithGoogle(): Promise<LoginState> {
   });
   if (error || !data?.url) {
     return { error: `Connexion Google impossible : ${error?.message ?? "URL de redirection absente"}.` };
+  }
+  // Source de la visite : Google ne transporte pas de métadonnées, d'où un cookie d'une
+  // heure, posé à ce clic seulement, relu puis effacé par /auth/callback (page Cookies).
+  const attribution = signupOpen() && formData ? attributionFromForm(formData) : null;
+  if (attribution) {
+    (await cookies()).set(ATTRIBUTION_COOKIE, toCookie(attribution), {
+      httpOnly: true,
+      secure: origin.startsWith("https://"),
+      sameSite: "lax",
+      path: "/",
+      maxAge: ATTRIBUTION_COOKIE_MAX_AGE,
+    });
   }
   redirect(data.url);
 }

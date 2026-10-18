@@ -17,6 +17,8 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { mayEnter } from "@/lib/access";
+import { ATTRIBUTION_COOKIE } from "@/lib/attribution";
+import { attributionFor, recordAttribution } from "@/lib/attribution-server";
 import { purgeSupabaseCookies } from "@/lib/auth-guard";
 import { createServerSupabase } from "@/lib/supabase-server";
 
@@ -34,6 +36,7 @@ export async function GET(request: NextRequest) {
     const response = NextResponse.redirect(`${origin}/login?error=${reason}`);
     // Purge : code verifier PKCE et tout début de session.
     purgeSupabaseCookies(request, response);
+    response.cookies.delete(ATTRIBUTION_COOKIE);
     return response;
   };
 
@@ -55,5 +58,9 @@ export async function GET(request: NextRequest) {
     return fail("forbidden");
   }
 
-  return NextResponse.redirect(`${origin}/`);
+  // Source de l'inscription (migration 131) : la base n'écrit que pour un compte neuf.
+  await recordAttribution(supabase, attributionFor(data.user, request.cookies.get(ATTRIBUTION_COOKIE)?.value));
+  const response = NextResponse.redirect(`${origin}/`);
+  response.cookies.delete(ATTRIBUTION_COOKIE);
+  return response;
 }

@@ -17,6 +17,7 @@
  *   la prochaine requête la rafraîchit. Purger sur une panne réseau, c'était
  *   perdre une session valide — plus jamais.
  */
+import { campaignSearch } from "./attribution";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { mayEnter, ownerEmail, signupOpen } from "./access";
@@ -113,7 +114,8 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     // était présent mais définitivement invalide (refresh token révoqué,
     // token corrompu). Sans cookie du tout : simple visite anonyme.
     return redirectTo(request, "/login", {
-      search: definitiveFailure ? "?error=session" : "",
+      // Un lien de campagne (utm, ref) sur une page de l'app garde sa source jusqu'à /login.
+      search: definitiveFailure ? "?error=session" : campaignSearch(request.nextUrl.searchParams),
       purge: definitiveFailure,
     });
   }

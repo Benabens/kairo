@@ -9,6 +9,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { mayEnter, ownerEmail, signupOpen } from "@/lib/access";
+import { ATTRIBUTION_COOKIE } from "@/lib/attribution";
+import { attributionFor, recordAttribution } from "@/lib/attribution-server";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export async function GET(request: NextRequest) {
@@ -38,5 +40,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/login?error=forbidden`);
   }
 
+  // Source de l'inscription (migration 131), portée par les métadonnées du compte créé.
+  await recordAttribution(supabase, attributionFor(user, request.cookies.get(ATTRIBUTION_COOKIE)?.value));
   return NextResponse.redirect(`${origin}/`);
 }

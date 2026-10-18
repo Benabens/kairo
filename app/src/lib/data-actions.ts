@@ -58,6 +58,7 @@ import { MOCK_ELIGIBILITY, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABL
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
+import { LAUNCH_SINCE, MOCK_LAUNCH_STATS, parseLaunchStats, type LaunchStats } from "./launch-stats";
 import type { AiQuota, QueueFacts } from "./send-queue";
 import { aggregatorOf } from "./ats";
 import { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, type OfficialCandidate } from "./official-form";
@@ -812,6 +813,28 @@ export async function fetchApplyStats(days: number): Promise<ApplyStatsResult> {
     return { ok: false, reason: missing ? "unavailable" : "error" };
   }
   return { ok: true, rows: parseStats(data) };
+}
+
+export type LaunchStatsResult =
+  | { ok: true; stats: LaunchStats }
+  /** `forbidden` : pas le propriétaire. `unavailable` : la migration 131 n'est pas appliquée. */
+  | { ok: false; reason: "forbidden" | "unavailable" | "error" };
+
+/**
+ * Compteur de lancement (Réglages, propriétaire) : inscriptions par jour et par source,
+ * activés, actifs à J7. Gardé ici (`isOwner`) ET dans la fonction SQL (migration 131).
+ * Des agrégats seulement : aucun compte n'y est nommé.
+ */
+export async function fetchLaunchStats(): Promise<LaunchStatsResult> {
+  const sb = await serverSupabase();
+  if (!sb) return { ok: true, stats: parseLaunchStats(MOCK_LAUNCH_STATS) };
+  if (!(await isOwner(sb))) return { ok: false, reason: "forbidden" };
+  const { data, error } = await sb.rpc("launch_stats", { p_since: LAUNCH_SINCE });
+  if (error) {
+    const missing = ["PGRST202", "42883"].includes(String((error as { code?: string }).code ?? ""));
+    return { ok: false, reason: missing ? "unavailable" : "error" };
+  }
+  return { ok: true, stats: parseLaunchStats(data) };
 }
 
 export async function fetchBillingSummary(): Promise<BillingSummary> {

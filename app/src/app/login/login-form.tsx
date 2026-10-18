@@ -2,16 +2,25 @@
 
 import { useActionState } from "react";
 import { sendMagicLink, type LoginState } from "./actions";
+import type { Attribution } from "@/lib/attribution";
+import { AttributionFields } from "./attribution-fields";
 import { Turnstile } from "./turnstile";
 
 const INITIAL: LoginState = {};
 
 /** `captchaSiteKey` : clé Turnstile lue par le serveur (lib/captcha.ts) ; absente = pas de défi. */
-export function LoginForm({ captchaSiteKey }: { captchaSiteKey?: string | null }) {
+export function LoginForm({
+  captchaSiteKey,
+  attribution = null,
+}: {
+  captchaSiteKey?: string | null;
+  attribution?: Attribution | null;
+}) {
   const [state, action, pending] = useActionState(sendMagicLink, INITIAL);
 
   return (
     <form action={action} className="login-form">
+      <AttributionFields attribution={attribution} />
       <label className="lab" htmlFor="email">
         <b>Adresse email</b>
       </label>

@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import type { Attribution } from "@/lib/attribution";
 import { signInWithGoogle, type LoginState } from "./actions";
+import { AttributionFields } from "./attribution-fields";
 
 const INITIAL: LoginState = {};
 
@@ -22,12 +24,13 @@ function GoogleGlyph() {
  * Supabase) : false = fournisseur pas encore activé → bouton désactivé et
  * explication ; null = inconnu → on laisse essayer, l'action serveur tranche.
  */
-export function GoogleButton({ enabled }: { enabled: boolean | null }) {
+export function GoogleButton({ enabled, attribution = null }: { enabled: boolean | null; attribution?: Attribution | null }) {
   const [state, action, pending] = useActionState(signInWithGoogle, INITIAL);
   const off = enabled === false;
 
   return (
     <form action={action} className="login-google">
+      <AttributionFields attribution={attribution} />
       <button
         className="btn btn-ghost btn-block btn-google"
         disabled={pending || off}

@@ -13,6 +13,8 @@ import { rankStatus } from "@/lib/llm-jobs";
 import { useAppState, useAppStore } from "@/lib/store";
 import { ApplyProfileSection } from "./apply-profile-section";
 import { ApplyStatsSection } from "./apply-stats-section";
+import { InviteSection } from "./invite-section";
+import { LaunchStatsSection } from "./launch-stats-section";
 import { CopilotSection } from "./copilot-section";
 import { LlmJobsSection } from "./llm-jobs-section";
 import { SourcesSection } from "./sources-section";
@@ -305,7 +307,10 @@ export function SettingsForm() {
 
         <SubscriptionSection />
 
+        <InviteSection />
+
         {/* Administration (propriétaire) : gardée côté serveur et en base, pas par ce test. */}
+        {state.owner ? <LaunchStatsSection /> : null}
         {state.owner ? <ApplyStatsSection /> : null}
 
         {state.owner ? (
