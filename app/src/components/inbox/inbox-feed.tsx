@@ -21,21 +21,21 @@ import {
   DEFAULT_COLLAPSED,
   DEFAULT_SCORE_FILTER,
   DUE_OPTIONS,
-  effectiveGroup,
   GROUP_OPTIONS,
-  isInboxGroup,
-  isInboxSort,
+  INBOX_PREFS_COOKIE,
   isPersistedGroupKey,
+  parseInboxPrefs,
   SCORE_FILTER_OPTIONS,
   SORT_OPTIONS,
   tiersOfScoreFilter,
   unfoldForScoreFilter,
   type DueFilter,
   type InboxGroup,
+  type InboxPrefs,
   type InboxSort,
   type ScoreFilter,
 } from "@/lib/inbox";
-import { INBOX_PAGE, layoutInboxView, type InboxQuery } from "@/lib/inbox-view";
+import { INBOX_PAGE, inboxQueryOf, layoutInboxView, type InboxQuery } from "@/lib/inbox-view";
 import { firstRead, inboxEmptyState } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { IN_PROCESS_BADGE, processLine, processOf, type CompanyProcess } from "@/lib/company-process";
@@ -70,34 +70,26 @@ const CHEVRON = (
 // puis « Afficher plus » — sans bouger le défilement — ou j/k en butée. Les
 // lignes viennent du serveur par fenêtres (`useInboxView`, lib/inbox-view.ts).
 
-// Préférences de lecture (tri, regroupement, groupes repliés) : propres à ce
-// navigateur, relues après montage (aucun mismatch SSR).
+// Préférences de lecture (tri, regroupement, groupes repliés) : propres à ce navigateur,
+// gardées dans localStorage ET dans un cookie — le serveur sert avec la page la vue de ces
+// réglages (`getServerInboxSeed`), l'écran part d'eux sans relire (audit du 18/10).
 const PREFS_KEY = "kairo-inbox";
-interface Prefs {
-  sort: InboxSort;
-  group: InboxGroup;
-  collapsed: string[];
-}
-function readPrefs(): Partial<Prefs> {
+function readPrefs(): Partial<InboxPrefs> {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return {};
-    const p = JSON.parse(raw) as Partial<Prefs>;
-    return {
-      sort: typeof p.sort === "string" && isInboxSort(p.sort) ? p.sort : undefined,
-      group: typeof p.group === "string" && isInboxGroup(p.group) ? p.group : undefined,
-      collapsed: Array.isArray(p.collapsed) ? p.collapsed.filter((k) => typeof k === "string") : undefined,
-    };
+    return raw ? parseInboxPrefs(JSON.parse(raw)) : {};
   } catch {
     return {};
   }
 }
-function writePrefs(p: Prefs): void {
+function writePrefs(p: InboxPrefs): void {
+  const value = JSON.stringify(p);
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    localStorage.setItem(PREFS_KEY, value);
   } catch {
     /* mode privé : les préférences ne survivent pas à la session, sans gravité */
   }
+  document.cookie = `${INBOX_PREFS_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
 }
 
 interface Leaving {
@@ -117,9 +109,11 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   const entering = useEntrance();
 
   /* ---------------- Préférences persistées ---------------- */
-  const [sort, setSort] = useState<InboxSort>("score");
-  const [group, setGroup] = useState<InboxGroup>("auto");
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(DEFAULT_COLLAPSED));
+  // La vue servie avec la page porte les réglages du cookie : l'écran part d'eux. Le navigateur
+  // (localStorage) est relu après le montage — il ne diffère que si le cookie manque encore.
+  const [sort, setSort] = useState<InboxSort>(() => seed?.prefs.sort ?? "score");
+  const [group, setGroup] = useState<InboxGroup>(() => seed?.prefs.group ?? "auto");
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(seed?.prefs.collapsed ?? DEFAULT_COLLAPSED));
   const [prefsReady, setPrefsReady] = useState(false);
   useEffect(() => {
     const p = readPrefs();
@@ -171,23 +165,25 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     [sourceFilter, seenSources],
   );
   const query: InboxQuery = useMemo(
-    () => ({
-      space,
-      sort,
-      group: effectiveGroup(group, sort),
-      tiers: [...SCORE_TIERS, ...HIDDEN_TIERS].map((t) => t.id).filter((id) => activeTiers.has(id)),
-      kinds: kindFilter === "Tous" ? null : ALL_KINDS.filter((k) => KIND_TAG_LABELS[k] === kindFilter),
-      sources: sourceKeys,
-      due: dueFilter,
-      onlyNew,
-      onlyIds: onlyNetwork ? networkIds : null,
-      collapsed: Array.from(collapsed).sort(),
-      today: new Date(nowMs).toISOString().slice(0, 10),
-      lastVisitAt: state.lastVisitAt,
-    }),
-    [space, sort, group, activeTiers, kindFilter, sourceKeys, dueFilter, onlyNew, onlyNetwork, networkIds, collapsed, nowMs, state.lastVisitAt],
+    () =>
+      inboxQueryOf({
+        space,
+        sort,
+        group,
+        scoreFilter,
+        kinds: kindFilter === "Tous" ? null : ALL_KINDS.filter((k) => KIND_TAG_LABELS[k] === kindFilter),
+        sources: sourceKeys,
+        due: dueFilter,
+        onlyNew,
+        onlyIds: onlyNetwork ? networkIds : null,
+        collapsed,
+        today: new Date(nowMs).toISOString().slice(0, 10),
+        lastVisitAt: state.lastVisitAt,
+      }),
+    [space, sort, group, scoreFilter, kindFilter, sourceKeys, dueFilter, onlyNew, onlyNetwork, networkIds, collapsed, nowMs, state.lastVisitAt],
   );
-  const { view, query: shownQuery, loading, failed, retry } = useInboxView(query, limit, seed);
+  // Rien n'est demandé au serveur avant d'avoir lu les réglages du navigateur : sinon une vue par défaut, aussitôt jetée.
+  const { view, query: shownQuery, loading, failed, retry } = useInboxView(query, limit, seed, prefsReady);
   useEffect(() => {
     if (!view) return;
     setSeenSources((seen) => {

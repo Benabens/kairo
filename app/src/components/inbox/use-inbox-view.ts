@@ -54,7 +54,11 @@ export interface InboxViewState {
 /** Délai avant de relire la suite après un tri : plusieurs « s » / « e » d'affilée font une seule lecture. */
 const REFILL_DELAY_MS = 250;
 
-export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed | null): InboxViewState {
+/**
+ * `ready` : faux tant que l'écran n'a pas lu ses réglages (navigateur) — aucune lecture ne part,
+ * la vue servie avec la page reste affichée.
+ */
+export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed | null, ready = true): InboxViewState {
   const store = useAppStore();
   const state = useAppState();
   const key = inboxQueryKey(query);
@@ -105,7 +109,7 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
   const liveRows = current && adjusted ? adjusted.rows.length : 0;
   const target = current && adjusted ? Math.min(limit + INBOX_BUFFER, adjusted.orderedTotal) : 0;
   const threshold = current && adjusted ? Math.min(limit + INBOX_BUFFER / 2, adjusted.orderedTotal) : 0;
-  const mode: "idle" | "full" | "more" = !supabaseConfigured
+  const mode: "idle" | "full" | "more" = !supabaseConfigured || !ready
     ? "idle"
     : !current || (delta?.added.length ?? 0) > 0 || (rankedGroups && (delta?.removed.length ?? 0) > 0)
       ? "full"
@@ -160,7 +164,8 @@ export function useInboxView(query: InboxQuery, limit: number, seed: InboxSeed |
   return {
     view: adjusted,
     query: shown?.query ?? query,
-    loading: mode === "full" && !failed,
+    // Réglages pas encore lus et rien à montrer : c'est un chargement, pas une Inbox vide.
+    loading: (mode === "full" && !failed) || (!ready && !adjusted),
     failed,
     retry: () => setAttempt((n) => n + 1),
   };
