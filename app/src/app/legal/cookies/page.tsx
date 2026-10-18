@@ -10,8 +10,8 @@ export default function CookiesPage() {
       <h1>Cookies</h1>
       <p className="legal-lede">
         Kairo ne dépose que des cookies strictement nécessaires à son fonctionnement. Aucun traceur publicitaire,
-        aucune mesure d&apos;audience tierce, aucun partage avec des réseaux sociaux : c&apos;est pourquoi aucun
-        bandeau de consentement ne s&apos;affiche.
+        aucun partage avec des réseaux sociaux, et une mesure d&apos;audience qui ne dépose aucun cookie :
+        c&apos;est pourquoi aucun bandeau de consentement ne s&apos;affiche.
       </p>
       <section>
         <h2>Cookies déposés par Kairo</h2>
@@ -35,6 +35,15 @@ export default function CookiesPage() {
         <p>
           Kairo garde aussi dans votre navigateur, sans les envoyer ailleurs, quelques préférences d&apos;affichage
           (filtres de l&apos;Inbox, espace ouvert). Elles disparaissent quand vous effacez les données du site.
+        </p>
+      </section>
+      <section>
+        <h2>Mesure d&apos;audience</h2>
+        <p>
+          Kairo compte ses visites, sur l&apos;application et sur kairocareer.app, avec Vercel Web Analytics. Cet
+          outil ne dépose aucun cookie et ne garde aucun identifiant d&apos;un jour à l&apos;autre : il ne produit
+          que des statistiques anonymes et agrégées (pages vues, provenance, pays, type d&apos;appareil). Le détail
+          est dans la <Link href={LEGAL_PATHS.privacy}>politique de confidentialité</Link>.
         </p>
       </section>
       <section>

@@ -102,6 +102,12 @@ export default function ConfidentialitePage() {
             <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
             Base : intérêt légitime.
           </li>
+          <li>
+            <b>Mesure d&apos;audience</b> — pages vues, provenance, pays, type d&apos;appareil et de navigateur, en
+            statistiques anonymes et agrégées, sans cookie ni identifiant persistant (Vercel Web Analytics, sur
+            l&apos;application et sur kairocareer.app). Pour savoir quelles pages servent et d&apos;où viennent les
+            visites. Base : intérêt légitime.
+          </li>
         </ul>
         <p>
           Les offres affichées sont des annonces publiques collectées sur leurs sites d&apos;origine ; elles
@@ -265,7 +271,8 @@ export default function ConfidentialitePage() {
       <section>
         <h2>10. Cookies, mineurs, mises à jour</h2>
         <p>
-          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement : voir la{" "}
+          Kairo n&apos;utilise que des cookies nécessaires à son fonctionnement, et la mesure d&apos;audience
+          n&apos;en dépose aucun : voir la{" "}
           <Link href={LEGAL_PATHS.cookies}>page cookies</Link>. Le service s&apos;adresse à des personnes d&apos;au
           moins seize ans. Toute modification importante de cette politique est annoncée par e-mail ou dans
           l&apos;application avant son entrée en vigueur.

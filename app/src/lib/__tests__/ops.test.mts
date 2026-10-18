@@ -1,8 +1,9 @@
 /**
- * Exploitation — redirection des anciennes adresses, limites d'abus, journal structuré.
+ * Exploitation — redirection des anciennes adresses, limites d'abus, journal structuré, mesure d'audience.
  * Sans réseau ni base. Lancer : `npm test`.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const { canonicalRedirect, legacyHosts } = await import("../canonical-host");
@@ -128,5 +129,23 @@ describe("suivi des erreurs", () => {
     assert.equal(options.enabled, false);
     assert.equal(options.sendDefaultPii, false);
     assert.equal(options.tracesSampleRate, 0);
+  });
+});
+
+const { scrubPageview } = await import("../analytics");
+const source = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+describe("mesure d'audience", () => {
+  it("envoie la page sans ses paramètres ni son ancre", () => {
+    // Le partage vers la Capture (share_target de manifest.ts) met le texte partagé dans l'adresse.
+    const shared = scrubPageview({ type: "pageview", url: "https://app.kairocareer.app/capture?text=note%20secret%20sur%20un%20contact&title=x#fin" });
+    assert.deepEqual(shared, { type: "pageview", url: "https://app.kairocareer.app/capture" });
+    assert.equal(scrubPageview({ type: "pageview", url: "https://app.kairocareer.app/login?error=session" }).url, "https://app.kairocareer.app/login");
+    assert.equal(scrubPageview({ type: "pageview", url: "https://app.kairocareer.app/reseau" }).url, "https://app.kairocareer.app/reseau");
+  });
+  it("est posée une fois, dans le layout racine, avec ce filtre, et n'est jamais renvoyée vers /login", () => {
+    assert.match(source("app/layout.tsx"), /import \{ Analytics \} from "@\/components\/analytics"[\s\S]*<Analytics \/>/);
+    assert.match(source("components/analytics.tsx"), /<VercelAnalytics beforeSend=\{scrubPageview\} \/>/);
+    assert.match(source("middleware.ts"), /\(\?!_next\/static\|_next\/image\|_vercel\//);
   });
 });

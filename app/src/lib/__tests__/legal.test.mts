@@ -44,6 +44,18 @@ describe("pages légales", () => {
     assert.ok(SUBPROCESSORS.some((s) => s.location.includes("eu-west-1")), "région Supabase indiquée");
     assert.deepEqual(HOSTS.map((h) => h.name), ["Vercel Inc.", "Supabase Inc."]);
     assert.ok(page("confidentialite").includes("SUBPROCESSORS.map"));
+    assert.equal(new Set(SUBPROCESSORS.map((s) => s.name)).size, SUBPROCESSORS.length, "un nom par ligne (clé de la liste)");
+  });
+
+  it("disent la mesure d'audience : sans cookie, anonyme, sur l'app et la landing — jamais « aucune mesure d'audience »", () => {
+    const analytics = SUBPROCESSORS.find((s) => s.name.includes("Web Analytics"));
+    assert.ok(analytics, "Vercel Web Analytics dans les sous-traitants");
+    assert.match(analytics.role, /anonymes et agrégées, sans cookie ni identifiant persistant/);
+    assert.match(analytics.role, /kairocareer\.app/, "la landing renvoie vers cette politique");
+    assert.match(page("confidentialite"), /Mesure d&apos;audience<\/b>[\s\S]*Base : intérêt légitime/);
+    assert.match(page("cookies"), /Vercel Web Analytics/);
+    assert.match(page("cookies"), /ne dépose aucun cookie/);
+    for (const slug of ["cookies", "confidentialite"]) assert.doesNotMatch(page(slug), /aucune mesure d&apos;audience/, slug);
   });
 
   it("la page de connexion fait accepter les CGU et la confidentialité (pas les CGV), avec l'âge minimal", () => {

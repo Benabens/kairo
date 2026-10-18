@@ -4,7 +4,7 @@
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
  * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
-export const LEGAL_UPDATED = "2026-10-22";
+export const LEGAL_UPDATED = "2026-10-26";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
 
@@ -76,6 +76,15 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     address: "440 N Barranca Ave #4133, Covina, CA 91723, États-Unis",
     url: "https://vercel.com",
     host: true,
+  },
+  {
+    // Vercel Web Analytics (lib/analytics.ts), sur l'app et sur la landing kairocareer.app, qui renvoie ici.
+    name: "Vercel Inc. (Web Analytics)",
+    role: "mesure d'audience de l'application et du site kairocareer.app, hébergée par Vercel : des statistiques anonymes et agrégées, sans cookie ni identifiant persistant",
+    data: "page visitée, site de provenance, pays et ville, type d'appareil, système et navigateur ; une visite n'est reconnue que par une empreinte de la requête effacée au bout de 24 heures, et n'est rattachée ni à votre compte ni à votre adresse IP",
+    location: "société établie aux États-Unis (clauses contractuelles types, Data Privacy Framework)",
+    address: "440 N Barranca Ave #4133, Covina, CA 91723, États-Unis",
+    url: "https://vercel.com/docs/analytics/privacy-policy",
   },
   {
     name: "Supabase Inc.",
