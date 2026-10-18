@@ -8,7 +8,9 @@
 # fournisseur : elle entre dans la source des offres, `ats:<provider>:<slug>`, et ne change
 # plus une fois des offres collectées), `company` (le nom affiché), et selon la plateforme
 # `params` (hôte, domaine, site…). `all_titles: true` = board réservé aux étudiants, collecté
-# sans filtre de titres.
+# sans filtre de titres. `season: true` = page relue aussi dans la journée (workflow
+# « Passe saison », toutes les 3 h : listes, puis les seules annonces nouvelles), pour qu'un
+# stage qui s'ouvre soit vu le jour même. Une ligne éteinte n'est jamais relue.
 #
 # Chaque plateforme a été VÉRIFIÉE sur la page carrière de l'entreprise puis sur son API
 # (`audit_coverage.py`, relevé du 12/10/2026). Ajouter une entreprise : une ligne ici, puis
@@ -19,6 +21,7 @@ sources:
   # (45 annonces, toutes collectées) et le site des postes confirmés (220 annonces, filtrées
   # par titre comme tout board général — décision de Ben du 12/10).
   - {company: Millennium, provider: eightfold, slug: campusjobs.mlp.com, all_titles: true,
+     season: true,
      params: {host: campusjobs.mlp.com, domain: mlp.com},
      careers_url: "https://campusjobs.mlp.com/careers"}
   - {company: Millennium, provider: eightfold, slug: mlp.eightfold.ai,
@@ -61,6 +64,7 @@ sources:
   # ── Jibe (sites carrière iCIMS) ──────────────────────────────────────────────
   # Catégories étudiantes du site : Interns + Co-ops, New Graduates, Student Discovery Program.
   - {company: Susquehanna International Group, provider: jibe, slug: careers.sig.com,
+     season: true,
      params: {host: careers.sig.com}, careers_url: "https://careers.sig.com/jobs"}
 
   # ── Avature ──────────────────────────────────────────────────────────────────
@@ -99,7 +103,7 @@ sources:
      careers_url: "https://careers.societegenerale.com/rechercher"}
   # Remplace le board Greenhouse `janestreet` : même annonces, mais le site dit lesquelles
   # sont des stages ou des premiers postes (docs/SOURCES.md § Jane Street).
-  - {company: Jane Street, provider: janestreet, slug: open-roles,
+  - {company: Jane Street, provider: janestreet, slug: open-roles, season: true,
      careers_url: "https://www.janestreet.com/join-jane-street/open-roles/"}
 
   # ═════════════════════════════════════════════════════════════════════════════
@@ -135,16 +139,16 @@ sources:
   - {company: Datadog, provider: greenhouse, slug: datadog}
   - {company: Figma, provider: greenhouse, slug: figma}
   # Quant / trading
-  - {company: Hudson River Trading, provider: greenhouse, slug: wehrtyou,
+  - {company: Hudson River Trading, provider: greenhouse, slug: wehrtyou, season: true,
      careers_url: "https://www.hudsonrivertrading.com/careers/"}
-  - {company: IMC Trading, provider: greenhouse, slug: imc,
+  - {company: IMC Trading, provider: greenhouse, slug: imc, season: true,
      careers_url: "https://www.imc.com/eu/search-careers"}
-  - {company: Optiver, provider: greenhouse, slug: optiverus,
+  - {company: Optiver, provider: greenhouse, slug: optiverus, season: true,
      careers_url: "https://www.optiver.com/join-us/jobs/"}
-  - {company: Jump Trading, provider: greenhouse, slug: jumptrading,
+  - {company: Jump Trading, provider: greenhouse, slug: jumptrading, season: true,
      careers_url: "https://www.jumptrading.com/careers"}
   - {company: Jump Crypto, provider: greenhouse, slug: jumpcrypto}
-  - {company: DRW, provider: greenhouse, slug: drweng,
+  - {company: DRW, provider: greenhouse, slug: drweng, season: true,
      careers_url: "https://www.drw.com/work-at-drw/listings"}
   - {company: Point72, provider: greenhouse, slug: point72,
      careers_url: "https://careers.point72.com/"}

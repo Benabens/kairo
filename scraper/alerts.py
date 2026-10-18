@@ -344,6 +344,13 @@ def turn(accounts: list[tuple[str, int]], first: str | None, cap: int, day: int)
     return [*head, *rest[start:], *rest[:start]]
 
 
+def same_day(accounts: list[tuple[str, int]], scan_account: str | None) -> list:
+    """La passe de la journée (`--scan-account-only`) : le seul compte du scan, s'il a demandé
+    l'e-mail. Les autres comptes ont demandé un e-mail PAR JOUR : il part au scan quotidien,
+    avec ce que la journée a apporté."""
+    return [account for account in accounts if scan_account and account[0] == scan_account]
+
+
 def asked(client) -> list[tuple[str, int]]:
     """(compte, seuil) de ceux qui ont demandé l'e-mail du jour, par identifiant de profil.
 
@@ -399,21 +406,20 @@ def quota_warning(mails: int, logins: int) -> str | None:
     )
 
 
-def _journal(client, sent: int, errors: list[str], now: datetime) -> None:
+def _journal(
+    client, sent: int, errors: list[str], now: datetime, *, season: bool = False
+) -> None:
     """Reporte l'envoi du compte du scan dans le run du jour (`scrape_run`), que l'ingestion
-    vient d'écrire. Rien à reporter : le run n'est pas touché."""
+    vient d'écrire. Rien à reporter : le run n'est pas touché. `season` : la passe de la
+    journée n'écrit que dans le run d'une passe saison (`source_metrics.scope`) — sans rien
+    de nouveau elle n'en a pas, et le run du scan quotidien garde ses propres nombres."""
     if not sent and not errors:
         return
     since = (now - _RUN_WINDOW).isoformat()
-    runs = (
-        client.table("scrape_run")
-        .select("id,errors")
-        .gte("started_at", since)
-        .order("started_at", desc=True)
-        .limit(1)
-        .execute()
-        .data
-    )
+    query = client.table("scrape_run").select("id,errors").gte("started_at", since)
+    if season:
+        query = query.eq("source_metrics->>scope", "season")
+    runs = query.order("started_at", desc=True).limit(1).execute().data
     if not runs:
         return
     # Rien d'annoncé cette fois : le compte déjà reporté par une passe d'avant reste.
@@ -435,8 +441,10 @@ def run(
     client_for: Callable[[str], object],
     now: datetime | None = None,
     log: Callable[[str], None] = print,
+    scan_account_only: bool = False,
 ) -> int:
     """L'étape du scan : une alerte par compte qui l'a demandée, dans la limite du plafond.
+    `scan_account_only` : la passe de la journée, qui n'écrit qu'au compte du scan (`same_day`).
 
     `client` agit pour le compte du scan ; `client_for(compte)` rend le client d'un compte.
     Retourne le nombre d'e-mails partis. Le journal du scan (`scrape_run`) ne reçoit que le
@@ -447,6 +455,8 @@ def run(
     cap = _max_mails()
     try:
         accounts = turn(asked(client), scan_account, cap, now.toordinal())
+        if scan_account_only:
+            accounts = same_day(accounts, scan_account)
     except Exception as exc:  # noqa: BLE001 — pas de compte, base injoignable : rien ne part
         log(f"▸ alertes : ignorées ({type(exc).__name__}: {exc})")
         return 0
@@ -486,7 +496,7 @@ def run(
             log(f"::warning title=Kairo — quota d'e-mails::{warning}")
     try:
         noted = [*scan_errors, *([warning] if warning else [])]
-        _journal(client, scan_sent, noted, datetime.now(UTC))
+        _journal(client, scan_sent, noted, datetime.now(UTC), season=scan_account_only)
     except Exception as exc:  # noqa: BLE001 — le journal ne fait pas échouer l'étape
         log(f"▸ alertes : journal du run non mis à jour ({type(exc).__name__}: {exc})")
     return mails
@@ -503,10 +513,19 @@ if __name__ == "__main__":
 
     ap = argparse.ArgumentParser(description="Alertes e-mail : les offres récentes des comptes.")
     ap.add_argument("--test", action="store_true", help="aperçu : rien n'est envoyé ni marqué")
+    ap.add_argument(
+        "--scan-account-only",
+        action="store_true",
+        help="la passe de la journée : le seul compte du scan, s'il a demandé l'e-mail",
+    )
     args = ap.parse_args()
 
     c = db.get_client()
     if args.test:
         send_alerts(c, threshold_of(c), preview=True)
     else:
-        run(c, client_for=lambda user_id: db.get_client(acting_for=user_id))
+        run(
+            c,
+            client_for=lambda user_id: db.get_client(acting_for=user_id),
+            scan_account_only=args.scan_account_only,
+        )

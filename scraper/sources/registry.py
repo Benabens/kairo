@@ -12,8 +12,9 @@ injoignable : le fichier suffit, la collecte ne dépend jamais d'une migration.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -46,6 +47,7 @@ def target_of(row: dict[str, Any]) -> BoardTarget | None:
         params=params,
         all_titles=bool(row.get("all_titles", False)),
         owner_only=bool(row.get("owner_only", False)),
+        season=bool(row.get("season", False)),
     )
 
 
@@ -128,3 +130,43 @@ def known_urls(client: Any | None) -> set[str]:
     except Exception:  # noqa: BLE001 — une lecture ratée ne coûte que des requêtes en plus
         return set()
     return found
+
+
+class Known(NamedTuple):
+    """Ce que le catalogue tient déjà de quelques sources : adresses et empreintes d'upsert."""
+
+    urls: frozenset[str] = frozenset()
+    hashes: frozenset[str] = frozenset()
+
+
+def known_postings(client: Any | None, sources: Iterable[str]) -> Known:
+    """Les annonces du catalogue venues de ces sources, pour la passe « saison » : elle ne
+    redemande pas leur détail et n'écrit que ce qui n'y est pas encore.
+
+    Sans base, ou si la lecture échoue : rien n'est connu, la passe écrit tout comme un scan."""
+    if client is None:
+        return Known()
+    urls: set[str] = set()
+    hashes: set[str] = set()
+    try:
+        for source in sources:
+            page = 0
+            while True:
+                batch = (
+                    client.table("opportunity")
+                    .select("url,dedupe_hash")
+                    .eq("source", source)
+                    .is_("added_by", "null")
+                    .order("id")
+                    .range(page * 1000, page * 1000 + 999)
+                    .execute()
+                    .data
+                )
+                urls.update(row["url"] for row in batch if row.get("url"))
+                hashes.update(row["dedupe_hash"] for row in batch if row.get("dedupe_hash"))
+                if len(batch) < 1000:
+                    break
+                page += 1
+    except Exception:  # noqa: BLE001 — une lecture ratée ne coûte que des écritures en plus
+        return Known()
+    return Known(frozenset(urls), frozenset(hashes))

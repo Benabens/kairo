@@ -927,3 +927,23 @@ fichier par script : vérifier la feuille servie avant de conclure d'une capture
 dans le CSS par script n'a pas l'unité du fichier source : le build réécrit « 220ms » en
 « .22s » — le trajet de dépose durait 0,22 ms, vu seulement en rejouant la vérification sur le
 build de production.
+
+## 13/10/2026 — Sources directes : la passe « saison » (session sources, branche `sources-5`)
+
+**Brief** (Cowork) : à la place d'un service de surveillance de pages, savoir le jour même quand un stage 2027 quant
+s'ouvre — une collecte légère des pages carrières marquées au registre, toutes les 3 h, puis ingestion, classement
+et alerte des seules nouvelles par le système d'alertes existant.
+
+**Livré** (rien en service avant la fusion) : attribut `season: true` (huit pages : Jane Street, HRT, Optiver, IMC,
+Jump, DRW, Millennium campus, Susquehanna) ; `run.py --only season` (listes, détail des seules nouvelles, rien
+d'écrit quand rien n'est nouveau) ; workflow `season.yml` ; `alerts.py --scan-account-only`. Mesure : 19 requêtes
+et 33 s par passe, catalogue à jour.
+
+**Deux choses vues en route.** (1) L'app promet « l'e-mail du jour » : relancer l'alerte de tous les comptes
+toutes les 3 h leur aurait envoyé jusqu'à six e-mails par jour. La passe n'écrit qu'au compte du scan. (2) Le scan
+« 06:00 UTC » part en réalité entre 12:00 et 14:30 UTC (retard du cron GitHub) : l'heure des passes n'est pas
+garantie, à mesurer les premiers jours.
+
+**Leçon.** Un groupe de concurrence GitHub ne garde qu'UN run en attente : y mettre un workflow fréquent à côté d'un
+workflow quotidien, c'est accepter que le second soit annulé un jour. L'exclusion se fait par une garde explicite.
+
