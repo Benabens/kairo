@@ -224,6 +224,11 @@ export interface PanelField {
    */
   withdrawn?: true;
   /**
+   * Un exercice demandé par l'employeur (point 40 du test réel) : une tâche à faire, jamais
+   * remplie ; `minutes` : la durée que la page annonce, null si elle n'en dit rien.
+   */
+  task?: { minutes: number | null };
+  /**
    * Clés de relevé qui reçoivent la MÊME valeur, écrites avec le champ (confirmation d'e-mail).
    * Posées par le cerveau ; un miroir qui ne prend pas, et le champ est « écriture ratée ».
    */
@@ -939,6 +944,14 @@ function writeHints(f: DossierField): Pick<PanelField, "hints"> {
   return Object.keys(hints).length ? { hints } : {};
 }
 
+/** Un exercice à faire (`task` du dossier, posé par le worker) : sa durée annoncée, bornée à un jour. */
+function taskOf(f: DossierField): Pick<PanelField, "task"> {
+  const raw = f.extras?.task as { minutes?: unknown } | undefined;
+  if (!raw || typeof raw !== "object" || f.kind === "sensitive") return {};
+  const m = raw.minutes;
+  return { task: { minutes: typeof m === "number" && Number.isInteger(m) && m > 0 && m <= 1440 ? m : null } };
+}
+
 /** Contrôles à écrire avec le champ (`mirrors` du dossier, posé par le worker) — rien pour un sensible. */
 function writeMirrors(f: DossierField): Pick<PanelField, "mirrors"> {
   const mirrors = f.kind === "sensitive" ? [] : strings(f.extras?.mirrors);
@@ -1093,6 +1106,7 @@ export function panelFields(d: Dossier): PanelField[] {
         ...writeMirrors(f),
         ...(f.extras?.decides === true ? { decides: true as const } : {}),
         ...(f.extras?.withdrawn === true && isEmptyValue(f.value) ? { withdrawn: true as const } : {}),
+        ...taskOf(f),
         ...(wholeIn(rank, 0, MAX_SURVEY_QUESTIONS) ? { rank } : {}),
         ...(f.kind !== "sensitive" && report?.write === "ok" && report.chosen && report.chosen !== f.value ? { shown: report.chosen } : {}),
       };

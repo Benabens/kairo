@@ -44,19 +44,46 @@ const transport: Transport = {
 // un second agent (deux relevés, deux écritures de chaque champ). Une page où rien n'a été
 // reconnu — ou que le service worker n'admet pas encore — ne retient rien : un clic plus tard,
 // ou le oui de la personne pour ce site (`sw.retry`), vaut encore.
-const world = globalThis as unknown as { __kairoAgent?: true; __kairoListens?: true };
+// Après un rechargement de l'extension, le script d'avant est mort (son contexte est invalidé)
+// mais ce qu'il a posé ici peut rester : le script réinjecté prend sa place (point 28).
+// Une version d'avant (0.4.2 et avant) y laissait `true` : ce script-là est mort avec elle.
+type Holder = { alive: () => boolean; dispose: () => void };
+const world = globalThis as unknown as { __kairoAgent?: Holder | true; __kairoListens?: (() => boolean) | true };
+// Le moteur de CE script : celui d'un script mort n'a plus d'identifiant.
+const runtime = chrome.runtime;
+const alive = (): boolean => {
+  try {
+    return Boolean(runtime?.id);
+  } catch {
+    return false;
+  }
+};
 
 async function attach(): Promise<void> {
-  if (world.__kairoAgent) return;
+  const held = typeof world.__kairoAgent === "object" ? world.__kairoAgent : null;
+  if (held?.alive()) return;
+  try {
+    // Le calque et l'agent du script mort : son code à lui, qui peut échouer — jamais bloquant.
+    held?.dispose();
+  } catch {
+    // Volontairement muet : il ne reste qu'à prendre sa place.
+  }
+  world.__kairoAgent = undefined;
   const adapter = pickAdapter({ url: new URL(location.href), doc: document });
   if (!adapter) return;
-  world.__kairoAgent = true;
   let agent: Agent | null = null;
   const marks = createMarks(document, {
     resolve: (key) => agent?.anchor(key) ?? null,
     onChosen: (key) => transport.notify({ type: "chosen", key }),
   });
   agent = createAgent(adapter, transport, marks);
+  world.__kairoAgent = {
+    alive,
+    dispose: () => {
+      agent?.stop();
+      marks.destroy();
+    },
+  };
   // Une erreur de l'agent ne doit jamais laisser une page à moitié écrite déclarée remplie :
   // l'état du remplissage reste celui du dernier appel réussi, le panneau le montre.
   const attached = await agent.start().catch(() => true);
@@ -68,8 +95,10 @@ async function attach(): Promise<void> {
   }
 }
 
-if (!world.__kairoListens) {
-  world.__kairoListens = true;
+// L'écoute posée par un script mort n'entend plus rien : le script vivant pose la sienne.
+const listens = world.__kairoListens;
+if (!(typeof listens === "function" && listens())) {
+  world.__kairoListens = alive;
   chrome.runtime.onMessage.addListener((message: PageRetry) => {
     if (message?.type === "sw.retry") void attach();
   });

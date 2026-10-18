@@ -82,6 +82,18 @@ export default function ExtensionPrivacyPage() {
         <ul>
           <li>La session de l&apos;extension, créée quand vous la connectez à votre compte avec le code affiché dans Kairo.</li>
           <li>Le CV que vous choisissez dans son panneau : il reste dans Chrome et n&apos;est déposé que dans le formulaire que vous remplissez.</li>
+          <li>
+            Le CV et le relevé de notes enregistrés dans votre compte Kairo ne sont pas gardés sur l&apos;appareil :
+            l&apos;extension les lit par un lien à durée courte au moment où un formulaire les demande, et les dépose
+            dans ce formulaire seulement.
+          </li>
+          <li>
+            Quel onglet sert quel remplissage du copilote : le numéro de l&apos;onglet, l&apos;identifiant du remplissage
+            dans Kairo, l&apos;annonce visée et, pour un site d&apos;employeur, le site que vous avez autorisé ; la file
+            « À envoyer » en cours ; et, au clic sur le bouton final, ce que le copilote avait écrit, champ par champ (des
+            oui / non, jamais une réponse). Pour voir l&apos;envoi même si l&apos;extension a été mise à jour entre-temps.
+            Effacé au redémarrage de Chrome (la marque du clic, dès que l&apos;envoi est vu).
+          </li>
           <li>Vos préférences d&apos;affichage du panneau.</li>
         </ul>
         <p>Désinstaller l&apos;extension efface ces données.</p>
@@ -99,7 +111,7 @@ export default function ExtensionPrivacyPage() {
         <h2>6. Autorisations demandées à Chrome</h2>
         <ul>
           <li><b>Panneau latéral</b> : afficher vos réponses à côté du formulaire.</li>
-          <li><b>Stockage</b> : garder la session, votre CV et vos préférences sur l&apos;appareil.</li>
+          <li><b>Stockage</b> : garder la session, le CV choisi sur l&apos;appareil, vos préférences, et quel onglet sert quel remplissage.</li>
           <li><b>Onglet actif et script</b> : agir sur l&apos;onglet où vous cliquez sur l&apos;icône, quand le formulaire est hébergé par l&apos;employeur.</li>
           <li><b>Sites de candidature déclarés et Kairo</b> : lire et remplir le formulaire, échanger avec votre compte.</li>
         </ul>

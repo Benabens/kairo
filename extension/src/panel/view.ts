@@ -77,6 +77,15 @@ export function typo(text: string): string {
   return text.replace(/« /g, "«\u00a0").replace(/ ([»:;?!])/g, "\u00a0$1");
 }
 
+/** La durée d'un exercice à faire (`task`), telle que la page l'annonce ; null : elle n'en dit rien. */
+export function taskTime(task: { minutes: number | null }): string | null {
+  const m = task.minutes;
+  if (m === null) return null;
+  if (m < 60) return `≈ ${m} min`;
+  const rest = m % 60;
+  return `≈ ${Math.floor(m / 60)} h${rest ? ` ${String(rest).padStart(2, "0")}` : ""}`;
+}
+
 export function optionalLine(n: number): string {
   return `${n} ${plural(n, "facultatif laissé vide", "facultatifs laissés vides")}`;
 }

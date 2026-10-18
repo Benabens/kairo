@@ -49,7 +49,7 @@ async function fromKairo(ext: Ext): Promise<(message: unknown) => Promise<unknow
 /** Les remplissages rattachés à un onglet, dans l'ordre d'ouverture. */
 const boundRuns = (ext: Ext): Promise<string[]> =>
   ext.sw.evaluate(async () => {
-    const all = await chrome.storage.session.get(null);
+    const all = await chrome.storage.local.get(null);
     return Object.entries(all).filter(([key]) => key.startsWith("tab:")).sort(([a], [b]) => Number(a.slice(4)) - Number(b.slice(4))).map(([, value]) => (value as { runId: string }).runId);
   });
 

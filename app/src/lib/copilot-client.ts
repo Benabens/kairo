@@ -134,22 +134,43 @@ function browserDeps(): OpenDeps {
 }
 
 /** L'extension qui répond, et ce qu'elle dit d'elle au ping ; null : aucune. */
-type Located = { id: string; paired: boolean | undefined } | null;
+type Located = { id: string; paired: boolean | undefined; version?: string } | null;
+
+/** Comparateur de versions : « 0.4.10 » après « 0.4.9 » ; une version illisible passe après toute autre. */
+function compareVersions(a: string | undefined, b: string | undefined): number {
+  const parts = (v: string | undefined): number[] | null => (v && /^\d+(\.\d+)*$/.test(v) ? v.split(".").map(Number) : null);
+  const [x, y] = [parts(a), parts(b)];
+  if (!x || !y) return x ? 1 : y ? -1 : 0;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+}
+
+/** Connectée au compte d'abord, puis « ne dit pas » (version d'avant), puis pas connectée. */
+const pairedRank = (paired: boolean | undefined): number => (paired === true ? 2 : paired === undefined ? 1 : 0);
 
 /**
- * Qui est là ? Chaque identifiant connu reçoit « kairo:ping », avec un délai court. Sans
- * réponse alors qu'une extension est installée (`present`), un second tour plus patient : un
- * service worker endormi se réveille sur le premier message.
+ * Qui est là ? TOUS les identifiants connus reçoivent « kairo:ping », avec un délai court. Deux
+ * extensions dans le même navigateur (Web Store et version chargée à la main, test réel du
+ * 17/10) : celle qui est connectée au compte, puis la plus récente. Sans réponse alors qu'une
+ * extension est installée (`present`), un second tour plus patient : un service worker endormi
+ * se réveille sur le premier message.
  */
 async function locate(deps: OpenDeps): Promise<Located> {
+  const best = (found: NonNullable<Located>[]): Located =>
+    found.length ? found.reduce((b, x) => ((pairedRank(x.paired) - pairedRank(b.paired) || compareVersions(x.version, b.version)) > 0 ? x : b)) : null;
+  let found: NonNullable<Located>[] = [];
   for (const timeoutMs of [PING_MS, PING_RETRY_MS]) {
-    for (const id of deps.extensionIds) {
-      const reply = await deps.send(id, { type: "kairo:ping" }, timeoutMs);
-      if (reply) return { id, paired: reply.paired };
-    }
-    if (!deps.present?.()) return null;
+    const replies = await Promise.all(deps.extensionIds.map(async (id) => ({ id, reply: await deps.send(id, { type: "kairo:ping" }, timeoutMs) })));
+    const heard = replies.flatMap(({ id, reply }) => (reply ? [{ id, paired: reply.paired, version: reply.version }] : []));
+    found = [...found.filter((f) => !heard.some((h) => h.id === f.id)), ...heard];
+    // Une extension a répondu sans se dire « pas connectée » : c'est elle. Si la meilleure se dit
+    // pas connectée, celle qui l'est dormait peut-être (son service worker se réveille sur le
+    // premier message) : un second tour, plus patient.
+    const chosen = best(found);
+    if (chosen && chosen.paired !== false) return chosen;
+    if (!deps.present?.() && !found.length) return null;
   }
-  return null;
+  return best(found);
 }
 
 type OpenFailure = Extract<OpenResult, { ok: false }>;

@@ -1,8 +1,9 @@
 /**
  * Service worker de l'extension. Seul à tenir la session et à parler à kairocareer.app ;
  * ne garde RIEN en mémoire entre deux réveils (Chrome l'arrête après 30 s d'inactivité) :
- * tout ce qu'il sait est en base, dans `chrome.storage.session` (onglet ↔ remplissage) ou
- * `chrome.storage.local` (jeton de rafraîchissement, documents de la personne).
+ * tout ce qu'il sait est en base, dans `chrome.storage.session` (jeton d'accès) ou
+ * `chrome.storage.local` (onglet ↔ remplissage, marque du clic, file : ils survivent à un
+ * rechargement de l'extension — test du 17/10, point 28 ; jeton de rafraîchissement, documents).
  *
  * Il ne clique rien, n'écrit dans aucune page : il relaie.
  */
@@ -96,16 +97,26 @@ async function api<T>(method: string, path: string, body?: unknown, anonymous = 
 }
 
 // --- onglet ↔ remplissage -------------------------------------------------------------
+// Dans `storage.local`, pas `storage.session` : la session est vidée quand l'extension est
+// rechargée ou mise à jour, et l'envoi d'un formulaire resté ouvert n'était plus vu (5 sur 9 le
+// 13/10, point 28). Un numéro d'onglet ne vaut que pour une session du navigateur : tout est
+// effacé à son démarrage (`onStartup`).
+const tabStore = chrome.storage.local;
+const QUEUE_KEY = "queue";
 const tabKey = (tabId: number): string => `tab:${tabId}`;
 const stashKey = (runId: string): string => `stash:${runId}`;
+/** Ce qui ne vaut que pour une session du navigateur : rattachements, marques de clic, file. */
+const forgottenAtStartup = (key: string): boolean => key.startsWith("tab:") || key.startsWith("stash:") || key === QUEUE_KEY;
+/** L'onglet d'une clé de rattachement (`tab:<numéro>`) ; null pour toute autre clé. */
+const tabIdOf = (key: string): number | null => (key.startsWith("tab:") && Number.isInteger(Number(key.slice(4))) ? Number(key.slice(4)) : null);
 
 async function bindingOf(tabId: number): Promise<Binding | null> {
-  const stored = (await chrome.storage.session.get(tabKey(tabId)))[tabKey(tabId)] as Binding | undefined;
+  const stored = (await tabStore.get(tabKey(tabId)))[tabKey(tabId)] as Binding | undefined;
   return stored && typeof stored === "object" && typeof stored.runId === "string" ? stored : null;
 }
 
 async function bind(tabId: number, binding: Binding): Promise<void> {
-  await chrome.storage.session.set({ [tabKey(tabId)]: binding });
+  await tabStore.set({ [tabKey(tabId)]: binding });
   // Un onglet déchargé par Chrome (Memory Saver) perdrait tout ce qui y est écrit.
   await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => undefined);
 }
@@ -127,7 +138,7 @@ async function freshBinding(tabId: number, known?: Binding): Promise<Binding | n
 
 /** La personne a cliqué le bouton final de ce remplissage : l'agent en a gardé le relevé. */
 async function clicked(runId: string): Promise<boolean> {
-  return ((await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null) !== null;
+  return ((await tabStore.get(stashKey(runId)))[stashKey(runId)] ?? null) !== null;
 }
 
 async function badge(tabId: number, view: RunView | undefined): Promise<void> {
@@ -227,13 +238,15 @@ async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: 
     if (!pageCall(req.method, req.path)) return fail("invalid", "Appel refusé.");
     const reply = await api<RunView>(req.method, `/runs/${runId}${req.path}`, req.body);
     if (reply.ok) await badge(tabId, reply.data);
+    // Envoyée : la marque du clic a servi, elle ne reste pas sur l'appareil.
+    if (reply.ok && req.method === "POST" && req.path === "/submitted") await tabStore.remove(stashKey(runId));
     return reply;
   }
   if (req.type === "page.file") return { ok: true, data: await getFile(req.kind, req.owner) };
   if (req.type === "page.stash") {
-    if (req.value === null) await chrome.storage.session.remove(stashKey(runId));
-    else if (req.value !== undefined) await chrome.storage.session.set({ [stashKey(runId)]: req.value });
-    return { ok: true, data: (await chrome.storage.session.get(stashKey(runId)))[stashKey(runId)] ?? null };
+    if (req.value === null) await tabStore.remove(stashKey(runId));
+    else if (req.value !== undefined) await tabStore.set({ [stashKey(runId)]: req.value });
+    return { ok: true, data: (await tabStore.get(stashKey(runId)))[stashKey(runId)] ?? null };
   }
   // page.notice : relayé au panneau (toute page de l'extension qui écoute).
   void chrome.runtime.sendMessage({ type: "sw.notice", tabId, notice: req.notice } satisfies PanelNotice).catch(() => undefined);
@@ -321,7 +334,7 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       const live = await liveOf(queue.batchId);
       if (!live.ok) return live;
       const next = await openFollower(queue, runId, live.data.runs);
-      if (next) await chrome.storage.session.set({ [QUEUE_KEY]: next });
+      if (next) await tabStore.set({ [QUEUE_KEY]: next });
       return { ok: true, data: { opened: next !== null } };
     }
     case "panel.open": {
@@ -352,10 +365,10 @@ chrome.runtime.onMessage.addListener((req: Request, sender, respond) => {
 
 /** L'onglet encore ouvert qui sert ce remplissage, s'il y en a un. */
 async function tabOfRun(runId: string): Promise<number | null> {
-  const stored = await chrome.storage.session.get(null);
+  const stored = await tabStore.get(null);
   for (const [key, value] of Object.entries(stored)) {
-    const id = key.startsWith("tab:") && (value as Binding | undefined)?.runId === runId ? Number(key.slice(4)) : NaN;
-    if (Number.isInteger(id) && (await chrome.tabs.get(id).catch(() => null))) return id;
+    const id = (value as Binding | undefined)?.runId === runId ? tabIdOf(key) : null;
+    if (id !== null && (await chrome.tabs.get(id).catch(() => null))) return id;
   }
   return null;
 }
@@ -385,8 +398,7 @@ async function showRun(run: RunSummary): Promise<boolean> {
 }
 
 // --- file « À envoyer » : un lot dont les candidatures passent une par une ---------------
-const QUEUE_KEY = "queue";
-const queueNow = async (): Promise<Queue | null> => readQueue((await chrome.storage.session.get(QUEUE_KEY))[QUEUE_KEY]);
+const queueNow = async (): Promise<Queue | null> => readQueue((await tabStore.get(QUEUE_KEY))[QUEUE_KEY]);
 const liveOf = (batchId: string): Promise<Reply<{ runs: RunSummary[] }>> => api<{ runs: RunSummary[] }>("GET", `/runs?live=1&batch=${batchId}`);
 
 /**
@@ -435,7 +447,7 @@ async function answerSite(req: ExternalRequest | null): Promise<ExternalReply> {
     let queue: Queue | null = started.queue;
     // La première n'a pas d'adresse sûre : la file commence à la suivante qui en a une.
     if (!(await showRun(started.first))) queue = await openFollower(started.queue, started.first.id, live.data.runs);
-    if (queue) await chrome.storage.session.set({ [QUEUE_KEY]: queue });
+    if (queue) await tabStore.set({ [QUEUE_KEY]: queue });
     return { ok: true, opened: queue ? 1 : 0, queued: queue ? started.queue.total : 0 };
   }
   let opened = 0;
@@ -480,12 +492,42 @@ chrome.action.onClicked.addListener((tab) => {
   void chrome.runtime.sendMessage({ type: "sw.notice", tabId: tab.id, notice: { type: "changed" } } satisfies PanelNotice).catch(() => undefined);
 });
 
+// Le navigateur démarre : ses numéros d'onglet repartent de zéro, les rattachements d'hier ne
+// désignent plus rien (ils pourraient désigner un autre onglet).
+chrome.runtime.onStartup.addListener(() => {
+  void (async () => {
+    const stale = Object.keys(await tabStore.get(null)).filter(forgottenAtStartup);
+    if (stale.length) await tabStore.remove(stale);
+  })();
+});
+
+// L'extension vient d'être rechargée ou mise à jour : les scripts de page des onglets ouverts
+// sont morts avec l'ancienne version. Chaque onglet qui sert un remplissage reçoit le nouveau —
+// il retrouve son remplissage par le rattachement gardé, et verra l'envoi (point 28).
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason !== "update") return;
+  void (async () => {
+    for (const key of Object.keys(await tabStore.get(null))) {
+      const tabId = tabIdOf(key);
+      if (tabId === null) continue;
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (!tab) {
+        await tabStore.remove(key);
+        continue;
+      }
+      // Hors des domaines déclarés, l'accès donné par un clic ne survit pas au rechargement : la
+      // page refuse, en silence — le prochain clic sur l'icône le reposera.
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }).catch(() => undefined);
+    }
+  })();
+});
+
 // Onglet fermé en route : le remplissage est « interrompu », reprenable. Jamais après le clic de la personne.
 chrome.tabs.onRemoved.addListener((tabId) => {
   void (async () => {
     const runId = (await bindingOf(tabId))?.runId;
     if (!runId) return;
-    await chrome.storage.session.remove(tabKey(tabId));
+    await tabStore.remove(tabKey(tabId));
     const view = await api<RunView>("GET", `/runs/${runId}`);
     if (view.ok && !["submitted", "abandoned", "unconfirmed", "blocked"].includes(view.data.run.state)) {
       await api("PATCH", `/runs/${runId}`, { state: "interrupted" });

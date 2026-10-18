@@ -59,7 +59,7 @@ const binding = (ext: Ext, page: Page) =>
   ext.sw.evaluate(async (url) => {
     const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
     const key = `tab:${tab?.id}`;
-    return ((await chrome.storage.session.get(key))[key] as { runId: string } | undefined) ?? null;
+    return ((await chrome.storage.local.get(key))[key] as { runId: string } | undefined) ?? null;
   }, page.url());
 
 /** Pose le script de page dans TOUS les cadres du dernier onglet ouvert (le pire cas), puis demande le CV depuis chacun. */

@@ -739,6 +739,22 @@ describe("une réponse qui en décide d'autres (lieu choisi, point 37 du test r�
     assert.equal("decides" in byKey.q_other, false);
   });
 
+  it("un exercice à faire (point 40) : sa durée annoncée suit le champ, bornée ; rien d'autre ne passe", () => {
+    const d = toDossier(
+      rawDossier({
+        fields: [
+          rawField({ key: "q_ex", label: "Exercise Submission (Shared URL)", kind: "unknown", value: "", task: { minutes: 2 } }),
+          rawField({ key: "q_long", kind: "unknown", value: "", task: { minutes: 99999 } }),
+          rawField({ key: "q_odd", kind: "unknown", value: "", task: "oui" }),
+        ],
+      }),
+    )!;
+    const byKey = Object.fromEntries(C.panelFields(d).map((f) => [f.key, f]));
+    assert.deepEqual(byKey.q_ex.task, { minutes: 2 });
+    assert.deepEqual(byKey.q_long.task, { minutes: null });
+    assert.equal("task" in byKey.q_odd, false);
+  });
+
   it("une réponse retirée par le cerveau (lieux en désaccord) le dit au script de page", () => {
     const d = toDossier(
       rawDossier({

@@ -94,23 +94,28 @@ const FORM_PARTS = "input, select, textarea, button, output, [contenteditable], 
  * L'en-tête de section d'une question (test réel du 13/10, point 23 : chez Lever, les
  * « Prompts » d'une carte « VIDEO PROMPTS… URL » sont des champs texte comme les autres — seul le
  * titre de la carte dit ce qu'on y attend). C'est le titre le plus proche AVANT elle : un frère
- * aîné de la question ou d'un de ses ancêtres, jusqu'au formulaire — jamais le titre d'une autre
- * section, qui est DANS un bloc voisin. Avec lui, le texte d'explication posé entre ce titre et
- * les questions. Un titre masqué n'en est pas un. Texte seulement, borné.
+ * aîné de la question ou d'un de ses ancêtres, jusqu'au formulaire — ou un bloc d'en-tête frère
+ * qui le porte avec sa description (Ashby), jamais un bloc qui porte aussi un champ (une autre
+ * section, une autre question). Avec lui, le texte d'explication posé entre ce titre et les
+ * questions. Un titre masqué n'en est pas un. Texte seulement, borné.
  */
 function sectionOf(el: Element, root: Element): string | null {
   for (let node: Element | null = el; node && node !== root; node = node.parentElement) {
     const said: string[] = [];
     for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
-      if (prev.matches(HEADINGS)) {
-        const title = isVisible(prev) ? cleanLabel(textOf(prev)) : "";
-        if (!title) return null;
-        const whole = [title, ...said].join(" — ");
-        return whole.length > MAX_SURVEY_GROUP ? `${whole.slice(0, MAX_SURVEY_GROUP - 1)}…` : whole;
-      }
       // Une explication est du texte, rien d'autre : un frère qui est ou qui porte une partie de
       // formulaire est une autre question (ou ce qu'elle affiche), jamais repris.
       const explains = !prev.matches(FORM_PARTS) && prev.querySelector(FORM_PARTS) === null && isVisible(prev);
+      // Le titre lui-même, ou un bloc d'en-tête qui le porte avec sa description (Ashby : `div` >
+      // `h2` + texte, test du 17/10, point 40) — jamais un bloc qui porte aussi un champ.
+      const heading = prev.matches(HEADINGS) ? prev : explains ? prev.querySelector(HEADINGS) : null;
+      if (heading) {
+        const title = isVisible(heading) ? cleanLabel(textOf(heading)) : "";
+        if (!title) return null;
+        const below = heading === prev ? "" : textOf(prev).replace(textOf(heading), "").trim();
+        const whole = [title, ...(below ? [below] : []), ...said].join(" — ");
+        return whole.length > MAX_SURVEY_GROUP ? `${whole.slice(0, MAX_SURVEY_GROUP - 1)}…` : whole;
+      }
       if (explains && textOf(prev)) said.unshift(textOf(prev));
     }
   }

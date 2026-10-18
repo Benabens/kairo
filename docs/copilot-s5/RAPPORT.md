@@ -41,3 +41,36 @@ Limites, dites :
 Aucune migration. Après fusion : déploiement de l'app ; Railway suit main ; worker du Mac :
 mettre à jour le checkout qui le sert (`~/Projects/kairo`, `git pull`) ; extension 0.4.2 à
 reconstruire ET recharger.
+
+## P2 — extension et suivi (PR P2, migration 121)
+
+| # | Constat | Cause | Ce qui change |
+|---|---|---|---|
+| 29 | Deux extensions (Web Store 0.3.0 pas connectée + 0.4.1 connectée) : l'app disait « Connecter l'extension » | `locate` s'arrêtait à la première qui répondait au ping | Toutes les extensions connues reçoivent le ping (en parallèle) : celle qui est connectée, puis celle qui ne le dit pas (version d'avant), puis la plus récente ; si la meilleure se dit pas connectée, un second tour plus patient (l'autre dormait peut-être). Aucune connectée : « connecte-la », rien n'est créé |
+| 28 | 5 envois sur 9 non vus le 13/10 (restés « review ») | Onglet ↔ remplissage, marque du clic et file vivaient dans `chrome.storage.session`, que Chrome VIDE quand l'extension est rechargée ou mise à jour ; et le script de page meurt avec elle | Tout cela dans `storage.local`, effacé au démarrage du navigateur (la marque du clic dès que l'envoi est vu) ; après une mise à jour, les onglets liés reçoivent le nouveau script, qui prend la place du mort — même s'il a laissé les drapeaux d'une version d'avant (e2e) ; la marque du clic suffit pendant une relecture du formulaire (« reading / resolving »), plus seulement en « review ». E2e : mémoire de session vidée formulaire ouvert, puis envoi → « submitted » (rouge avant). Un vrai rechargement n'est pas rejouable dans le Chromium du banc (il y fait disparaître une extension chargée en ligne de commande) |
+| 36 | « À reprendre » listait des candidatures déjà envoyées | Statut corrigé à la main, remplissage resté vivant | **Migration 121** : quand la candidature quitte « saved », son remplissage vivant passe `abandoned` — jamais `submitted` (« envoyée » = confirmation vue par le copilote, garde de la 080 et taux par plateforme de la 093 : un statut posé à la main ne le prouve pas ; conséquence : les envois du 13/10 corrigés à la main comptent comme « fermés », pas « envoyés », dans les taux) ; rattrapage des remplissages déjà dans ce cas ; retour arrière `supabase/rollback/121_…_down.sql`. Additive, testée en local (8 tests à deux comptes), **non appliquée** |
+| 40 | Perplexity : « Shared URL » d'un exercice, sans explication | Le relevé Ashby ne portait pas le titre de section (il est dans un bloc d'en-tête) ; aucune notion d'exercice | Le titre et la description de section voyagent aussi chez Ashby ; un exercice (nom d'exercice + quelque chose à rendre) est une TÂCHE, jamais remplie : « Exercice demandé par l'employeur (« Perplexity Exercise ») : à faire toi-même, environ 2 min d'après la page. Fais-le, puis colle ici son lien. », badge EXERCICE et « ≈ 2 min » dans le panneau. Durée lue telle que la page l'écrit, et seulement si c'est le TEMPS de l'exercice (« should take about 30 minutes »), jamais une échéance (« within 48 hours ») ni une durée supposée ; aussi une consigne seule (« create a thread… paste its URL »), lue dans la description de section ; une vidéo garde sa propre raison |
+| 30 | Web Store resté en 0.3.0 | Geste de Ben | Paquet 0.4.3 prêt (`npm run package`) ; notes de version depuis la 0.3.0 (`extension/store/VERSIONS.md`) ; marche à suivre pour la mise à jour (`store/PUBLIER.md`) ; API Chrome Web Store v2 documentée, **pas branchée** (cinq secrets GitHub que seul Ben peut créer). Aucune autorisation nouvelle depuis la 0.3.0. Textes de confidentialité remis au niveau du code (documents du compte par lien court depuis la 0.4.0 ; onglet ↔ candidature) : `PERMISSIONS.md` et `/legal/extension` |
+
+Mesures : app `copilot-client` 44, `copilot` 105 ; extension 116 unitaires, 156 de bout en bout
+et de page, banc 100 % (Greenhouse 188/188, Lever 35/35, Ashby 18/18) ; scraper 466 copilote +
+plan, 7 SQL de la 121.
+
+### Gestes Cowork (P2)
+1. **Appliquer la migration 121** (après fusion ou avant, elle est additive et rien n'en dépend
+   dans le code) : elle ferme aussi, une fois, les remplissages restés vivants sur des
+   candidatures déjà envoyées.
+2. Déployer l'app (page `/legal/extension` mise à jour, ping des extensions).
+3. Extension 0.4.3 à reconstruire ET recharger ; paquet du Web Store : `cd extension && npm run
+   package`, à construire APRÈS les fusions (P1, P2 et la PR offers-health, qui touche le
+   panneau) puis à remettre à Ben.
+
+### Ce que Ben doit tester (P2)
+1. Deux extensions dans le même Chrome : « Candidater avec le copilote » ouvre bien avec la
+   connectée.
+2. Recharge l'extension pendant qu'un formulaire rempli est ouvert, puis envoie : la
+   candidature passe « envoyée ».
+3. Perplexity (ou tout exercice) : la tâche s'affiche avec sa durée, rien n'est collé.
+4. Passe une candidature en « postulé » à la main : elle sort de « À reprendre ».
+5. Web Store : téléverser `release/kairo-copilot-0.4.3-webstore.zip` comme mise à jour ; recoller
+   la ligne `storage` de `PERMISSIONS.md` ; décider si l'on branche la publication par l'API.
