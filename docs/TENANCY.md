@@ -30,6 +30,7 @@ Les chantiers 2, 3 et 5 codent **contre ce fichier**. Il précise le contrat com
 | `source_request` (095) | par compte : pages carrières à vérifier | `user_id` | lire ses lignes, en déposer une neuve ; le verdict est écrit par le worker |
 | `opportunity_merge_log` (097) | service : offres privées reliées au catalogue | `user_id` | rien |
 | `pipeline_pref` (120) | par compte, une ligne : réglages du tableau du Pipeline | `user_id` (clé) | tout sur sa ligne ; aucun worker |
+| `company_process` (126) | par compte : entreprises où il est déjà en process (date, note) | `user_id` (+ `match_key`, unique) | tout sur ses lignes (`company_process_set` / `_list`) ; aucun worker |
 | `todo` (130) | par compte : « À faire » d'Aujourd'hui (tâches écrites, clés des tâches auto vues), 1 000 lignes au plus | `user_id` | tout sur ses lignes ; aucun worker |
 
 Règles valables partout :

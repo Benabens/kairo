@@ -55,7 +55,12 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [store]);
 
-  const rows = sendQueue(tracked, state.events, facts, everything);
+  // Entreprises où la personne est déjà en process (126) : leurs lignes restent hors du lot.
+  // Les annonces retirées connues dès le chargement (125) comptent avant que les faits arrivent.
+  const known = Object.keys(state.offerExpiries).length
+    ? Object.fromEntries([...new Set([...Object.keys(facts), ...Object.keys(state.offerExpiries)])].map((id) => [id, { ...facts[id], expired: facts[id]?.expired ?? state.offerExpiries[id] ?? null }]))
+    : facts;
+  const rows = sendQueue(tracked, state.events, known, everything, state.companyProcesses);
   if (rows.length === 0) return null;
   const plan = queuePlan(rows);
   // Le plafond de candidatures d'un employeur : dit AVANT de partir, et ses lignes en trop restent hors du lot.
@@ -132,10 +137,10 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
         </ol>
         {plan.later > 0 ? <p className="sendq-more">Et {plan.later} autre{plan.later > 1 ? "s" : ""} ensuite, au prochain tour.</p> : null}
         {held.length > 0 ? (
-          <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur">
+          <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur, ou entreprise où tu es déjà en process">
             {held.map((r) => (
               <li key={r.id}>
-                <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
+                <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
                   <span className="mono rank" aria-hidden="true">—</span>
                   <Tile company={r.company} size={24} />
                   <span className="t">{r.title} — {r.company}</span>

@@ -115,9 +115,17 @@ describe("inbox_view (SQL) = buildInboxView (TypeScript)", { skip: URL ? false :
             select '${OWNER}', id, case when row_number() over (order by id) % 2 = 0 then 'saved' else 'ignored' end
             from public.opportunity order by id limit 25;
             insert into public.application (user_id, opportunity_id, status)
-            select '${OTHER}', id, 'saved' from public.opportunity order by id offset 15 limit 30;`);
+            select '${OTHER}', id, 'saved' from public.opportunity order by id offset 15 limit 30;
+            -- Une offre sur onze retirée par l'employeur (125) : elle sort de la boîte de TOUS.
+            update public.opportunity o set expired_at = now(), expired_reason = 'http_gone'
+            from (select id, row_number() over (order by id) as rn from public.opportunity) n
+            where o.id = n.id and n.rn % 11 = 0;`);
       seeded = true;
       accounts = [OWNER, OTHER];
+      // Des offres retirées tombent bien dans les boîtes (sinon la preuve ne prouverait rien).
+      const expiredInBox = psql(`select count(*) from public.my_opportunity o where o.expired_at is not null
+        and not exists (select 1 from public.application a where a.opportunity_id = o.id)`, OWNER);
+      assert.ok(Number(expiredInBox) > 30, `offres retirées dans la boîte : ${expiredInBox}`);
       // Le jeu d'essai est bien celui qu'on croit : le propriétaire lit SES notes d'origine.
       const mine = JSON.parse(psql("select coalesce(json_object_agg(id, score), '{}') from public.my_opportunity where score is not null", OWNER));
       assert.deepEqual(mine, Object.fromEntries(rows.filter((r) => r.score !== null).map((r) => [r.id, r.score])), "notes du propriétaire");
@@ -125,10 +133,12 @@ describe("inbox_view (SQL) = buildInboxView (TypeScript)", { skip: URL ? false :
     for (const account of accounts) {
       const bySpace = new Map<string, Opportunity[]>();
       for (const space of Object.values(DB_SPACE)) {
-        // La boîte de référence : ce que CE compte lit (vue my_opportunity), hors SES candidatures.
+        // La boîte de référence : ce que CE compte lit (vue my_opportunity), hors SES candidatures
+        // et hors annonces retirées (125).
         const json = psql(`select coalesce(json_agg(t), '[]') from (
           select ${COLUMNS} from public.my_opportunity o
-          where o.space = ${lit(space)} and not exists (select 1 from public.application a where a.opportunity_id = o.id)) t`, account);
+          where o.space = ${lit(space)} and o.expired_at is null
+            and not exists (select 1 from public.application a where a.opportunity_id = o.id)) t`, account);
         bySpace.set(space, (JSON.parse(json) as Row[]).map(toOpportunity));
       }
       boxes.set(account, bySpace);

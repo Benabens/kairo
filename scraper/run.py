@@ -424,6 +424,18 @@ def main() -> None:
     out_path.with_suffix(".meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    # Ce que chaque board a listé (toutes ses annonces, avant le filtre de titres) : lu par
+    # `offers_health.py boards`, qui passe en « expirée » une annonce qui n'y est plus.
+    listings = {
+        "scanned_at": started.isoformat(timespec="seconds"),
+        "boards": {
+            source: {"complete": listing.complete, "urls": list(listing.urls)}
+            for source, listing in boards.listings.items()
+        },
+    }
+    out_path.with_suffix(".listing.json").write_text(
+        json.dumps(listings, ensure_ascii=False), encoding="utf-8"
+    )
 
     elapsed = (datetime.now() - started).total_seconds()
     rel = out_path.relative_to(ROOT.parent) if ROOT.parent in out_path.parents else out_path

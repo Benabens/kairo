@@ -142,6 +142,12 @@ export class FakeDb {
   without112 = false;
   /** Base d'avant la migration 111 : `opportunity.apply_limit` n'existe pas. */
   without111 = false;
+  /** Base d'avant la migration 125 : les colonnes `expired_*` n'existent pas. */
+  without125 = false;
+  /** Base d'avant la migration 126 : `company_process_list` n'existe pas. */
+  without126 = false;
+  /** Entreprises en process de chaque compte (`company_process_list`, 126). */
+  processes = new Map<string, Row[]>();
   /** Supabase Auth injoignable (panne réseau) : chaque appel d'auth rend une erreur passagère. */
   authDown = false;
   /** Erreur que PostgREST rendra à la prochaine requête (une fois) : jeton refusé, panne… */
@@ -258,6 +264,11 @@ export class FakeDb {
     this.calls.push(`rpc ${name}`);
     const runs = this.tables.copilot_run;
     const pairings = this.tables.copilot_pairing;
+    if (name === "company_process_list") {
+      if (this.without126) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
+      if (!sub) return { data: null, error: pgError("42501", `permission denied for function ${name}`) };
+      return { data: this.processes.get(sub) ?? [], error: null };
+    }
     if (name === "rate_limit_hit") {
       // Cadence par compte (migration 071) : une action inconnue de la base lève — l'app laisse alors passer.
       if (!this.rateRules.has(String(args.p_scope))) return { data: null, error: pgError("22023", `rate_limit_hit : action inconnue « ${String(args.p_scope)} »`) };
@@ -408,6 +419,7 @@ class FakeQuery implements PromiseLike<Result> {
       return { data: null, error };
     }
     if (!db.tables[table] || (table === "attestation_choice" && db.without083) || (table === "copilot_answer" && db.without116) || (table === "application_official_form" && db.without112)) return { data: null, error: pgError("PGRST205", `Could not find the table 'public.${table}'`) };
+    if ((table === "opportunity" || table === "my_opportunity") && db.without125 && [...this.used, ...(this.columns ?? "").split(",")].some((c) => c.startsWith("expired_"))) return { data: null, error: pgError("42703", `column ${table}.expired_at does not exist`) };
     if (table === "opportunity" && db.without111 && [...this.used, ...(this.columns ?? "").split(",")].includes("apply_limit")) return { data: null, error: pgError("42703", "column opportunity.apply_limit does not exist") };
     const op = this.op === "upsert" ? "insert" : this.op;
     if (!sub || !(GRANTS[table] ?? []).includes(op)) return { data: null, error: pgError("42501", `permission denied for table ${table}`) };

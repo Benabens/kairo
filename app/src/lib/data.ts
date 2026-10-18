@@ -66,6 +66,10 @@ import { profileMakesScoresStale } from "./llm-jobs";
 import { cleanLanguages, cleanPlaces, feasibilityChanged } from "./feasibility";
 import { DEFAULT_PIPELINE_PREFS, type PipelinePrefs } from "./pipeline-board";
 import { readPipelinePrefs } from "./pipeline-prefs";
+import type { CompanyProcess } from "./company-process";
+import { readCompanyProcesses } from "./company-process-db";
+import type { OfferExpiry } from "./offer-health";
+import { readOfferExpiries } from "./offer-health-db";
 
 /* ------------------------------------------------------------------ */
 /* Correspondance colonnes Postgres (snake_case) → domaine (camelCase) */
@@ -642,6 +646,10 @@ export interface BootstrapData {
   lastVisitAt: string;
   /** Réglages du tableau du Pipeline (table `pipeline_pref`, 120) ; tableau par défaut sans elle. */
   pipelinePrefs: PipelinePrefs;
+  /** Entreprises où le compte est déjà en process (`company_process`, 126) ; vide sans elle. */
+  companyProcesses: CompanyProcess[];
+  /** Offres suivies dont l'annonce est retirée (125) : identifiant → expiration ; vide sans elle. */
+  offerExpiries: Record<string, OfferExpiry>;
   /**
    * Effectifs de la boîte par espace (signaux sans candidature, par palier, et
    * nouveaux pertinents) : badge de la sidebar, chapeau d'Aujourd'hui, paliers de
@@ -678,6 +686,8 @@ export function mockBootstrapData(): BootstrapData {
     owner: true, // démo : tout l'écran, comme le voit Ben
     lastVisitAt: LAST_VISIT_AT,
     pipelinePrefs: DEFAULT_PIPELINE_PREFS,
+    companyProcesses: [],
+    offerExpiries: {},
     inboxCounts: mockInboxCounts(),
   };
 }
@@ -881,7 +891,7 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs] = await Promise.all([
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -908,6 +918,8 @@ export async function supabaseBootstrapData(
     sb.rpc("catalog_last_scan"),
     // Réglages du tableau du Pipeline (120) : jamais bloquant — table absente → tableau par défaut.
     readPipelinePrefs(sb),
+    // Entreprises en process (126) : jamais bloquant — table absente → aucune.
+    readCompanyProcesses(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -916,7 +928,11 @@ export async function supabaseBootstrapData(
 
   // Cartes du kanban : les offres des candidatures.
   const trackedRows = appRows.map((a) => a.opportunity).filter((o): o is OpportunityRow => o !== null);
-  const inboxCounts = await supabaseInboxCounts(sb, lastVisitAt, countsRpc, trackedRows);
+  const [inboxCounts, offerExpiries] = await Promise.all([
+    supabaseInboxCounts(sb, lastVisitAt, countsRpc, trackedRows),
+    // Cartes dont l'annonce est retirée (125) : badge du Pipeline. Sans elle : aucune.
+    readOfferExpiries(sb, trackedRows.map((o) => o.id)),
+  ]);
 
   const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
   const scanRuns = ((runs.data ?? []) as ScrapeRunRow[]).map(toScrapeRun);
@@ -932,6 +948,8 @@ export async function supabaseBootstrapData(
     owner: !ownerRpc.error && ownerRpc.data === true,
     lastVisitAt,
     pipelinePrefs,
+    companyProcesses,
+    offerExpiries,
     inboxCounts,
   };
 }
@@ -1071,7 +1089,9 @@ export async function supabaseTodaySlice(sb: SupabaseClient, space: Space): Prom
     ),
     supabaseInboxView(sb, { ...defaultInboxQuery(space, [], clock), group: "none" }, { offset: 0, limit: TODAY_SIGNALS }),
   ]);
-  return { space, deadlines: deadlines.map(toOpportunity), signals: top.rows };
+  // Une annonce retirée (125) n'a plus d'échéance à tenir. Sans la 125 : aucune n'est retirée.
+  const retired = await readOfferExpiries(sb, deadlines.map((r) => r.id));
+  return { space, deadlines: deadlines.filter((r) => !retired[r.id]).map(toOpportunity), signals: top.rows };
 }
 
 /** Fixtures : mêmes tranches, en mémoire. */

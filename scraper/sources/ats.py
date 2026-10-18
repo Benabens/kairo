@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -37,7 +38,18 @@ _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 _POLITE_PROVIDERS = frozenset({"greenhouse", "lever", "ashby"})
 _SPACE_RE = re.compile(r"\s+")
 
-__all__ = ["ATSBoardsSource", "BoardTarget"]
+__all__ = ["ATSBoardsSource", "BoardTarget", "Listing"]
+
+
+@dataclass(frozen=True, slots=True)
+class Listing:
+    """Ce qu'un board a listé à ce scan, AVANT le filtre de titres : les adresses de ses
+    annonces ouvertes. `complete` : la plateforme rend sa liste entière (Greenhouse, Lever,
+    Ashby) — une annonce absente y est retirée ; un connecteur peut ne lire qu'une recherche
+    ou s'arrêter à N pages : l'absence d'une annonce s'y vérifie une par une."""
+
+    complete: bool
+    urls: tuple[str, ...]
 
 
 def _amount(value: Any) -> int | None:
@@ -99,6 +111,10 @@ class ATSBoardsSource(Source):
         self._http = http
         self._transport = transport
         self._known_urls = frozenset(known_urls)
+        # Par source (`ats:<fournisseur>:<slug>`) : ce que le board a listé à ce scan. Un board
+        # en panne n'y est pas — il ne dit rien des annonces qu'on lui connaît.
+        self.listings: dict[str, Listing] = {}
+        self._listed: list[str] = []
 
     def fetch(self) -> list[RawOpportunity]:
         if not self.enabled or not self.targets:
@@ -125,11 +141,13 @@ class ATSBoardsSource(Source):
                 try:
                     handler = getattr(self, f"_fetch_{target.provider}", None)
                     connector = CONNECTORS.get(target.provider)
+                    self._listed = []
                     if handler is not None:
                         via = polite if target.provider in _POLITE_PROVIDERS else client
                         items = handler(via, target)[: self.max_results_per_board]
                         if via is polite:
                             board["requests"] = sum(polite.requests.values()) - requests_before
+                        complete = target.provider in _POLITE_PROVIDERS
                     elif connector is not None:
                         items = collect(
                             connector,
@@ -140,12 +158,18 @@ class ATSBoardsSource(Source):
                             limit=self.max_results_per_board,
                             known=self._known_urls,
                             counts=board,
+                            listed=self._listed,
                         )
                         board["requests"] = sum(polite.requests.values()) - requests_before
+                        complete = False
                     else:
                         raise ValueError(f"fournisseur inconnu: {target.provider}")
                     out.extend(items)
                     board["kept"] = len(items)
+                    if self._listed or complete:
+                        self.listings[target.source] = Listing(
+                            complete, tuple(dict.fromkeys(u for u in self._listed if u))
+                        )
                 except Exception as exc:  # noqa: BLE001 - une entreprise ne bloque jamais les autres
                     board["error"] = f"{type(exc).__name__}: {exc}"[:300]
                     self.errors.append(f"{target.source} — {type(exc).__name__}: {exc}")
@@ -212,6 +236,7 @@ class ATSBoardsSource(Source):
             {"content": "true"},
         )
         items: list[RawOpportunity] = []
+        self._listed = [str(job.get("absolute_url") or "").strip() for job in data.get("jobs", [])]
         for job in data.get("jobs", []):
             title = str(job.get("title") or "").strip()
             if not title or not self._matches(title):
@@ -239,6 +264,7 @@ class ATSBoardsSource(Source):
         host = "api.eu.lever.co" if target.region == "eu" else "api.lever.co"
         data = self._json(client, f"https://{host}/v0/postings/{target.slug}", {"mode": "json"})
         items: list[RawOpportunity] = []
+        self._listed = [str(job.get("hostedUrl") or "").strip() for job in data]
         for job in data:
             title = str(job.get("text") or "").strip()
             if not title or not self._matches(title):
@@ -271,6 +297,11 @@ class ATSBoardsSource(Source):
     def _fetch_ashby(self, client: httpx.Client, target: BoardTarget) -> list[RawOpportunity]:
         data = self._json(client, f"https://api.ashbyhq.com/posting-api/job-board/{target.slug}")
         items: list[RawOpportunity] = []
+        self._listed = [
+            str(job.get("jobUrl") or "").strip()
+            for job in data.get("jobs", [])
+            if job.get("isListed", True)
+        ]
         for job in data.get("jobs", []):
             title = str(job.get("title") or "").strip()
             if not title or not job.get("isListed", True) or not self._matches(title):

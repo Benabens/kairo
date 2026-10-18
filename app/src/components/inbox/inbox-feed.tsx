@@ -37,6 +37,7 @@ import {
 import { INBOX_PAGE, layoutInboxView, type InboxQuery } from "@/lib/inbox-view";
 import { firstRead } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
+import { IN_PROCESS_BADGE, processLine, processOf, type CompanyProcess } from "@/lib/company-process";
 import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
 import type { Kind, Opportunity } from "@/lib/types";
@@ -522,6 +523,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                       entering={entering}
                       opp={o}
                       fresh={selectIsNew(state, o)}
+                      process={processOf(o.company, state.companyProcesses)}
                       sel={o.id === selId}
                       leaving={leaving}
                       onOpen={() => store.openDrawer(o.id)}
@@ -595,6 +597,7 @@ function FeedRow({
   index,
   entering,
   fresh,
+  process,
   sel,
   leaving,
   onOpen,
@@ -607,6 +610,8 @@ function FeedRow({
   index: number;
   entering: boolean;
   fresh: boolean;
+  /** Le compte est déjà en process dans l'entreprise (126) : dit sur la ligne. */
+  process: CompanyProcess | null;
   sel: boolean;
   leaving: Leaving | null;
   onOpen: () => void;
@@ -633,7 +638,7 @@ function FeedRow({
       tabIndex={0}
       onClick={onOpen}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}`}
     >
       <ScoreBadge score={opp.score} provisional={provisional} />
       <Tile company={opp.company} />
@@ -649,7 +654,9 @@ function FeedRow({
           <span>{reason}</span>
         </div>
         <div className="f-meta">
-          {opp.company}<span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
+          {opp.company}
+          {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
+          <span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
         </div>
       </div>
       {opp.deadline ? (

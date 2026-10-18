@@ -383,6 +383,10 @@ export type CopilotErrorCode =
   | "already_running"
   /** L'employeur plafonne ses candidatures (« maximum of N applications ») et le compte y est. */
   | "employer_limit"
+  /** L'annonce de l'offre est retirée (passe de nuit, migration 125) : rien n'est préparé. */
+  | "offer_expired"
+  /** Le compte est déjà en process dans l'entreprise (126) : il faut sa confirmation. */
+  | "company_in_process"
   | "extension_too_old"
   | "brain_unavailable"
   | "unsupported"

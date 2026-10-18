@@ -69,6 +69,9 @@ import {
 } from "@/lib/pipeline-board";
 import type { ApplicationStatus, OpportunityWithApplication, Space } from "@/lib/types";
 import { SendQueue } from "./send-queue";
+import { ProcessMenu } from "./process-menu";
+import { IN_PROCESS_BADGE, processLine, processOf } from "@/lib/company-process";
+import { EXPIRED_BADGE, expiryHeadline } from "@/lib/offer-health";
 
 const SPACE_LABEL = Object.fromEntries(SPACES.map((s) => [s.id, s.label])) as Record<Space, string>;
 
@@ -455,6 +458,7 @@ export function Board() {
             {staleCount > 0 ? <> · <b>{staleCount}</b> sans action depuis 7 j+</> : null}
           </p>
           <div className="board-tools">
+            <ProcessMenu />
             <DropMenu
               label="Couloirs"
               value={mode}
@@ -1013,14 +1017,17 @@ function useCardFacts(opp: OpportunityWithApplication) {
   const tone = next
     ? next.urgency === "overdue" ? "danger" : next.urgency === "today" ? "warn" : ""
     : legacyDu === null ? "" : legacyDu < 0 ? "danger" : legacyDu === 0 ? "warn" : "";
-  return { age, line, tone, next, place: shortLoc(opp) };
+  // Hors d'elle : l'annonce retirée (125) et le process en cours dans l'entreprise (126).
+  const expiry = state.offerExpiries[opp.id] ?? null;
+  const process = processOf(opp.company, state.companyProcesses);
+  return { age, line, tone, next, place: shortLoc(opp), expiry, process };
 }
 
 type CardFacts = ReturnType<typeof useCardFacts>;
 
 /** Le contenu d'une carte — le même sur le tableau, en main et à l'emplacement de dépose. */
 function CardBody({ opp, facts }: { opp: OpportunityWithApplication; facts: CardFacts }) {
-  const { age, line, tone, place } = facts;
+  const { age, line, tone, place, expiry, process } = facts;
   return (
     <>
       {/* Titre = vrai lien vers l'annonce ; le reste de la carte ouvre la fiche (ou se glisse). */}
@@ -1029,6 +1036,8 @@ function CardBody({ opp, facts }: { opp: OpportunityWithApplication; facts: Card
       <div className="card-org" title={opp.location}>
         <Tile company={opp.company} size={24} />
         <span className="co">{opp.company}</span>
+        {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
+        {expiry ? <span className="state-badge retired" title={expiryHeadline(expiry)}>{EXPIRED_BADGE}</span> : null}
         {place ? (
           <>
             <span className="sep" aria-hidden="true">·</span>

@@ -111,7 +111,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   Stockage : table `todo` (migration 130, par compte) quand elle existe, sinon ce navigateur (« sur cet appareil ») ; la liste du
   navigateur passe en base d'elle-même. Logique pure : `lib/todo.ts` (tests).
 - **Carte kanban** : `--bg-card` + bordure, barre de statut 3 px à gauche (modèle Huntr), titre 13/600 sur 2 lignes,
-  société (prioritaire) · lieu (rogné), badge d'âge mono ou « N j sans action », score. Survol = `--bg-raised` + `--line-strong`
+  société (prioritaire) · lieu (rogné), badge d'âge mono ou « N j sans action », score. Badge d'état (17/10 : EN PROCESS,
+  RETIRÉE) après la société, jamais rogné : la société se rogne avant lui, le lieu passe à l'infobulle et à la fiche. Survol = `--bg-raised` + `--line-strong`
   (palier de surface, pas d'ombre). Saisie : la carte reste à sa place, vidée (trait pointillé) — c'est son emplacement ;
   on tient une copie dans une couche au-dessus de la page (`--z-drag`), soulevée (`--sh-3`), inclinée de 3° autour du point
   de saisie. L'emplacement de dépose est la carte telle qu'elle arrivera (même contenu, donc même taille), vidée ; il
