@@ -213,6 +213,17 @@ export interface PanelField {
    */
   hints?: { variants?: string[]; countryNames?: string[] };
   /**
+   * Sa réponse en décide d'autres (le lieu choisi décide du droit au travail d'une offre à
+   * plusieurs pays, point 37 du test réel) : le script de page relit le formulaire quand elle
+   * la change, pour que le cerveau repasse. Posé par le worker (`decides`).
+   */
+  decides?: true;
+  /**
+   * Le cerveau a retiré la réponse qu'il avait tirée d'un choix d'avant (le lieu) : ce que le
+   * copilote avait écrit dans la page s'en va aussi, si la page le montre encore tel quel.
+   */
+  withdrawn?: true;
+  /**
    * Clés de relevé qui reçoivent la MÊME valeur, écrites avec le champ (confirmation d'e-mail).
    * Posées par le cerveau ; un miroir qui ne prend pas, et le champ est « écriture ratée ».
    */
@@ -795,6 +806,9 @@ const PROFILE_FACTS: Record<string, string> = {
   "application.relative_at_employer": "proche chez l'employeur",
 };
 
+/** Source d'un texte écrit pour la question posée, depuis la banque et le profil (`planner._compose`). */
+const COMPOSED = "(rédigé)";
+
 /** D'où vient la réponse d'un champ, en clair (dépliage du champ dans le panneau). */
 export function sourceLabel(f: DossierField): string {
   // Une case de consentement dit QUELLE règle de la personne a joué, et dans quel sens.
@@ -812,6 +826,8 @@ export function sourceLabel(f: DossierField): string {
     return `profil local · ${fieldClass(f) === "eeo" ? "question démographique" : "droit au travail"}`;
   }
   if (head === "profile") return PROFILE_FACTS[tail] ? `profil · ${PROFILE_FACTS[tail]}` : "profil";
+  // « (rédigé) » : écrit pour cette question par le modèle, depuis sa banque et son profil (point 35).
+  if (head === "answers" && tail === COMPOSED) return "rédigé depuis ta banque et ton profil";
   if (head === "answers") return tail && !tail.startsWith("(") ? `banque de réponses · ${tail}` : "aucune source";
   if (head === "alias") return "alias du profil";
   if (head === "memory") return "mémoire";
@@ -1075,6 +1091,8 @@ export function panelFields(d: Dossier): PanelField[] {
         ...(ruledConsent(f)?.rule === "check" && isTicked(f.value) ? { uncheck: true as const } : {}),
         ...writeHints(f),
         ...writeMirrors(f),
+        ...(f.extras?.decides === true ? { decides: true as const } : {}),
+        ...(f.extras?.withdrawn === true && isEmptyValue(f.value) ? { withdrawn: true as const } : {}),
         ...(wholeIn(rank, 0, MAX_SURVEY_QUESTIONS) ? { rank } : {}),
         ...(f.kind !== "sensitive" && report?.write === "ok" && report.chosen && report.chosen !== f.value ? { shown: report.chosen } : {}),
       };
@@ -1103,7 +1121,7 @@ export function runCounts(fields: PanelField[]): RunCounts {
  */
 export function autoSubmitBlocker(fields: PanelField[]): string | null {
   const waiting = fields.filter(
-    (f) => f.surveyKey !== null && f.state === "check" && f.reviewedAt === null && (f.source === "llm:choice" || f.source === "memory"),
+    (f) => f.surveyKey !== null && f.state === "check" && f.reviewedAt === null && (f.source === "llm:choice" || f.source === "memory" || f.source === `answers:${COMPOSED}`),
   ).length;
   if (waiting === 0) return null;
   return waiting === 1
@@ -1258,7 +1276,7 @@ function outcomeSource(f: DossierField): OutcomeRow["source"] {
   const tail = rest.join(":");
   if (head === "profile") return tail === "education.degree_timeline" ? "rule" : "profile";
   // La banque de réponses fait partie du profil candidat ; « (aucun bloc) » : rien n'en est sorti.
-  if (head === "answers") return tail && !tail.startsWith("(") ? "profile" : "none";
+  if (head === "answers") return tail === COMPOSED ? "llm" : tail && !tail.startsWith("(") ? "profile" : "none";
   if (head === "retained") return "memory"; // sa réponse retenue : une mémoire, pour la mesure
   return head === "memory" || head === "alias" || head === "llm" || head === "page" ? head : "none";
 }

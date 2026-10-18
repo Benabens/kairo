@@ -29,6 +29,7 @@ from pathlib import Path
 from apply import dates, expects, figures, languages, roles, work_rights
 from apply import profile as prof
 from apply.greenhouse import Question, apply_urls, job_summary, questions
+from scoring import geo
 
 DOSSIER_VERSION = 1
 # Options d'une liste gardées dans le dossier : assez pour que Ben choisisse dans l'app
@@ -123,7 +124,11 @@ _RX["located"] = re.compile(
 )
 _RX["degree_pursued"] = re.compile(
     r"degree (are you|you are) (currently )?(pursuing|studying)|pursuing .{0,20}degree|"
-    r"degree .{0,30}(currently )?(enrolled|pursuing)",
+    r"degree .{0,30}(currently )?(enrolled|pursuing)|"
+    # Le libellé n'est que le diplôme : « Current Academic Degree », « Degree type » (point 33
+    # du test réel, 17/10). Pas « highest » ni « obtained » : ce serait un diplôme DÉJÀ obtenu.
+    r"^\s*(your |current |academic |current academic )*degree( type)?\s*[?*:]?\s*$|"
+    r"^\s*type of degree\s*[?*:]?\s*$",
     re.I,
 )
 _RX["graduation"] = re.compile(
@@ -403,16 +408,75 @@ _RX_FREE_TEXT = re.compile(
     r"additional information|motivation|what interests you|project",
     re.I,
 )
-_FREE_TEXT_BANK = (
+# Une réponse de la banque ne sert qu'à la question qui demande LA MÊME CHOSE (test réel du
+# 17/10, point 35 : « Which quantitative techniques… are you most interested in applying… »
+# recevait « why_company », car « interested in » suffisait). `{E}` : l'employeur — ses mots
+# (« us », « the firm »…), son nom, son sigle ; `{R}` : le poste.
+_EMPLOYER_WORDS = (
+    r"us|here|our (company|firm|team|organi[sz]ation)|the (company|firm|organi[sz]ation)|"
+    r"this (company|firm|organi[sz]ation)"
+)
+_ROLE_WORDS = r"(this|the|our) (role|position|internship|job|opening|program(me)?)"
+_ASK_WHY = r"(makes|attracts|draws|excites|interests|appeals to)"
+# `{E}` : l'employeur, `{R}` : le poste, `{W}` : ce qui demande « qu'est-ce qui t'attire ».
+_BANK_SENSE = (
+    ("degree_program", (r"describe your (ms|m\.s\.|masters?|ph\.?d)\b.*program",)),
     (
-        re.compile(r"describe your (ms|m\.s\.|masters?|ph\.?d)\b.*program", re.I),
-        "degree_program",
+        "why_company",
+        (
+            r"^\W*why\s+{E}\W*$",
+            r"\bwhat\s+{W}\s+(you\s+(to|about|in)\s+)?{E}\b",
+            r"\bwhy\b[^.?!]{0,40}\b(join(ing)?|work(ing)?\s+(at|for|with)|appl(y|ying)\s+to|"
+            r"interested\s+in|choose|chose|choosing)\s+{E}\b",
+            r"\binterested\s+in\s+(joining|working\s+(at|for|with))\s+{E}\b",
+            # « Why do you want to join Point72? » quand l'annonce dit « Point72 Asset Management ».
+            r"\bwhy\b[^.?!]{0,40}\b(join|work\s+(at|for|with))\s+(?-i:[A-Z][\w&.'-]*)",
+            r"\battract(s|ed)?\s+you\s+to\s+{E}\b",
+        ),
     ),
-    (re.compile(r"why .*(company|us|firm|join)|interested in", re.I), "why_company"),
-    (re.compile(r"why .*(role|position|team)|this role", re.I), "why_role"),
-    (re.compile(r"project|proud|built|accomplish", re.I), "project"),
-    (re.compile(r"anything else|additional information|extra", re.I), "anything_else"),
-    (re.compile(r"availab|start", re.I), "availability"),
+    (
+        "why_role",
+        (
+            r"\bwhy\b[^.?!]{0,40}\b{R}\b",
+            r"\bwhat\s+{W}\s+you\s+(to|about|in)\s+{R}\b",
+            r"\binterested\s+in\s+{R}\b",
+        ),
+    ),
+    (
+        "project",
+        (
+            r"\b(describe|tell (us|me)|walk (us|me) through|talk about|share)\b"
+            r".{0,40}\bprojects?\b",
+            r"\bprojects?\b.{0,60}\b(proud|built|worked on|led|favou?rite)\b",
+            r"\bproud\b",
+            r"\bsomething (that )?you (have )?(built|made|created)\b",
+            r"\b(biggest|greatest|most significant) (accomplishment|achievement)s?\b",
+        ),
+    ),
+    (
+        "anything_else",
+        (
+            r"\banything else\b",
+            r"\badditional (information|comments?)\b",
+            r"\bis there anything\b",
+            # Le libellé n'est que la case (« Extra », Jane Street) : ce qu'elle veut ajouter.
+            r"^\W*(extra|additional|other|comments?)\W*$",
+        ),
+    ),
+    (
+        "availability",
+        (
+            r"\b(when|what date) (can|could|would) you (start|begin)\b",
+            r"\b(earliest |preferred |possible )?start date\b",
+            r"\bavailab(le|ility)\b",
+        ),
+    ),
+)
+# Ce qu'on retire du nom d'un employeur pour le nom court qu'un formulaire emploie.
+_CORPORATE = re.compile(
+    r"^the\b|\b(capital|group|inc|llc|ltd|limited|plc|ag|sa|gmbh|holdings?|partners|securities|"
+    r"technologies|trading|financial|management|investments?|assets?|llp|lp|co)\b\.?",
+    re.I,
 )
 _SELECT_TYPES = ("multi_value_single_select", "multi_value_multi_select")
 
@@ -503,6 +567,49 @@ def role_of(q: Question, source: str, kind: str) -> str:
     return q.name
 
 
+# Point 34 du test réel (17/10) : un événement, un référent, une recommandation — ce que le
+# profil ne sait pas. « Which QRT campus event did you attend? Please specify which university… »
+# recevait l'école. Sans fait du profil (une réponse retenue passe après, et l'emporte), à elle.
+_RX_EVENT = re.compile(
+    r"\b(events?|(career|job|recruiting|networking) fairs?|info(rmation)? sessions?|webinars?|"
+    r"workshops?|hackathons?|open days?|coffee chats?)\b",
+    re.I,
+)
+_RX_EVENT_ASKED = re.compile(
+    r"\b(attend\w*|participat\w*|which|did you|have you|name of|meet|met)\b", re.I
+)
+_RX_IN_THE_EVENT = re.compile(r"\bin the event (of|that)\b", re.I)
+_RX_REFERRAL = re.compile(
+    r"\breferr(ed|al|er|ing)\b|\brecommend(ed|ation|er)\b|"
+    r"\bwho (told|sent|introduced) you\b",
+    re.I,
+)
+WHY_EVENT = (
+    "Ton profil ne dit rien des événements de l'employeur auxquels tu as participé : réponds ici."
+)
+WHY_REFERRAL = (
+    "Ton profil ne nomme aucune recommandation ni aucun contact chez l'employeur : réponds ici."
+)
+_RX_SAY_NA = re.compile(r"\bN/?A\b|not applicable", re.I)
+
+
+def event_or_referral(label: str) -> str | None:
+    """La raison de laisser à la personne une question sur un événement de l'employeur, un
+    référent ou une recommandation ; None pour toute autre question."""
+    text = _RX_IN_THE_EVENT.sub(" ", label)
+    if _RX["heard"].search(text) or asks_relative_at_employer(text):
+        return None  # leurs règles, avec leurs faits (provenance, proche chez l'employeur)
+    if _RX_EVENT.search(text) and _RX_EVENT_ASKED.search(text):
+        why = WHY_EVENT
+    elif _RX_REFERRAL.search(text):
+        why = WHY_REFERRAL
+    else:
+        return None
+    if _RX_SAY_NA.search(text):
+        why += " Sinon, écris « N/A », comme le demande la question."
+    return why
+
+
 def _to_her(key: str, q: Question, why: str | None, source: str = "(aucune source)") -> dict:
     """Une question laissée à la personne : rien n'est écrit, et elle lit pourquoi (`why` ; sans
     lui, `fill.explain_gaps` dit quel fait manque au profil, d'après `source`)."""
@@ -529,7 +636,7 @@ def field_role(f: dict) -> str:
 
 # Les faits dont une option qui les CONTIENT n'est pas eux : « Electrical Engineering and
 # Communication Systems » est une autre discipline que « Communication Systems » (point 25).
-_EXACT_ROLES = frozenset({"major"})
+_EXACT_ROLES = frozenset({"major", "school"})
 
 
 def _match_option(
@@ -566,10 +673,153 @@ def _yes_no(options: list[str], yes: bool) -> str | None:
     return _match_option(options, "Yes" if yes else "No")
 
 
-def _bank_for(label: str) -> str | None:
-    for rx, ident in _FREE_TEXT_BANK:
-        if rx.search(label):
-            return ident
+WHY_NO_BLOCK = "Aucune réponse de ta banque ne traite cette question : écris-la ici."
+# Textes écrits pour la question, au plus, par formulaire relevé (une tâche) : le coût d'un
+# dossier reste borné, quel que soit le nombre de zones de texte (audit du 17/10).
+MAX_COMPOSED = 4
+WHY_COMPOSED = (
+    "Rédigé pour cette question à partir de ta banque de réponses et de ton profil : relis-le."
+)
+# Les faits du profil qu'un texte rédigé peut reprendre : son parcours, jamais une réponse
+# sensible, une note ni un moyen de la joindre.
+_MATERIAL_FACTS = (
+    "education.school",
+    "education.degree",
+    "education.field",
+    "education.current_year",
+    "education.start_year",
+    "education.graduation_year",
+    "education.coursework",
+    "employment.current",
+)
+# Une note dans un texte : « (5.5/6) », « : 5.25 », « 4.61 / 6 ».
+_RX_GRADE = re.compile(
+    r"\s*\(\s*\d+(?:[.,]\d+)?(?:\s*/\s*\d+(?:[.,]\d+)?)?\s*\)"
+    r"|\s*:\s*\d+(?:[.,]\d+)?(?:\s*/\s*\d+(?:[.,]\d+)?)?\b"
+    r"|\b\d+(?:[.,]\d+)?\s*/\s*\d+(?:[.,]\d+)?\b"
+)
+# Une question qui appelle un TEXTE (une motivation, une approche, une expérience) — pas un fait
+# sur elle qu'un modèle supposerait (« Have you applied before? », préavis, conflit d'intérêts).
+_RX_ESSAY = re.compile(
+    r"^\W*(please\s+)?(why|what|which|how|describe|tell|explain|share|walk|discuss|outline|"
+    r"give (us )?an example)\b",
+    re.I,
+)
+_RX_FACT_TOPIC = re.compile(
+    r"conflicts? of interest|\brelatives?\b|\bfamily\b|\bprevious(ly)?\b|\bbefore\b|salary|"
+    r"compensation|notice period|criminal|convict|disab|\bvisa\b|sponsor|citizen|non-?compete|"
+    r"\brefer|\brecommend|\bevents?\b|\baddress\b|\bphone\b|e-?mail|\bdates?\b|\bwhen\b|"
+    r"how (many|much|long|old)|\bavailab|\bprefer\w*|\boffices?\b|\blocations?\b|relocat",
+    re.I,
+)
+
+
+def _company(text: str, job: dict) -> str:
+    return text.replace("{{company}}", str(job.get("company") or "the company"))
+
+
+def _plain(value: object) -> str:
+    """Un fait du profil en texte : une liste jointe, ses notes retirées."""
+    items = value if isinstance(value, list | tuple) else [value]
+    return ", ".join(_RX_GRADE.sub("", str(v)).strip() for v in items if str(v).strip())
+
+
+def _facts(profile: dict) -> str:
+    """Les faits de son parcours qu'un texte rédigé peut reprendre (`_MATERIAL_FACTS`)."""
+    lines = []
+    for dotted in _MATERIAL_FACTS:
+        value, _ = prof.get(profile, dotted)
+        if value is not None and _plain(value):
+            lines.append(f"{dotted.split('.')[-1]} : {_plain(value)}")
+    langs = [str(x) for x in (profile.get("skills") or {}).get("programming_languages") or []]
+    if langs:
+        lines.append("programming languages : " + ", ".join(langs))
+    return "\n".join(lines)
+
+
+def _material(bank: dict, profile: dict, job: dict) -> str:
+    """Ce qu'un texte rédigé a le droit de dire : les blocs de sa banque (ses mots) et les faits
+    de son parcours — sans aucune note (`fill.judged` : hors de portée d'un modèle), sans rien
+    de sensible ni de quoi la joindre."""
+    blocks = [
+        f"[{ident}] {_RX_GRADE.sub('', _company(str(entry.get('text') or ''), job)).strip()}"
+        for ident, entry in (bank or {}).items()
+        if ident != "degree_program" and str(entry.get("text") or "").strip()
+    ]
+    return "\n".join(x for x in [*blocks, _facts(profile)] if x)
+
+
+_RX_WORK_RIGHT = re.compile(r"authori|sponsor|visa|permit|right to work|citizen|immigration", re.I)
+# Une question qui demande OÙ elle veut travailler (« What is your preferred work location? »,
+# « First Preferred Location », « Location preferences »), pas où elle vit (« Location (City) »,
+# « Which city do you currently live in? ») ni bureau / télétravail.
+_RX_PLACE_ASKED = re.compile(
+    r"\b(preferred|preferences?|prefer)\b[^?]{0,40}\b(location|office|city|site)s?\b|"
+    r"\b(location|office|site)s?\s+preferences?\b|\bwhich (office|location|city)\b",
+    re.I,
+)
+_RX_NOT_WORKPLACE = re.compile(
+    r"\b(live|living|reside|resident|based|home|current(ly)?|remote(ly)?|hybrid|on-?site)\b", re.I
+)
+
+
+def place_question(f: dict) -> bool:
+    """Une question qui demande où elle veut travailler, en liste de LIEUX (deux options au
+    moins dont le pays se lit) — jamais où elle vit, jamais bureau / télétravail."""
+    label = str(f.get("label") or "")
+    if not _RX_PLACE_ASKED.search(label) or _RX_NOT_WORKPLACE.search(label):
+        return False
+    return sum(len(geo.countries_of(str(o))) == 1 for o in f.get("options") or []) >= 2
+
+
+def chosen_places(fields: list[dict]) -> tuple[list[str], list[str]] | None:
+    """Les lieux qu'elle a choisis elle-même dans le formulaire, et leurs pays (ISO-2, dans
+    l'ordre, sans doublon). None : aucun, ou un lieu dont le pays ne se lit pas."""
+    places: list[str] = []
+    countries: list[str] = []
+    for f in fields:
+        hers = f.get("edited") or str(f.get("source") or "").startswith("retained")
+        if not hers or not place_question(f):
+            continue
+        value = f.get("value")
+        for place in [v for v in (value if isinstance(value, list) else [value]) if v]:
+            found = geo.countries_of(str(place))
+            if len(found) != 1:
+                return None
+            places.append(str(place))
+            if found[0] not in countries:
+                countries.append(found[0])
+    return (places, countries) if places else None
+
+
+def employer_names(company: object) -> list[str]:
+    """Les noms qu'un formulaire donne à l'employeur : le sien, sans sa forme sociale
+    (« Squarepoint Capital » → « Squarepoint »), et son sigle (« Qube Research & Technologies »
+    → « QRT »). Lus dans le nom, jamais écrits pour un employeur."""
+    name = re.sub(r"\s+", " ", str(company or "")).strip()
+    if len(name) < 2:
+        return []
+    short = re.sub(r"\s+", " ", _CORPORATE.sub(" ", name)).strip(" ,.&-")
+    words = [
+        w for w in re.split(r"[\s&,.\-]+", name) if w and w.lower() not in ("and", "of", "the")
+    ]
+    # Un sigle court se confond avec un mot (« IT », « CO ») : trois lettres au moins.
+    initials = "".join(w[0] for w in words).upper() if len(words) >= 3 else ""
+    return list(dict.fromkeys(n for n in (name, short if len(short) >= 4 else "", initials) if n))
+
+
+def _bank_for(label: str, company: object = None) -> str | None:
+    """Le bloc de la banque qui répond à CETTE question — None si aucun ne demande la même chose."""
+    # Un sigle se lit avec sa casse (« QRT », jamais « qrt » au milieu d'une phrase).
+    names = "|".join(
+        f"(?-i:{re.escape(n)})" if n.isupper() else re.escape(n) for n in employer_names(company)
+    )
+    employer = f"({_EMPLOYER_WORDS}{'|' + names if names else ''})"
+    for ident, patterns in _BANK_SENSE:
+        for pattern in patterns:
+            rx = pattern.replace("{E}", employer).replace("{R}", _ROLE_WORDS)
+            if re.search(rx.replace("{W}", _ASK_WHY), label, re.I):
+                return ident
     return None
 
 
@@ -595,6 +845,7 @@ class Planner:
         self.bank = bank
         self.llm = llm  # client avec .complete(system, user) ou None
         self.today = today or datetime.now(UTC).date()
+        self._composed = 0  # textes écrits pour la question par ce planificateur (`_compose`)
 
     def _country_for(self, label: str, job: dict, closed: bool = False) -> tuple[str | None, bool]:
         """Le pays qui vaut pour une question de droit au travail : celui du poste. Un poste
@@ -623,6 +874,68 @@ class Planner:
             return work_rights.Settled(answer)
         key = prof.sensitive_key(label, self.profile, country)
         return self.rights.settle(key, prof.asked_country(label, country), answer)
+
+    def rights_from_chosen_place(self, fields: list[dict], job: dict) -> None:
+        """Test réel du 17/10 (point 37) : sur une offre à plusieurs pays, une question de droit
+        au travail qui ne nomme pas son pays reste à la personne — jusqu'à ce qu'elle choisisse,
+        dans CE formulaire, le lieu où elle veut travailler. Le pays de ce lieu répond alors
+        (sa table, ses pays déclarés), « à vérifier » avec sa raison. Plusieurs lieux choisis
+        qui ne donnent pas la même réponse : à elle, et elle lit pourquoi. Le lieu n'est jamais
+        choisi ici (un fait sur elle) ; sa réponse à la question n'est jamais remplacée."""
+        asking = next((f for f in fields if place_question(f)), None)
+        if asking is None or job_country(job) is not None:
+            return  # pas de lieu à choisir, ou un seul pays : la question a déjà sa réponse
+        chosen = chosen_places(fields)
+        for f in fields:
+            label = str(f.get("label") or "")
+            if f.get("kind") != "sensitive" or not _RX_WORK_RIGHT.search(label):
+                continue
+            asked = _without_employer(label, job)
+            if prof.asked_country(asked) is not None:
+                continue  # « …in the United States? » : son pays est dans la question
+            # Sa réponse au lieu en décide une autre : l'extension relit le formulaire quand
+            # elle la change (`decides`, extension/src/page/agent.ts).
+            asking["decides"] = True
+            if f.get("edited") or f.get("value") not in ("", None, []) or not f.get("options"):
+                continue
+            if not chosen:
+                f.update(
+                    withdrawn=True,
+                    advice={
+                        "why": "La réponse dépend du lieu que tu choisis dans ce formulaire "
+                        f"(« {asking.get('label')} ») : choisis-le d'abord."
+                    },
+                )
+                continue
+            places, countries = chosen
+            answers = {self._sensitive_answer(asked, c, True).answer for c in countries}
+            named = ", ".join(places)
+            if len(answers) > 1:
+                # Une réponse tirée d'un choix d'avant ne tient plus : la page doit la perdre aussi.
+                f.update(
+                    withdrawn=True,
+                    advice={
+                        "why": f"Les lieux que tu as choisis ({named}) n'appellent pas la même "
+                        "réponse : réponds pour celui que tu vises."
+                    },
+                )
+                continue
+            if None in answers:
+                continue  # son profil ne répond pas pour ce pays : `explain_gaps` le dira
+            key = prof.sensitive_key(asked, self.profile, countries[0])
+            option = prof.sensitive_option(
+                f["options"], answers.pop(), key=key, profile=self.profile
+            )
+            if option is None:
+                continue
+            word = "les lieux que tu as choisis" if len(places) > 1 else "le lieu que tu as choisi"
+            f.update(
+                value=option,
+                answered=True,
+                confidence="medium",
+                profile_key=key,
+                advice={"why": f"D'après {word} dans ce formulaire ({named}) : vérifie."},
+            )
 
     def _beyond_my_degree(self, label: str) -> str | None:
         """La question porte-t-elle sur un diplôme AU-DESSUS de celui que prépare le profil
@@ -1032,10 +1345,25 @@ class Planner:
             # Un texte rédigé ne part jamais là où quoi que ce soit dit qu'on attend un lien ou
             # une vidéo — même l'aide ou l'explication de la section (apply/expects.py).
             return _to_her(key, q, expects.why(asked))
-        ident = _bank_for(q.label)
+        ident = _bank_for(q.label, job.get("company"))
         entry = self.bank.get(ident or "")
         gate = {"degree_gate": True} if ident == "degree_program" and q.required else {}
         if not entry:
+            # Aucun bloc ne traite cette question : un texte écrit POUR elle (modèle présent),
+            # sinon elle est à la personne — jamais le bloc d'une autre question.
+            written = self._compose(q, job) if self.llm is not None and not gate else None
+            if written:
+                return _f(
+                    key,
+                    q,
+                    "free_text",
+                    written,
+                    "answers:(rédigé)",
+                    "medium",
+                    "a_valider",
+                    sources=["answers:*", "profile"],
+                    advice={"why": WHY_COMPOSED},
+                )
             return _f(
                 key,
                 q,
@@ -1044,10 +1372,11 @@ class Planner:
                 "answers:(aucun bloc)",
                 "low",
                 "a_remplir" if q.required else "optionnel",
+                advice={"why": WHY_NO_BLOCK},
                 **gate,
             )
         text, sources = entry["text"], [f"answers:{ident}", *entry["sources"]]
-        text = text.replace("{{company}}", str(job.get("company") or "the company"))
+        text = _company(text, job)
         confidence = "medium"
         if self.llm is not None and ident != "degree_program":
             # (La description du cursus est un fait : jamais reformulée par le modèle.)
@@ -1068,6 +1397,44 @@ class Planner:
             **({"advice": {"why": cites}} if cites else {}),
             **gate,
         )
+
+    def _compose(self, q: Question, job: dict) -> str | None:
+        """Un texte écrit pour la question posée, à partir de la banque et des faits du profil
+        SEULEMENT, et seulement pour une question qui appelle un texte (jamais un fait sur
+        elle). Jeté s'il cite un nombre que ni les faits de son parcours, ni la question, ni
+        l'offre ne portent (un chiffre de la banque peut dater : point 35 du test réel)."""
+        if not _RX_ESSAY.search(q.label) or _RX_FACT_TOPIC.search(q.label):
+            return None  # une question de fait n'est jamais écrite par un modèle
+        if self._composed >= MAX_COMPOSED:
+            return None
+        self._composed += 1
+        material = _material(self.bank, self.profile, job)
+        if not material:
+            return None
+        system = (
+            "Tu rédiges la réponse d'une personne à UNE question d'un formulaire de candidature, "
+            "à partir de SON matériau seulement (ses réponses déjà écrites, les faits de son "
+            "profil). Règle absolue : aucun fait, projet, compétence, expérience ni chiffre qui "
+            "ne soit pas dans le matériau ; n'écris aucun nombre. Réponds à la question posée, "
+            "pas à une autre. Si le matériau ne permet pas d'y répondre honnêtement, réponds "
+            "exactement NONE. Au plus 900 caractères, en anglais, à la première personne. "
+            "Réponds UNIQUEMENT par le texte, sans guillemets ni commentaire."
+        )
+        user = (
+            f"Entreprise : {job.get('company')}\n"
+            f"Poste : {job.get('title')} ({job.get('location')})\n"
+            f"Question : {q.label}\n{q.description}\n\nMATÉRIAU\n{material}"
+        )
+        try:
+            out = self.llm.complete(system, user, 1200).strip()
+        except Exception:  # noqa: BLE001 — pas de texte : la question reste à la personne
+            return None
+        # Un nombre — une année, une note comprise — qui n'est ni dans la question, ni dans
+        # l'offre, ni dans les faits de son parcours : le texte est jeté.
+        offer = f"{job.get('company')} {job.get('title')} {job.get('location')} {q.label}"
+        if out.upper() == "NONE" or figures.added(out, offer, q.description, _facts(self.profile)):
+            return None
+        return out if 40 <= len(out) <= 1500 else None
 
     def _adapt(self, q: Question, draft: str, job: dict) -> str | None:
         """Adaptation par claude-cli à partir de la banque SEULEMENT (aucun fait nouveau)."""
@@ -1134,13 +1501,7 @@ class Planner:
                     answered=chosen is not None,
                     **common,
                 )
-            note = (
-                SENSITIVE_WORK_NOTE
-                if re.search(
-                    r"authori|sponsor|visa|permit|right to work|citizen|immigration", label, re.I
-                )
-                else SENSITIVE_NOTE
-            )
+            note = SENSITIVE_WORK_NOTE if _RX_WORK_RIGHT.search(label) else SENSITIVE_NOTE
             # OUVERTE : seulement SI une réponse existe dans le profil local, jamais laquelle.
             # « Sans objet » (type de soutien quand le profil dit qu'aucun sponsoring n'est
             # requis dans ce pays) : drapeau optionnel — rien à régler, rien ne sera saisi.
@@ -1203,7 +1564,11 @@ class Planner:
             # recevait la discipline alors qu'elle venait d'être choisie dans la liste.
             why = "Une précision à donner seulement si la question d'avant l'appelle."
             return _f(key, q, "unknown", "", "(aucune source)", "low", flag, advice={"why": why})
-        if q.type == "textarea" and _bank_for(label):
+        unknown = event_or_referral(label)
+        if unknown:
+            # Propre à CET employeur : ni la mémoire du compte, ni un modèle (`fill.judged`).
+            return {**_to_her(key, q, unknown), "employer_bound": True}
+        if q.type == "textarea" and _bank_for(label, job.get("company")):
             # Un texte libre qui a son bloc de réponse passe AVANT les faits courts du profil
             # (« describe your PhD program… area of study » n'est pas la majeure).
             return self._free_text(key, q, job)
@@ -1350,7 +1715,11 @@ class Planner:
             )
         if _RX["major"].search(label):
             return self._known(key, q, "education.field")
-        if _RX["school"].search(label) and q.type not in _SELECT_TYPES:
+        if _RX["school"].search(label) and (
+            q.type not in _SELECT_TYPES or _yes_no(q.options, True) is None
+        ):
+            # Une liste d'écoles de l'employeur (« Current School Name ») : son école par un
+            # de ses noms déclarés, sinon à elle (point 33 du test réel, 17/10).
             return self._known(key, q, "education.school")
         if _RX["degree_start"].search(label):
             return self._study_date(key, q, "start")
@@ -1572,7 +1941,13 @@ def _carry(f: dict, old: dict) -> tuple[dict, bool]:
         return {**f, **mine, **stamp}, True
     if kind == "free_text" and old.get("kind") == "free_text" and old.get("value"):
         # Le brouillon déjà relu (adapté ou non) ne dépend pas du profil : on le garde.
-        return {**f, "value": old.get("value")}, False
+        if f.get("value"):
+            return {**f, "value": old.get("value")}, False
+        # Replanifié vide (passe sans modèle) : le brouillon garde ce qu'il dit de lui — d'où il
+        # vient, quoi relire —, jamais « écris-la ici » sur un texte déjà là.
+        said = ("source", "sources", "confidence", "flag", "advice")
+        carried = {**{k: v for k, v in f.items() if k not in said}, "value": old.get("value")}
+        return {**carried, **{k: old[k] for k in said if k in old}}, False
     return f, False
 
 

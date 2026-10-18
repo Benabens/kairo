@@ -359,3 +359,40 @@ test("Ben corrige dans la page, coche la case, clique sur le bouton final : la c
   await panel.bringToFront();
   await expect(panel.getByText("Envoyée. 1 champ à vérifier est parti sans relecture : School — rien n'a été retenu pour lui.")).toBeVisible();
 });
+
+test("une correction dans la page d'un champ qui en décide d'autres fait relire le formulaire (point 37)", async ({ ext }) => {
+  await kairo.close();
+  const deciding = structuredClone(DOSSIER);
+  Object.assign(deciding.fields.find((f) => f.key === "question_1")!, { decides: true });
+  kairo = await startFakeKairo({ port: FAKE_PORT, openUrl: FORM, jobRef: "acme/4012345", job: { title: "Software Engineering Intern", company: "Acme", location: "Zurich, CH" }, brain: () => structuredClone(deciding) });
+  const page = await openForm(ext);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  const surveys = (): number => kairo.calls.filter((c) => c.path.endsWith("/survey")).length;
+  const puts = (): number => kairo.calls.filter((c) => c.method === "PUT").length;
+  expect(surveys()).toBe(1);
+  // Une correction ordinaire part dans le dossier, sans nouveau relevé.
+  await page.locator("#first_name").fill("Adeline");
+  await expect.poll(puts).toBe(1);
+  await page.waitForTimeout(1500);
+  expect(surveys()).toBe(1);
+  // Celle d'un champ qui en décide d'autres : le cerveau relit le formulaire.
+  await page.locator("#question_1").fill("Paris");
+  await expect.poll(puts).toBe(2);
+  await expect.poll(surveys, { timeout: 15_000 }).toBe(2);
+});
+
+test("une réponse que le cerveau retire (lieux en désaccord) quitte aussi la page, si elle y est encore telle quelle (point 37)", async ({ ext }) => {
+  await kairo.close();
+  const first = structuredClone(DOSSIER);
+  Object.assign(first.fields.find((f) => f.key === "question_1")!, { decides: true });
+  const later = structuredClone(first);
+  Object.assign(later.fields.find((f) => f.key === "first_name")!, { value: "", withdrawn: true, kind: "unknown", flag: "a_remplir", confidence: "low" });
+  let calls = 0;
+  kairo = await startFakeKairo({ port: FAKE_PORT, openUrl: FORM, jobRef: "acme/4012345", job: { title: "Software Engineering Intern", company: "Acme", location: "Zurich, CH" }, brain: () => structuredClone(calls++ === 0 ? first : later) });
+  const page = await openForm(ext);
+  await expect.poll(() => kairo.state(), { timeout: 20_000 }).toBe("review");
+  await expect(page.locator("#first_name")).toHaveValue("Ada");
+  await page.locator("#question_1").fill("Paris, London");
+  await expect.poll(() => kairo.calls.filter((c) => c.path.endsWith("/survey")).length, { timeout: 15_000 }).toBe(2);
+  await expect(page.locator("#first_name")).toHaveValue("", { timeout: 15_000 });
+});

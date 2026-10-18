@@ -498,6 +498,9 @@ describe("envoi automatique : jamais sur un choix du modèle pas encore relu (d�
   it("un formulaire qui porte un choix du modèle « à vérifier » ne part pas tout seul, et dit pourquoi", () => {
     assert.equal(blocker([sure, picked()]), "Envoi automatique suspendu : 1 réponse choisie par Kairo attend ta relecture.");
     assert.equal(blocker([sure, picked(), picked({ key: "q_office", survey_key: "q_office", source: "memory" })]), "Envoi automatique suspendu : 2 réponses choisies par Kairo attendent ta relecture.");
+    // Un texte écrit pour la question par le modèle (point 35 du test réel) : pas plus.
+    const written = picked({ key: "q_why", survey_key: "q_why", type: "textarea", kind: "free_text", value: "I like markets.", options: [], source: "answers:(rédigé)" });
+    assert.equal(blocker([sure, written]), "Envoi automatique suspendu : 1 réponse choisie par Kairo attend ta relecture.");
   });
 
   it("relu, corrigé par la personne, ou sans choix du modèle : rien ne le retient", () => {
@@ -718,6 +721,31 @@ describe("champs écrits avec un autre (confirmation d'e-mail)", () => {
     assert.deepEqual(byKey.email.mirrors, ["email_confirmation"]);
     assert.equal("mirrors" in byKey.q_visa, false);
     assert.equal("mirrors" in byKey.first_name, false);
+  });
+});
+
+describe("une réponse qui en décide d'autres (lieu choisi, point 37 du test réel)", () => {
+  it("le drapeau `decides` du cerveau suit le champ jusqu'au script de page, et lui seul", () => {
+    const d = toDossier(
+      rawDossier({
+        fields: [
+          rawField({ key: "q_place", type: "multi_value_multi_select", value: [], options: ["Paris", "London"], decides: true }),
+          rawField({ key: "q_other", value: "x", decides: "oui" }),
+        ],
+      }),
+    )!;
+    const byKey = Object.fromEntries(C.panelFields(d).map((f) => [f.key, f]));
+    assert.equal(byKey.q_place.decides, true);
+    assert.equal("decides" in byKey.q_other, false);
+  });
+
+  it("une réponse retirée par le cerveau (lieux en désaccord) le dit au script de page", () => {
+    const d = toDossier(
+      rawDossier({
+        fields: [rawField({ key: "q_visa", type: "multi_value_single_select", kind: "sensitive", value: "", options: ["Yes", "No"], source: "profile:(local)", withdrawn: true })],
+      }),
+    )!;
+    assert.equal(C.panelFields(d)[0].withdrawn, true);
   });
 });
 

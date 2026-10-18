@@ -251,10 +251,12 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
         if (anchor) marks.mark(f.key, anchor, "reviewed");
         continue;
       }
-      // Elle a retiré sa réponse dans le panneau : ce que le copilote avait écrit ne reste pas dans
-      // la page (il partirait à l'envoi). Seulement si la page le montre encore tel quel — une
-      // autre saisie est la sienne.
-      if (f.surveyKey && isEmpty(f.value) && t.written && !isEmpty(t.last) && t.correctedIn === "panel" && reportable(f) && !touched.has(f.key)) {
+      // Elle a retiré sa réponse dans le panneau, ou le cerveau a retiré celle qu'il avait tirée
+      // d'un choix d'avant (`withdrawn` : lieux en désaccord, point 37) : ce que le copilote avait
+      // écrit ne reste pas dans la page (il partirait à l'envoi). Seulement si la page le montre
+      // encore tel quel — une autre saisie est la sienne.
+      const withdrawn = t.correctedIn === "panel" || (f.withdrawn === true && t.correctedIn !== "page");
+      if (f.surveyKey && isEmpty(f.value) && t.written && !isEmpty(t.last) && withdrawn && reportable(f) && !touched.has(f.key)) {
         const el = adapter.locate(f.surveyKey);
         if (el && sameShown(readControl(el), t.last)) {
           const [res] = await adapter.write([{ key: f.surveyKey, value: Array.isArray(t.last) ? [] : "" }]);
@@ -357,6 +359,9 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
    */
   async function reconcile(): Promise<void> {
     let changed = false;
+    // Une réponse qui en décide d'autres (le lieu choisi, point 37 du test réel) : le cerveau
+    // doit relire le formulaire, sinon la question qui en dépend reste sans réponse.
+    let decided = false;
     const seen = [...touched];
     for (const t of tracks.values()) {
       const f = t.field;
@@ -386,6 +391,7 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       t.reported = true;
       t.correctedIn = "page";
       changed = true;
+      if (f.decides) decided = true;
       await api("PUT", `/fields/${encodeURIComponent(f.key)}`, { value: shown, where: "page" });
       const anchor = anchorOf(el);
       if (anchor) marks.mark(f.key, anchor, "reviewed");
@@ -393,6 +399,17 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
     // Ses gestes d'avant cette lecture sont pris en compte (ceux arrivés pendant attendent la suivante).
     for (const key of seen) touched.delete(key);
     if (changed) transport.notify({ type: "changed" });
+    await rereadIf(decided);
+  }
+
+  /**
+   * Une réponse qui en décide d'autres vient de changer (`decides`) : le cerveau relit le
+   * formulaire. Même plafond que les nouveaux relevés que la page provoque d'elle-même.
+   */
+  async function rereadIf(decided: boolean): Promise<void> {
+    if (!decided || frozen || stopped || resurveys >= 5) return;
+    resurveys += 1;
+    await surveyAndFill();
   }
 
   /**
@@ -513,11 +530,16 @@ export function createAgent(adapter: Adapter, transport: Transport, marks: Marks
       const view = await api<RunView>("GET", "");
       // Le panneau n'envoie « sync » qu'après un geste de la personne : une valeur du dossier
       // qui n'est plus celle de la page est SA correction, faite dans le panneau.
+      let decided = false;
       for (const f of view.fields) {
         const t = tracks.get(f.key);
-        if (t && reportable(f) && !sameShown(t.last, f.value)) t.correctedIn = "panel";
+        if (t && reportable(f) && !sameShown(t.last, f.value)) {
+          t.correctedIn = "panel";
+          if (f.decides) decided = true;
+        }
       }
       await fill(view.fields);
+      await rereadIf(decided);
     }).catch(() => undefined);
   }
 

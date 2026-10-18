@@ -478,6 +478,8 @@ def resolve(
             "reviewed_at",
             "attestation",
             "scope",
+            "decides",
+            "withdrawn",
         ):
             f.pop(stale, None)
         own = f["key"][5:] if f["key"].startswith("page:") else None
@@ -522,6 +524,9 @@ def resolve(
             llm=planner.llm if judge is fill else judge,
             previous=previous,
         )
+    # Le lieu qu'elle a choisi dans ce formulaire répond au droit au travail d'une offre à
+    # plusieurs pays (point 37 du test réel).
+    planner.rights_from_chosen_place(dossier["fields"], job)
     _keep_what_is_expected(dossier["fields"], by_key)
     for f in dossier["fields"]:
         f["class"] = field_class(f)
