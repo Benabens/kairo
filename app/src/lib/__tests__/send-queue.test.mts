@@ -136,7 +136,9 @@ describe("file « À envoyer » : connexion demandée par le site (test réel Mi
 
   it("Workday et Oracle : connexion requise ; Greenhouse, Lever, un site inconnu : rien à dire", () => {
     const workday = queue([card({ url: "https://nvidia.wd5.myworkdayjobs.com/en-US/x/job/y/Intern_JR1", source: "ats:workday:nvidia" })])[0];
-    assert.equal(Q.queueRowNote(workday), "Workday · connexion requise · l'essentiel seulement");
+    // Test du 17/10 (point 31) : Workday n'est pas rempli du tout — la ligne le dit avant de partir.
+    assert.equal(workday.coverage, "none");
+    assert.equal(Q.queueRowNote(workday), "Workday · connexion requise · pas encore pris en charge, à remplir toi-même");
     assert.equal(queue([card({ url: "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/1", source: "ats:oracle:jpmc" })])[0].login, true);
     assert.deepEqual(queue([card(), card({ url: LEVER, source: "linkedin" }), card({ url: "https://careers.example.org/a", source: "custom:x" })]).map((r) => r.login), [false, false, false]);
   });

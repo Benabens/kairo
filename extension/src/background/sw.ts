@@ -8,13 +8,14 @@
  * Il ne clique rien, n'écrit dans aucune page : il relaie.
  */
 import type { PairedSession, RunSummary, RunView } from "@kairo/lib/copilot";
-import { runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
+import { PROVIDERS, runCounts, TERMINAL_STATES } from "@kairo/lib/copilot";
 import { API_BASE, VERSION } from "../shared/config";
 import { isProfileKind, PROFILE_KINDS, profileFile, type DocumentsState, type Owner, type ProfileKind } from "../shared/documents";
 import type { ExternalReply, ExternalRequest, FileKind, PageCommand, PageRetry, PanelNotice, PanelSignedOut, Reply, Request, StoredFile } from "../shared/messages";
 import { admits, confirmSite, isAggregator, keeps, pageOf, pendingSite, refreshed, runForJob, type Binding } from "./binding";
 import { pageCall, panelPath } from "./calls";
 import { needsInjection } from "./inject";
+import { unhandledPlatform } from "./platform";
 import { advance, followerOf, queueView, readQueue, startQueue, type Queue } from "./queue";
 import { createSession, type Tokens } from "./session";
 
@@ -148,12 +149,26 @@ async function badge(tabId: number, view: RunView | undefined): Promise<void> {
   await chrome.action.setBadgeBackgroundColor({ tabId, color: "#3b3f4a" }).catch(() => undefined);
 }
 
+/** Le remplissage est sur une plateforme que le copilote ne sait pas remplir : le panneau le dit. */
+async function markUnhandled(runId: string, platform: string): Promise<void> {
+  const provider = (PROVIDERS as readonly string[]).includes(platform) ? { provider: platform } : {};
+  await api("PATCH", `/runs/${runId}`, { state: "blocked", blockedReason: "unsupported", ...provider });
+}
+
 async function openRun(run: RunSummary): Promise<number | null> {
   if (!run.openUrl || !/^https:\/\//.test(run.openUrl)) return null;
   const tab = await chrome.tabs.create({ url: run.openUrl, active: true });
   if (tab.id === undefined) return null;
   // Rattaché à l'onglet, pas encore à un document : celui qui s'y présentera devra être cette annonce.
   await bind(tab.id, { runId: run.id, jobRef: run.jobRef });
+  // Une plateforme d'ATS que le copilote ne remplit pas encore (Workday…) : aucun script de page
+  // n'y parlera — le panneau le dit tout de suite au lieu de « Ouverture… » à vie (point 31).
+  // L'onglet reste ouvert : elle remplit à la main, la candidature reste suivie.
+  const unhandled = unhandledPlatform(run.openUrl);
+  if (unhandled) {
+    void markUnhandled(run.id, unhandled);
+    return tab.id;
+  }
   // Signe de vie, sans changer l'état : l'onglet de ce remplissage est ouvert. Sur un site que
   // Kairo ne connaît pas, aucun script de page ne parle avant le oui de la personne — sans ce
   // signe, le remplissage passerait pour jamais ouvert pendant qu'elle se connecte (30 min, serveur).
@@ -202,6 +217,12 @@ async function documentsState(): Promise<DocumentsState> {
 // --- messages ---------------------------------------------------------------------------
 async function onPage(req: Extract<Request, { type: `page.${string}` }>, tabId: number, sender: chrome.runtime.MessageSender): Promise<Reply> {
   const bound = await bindingOf(tabId);
+  if (req.type === "page.hello" && bound && unhandledPlatform(sender.url)) {
+    // Le script de page posé (au clic) sur une plateforme que le copilote ne mène pas au bout
+    // (Workday) : il ne sert aucun remplissage, et le panneau dit pourquoi (point 31).
+    await markUnhandled(bound.runId, unhandledPlatform(sender.url)!);
+    return { ok: true, data: null };
+  }
   if (req.type === "page.hello") {
     // Mode générique : la personne a dit oui à CE site pour ce remplissage (qui n'a pas d'annonce
     // reconnue) — document principal, https, même origine. Toutes les règles : binding.ts.
@@ -279,6 +300,11 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
       return { ok: true, data: null };
     case "panel.run":
       return { ok: true, data: (await bindingOf(req.tabId))?.runId ?? null };
+    case "panel.unhandled": {
+      // L'adresse n'est lisible qu'après le clic sur l'icône (qui ouvre ce panneau), ou sur un hôte déclaré.
+      const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      return { ok: true, data: unhandledPlatform(tab?.url) };
+    }
     case "panel.api":
       return panelPath(req.path) ? api(req.method, req.path, req.body) : fail("invalid", "Appel refusé.");
     case "panel.command": {
@@ -302,8 +328,16 @@ async function onPanel(req: Extract<Request, { type: `panel.${string}` }>): Prom
     case "panel.site": {
       // L'adresse de l'onglet n'est lisible qu'après le clic sur l'icône (ou sur un hôte déclaré).
       const tab = await chrome.tabs.get(req.tabId).catch(() => null);
+      // Arrivée en route sur une plateforme que même le mode générique ne mène pas au bout
+      // (Workday, depuis le « Postuler » d'un agrégateur — point 31) : rien à proposer, on le dit.
+      const unhandled = unhandledPlatform(tab?.url);
+      const bound = await freshBinding(req.tabId);
+      if (unhandled && bound) {
+        await markUnhandled(bound.runId, unhandled);
+        return { ok: true, data: null };
+      }
       // D'après ce que le SERVEUR dit maintenant de l'annonce du remplissage ; injoignable : rien à proposer.
-      const site = pendingSite(await freshBinding(req.tabId), tab?.url);
+      const site = pendingSite(bound, tab?.url);
       // Un agrégateur ne se confirme jamais : le panneau dit d'aller d'abord chez l'employeur.
       return { ok: true, data: site ? { site, aggregator: isAggregator(tab?.url) } : null };
     }

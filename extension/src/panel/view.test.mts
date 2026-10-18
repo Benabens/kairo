@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
 import type { PanelField, RunView } from "@kairo/lib/copilot";
-import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
+import { SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, unhandledLine, sentReport, siteName, statusLine, retainKept, retainOffer, summaryLine, toggled, typo, unreviewed } from "./view.ts";
 
 function field(key: string, state: PanelField["state"], over: Partial<PanelField> = {}): PanelField {
   return {
@@ -297,5 +297,34 @@ describe("un exercice demandé par l'employeur (point 40 du test réel)", () => 
     assert.equal(taskTime({ minutes: 60 }), "≈ 1 h");
     assert.equal(taskTime({ minutes: 90 }), "≈ 1 h 30");
     assert.equal(taskTime({ minutes: null }), null);
+  });
+});
+
+describe("plus jamais « Ouverture du formulaire… » à vie (point 31 du test réel)", () => {
+  const view = (run: Partial<RunView["run"]>): RunView =>
+    ({ run: { state: "opening", blockedReason: null, provider: null, createdAt: "2026-10-07T10:00:00.000Z", ...run } as RunView["run"], version: "v", brain: "idle", fields: [] });
+  const at = (seconds: number): number => seconds * 1000;
+
+  it("Workday : pas encore pris en charge, et la connexion est à elle — dit tout de suite", () => {
+    assert.equal(
+      statusLine(view({ state: "blocked", blockedReason: "unsupported", provider: "workday" }), at(1)),
+      "Workday n'est pas encore pris en charge par le copilote. Ce site demande un compte par entreprise : connecte-toi toi-même dans cet onglet (je ne le fais jamais), puis remplis le formulaire dans la page. Une fois envoyée, passe la candidature en « postulé » dans Kairo.",
+    );
+    assert.equal(
+      statusLine(view({ state: "blocked", blockedReason: "unsupported" }), at(1)),
+      "Ce site n'est pas encore géré par le copilote. Remplis le formulaire dans la page ; une fois envoyée, passe la candidature en « postulé » dans Kairo.",
+    );
+    // Un onglet Workday que rien ne rattache (ouvert par le « Postuler » d'un agrégateur) : même phrase.
+    assert.equal(unhandledLine("workday"), statusLine(view({ state: "blocked", blockedReason: "unsupported", provider: "workday" }), at(1)));
+  });
+
+  it("un formulaire qui ne s'est pas présenté après une minute d'attente VUE par le panneau : la phrase dit quoi faire", () => {
+    // Créé il y a dix jours (lot ouvert tard) : l'attente se compte depuis que le panneau la voit.
+    assert.equal(statusLine(view({})), "Ouverture du formulaire…");
+    assert.equal(statusLine(view({}), at(30)), "Ouverture du formulaire…");
+    assert.equal(
+      statusLine(view({}), at(61)),
+      "Le formulaire ne s'est pas présenté au copilote. S'il demande une connexion, connecte-toi toi-même ; sinon recharge la page ou clique l'icône Kairo sur son onglet.",
+    );
   });
 });

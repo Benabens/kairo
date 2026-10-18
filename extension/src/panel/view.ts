@@ -5,6 +5,7 @@
  */
 import type { BlockedReason, BrainNotice, FieldChoice, FieldValue, PanelField, RunView, WriteReason } from "@kairo/lib/copilot";
 import { declines, parsePairingCode } from "@kairo/lib/copilot";
+import { loginFirst, notFilled, PLATFORM_LABELS, type Platform } from "@kairo/lib/ats";
 import type { ProfileKind } from "../shared/documents";
 
 /** Le code d'appairage tel qu'on le montre pendant la saisie : majuscules, tiret au milieu, huit caractères. */
@@ -174,15 +175,38 @@ const BLOCKED: Record<BlockedReason, string> = {
   posting_closed: "Offre retirée : l'annonce n'est plus en ligne.",
   no_form: "Formulaire introuvable sur cette page.",
   needs_permission: "Kairo n'a pas accès à ce site.",
-  unsupported: "Ce site n'est pas encore géré par le copilote.",
+  unsupported: "Ce site n'est pas encore géré par le copilote. Remplis le formulaire dans la page ; une fois envoyée, passe la candidature en « postulé » dans Kairo.",
   error: "Le remplissage s'est arrêté. Recharge la page pour le reprendre.",
 };
 
-/** L'état du remplissage, en une phrase ; null : la liste des champs parle d'elle-même. */
-export function statusLine(view: RunView): string | null {
+/**
+ * Une plateforme que le copilote ne remplit pas (`NOT_FILLED`, lib/ats.ts — point 31) : dite par
+ * son nom, et la connexion à faire quand le site en demande une (`loginFirst`). L'envoi ne sera pas
+ * vu par le copilote : c'est elle qui passe la candidature en « postulé ».
+ */
+export function unhandledLine(platform: Platform): string {
+  const login = loginFirst(platform)
+    ? "Ce site demande un compte par entreprise : connecte-toi toi-même dans cet onglet (je ne le fais jamais), puis remplis"
+    : "Remplis";
+  return `${PLATFORM_LABELS[platform]} n'est pas encore pris en charge par le copilote. ${login} le formulaire dans la page. Une fois envoyée, passe la candidature en « postulé » dans Kairo.`;
+}
+/** Au-delà, un formulaire qui ne s'est pas présenté au copilote ne garde pas « Ouverture… » (point 31). */
+export const OPENING_PATIENCE_MS = 60_000;
+const NOT_SHOWN_UP = "Le formulaire ne s'est pas présenté au copilote. S'il demande une connexion, connecte-toi toi-même ; sinon recharge la page ou clique l'icône Kairo sur son onglet.";
+
+/**
+ * L'état du remplissage, en une phrase ; null : la liste des champs parle d'elle-même.
+ * `waitedMs` : depuis quand le panneau voit ce remplissage « en ouverture » (pas depuis sa
+ * création : un remplissage d'un lot s'ouvre parfois bien après).
+ */
+export function statusLine(view: RunView, waitedMs = 0): string | null {
   const { state, blockedReason } = view.run;
-  if (state === "blocked") return BLOCKED[blockedReason ?? "error"];
-  if (state === "queued" || state === "opening") return "Ouverture du formulaire…";
+  if (state === "blocked") {
+    const provider = view.run.provider;
+    if (blockedReason === "unsupported" && provider && notFilled(provider)) return unhandledLine(provider);
+    return BLOCKED[blockedReason ?? "error"];
+  }
+  if (state === "queued" || state === "opening") return waitedMs > OPENING_PATIENCE_MS ? NOT_SHOWN_UP : "Ouverture du formulaire…";
   if (state === "reading") return "Lecture du formulaire…";
   if (state === "resolving" || view.brain !== "idle") {
     // Le compte du propriétaire est servi par son Mac ; tous les autres par le service de Kairo.

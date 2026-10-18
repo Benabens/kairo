@@ -74,3 +74,25 @@ plan, 7 SQL de la 121.
 4. Passe une candidature en « postulé » à la main : elle sort de « À reprendre ».
 5. Web Store : téléverser `release/kairo-copilot-0.4.3-webstore.zip` comme mise à jour ; recoller
    la ligne `storage` de `PERMISSIONS.md` ; décider si l'on branche la publication par l'API.
+
+## P3 — Workday (PR P3, aucune migration)
+
+| # | Constat | Ce qui change |
+|---|---|---|
+| 31 | NVIDIA (Workday) : panneau « Ouverture du formulaire… » à vie | Une seule table `NOT_FILLED` (Workday) partagée app + extension : la file « À envoyer » dit « pas encore pris en charge, à remplir toi-même » ; le panneau le dit dès l'ouverture, quand l'onglet arrive sur Workday en route (« Postuler » d'un agrégateur) et sur un onglet Workday sans rattachement — avec la connexion à faire par elle, et « une fois envoyée, passe la candidature en « postulé » » (la 121 ferme alors le remplissage). Jamais « Remplir cette page ? » sur Workday. Filet pour tout autre site : une minute d'attente vue par le panneau → il dit quoi faire. Eightfold, SmartRecruiters, Oracle gardent le mode générique |
+| 41 | Adaptateur Workday (notes de l'agent) | **Pas écrit** : aucun formulaire Workday à éprouver (tout est derrière un compte par employeur ; le banc n'enregistre rien avec une session) et une autorisation d'hôte nouvelle à décider. Plan détaillé, note par note : `docs/copilot-s5/WORKDAY.md` |
+
+Extension 0.4.4. Tests : extension 118 unitaires, e2e Greenhouse / file / générique verts.
+
+### Décisions de Ben (P3)
+- (a) **Bloquante** : autoriser l'enregistrement d'un vrai formulaire Workday avec SA session,
+  sans envoi (exception à la règle du banc, comme Ashby le 12/10) ?
+- (b) Peut attendre : déclarer l'hôte `*.myworkdayjobs.com` (évite le clic sur l'icône à chaque
+  étape ; avertissement à la mise à jour, revue du Web Store).
+Avec (a) : l'adaptateur suit `WORKDAY.md`, mesuré au seuil du banc (≥ 95 %) sur trois
+formulaires.
+
+### Ce que Ben doit tester (P3)
+Dans la file « À envoyer », une offre Workday dit « pas encore pris en charge, à remplir toi-même ».
+L'ouvrir avec le copilote : le panneau dit tout de suite « pas encore pris en charge » et
+« connecte-toi » ; l'onglet reste ouvert. Une fois envoyée à la main, la passer en « postulé ».

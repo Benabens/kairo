@@ -10,6 +10,7 @@
  */
 import type { FieldChoice, FieldValue, PanelField, RunSummary, RunView } from "@kairo/lib/copilot";
 import { TERMINAL_STATES } from "@kairo/lib/copilot";
+import type { Platform } from "@kairo/lib/ats";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { API_BASE, EMAIL_CODE_LOGIN } from "../shared/config";
@@ -17,7 +18,7 @@ import { PROFILE_KINDS, base64, type DocumentsState, type ProfileKind } from "..
 import type { PanelNotice, PanelRequest, PanelSignedOut, Reply, StoredFile } from "../shared/messages";
 import "./panel.css";
 import type { QueueView } from "../background/queue";
-import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
+import { AGGREGATOR_NOTE, QUEUE_LAST, SITE_CHECK, SITE_SCOPE, choiceWrites, confirmSiteLine, counterLine, documentLine, fieldNote, formatPairingCode, grouped, inPageOrder, noticeOf, optionalLine, pairingCodeReady, taskTime, unhandledLine, queueAction, queueLine, queueNextLine, retainKept, retainOffer, sentReport, statusLine, summaryLine, toggled, typo, unreviewed } from "./view";
 
 const TAB_ID = Number(new URLSearchParams(location.search).get("tab"));
 const POLL_MS = 2000;
@@ -134,9 +135,20 @@ function EmailCodeLogin({ onDone }: { onDone: () => void }) {
 /* ------------------------------------------------------------------ */
 function NoRun() {
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  // Un formulaire Workday que rien ne rattache (ouvert à part par un agrégateur) : on dit pourquoi
+  // rien ne se remplit, plutôt que « aucune candidature » (point 31).
+  const [unhandled, setUnhandled] = useState<Platform | null>(null);
   useEffect(() => {
     void api<{ runs: RunSummary[] }>("GET", "/runs?live=1").then((r) => setRuns(r.ok ? r.data.runs : []));
+    void ask<Platform | null>({ type: "panel.unhandled", tabId: TAB_ID }).then((r) => setUnhandled(r.ok ? r.data : null));
   }, []);
+  if (unhandled) {
+    return (
+      <div className="card">
+        <p>{typo(unhandledLine(unhandled))}</p>
+      </div>
+    );
+  }
   return (
     <div className="card">
       <h1>Aucune candidature Kairo sur cette page</h1>
@@ -403,13 +415,23 @@ function Run({ runId, onLogout }: { runId: string; onLogout: () => void }) {
     return () => chrome.runtime.onMessage.removeListener(listener);
   }, [refresh]);
 
+  // Depuis quand CE panneau voit le remplissage « en ouverture » : au-delà d'une minute, la ligne
+  // dit quoi faire au lieu d'attendre (point 31). Relu à chaque interrogation (toutes les 2 s).
+  const openingSince = useRef<number | null>(null);
+  const opening = view?.run.state === "queued" || view?.run.state === "opening";
+  useEffect(() => {
+    if (!opening) openingSince.current = null;
+    else openingSince.current ??= Date.now();
+  }, [opening, view]);
+
   if (!view) return <p className="status" role="status">{error ?? "Chargement…"}</p>;
 
+  const waitedMs = opening && openingSince.current !== null ? Date.now() - openingSince.current : 0;
   const { run, fields } = view;
   const frozen = run.state === "unconfirmed" || terminal;
   const groups = grouped(fields);
   const left = unreviewed(fields);
-  const status = statusLine(view);
+  const status = statusLine(view, waitedMs);
   const notice = noticeOf(view);
   const save = async (key: string, value: FieldValue): Promise<void> => {
     const reply = await api("PUT", `/runs/${runId}/fields/${encodeURIComponent(key)}`, { value, where: "panel" });

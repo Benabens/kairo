@@ -1,4 +1,4 @@
-# Notes de version — de la 0.3.0 (en ligne sur le Web Store) à la 0.4.3
+# Notes de version — de la 0.3.0 (en ligne sur le Web Store) à la 0.4.4
 
 À coller, au besoin, dans la description de la fiche ou dans un message aux personnes qui
 l'utilisent. **Aucune autorisation nouvelle depuis la 0.3.0** (`git diff e91b779 HEAD --
@@ -20,6 +20,9 @@ avertissement dans Chrome. Elle repasse quand même par la revue de Google.
   ouvert (0.4.3).
 - **Un exercice demandé par l'employeur** (« crée un fil, colle son lien ») est montré comme une
   tâche, avec la durée que la page annonce — jamais rempli à ta place (0.4.3).
+- **Plus d'attente sans fin** : sur Workday, le panneau dit tout de suite que ce site n'est pas
+  encore pris en charge et que la connexion est à toi ; ailleurs, un formulaire qui ne se présente
+  pas au bout d'une minute dit quoi faire (0.4.4).
 
 ## In short (English, for the listing)
 
@@ -30,3 +33,6 @@ avertissement dans Chrome. Elle repasse quand même par la revue de Google.
   form is read again and an answer that no longer holds is removed.
 - Submissions are detected even if the extension was updated while the form was open.
 - An exercise asked by the employer is shown as a task, with the time the page states.
+- No more endless "opening": on Workday the panel says right away it is not supported yet and
+  that signing in is up to you; elsewhere, a form that does not show up within a minute says what
+  to do.

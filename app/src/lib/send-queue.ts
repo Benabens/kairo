@@ -12,7 +12,7 @@
  * puis ce que le plafond de candidatures d'un employeur retient hors du lot.
  */
 import { ficheActions } from "./actions";
-import { AGGREGATOR_LABELS, aggregatorOf, FILLED_BY_COPILOT, loginFirst, PLATFORM_LABELS, platformOfOffer, postingOf, profileStepAfterLogin, type Platform } from "./ats";
+import { AGGREGATOR_LABELS, aggregatorOf, FILLED_BY_COPILOT, loginFirst, notFilled, PLATFORM_LABELS, platformOfOffer, postingOf, profileStepAfterLogin, type Platform } from "./ats";
 import { MAX_BATCH } from "./copilot";
 import { isGreenhouse } from "./dossier";
 import { heldLine, processOf, type CompanyProcess } from "./company-process";
@@ -26,7 +26,7 @@ import type { ApplicationEvent, ApplyStatus, OpportunityWithApplication } from "
  * pas — l'essentiel seulement, après le oui de la personne pour ce site. `detour` : agrégateur
  * (LinkedIn, Indeed) — rien n'y est rempli, elle passe d'abord par le site de l'employeur.
  */
-export type QueueCoverage = "full" | "basics" | "detour";
+export type QueueCoverage = "full" | "basics" | "detour" | "none";
 export type QueueDossier = "ready" | "draft" | "none";
 
 /**
@@ -83,7 +83,7 @@ export interface QueueRow {
   deadline: string | null;
 }
 
-const COVERAGE_RANK: Record<QueueCoverage, number> = { full: 0, basics: 1, detour: 2 };
+const COVERAGE_RANK: Record<QueueCoverage, number> = { full: 0, basics: 1, detour: 2, none: 3 };
 const DOSSIER_RANK: Record<QueueDossier, number> = { ready: 0, draft: 1, none: 2 };
 /** Relevé du classement : l'annonce demande, preuve à l'appui, un niveau au-dessus du profil (`scraper/scoring/feasibility.py`). */
 const OVER_LEVEL_FLAG = "niveau:trop-haut";
@@ -96,7 +96,8 @@ function coverageOf(opp: OpportunityWithApplication): Pick<QueueRow, "coverage" 
   if (aggregator) return { coverage: "detour", platform: AGGREGATOR_LABELS[aggregator], platformId: null, login: false };
   // Ce que dit la SOURCE de l'offre d'abord : Eightfold sur le domaine de l'employeur ne se lit pas dans l'adresse.
   const platformId = platformOfOffer(opp);
-  return { coverage: "basics", platform: PLATFORM_LABELS[platformId ?? "generic"], platformId, login: loginFirst(platformId) };
+  const coverage: QueueCoverage = notFilled(platformId) ? "none" : "basics";
+  return { coverage, platform: PLATFORM_LABELS[platformId ?? "generic"], platformId, login: loginFirst(platformId) };
 }
 
 function dossierOf(status: ApplyStatus | null): QueueDossier {
@@ -233,6 +234,7 @@ export function queueRowNote(row: QueueRow | PlannedRow): string {
   const parts: string[] = [row.platform];
   if (row.coverage === "detour") parts.push("passe par le site de l'employeur");
   else if (row.coverage === "basics") parts.push(...[loginNote(row), "l'essentiel seulement"].filter((p): p is string => p !== null));
+  else if (row.coverage === "none") parts.push(...[loginNote(row), "pas encore pris en charge, à remplir toi-même"].filter((p): p is string => p !== null));
   else {
     if (row.dossier !== "none") parts.push(row.dossier === "ready" ? "dossier prêt" : "dossier à compléter");
     if ("ai" in row && row.ai === "rules") parts.push("règles seules, sans IA");
