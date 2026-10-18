@@ -28,7 +28,9 @@ import {
   isPersistedGroupKey,
   SCORE_FILTER_OPTIONS,
   SORT_OPTIONS,
+  inboxEmptyState,
   tiersOfScoreFilter,
+  unfoldForScoreFilter,
   type DueFilter,
   type InboxGroup,
   type InboxSort,
@@ -266,6 +268,20 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
     setOnlyNetwork(false);
   }
 
+  // Choisir un filtre de score = vouloir voir ces offres : ses paliers repliés s'ouvrent.
+  function pickScoreFilter(f: ScoreFilter) {
+    setScoreFilter(f);
+    setCollapsed((prev) => {
+      const next = unfoldForScoreFilter([...prev], f);
+      return next.length === prev.size ? prev : new Set(next);
+    });
+  }
+
+  // Tous les groupes affichés repliés : la liste est vide alors que le compteur ne l'est pas.
+  function unfoldAll(keys: string[]) {
+    setCollapsed((prev) => new Set([...prev].filter((k) => !keys.includes(k))));
+  }
+
   function toggleGroup(key: string) {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -377,6 +393,8 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   // plus » : par entreprise ou par lieu il y a des milliers de groupes, et des
   // milliers d'en-têtes collants figent le navigateur (`layoutInboxView`).
   const rendered = layout?.groups ?? [];
+  const folded = rendered.length > 0 && rendered.every((g) => g.collapsed) ? rendered.map((g) => g.key) : null;
+  const empty = inboxEmptyState({ loading, hiddenLoading, failed, filtersActive, wantsHidden, unread });
   const lastShownKey = layout?.lastShownKey ?? null;
   const beyondHidden = layout?.beyondHidden ?? 0;
   const moreCount = layout?.moreCount ?? 0;
@@ -415,7 +433,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
               {
                 title: "Score",
                 options: SCORE_FILTER_OPTIONS.map((o) => ({
-                  id: o.id, label: o.label, hint: formatCount(countOfScoreFilter(o.id, tierCounts)), on: scoreFilter === o.id, pick: () => setScoreFilter(o.id),
+                  id: o.id, label: o.label, hint: formatCount(countOfScoreFilter(o.id, tierCounts)), on: scoreFilter === o.id, pick: () => pickScoreFilter(o.id),
                 })),
               },
               { title: "Type", options: kindOptions.map((k) => ({ id: k, label: k, on: kindFilter === k, pick: () => setKindFilter(k) })) },
@@ -481,19 +499,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                 <line x1="2" y1="17" x2="42" y2="17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                 <circle className="dot" cx="22" cy="8" r="3.4" />
               </svg>
-              <b>{loading ? "Chargement…" : failed ? "Signaux non chargés." : filtersActive ? "Rien avec ces filtres." : unread ? unread.title : "Inbox zéro — l'horizon est dégagé."}</b>
-              <p>
-                {loading
-                  ? hiddenLoading ? "Les signaux écartés et non notés arrivent." : "Les signaux arrivent."
-                  : failed
-                    ? "La base ne répond pas pour l'instant."
-                    : filtersActive
-                      ? "Élargis les filtres pour revoir les signaux mis de côté."
-                      : unread
-                        ? unread.body
-                        : "Prochain scan automatique demain matin."}
-              </p>
-              {failed && !loading ? (
+              <b>{empty.title}</b>
+              <p>{empty.body}</p>
+              {empty.retry && !loading ? (
                 <button className="btn btn-ghost btn-sm" onClick={retry}>Réessayer</button>
               ) : null}
             </div>
@@ -546,6 +554,12 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
               );
             })
           )}
+          {folded ? (
+            <div className="feed-loading">
+              Tous les groupes sont repliés.
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => unfoldAll(folded)}>Tout déplier</button>
+            </div>
+          ) : null}
           {beyondHidden > 0 ? (
             <div className="feed-loading">
               … et {formatCount(beyondHidden)} autre{beyondHidden > 1 ? "s" : ""} groupe{beyondHidden > 1 ? "s" : ""} plus bas — « Afficher plus » pour continuer
