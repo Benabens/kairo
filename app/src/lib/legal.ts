@@ -2,13 +2,14 @@
  * Pages légales — données partagées (dates, éditeur, hébergeurs, sous-traitants,
  * points à compléter). Les `[À COMPLÉTER PAR BEN]` sont listés dans
  * docs/LEGAL-TODO.md et surlignés hors production. L'adresse du site vient de
- * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici ; seul le nom de la landing
- * (autre site, qui renvoie vers ces pages) en est une.
+ * `siteUrl()` (lib/site-url.ts), jamais d'une constante ici.
  */
 export const LEGAL_UPDATED = "2026-10-26";
-export const LANDING_HOST = "kairocareer.app";
 export const CONTACT_EMAIL = "abensur.benjamin@gmail.com";
 export const PUBLISHER = "Benjamin Abensur";
+
+/** La landing : un autre site, qui renvoie vers ces pages (son nom, pas l'adresse de l'app, qui vient de `siteUrl()`). */
+export const LANDING_HOST = "kairocareer.app";
 
 /** Éditeur : entreprise individuelle (micro-entreprise), source = vault `projet/Benabens`. */
 export const EDITOR = {

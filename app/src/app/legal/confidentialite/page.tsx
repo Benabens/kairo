@@ -99,14 +99,14 @@ export default function ConfidentialitePage() {
             légitime (prévention des abus).
           </li>
           <li>
-            <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
-            Base : intérêt légitime.
-          </li>
-          <li>
             <b>Mesure d&apos;audience</b> — pages vues, site de provenance, pays, région et ville, type
             d&apos;appareil, système et navigateur, en statistiques anonymes et agrégées, sans cookie ni identifiant
             persistant (Vercel Web Analytics, sur l&apos;application et sur {LANDING_HOST}). Pour savoir quelles pages
             servent et d&apos;où viennent les visites. Base : intérêt légitime.
+          </li>
+          <li>
+            <b>Journaux techniques</b> — adresse IP, navigateur, erreurs. Pour la sécurité et le diagnostic.
+            Base : intérêt légitime.
           </li>
         </ul>
         <p>
