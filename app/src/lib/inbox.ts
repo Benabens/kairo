@@ -73,35 +73,13 @@ export function countOfScoreFilter(f: ScoreFilter, counts: Record<TierId, number
   return tiersOfScoreFilter(f).reduce((n, id) => n + (counts[id] ?? 0), 0);
 }
 /**
- * Choisir un filtre de score, c'est demander à voir ces offres : ses paliers repliés s'ouvrent
- * (audit du 18/10 : « Non notées » montrait un seul groupe replié, aucune ligne). Les autres
- * replis restent ; rien à ouvrir → la même liste.
+ * Choisir un filtre de score, c'est demander à voir ces offres : si TOUS ses paliers sont repliés,
+ * la liste serait vide — ils s'ouvrent (audit du 18/10 : « Non notées » montrait un seul groupe
+ * replié, aucune ligne). Un repli voulu reste tant qu'un palier du filtre est ouvert.
  */
 export function unfoldForScoreFilter(collapsed: readonly string[], f: ScoreFilter): readonly string[] {
-  const shown = new Set(tiersOfScoreFilter(f).map((id) => `tier:${id}`));
-  return collapsed.some((k) => shown.has(k)) ? collapsed.filter((k) => !shown.has(k)) : collapsed;
-}
-
-/**
- * Ce que dit l'Inbox quand aucune ligne n'est à afficher. Un compte dont rien n'est encore noté
- * dans cet espace (`unread`) voit sa première lecture — même sous le filtre 70+ par défaut, qui
- * n'y est pour rien (audit du 18/10) ; seule une corbeille choisie et vide parle des filtres.
- */
-export function inboxEmptyState(s: {
-  loading: boolean;
-  /** La corbeille (écartées, non notées) demandée est en lecture. */
-  hiddenLoading: boolean;
-  failed: boolean;
-  filtersActive: boolean;
-  /** Le filtre de score montre une corbeille (écartées ou non notées). */
-  wantsHidden: boolean;
-  unread: { title: string; body: string } | null;
-}): { title: string; body: string; retry: boolean } {
-  if (s.loading) return { title: "Chargement…", body: s.hiddenLoading ? "Les signaux écartés et non notés arrivent." : "Les signaux arrivent.", retry: false };
-  if (s.failed) return { title: "Signaux non chargés.", body: "La base ne répond pas pour l'instant.", retry: true };
-  if (s.unread && !s.wantsHidden) return { title: s.unread.title, body: s.unread.body, retry: false };
-  if (s.filtersActive) return { title: "Rien avec ces filtres.", body: "Élargis les filtres pour revoir les signaux mis de côté.", retry: false };
-  return { title: "Inbox zéro — l'horizon est dégagé.", body: "Prochain scan automatique demain matin.", retry: false };
+  const keys = tiersOfScoreFilter(f).map(tierKey);
+  return keys.every((k) => collapsed.includes(k)) ? collapsed.filter((k) => !keys.includes(k)) : collapsed;
 }
 
 export type DueFilter = "all" | "known" | "7d" | "30d" | "none";

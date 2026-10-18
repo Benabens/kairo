@@ -28,7 +28,6 @@ import {
   isPersistedGroupKey,
   SCORE_FILTER_OPTIONS,
   SORT_OPTIONS,
-  inboxEmptyState,
   tiersOfScoreFilter,
   unfoldForScoreFilter,
   type DueFilter,
@@ -37,7 +36,7 @@ import {
   type ScoreFilter,
 } from "@/lib/inbox";
 import { INBOX_PAGE, layoutInboxView, type InboxQuery } from "@/lib/inbox-view";
-import { firstRead } from "@/lib/first-read";
+import { firstRead, inboxEmptyState } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { IN_PROCESS_BADGE, processLine, processOf, type CompanyProcess } from "@/lib/company-process";
 import { useNetworkState } from "@/lib/reseau/store";
@@ -251,7 +250,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
 
   // Les filtres actifs, en chips retirables sous la barre — le score en fait partie.
   const chips: { key: string; label: string; value: string; remove: () => void }[] = [];
-  if (scoreFilter !== "all") chips.push({ key: "score", label: "Score", value: SCORE_FILTER_OPTIONS.find((o) => o.id === scoreFilter)!.chip, remove: () => setScoreFilter("all") });
+  if (scoreFilter !== "all") chips.push({ key: "score", label: "Score", value: SCORE_FILTER_OPTIONS.find((o) => o.id === scoreFilter)!.chip, remove: () => pickScoreFilter("all") });
   if (kindFilter !== "Tous") chips.push({ key: "kind", label: "Type", value: kindFilter, remove: () => setKindFilter("Tous") });
   if (sourceFilter !== "Toutes") chips.push({ key: "source", label: "Source", value: sourceFilter, remove: () => setSourceFilter("Toutes") });
   if (dueFilter !== "all") chips.push({ key: "due", label: "Échéance", value: DUE_OPTIONS.find((o) => o.id === dueFilter)!.label, remove: () => setDueFilter("all") });
@@ -260,7 +259,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   const filtersActive = chips.length > 0;
 
   function resetFilters() {
-    setScoreFilter("all");
+    pickScoreFilter("all");
     setKindFilter("Tous");
     setSourceFilter("Toutes");
     setDueFilter("all");
@@ -393,8 +392,9 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   // plus » : par entreprise ou par lieu il y a des milliers de groupes, et des
   // milliers d'en-têtes collants figent le navigateur (`layoutInboxView`).
   const rendered = layout?.groups ?? [];
-  const folded = rendered.length > 0 && rendered.every((g) => g.collapsed) ? rendered.map((g) => g.key) : null;
-  const empty = inboxEmptyState({ loading, hiddenLoading, failed, filtersActive, wantsHidden, unread });
+  // Pas pendant une lecture : un dépliage demandé attend ses lignes, le bandeau n'aurait plus rien à faire.
+  const folded = !loading && rendered.length > 0 && rendered.every((g) => g.collapsed) ? rendered.map((g) => g.key) : null;
+  const empty = inboxEmptyState({ loading, failed, filtersActive, wantsHidden, unread });
   const lastShownKey = layout?.lastShownKey ?? null;
   const beyondHidden = layout?.beyondHidden ?? 0;
   const moreCount = layout?.moreCount ?? 0;
