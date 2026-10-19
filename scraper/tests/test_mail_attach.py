@@ -1,0 +1,160 @@
+"""Rattacher un message de recruteur à UNE candidature du compte — sans jamais deviner.
+
+Un message vient soit du domaine de l'employeur (janestreet.com, careers.twosigma.com), soit
+d'une plateforme de recrutement qui écrit en son nom (Greenhouse, HackerRank…) : alors le nom
+de l'entreprise, ou un alias que la personne a déclaré dans son Réseau, doit être ÉCRIT dans le
+message. Tout le reste (webmail, newsletters, alertes d'emploi) n'est pas un message de
+recruteur : il n'est ni gardé ni lu par le modèle. Plusieurs candidatures possibles : la
+personne choisit (rattachement ambigu).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from mail.attach import Candidate, attach
+from mail.message import Message
+
+AT = datetime(2026, 10, 20, 9, 30, tzinfo=UTC)
+
+
+def msg(sender: str, subject: str = "", text: str = "", name: str = "") -> Message:
+    return Message(
+        channel="gmail",
+        message_id="<x@mail>",
+        received_at=AT,
+        sender=sender,
+        display_name=name,
+        subject=subject,
+        text=text,
+        links=(),
+        authenticated=True,
+    )
+
+
+def cand(
+    app: str,
+    company: str,
+    title: str = "Software Engineer Intern",
+    url: str | None = None,
+    keys: tuple[str, ...] | None = None,
+    status: str = "applied",
+) -> Candidate:
+    from mail.text import key_of
+
+    return Candidate(
+        application_id=app,
+        status=status,
+        company=company,
+        title=title,
+        url=url,
+        keys=keys or (key_of(company),),
+    )
+
+
+JANE = cand("a-jane", "Jane Street")
+OPTIVER = cand("a-optiver", "Optiver")
+
+
+def test_le_domaine_de_l_employeur_suffit():
+    got = attach(msg("recruiting@janestreet.com", "Your application"), [JANE, OPTIVER])
+    assert (got.application_id, got.candidates, got.company) == (
+        "a-jane",
+        ("a-jane",),
+        "Jane Street",
+    )
+
+
+def test_un_sous_domaine_de_l_employeur_aussi():
+    got = attach(msg("no-reply@careers.janestreet.com", "Update"), [JANE])
+    assert got.application_id == "a-jane"
+
+
+def test_une_plateforme_rattache_par_le_nom_ecrit_dans_le_message():
+    got = attach(
+        msg("no-reply@us.greenhouse-mail.io", "Thank you for applying to Optiver"), [JANE, OPTIVER]
+    )
+    assert got.application_id == "a-optiver"
+    got = attach(
+        msg(
+            "notifications@hackerrank.com",
+            "Coding challenge",
+            "Jane Street has invited you to take a test.",
+        ),
+        [JANE, OPTIVER],
+    )
+    assert got.application_id == "a-jane"
+
+
+def test_une_plateforme_sans_nom_d_entreprise_n_est_rattachee_a_rien():
+    assert attach(msg("no-reply@greenhouse.io", "Thank you for applying"), [JANE, OPTIVER]) is None
+
+
+def test_ni_webmail_ni_newsletter_ni_alerte_d_emploi():
+    assert attach(msg("someone@gmail.com", "Jane Street referral"), [JANE]) is None
+    assert attach(msg("news@efinancialcareers.com", "Jane Street is hiring"), [JANE]) is None
+    assert attach(msg("jobalerts-noreply@linkedin.com", "Jane Street: new jobs"), [JANE]) is None
+
+
+def test_linkedin_relaie_la_decision_de_l_employeur():
+    got = attach(
+        msg(
+            "jobs-noreply@linkedin.com",
+            "Your application to Software Engineer Intern at Jane Street",
+        ),
+        [JANE],
+    )
+    assert got.application_id == "a-jane"
+
+
+def test_le_nom_se_lit_en_mots_entiers():
+    meta = cand("a-meta", "Meta")
+    assert attach(msg("no-reply@greenhouse.io", "Metadata team update"), [meta]) is None
+    assert (
+        attach(msg("no-reply@greenhouse.io", "Your Meta application"), [meta]).application_id
+        == "a-meta"
+    )
+
+
+def test_un_alias_declare_dans_le_reseau():
+    qrt = cand("a-qrt", "QRT", keys=("qrt", "qube research technologies"))
+    got = attach(msg("no-reply@ashbyhq.com", "Qube Research & Technologies — next steps"), [qrt])
+    assert got.application_id == "a-qrt"
+    assert attach(msg("talent@qube-rt.com", "Next steps"), [qrt]) is None
+
+
+def test_deux_candidatures_chez_le_meme_employeur_l_intitule_departage():
+    swe = cand("a-swe", "Jane Street", "Software Engineer Intern")
+    trader = cand("a-trader", "Jane Street", "Quantitative Trader Intern")
+    got = attach(
+        msg("recruiting@janestreet.com", "Quantitative Trader Intern — update"), [swe, trader]
+    )
+    assert (got.application_id, got.candidates) == ("a-trader", ("a-trader",))
+
+
+def test_deux_candidatures_sans_intitule_c_est_ambigu():
+    swe = cand("a-swe", "Jane Street", "Software Engineer Intern")
+    trader = cand("a-trader", "Jane Street", "Quantitative Trader Intern")
+    got = attach(msg("recruiting@janestreet.com", "Your application"), [swe, trader])
+    assert got.application_id is None
+    assert set(got.candidates) == {"a-swe", "a-trader"}
+
+
+def test_le_domaine_d_une_entreprise_au_nom_plus_long():
+    """« Citadel Securities » écrit de citadel.com : le domaine reprend le début du nom, donc il
+    faut aussi le nom dans le message pour que le rattachement soit sûr."""
+    citadel = cand("a-cit", "Citadel Securities")
+    got = attach(msg("campus@citadel.com", "Citadel Securities — Online Assessment"), [citadel])
+    assert got.application_id == "a-cit"
+    got = attach(msg("campus@citadel.com", "Online Assessment"), [citadel])
+    assert (got.application_id, got.candidates) == (None, ("a-cit",))
+
+
+def test_le_domaine_de_l_annonce():
+    gr = cand("a-gr", "G-Research", url="https://www.gresearch.com/join-us/123")
+    assert attach(msg("recruitment@gresearch.co.uk", "Next steps"), [gr]).application_id == "a-gr"
+    ts = cand("a-ts", "Two Sigma", url="https://careers.twosigma.com/careers/JobDetail/1")
+    assert attach(msg("noreply@twosigma.com", "Application"), [ts]).application_id == "a-ts"
+    # Une annonce hébergée par une plateforme ne donne pas de domaine d'employeur.
+    pin = cand("a-pin", "Pinterest", url="https://boards.greenhouse.io/pinterest/jobs/1")
+    assert attach(msg("someone@greenhouse.io", "Hello"), [pin]) is None

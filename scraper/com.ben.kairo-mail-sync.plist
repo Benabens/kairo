@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Suivi des e-mails (migration 155) : la boîte Gmail de Ben lue en LECTURE SEULE depuis son
+       Mac, toutes les 15 min, lue par son abonnement Claude (claude-cli), jamais l'API payante.
+       Avant : `uv run python mail_sync.py auth` une fois (docs/MAILSYNC.md § 2).
+       Installer (remplacer __ALLOWED_EMAIL__ par l'adresse du compte Kairo de Ben) :
+         sed "s/__ALLOWED_EMAIL__/<adresse>/" scraper/com.ben.kairo-mail-sync.plist \
+           > ~/Library/LaunchAgents/com.ben.kairo-mail-sync.plist
+         launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ben.kairo-mail-sync.plist -->
+  <key>Label</key>
+  <string>com.ben.kairo-mail-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/uv</string>
+    <string>run</string>
+    <string>python</string>
+    <string>mail_sync.py</string>
+    <string>run</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/abensurbenjamin/Projects/kairo/scraper</string>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/mail-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/abensurbenjamin/Library/Logs/kairo/mail-sync.err</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/Users/abensurbenjamin/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/Users/abensurbenjamin</string>
+    <key>ALLOWED_EMAIL</key>
+    <string>__ALLOWED_EMAIL__</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>

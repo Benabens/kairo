@@ -25,7 +25,10 @@ from tests.pgtenancy import add_offer, as_admin, as_anon, as_service, as_user, m
 DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
-NOW = datetime.now(UTC).replace(microsecond=0)
+# 10 h UTC du jour (de la veille avant 11 h) : même jour à Zurich et en UTC, et jamais dans le
+# futur — les tests ne dépendent pas de l'heure à laquelle ils tournent.
+_now = datetime.now(UTC)
+NOW = _now.replace(hour=10, minute=0, second=0, microsecond=0) - timedelta(days=_now.hour < 11)
 
 
 @pytest.fixture
@@ -53,8 +56,12 @@ def refused(db, do, *, why: str) -> None:
 
 
 def candidature(
-    cur, user: str, company: str = "Jane Street", title: str = "Software Engineer Intern",
-    status: str = "applied", sent_days_ago: int = 10,
+    cur,
+    user: str,
+    company: str = "Jane Street",
+    title: str = "Software Engineer Intern",
+    status: str = "applied",
+    sent_days_ago: int = 10,
 ) -> str:
     """Une candidature envoyée il y a `sent_days_ago` jours (son étape `sent` datée)."""
     as_admin(cur)
@@ -64,8 +71,14 @@ def candidature(
     cur.execute(
         "insert into public.application (id, user_id, opportunity_id, status, applied_at, "
         "current_step) values (%s, %s, %s, %s, %s, %s)",
-        (app, user, opp, status, sent.date() if status != "saved" else None,
-         "sent" if status != "saved" else "wishlist"),
+        (
+            app,
+            user,
+            opp,
+            status,
+            sent.date() if status != "saved" else None,
+            "sent" if status != "saved" else "wishlist",
+        ),
     )
     if status != "saved":
         cur.execute(
@@ -95,7 +108,9 @@ def message(**over) -> dict:
 
 def record(cur, user: str, msg: dict) -> dict:
     as_service(cur, user)
-    cur.execute("select to_jsonb(m) from public.mail_record(%s, %s::jsonb) m", (user, json.dumps(msg)))
+    cur.execute(
+        "select to_jsonb(m) from public.mail_record(%s, %s::jsonb) m", (user, json.dumps(msg))
+    )
     return cur.fetchone()[0]
 
 
@@ -135,8 +150,18 @@ def test_un_refus_sur_s_applique_seul(db, people):
         "and table_name = 'mail_message' and data_type = 'text' order by 1"
     )
     assert {c for (c,) in cur.fetchall()} <= {
-        "channel", "message_key", "sender_domain", "subject", "reading", "quote", "step", "link",
-        "platform", "fate", "decided_by", "why",
+        "channel",
+        "message_key",
+        "sender_domain",
+        "subject",
+        "reading",
+        "quote",
+        "step",
+        "link",
+        "platform",
+        "fate",
+        "decided_by",
+        "why",
     }
 
 
@@ -151,8 +176,11 @@ def test_annuler_rend_la_candidature_comme_avant(db, people):
     assert state(cur, app) == ("applied", "sent")
     assert events(cur, app) == [("sent", "manual")]
     # Annulé une fois : une seconde fois est refusée, rien ne bouge.
-    refused(db, lambda c: (as_user(c, alice), c.execute("select public.mail_undo(%s)", (row["id"],))),
-            why="annul")
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute("select public.mail_undo(%s)", (row["id"],))),
+        why="annul",
+    )
 
 
 def test_le_meme_message_lu_deux_fois_ne_compte_qu_une(db, people):
@@ -180,28 +208,55 @@ def test_chacun_ne_voit_et_ne_touche_que_son_courrier(db, people):
     cur.execute("select count(*) from public.mail_message")
     assert cur.fetchone() == (0,)
     for call in ("mail_undo(%s)", "mail_dismiss(%s)", "mail_apply(%s)"):
-        refused(db, lambda c, call=call: (as_user(c, bob), c.execute(f"select public.{call}",
-                (row["id"],))), why="introuvable")
+        refused(
+            db,
+            lambda c, call=call: (
+                as_user(c, bob),
+                c.execute(f"select public.{call}", (row["id"],)),
+            ),
+            why="introuvable",
+        )
     as_user(cur, alice)
     cur.execute("select count(*) from public.mail_message")
     assert cur.fetchone() == (1,)
     # Personne n'écrit le courrier à la main, ni un visiteur ne le lit.
-    refused(db, lambda c: (as_user(c, alice), c.execute(
-        "insert into public.mail_message (user_id, channel, message_key, received_at, "
-        "sender_domain, reading, fate) values (%s, 'gmail', repeat('a', 64), now(), "
-        "'x.com', 'other', 'noted')", (alice,))), why="permission denied")
-    refused(db, lambda c: (as_anon(c), c.execute("select 1 from public.mail_message")),
-            why="permission denied")
-    refused(db, lambda c: (as_user(c, alice), c.execute(
-        "select public.mail_record(%s, '{}'::jsonb)", (alice,))), why="permission denied")
+    refused(
+        db,
+        lambda c: (
+            as_user(c, alice),
+            c.execute(
+                "insert into public.mail_message (user_id, channel, message_key, received_at, "
+                "sender_domain, reading, fate) values (%s, 'gmail', repeat('a', 64), now(), "
+                "'x.com', 'other', 'noted')",
+                (alice,),
+            ),
+        ),
+        why="permission denied",
+    )
+    refused(
+        db,
+        lambda c: (as_anon(c), c.execute("select 1 from public.mail_message")),
+        why="permission denied",
+    )
+    refused(
+        db,
+        lambda c: (
+            as_user(c, alice),
+            c.execute("select public.mail_record(%s, '{}'::jsonb)", (alice,)),
+        ),
+        why="permission denied",
+    )
 
 
 def test_un_worker_n_ecrit_pas_sur_la_candidature_d_un_autre_compte(db, people):
     alice, bob = people
     cur = db.cursor()
     app_bob = candidature(cur, bob)
-    refused(db, lambda c: record(c, alice, message(application_id=app_bob, step="rejected")),
-            why="candidature")
+    refused(
+        db,
+        lambda c: record(c, alice, message(application_id=app_bob, step="rejected")),
+        why="candidature",
+    )
     refused(db, lambda c: record(c, alice, message(candidates=[app_bob])), why="candidature")
     assert state(cur, app_bob) == ("applied", "sent")
 
@@ -222,28 +277,47 @@ def test_un_test_en_ligne_pose_son_echeance_et_en_process(db, people):
     cur = db.cursor()
     app = candidature(cur, alice)
     due = NOW + timedelta(days=5)
-    row = record(cur, alice, message(
-        reading="assessment", step="oa", candidates=[app], due_at=due.isoformat(),
-        in_process=True, quote="Please complete the HackerRank assessment within 5 days",
-        link="https://www.hackerrank.com/test/abc",
-    ))
+    row = record(
+        cur,
+        alice,
+        message(
+            reading="assessment",
+            step="oa",
+            candidates=[app],
+            due_at=due.isoformat(),
+            in_process=True,
+            quote="Please complete the HackerRank assessment within 5 days",
+            link="https://www.hackerrank.com/test/abc",
+        ),
+    )
     # Sans rattachement sûr, rien ne s'applique : la personne dit de quelle candidature il s'agit.
     assert row["fate"] == "pending"
     assert process_rows(cur, alice) == []
-    row = record(cur, alice, message(
-        reading="assessment", step="oa", application_id=app, due_at=due.isoformat(),
-        in_process=True, quote="Please complete the HackerRank assessment within 5 days",
-        link="https://www.hackerrank.com/test/abc",
-    ))
+    row = record(
+        cur,
+        alice,
+        message(
+            reading="assessment",
+            step="oa",
+            application_id=app,
+            due_at=due.isoformat(),
+            in_process=True,
+            quote="Please complete the HackerRank assessment within 5 days",
+            link="https://www.hackerrank.com/test/abc",
+        ),
+    )
     assert row["fate"] == "applied"
     assert state(cur, app) == ("interview", "oa")
     as_admin(cur)
     cur.execute(
         "select due_at, link from public.application_event where application_id = %s and "
-        "step = 'oa'", (app,),
+        "step = 'oa'",
+        (app,),
     )
     assert cur.fetchone() == (due, "https://www.hackerrank.com/test/abc")
-    assert process_rows(cur, alice) == [("Jane Street", NOW.date(), "Test en ligne reçu par e-mail")]
+    assert process_rows(cur, alice) == [
+        ("Jane Street", NOW.date(), "Test en ligne reçu par e-mail")
+    ]
     assert process_rows(cur, bob) == []
     # Annuler retire aussi « en process », puisque c'est ce message qui l'avait posé.
     as_user(cur, alice)
@@ -256,11 +330,20 @@ def test_en_process_deja_pose_par_la_personne_n_est_pas_touche(db, people):
     cur = db.cursor()
     app = candidature(cur, alice)
     as_user(cur, alice)
-    cur.execute("select public.company_process_set('Jane Street', %s, 'OA fait')", (date(2026, 10, 1),))
-    row = record(cur, alice, message(
-        reading="interview", step="phone_screen", application_id=app, in_process=True,
-        quote="We would like to invite you to a phone interview",
-    ))
+    cur.execute(
+        "select public.company_process_set('Jane Street', %s, 'OA fait')", (date(2026, 10, 1),)
+    )
+    row = record(
+        cur,
+        alice,
+        message(
+            reading="interview",
+            step="phone_screen",
+            application_id=app,
+            in_process=True,
+            quote="We would like to invite you to a phone interview",
+        ),
+    )
     assert row["fate"] == "applied"
     assert row["process_id"] is None
     as_user(cur, alice)
@@ -273,15 +356,23 @@ def test_un_entretien_fixe_porte_sa_date(db, people):
     cur = db.cursor()
     app = candidature(cur, alice)
     when = (NOW + timedelta(days=3)).replace(hour=13, minute=0, second=0)
-    record(cur, alice, message(
-        reading="interview", step="tech_interview", application_id=app, step_at=when.isoformat(),
-        quote="your technical interview on Thursday at 2pm",
-    ))
+    record(
+        cur,
+        alice,
+        message(
+            reading="interview",
+            step="tech_interview",
+            application_id=app,
+            step_at=when.isoformat(),
+            quote="your technical interview on Thursday at 2pm",
+        ),
+    )
     as_admin(cur)
     cur.execute(
         "select e.occurred_at, a.next_due_at from public.application_event e join "
         "public.application a on a.id = e.application_id where e.application_id = %s and "
-        "e.step = 'tech_interview'", (app,),
+        "e.step = 'tech_interview'",
+        (app,),
     )
     assert cur.fetchone() == (when, when)
     assert state(cur, app) == ("interview", "tech_interview")
@@ -302,12 +393,27 @@ def test_rattachement_ambigu_la_personne_choisit_la_candidature(db, people):
     assert (row["fate"], row["why"], row["application_id"]) == ("pending", "ambiguous", None)
     assert state(cur, swe) == ("applied", "sent")
     # Hors des candidatures possibles : refusé. Pas la sienne : introuvable.
-    refused(db, lambda c: (as_user(c, alice), c.execute(
-        "select public.mail_apply(%s, %s)", (row["id"], other))), why="Choisis")
-    refused(db, lambda c: (as_user(c, bob), c.execute(
-        "select public.mail_apply(%s, %s)", (row["id"], trader))), why="introuvable")
+    refused(
+        db,
+        lambda c: (
+            as_user(c, alice),
+            c.execute("select public.mail_apply(%s, %s)", (row["id"], other)),
+        ),
+        why="Choisis",
+    )
+    refused(
+        db,
+        lambda c: (
+            as_user(c, bob),
+            c.execute("select public.mail_apply(%s, %s)", (row["id"], trader)),
+        ),
+        why="introuvable",
+    )
     as_user(cur, alice)
-    cur.execute("select fate, decided_by, application_id from public.mail_apply(%s, %s)", (row["id"], trader))
+    cur.execute(
+        "select fate, decided_by, application_id from public.mail_apply(%s, %s)",
+        (row["id"], trader),
+    )
     assert cur.fetchone() == ("applied", "person", uuid.UUID(trader))
     assert state(cur, trader) == ("rejected", "rejected")
     assert state(cur, swe) == ("applied", "sent")
@@ -328,9 +434,15 @@ def test_lecture_pas_sure_attend_la_personne(db, people):
     assert cur.fetchone() == ("applied",)
 
 
-@pytest.mark.parametrize(("status", "why"), [
-    ("offer", "not_live"), ("rejected", "not_live"), ("ghosted", "not_live"), ("saved", "not_sent"),
-])
+@pytest.mark.parametrize(
+    ("status", "why"),
+    [
+        ("offer", "not_live"),
+        ("rejected", "not_live"),
+        ("ghosted", "not_live"),
+        ("saved", "not_sent"),
+    ],
+)
 def test_une_candidature_qui_n_est_plus_en_cours_ne_bouge_pas_seule(db, people, status, why):
     alice, _ = people
     cur = db.cursor()
@@ -345,7 +457,9 @@ def test_un_message_plus_ancien_que_la_derniere_etape_attend(db, people):
     alice, _ = people
     cur = db.cursor()
     app = candidature(cur, alice, sent_days_ago=2)
-    row = record(cur, alice, message(application_id=app, received_at=(NOW - timedelta(days=5)).isoformat()))
+    row = record(
+        cur, alice, message(application_id=app, received_at=(NOW - timedelta(days=5)).isoformat())
+    )
     assert (row["fate"], row["why"]) == ("pending", "stale")
     assert state(cur, app) == ("applied", "sent")
 
@@ -356,11 +470,20 @@ def test_une_etape_deja_notee_ce_jour_la_est_seulement_notee(db, people):
     app = candidature(cur, alice)
     as_admin(cur)
     cur.execute(
-        "insert into public.application_event (application_id, step, occurred_at) values (%s, 'oa', %s)",
+        "insert into public.application_event (application_id, step, occurred_at) "
+        "values (%s, 'oa', %s)",
         (app, NOW - timedelta(hours=1)),
     )
-    row = record(cur, alice, message(application_id=app, reading="assessment", step="oa",
-                                     quote="Please complete the coding challenge"))
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app,
+            reading="assessment",
+            step="oa",
+            quote="Please complete the coding challenge",
+        ),
+    )
     assert row["fate"] == "noted"
     assert [s for s, _ in events(cur, app)].count("oa") == 1
 
@@ -378,8 +501,11 @@ def test_accuse_de_reception(db, people):
     as_admin(cur)
     cur.execute("select applied_at from public.application where id = %s", (wish,))
     assert cur.fetchone()[0] is not None
-    row = record(cur, alice, message(application_id=sent, reading="ack", quote=None,
-                                     sender_domain="greenhouse.io"))
+    row = record(
+        cur,
+        alice,
+        message(application_id=sent, reading="ack", quote=None, sender_domain="greenhouse.io"),
+    )
     assert row["fate"] == "noted"
     assert state(cur, sent) == ("applied", "sent")
 
@@ -388,8 +514,13 @@ def test_une_offre_se_confirme_toujours_a_la_main(db, people):
     alice, _ = people
     cur = db.cursor()
     app = candidature(cur, alice)
-    row = record(cur, alice, message(application_id=app, reading="offer",
-                                     quote="We are delighted to offer you the position"))
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app, reading="offer", quote="We are delighted to offer you the position"
+        ),
+    )
     assert (row["fate"], row["why"]) == ("pending", "offer")
     as_user(cur, alice)
     cur.execute("select fate from public.mail_apply(%s)", (row["id"],))
@@ -401,27 +532,50 @@ def test_entretien_sans_type_la_personne_le_precise(db, people):
     alice, _ = people
     cur = db.cursor()
     app = candidature(cur, alice)
-    row = record(cur, alice, message(application_id=app, reading="interview",
-                                     quote="We would like to schedule an interview with you"))
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app,
+            reading="interview",
+            quote="We would like to schedule an interview with you",
+        ),
+    )
     assert (row["fate"], row["step"]) == ("applied", "replied")
     assert state(cur, app) == ("replied", "replied")
     as_user(cur, alice)
     cur.execute("select public.mail_undo(%s)", (row["id"],))
-    cur.execute("select fate, step from public.mail_apply(%s, null, 'tech_interview')", (row["id"],))
+    cur.execute(
+        "select fate, step from public.mail_apply(%s, null, 'tech_interview')", (row["id"],)
+    )
     assert cur.fetchone() == ("applied", "tech_interview")
     assert state(cur, app) == ("interview", "tech_interview")
     # Une étape que la lecture n'admet pas : refusée.
     row = record(cur, alice, message(application_id=app, reading="rejection", sure=False))
-    refused(db, lambda c: (as_user(c, alice), c.execute(
-        "select public.mail_apply(%s, null, 'offer')", (row["id"],))), why="impossible")
+    refused(
+        db,
+        lambda c: (
+            as_user(c, alice),
+            c.execute("select public.mail_apply(%s, null, 'offer')", (row["id"],)),
+        ),
+        why="impossible",
+    )
 
 
 def test_annuler_apres_un_autre_changement_recalcule_sur_la_derniere_etape(db, people):
     alice, _ = people
     cur = db.cursor()
     app = candidature(cur, alice)
-    row = record(cur, alice, message(application_id=app, reading="interview", step="phone_screen",
-                                     quote="We would like to invite you to a phone interview"))
+    row = record(
+        cur,
+        alice,
+        message(
+            application_id=app,
+            reading="interview",
+            step="phone_screen",
+            quote="We would like to invite you to a phone interview",
+        ),
+    )
     as_admin(cur)
     cur.execute("update public.application set notes = 'préparer' where id = %s", (app,))
     as_user(cur, alice)
@@ -440,24 +594,36 @@ def test_le_worker_lit_les_candidatures_du_compte_et_leurs_alias(db, people):
     as_user(cur, alice)
     cur.execute("insert into reseau.organization (name) values ('QRT') returning id")
     org = cur.fetchone()[0]
-    cur.execute("insert into reseau.organization_alias (organization_id, alias) values (%s, %s)",
-                (org, "Qube Research & Technologies"))
+    cur.execute(
+        "insert into reseau.organization_alias (organization_id, alias) values (%s, %s)",
+        (org, "Qube Research & Technologies"),
+    )
     as_service(cur, alice)
     cur.execute("select application_id, company, keys from public.mail_candidates(%s)", (alice,))
     assert cur.fetchall() == [(uuid.UUID(qrt), "QRT", ["qrt", "qube research technologies"])]
-    refused(db, lambda c: (as_user(c, alice), c.execute(
-        "select * from public.mail_candidates(%s)", (alice,))), why="permission denied")
+    refused(
+        db,
+        lambda c: (
+            as_user(c, alice),
+            c.execute("select * from public.mail_candidates(%s)", (alice,)),
+        ),
+        why="permission denied",
+    )
 
 
 def test_la_lecture_d_une_boite(db, people):
     alice, bob = people
     cur = db.cursor()
     as_service(cur, alice)
-    cur.execute("select cursor_at, error from public.mail_seen(%s, 'gmail', %s, null)", (alice, NOW))
+    cur.execute(
+        "select cursor_at, error from public.mail_seen(%s, 'gmail', %s, null)", (alice, NOW)
+    )
     assert cur.fetchone() == (NOW, None)
     # Le curseur n'avance jamais à reculons ; l'erreur est la dernière.
-    cur.execute("select cursor_at, error from public.mail_seen(%s, 'gmail', %s, 'jeton expiré')",
-                (alice, NOW - timedelta(days=1)))
+    cur.execute(
+        "select cursor_at, error from public.mail_seen(%s, 'gmail', %s, 'jeton expiré')",
+        (alice, NOW - timedelta(days=1)),
+    )
     assert cur.fetchone() == (NOW, "jeton expiré")
     as_user(cur, bob)
     cur.execute("select count(*) from public.mail_source")
@@ -468,7 +634,9 @@ def test_le_courrier_ancien_s_efface_mais_les_etapes_restent(db, people):
     alice, _ = people
     cur = db.cursor()
     app = candidature(cur, alice, sent_days_ago=500)
-    record(cur, alice, message(application_id=app, received_at=(NOW - timedelta(days=450)).isoformat()))
+    record(
+        cur, alice, message(application_id=app, received_at=(NOW - timedelta(days=450)).isoformat())
+    )
     as_service(cur, alice)
     cur.execute("select public.mail_purge(400)")
     assert cur.fetchone()[0] >= 1
@@ -495,20 +663,40 @@ def test_un_test_en_ligne_devient_une_echeance(db, people):
     if not has_echeance(cur):
         pytest.skip("table echeance (migration 160) absente")
     app = candidature(cur, alice)
-    row = record(cur, alice, message(
-        reading="assessment", step="oa", application_id=app, due_day=(NOW + timedelta(days=4)).date().isoformat(),
-        duration_min=70, platform="CodeSignal", quote="Please complete the CodeSignal assessment",
-        link="https://app.codesignal.com/test/x",
-    ))
+    row = record(
+        cur,
+        alice,
+        message(
+            reading="assessment",
+            step="oa",
+            application_id=app,
+            due_day=(NOW + timedelta(days=4)).date().isoformat(),
+            duration_min=70,
+            platform="CodeSignal",
+            quote="Please complete the CodeSignal assessment",
+            link="https://app.codesignal.com/test/x",
+        ),
+    )
     as_user(cur, alice)
     cur.execute(
         "select kind, title, company, timing, precision, due_day, due_at, duration_min, platform, "
         "source, source_key from public.echeance"
     )
-    assert cur.fetchall() == [(
-        "test", "Test en ligne", "Jane Street", "before", "day", (NOW + timedelta(days=4)).date(),
-        None, 70, "CodeSignal", "email", f"email:{row['message_key']}",
-    )]
+    assert cur.fetchall() == [
+        (
+            "test",
+            "Test en ligne",
+            "Jane Street",
+            "before",
+            "day",
+            (NOW + timedelta(days=4)).date(),
+            None,
+            70,
+            "CodeSignal",
+            "email",
+            f"email:{row['message_key']}",
+        )
+    ]
     cur.execute("select public.mail_undo(%s)", (row["id"],))
     cur.execute("select count(*) from public.echeance")
     assert cur.fetchone() == (0,)

@@ -1,9 +1,13 @@
-# Une échéance lue dans un message vit sur l'étape de la candidature
+# Un message de recruteur écrit une étape ET une échéance, et les deux s'annulent ensemble
 
-Un message de recruteur ne crée pas de ligne d'échéance à part : il ajoute une étape à la timeline
-de la candidature (`application_event`, source `email`), et la date qu'il porte est celle de
-l'étape — `due_at` pour un test en ligne ou une offre, `occurred_at` pour un entretien fixé. C'est
-déjà ce que lisent Aujourd'hui (agenda, « À faire ») et la fiche, et ce qu'une étape saisie à la
-main écrit : une seule source, et annuler l'effet d'un message retire l'étape et donc l'échéance.
-La page Échéances (session `agenda`, migrations 160-164) lit ces étapes ; elle ne recopie pas la
-date ailleurs.
+Un message de recruteur appliqué ajoute une étape à la timeline de la candidature
+(`application_event`, source `email`) : c'est l'historique, et la colonne du Pipeline s'en déduit.
+Ce qu'il demande de faire et quand (test en ligne à rendre, entretien fixé ou à fixer, offre à
+laquelle répondre) va en plus dans la table des échéances de la page Échéances (`echeance`,
+migration 160, possédée par la session `agenda`) : source `email`, clé
+`email:<empreinte du message>`. Aujourd'hui et la page Échéances ne lisent que cette table ;
+l'app n'y écrit `event:<étape>` que pour une étape saisie par la personne, jamais pour une étape
+venue d'un message, donc les deux écritures ne se croisent pas. Annuler l'effet d'un message
+retire l'étape et l'échéance d'un même geste. La migration 155 passe avant la 160 : elle écrit
+l'échéance par SQL dynamique, seulement quand la table existe (contrat convenu avec la session
+agenda le 20/10/2026).
