@@ -48,7 +48,8 @@ candidature à jour tout seul quand c'est sûr ; le reste attend la personne dan
 
 ## 2. Connecter la boîte Gmail de Ben (pas à pas)
 
-Prérequis : migration **155 appliquée** (Cowork), app déployée (écran Courrier), `scraper/.env`
+Prérequis : migration **155 appliquée** (Cowork) — et la **160** de la session agenda avant le
+premier e-mail lu, pour que les échéances soient écrites —, app déployée (écran Courrier), `scraper/.env`
 du checkout principal à jour, `claude` (CLI) connecté sur le Mac.
 
 1. **Projet Google à part** (pas celui du bouton « Continuer avec Google » de Kairo, pour ne pas
@@ -183,8 +184,9 @@ Pas à pas (Cowork + Ben) :
   le Réseau, un alias qui reprend le domaine (« Qube RT »), ou que le nom soit écrit dans le message.
 - Le temps d'un e-mail chez Resend après lecture suit la rétention de Resend (non réglée ici) :
   à regarder avant d'ouvrir l'adresse de suivi.
-- Une échéance n'est écrite que si la table `echeance` (160) existe : un e-mail appliqué avant
-  la 160 n'a que son étape ; la reprise de la 160 en tire une échéance `event:<étape>` pour un
-  test daté ou un entretien fixé, qu'« Annuler » retire aussi.
+- Une échéance n'est écrite que si la table `echeance` (160, session agenda) existe, et la
+  reprise de la 160 ignore les étapes venues d'un e-mail : **appliquer la 160 avant que le
+  premier e-mail soit lu** (avant `mail_sync.py run` / le LaunchAgent / l'adresse de suivi) ; un
+  e-mail appliqué avant elle n'a que son étape.
 - Ménage (file 7 jours, journal 400 jours) : passe d'entretien du worker Railway, tous comptes.
 - Suite possible : bloc « À vérifier » dans Aujourd'hui (après la fusion de la session agenda).
