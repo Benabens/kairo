@@ -178,17 +178,53 @@ def test_le_worker_ecrit_pour_un_compte_et_une_cle_dorigine_nentre_quune_fois(db
         ("kind, title, precision", "'autre', '   ', 'none'", "echeance_title_check"),
         ("kind, title, precision", "'autre', repeat('x', 201), 'none'", "echeance_title_check"),
         # Le « quand » : rien sans date, un jour au jour, un jour ET une heure en précis.
-        ("kind, title, precision, due_day", "'autre', 'x', 'none', '2026-10-20'", "echeance_when_check"),
+        (
+            "kind, title, precision, due_day",
+            "'autre', 'x', 'none', '2026-10-20'",
+            "echeance_when_check",
+        ),
         ("kind, title, precision", "'autre', 'x', 'day'", "echeance_when_check"),
-        ("kind, title, precision, due_day", "'autre', 'x', 'time', '2026-10-20'", "echeance_when_check"),
+        (
+            "kind, title, precision, due_day",
+            "'autre', 'x', 'time', '2026-10-20'",
+            "echeance_when_check",
+        ),
         ("kind, title, precision", "'autre', 'x', 'approx'", "echeance_when_check"),
-        ("kind, title, precision, duration_min", "'test', 'x', 'none', 0", "echeance_duration_check"),
-        ("kind, title, precision, link", "'autre', 'x', 'none', 'javascript:alert(1)'", "echeance_link_check"),
-        ("kind, title, precision, note", "'autre', 'x', 'none', repeat('x', 501)", "echeance_note_check"),
-        ("kind, title, precision, quote", "'autre', 'x', 'none', repeat('x', 501)", "echeance_quote_check"),
-        ("kind, title, precision, source", "'autre', 'x', 'none', 'gmail'", "echeance_source_check"),
-        ("kind, title, precision, source_key", "'autre', 'x', 'none', 'Event:1 2'", "echeance_source_key_check"),
-        ("kind, title, precision, timing", "'autre', 'x', 'none', 'during'", "echeance_timing_check"),
+        (
+            "kind, title, precision, duration_min",
+            "'test', 'x', 'none', 0",
+            "echeance_duration_check",
+        ),
+        (
+            "kind, title, precision, link",
+            "'autre', 'x', 'none', 'javascript:alert(1)'",
+            "echeance_link_check",
+        ),
+        (
+            "kind, title, precision, note",
+            "'autre', 'x', 'none', repeat('x', 501)",
+            "echeance_note_check",
+        ),
+        (
+            "kind, title, precision, quote",
+            "'autre', 'x', 'none', repeat('x', 501)",
+            "echeance_quote_check",
+        ),
+        (
+            "kind, title, precision, source",
+            "'autre', 'x', 'none', 'gmail'",
+            "echeance_source_check",
+        ),
+        (
+            "kind, title, precision, source_key",
+            "'autre', 'x', 'none', 'Event:1 2'",
+            "echeance_source_key_check",
+        ),
+        (
+            "kind, title, precision, timing",
+            "'autre', 'x', 'none', 'during'",
+            "echeance_timing_check",
+        ),
     ],
 )
 def test_formes_refusees(db, people, columns, values, why):
@@ -260,7 +296,10 @@ def test_cocher_fait_et_date_de_modification(db, people):
     cur.execute("select updated_at from public.echeance where id = %s", (eid,))
     before = cur.fetchone()[0]
     cur.execute("update public.echeance set done_at = now() where id = %s", (eid,))
-    cur.execute("select done_at is not null, updated_at >= %s from public.echeance where id = %s", (before, eid))
+    cur.execute(
+        "select done_at is not null, updated_at >= %s from public.echeance where id = %s",
+        (before, eid),
+    )
     assert cur.fetchone() == (True, True)
 
 
@@ -275,7 +314,12 @@ def test_deux_mille_echeances_au_plus_par_compte(db, people):
     )
     refused(
         db,
-        lambda c: (as_user(c, alice), c.execute("insert into public.echeance (kind, title, precision) values ('autre', 'y', 'none')")),
+        lambda c: (
+            as_user(c, alice),
+            c.execute(
+                "insert into public.echeance (kind, title, precision) values ('autre', 'y', 'none')"
+            ),
+        ),
         why="echeance_cap",
     )
     as_user(cur, bob)
@@ -301,7 +345,8 @@ def test_la_reprise_des_etapes_datees_a_venir_ne_prend_que_le_futur_et_une_fois(
     ]
     for a, step, occurred, due in steps:
         cur.execute(
-            f"insert into public.application_event (user_id, application_id, step, occurred_at, due_at, link) "
+            "insert into public.application_event "
+            "(user_id, application_id, step, occurred_at, due_at, link) "
             f"select user_id, id, %s, {occurred}, {due}, 'https://example.org/test' "
             f"from public.application where id = %s",
             (step, a),
@@ -315,8 +360,26 @@ def test_la_reprise_des_etapes_datees_a_venir_ne_prend_que_le_futur_et_une_fois(
         (app,),
     )
     assert cur.fetchall() == [
-        ("interview", "Entretien technique", "Fjord Trading", "at", "day", "manual", "https://example.org/test", True),
-        ("test", "Test en ligne", "Fjord Trading", "before", "day", "manual", "https://example.org/test", True),
+        (
+            "interview",
+            "Entretien technique",
+            "Fjord Trading",
+            "at",
+            "day",
+            "manual",
+            "https://example.org/test",
+            True,
+        ),
+        (
+            "test",
+            "Test en ligne",
+            "Fjord Trading",
+            "before",
+            "day",
+            "manual",
+            "https://example.org/test",
+            True,
+        ),
     ]
     as_user(cur, bob)
     cur.execute("select title from public.echeance")
