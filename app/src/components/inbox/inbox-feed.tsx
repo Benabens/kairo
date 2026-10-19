@@ -677,6 +677,8 @@ function FeedRow({
           {mark ? <HistoryMark mark={mark} opportunityId={opp.id} /> : null}
           <span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
         </div>
+        {/* Téléphone : la même marque, sur sa ligne (une seule des deux est affichée). */}
+        {mark ? <div className="f-hist"><HistoryMark mark={mark} opportunityId={opp.id} /></div> : null}
       </div>
       {opp.deadline ? (
         <span className={`due f-due ${tone}`}>

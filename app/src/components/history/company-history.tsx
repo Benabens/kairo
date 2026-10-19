@@ -10,6 +10,7 @@
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import {
+  capLine,
   offerMark,
   pastDates,
   pastStatus,
@@ -19,7 +20,8 @@ import {
   type OfferMark,
   type OfferStanding,
 } from "@/lib/company-history";
-import { localToday } from "@/lib/company-process";
+import { localToday, processDetail } from "@/lib/company-process";
+import { fetchApplyLimits } from "@/lib/data-actions";
 import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 
@@ -110,9 +112,21 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
 /** Le panneau : les candidatures de l'entreprise, où chacune s'est arrêtée, et quand retenter. */
 export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: string; standing: OfferStanding; currentId: string | null; today: string }) {
   const store = useAppStore();
+  const state = useAppState();
   const { history } = standing;
   const headingId = useId();
   const when = reapplyLine(standing, today);
+  // « En process » noté sur l'entreprise (126), par ses clés : son nom ou un alias explicite.
+  const process = state.companyProcesses.find((p) => p.keys.some((k) => history.keys.includes(k))) ?? null;
+  // Le plafond de candidatures de ses annonces (111) : lu à l'ouverture du panneau.
+  const offerIds = [...history.applications.map((p) => p.opportunityId), ...(currentId ? [currentId] : [])].sort().join(",");
+  const [caps, setCaps] = useState<{ for: string; caps: Record<string, { max: number; quote: string }> } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchApplyLimits(offerIds.split(",")).then((found) => { if (live) setCaps({ for: offerIds, caps: found }); }, () => undefined);
+    return () => { live = false; };
+  }, [offerIds]);
+  const cap = caps?.for === offerIds ? capLine(history, caps.caps) : null;
   return (
     <section id={id} className="m-sect hist-panel" aria-labelledby={headingId}>
       <h3 id={headingId}>Tes candidatures chez {history.name}</h3>
@@ -138,6 +152,8 @@ export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: s
         })}
       </ol>
       <div className="hist-delay">
+        {process ? <p className="hist-rule">En process {processDetail(process)}.</p> : null}
+        {cap ? <p className="hist-rule">{cap}</p> : null}
         {when ? <p className="hist-when">{when}</p> : null}
         <ReapplyRuleEditor standing={standing} />
       </div>

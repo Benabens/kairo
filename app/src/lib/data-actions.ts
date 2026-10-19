@@ -57,7 +57,8 @@ import { rateLimit, retryDelayLabel } from "./rate-limit";
 import { careersUrl, loadSources, MOCK_SOURCES, requestSource, unfollowSource, type SourcesState } from "./sources";
 import { htmlToText } from "./html-text";
 import type { Eligibility } from "./eligibility";
-import { MOCK_ELIGIBILITY, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
+import { MOCK_APPLICATIONS, MOCK_ELIGIBILITY, MOCK_OPPORTUNITIES, MOCK_OFFER_CONTACTS, MOCK_LINKABLE_ORGANIZATIONS } from "./mock-data";
+import { orgNameKey } from "./reseau/capture";
 import { supabaseConfigured } from "./supabase";
 import { parseOnboarding, type OnboardingErrors, type OnboardingInput } from "./onboarding";
 import { parseStats, type StatRow } from "./apply-stats";
@@ -261,6 +262,28 @@ export async function removeCompanyReapply(id: string): Promise<ReapplyActionRes
   }
 }
 
+/** Le plafond de candidatures énoncé par l'annonce de ces offres (111), pour l'historique d'une entreprise. */
+export async function fetchApplyLimits(ids: string[]): Promise<Record<string, { max: number; quote: string }>> {
+  const wanted = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 200);
+  const found: Record<string, { max: number; quote: string }> = {};
+  if (wanted.length === 0) return found;
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return found;
+    const { data, error } = await sb.from("opportunity").select("id,apply_limit,apply_limit_quote").in("id", wanted).not("apply_limit", "is", null);
+    if (error) return found;
+    for (const row of (data ?? []) as { id: string; apply_limit: unknown; apply_limit_quote: unknown }[]) {
+      // Jamais un plafond sans la phrase de l'annonce qui le dit.
+      if (typeof row.apply_limit === "number" && Number.isInteger(row.apply_limit) && row.apply_limit >= 1 && typeof row.apply_limit_quote === "string" && row.apply_limit_quote.trim()) {
+        found[row.id] = { max: row.apply_limit, quote: row.apply_limit_quote.trim() };
+      }
+    }
+  } catch {
+    // Illisible : l'historique n'en dit rien.
+  }
+  return found;
+}
+
 /** Les organisations du Réseau à plusieurs noms (150), relues après un lien posé ou retiré. */
 export async function fetchCompanyAliasGroups(): Promise<string[][]> {
   const sb = await serverSupabase();
@@ -281,10 +304,14 @@ export async function fetchPostingRules(ids: string[]): Promise<Record<string, P
  */
 export async function fetchRepostulerOffers(keys: string[], space: Space, today: string): Promise<Opportunity[] | null> {
   if (!isSpace(space) || !/^\d{4}-\d{2}-\d{2}$/.test(today) || !Array.isArray(keys)) return null;
-  const sb = await serverSupabase();
-  if (!sb) return [];
   const wanted = [...new Set(keys.filter((k): k is string => typeof k === "string" && k !== "" && k.length <= 200))].slice(0, 200);
   if (wanted.length === 0) return [];
+  const sb = await serverSupabase();
+  // Démo (fixtures) : les mêmes règles sur les offres de démonstration.
+  if (!sb) {
+    const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
+    return MOCK_OPPORTUNITIES.filter((o) => o.space === space && wanted.includes(orgNameKey(o.company)) && !tracked.has(o.id) && (o.score ?? 0) >= 70 && (!o.deadline || o.deadline >= today));
+  }
   try {
     const { data, error } = await sb.rpc("company_open_offers", { p_keys: wanted, p_space: DB_SPACE[space], p_today: today });
     if (error) {

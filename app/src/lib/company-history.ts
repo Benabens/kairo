@@ -387,7 +387,7 @@ export function pastStatus(p: PastApplication): string {
   if (!p.sent) return STEP_LABELS[p.step];
   if (p.outcome === "offer") return "Offre reçue";
   if (p.outcome) return blockLabel(p);
-  return p.reached && p.reached !== "sent" ? `En cours · ${STEP_LABELS[p.reached].toLowerCase()}` : "Envoyée, en cours";
+  return p.reached && p.reached !== "sent" ? `En cours · ${STEP_LABELS[p.reached].toLowerCase()}` : "En cours";
 }
 
 /** Ses dates : « envoyée le 1 févr. · refus le 20 mars » ; vide quand aucune n'est connue. */
@@ -509,6 +509,23 @@ export function doubleLine(s: OfferStanding): string | null {
   const n = s.active.length;
   if (n === 0) return null;
   return n > 1 ? `${n} candidatures en cours chez ${s.history.name}` : `candidature en cours chez ${s.history.name}`;
+}
+
+/**
+ * Le plafond de candidatures de l'entreprise (« a maximum of 2 applications », migration 111),
+ * dit dans l'historique : le plus strict lu dans une de ses annonces, et ce qui est déjà parti.
+ * `caps` : les offres de l'entreprise (ses candidatures, et l'offre ouverte) → plafond, avec sa
+ * phrase. null : aucune de ses annonces n'en énonce.
+ */
+export function capLine(history: CompanyHistory, caps: Readonly<Record<string, { max: number; quote: string }>>): string | null {
+  let best: { max: number; quote: string } | null = null;
+  for (const cap of Object.values(caps)) {
+    if (Number.isInteger(cap.max) && cap.max >= 1 && cap.quote.trim() && (!best || cap.max < best.max)) best = cap;
+  }
+  if (!best) return null;
+  const sent = history.applications.filter((p) => p.sent).length;
+  const s = best.max > 1 ? "s" : "";
+  return `${history.name} accepte ${best.max} candidature${s} au plus (son annonce : « ${best.quote.trim()} ») : ${sent === 0 ? "tu n'en as envoyé aucune" : `tu en as envoyé ${sent}`}.`;
 }
 
 /* ------------------------------------------------------------------ */

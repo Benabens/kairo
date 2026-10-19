@@ -13,6 +13,7 @@ import type { Application, ApplicationEvent, ApplicationStatus } from "../types"
 const {
   addWait,
   blockLabel,
+  capLine,
   buildHistoryIndex,
   historyOf,
   offerMark,
@@ -249,6 +250,21 @@ describe("Repostuler", () => {
       },
     });
     assert.deepEqual(repostuler(index, TODAY).map((r) => [r.history.name, r.reapplyOn]), [["Figma", "2026-08-30"]]);
+  });
+});
+
+describe("plafond de candidatures dans l'historique (111)", () => {
+  it("le plus strict des annonces de l'entreprise, avec sa phrase, et ce qui est déjà parti", () => {
+    const sent = app("applied", { appliedAt: "2026-10-01" });
+    const wish = app("saved");
+    const index = buildHistoryIndex({ entries: [entry("Millennium", "A", sent), entry("Millennium", "B", wish)] });
+    const history = historyOf("Millennium", index)!;
+    assert.equal(
+      capLine(history, { [wish.opportunityId]: { max: 3, quote: "a maximum of 3 applications" }, [sent.opportunityId]: { max: 2, quote: "you may submit a maximum of 2 applications." } }),
+      "Millennium accepte 2 candidatures au plus (son annonce : « you may submit a maximum of 2 applications. ») : tu en as envoyé 1.",
+    );
+    assert.equal(capLine(history, {}), null);
+    assert.equal(capLine(history, { x: { max: 2, quote: "  " } }), null);
   });
 });
 

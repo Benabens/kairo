@@ -531,6 +531,13 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .hist-mark .chev { display: inline-block; margin-left: 4px; vertical-align: -1px; }
 .hist-mark[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .f-meta .hist-mark { flex: 0 1 auto; min-width: 56px; height: 16px; line-height: 14px; }
+/* Téléphone : la marque ne se rogne pas — elle quitte la ligne de l'entreprise pour la sienne, dessous. */
+.f-hist { display: none; }
+@media (max-width: 560px) {
+  .f-meta .hist-mark { display: none; }
+  .f-hist { display: block; margin-top: 6px; }
+  .f-hist .hist-mark { height: auto; padding: 1px 6px; white-space: normal; text-align: left; line-height: 1.35; }
+}
 .ag-meta .hist-mark { height: 16px; line-height: 14px; margin-left: 8px; max-width: calc(100% - 8px); }
 .hist-line { margin-top: 8px; }
 .hist-line .hist-mark { height: 22px; line-height: 20px; padding: 0 8px; font-size: 1.2rem; }
