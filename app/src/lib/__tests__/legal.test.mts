@@ -92,6 +92,8 @@ describe("pages légales", () => {
       assert.doesNotMatch(text.replace(/saisir gratuitement/g, ""), /\bFree\b|gratuit|LIMITS\.free/);
     }
     assert.match(page("cgv"), /réservé aux abonnés/);
+    // Conditions de renouvellement à côté du bouton d'abonnement (checklist Stripe).
+    assert.match(paywall, /se renouvelle automatiquement/);
     // La rétractation, elle, ne bouge pas.
     assert.match(page("cgv"), /renoncer à votre droit de rétractation/);
     assert.match(page("cgu"), /Vous validez chaque envoi/);

@@ -90,7 +90,9 @@ export default async function SubscribePage({ searchParams }: { searchParams: Pr
             <p className="login-hint">
               La page de paiement te demande d&apos;accepter les <Link href={LEGAL_PATHS.cgv}>CGV</Link> et les{" "}
               <Link href={LEGAL_PATHS.cgu}>conditions d&apos;utilisation</Link>&nbsp;: le service démarre tout de suite, tu renonces donc au
-              délai de rétractation de 14 jours. Tu peux résilier à tout moment, l&apos;accès reste ouvert jusqu&apos;à la fin de la période payée.
+              délai de rétractation de 14 jours. L&apos;abonnement se renouvelle automatiquement chaque mois ou chaque année, selon
+              la formule, jusqu&apos;à ce que tu le résilies : tu peux le faire à tout moment, l&apos;accès reste ouvert jusqu&apos;à la
+              fin de la période payée.
             </p>
           </>
         ) : null}
