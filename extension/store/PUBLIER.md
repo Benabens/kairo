@@ -40,7 +40,17 @@ La fiche existe déjà : c'est une mise à jour, pas un nouvel élément.
    chargée à la main si les deux sont dans le même Chrome — l'app choisit déjà celle qui est
    connectée (point 29), mais une seule évite toute confusion.
 
-## Publier par l'API (documenté, PAS branché)
+## Publier par l'API — BRANCHÉ (19/10/2026)
+
+Une fois (Ben, ≈ 5 min) : client OAuth « Application de bureau » dans Google Cloud (projet du client Kairo, API
+« Chrome Web Store API » activée), puis `node extension/scripts/setup-cws-secrets.mjs` (demande l'ID et le secret,
+ouvre le consentement Google, pose les 5 secrets GitHub). Ensuite, à chaque version : monter la version de
+`extension/manifest.json` (+ `package.json`), fusionner, pousser l'étiquette `extension-vX.Y.Z` → le workflow
+`.github/workflows/extension-publish.yml` construit, envoie et soumet à l'examen. Cowork peut le faire seul.
+Limite : la page « Pratiques de confidentialité » ne passe pas par l'API — à refaire à la main seulement si une
+autorisation ou sa justification change.
+
+## Publier par l'API (notes d'origine)
 
 Google expose l'API Chrome Web Store **v2** (`developer.chrome.com/docs/webstore/using-api`,
 vérifié le 17/10/2026). Elle permettrait à une action GitHub de pousser chaque version. Rien

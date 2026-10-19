@@ -1,0 +1,75 @@
+name: Extension — publier sur le Chrome Web Store
+
+# Déclenché par une étiquette extension-vX.Y.Z (la version doit être celle de extension/manifest.json)
+# ou à la main (Actions › Run workflow). Secrets posés une fois par extension/scripts/setup-cws-secrets.mjs.
+on:
+  push:
+    tags: ["extension-v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Soumettre à l'examen après l'envoi (sinon : envoi seul, en brouillon)"
+        type: boolean
+        default: true
+
+concurrency: { group: extension-publish, cancel-in-progress: false }
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PUB: ${{ secrets.CWS_PUBLISHER_ID }}
+      ITEM: ${{ secrets.CWS_EXTENSION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: extension/package-lock.json }
+
+      - name: Version cohérente avec l'étiquette
+        if: startsWith(github.ref, 'refs/tags/extension-v')
+        run: |
+          V=$(node -p "require('./extension/manifest.json').version")
+          [ "extension-v$V" = "${GITHUB_REF_NAME}" ] || { echo "Étiquette ${GITHUB_REF_NAME} ≠ manifest $V"; exit 1; }
+
+      - name: Construire le paquet
+        working-directory: extension
+        run: |
+          npm ci --include=dev
+          npm run package
+          ls -la release
+
+      - name: Jeton d'accès
+        id: tok
+        run: |
+          T=$(curl -fsS https://oauth2.googleapis.com/token \
+            -d client_id="${{ secrets.CWS_CLIENT_ID }}" -d client_secret="${{ secrets.CWS_CLIENT_SECRET }}" \
+            -d refresh_token="${{ secrets.CWS_REFRESH_TOKEN }}" -d grant_type=refresh_token | jq -r .access_token)
+          [ -n "$T" ] && [ "$T" != null ] || { echo "Jeton refusé"; exit 1; }
+          echo "::add-mask::$T"; echo "t=$T" >> "$GITHUB_OUTPUT"
+
+      - name: Envoyer le paquet
+        run: |
+          ZIP=$(ls extension/release/*-webstore.zip)
+          curl -fsS -X POST -H "Authorization: Bearer ${{ steps.tok.outputs.t }}" -H "Content-Type: application/zip" \
+            --data-binary @"$ZIP" \
+            "https://chromewebstore.googleapis.com/upload/v2/publishers/$PUB/items/$ITEM:upload" | tee upload.json
+          ! grep -qi '"error"' upload.json
+
+      - name: Attendre le traitement du paquet
+        run: |
+          for i in $(seq 1 30); do
+            S=$(curl -fsS -H "Authorization: Bearer ${{ steps.tok.outputs.t }}" \
+              "https://chromewebstore.googleapis.com/v2/publishers/$PUB/items/$ITEM:fetchStatus")
+            echo "$S" | jq -c '{uploadState: .lastAsyncUploadState, submitted: .submittedItemRevisionStatus.state, published: .publishedItemRevisionStatus.state}'
+            echo "$S" | jq -e '.lastAsyncUploadState != "IN_PROGRESS"' >/dev/null && break
+            sleep 10
+          done
+          echo "$S" | jq -e '.lastAsyncUploadState != "FAILED"' >/dev/null
+
+      - name: Soumettre à l'examen de Google
+        if: github.event_name == 'push' || inputs.publish
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer ${{ steps.tok.outputs.t }}" -H "Content-Type: application/json" \
+            -d '{}' "https://chromewebstore.googleapis.com/v2/publishers/$PUB/items/$ITEM:publish" | tee publish.json
+          ! grep -qi '"error"' publish.json
