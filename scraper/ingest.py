@@ -27,6 +27,7 @@ import yaml
 import apply_limits
 import db
 import personal
+import reapply_delays
 import registry_jobs
 from dedupe import offer_hash
 from scoring import ranking
@@ -194,6 +195,9 @@ def main() -> None:
         # Le plafond de candidatures qu'une annonce énonce (« a maximum of 2 applications ») :
         # un fait du catalogue, écrit avec sa citation (migration 111). N'arrête jamais le run.
         apply_limits.sync(client, payloads)
+        # Le délai de recandidature qu'une annonce énonce (« reapply after 6 months »), ou sa
+        # règle de saison : écrit avec sa citation (migration 151). N'arrête jamais le run.
+        reapply_delays.sync(client, payloads)
 
         # L'alerte e-mail ne part plus d'ici : `alerts.py` l'envoie APRÈS le recalcul du
         # classement (doublons du jour élus, notes corrigées) et reporte son compte dans
