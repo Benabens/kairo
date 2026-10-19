@@ -13,7 +13,7 @@ export function AccountExportButton({ className = "btn btn-ghost" }: { className
   const run = async () => {
     setBusy(true);
     try {
-      const res = await fetch("/api/account/export", { cache: "no-store" });
+      const res = await fetch("/api/account/export", { method: "POST", cache: "no-store" });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error ?? "L'export n'a pas abouti. Réessaie dans un moment.");

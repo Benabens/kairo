@@ -1,8 +1,9 @@
 /**
- * GET /api/account/export → les données du compte, en un fichier JSON (RGPD : droits d'accès et
+ * POST /api/account/export → les données du compte, en un fichier JSON (RGPD : droits d'accès et
  * de portabilité). Ouvert à tout compte connecté, abonné ou non (lib/paywall.ts : `/api/account`
  * reste ouvert) : c'est la base qui lit, pour ce seul compte (`kairo_account_export`, migration
- * 141), trois fois par jour au plus. Rien du contenu n'est journalisé.
+ * 141), trois fois par jour au plus. Rien du contenu n'est journalisé. POST, pas GET : une page d'un
+ * autre site ne peut pas, par un simple lien, consommer les exports du jour d'un compte connecté.
  */
 import { NextResponse } from "next/server";
 import { CONTACT_EMAIL } from "@/lib/legal";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 const pgCode = (err: unknown): string => String((err as { code?: unknown } | null)?.code ?? "");
 
-export async function GET(): Promise<Response> {
+export async function POST(): Promise<Response> {
   const sb = await createServerSupabase();
   const { data: auth, error: authError } = await sb.auth.getClaims();
   const userId = (auth?.claims as { sub?: unknown } | undefined)?.sub;
