@@ -11,7 +11,9 @@ import { TimelineSection } from "./timeline-section";
 import { useModalAccessibility } from "./use-modal-accessibility";
 import { canLinkNetwork, OfferNetwork } from "./offer-network";
 import { CompanyProcessLine, ProcessConfirm, RetiredNotice, useOfferExpiry } from "./offer-state";
-import { processOf } from "@/lib/company-process";
+import { localToday, processOf } from "@/lib/company-process";
+import { reapplyQuestion, standingOf } from "@/lib/company-history";
+import { CompanyHistoryLine } from "@/components/history/company-history";
 import { ACTION_LABELS, dryRunCommand, ficheActions, type ActionId } from "@/lib/actions";
 import { PairExtension } from "@/components/copilot/pair-extension";
 import { OfficialForm } from "@/components/modal/official-form";
@@ -37,6 +39,7 @@ import {
   formatSalary,
 } from "@/lib/format";
 import {
+  selectHistoryIndex,
   selectOpportunity,
   useAppState,
   useAppStore,
@@ -97,6 +100,10 @@ export function DetailModal() {
   const [processEdit, setProcessEdit] = useState(0);
   const [processAsk, setProcessAsk] = useState<{ message?: string } | null>(null);
   const processConfirmed = useRef(false);
+  // Délai de recandidature pas écoulé, ou règle de saison avec une candidature déjà partie
+  // (historique par entreprise, 150-151) : la question avant le copilote, jamais un blocage.
+  const [reapplyAsk, setReapplyAsk] = useState<{ message: string } | null>(null);
+  const reapplyConfirmed = useRef(false);
   const [dryRunRequest, setDryRunRequest] = useState(0);
   useEffect(() => {
     if (open && opp) setNotes(opp.application?.notes ?? "");
@@ -106,6 +113,8 @@ export function DetailModal() {
     setProcessEdit(0);
     setProcessAsk(null);
     processConfirmed.current = false;
+    setReapplyAsk(null);
+    reapplyConfirmed.current = false;
   }, [open, opp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Annonce retirée (passe de nuit, 125) : lue à l'ouverture ; le copilote ne la prépare plus.
@@ -253,8 +262,18 @@ export function DetailModal() {
           setProcessAsk({});
           return;
         }
+        // Trop tôt pour repostuler (délai de l'annonce ou le sien), ou une candidature par saison : la question d'abord.
+        const day = localToday();
+        const standing = standingOf(company, oppId, selectHistoryIndex(state), day, state.postingRules[oppId]);
+        const tooEarly = standing ? reapplyQuestion(standing, day) : null;
+        if (tooEarly && !reapplyConfirmed.current) {
+          setReapplyAsk({ message: tooEarly });
+          return;
+        }
         const confirmInProcess = processConfirmed.current;
         processConfirmed.current = false;
+        const confirmReapply = reapplyConfirmed.current;
+        reapplyConfirmed.current = false;
         // Tout de suite : le clic a été pris (l'extension est cherchée, puis le remplissage créé).
         copilotBusy.current = true;
         const pending = toast.loading(`${company} · préparation du copilote…`);
@@ -292,13 +311,19 @@ export function DetailModal() {
             window.setTimeout(() => document.getElementById("formulaire-officiel")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
             return failed(`${company} · cette offre vient de ${AGGREGATOR_LABELS[aggregator]}, où le copilote ne remplit rien. Indique la page de candidature de l'employeur dans « Formulaire officiel », dans cette fiche.`);
           }
-          const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId, confirmInProcess });
+          const r = await openInCopilot(target, undefined, { fresh, extensionId: ready.extensionId, confirmInProcess, confirmReapply });
           if (!r.ok) {
             if (r.signedOut) setPairOpen(true);
             // Le serveur sait un process que cette fiche ignorait (autre onglet) : la question, ici.
             if (r.inProcess) {
               toast.dismiss(pending);
               setProcessAsk({ message: r.message });
+              return;
+            }
+            // Le serveur voit un délai que la fiche ignorait (annonce lue entre-temps) : la question, ici.
+            if (r.reapply) {
+              toast.dismiss(pending);
+              setReapplyAsk({ message: r.message });
               return;
             }
             // Extension muette, trop ancienne… : l'action mène là où ça se règle (guide de l'app, fiche du store).
@@ -375,6 +400,7 @@ export function DetailModal() {
                 {place ? <> <span aria-hidden="true">·</span> {place}</> : null}
               </p>
               <CompanyProcessLine company={opp.company} editRequest={processEdit} />
+              <CompanyHistoryLine opp={opp} />
               {expiry ? <RetiredNotice expiry={expiry} /> : null}
 
               {tracked ? null : (
@@ -557,6 +583,22 @@ export function DetailModal() {
                       run("open_copilot");
                     }}
                     onCancel={() => setProcessAsk(null)}
+                  />
+                ) : null}
+                {reapplyAsk ? (
+                  <ProcessConfirm
+                    process={null}
+                    message={reapplyAsk.message}
+                    onConfirm={() => {
+                      // La réponse « en process », s'il y en a eu une, tient toujours : elle n'est lue qu'à l'ouverture.
+                      reapplyConfirmed.current = true;
+                      setReapplyAsk(null);
+                      run("open_copilot");
+                    }}
+                    onCancel={() => {
+                      setReapplyAsk(null);
+                      processConfirmed.current = false;
+                    }}
                   />
                 ) : null}
                 <div className="m-actions-row">

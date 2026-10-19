@@ -40,6 +40,9 @@ import {
   type ManualAddResult,
   type ManualOpportunityInput,
   type TodaySlice,
+  DB_SPACE,
+  toOpportunity,
+  type OpportunityRow,
 } from "./data";
 import { isSpace, SCORE_TIERS, HIDDEN_TIERS } from "./constants";
 import { DUE_OPTIONS, isInboxSort } from "./inbox";
@@ -90,6 +93,8 @@ import type { CompanyProcess } from "./company-process";
 import { deleteCompanyProcess, readCompanyProcesses, writeCompanyProcess } from "./company-process-db";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
+import type { CompanyReapply, PostingRule } from "./company-history";
+import { deleteCompanyReapply, readAliasGroups, readCompanyReapplies, readPostingRules, writeCompanyReapply } from "./company-history-db";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 export type ApplicationActionResult = { ok: true; application: Application } | { ok: false; error: string };
@@ -223,6 +228,74 @@ export async function fetchOfferExpiry(opportunityId: string): Promise<OfferExpi
   const sb = await serverSupabase();
   if (!sb) return null;
   return (await readOfferExpiries(sb, [opportunityId]))[opportunityId] ?? null;
+}
+
+/** Les délais de recandidature notés par le compte (150), relus après une écriture. */
+export type ReapplyActionResult = { ok: true; reapplies: CompanyReapply[] } | { ok: false; error: string };
+
+/** Fiche : « délai entre deux candidatures » noté sur l'entreprise (0 = aucun délai). */
+export async function saveCompanyReapply(company: string, months: number, note: string | null): Promise<ReapplyActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, reapplies: [] };
+    const name = company.trim();
+    if (!name || name.length > 200) return { ok: false, error: "Nom d'entreprise invalide." };
+    if (!Number.isInteger(months) || months < 0 || months > 36) return { ok: false, error: "Le délai se note en mois, de 0 à 36." };
+    if (note !== null && note.length > 300) return { ok: false, error: "La note fait 300 caractères au plus." };
+    await writeCompanyReapply(sb, { company: name, months, note });
+    return { ok: true, reapplies: await readCompanyReapplies(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function removeCompanyReapply(id: string): Promise<ReapplyActionResult> {
+  try {
+    const sb = await serverSupabase();
+    if (!sb) return { ok: true, reapplies: [] };
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Entrée introuvable." };
+    await deleteCompanyReapply(sb, id);
+    return { ok: true, reapplies: await readCompanyReapplies(sb) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Les organisations du Réseau à plusieurs noms (150), relues après un lien posé ou retiré. */
+export async function fetchCompanyAliasGroups(): Promise<string[][]> {
+  const sb = await serverSupabase();
+  return sb ? readAliasGroups(sb) : [];
+}
+
+/** Ce que l'annonce d'offres énonce sur la recandidature (151) — la fiche lit celle qu'elle ouvre. */
+export async function fetchPostingRules(ids: string[]): Promise<Record<string, PostingRule>> {
+  const sb = await serverSupabase();
+  if (!sb || !Array.isArray(ids)) return {};
+  return readPostingRules(sb, ids.filter((id) => typeof id === "string").slice(0, 200));
+}
+
+/**
+ * « Repostuler » (152) : les offres ouvertes, non suivies, notées 70 ou plus pour le compte, des
+ * entreprises désignées par leurs clés (nom normalisé + alias explicites, calculées par
+ * l'historique). null : liste indisponible (fonction absente, panne) — l'écran ne la montre pas.
+ */
+export async function fetchRepostulerOffers(keys: string[], space: Space, today: string): Promise<Opportunity[] | null> {
+  if (!isSpace(space) || !/^\d{4}-\d{2}-\d{2}$/.test(today) || !Array.isArray(keys)) return null;
+  const sb = await serverSupabase();
+  if (!sb) return [];
+  const wanted = [...new Set(keys.filter((k): k is string => typeof k === "string" && k !== "" && k.length <= 200))].slice(0, 200);
+  if (wanted.length === 0) return [];
+  try {
+    const { data, error } = await sb.rpc("company_open_offers", { p_keys: wanted, p_space: DB_SPACE[space], p_today: today });
+    if (error) {
+      if (!["PGRST202", "42883"].includes(error.code ?? "")) console.warn("[kairo/historique] offres à repostuler illisibles :", error.message);
+      return null;
+    }
+    return ((data ?? []) as OpportunityRow[]).map(toOpportunity);
+  } catch (err) {
+    console.warn("[kairo/historique] offres à repostuler illisibles :", err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 /** Les entreprises où le compte est en process (126), relues après une écriture. */

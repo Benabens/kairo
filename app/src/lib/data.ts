@@ -68,6 +68,8 @@ import { DEFAULT_PIPELINE_PREFS, type PipelinePrefs } from "./pipeline-board";
 import { readPipelinePrefs } from "./pipeline-prefs";
 import type { CompanyProcess } from "./company-process";
 import { readCompanyProcesses } from "./company-process-db";
+import type { CompanyReapply, PostingRule } from "./company-history";
+import { readAliasGroups, readCompanyReapplies, readPostingRules } from "./company-history-db";
 import type { OfferExpiry } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 
@@ -83,7 +85,7 @@ const SPACE_FROM_DB: Record<string, Space> = {
 };
 
 /** Espace UI → colonne `space` en base. */
-const DB_SPACE: Record<Space, string> = {
+export const DB_SPACE: Record<Space, string> = {
   stages: "internship",
   jobs: "job",
   programmes: "program",
@@ -648,6 +650,12 @@ export interface BootstrapData {
   pipelinePrefs: PipelinePrefs;
   /** Entreprises où le compte est déjà en process (`company_process`, 126) ; vide sans elle. */
   companyProcesses: CompanyProcess[];
+  /** Organisations du Réseau à plusieurs noms (150) : l'historique réunit leurs candidatures. */
+  companyAliasGroups: string[][];
+  /** Délais de recandidature notés par le compte (150) ; vide sans elle. */
+  companyReapplies: CompanyReapply[];
+  /** Offres suivies dont l'annonce énonce un délai de recandidature (151) : identifiant → règle. */
+  postingRules: Record<string, PostingRule>;
   /** Offres suivies dont l'annonce est retirée (125) : identifiant → expiration ; vide sans elle. */
   offerExpiries: Record<string, OfferExpiry>;
   /**
@@ -687,6 +695,9 @@ export function mockBootstrapData(): BootstrapData {
     lastVisitAt: LAST_VISIT_AT,
     pipelinePrefs: DEFAULT_PIPELINE_PREFS,
     companyProcesses: [],
+    companyAliasGroups: [],
+    companyReapplies: [],
+    postingRules: {},
     offerExpiries: {},
     inboxCounts: mockInboxCounts(),
   };
@@ -891,7 +902,7 @@ export async function supabaseBootstrapData(
   user: SessionUser = { email: null, name: null },
 ): Promise<BootstrapData> {
   const lastVisitAt = lastVisitIso();
-  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses] = await Promise.all([
+  const [appRows, actRows, runs, profiles, llmJobs, evRows, countsRpc, ownerRpc, lastScan, pipelinePrefs, companyProcesses, companyAliasGroups, companyReapplies] = await Promise.all([
     fetchTrackedRows(sb),
     fetchAllRows<ActivityRow>((from, to) =>
       sb
@@ -920,6 +931,9 @@ export async function supabaseBootstrapData(
     readPipelinePrefs(sb),
     // Entreprises en process (126) : jamais bloquant — table absente → aucune.
     readCompanyProcesses(sb),
+    // Historique par entreprise (150) : noms réunis par le Réseau, délais notés. Jamais bloquant.
+    readAliasGroups(sb),
+    readCompanyReapplies(sb),
   ]);
   if (evRows.error) console.warn("[kairo/timeline] application_event illisible :", evRows.error.message);
   if (runs.error) throw new Error(runs.error.message);
@@ -928,10 +942,12 @@ export async function supabaseBootstrapData(
 
   // Cartes du kanban : les offres des candidatures.
   const trackedRows = appRows.map((a) => a.opportunity).filter((o): o is OpportunityRow => o !== null);
-  const [inboxCounts, offerExpiries] = await Promise.all([
+  const [inboxCounts, offerExpiries, postingRules] = await Promise.all([
     supabaseInboxCounts(sb, lastVisitAt, countsRpc, trackedRows),
     // Cartes dont l'annonce est retirée (125) : badge du Pipeline. Sans elle : aucune.
     readOfferExpiries(sb, trackedRows.map((o) => o.id)),
+    // Délais de recandidature des annonces suivies (151) : l'historique par entreprise. Sans elle : aucun.
+    readPostingRules(sb, trackedRows.map((o) => o.id)),
   ]);
 
   const profileRow = (profiles.data as ProfileRow[] | null)?.[0];
@@ -949,6 +965,9 @@ export async function supabaseBootstrapData(
     lastVisitAt,
     pipelinePrefs,
     companyProcesses,
+    companyAliasGroups,
+    companyReapplies,
+    postingRules,
     offerExpiries,
     inboxCounts,
   };

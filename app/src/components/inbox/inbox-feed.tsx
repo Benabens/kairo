@@ -39,6 +39,8 @@ import { INBOX_PAGE, inboxQueryOf, layoutInboxView, type InboxQuery } from "@/li
 import { firstRead, inboxEmptyState } from "@/lib/first-read";
 import { selectIsNew, useAppState, useAppStore } from "@/lib/store";
 import { IN_PROCESS_BADGE, processLine, processOf, type CompanyProcess } from "@/lib/company-process";
+import type { OfferMark } from "@/lib/company-history";
+import { HistoryMark, useMarkOf } from "@/components/history/company-history";
 import { useNetworkState } from "@/lib/reseau/store";
 import { useSpace } from "@/lib/space";
 import type { Kind, Opportunity } from "@/lib/types";
@@ -103,6 +105,8 @@ const ZERO_TIERS = Object.fromEntries([...SCORE_TIERS, ...HIDDEN_TIERS].map((t) 
 export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
   const state = useAppState();
   const store = useAppStore();
+  // « Déjà postulé chez cette boîte ? » : la marque de chaque ligne (aucun effet sur la note).
+  const markOf = useMarkOf();
   const { space } = useSpace();
   const nowMs = referenceNowMs();
   // Stagger d'entrée au premier montage de la page seulement.
@@ -528,6 +532,7 @@ export function InboxFeed({ seed = null }: { seed?: InboxSeed | null }) {
                       opp={o}
                       fresh={selectIsNew(state, o)}
                       process={processOf(o.company, state.companyProcesses)}
+                      mark={markOf(o)}
                       sel={o.id === selId}
                       leaving={leaving}
                       onOpen={() => store.openDrawer(o.id)}
@@ -608,6 +613,7 @@ function FeedRow({
   entering,
   fresh,
   process,
+  mark,
   sel,
   leaving,
   onOpen,
@@ -622,6 +628,8 @@ function FeedRow({
   fresh: boolean;
   /** Le compte est déjà en process dans l'entreprise (126) : dit sur la ligne. */
   process: CompanyProcess | null;
+  /** Ses autres candidatures dans l'entreprise (historique) : dit sur la ligne, sans toucher à la note. */
+  mark: OfferMark | null;
   sel: boolean;
   leaving: Leaving | null;
   onOpen: () => void;
@@ -648,7 +656,7 @@ function FeedRow({
       tabIndex={0}
       onClick={onOpen}
       onFocus={onSelect}
-      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}`}
+      aria-label={`${opp.company}, ${opp.title}, ${opp.score === null ? "pas encore scoré" : `score ${opp.score}${provisional ? " provisoire" : ""}`}${fresh ? ", nouveau" : ""}${process ? ", déjà en process dans l'entreprise" : ""}${mark ? `, ${mark.text.toLowerCase()}` : ""}`}
     >
       <ScoreBadge score={opp.score} provisional={provisional} />
       <Tile company={opp.company} />
@@ -666,6 +674,7 @@ function FeedRow({
         <div className="f-meta">
           {opp.company}
           {process ? <span className="state-badge process" title={processLine(process)}>{IN_PROCESS_BADGE}</span> : null}
+          {mark ? <HistoryMark mark={mark} opportunityId={opp.id} /> : null}
           <span className="sep">·</span>{opp.location}<span className="sep">·</span>{KIND_TAG_LABELS[opp.kind]}
         </div>
       </div>

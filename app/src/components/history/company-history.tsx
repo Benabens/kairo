@@ -1,0 +1,220 @@
+"use client";
+
+/**
+ * L'historique par entreprise à l'écran (idée de Ben, 16 et 20/10/2026) : la marque discrète des
+ * listes (Inbox, Aujourd'hui), la ligne et le panneau de la fiche, et le formulaire du délai noté
+ * par la personne. Les règles et les mots : `lib/company-history.ts`. Aucun effet sur la note.
+ *
+ * Le panneau ne dépend que d'un historique : la future page Entreprises le réutilise tel quel.
+ */
+import { useEffect, useId, useState } from "react";
+import { toast } from "sonner";
+import {
+  offerMark,
+  pastDates,
+  pastStatus,
+  reapplyLine,
+  ruleLine,
+  standingOf,
+  type OfferMark,
+  type OfferStanding,
+} from "@/lib/company-history";
+import { localToday } from "@/lib/company-process";
+import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
+import type { Opportunity } from "@/lib/types";
+
+/** L'historique de l'entreprise vu de cette offre (ses AUTRES candidatures), ou null. */
+export function useOfferStanding(opp: Pick<Opportunity, "id" | "company"> | null, today: string = localToday()): OfferStanding | null {
+  const state = useAppState();
+  if (!opp) return null;
+  return standingOf(opp.company, opp.id, selectHistoryIndex(state), today, state.postingRules[opp.id]);
+}
+
+/** La marque d'une offre dans une liste ; null : aucune autre candidature envoyée dans l'entreprise. */
+export function useOfferMark(opp: Pick<Opportunity, "id" | "company">, today: string = localToday()): OfferMark | null {
+  const standing = useOfferStanding(opp, today);
+  return standing ? offerMark(standing, today) : null;
+}
+
+/** Pour une liste : la marque de chaque offre, l'historique calculé une fois pour toutes les lignes. */
+export function useMarkOf(today: string = localToday()): (opp: Pick<Opportunity, "id" | "company">) => OfferMark | null {
+  const state = useAppState();
+  const index = selectHistoryIndex(state);
+  return (opp) => {
+    const standing = standingOf(opp.company, opp.id, index, today, state.postingRules[opp.id]);
+    return standing ? offerMark(standing, today) : null;
+  };
+}
+
+/**
+ * La marque, dans une ligne qui ouvre déjà la fiche : un bouton qui l'ouvre sur l'historique.
+ * Le détail (survol, lecteur d'écran) dit les candidatures, le délai et d'où il vient.
+ */
+export function HistoryMark({ mark, opportunityId }: { mark: OfferMark; opportunityId: string }) {
+  const store = useAppStore();
+  return (
+    <button
+      type="button"
+      className={`hist-mark ${mark.tone}`}
+      title={mark.detail}
+      aria-label={`${mark.text}. ${mark.detail} Ouvrir l'historique.`}
+      onClick={(e) => {
+        e.stopPropagation();
+        store.resume(opportunityId, "history");
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {mark.text}
+    </button>
+  );
+}
+
+/**
+ * Fiche : la ligne sous l'entreprise (la marque, ou « N autres offres suivies »), qui déroule le
+ * panneau. Ouverte d'office quand on arrive par la marque d'une liste.
+ */
+export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
+  const state = useAppState();
+  const store = useAppStore();
+  const today = localToday();
+  const standing = useOfferStanding(opp, today);
+  const fromMark = state.resumeFocus === "history";
+  const [open, setOpen] = useState(fromMark);
+  const panelId = useId();
+
+  // Ce que l'annonce de CETTE offre énonce (délai, règle de saison) : lu une fois.
+  useEffect(() => {
+    void store.loadPostingRule(opp.id);
+  }, [opp.id, store]);
+  useEffect(() => {
+    setOpen(fromMark);
+  }, [opp.id, fromMark]);
+
+  if (!standing || standing.others.length === 0) return null;
+  const mark = offerMark(standing, today);
+  const others = standing.others.length;
+  const label = mark ? mark.text : `${others} autre${others > 1 ? "s" : ""} offre${others > 1 ? "s" : ""} suivie${others > 1 ? "s" : ""} chez ${standing.history.name}`;
+  return (
+    <>
+      <div className="hist-line">
+        <button type="button" className={`hist-mark ${mark?.tone ?? "past"}`} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
+          {label}
+          <svg className="chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      </div>
+      {open ? <CompanyHistoryPanel id={panelId} standing={standing} currentId={opp.id} today={today} /> : null}
+    </>
+  );
+}
+
+/** Le panneau : les candidatures de l'entreprise, où chacune s'est arrêtée, et quand retenter. */
+export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: string; standing: OfferStanding; currentId: string | null; today: string }) {
+  const store = useAppStore();
+  const { history } = standing;
+  const headingId = useId();
+  const when = reapplyLine(standing, today);
+  return (
+    <section id={id} className="m-sect hist-panel" aria-labelledby={headingId}>
+      <h3 id={headingId}>Tes candidatures chez {history.name}</h3>
+      <ol className="hist-list">
+        {history.applications.map((p) => {
+          const current = p.opportunityId === currentId;
+          const dates = pastDates(p);
+          return (
+            <li key={p.applicationId} className={`hist-row${p.outcome === "rejected" ? " refused" : ""}${p.active ? " active" : ""}`}>
+              <div className="hist-head">
+                {current ? (
+                  <span className="hist-title">{p.title}<span className="dim"> · cette offre</span></span>
+                ) : (
+                  <button type="button" className="hist-title tlink-btn" onClick={() => store.openDrawer(p.opportunityId)}>{p.title}</button>
+                )}
+                <span className="hist-status">{pastStatus(p)}</span>
+              </div>
+              {dates ? <p className="hist-dates">{dates}</p> : null}
+              {p.refusalNote ? <p className="hist-note">Raison notée : {p.refusalNote}</p> : null}
+              {p.notes ? <p className="hist-note dim">Notes : {p.notes.length > 160 ? `${p.notes.slice(0, 159)}…` : p.notes}</p> : null}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="hist-delay">
+        {when ? <p className="hist-when">{when}</p> : null}
+        <ReapplyRuleEditor standing={standing} />
+      </div>
+    </section>
+  );
+}
+
+/** Le délai entre deux candidatures : d'où il vient, et celui que la personne note (il passe devant). */
+function ReapplyRuleEditor({ standing }: { standing: OfferStanding }) {
+  const store = useAppStore();
+  const { history, rule } = standing;
+  const mine = history.personRule;
+  const [editing, setEditing] = useState(false);
+  const [months, setMonths] = useState(String(mine?.months ?? 6));
+  const [note, setNote] = useState(mine?.note ?? "");
+  const [busy, setBusy] = useState(false);
+  const monthsId = useId();
+  const noteId = useId();
+  // Ce que dit une annonce, quand la personne a noté son propre délai : on voit ce qu'il remplace.
+  const overridden = mine ? history.postingRules[0] ?? null : null;
+
+  async function save(): Promise<void> {
+    const n = Number(months);
+    if (!Number.isInteger(n) || n < 0 || n > 36) {
+      toast.error("Le délai se note en mois, de 0 à 36.");
+      return;
+    }
+    setBusy(true);
+    const error = await store.saveCompanyReapply(mine?.company ?? history.name, n, note.trim() || null);
+    setBusy(false);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    setEditing(false);
+    toast.success(n === 0 ? `${history.name} · aucun délai entre deux candidatures, noté.` : `${history.name} · ${n} mois entre deux candidatures, noté.`);
+  }
+
+  async function remove(): Promise<void> {
+    if (!mine || busy) return;
+    setBusy(true);
+    const error = await store.removeCompanyReapply(mine.id);
+    setBusy(false);
+    if (error) toast.error(error);
+    else toast(`${history.name} · délai retiré`);
+  }
+
+  if (editing) {
+    return (
+      <form className="hist-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div className="hist-fields">
+          <label htmlFor={monthsId}>Délai entre deux candidatures</label>
+          <span className="hist-months">
+            <input id={monthsId} className="field-in" type="number" inputMode="numeric" min={0} max={36} step={1} value={months} onChange={(e) => setMonths(e.target.value)} required />
+            <span>mois</span>
+          </span>
+          <label htmlFor={noteId}>Note <span className="dim">(facultatif)</span></label>
+          <input id={noteId} className="field-in" type="text" maxLength={300} placeholder="Ex. : dit par la recruteuse" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <p className="hist-help">0 : l&apos;entreprise n&apos;impose aucun délai. Le tien passe devant celui des annonces.</p>
+        <div className="process-acts">
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Enregistrer</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)} disabled={busy}>Annuler</button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <>
+      <p className="hist-rule">{rule ? ruleLine(rule) : "Aucun délai connu entre deux candidatures : ni dans une annonce, ni noté par toi."}</p>
+      {overridden ? <p className="hist-rule dim">Une annonce dit : « {overridden.quote} »</p> : null}
+      <div className="hist-acts">
+        <button type="button" className="tlink-btn" onClick={() => { setMonths(String(mine?.months ?? 6)); setNote(mine?.note ?? ""); setEditing(true); }}>
+          {mine ? "Modifier mon délai" : "Noter un délai"}
+        </button>
+        {mine ? <button type="button" className="tlink-btn" onClick={() => void remove()} disabled={busy}>Retirer mon délai</button> : null}
+      </div>
+    </>
+  );
+}

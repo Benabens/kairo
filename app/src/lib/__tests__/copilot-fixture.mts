@@ -95,6 +95,8 @@ const PAIRING_SELECTOR = /^[0-9A-HJKMNP-TV-Z]{3}$/;
 /** Ce que le rôle `authenticated` a le droit de faire (grants des migrations). */
 const GRANTS: Record<string, string[]> = {
   application: ["select", "insert", "update", "delete"],
+  // Lue par le shell et par la garde « trop tôt pour repostuler » (historique par entreprise).
+  application_event: ["select"],
   my_opportunity: ["select"],
   opportunity: ["select"],
   application_official_form: ["select", "insert", "update", "delete"],

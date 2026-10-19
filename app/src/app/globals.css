@@ -513,6 +513,50 @@ html:has(.app), body:has(.app) { overflow: hidden; }
 .card-org:has(.state-badge) :is(.sep, .where) { display: none; }   /* le lieu reste dans l'infobulle */
 @media (max-width: 560px) { .process-form .process-fields { grid-template-columns: minmax(0, 1fr); } }
 
+/* Historique par entreprise (20/10) : une marque en phrase (pas un badge : casse normale), le
+   ton dit l'essentiel — en cours (accent), trop tôt (warn), tu peux repostuler (ok), passé (ink-3).
+   Aucun effet sur la note : la marque n'est jamais rouge. */
+.hist-mark {
+  display: inline-block; max-width: 100%; height: 18px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: var(--r-1); background: none;
+  font-size: 1.15rem; font-weight: 550; line-height: 16px; color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+  cursor: pointer; transition: border-color var(--t-fast), color var(--t-fast);
+}
+.hist-mark:hover { border-color: var(--line-strong); color: var(--ink-2); }
+.hist-mark.active { color: var(--accent-bright); border-color: var(--accent-line); background: color-mix(in oklab, var(--accent) 7%, transparent); }
+.hist-mark.wait { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 7%, transparent); }
+.hist-mark.ready { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 32%, var(--line)); background: color-mix(in oklab, var(--ok) 7%, transparent); }
+.hist-mark:is(.active, .wait, .ready):hover { color: var(--ink); }
+.hist-mark .chev { display: inline-block; margin-left: 4px; vertical-align: -1px; }
+.hist-mark[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.f-meta .hist-mark { flex: 0 1 auto; min-width: 56px; height: 16px; line-height: 14px; }
+.ag-meta .hist-mark { height: 16px; line-height: 14px; margin-left: 8px; max-width: calc(100% - 8px); }
+.hist-line { margin-top: 8px; }
+.hist-line .hist-mark { height: 22px; line-height: 20px; padding: 0 8px; font-size: 1.2rem; }
+
+.hist-panel { margin-top: 12px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: var(--r-2); }
+.hist-panel h3 { margin-bottom: 10px; }
+.hist-list { display: grid; gap: 10px; }
+.hist-row { display: grid; gap: 2px; padding-left: 10px; border-left: 1px solid var(--line-strong); min-width: 0; }
+.hist-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 1.25rem; line-height: 1.45; min-width: 0; }
+.hist-title { font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
+.hist-head button.hist-title { min-height: 22px; padding: 0; text-align: left; }
+.hist-status { color: var(--ink-2); font-size: 1.2rem; }
+.hist-row.active .hist-status { color: var(--accent-bright); }
+.hist-panel p.hist-dates, .hist-panel p.hist-note { margin: 0; font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); max-width: none; overflow-wrap: anywhere; }
+.hist-panel p.hist-note:not(.dim) { color: var(--ink-2); }
+.hist-delay { display: grid; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.hist-panel p.hist-when { margin: 0; font-size: 1.25rem; font-weight: 550; color: var(--ink); }
+.hist-panel p.hist-rule { margin: 0; font-size: 1.2rem; line-height: 1.5; color: var(--ink-2); max-width: none; overflow-wrap: anywhere; }
+.hist-panel p.hist-rule.dim { color: var(--ink-3); }
+.hist-acts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.hist-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 1.2rem; color: var(--ink-3); }
+.hist-months { display: flex; align-items: center; gap: 8px; }
+.hist-months .field-in { width: 84px; }
+.hist-panel p.hist-help { margin: 6px 0 0; font-size: 1.15rem; line-height: 1.45; color: var(--ink-3); }
+@media (max-width: 560px) { .hist-fields { grid-template-columns: minmax(0, 1fr); } }
+
 .reason {
   display: flex; gap: 10px; align-items: flex-start;
   margin-top: 16px; padding: 12px 14px; border-radius: var(--r-3);
@@ -2208,7 +2252,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .tb-todo { grid-column: 2; }
 .tb-progress { grid-column: 1; grid-row: span 2; }
 .tb-deadlines, .tb-network { grid-column: 2; }
-.tb-agenda { grid-column: 1 / -1; }
+.tb-agenda, .tb-reapply { grid-column: 1 / -1; }
 .today-board:not(:has(.tb-network)) .tb-progress { grid-row: auto; }   /* sans Réseau, une seule rangée */
 
 .dcard { min-width: 0; display: flex; flex-direction: column; background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r-4); }
@@ -2342,7 +2386,7 @@ button.todo-body .todo-text { text-decoration: underline transparent; text-under
 
 @media (max-width: 1100px) {
   .today-board { grid-template-columns: minmax(0, 1fr); }
-  .tb-best, .tb-progress, .tb-todo, .tb-deadlines, .tb-agenda, .tb-network { grid-column: 1; grid-row: auto; }
+  .tb-best, .tb-progress, .tb-todo, .tb-deadlines, .tb-agenda, .tb-network, .tb-reapply { grid-column: 1; grid-row: auto; }
 }
 @media (max-width: 760px) {
   /* La semaine devient une liste : un jour par ligne, les jours vides se taisent (aujourd'hui reste). */

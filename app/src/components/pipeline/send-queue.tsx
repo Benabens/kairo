@@ -9,7 +9,8 @@ import { formatDateShort } from "@/lib/format";
 import { fetchCopilotQuota, fetchQueueFacts } from "@/lib/data-actions";
 import { aiLine, aiPlan, heldRows, limitLine, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota, type QueueFacts } from "@/lib/send-queue";
 import { SPACES } from "@/lib/constants";
-import { selectTracked, useAppState, useAppStore } from "@/lib/store";
+import { selectHistoryIndex, selectTracked, useAppState, useAppStore } from "@/lib/store";
+import { localToday } from "@/lib/company-process";
 import type { OpportunityWithApplication } from "@/lib/types";
 
 /**
@@ -60,7 +61,8 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   const known = Object.keys(state.offerExpiries).length
     ? Object.fromEntries([...new Set([...Object.keys(facts), ...Object.keys(state.offerExpiries)])].map((id) => [id, { ...facts[id], expired: facts[id]?.expired ?? state.offerExpiries[id] ?? null }]))
     : facts;
-  const rows = sendQueue(tracked, state.events, known, everything, state.companyProcesses);
+  // Historique par entreprise : trop tôt pour repostuler = hors du lot ; double candidature = dite, elle part.
+  const rows = sendQueue(tracked, state.events, known, everything, state.companyProcesses, { index: selectHistoryIndex(state), today: localToday(), rules: state.postingRules });
   if (rows.length === 0) return null;
   const plan = queuePlan(rows);
   // Le plafond de candidatures d'un employeur : dit AVANT de partir, et ses lignes en trop restent hors du lot.
@@ -137,7 +139,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
         </ol>
         {plan.later > 0 ? <p className="sendq-more">Et {plan.later} autre{plan.later > 1 ? "s" : ""} ensuite, au prochain tour.</p> : null}
         {held.length > 0 ? (
-          <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur, ou entreprise où tu es déjà en process">
+          <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur, entreprise où tu es déjà en process, ou trop tôt pour y repostuler">
             {held.map((r) => (
               <li key={r.id}>
                 <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
