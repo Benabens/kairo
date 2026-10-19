@@ -403,6 +403,8 @@ function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]
 function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { items: DeadlineItem[]; loading: boolean; failed: boolean; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
   const id = useId();
   const shown = items.slice(0, DEADLINES_SHOWN);
+  // « Déjà postulé chez cette boîte ? » : sur les échéances aussi.
+  const markOf = useMarkOf();
   return (
     <section className="dcard tb-deadlines" aria-labelledby={id} aria-busy={loading}>
       <CardHead id={id} icon="flag" title="Échéances" count={loading ? null : items.length}>
@@ -419,6 +421,7 @@ function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { ite
           const tracked = d.app ? APPLICATION_STATUS_LABELS[d.app.status] : null;
           const what = d.what === "candidature" ? null : d.what === "debut" ? "début" : "se termine";
           const open = () => onOpen(d.o.id);
+          const mark = markOf(d.o);
           return (
             <div key={`${d.o.id}-${d.what}`} className={`ag-row ag-row-sm${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
               <Tile company={d.o.company} size={24} />
@@ -426,6 +429,7 @@ function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { ite
                 <div className="ag-title"><TitleLink url={d.o.url}>{d.o.title}</TitleLink></div>
                 <div className="ag-meta">
                   {d.o.company}
+                  {mark ? <HistoryMark mark={mark} opportunityId={d.o.id} /> : null}
                   {tracked ? <><span className="sep">·</span>{tracked}</> : null}
                   {what ? <><span className="sep">·</span>{what}</> : null}
                 </div>

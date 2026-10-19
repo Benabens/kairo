@@ -356,4 +356,13 @@ describe("file « À envoyer » : l'historique par entreprise (20/10)", () => {
     assert.deepEqual(Q.queuePlan(rows).now, [next.application!.id]);
     assert.match(Q.queueRowNote(rows[0]), /candidature en cours chez Pinterest$/);
   });
+
+  it("un refus sans délai connu : dit sur la ligne, la candidature part", () => {
+    const refused = card({ company: "Jump Trading", status: "rejected" });
+    const next = card({ company: "Jump Trading" });
+    const { events, history } = historyOf([refused, next], { [refused.application!.id]: [{ step: "rejected", day: "2026-03-20" }] });
+    const rows = Q.sendQueue([refused, next], events, {}, undefined, [], history);
+    assert.deepEqual(Q.queuePlan(rows).now, [next.application!.id]);
+    assert.match(Q.queueRowNote(rows[0]), / · déjà postulé · refus en mars$/);
+  });
 });

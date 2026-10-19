@@ -21,7 +21,7 @@ import { AGGREGATOR_LABELS, aggregatorOf, FILLED_BY_COPILOT, loginFirst, notFill
 import { MAX_BATCH } from "./copilot";
 import { isGreenhouse } from "./dossier";
 import { heldLine, processOf, type CompanyProcess } from "./company-process";
-import { doubleLine, reapplyQuestion, standingOf, tooEarlyLine, type HistoryIndex, type OfferStanding, type PostingRule } from "./company-history";
+import { doubleLine, offerMark, reapplyQuestion, standingOf, tooEarlyLine, type HistoryIndex, type OfferStanding, type PostingRule } from "./company-history";
 import { employerCaps, employerKey, isSentStep } from "./employer-limit";
 import type { OfferExpiry } from "./offer-health";
 import { currentStepOf } from "./timeline";
@@ -88,6 +88,8 @@ export interface QueueRow {
   tooEarly?: OfferStanding;
   /** Une autre candidature est en cours dans l'entreprise : dit sur la ligne, elle part quand même. */
   double?: string;
+  /** Ce que l'historique de l'entreprise dit d'autre (« déjà postulé · refus en mars ») : dit sur la ligne. */
+  past?: string;
   dossier: QueueDossier;
   score: number | null;
   deadline: string | null;
@@ -167,6 +169,8 @@ export function sendQueue(
     const standing = history ? standingOf(opp.company, opp.id, history.index, history.today, history.rules?.[opp.id]) : null;
     const tooEarly = standing && reapplyQuestion(standing, history!.today) ? standing : null;
     const double = standing ? doubleLine(standing) : null;
+    const mark = standing && !double && !tooEarly ? offerMark(standing, history!.today) : null;
+    const past = mark ? `${mark.text.charAt(0).toLowerCase()}${mark.text.slice(1)}` : null;
     rows.push({
       id: opp.id,
       applicationId: app.id,
@@ -181,6 +185,7 @@ export function sendQueue(
       ...(inProcess ? { inProcess } : {}),
       ...(tooEarly ? { tooEarly } : {}),
       ...(double ? { double } : {}),
+      ...(past ? { past } : {}),
     });
   }
   rows.sort((a, b) => groupOf(a) - groupOf(b) || byPriority(a, b));
@@ -259,6 +264,7 @@ export function queueRowNote(row: QueueRow | PlannedRow): string {
   }
   if (row.overLevel) parts.push("niveau demandé au-dessus du tien");
   if (row.double) parts.push(row.double);
+  if (row.past) parts.push(row.past);
   // Le plafond d'un employeur se dit une fois, au-dessus de la file (`limitLine`) : une ligne qui part n'a pas à le répéter.
   return parts.join(" · ");
 }
