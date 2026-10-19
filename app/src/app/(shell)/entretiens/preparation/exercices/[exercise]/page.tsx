@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PracticeWorkspace } from "@/components/interviews/practice-workspace";
 import { DIFFICULTY_LABELS, type Exercise } from "@/lib/interviews/model";
-import { fetchCatalogPractice } from "@/lib/prep/actions";
-import { catalogStarter, companyByKey, exerciseByKey } from "@/lib/prep/catalog";
+import { fetchInventedPractice } from "@/lib/prep/actions";
+import { starterOf, companyByKey, exerciseByKey } from "@/lib/prep/catalog";
 
 export const metadata: Metadata = { title: "S'entraîner" };
 
@@ -19,7 +19,7 @@ export default async function CatalogExercisePage({
   const ex = exerciseByKey((await params).exercise);
   if (!ex) notFound();
   const from = companyByKey((await searchParams).de ?? "");
-  const practice = await fetchCatalogPractice(ex.key);
+  const practice = await fetchInventedPractice(ex.key);
   // Un exercice inventé, présenté comme un exercice de « S'entraîner » : mes tests s'il y en a,
   // sinon les tests d'exemple.
   const exercise: Exercise = {
@@ -35,7 +35,7 @@ export default async function CatalogExercisePage({
     pitfalls: [],
     toPractice: [],
     signature: ex.signature,
-    starterCode: catalogStarter(ex),
+    starterCode: starterOf(ex),
     oralPrompt: null,
     tests: practice.tests ?? ex.exampleTests,
     timeLimitMinutes: ex.timeLimitMinutes,
@@ -44,7 +44,7 @@ export default async function CatalogExercisePage({
   return (
     <PracticeWorkspace
       key={ex.key}
-      source={{ kind: "catalog", exerciseKey: ex.key }}
+      source={{ kind: "invented", exerciseKey: ex.key }}
       exercise={exercise}
       language="Python"
       defaultMinutes={ex.timeLimitMinutes}

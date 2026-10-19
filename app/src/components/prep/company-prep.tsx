@@ -105,6 +105,7 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
                       standing={roundStanding(round, entry.key, work.interviews)}
                       work={work}
                       explainIds={explainIds}
+                      variants={prep.variants}
                       onWorkChange={setWork}
                     />
                   ))}

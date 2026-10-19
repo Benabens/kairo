@@ -2523,6 +2523,9 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .pr { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .pr-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px var(--gutter); border-bottom: 1px solid var(--line); background: var(--bg-app); }
 .pr-bar .iv-crumbs { margin: 0; min-width: 0; }
+/* Les parents gardent leur largeur ; seul l'exercice (le dernier) se coupe. */
+.pr-bar .iv-crumb { flex-shrink: 0; white-space: nowrap; }
+.pr-bar .iv-crumb:last-child { flex-shrink: 1; }
 .pr-bar .iv-crumbs b { font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pr-bar .spacer { margin-left: auto; }
 .pr-engine { display: inline-flex; align-items: center; gap: 7px; font-size: 1.15rem; color: var(--ink-3); white-space: nowrap; }
@@ -2603,6 +2606,8 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
   .iv-ex-title b, .iv-ex-title span { white-space: normal; flex-wrap: wrap; }
   .iv-inline-form .row { grid-template-columns: minmax(0, 1fr); }
   .pr-actions .hint { display: none; }
+  /* Sur téléphone : Entretiens / … / l'exercice. */
+  .pr-bar .iv-crumb:not(:first-child):not(:last-child) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pr-engine.loading .dot { animation: none; }

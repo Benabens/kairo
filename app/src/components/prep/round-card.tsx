@@ -4,8 +4,9 @@
  * Un tour de la fiche d'une entreprise. Un tour vérifié (source officielle, ou passé par moi) et
  * un tour non officiel n'ont jamais la même carte : bord plein contre bord pointillé sur fond
  * creusé, et leur étiquette. Dans un tour vérifié, les retours de candidats restent à part.
- * Sa zone d'entraînement : les exercices inventés par Kairo, mes exercices de ce tour, et — pour
- * les tours qui reviennent sur le test — mes exercices à savoir réexpliquer.
+ * Sa zone d'entraînement : mes exercices de ce tour et ceux que l'IA de Kairo a inventés sur leur
+ * modèle (pour moi seul), les exercices inventés du catalogue, et — pour les tours qui reviennent
+ * sur le test — mes exercices à savoir réexpliquer.
  */
 import Link from "next/link";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { formatDateShort } from "@/lib/format";
 import { DIFFICULTY_LABELS, KIND_LABELS } from "@/lib/interviews/model";
 import { exercisesFor } from "@/lib/prep/catalog";
 import { linkRoundAction, setReadyAction } from "@/lib/prep/actions";
-import type { MyCompanyWork } from "@/lib/prep/db";
+import type { MyCompanyWork, Variant } from "@/lib/prep/db";
 import type { Standing } from "@/lib/prep/logic";
 import type { Round } from "@/lib/prep/types";
 import { Icon } from "@/components/ui/icons";
@@ -30,6 +31,7 @@ export function RoundCard({
   standing,
   work,
   explainIds,
+  variants,
   onWorkChange,
 }: {
   companyKey: string;
@@ -39,6 +41,8 @@ export function RoundCard({
   work: MyCompanyWork;
   /** Mes exercices à savoir réexpliquer (ceux de mes tests chez cette entreprise). */
   explainIds: string[];
+  /** Mes exercices inventés sur le modèle des miens (privés). */
+  variants: Variant[];
   onWorkChange: (next: MyCompanyWork) => void;
 }) {
   const key = `${companyKey}:${round.slug}`;
@@ -47,6 +51,8 @@ export function RoundCard({
   const reported = round.facts.filter((f) => f.reliability === "candidates");
   const exercises = exercisesFor(round.practiceTags);
   const mine = standing.level === "passed" ? work.exercises.filter((e) => e.interviewId === standing.interviewId) : [];
+  const modelled = variants.filter((v) => mine.some((e) => e.id === v.sourceExerciseId));
+  const titleOf = (exerciseId: string) => mine.find((e) => e.id === exerciseId)?.title ?? "";
   const explain = round.explainOwnTest ? work.exercises.filter((e) => explainIds.includes(e.id)) : [];
   // Un de mes entretiens chez eux, du même type, pas encore rattaché : je peux le relier à ce tour.
   const candidateLink = standing.level === "passed"
@@ -151,6 +157,27 @@ export function RoundCard({
                     <li key={e.id}>
                       <span className="t">{e.title}</span>
                       <Link className="btn btn-ghost btn-sm" href={`/entretiens/${e.interviewId}/entrainement/${e.id}`}>
+                        <Icon name="code" size={13} /> S&apos;entraîner
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {modelled.length ? (
+              <>
+                <h4>Sur le modèle des tiens <span className="prep-badge">Inventés pour toi par l&apos;IA de Kairo</span></h4>
+                <ul className="prep-ex-list">
+                  {modelled.map((v) => (
+                    <li key={v.id}>
+                      <span className="t">
+                        {v.title}
+                        <span className="hint">D&apos;après « {titleOf(v.sourceExerciseId)} »</span>
+                      </span>
+                      <span className="hint">
+                        {[v.difficulty ? DIFFICULTY_LABELS[v.difficulty] : null, v.timeLimitMinutes ? `${v.timeLimitMinutes} min` : null].filter(Boolean).join(" · ")}
+                      </span>
+                      <Link className="btn btn-ghost btn-sm" href={`/entretiens/preparation/variantes/${v.id}`}>
                         <Icon name="code" size={13} /> S&apos;entraîner
                       </Link>
                     </li>

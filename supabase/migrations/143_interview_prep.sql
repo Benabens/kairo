@@ -12,16 +12,18 @@
 --   prep_attempt       ses essais sur un exercice inventé (50 derniers par exercice) ;
 --   interview.prep_round_key      le tour du catalogue qu'un de SES entretiens a passé : c'est
 --                                 ce qui fait passer ce tour en « vérifié » pour lui seul ;
---   interview_exercise.ready_at   un de SES exercices qu'il sait réexpliquer.
+--   interview_exercise.ready_at   un de SES exercices qu'il sait réexpliquer ;
+--   practice_variant   ses exercices inventés SUR LE MODÈLE DES SIENS (par l'IA, pour lui seul,
+--                      script local sous sa session) — jamais dans le catalogue public.
 --
 -- CONFIDENTIALITÉ : RLS `user_id = (select auth.uid())` sur chaque table, clés étrangères
 -- composées (une ligne enfant est du compte de son plan) ; ni visiteur ni worker n'y ont accès.
 -- Aucun contenu d'un compte ne nourrit le catalogue public ni un modèle d'IA.
 -- Plafonds par compte (compteur générique de la 142) : 100 plans, 1 000 choses à travailler,
--- 5 000 séances, 1 000 exercices pratiqués, 3 000 essais.
+-- 5 000 séances, 1 000 exercices pratiqués, 3 000 essais, 300 variantes.
 --
 -- Suppose : 142 (interview, interview_exercise, interview_row_cap), 001 (touch_updated_at).
--- ADDITIVE : cinq tables, deux colonnes nullables, une contrainte sur la colonne ajoutée.
+-- ADDITIVE : six tables, deux colonnes nullables, une contrainte sur la colonne ajoutée.
 -- Rejouable. Sans elle, l'app tourne : la Préparation affiche le catalogue public et dit
 -- « pas encore disponible » pour le plan ; les pages Entretiens (142) ne lisent jamais ces
 -- colonnes. Retour arrière : supabase/rollback/143_interview_prep_down.sql.
@@ -156,6 +158,47 @@ create policy prep_attempt_own on public.prep_attempt for all to authenticated
 revoke all on public.prep_practice, public.prep_attempt from public, anon, authenticated, service_role;
 grant select, insert, update, delete on public.prep_practice to authenticated;
 grant select, insert, delete on public.prep_attempt to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- Exercices inventés SUR LE MODÈLE DES MIENS : une variante d'un de MES exercices, écrite par
+-- l'IA pour moi (script local `scraper/practice_variants.py`, sous ma session, sur mon
+-- abonnement). PRIVÉE comme sa source, et elle part avec elle. Jamais dans le catalogue public.
+-- -----------------------------------------------------------------------------
+create table if not exists public.practice_variant (
+  id                 uuid primary key default gen_random_uuid(),
+  user_id            uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  source_exercise_id uuid not null,
+  title              text not null
+                     constraint practice_variant_title_check check (btrim(title) <> '' and char_length(title) <= 200),
+  difficulty         text constraint practice_variant_difficulty_check check (difficulty is null or difficulty in ('easy', 'medium', 'hard')),
+  summary            text constraint practice_variant_summary_check check (summary is null or char_length(summary) <= 1000),
+  statement          text not null constraint practice_variant_statement_check check (char_length(statement) between 1 and 20000),
+  rules              text[] not null default '{}'
+                     constraint practice_variant_rules_check check (cardinality(rules) <= 30 and char_length(array_to_string(rules, '')) <= 6000),
+  signature          text not null constraint practice_variant_signature_check check (char_length(signature) between 1 and 500),
+  imports            text[] not null default '{}'
+                     constraint practice_variant_imports_check check (cardinality(imports) <= 10 and char_length(array_to_string(imports, '')) <= 1000),
+  example_tests      text not null constraint practice_variant_tests_check check (char_length(example_tests) between 1 and 20000),
+  time_limit_minutes int constraint practice_variant_time_check check (time_limit_minutes is null or time_limit_minutes between 1 and 600),
+  model              text constraint practice_variant_model_check check (model is null or char_length(model) <= 80),
+  created_at         timestamptz not null default now(),
+  constraint practice_variant_source_fkey foreign key (source_exercise_id, user_id)
+    references public.interview_exercise (id, user_id) on delete cascade
+);
+
+create index if not exists practice_variant_source on public.practice_variant (source_exercise_id, created_at);
+create index if not exists practice_variant_user on public.practice_variant (user_id);
+
+alter table public.practice_variant enable row level security;
+drop policy if exists practice_variant_own on public.practice_variant;
+create policy practice_variant_own on public.practice_variant for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+revoke all on public.practice_variant from public, anon, authenticated, service_role;
+grant select, insert, delete on public.practice_variant to authenticated;
+
+drop trigger if exists practice_variant_cap on public.practice_variant;
+create trigger practice_variant_cap before insert on public.practice_variant
+  for each row execute function public.interview_row_cap('300');
 
 -- -----------------------------------------------------------------------------
 -- Plafonds par compte (garde-fou d'abus) : le compteur générique de la 142.

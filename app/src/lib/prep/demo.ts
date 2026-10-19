@@ -4,7 +4,7 @@
  */
 import type { AttemptInput } from "../interviews/input";
 import type { Attempt } from "../interviews/model";
-import type { Plan, PlanSession } from "./db";
+import type { Plan, PlanSession, Variant, VariantRecord } from "./db";
 
 const plans = new Map<string, Plan>();
 const rounds = new Map<string, string | null>();
@@ -79,3 +79,26 @@ export function demoAddAttempt(key: string, input: AttemptInput): Attempt {
   attempts.push(a);
   return a;
 }
+
+/** Une variante inventée de l'exercice de démonstration « Compter les suites de signes ». */
+const variants: VariantRecord[] = [
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000f1",
+    sourceExerciseId: "7d1f2a10-0000-4000-8000-0000000000e3",
+    title: "Plus longue série de hausses",
+    difficulty: "easy",
+    summary: "La plus longue suite de rendements strictement positifs.",
+    timeLimitMinutes: 10,
+    createdAt: "2026-10-20T08:00:00.000Z",
+    statement: "Écris longest_up_run(returns) qui rend la longueur de la plus longue suite de rendements strictement positifs.",
+    rules: ["Une liste vide rend 0.", "Un rendement nul coupe la série."],
+    signature: "longest_up_run(returns: list) -> int",
+    imports: [],
+    exampleTests:
+      "def test_une_serie():\n    assert longest_up_run([0.1, 0.2, -0.1, 0.3]) == 2\n\n\ndef test_vide():\n    assert longest_up_run([]) == 0\n",
+    source: { title: "Compter les suites de signes", interviewId: "7d1f2a10-0000-4000-8000-000000000003", company: "Optiver" },
+  },
+];
+
+export const demoVariants = (sourceIds: string[]): Variant[] => variants.filter((v) => sourceIds.includes(v.sourceExerciseId));
+export const demoVariant = (id: string): VariantRecord | null => variants.find((v) => v.id === id) ?? null;

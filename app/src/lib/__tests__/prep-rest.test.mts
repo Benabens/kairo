@@ -96,17 +96,45 @@ describe("Préparation (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_T
   });
 
   it("mes tests et mes essais sur un exercice inventé du catalogue", async () => {
-    await P.saveCatalogTests(eva, "minute-bars", "def test_a():\n    assert True\n");
-    await P.saveCatalogTests(eva, "minute-bars", "def test_b():\n    assert True\n");
-    const attempt = await P.insertCatalogAttempt(eva, "minute-bars", {
+    await P.saveInventedTests(eva, "minute-bars", "def test_a():\n    assert True\n");
+    await P.saveInventedTests(eva, "minute-bars", "def test_b():\n    assert True\n");
+    const attempt = await P.insertInventedAttempt(eva, "minute-bars", {
       startedAt: "2026-10-20T09:00:00.000Z", finishedAt: "2026-10-20T09:12:00.000Z", elapsedSeconds: 720, timeLimitSeconds: 1200,
       code: "x = 1", tests: "def test_b():\n    assert True\n", status: "passed", passed: 1, failed: 0, output: null,
       results: [{ name: "test_b", status: "passed", message: null }],
     });
     assert.equal(attempt.status, "passed");
-    const mine = await P.readCatalogPractice(eva, "minute-bars");
+    const mine = await P.readInventedPractice(eva, "minute-bars");
     assert.ok(mine.available);
     assert.deepEqual([mine.value.tests, mine.value.attempts.length], ["def test_b():\n    assert True\n", 1]);
-    assert.deepEqual(await P.readCatalogPractice(fred, "minute-bars"), { available: true, value: { tests: null, attempts: [] } });
+    assert.deepEqual(await P.readInventedPractice(fred, "minute-bars"), { available: true, value: { tests: null, attempts: [] } });
+  });
+
+  it("mes exercices inventés sur le modèle des miens : à moi seul, et je m'entraîne dessus", async () => {
+    const iv = psql(`insert into public.interview (user_id, company, kind, held_on) values ('${EVA}', 'Acme Capital', 'online_test', '2026-10-02') returning id`);
+    const ex = psql(`insert into public.interview_exercise (user_id, interview_id, title) values ('${EVA}', '${iv}', 'Agréger des transactions') returning id`);
+    const v = psql(`insert into public.practice_variant (user_id, source_exercise_id, title, difficulty, statement, rules, signature, imports, example_tests, time_limit_minutes, model)
+      values ('${EVA}', '${ex}', 'Compter les séries de hausses', 'easy', 'Écris up_run(r).', '{"Une liste vide rend 0."}', 'up_run(r: list) -> int', '{}',
+              'def test_a():' || chr(10) || '    assert up_run([]) == 0', 15, 'claude') returning id`);
+
+    const mine = await P.readVariants(eva, [ex]);
+    assert.ok(mine.available);
+    assert.deepEqual(mine.value.map((x) => [x.id, x.sourceExerciseId, x.title, x.difficulty, x.timeLimitMinutes]), [[v, ex, "Compter les séries de hausses", "easy", 15]]);
+    const one = await P.readVariant(eva, v);
+    assert.ok(one.available && one.value);
+    assert.deepEqual(
+      [one.value.signature, one.value.rules, one.value.exampleTests, one.value.source],
+      ["up_run(r: list) -> int", ["Une liste vide rend 0."], "def test_a():\n    assert up_run([]) == 0", { title: "Agréger des transactions", interviewId: iv, company: "Acme Capital" }],
+    );
+    // Fred : rien, ni la liste ni la fiche.
+    assert.deepEqual(await P.readVariants(fred, [ex]), { available: true, value: [] });
+    assert.deepEqual(await P.readVariant(fred, v), { available: true, value: null });
+
+    // Mes tests et mes essais sur la variante, rangés sous sa clé.
+    const key = P.variantKey(v);
+    await P.saveInventedTests(eva, key, "def test_c():\n    assert True\n");
+    const practice = await P.readInventedPractice(eva, key);
+    assert.ok(practice.available);
+    assert.equal(practice.value.tests, "def test_c():\n    assert True\n");
   });
 });

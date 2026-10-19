@@ -227,7 +227,56 @@ def test_cent_plans_au_plus_par_compte(db, people):
     refused(db, lambda c: (as_user(c, alice), plan(c, "globex")), why="prep_plan_cap")
 
 
-TABLES = ("prep_plan", "prep_plan_item", "prep_session", "prep_practice", "prep_attempt")
+def variant(cur, source: str, title: str = "Barres de cinq minutes") -> str:
+    cur.execute(
+        "insert into public.practice_variant "
+        "(source_exercise_id, title, statement, signature, example_tests, model) "
+        "values (%s, %s, 'Agréger des transactions.', 'bars(t)', "
+        "'def test_a():\\n    assert True', 'claude') "
+        "returning id",
+        (source, title),
+    )
+    return str(cur.fetchone()[0])
+
+
+def test_mes_exercices_inventes_sur_le_modele_des_miens_restent_a_moi(db, people):
+    """Une variante inventée d'après MON exercice est privée : jamais visible d'un autre
+    compte, jamais rattachée à l'exercice d'un autre, et elle part avec son exercice source."""
+    alice, bob = people
+    cur = db.cursor()
+    as_user(cur, alice)
+    cur.execute("insert into public.interview (company) values ('Acme Capital') returning id")
+    iv = cur.fetchone()[0]
+    cur.execute(
+        "insert into public.interview_exercise (interview_id, title) "
+        "values (%s, 'Carnets') returning id",
+        (iv,),
+    )
+    ex = str(cur.fetchone()[0])
+    variant(cur, ex)
+    as_user(cur, bob)
+    cur.execute("select count(*) from public.practice_variant")
+    assert cur.fetchone() == (0,)
+    refused(db, lambda c: (as_user(c, bob), variant(c, ex)), why="practice_variant_source_fkey")
+    as_user(cur, alice)
+    refused(
+        db,
+        lambda c: (as_user(c, alice), variant(c, ex, title=" ")),
+        why="practice_variant_title_check",
+    )
+    cur.execute("delete from public.interview_exercise where id = %s", (ex,))
+    cur.execute("select count(*) from public.practice_variant")
+    assert cur.fetchone() == (0,)
+
+
+TABLES = (
+    "prep_plan",
+    "prep_plan_item",
+    "prep_session",
+    "prep_practice",
+    "prep_attempt",
+    "practice_variant",
+)
 
 
 def test_ni_visiteur_ni_worker(db, people):

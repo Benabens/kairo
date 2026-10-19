@@ -50,12 +50,14 @@ async function interviewsAt(sb: SupabaseClient, companyKey: string): Promise<str
 export interface CompanyPrep {
   plan: db.Plan | null;
   work: db.MyCompanyWork;
+  /** Mes exercices inventés par l'IA de Kairo sur le modèle des miens (privés). */
+  variants: db.Variant[];
   /** Faux : la 143 n'est pas encore appliquée (le catalogue public s'affiche quand même). */
   available: boolean;
 }
 
 export async function fetchCompanyPrep(companyKey: string): Promise<CompanyPrep> {
-  const empty: CompanyPrep = { plan: null, work: { interviews: [], exercises: [] }, available: false };
+  const empty: CompanyPrep = { plan: null, work: { interviews: [], exercises: [] }, variants: [], available: false };
   if (!companyByKey(companyKey)) return empty;
   const sb = await serverSupabase();
   if (!sb) {
@@ -64,6 +66,7 @@ export async function fetchCompanyPrep(companyKey: string): Promise<CompanyPrep>
     return {
       available: true,
       plan: demo.demoPlan(companyKey),
+      variants: demo.demoVariants(exercises.map((e) => e.id)),
       work: {
         interviews: mine.map((i) => ({ id: i.id, heldOn: i.heldOn, kind: i.kind, title: i.title, role: i.role, outcome: i.outcome, prepRoundKey: demo.demoRound(i.id) })),
         exercises: exercises.map((e) => ({ id: e.id, interviewId: e.interviewId, title: e.title, difficulty: e.difficulty, oralPrompt: e.oralPrompt, readyAt: demo.demoReady(e.id) })),
@@ -74,7 +77,8 @@ export async function fetchCompanyPrep(companyKey: string): Promise<CompanyPrep>
     const [plan, ids] = await Promise.all([db.readPlan(sb, companyKey), interviewsAt(sb, companyKey)]);
     const work = ids ? await db.readWork(sb, ids) : ({ available: false } as const);
     if (!plan.available || !work.available) return empty;
-    return { available: true, plan: plan.value, work: work.value };
+    const variants = await db.readVariants(sb, work.value.exercises.map((e) => e.id));
+    return { available: true, plan: plan.value, work: work.value, variants: variants.available ? variants.value : [] };
   } catch {
     return empty;
   }
@@ -179,33 +183,71 @@ export async function fetchPrepReminders(): Promise<{ companyKey: string; name: 
   });
 }
 
-/* ------------------------- S'entraîner sur le catalogue ------------------------- */
+/* --------------- S'entraîner sur un exercice inventé (catalogue ou variante) --------------- */
 
-export async function fetchCatalogPractice(exerciseKey: string): Promise<{ available: boolean; tests: string | null; attempts: Attempt[] }> {
-  if (!exerciseByKey(exerciseKey)) return { available: false, tests: null, attempts: [] };
-  const sb = await serverSupabase();
-  if (!sb) return { available: true, tests: demo.demoTests(exerciseKey), attempts: demo.demoAttempts(exerciseKey) };
+const VARIANT_KEY = /^v-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+/**
+ * La clé est-elle un exercice inventé que ce compte peut jouer : un exercice du catalogue public,
+ * ou une de SES variantes (la RLS ne montre que les siennes) ?
+ */
+async function playable(sb: SupabaseClient | null, key: string): Promise<boolean> {
+  if (exerciseByKey(key)) return true;
+  const id = VARIANT_KEY.exec(key)?.[1];
+  if (!id) return false;
+  if (!sb) return demo.demoVariant(id) !== null;
+  const read = await db.readVariant(sb, id).catch(() => ({ available: false }) as const);
+  return read.available && read.value !== null;
+}
+
+type Practice = { available: boolean; tests: string | null; attempts: Attempt[] };
+const NO_PRACTICE: Practice = { available: false, tests: null, attempts: [] };
+
+async function practiceOf(sb: SupabaseClient | null, key: string): Promise<Practice> {
+  if (!sb) return { available: true, tests: demo.demoTests(key), attempts: demo.demoAttempts(key) };
   try {
-    const read = await db.readCatalogPractice(sb, exerciseKey);
-    return read.available ? { available: true, ...read.value } : { available: false, tests: null, attempts: [] };
+    const read = await db.readInventedPractice(sb, key);
+    return read.available ? { available: true, ...read.value } : NO_PRACTICE;
   } catch {
-    return { available: false, tests: null, attempts: [] };
+    return NO_PRACTICE;
   }
 }
 
-export async function saveCatalogTestsAction(exerciseKey: string, tests: unknown): Promise<Result<null>> {
-  if (!exerciseByKey(exerciseKey)) return { ok: false, error: INVALID };
-  const clean = typeof tests === "string" && tests.trim() ? tests.slice(0, 50000) : null;
-  const sb = await serverSupabase();
-  if (!sb) return { ok: true, value: (demo.demoSetTests(exerciseKey, clean), null) };
-  return settle(async () => (await db.saveCatalogTests(sb, exerciseKey, clean), null));
+export async function fetchInventedPractice(exerciseKey: string): Promise<Practice> {
+  if (!exerciseByKey(exerciseKey)) return NO_PRACTICE;
+  return practiceOf(await serverSupabase(), exerciseKey);
 }
 
-export async function saveCatalogAttemptAction(exerciseKey: string, input: unknown): Promise<Result<Attempt>> {
-  if (!exerciseByKey(exerciseKey)) return { ok: false, error: INVALID };
+/** Une de mes variantes, et mes tests et essais dessus. `variant: null` : elle n'est pas à moi, ou plus là. */
+export async function fetchVariantPractice(variantId: string): Promise<Practice & { variant: db.VariantRecord | null }> {
+  if (!isId(variantId)) return { ...NO_PRACTICE, variant: null };
+  const sb = await serverSupabase();
+  if (!sb) {
+    const variant = demo.demoVariant(variantId);
+    return { ...(variant ? await practiceOf(null, db.variantKey(variantId)) : NO_PRACTICE), variant };
+  }
+  try {
+    const read = await db.readVariant(sb, variantId);
+    if (!read.available || !read.value) return { ...NO_PRACTICE, variant: null };
+    return { ...(await practiceOf(sb, db.variantKey(variantId))), variant: read.value };
+  } catch {
+    return { ...NO_PRACTICE, variant: null };
+  }
+}
+
+export async function saveInventedTestsAction(exerciseKey: string, tests: unknown): Promise<Result<null>> {
+  const sb = await serverSupabase();
+  if (!(await playable(sb, exerciseKey))) return { ok: false, error: INVALID };
+  const clean = typeof tests === "string" && tests.trim() ? tests.slice(0, 50000) : null;
+  if (!sb) return { ok: true, value: (demo.demoSetTests(exerciseKey, clean), null) };
+  return settle(async () => (await db.saveInventedTests(sb, exerciseKey, clean), null));
+}
+
+export async function saveInventedAttemptAction(exerciseKey: string, input: unknown): Promise<Result<Attempt>> {
+  const sb = await serverSupabase();
+  if (!(await playable(sb, exerciseKey))) return { ok: false, error: INVALID };
   const parsed = parseAttemptInput(input);
   if (!parsed.ok) return { ok: false, error: "L'essai n'a pas pu être enregistré. Réessaie." };
-  const sb = await serverSupabase();
   if (!sb) return { ok: true, value: demo.demoAddAttempt(exerciseKey, parsed.value) };
-  return settle(() => db.insertCatalogAttempt(sb, exerciseKey, parsed.value));
+  return settle(() => db.insertInventedAttempt(sb, exerciseKey, parsed.value));
 }

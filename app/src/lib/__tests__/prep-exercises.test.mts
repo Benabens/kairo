@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { HARNESS_PY, parseRun } from "../interviews/harness.ts";
 import { CATALOG } from "../prep/catalog.ts";
-import { catalogStarter } from "../prep/catalog.ts";
+import { starterOf } from "../prep/catalog.ts";
 import { SOLUTIONS } from "./prep-solutions.mts";
 
 const candidates = [process.env.KAIRO_PYTHON, "../scraper/.venv/bin/python", "python3", "python"].filter((b): b is string => Boolean(b));
@@ -34,7 +34,7 @@ for (const ex of CATALOG.exercises) {
   test(`« ${ex.title} » : la référence passe ses tests, le code de départ non`, { skip: !python || (needsScience && !scientific) }, () => {
     const good = run(SOLUTIONS[ex.key], ex.exampleTests);
     assert.equal(good.status, "passed", JSON.stringify(good));
-    const starter = run(catalogStarter(ex), ex.exampleTests);
+    const starter = run(starterOf(ex), ex.exampleTests);
     assert.notEqual(starter.status, "passed");
     assert.ok(starter.results.length > 0, "les tests d'exemple se lancent contre le code de départ");
   });

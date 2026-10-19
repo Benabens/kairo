@@ -83,6 +83,8 @@ export function catalogProblems(catalog: Catalog, today: string): string[] {
   const exerciseKeys = new Set<string>();
   for (const e of catalog.exercises) {
     if (!SLUG.test(e.key)) out.push(`${e.key} : clé d'exercice invalide.`);
+    // `v-<id>` range mes tests et essais sur une variante privée (`prep/db.ts`, `variantKey`).
+    if (e.key.startsWith("v-")) out.push(`${e.key} : clé réservée aux exercices inventés sur le modèle des tiens (v-…).`);
     if (exerciseKeys.has(e.key)) out.push(`${e.key} : exercice en double.`);
     exerciseKeys.add(e.key);
     if (!/^[A-Za-z_][A-Za-z0-9_]*\s*\(.*\)/.test(e.signature)) out.push(`${e.key} : signature illisible.`);

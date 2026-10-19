@@ -96,6 +96,14 @@ test("un tour qu'on prépare a des exercices ; un tour en double est refusé", (
   ]);
 });
 
+test("une clé d'exercice du catalogue ne prend jamais la forme réservée aux variantes privées (v-…)", () => {
+  const c = catalog([sheet()]);
+  c.exercises[0] = { ...c.exercises[0], key: "v-bars" };
+  assert.deepEqual(catalogProblems(c, TODAY), [
+    "v-bars : clé réservée aux exercices inventés sur le modèle des tiens (v-…).",
+  ]);
+});
+
 test("le catalogue livré ne pose aucun problème", () => {
   assert.deepEqual(catalogProblems(CATALOG, TODAY), []);
 });

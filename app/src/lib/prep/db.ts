@@ -234,7 +234,7 @@ function toAttempt(r: Row): Attempt {
   };
 }
 
-export async function readCatalogPractice(sb: SupabaseClient, exerciseKey: string): Promise<Read<{ tests: string | null; attempts: Attempt[] }>> {
+export async function readInventedPractice(sb: SupabaseClient, exerciseKey: string): Promise<Read<{ tests: string | null; attempts: Attempt[] }>> {
   const [practice, attempts] = await Promise.all([
     sb.from("prep_practice").select("tests").eq("exercise_key", exerciseKey).maybeSingle(),
     sb.from("prep_attempt").select(ATTEMPT_COLS).eq("exercise_key", exerciseKey).order("created_at", { ascending: false }).limit(50),
@@ -251,12 +251,12 @@ export async function readCatalogPractice(sb: SupabaseClient, exerciseKey: strin
   };
 }
 
-export async function saveCatalogTests(sb: SupabaseClient, exerciseKey: string, tests: string | null): Promise<void> {
+export async function saveInventedTests(sb: SupabaseClient, exerciseKey: string, tests: string | null): Promise<void> {
   const { error } = await sb.from("prep_practice").upsert({ exercise_key: exerciseKey, tests }, { onConflict: "user_id,exercise_key" });
   if (error) throw failure(error);
 }
 
-export async function insertCatalogAttempt(sb: SupabaseClient, exerciseKey: string, a: AttemptInput): Promise<Attempt> {
+export async function insertInventedAttempt(sb: SupabaseClient, exerciseKey: string, a: AttemptInput): Promise<Attempt> {
   const { data, error } = await sb
     .from("prep_attempt")
     .insert({
@@ -277,4 +277,88 @@ export async function insertCatalogAttempt(sb: SupabaseClient, exerciseKey: stri
     .single();
   if (error) throw failure(error);
   return toAttempt(data as Row);
+}
+
+/* ------------- Mes exercices inventés sur le modèle des miens (privés) ------------- */
+
+/** Un exercice inventé par l'IA de Kairo sur le modèle d'un des miens, pour moi seul. */
+export interface Variant {
+  id: string;
+  sourceExerciseId: string;
+  title: string;
+  difficulty: "easy" | "medium" | "hard" | null;
+  summary: string | null;
+  timeLimitMinutes: number | null;
+  createdAt: string;
+}
+
+export interface VariantRecord extends Variant {
+  statement: string;
+  rules: string[];
+  signature: string;
+  imports: string[];
+  exampleTests: string;
+  /** L'exercice d'origine (le mien) : son titre, son entretien, l'entreprise. */
+  source: { title: string; interviewId: string; company: string };
+}
+
+/** Mes tests et mes essais sur une variante sont rangés sous cette clé (`prep_practice`, `prep_attempt`). */
+export const variantKey = (variantId: string): string => `v-${variantId.toLowerCase()}`;
+
+const VARIANT_COLS = "id,source_exercise_id,title,difficulty,summary,time_limit_minutes,created_at";
+const difficultyOf = (v: unknown): Variant["difficulty"] => (v === "easy" || v === "medium" || v === "hard" ? v : null);
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+function toVariant(r: Row): Variant {
+  return {
+    id: String(r.id),
+    sourceExerciseId: String(r.source_exercise_id),
+    title: String(r.title ?? ""),
+    difficulty: difficultyOf(r.difficulty),
+    summary: str(r.summary),
+    timeLimitMinutes: num(r.time_limit_minutes),
+    createdAt: String(r.created_at ?? ""),
+  };
+}
+
+/** Les variantes de mes exercices (la RLS ne rend que les miennes). */
+export async function readVariants(sb: SupabaseClient, sourceExerciseIds: string[]): Promise<Read<Variant[]>> {
+  if (sourceExerciseIds.length === 0) return { available: true, value: [] };
+  const { data, error } = await sb.from("practice_variant").select(VARIANT_COLS).in("source_exercise_id", sourceExerciseIds).order("created_at");
+  if (error) {
+    if (isMissing(error)) return { available: false };
+    throw failure(error);
+  }
+  return { available: true, value: ((data ?? []) as Row[]).map(toVariant) };
+}
+
+export async function readVariant(sb: SupabaseClient, id: string): Promise<Read<VariantRecord | null>> {
+  const { data, error } = await sb
+    .from("practice_variant")
+    .select(
+      `${VARIANT_COLS},statement,rules,signature,imports,example_tests,` +
+        "source:interview_exercise!practice_variant_source_fkey(title,interview_id,interview:interview!interview_exercise_interview_fkey(company))",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) {
+    if (isMissing(error)) return { available: false };
+    throw failure(error);
+  }
+  if (!data) return { available: true, value: null };
+  const r = data as unknown as Row; // select composé : le typage de supabase-js ne le lit pas
+  const source = (r.source ?? {}) as Row;
+  const interview = (source.interview ?? {}) as Row;
+  return {
+    available: true,
+    value: {
+      ...toVariant(r),
+      statement: String(r.statement ?? ""),
+      rules: texts(r.rules),
+      signature: String(r.signature ?? ""),
+      imports: texts(r.imports),
+      exampleTests: String(r.example_tests ?? ""),
+      source: { title: String(source.title ?? ""), interviewId: String(source.interview_id ?? ""), company: String(interview.company ?? "") },
+    },
+  };
 }

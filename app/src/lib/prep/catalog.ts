@@ -80,7 +80,7 @@ export function exercisesFor(tags: PracticeTag[], catalog: Catalog = CATALOG): C
 }
 
 /** Le code de départ d'un exercice inventé : ses imports, puis la fonction à écrire. */
-export function catalogStarter(ex: Pick<CatalogExercise, "imports" | "signature">): string {
+export function starterOf(ex: Pick<CatalogExercise, "imports" | "signature">): string {
   const head = ex.imports.length ? `${ex.imports.join("\n")}\n\n\n` : "";
   return `${head}def ${ex.signature}:\n    # Ton code ici\n    raise NotImplementedError\n`;
 }

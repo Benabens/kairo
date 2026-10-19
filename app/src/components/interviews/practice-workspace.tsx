@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { formatDateTime } from "@/lib/format";
 import { captureUrlsAction, patchExerciseAction, saveAttemptAction } from "@/lib/interviews/actions";
-import { saveCatalogAttemptAction, saveCatalogTestsAction } from "@/lib/prep/actions";
+import { saveInventedAttemptAction, saveInventedTestsAction } from "@/lib/prep/actions";
 import type { RunResult } from "@/lib/interviews/harness";
 import { ATTEMPT_STATUS_LABELS, type Answer, type Attempt, type Capture, type Exercise } from "@/lib/interviews/model";
 import { clock, formatClock, starterCode, type ClockPhase } from "@/lib/interviews/practice";
@@ -70,8 +70,8 @@ function summaryOf(r: RunResult): string {
 
 const PHASE_ANNOUNCE: Partial<Record<ClockPhase, string>> = { last_minutes: "Il reste cinq minutes.", over: "Temps écoulé." };
 
-/** D'où vient l'exercice : un de mes entretiens (privé), ou le catalogue d'exercices inventés (public). */
-export type PracticeSource = { kind: "interview"; interviewId: string; exerciseId: string } | { kind: "catalog"; exerciseKey: string };
+/** D'où vient l'exercice : un de mes entretiens (privé), ou un exercice inventé — du catalogue public, ou sur le modèle des miens (privé, `variantKey`). */
+export type PracticeSource = { kind: "interview"; interviewId: string; exerciseId: string } | { kind: "invented"; exerciseKey: string };
 
 export function PracticeWorkspace({
   source,
@@ -92,7 +92,7 @@ export function PracticeWorkspace({
   defaultMinutes: number;
   crumbs: { label: string; href?: string }[];
   meta: string[];
-  /** « Inventé par Kairo » pour un exercice du catalogue. */
+  /** D'où vient un exercice inventé : « Inventé par Kairo » (catalogue), « … pour toi » (variante). */
   badge?: string | null;
   next: { href: string; title: string } | null;
   captures: Capture[];
@@ -101,7 +101,7 @@ export function PracticeWorkspace({
 }) {
   const { engine, run, stop, retry } = usePython();
   const [tab, setTab] = useState<"solution" | "tests">("solution");
-  const draftId = source.kind === "interview" ? source.exerciseId : `catalog:${source.exerciseKey}`;
+  const draftId = source.kind === "interview" ? source.exerciseId : `invented:${source.exerciseKey}`;
   const [code, setCode] = useState(() => initialAttempts[0]?.code ?? starterCode(exercise, language));
   const [tests, setTests] = useState(() => initialAttempts[0]?.tests ?? exercise.tests ?? TESTS_TEMPLATE);
   const [limit, setLimit] = useState(String(defaultMinutes));
@@ -164,7 +164,7 @@ export function PracticeWorkspace({
     setResult(res);
     if (tests !== savedTests.current) {
       savedTests.current = tests;
-      const saving = source.kind === "interview" ? patchExerciseAction(source.exerciseId, { tests }) : saveCatalogTestsAction(source.exerciseKey, tests);
+      const saving = source.kind === "interview" ? patchExerciseAction(source.exerciseId, { tests }) : saveInventedTestsAction(source.exerciseKey, tests);
       void saving.then((r) => {
         if (!r.ok) toast.error("Tes tests n'ont pas pu être gardés. Réessaie.");
       });
@@ -191,7 +191,7 @@ export function PracticeWorkspace({
       output: res.output,
       results: res.results,
     };
-    const saved = source.kind === "interview" ? await saveAttemptAction(source.exerciseId, input) : await saveCatalogAttemptAction(source.exerciseKey, input);
+    const saved = source.kind === "interview" ? await saveAttemptAction(source.exerciseId, input) : await saveInventedAttemptAction(source.exerciseKey, input);
     setSaving(false);
     if (!saved.ok) return toast.error("L'essai n'a pas pu être enregistré. Réessaie.");
     setAttempts((a) => [saved.value, ...a].slice(0, 50));

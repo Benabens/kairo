@@ -48,6 +48,8 @@ testpaths = ["tests"]
 "requirements_report.py" = ["E501"]
 # Prompt de la Capture : miroir ligne à ligne de app/src/lib/reseau/capture.ts, une règle par ligne.
 "capture_extract.py" = ["E501"]
+# Exercices inventés sur le modèle des miens : prompt et messages lisibles ligne à ligne.
+"practice_variants.py" = ["E501"]
 # Tests SQL « plusieurs comptes » : une requête par ligne, lisible et cherchable telle quelle.
 "tests/test_tenancy_db.py" = ["E501"]
 "tests/test_tenancy_transition_db.py" = ["E501"]
