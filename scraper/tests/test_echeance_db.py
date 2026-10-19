@@ -386,6 +386,33 @@ def test_la_reprise_des_etapes_datees_a_venir_ne_prend_que_le_futur_et_une_fois(
     assert cur.fetchall() == [("Dernier tour",)]
 
 
+def test_la_reprise_saute_un_rendez_vous_deja_ecrit_par_le_suivi_des_emails(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    app = application_of(cur, alice)
+    as_admin(cur)
+    cur.execute(
+        "insert into public.application_event (user_id, application_id, step, occurred_at) "
+        "select user_id, id, 'tech_interview', now() + interval '4 days' "
+        "from public.application where id = %s",
+        (app,),
+    )
+    # Ce qu'écrit mailsync pour le même e-mail : sa clé, le même jour.
+    as_service(cur)
+    cur.execute(
+        "insert into public.echeance (user_id, kind, title, company, application_id, timing, "
+        "precision, due_day, source, source_key) values (%s, 'interview', 'Entretien technique', "
+        "'Nordlys Capital', %s, 'at', 'day', "
+        "((now() + interval '4 days') at time zone 'Europe/Zurich')::date, 'email', 'email:abc')",
+        (alice, app),
+    )
+    as_admin(cur)
+    cur.execute(MIGRATION.read_text())
+    as_user(cur, alice)
+    cur.execute("select source_key from public.echeance")
+    assert cur.fetchall() == [("email:abc",)]
+
+
 def test_retour_arriere(db, people):
     alice, _ = people
     cur = db.cursor()

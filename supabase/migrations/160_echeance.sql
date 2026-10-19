@@ -166,10 +166,16 @@ select a.user_id,
 from public.application_event e
 join public.application a on a.id = e.application_id
 left join public.opportunity o on o.id = a.opportunity_id
-where (e.step = 'oa' and e.due_at is not null
-       and (e.due_at at time zone 'Europe/Zurich')::date >= (now() at time zone 'Europe/Zurich')::date)
-   or (e.step in ('phone_screen', 'tech_interview', 'final_round')
-       and (e.occurred_at at time zone 'Europe/Zurich')::date >= (now() at time zone 'Europe/Zurich')::date)
+where ((e.step = 'oa' and e.due_at is not null
+        and (e.due_at at time zone 'Europe/Zurich')::date >= (now() at time zone 'Europe/Zurich')::date)
+    or (e.step in ('phone_screen', 'tech_interview', 'final_round')
+        and (e.occurred_at at time zone 'Europe/Zurich')::date >= (now() at time zone 'Europe/Zurich')::date))
+  -- Déjà là (le suivi des e-mails l'a écrite avec sa propre clé, ou la personne) : pas de doublon.
+  and not exists (
+    select 1 from public.echeance x
+    where x.application_id = a.id
+      and x.kind = case when e.step = 'oa' then 'test' else 'interview' end
+      and x.due_day = ((case when e.step = 'oa' then e.due_at else e.occurred_at end) at time zone 'Europe/Zurich')::date)
 on conflict (user_id, source_key) do nothing;
 
 notify pgrst, 'reload schema';
