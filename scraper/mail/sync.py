@@ -8,7 +8,7 @@ Rien du contenu d'un message n'est imprimé ni journalisé : seulement des nombr
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from mail import gmail, read
@@ -33,6 +33,7 @@ class Report:
     stopped: bool = False
     cursor: datetime | None = None
     error: str | None = None
+    done: list[Message] = field(default_factory=list)
 
 
 def candidates_of(sb, user_id: str) -> list[Candidate]:
@@ -79,55 +80,63 @@ def _fetch(box, cands: list[Candidate], since: datetime) -> list[Message]:
     return sorted((box.get(i) for i in ids), key=lambda m: m.received_at)
 
 
-def run(
+def read_all(
     sb,
-    box,
     model,
     user_id: str,
+    cands: list[Candidate],
+    messages: list[Message],
+    report: Report,
     *,
-    since: datetime,
+    channel: str,
     limit: int = LIMIT,
-    channel: str = "gmail",
     dry_run: bool = False,
+    unavailable: str = "Claude indisponible : lecture reportée à la prochaine passe",
 ) -> Report:
-    report = Report()
-    cands = candidates_of(sb, user_id)
-    if cands:
-        messages = _fetch(box, cands, since)
-        report.fetched = len(messages)
-        known = _already(sb, user_id, channel, [m.key for m in messages])
-        for m in messages:
-            if m.key in known:
-                report.already += 1
-                report.cursor = m.received_at
-                continue
-            attachment = attach(m, cands)
-            if attachment is None:
-                report.skipped += 1
-                report.cursor = m.received_at
-                continue
-            if report.read >= limit:
-                break
-            try:
-                reading = read.read(model, m, attachment)
-            except (BackendUnavailable, RoutingError):
-                report.stopped = True
-                report.error = (
-                    "Claude indisponible sur ce Mac : lecture reportée à la prochaine passe"
-                )
-                break
-            except Exception:  # noqa: BLE001 — réponse hors contrat : le message est compté, pas relu
-                report.read += 1
-                report.failed += 1
-                report.cursor = m.received_at
-                continue
-            report.read += 1
-            if not dry_run:
-                sb.rpc(
-                    "mail_record", {"p_user": user_id, "p_msg": payload(m, attachment, reading)}
-                ).execute()
-                report.recorded += 1
+    """Lit des messages déjà récupérés, du plus ancien au plus récent. `report.done` : ceux
+    dont on a fini (lus, déjà lus, hors candidatures, illisibles) — pas ceux laissés pour la
+    passe suivante (limite atteinte, Claude indisponible)."""
+    report.fetched += len(messages)
+    known = _already(sb, user_id, channel, [m.key for m in messages])
+    for m in messages:
+        if m.key in known:
+            report.already += 1
             report.cursor = m.received_at
+            report.done.append(m)
+            continue
+        attachment = attach(m, cands)
+        if attachment is None:
+            report.skipped += 1
+            report.cursor = m.received_at
+            report.done.append(m)
+            continue
+        if report.read >= limit:
+            break
+        try:
+            reading = read.read(model, m, attachment)
+        except (BackendUnavailable, RoutingError):
+            report.stopped = True
+            report.error = unavailable
+            break
+        except Exception:  # noqa: BLE001 — réponse hors contrat : le message est compté, pas relu
+            report.read += 1
+            report.failed += 1
+            report.cursor = m.received_at
+            report.done.append(m)
+            continue
+        report.read += 1
+        if not dry_run:
+            sb.rpc(
+                "mail_record", {"p_user": user_id, "p_msg": payload(m, attachment, reading)}
+            ).execute()
+            report.recorded += 1
+        report.cursor = m.received_at
+        report.done.append(m)
+    return report
+
+
+def finish(sb, user_id: str, channel: str, report: Report, *, dry_run: bool = False) -> Report:
+    """Note la passe (`mail_seen`) : jusqu'où, et la dernière erreur en clair."""
     if report.failed and not report.error:
         s = "s" if report.failed > 1 else ""
         report.error = f"{report.failed} message{s} non lu{s} (réponse du modèle illisible)"
@@ -142,3 +151,33 @@ def run(
             },
         ).execute()
     return report
+
+
+def run(
+    sb,
+    box,
+    model,
+    user_id: str,
+    *,
+    since: datetime,
+    limit: int = LIMIT,
+    channel: str = "gmail",
+    dry_run: bool = False,
+) -> Report:
+    """Une passe sur la boîte Gmail du propriétaire."""
+    report = Report()
+    cands = candidates_of(sb, user_id)
+    if cands:
+        read_all(
+            sb,
+            model,
+            user_id,
+            cands,
+            _fetch(box, cands, since),
+            report,
+            channel=channel,
+            limit=limit,
+            dry_run=dry_run,
+            unavailable="Claude indisponible sur ce Mac : lecture reportée à la prochaine passe",
+        )
+    return finish(sb, user_id, channel, report, dry_run=dry_run)
