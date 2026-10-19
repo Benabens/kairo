@@ -68,6 +68,12 @@ export default function ConfidentialitePage() {
             Base : exécution du contrat, pour une fonction que vous activez et pouvez arrêter à tout moment.
           </li>
           <li>
+            <b>Mon CV</b> — les lignes de votre CV (jamais l&apos;en-tête ni vos coordonnées), ce que vous écrivez
+            pour les préparer, les propositions du modèle et vos préparations d&apos;entretien. Pour vous préparer
+            aux entretiens. Le PDF est lu dans votre navigateur ; seules les lignes que vous validez sont
+            enregistrées. Base : exécution du contrat.
+          </li>
+          <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de
             client et d&apos;abonnement Stripe, preuve de votre acceptation des conditions. Pour appliquer les
             quotas, facturer et tenir la comptabilité. Bases : exécution du contrat, obligation légale, intérêt
@@ -140,17 +146,17 @@ export default function ConfidentialitePage() {
         <h2>4. Intelligence artificielle</h2>
         <p>
           La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
-          lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances et celle des
-          e-mails de recruteurs passent par le modèle Claude d&apos;Anthropic. Seuls les éléments nécessaires
-          à la tâche sont envoyés. Un bilan collé n&apos;est gardé que le temps de sa lecture, quinze minutes
-          au plus, puis effacé : seules les échéances que vous validez sont enregistrées, avec la phrase du
-          bilan qui les dit. Ces prestataires s&apos;engagent contractuellement à ne pas entraîner leurs
-          modèles sur ces données. Aucune décision produisant un effet juridique n&apos;est prise
-          automatiquement : une note classe des offres pour vous, c&apos;est vous qui décidez de postuler. Un
-          e-mail de recruteur ne change le statut d&apos;une candidature que si sa lecture est sûre (phrase
-          retrouvée mot pour mot, expéditeur authentifié) ; ce changement est affiché dans le Courrier et vous
-          l&apos;annulez d&apos;un clic. Kairo ne répond jamais à un e-mail et ne suit aucun lien qu&apos;il
-          contient.
+          lecture des notes de la Capture, celle d&apos;un bilan collé dans la page Échéances, celle des
+          e-mails de recruteurs et les propositions de « Mon CV » passent par le modèle Claude
+          d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan collé n&apos;est
+          gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les échéances que
+          vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires
+          s&apos;engagent contractuellement à ne pas entraîner leurs modèles sur ces données. Aucune décision
+          produisant un effet juridique n&apos;est prise automatiquement : une note classe des offres pour
+          vous, c&apos;est vous qui décidez de postuler. Un e-mail de recruteur ne change le statut d&apos;une
+          candidature que si sa lecture est sûre (phrase retrouvée mot pour mot, expéditeur authentifié) ; ce
+          changement est affiché dans le Courrier et vous l&apos;annulez d&apos;un clic. Kairo ne répond jamais
+          à un e-mail et ne suit aucun lien qu&apos;il contient.
         </p>
       </section>
       <section>

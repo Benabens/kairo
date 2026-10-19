@@ -128,6 +128,27 @@ entretien Teams… / En attente de réponse / Refus »). Vercel n'appelle aucun 
 - Essai réel : `cd scraper && uv run python agenda_probe.py` (bilans fictifs, abonnement du
   propriétaire). Le 20/10 : 21 éléments sur 21 cités, aucune date calculée.
 
+## « Mon CV » : job `cv_sheet` (20/10/2026, migration 165)
+
+Vercel n'appelle aucun modèle. La page « Mon CV » marque des lignes « à proposer »
+(`cv_sheet_request`, RPC bornée : 60 lignes à la fois, 60 demandes par heure) ; un seul job
+`cv_sheet` ouvert par compte vide la file de ses lignes, **une ligne = un appel = un élément du
+quota** `cv_sheets_per_month` (20 / 200, défaut à confirmer, hors offre affichée).
+
+- Propriétaire → `claude-cli` (Mac : la voie rapide de `--captures` prend une ligne par passage,
+  le LaunchAgent `--once` jusqu'à 20) ; tout autre compte → `sdk` (Railway, même voie rapide),
+  quota et plafonds vérifiés avant chaque appel, `KAIRO_CV_PUBLIC=0` coupe.
+- Le modèle ne lit que les lignes du CV que la personne a validées et ce qu'elle a écrit pour la
+  ligne, sa ligne parente et ses puces : jamais le PDF, jamais l'en-tête (il n'est pas enregistré).
+- `scraper/cv_sheet.py` ancre la réponse avant de l'écrire : citation absente de sa source →
+  retirée ; texte au nombre absent des sources → jeté (`apply/figures.added`) ; lien sans source
+  → jeté ; Mermaid nettoyé (pas de `click`, de lien, de balise). L'écran rejoue citations et
+  nombres (`app/src/lib/cv/sheet.ts`) et marque « à confirmer » ce qui n'a plus de source ; les
+  deux suivent les témoins `scraper/tests/fixtures/cvprep/`.
+- Le worker n'écrit que `cv_line.proposal` (droits par colonne) ; ce que la personne a écrit
+  (`sheet`) n'est jamais remplacé. Un échec (quota, plafond, coupé, panne) se dit sur la ligne
+  (`proposal_error`), jamais avec du contenu dans la file ni dans un journal.
+
 ## Schéma
 
 ```

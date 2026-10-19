@@ -216,6 +216,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   - **Plan** : choses à travailler cochées par semaine (boîtes), rappel daté ; jamais de score ni de série à tenir.
   - **S'entraîner** sur un exercice inventé : même écran que pour mes exercices, l'étiquette d'origine sous le titre ; sur
     téléphone le fil d'Ariane se réduit à « Entretiens / l'exercice ».
+- **Mon CV (20/10, `styles/cv.css`)** : deux colonnes ≥ 1100 px — les lignes du CV (`.dcard`, collante, rangées 34 px, puce en retrait, état à droite : « Préparée » `--ok`, « Proposition à relire » accent, « En file », « Quota atteint » `--warn`) et la Fiche (sections en filets, titres 13 / 600). Ce que le modèle propose porte un filet gauche `--accent-line` et le badge PROPOSITION ; un fait sans source vérifiée, le badge À CONFIRMER (ambre pointillé, comme « à préciser ») et sa raison. Diagramme Mermaid aux couleurs des tokens, sans ombre. Impression : thème clair le temps du dialogue.
 
 ## Motion
 

@@ -105,7 +105,7 @@ jobs:
         run: >-
           uv run --frozen pytest -q tests/test_tenancy_rest.py tests/test_account_score_rest.py
           tests/test_rerank_rest.py tests/test_alerts_rest.py tests/test_head_text_rest.py
-          tests/test_capture_rest.py
+          tests/test_capture_rest.py tests/test_cv_sheet_rest.py
       - name: App · deux comptes
         working-directory: app
         # L'un après l'autre : tenancy-rest vide `llm_job`, capture-rest y suit ses jobs.
@@ -116,3 +116,4 @@ jobs:
           npx tsx --test src/lib/__tests__/prep-rest.test.mts
           npx tsx --test src/lib/__tests__/agenda-rest.test.mts
           npx tsx --test src/lib/__tests__/reseau-chemins-rest.test.mts
+          npx tsx --test src/lib/__tests__/cv-rest.test.mts
