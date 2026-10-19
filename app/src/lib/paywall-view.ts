@@ -2,16 +2,11 @@
  * Ce que dit la page d'abonnement (`/abonnement`) selon où en est le compte — partie PURE,
  * testée. Une seule offre (Kairo Pro, 9 € par mois ou 79 € par an), aucun essai.
  */
+import { LIVE_SUBSCRIPTION_STATUSES } from "./paywall";
 import { PRICES } from "./plans";
 
 /** L'annuel ramené au mois, pour comparer (« 6,58 »). */
 export const yearlyPerMonth = (PRICES.yearlyEur / 12).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/**
- * Statuts Stripe d'un abonnement qui existe encore : un nouveau paiement serait un SECOND
- * abonnement (la route de paiement le refuse, 409). Il se règle dans le portail.
- */
-export const LIVE_SUBSCRIPTION_STATUSES: readonly string[] = ["active", "trialing", "past_due", "unpaid", "paused", "incomplete"];
 
 export interface PaywallInput {
   /** Statut Stripe de la ligne `subscription` (`none` : jamais abonné). */

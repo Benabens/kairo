@@ -66,6 +66,12 @@ export const SUBSCRIPTION_REQUIRED = "Abonnement requis\u00a0: abonne-toi sur Ka
 export const ACTIVE_STATUSES: readonly string[] = ["active", "trialing", "past_due"];
 export const PERIOD_GRACE_MS = 3 * 86_400_000;
 
+/**
+ * Statuts Stripe d'un abonnement qui existe encore : un nouveau paiement serait un SECOND
+ * abonnement (la route de paiement le refuse, 409). Il se règle dans le portail.
+ */
+export const LIVE_SUBSCRIPTION_STATUSES: readonly string[] = ["active", "trialing", "past_due", "unpaid", "paused", "incomplete"];
+
 export function subscriptionRunning(
   row: { plan: string | null; status: string | null; currentPeriodEnd: string | null } | null,
   now: Date = new Date(),
