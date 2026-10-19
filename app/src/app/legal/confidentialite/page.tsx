@@ -88,8 +88,9 @@ export default function ConfidentialitePage() {
         <h2>3. Les contacts que vous enregistrez dans le Réseau</h2>
         <p>
           Le Réseau contient des données sur d&apos;autres personnes : nom, poste, organisation, coordonnées
-          professionnelles, liens entre contacts, notes sur vos échanges. Elles viennent de vous, par saisie ou
-          par la Capture d&apos;un texte.
+          professionnelles, liens entre contacts, notes sur vos échanges. Elles viennent de vous : par saisie, par
+          la Capture d&apos;un texte, ou par l&apos;import de vos propres exports (votre fichier de relations
+          LinkedIn, vos contacts Google ou une vCard).
         </p>
         <ul>
           <li>
@@ -111,7 +112,21 @@ export default function ConfidentialitePage() {
             l&apos;efface.
           </li>
           <li>
-            <b>Durée.</b> Tant que vous gardez le contact ; tout est effacé avec votre compte.
+            <b>Import de vos contacts (carnet).</b> Le fichier est lu dans votre navigateur ; Kairo n&apos;en
+            garde que le nom, l&apos;entreprise, le poste, la date de mise en relation, l&apos;adresse du profil
+            LinkedIn et l&apos;e-mail — jamais un téléphone, une adresse postale, un anniversaire ou une note.
+            Ces personnes ne servent qu&apos;à vous montrer, à vous seul, qui peut vous ouvrir une porte dans une
+            entreprise (« Chemins ») ; elles ne sont envoyées à aucun modèle d&apos;IA, et Kairo ne lit jamais
+            LinkedIn lui-même. Vous effacez un carnet entier depuis Réseau › Chemins ; « Ignorer » écarte une
+            personne de vos chemins et s&apos;en souvient au prochain import.
+          </li>
+          <li>
+            <b>Rien de deviné.</b> Kairo ne déduit d&apos;un nom ou d&apos;un indice ni un lien entre deux
+            personnes, ni une appartenance (communauté, origine, religion ou toute autre donnée sensible) : seuls
+            comptent les liens et les groupes que vous avez posés vous-même.
+          </li>
+          <li>
+            <b>Durée.</b> Tant que vous gardez le contact ou le carnet ; tout est effacé avec votre compte.
           </li>
           <li>
             <b>Droits des personnes enregistrées.</b> Si vous pensez figurer dans le Réseau d&apos;un

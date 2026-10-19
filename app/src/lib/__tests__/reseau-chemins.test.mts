@@ -277,3 +277,12 @@ describe("chemins : affinités avec ton parcours", () => {
     assert.deepEqual(r.paths[0].affinities.map((a) => a.kind), ["ecole"]);
   });
 });
+
+describe("chemins : une personne, une fois", () => {
+  it("la même personne dans deux carnets (même e-mail ou même profil) n'est qu'un chemin", () => {
+    const li = carnetRow({ email: "marc@example.com" });
+    const google = carnetRow({ id: "c2", source: "google", linkedinUrl: null, connectedOn: null, email: "marc@example.com" });
+    const r = P.findPaths(input({ carnet: [li, google] }));
+    assert.equal(r.paths.length, 1);
+  });
+});

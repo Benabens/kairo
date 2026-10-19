@@ -352,8 +352,13 @@ export function findPaths(input: PathInput): PathResult {
   // Le carnet : une personne reconnue enrichit sa fiche (sans jamais la contredire) ; les autres sont des nœuds à part.
   const toConfirm: PathResult["toConfirm"] = [];
   let carnetAtTarget = false;
+  // Une personne présente dans deux carnets (même profil LinkedIn ou même e-mail) n'en fait qu'une.
+  const carnetSeen = new Set<string>();
   for (const e of input.carnet) {
     if (e.dismissed) continue;
+    const ids = [e.linkedinUrl, e.email].filter((v): v is string => Boolean(v));
+    if (!e.personId && ids.some((v) => carnetSeen.has(v))) continue;
+    for (const v of ids) carnetSeen.add(v);
     const org = e.companyKey ? nodeOfCompany(e.companyKey) : null;
     if (org && targets.has(org)) carnetAtTarget = true;
     const membership = (): Membership | null =>

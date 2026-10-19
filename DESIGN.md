@@ -172,6 +172,13 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     la page légère hors shell (réécriture selon l'appareil) ; `n` y mène depuis tout écran ; saisie → lecture → validation
     champ par champ (cases à cocher, lien à préciser en pointillé ambre, « déduit : … » pour une fin de poste proposée) →
     « Créer la fiche » / « Ajouter à la fiche » ; barre d'action collante opaque.
+  - **Chemins (20/10, `/reseau/chemins`)** : onglets « Contacts · Chemins » soulignés dans l'en-tête du Réseau ;
+    recherche d'une entreprise (datalist : organisations du Réseau, entreprises des candidatures) ; à gauche les
+    panneaux Chemins / À confirmer / Sans chemin, à droite (340 px, empilée sous 1100 px) Ton parcours et Ton
+    carnet. Rangée de chemin : degré en étiquette mono (1er vert `--ok`, 2e accent, 3e neutre) | avatar | phrase
+    (noms en ink, « comment » en ink-3, flèches ink-4, fin en ink) + « lien fort / moyen / faible · Preuves : … »
+    + affinités en `.r-tag` + citations `.r-quote` | « Écrire à … » / « Demander à … » ; le brouillon s'ouvre
+    dans la rangée (`.r-form`, tu / vous en `.seg`, « Copier » en primaire). Rien de présélectionné dans « Lier ».
   - **Aujourd'hui** : l'encart « Réseau » (carte) : « N signaux bien notés (70+) où tu as un contact → » vers l'Inbox filtrée
     (`?reseau=1`, filtre « Avec un contact »), puis les trois rappels les plus proches (« Fait » / « Ouvrir »).
 
@@ -252,6 +259,10 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
   limite, relance qu'elle a programmée) — page Échéances, blocs d'Aujourd'hui ; jamais « deadline » à l'écran.
   **bilan** : le texte libre qu'elle colle pour les mettre à jour (« Coller un bilan ») ; Kairo en montre la
   lecture, à valider, avant d'écrire (glossaire complet : `CONTEXT.md`).
+- **chemin** : la suite de liens prouvés de toi à une personne liée à une entreprise (« 1er degré » : tu la
+  connais) ; **carnet** : les personnes importées de tes exports (LinkedIn, contacts), hors Réseau ; **ton
+  parcours** : ce que tu as dit de toi (écoles, employeurs, groupes, villes) ; **affinité** : ce qu'une personne
+  partage avec ton parcours. Glossaire complet : `CONTEXT.md`.
 - **rappel** : une chose à faire pour un contact (anniversaire, relance, événement) ; **rencontre** : ce que la Capture
   enregistre (« Noter une rencontre ») ; **dernier échange** : la date du dernier contact réel (une simple note ne la bouge pas).
 Motion : le stagger d'entrée des listes ne joue qu'au premier montage d'une page (`useEntrance`), jamais au changement d'espace ou de filtre.

@@ -27,14 +27,17 @@ Référence active de l'espace **Réseau** de Kairo (l'historique de sa construc
   cette documentation technique ne constitue pas une validation juridique. Sans session valide,
   les routes refusent la requête avant les fixtures et avant tout appel. Seul le bypass local
   explicite `DEV_SKIP_AUTH=true` peut exercer les fixtures sans Supabase.
+- **`/reseau/chemins`** (20/10) : qui peut t'ouvrir une porte dans une entreprise — chemins prouvés, carnet
+  importé (LinkedIn, Google, vCard), ton parcours, brouillon de message. Référence : `docs/CHEMINS.md`.
 - **Offres** : bloc « Ton réseau ici » dans la fiche d'offre ; bloc Réseau d'Aujourd'hui
   (rappels + « N signaux 70+ où tu as un contact ») ; filtre Inbox « Avec un contact »
   (`/inbox?reseau=1`).
 
 ## Données (schéma Postgres `reseau`)
-`person`, `organization`, `person_organization` (+ `relation_kind`, `evidence`),
-`organization_alias`, `fact`, `interaction`, `reminder`, `person_link`, `person_group`,
-`person_group_member`. Un lien sans type (`relation_kind` vide, migration 117) est un lien « à
+`person` (+ `tie_kind`, `tie_label`, 145), `organization`, `person_organization` (+ `relation_kind`,
+`evidence`, `source_kind`, `source_ref` : la preuve du lien, 145), `organization_alias`, `fact`, `interaction`,
+`reminder`, `person_link` (+ `kind`, `source_kind`, `evidence`, 145), `person_group`, `person_group_member`,
+`self_tie` (ton parcours, 146), `carnet_entry` (le carnet, 147). Un lien sans type (`relation_kind` vide, migration 117) est un lien « à
 préciser » : la note citait l'organisation sans dire le lien. Il n'est jamais lu comme « y
 travaille » (`relationFromDb`), se précise par le sélecteur de la fiche ou par une note suivante,
 et vient après les liens connus (`relationRank`). RLS propriétaire `owner_id = (select auth.uid())`. Migrations
@@ -65,4 +68,5 @@ RPC (`public`, security invoker, refusées à `anon`) :
 - En bypass dev local (service-role, sans session), les RPC filtrent sur `auth.uid()` : le bloc
   « Ton réseau ici » et les offres ouvertes sont vides en local. Pour vérifier une RPC :
   `set local role authenticated` + claims du propriétaire, dans une transaction annulée.
-- Pas de suppression de contact dans l'interface (les données ne sont jamais effacées).
+- Pas de suppression de contact dans l'interface (les données ne sont jamais effacées). Le carnet, lui,
+  s'efface par source (Réseau › Chemins) : ce sont des données de tiers importées en masse.
