@@ -68,8 +68,31 @@ export async function fetchCompanyPrep(companyKey: string): Promise<CompanyPrep>
       plan: demo.demoPlan(companyKey),
       variants: demo.demoVariants(exercises.map((e) => e.id)),
       work: {
-        interviews: mine.map((i) => ({ id: i.id, heldOn: i.heldOn, kind: i.kind, title: i.title, role: i.role, outcome: i.outcome, prepRoundKey: demo.demoRound(i.id) })),
-        exercises: exercises.map((e) => ({ id: e.id, interviewId: e.interviewId, title: e.title, difficulty: e.difficulty, oralPrompt: e.oralPrompt, readyAt: demo.demoReady(e.id) })),
+        interviews: mine.map((i) => ({
+          id: i.id,
+          heldOn: i.heldOn,
+          kind: i.kind,
+          title: i.title,
+          role: i.role,
+          outcome: i.outcome,
+          prepRoundKey: demo.demoRound(i.id),
+          platform: i.platform,
+          language: i.language,
+          durationMinutes: i.durationMinutes,
+          takeaways: i.takeaways,
+        })),
+        exercises: mine.flatMap((i) => {
+          const record = demoInterview(i.id);
+          return (record?.exercises ?? []).map((e) => ({
+            id: e.id,
+            interviewId: e.interviewId,
+            title: e.title,
+            difficulty: e.difficulty,
+            oralPrompt: e.oralPrompt,
+            readyAt: demo.demoReady(e.id),
+            answers: (record?.answers ?? []).filter((a) => a.exerciseId === e.id).length,
+          }));
+        }),
       },
     };
   }

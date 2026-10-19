@@ -3,6 +3,8 @@
  *   Vérifié · source officielle — Vérifié · tu l'as passé (privé) — Non officiel · d'après des retours de candidats.
  */
 import { formatDateFull } from "@/lib/format";
+import { KIND_LABELS } from "@/lib/interviews/model";
+import type { CommonKind } from "@/lib/prep/catalog";
 import type { Standing } from "@/lib/prep/logic";
 import type { Source } from "@/lib/prep/types";
 import { Icon } from "@/components/ui/icons";
@@ -60,5 +62,29 @@ export function Quotes({ sources }: { sources: Source[] }) {
         </blockquote>
       ))}
     </details>
+  );
+}
+
+/** Les types de tour communs à toutes les fiches, chacun avec chez combien il est vérifié. */
+export function CommonKinds({ sheets, kinds }: { sheets: number; kinds: CommonKind[] }) {
+  if (sheets < 2) return <p className="iv-pad iv-prose">Une seule fiche pour l&apos;instant : rien de commun à montrer encore.</p>;
+  if (kinds.length === 0) return <p className="iv-pad iv-prose">Aucun type de tour ne se retrouve dans toutes les fiches.</p>;
+  return (
+    <ul className="prep-facts iv-pad">
+      {kinds.map((k) => (
+        <li key={k.kind}>
+          <span>
+            {KIND_LABELS[k.kind]}, dans les {k.sheets} fiches
+            {k.official === k.sheets ? (
+              <span className="lv lv-official lv-inline">Vérifié dans les {k.sheets}</span>
+            ) : (
+              <span className="lv lv-candidates lv-inline">
+                {k.official ? `Vérifié dans ${k.official}, ailleurs d'après des candidats` : "D'après des retours de candidats"}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

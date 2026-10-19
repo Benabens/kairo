@@ -9,16 +9,18 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AttemptInput } from "../interviews/input";
-import { isAttemptStatus, isTestStatus, type Attempt, type TestResult } from "../interviews/model";
+import { toAttempt, type Read } from "../interviews/db";
+import type { Attempt } from "../interviews/model";
 
 export const PREP_UNAVAILABLE = "La préparation n'est pas encore disponible. Réessaie plus tard.";
 
-export type Read<T> = { available: true; value: T } | { available: false };
+export type { Read };
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
+/** Table ou colonne de la 143 absente (`interviews/db` ne connaît que les tables de la 142). */
 function isMissing(error: { code?: string }): boolean {
   return ["PGRST205", "42P01", "PGRST202", "42883", "42703", "PGRST204"].includes(error.code ?? "");
 }
@@ -26,7 +28,7 @@ function isMissing(error: { code?: string }): boolean {
 function failure(error: { code?: string; message: string }): Error {
   if (isMissing(error)) return new Error(PREP_UNAVAILABLE);
   if (/prep_plan_one_per_company/.test(error.message)) return new Error("Ce plan existe déjà.");
-  if (/_cap:/.test(error.message)) return new Error("Tu as atteint le nombre maximal pour ce plan : supprime ce qui ne sert plus.");
+  if (/_cap:/.test(error.message)) return new Error("Tu as atteint le nombre maximal de lignes de ce type : supprime ce qui ne sert plus.");
   if (error.code === "23514") return new Error("Un champ est trop long ou n'a pas la forme attendue.");
   console.warn("[kairo/preparation] écriture refusée :", error.code ?? "sans code");
   return new Error("L'enregistrement n'a pas abouti. Réessaie.");
@@ -53,10 +55,25 @@ export interface Plan {
   sessions: PlanSession[];
 }
 
+/** Un de mes entretiens chez une entreprise, vu depuis sa préparation. */
+export interface MyInterview {
+  id: string;
+  heldOn: string;
+  kind: string;
+  title: string | null;
+  role: string | null;
+  outcome: string;
+  prepRoundKey: string | null;
+  platform: string | null;
+  language: string | null;
+  durationMinutes: number | null;
+  takeaways: string | null;
+}
+
 /** Ce que le compte a fait autour d'une entreprise : ses entretiens (avec leur tour) et leurs exercices. */
 export interface MyCompanyWork {
-  interviews: { id: string; heldOn: string; kind: string; title: string | null; role: string | null; outcome: string; prepRoundKey: string | null }[];
-  exercises: { id: string; interviewId: string; title: string; difficulty: string | null; oralPrompt: string | null; readyAt: string | null }[];
+  interviews: MyInterview[];
+  exercises: { id: string; interviewId: string; title: string; difficulty: string | null; oralPrompt: string | null; readyAt: string | null; answers: number }[];
 }
 
 const SESSIONS_SHOWN = 400;
@@ -155,8 +172,12 @@ export async function deleteSession(sb: SupabaseClient, sessionId: string): Prom
 export async function readWork(sb: SupabaseClient, interviewIds: string[]): Promise<Read<MyCompanyWork>> {
   if (interviewIds.length === 0) return { available: true, value: { interviews: [], exercises: [] } };
   const [interviews, exercises] = await Promise.all([
-    sb.from("interview").select("id,held_on,kind,title,role,outcome,prep_round_key").in("id", interviewIds),
-    sb.from("interview_exercise").select("id,interview_id,title,difficulty,oral_prompt,ready_at").in("interview_id", interviewIds).order("position"),
+    sb.from("interview").select("id,held_on,kind,title,role,outcome,prep_round_key,platform,language,duration_minutes,takeaways").in("id", interviewIds),
+    sb
+      .from("interview_exercise")
+      .select("id,interview_id,title,difficulty,oral_prompt,ready_at,interview_answer(count)")
+      .in("interview_id", interviewIds)
+      .order("position"),
   ]);
   for (const res of [interviews, exercises]) {
     if (res.error) {
@@ -175,6 +196,10 @@ export async function readWork(sb: SupabaseClient, interviewIds: string[]): Prom
         role: str(r.role),
         outcome: String(r.outcome ?? "pending"),
         prepRoundKey: str(r.prep_round_key),
+        platform: str(r.platform),
+        language: str(r.language),
+        durationMinutes: num(r.duration_minutes),
+        takeaways: str(r.takeaways),
       })),
       exercises: ((exercises.data ?? []) as Row[]).map((r) => ({
         id: String(r.id),
@@ -183,6 +208,7 @@ export async function readWork(sb: SupabaseClient, interviewIds: string[]): Prom
         difficulty: str(r.difficulty),
         oralPrompt: str(r.oral_prompt),
         readyAt: str(r.ready_at),
+        answers: num((Array.isArray(r.interview_answer) ? (r.interview_answer as Row[])[0] : null)?.count) ?? 0,
       })),
     },
   };
@@ -210,30 +236,6 @@ export async function setExerciseReady(sb: SupabaseClient, exerciseId: string, r
 const ATTEMPT_COLS =
   "id,exercise_key,started_at,finished_at,elapsed_seconds,time_limit_seconds,code,tests,status,passed,failed,output,results,created_at";
 
-function toAttempt(r: Row): Attempt {
-  const results: TestResult[] = Array.isArray(r.results)
-    ? (r.results as Row[]).flatMap((x): TestResult[] =>
-        typeof x?.name === "string" && isTestStatus(x.status) ? [{ name: x.name, status: x.status, message: str(x.message) }] : [],
-      )
-    : [];
-  return {
-    id: String(r.id),
-    exerciseId: String(r.exercise_key),
-    startedAt: String(r.started_at),
-    finishedAt: String(r.finished_at),
-    elapsedSeconds: num(r.elapsed_seconds) ?? 0,
-    timeLimitSeconds: num(r.time_limit_seconds),
-    code: String(r.code ?? ""),
-    tests: str(r.tests),
-    status: isAttemptStatus(r.status) ? r.status : "error",
-    passed: num(r.passed) ?? 0,
-    failed: num(r.failed) ?? 0,
-    output: str(r.output),
-    results,
-    createdAt: String(r.created_at ?? ""),
-  };
-}
-
 export async function readInventedPractice(sb: SupabaseClient, exerciseKey: string): Promise<Read<{ tests: string | null; attempts: Attempt[] }>> {
   const [practice, attempts] = await Promise.all([
     sb.from("prep_practice").select("tests").eq("exercise_key", exerciseKey).maybeSingle(),
@@ -247,7 +249,7 @@ export async function readInventedPractice(sb: SupabaseClient, exerciseKey: stri
   }
   return {
     available: true,
-    value: { tests: str((practice.data as Row | null)?.tests), attempts: ((attempts.data ?? []) as Row[]).map(toAttempt) },
+    value: { tests: str((practice.data as Row | null)?.tests), attempts: ((attempts.data ?? []) as Row[]).map((r) => toAttempt(r, "exercise_key")) },
   };
 }
 
@@ -276,7 +278,7 @@ export async function insertInventedAttempt(sb: SupabaseClient, exerciseKey: str
     .select(ATTEMPT_COLS)
     .single();
   if (error) throw failure(error);
-  return toAttempt(data as Row);
+  return toAttempt(data as Row, "exercise_key");
 }
 
 /* ------------- Mes exercices inventés sur le modèle des miens (privés) ------------- */

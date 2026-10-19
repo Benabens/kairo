@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalogProblems } from "../prep/validate.ts";
-import { CATALOG } from "../prep/catalog.ts";
+import { CATALOG, commonGround, starterOf } from "../prep/catalog.ts";
 import type { Catalog, CompanySheet, Source } from "../prep/types.ts";
 
 const official: Source = { label: "Page carrières", url: "https://acme.example/careers", checkedOn: "2026-10-20", kind: "official" };
@@ -104,6 +104,25 @@ test("une clé d'exercice du catalogue ne prend jamais la forme réservée aux v
   ]);
 });
 
+test("un tour (hors l'issue) sans aucune source est refusé, même non officiel", () => {
+  const bad = sheet();
+  bad.rounds[1] = { ...bad.rounds[1], sources: [] };
+  bad.rounds.push({ slug: "offre", title: "Offre", kind: "other", reliability: "candidates", final: true, summary: "L'issue.", facts: [], sources: [], practiceTags: [] });
+  assert.deepEqual(catalogProblems(catalog([bad]), TODAY), ["acme-capital:technique : tour sans source."]);
+});
+
+test("ce qui est commun à une catégorie dit, type de tour par type de tour, chez combien c'est vérifié", () => {
+  const second = sheet({ key: "initech", name: "Initech", aliases: ["Initech"] });
+  second.rounds[1] = { ...second.rounds[1], reliability: "official", sources: [official] };
+  const c = catalog([sheet(), second]);
+  const { kinds } = commonGround(c.categories[0], c);
+  // Le test en ligne est officiel dans les deux fiches ; l'entretien technique, dans une seule.
+  assert.deepEqual(kinds, [
+    { kind: "online_test", sheets: 2, official: 2 },
+    { kind: "technical", sheets: 2, official: 1 },
+  ]);
+});
+
 test("le catalogue livré ne pose aucun problème", () => {
   assert.deepEqual(catalogProblems(CATALOG, TODAY), []);
 });
@@ -116,4 +135,9 @@ test("une entreprise se retrouve par son nom ou un alias déclaré, jamais par r
   const point72 = resolveCompany("Point72 Asset Management");
   assert.deepEqual([point72?.key, point72?.sheet, point72?.category.key], ["point72", null, "multi-manager"]);
   for (const other of ["Millennium Partners", "Citadel Securities", "Jane", ""]) assert.equal(resolveCompany(other), null, other);
+});
+
+test("le code de départ d'un exercice inventé : le même texte que le script des variantes (témoin)", () => {
+  // Même chaîne que STARTER dans scraper/tests/test_practice_variants.py.
+  assert.equal(starterOf({ imports: ["import pandas as pd"], signature: "f(x)" }), "import pandas as pd\n\n\ndef f(x):\n    # Ton code ici\n    raise NotImplementedError\n");
 });

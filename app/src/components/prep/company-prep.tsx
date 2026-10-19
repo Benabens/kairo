@@ -3,7 +3,8 @@
 /**
  * La préparation d'une entreprise : ce qu'on sait de son recrutement, tour par tour (catalogue
  * public, sourcé), puis ce qui est à moi (privé) : mes entretiens chez eux, le tour que j'ai
- * passé, mon plan. Une entreprise sans fiche propre montre ce que dit sa catégorie.
+ * passé, mon plan. Une entreprise sans fiche propre montre ce que dit sa catégorie. Mes exercices
+ * qui ne sont pas encore rangés dans un tour (entretien non relié, ou pas de fiche) restent visibles.
  */
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -11,18 +12,23 @@ import { localToday } from "@/lib/company-process";
 import { formatDateFull, formatDateShort } from "@/lib/format";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { KIND_LABELS, OUTCOME_LABELS, isKind, isOutcome } from "@/lib/interviews/model";
-import { exercisesFor, resolveCompany, type CompanyEntry } from "@/lib/prep/catalog";
+import { commonGround, exercisesFor, resolveCompany, roundKey, type CompanyEntry } from "@/lib/prep/catalog";
 import type { CompanyPrep } from "@/lib/prep/actions";
 import type { MyCompanyWork } from "@/lib/prep/db";
 import { reminderFor, roundStanding } from "@/lib/prep/logic";
 import { useAppState } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
-import { SourceLinks } from "./levels";
+import { CommonKinds, LevelBadge, SourceLinks } from "./levels";
+import { MyExercises } from "./my-exercises";
 import { PlanCard } from "./plan-card";
 import { RoundCard } from "./round-card";
 import { ExerciseRows } from "./exercise-rows";
 
 const day = (iso: string) => formatDateShort(`${iso.slice(0, 10)}T12:00:00Z`);
+const commonOf = (category: CompanyEntry["category"]) => {
+  const { sheets, kinds } = commonGround(category);
+  return { sheets: sheets.length, kinds };
+};
 
 export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: CompanyPrep }) {
   const state = useAppState();
@@ -45,6 +51,13 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
     const tests = new Set(work.interviews.filter((i) => i.kind === "online_test").map((i) => i.id));
     return work.exercises.filter((e) => tests.has(e.interviewId)).map((e) => e.id);
   }, [work]);
+
+  // Mes exercices hors d'un tour passé de la fiche : ils ne seraient montrés nulle part ailleurs.
+  const unplaced = useMemo(() => {
+    const placed = new Set((sheet?.rounds ?? []).filter((r) => !r.final).map((r) => roundKey(entry.key, r)));
+    const loose = new Set(work.interviews.filter((i) => !i.prepRoundKey || !placed.has(i.prepRoundKey)).map((i) => i.id));
+    return work.exercises.filter((e) => loose.has(e.interviewId));
+  }, [sheet, entry.key, work]);
 
   const checkedOn = sheet
     ? [...sheet.rounds.flatMap((r) => [...r.sources, ...r.facts.flatMap((f) => f.sources)]), ...sheet.facts.flatMap((f) => f.sources), ...(sheet.period?.sources ?? [])]
@@ -83,7 +96,7 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
                 <div className="dcard-head">
                   <Icon name="clock" size={16} className="dcard-ico" />
                   <h2 id="period-h">Calendrier</h2>
-                  <span className="lv lv-official iv-push"><Icon name="check" size={13} /> Vérifié · source officielle</span>
+                  <span className="iv-push"><LevelBadge standing={{ level: sheet.period.reliability }} /></span>
                 </div>
                 <div className="iv-pad prep-fact-line">
                   <span>{sheet.period.text}</span>
@@ -127,6 +140,8 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
                     <Link className="tlink-btn" href={`/entretiens/preparation/categorie/${category.key}`}>Voir ce qu&apos;on sait de la catégorie</Link>
                   </p>
                 </div>
+                <p className="prep-h3 iv-pad-x">Ce qui est commun aux fiches de la catégorie</p>
+                <CommonKinds {...commonOf(category)} />
                 {category.practiceTags.length ? (
                   <>
                     <p className="prep-h3 iv-pad-x">Pour t&apos;y préparer <span className="prep-badge">Inventés par Kairo</span></p>
@@ -135,6 +150,20 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
                 ) : null}
               </section>
             )}
+
+            {unplaced.length ? (
+              <section className="dcard" aria-labelledby="loose-h">
+                <div className="dcard-head">
+                  <Icon name="code" size={16} className="dcard-ico" />
+                  <h2 id="loose-h">Tes exercices chez {entry.name}</h2>
+                  <span className="dcount">{unplaced.length}</span>
+                </div>
+                <div className="iv-pad prep-practice prep-practice-card">
+                  {sheet ? <p className="prep-empty">Relie ton entretien à son tour pour les ranger dans le processus.</p> : null}
+                  <MyExercises exercises={unplaced} variants={prep.variants} />
+                </div>
+              </section>
+            ) : null}
           </div>
 
           <aside className="iv-side prep-side" aria-label="Ma préparation">
@@ -170,6 +199,7 @@ export function CompanyPrepView({ entry, prep }: { entry: CompanyEntry; prep: Co
                         {isOutcome(i.outcome) ? ` · ${OUTCOME_LABELS[i.outcome]}` : ""}
                         {` · ${work.exercises.filter((e) => e.interviewId === i.id).length} exercice(s)`}
                       </span>
+                      {i.takeaways ? <span className="prep-takeaway">« {i.takeaways} »</span> : null}
                     </Link>
                   ))}
                 </div>

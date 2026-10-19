@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PracticeWorkspace } from "@/components/interviews/practice-workspace";
-import { DIFFICULTY_LABELS, type Exercise } from "@/lib/interviews/model";
+import { DIFFICULTY_LABELS } from "@/lib/interviews/model";
 import { fetchInventedPractice } from "@/lib/prep/actions";
-import { starterOf, companyByKey, exerciseByKey } from "@/lib/prep/catalog";
+import { PRACTICE_TAG_LABELS, companyByKey, exerciseByKey, inventedExercise } from "@/lib/prep/catalog";
 
 export const metadata: Metadata = { title: "S'entraîner" };
-
-const FAMILIES = { "pandas-market": "Code sur données de marché", probability: "Probabilités", statistics: "Statistiques", "market-making": "Tenue de marché" } as const;
 
 export default async function CatalogExercisePage({
   params,
@@ -20,27 +18,7 @@ export default async function CatalogExercisePage({
   if (!ex) notFound();
   const from = companyByKey((await searchParams).de ?? "");
   const practice = await fetchInventedPractice(ex.key);
-  // Un exercice inventé, présenté comme un exercice de « S'entraîner » : mes tests s'il y en a,
-  // sinon les tests d'exemple.
-  const exercise: Exercise = {
-    id: ex.key,
-    interviewId: "",
-    position: 0,
-    title: ex.title,
-    difficulty: ex.difficulty,
-    format: null,
-    summary: ex.summary,
-    statement: ex.statement,
-    rules: ex.rules,
-    pitfalls: [],
-    toPractice: [],
-    signature: ex.signature,
-    starterCode: starterOf(ex),
-    oralPrompt: null,
-    tests: practice.tests ?? ex.exampleTests,
-    timeLimitMinutes: ex.timeLimitMinutes,
-    readyAt: null,
-  };
+  const exercise = inventedExercise({ ...ex, id: ex.key }, practice.tests);
   return (
     <PracticeWorkspace
       key={ex.key}
@@ -54,7 +32,7 @@ export default async function CatalogExercisePage({
         ...(from ? [{ label: from.name, href: `/entretiens/preparation/${from.key}` }] : []),
         { label: ex.title },
       ]}
-      meta={[DIFFICULTY_LABELS[ex.difficulty], ...ex.tags.map((t) => FAMILIES[t])]}
+      meta={[DIFFICULTY_LABELS[ex.difficulty], ...ex.tags.map((t) => PRACTICE_TAG_LABELS[t])]}
       badge="Inventé par Kairo"
       next={null}
       captures={[]}

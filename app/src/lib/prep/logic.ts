@@ -13,12 +13,15 @@ export type Standing =
  * « Tu l'as passé » ne vient que d'un entretien du compte rattaché à CE tour ; sinon le niveau du
  * catalogue (officiel, ou d'après des retours de candidats). Les deux ne se confondent jamais.
  */
+/** La clé d'un tour : « entreprise:tour » (c'est elle que garde `interview.prep_round_key`). */
+export const roundKey = (companyKey: string, round: Pick<Round, "slug">): string => `${companyKey}:${round.slug}`;
+
 export function roundStanding(
   round: Round,
   companyKey: string,
   myInterviews: readonly { id: string; heldOn: string; prepRoundKey: string | null }[],
 ): Standing {
-  const key = `${companyKey}:${round.slug}`;
+  const key = roundKey(companyKey, round);
   const passed = myInterviews.filter((i) => i.prepRoundKey === key).sort((a, b) => b.heldOn.localeCompare(a.heldOn))[0];
   if (passed) return { level: "passed", interviewId: passed.id, heldOn: passed.heldOn };
   return { level: round.reliability };
@@ -108,4 +111,10 @@ export function weekProgress(
     target: items.reduce((sum, i) => sum + (i.perWeek ?? 0), 0),
     total: sessions.filter((s) => out[s.itemId]).length,
   };
+}
+
+/** Un délai du rappel tel que l'écran le dit (« deux semaines avant… »). */
+export function daysInWords(days: number): string {
+  const words: Record<number, string> = { 7: "une semaine", 14: "deux semaines", 30: "un mois" };
+  return words[days] ?? `${days} jours`;
 }

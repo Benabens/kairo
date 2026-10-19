@@ -2641,7 +2641,7 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .lv-passed svg { color: var(--accent-bright); }
 .lv-candidates { color: var(--ink-2); border-style: dashed; border-color: color-mix(in oklab, var(--warn) 60%, var(--line)); background: transparent; }
 .lv-candidates svg { color: var(--warn); }
-.lv-inline { height: 20px; margin-left: 8px; font-size: 1.1rem; vertical-align: 1px; }
+.lv-inline { height: auto; min-height: 20px; max-width: calc(100% - 8px); margin-left: 8px; font-size: 1.1rem; vertical-align: 1px; white-space: normal; }
 
 /* Sources : liens courts, date de lecture, citations repliées */
 .src-list { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
@@ -2664,6 +2664,7 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .prep-cat-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .prep-row .iv-right { color: var(--ink-3); }
 .prep-foot { margin-top: 14px; max-width: 72ch; font-size: 1.15rem; line-height: 1.5; color: var(--ink-3); }
+.prep-foot.prep-legend { margin-top: 0; padding-bottom: 14px; }
 .prep-cat-link { color: var(--accent-bright); font-weight: 500; }
 .prep-cat-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .prep-h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; text-wrap: balance; }
@@ -2689,6 +2690,9 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .prep-facts { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; max-width: 76ch; list-style: none; }
 .prep-facts > li { display: flex; flex-direction: column; font-size: 1.25rem; line-height: 1.5; color: var(--ink); }
 .prep-card.unofficial .prep-facts > li { color: var(--ink-2); }
+.prep-mine-line { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; font-size: 1.2rem; color: var(--ink-2); }
+.prep-mine-line .k { color: var(--ink-3); }
+.prep-unoff { text-decoration: underline dashed color-mix(in oklab, var(--warn) 70%, var(--line-strong)); text-underline-offset: 3px; }
 .prep-reported { margin-top: 14px; padding-top: 12px; border-top: 1px dashed color-mix(in oklab, var(--warn) 45%, var(--line-strong)); }
 .prep-reported .prep-facts { margin-top: 8px; }
 .prep-reported .prep-facts > li { color: var(--ink-2); }
@@ -2701,6 +2705,9 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .prep-card.unofficial .prep-practice { border-top-color: var(--line); }
 .prep-practice h4 { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: 1.2rem; font-weight: 600; color: var(--ink-2); }
 .prep-practice h4:first-child { margin-top: 0; }
+.prep-practice-card { margin-top: 0; border-top: 0; }
+.prep-practice-card .prep-empty { margin-bottom: 8px; }
+.prep-takeaway { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 1.2rem; color: var(--ink-2); text-wrap: pretty; }
 .prep-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--r-1); border: 1px solid var(--line-strong); font-size: 1.1rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 .pr-brief .prep-badge { margin-top: 6px; width: fit-content; }
 .prep-ex-list { display: flex; flex-direction: column; list-style: none; }
@@ -2721,6 +2728,15 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .prep-mine .t { min-width: 0; display: flex; flex-direction: column; }
 .prep-mine .t b { font-size: 1.25rem; font-weight: 600; }
 .prep-mine .t .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Page catégorie : la suite des tours se lit en entier ; la période garde au plus 40 % de la ligne,
+   et passe dessous sur téléphone. */
+.prep-cat-row { grid-template-columns: minmax(0, 1fr) minmax(0, 40%); align-items: start; }
+.prep-cat-row .t .hint.prep-trail { white-space: normal; overflow: visible; text-wrap: pretty; }
+.prep-cat-row .prep-when { text-align: right; text-wrap: pretty; }
+@media (max-width: 720px) {
+  .prep-cat-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .prep-cat-row .prep-when { text-align: left; }
+}
 .plan-reminder { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
 .plan-reminder label { font-size: 1.2rem; font-weight: 500; color: var(--ink-2); }
 .plan-reminder .field-in { height: 30px; max-width: 170px; }

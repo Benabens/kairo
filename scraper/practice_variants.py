@@ -28,6 +28,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 HERE = Path(__file__).resolve().parent
 HARNESS = (HERE / "practice_harness.py").read_text(encoding="utf-8")
 VERIFY_TIMEOUT_S = 30
@@ -88,7 +90,7 @@ def copy_problems(source: dict, variant: dict) -> list[str]:
     for i in range(len(mine) - SHINGLE + 1):
         window = " ".join(mine[i : i + SHINGLE])
         if window in shingles:
-            out.append(f"consigne reprise de l'exercice d'origine (« {window} »)")
+            out.append(f"consigne reprise de l'exercice d'origine ({SHINGLE} mots de suite)")
             break
     return out
 
@@ -115,7 +117,7 @@ def _imports(variant: dict) -> str:
 
 
 def starter(variant: dict) -> str:
-    """Le code de départ, comme l'app le montre (`catalogStarter`)."""
+    """Le code de départ, comme l'app le montre (`starterOf`, témoin dans les tests)."""
     return f"{_imports(variant)}def {variant['signature']}:\n    # Ton code ici\n    raise NotImplementedError\n"
 
 
@@ -258,12 +260,8 @@ def _session(email: str):
 
 
 def _load_env(path: str | None) -> None:
-    if not path:
-        return
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
-        m = re.match(r"\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$", line)
-        if m and m.group(1) not in os.environ:
-            os.environ[m.group(1)] = m.group(2).strip().strip('"').strip("'")
+    if path:
+        load_dotenv(path, override=False)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -154,7 +154,8 @@ function toResource(r: Row): Resource {
   };
 }
 
-function toAttempt(r: Row): Attempt {
+/** Un essai lu en base ; `prep_attempt` (143) le range sous `exercise_key` au lieu de `exercise_id`. */
+export function toAttempt(r: Row, exerciseColumn: "exercise_id" | "exercise_key" = "exercise_id"): Attempt {
   const results: TestResult[] = Array.isArray(r.results)
     ? (r.results as Row[]).flatMap((x): TestResult[] =>
         typeof x?.name === "string" && isTestStatus(x.status) ? [{ name: x.name, status: x.status, message: str(x.message) }] : [],
@@ -162,7 +163,7 @@ function toAttempt(r: Row): Attempt {
     : [];
   return {
     id: String(r.id),
-    exerciseId: String(r.exercise_id),
+    exerciseId: String(r[exerciseColumn]),
     startedAt: String(r.started_at),
     finishedAt: String(r.finished_at),
     elapsedSeconds: num(r.elapsed_seconds) ?? 0,
@@ -270,7 +271,7 @@ export async function readAttempts(sb: SupabaseClient, exerciseId: string): Prom
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) throw failure(error);
-  return ((data ?? []) as Row[]).map(toAttempt);
+  return ((data ?? []) as Row[]).map((r) => toAttempt(r));
 }
 
 /** URL signées courtes des captures demandées (celles du compte : la politique du bucket le tient). */

@@ -21,16 +21,18 @@ import {
   setReminderAction,
 } from "@/lib/prep/actions";
 import type { Plan } from "@/lib/prep/db";
-import { weekProgress, weekStartOf, type Reminder } from "@/lib/prep/logic";
+import { REMINDER_LEAD_DAYS, TEST_AFTER_OPENING_DAYS, daysInWords, weekProgress, weekStartOf, type Reminder } from "@/lib/prep/logic";
+import { PREP_REMINDER_LEAD_DAYS } from "@/lib/todo";
 import type { PlanSuggestion } from "@/lib/prep/types";
 import { Icon } from "@/components/ui/icons";
 
 const day = (iso: string) => formatDateFull(`${iso.slice(0, 10)}T12:00:00Z`);
 
 function reminderReason(r: Reminder): string {
-  if (r.basis === "official") return `deux semaines avant l'ouverture officielle des candidatures (${day(r.from)})`;
-  if (r.basis === "opening") return `un an après l'ouverture de l'offre de cette année (${day(r.from)}), moins deux semaines`;
-  return `d'après la date de ton test (${day(r.from)}) : les candidatures ouvrent en général un mois plus tôt`;
+  const lead = daysInWords(REMINDER_LEAD_DAYS);
+  if (r.basis === "official") return `${lead} avant l'ouverture officielle des candidatures (${day(r.from)})`;
+  if (r.basis === "opening") return `un an après l'ouverture de l'offre de cette année (${day(r.from)}), moins ${lead}`;
+  return `d'après la date de ton test (${day(r.from)}) : les candidatures ouvrent en général ${daysInWords(TEST_AFTER_OPENING_DAYS)} plus tôt`;
 }
 
 export function PlanCard({
@@ -149,9 +151,9 @@ export function PlanCard({
             <label htmlFor="plan-remind">Rappel</label>
             <input id="plan-remind" className="field-in" type="date" value={plan.remindOn ?? ""} onChange={(e) => void setReminder(e.target.value)} />
             {plan.remindOn && reminder && plan.remindOn === reminder.date ? (
-              <p className="hint">Le {day(plan.remindOn)} : {reminderReason(reminder)}. Il apparaîtra dans « À faire » une semaine avant.</p>
+              <p className="hint">Le {day(plan.remindOn)} : {reminderReason(reminder)}. Il apparaîtra dans « À faire » {daysInWords(PREP_REMINDER_LEAD_DAYS)} avant.</p>
             ) : plan.remindOn ? (
-              <p className="hint">Le {day(plan.remindOn)}. Il apparaîtra dans « À faire » une semaine avant.</p>
+              <p className="hint">Le {day(plan.remindOn)}. Il apparaîtra dans « À faire » {daysInWords(PREP_REMINDER_LEAD_DAYS)} avant.</p>
             ) : reminder ? (
               <p className="hint">
                 Pas de rappel.{" "}

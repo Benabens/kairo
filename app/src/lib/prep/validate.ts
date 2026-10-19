@@ -5,6 +5,7 @@
  * Un problème = une phrase ; zéro problème pour livrer.
  */
 import { orgNameKey } from "../reseau/capture";
+import { roundKey } from "./logic";
 import type { Catalog, Fact, Round, Source } from "./types";
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -63,11 +64,13 @@ export function catalogProblems(catalog: Catalog, today: string): string[] {
     out.push(...sourceProblems(`${company.key} (ressources)`, company.resources.map((r) => ({ ...r, label: r.title })), today));
     const seen = new Set<string>();
     for (const round of company.rounds) {
-      const where = `${company.key}:${round.slug}`;
+      const where = roundKey(company.key, round);
       if (!SLUG.test(round.slug)) out.push(`${where} : clé de tour invalide.`);
       if (seen.has(round.slug)) out.push(`${where} : tour en double.`);
       seen.add(round.slug);
       out.push(...sourceProblems(where, round.sources, today));
+      // Ce qu'est le tour (son résumé) repose sur ses sources ; seule l'issue (l'offre) s'en passe.
+      if (!round.final && round.sources.length === 0) out.push(`${where} : tour sans source.`);
       if (round.reliability === "official" && !hasOfficial(round.sources)) out.push(`${where} : dit officiel sans source officielle.`);
       for (const fact of round.facts) out.push(...factProblems(where, fact, round, today));
       for (const tag of round.practiceTags) {

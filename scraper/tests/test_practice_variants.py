@@ -62,7 +62,8 @@ def test_une_variante_qui_reprend_le_titre_la_fonction_ou_la_consigne_est_refuse
     assert pv.copy_problems(SOURCE, copied) == [
         "titre repris de l'exercice d'origine",
         "même fonction que l'exercice d'origine (merge_books)",
-        "consigne reprise de l'exercice d'origine (« on reçoit deux tables d'ordres les »)",
+        # Jamais les mots de l'exercice d'origine dans ce que le script affiche.
+        "consigne reprise de l'exercice d'origine (6 mots de suite)",
     ]
 
 
@@ -141,3 +142,11 @@ def test_le_generateur_rend_les_raisons_quand_rien_ne_tient():
         "essai 1 : la solution du modèle ne passe pas ses tests (failed)",
         "essai 2 : la solution du modèle ne passe pas ses tests (failed)",
     ]
+
+
+# Même texte que `starterOf` de l'app (témoin : `prep-catalog.test.mts`).
+STARTER = "import pandas as pd\n\n\ndef f(x):\n    # Ton code ici\n    raise NotImplementedError\n"
+
+
+def test_le_code_de_depart_est_celui_que_l_app_montre():
+    assert pv.starter({"imports": ["import pandas as pd"], "signature": "f(x)"}) == STARTER

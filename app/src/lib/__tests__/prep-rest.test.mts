@@ -86,10 +86,12 @@ describe("Préparation (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_T
     const ex = psql(`insert into public.interview_exercise (user_id, interview_id, title) values ('${EVA}', '${iv}', 'Fusionner deux carnets') returning id`);
     await P.setInterviewRound(eva, iv, "acme-capital:test-en-ligne");
     await P.setExerciseReady(eva, ex, true);
+    psql(`insert into public.interview_answer (user_id, exercise_id, code) values ('${EVA}', '${ex}', 'x = 1')`);
     const work = await P.readWork(eva, [iv]);
     assert.ok(work.available);
     assert.equal(work.value.interviews[0].prepRoundKey, "acme-capital:test-en-ligne");
     assert.ok(work.value.exercises[0].readyAt);
+    assert.equal(work.value.exercises[0].answers, 1);
     assert.equal(await P.readInterviewRound(fred, iv), null);
     await P.setInterviewRound(fred, iv, null); // sans effet
     assert.equal(await P.readInterviewRound(eva, iv), "acme-capital:test-en-ligne");

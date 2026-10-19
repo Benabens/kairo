@@ -15,7 +15,7 @@ import { createInterviewAction, updateInterviewAction } from "@/lib/interviews/a
 import { DEFAULT_KIND, INTERVIEW_KINDS, KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type Interview } from "@/lib/interviews/model";
 import { orgNameKey } from "@/lib/reseau/capture";
 import { linkRoundAction } from "@/lib/prep/actions";
-import { resolveCompany } from "@/lib/prep/catalog";
+import { resolveCompany, roundKey } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
 import { STEP_LABELS } from "@/lib/timeline";
 import { Switch } from "@/components/ui/switch";
@@ -201,7 +201,7 @@ export function InterviewForm({
             <select className="field-in iv-select" value={roundStillValid ? round : ""} onChange={(e) => setRound(e.target.value)}>
               <option value="">Aucun</option>
               {prepRounds.map((r, n) => (
-                <option key={r.slug} value={`${prepEntry!.key}:${r.slug}`}>Tour {n + 1} · {r.title}</option>
+                <option key={r.slug} value={roundKey(prepEntry!.key, r)}>Tour {n + 1} · {r.title}</option>
               ))}
             </select>
             <span className="hint">Ce tour passe en « Vérifié » pour toi, avec tes exercices.</span>

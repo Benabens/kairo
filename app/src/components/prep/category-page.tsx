@@ -1,13 +1,14 @@
 /**
- * Une catégorie : ce qu'elle est, ce qui est commun à ses fiches (déduit, jamais affirmé), les
- * différences entreprise par entreprise, et les exercices inventés qui la préparent.
+ * Une catégorie : ce qu'elle est, ce qui est commun à ses fiches (déduit, jamais affirmé, avec
+ * chez combien c'est vérifié), les différences entreprise par entreprise (un tour non officiel
+ * reste marqué), et les exercices inventés qui la préparent.
  */
 import Link from "next/link";
-import { KIND_LABELS } from "@/lib/interviews/model";
 import { allCompanies, commonGround, exercisesFor } from "@/lib/prep/catalog";
-import type { Category } from "@/lib/prep/types";
+import type { Category, Round } from "@/lib/prep/types";
 import { Icon } from "@/components/ui/icons";
 import { ExerciseRows } from "./exercise-rows";
+import { CommonKinds } from "./levels";
 
 export function CategoryPage({ category }: { category: Category }) {
   const { sheets, kinds } = commonGround(category);
@@ -34,13 +35,7 @@ export function CategoryPage({ category }: { category: Category }) {
               <Icon name="grid" size={16} className="dcard-ico" />
               <h2 id="common-h">Ce qui est commun</h2>
             </div>
-            <p className="iv-pad iv-prose">
-              {sheets.length < 2
-                ? "Une seule fiche pour l'instant : rien de commun à montrer encore."
-                : kinds.length
-                  ? `Toutes les fiches de la catégorie ont : ${kinds.map((k) => KIND_LABELS[k].toLowerCase()).join(", ")}.`
-                  : "Aucun type de tour ne se retrouve dans toutes les fiches."}
-            </p>
+            <CommonKinds sheets={sheets.length} kinds={kinds} />
           </section>
 
           <section className="dcard" aria-labelledby="each-h">
@@ -53,22 +48,23 @@ export function CategoryPage({ category }: { category: Category }) {
               {members.map((entry) => {
                 const sheet = entry.sheet;
                 return (
-                  <Link key={entry.key} href={`/entretiens/preparation/${entry.key}`} className="ag-row prep-mine">
+                  <Link key={entry.key} href={`/entretiens/preparation/${entry.key}`} className="ag-row prep-mine prep-cat-row">
                     <span className="t">
                       <b>{entry.name}</b>
-                      <span className="hint">
-                        {sheet
-                          ? sheet.rounds.filter((r) => !r.final).map((r) => r.title).join(" → ")
-                          : "Pas encore de fiche"}
+                      <span className="hint prep-trail">
+                        {sheet ? <RoundTrail rounds={sheet.rounds.filter((r) => !r.final)} /> : "Pas encore de fiche"}
                       </span>
                     </span>
-                    <span className="hint">
+                    <span className="hint prep-when">
                       {sheet?.period ? sheet.period.text : sheet ? "Calendrier non publié" : ""}
                     </span>
                   </Link>
                 );
               })}
             </div>
+            <p className="prep-foot prep-legend iv-pad-x">
+              <span className="prep-unoff">Souligné en pointillé</span> : d&apos;après des retours de candidats, non officiel.
+            </p>
           </section>
 
           <section className="dcard" aria-labelledby="train-h">
@@ -86,5 +82,19 @@ export function CategoryPage({ category }: { category: Category }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Les tours d'une fiche à la suite ; un tour non officiel est souligné en pointillé et le dit aux lecteurs d'écran. */
+function RoundTrail({ rounds }: { rounds: Round[] }) {
+  return (
+    <>
+      {rounds.map((r, i) => (
+        <span key={r.slug}>
+          {i > 0 ? " → " : null}
+          {r.reliability === "official" ? r.title : <span className="prep-unoff">{r.title}<span className="sr-only"> (non officiel)</span></span>}
+        </span>
+      ))}
+    </>
   );
 }

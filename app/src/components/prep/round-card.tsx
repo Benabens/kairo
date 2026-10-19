@@ -12,14 +12,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { formatDateShort } from "@/lib/format";
-import { DIFFICULTY_LABELS, KIND_LABELS } from "@/lib/interviews/model";
-import { exercisesFor } from "@/lib/prep/catalog";
+import { KIND_LABELS } from "@/lib/interviews/model";
+import { exercisesFor, roundKey } from "@/lib/prep/catalog";
 import { linkRoundAction, setReadyAction } from "@/lib/prep/actions";
 import type { MyCompanyWork, Variant } from "@/lib/prep/db";
 import type { Standing } from "@/lib/prep/logic";
 import type { Round } from "@/lib/prep/types";
 import { Icon } from "@/components/ui/icons";
+import { ExerciseRows } from "./exercise-rows";
 import { LevelBadge, Quotes, SourceLinks } from "./levels";
+import { MyExercises } from "./my-exercises";
 
 const day = (iso: string) => formatDateShort(`${iso.slice(0, 10)}T12:00:00Z`);
 const NO_CODE_KINDS = new Set(["phone_screen", "behavioral"]);
@@ -45,14 +47,15 @@ export function RoundCard({
   variants: Variant[];
   onWorkChange: (next: MyCompanyWork) => void;
 }) {
-  const key = `${companyKey}:${round.slug}`;
+  const key = roundKey(companyKey, round);
   const verified = standing.level !== "candidates";
   const official = round.facts.filter((f) => f.reliability === "official");
   const reported = round.facts.filter((f) => f.reliability === "candidates");
   const exercises = exercisesFor(round.practiceTags);
   const mine = standing.level === "passed" ? work.exercises.filter((e) => e.interviewId === standing.interviewId) : [];
-  const modelled = variants.filter((v) => mine.some((e) => e.id === v.sourceExerciseId));
-  const titleOf = (exerciseId: string) => mine.find((e) => e.id === exerciseId)?.title ?? "";
+  const passedIn = standing.level === "passed" ? work.interviews.find((i) => i.id === standing.interviewId) ?? null : null;
+  // Ce qu'est un tour non officiel reste « d'après des retours de candidats », même passé par moi.
+  const reportedSummary = verified && round.reliability === "candidates";
   const explain = round.explainOwnTest ? work.exercises.filter((e) => explainIds.includes(e.id)) : [];
   // Un de mes entretiens chez eux, du même type, pas encore rattaché : je peux le relier à ce tour.
   const candidateLink = standing.level === "passed"
@@ -98,8 +101,12 @@ export function RoundCard({
           <LevelBadge standing={standing} />
         </header>
 
-        <p className="prep-summary">{round.summary}</p>
-        {round.sources.length ? <SourceLinks sources={round.sources} /> : null}
+        {reportedSummary ? null : (
+          <>
+            <p className="prep-summary">{round.summary}</p>
+            {round.sources.length ? <SourceLinks sources={round.sources} /> : null}
+          </>
+        )}
 
         {verified && official.length ? (
           <ul className="prep-facts">
@@ -112,12 +119,18 @@ export function RoundCard({
           </ul>
         ) : null}
 
-        {reported.length ? (
+        {reported.length || reportedSummary ? (
           <div className={verified ? "prep-reported" : undefined}>
             {verified ? (
               <p className="prep-reported-title">
                 <Icon name="users" size={13} /> D&apos;après des retours de candidats (non officiel)
               </p>
+            ) : null}
+            {reportedSummary ? (
+              <>
+                <p className="prep-summary">{round.summary}</p>
+                <SourceLinks sources={round.sources} />
+              </>
             ) : null}
             <ul className="prep-facts">
               {reported.map((f) => (
@@ -131,6 +144,12 @@ export function RoundCard({
         ) : null}
         <Quotes sources={allSources} />
 
+        {passedIn && (passedIn.platform || passedIn.language || passedIn.durationMinutes) ? (
+          <p className="prep-mine-line">
+            <span className="k">Ton {passedIn.kind === "online_test" ? "test" : "entretien"}</span>
+            {[passedIn.platform, passedIn.language, passedIn.durationMinutes ? `${passedIn.durationMinutes} min` : null].filter(Boolean).join(" · ")}
+          </p>
+        ) : null}
         {standing.level === "passed" ? (
           <p className="prep-passed">
             <Link href={`/entretiens/${standing.interviewId}`}>Ta fiche de ce tour</Link>
@@ -149,42 +168,7 @@ export function RoundCard({
 
         {round.final ? null : (
           <section className="prep-practice" aria-label={`S'entraîner pour ${round.title}`}>
-            {mine.length ? (
-              <>
-                <h4>Tes exercices de ce tour</h4>
-                <ul className="prep-ex-list">
-                  {mine.map((e) => (
-                    <li key={e.id}>
-                      <span className="t">{e.title}</span>
-                      <Link className="btn btn-ghost btn-sm" href={`/entretiens/${e.interviewId}/entrainement/${e.id}`}>
-                        <Icon name="code" size={13} /> S&apos;entraîner
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-            {modelled.length ? (
-              <>
-                <h4>Sur le modèle des tiens <span className="prep-badge">Inventés pour toi par l&apos;IA de Kairo</span></h4>
-                <ul className="prep-ex-list">
-                  {modelled.map((v) => (
-                    <li key={v.id}>
-                      <span className="t">
-                        {v.title}
-                        <span className="hint">D&apos;après « {titleOf(v.sourceExerciseId)} »</span>
-                      </span>
-                      <span className="hint">
-                        {[v.difficulty ? DIFFICULTY_LABELS[v.difficulty] : null, v.timeLimitMinutes ? `${v.timeLimitMinutes} min` : null].filter(Boolean).join(" · ")}
-                      </span>
-                      <Link className="btn btn-ghost btn-sm" href={`/entretiens/preparation/variantes/${v.id}`}>
-                        <Icon name="code" size={13} /> S&apos;entraîner
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
+            <MyExercises title="Tes exercices de ce tour" exercises={mine} variants={variants} />
             {round.explainOwnTest ? (
               <>
                 <h4>À savoir réexpliquer</h4>
@@ -209,17 +193,7 @@ export function RoundCard({
             {exercises.length ? (
               <>
                 <h4>Pour t&apos;y préparer <span className="prep-badge">Inventés par Kairo</span></h4>
-                <ul className="prep-ex-list">
-                  {exercises.map((e) => (
-                    <li key={e.key}>
-                      <span className="t">{e.title}</span>
-                      <span className="hint">{DIFFICULTY_LABELS[e.difficulty]} · {e.timeLimitMinutes} min</span>
-                      <Link className="btn btn-ghost btn-sm" href={`/entretiens/preparation/exercices/${e.key}?de=${companyKey}`}>
-                        <Icon name="code" size={13} /> S&apos;entraîner
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                <ExerciseRows exercises={exercises} from={companyKey} summaries={false} />
               </>
             ) : !mine.length && !round.explainOwnTest && NO_CODE_KINDS.has(round.kind) ? (
               <p className="prep-empty">Rien à coder : prépare ton parcours, ta motivation, tes dates.</p>

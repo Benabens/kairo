@@ -48,6 +48,17 @@ const millennium: CompanySheet = {
       reliability: "official",
       sources: [official("Millennium — page Étudiants", MLP_STUDENTS, "Interviews: Participate in technical and behavioral interviews.")],
     },
+    {
+      // Un fait d'AmplifyME sur AmplifyME : il ne dit pas sur quelle plateforme se passe le test de Millennium.
+      text: "AmplifyME, éditeur de tests et de simulations pour la finance, affiche Millennium parmi ses partenaires.",
+      reliability: "official",
+      sources: [official("AmplifyME — page d'accueil", "https://amplifyme.com/", "WE PARTNER WITH LEADING FINANCIAL INSTITUTIONS")],
+    },
+    {
+      text: "Un candidat de 2025 relie un test d'AmplifyME au recrutement d'une équipe (pod) de Millennium.",
+      reliability: "candidates",
+      sources: [candidate("QuantNet, réponse du 20/10/2025", QUANTNET_MLP, "If the OA you've received is from Amplify Me Trading\" then I believe you're interviewing for a pod.")],
+    },
   ],
   rounds: [
     {
@@ -59,24 +70,7 @@ const millennium: CompanySheet = {
       sources: [official("Millennium — page Étudiants", MLP_STUDENTS, "Assessments: Complete evaluations to match with hiring teams.")],
       facts: [
         {
-          text: "AmplifyME, éditeur de plateformes de test pour la finance, affiche Millennium parmi ses partenaires (logo).",
-          reliability: "official",
-          sources: [official("AmplifyME — page d'accueil", "https://amplifyme.com/", "WE PARTNER WITH LEADING FINANCIAL INSTITUTIONS")],
-        },
-        {
-          text: "Sa plateforme Quantify met les candidats face à des problèmes quantitatifs sur des données de marché, l'IA intégrée à l'épreuve.",
-          reliability: "official",
-          sources: [
-            official("AmplifyME — Quantify", "https://amplifyme.com/quantify", "live, market-based challenges where they solve real quantitative problems"),
-            official(
-              "AmplifyME — lancement de Quantify (09/09/2026)",
-              "https://amplifyme.com/news/amplifyme-launches-quantify-a-new-approach-to-quant-hiring-in-the-age-of-ai",
-              "AI is built into the experience rather than removed from it",
-            ),
-          ],
-        },
-        {
-          text: "Plusieurs candidats décrivent un test de code à rendre en 24 heures (retours de 2025, avant Quantify).",
+          text: "Plusieurs candidats décrivent un test de code à rendre en 24 heures (retours de 2024 et 2025).",
           reliability: "candidates",
           sources: [
             candidate("QuantNet, 18/10/2025", QUANTNET_MLP, "I completed a technical 24-hour OA"),
@@ -103,9 +97,18 @@ const millennium: CompanySheet = {
       kind: "phone_screen",
       reliability: "candidates",
       optional: true,
-      summary: "Parfois, un appel court : parcours, motivation, dates de stage, ville. Pas technique.",
-      sources: [],
-      facts: [{ text: "De 15 à 30 minutes.", reliability: "candidates", sources: [] }],
+      summary: "Parfois, un appel avec un recruteur : ton parcours, ta motivation, ton expérience. Pas technique.",
+      sources: [
+        candidate("Wall Street Oasis, ingénieur logiciel, Londres, 30/03/2025", WSO_MLP, "Initial 30 minute call with recruiter talking about background, motivation, experience."),
+        candidate("Wall Street Oasis, stage en ingénierie logicielle, 16/09/2025", WSO_MLP, "Received invite for HR phone screen and 2nd technical interview soon after first technical interview."),
+      ],
+      facts: [
+        {
+          text: "Environ 30 minutes.",
+          reliability: "candidates",
+          sources: [candidate("Wall Street Oasis, ingénieur logiciel, Londres, 30/03/2025", WSO_MLP, "Initial 30 minute call with recruiter")],
+        },
+      ],
       practiceTags: [],
     },
     {
@@ -113,8 +116,15 @@ const millennium: CompanySheet = {
       title: "Premier entretien technique",
       kind: "technical",
       reliability: "candidates",
-      summary: "En visio, avec un quant de l'équipe, de 45 à 60 minutes.",
-      sources: [],
+      summary: "En tête-à-tête avec l'équipe : probabilités, statistiques, un peu de code en direct.",
+      sources: [
+        candidate("QuantNet, 18/10/2025", QUANTNET_MLP, "1-on-1 live coding interview"),
+        candidate(
+          "Wall Street Oasis, stage QR, Londres, 28/02/2025",
+          WSO_MLP,
+          "2 more interviews with the team which included a pair coding assessment and an interview focused on technicals (statistics, probability etc.)",
+        ),
+      ],
       facts: [
         {
           text: "Probabilités et statistiques : espérance, probabilités conditionnelles, Bayes, dés, cartes.",
@@ -131,7 +141,7 @@ const millennium: CompanySheet = {
         },
         { text: "Souvent des questions sur ton test : tes choix, tes compromis.", reliability: "candidates", sources: [] },
       ],
-      practiceTags: ["probability"],
+      practiceTags: ["probability", "statistics"],
       explainOwnTest: true,
     },
     {
@@ -140,8 +150,11 @@ const millennium: CompanySheet = {
       kind: "technical",
       reliability: "candidates",
       optional: true,
-      summary: "Plus poussé, pas toujours.",
-      sources: [candidate("Glassdoor, stage QR, 10/05/2026", GLASSDOOR_MLP_QR, "5 rounds of technical interview")],
+      summary: "Un autre tour technique, plus poussé.",
+      sources: [
+        candidate("Glassdoor, stage QR, 10/05/2026", GLASSDOOR_MLP_QR, "5 rounds of technical interview"),
+        candidate("Glassdoor, stage QR, New York, 15/10/2025", GLASSDOOR_MLP_QR, "After that, there are one technical round and one pm round"),
+      ],
       facts: [
         { text: "ML et statistiques appliquées : régression, surapprentissage, validation, séries temporelles.", reliability: "candidates", sources: [] },
         { text: "Marché : tenue de marché, couverture, gestion d'inventaire.", reliability: "candidates", sources: [] },
@@ -156,16 +169,20 @@ const millennium: CompanySheet = {
     },
     {
       slug: "tour-final",
-      title: "Tour final (superday)",
+      title: "Tour final, avec les gérants",
       kind: "final_round",
       reliability: "candidates",
-      summary: "De 2 à 4 entretiens d'affilée avec des chercheurs, parfois le gérant.",
+      summary: "Un ou deux entretiens de plus, avec des gérants (PM).",
       sources: [
         candidate("QuantNet, réponse du 20/10/2025", QUANTNET_MLP, "I would expect 1-2 more interviews after this technical round that allows you to speak with PMs"),
         candidate("Wall Street Oasis, stage QR, 28/02/2025", WSO_MLP, "then 2 interviews with portfolio managers"),
       ],
       facts: [
-        { text: "Des questions ouvertes (« comment testerais-tu ce signal ? »), du comportemental, l'adéquation avec l'équipe.", reliability: "candidates", sources: [] },
+        {
+          text: "Du comportemental et du technique.",
+          reliability: "candidates",
+          sources: [candidate("Wall Street Oasis, stage QR, Londres, 28/02/2025", WSO_MLP, "2 interviews with portfolio managers who tested beahvioural and technical")],
+        },
       ],
       practiceTags: ["statistics"],
     },

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reminderFor, roundStanding, weekProgress } from "../prep/logic.ts";
+import { daysInWords, reminderFor, roundStanding, weekProgress } from "../prep/logic.ts";
 import type { Round } from "../prep/types.ts";
 
 const round = (reliability: Round["reliability"]): Round => ({
@@ -51,4 +51,8 @@ test("la semaine en cours : ce qui est fait, ce qui reste, par chose à travaill
     target: 5,
     total: 5,
   });
+});
+
+test("les délais du rappel se disent en mots, comme à l'écran", () => {
+  assert.deepEqual([7, 14, 30, 10].map(daysInWords), ["une semaine", "deux semaines", "un mois", "10 jours"]);
 });
