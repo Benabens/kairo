@@ -222,3 +222,7 @@ textarea.field-in.cv-split-text { height: auto; min-height: 34px; max-height: 20
 }
 .cv-sec-head h3:focus { outline: none; }
 .cv-sec-head h3:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
+.cv-family .seg { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 640px) {
+  .cv-story-compact .cv-story-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
