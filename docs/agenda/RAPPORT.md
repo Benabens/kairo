@@ -71,6 +71,7 @@ Laissé, exprès : les noms `run_capture_job` / `pick_capture_jobs` / `purge_cap
 - App : 864 tests (dont 49 pour `lib/agenda` : quand, bilan, agenda, exports, timeline), tsc, eslint, `next build` propres après rebase sur main (Entretiens #64).
 - Worker : 11 tests `test_agenda_extract.py`, capture et plafonds inchangés.
 - SQL : 35 tests (deux comptes) ; base locale rejouée de 001 à 161 (avec la 142) ; suite complète du scraper 2 176 tests verts.
+- Bout en bout (vrai PostgREST, deux comptes) : `agenda-rest.test.mts` (3, ajouté au job CI) ; les jobs de la CI rejoués en local, verts — la CI GitHub de la PR n'a pas pu démarrer (« recent account payments have failed or your spending limit needs to be increased » : facturation GitHub du compte, à régler par Ben dans Billing & plans).
 - Essai réel (CLI, abonnement, bilans fictifs) : 21 éléments sur 21 cités, 0 date calculée ; rejoués dans `readBilan`, aperçu conforme au tableau ci-dessus.
 - Playwright (démo) 1440 et 390 px, sombre et clair : aucun débordement horizontal, aucune erreur console ; collage du bilan d'exemple → 9 lignes, 6 écritures sûres cochées, choix demandé pour deux entreprises à plusieurs candidatures.
 

@@ -114,3 +114,4 @@ jobs:
           npx tsx --test src/lib/__tests__/capture-rest.test.mts
           npx tsx --test src/lib/__tests__/interviews-rest.test.mts
           npx tsx --test src/lib/__tests__/prep-rest.test.mts
+          npx tsx --test src/lib/__tests__/agenda-rest.test.mts
