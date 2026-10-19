@@ -175,6 +175,23 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   - **Aujourd'hui** : l'encart « Réseau » (carte) : « N signaux bien notés (70+) où tu as un contact → » vers l'Inbox filtrée
     (`?reseau=1`, filtre « Avec un contact »), puis les trois rappels les plus proches (« Fait » / « Ouvrir »).
 
+- **Entretiens (19/10/2026, migration 132)** — même grammaire que l'Inbox et les cartes d'Aujourd'hui, pas de design propre :
+  - **Liste** : rangées `.feed-row` dans un panneau, groupées par année (en-tête collant) ; tuile d'initiales, entreprise · poste,
+    méta « type · plateforme · langage · durée · N exercices · Candidature », pastille de **résultat** (point coloré + mot :
+    En attente pointillé ambre, Réussi vert, Refusé rouge, Sans nouvelles et Annulé neutres), date mono à droite.
+  - **Formulaire** (ajout, modification) : dans un panneau en tête de page, **jamais une modale** ; deux colonnes, une sous
+    720 px ; « facultatif » en `ink-3` après le libellé ; interrupteur « Me noter en process chez … » (pas une case).
+  - **Fiche** : une PAGE (pas le modal des offres) : en-tête (tuile 38, entreprise, intitulé · poste) puis deux colonnes
+    (≥ 1100 px) — exercices, captures, ressources, notes, ce que j'en retiens en cartes d'écran `.dcard` ; à droite les
+    propriétés (grille bordée, résultat modifiable sur place), « Modifier », suppression en deux temps. Un exercice = une
+    rangée dépliable (`<details>`, numéro dans un carré mono : l'ordre est réel) ; jamais de carte dans la carte.
+  - **Captures** : vignettes 4/3, l'image entière dans un `<dialog>` natif (Échap ferme, focus rendu) ; URL signées de 5 min.
+  - **S'entraîner** : barre (fil, minuteur, état du moteur Python) puis consigne à gauche / éditeur à droite (une colonne
+    sous 1100 px, la page défile). Minuteur mono : ambre dans les cinq dernières minutes, rouge au-delà (« Temps écoulé »),
+    annoncé aux lecteurs d'écran. Éditeur : zone de saisie native, numéros de ligne, JetBrains Mono **sans ligatures**
+    (`->` reste `->`), pas de coloration ; Tab indente, Échap puis Tab sort. « Mes notes et ma réponse (à ouvrir après) » :
+    replié par défaut, comme en conditions de test.
+
 ## Motion
 
 CSS uniquement, une courbe (`--ease` ease-out-quint) et une échelle : `--t-fast` 120 · `--t-med` 190 · `--t-page` 200 · `--t-enter` 220 ·
@@ -210,6 +227,9 @@ placeholder sans `aria-label`, spinners quand l'optimistic UI suffit, images / f
 - **contact** : une personne du Réseau (jamais « relation », jamais « lead »).
 - **organisation** : là où un contact travaille, étudie ou est membre (côté offre, on dit « entreprise » ; « Lier à une
   organisation » relie les deux par un alias explicite).
+- **entretien** : un entretien OU un test passé (test en ligne, entretien technique, superday…) ; **exercice** : une question
+  d'un entretien ; **capture** : une image gardée ; **réponse** : le code rendu ; **essai** : un passage enregistré dans
+  « S'entraîner » ; **mes tests** : les tests Python que la personne écrit (`docs/entretiens/COPY.md`).
 - **rappel** : une chose à faire pour un contact (anniversaire, relance, événement) ; **rencontre** : ce que la Capture
   enregistre (« Noter une rencontre ») ; **dernier échange** : la date du dernier contact réel (une simple note ne la bouge pas).
 Motion : le stagger d'entrée des listes ne joue qu'au premier montage d'une page (`useEntrance`), jamais au changement d'espace ou de filtre.

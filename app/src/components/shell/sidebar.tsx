@@ -113,6 +113,7 @@ export function Sidebar() {
             </li>
           ))}
         </ul>
+        <SideLink href="/entretiens" icon="interview" label="Entretiens" active={isActive("/entretiens")} title="Tes entretiens et tests passés, et t'y entraîner" />
         <SideLink href="/reseau" icon="users" label="Réseau" active={isActive("/reseau")} count={network.available ? network.contacts.length : null} title={network.available ? `${formatCount(network.contacts.length)} contacts dans ton réseau` : undefined} />
         <SideLink href="/capture" icon="pen" label="Capture" active={isActive("/capture")} title="Noter une rencontre (n)" />
       </nav>
