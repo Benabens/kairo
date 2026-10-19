@@ -18,7 +18,7 @@ const {
   historyOf,
   offerMark,
   reapplyQuestion,
-  repostuler,
+  repostulerCompanies,
   standingOf,
 } = await import("../company-history");
 
@@ -81,7 +81,7 @@ describe("historique par entreprise", () => {
     const index = buildHistoryIndex({ entries: [entry("Optiver", "A", ignored), entry("Optiver", "B", wish)] });
     const history = historyOf("Optiver", index)!;
     assert.deepEqual(history.applications.map((p) => [p.title, p.sent]), [["B", false]]);
-    assert.equal(offerMark(standingOf("Optiver", "autre", index, TODAY)!, TODAY), null);
+    assert.equal(offerMark(standingOf("Optiver", "autre", index)!, TODAY), null);
   });
 
   it("étape atteinte et blocage : la plus avancée franchie, quelle que soit l'étape courante", () => {
@@ -109,8 +109,8 @@ describe("historique par entreprise", () => {
     const mine = app("saved");
     const index = buildHistoryIndex({ entries: [entry("Optiver", "Quant Trader", sent, [ev(sent, "sent", "2026-10-13")]), entry("Optiver", "Quant Researcher", mine)] });
     // Sur la candidature envoyée elle-même : rien à dire d'elle-même, la Wishlist ne compte pas.
-    assert.equal(offerMark(standingOf("Optiver", sent.opportunityId, index, TODAY)!, TODAY), null);
-    const mark = offerMark(standingOf("Optiver", mine.opportunityId, index, TODAY)!, TODAY);
+    assert.equal(offerMark(standingOf("Optiver", sent.opportunityId, index)!, TODAY), null);
+    const mark = offerMark(standingOf("Optiver", mine.opportunityId, index)!, TODAY);
     assert.equal(mark?.text, "Candidature en cours");
     assert.equal(mark?.tone, "active");
     assert.match(mark!.detail, /Quant Trader · envoyée le 13 oct\./);
@@ -119,8 +119,8 @@ describe("historique par entreprise", () => {
   it("refus sans délai connu : « Déjà postulé · refus en mars » ; l'année se dit quand elle n'est plus la même saison", () => {
     const old = app("rejected", { appliedAt: "2026-03-01" });
     const index = buildHistoryIndex({ entries: [entry("Jump Trading", "Intern", old, [ev(old, "rejected", "2026-03-20")])] });
-    assert.equal(offerMark(standingOf("Jump Trading", "neuve", index, TODAY)!, TODAY)?.text, "Déjà postulé · refus en mars");
-    assert.equal(offerMark(standingOf("Jump Trading", "neuve", index, "2027-05-02")!, "2027-05-02")?.text, "Déjà postulé · refus en mars 2026");
+    assert.equal(offerMark(standingOf("Jump Trading", "neuve", index)!, TODAY)?.text, "Déjà postulé · refus en mars");
+    assert.equal(offerMark(standingOf("Jump Trading", "neuve", index)!, "2027-05-02")?.text, "Déjà postulé · refus en mars 2026");
   });
 
   it("délai de l'annonce : compté depuis la dernière trace (le refus), « repostuler dans 2 mois » puis « tu peux repostuler »", () => {
@@ -129,13 +129,13 @@ describe("historique par entreprise", () => {
       entries: [entry("Optiver", "Intern", rejected, [ev(rejected, "sent", "2026-02-01"), ev(rejected, "oa", "2026-02-10"), ev(rejected, "rejected", "2026-03-12")])],
       postingRules: { [rejected.opportunityId]: { wait: "P8M", quote: "in the past 8 months, please note that you are not yet eligible to reapply." } },
     });
-    const before = standingOf("Optiver", "neuve", index, "2026-09-01")!;
+    const before = standingOf("Optiver", "neuve", index)!;
     assert.equal(before.reapplyOn, "2026-11-12");
     assert.equal(offerMark(before, "2026-09-01")?.text, "Refus en mars · repostuler dans 2 mois");
     assert.equal(offerMark(before, "2026-09-01")?.tone, "wait");
-    const soon = standingOf("Optiver", "neuve", index, "2026-11-01")!;
+    const soon = standingOf("Optiver", "neuve", index)!;
     assert.equal(offerMark(soon, "2026-11-01")?.text, "Refus en mars · repostuler dans 11 j");
-    const after = standingOf("Optiver", "neuve", index, "2026-11-20")!;
+    const after = standingOf("Optiver", "neuve", index)!;
     assert.equal(offerMark(after, "2026-11-20")?.text, "Refus en mars · tu peux repostuler");
     assert.equal(offerMark(after, "2026-11-20")?.tone, "ready");
     assert.match(offerMark(after, "2026-11-20")!.detail, /Tu peux repostuler depuis le 12 nov\./);
@@ -148,7 +148,7 @@ describe("historique par entreprise", () => {
       postingRules: { [rejected.opportunityId]: { wait: "P90D", quote: "within 90 days of receiving a rejection." } },
       reapplies: [{ id: "r1", company: "figma", months: 0, note: "dit par la recruteuse", keys: ["figma"] }],
     });
-    const standing = standingOf("Figma", "neuve", index, TODAY)!;
+    const standing = standingOf("Figma", "neuve", index)!;
     assert.deepEqual(standing.rule, { from: "person", months: 0, note: "dit par la recruteuse" });
     assert.equal(standing.reapplyOn, "2026-10-01");
     assert.equal(offerMark(standing, TODAY)?.text, "Refus en octobre · tu peux repostuler");
@@ -161,8 +161,8 @@ describe("historique par entreprise", () => {
       entries: [entry("Figma", "A", a, [ev(a, "rejected", "2026-10-01")]), entry("Figma", "B", b)],
       postingRules: { [a.opportunityId]: { wait: "P4W", quote: "q4w" }, [b.opportunityId]: { wait: "P90D", quote: "q90d" } },
     });
-    assert.deepEqual(standingOf("Figma", "neuve", index, TODAY)!.rule, { from: "posting", wait: "P90D", quote: "q90d" });
-    const opened = standingOf("Figma", "neuve", index, TODAY, { wait: "P6M", quote: "q6m" })!;
+    assert.deepEqual(standingOf("Figma", "neuve", index)!.rule, { from: "posting", wait: "P90D", quote: "q90d" });
+    const opened = standingOf("Figma", "neuve", index, { wait: "P6M", quote: "q6m" })!;
     assert.deepEqual(opened.rule, { from: "posting", wait: "P6M", quote: "q6m" });
     assert.equal(opened.reapplyOn, "2027-04-01");
   });
@@ -173,7 +173,7 @@ describe("historique par entreprise", () => {
       entries: [entry("IMC Trading", "Intern", rejected, [ev(rejected, "rejected", "2026-03-15")])],
       postingRules: { [rejected.opportunityId]: { wait: null, quote: "You may submit one application per role each year." } },
     });
-    const standing = standingOf("IMC Trading", "neuve", index, TODAY)!;
+    const standing = standingOf("IMC Trading", "neuve", index)!;
     assert.equal(standing.reapplyOn, null);
     assert.equal(offerMark(standing, TODAY)?.text, "Refus en mars · une candidature par saison");
     assert.match(offerMark(standing, TODAY)!.detail, /« You may submit one application per role each year\. »/);
@@ -185,8 +185,30 @@ describe("historique par entreprise", () => {
     const index = buildHistoryIndex({
       entries: [entry("Acme", "Ghost", ghost, [ev(ghost, "ghosted", "2026-08-01")]), entry("Beta", "Win", offer, [ev(offer, "offer", "2026-06-10")])],
     });
-    assert.equal(offerMark(standingOf("Acme", "x", index, TODAY)!, TODAY)?.text, "Déjà postulé · sans nouvelles");
-    assert.equal(offerMark(standingOf("Beta", "x", index, TODAY)!, TODAY)?.text, "Offre reçue en juin");
+    assert.equal(offerMark(standingOf("Acme", "x", index)!, TODAY)?.text, "Déjà postulé · sans nouvelles");
+    assert.equal(offerMark(standingOf("Beta", "x", index)!, TODAY)?.text, "Offre reçue en juin");
+  });
+});
+
+describe("double candidature et délai : une candidature en cours ne fait partir aucun délai", () => {
+  it("en cours chez Pinterest avec 6 mois noté : la marque dit « en cours », rien n'est trop tôt", () => {
+    const sent = app("applied", { appliedAt: "2026-10-06" });
+    const index = buildHistoryIndex({
+      entries: [entry("Pinterest", "A", sent, [ev(sent, "sent", "2026-10-06")])],
+      reapplies: [{ id: "r", company: "Pinterest", months: 6, note: null, keys: ["pinterest"] }],
+    });
+    const standing = standingOf("Pinterest", "neuve", index)!;
+    assert.equal(standing.reapplyOn, null);
+    assert.equal(reapplyQuestion(standing, TODAY), null);
+    assert.equal(offerMark(standing, TODAY)?.text, "Candidature en cours");
+  });
+
+  it("une note écrite sur une carte refusée ne déplace pas le refus", () => {
+    const refused = app("rejected", { appliedAt: "2026-03-01", lastContactAt: "2026-03-20", updatedAt: "2026-10-18T09:00:00Z", notes: "relu en octobre" });
+    const index = buildHistoryIndex({ entries: [entry("Jump Trading", "Intern", refused)] });
+    const past = historyOf("Jump Trading", index)!.applications[0];
+    assert.deepEqual([past.endedOn, past.lastOn], ["2026-03-20", "2026-03-20"]);
+    assert.equal(offerMark(standingOf("Jump Trading", "neuve", index)!, TODAY)?.text, "Déjà postulé · refus en mars");
   });
 });
 
@@ -198,30 +220,38 @@ describe("le copilote demande avant une candidature trop tôt, sans jamais bloqu
       postingRules: { [rejected.opportunityId]: { wait: "P90D", quote: "Candidates may not reapply within 90 days of receiving a rejection." } },
     });
     assert.equal(
-      reapplyQuestion(standingOf("Figma", "neuve", index, TODAY)!, TODAY),
+      reapplyQuestion(standingOf("Figma", "neuve", index)!, TODAY),
       "Trop tôt pour repostuler chez Figma ? Son annonce dit : « Candidates may not reapply within 90 days of receiving a rejection. » Ta dernière candidature : refus le 1 oct. Repostuler possible à partir du 30 déc. Préparer quand même ?",
     );
-    assert.equal(reapplyQuestion(standingOf("Figma", "neuve", index, "2026-12-30")!, "2026-12-30"), null);
+    assert.equal(reapplyQuestion(standingOf("Figma", "neuve", index)!, "2026-12-30"), null);
   });
 
-  it("règle de saison et une candidature déjà envoyée : la question, avec les faits ; sans candidature envoyée, rien", () => {
-    const sent = app("applied", { appliedAt: "2026-10-03" });
+  it("règle de saison et une candidature terminée : la question, avec les faits ; encore en cours : la marque seule", () => {
+    const refused = app("rejected", { appliedAt: "2026-10-03" });
     const index = buildHistoryIndex({
+      entries: [entry("Maven Securities", "Trader", refused, [ev(refused, "sent", "2026-10-03"), ev(refused, "rejected", "2026-10-10")])],
+      postingRules: { [refused.opportunityId]: { wait: null, quote: "We accept one application per candidate, per recruitment cycle." } },
+    });
+    assert.equal(
+      reapplyQuestion(standingOf("Maven Securities", "neuve", index)!, TODAY),
+      "Maven Securities limite les candidatures par saison. Son annonce dit : « We accept one application per candidate, per recruitment cycle. » Ta dernière candidature : refus le 10 oct. Préparer quand même ?",
+    );
+    const sent = app("applied", { appliedAt: "2026-10-03" });
+    const busy = buildHistoryIndex({
       entries: [entry("Maven Securities", "Trader", sent, [ev(sent, "sent", "2026-10-03")])],
       postingRules: { [sent.opportunityId]: { wait: null, quote: "We accept one application per candidate, per recruitment cycle." } },
     });
-    assert.equal(
-      reapplyQuestion(standingOf("Maven Securities", "neuve", index, TODAY)!, TODAY),
-      "Maven Securities limite les candidatures par saison. Son annonce dit : « We accept one application per candidate, per recruitment cycle. » Ta dernière candidature : envoyée le 3 oct. Préparer quand même ?",
-    );
+    const standing = standingOf("Maven Securities", "neuve", busy)!;
+    assert.equal(reapplyQuestion(standing, TODAY), null);
+    assert.equal(offerMark(standing, TODAY)?.text, "Candidature en cours");
     const alone = buildHistoryIndex({ entries: [] });
-    assert.equal(standingOf("Maven Securities", "neuve", alone, TODAY), null);
+    assert.equal(standingOf("Maven Securities", "neuve", alone), null);
   });
 
   it("aucun délai connu : aucune question, même après un refus (la marque le dit, c'est tout)", () => {
     const rejected = app("rejected");
     const index = buildHistoryIndex({ entries: [entry("Jump Trading", "Intern", rejected, [ev(rejected, "rejected", "2026-10-10")])] });
-    assert.equal(reapplyQuestion(standingOf("Jump Trading", "neuve", index, TODAY)!, TODAY), null);
+    assert.equal(reapplyQuestion(standingOf("Jump Trading", "neuve", index)!, TODAY), null);
   });
 });
 
@@ -249,7 +279,17 @@ describe("Repostuler", () => {
         [ghost.opportunityId]: { wait: "P1M", quote: "q" },
       },
     });
-    assert.deepEqual(repostuler(index, TODAY).map((r) => [r.history.name, r.reapplyOn]), [["Figma", "2026-08-30"]]);
+    assert.deepEqual(repostulerCompanies(index, TODAY).map((r) => [r.history.name, r.reapplyOn]), [["Figma", "2026-08-30"]]);
+  });
+
+  it("une entreprise qui a fait une offre depuis le refus n'y est pas", () => {
+    const refused = app("rejected");
+    const won = app("offer");
+    const index = buildHistoryIndex({
+      entries: [entry("Figma", "A", refused, [ev(refused, "rejected", "2026-03-01")]), entry("Figma", "B", won, [ev(won, "offer", "2026-06-01")])],
+      postingRules: { [refused.opportunityId]: { wait: "P90D", quote: "q" } },
+    });
+    assert.deepEqual(repostulerCompanies(index, TODAY), []);
   });
 });
 

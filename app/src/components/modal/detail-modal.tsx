@@ -264,7 +264,7 @@ export function DetailModal() {
         }
         // Trop tôt pour repostuler (délai de l'annonce ou le sien), ou une candidature par saison : la question d'abord.
         const day = localToday();
-        const standing = standingOf(company, oppId, selectHistoryIndex(state), day, state.postingRules[oppId]);
+        const standing = standingOf(company, oppId, selectHistoryIndex(state), state.postingRules[oppId]);
         const tooEarly = standing ? reapplyQuestion(standing, day) : null;
         if (tooEarly && !reapplyConfirmed.current) {
           setReapplyAsk({ message: tooEarly });

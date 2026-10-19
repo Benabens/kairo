@@ -38,7 +38,8 @@ import {
 import { formatDateShort, formatRelative, referenceNowMs } from "@/lib/format";
 import type { TodaySlice } from "@/lib/data";
 import { fetchRepostulerOffers, fetchTodaySlice } from "@/lib/data-actions";
-import { keysOf, repostuler, shortDay, type RepostulerCompany } from "@/lib/company-history";
+import { keysOf, repostulerCompanies, shortDay, type RepostulerCompany } from "@/lib/company-history";
+import { localToday } from "@/lib/company-process";
 import { relevantCount } from "@/lib/inbox-view";
 import { useSpace } from "@/lib/space";
 import { firstRead } from "@/lib/first-read";
@@ -194,7 +195,7 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
           <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
           <Deadlines items={deadlines} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
           <TodayNetwork className="tb-network" />
-          <Repostuler space={space} today={today} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          <Repostuler space={space} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
           <Agenda
             items={agenda}
             today={today}
@@ -278,12 +279,14 @@ function BestOffers({ best, today, loading, failed, empty, rowClass, entering, o
  * des entreprises où il a été refusé et dont le délai CONNU est écoulé (`lib/company-history.ts`).
  * Une proposition : rien n'est ajouté ni envoyé. Rien à proposer, ou liste indisponible : absente.
  */
-function Repostuler({ space, today, rowClass, entering, onOpen }: { space: Space; today: string; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+function Repostuler({ space, rowClass, entering, onOpen }: { space: Space; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
   const state = useAppState();
+  // Le même jour que les marques et la fiche : celui de la personne (pas l'UTC du serveur).
+  const today = localToday();
   const store = useAppStore();
   const id = useId();
   const index = selectHistoryIndex(state);
-  const companies = useMemo(() => repostuler(index, today), [index, today]);
+  const companies = useMemo(() => repostulerCompanies(index, today), [index, today]);
   const wanted = companies.flatMap((c) => c.history.keys).join("|");
   const [read, setRead] = useState<{ for: string; offers: Opportunity[] } | null>(null);
   const readFor = `${space}:${today}:${wanted}`;

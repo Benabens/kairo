@@ -112,7 +112,7 @@ export interface PastApplication {
   interviews: number;
   outcome: Outcome | null;
   sentOn: string | null;
-  /** Dernière trace datée (étape, envoi, contact ; pour une issue sans date : la carte). */
+  /** Dernière trace datée (étape, envoi, contact). */
   lastOn: string | null;
   /** Date de l'issue, quand elle est connue. */
   endedOn: string | null;
@@ -141,10 +141,11 @@ export interface HistoryIndex {
   reapplies: readonly CompanyReapply[];
 }
 
+/** Le délai qui compte : noté par la personne, lu dans une annonce, ou une règle de saison (sans date). */
 export type ReapplyRule =
   | { from: "person"; months: number; note: string | null }
   | { from: "posting"; wait: string; quote: string }
-  | { from: "posting"; wait: null; quote: string };
+  | { from: "season"; quote: string };
 
 /** L'historique vu d'une offre : ses AUTRES candidatures dans l'entreprise, et quand retenter. */
 export interface OfferStanding {
@@ -153,9 +154,12 @@ export interface OfferStanding {
   others: PastApplication[];
   /** Parmi elles, les envoyées (la plus récente d'abord). */
   sent: PastApplication[];
+  /** Les envoyées sans issue : une double candidature se dit, elle ne se retient pas. */
   active: PastApplication[];
+  /** Les envoyées terminées (refus, sans nouvelles, offre), la plus récente d'abord : le délai part d'elles. */
+  ended: PastApplication[];
   rule: ReapplyRule | null;
-  /** Jour où le délai est écoulé (délai connu et une candidature envoyée) ; sinon null. */
+  /** Jour où le délai est écoulé (délai connu et une candidature terminée) ; sinon null. */
   reapplyOn: string | null;
 }
 
@@ -185,7 +189,9 @@ function pastOf(entry: HistoryEntry): PastApplication | null {
   if (step === "ignored" && !sent) return null;
   const reached = sent ? ((Object.entries(REACH).find(([, r]) => r === Math.max(1, reachedRank))?.[0] as Step | undefined) ?? "sent") : null;
   const dayOf = (s: Step) => latest(events.filter((e) => e.step === s).map((e) => day(e.occurredAt)));
-  const endedOn = outcome ? dayOf(outcome) ?? day(app.lastContactAt) ?? day(app.updatedAt) : null;
+  // L'issue datée par son étape, sinon par le dernier contact (posé quand la carte change de colonne) —
+  // jamais par la dernière modification de la carte : une note écrite en octobre ne déplace pas un refus de mars.
+  const endedOn = outcome ? dayOf(outcome) ?? day(app.lastContactAt) : null;
   const refusal = events.filter((e) => e.step === "rejected").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0];
   return {
     opportunityId: entry.opportunityId,
@@ -288,9 +294,8 @@ export function addWait(from: string, wait: string): string | null {
   return new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10);
 }
 
-/** Le délai qui compte : celui de la personne ; sinon le plus long des annonces ; sinon une règle de saison. */
-function ruleOf(history: CompanyHistory, extra: PostingRule | null | undefined): ReapplyRule | null {
-  if (history.personRule) return { from: "person", months: history.personRule.months, note: history.personRule.note };
+/** Ce que disent les annonces de l'entreprise (et celle de l'offre ouverte) : le plus long délai, sinon une règle de saison. */
+export function postingRuleOf(history: CompanyHistory, extra?: PostingRule | null): Exclude<ReapplyRule, { from: "person" }> | null {
   const rules = [...history.postingRules, ...(extra?.quote?.trim() ? [extra] : [])];
   let best: { days: number; rule: PostingRule } | null = null;
   for (const rule of rules) {
@@ -299,32 +304,39 @@ function ruleOf(history: CompanyHistory, extra: PostingRule | null | undefined):
   }
   if (best) return { from: "posting", wait: best.rule.wait!, quote: best.rule.quote };
   const season = rules.find((r) => r.wait === null);
-  return season ? { from: "posting", wait: null, quote: season.quote } : null;
+  return season ? { from: "season", quote: season.quote } : null;
+}
+
+/** Le délai qui compte : celui de la personne ; sinon celui des annonces. */
+function ruleOf(history: CompanyHistory, extra: PostingRule | null | undefined): ReapplyRule | null {
+  if (history.personRule) return { from: "person", months: history.personRule.months, note: history.personRule.note };
+  return postingRuleOf(history, extra);
 }
 
 /**
- * L'historique vu d'une offre : ses autres candidatures dans l'entreprise, le délai qui compte,
- * et le jour où il est écoulé — compté depuis la dernière trace datée de la dernière candidature
- * envoyée (le refus, s'il est daté : le plus prudent). `rule` : ce que l'annonce de l'offre
- * ouverte énonce, quand on le sait (fiche, serveur du copilote).
+ * L'historique vu d'une offre (`opportunityId` ; null : l'entreprise seule) : ses autres
+ * candidatures dans l'entreprise, le délai qui compte, et le jour où il est écoulé — compté depuis
+ * la dernière trace datée de la dernière candidature TERMINÉE (le refus, s'il est daté : le plus
+ * prudent). Une candidature encore en cours ne fait partir aucun délai : c'est une double
+ * candidature, elle se dit. `rule` : ce que l'annonce de l'offre ouverte énonce, quand on le sait.
  */
 export function standingOf(
   company: string | null | undefined,
-  opportunityId: string,
+  opportunityId: string | null,
   index: HistoryIndex,
-  _today: string,
   rule?: PostingRule | null,
 ): OfferStanding | null {
   const history = historyOf(company, index);
   if (!history) return null;
   const others = history.applications.filter((p) => p.opportunityId !== opportunityId);
   const sent = others.filter((p) => p.sent);
+  const ended = sent.filter((p) => !p.active);
   const effective = ruleOf(history, rule);
-  const last = latest(sent.map((p) => p.lastOn));
+  const last = latest(ended.map((p) => p.lastOn));
   let reapplyOn: string | null = null;
   if (last && effective?.from === "person") reapplyOn = effective.months === 0 ? last : addWait(last, `P${effective.months}M`);
-  else if (last && effective?.from === "posting" && effective.wait) reapplyOn = addWait(last, effective.wait);
-  return { history, others, sent, active: sent.filter((p) => p.active), rule: effective, reapplyOn };
+  else if (last && effective?.from === "posting") reapplyOn = addWait(last, effective.wait);
+  return { history, others, sent, active: sent.filter((p) => p.active), ended, rule: effective, reapplyOn };
 }
 
 /* ------------------------------------------------------------------ */
@@ -412,7 +424,7 @@ export function waitWords(wait: string): string {
 /** D'où vient le délai, en une phrase : « 8 mois, d'après l'annonce : « … » », « 6 mois, noté par toi ». */
 export function ruleLine(rule: ReapplyRule): string {
   if (rule.from === "person") return rule.months === 0 ? "Aucun délai, noté par toi." : `${rule.months} mois entre deux candidatures, noté par toi.`;
-  if (rule.wait) return `${waitWords(rule.wait)} entre deux candidatures, d'après une annonce : « ${rule.quote} »`;
+  if (rule.from === "posting") return `${waitWords(rule.wait)} entre deux candidatures, d'après une annonce : « ${rule.quote} »`;
   return `Une candidature par saison, d'après une annonce : « ${rule.quote} »`;
 }
 
@@ -447,7 +459,7 @@ export function offerMark(s: OfferStanding, today: string): OfferMark | null {
     const n = s.active.length;
     return { text: n > 1 ? `${n} candidatures en cours` : "Candidature en cours", tone: "active", detail };
   }
-  const last = s.sent[0];
+  const last = s.ended[0];
   const on = last.endedOn ?? last.lastOn;
   const head =
     last.outcome === "offer" ? `Offre reçue${on ? ` ${inMonth(on, today)}` : ""}`
@@ -455,7 +467,7 @@ export function offerMark(s: OfferStanding, today: string): OfferMark | null {
     : `Refus${on ? ` ${inMonth(on, today)}` : ""}`;
   if (s.reapplyOn && s.reapplyOn > today) return { text: `${head} · repostuler ${within(today, s.reapplyOn)}`, tone: "wait", detail };
   if (s.reapplyOn) return { text: `${head} · tu peux repostuler`, tone: "ready", detail };
-  if (s.rule?.from === "posting" && s.rule.wait === null) return { text: `${head} · une candidature par saison`, tone: "past", detail };
+  if (s.rule?.from === "season") return { text: `${head} · une candidature par saison`, tone: "past", detail };
   return { text: last.outcome === "offer" ? head : `Déjà postulé · ${head.charAt(0).toLowerCase()}${head.slice(1)}`, tone: "past", detail };
 }
 
@@ -480,23 +492,27 @@ function source(rule: ReapplyRule): string {
  * l'entreprise, OA passé ou non — Kairo ne le sait pas).
  */
 export function reapplyQuestion(s: OfferStanding, today: string): string | null {
-  const last = s.sent[0];
-  if (!last || !s.rule) return null;
-  const name = s.history.name;
-  if (s.reapplyOn) {
-    if (s.reapplyOn <= today) return null;
-    return `Trop tôt pour repostuler chez ${name} ? ${source(s.rule)} ${end(`Ta dernière candidature : ${lastFact(last)}`)} ${end(`Repostuler possible à partir du ${shortDay(s.reapplyOn)}`)} Préparer quand même ?`;
-  }
-  if (s.rule.from === "posting" && s.rule.wait === null) {
-    return `${name} limite les candidatures par saison. ${source(s.rule)} ${end(`Ta dernière candidature : ${lastFact(last)}`)} Préparer quand même ?`;
-  }
-  return null;
+  const facts = tooEarlyFacts(s, today);
+  return facts ? `${facts} Préparer quand même ?` : null;
 }
 
-/** Le refus du serveur sans confirmation (409 `reapply_too_early`) : la même question, en consigne. */
+/** Le refus du serveur sans confirmation (409 `reapply_too_early`) : les mêmes faits, en consigne. */
 export function reapplyRefusal(s: OfferStanding, today: string): string | null {
-  const question = reapplyQuestion(s, today);
-  return question ? question.replace(/ Préparer quand même \?$/, " Confirme pour préparer quand même.") : null;
+  const facts = tooEarlyFacts(s, today);
+  return facts ? `${facts} Confirme pour préparer quand même.` : null;
+}
+
+/** Les faits qui précèdent la question : la règle, la dernière candidature terminée, le jour où repostuler. */
+function tooEarlyFacts(s: OfferStanding, today: string): string | null {
+  const last = s.ended[0];
+  if (!last || !s.rule) return null;
+  const name = s.history.name;
+  const lastLine = end(`Ta dernière candidature : ${lastFact(last)}`);
+  if (s.reapplyOn) {
+    if (s.reapplyOn <= today) return null;
+    return `Trop tôt pour repostuler chez ${name} ? ${source(s.rule)} ${lastLine} ${end(`Repostuler possible à partir du ${shortDay(s.reapplyOn)}`)}`;
+  }
+  return s.rule.from === "season" ? `${name} limite les candidatures par saison. ${source(s.rule)} ${lastLine}` : null;
 }
 
 /** Ce que la file « À envoyer » dit d'une ligne retenue pour un délai pas écoulé. */
@@ -541,17 +557,18 @@ export interface RepostulerCompany {
 }
 
 /**
- * Les entreprises où le compte a été refusé, sans candidature en cours, dont le délai CONNU est
- * écoulé — la date de recandidature la plus ancienne d'abord. Sans délai connu : pas proposée
- * (« refus il y a deux jours » n'est pas une invitation). Une règle de saison non plus.
+ * Les entreprises de la liste « Repostuler » : la dernière candidature terminée est un refus,
+ * aucune n'est en cours, et le délai CONNU est écoulé — la date de recandidature la plus ancienne
+ * d'abord. Sans délai connu : pas proposée (« refus il y a deux jours » n'est pas une invitation).
+ * Une règle de saison non plus. Une entreprise qui a fait une offre depuis n'y est pas.
  */
-export function repostuler(index: HistoryIndex, today: string): RepostulerCompany[] {
+export function repostulerCompanies(index: HistoryIndex, today: string): RepostulerCompany[] {
   const out: RepostulerCompany[] = [];
   for (const history of new Set(index.byKey.values())) {
-    const s = standingOf(history.name, "", index, today);
+    const s = standingOf(history.name, null, index);
     if (!s || s.active.length > 0 || !s.reapplyOn || s.reapplyOn > today || !s.rule) continue;
-    const refusal = s.sent.find((p) => p.outcome === "rejected");
-    if (!refusal) continue;
+    const refusal = s.ended[0];
+    if (refusal?.outcome !== "rejected") continue;
     out.push({ history, refusal, reapplyOn: s.reapplyOn, rule: s.rule });
   }
   return out.sort((a, b) => a.reapplyOn.localeCompare(b.reapplyOn) || a.history.name.localeCompare(b.history.name));

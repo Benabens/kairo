@@ -45,7 +45,7 @@ import {
   type OpportunityRow,
 } from "./data";
 import { isSpace, SCORE_TIERS, HIDDEN_TIERS } from "./constants";
-import { DUE_OPTIONS, isInboxSort } from "./inbox";
+import { DEFAULT_SCORE_FILTER, DUE_OPTIONS, isInboxSort } from "./inbox";
 import type { InboxQuery, InboxView, InboxWindow } from "./inbox-view";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled, checkoutClosedReason } from "./billing-server";
@@ -297,6 +297,9 @@ export async function fetchPostingRules(ids: string[]): Promise<Record<string, P
   return readPostingRules(sb, ids.filter((id) => typeof id === "string").slice(0, 200));
 }
 
+/** « Correspond à ton profil » : le seuil par défaut de l'Inbox (70 et plus). */
+const REPOSTULER_MIN_SCORE = Number(DEFAULT_SCORE_FILTER);
+
 /**
  * « Repostuler » (152) : les offres ouvertes, non suivies, notées 70 ou plus pour le compte, des
  * entreprises désignées par leurs clés (nom normalisé + alias explicites, calculées par
@@ -310,10 +313,10 @@ export async function fetchRepostulerOffers(keys: string[], space: Space, today:
   // Démo (fixtures) : les mêmes règles sur les offres de démonstration.
   if (!sb) {
     const tracked = new Set(MOCK_APPLICATIONS.map((a) => a.opportunityId));
-    return MOCK_OPPORTUNITIES.filter((o) => o.space === space && wanted.includes(orgNameKey(o.company)) && !tracked.has(o.id) && (o.score ?? 0) >= 70 && (!o.deadline || o.deadline >= today));
+    return MOCK_OPPORTUNITIES.filter((o) => o.space === space && wanted.includes(orgNameKey(o.company)) && !tracked.has(o.id) && (o.score ?? 0) >= REPOSTULER_MIN_SCORE && (!o.deadline || o.deadline >= today));
   }
   try {
-    const { data, error } = await sb.rpc("company_open_offers", { p_keys: wanted, p_space: DB_SPACE[space], p_today: today });
+    const { data, error } = await sb.rpc("company_open_offers", { p_keys: wanted, p_space: DB_SPACE[space], p_today: today, p_min_score: REPOSTULER_MIN_SCORE });
     if (error) {
       if (!["PGRST202", "42883"].includes(error.code ?? "")) console.warn("[kairo/historique] offres à repostuler illisibles :", error.message);
       return null;

@@ -7,7 +7,7 @@ import { Tile } from "@/components/ui/atoms";
 import { openQueue, RULES_SEEDED_NOTE } from "@/lib/copilot-client";
 import { formatDateShort } from "@/lib/format";
 import { fetchCopilotQuota, fetchQueueFacts } from "@/lib/data-actions";
-import { aiLine, aiPlan, heldRows, limitLine, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota, type QueueFacts } from "@/lib/send-queue";
+import { aiLine, aiPlan, heldRows, limitLine, queuePlan, queueRowNote, queueSummary, sendQueue, type AiQuota, type QueueFacts, type QueueRow } from "@/lib/send-queue";
 import { SPACES } from "@/lib/constants";
 import { selectHistoryIndex, selectTracked, useAppState, useAppStore } from "@/lib/store";
 import { localToday } from "@/lib/company-process";
@@ -61,6 +61,8 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
   const known = Object.keys(state.offerExpiries).length
     ? Object.fromEntries([...new Set([...Object.keys(facts), ...Object.keys(state.offerExpiries)])].map((id) => [id, { ...facts[id], expired: facts[id]?.expired ?? state.offerExpiries[id] ?? null }]))
     : facts;
+  // Une ligne qui dit l'historique de son entreprise ouvre la fiche sur lui.
+  const openRow = (r: QueueRow): void => (r.tooEarly || r.double || r.past ? store.resume(r.id, "history") : store.openDrawer(r.id));
   // Historique par entreprise : trop tôt pour repostuler = hors du lot ; double candidature = dite, elle part.
   const rows = sendQueue(tracked, state.events, known, everything, state.companyProcesses, { index: selectHistoryIndex(state), today: localToday(), rules: state.postingRules });
   if (rows.length === 0) return null;
@@ -126,7 +128,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           {/* Ce qui part maintenant ; le reste se compte, il viendra au tour suivant. */}
           {ai.rows.map((r, i) => (
             <li key={r.id}>
-              <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
+              <button type="button" className="sendq-row" onClick={() => openRow(r)} aria-label={`${i + 1}. ${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`}>
                 <span className="mono rank" aria-hidden="true">{i + 1}</span>
                 <Tile company={r.company} size={24} />
                 <span className="t">{r.title} — {r.company}</span>
@@ -142,7 +144,7 @@ export function SendQueue({ tracked }: { tracked: OpportunityWithApplication[] }
           <ul className="sendq-list sendq-held" aria-label="Hors file : plafond de candidatures de l'employeur, entreprise où tu es déjà en process, ou trop tôt pour y repostuler">
             {held.map((r) => (
               <li key={r.id}>
-                <button type="button" className="sendq-row" onClick={() => store.openDrawer(r.id)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
+                <button type="button" className="sendq-row" onClick={() => openRow(r)} aria-label={`${r.title}, ${r.company} — ${queueRowNote(r)}. Ouvrir la fiche.`} title={r.limit && !r.inProcess ? `Une annonce de ${r.company.trim()} dit : « ${r.limit.quote} »` : undefined}>
                   <span className="mono rank" aria-hidden="true">—</span>
                   <Tile company={r.company} size={24} />
                   <span className="t">{r.title} — {r.company}</span>

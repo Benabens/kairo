@@ -715,7 +715,7 @@ interface PageResult {
   count?: number | null;
 }
 
-async function fetchAllRows<Row>(
+export async function fetchAllRows<Row>(
   page: (from: number, to: number) => PromiseLike<PageResult>,
 ): Promise<Row[]> {
   const first = await page(0, PAGE_SIZE - 1);

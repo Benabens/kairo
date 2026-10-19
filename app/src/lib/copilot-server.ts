@@ -72,7 +72,7 @@ import { expiredRefusal } from "./offer-health";
 import { readOfferExpiries } from "./offer-health-db";
 import { officialTargets } from "./official-form-db";
 import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, documentPath, documentsIn } from "./copilot-documents";
-import { fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
+import { fetchAllRows, fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";
 
@@ -705,9 +705,10 @@ async function refuseTooEarly(sb: SupabaseClient, apps: JobRow[], confirmed: boo
   let mine: AppRow[];
   let events: EventRow[];
   try {
+    // Toutes, page par page : PostgREST plafonne une réponse à 1 000 lignes, et un refus manqué est une question manquée.
     [mine, events] = await Promise.all([
-      rows<AppRow>(sb.from("application").select("id,opportunity_id,status,apply_status,applied_at,submitted_at,last_contact_at,updated_at,notes").limit(5000)),
-      rows<EventRow>(sb.from("application_event").select("id,application_id,step,occurred_at,note,created_at").limit(5000)),
+      fetchAllRows<AppRow>((from, to) => sb.from("application").select("id,opportunity_id,status,apply_status,applied_at,submitted_at,last_contact_at,updated_at,notes", { count: "exact" }).order("id").range(from, to)),
+      fetchAllRows<EventRow>((from, to) => sb.from("application_event").select("id,application_id,step,occurred_at,note,created_at", { count: "exact" }).order("id").range(from, to)),
     ]);
   } catch {
     return;
@@ -741,7 +742,7 @@ async function refuseTooEarly(sb: SupabaseClient, apps: JobRow[], confirmed: boo
   const today = parisDay(deps.now().toISOString());
   for (const app of apps) {
     const company = text(offerOf.get(app.opportunity_id)?.company) ?? text(app.job?.company);
-    const standing = standingOf(company, app.opportunity_id, index, today, rules[app.opportunity_id]);
+    const standing = standingOf(company, app.opportunity_id, index, rules[app.opportunity_id]);
     const refusal = standing ? reapplyRefusal(standing, today) : null;
     if (refusal) refuse(409, "reapply_too_early", refusal);
   }

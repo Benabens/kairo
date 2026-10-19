@@ -31,13 +31,15 @@ Ordre : 150, 151, 152 (indépendantes). **Après la 151** : `cd scraper && uv ru
 
 ## Décisions prises par défaut (à confirmer par Ben)
 
-1. **Le délai se compte depuis la dernière trace** de la dernière candidature envoyée (le refus, s'il est daté). Le plus prudent : Optiver compte depuis le test ou l'entretien, Figma depuis le refus ; compter depuis l'envoi dirait « tu peux » trop tôt.
+1. **Le délai se compte depuis la dernière trace** de la dernière candidature TERMINÉE (le refus, s'il est daté). Le plus prudent : Optiver compte depuis le test ou l'entretien, Figma depuis le refus ; compter depuis l'envoi dirait « tu peux » trop tôt. Une candidature encore en cours ne fait partir aucun délai : c'est une double candidature, dite, jamais retenue (relecture du 20/10).
 2. **Le délai d'une annonce vaut pour toute l'entreprise**, même quand la phrase dit « for this position » : la question cite la phrase, la personne juge.
-3. **Règle de saison** (« one application per role each year ») : pas de date (année civile ou douze mois ? on ne devine pas) ; le copilote demande dès qu'une candidature est déjà partie ; jamais dans Repostuler.
+3. **Règle de saison** (« one application per role each year ») : pas de date (année civile ou douze mois ? on ne devine pas) ; le copilote demande dès qu'une candidature de l'entreprise est terminée ; jamais dans Repostuler.
 4. **Sans délai connu, pas de Repostuler** : une entreprise qui t'a refusé avant-hier n'est pas une invitation. « Noter un délai » (même 0) l'y fait entrer.
 5. **Repostuler** : note ≥ 70 (seuil par défaut de l'Inbox), échéance non passée, espace courant.
 6. **Double candidature** : dite (marque, file), jamais retenue ; le copilote ne demande rien pour elle seule (Millennium en accepte deux, Pinterest douze).
-7. **Une carte passée en « Refus » sans étape datée** : la date est sa dernière trace (dernier contact, sinon dernière modification de la carte).
+7. **Une carte passée en « Refus » sans étape datée** : la date est son dernier contact (posé quand la carte change de colonne), jamais sa dernière modification (une note écrite en octobre ne déplace pas un refus de mars). Sans aucune date : « Déjà postulé · refus », sans délai calculé.
+8. **« Préparer le dossier »** (fiche) ne pose pas la question, comme pour « en process » (126) : seul le copilote la pose. À aligner si tu veux.
+9. **La file retient** une candidature trop tôt hors du lot (comme « en process ») : elle se confirme depuis la fiche, où la marque ouvre l'historique.
 
 ## Ce que Ben doit tester (après application des migrations et déploiement)
 

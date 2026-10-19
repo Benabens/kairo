@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import {
   capLine,
   offerMark,
+  postingRuleOf,
   pastDates,
   pastStatus,
   reapplyLine,
@@ -26,16 +27,10 @@ import { selectHistoryIndex, useAppState, useAppStore } from "@/lib/store";
 import type { Opportunity } from "@/lib/types";
 
 /** L'historique de l'entreprise vu de cette offre (ses AUTRES candidatures), ou null. */
-export function useOfferStanding(opp: Pick<Opportunity, "id" | "company"> | null, today: string = localToday()): OfferStanding | null {
+export function useOfferStanding(opp: Pick<Opportunity, "id" | "company"> | null): OfferStanding | null {
   const state = useAppState();
   if (!opp) return null;
-  return standingOf(opp.company, opp.id, selectHistoryIndex(state), today, state.postingRules[opp.id]);
-}
-
-/** La marque d'une offre dans une liste ; null : aucune autre candidature envoyée dans l'entreprise. */
-export function useOfferMark(opp: Pick<Opportunity, "id" | "company">, today: string = localToday()): OfferMark | null {
-  const standing = useOfferStanding(opp, today);
-  return standing ? offerMark(standing, today) : null;
+  return standingOf(opp.company, opp.id, selectHistoryIndex(state), state.postingRules[opp.id]);
 }
 
 /** Pour une liste : la marque de chaque offre, l'historique calculé une fois pour toutes les lignes. */
@@ -43,7 +38,7 @@ export function useMarkOf(today: string = localToday()): (opp: Pick<Opportunity,
   const state = useAppState();
   const index = selectHistoryIndex(state);
   return (opp) => {
-    const standing = standingOf(opp.company, opp.id, index, today, state.postingRules[opp.id]);
+    const standing = standingOf(opp.company, opp.id, index, state.postingRules[opp.id]);
     return standing ? offerMark(standing, today) : null;
   };
 }
@@ -79,7 +74,7 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
   const state = useAppState();
   const store = useAppStore();
   const today = localToday();
-  const standing = useOfferStanding(opp, today);
+  const standing = useOfferStanding(opp);
   const fromMark = state.resumeFocus === "history";
   const [open, setOpen] = useState(fromMark);
   const panelId = useId();
@@ -92,10 +87,16 @@ export function CompanyHistoryLine({ opp }: { opp: Opportunity }) {
     setOpen(fromMark);
   }, [opp.id, fromMark]);
 
-  if (!standing || standing.others.length === 0) return null;
+  // La candidature de cette offre, partie : son panneau (et « Noter un délai ») reste accessible même seule.
+  const own = standing?.history.applications.find((p) => p.opportunityId === opp.id);
+  if (!standing || (standing.others.length === 0 && !own?.sent)) return null;
   const mark = offerMark(standing, today);
   const others = standing.others.length;
-  const label = mark ? mark.text : `${others} autre${others > 1 ? "s" : ""} offre${others > 1 ? "s" : ""} suivie${others > 1 ? "s" : ""} chez ${standing.history.name}`;
+  const label = mark
+    ? mark.text
+    : others > 0
+      ? `${others} autre${others > 1 ? "s" : ""} offre${others > 1 ? "s" : ""} suivie${others > 1 ? "s" : ""} chez ${standing.history.name}`
+      : `Historique chez ${standing.history.name}`;
   return (
     <>
       <div className="hist-line">
@@ -155,15 +156,16 @@ export function CompanyHistoryPanel({ id, standing, currentId, today }: { id?: s
         {process ? <p className="hist-rule">En process {processDetail(process)}.</p> : null}
         {cap ? <p className="hist-rule">{cap}</p> : null}
         {when ? <p className="hist-when">{when}</p> : null}
-        <ReapplyRuleEditor standing={standing} />
+        <ReapplyRuleEditor standing={standing} currentId={currentId} />
       </div>
     </section>
   );
 }
 
 /** Le délai entre deux candidatures : d'où il vient, et celui que la personne note (il passe devant). */
-function ReapplyRuleEditor({ standing }: { standing: OfferStanding }) {
+function ReapplyRuleEditor({ standing, currentId }: { standing: OfferStanding; currentId: string | null }) {
   const store = useAppStore();
+  const state = useAppState();
   const { history, rule } = standing;
   const mine = history.personRule;
   const [editing, setEditing] = useState(false);
@@ -173,7 +175,7 @@ function ReapplyRuleEditor({ standing }: { standing: OfferStanding }) {
   const monthsId = useId();
   const noteId = useId();
   // Ce que dit une annonce, quand la personne a noté son propre délai : on voit ce qu'il remplace.
-  const overridden = mine ? history.postingRules[0] ?? null : null;
+  const overridden = mine ? postingRuleOf(history, currentId ? state.postingRules[currentId] : null) : null;
 
   async function save(): Promise<void> {
     const n = Number(months);

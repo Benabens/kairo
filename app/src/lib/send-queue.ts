@@ -166,7 +166,7 @@ export function sendQueue(
     // L'annonce est retirée (passe de nuit, 125) : plus rien à remplir.
     if (facts[opp.id]?.expired) continue;
     const inProcess = processOf(opp.company, processes);
-    const standing = history ? standingOf(opp.company, opp.id, history.index, history.today, history.rules?.[opp.id]) : null;
+    const standing = history ? standingOf(opp.company, opp.id, history.index, history.rules?.[opp.id]) : null;
     const tooEarly = standing && reapplyQuestion(standing, history!.today) ? standing : null;
     const double = standing ? doubleLine(standing) : null;
     const mark = standing && !double && !tooEarly ? offerMark(standing, history!.today) : null;

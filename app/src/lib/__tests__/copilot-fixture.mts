@@ -378,11 +378,12 @@ class FakeQuery implements PromiseLike<Result> {
   private filters: ((r: Row) => boolean)[] = [];
   private sorts: { col: string; ascending: boolean }[] = [];
   private max: number | null = null;
+  private offset = 0;
   private one: "single" | "maybe" | null = null;
 
   constructor(private db: FakeDb, private table: string, private sub: string | null) {}
 
-  select(columns = "*") { this.columns = columns; return this; }
+  select(columns = "*", _opts?: { count?: string }) { this.columns = columns; return this; }
   insert(rows: Row | Row[]) { this.op = "insert"; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
   upsert(rows: Row | Row[], opts: { onConflict?: string; ignoreDuplicates?: boolean } = {}) {
     this.op = "upsert"; this.payload = Array.isArray(rows) ? rows : [rows]; this.ignoreDuplicates = opts.ignoreDuplicates === true; return this;
@@ -405,6 +406,8 @@ class FakeQuery implements PromiseLike<Result> {
   }
   order(col: string, opts: { ascending?: boolean } = {}) { this.sorts.push({ col, ascending: opts.ascending !== false }); return this; }
   limit(n: number) { this.max = n; return this; }
+  /** Une page, comme PostgREST (`fetchAllRows`). */
+  range(from: number, to: number) { this.offset = from; this.max = to - from + 1; return this; }
   maybeSingle() { this.one = "maybe"; return this; }
   single() { this.one = "single"; return this; }
 
@@ -455,7 +458,7 @@ class FakeQuery implements PromiseLike<Result> {
       return 0;
     };
     if (this.sorts.length) rows = [...rows].sort(order);
-    if (this.max !== null) rows = rows.slice(0, this.max);
+    if (this.max !== null || this.offset > 0) rows = rows.slice(this.offset, this.max === null ? undefined : this.offset + this.max);
     if (this.op !== "select" && this.columns === null) return { data: null, error: null };
     const out = rows.map((r) => project(r, this.columns ?? "*"));
     if (this.one === null) return { data: out, error: null };
