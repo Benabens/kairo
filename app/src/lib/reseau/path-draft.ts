@@ -12,6 +12,7 @@
  */
 import type { CompanyPath, PathPerson } from "./paths";
 import { MET_PREPOSITION } from "./relations";
+import type { ApplicationStatus } from "../types";
 
 export interface DraftContext {
   /** L'entreprise telle que la personne la nomme (celle de l'offre ou de la recherche). */
@@ -64,7 +65,7 @@ function situation(ctx: DraftContext): string {
   const post = ctx.offerTitle?.trim() ? `, pour le poste « ${ctx.offerTitle.trim()} »` : "";
   if (ctx.stage === "entretien") return `J'ai bientôt un entretien chez ${ctx.company}${post}.`;
   if (ctx.stage === "candidature") return `Je postule chez ${ctx.company}${post}.`;
-  return `Je m'intéresse à ${ctx.company}`;
+  return ctx.offerTitle?.trim() ? `Je m'intéresse au poste « ${ctx.offerTitle.trim()} » chez ${ctx.company}` : `Je m'intéresse à ${ctx.company}`;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -103,4 +104,11 @@ export function draftMessage(path: CompanyPath, ctx: DraftContext): Draft {
   // « Je m'intéresse à X : auriez-vous… » se lit d'un trait ; sinon deux phrases.
   const body = where.endsWith(".") ? `${where} ${cap(ask)}` : `${where} : ${ask.charAt(0).toLowerCase()}${ask.slice(1)}`;
   return { to, formal, text: `${hello}\n${intro}${body}\n${bye}` };
+}
+
+/** L'étape dite dans le brouillon, d'après la candidature : jamais « je postule » avant d'avoir postulé. */
+export function draftStage(status: ApplicationStatus | null | undefined): DraftContext["stage"] {
+  if (status === "interview") return "entretien";
+  if (status === "applied" || status === "followed_up" || status === "replied") return "candidature";
+  return null;
 }

@@ -1976,6 +1976,106 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
   .cap-item input[type="checkbox"], .r-pick input { width: 20px; height: 20px; }
 }
 
+/* ============ Réseau › Chemins (20/10) : components/reseau/chemins-page.tsx, chemins-aside.tsx ============
+   Même grammaire que le Réseau : panneaux, rangées plates séparées d'un filet, puces .r-tag. La phrase du chemin
+   est le seul élément propre : les noms en ink (cliquables pour un contact), le « comment » en ink-3, les flèches
+   en ink-4, la fin en ink-2. Le degré est une petite étiquette mono à gauche, teintée par sa distance. */
+.c-headacts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.c-tabs { display: inline-flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.c-tabs a { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; margin-bottom: -1px; font-size: 1.25rem; font-weight: 550; color: var(--ink-3); border-bottom: 2px solid transparent; transition: color var(--t-fast), border-color var(--t-fast); }
+.c-tabs a:hover { color: var(--ink); }
+.c-tabs a.on { color: var(--ink); border-bottom-color: var(--accent); }
+.c-tabs a:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; border-radius: var(--r-1); }
+.c-searchbar .c-search { max-width: 460px; }
+.c-context { font-size: 1.2rem; color: var(--ink-3); }
+.c-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.c-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.c-aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.c-sum { font-size: 1.25rem; color: var(--ink-3); }
+.c-sum b { font-weight: 600; color: var(--ink-2); }
+.c-sect { padding: 14px 16px; overflow: visible; }
+.c-h { font-size: 1.3rem; font-weight: 600; color: var(--ink-2); letter-spacing: -0.005em; }
+.c-sect-note { margin-top: 4px; font-size: 1.2rem; line-height: 1.5; color: var(--ink-3); max-width: 70ch; }
+.c-empty { text-align: left; padding: 22px 18px; }
+.c-empty p { max-width: 64ch; line-height: 1.55; }
+.c-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.c-row { display: grid; grid-template-columns: 30px auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line-soft); }
+.c-row:first-child { border-top: 0; }
+.c-row-flat { grid-template-columns: auto minmax(0, 1fr) auto; }
+.c-row-flat:not(:has(.r-avatar)) { grid-template-columns: minmax(0, 1fr) auto; }
+.c-deg {
+  display: inline-grid; place-items: center; height: 20px; margin-top: 2px; border-radius: var(--r-1);
+  font-family: var(--font-mono); font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--dc, var(--ink-3)); border: 1px solid color-mix(in oklab, var(--dc, var(--ink-4)) 35%, transparent);
+  background: color-mix(in oklab, var(--dc, var(--ink-4)) 10%, transparent);
+}
+.c-deg-1 { --dc: var(--ok); }
+.c-deg-2 { --dc: var(--accent-bright); }
+.c-deg-3 { --dc: var(--ink-3); }
+.c-body { min-width: 0; }
+.c-sentence { font-size: 1.3rem; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.c-sentence b { font-weight: 600; color: var(--ink); }
+.c-name { font-weight: 600; color: var(--ink); }
+.c-how { color: var(--ink-3); }
+.c-arrow { color: var(--ink-4); }
+.c-end { color: var(--ink); font-weight: 500; }
+.c-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 1.15rem; color: var(--ink-3); }
+.c-meta .sep { color: var(--line-strong); }
+.c-warm { font-weight: 550; }
+.c-warm-3 { color: var(--ok); }
+.c-warm-2 { color: var(--ink-2); }
+.c-warm-1 { color: var(--ink-3); }
+.c-aff { color: var(--ink-2); }
+.c-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.c-quiet { color: var(--ink-3); }
+.c-draft { margin-top: 10px; }
+.c-draft-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.c-draft-to { font-size: 1.25rem; font-weight: 600; color: var(--ink); }
+.c-draft-text { height: auto; min-height: 112px; padding: 9px 11px; line-height: 1.55; resize: vertical; font-family: inherit; }
+.c-draft-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.c-push { margin-left: auto; }
+.c-nomatch .c-sect-note { margin-bottom: 10px; }
+.c-side { padding: 14px; }
+.c-ties { list-style: none; margin: 10px 0 0; padding: 0; }
+.c-tie { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.c-tie:first-child { border-top: 0; }
+.c-tie-name { grid-column: 1; grid-row: 1; font-size: 1.25rem; font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.c-tie-kind { grid-column: 1; grid-row: 2; font-size: 1.15rem; color: var(--ink-3); }
+.c-tie .iconbtn, .c-tie .c-confirm { grid-column: 2; grid-row: 1 / span 2; }
+.c-confirm { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.c-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.c-addrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.c-addrow .btn { gap: 5px; }
+.c-file { cursor: pointer; gap: 5px; }
+.c-file:focus-within { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.c-preview .c-sentence { font-size: 1.25rem; }
+.c-help { margin-top: 12px; font-size: 1.15rem; color: var(--ink-3); }
+.c-help summary { cursor: pointer; color: var(--ink-2); font-weight: 550; min-height: 24px; display: flex; align-items: center; }
+.c-help summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; border-radius: var(--r-1); }
+.c-help p { margin-top: 6px; line-height: 1.5; }
+.c-help b { color: var(--ink-2); font-weight: 600; }
+/* « Pour toi » et Personnes liées dans la fiche contact */
+.r-tie-row { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
+.m-prop .val .r-tie-row .field-in { width: 100%; }
+.r-tie-row .r-tie-label { height: 28px; padding: 0 8px; font-size: 1.2rem; }
+.r-related li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.r-related .r-kind { width: auto; height: 26px; padding: 0 6px; font-size: 1.15rem; }
+@media (max-width: 1100px) {
+  .c-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .c-row { grid-template-columns: 30px minmax(0, 1fr); row-gap: 8px; }
+  .c-row .r-avatar { display: none; }
+  .c-row .c-acts { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .c-row-flat, .c-row-flat:not(:has(.r-avatar)) { grid-template-columns: minmax(0, 1fr); }
+  .c-row-flat .c-acts { grid-column: 1; }
+  .c-headacts { width: 100%; }
+  .c-push { margin-left: 0; }
+}
+@media (pointer: coarse) {
+  .c-tabs a, .c-help summary { min-height: 44px; }
+}
+
 /* ============ Épure (28/09) : fiche, dossier éditable en place, carte Pipeline ============ */
 /* Actions de la fiche : une principale, puis « Plus » (menu). */
 .m-actions-row { display: flex; gap: 8px; }

@@ -34,12 +34,14 @@ import type {
   ContactDetail,
   FactKind,
   InteractionKind,
+  LinkKind,
   OrgKind,
   RelationKind,
   ReminderKind,
   ReminderStatus,
+  TieKind,
 } from "./types";
-import { FACT_KINDS, GROUP_TONES, INTERACTION_KINDS, ORG_KINDS, RELATION_KINDS } from "./types";
+import { FACT_KINDS, GROUP_TONES, INTERACTION_KINDS, LINK_KINDS, ORG_KINDS, RELATION_KINDS, TIE_KINDS } from "./types";
 
 export type ReseauResult =
   | { ok: true; network?: NetworkLoad; detail?: ContactDetail; id?: string; slug?: string }
@@ -79,6 +81,8 @@ function friendly(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (/person_group_owner_name_idx|23505.*person_group/i.test(msg)) return "Un groupe porte déjà ce nom.";
   if (/organization_owner_name_idx/i.test(msg)) return "Une organisation porte déjà ce nom.";
+  if (/person_link_pair_idx/i.test(msg)) return "Ces deux contacts sont déjà liés.";
+  if (/tie_kind|person_link.*kind|column .*kind/i.test(msg) && /column|colonne|schema cache/i.test(msg)) return "La migration 145 n'est pas encore appliquée.";
   // Base d'avant la migration 117 : elle refuse un lien sans type. Rien n'est enregistré
   // (tout ou rien) ; la personne peut choisir le lien et réessayer.
   if (/relation_kind/i.test(msg) && /not-null|null value/i.test(msg)) {
@@ -229,6 +233,52 @@ export async function updateContact(personId: string, patch: ContactPatch): Prom
       throw new Error("Contact introuvable.");
     }
     return withNetwork(c);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Ce qu'il est pour toi, Personnes liées (145)                       */
+/* ------------------------------------------------------------------ */
+
+/** Ce que ce contact est pour toi : dit par toi seul (jamais déduit) ; `kind` null efface. */
+export async function setContactTie(personId: string, kind: TieKind | null, label: string | null): Promise<ReseauResult> {
+  return run(async (c) => {
+    if (kind !== null && !TIE_KINDS.includes(kind)) return { ok: false, error: "Type de lien invalide." };
+    const row = { tie_kind: kind, tie_label: kind ? clean(label, 60) : null };
+    if (!(await exec("contact", () => reseauSchema(c.sb).from("person").update(row).eq("id", personId).select("id").maybeSingle()))) {
+      throw new Error("Contact introuvable.");
+    }
+    return withDetail(c, personId);
+  });
+}
+
+/** Relier deux contacts (Personnes liées) : un lien écrit par toi, jamais déduit d'un nom. */
+export async function addPersonLink(personId: string, otherId: string, kind: LinkKind | null, how: string | null): Promise<ReseauResult> {
+  return run(async (c) => {
+    if (personId === otherId) return { ok: false, error: "Un contact ne se lie pas à lui-même." };
+    if (kind !== null && !LINK_KINDS.includes(kind)) return { ok: false, error: "Type de lien invalide." };
+    await exec("lien", () =>
+      reseauSchema(c.sb)
+        .from("person_link")
+        .insert({ owner_id: c.ownerId, person_a: personId, person_b: otherId, kind, how: clean(how, 120), source_kind: "saisie" }),
+    );
+    return withDetail(c, personId);
+  });
+}
+
+export async function updatePersonLink(personId: string, linkId: string, kind: LinkKind | null, how: string | null): Promise<ReseauResult> {
+  return run(async (c) => {
+    if (kind !== null && !LINK_KINDS.includes(kind)) return { ok: false, error: "Type de lien invalide." };
+    await exec("lien", () => reseauSchema(c.sb).from("person_link").update({ kind, how: clean(how, 120), source_kind: "saisie" }).eq("id", linkId));
+    return withDetail(c, personId);
+  });
+}
+
+/** Retire le LIEN entre deux contacts (les contacts restent). */
+export async function removePersonLink(personId: string, linkId: string): Promise<ReseauResult> {
+  return run(async (c) => {
+    await exec("lien", () => reseauSchema(c.sb).from("person_link").delete().eq("id", linkId));
+    return withDetail(c, personId);
   });
 }
 

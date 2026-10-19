@@ -31,6 +31,7 @@ import type {
   RelationKind,
 } from "@/lib/reseau/types";
 import { FACT_KINDS, INTERACTION_KINDS, ORG_KINDS, RELATION_KINDS } from "@/lib/reseau/types";
+import { RelatedSection, TieProp } from "./contact-ties";
 import { Avatar, Icon, RelationSelect, Section, useClickOutside } from "./ui";
 import { useModalAccessibility } from "@/components/modal/use-modal-accessibility";
 import { Switch } from "@/components/ui/switch";
@@ -139,7 +140,7 @@ export function ContactModal() {
                   <Facts c={c} detail={detail} />
                   <Interactions c={c} detail={detail} today={today} />
                   <Reminders c={c} detail={detail} today={today} />
-                  <Related detail={detail} />
+                  <RelatedSection c={c} detail={detail} />
                 </>
               )}
             </div>
@@ -731,26 +732,6 @@ function Reminders({ c, detail, today }: { c: Contact; detail: ContactDetail; to
   );
 }
 
-function Related({ detail }: { detail: ContactDetail }) {
-  const store = useNetworkStore();
-  const net = useNetworkState();
-  if (detail.related.length === 0) return null;
-  return (
-    <Section title="Personnes liées" id="r-related">
-      <ul className="r-related">
-        {detail.related.map((r) => (
-          <li key={r.personId}>
-            <button type="button" className="r-linkbtn" onClick={() => store.openContact(r.personId)}>
-              {selectContact(net, r.personId)?.name ?? r.name}
-            </button>
-            {r.how ? <span className="r-hint"> · {r.how}</span> : null}
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /* Colonne méta                                                       */
 /* ------------------------------------------------------------------ */
@@ -782,6 +763,7 @@ function Meta({ c, today }: { c: Contact; today: string }) {
           <label>Rencontré·e</label>
           <span className="val r-wrap">{met ? `${met}${c.metOn ? ` · ${shortDate(c.metOn, today)}` : ""}` : "—"}</span>
         </div>
+        <TieProp c={c} detail={typeof net.details[c.id] === "object" ? (net.details[c.id] as ContactDetail) : undefined} />
         <div className="m-prop">
           <label htmlFor={`cad-${c.id}`}>Cadence</label>
           <span className="val">

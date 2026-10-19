@@ -264,6 +264,16 @@ as $$
   limit 5000
 $$;
 
+-- Cadence d'import par compte : chaque lot compte (`rateLimit(sb, "carnet_import")`), 80 lots = 80 000 personnes par heure.
+do $$
+begin
+  if to_regclass('public.rate_limit_rule') is not null then
+    insert into public.rate_limit_rule (scope, max_hits, window_seconds, note)
+    values ('carnet_import', 80, 3600, 'Réseau : un lot (1 000 personnes au plus) d''un export LinkedIn, Google ou vCard')
+    on conflict (scope) do nothing;
+  end if;
+end $$;
+
 revoke all on function public.reseau_carnet_import(text, uuid, jsonb) from public, anon;
 revoke all on function public.reseau_carnet_summary() from public, anon;
 revoke all on function public.reseau_carnet_at(text[]) from public, anon;

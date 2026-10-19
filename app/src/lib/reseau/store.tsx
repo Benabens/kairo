@@ -24,6 +24,7 @@ import type { CaptureDraft } from "./capture";
 import {
   addAffiliation,
   addFact,
+  addPersonLink,
   addInteraction,
   createGroup,
   createReminder,
@@ -33,13 +34,16 @@ import {
   fetchContactDetail,
   refreshNetwork,
   removeAffiliation,
+  removePersonLink,
   renameGroup,
   saveCapture,
+  setContactTie,
   setGroupMembership,
   setReminderStatus,
   snoozeReminder,
   updateAffiliation,
   updateContact,
+  updatePersonLink,
   type AffiliationInput,
   type ContactPatch,
   type ReseauResult,
@@ -48,6 +52,7 @@ const A = {
   addAffiliation, addFact, addInteraction, createGroup, createReminder, deleteFact, deleteGroup,
   deleteInteraction, fetchContactDetail, refreshNetwork, removeAffiliation, renameGroup, saveCapture,
   setGroupMembership, setReminderStatus, snoozeReminder, updateAffiliation, updateContact,
+  setContactTie, addPersonLink, updatePersonLink, removePersonLink,
 };
 import { buildReminders, type ReminderItem } from "./reminders";
 import type { NetworkLoad } from "./server";
@@ -56,10 +61,12 @@ import type {
   ContactDetail,
   FactKind,
   InteractionKind,
+  LinkKind,
   NetworkSnapshot,
   RelationKind,
   ReminderKind,
   ReminderStatus,
+  TieKind,
 } from "./types";
 
 export interface NetworkState extends NetworkSnapshot {
@@ -237,6 +244,38 @@ export class NetworkStore {
 
   snoozeReminder(reminderId: string, personId?: string) {
     return this.apply(A.snoozeReminder(reminderId, personId), "Rappel non reporté");
+  }
+
+  /* ---------------- Ce qu'il est pour toi, Personnes liées ---------------- */
+
+  setTie(id: string, kind: TieKind | null, label: string | null) {
+    return this.apply(A.setContactTie(id, kind, label), "Lien non enregistré");
+  }
+
+  /** La fiche de l'autre contact, si elle est en cache, est relue à sa prochaine ouverture. */
+  private forget(id: string): void {
+    if (!(id in this.state.details)) return;
+    const { [id]: _gone, ...rest } = this.state.details;
+    void _gone;
+    this.set({ details: rest });
+  }
+
+  async addPersonLink(id: string, otherId: string, kind: LinkKind | null, how: string | null) {
+    const r = await this.apply(A.addPersonLink(id, otherId, kind, how), "Lien non ajouté");
+    if (r.ok) this.forget(otherId);
+    return r;
+  }
+
+  async updatePersonLink(id: string, otherId: string, linkId: string, kind: LinkKind | null, how: string | null) {
+    const r = await this.apply(A.updatePersonLink(id, linkId, kind, how), "Lien non mis à jour");
+    if (r.ok) this.forget(otherId);
+    return r;
+  }
+
+  async removePersonLink(id: string, otherId: string, linkId: string) {
+    const r = await this.apply(A.removePersonLink(id, linkId), "Lien non retiré");
+    if (r.ok) this.forget(otherId);
+    return r;
   }
 
   /* ---------------- Groupes ---------------- */

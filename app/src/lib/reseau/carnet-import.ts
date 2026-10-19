@@ -38,6 +38,8 @@ export interface CarnetParse {
 /** Bornes : un export LinkedIn dépasse rarement 30 000 relations ; au-delà, on coupe et on le dit. */
 export const CARNET_MAX_ROWS = 30_000;
 export const CARNET_MAX_BYTES = 8 * 1024 * 1024;
+/** Un import part par lots : le serveur n'accepte pas plus d'un millier de personnes par appel. */
+export const CARNET_CHUNK = 1000;
 
 const LIMITS = { name: 120, full: 200, company: 200, position: 200, email: 254 } as const;
 

@@ -20,6 +20,7 @@ const PAGE_NAMES: [string, string][] = [
   ["/inbox", "Inbox"],
   ["/pipeline", "Pipeline"],
   ["/entretiens", "Entretiens"],
+  ["/reseau/chemins", "Chemins"],
   ["/reseau", "Réseau"],
   ["/capture", "Capture"],
   ["/courrier", "Courrier"],

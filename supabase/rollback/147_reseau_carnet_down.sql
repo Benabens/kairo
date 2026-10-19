@@ -7,4 +7,5 @@ drop table if exists reseau.carnet_entry;
 drop function if exists reseau.carnet_entry_normalize();
 drop function if exists reseau.carnet_entry_key(text, text, text, text);
 drop function if exists reseau.linkedin_profile_key(text);
+delete from public.rate_limit_rule where scope = 'carnet_import';
 notify pgrst, 'reload schema';

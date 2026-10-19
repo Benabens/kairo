@@ -183,7 +183,7 @@ export function mockNetworkSnapshot(): NetworkSnapshot {
 /** Détail de démonstration d'une fiche (faits, interactions) — fixtures seulement. */
 export function mockContactDetail(personId: string): ContactDetail {
   const c = CONTACTS.find((x) => x.id === personId);
-  if (!c) return { personId, facts: [], interactions: [], reminders: [], related: [] };
+  if (!c) return { personId, facts: [], interactions: [], reminders: [], related: [], tie: null, tieAvailable: true };
   const first = c.firstName ?? "le contact";
   return {
     personId,
@@ -198,7 +198,9 @@ export function mockContactDetail(personId: string): ContactDetail {
         ]
       : [],
     reminders: mockNetworkSnapshot().reminders.filter((r) => r.personId === personId),
-    related: personId === "lea-perrin" ? [{ personId: "recruteur-anthropic", name: "Recruteur Anthropic du forum", how: "Collègue chez Anthropic" }] : [],
+    related: personId === "lea-perrin" ? [{ linkId: "plink-1", personId: "recruteur-anthropic", name: "Recruteur Anthropic du forum", how: "Collègue chez Anthropic", kind: "collegue" }] : [],
+    tie: null,
+    tieAvailable: true,
   };
 }
 

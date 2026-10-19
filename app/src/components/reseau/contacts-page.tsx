@@ -37,6 +37,7 @@ import {
 } from "@/lib/reseau/store";
 import type { Contact, Group } from "@/lib/reseau/types";
 import { useAppState, useAppStore } from "@/lib/store";
+import { ReseauTabs } from "./chemins-page";
 import { Avatar, DropMenu, Icon, useClickOutside } from "./ui";
 
 const SORTS: ContactSort[] = ["recent", "cold", "name"];
@@ -185,10 +186,13 @@ export function ContactsPage() {
               {soon} rappel{soon > 1 ? "s" : ""} cette semaine
             </p>
           </div>
-          <Link className="btn btn-primary" href="/capture">
-            <Icon name="plus" size={13} strokeWidth={2.2} />
-            Noter une rencontre
-          </Link>
+          <div className="c-headacts">
+            <ReseauTabs current="contacts" />
+            <Link className="btn btn-primary" href="/capture">
+              <Icon name="plus" size={13} strokeWidth={2.2} />
+              Noter une rencontre
+            </Link>
+          </div>
         </div>
 
         <GroupBar groups={net.groups} available={net.groupsAvailable} total={net.contacts.length} active={groupId} onPick={setGroupId} />

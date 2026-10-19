@@ -36,6 +36,16 @@ as $$
   order by 1
 $$;
 
+-- Cadence de recherche par compte (`rateLimit(sb, "chemins")`) : une recherche lit tout le Réseau.
+do $$
+begin
+  if to_regclass('public.rate_limit_rule') is not null then
+    insert into public.rate_limit_rule (scope, max_hits, window_seconds, note)
+    values ('chemins', 240, 3600, 'Réseau : recherche de chemins vers une entreprise')
+    on conflict (scope) do nothing;
+  end if;
+end $$;
+
 revoke all on function public.reseau_company_keys(text) from public, anon;
 grant execute on function public.reseau_company_keys(text) to authenticated;
 

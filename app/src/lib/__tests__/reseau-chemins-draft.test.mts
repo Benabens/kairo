@@ -86,3 +86,25 @@ describe("brouillon de message", () => {
     assert.doesNotMatch(d.text, /\d/);
   });
 });
+
+describe("brouillon : la situation dite telle qu'elle est", () => {
+  it("une offre vue mais pas encore suivie : « je m'intéresse au poste », jamais « je postule »", () => {
+    const path = first({ contacts: [contact({ affiliations: [aff()] })], ties: { p1: { kind: "ami", label: null } } });
+    const d = D.draftMessage(path, { company: "Optiver", offerTitle: "Trading Intern", stage: null });
+    assert.equal(
+      d.text,
+      "Salut Paul,\nJe m'intéresse au poste « Trading Intern » chez Optiver : tu aurais un quart d'heure pour me parler de ton expérience là-bas ?\nMerci !",
+    );
+  });
+});
+
+describe("brouillon : l'étape de la candidature", () => {
+  it("entretien en cours → « entretien » ; envoyée → « candidature » ; Wishlist ou rien → simple intérêt", () => {
+    assert.equal(D.draftStage("interview"), "entretien");
+    assert.equal(D.draftStage("applied"), "candidature");
+    assert.equal(D.draftStage("replied"), "candidature");
+    assert.equal(D.draftStage("saved"), null);
+    assert.equal(D.draftStage("rejected"), null);
+    assert.equal(D.draftStage(null), null);
+  });
+});

@@ -23,28 +23,18 @@
 import { foldText } from "../search";
 import { dayDiff, monthYear, shortDate } from "./dates";
 import { metPhrase, periodLabel, relationRank } from "./relations";
-import type { Contact, Group, OrgKind, RelationKind, SourceKind } from "./types";
+import type { Contact, ContactTie, Group, LinkKind, OrgKind, RelationKind, SourceKind, TieKind } from "./types";
+import { LINK_KINDS, TIE_KINDS } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Entrée                                                             */
 /* ------------------------------------------------------------------ */
 
-/** Ce qu'un contact est pour toi (reseau.person.tie_kind, 145) — dit par toi seul. */
-export type TieKind = "famille" | "ami" | "camarade" | "collegue" | "connaissance" | "de_nom";
-export const TIE_KINDS: TieKind[] = ["famille", "ami", "camarade", "collegue", "connaissance", "de_nom"];
-
-/** Type d'un lien entre deux contacts (reseau.person_link.kind, 145) ; null = à préciser. */
-export type LinkKind = "famille" | "ami" | "camarade" | "collegue" | "connaissance";
-export const LINK_KINDS: LinkKind[] = ["famille", "ami", "camarade", "collegue", "connaissance"];
+export type { ContactTie, LinkKind, TieKind };
+export { LINK_KINDS, TIE_KINDS };
 
 /** Source d'une personne du carnet (reseau.carnet_entry.source, 147). */
 export type CarnetSource = "linkedin" | "google" | "vcard";
-
-export interface ContactTie {
-  kind: TieKind;
-  /** Tes mots (« sœur », « coloc de L3 ») ; sinon le libellé du type. */
-  label: string | null;
-}
 
 export interface PersonLinkRow {
   id: string;
@@ -142,6 +132,8 @@ export interface CompanyPath {
   end: { relation: RelationKind | null; orgName: string; role: string | null; proof: Proof };
   /** « Léa (sœur) → Sabrina (amie) → travaille chez QRT ». */
   sentence: string;
+  /** La fin de la phrase seule : « travaille chez QRT ». */
+  endText: string;
   /** Ce que la personne au bout partage avec ton parcours. */
   affinities: AffinityItem[];
 }
@@ -150,7 +142,7 @@ export interface PathResult {
   target: { name: string; matched: boolean };
   paths: CompanyPath[];
   /** Personnes liées à l'entreprise sans chemin depuis toi, avec ce qu'elles partagent avec toi. */
-  others: { person: PathPerson; end: CompanyPath["end"]; affinities: AffinityItem[] }[];
+  others: { person: PathPerson; end: CompanyPath["end"]; endText: string; affinities: AffinityItem[] }[];
   toConfirm: { contactId: string; contactName: string; carnetId: string; carnetCompany: string; ficheOrgs: string[] }[];
 }
 
@@ -497,10 +489,11 @@ export function findPaths(input: PathInput): PathResult {
     const m = endOf(n);
     if (!m) continue;
     const end = { relation: m.relation, orgName: m.orgName, role: m.relation === "current" ? m.role : null, proof: m.proof };
+    const endText = endPhrase({ ...end, orgKind: m.orgKind, startDate: m.startDate, endDate: m.endDate }, today);
     const r = reach.get(n.key);
     const degree = r ? r.degree + (m.relation === "knows_someone" ? 1 : 0) : Infinity;
     if (!r || degree > MAX_DEGREE) {
-      others.push({ person: personOf(n, "connu·e de ton Réseau", m.proof), end, affinities: affinitiesOf(n) });
+      others.push({ person: personOf(n, "connu·e de ton Réseau", m.proof), end, endText, affinities: affinitiesOf(n) });
       continue;
     }
     const chain: PathPerson[] = [];
@@ -513,7 +506,8 @@ export function findPaths(input: PathInput): PathResult {
       warmth: r.warmth,
       people: chain,
       end,
-      sentence: `${chain.map((p) => `${p.name} (${p.how})`).join(" → ")} → ${endPhrase({ ...end, orgKind: m.orgKind, startDate: m.startDate, endDate: m.endDate }, today)}`,
+      sentence: `${chain.map((p) => `${p.name} (${p.how})`).join(" → ")} → ${endText}`,
+      endText,
       affinities: affinitiesOf(n),
     });
   }
