@@ -67,6 +67,8 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
 ## Layout
 
 - Shell fixe : sidebar 234 px (250 ≥ 1440) + zone principale ; le scroll vit dans chaque page (`.scroll`), jamais sur `body`.
+  Seul le shell verrouille le document (`body:has(> .app)`) : les pages hors shell (accueil, connexion, pages légales, aide,
+  Capture rapide) défilent comme une page web (audit du 18/10). Hauteurs du shell en `dvh` (iPhone : `100vh` passe sous la barre).
 - Contenu centré `--content-max` 1120 px (1500 ≥ 1440, 1580 ≥ 1728), gouttières `--gutter`.
 - Rayons : `--r-0` 4 · `--r-1` 6 · `--r-2` 8 (boutons, inputs, rangées) · `--r-3` 10 (cartes kanban, notes) · `--r-4` 12 (cartes d'écran, panneaux, modal, ⌘K ; 14 → 12 le 17/10).
 - Z-index sémantique : `--z-sticky` 2 · `--z-nav` 10 · `--z-dropdown` 30 · `--z-drag` 40 · `--z-overlay` 50 · `--z-modal` 60 · `--z-cmdk` 70 · `--z-toast` 80.

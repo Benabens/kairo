@@ -22,19 +22,19 @@ import { isAuthLikeError, isClockSkewError } from "./auth-guard";
 import { withClockSkewRetry } from "./auth-retry";
 import { DEFAULT_SPACE, isSpace, SPACE_STORAGE_KEY } from "./constants";
 import {
-  defaultInboxQuery,
   mockBootstrapData,
   mockInboxView,
   mockTodaySlice,
   supabaseBootstrapData,
   supabaseInboxView,
   supabaseTodaySlice,
+  viewClock,
   type BootstrapData,
   type TodaySlice,
 } from "./data";
 import { readTodos, type TodoRead } from "./todo-db";
-import { DEFAULT_COLLAPSED } from "./inbox";
-import { INBOX_BUFFER, INBOX_PAGE, type InboxQuery, type InboxView } from "./inbox-view";
+import { INBOX_PREFS_COOKIE, parseInboxPrefs, type InboxPrefs } from "./inbox";
+import { INBOX_BUFFER, INBOX_PAGE, initialInboxQuery, type InboxQuery, type InboxView } from "./inbox-view";
 import type { Space } from "./types";
 import { DEV_USER, devAuthEnabled } from "./dev-auth";
 import { withApplyCloudDemo } from "./apply-cloud-demo";
@@ -194,17 +194,35 @@ async function pageRead<T>(label: string, read: (sb: SupabaseClient | null) => P
   }
 }
 
-/** Vue servie avec la page : les réglages par défaut de l'Inbox pour l'espace du cookie. */
+/**
+ * Vue servie avec la page : celle que l'écran demandera d'abord — ses réglages gardés (cookie
+ * `kairo-inbox`), le reste par défaut (70+). Avant le 18/10 elle portait tous les paliers : l'écran
+ * la jetait et relisait à chaque chargement (audit, D5).
+ */
 export interface InboxSeed {
   query: InboxQuery;
   view: InboxView;
+  /** Réglages de lecture d'où vient la vue : l'écran part d'eux. */
+  prefs: Partial<InboxPrefs>;
+}
+
+/** Réglages de lecture de l'Inbox gardés dans le cookie (illisible → rien). */
+async function serverInboxPrefs(): Promise<Partial<InboxPrefs>> {
+  const raw = (await cookies()).get(INBOX_PREFS_COOKIE)?.value;
+  if (!raw) return {};
+  try {
+    return parseInboxPrefs(JSON.parse(decodeURIComponent(raw)));
+  } catch {
+    return {};
+  }
 }
 
 export function getServerInboxSeed(space: Space): Promise<InboxSeed | null> {
   return pageRead("inbox", async (sb) => {
-    const query = defaultInboxQuery(space, [...DEFAULT_COLLAPSED].sort());
+    const prefs = await serverInboxPrefs();
+    const query = initialInboxQuery(space, prefs, viewClock());
     const win = { offset: 0, limit: INBOX_PAGE + INBOX_BUFFER };
-    return { query, view: sb ? await supabaseInboxView(sb, query, win) : mockInboxView(query, win) };
+    return { query, prefs, view: sb ? await supabaseInboxView(sb, query, win) : mockInboxView(query, win) };
   });
 }
 
