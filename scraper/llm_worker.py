@@ -1048,6 +1048,24 @@ def _cv_fail_waiting(client, user_id: str, reason: str, retry_at=None) -> None:
     _cv_line_failed(client, user_id, waiting, reason, retry_at)
 
 
+def _cv_profile(client, user_id: str, backend: str) -> str:
+    """Le profil candidat du compte comme source (faits de parcours seulement) : le fichier
+    local du propriétaire sur son Mac, la base pour tout autre compte. Absent ou illisible :
+    pas de profil, la fiche se propose depuis le CV seul."""
+    try:
+        if backend == routing.CLI:
+            from apply import profile as prof
+
+            data = prof.closed_profile(prof.load_profile())
+        else:
+            from apply import cloud
+
+            data, _bank, _documents = cloud.load_profile(client, user_id, None, sealed_part=False)
+    except Exception:  # noqa: BLE001 — profil absent, refusé ou illisible : le CV suffit
+        return ""
+    return cv_sheet.profile_text(data)
+
+
 def _cv_close(client, job_id: str, status: str, detail: str | None = None) -> None:
     client.table("llm_job").update(
         {"status": status, "finished_at": now().isoformat(), "last_error": detail}
@@ -1104,6 +1122,7 @@ def run_cv_sheet_job(
         log(f"  ✗ {job_id[:8]} fiches du CV (compte {who}) : routage indisponible")
         return "failed"
     _bound_capture_call(route.client, timeout=cv_sheet.CALL_TIMEOUT_S, lane="cv")
+    profile = _cv_profile(client, user_id, route.backend)
     done = failures = 0
     while done < max_lines:
         lines = _cv_lines(client, user_id)
@@ -1138,7 +1157,7 @@ def run_cv_sheet_job(
                 return "failed"
         route.client.stats = llm.Stats()  # l'usage de CET appel, pas celui des précédents
         try:
-            proposal, rejected = cv_sheet.propose(route.client, lines, target["id"])
+            proposal, rejected = cv_sheet.propose(route.client, lines, target["id"], profile)
         except Exception as exc:  # noqa: BLE001 — la ligne dit l'échec, les autres continuent
             failures += 1
             _cv_line_failed(client, user_id, [target["id"]], "error")

@@ -14,6 +14,7 @@ import {
   editItem,
   keep,
   LINK_KINDS,
+  PROFILE_REF,
   QUESTION_KINDS,
   removeItem,
   setDiagram,
@@ -77,6 +78,7 @@ function Marks({ shown, lines, self }: { shown: Shown<unknown>; lines: CvRow[]; 
   if (shown.by === "cv") return <p className="cv-src">Lu dans ton CV</p>;
   const g = shown.grounding;
   const label = (ref: string) => {
+    if (ref === PROFILE_REF) return "ton profil candidat";
     if (ref.startsWith("notes:")) return ref === `notes:${self}` ? "tes notes" : "tes notes d'une autre ligne";
     if (ref === self) return "cette ligne";
     const line = lines.find((l) => l.id === ref);

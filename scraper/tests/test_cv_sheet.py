@@ -470,3 +470,73 @@ class PlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProfileSourceTests(unittest.TestCase):
+    """Le profil candidat est une source : ses faits de parcours seulement, cités comme le CV."""
+
+    PROFILE = {
+        "identity": {"first_name": "Camille", "phone": "+33 6 00 00 00 00"},
+        "links": {"github": "https://github.com/cmartin-dev"},
+        "education": {"school": "Université du Léman", "gpa": "5.4"},
+        "skills": {"programming_languages": ["Python", "C++"]},
+    }
+
+    def test_only_career_facts_of_the_profile_reach_the_model(self) -> None:
+        text = cv_sheet.profile_text(self.PROFILE)
+        self.assertIn("education.gpa : 5.4", text)
+        self.assertIn("skills.programming_languages[1] : C++", text)
+        self.assertNotIn("Camille", text)
+        self.assertNotIn("github", text)
+        prompt, labels = cv_sheet.user_prompt(cv(), "e1", text)
+        self.assertIn("P (le profil candidat que la personne a rempli dans Kairo) :", prompt)
+        self.assertEqual(labels["P"][0], "profile")
+
+    def test_a_number_from_the_profile_stands_only_when_it_is_cited(self) -> None:
+        lines = cv()
+        _, labels = cv_sheet.user_prompt(lines, "e1", cv_sheet.profile_text(self.PROFILE))
+        cited = {
+            "story": {
+                "result": {
+                    "text": "Moyenne de 5.4.",
+                    "sources": [{"ref": "P", "quote": "gpa : 5.4"}],
+                }
+            }
+        }
+        proposal, _ = cv_sheet.ground(cited, lines, "e1", labels)
+        self.assertEqual(
+            proposal["story"]["result"]["sources"], [{"ref": "profile", "quote": "gpa : 5.4"}]
+        )
+        uncited = {"story": {"result": {"text": "Moyenne de 5.4.", "sources": []}}}
+        proposal, _ = cv_sheet.ground(uncited, lines, "e1", labels)
+        self.assertNotIn("result", proposal["story"])
+
+    def test_the_billed_worker_reads_the_account_profile_from_the_database(self) -> None:
+        store = {
+            "kairo_users": [{"id": "u1", "email": EXT}],
+            "subscription": [],
+            "llm_quota": [],
+            "llm_usage": [],
+            "llm_job": [
+                {
+                    "id": "job-0",
+                    "user_id": "u1",
+                    "kind": "cv_sheet",
+                    "payload": {},
+                    "backend": routing.SDK,
+                    "status": "queued",
+                    "attempts": 0,
+                }
+            ],
+            "cv_line": [line("e1", 0, "experience", "Atelier Rhône", requested_at=REQUESTED)],
+            "apply_profile": [{"user_id": "u1", "data": self.PROFILE, "answers": []}],
+        }
+        model = FakeModel(billed=True)
+        route = routing.Route(EXT, routing.SDK, model, [])
+        with (
+            mock.patch.dict(os.environ, {"ALLOWED_EMAIL": OWNER, "KAIRO_SPEND_CAP_USD": "50"}),
+            mock.patch.object(routing, "resolve_for_user", return_value=route),
+        ):
+            llm_worker.run_job(FakeDb(store), store["llm_job"][0], routing.SDK, log=lambda _m: None)
+        self.assertIn("education.gpa : 5.4", model.seen[0][1])
+        self.assertNotIn("+33", model.seen[0][1])

@@ -130,3 +130,16 @@ test("une fiche ou une proposition illisible se lit comme vide, bornée", () => 
   assert.deepEqual(p?.story.action, { text: "Fait.", sources: [{ ref: "b1", quote: "pandas" }] });
   assert.deepEqual(p?.questions, []);
 });
+
+test("une source du profil candidat (vérifiée par le worker) compte, avec les nombres de sa citation seulement", () => {
+  const p = proposal({
+    story: {
+      result: { text: "Une moyenne de 5.4.", sources: [{ ref: "profile", quote: "education.gpa : 5.4" }] },
+      goal: { text: "Major de promotion, moyenne 5.9.", sources: [{ ref: "profile", quote: "education.school : Université du Léman" }] },
+    },
+  });
+  const view = sheetView(b1, p, LINES);
+  assert.ok(view.story.result?.by === "model" && view.story.goal?.by === "model");
+  assert.equal(view.story.result.grounding.toConfirm, false);
+  assert.deepEqual(view.story.goal.grounding.missingNumbers, ["5.9"]);
+});

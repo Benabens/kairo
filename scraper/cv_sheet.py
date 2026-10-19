@@ -100,10 +100,10 @@ def system_prompt() -> str:
         [
             "Tu prépares une personne à défendre UNE ligne de son CV en entretien d'embauche. Tu écris en français, à la première personne pour l'histoire et les réponses (c'est elle qui parlera), de façon concrète et sobre, sans superlatifs.",
             "",
-            "Sources : les lignes de son CV (L1, L2…) et ce qu'elle a écrit elle-même (N…). Rien d'autre.",
+            "Sources : les lignes de son CV (L1, L2…), ce qu'elle a écrit elle-même (N…) et, s'il est donné, son profil candidat (P). Rien d'autre.",
             "",
             "Règles, sans exception :",
-            "1. N'invente aucun fait. Tout fait sur la personne (ce qu'elle a fait, avec qui, quand, combien, avec quel outil, pour quel résultat) vient des sources. Pour chaque texte qui avance un fait, remplis « sources » : la référence (L… ou N…) et un passage de 3 à 12 mots COPIÉ MOT POUR MOT de cette source.",
+            "1. N'invente aucun fait. Tout fait sur la personne (ce qu'elle a fait, avec qui, quand, combien, avec quel outil, pour quel résultat) vient des sources. Pour chaque texte qui avance un fait, remplis « sources » : la référence (L…, N… ou P) et un passage de 3 à 12 mots COPIÉ MOT POUR MOT de cette source.",
             "2. Aucun nombre absent des sources : ni pourcentage, ni durée, ni effectif, ni date, ni montant. S'il manque un chiffre, écris la phrase sans chiffre.",
             "3. Ce que les sources ne disent pas, ne le comble pas : laisse le texte vide (\"\") plutôt que de supposer. Une question probable peut porter sur ce qui manque ; sa réponse reste alors vide.",
             "4. Aucune adresse web, aucun nom de personne ou d'entreprise qui ne soit pas dans les sources.",
@@ -164,13 +164,41 @@ def quote_in(source: str, quote: str) -> bool:
     return True
 
 
+# Le profil candidat (Réglages, ou apply/profile.yaml du propriétaire) : seulement les faits
+# de parcours, jamais l'identité, les liens, la disponibilité ni une réponse sensible.
+PROFILE_SECTIONS = ("education", "employment", "skills", "spoken_languages")
+MAX_PROFILE_CHARS = 3000
+
+
+def profile_text(profile: dict | None) -> str:
+    """Les faits de parcours du profil, une ligne « chemin : valeur » par fait, bornés."""
+    out: list[str] = []
+
+    def walk(node: object, path: str) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                walk(value, f"{path}.{key}" if path else str(key))
+        elif isinstance(node, list | tuple):
+            for i, value in enumerate(node):
+                walk(value, f"{path}[{i}]")
+        elif node is not None and not isinstance(node, bool) and str(node).strip():
+            out.append(f"{path} : {_one_line(str(node))}")
+
+    for section in PROFILE_SECTIONS:
+        walk((profile or {}).get(section), section)
+    return "\n".join(out)[:MAX_PROFILE_CHARS]
+
+
 def _one_line(text: str) -> str:
     return re.sub(r"\s*\n\s*", " · ", str(text or "")).strip()
 
 
-def user_prompt(lines: list[dict], target_id: str) -> tuple[str, dict[str, tuple[str, str]]]:
-    """Le CV étiqueté (L1…), les notes de la ligne, de sa parente et de ses puces (N…), et la
-    ligne à préparer. Rend aussi les étiquettes : étiquette → (référence, texte de la source)."""
+def user_prompt(
+    lines: list[dict], target_id: str, profile: str = ""
+) -> tuple[str, dict[str, tuple[str, str]]]:
+    """Le CV étiqueté (L1…), les notes de la ligne, de sa parente et de ses puces (N…), le
+    profil candidat (P), et la ligne à préparer. Rend aussi les étiquettes : étiquette →
+    (référence, texte de la source)."""
     live = sorted(
         (r for r in lines if not r.get("retired_at")), key=lambda r: r.get("position") or 0
     )
@@ -208,6 +236,9 @@ def user_prompt(lines: list[dict], target_id: str) -> tuple[str, dict[str, tuple
                 labels[f"N{n}"] = (f"notes:{r['id']}", written)
     if notes:
         out += ["", *notes]
+    if profile.strip():
+        out += ["", "P (le profil candidat que la personne a rempli dans Kairo) :", profile]
+        labels["P"] = ("profile", profile)
     out += ["", f"La ligne à préparer : L{index[target_id]}."]
     return "\n".join(out), labels
 
@@ -416,9 +447,9 @@ def ground(
     return proposal, rejected
 
 
-def propose(llm_client, lines: list[dict], target_id: str) -> tuple[dict, int]:
+def propose(llm_client, lines: list[dict], target_id: str, profile: str = "") -> tuple[dict, int]:
     """UN appel : la fiche proposée pour une ligne, déjà ancrée. Une exception remonte."""
-    prompt, labels = user_prompt(lines, target_id)
+    prompt, labels = user_prompt(lines, target_id, profile)
     comp = llm_client.complete_structured(system_prompt(), prompt, max_out=MAX_OUTPUT_TOKENS)
     answer = comp.structured if isinstance(comp.structured, dict) else parse_answer(comp.text)
     return ground(answer, lines, target_id, labels)

@@ -245,12 +245,17 @@ export interface Grounding {
 
 type Corpus = Map<string, string>;
 
+/** Le profil candidat n'est lu que par le worker (il y a vérifié la citation) : l'écran garde la
+ * source, et n'admet que les nombres écrits dans la citation elle-même. */
+export const PROFILE_REF = "profile";
+
 function grounding(text: string, sources: SourceRef[], corpus: Corpus, context: string[], needsSource: boolean): Grounding {
   const valid = sources.filter((s) => {
+    if (s.ref === PROFILE_REF) return true;
     const src = corpus.get(s.ref);
     return src !== undefined && quoteIn(src, s.quote);
   });
-  const missingNumbers = addedNumbers(text, ...context, ...valid.map((s) => corpus.get(s.ref) ?? ""));
+  const missingNumbers = addedNumbers(text, ...context, ...valid.map((s) => (s.ref === PROFILE_REF ? s.quote : (corpus.get(s.ref) ?? ""))));
   return { toConfirm: (needsSource && valid.length === 0) || missingNumbers.length > 0, sources: valid, missingNumbers };
 }
 
