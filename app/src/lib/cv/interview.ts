@@ -21,7 +21,7 @@ export const FAMILY_LABEL: Record<Family, string> = {
 
 const RULES: [Family, RegExp][] = [
   ["quant", /\b(quant\w*|trad(?:er|ers|ing)|market[\s-]?mak\w*|algorithmi\w* trading|trading algorithmique|derivatives|d[ée]riv[ée]s|structur[ée]\w*|sales (?:and|&) trading)\b/i],
-  ["data", /\b(data (?:scien\w*|analy\w*|engineer\w*)|machine learning|apprentissage automatique|ml engineer|ai engineer|deep learning|nlp|computer vision|research scientist|statisti\w*|analytics)\b/i],
+  ["data", /\b(data (?:scien\w*|analy\w*|engineer\w*)|machine learning|apprentissage automatique|ml|ai|ia|llms?|intelligence artificielle|deep learning|nlp|computer vision|research (?:scientist|engineer)|statisti\w*|analytics)\b/i],
   ["swe", /\b(software|d[ée]veloppeu\w*|developer|engineer\w*|ing[ée]nieu\w*|back[\s-]?end|front[\s-]?end|full[\s-]?stack|swe|sde|devops|sre|mobile|ios|android|infrastructure|platform)\b/i],
 ];
 
@@ -210,4 +210,60 @@ export function practiceDeck(input: {
   const deck = [...opening, ...stories, ...asked, ...family, ...mine, ...common.slice(1).map(bank)];
   const keys = new Set<string>();
   return deck.filter((c) => (keys.has(c.key) ? false : (keys.add(c.key), true)));
+}
+
+// --- la Préparation enregistrée (table `cv_interview`, une par candidature) ---------------
+
+export interface Attempt {
+  key: string;
+  answer: string;
+  at: string;
+}
+
+export interface Prep {
+  pinned: string[];
+  hidden: string[];
+  questions: InterviewQuestion[];
+  practice: Attempt[];
+}
+
+export const EMPTY_PREP: Prep = { pinned: [], hidden: [], questions: [], practice: [] };
+export const MAX_ATTEMPTS = 200;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const text = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
+const ids = (v: unknown, max: number): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && UUID.test(x)).slice(0, max) : []);
+
+/** Une Préparation lue en base ou reçue du navigateur : bornée, le reste écarté. */
+export function parsePrep(raw: unknown): Prep {
+  if (!isObj(raw)) return EMPTY_PREP;
+  return {
+    pinned: ids(raw.pinned, 40),
+    hidden: ids(raw.hidden, 300),
+    questions: (Array.isArray(raw.questions) ? raw.questions : [])
+      .filter(isObj)
+      .map((q) => ({ id: text(q.id, 60), text: text(q.text, 400).trim(), answer: text(q.answer, 3000) }))
+      .filter((q) => q.id && q.text)
+      .slice(0, 60),
+    practice: (Array.isArray(raw.practice) ? raw.practice : [])
+      .filter(isObj)
+      .map((a) => ({ key: text(a.key, 200), answer: text(a.answer, 3000), at: text(a.at, 40) }))
+      .filter((a) => a.key && a.at)
+      .slice(-MAX_ATTEMPTS),
+  };
+}
+
+/** Un essai de l'Entraînement, gardé (les 200 derniers). */
+export function addAttempt(prep: Prep, attempt: Attempt): Prep {
+  return { ...prep, practice: [...prep.practice, attempt].slice(-MAX_ATTEMPTS) };
+}
+
+/** Épingler, écarter ou remettre une ligne dans la Préparation. */
+export function toggleLine(prep: Prep, lineId: string, how: "pin" | "hide" | "reset"): Prep {
+  const pinned = prep.pinned.filter((id) => id !== lineId);
+  const hidden = prep.hidden.filter((id) => id !== lineId);
+  if (how === "pin") pinned.push(lineId);
+  if (how === "hide") hidden.push(lineId);
+  return { ...prep, pinned: pinned.slice(-40), hidden: hidden.slice(-300) };
 }

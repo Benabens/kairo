@@ -28,6 +28,8 @@ test("la famille de poste se lit dans le titre, puis dans l'annonce", () => {
   assert.equal(roleFamily("Summer Analyst — Market Making"), "quant");
   assert.equal(roleFamily("Data Scientist Intern"), "data");
   assert.equal(roleFamily("Machine Learning Engineer"), "data");
+  assert.equal(roleFamily("LLM Research Intern"), "data");
+  assert.equal(roleFamily("Stage en IA générative"), "data");
   assert.equal(roleFamily("Software Engineer Intern"), "swe");
   assert.equal(roleFamily("Stage développeur backend"), "swe");
   assert.equal(roleFamily("Stage", "Vous rejoindrez l'équipe de trading algorithmique."), "quant");

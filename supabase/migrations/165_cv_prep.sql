@@ -127,6 +127,45 @@ grant select on public.cv_line to service_role;
 grant update (proposal, proposal_at, proposal_model, requested_at, proposal_error, proposal_retry_at)
   on public.cv_line to service_role;
 
+-- Enregistrer un Découpage d'un seul coup (la page « Mon CV », après correction) : les lignes
+-- dans l'ordre (nouvelles d'abord insérées, puis toutes mises à leur place), celles à retirer
+-- (elles ont une Fiche : gardées, marquées hors du CV actuel) et celles à supprimer. Sous les
+-- droits et la RLS de l'appelant : on ne touche jamais qu'à ses propres lignes. Le plan vient
+-- de l'app (app/src/lib/cv/plan.ts, testé) ; la base garde les formes et le plafond.
+create or replace function public.cv_split_save(p_lines jsonb, p_retire uuid[], p_remove uuid[])
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'cv_split_save : session requise' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) > 300 then
+    raise exception 'cv_split_save : de 0 à 300 lignes' using errcode = '22023';
+  end if;
+  delete from public.cv_line where id = any(coalesce(p_remove, '{}'));
+  update public.cv_line set retired_at = now()
+   where id = any(coalesce(p_retire, '{}')) and retired_at is null;
+  insert into public.cv_line (id, position, kind, section, text)
+  select (x ->> 'id')::uuid, (x ->> 'position')::integer, x ->> 'kind', nullif(x ->> 'section', ''), x ->> 'text'
+    from jsonb_array_elements(p_lines) as x
+   where coalesce((x ->> 'new')::boolean, false);
+  update public.cv_line as l
+     set position = (x ->> 'position')::integer,
+         kind = x ->> 'kind',
+         section = nullif(x ->> 'section', ''),
+         text = x ->> 'text',
+         parent_id = nullif(x ->> 'parent_id', '')::uuid,
+         retired_at = null
+    from jsonb_array_elements(p_lines) as x
+   where l.id = (x ->> 'id')::uuid;
+end
+$$;
+revoke all on function public.cv_split_save(jsonb, uuid[], uuid[]) from public, anon;
+grant execute on function public.cv_split_save(jsonb, uuid[], uuid[]) to authenticated;
+
 -- --- la préparation d'un entretien ----------------------------------------------------
 
 create table if not exists public.cv_interview (

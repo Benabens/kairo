@@ -257,7 +257,7 @@ function grounding(text: string, sources: SourceRef[], corpus: Corpus, context: 
 // --- la vue -----------------------------------------------------------------------------
 
 export type SectionName = "figures" | "links" | "questions" | "pitfalls" | "dontClaim";
-type Values = {
+export type SectionValues = {
   figures: Figure;
   links: Link;
   questions: Question;
@@ -408,8 +408,8 @@ export function setDiagram(sheet: Sheet, diagram: Diagram | null): Sheet {
 }
 
 /** Ajouter ou remplacer (même id) un élément d'une liste de la Fiche. */
-export function editItem<S extends SectionName>(sheet: Sheet, section: S, item: Values[S]): Sheet {
-  const current = sheet[section] as Values[S][];
+export function editItem<S extends SectionName>(sheet: Sheet, section: S, item: SectionValues[S]): Sheet {
+  const current = sheet[section] as SectionValues[S][];
   const at = current.findIndex((x) => x.id === item.id);
   const next = at >= 0 ? current.map((x, i) => (i === at ? item : x)) : [...current, item].slice(-LIMITS.items);
   return { ...sheet, [section]: next };
@@ -442,5 +442,5 @@ export function keep(sheet: Sheet, shown: Shown<unknown> & { part?: StoryPart })
   const seen = markSeen(sheet, shown.key);
   if (section === "story") return shown.part ? { ...setStory(sheet, shown.part, shown.value as string), seen } : sheet;
   if (section === "diagram") return { ...setDiagram(sheet, shown.value as Diagram), seen };
-  return { ...editItem(sheet, section, shown.value as Values[typeof section]), seen };
+  return { ...editItem(sheet, section, shown.value as SectionValues[typeof section]), seen };
 }

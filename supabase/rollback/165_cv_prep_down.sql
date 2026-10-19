@@ -10,6 +10,7 @@
 delete from public.llm_job where kind = 'cv_sheet';
 
 drop function if exists public.cv_sheet_request(uuid[]);
+drop function if exists public.cv_split_save(jsonb, uuid[], uuid[]);
 delete from public.rate_limit_rule where scope = 'cv_sheet';
 
 drop table if exists public.cv_interview;
