@@ -17,7 +17,7 @@ Demande de Ben (relayée par Cowork le 20/10) : « un endroit dans Kairo où je 
 - **Rattachement** par le nom normalisé de l'entreprise ou un alias **explicite** du Réseau, jamais par ressemblance ; deux candidatures vivantes possibles : la personne choisit. Rattachée, l'échéance prend le nom tel que la candidature l'écrit.
 - **Rien d'inventé ni de bloquant** : sans la 160, l'agenda d'Aujourd'hui revient aux étapes datées de la timeline et la page le dit ; sans la 161, « Coller un bilan » répond « pas encore disponible ».
 
-## Migrations (à appliquer par Cowork, dans l'ordre, avant ou après le déploiement — l'app tolère leur absence)
+## Migrations (à appliquer par Cowork — l'app tolère leur absence, mais voir l'ordre avec mailsync)
 
 - **160 `echeance`** : table par compte (RLS `(select auth.uid())`), « quand » cohérent (`echeance_when_check`), candidature rattachée du même compte (trigger), clé d'origine unique par compte (`event:`, `email:`, `paste:`), citation ≤ 500, 2 000 lignes par compte ; `service_role` peut lire / écrire / modifier (suivi des e-mails), pas supprimer. Reprise unique des rendez-vous à venir de la timeline (sautée si une échéance du même jour existe déjà). Additive, rejouable, retour arrière `supabase/rollback/160_echeance_down.sql`. Tests : `scraper/tests/test_echeance_db.py` (25, deux comptes).
 - **161 `agenda_job`** : type `agenda_extract` ajouté à `llm_job_kind_check` **en gardant les types déjà admis** (les deux formes d'écriture lues ; illisible → la migration s'arrête sans rien changer), RPC `agenda_job_enqueue` / `agenda_job_close` / `agenda_job_purge`, cadence 20 par heure. Retour arrière `supabase/rollback/161_agenda_job_down.sql`. Tests : `scraper/tests/test_agenda_job_db.py` (10).
@@ -25,7 +25,7 @@ Demande de Ben (relayée par Cowork le 20/10) : « un endroit dans Kairo où je 
 
 ## Après la fusion (gestes de Cowork)
 
-1. Appliquer 160 puis 161 (`supabase db push` ou SQL), les enregistrer.
+1. Appliquer 160 puis 161 (`supabase db push` ou SQL), les enregistrer. **Ordre avec mailsync (PR #67)** : la 160 avant que le suivi des e-mails lise son premier message — un e-mail appliqué entre sa 155 et la 160 n'aurait que son étape, sans échéance (la reprise de la 160 ignore volontairement les étapes lues dans un e-mail).
 2. Déployer l'app (`./deploy.sh` depuis un worktree propre). Railway (`kairo-llm-worker`) suit main : il sert les bilans des comptes publics.
 3. Mac du propriétaire : le LaunchAgent `com.ben.kairo-capture-worker` tourne depuis `~/Projects/kairo/scraper` (checkout principal) — le mettre à jour (`git pull`) puis `launchctl kickstart -k gui/$(id -u)/com.ben.kairo-capture-worker`, sinon le bilan de Ben reste « Lecture en cours » puis « pas revenue à temps ».
 4. `prelaunch` avant la fusion (fonction d'IA ouverte aux comptes publics).
@@ -55,6 +55,11 @@ Sur `/echeances`, « Coller un bilan », coller le bilan tel quel, « Lire le bi
 
 Puis : « Écrire », vérifier la page et Aujourd'hui ; « Copier pour un agent IA » et coller dans Claude ; « Exporter (.ics) » et l'ouvrir dans Calendrier. À savoir : un mot comme « mercredi » se lit à partir du jour où le bilan est collé (collé après ce mercredi, le jour prévu est signalé et pas gardé).
 
+## Revue (mp-code-review, deux axes) — ce qui a été corrigé, ce qui est laissé
+
+Corrigé : mise à jour par bilan qui vidait des valeurs et la clé d'origine ; heure comparée en texte (« +00:00 » ≠ « .000Z » : tout recollage proposait une mise à jour) ; jour UTC à trois endroits ; étape refusée qui laissait son échéance ; « Fait » qui ne touchait pas la candidature ; Aujourd'hui qui lisait d'autres dates limites que la page ; « cette semaine » glissante ; reprise 160 qui reprenait les étapes lues dans un e-mail ; libellés « Refus / Envoyée » au lieu des colonnes du Pipeline ; doublons (`fold`, liens, interrupteurs du worker).
+Laissé, exprès : les noms `run_capture_job` / `pick_capture_jobs` / `purge_captures` du worker servent désormais les deux voies rapides (les renommer touche les tests et la doc de la Capture pour rien) ; les routes du bilan réutilisent `captureSession` (même garde : session vérifiée avant tout ce qui coûte) ; les types de l'agenda d'Aujourd'hui restent dans `dashboard.ts` ; les dates « Début / Fin » des événements suivis sont gardées dans la page (Aujourd'hui les montrait déjà).
+
 ## Défauts posés, à confirmer par Ben
 
 - Quota des bilans pour les comptes publics : 30 / 300 par mois (`agenda_extractions_per_month`, hors offre affichée, comme la Capture), interrupteur `KAIRO_AGENDA_PUBLIC` (absent = ouvert).
@@ -63,9 +68,9 @@ Puis : « Écrire », vérifier la page et Aujourd'hui ; « Copier pour un agent
 
 ## Mesures
 
-- App : 39 tests des modules `lib/agenda` (quand, bilan, agenda, exports, timeline) + `dashboard` porté ; tsc et eslint propres.
+- App : 864 tests (dont 49 pour `lib/agenda` : quand, bilan, agenda, exports, timeline), tsc, eslint, `next build` propres après rebase sur main (Entretiens #64).
 - Worker : 11 tests `test_agenda_extract.py`, capture et plafonds inchangés.
-- SQL : 35 tests (deux comptes) sur Postgres local.
+- SQL : 35 tests (deux comptes) ; base locale rejouée de 001 à 161 (avec la 142) ; suite complète du scraper 2 176 tests verts.
 - Essai réel (CLI, abonnement, bilans fictifs) : 21 éléments sur 21 cités, 0 date calculée ; rejoués dans `readBilan`, aperçu conforme au tableau ci-dessus.
 - Playwright (démo) 1440 et 390 px, sombre et clair : aucun débordement horizontal, aucune erreur console ; collage du bilan d'exemple → 9 lignes, 6 écritures sûres cochées, choix demandé pour deux entreprises à plusieurs candidatures.
 
