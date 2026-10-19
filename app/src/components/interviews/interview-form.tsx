@@ -14,6 +14,8 @@ import { APPLICATION_STATUS_LABELS } from "@/lib/constants";
 import { createInterviewAction, updateInterviewAction } from "@/lib/interviews/actions";
 import { DEFAULT_KIND, INTERVIEW_KINDS, KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type Interview } from "@/lib/interviews/model";
 import { orgNameKey } from "@/lib/reseau/capture";
+import { linkRoundAction } from "@/lib/prep/actions";
+import { resolveCompany } from "@/lib/prep/catalog";
 import { useAppState, useAppStore } from "@/lib/store";
 import { STEP_LABELS } from "@/lib/timeline";
 import { Switch } from "@/components/ui/switch";
@@ -44,11 +46,14 @@ interface LinkOption {
 
 export function InterviewForm({
   interview,
+  initialRound = null,
   onDone,
   onCancel,
 }: {
   interview: Interview | null;
-  onDone: (saved: Interview) => void;
+  /** Le tour du catalogue de préparation déjà rattaché (« entreprise:tour »). */
+  initialRound?: string | null;
+  onDone: (saved: Interview, round: string | null) => void;
   onCancel: () => void;
 }) {
   const state = useAppState();
@@ -56,6 +61,7 @@ export function InterviewForm({
   const [f, setF] = useState<Fields>(() => initial(interview));
   const [applicationId, setApplicationId] = useState<string>(interview?.applicationId ?? "");
   const [markProcess, setMarkProcess] = useState(true);
+  const [round, setRound] = useState<string>(initialRound ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +93,11 @@ export function InterviewForm({
     if (opp) setF((x) => ({ ...x, company: x.company.trim() ? x.company : opp.company, role: x.role.trim() ? x.role : opp.title }));
   }
 
+  // Les tours de la fiche de préparation de cette entreprise, quand le catalogue la connaît.
+  const prepEntry = resolveCompany(f.company);
+  const prepRounds = prepEntry?.sheet?.rounds.filter((r) => !r.final) ?? [];
+  const roundStillValid = prepEntry ? round.startsWith(`${prepEntry.key}:`) : false;
+
   const inProcess = f.company.trim() ? processOf(f.company, state.companyProcesses) : null;
   const offerProcess = !interview && f.outcome === "pending" && f.company.trim() !== "" && !inProcess;
 
@@ -111,11 +122,17 @@ export function InterviewForm({
       const step = opt ? store.noteInterview(opt.opportunityId, saved) : null;
       if (step) toast.success(`Rattaché à ta candidature : l'étape « ${STEP_LABELS[step]} » s'ajoute à son parcours.`);
     }
+    // Le tour de préparation : écrit à part (migration 143), jamais bloquant pour l'entretien.
+    const nextRound = roundStillValid && round ? round : null;
+    if (nextRound !== (initialRound ?? null)) {
+      const linked = await linkRoundAction(saved.id, nextRound);
+      if (!linked.ok) toast.error(linked.error);
+    }
     if (offerProcess && markProcess) {
       const problem = await store.saveCompanyProcess(saved.company, saved.heldOn, null);
       if (problem) toast.error(problem);
     }
-    onDone(saved);
+    onDone(saved, nextRound);
   }
 
   const err = (k: string) => (errors[k] ? <span className="err" id={`iv-err-${k}`}>{errors[k]}</span> : null);
@@ -178,6 +195,18 @@ export function InterviewForm({
             <span className="hint">L&apos;étape s&apos;ajoute à son parcours ; la carte passe en Entretien si elle n&apos;est pas plus loin.</span>
           ) : null}
         </label>
+        {prepRounds.length ? (
+          <label className="iv-field">
+            <span>Tour (préparation) <i>facultatif</i></span>
+            <select className="field-in iv-select" value={roundStillValid ? round : ""} onChange={(e) => setRound(e.target.value)}>
+              <option value="">Aucun</option>
+              {prepRounds.map((r, n) => (
+                <option key={r.slug} value={`${prepEntry!.key}:${r.slug}`}>Tour {n + 1} · {r.title}</option>
+              ))}
+            </select>
+            <span className="hint">Ce tour passe en « Vérifié » pour toi, avec tes exercices.</span>
+          </label>
+        ) : null}
         <label className="iv-field wide">
           <span>Notes <i>facultatif</i></span>
           <textarea className="field-in" value={f.notes} onChange={set("notes")} rows={3} maxLength={20000} placeholder="Déroulé, conditions, ce qui t'a surpris" />

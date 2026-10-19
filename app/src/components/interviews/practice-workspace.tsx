@@ -11,9 +11,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { formatDateTime } from "@/lib/format";
 import { captureUrlsAction, patchExerciseAction, saveAttemptAction } from "@/lib/interviews/actions";
+import { saveCatalogAttemptAction, saveCatalogTestsAction } from "@/lib/prep/actions";
 import type { RunResult } from "@/lib/interviews/harness";
-import { ATTEMPT_STATUS_LABELS, DIFFICULTY_LABELS, type Answer, type Attempt, type Capture, type Exercise, type Interview } from "@/lib/interviews/model";
-import { clock, defaultTimeLimitMinutes, formatClock, starterCode, type ClockPhase } from "@/lib/interviews/practice";
+import { ATTEMPT_STATUS_LABELS, type Answer, type Attempt, type Capture, type Exercise } from "@/lib/interviews/model";
+import { clock, formatClock, starterCode, type ClockPhase } from "@/lib/interviews/practice";
 import { Icon } from "@/components/ui/icons";
 import { CodeEditor } from "./code-editor";
 import { MetaItems } from "./meta-line";
@@ -69,30 +70,41 @@ function summaryOf(r: RunResult): string {
 
 const PHASE_ANNOUNCE: Partial<Record<ClockPhase, string>> = { last_minutes: "Il reste cinq minutes.", over: "Temps écoulé." };
 
+/** D'où vient l'exercice : un de mes entretiens (privé), ou le catalogue d'exercices inventés (public). */
+export type PracticeSource = { kind: "interview"; interviewId: string; exerciseId: string } | { kind: "catalog"; exerciseKey: string };
+
 export function PracticeWorkspace({
-  interview,
+  source,
   exercise,
-  position,
-  count,
+  language,
+  defaultMinutes,
+  crumbs,
+  meta,
+  badge = null,
   next,
   captures,
   answers,
   initialAttempts,
 }: {
-  interview: Interview;
+  source: PracticeSource;
   exercise: Exercise;
-  position: number;
-  count: number;
-  next: { id: string; title: string } | null;
+  language: string | null;
+  defaultMinutes: number;
+  crumbs: { label: string; href?: string }[];
+  meta: string[];
+  /** « Inventé par Kairo » pour un exercice du catalogue. */
+  badge?: string | null;
+  next: { href: string; title: string } | null;
   captures: Capture[];
   answers: Answer[];
   initialAttempts: Attempt[];
 }) {
   const { engine, run, stop, retry } = usePython();
   const [tab, setTab] = useState<"solution" | "tests">("solution");
-  const [code, setCode] = useState(() => initialAttempts[0]?.code ?? starterCode(exercise, interview.language));
+  const draftId = source.kind === "interview" ? source.exerciseId : `catalog:${source.exerciseKey}`;
+  const [code, setCode] = useState(() => initialAttempts[0]?.code ?? starterCode(exercise, language));
   const [tests, setTests] = useState(() => initialAttempts[0]?.tests ?? exercise.tests ?? TESTS_TEMPLATE);
-  const [limit, setLimit] = useState(String(defaultTimeLimitMinutes(exercise, interview, count)));
+  const [limit, setLimit] = useState(String(defaultMinutes));
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [result, setResult] = useState<RunResult | null>(null);
@@ -107,17 +119,17 @@ export function PracticeWorkspace({
 
   // Le brouillon de cet appareil passe avant le dernier essai (lu après l'hydratation).
   useEffect(() => {
-    const d = readDraft(exercise.id);
+    const d = readDraft(draftId);
     if (d) {
       setCode(d.code);
       setTests(d.tests);
     }
-  }, [exercise.id]);
+  }, [draftId]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => writeDraft(exercise.id, { code, tests }), 500);
+    const t = window.setTimeout(() => writeDraft(draftId, { code, tests }), 500);
     return () => window.clearTimeout(t);
-  }, [exercise.id, code, tests]);
+  }, [draftId, code, tests]);
 
   useEffect(() => {
     if (startedAt === null) return;
@@ -130,8 +142,8 @@ export function PracticeWorkspace({
   const refreshUrls = useCallback(() => {
     if (captures.length === 0 || Date.now() - signedAt.current < 60_000) return;
     signedAt.current = Date.now();
-    void captureUrlsAction(interview.id).then((res) => res.ok && setUrls(res.value));
-  }, [captures.length, interview.id]);
+    if (source.kind === "interview") void captureUrlsAction(source.interviewId).then((res) => res.ok && setUrls(res.value));
+  }, [captures.length, source]);
   useEffect(() => refreshUrls(), [refreshUrls]);
 
   const limitMinutes = Number.parseInt(limit, 10);
@@ -152,12 +164,13 @@ export function PracticeWorkspace({
     setResult(res);
     if (tests !== savedTests.current) {
       savedTests.current = tests;
-      void patchExerciseAction(exercise.id, { tests }).then((r) => {
+      const saving = source.kind === "interview" ? patchExerciseAction(source.exerciseId, { tests }) : saveCatalogTestsAction(source.exerciseKey, tests);
+      void saving.then((r) => {
         if (!r.ok) toast.error("Tes tests n'ont pas pu être gardés. Réessaie.");
       });
     }
     return res;
-  }, [engine.status, running, run, code, tests, exercise.id]);
+  }, [engine.status, running, run, code, tests, source]);
 
   async function saveAttempt() {
     if (saving) return;
@@ -168,7 +181,7 @@ export function PracticeWorkspace({
       return;
     }
     const started = startedAt ?? openedAt.current;
-    const saved = await saveAttemptAction(exercise.id, {
+    const input = {
       startedAt: new Date(started).toISOString(),
       finishedAt: new Date().toISOString(),
       timeLimitSeconds: startedAt !== null ? limitSeconds : null,
@@ -177,7 +190,8 @@ export function PracticeWorkspace({
       status: res.status,
       output: res.output,
       results: res.results,
-    });
+    };
+    const saved = source.kind === "interview" ? await saveAttemptAction(source.exerciseId, input) : await saveCatalogAttemptAction(source.exerciseKey, input);
     setSaving(false);
     if (!saved.ok) return toast.error("L'essai n'a pas pu être enregistré. Réessaie.");
     setAttempts((a) => [saved.value, ...a].slice(0, 50));
@@ -191,18 +205,16 @@ export function PracticeWorkspace({
     toast("Code de l'essai repris.", { action: { label: "Annuler", onClick: () => { setCode(before.code); setTests(before.tests); } } });
   }
 
-  const meta = [exercise.difficulty ? DIFFICULTY_LABELS[exercise.difficulty] : null, exercise.format, `${interview.company}${interview.title ? ` · ${interview.title}` : ""}`]
-    .filter((x): x is string => Boolean(x));
-
   return (
     <div className="pr">
       <div className="pr-bar">
         <nav className="iv-crumbs" aria-label="Fil d'Ariane">
-          <Link href="/entretiens">Entretiens</Link>
-          <span className="slash" aria-hidden="true">/</span>
-          <Link href={`/entretiens/${interview.id}`}>{interview.company}</Link>
-          <span className="slash" aria-hidden="true">/</span>
-          <b aria-current="page">Exercice {position + 1} sur {count}</b>
+          {crumbs.map((c, i) => (
+            <span key={`${c.label}-${i}`} className="iv-crumb">
+              {i > 0 ? <span className="slash" aria-hidden="true">/</span> : null}
+              {c.href ? <Link href={c.href}>{c.label}</Link> : <b aria-current="page">{c.label}</b>}
+            </span>
+          ))}
         </nav>
         <span className="spacer" />
         <div className="pr-clock">
@@ -244,6 +256,7 @@ export function PracticeWorkspace({
         <article className="pr-brief" aria-labelledby="pr-title">
           <header>
             <h1 id="pr-title">{exercise.title}</h1>
+            {badge ? <span className="prep-badge">{badge}</span> : null}
             <p className="meta"><MetaItems items={meta} /></p>
           </header>
           {exercise.summary ? <p className="iv-prose">{exercise.summary}</p> : null}
@@ -288,7 +301,7 @@ export function PracticeWorkspace({
           ) : null}
           {next ? (
             <p className="pr-next">
-              <Link className="btn btn-ghost btn-sm" href={`/entretiens/${interview.id}/entrainement/${next.id}`}>
+              <Link className="btn btn-ghost btn-sm" href={next.href}>
                 Exercice suivant : {next.title} <Icon name="chevronRight" size={14} />
               </Link>
             </p>

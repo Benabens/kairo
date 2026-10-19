@@ -14,6 +14,7 @@ import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
 import { InterviewForm } from "./interview-form";
 import { MetaItems } from "./meta-line";
+import { PrepTabs } from "@/components/prep/prep-tabs";
 
 function byYear(list: InterviewSummary[]): [string, InterviewSummary[]][] {
   const groups = new Map<string, InterviewSummary[]>();
@@ -54,11 +55,14 @@ export function InterviewsPage({ initial }: { initial: { available: true; value:
             </h1>
             <p className="page-sum">Tes entretiens et tests passés, du plus récent au plus ancien. Chaque exercice se retravaille dans « S&apos;entraîner ».</p>
           </div>
-          {initial.available && !adding ? (
-            <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
-              <Icon name="plus" size={15} /> Ajouter un entretien
-            </button>
-          ) : null}
+          <div className="iv-head-acts">
+            <PrepTabs current="mine" />
+            {initial.available && !adding ? (
+              <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+                <Icon name="plus" size={15} /> Ajouter un entretien
+              </button>
+            ) : null}
+          </div>
         </header>
 
         {!initial.available ? (
