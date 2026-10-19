@@ -2926,3 +2926,48 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 .tl-ech ul { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
 .tl-ech li { font-size: 1.25rem; color: var(--ink); overflow-wrap: anywhere; }
 .tl-ech-when { margin-right: 8px; font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 600; }
+
+/* ============================================================
+   PAGE — Courrier (migrations 155-156) : journal des messages de recruteurs lus par Kairo
+   à gauche, la boîte et l'adresse de suivi à droite (≥ 1100 px ; empilés en dessous).
+   Une rangée = une ligne d'agenda qui s'ouvre sur sa citation et ses gestes. Tokens seulement.
+   ============================================================ */
+.courrier-board { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 16px; align-items: start; }
+.mail-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.mail-row {
+  display: grid; grid-template-columns: var(--tile-sm) minmax(0, 1fr) auto; gap: 13px; align-items: start;
+  padding: calc(var(--row-py) - 2px) 8px; border-top: 1px solid var(--line-soft); border-radius: var(--r-2);
+}
+.agenda .mail-row:first-child { border-top: 0; }
+.mail-row .tile { margin-top: 2px; }
+.mail-row .ag-title { white-space: normal; }
+.mail-row .ag-title .sep, .mail-row .ag-meta .sep { color: var(--line-strong); margin: 0 6px; }
+.mail-row .ag-meta { white-space: normal; overflow-wrap: anywhere; }
+.mail-row.fate-noted .ag-title, .mail-row.fate-undone .ag-title, .mail-row.fate-dismissed .ag-title { color: var(--ink-2); }
+.mail-open { font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.mail-open:hover { text-decoration-color: currentColor; }
+.mail-subject { margin-top: 2px; }
+.mail-why { margin-top: 6px; font-size: 1.2rem; line-height: 1.45; color: var(--warn); text-wrap: pretty; }
+.mail-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.mail-select { height: 27px; max-width: 100%; padding: 0 8px; font-size: 1.2rem; }
+.mail-forget { margin-left: auto; color: var(--ink-3); }
+.mail-link { margin-top: 6px; display: inline-flex; }
+.mail-fate { margin-top: 2px; color: var(--ink-3); }
+.mail-fate.fate-applied { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 36%, var(--line)); background: color-mix(in oklab, var(--ok) 8%, transparent); }
+.mail-fate.fate-pending { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 32%, var(--line)); background: color-mix(in oklab, var(--warn) 9%, transparent); }
+.mail-fate.fate-undone, .mail-fate.fate-dismissed { border-style: dashed; border-color: var(--line-strong); }
+.mail-card-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
+.mail-card-body .btn { align-self: flex-start; }
+.courrier .dim { color: var(--ink-3); }
+.courrier code { font-family: var(--font-mono); font-size: 1.15rem; padding: 1px 5px; border-radius: var(--r-1); background: var(--bg-inset); border: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.mail-address code { font-size: 1.2rem; color: var(--ink); }
+.mail-steps { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-3); }
+.mail-steps .btn { vertical-align: middle; }
+@media (max-width: 1100px) {
+  .courrier-board { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .mail-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .mail-row .tile { display: none; }
+  .mail-forget { margin-left: 0; }
+}
