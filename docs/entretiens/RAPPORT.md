@@ -88,6 +88,12 @@ rapprochement deviné) : ensuite, fiche → Candidature → **Rattacher**.
   (« parcours ») ; un texte de confidentialité inexact ; un message Postgres brut possible ; les notes et le poste de la
   candidature dans la liste ; URL des captures expirées dans S'entraîner ; duplications.
 - Audit `prelaunch` : `PRELAUNCH-AUDIT-2026-10-19-entretiens.md` — prêt sous conditions, 0 🔴, 2 🟠, 6 🟡.
+- **CI GitHub : non exécutée.** Les trois jobs de la PR #64 sont refusés par GitHub avant de démarrer (« recent account
+  payments have failed or your spending limit needs to be increased » — facturation du compte, depuis le 19/10 vers
+  17 h 45). Rejouée en local à l'identique de `ci.yml`, sur le dernier commit : Scraper (base neuve, toutes les
+  migrations dont la 142, ruff, 2 130 tests), transition « plusieurs comptes » (50), bout en bout à travers PostgREST
+  (46 côté scraper, 14 + 4 + 3 côté app), App (817 tests, tsc, eslint, next build) — tout vert. Relancer la CI dès que
+  la facturation est réglée.
 
 ## Décisions prises par défaut (à confirmer par Ben)
 
