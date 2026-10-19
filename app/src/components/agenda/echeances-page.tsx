@@ -7,31 +7,28 @@
  * « Coller un bilan » les met à jour d'un coup (rien n'est écrit sans validation) ; « Copier pour
  * un agent IA » et « Exporter (.ics) » les sortent de Kairo. Même source qu'Aujourd'hui.
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { Switch } from "@/components/ui/switch";
 import { Check } from "@/components/today/todo-list";
-import { bucketOf, bucketsOf, daysFrom, longDay, toIcs, toMarkdown, type AgendaEntry } from "@/lib/agenda/agenda";
+import { bucketOf, bucketsOf, daysFrom, longDay, shortWhen, toIcs, toMarkdown, type AgendaEntry } from "@/lib/agenda/agenda";
 import type { Echeance, EcheanceKind } from "@/lib/agenda/echeance";
-import { shortDeadlines } from "@/lib/dashboard";
+import { addDays } from "@/lib/dashboard";
 import { formatDateShort } from "@/lib/format";
 import { useNetworkStore } from "@/lib/reseau/store";
-import { useAppState, useAppStore } from "@/lib/store";
+import { useAppStore } from "@/lib/store";
 import { EcheanceForm } from "./echeance-form";
 import { PasteDialog } from "./paste-dialog";
-import { ACCOUNT_TIME_ZONE, agendaToday, useAgendaEntries } from "./use-agenda";
+import { ACCOUNT_TIME_ZONE, useAgendaEntries, useTrackedDeadlines } from "./use-agenda";
 
 const KIND_ICON: Record<EcheanceKind, IconName> = { interview: "users", test: "note", candidature: "flag", relance: "bell", autre: "today" };
-/** Une date limite du catalogue compte un an à l'avance ; au-delà, elle n'est pas une échéance. */
-const CATALOGUE_HORIZON = 366;
 
-/** Le moment d'une ligne, en colonne : l'heure, « avant 23:59 », « à faire », « ~ ». */
-function rowWhen(x: AgendaEntry): { text: string; title?: string } {
-  if (x.planned) return { text: "à faire", title: "Le jour que tu as prévu ; la date limite est dans la ligne." };
-  if (!x.time) return x.precision === "approx" ? { text: "~", title: "Date approximative" } : { text: "" };
-  const t = x.precision === "approx" ? `~${x.time}` : x.time;
-  return { text: x.timing === "before" ? `avant ${t}` : t, title: x.precision === "approx" ? "Heure approximative" : undefined };
+/** Ce que le moment court tait : pourquoi « à faire », pourquoi « ~ ». */
+function whenTitle(x: AgendaEntry): string | undefined {
+  if (x.planned) return "Le jour que tu as prévu ; la date limite est dans la ligne.";
+  if (x.precision === "approx") return x.time ? "Heure approximative" : "Date approximative";
+  return undefined;
 }
 
 function metaParts(x: AgendaEntry): string[] {
@@ -43,7 +40,6 @@ function metaParts(x: AgendaEntry): string[] {
 }
 
 export function EcheancesPage() {
-  const state = useAppState();
   const store = useAppStore();
   const netStore = useNetworkStore();
   const [view, setView] = useState<"agenda" | "liste">("agenda");
@@ -51,9 +47,7 @@ export function EcheancesPage() {
   const [pasting, setPasting] = useState(false);
   const [editing, setEditing] = useState<Echeance | "new" | null>(null);
 
-  // Les dates limites des candidatures suivies (Wishlist), un an devant : le catalogue les tient.
-  const tracked = useMemo(() => Object.values(state.applications).map((a) => state.opportunities[a.opportunityId]).filter((o) => !!o), [state.applications, state.opportunities]);
-  const { available, entries, today } = useAgendaEntries(useMemo(() => shortDeadlines(tracked, state.applications, agendaToday(), CATALOGUE_HORIZON), [tracked, state.applications]));
+  const { available, entries, today } = useAgendaEntries(useTrackedDeadlines());
   const open = entries.filter((x) => !x.done);
   const late = open.filter((x) => bucketOf(x, today) === "retard").length;
   const undated = open.filter((x) => !x.day).length;
@@ -188,7 +182,7 @@ function AgendaView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry
           <section key={b.key} className={`ech-group ech-${b.key}`} aria-labelledby={`ech-${b.key}`}>
             <h2 id={`ech-${b.key}`}>
               {b.label}
-              {b.key === "aujourdhui" || b.key === "demain" ? <span className="ech-date">{longDay(b.key === "aujourdhui" ? today : addDay(today))}</span> : null}
+              {b.key === "aujourdhui" || b.key === "demain" ? <span className="ech-date">{longDay(b.key === "aujourdhui" ? today : addDays(today, 1))}</span> : null}
               <span className="dcount">{b.entries.length}</span>
             </h2>
             {days.map((day) => (
@@ -223,10 +217,9 @@ function ListView({ entries, today, onOpen, onToggle }: { entries: AgendaEntry[]
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const addDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; today: string; dated?: boolean; onOpen: (x: AgendaEntry) => void; onToggle: (x: AgendaEntry, on: boolean) => void }) {
-  const when = rowWhen(x);
+  const store = useAppStore();
   const lateBy = x.day && !x.done ? -daysFrom(today, x.dueDay ?? x.day) : 0;
   const source = x.origin === "catalogue" ? "Date limite de l'annonce" : x.origin === "reseau" ? "Rappel du Réseau" : x.echeance?.source === "email" ? "Lue dans un e-mail" : null;
   return (
@@ -238,9 +231,9 @@ function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; to
           <Icon name={KIND_ICON[x.kind]} size={13} strokeWidth={2} />
         </span>
       )}
-      <span className="ech-when" title={when.title}>
+      <span className="ech-when" title={whenTitle(x)}>
         {dated ? <span className="ech-day-short">{x.day ? formatDateShort(`${x.day}T12:00:00Z`) : "sans date"}</span> : null}
-        <b>{when.text}</b>
+        <b>{shortWhen(x)}</b>
       </span>
       <button type="button" className="ech-main" onClick={() => onOpen(x)}>
         <span className="ech-title">{x.title}</span>
@@ -261,6 +254,11 @@ function Row({ x, today, dated = false, onOpen, onToggle }: { x: AgendaEntry; to
       </button>
       <span className="ech-side">
         {source ? <span className="ech-src">{source}</span> : null}
+        {x.origin === "echeance" && x.open?.type === "offer" ? (
+          <button type="button" className="btn btn-subtle btn-sm" onClick={() => store.openDrawer((x.open as { id: string }).id)} aria-label={`Ouvrir la fiche de la candidature : ${x.company ?? x.title}`}>
+            Fiche
+          </button>
+        ) : null}
         {x.link ? (
           <a className="iconbtn" href={x.link} target="_blank" rel="noreferrer" aria-label={`Ouvrir le lien : ${x.title}`} title="Ouvrir le lien">
             <Icon name="arrow" size={14} />

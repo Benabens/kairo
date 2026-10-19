@@ -173,9 +173,10 @@ FAST_LANES: dict[str, FastLane] = {
         public_env=plans.AGENDA_PUBLIC_ENV,
     ),
 }
-# Le ménage de chaque voie (RPC, migrations 115 et 161). Une RPC absente (migration pas encore
-# appliquée) n'arrête pas les autres.
-FAST_PURGES: tuple[str, ...] = ("capture_job_purge", "agenda_job_purge")
+# Le ménage des voies rapides (RPC) : celui de la Capture (115) toujours là ; ceux qu'une
+# migration plus récente apporte (161) peuvent manquer — leur absence n'arrête rien.
+CAPTURE_PURGE = "capture_job_purge"
+LATER_PURGES: tuple[str, ...] = ("agenda_job_purge",)
 
 
 # Arrêt demandé (SIGTERM d'un redéploiement) : la passe en cours est interrompue et son job
@@ -917,9 +918,9 @@ def purge_captures(client, *, log=print) -> int:
     ou un bilan ne reste pas en file — celui d'un écran fermé sans prévenir est effacé, son job
     annulé. Tous les comptes. La note de la Capture d'abord ; une RPC de bilan absente (161 pas
     encore appliquée) est dite au journal et n'arrête rien."""
-    swept = client.rpc("capture_job_purge", {"p_minutes": CAPTURE_KEEP_MIN}).execute().data
+    swept = client.rpc(CAPTURE_PURGE, {"p_minutes": CAPTURE_KEEP_MIN}).execute().data
     count = int(swept or 0)
-    for name in FAST_PURGES[1:]:
+    for name in LATER_PURGES:
         try:
             count += int(client.rpc(name, {"p_minutes": CAPTURE_KEEP_MIN}).execute().data or 0)
         except Exception as exc:  # noqa: BLE001 — migration pas encore appliquée

@@ -10,15 +10,19 @@
  *   · une entreprise se rattache à une candidature par son nom normalisé ou un alias EXPLICITE
  *     de son organisation dans le Réseau, jamais par ressemblance ; deux candidatures possibles :
  *     la personne choisit ;
- *   · « Fait » coche l'échéance ouverte qui correspond ; « En attente de réponse » passe une
- *     candidature du Wishlist à Envoyée ; « Refus » la passe à Refus ; sans candidature, Kairo
- *     propose de l'ajouter au Pipeline (non coché).
+ *   · « Fait » coche l'échéance ouverte qui correspond, et fait avancer la candidature qui n'en
+ *     était pas encore là (un test passé → Test en ligne ; un entretien → la personne dit lequel) ;
+ *     « En attente de réponse » passe une candidature du Wishlist à Envoyée ; « Refus » la passe à
+ *     Refus ; sans candidature, Kairo propose de l'ajouter au Pipeline (non coché) ;
+ *   · une mise à jour ne remplace jamais une valeur par du vide, ni la clé d'origine d'une
+ *     échéance (étape de la fiche, e-mail).
  * Une ligne avec quelque chose à vérifier n'est jamais cochée d'office.
  */
 import { APPLICATION_STATUS_LABELS, KANBAN_ARCHIVED_STATUSES } from "../constants";
 import { orgNameKey } from "../reseau/capture";
 import type { ApplicationStatus } from "../types";
 import { DEFAULT_TIMING, ECHEANCE_KINDS, KIND_LABEL, type Echeance, type EcheanceDraft, type EcheanceKind } from "./echeance";
+import { fold, isWebLink } from "./text";
 import { readPlanDay, readWhen } from "./when";
 
 export type BilanStatus = "a_venir" | "fait" | "en_attente" | "refus";
@@ -60,12 +64,19 @@ export interface BilanContext {
   echeances: Echeance[];
 }
 
+export type InterviewStep = "phone_screen" | "tech_interview" | "final_round";
+export const INTERVIEW_STEPS: InterviewStep[] = ["phone_screen", "tech_interview", "final_round"];
+/** L'étape qu'un bilan fait écrire dans la timeline d'une candidature. */
+export type BilanStep = "sent" | "rejected" | "oa" | InterviewStep;
+
 export type BilanAction =
   | { type: "create"; draft: EcheanceDraft }
   | { type: "update"; id: string; draft: EcheanceDraft }
-  | { type: "done"; id: string }
-  | { type: "step"; step: "sent" | "rejected" }
-  | { type: "add"; status: "applied" | "rejected" }
+  /** Cocher « fait » ; `step` : faire aussi avancer la candidature (null : rien, ou à choisir). */
+  | { type: "done"; id: string; step: BilanStep | null }
+  /** `step` null : un entretien dont la personne doit dire l'étape (`stepChoice`). */
+  | { type: "step"; step: BilanStep | null }
+  | { type: "add"; status: "applied" | "rejected" | "interview" }
   | { type: "none"; why: string };
 
 export interface BilanLine {
@@ -81,6 +92,8 @@ export interface BilanLine {
   action: BilanAction;
   /** Ce que la personne doit vérifier (date illisible, jour incohérent, choix à faire). */
   issues: string[];
+  /** Un entretien passé : la personne choisit l'étape (appel, technique, dernier tour). */
+  stepChoice: boolean;
   /** Coché d'office : seulement une écriture sûre, sans rien à vérifier. */
   checked: boolean;
 }
@@ -94,18 +107,6 @@ export interface BilanReading {
 /* ------------------------------------------------------------------ */
 /* Citations                                                           */
 /* ------------------------------------------------------------------ */
-
-/** Ce qui ne compte pas pour retrouver une citation : casse, accents, tirets, apostrophes, espaces. */
-function fold(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[‐-―−]/g, "-")
-    .replace(/[‘’ʼ]/g, "'")
-    .replace(/[  \s]+/g, " ")
-    .trim();
-}
 
 function str(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v.trim() : null;
@@ -180,7 +181,39 @@ function pick(found: Echeance[], day: string | null): Echeance | null {
   return sameDay.length === 1 ? sameDay[0] : null;
 }
 
-const UNCHANGED: (keyof EcheanceDraft)[] = ["precision", "dueDay", "dueAt", "durationMin", "planDay", "note", "link", "language", "timing"];
+/** Ce qu'un bilan peut dire d'une échéance déjà là ; ce qu'il tait garde sa valeur. */
+const SAID_BY_BILAN = ["durationMin", "planDay", "platform", "language", "link", "note"] as const;
+
+/** L'échéance déjà là, complétée par ce que le bilan en dit — jamais vidée, clé d'origine gardée. */
+function merged(same: Echeance, draft: EcheanceDraft): EcheanceDraft {
+  const dated = draft.precision !== "none";
+  const out: EcheanceDraft = {
+    ...same,
+    applicationId: draft.applicationId ?? same.applicationId,
+    timing: dated ? draft.timing : same.timing,
+    precision: dated ? draft.precision : same.precision,
+    dueDay: dated ? draft.dueDay : same.dueDay,
+    dueAt: dated ? draft.dueAt : same.dueAt,
+    quote: draft.quote ?? same.quote,
+  };
+  for (const k of SAID_BY_BILAN) if (draft[k] !== null) (out as Record<string, unknown>)[k] = draft[k];
+  return out;
+}
+
+const instant = (iso: string | null) => (iso ? Date.parse(iso) : null);
+
+/** Le bilan ne change rien à l'échéance (l'heure comparée en instants : la base rend « +00:00 »). */
+function sameAs(same: Echeance, next: EcheanceDraft): boolean {
+  return (
+    same.precision === next.precision &&
+    same.dueDay === next.dueDay &&
+    instant(same.dueAt) === instant(next.dueAt) &&
+    SAID_BY_BILAN.every((k) => (same[k] ?? null) === (next[k] ?? null))
+  );
+}
+
+/** Une candidature qui n'a pas encore atteint l'étape des tests et entretiens. */
+const BEFORE_INTERVIEWS: ApplicationStatus[] = ["saved", "applied", "followed_up", "replied"];
 
 export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanReading {
   const { items, malformed } = parseReading(raw);
@@ -204,10 +237,11 @@ export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanR
     if (live.length > 1) issues.push(`${live.length} candidatures chez ${company} : choisis laquelle`);
     const platform = found(it.platform);
     const base = { id: `l${i}`, status: it.status, quote: it.quote, company, candidates, applicationId: target?.applicationId ?? null };
-    const line = (action: BilanAction, extra: string[] = []): BilanLine => {
+    const line = (action: BilanAction, extra: string[] = [], stepChoice = false): BilanLine => {
       const all = [...issues, ...extra];
       const writes = action.type !== "none" && action.type !== "add";
-      return { ...base, action, issues: all, checked: writes && all.length === 0 && (action.type !== "step" || base.applicationId !== null) };
+      const stepReady = action.type !== "step" || (base.applicationId !== null && action.step !== null);
+      return { ...base, action, issues: all, stepChoice, checked: writes && all.length === 0 && stepReady };
     };
 
     if (it.status === "a_venir") {
@@ -238,7 +272,7 @@ export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanR
         planDay,
         platform,
         language: found(it.language),
-        link: found(it.link) && /^https?:\/\/\S+$/i.test(it.link ?? "") ? it.link : null,
+        link: found(it.link) && isWebLink(it.link) ? it.link : null,
         note: found(it.advice),
         source: "paste",
         sourceKey: null,
@@ -246,18 +280,27 @@ export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanR
       };
       const same = pick(open.filter((e) => sameThing(e, { kind, keys, title, platform })), draft.dueDay);
       if (!same) return void lines.push(line({ type: "create", draft }));
-      const before = { ...same } as unknown as Record<string, unknown>;
-      const after = draft as unknown as Record<string, unknown>;
-      const changed = UNCHANGED.some((k) => (before[k] ?? null) !== (after[k] ?? null));
-      if (!changed) return void lines.push(line({ type: "none", why: "Déjà dans tes échéances." }));
-      return void lines.push(line({ type: "update", id: same.id, draft: { ...draft, applicationId: draft.applicationId ?? same.applicationId } }));
+      const next = merged(same, draft);
+      if (sameAs(same, next)) return void lines.push(line({ type: "none", why: "Déjà dans tes échéances." }));
+      return void lines.push(line({ type: "update", id: same.id, draft: next }));
     }
 
     if (it.status === "fait") {
       const title = found(it.title) ?? "";
       const when = readWhen({ date: found(it.date) }, ctx.today, ctx.timeZone);
       const same = pick(open.filter((e) => sameThing(e, { kind: it.kind, keys, title, platform })), when.day);
-      return void lines.push(same ? line({ type: "done", id: same.id }) : line({ type: "none", why: "Pas dans tes échéances : rien à cocher." }));
+      // La candidature avance seulement si elle n'en était pas encore là : un test passé → Test en
+      // ligne ; un entretien → la personne dit lequel (jamais deviné).
+      const advance = target && BEFORE_INTERVIEWS.includes(target.status) ? it.kind : null;
+      const step: BilanStep | null = advance === "test" ? "oa" : null;
+      const choose = advance === "interview";
+      if (same) return void lines.push(line({ type: "done", id: same.id, step }, [], choose));
+      if (step) return void lines.push(line({ type: "step", step }));
+      if (choose) return void lines.push(line({ type: "step", step: null }, ["quel entretien ? choisis l'étape"], true));
+      if (candidates.length === 0 && (it.kind === "test" || it.kind === "interview")) {
+        return void lines.push(line({ type: "add", status: "interview" }, [`Pas de candidature chez ${company ?? it.quote} dans Kairo.`]));
+      }
+      return void lines.push(line({ type: "none", why: "Pas dans tes échéances : rien à cocher." }));
     }
 
     // En attente de réponse, Refus : la candidature.
@@ -267,7 +310,7 @@ export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanR
     }
     if (!target) return void lines.push(line({ type: "step", step }));
     if (step === "rejected") {
-      return void lines.push(target.status === "rejected" ? line({ type: "none", why: "Déjà en Refus dans le Pipeline." }) : line({ type: "step", step }));
+      return void lines.push(target.status === "rejected" ? line({ type: "none", why: `Déjà « ${APPLICATION_STATUS_LABELS.rejected} » dans le Pipeline.` }) : line({ type: "step", step }));
     }
     if (target.status === "saved") return void lines.push(line({ type: "step", step }));
     return void lines.push(line({ type: "none", why: `Déjà « ${APPLICATION_STATUS_LABELS[target.status]} » dans le Pipeline.` }));

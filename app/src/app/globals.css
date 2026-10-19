@@ -2920,3 +2920,9 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 }
 .bl-status.s-refus { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 36%, var(--line)); }
 .bl-status.s-fait { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 40%, var(--line)); }
+/* Fiche › Parcours : les échéances ouvertes de la candidature (160). */
+.tl-ech { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg-inset); }
+.tl-ech > .dim { font-size: 1.15rem; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+.tl-ech ul { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.tl-ech li { font-size: 1.25rem; color: var(--ink); overflow-wrap: anywhere; }
+.tl-ech-when { margin-right: 8px; font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 600; }

@@ -15,8 +15,8 @@ import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/component
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
-import { useAgendaEntries } from "@/components/agenda/use-agenda";
-import { dueSoon, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
+import { useAgendaEntries, useTrackedDeadlines } from "@/components/agenda/use-agenda";
+import { dueSoon, shortWhen, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
 import { isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import {
   bestOffers,
@@ -150,11 +150,12 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
     };
   }, []);
   const autos = useMemo(() => autoTasks({ actions, deadlines, today, prep }), [actions, deadlines, today, prep]);
-  // Échéances et Agenda : la même source que la page Échéances (docs/adr/0001) — les échéances
-  // du compte, les dates limites de l'espace, les rappels du Réseau.
-  const { entries } = useAgendaEntries(deadlines);
-  const soon = useMemo(() => dueSoon(entries, today, DEADLINE_HORIZON), [entries, today]);
-  const agenda = useMemo(() => todayAgenda(entries, today, DEADLINE_HORIZON), [entries, today]);
+  // Échéances et Agenda : exactement la source de la page Échéances (docs/adr/0001) — les
+  // échéances du compte, les dates limites des candidatures suivies, les rappels du Réseau —,
+  // au jour du fuseau du compte. Les dates limites des signaux restent dans Meilleures offres.
+  const agendaSource = useAgendaEntries(useTrackedDeadlines());
+  const soon = useMemo(() => dueSoon(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
+  const agenda = useMemo(() => todayAgenda(agendaSource.entries, agendaSource.today, DEADLINE_HORIZON), [agendaSource]);
   const openEntry = (open: AgendaEntry["open"] | AgendaItem["open"]) => {
     if (!open) return router.push("/echeances");
     if (open.type === "contact") return netStore.openContact(open.id);
@@ -195,12 +196,12 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
           />
           <TodoList todos={todos} autos={autos} today={today} nowIso={nowIso} onOpen={openAuto} />
           <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
-          <Deadlines items={soon} today={today} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(x) => openEntry(x.origin === "echeance" && x.echeance ? { type: "echeance", id: x.echeance.id, offer: x.open?.type === "offer" ? x.open.id : null } : x.open)} />
+          <Deadlines items={soon} today={agendaSource.today} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(x) => openEntry(x.origin === "echeance" && x.echeance ? { type: "echeance", id: x.echeance.id, offer: x.open?.type === "offer" ? x.open.id : null } : x.open)} />
           <TodayNetwork className="tb-network" />
           <Repostuler space={space} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
           <Agenda
             items={agenda}
-            today={today}
+            today={agendaSource.today}
             loading={loading}
             onOpen={(it) => openEntry(it.open)}
           />
@@ -425,7 +426,7 @@ function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }
           const days = daysBetween(today, x.day!);
           const tone = days <= 1 ? "danger" : days <= 3 ? "warn" : "";
           const left = days < 0 ? `en retard de ${-days} j` : days === 0 ? "aujourd'hui" : days === 1 ? "demain" : `${days} j`;
-          const time = x.planned ? "à faire" : x.time ? `${x.timing === "before" ? "avant " : ""}${x.precision === "approx" ? "~" : ""}${x.time}` : null;
+          const time = shortWhen(x);
           const open = () => onOpen(x);
           const offerId = x.open?.type === "offer" ? x.open.id : null;
           const mark = offerId && x.company ? markOf({ id: offerId, company: x.company }) : null;

@@ -144,7 +144,35 @@ test("sans date limite : l'échéance est sans date, rien n'est deviné", () => 
 
 test("« Fait » coche l'échéance ouverte qui lui correspond", () => {
   const l = byCompany("Nordlys");
-  assert.deepEqual([l.status, l.action.type, l.checked], ["fait", "done", true]);
+  assert.deepEqual([l.status, l.action, l.checked], ["fait", { type: "done", id: "e1", step: null }, true]);
+});
+
+test("« Fait » fait aussi avancer la candidature : un test passé → Test en ligne ; un entretien → la personne dit lequel", () => {
+  const text = "Fait : test Pymetrics Nordlys, entretien RH Fjord Trading";
+  const reading = {
+    items: [
+      item({ status: "fait", kind: "test", title: "test Pymetrics", company: "Nordlys", quote: "test Pymetrics Nordlys", platform: "Pymetrics" }),
+      item({ status: "fait", kind: "interview", title: "entretien RH", company: "Fjord Trading", quote: "entretien RH Fjord Trading" }),
+    ],
+  };
+  const ctx = { ...CTX, applications: [app("Nordlys", "applied"), app("Fjord Trading", "applied")] };
+  const [test, interview] = readBilan(text, reading, ctx).lines;
+  assert.deepEqual([test.action, test.checked], [{ type: "done", id: "e1", step: "oa" }, true]);
+  assert.deepEqual([interview.action, interview.checked], [{ type: "step", step: null }, false]);
+  assert.deepEqual(interview.issues, ["quel entretien ? choisis l'étape"]);
+});
+
+test("« Fait » sans échéance ni candidature : proposer d'ajouter la candidature, non coché", () => {
+  const text = "Fait : entretien Teams Moraine";
+  const reading = { items: [item({ status: "fait", kind: "interview", company: "Moraine", quote: "entretien Teams Moraine" })] };
+  const [l] = readBilan(text, reading, { ...CTX, applications: [] }).lines;
+  assert.deepEqual([l.action, l.checked], [{ type: "add", status: "interview" }, false]);
+});
+
+test("recollé après rechargement : l'heure lue en base (+00:00) est la même que celle du bilan", () => {
+  const fromDb = echeance({ id: "e4", kind: "interview", title: "entretien Teams", company: "Fjord Trading", timing: "at", precision: "time", dueDay: "2026-10-20", dueAt: "2026-10-20T11:00:00+00:00", durationMin: 30, platform: "Teams" });
+  const l = readBilan(TEXT, READING, { ...CTX, echeances: [fromDb] }).lines.find((x) => x.company === "Fjord Trading")!;
+  assert.equal(l.action.type, "none");
 });
 
 test("« En attente de réponse » : une candidature au Wishlist passe à Envoyée, une déjà envoyée ne bouge pas", () => {
@@ -232,4 +260,41 @@ test("un jour prévu qui tombe après la date limite n'est pas gardé : il est s
   assert.equal(l.action.draft.planDay, null);
   assert.deepEqual(l.issues, ["jour prévu (« à faire mercredi ») après la date limite"]);
   assert.equal(l.checked, false);
+});
+
+test("une mise à jour par bilan ne remplace jamais une valeur par du vide, ni la clé d'origine", () => {
+  const kept = echeance({
+    id: "e9",
+    kind: "test",
+    title: "CodeSignal à préparer",
+    company: "Ostrava Labs",
+    precision: "day",
+    dueDay: "2026-10-29",
+    platform: "CodeSignal",
+    link: "https://codesignal.example/t/1",
+    note: "lien reçu par e-mail",
+    language: "Python",
+    source: "email",
+    sourceKey: "email:abc",
+  });
+  const r = readBilan(TEXT, READING, { ...CTX, echeances: [kept] });
+  const l = r.lines.find((x) => x.company === "Ostrava Labs")!;
+  if (l.action.type !== "update") return assert.fail(l.action.type);
+  const d = l.action.draft;
+  assert.deepEqual(
+    [d.title, d.dueDay, d.precision, d.durationMin, d.link, d.note, d.language, d.source, d.sourceKey],
+    ["CodeSignal à préparer", "2026-10-30", "approx", 70, "https://codesignal.example/t/1", "lien reçu par e-mail", "Python", "email", "email:abc"],
+  );
+});
+
+test("redire une échéance déjà notée (avec sa note) ne propose rien", () => {
+  const same = echeance({ id: "e2", kind: "interview", title: "entretien Teams", company: "Fjord Trading", timing: "at", precision: "time", dueDay: "2026-10-20", dueAt: "2026-10-20T11:00:00.000Z", durationMin: 30, platform: "Teams", note: "demander le process" });
+  const l = readBilan(TEXT, READING, { ...CTX, echeances: [same] }).lines.find((x) => x.company === "Fjord Trading")!;
+  assert.deepEqual([l.action.type, l.checked], ["none", false]);
+});
+
+test("une ligne du bilan sans date ne retire pas la date d'une échéance existante", () => {
+  const dated = echeance({ id: "e7", kind: "test", title: "HackerRank", company: "Larch", precision: "day", dueDay: "2026-10-24", platform: "HackerRank", durationMin: 60, note: "viser cette semaine" });
+  const l = readBilan(TEXT, READING, { ...CTX, echeances: [dated] }).lines.find((x) => x.company === "Larch")!;
+  assert.equal(l.action.type, "none");
 });

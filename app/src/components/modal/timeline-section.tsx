@@ -13,6 +13,12 @@ import { useAppState, useAppStore } from "@/lib/store";
 import { POST_SEND_STEPS, STEP_LABELS, currentStepOf, fmtDay, nextActionFor, stepLabelFor, type Step } from "@/lib/timeline";
 import type { Application, Opportunity } from "@/lib/types";
 import { formatRelative } from "@/lib/format";
+import Link from "next/link";
+import { KIND_LABEL } from "@/lib/agenda/echeance";
+import { ACCOUNT_TIME_ZONE } from "@/components/agenda/use-agenda";
+
+const ECH_DAY = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const ECH_TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ACCOUNT_TIME_ZONE });
 
 const SOURCE_LABEL = { manual: "", runner: "par Kairo", email: "email", copilot: "avec le copilote" } as const;
 
@@ -40,6 +46,10 @@ export function TimelineSection({
   const [link, setLink] = useState("");
 
   const sorted = [...events].sort((a, b) => (b.occurredAt + b.createdAt).localeCompare(a.occurredAt + a.createdAt));
+  // Ses échéances ouvertes (160) : ce qui reste à faire pour cette candidature, et quand.
+  const upcoming = (state.echeances ?? [])
+    .filter((e) => e.applicationId === app.id && !e.doneAt)
+    .sort((a, b) => (a.dueDay ?? "9").localeCompare(b.dueDay ?? "9"));
   const choices: Step[] = step === "wishlist" || step.startsWith("prep_") ? ["sent"] : POST_SEND_STEPS;
 
   function submit() {
@@ -69,6 +79,25 @@ export function TimelineSection({
             <a className="btn btn-ghost btn-sm" href={next.link} target="_blank" rel="noreferrer">Ouvrir</a>
           ) : null}
         </p>
+      ) : null}
+      {upcoming.length ? (
+        <div className="tl-ech">
+          <p className="dim">Échéances</p>
+          <ul>
+            {upcoming.map((e) => (
+              <li key={e.id}>
+                <span className="tl-ech-when">
+                  {e.dueDay ? `${e.precision === "approx" ? "~" : ""}${ECH_DAY.format(new Date(`${e.dueDay}T12:00:00Z`))}` : "sans date"}
+                  {e.dueAt ? ` ${e.timing === "before" ? "avant " : ""}${ECH_TIME.format(new Date(e.dueAt))}` : ""}
+                </span>
+                {e.title.toLowerCase().includes(KIND_LABEL[e.kind].split(" ")[0].toLowerCase()) ? e.title : `${KIND_LABEL[e.kind]} · ${e.title}`}
+              </li>
+            ))}
+          </ul>
+          <Link className="block-link" href="/echeances">
+            Toutes les échéances
+          </Link>
+        </div>
       ) : null}
       <div className="timeline">
         {sorted.length === 0 ? (

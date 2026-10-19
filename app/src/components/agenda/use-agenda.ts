@@ -11,7 +11,7 @@ import { agendaEntries, type AgendaEntry } from "@/lib/agenda/agenda";
 import type { Echeance } from "@/lib/agenda/echeance";
 import { echeancesFromTimeline } from "@/lib/agenda/timeline";
 import { DEFAULT_TIME_ZONE, todayIn } from "@/lib/agenda/when";
-import type { AgendaReminder, DeadlineItem } from "@/lib/dashboard";
+import { shortDeadlines, type AgendaReminder, type DeadlineItem } from "@/lib/dashboard";
 import { referenceNowMs } from "@/lib/format";
 import { selectReminders, useNetworkState } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
@@ -47,6 +47,23 @@ export function useAgendaReminders(): AgendaReminder[] {
     () => (net.available ? selectReminders(net).map((r) => ({ id: r.id, personId: r.personId, title: r.title, detail: r.detail, dueDate: r.dueDate })) : []),
     [net],
   );
+}
+
+/** Une date limite du catalogue compte un an à l'avance ; au-delà, elle n'est pas une échéance. */
+const CATALOGUE_HORIZON = 366;
+
+/**
+ * Les dates limites des candidatures suivies (encore au Wishlist) et les dates des événements
+ * suivis, lues dans le catalogue — les mêmes pour la page et pour Aujourd'hui. Une offre non
+ * suivie est un signal (Inbox, Meilleures offres), pas une échéance.
+ */
+export function useTrackedDeadlines(): DeadlineItem[] {
+  const state = useAppState();
+  const today = agendaToday();
+  return useMemo(() => {
+    const tracked = Object.values(state.applications).flatMap((a) => (state.opportunities[a.opportunityId] ? [state.opportunities[a.opportunityId]] : []));
+    return shortDeadlines(tracked, state.applications, today, CATALOGUE_HORIZON);
+  }, [state.applications, state.opportunities, today]);
 }
 
 /** L'agenda complet : échéances, dates limites données, rappels du Réseau. */

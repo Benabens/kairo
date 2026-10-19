@@ -13,10 +13,12 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { useModalAccessibility } from "@/components/modal/use-modal-accessibility";
-import { readBilan, type AppRef, type BilanLine, type BilanStatus } from "@/lib/agenda/bilan";
+import { INTERVIEW_STEPS, readBilan, type AppRef, type BilanLine, type BilanStatus, type BilanStep } from "@/lib/agenda/bilan";
 import { DEMO_BILAN } from "@/lib/agenda/demo";
 import { KIND_LABEL, type Echeance, type EcheanceDraft } from "@/lib/agenda/echeance";
-import { APPLICATION_STATUS_LABELS } from "@/lib/constants";
+import { APPLICATION_STATUS_LABELS, KANBAN_ARCHIVED_STATUSES } from "@/lib/constants";
+import { fold } from "@/lib/agenda/text";
+import { KANBAN_OF_STEP, STEP_LABELS } from "@/lib/timeline";
 import { fetchAliasGroups } from "@/lib/data-actions";
 import { formatDateShort } from "@/lib/format";
 import { useSpace } from "@/lib/space";
@@ -71,6 +73,7 @@ export function PasteDialog({ onClose, today }: { onClose: () => void; today: st
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [titles, setTitles] = useState<Record<string, string>>({});
+  const [steps, setSteps] = useState<Record<string, BilanStep>>({});
   const job = useRef<string | null>(null);
   const cancelled = useRef(false);
   useModalAccessibility({ open: true, containerRef: modalRef, initialFocusRef: textRef, onClose });
@@ -125,6 +128,7 @@ export function PasteDialog({ onClose, today }: { onClose: () => void; today: st
           setPicked(Object.fromEntries(reading.lines.map((l) => [l.id, l.checked])));
           setChosen({});
           setTitles({});
+          setSteps({});
           return setPhase({ kind: "preview", lines: reading.lines, dropped: reading.dropped });
         }
         if (view.status === "failed" || !poll.ok) {
@@ -141,9 +145,11 @@ export function PasteDialog({ onClose, today }: { onClose: () => void; today: st
 
   const lines = phase.kind === "preview" ? phase.lines : [];
   const target = (l: BilanLine) => chosen[l.id] ?? l.applicationId;
+  /** L'étape à écrire : celle de la lecture, ou celle que la personne a choisie (entretien). */
+  const stepOf = (l: BilanLine): BilanStep | null => ("step" in l.action ? l.action.step : null) ?? steps[l.id] ?? null;
   const ready = (l: BilanLine) => {
     if (l.action.type === "none") return false;
-    if (l.action.type === "step") return !!target(l);
+    if (l.action.type === "step") return !!target(l) && !!stepOf(l);
     if (l.action.type === "add") return !!titles[l.id]?.trim();
     return true;
   };
@@ -157,8 +163,11 @@ export function PasteDialog({ onClose, today }: { onClose: () => void; today: st
       const a = l.action;
       if (a.type === "create") store.addEcheance({ ...a.draft, applicationId: ref?.applicationId ?? null, company: ref?.company ?? a.draft.company });
       else if (a.type === "update") store.updateEcheance(a.id, { ...a.draft, applicationId: ref?.applicationId ?? a.draft.applicationId });
-      else if (a.type === "done") store.setEcheanceDone(a.id, true);
-      else if (a.type === "step" && ref) store.addEvent(ref.opportunityId, a.step, { note: "D'après ton bilan" });
+      else if (a.type === "done") {
+        store.setEcheanceDone(a.id, true);
+        const step = stepOf(l);
+        if (step && ref) store.addEvent(ref.opportunityId, step, { note: "D'après ton bilan" });
+      } else if (a.type === "step" && ref && stepOf(l)) store.addEvent(ref.opportunityId, stepOf(l)!, { note: "D'après ton bilan" });
       else if (a.type === "add") {
         void store
           .addManual({ title: titles[l.id].trim(), company: l.company ?? l.quote, location: "", url: "", space, status: a.status })
@@ -261,6 +270,11 @@ export function PasteDialog({ onClose, today }: { onClose: () => void; today: st
                     ready={ready(l)}
                     target={target(l)}
                     title={titles[l.id] ?? ""}
+                    step={stepOf(l)}
+                    onStep={(step) => {
+                      setSteps((m) => ({ ...m, [l.id]: step }));
+                      setPicked((p) => ({ ...p, [l.id]: true }));
+                    }}
                     onPick={(on) => setPicked((p) => ({ ...p, [l.id]: on }))}
                     onChoose={(appId) => {
                       setChosen((c) => ({ ...c, [l.id]: appId }));
@@ -302,14 +316,20 @@ function planOf(d: EcheanceDraft): string {
 /** « Test en ligne · quiz en ligne », mais « entretien Teams » seul (le titre dit déjà le type). */
 function whatOf(d: EcheanceDraft): string {
   const label = KIND_LABEL[d.kind];
-  const fold = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   return fold(d.title).includes(fold(label.split(" ")[0])) ? d.title : `${label} · ${d.title}`;
 }
 
-function actionText(l: BilanLine, target: string | null, echeances: Echeance[]): string {
+/** « Test en ligne (Entretien) » : l'étape, et la colonne du Pipeline où elle range la carte. */
+function stepText(step: BilanStep): string {
+  const column = APPLICATION_STATUS_LABELS[KANBAN_OF_STEP[step]];
+  return STEP_LABELS[step] === column ? column : `${STEP_LABELS[step]} (${column})`;
+}
+
+function actionText(l: BilanLine, target: string | null, echeances: Echeance[], step: BilanStep | null): string {
   const a = l.action;
   const ref = l.candidates.find((c) => c.applicationId === target) ?? null;
   const linked = ref ? ` · candidature ${ref.title} (${APPLICATION_STATUS_LABELS[ref.status]})` : "";
+  const advance = step ? ` · puis la candidature passe à ${stepText(step)}` : l.stepChoice ? " · et la candidature avance si tu dis quel entretien" : "";
   switch (a.type) {
     case "create":
       return `Ajouter : ${whatOf(a.draft)}${a.draft.company ? ` · ${ref?.company ?? a.draft.company}` : ""} · ${whenOf(a.draft)}${a.draft.durationMin ? ` · ${a.draft.durationMin} min` : ""}${planOf(a.draft)}${linked}`;
@@ -320,12 +340,12 @@ function actionText(l: BilanLine, target: string | null, echeances: Echeance[]):
     }
     case "done": {
       const e = echeances.find((x) => x.id === a.id);
-      return e ? `Cocher « fait » : ${e.title}${e.company ? ` · ${e.company}` : ""}` : "Cocher l'échéance « fait »";
+      return `${e ? `Cocher « fait » : ${e.title}${e.company ? ` · ${e.company}` : ""}` : "Cocher l'échéance « fait »"}${advance}`;
     }
     case "step":
-      return `Passer la candidature à ${a.step === "rejected" ? "Refus" : "Envoyée"}${linked}`;
+      return step ? `Passer la candidature à ${stepText(step)}${linked}` : `Faire avancer la candidature${linked} : quel entretien ?`;
     case "add":
-      return `Ajouter au Pipeline (${a.status === "rejected" ? "Refus" : "Candidaté"})`;
+      return `Ajouter au Pipeline (${APPLICATION_STATUS_LABELS[a.status]})`;
     case "none":
       return a.why;
   }
@@ -338,9 +358,11 @@ function Line({
   ready,
   target,
   title,
+  step,
   onPick,
   onChoose,
   onTitle,
+  onStep,
 }: {
   l: BilanLine;
   echeances: Echeance[];
@@ -348,12 +370,14 @@ function Line({
   ready: boolean;
   target: string | null;
   title: string;
+  step: BilanStep | null;
   onPick: (on: boolean) => void;
   onChoose: (appId: string) => void;
   onTitle: (t: string) => void;
+  onStep: (step: BilanStep) => void;
 }) {
   const inert = l.action.type === "none";
-  const needsChoice = (l.action.type === "step" || l.action.type === "create" || l.action.type === "update") && l.candidates.filter((c) => !["rejected", "ghosted", "ignored"].includes(c.status)).length > 1;
+  const needsChoice = l.action.type !== "none" && l.action.type !== "add" && l.candidates.filter((c) => !KANBAN_ARCHIVED_STATUSES.includes(c.status)).length > 1;
   return (
     <li className={`bl-line${inert ? " inert" : ""}`}>
       <input
@@ -366,7 +390,7 @@ function Line({
       />
       <div className="bl-body">
         <p className="bl-quote">« {l.quote} »</p>
-        <p className="bl-action">{actionText(l, target, echeances)}</p>
+        <p className="bl-action">{actionText(l, target, echeances, step)}</p>
         {l.issues.map((issue) => (
           <p key={issue} className="bl-issue">
             À vérifier : {issue}
@@ -378,6 +402,16 @@ function Line({
             {l.candidates.map((c) => (
               <option key={c.applicationId} value={c.applicationId}>
                 {c.title} ({APPLICATION_STATUS_LABELS[c.status]})
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {l.stepChoice ? (
+          <select className="field-in bl-choose" value={step ?? ""} onChange={(e) => e.currentTarget.value && onStep(e.currentTarget.value as BilanStep)} aria-label={`Quel entretien chez ${l.company ?? ""} ?`}>
+            <option value="">Quel entretien ?</option>
+            {INTERVIEW_STEPS.map((s) => (
+              <option key={s} value={s}>
+                {STEP_LABELS[s]}
               </option>
             ))}
           </select>

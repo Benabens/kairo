@@ -4,7 +4,7 @@
  * Réseau, rangés dans le temps ; les seaux (en retard, aujourd'hui, demain, cette semaine, plus
  * tard, sans date) ; la liste à puces pour un agent IA et le fichier .ics pour un calendrier.
  */
-import type { AgendaItem, AgendaKind, AgendaReminder, DeadlineItem } from "../dashboard";
+import { addDays, daysBetween, type AgendaItem, type AgendaKind, type AgendaReminder, type DeadlineItem } from "../dashboard";
 import { KIND_LABEL, type Echeance, type EcheanceKind, type Timing } from "./echeance";
 import { DEFAULT_TIME_ZONE, type Precision } from "./when";
 
@@ -156,19 +156,18 @@ export const BUCKET_LABEL: Record<BucketKey, string> = {
   sans_date: "Sans date",
 };
 
-const DAY_MS = 86_400_000;
-export function daysFrom(today: string, day: string): number {
-  return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS);
-}
+/** Jours de `today` à `day` (négatif si `day` est passé). */
+export const daysFrom = daysBetween;
 
+/** « Cette semaine » : jusqu'au dimanche de la semaine en cours (semaine du lundi au dimanche). */
 export function bucketOf(entry: AgendaEntry, today: string): BucketKey {
   if (!entry.day) return "sans_date";
   const d = daysFrom(today, entry.day);
   if (d < 0) return "retard";
   if (d === 0) return "aujourdhui";
   if (d === 1) return "demain";
-  if (d < 7) return "semaine";
-  return "plus_tard";
+  const toSunday = (7 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7;
+  return d <= toSunday ? "semaine" : "plus_tard";
 }
 
 /** Les échéances ouvertes, par seau, dans l'ordre ; un seau vide n'y est pas. */
@@ -228,6 +227,15 @@ function endTime(time: string, minutes: number): string {
   const [h, m] = time.split(":").map(Number);
   const t = (h * 60 + m + minutes) % (24 * 60);
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** Le moment court d'une ligne (colonne de la page, bloc d'Aujourd'hui) : « 13:00 », « avant 23:59 »,
+ * « ~11:50 », « ~ » (jour approximatif), « à faire » (rangée au jour prévu), ou rien. */
+export function shortWhen(x: AgendaEntry): string | null {
+  if (x.planned) return "à faire";
+  if (!x.time) return x.precision === "approx" ? "~" : null;
+  const t = x.precision === "approx" ? `~${x.time}` : x.time;
+  return x.timing === "before" ? `avant ${t}` : t;
 }
 
 /** Le moment d'une ligne, rangée à son jour : « 13:00–13:30 », « avant 23:59 », « à faire ce jour »… */
@@ -291,7 +299,7 @@ function icsText(s: string): string {
 }
 
 /** Une ligne de contenu repliée à 75 octets (les suites commencent par une espace). */
-function fold(lineText: string): string {
+function foldIcsLine(lineText: string): string {
   const enc = new TextEncoder();
   const parts: string[] = [];
   let current = "";
@@ -313,7 +321,7 @@ function fold(lineText: string): string {
 
 const basic = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const dateBasic = (day: string) => day.replace(/-/g, "");
-const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+const nextDay = (day: string) => addDays(day, 1);
 
 /**
  * Le fichier .ics des échéances ouvertes et datées (les rappels du Réseau restent dans le Réseau).
@@ -328,7 +336,7 @@ export function toIcs(entries: AgendaEntry[], stamp: string): string {
     const approx = x.precision === "approx";
     const who = `${x.title}${x.company ? ` — ${x.company}` : ""}`;
     const summary =
-      (x.origin === "catalogue" ? `${x.label === "Date limite" ? "Date limite de candidature" : x.label} : ` : x.timing === "before" ? "À rendre : " : "") +
+      (x.origin === "catalogue" ? `${x.kind === "candidature" ? "Date limite de candidature" : x.label} : ` : x.timing === "before" ? "À rendre : " : "") +
       who +
       (approx ? (at ? " (heure approximative)" : " (date approximative)") : "");
     const description = [
@@ -351,5 +359,5 @@ export function toIcs(entries: AgendaEntry[], stamp: string): string {
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");
-  return lines.map(fold).join("\r\n") + "\r\n";
+  return lines.map(foldIcsLine).join("\r\n") + "\r\n";
 }

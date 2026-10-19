@@ -341,15 +341,17 @@ def test_la_reprise_des_etapes_datees_a_venir_ne_prend_que_le_futur_et_une_fois(
         (app, "tech_interview", "now() - interval '9 days'", "null"),  # passé : pas repris
         (app, "oa", "now() - interval '20 days'", "now() - interval '10 days'"),  # échu
         (app, "sent", "now() + interval '1 day'", "null"),  # pas un rendez-vous
+        (app, "phone_screen", "now() + interval '6 days'", "null"),  # lue dans un e-mail : pas ici
         (other, "final_round", "now() + interval '2 days'", "null"),
     ]
     for a, step, occurred, due in steps:
+        source = "email" if step == "phone_screen" else "manual"
         cur.execute(
             "insert into public.application_event "
-            "(user_id, application_id, step, occurred_at, due_at, link) "
-            f"select user_id, id, %s, {occurred}, {due}, 'https://example.org/test' "
+            "(user_id, application_id, step, occurred_at, due_at, link, source) "
+            f"select user_id, id, %s, {occurred}, {due}, 'https://example.org/test', %s "
             f"from public.application where id = %s",
-            (step, a),
+            (step, source, a),
         )
     cur.execute(MIGRATION.read_text())
     cur.execute(MIGRATION.read_text())  # rejouable : rien en double

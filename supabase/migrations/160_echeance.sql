@@ -15,17 +15,20 @@
 --               la candidature supprimée, l'échéance reste (son entreprise est écrite à côté) ;
 --   source      manual (écrite dans Kairo) | paste (lecture d'un bilan validée) | email
 --               (suivi des e-mails, session mailsync : il écrit ici en service_role) ;
---   source_key  la clé d'origine, unique par compte : `event:<étape>` (timeline),
---               `email:<message>` (mailsync), `paste:<empreinte>` — rejouer n'écrit rien ;
+--   source_key  la clé d'origine, unique par compte : `event:<étape>` (timeline), `email:<message>`
+--               (mailsync) — rejouer n'écrit rien ; un bilan validé n'en pose pas (la lecture
+--               reconnaît une échéance déjà là par l'entreprise, le type et le jour) ;
 --   quote       la citation du texte d'origine (bilan collé, e-mail), 500 caractères au plus :
 --               jamais le texte entier.
 --
 -- Les dates limites du catalogue et les rappels du Réseau ne sont PAS recopiés ici : l'app
 -- les lit là où ils vivent et les range avec les échéances (une seule fonction, lib/agenda).
 --
--- Reprise : les étapes de la timeline qui sont des rendez-vous à venir (entretien daté de
--- demain ou plus tard, test en ligne à rendre) deviennent des échéances (clé `event:<étape>`),
--- une fois. Désormais l'app écrit l'échéance en même temps que l'étape.
+-- Reprise : les étapes de la timeline qui sont des rendez-vous à venir (entretien daté
+-- d'aujourd'hui ou plus tard, test en ligne à rendre) deviennent des échéances (clé
+-- `event:<étape>`), une fois. Désormais l'app écrit l'échéance en même temps que l'étape. Une
+-- étape lue dans un e-mail (source `email`) n'est pas reprise : son échéance est celle du suivi
+-- des e-mails (clé `email:…`), que son « Annuler » retire.
 --
 -- Lu et écrit par la personne sous son jeton ; le worker des e-mails écrit pour un compte
 -- (service_role, filtre sur ce compte). Garde-fou d'abus : 2 000 lignes par compte.
@@ -166,7 +169,8 @@ select a.user_id,
 from public.application_event e
 join public.application a on a.id = e.application_id
 left join public.opportunity o on o.id = a.opportunity_id
-where ((e.step = 'oa' and e.due_at is not null
+where e.source <> 'email'
+  and ((e.step = 'oa' and e.due_at is not null
         and (e.due_at at time zone 'Europe/Zurich')::date >= (now() at time zone 'Europe/Zurich')::date)
     or (e.step in ('phone_screen', 'tech_interview', 'final_round')
         and (e.occurred_at at time zone 'Europe/Zurich')::date >= (now() at time zone 'Europe/Zurich')::date))

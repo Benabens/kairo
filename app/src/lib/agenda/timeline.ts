@@ -9,17 +9,24 @@
 import { KANBAN_ARCHIVED_STATUSES } from "../constants";
 import { STEP_LABELS, type Step } from "../timeline";
 import type { ApplicationEvent, ApplicationStatus } from "../types";
-import type { Echeance, EcheanceDraft } from "./echeance";
+import { NOTE_MAX, type Echeance, type EcheanceDraft } from "./echeance";
+import { isWebLink } from "./text";
+import { dayIn, DEFAULT_TIME_ZONE } from "./when";
 
 const INTERVIEW_STEPS: Step[] = ["phone_screen", "tech_interview", "final_round"];
 
-/** L'échéance d'une étape datée à venir, ou null (étape passée, sans date, ou lue dans un e-mail). */
-export function echeanceOfStep(event: ApplicationEvent, company: string | null, today: string): EcheanceDraft | null {
+/**
+ * L'échéance d'une étape datée à venir, ou null (étape passée, sans date, ou lue dans un e-mail).
+ * Le jour se lit dans le fuseau du compte, comme la reprise de la 160 (la fiche date une étape à
+ * midi UTC, un test « à faire avant le » à minuit UTC : le même jour à Zurich).
+ */
+export function echeanceOfStep(event: ApplicationEvent, company: string | null, today: string, tz: string = DEFAULT_TIME_ZONE): EcheanceDraft | null {
   if (event.source === "email") return null;
   const step = event.step as Step;
   const test = step === "oa";
   const interview = INTERVIEW_STEPS.includes(step);
-  const day = test ? (event.dueAt?.slice(0, 10) ?? null) : interview ? event.occurredAt.slice(0, 10) : null;
+  const at = test ? event.dueAt : interview ? event.occurredAt : null;
+  const day = at ? dayIn(at, tz) : null;
   if (!day || day < today) return null;
   return {
     kind: test ? "test" : "interview",
@@ -34,8 +41,8 @@ export function echeanceOfStep(event: ApplicationEvent, company: string | null, 
     planDay: null,
     platform: null,
     language: null,
-    link: event.link && /^https?:\/\/\S+$/i.test(event.link) ? event.link : null,
-    note: event.note?.trim() ? event.note.trim().slice(0, 500) : null,
+    link: isWebLink(event.link) ? event.link : null,
+    note: event.note?.trim() ? event.note.trim().slice(0, NOTE_MAX) : null,
     source: "manual",
     sourceKey: `event:${event.id}`,
     quote: null,

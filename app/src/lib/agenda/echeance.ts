@@ -2,6 +2,7 @@
  * Échéance (migration 160, glossaire CONTEXT.md) : ce que la personne doit faire, ou à quoi elle
  * doit être, et quand. Module pur : le type, sa forme en base, et ce qui se dit d'elle.
  */
+import { isWebLink } from "./text";
 import type { Precision } from "./when";
 
 export type EcheanceKind = "interview" | "test" | "candidature" | "relance" | "autre";
@@ -102,7 +103,8 @@ export function fromRow(r: EcheanceRow): Echeance {
     timing: oneOf(r.timing, ["at", "before"] as const, "before"),
     precision: oneOf(r.precision, ["time", "day", "approx", "none"] as const, "none"),
     dueDay: r.due_day,
-    dueAt: r.due_at,
+    // La base rend « …+00:00 » : ramené à la forme ISO de l'app, pour comparer à la lettre.
+    dueAt: r.due_at ? new Date(r.due_at).toISOString() : null,
     durationMin: r.duration_min,
     planDay: r.plan_day,
     platform: r.platform,
@@ -131,7 +133,7 @@ export function toRow(d: EcheanceDraft): Omit<EcheanceRow, "id" | "done_at" | "c
     plan_day: d.planDay,
     platform: d.platform?.trim() || null,
     language: d.language?.trim() || null,
-    link: d.link && /^https?:\/\/\S+$/i.test(d.link) ? d.link : null,
+    link: isWebLink(d.link) ? d.link : null,
     note: d.note?.trim() ? d.note.trim().slice(0, NOTE_MAX) : null,
     source: d.source,
     source_key: d.sourceKey,

@@ -53,6 +53,7 @@ import {
   removeEcheance as removeEcheanceAction,
 } from "./data-actions";
 import { echeanceOfStep } from "./agenda/timeline";
+import { DEFAULT_TIME_ZONE, todayIn } from "./agenda/when";
 import type { Echeance, EcheanceDraft } from "./agenda/echeance";
 import { applyCloudEnabled as applyCloudEnabledAction, requestApplyJob as requestApplyJobAction } from "./apply-cloud-actions";
 import { supabaseConfigured } from "./supabase";
@@ -273,6 +274,8 @@ export class AppStore {
   private persistQueue: Promise<void> = Promise.resolve();
   /** Id optimiste → id canonique choisi par la première session. */
   private applicationAliases = new Map<string, string>();
+  /** Étape de la fiche → l'échéance écrite avec elle (retirée si l'étape est refusée). */
+  private eventEcheances = new Map<string, string>();
 
   private canonicalApplicationId(id: string): string {
     return this.applicationAliases.get(id) ?? id;
@@ -741,14 +744,20 @@ export class AppStore {
     const persistedEvent = () => ({ ...event, applicationId: this.canonicalApplicationId(event.applicationId) });
     this.persist(() => run(saveEventAction(persistedEvent())), {
       label: "Étape",
-      undo: () => this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } }),
+      undo: () => {
+        this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } });
+        const linked = this.eventEcheances.get(event.id);
+        if (linked) this.removeEcheance(linked);
+      },
       retry: () => run(saveEventAction(persistedEvent())),
     });
     this.syncDerived(opportunityId, list, opts.currentStep ?? step);
     // Un rendez-vous à venir (test à rendre, entretien fixé) : son échéance, écrite avec l'étape
-    // (clé `event:<étape>`, docs/adr/0001). Sans la 160, l'agenda lit l'étape elle-même.
-    const draft = this.state.echeances ? echeanceOfStep(event, this.state.opportunities[opportunityId]?.company ?? null, nowIso().slice(0, 10)) : null;
-    if (draft) this.addEcheance({ ...draft, applicationId: this.canonicalApplicationId(app.id) });
+    // (clé `event:<étape>`, docs/adr/0001) ; l'étape refusée par la base, l'échéance part avec elle.
+    // Sans la 160, l'agenda lit l'étape elle-même.
+    const draft = this.state.echeances ? echeanceOfStep(event, this.state.opportunities[opportunityId]?.company ?? null, todayIn(DEFAULT_TIME_ZONE, new Date(nowIso()))) : null;
+    const echeance = draft ? this.addEcheance({ ...draft, applicationId: this.canonicalApplicationId(app.id) }) : null;
+    if (echeance) this.eventEcheances.set(event.id, echeance.id);
     return event;
   }
 

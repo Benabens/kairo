@@ -6,6 +6,8 @@
  * (« ~ ») reste approximative et le dit.
  */
 
+import { fold } from "./text";
+
 export type Precision = "time" | "day" | "approx" | "none";
 
 export interface When {
@@ -73,23 +75,16 @@ export function todayIn(tz: string, now: Date = new Date()): string {
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 }
 
+/** Le jour (AAAA-MM-JJ) d'un instant dans ce fuseau. */
+export function dayIn(iso: string, tz: string): string {
+  return todayIn(tz, new Date(iso));
+}
+
 /* ------------------------------------------------------------------ */
 /* Lecture                                                             */
 /* ------------------------------------------------------------------ */
 
 const pad = (n: number) => String(n).padStart(2, "0");
-
-/** Minuscules sans accents, tirets et espaces ramenés à une forme. */
-function fold(s: string): string {
-  return s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[‐-―−]/g, "-")
-    .replace(/[  ]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 interface TimeRead {
   time: string;

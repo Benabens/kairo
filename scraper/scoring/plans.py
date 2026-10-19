@@ -146,17 +146,21 @@ def eligibility_top(env: dict[str, str] | os._Environ | None = None) -> int:
     return value if value >= 0 else ELIGIBILITY_TOP
 
 
-def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
-    """`KAIRO_CAPTURE_PUBLIC` : faux seulement si le service dit explicitement « 0 » (ou
-    false / off / no). Absent ou autre : la Capture des comptes publics est lue par le worker."""
-    raw = ((env if env is not None else os.environ).get(CAPTURE_PUBLIC_ENV) or "").strip().lower()
+def _switch_open(name: str, env: dict[str, str] | os._Environ | None) -> bool:
+    """Un interrupteur du service : faux seulement s'il dit explicitement « 0 » (ou false / off /
+    no). Absent ou autre : ouvert."""
+    raw = ((env if env is not None else os.environ).get(name) or "").strip().lower()
     return raw not in ("0", "false", "off", "no")
+
+
+def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_CAPTURE_PUBLIC` : la Capture des comptes publics est-elle lue par le worker ?"""
+    return _switch_open(CAPTURE_PUBLIC_ENV, env)
 
 
 def agenda_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
-    """`KAIRO_AGENDA_PUBLIC` : même lecture que `KAIRO_CAPTURE_PUBLIC`, pour les bilans."""
-    raw = ((env if env is not None else os.environ).get(AGENDA_PUBLIC_ENV) or "").strip().lower()
-    return raw not in ("0", "false", "off", "no")
+    """`KAIRO_AGENDA_PUBLIC` : les bilans des comptes publics sont-ils lus par le worker ?"""
+    return _switch_open(AGENDA_PUBLIC_ENV, env)
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:

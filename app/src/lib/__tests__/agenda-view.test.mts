@@ -162,3 +162,24 @@ test("Aujourd'hui lit la même source : les échéances proches (retard compris)
     ],
   );
 });
+
+test("« cette semaine » s'arrête au dimanche ; la semaine suivante est « plus tard »", async () => {
+  const { bucketOf } = await import("../agenda/agenda.ts");
+  const at = (day: string) => ({ ...entries()[0], day });
+  // Vendredi 23/10 : demain = samedi, dimanche 25 = cette semaine, lundi 26 = plus tard.
+  assert.equal(bucketOf(at("2026-10-24"), "2026-10-23"), "demain");
+  assert.equal(bucketOf(at("2026-10-25"), "2026-10-23"), "semaine");
+  assert.equal(bucketOf(at("2026-10-26"), "2026-10-23"), "plus_tard");
+  // Dimanche : rien n'est « cette semaine » après demain.
+  assert.equal(bucketOf(at("2026-10-27"), "2026-10-25"), "plus_tard");
+});
+
+test("le moment court d'une ligne : heure, « avant », « ~ », « à faire »", async () => {
+  const { shortWhen } = await import("../agenda/agenda.ts");
+  const byId = (id: string) => entries().find((x) => x.id === id)!;
+  assert.equal(shortWhen(byId("e-fjord")), "13:00");
+  assert.equal(shortWhen(byId("e-kestrel")), "avant 23:59");
+  assert.equal(shortWhen(byId("e-bright")), "à faire");
+  assert.equal(shortWhen(byId("e-ostrava")), "~");
+  assert.equal(shortWhen(byId("dl-dl")), null);
+});
