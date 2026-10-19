@@ -50,6 +50,8 @@ testpaths = ["tests"]
 "capture_extract.py" = ["E501"]
 # Exercices inventés sur le modèle des miens : prompt et messages lisibles ligne à ligne.
 "practice_variants.py" = ["E501"]
+# Prompt des Échéances : une règle par ligne, lisible telle quelle.
+"agenda_extract.py" = ["E501"]
 # Tests SQL « plusieurs comptes » : une requête par ligne, lisible et cherchable telle quelle.
 "tests/test_tenancy_db.py" = ["E501"]
 "tests/test_tenancy_transition_db.py" = ["E501"]

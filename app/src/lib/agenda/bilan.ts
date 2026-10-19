@@ -221,7 +221,8 @@ export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanR
       const draft: EcheanceDraft = {
         kind,
         title,
-        company,
+        // Rattachée : le nom tel que la candidature l'écrit (« orbis » collé → « Orbis »).
+        company: target?.company ?? company,
         applicationId: base.applicationId,
         timing: time && /\bavant\b|\blimite\b|\bdeadline\b/.test(fold(time)) ? "before" : DEFAULT_TIMING[kind],
         precision: when.precision,

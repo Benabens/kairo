@@ -163,6 +163,14 @@ test("« Refus » : la candidature trouvée par un alias explicite passe à Refu
   assert.deepEqual([vantage.action, vantage.checked], [{ type: "add", status: "rejected" }, false]);
 });
 
+test("rattachée, l'échéance prend le nom de l'entreprise tel que la candidature l'écrit", () => {
+  const text = "demain 9h30 call recruteur fjord trading (zoom)";
+  const reading = { items: [item({ kind: "interview", company: "fjord trading", quote: "call recruteur fjord trading", date: "demain", time: "9h30" })] };
+  const [l] = readBilan(text, reading, CTX).lines;
+  if (l.action.type !== "create") return assert.fail(l.action.type);
+  assert.deepEqual([l.company, l.action.draft.company, l.applicationId], ["fjord trading", "Fjord Trading", "app-Fjord Trading-1"]);
+});
+
 test("rattachement : jamais par ressemblance, sans alias explicite pas de candidature", () => {
   const ctx = { ...CTX, aliasGroups: [] };
   const selkie = readBilan(TEXT, READING, ctx).lines.find((l) => l.company === "Selkie Markets")!;
