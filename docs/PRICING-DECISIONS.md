@@ -1,5 +1,9 @@
 # Kairo — offre, quotas, coût de l'IA par compte (06/10/2026)
 
+> **19/10/2026 — plus de plan Gratuit** (décision de Ben, paywall) : une seule offre, **Pro à 9 € par mois ou
+> 79 € par an**, sans essai. Sans abonnement en cours, un compte n'a accès à rien (paywall, `docs/BILLING.md`
+> § Paywall) et aucun quota d'IA. Les lignes « Gratuit » ci-dessous sont l'historique d'avant cette décision.
+
 Décision de Ben (06/10) : Kairo ouvert à tous, **Gratuit limité + Pro payant**. Le 09/10 : **pas d'essai
 gratuit**, payant dès la souscription ; puis, sur l'audit des coûts (`docs/PRICING-COSTS.md`), **grille A :
 Pro à 9 € par mois ou 79 € par an** (`app/src/lib/plans.ts`, lookup_keys `kairo_pro_monthly` et
