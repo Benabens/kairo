@@ -46,10 +46,10 @@ export interface SetupReport {
 
 export function productMetadata(): Record<string, string> {
   return {
-    llm_scores_per_day: String(LIMITS.pro.llm_scores_per_day),
-    deadline_extractions_per_day: String(LIMITS.pro.deadline_extractions_per_day),
-    apply_dossiers_per_month: String(LIMITS.pro.apply_dossiers_per_month),
-    api_spend_cap_usd_per_month: String(SPEND_CAP_USD_PER_MONTH.pro),
+    llm_scores_per_day: String(LIMITS.llm_scores_per_day),
+    deadline_extractions_per_day: String(LIMITS.deadline_extractions_per_day),
+    apply_dossiers_per_month: String(LIMITS.apply_dossiers_per_month),
+    api_spend_cap_usd_per_month: String(SPEND_CAP_USD_PER_MONTH),
   };
 }
 

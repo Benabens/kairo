@@ -241,6 +241,10 @@ const NOTICES: Record<BrainNotice, Notice> = {
   spend_cap: { text: `L'aide de l'IA est en pause pour ton compte jusqu'au mois prochain. ${RULES_ONLY}` },
   global_cap: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
   unavailable: { text: `L'aide de l'IA est indisponible pour l'instant. ${RULES_ONLY}` },
+  subscription: {
+    text: `L'aide de l'IA est réservée aux abonnés. ${RULES_ONLY}`,
+    link: { label: "S'abonner", path: "/abonnement" },
+  },
   // Compte servi par le Mac de son propriétaire : rien de payant ne le remplace, les règles si.
   mac_unreachable: { text: "Ton Mac n'a pas répondu : Kairo a rempli par les règles seules, sans IA. Quand il est allumé, recharge cette page : l'IA complètera le reste." },
   unsupported: { text: "Kairo ne sait pas encore préparer ce formulaire. Remplis-le dans la page : ta candidature reste suivie." },

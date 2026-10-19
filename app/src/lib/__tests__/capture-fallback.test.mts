@@ -402,6 +402,9 @@ describe("capture — ce que l'écran apprend de la file", () => {
     });
     assert.deepEqual(failed("cap"), { state: "failed", message: R.CAPTURE_COPY.manual, retry: false });
     assert.deepEqual(failed("closed"), { state: "failed", message: R.CAPTURE_COPY.manual, retry: false });
+    // Sans abonnement (plus de plan gratuit) : réservé aux abonnés, rien à relancer.
+    assert.deepEqual(failed("subscription"), { state: "failed", message: R.CAPTURE_COPY.subscription, retry: false });
+    assert.match(R.CAPTURE_COPY.subscription, /abonnés/);
   });
 
   it("job introuvable, vidé ou sans extraction lisible : échec dit, rien d'inventé", () => {

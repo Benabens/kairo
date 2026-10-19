@@ -86,6 +86,14 @@ describe("pages légales", () => {
     const settings = readFileSync(new URL("../../components/settings/subscription-section.tsx", import.meta.url), "utf8");
     for (const text of [page("cgv"), page("cgu"), settings]) assert.doesNotMatch(text, /trialDays|essai gratuit|Essayer Pro|jours d'essai/i);
     assert.match(page("cgv"), /payant dès la souscription/);
+    // Plus de plan gratuit (décision de Ben, 19/10) : ni « Free » ni « gratuit » pour Kairo, l'accès est aux abonnés.
+    const paywall = readFileSync(new URL("../../app/abonnement/page.tsx", import.meta.url), "utf8");
+    for (const text of [page("cgv"), page("cgu"), settings, paywall]) {
+      assert.doesNotMatch(text.replace(/saisir gratuitement/g, ""), /\bFree\b|gratuit|LIMITS\.free/);
+    }
+    assert.match(page("cgv"), /réservé aux abonnés/);
+    // La rétractation, elle, ne bouge pas.
+    assert.match(page("cgv"), /renoncer à votre droit de rétractation/);
     assert.match(page("cgu"), /Vous validez chaque envoi/);
     assert.match(page("cgu"), /seul responsable/);
     assert.match(page("confidentialite"), /nLPD/);

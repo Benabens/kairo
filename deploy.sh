@@ -66,6 +66,7 @@ REQUIRED_VARS=(
 # posée sur Vercel et absente d'ici est laissée telle quelle).
 OPTIONAL_VARS=(
   KAIRO_SIGNUP_OPEN             # 1 = l'app propose l'inscription à tous (docs/TENANCY.md § 7) — absent ou 0 = fermé ; la base a son propre verrou (kairo_config.signup_open), à ouvrir d'abord
+  KAIRO_PAYWALL                 # 1 = paywall côté app : sans abonnement, renvoi vers /abonnement (src/lib/paywall.ts) — le vrai verrou est kairo_config.paywall (migration 140), docs/BILLING.md § Paywall
   GITHUB_TOKEN                  # bouton « Scanner maintenant » (dispatch du workflow) — serveur seul
   GITHUB_REPO                   # dépôt visé par le dispatch (défaut dans le code : Benabens/kairo)
   NEXT_PUBLIC_SITE_URL          # adresse principale : base des URLs OG et du lien magique (src/lib/site-url.ts) — défaut PROD_SITE_URL

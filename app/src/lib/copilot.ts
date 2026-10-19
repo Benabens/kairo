@@ -282,7 +282,7 @@ export type BrainStatus = "idle" | "pending" | "waiting";
  * propriétaire, qui n'a pas répondu — règles seules aussi, sans aucun appel payant (décision de
  * Ben du 12/10). Les autres : la préparation n'a pas abouti.
  */
-export type BrainNotice = "no_profile" | "quota" | "spend_cap" | "global_cap" | "unavailable" | "mac_unreachable" | "unsupported" | "form_mismatch" | "failed";
+export type BrainNotice = "no_profile" | "quota" | "spend_cap" | "global_cap" | "unavailable" | "subscription" | "mac_unreachable" | "unsupported" | "form_mismatch" | "failed";
 
 export interface RunView {
   run: RunSummary;
@@ -395,6 +395,8 @@ export type CopilotErrorCode =
   | "not_found"
   | "invalid"
   | "quota_exceeded"
+  /** Paywall : le compte n'a pas d'abonnement en cours (402). */
+  | "subscription_required"
   | "run_not_live"
   | "already_running"
   /** L'employeur plafonne ses candidatures (« maximum of N applications ») et le compte y est. */
@@ -1173,7 +1175,7 @@ export interface BrainOutcome {
   result: unknown;
 }
 
-const BUDGET_NOTICES: readonly BrainNotice[] = ["quota", "spend_cap", "global_cap", "unavailable", "mac_unreachable"];
+const BUDGET_NOTICES: readonly BrainNotice[] = ["quota", "spend_cap", "global_cap", "unavailable", "subscription", "mac_unreachable"];
 const FAILURE_NOTICES: readonly BrainNotice[] = ["no_profile", "unsupported", "form_mismatch"];
 
 /** Ce que la dernière tâche dit à la personne ; null : rien (en cours, aboutie dans son budget, à reprendre). */

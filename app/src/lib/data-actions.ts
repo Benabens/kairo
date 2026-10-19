@@ -50,7 +50,7 @@ import type { InboxQuery, InboxView, InboxWindow } from "./inbox-view";
 import { allowedEmail } from "./auth-guard";
 import { billingEnabled, checkoutClosedReason } from "./billing-server";
 import { billingIdentity, quotaOf, subscriptionOf } from "./billing-session";
-import { limitsFor, type Plan, type QuotaStatus } from "./plans";
+import { limitsFor, type QuotaStatus } from "./plans";
 import { devAuthEnabled } from "./dev-auth";
 import type { LlmJobKind } from "./llm-routing";
 import { rateLimit, retryDelayLabel } from "./rate-limit";
@@ -762,7 +762,8 @@ export interface BillingSummary {
   configured: boolean;
   owner: boolean;
   email: string | null;
-  plan: Plan;
+  /** Abonnement en cours : la seule offre de Kairo (plus de plan gratuit). */
+  subscribed: boolean;
   status: string;
   hasCustomer: boolean;
   currentPeriodEnd: string | null;
@@ -796,7 +797,8 @@ export async function fetchCopilotQuota(): Promise<AiQuota | null> {
     if (error) return null;
     return {
       unlimited: false,
-      limit: limitsFor(sub.plan, sub.limits).apply_dossiers_per_month,
+      // Sans abonnement : aucune candidature aidée par l'IA (règles seules).
+      limit: sub.subscribed ? limitsFor(sub.limits).apply_dossiers_per_month : 0,
       aided: ((data ?? []) as { application_id: string }[]).map((r) => r.application_id),
     };
   } catch {
@@ -955,7 +957,7 @@ export async function fetchApplyStats(days: number): Promise<ApplyStatsResult> {
 
 export async function fetchBillingSummary(): Promise<BillingSummary> {
   const empty: BillingSummary = {
-    configured: false, owner: true, email: null, plan: "free", status: "none", hasCustomer: false,
+    configured: false, owner: true, email: null, subscribed: false, status: "none", hasCustomer: false,
     currentPeriodEnd: null, trialEnd: null, quota: null, stripeEnabled: false, checkoutOpen: false,
   };
   if (!supabaseConfigured) return empty;
@@ -965,9 +967,9 @@ export async function fetchBillingSummary(): Promise<BillingSummary> {
   if (!me) return { ...empty, configured: true };
   if (me.owner) return { ...empty, configured: true, owner: true, email: me.email, stripeEnabled: billingEnabled() };
   const sub = await subscriptionOf(sb, me.userId);
-  const quota = await quotaOf(sb, me.userId, sub);
+  const quota = sub.subscribed ? await quotaOf(sb, me.userId, sub) : null;
   return {
-    configured: true, owner: false, email: me.email, plan: sub.plan, status: sub.status,
+    configured: true, owner: false, email: me.email, subscribed: sub.subscribed, status: sub.status,
     hasCustomer: Boolean(sub.stripeCustomerId), currentPeriodEnd: sub.currentPeriodEnd, trialEnd: sub.trialEnd,
     quota, stripeEnabled: billingEnabled(), checkoutOpen: checkoutClosedReason() === null,
   };

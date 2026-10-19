@@ -174,6 +174,7 @@ function errorCode(err: unknown): string {
 
 const SIGNED_OUT = "Connecte-toi à Kairo pour continuer.";
 const EXTENSION_REVOKED = "Cette extension a été déconnectée depuis Kairo. Reconnecte-la avec un nouveau code.";
+const COPILOT_SUBSCRIPTION_REQUIRED = "Ton abonnement Kairo n'est pas actif : abonne-toi depuis Kairo pour reprendre tes candidatures.";
 const UNREACHABLE = "Kairo est injoignable pour l'instant. Réessaie.";
 
 /**
@@ -224,15 +225,20 @@ function unlessUnreachable(error: unknown): void {
  * route n'a besoin de l'identifiant du compte : la base le pose elle-même (`auth.uid()`), la
  * RLS filtre.
  */
-async function sessionOf(request: Request): Promise<SupabaseClient> {
-  return (await accountOf(request)).sb;
+async function sessionOf(request: Request, opts: AccountOptions = {}): Promise<SupabaseClient> {
+  return (await accountOf(request, opts)).sb;
+}
+
+interface AccountOptions {
+  /** Route ouverte sans abonnement : fermer une session d'extension se fait toujours. */
+  unpaid?: boolean;
 }
 
 /**
  * La session et son compte. L'identifiant ne sert qu'à nommer le dossier du compte dans le
  * stockage (`<compte>/…`) : ce sont les politiques du stockage qui décident, pas ce chemin.
  */
-async function accountOf(request: Request): Promise<{ sb: SupabaseClient; userId: string }> {
+async function accountOf(request: Request, { unpaid = false }: AccountOptions = {}): Promise<{ sb: SupabaseClient; userId: string }> {
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
   if (!token) refuse(401, "unauthenticated", SIGNED_OUT);
   const sb = clientFor(token);
@@ -249,6 +255,14 @@ async function accountOf(request: Request): Promise<{ sb: SupabaseClient; userId
   const revoked = await sb.rpc("copilot_session_revoked");
   if (revoked.error && !isMissingFunction(revoked.error)) throw revoked.error;
   if (revoked.data === true) refuse(401, "unauthenticated", EXTENSION_REVOKED);
+  // Paywall (lib/paywall.ts) : sans abonnement en cours, le copilote est fermé comme le reste —
+  // la base le refuserait de toute façon (RLS, migration 140) ; ici, la personne lit pourquoi.
+  // Base d'avant la 140 : la fonction n'existe pas, rien n'est fermé.
+  if (!unpaid) {
+    const access = await sb.rpc("kairo_has_access");
+    if (access.error && !isMissingFunction(access.error)) throw access.error;
+    if (access.data === false) refuse(402, "subscription_required", COPILOT_SUBSCRIPTION_REQUIRED);
+  }
   return { sb, userId: claims.sub as string };
 }
 
@@ -1332,7 +1346,7 @@ export function listPairings(request: Request): Promise<Response> {
 /** `DELETE /auth/pairings/:id` (session du site) : déconnecte cette extension — sa session est fermée. */
 export function revokePairing(request: Request, id: string): Promise<Response> {
   return respond("DELETE auth/pairings", async () => {
-    const sb = await sessionOf(request);
+    const sb = await sessionOf(request, { unpaid: true });
     const missing = () => refuse(404, "not_found", "Extension introuvable.");
     if (!UUID.test(id)) missing();
     const { data, error } = await sb.rpc("copilot_pairing_revoke", { p_id: id });
@@ -1345,7 +1359,7 @@ export function revokePairing(request: Request, id: string): Promise<Response> {
 /** `POST /auth/logout` (session de l'extension) : « Se déconnecter » dans le panneau ferme SA session. */
 export function authLogout(request: Request): Promise<Response> {
   return respond("POST auth/logout", async () => {
-    const sb = await sessionOf(request);
+    const sb = await sessionOf(request, { unpaid: true });
     const { error } = await sb.rpc("copilot_pairing_close");
     if (error && !isMissingFunction(error)) throw error;
     return json({ ok: true });

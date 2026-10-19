@@ -60,9 +60,10 @@ describe("webhook Stripe : signature et mapping", () => {
     assert.equal(up.limits?.llm_scores_per_day, "100");
   });
 
-  it("subscription.deleted → free / canceled ; invoice.payment_failed → past_due ; inconnu → ignoré", () => {
+  it("subscription.deleted → canceled (le statut ferme l'accès) ; invoice.payment_failed → rien sur le plan ; inconnu → ignoré", () => {
     const del = applyStripeEvent({ ...subEvent, id: "evt_2", type: "customer.subscription.deleted" } as unknown as Stripe.Event);
-    assert.equal(del?.plan, "free");
+    // Plus de plan gratuit : l'abonnement reste celui de Kairo Pro, c'est son statut qui dit l'accès.
+    assert.equal(del?.plan, "pro");
     assert.equal(del?.status, "canceled");
     const failed = applyStripeEvent({
       id: "evt_3", object: "event", type: "invoice.payment_failed",
@@ -109,19 +110,16 @@ describe("webhook Stripe : le compte sert aussi d'autres produits", () => {
   });
 });
 
-describe("quotas par plan (docs/PRICING-DECISIONS.md)", () => {
-  it("free 10/5/3, pro 150/50/30, plafond 0,50 $ gratuit et 4 $ Pro, metadata Stripe prioritaires", () => {
-    assert.deepEqual(limitsFor("free"), { llm_scores_per_day: 10, deadline_extractions_per_day: 5, apply_dossiers_per_month: 3 });
-    assert.deepEqual(limitsFor("pro"), { llm_scores_per_day: 150, deadline_extractions_per_day: 50, apply_dossiers_per_month: 30 });
-    assert.equal(limitsFor("pro", { llm_scores_per_day: "120" }).llm_scores_per_day, 120);
-    assert.equal(spendCapUsd("pro", null), 4);
-    assert.equal(spendCapUsd("free", null), 0.5);
-    assert.equal(spendCapUsd("pro", { api_spend_cap_usd_per_month: "6" }), 6);
-    const q = quotaStatus("free", { scoresToday: 10, deadlinesToday: 2, dossiersMonth: 0, spendMonthUsd: 0.5 });
-    assert.equal(q.capReached, true);
-    assert.equal(quotaStatus("pro", { scoresToday: 0, deadlinesToday: 0, dossiersMonth: 0, spendMonthUsd: 0.5 }).capReached, false);
-    assert.deepEqual(q.exhausted, ["llm_scores_per_day"]);
-    const ok = quotaStatus("pro", { scoresToday: 50, deadlinesToday: 0, dossiersMonth: 1, spendMonthUsd: 1 });
+describe("quotas de l'abonnement (docs/PRICING-DECISIONS.md) — une seule offre, plus de plan gratuit", () => {
+  it("150 / 50 / 30, plafond 4 $, metadata Stripe prioritaires", () => {
+    assert.deepEqual(limitsFor(), { llm_scores_per_day: 150, deadline_extractions_per_day: 50, apply_dossiers_per_month: 30 });
+    assert.equal(limitsFor({ llm_scores_per_day: "120" }).llm_scores_per_day, 120);
+    assert.equal(spendCapUsd(null), 4);
+    assert.equal(spendCapUsd({ api_spend_cap_usd_per_month: "6" }), 6);
+    const spent = quotaStatus({ scoresToday: 150, deadlinesToday: 2, dossiersMonth: 0, spendMonthUsd: 4 });
+    assert.equal(spent.capReached, true);
+    assert.deepEqual(spent.exhausted, ["llm_scores_per_day"]);
+    const ok = quotaStatus({ scoresToday: 50, deadlinesToday: 0, dossiersMonth: 1, spendMonthUsd: 1 });
     assert.equal(ok.capReached, false);
     assert.deepEqual(ok.exhausted, []);
   });
@@ -172,6 +170,9 @@ describe("checkout : consentement, pas d'essai", () => {
     // La périodicité choisie suit la commande jusqu'au webhook (e-mail de confirmation).
     assert.equal(first.metadata?.interval, "monthly");
     assert.equal(checkoutParams({ ...input, interval: "yearly" }, "price_y", site).metadata?.interval, "yearly");
+    // Retour du paiement : la page d'abonnement, qui attend le webhook puis ouvre Kairo.
+    assert.equal(first.success_url, "https://app.test/abonnement?billing=success");
+    assert.equal(first.cancel_url, "https://app.test/abonnement?billing=cancel");
     const again = checkoutParams({ ...input, customerId: "cus_1" }, "price_1", site);
     assert.equal(again.customer, "cus_1");
     assert.equal("customer_email" in again, false);

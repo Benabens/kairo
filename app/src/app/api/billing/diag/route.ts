@@ -11,6 +11,7 @@ import type Stripe from "stripe";
 import { billingEnabled, checkoutClosedReason, isLiveKey, stripe, webhookEnabled } from "@/lib/billing-server";
 import { billingIdentity } from "@/lib/billing-session";
 import { sellingBlockers } from "@/lib/legal";
+import { paywallEnabled } from "@/lib/paywall";
 import { LOOKUP_KEYS, PRICES } from "@/lib/plans";
 import { createServerSupabase } from "@/lib/supabase-server";
 
@@ -39,6 +40,9 @@ export async function GET(request: Request): Promise<NextResponse> {
     // Mentions encore à publier (SIRET, médiateur) : pour mémoire, elles ne ferment pas la vente.
     legalPending: sellingBlockers(),
     keyKind: (process.env.STRIPE_SECRET_KEY ?? "").startsWith("rk_") ? "restricted" : (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_") ? "secret" : "none",
+    // Paywall (docs/BILLING.md § Paywall) : `KAIRO_PAYWALL` côté app, et s'il peut l'être sans
+    // enfermer personne — clé live et paiement ouvert. Le drapeau de la base se lit en SQL.
+    paywall: { app: paywallEnabled(), ready: isLiveKey() && checkoutClosedReason() === null },
   };
   if (!base.stripeEnabled) return NextResponse.json({ ...base, checks: [] });
   const s = stripe();

@@ -79,6 +79,7 @@ function cloudReason(lastError: string | null | undefined): string | null {
   if (!lastError) return null;
   if (/^quota /.test(lastError)) return "quota du jour atteint, reprise demain";
   if (/^plafond mensuel/.test(lastError)) return "plafond du mois atteint, reprise le mois prochain";
+  if (/^abonnement Kairo requis/.test(lastError)) return "l'IA est réservée aux abonnés";
   return null;
 }
 
