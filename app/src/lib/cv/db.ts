@@ -45,7 +45,7 @@ interface Row {
 const COLUMNS = "id,position,kind,section,parent_id,text,retired_at,sheet,proposal,proposal_at,requested_at,proposal_error,proposal_retry_at";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const isLineId = (id: unknown): id is string => typeof id === "string" && UUID.test(id);
+export const isUuid = (id: unknown): id is string => typeof id === "string" && UUID.test(id);
 
 function isMissing(error: { code?: string }): boolean {
   return error.code === "PGRST205" || error.code === "42P01" || error.code === "PGRST202";
@@ -94,27 +94,30 @@ export async function saveSplit(sb: SupabaseClient, plan: SplitPlan): Promise<vo
 }
 
 export async function saveSheet(sb: SupabaseClient, id: string, sheet: Sheet): Promise<void> {
-  if (!isLineId(id)) throw new Error("ligne inconnue");
+  if (!isUuid(id)) throw new Error("ligne inconnue");
   const { error } = await sb.from("cv_line").update({ sheet: parseSheet(sheet) }).eq("id", id);
   if (error) throw new Error(error.message);
 }
 
 export async function updateLineText(sb: SupabaseClient, id: string, text: string): Promise<void> {
   const clean = text.trim().slice(0, 2000);
-  if (!isLineId(id) || !clean) throw new Error("ligne invalide");
+  if (!isUuid(id) || !clean) throw new Error("ligne invalide");
   const { error } = await sb.from("cv_line").update({ text: clean }).eq("id", id);
   if (error) throw new Error(error.message);
 }
 
 export async function deleteLine(sb: SupabaseClient, id: string): Promise<void> {
-  if (!isLineId(id)) throw new Error("ligne inconnue");
+  if (!isUuid(id)) throw new Error("ligne inconnue");
   const { error } = await sb.from("cv_line").delete().eq("id", id);
   if (error) throw new Error(error.message);
 }
 
+/** Lignes demandées en une fois au plus (même borne que la RPC `cv_sheet_request`). */
+export const MAX_REQUEST = 60;
+
 /** Demander une proposition pour des lignes (RPC `cv_sheet_request`) : le message est pour l'écran. */
 export async function requestSheets(sb: SupabaseClient, ids: string[]): Promise<void> {
-  const valid = [...new Set(ids.filter(isLineId))].slice(0, 60);
+  const valid = [...new Set(ids.filter(isUuid))].slice(0, MAX_REQUEST);
   if (valid.length === 0) throw new Error("Aucune ligne à proposer.");
   const { error } = await sb.rpc("cv_sheet_request", { p_line_ids: valid });
   if (!error) return;
@@ -125,7 +128,7 @@ export async function requestSheets(sb: SupabaseClient, ids: string[]): Promise<
 }
 
 export async function readPrep(sb: SupabaseClient, applicationId: string): Promise<Prep> {
-  if (!isLineId(applicationId)) return parsePrep(null);
+  if (!isUuid(applicationId)) return parsePrep(null);
   const { data, error } = await sb.from("cv_interview").select("pinned,hidden,questions,practice").eq("application_id", applicationId).maybeSingle();
   if (error) {
     if (isMissing(error)) return parsePrep(null);
@@ -135,7 +138,7 @@ export async function readPrep(sb: SupabaseClient, applicationId: string): Promi
 }
 
 export async function savePrep(sb: SupabaseClient, applicationId: string, prep: Prep): Promise<void> {
-  if (!isLineId(applicationId)) throw new Error("candidature inconnue");
+  if (!isUuid(applicationId)) throw new Error("candidature inconnue");
   const clean = parsePrep(prep);
   const { error } = await sb.from("cv_interview").upsert({ application_id: applicationId, ...clean }, { onConflict: "application_id" });
   if (error) throw new Error(error.message);

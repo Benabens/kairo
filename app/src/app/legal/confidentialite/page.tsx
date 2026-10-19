@@ -71,7 +71,9 @@ export default function ConfidentialitePage() {
             <b>Mon CV</b> — les lignes de votre CV (jamais l&apos;en-tête ni vos coordonnées), ce que vous écrivez
             pour les préparer, les propositions du modèle et vos préparations d&apos;entretien. Pour vous préparer
             aux entretiens. Le PDF est lu dans votre navigateur ; seules les lignes que vous validez sont
-            enregistrées. Base : exécution du contrat.
+            enregistrées. Pour une proposition, l&apos;IA lit ces lignes, ce que vous avez écrit pour la
+            ligne et le parcours de votre profil candidat, jamais vos notes ni vos coordonnées. Base :
+            exécution du contrat.
           </li>
           <li>
             <b>Usage de l&apos;IA et facturation</b> — nombre de requêtes, coût estimé, plan, identifiants de

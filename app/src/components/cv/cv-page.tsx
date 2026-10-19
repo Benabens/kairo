@@ -12,9 +12,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { cvPdfLink } from "@/lib/cv/actions";
-import type { CvRow } from "@/lib/cv/db";
+import { MAX_REQUEST, type CvRow } from "@/lib/cv/db";
 import { cvMarkdown } from "@/lib/cv/markdown";
-import { EMPTY_SHEET, personText, sheetView, STORY_PARTS } from "@/lib/cv/sheet";
+import { EMPTY_SHEET, firstLine, personText, sheetView, STORY_PARTS } from "@/lib/cv/sheet";
 import { linesFromText, splitCv, type DraftLine } from "@/lib/cv/split";
 import { readPdf, UnreadablePdf } from "./read-pdf";
 import { SheetPanel } from "./sheet-panel";
@@ -169,9 +169,9 @@ export function CvPage() {
             Coller le texte
           </button>
           {pickFile}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => cv.request(toPropose.slice(0, 60).map((l) => l.id))} disabled={demo || toPropose.length === 0} title={demo ? "La démonstration ne demande pas de proposition au modèle." : undefined}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => cv.request(toPropose.slice(0, MAX_REQUEST).map((l) => l.id))} disabled={demo || toPropose.length === 0} title={demo ? "La démonstration ne demande pas de proposition à l'IA." : undefined}>
             <Icon name="zap" size={14} />
-            Proposer les fiches{toPropose.length ? ` (${Math.min(60, toPropose.length)})` : ""}
+            Proposer les fiches{toPropose.length ? ` (${Math.min(MAX_REQUEST, toPropose.length)})` : ""}
           </button>
           <button
             type="button"
@@ -181,10 +181,11 @@ export function CvPage() {
             <Icon name="copy" size={14} />
             Copier pour un agent IA
           </button>
-          <Link className="btn btn-ghost btn-sm" href="/cv/imprimer">
+          {/* Lien plein (pas de navigation du client) : `?theme=light` s'applique au chargement. */}
+          <a className="btn btn-ghost btn-sm" href="/cv/imprimer?theme=light">
             <Icon name="printer" size={14} />
             Imprimer ou PDF
-          </Link>
+          </a>
         </div>
       ) : null}
     </header>
@@ -256,7 +257,7 @@ export function CvPage() {
                     {title ? <p className="cv-lines-section">{title}</p> : null}
                     <button type="button" className={`cv-line${l.kind === "bullet" ? " is-bullet" : ""}`} aria-current={selected?.id === l.id ? "true" : undefined} onClick={() => select(l.id)}>
                       <span className="sr-only">{KIND_LABEL[l.kind]} : </span>
-                      <span className="cv-line-text">{l.text.split("\n")[0]}</span>
+                      <span className="cv-line-text">{firstLine(l.text)}</span>
                       <span className={`cv-line-state is-${st.tone}`}>{st.label}</span>
                     </button>
                   </li>
@@ -272,7 +273,7 @@ export function CvPage() {
                     <li key={l.id}>
                       <button type="button" className="cv-line" aria-current={selected?.id === l.id ? "true" : undefined} onClick={() => select(l.id)}>
                         <span className="sr-only">{KIND_LABEL[l.kind]} : </span>
-                        <span className="cv-line-text">{l.text.split("\n")[0]}</span>
+                        <span className="cv-line-text">{firstLine(l.text)}</span>
                       </button>
                     </li>
                   ))}

@@ -2,19 +2,18 @@
 
 /**
  * « Mon CV » à imprimer ou à enregistrer en PDF : toute la préparation, ou celle d'un
- * entretien (`?entretien=<candidature>`). À l'impression, la page passe au thème clair le temps
- * du dialogue (fond blanc, encre sombre), puis revient au thème choisi.
+ * entretien (`?entretien=<candidature>`). Les liens qui y mènent portent `?theme=light` : fond
+ * blanc et encre sombre pour le papier, sans toucher au thème choisi (lib/theme.ts).
  */
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { loadPrepAction } from "@/lib/cv/actions";
 import type { CvRow } from "@/lib/cv/db";
 import { EMPTY_PREP, FAMILY_LABEL, practiceDeck, rankLines, roleFamily, type Prep } from "@/lib/cv/interview";
-import { sheetView, STORY_PARTS, type Shown } from "@/lib/cv/sheet";
+import { sheetView, STORY_LABEL, STORY_PARTS, type Shown } from "@/lib/cv/sheet";
 import { useAppState } from "@/lib/store";
 import { MermaidView } from "./mermaid";
-import { QUESTION_LABEL, STORY_LABEL } from "./sheet-panel";
+import { QUESTION_LABEL } from "./sheet-panel";
 import { useCv } from "./use-cv";
 import "@/styles/cv.css";
 
@@ -106,26 +105,6 @@ export function CvPrint() {
     });
   }, [applicationId]);
 
-  // Fond blanc et encre sombre sur le papier : le thème clair le temps de l'impression.
-  useEffect(() => {
-    const root = document.documentElement;
-    let before: string | undefined;
-    const light = () => {
-      before = root.dataset.theme;
-      root.dataset.theme = "light";
-    };
-    const restore = () => {
-      if (before === undefined) delete root.dataset.theme;
-      else root.dataset.theme = before;
-    };
-    window.addEventListener("beforeprint", light);
-    window.addEventListener("afterprint", restore);
-    return () => {
-      window.removeEventListener("beforeprint", light);
-      window.removeEventListener("afterprint", restore);
-    };
-  }, []);
-
   const lines = cv.state.lines;
   const live = useMemo(() => lines.filter((l) => !l.retiredAt), [lines]);
   const application = applicationId ? Object.values(app.applications).find((a) => a.id === applicationId) : undefined;
@@ -140,9 +119,10 @@ export function CvPrint() {
     <div className="scroll">
       <main className="cv-print">
         <div className="cv-print-bar">
-          <Link className="btn btn-ghost btn-sm" href={applicationId ? `/cv/entretien/${applicationId}` : "/cv"}>
+          {/* Lien plein : la page revient au thème choisi par la personne. */}
+          <a className="btn btn-ghost btn-sm" href={applicationId ? `/cv/entretien/${applicationId}` : "/cv"}>
             Retour
-          </Link>
+          </a>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={!cv.state.ready}>
             Imprimer ou enregistrer en PDF
           </button>
@@ -153,7 +133,7 @@ export function CvPrint() {
             {DATE.format(new Date())}
             {offer ? ` · Famille de poste : ${FAMILY_LABEL[family]}` : ""}
           </p>
-          <p className="cv-print-legend">Sans marque : écrit par moi. « Proposition » : écrit par un modèle, pas encore repris. « À confirmer » : aucune source vérifiée.</p>
+          <p className="cv-print-legend">Sans marque : écrit par moi. « Proposition » : écrit par l&apos;IA, pas encore repris. « À confirmer » : aucune source vérifiée.</p>
         </header>
         {!cv.state.ready ? <p className="dempty">Chargement…</p> : null}
         {chosen.map((line) => {

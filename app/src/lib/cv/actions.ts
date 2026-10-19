@@ -126,7 +126,7 @@ export async function deleteLineAction(id: string): Promise<Done> {
 
 export async function requestSheetsAction(ids: string[]): Promise<Done> {
   const me = await account().catch(() => null);
-  if (!me) return { ok: false, error: "La démonstration ne demande pas de proposition au modèle." };
+  if (!me) return { ok: false, error: "La démonstration ne demande pas de proposition à l'IA." };
   try {
     await requestSheets(me.sb, Array.isArray(ids) ? ids.map(String) : []);
     logEvent("info", "cv.sheet.requested", { lines: Array.isArray(ids) ? ids.length : 0 });

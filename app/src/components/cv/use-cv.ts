@@ -37,8 +37,23 @@ export function useCv() {
   const live = useRef(state);
   live.current = state;
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (scope: "all" | "queue" = "all") => {
     const got = await loadCv();
+    if (scope === "queue") {
+      // Relecture de la file : seules les colonnes du worker sont reprises. La fiche et le texte
+      // restent ceux de l'écran — une relecture tombée pendant un enregistrement ne remet jamais
+      // l'ancienne fiche sous les doigts de la personne.
+      if (!got.ok) return;
+      const fresh = new Map(got.lines.map((l) => [l.id, l]));
+      setState((s) => ({
+        ...s,
+        lines: s.lines.map((l) => {
+          const f = fresh.get(l.id);
+          return f ? { ...l, proposal: f.proposal, proposalAt: f.proposalAt, requestedAt: f.requestedAt, proposalError: f.proposalError, proposalRetryAt: f.proposalRetryAt } : l;
+        }),
+      }));
+      return;
+    }
     if (got.ok) setState({ ready: true, error: null, mode: got.mode, hasPdf: got.hasPdf, lines: got.lines });
     else setState((s) => ({ ...s, ready: true, error: got.error }));
   }, []);
@@ -51,7 +66,7 @@ export function useCv() {
   useEffect(() => {
     if (!waiting) return;
     const t = window.setInterval(() => {
-      if (document.visibilityState === "visible") void reload();
+      if (document.visibilityState === "visible") void reload("queue");
     }, POLL_MS);
     return () => window.clearInterval(t);
   }, [waiting, reload]);

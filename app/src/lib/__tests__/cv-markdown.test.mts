@@ -65,8 +65,8 @@ test("la préparation d'un entretien s'exporte avec l'offre, les lignes choisies
     all: LINES,
     proposals,
     deck: [
-      { key: "common.parle-moi-de-toi", question: "Parle-moi de toi.", kind: "behavioral", prepared: "Version courte.", proposed: false, hint: null, lineId: null },
-      { key: "mine:m1", question: "Pourquoi Nordlys ?", kind: "behavioral", prepared: null, proposed: false, hint: null, lineId: null },
+      { key: "common.parle-moi-de-toi", question: "Parle-moi de toi.", kind: "behavioral", prepared: "Version courte.", proposed: false, toConfirm: false, hint: null, lineId: null },
+      { key: "mine:m1", question: "Pourquoi Nordlys ?", kind: "behavioral", prepared: null, proposed: false, toConfirm: false, hint: null, lineId: null },
     ],
     today: "2026-10-20",
   });
@@ -75,4 +75,14 @@ test("la préparation d'un entretien s'exporte avec l'offre, les lignes choisies
   assert.ok(md.includes("### Automatisé le rapport avec pandas, de 4 h à 20 minutes"));
   assert.ok(md.includes("**Parle-moi de toi.**\nVersion courte."));
   assert.ok(md.includes("**Pourquoi Nordlys ?**\n_Pas encore de réponse préparée._"));
+  const flagged = interviewMarkdown({
+    offer: { title: "Data Analyst Intern", company: "Nordlys Capital", description: "" },
+    family: "data",
+    lines: [],
+    all: LINES,
+    proposals,
+    deck: [{ key: "story:b1", question: "Raconte-moi : le rapport", kind: "behavioral", prepared: "Résultat : 15 minutes.", proposed: true, toConfirm: true, hint: null, lineId: "b1" }],
+    today: "2026-10-20",
+  });
+  assert.ok(flagged.includes("Résultat : 15 minutes. _(proposition, à confirmer)_"));
 });

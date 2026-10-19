@@ -21,12 +21,18 @@ Textes : `docs/cvprep/COPY.md`. Routage de l'IA : `docs/LLM-ROUTING.md` § « Mo
    Mermaid (dessiné dans la page, mode strict), questions probables avec réponse, pièges, à ne pas
    affirmer. Tout est éditable. **Le texte de la personne passe toujours devant** la proposition ;
    une proposition se garde, se modifie ou s'écarte, et ne revient plus une fois traitée.
-3. **Propositions du modèle par la file** (`cv_sheet`) : propriétaire → `claude-cli`, autres →
-   `sdk` avec quota. Chaque fait cite sa source (ligne du CV ou ce que la personne a écrit),
+3. **Propositions de l'IA par la file** (`cv_sheet`) : propriétaire → `claude-cli`, autres →
+   `sdk` avec quota. Sources : les lignes du CV, ce que la personne a écrit, et les faits de
+   parcours de son profil candidat (études, emplois, compétences, langues — jamais les notes,
+   l'identité ni une réponse sensible). Une adresse e-mail ou un téléphone écrit dans une ligne est
+   retiré du prompt (et la ligne écartée au découpage, comme la rubrique « Références »). Chaque
+   fait cite sa source,
    vérifiée par le code ; un texte qui avance un nombre absent des sources est jeté (règle de
    `apply/figures.py`, même témoin côté app et worker) ; un lien n'est jamais proposé par le
    modèle (seulement ceux écrits dans le CV) ; ce qui n'a pas de source vérifiée est marqué
-   **À CONFIRMER**, avec la raison (« 15 : aucune source ne donne ce chiffre »).
+   **À CONFIRMER**, avec la raison (« 15 : aucune source ne donne ce chiffre ») — dans la fiche,
+   la Préparation, l'Entraînement et les exports. Un fait à confirmer ne se « garde » pas d'un
+   clic : le bouton dit « Je confirme » (la personne affirme qu'il est exact ; il devient le sien).
 4. **Préparer un entretien** (`/cv/entretien/<candidature>`, bouton « Préparer l'entretien » de la
    fiche d'une candidature en Réponse, Entretien ou Offre) : famille de poste lue dans l'offre
    (quant, logiciel, data, autre ; modifiable), lignes les plus proches de l'annonce (mots en
@@ -85,10 +91,20 @@ Ordre : appliquer la 165 → fusionner (Railway suit main : worker) → `./deplo
 
 ## Vérifications faites
 
-- Tests : 16 SQL à deux comptes (`scraper/tests/test_cv_prep_db.py`), 18 worker
+- Tests : 16 SQL à deux comptes (`scraper/tests/test_cv_prep_db.py`), 25 worker
   (`test_cv_sheet.py`), 3 worker à travers un vrai PostgREST (`test_cv_sheet_rest.py`), 6 app à
-  travers un vrai PostgREST (`cv-rest.test.mts`), 35 app purs (`cv-*.test.mts`, dont un vrai PDF
+  travers un vrai PostgREST (`cv-rest.test.mts`), 38 app purs (`cv-*.test.mts`, dont un vrai PDF
   fictif imprimé par Chrome lu par pdf.js). Témoins partagés app ↔ worker : nombres, citations.
+  Suite complète du scraper verte (2 148).
+- Revue `mp-code-review` (standards + spec, deux agents) : corrigé — profil sans les notes et
+  règle écrite partout, vue imprimable par `?theme=light` (plus de thème écrit par un composant),
+  filets au lieu d'encadrés, « l'IA » à l'écran, deux pertes de données (relecture de la file qui
+  ne touche plus qu'aux colonnes du worker ; Préparation qui n'écrit rien avant d'être lue),
+  demande refaite pendant un appel en échec gardée, file `cv_sheet` servie tour à tour,
+  coordonnées hors de l'en-tête écartées, « à confirmer » porté jusqu'à l'Entraînement et aux
+  exports, mêmes règles de nombres du profil côté worker et écran. Laissé : les cinq formulaires
+  de la fiche gardent chacun leur composant (mêmes formes, champs différents), la vue imprimable
+  ne réutilise pas le Markdown (React vs texte).
 - Build de production : `/cv` 6 ko propres (pdf.js et Mermaid chargés à la demande) ; sous la CSP
   réelle (sans `unsafe-eval`), PDF lu dans le navigateur et diagramme dessiné, aucune erreur
   console.
@@ -103,8 +119,11 @@ Ordre : appliquer la 165 → fusionner (Railway suit main : worker) → `./deplo
 - Le découpage ne lit pas les CV en colonnes ni les scans (texte collé en repli).
 - La vérification des faits est littérale : une citation présente et des nombres sourcés ne
   prouvent pas qu'une phrase dit vrai — d'où « Proposition » tant que la personne n'a pas gardé.
-- Pas de proposition de liens par le modèle (voulu) ; pas de choix de lignes par le modèle pour un
-  entretien (règles seulement).
+- Pas de proposition de liens par l'IA (voulu) : seulement ceux écrits dans le CV ; pas de choix
+  de lignes par l'IA pour un entretien (règles seulement).
+- Une citation du profil est vérifiée par le worker au moment de la proposition ; l'écran ne relit
+  pas le profil : un fait retiré du profil depuis reste affiché comme sourcé.
+- Un appel payé qui échoue compte dans le quota (comme la Capture : la dépense est réelle).
 - Recouvrement avec la session « Entretiens » (PR à venir, migration 132 : entretiens passés,
   exercices, tours par entreprise) : « Mon CV » prépare le récit du CV pour une candidature ; un lien
   entre les deux pages reste à faire après les deux fusions.

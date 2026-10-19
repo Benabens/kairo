@@ -458,6 +458,28 @@ class CvSheetJobTests(unittest.TestCase):
         self.assertEqual(status, "failed")
         self.assertEqual(self._line("b1")["proposal_error"], "error")
 
+    def test_a_line_asked_again_during_a_failed_call_stays_asked(self) -> None:
+        """Le premier appel échoue pendant que la personne redemande : sa demande reste, et la
+        ligne repasse aussitôt (sans la garde, l'échec effacerait la nouvelle demande)."""
+        self._request("b1")
+        model = FakeModel(billed=True)
+        real = model._call
+        calls: list[int] = []
+
+        def flaky(system: str, user: str, max_out: int, schema: dict | None) -> Completion:
+            calls.append(1)
+            if len(calls) == 1:
+                self._request("b1", at="2026-10-20T08:05:00+00:00")
+                raise RuntimeError("panne")
+            return real(system, user, max_out, schema)
+
+        model._call = flaky  # type: ignore[method-assign]
+        self._run(self._job(), model, max_lines=1)
+        b1 = self._line("b1")
+        self.assertEqual(len(calls), 2)
+        self.assertIsNotNone(b1["proposal"])
+        self.assertEqual((b1["requested_at"], b1["proposal_error"]), (None, None))
+
 
 class PlanTests(unittest.TestCase):
     def test_a_sheet_has_its_own_monthly_quota(self) -> None:
@@ -478,13 +500,13 @@ class ProfileSourceTests(unittest.TestCase):
     PROFILE = {
         "identity": {"first_name": "Camille", "phone": "+33 6 00 00 00 00"},
         "links": {"github": "https://github.com/cmartin-dev"},
-        "education": {"school": "Université du Léman", "gpa": "5.4"},
+        "education": {"school": "Université du Léman", "start": "2024-09"},
         "skills": {"programming_languages": ["Python", "C++"]},
     }
 
     def test_only_career_facts_of_the_profile_reach_the_model(self) -> None:
         text = cv_sheet.profile_text(self.PROFILE)
-        self.assertIn("education.gpa : 5.4", text)
+        self.assertIn("education.start : 2024-09", text)
         self.assertIn("skills.programming_languages[1] : C++", text)
         self.assertNotIn("Camille", text)
         self.assertNotIn("github", text)
@@ -498,16 +520,16 @@ class ProfileSourceTests(unittest.TestCase):
         cited = {
             "story": {
                 "result": {
-                    "text": "Moyenne de 5.4.",
-                    "sources": [{"ref": "P", "quote": "gpa : 5.4"}],
+                    "text": "Entrée en 2024.",
+                    "sources": [{"ref": "P", "quote": "start : 2024-09"}],
                 }
             }
         }
         proposal, _ = cv_sheet.ground(cited, lines, "e1", labels)
         self.assertEqual(
-            proposal["story"]["result"]["sources"], [{"ref": "profile", "quote": "gpa : 5.4"}]
+            proposal["story"]["result"]["sources"], [{"ref": "profile", "quote": "start : 2024-09"}]
         )
-        uncited = {"story": {"result": {"text": "Moyenne de 5.4.", "sources": []}}}
+        uncited = {"story": {"result": {"text": "Entrée en 2024.", "sources": []}}}
         proposal, _ = cv_sheet.ground(uncited, lines, "e1", labels)
         self.assertNotIn("result", proposal["story"])
 
@@ -538,5 +560,55 @@ class ProfileSourceTests(unittest.TestCase):
             mock.patch.object(routing, "resolve_for_user", return_value=route),
         ):
             llm_worker.run_job(FakeDb(store), store["llm_job"][0], routing.SDK, log=lambda _m: None)
-        self.assertIn("education.gpa : 5.4", model.seen[0][1])
+        self.assertIn("education.start : 2024-09", model.seen[0][1])
         self.assertNotIn("+33", model.seen[0][1])
+
+
+class ReviewFixTests(unittest.TestCase):
+    """Défauts relevés par la revue du 20/10."""
+
+    def test_a_contact_written_in_a_line_never_reaches_the_model(self) -> None:
+        lines = cv()
+        lines[3]["text"] = (
+            "Carnet — simulateur · écrire à camille.martin@example.org ou au +33 6 12 34 56 78"
+        )
+        prompt, _ = cv_sheet.user_prompt(lines, "p1")
+        self.assertNotIn("example.org", prompt)
+        self.assertNotIn("12 34", prompt)
+        self.assertIn("[coordonnée retirée]", prompt)
+
+    def test_grades_of_the_profile_never_reach_the_model(self) -> None:
+        text = cv_sheet.profile_text(
+            {
+                "education": {
+                    "school": "Université du Léman",
+                    "gpa": "5.4",
+                    "gpa_best": "5.6",
+                    "gpa_tables": {"uk": "First"},
+                    "grades": [5.5],
+                }
+            }
+        )
+        self.assertIn("Université du Léman", text)
+        for word in ("gpa", "5.4", "First", "grades"):
+            self.assertNotIn(word, text)
+
+    def test_a_number_from_the_profile_must_be_inside_the_quote(self) -> None:
+        lines = cv()
+        profile = cv_sheet.profile_text(
+            {
+                "education": {"school": "Université du Léman", "start": "2024"},
+                "employment": [{"company": "Atelier Rhône", "team_size": "7"}],
+            }
+        )
+        _, labels = cv_sheet.user_prompt(lines, "e1", profile)
+        answer = {
+            "story": {
+                "situation": {
+                    "text": "Une équipe de 7 en 2024.",
+                    "sources": [{"ref": "P", "quote": "education.start : 2024"}],
+                }
+            }
+        }
+        proposal, _ = cv_sheet.ground(answer, lines, "e1", labels)
+        self.assertNotIn("situation", proposal["story"])  # « 7 » n'est pas dans la citation

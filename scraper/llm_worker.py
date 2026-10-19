@@ -1030,17 +1030,23 @@ def _cv_waiting(lines: list[dict]) -> list[dict]:
     return sorted(waiting, key=lambda r: (str(r["requested_at"]), r.get("position") or 0))
 
 
-def _cv_line_failed(client, user_id: str, line_ids: list[str], reason: str, retry_at=None) -> None:
-    """La raison est dite sur chaque ligne ; elle n'est plus « en file »."""
+def _cv_line_failed(
+    client, user_id: str, line_ids: list[str], reason: str, retry_at=None, *, asked=None
+) -> None:
+    """La raison est dite sur chaque ligne ; elle n'est plus « en file ». `asked` : seulement si
+    la demande est celle que l'appel servait (redemandée entre-temps, elle reste en file)."""
     if not line_ids:
         return
-    client.table("cv_line").update(
+    query = client.table("cv_line").update(
         {
             "requested_at": None,
             "proposal_error": reason,
             "proposal_retry_at": retry_at.isoformat() if retry_at is not None else None,
         }
-    ).eq("user_id", user_id).in_("id", line_ids).execute()
+    ).eq("user_id", user_id).in_("id", line_ids)
+    if asked is not None:
+        query = query.eq("requested_at", asked)
+    query.execute()
 
 
 def _cv_fail_waiting(client, user_id: str, reason: str, retry_at=None) -> None:
@@ -1160,7 +1166,7 @@ def run_cv_sheet_job(
             proposal, rejected = cv_sheet.propose(route.client, lines, target["id"], profile)
         except Exception as exc:  # noqa: BLE001 — la ligne dit l'échec, les autres continuent
             failures += 1
-            _cv_line_failed(client, user_id, [target["id"]], "error")
+            _cv_line_failed(client, user_id, [target["id"]], "error", asked=asked)
             why = _capture_failure(exc)
             log(f"  ✗ {job_id[:8]} fiche {target['id'][:8]} (compte {who}) : {why}")
             if failures >= CV_MAX_FAILURES:
@@ -1211,7 +1217,8 @@ def pick_cv_jobs(client, backend: str, limit: int = 2) -> list[dict]:
         .eq("backend", backend)
         .eq("kind", cv_sheet.KIND)
         .in_("status", ["queued", "waiting"])
-        .order("created_at")
+        # Un job remis en file après une ligne repasse derrière les autres comptes (tour à tour).
+        .order("updated_at")
         .limit(limit)
         .execute()
         .data

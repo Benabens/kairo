@@ -168,6 +168,20 @@ def quote_in(source: str, quote: str) -> bool:
 # de parcours, jamais l'identité, les liens, la disponibilité ni une réponse sensible.
 PROFILE_SECTIONS = ("education", "employment", "skills", "spoken_languages")
 MAX_PROFILE_CHARS = 3000
+# Les notes et mentions sont hors de portée d'un modèle (règle du copilote, CLAUDE.md).
+_GRADE_KEY = re.compile(r"gpa|grade|note|mention|transcript|ranking|classement|rank", re.I)
+# Coordonnées écrites dans une ligne (pied de page, rubrique « Références ») : jamais au modèle.
+_CONTACT = re.compile(
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+    r"|\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,6}"
+    r"|\b0\d(?:[ .-]?\d{2}){4}\b"
+)
+CONTACT_MASK = "[coordonnée retirée]"
+
+
+def scrub(text: str) -> str:
+    """Le texte sans adresse e-mail ni numéro de téléphone."""
+    return _CONTACT.sub(CONTACT_MASK, text or "")
 
 
 def profile_text(profile: dict | None) -> str:
@@ -177,12 +191,13 @@ def profile_text(profile: dict | None) -> str:
     def walk(node: object, path: str) -> None:
         if isinstance(node, dict):
             for key, value in node.items():
-                walk(value, f"{path}.{key}" if path else str(key))
+                if not _GRADE_KEY.search(str(key)):
+                    walk(value, f"{path}.{key}" if path else str(key))
         elif isinstance(node, list | tuple):
             for i, value in enumerate(node):
                 walk(value, f"{path}[{i}]")
         elif node is not None and not isinstance(node, bool) and str(node).strip():
-            out.append(f"{path} : {_one_line(str(node))}")
+            out.append(f"{path} : {scrub(_one_line(str(node)))}")
 
     for section in PROFILE_SECTIONS:
         walk((profile or {}).get(section), section)
@@ -212,7 +227,7 @@ def user_prompt(
     used = 0
     for r in live:
         n = index[r["id"]]
-        text = _one_line(r["text"])
+        text = scrub(_one_line(r["text"]))
         if r["id"] not in near:
             text = text[:MAX_FAR_LINE_CHARS]
             if used + len(text) > MAX_CV_CHARS:
@@ -225,11 +240,11 @@ def user_prompt(
             else ("puce" if r["kind"] == "bullet" else KIND_LABEL.get(r["kind"], r["kind"]))
         )
         out.append(f"L{n} [{tag}] {text}")
-        labels[f"L{n}"] = (r["id"], str(r["text"]))
+        labels[f"L{n}"] = (r["id"], scrub(str(r["text"])))
     notes = []
     for r in live:
         if r["id"] in near:
-            written = person_text(r.get("sheet"))
+            written = scrub(person_text(r.get("sheet")))
             if written:
                 n = index[r["id"]]
                 notes.append(f"N{n} (ce que la personne a écrit pour L{n}) : {written}")
@@ -348,8 +363,14 @@ def ground(
         return out
 
     def texts_of(refs: list[dict]) -> list[str]:
+        # Le profil n'est relu que par le worker : l'écran n'en connaît que la citation, les
+        # deux n'admettent donc que les nombres écrits dans la citation (app : sheet.ts).
         found = {v[0]: v[1] for v in labels.values()}
-        return [found[r["ref"]] for r in refs if r["ref"] in found]
+        return [
+            r["quote"] if r["ref"] == "profile" else found[r["ref"]]
+            for r in refs
+            if r["ref"] in found
+        ]
 
     def backed(text: str, refs: list[dict]) -> bool:
         known = [*context, *texts_of(refs)]

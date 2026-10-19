@@ -28,10 +28,11 @@ Erreurs = ce qui s'est passé, et le geste qui débloque. Aucun identifiant inte
 
 ## Fiche d'une ligne
 
-- « Proposer une fiche » / « Proposer à nouveau ». Aide : « Le modèle ne lit que les lignes de ton CV et ce que tu écris ici. Chaque fait cite sa source ; un chiffre qu'aucune source ne donne est écarté. »
-- Sections : **Ce que tu sais** (« Contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté… Le modèle s'en sert comme source. ») · **Histoire** (Situation · Objectif · Ce que j'ai fait · Résultat) · **Chiffres à savoir défendre** (Chiffre · Ce qu'il mesure · Comment le défendre) · **Liens** (« Kairo ne propose que les liens écrits dans ton CV. ») · **Diagramme** · **Questions probables** (Technique · Comportementale · Ta réponse) · **Pièges** (Ne dis pas · Dis plutôt · Pourquoi) · **À ne pas affirmer** (Affirmation · Pourquoi).
+- « Proposer une fiche » / « Proposer à nouveau ». Aide : « L'IA ne lit que les lignes de ton CV, ce que tu écris ici et ton profil candidat (sans tes notes). Chaque fait cite sa source ; un chiffre qu'aucune source ne donne est écarté. »
+- Sections : **Ce que tu sais** (« Contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté… L'IA s'en sert comme source. ») · **Histoire** (Situation · Objectif · Ce que j'ai fait · Résultat) · **Chiffres à savoir défendre** (Chiffre · Ce qu'il mesure · Comment le défendre) · **Liens** (« Kairo ne propose que les liens écrits dans ton CV. ») · **Diagramme** · **Questions probables** (Technique · Comportementale · Ta réponse) · **Pièges** (Ne dis pas · Dis plutôt · Pourquoi) · **À ne pas affirmer** (Affirmation · Pourquoi).
 - Marques : badge PROPOSITION ; badge À CONFIRMER, avec la raison (« Aucune source vérifiée » ou « 15 : aucune source ne donne ce chiffre ») ; « Source : ta ligne « … » » / « Source : tes notes « … » » / « Lu dans ton CV ».
-- Gestes : sur une proposition « Garder » · « Modifier » · « Écarter » ; sur ton texte « Modifier » · « Supprimer ».
+- Gestes : sur une proposition « Garder » · « Modifier » · « Écarter » — « Je confirme » au lieu de « Garder » quand le fait est À CONFIRMER (la personne affirme qu'il est exact : il devient le sien) ; sur ton texte « Modifier » · « Supprimer ».
+- L'IA, jamais « le modèle », à l'écran (glossaire, `docs/DESIGN-SYSTEM.md` § 5).
 
 ## États d'une proposition
 

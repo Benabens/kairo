@@ -131,11 +131,11 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   « Pourquoi ce score », « Ton réseau ici » (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
   (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
 - **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
-- **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Réglages), à
+- **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Mon CV, Réglages), à
   droite le sélecteur d'espace (menu verre) et **un seul bouton « Scanner »** (statut + dernier scan). **Ni cloche ni engrenage**
   (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.
 - **Sidebar (refonte du 17/10)** : logo ; **recherche** « Rechercher… ⌘K » (ouvre la palette) ; sections titrées Navigation (Aujourd'hui,
-  Inbox, Pipeline, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
+  Inbox, Pipeline, Mon CV, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
   **le Pipeline se déplie en étapes** (une par colonne, effectif de l'espace, lien `/pipeline?col=` qui montre la colonne) — dépliées
   sur le Pipeline, repliées ailleurs, un chevron les ouvre. Item actif = carte `--bg-panel` bordée (plus de barre accent). « Dernier
   scan … » sans bouton. **Carte du compte** en pied : avatar plat, nom / e-mail, badge du plan (« Owner »), menu (thème clair,

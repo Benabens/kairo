@@ -5,10 +5,9 @@
  * Aucun identifiant interne, aucun en-tête du CV (coordonnées).
  */
 import { FAMILY_LABEL, type Card, type Family, type Offer } from "./interview";
-import { sheetView, STORY_PARTS, type CvLine, type Grounding, type Proposal, type SheetView, type StoryPart } from "./sheet";
+import { sheetView, STORY_LABEL, STORY_PARTS, type CvLine, type Grounding, type Proposal, type SheetView } from "./sheet";
 
-const STORY_LABEL: Record<StoryPart, string> = { situation: "Situation", goal: "Objectif", action: "Ce que j'ai fait", result: "Résultat" };
-const KIND_LABEL = { technical: "technique", behavioral: "comportementale" } as const;
+const QUESTION_KIND = { technical: "technique", behavioral: "comportementale" } as const;
 
 const oneLine = (text: string): string => text.replace(/\s*\n\s*/g, " · ").trim();
 const frDate = (iso: string): string => iso.slice(0, 10).split("-").reverse().join("/");
@@ -54,7 +53,7 @@ function block(line: CvLine, view: SheetView, heading: string): string[] {
   if (view.questions.length) {
     out.push("**Questions probables**");
     for (const q of view.questions) {
-      out.push(`- ${q.value.question} (${KIND_LABEL[q.value.kind]}${mark(q) ? `, ${mark(q)}` : ""})`);
+      out.push(`- ${q.value.question} (${QUESTION_KIND[q.value.kind]}${mark(q) ? `, ${mark(q)}` : ""})`);
       if (q.value.answer.trim()) out.push(`  Réponse : ${oneLine(q.value.answer)}`);
     }
     out.push("");
@@ -73,7 +72,7 @@ function block(line: CvLine, view: SheetView, heading: string): string[] {
 }
 
 const LEGEND =
-  "> Ce que j'ai écrit moi-même est sans marque. « Proposition » : écrit par un modèle, pas encore repris par moi. « À confirmer » : aucune source vérifiée, ne le tiens pas pour acquis.";
+  "> Ce que j'ai écrit moi-même est sans marque. « Proposition » : écrit par l'IA, pas encore repris par moi. « À confirmer » : aucune source vérifiée, ne le tiens pas pour acquis.";
 const AGENT =
   "> N'invente aucun fait ni aucun chiffre. Fais-moi passer un entretien, une question à la fois, et creuse chaque chiffre jusqu'à ce que je le justifie.";
 
@@ -117,7 +116,8 @@ export function interviewMarkdown(input: {
   for (const line of input.lines) out.push(...block(line, sheetView(line, input.proposals.get(line.id) ?? null, input.all), "###"));
   out.push("## Questions et réponses préparées", "");
   for (const card of input.deck) {
-    out.push(`**${card.question}**`, card.prepared?.trim() ? `${card.prepared.trim()}${card.proposed ? " _(proposition)_" : ""}` : "_Pas encore de réponse préparée._", "");
+    const mark = card.toConfirm ? " _(proposition, à confirmer)_" : card.proposed ? " _(proposition)_" : "";
+    out.push(`**${card.question}**`, card.prepared?.trim() ? `${card.prepared.trim()}${mark}` : "_Pas encore de réponse préparée._", "");
   }
   return `${out.join("\n").trimEnd()}\n`;
 }

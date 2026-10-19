@@ -114,6 +114,7 @@ textarea.field-in.cv-text.cv-notes { min-height: 72px; }
   color: var(--accent-bright); background: var(--accent-soft); border: 1px solid var(--accent-line);
 }
 .cv-prose .cv-badge { margin-left: 8px; vertical-align: 1px; }
+.cv-badge-muted { color: var(--ink-3); background: transparent; border-color: var(--line-strong); }
 .cv-badge-confirm { color: var(--warn); background: transparent; border: 1px dashed color-mix(in oklab, var(--warn) 70%, transparent); }
 .cv-why { font-size: 1.15rem; color: var(--warn); }
 .cv-src { display: block; width: 100%; font-size: 1.15rem; line-height: 1.5; color: var(--ink-3); }
@@ -122,7 +123,8 @@ textarea.field-in.cv-text.cv-notes { min-height: 72px; }
 .cv-danger:hover { color: var(--danger); }
 .iconbtn.cv-danger:hover { background: color-mix(in oklab, var(--danger) 12%, transparent); }
 
-.cv-edit { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-inset); }
+/* Pas de carte dans une carte (DESIGN.md) : le formulaire ouvert dans la fiche est un filet. */
+.cv-edit { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 4px 12px; border-left: 2px solid var(--line-strong); }
 .cv-edit-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .cv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .cv-grid-q { grid-template-columns: minmax(0, 1fr) 180px; }
@@ -133,7 +135,7 @@ textarea.field-in.cv-text.cv-notes { min-height: 72px; }
 .cv-sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line-soft); }
 
 /* ---- diagramme Mermaid : couleurs des tokens, pas celles du thème de Mermaid ---- */
-.cv-diagram { margin: 6px 0 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-3); background: var(--bg-inset); overflow-x: auto; }
+.cv-diagram { margin: 6px 0 0; padding: 8px 0; overflow-x: auto; }
 .cv-diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .cv-diagram-wait { min-height: 120px; }
 .cv-diagram svg .node rect, .cv-diagram svg .node polygon, .cv-diagram svg .node circle, .cv-diagram svg .node path,
@@ -141,7 +143,7 @@ textarea.field-in.cv-text.cv-notes { min-height: 72px; }
 .cv-diagram svg .flowchart-link, .cv-diagram svg .edgePath path, .cv-diagram svg line, .cv-diagram svg .messageLine0, .cv-diagram svg .messageLine1 { stroke: var(--ink-3) !important; }
 .cv-diagram svg marker path, .cv-diagram svg .arrowheadPath, .cv-diagram svg .arrowMarkerPath { fill: var(--ink-3) !important; stroke: var(--ink-3) !important; }
 .cv-diagram svg text, .cv-diagram svg .nodeLabel, .cv-diagram svg .edgeLabel, .cv-diagram svg tspan { fill: var(--ink) !important; color: var(--ink) !important; font-family: inherit !important; }
-.cv-diagram svg .edgeLabel rect, .cv-diagram svg .labelBkg { fill: var(--bg-inset) !important; background: var(--bg-inset) !important; }
+.cv-diagram svg .edgeLabel rect, .cv-diagram svg .labelBkg { fill: var(--bg-panel) !important; background: var(--bg-panel) !important; }
 .cv-diagram-error { margin-top: 6px; font-size: 1.2rem; color: var(--warn); }
 
 /* ---- découpage ---- */
@@ -176,7 +178,7 @@ textarea.field-in.cv-split-text { height: auto; min-height: 34px; max-height: 20
 .cv-practice { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 .cv-practice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .cv-practice-q { font-size: 1.7rem; font-weight: 600; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
-.cv-reveal { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-3); border: 1px solid var(--line); background: var(--bg-inset); }
+.cv-reveal { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .cv-reveal h3 { font-size: 1.25rem; font-weight: 600; color: var(--ink-2); }
 .cv-reveal .cv-prose { white-space: pre-line; }
 .cv-reveal .btn { align-self: flex-start; }

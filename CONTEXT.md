@@ -258,10 +258,10 @@ Un nombre de la Ligne et la façon de le défendre ; il vient toujours du CV ou 
 Ce que la personne sait d'une Ligne et qui n'est pas sur le CV ; une Source au même titre que le CV.
 
 **Source** :
-La Ligne du CV ou la saisie de la personne d'où vient un fait, avec le passage qui le dit.
+La Ligne du CV, la saisie de la personne ou son profil candidat d'où vient un fait, avec le passage qui le dit.
 
 **Proposition** :
-Ce que le modèle a écrit et que la personne n'a ni repris ni écarté ; elle ne remplace jamais un texte de la personne.
+Ce que l'IA a écrit et que la personne n'a ni repris ni écarté ; elle ne remplace jamais un texte de la personne.
 _Avoid_ : suggestion, brouillon IA
 
 **À confirmer** (d'une Proposition) :

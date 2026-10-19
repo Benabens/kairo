@@ -64,9 +64,16 @@ const SECTIONS: Record<SectionKind, string[]> = {
   ],
 };
 
-const SECTION_OF = new Map<string, SectionKind>(
-  (Object.entries(SECTIONS) as [SectionKind, string[]][]).flatMap(([kind, names]) => names.map((n) => [n, kind] as const)),
-);
+/** Les références (noms et coordonnées de tiers) ne sont jamais des lignes : comme l'en-tête. */
+const REFERENCES = ["references", "references professionnelles", "referees", "recommandations", "references and recommendations"];
+
+const SECTION_OF = new Map<string, SectionKind | "references">([
+  ...(Object.entries(SECTIONS) as [SectionKind, string[]][]).flatMap(([kind, names]) => names.map((n) => [n, kind] as const)),
+  ...REFERENCES.map((n) => [n, "references"] as const),
+]);
+
+/** Une adresse e-mail ou un numéro de téléphone : où qu'elle soit, la ligne est écartée comme l'en-tête. */
+export const CONTACT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,6}|\b0\d(?:[ .-]?\d{2}){4}\b/;
 
 const fold = (s: string): string =>
   s
@@ -89,7 +96,7 @@ function headingShaped(text: string): boolean {
   return t.length > 1 && t.length <= 50 && !/[\d:,;]/.test(t) && t.split(/\s+/).length <= 6 && !/[.!?]$/.test(t) && !BULLET.test(t);
 }
 
-function knownSection(text: string): SectionKind | null {
+function knownSection(text: string): SectionKind | "references" | null {
   if (!headingShaped(text)) return null;
   const f = fold(text);
   const exact = SECTION_OF.get(f);
@@ -151,7 +158,7 @@ export function splitCv(input: VisualLine[]): DraftLine[] {
   const lines = withGaps(input.map((l) => ({ ...l, text: clean(l.text) })).filter((l) => l.text && !PAGE_NUMBER.test(l.text)));
   type Work = { kind: DraftKind; section: string | null; parts: string[]; parent: number | null; x: number };
   const out: Work[] = [];
-  let section: { kind: SectionKind; title: string } | null = null;
+  let section: { kind: SectionKind | "references"; title: string } | null = null;
   let entry: number | null = null; // l'entrée en cours dans la rubrique
   let last: number | null = null; // la dernière ligne produite
   let seenKnown = false;
@@ -169,8 +176,9 @@ export function splitCv(input: VisualLine[]): DraftLine[] {
       baseX = null;
       continue;
     }
-    if (!section) {
+    if (!section || section.kind === "references" || CONTACT.test(line.text)) {
       out.push({ kind: "header", section: null, parts: [line.text], parent: null, x: line.x });
+      if (section) last = null;
       continue;
     }
     const prev = last === null ? null : out[last];

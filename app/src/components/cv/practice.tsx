@@ -133,7 +133,7 @@ export function Practice({
           {card.prepared ? (
             <p className="cv-prose">
               {card.prepared}
-              {card.proposed ? <span className="cv-badge">Proposition</span> : null}
+              {card.proposed ? <span className={`cv-badge${card.toConfirm ? " cv-badge-confirm" : ""}`}>{card.toConfirm ? "À confirmer" : "Proposition"}</span> : null}
             </p>
           ) : (
             <p className="cv-empty">Pas encore de réponse préparée.</p>

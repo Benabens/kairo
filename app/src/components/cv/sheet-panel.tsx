@@ -21,7 +21,11 @@ import {
   setNotes,
   setStory,
   sheetView,
+  STORY_LABEL,
   STORY_PARTS,
+  firstLine,
+  newItemId,
+  LIMITS,
   type DontClaim,
   type Figure,
   type Link,
@@ -39,7 +43,6 @@ import { MermaidView } from "./mermaid";
 import { KIND_LABEL } from "./split-editor";
 import { isPending } from "./use-cv";
 
-export const STORY_LABEL: Record<StoryPart, string> = { situation: "Situation", goal: "Objectif", action: "Ce que j'ai fait", result: "Résultat" };
 const STORY_HINT: Record<StoryPart, string> = {
   situation: "Le contexte, en une ou deux phrases.",
   goal: "Ce qu'il fallait obtenir.",
@@ -50,8 +53,7 @@ export const QUESTION_LABEL: Record<QuestionKind, string> = { technical: "Techni
 const LINK_LABEL: Record<LinkKind, string> = { code: "Dépôt de code", demo: "Démo", article: "Article", company: "Entreprise", other: "Autre" };
 const FRDATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" });
 
-const newId = (): string => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const firstLine = (t: string): string => t.split("\n")[0];
+const newId = newItemId;
 
 /** Un texte qui s'enregistre quand on quitte le champ (et seulement s'il a changé). */
 function SavedText({ value, onSave, label, placeholder, rows = 2, className = "" }: { value: string; onSave: (v: string) => void; label: string; placeholder?: string; rows?: number; className?: string }) {
@@ -111,23 +113,33 @@ function Acts({ children }: { children: ReactNode }) {
 }
 
 /** Les gestes sur un élément : proposition (garder, modifier, écarter) ou le tien (modifier, supprimer). */
-function ItemActs({ shown, onKeep, onEdit, onDismiss, onRemove, what }: { shown: Shown<unknown>; onKeep: () => void; onEdit: () => void; onDismiss: () => void; onRemove: () => void; what: string }) {
+function ItemActs({ shown, onKeep, onEdit, onDismiss, onRemove, what }: { shown: Shown<unknown>; onKeep: () => void; onEdit: () => void; onDismiss: () => void; onRemove?: () => void; what: string }) {
   if (shown.by === "you")
     return (
       <Acts>
         <button type="button" className="btn btn-subtle btn-sm" onClick={onEdit} aria-label={`Modifier ${what}`}>
           Modifier
         </button>
-        <button type="button" className="btn btn-subtle btn-sm cv-danger" onClick={onRemove} aria-label={`Supprimer ${what}`}>
-          Supprimer
-        </button>
+        {onRemove ? (
+          <button type="button" className="btn btn-subtle btn-sm cv-danger" onClick={onRemove} aria-label={`Supprimer ${what}`}>
+            Supprimer
+          </button>
+        ) : null}
       </Acts>
     );
+  // Un fait sans source vérifiée ne se « garde » pas d'un clic : la personne le confirme, il devient le sien.
+  const unsourced = shown.by === "model" && shown.grounding.toConfirm;
   return (
     <Acts>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={onKeep} aria-label={`Garder ${what}`}>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={onKeep}
+        aria-label={unsourced ? `Je confirme ${what} et le garde` : `Garder ${what}`}
+        title={unsourced ? "Tu affirmes que c'est exact : le texte devient le tien et sert de source." : undefined}
+      >
         <Icon name="check" size={14} />
-        Garder
+        {unsourced ? "Je confirme" : "Garder"}
       </button>
       {shown.by === "model" ? (
         <button type="button" className="btn btn-subtle btn-sm" onClick={onEdit} aria-label={`Modifier ${what}`}>
@@ -208,14 +220,14 @@ function FigureForm({ initial, onSave, onCancel }: { initial: Figure; onSave: (f
     <EditBox onSave={() => onSave(f)} onCancel={onCancel} valid={f.value.trim() !== ""}>
       <div className="cv-grid">
         <Field label="Chiffre">
-          <input className="field-in" value={f.value} maxLength={40} onChange={(e) => setF({ ...f, value: e.currentTarget.value })} />
+          <input className="field-in" value={f.value} maxLength={LIMITS.value} onChange={(e) => setF({ ...f, value: e.currentTarget.value })} />
         </Field>
         <Field label="Ce qu'il mesure">
-          <input className="field-in" value={f.what} maxLength={200} onChange={(e) => setF({ ...f, what: e.currentTarget.value })} />
+          <input className="field-in" value={f.what} maxLength={LIMITS.short} onChange={(e) => setF({ ...f, what: e.currentTarget.value })} />
         </Field>
       </div>
       <Field label="Comment le défendre">
-        <textarea className="field-in cv-text" rows={2} value={f.defend} maxLength={1000} onChange={(e) => setF({ ...f, defend: e.currentTarget.value })} />
+        <textarea className="field-in cv-text" rows={2} value={f.defend} maxLength={LIMITS.defend} onChange={(e) => setF({ ...f, defend: e.currentTarget.value })} />
       </Field>
     </EditBox>
   );
@@ -227,11 +239,11 @@ function LinkForm({ initial, onSave, onCancel }: { initial: Link; onSave: (l: Li
   return (
     <EditBox onSave={() => onSave({ ...l, url: l.url.trim() })} onCancel={onCancel} valid={valid}>
       <Field label="Adresse">
-        <input className="field-in" type="url" inputMode="url" placeholder="https://" value={l.url} maxLength={500} onChange={(e) => setL({ ...l, url: e.currentTarget.value })} />
+        <input className="field-in" type="url" inputMode="url" placeholder="https://" value={l.url} maxLength={LIMITS.url} onChange={(e) => setL({ ...l, url: e.currentTarget.value })} />
       </Field>
       <div className="cv-grid">
         <Field label="Libellé">
-          <input className="field-in" value={l.label} maxLength={120} onChange={(e) => setL({ ...l, label: e.currentTarget.value })} />
+          <input className="field-in" value={l.label} maxLength={LIMITS.label} onChange={(e) => setL({ ...l, label: e.currentTarget.value })} />
         </Field>
         <Field label="Type">
           <select className="field-in" value={l.kind} onChange={(e) => setL({ ...l, kind: e.currentTarget.value as LinkKind })}>
@@ -253,7 +265,7 @@ function QuestionForm({ initial, onSave, onCancel }: { initial: Question; onSave
     <EditBox onSave={() => onSave(q)} onCancel={onCancel} valid={q.question.trim() !== ""}>
       <div className="cv-grid cv-grid-q">
         <Field label="Question">
-          <input className="field-in" value={q.question} maxLength={400} onChange={(e) => setQ({ ...q, question: e.currentTarget.value })} />
+          <input className="field-in" value={q.question} maxLength={LIMITS.question} onChange={(e) => setQ({ ...q, question: e.currentTarget.value })} />
         </Field>
         <Field label="Type">
           <select className="field-in" value={q.kind} onChange={(e) => setQ({ ...q, kind: e.currentTarget.value as QuestionKind })}>
@@ -266,7 +278,7 @@ function QuestionForm({ initial, onSave, onCancel }: { initial: Question; onSave
         </Field>
       </div>
       <Field label="Ta réponse">
-        <textarea className="field-in cv-text" rows={3} value={q.answer} maxLength={3000} onChange={(e) => setQ({ ...q, answer: e.currentTarget.value })} />
+        <textarea className="field-in cv-text" rows={3} value={q.answer} maxLength={LIMITS.answer} onChange={(e) => setQ({ ...q, answer: e.currentTarget.value })} />
       </Field>
     </EditBox>
   );
@@ -278,14 +290,14 @@ function PitfallForm({ initial, onSave, onCancel }: { initial: Pitfall; onSave: 
     <EditBox onSave={() => onSave(p)} onCancel={onCancel} valid={p.avoid.trim() !== ""}>
       <div className="cv-grid">
         <Field label="Ne dis pas">
-          <input className="field-in" value={p.avoid} maxLength={200} onChange={(e) => setP({ ...p, avoid: e.currentTarget.value })} />
+          <input className="field-in" value={p.avoid} maxLength={LIMITS.short} onChange={(e) => setP({ ...p, avoid: e.currentTarget.value })} />
         </Field>
         <Field label="Dis plutôt">
-          <input className="field-in" value={p.say} maxLength={200} onChange={(e) => setP({ ...p, say: e.currentTarget.value })} />
+          <input className="field-in" value={p.say} maxLength={LIMITS.short} onChange={(e) => setP({ ...p, say: e.currentTarget.value })} />
         </Field>
       </div>
       <Field label="Pourquoi">
-        <input className="field-in" value={p.why} maxLength={400} onChange={(e) => setP({ ...p, why: e.currentTarget.value })} />
+        <input className="field-in" value={p.why} maxLength={LIMITS.why} onChange={(e) => setP({ ...p, why: e.currentTarget.value })} />
       </Field>
     </EditBox>
   );
@@ -296,10 +308,10 @@ function DontClaimForm({ initial, onSave, onCancel }: { initial: DontClaim; onSa
   return (
     <EditBox onSave={() => onSave(d)} onCancel={onCancel} valid={d.text.trim() !== ""}>
       <Field label="Affirmation">
-        <input className="field-in" value={d.text} maxLength={400} onChange={(e) => setD({ ...d, text: e.currentTarget.value })} />
+        <input className="field-in" value={d.text} maxLength={LIMITS.short * 2} onChange={(e) => setD({ ...d, text: e.currentTarget.value })} />
       </Field>
       <Field label="Pourquoi">
-        <input className="field-in" value={d.why} maxLength={400} onChange={(e) => setD({ ...d, why: e.currentTarget.value })} />
+        <input className="field-in" value={d.why} maxLength={LIMITS.why} onChange={(e) => setD({ ...d, why: e.currentTarget.value })} />
       </Field>
     </EditBox>
   );
@@ -310,10 +322,10 @@ function DiagramForm({ initial, onSave, onCancel }: { initial: { title: string; 
   return (
     <EditBox onSave={() => onSave(d)} onCancel={onCancel} valid={d.mermaid.trim() !== ""}>
       <Field label="Titre">
-        <input className="field-in" value={d.title} maxLength={120} onChange={(e) => setD({ ...d, title: e.currentTarget.value })} />
+        <input className="field-in" value={d.title} maxLength={LIMITS.label} onChange={(e) => setD({ ...d, title: e.currentTarget.value })} />
       </Field>
       <Field label="Diagramme, en Mermaid">
-        <textarea className="field-in cv-text cv-mono" rows={6} value={d.mermaid} maxLength={6000} spellCheck={false} onChange={(e) => setD({ ...d, mermaid: e.currentTarget.value })} />
+        <textarea className="field-in cv-text cv-mono" rows={6} value={d.mermaid} maxLength={LIMITS.mermaid} spellCheck={false} onChange={(e) => setD({ ...d, mermaid: e.currentTarget.value })} />
       </Field>
       {d.mermaid.trim() ? <MermaidView source={d.mermaid} title={d.title} /> : null}
     </EditBox>
@@ -408,7 +420,7 @@ export function SheetPanel({
           {KIND_LABEL[line.kind]}
           {line.section ? <span className="sep" aria-hidden="true">·</span> : null}
           {line.section}
-          {line.retiredAt ? <span className="cv-badge cv-badge-confirm">Hors du CV actuel</span> : null}
+          {line.retiredAt ? <span className="cv-badge cv-badge-muted">Hors du CV actuel</span> : null}
         </p>
         {editingText ? (
           <EditBox
@@ -433,11 +445,11 @@ export function SheetPanel({
         )}
         {parent ? <p className="cv-parent">Sous : {firstLine(parent.text)}</p> : null}
         <div className="cv-propose">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onRequest} disabled={demo || isPending(line) || Boolean(line.retiredAt)} title={demo ? "La démonstration ne demande pas de proposition au modèle." : undefined}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onRequest} disabled={demo || isPending(line) || Boolean(line.retiredAt)} title={demo ? "La démonstration ne demande pas de proposition à l'IA." : undefined}>
             <Icon name="zap" size={14} />
             {line.proposal ? "Proposer à nouveau" : "Proposer une fiche"}
           </button>
-          <p className="cv-hint">Le modèle ne lit que les lignes de ton CV et ce que tu écris ici. Chaque fait cite sa source ; un chiffre qu&apos;aucune source ne donne est écarté.</p>
+          <p className="cv-hint">L&apos;IA ne lit que les lignes de ton CV, ce que tu écris ici et ton profil candidat (sans tes notes). Chaque fait cite sa source ; un chiffre qu&apos;aucune source ne donne est écarté.</p>
         </div>
         {status ? (
           <p className={`cv-status${line.proposalError ? " is-warn" : ""}`} role="status">
@@ -447,7 +459,7 @@ export function SheetPanel({
         ) : null}
       </header>
 
-      <Section name="notes" title="Ce que tu sais" hint="Ce qui n'est pas sur le CV : contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté. Le modèle s'en sert comme source.">
+      <Section name="notes" title="Ce que tu sais" hint="Ce qui n'est pas sur le CV : contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté. L'IA s'en sert comme source.">
         <SavedText value={sheet.notes} label="Ce que tu sais sur cette ligne" placeholder="Écris en vrac, pour toi." rows={3} className="cv-notes" onSave={(v) => save(setNotes(sheet, v))} />
       </Section>
 
@@ -469,7 +481,6 @@ export function SheetPanel({
                         onKeep={() => (save(keep(sheet, s)), focusSection("story"))}
                         onEdit={() => save(keep(sheet, s))}
                         onDismiss={() => (save(dismiss(sheet, s.key)), focusSection("story"))}
-                        onRemove={() => undefined}
                       />
                     </div>
                   ) : (

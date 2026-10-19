@@ -89,3 +89,28 @@ test("le paquet d'entraînement : « Parle-moi de toi », les histoires des lign
   assert.ok(deck.indexOf(mine!) > deck.indexOf(story!));
   assert.equal(new Set(deck.map((c) => c.key)).size, deck.length);
 });
+
+test("une histoire ou une réponse proposée sans source garde sa marque « à confirmer » dans le paquet", () => {
+  const stage = { ...LINES[1] };
+  const proposals = new Map([
+    [
+      "stage",
+      {
+        story: { result: { text: "Le rapport prend 15 minutes.", sources: [] } },
+        figures: [],
+        diagram: null,
+        questions: [{ kind: "technical" as const, question: "Pourquoi pandas ?", answer: "Plus rapide de 30 %.", sources: [] }],
+        pitfalls: [],
+        dontClaim: [],
+      },
+    ],
+  ]);
+  const deck = practiceDeck({ lines: [stage], proposals, all: LINES, family: "data", answers: {}, mine: [] });
+  assert.deepEqual(
+    deck.filter((c) => c.lineId).map((c) => [c.question, c.proposed, c.toConfirm]),
+    [
+      ["Raconte-moi : Atelier Rhône — Analyste de données (stage) · 2025", true, true],
+      ["Pourquoi pandas ?", true, true],
+    ],
+  );
+});

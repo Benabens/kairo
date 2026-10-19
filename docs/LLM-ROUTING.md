@@ -138,8 +138,11 @@ quota** `cv_sheets_per_month` (20 / 200, défaut à confirmer, hors offre affich
 - Propriétaire → `claude-cli` (Mac : la voie rapide de `--captures` prend une ligne par passage,
   le LaunchAgent `--once` jusqu'à 20) ; tout autre compte → `sdk` (Railway, même voie rapide),
   quota et plafonds vérifiés avant chaque appel, `KAIRO_CV_PUBLIC=0` coupe.
-- Le modèle ne lit que les lignes du CV que la personne a validées et ce qu'elle a écrit pour la
-  ligne, sa ligne parente et ses puces : jamais le PDF, jamais l'en-tête (il n'est pas enregistré).
+- Le modèle ne lit que les lignes du CV que la personne a validées, ce qu'elle a écrit pour la
+  ligne, sa ligne parente et ses puces, et les faits de parcours de son profil candidat (études,
+  emplois, compétences, langues — jamais les notes ni l'identité) : jamais le PDF, jamais l'en-tête
+  (il n'est pas enregistré) ; une adresse e-mail ou un téléphone écrit dans une ligne est retiré
+  du prompt, et une ligne qui en porte est écartée au découpage.
 - `scraper/cv_sheet.py` ancre la réponse avant de l'écrire : citation absente de sa source →
   retirée ; texte au nombre absent des sources → jeté (`apply/figures.added`) ; lien sans source
   → jeté ; Mermaid nettoyé (pas de `click`, de lien, de balise). L'écran rejoue citations et

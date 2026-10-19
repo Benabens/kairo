@@ -8,7 +8,7 @@
  * banque sont génériques et écrites ici : jamais un fait sur la personne, jamais une vraie
  * question d'un test d'entreprise.
  */
-import { foldText, sheetView, STORY_PARTS, type CvLine, type Proposal, type QuestionKind, type StoryPart } from "./sheet";
+import { firstLine, foldText, sheetView, STORY_LABEL, STORY_PARTS, type CvLine, type Proposal, type QuestionKind } from "./sheet";
 
 export type Family = "quant" | "swe" | "data" | "other";
 
@@ -143,13 +143,12 @@ export interface Card {
   prepared: string | null;
   /** La réponse vient-elle d'une proposition non reprise ? */
   proposed: boolean;
+  /** Cette proposition avance un fait sans source vérifiée. */
+  toConfirm: boolean;
   hint: string | null;
   lineId: string | null;
 }
 
-const STORY_LABEL: Record<StoryPart, string> = { situation: "Situation", goal: "Objectif", action: "Ce que j'ai fait", result: "Résultat" };
-
-const firstLine = (text: string): string => text.split("\n")[0];
 
 /** Le paquet de l'Entraînement, dans l'ordre d'un entretien. Une clé par carte. */
 export function practiceDeck(input: {
@@ -166,6 +165,7 @@ export function practiceDeck(input: {
     kind: q.kind,
     prepared: input.answers[q.key]?.trim() ? input.answers[q.key] : null,
     proposed: false,
+    toConfirm: false,
     hint: q.hint,
     lineId: null,
   });
@@ -182,6 +182,7 @@ export function practiceDeck(input: {
       kind: "behavioral",
       prepared: parts.length ? parts.map((s) => `${STORY_LABEL[s.part]} : ${s.value}`).join("\n") : null,
       proposed: parts.some((s) => s.by === "model"),
+      toConfirm: parts.some((s) => s.by === "model" && s.grounding.toConfirm),
       hint: null,
       lineId: line.id,
     });
@@ -192,6 +193,7 @@ export function practiceDeck(input: {
         kind: q.value.kind,
         prepared: q.value.answer.trim() ? q.value.answer : null,
         proposed: q.by === "model",
+        toConfirm: q.by === "model" && q.grounding.toConfirm,
         hint: null,
         lineId: line.id,
       });
@@ -204,6 +206,7 @@ export function practiceDeck(input: {
     kind: "behavioral" as const,
     prepared: q.answer.trim() ? q.answer : null,
     proposed: false,
+    toConfirm: false,
     hint: null,
     lineId: null,
   }));

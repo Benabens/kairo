@@ -12,16 +12,14 @@ import { Icon } from "@/components/ui/icons";
 import { loadPrepAction, saveAnswerAction, savePrepAction } from "@/lib/cv/actions";
 import { addAttempt, EMPTY_PREP, FAMILY_LABEL, practiceDeck, rankLines, roleFamily, toggleLine, type Card, type Family, type Prep } from "@/lib/cv/interview";
 import { interviewMarkdown } from "@/lib/cv/markdown";
-import { sheetView, STORY_PARTS } from "@/lib/cv/sheet";
+import { firstLine, newItemId, sheetView, STORY_LABEL, STORY_PARTS } from "@/lib/cv/sheet";
 import { useAppState, useAppStore } from "@/lib/store";
 import { Practice } from "./practice";
 import { KIND_LABEL } from "./split-editor";
-import { STORY_LABEL } from "./sheet-panel";
 import { useCv } from "./use-cv";
 import "@/styles/cv.css";
 
 const FAMILIES = Object.keys(FAMILY_LABEL) as Family[];
-const newId = (): string => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function AnswerField({ card, onSave }: { card: Card; onSave: (answer: string) => Promise<void> }) {
   const [draft, setDraft] = useState(card.prepared ?? "");
@@ -52,6 +50,7 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
   const [prep, setPrep] = useState<Prep>(EMPTY_PREP);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [family, setFamily] = useState<Family | null>(null);
   const [practising, setPractising] = useState(false);
   const [newQuestion, setNewQuestion] = useState("");
@@ -67,7 +66,10 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
       if (got.ok) {
         setPrep(got.prep);
         setAnswers(got.answers);
-      } else toast.error(got.error);
+      } else {
+        setLoadFailed(true);
+        toast.error(got.error);
+      }
       setLoaded(true);
     });
     return () => {
@@ -87,7 +89,11 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
     [chosen, proposals, lines, fam, answers, prep.questions],
   );
 
+  // Rien ne s'écrit avant d'avoir lu la préparation enregistrée : l'écriture remplace la ligne
+  // entière, elle effacerait les questions, réponses et essais déjà gardés.
+  const writable = loaded && !loadFailed;
   const savePrep = async (next: Prep) => {
+    if (!writable) return;
     const before = prep;
     setPrep(next);
     const res = await savePrepAction(applicationId, next);
@@ -97,6 +103,7 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
     }
   };
   const saveAnswer = async (key: string, answer: string): Promise<boolean> => {
+    if (!writable) return false;
     const before = answers;
     setAnswers({ ...answers, [key]: answer });
     const res = await saveAnswerAction(key, answer);
@@ -148,7 +155,7 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
             </p>
           </div>
           <div className="cv-toolbar">
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setPractising(true)} disabled={!loaded || practising}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setPractising(true)} disabled={!writable || practising}>
               <Icon name="message" size={14} />
               S&apos;entraîner
             </button>
@@ -168,10 +175,10 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
               <Icon name="copy" size={14} />
               Copier pour un agent IA
             </button>
-            <Link className="btn btn-ghost btn-sm" href={`/cv/imprimer?entretien=${applicationId}`}>
+            <a className="btn btn-ghost btn-sm" href={`/cv/imprimer?entretien=${applicationId}&theme=light`}>
               <Icon name="printer" size={14} />
               Imprimer ou PDF
-            </Link>
+            </a>
           </div>
         </header>
 
@@ -201,6 +208,12 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
               return saveAnswer(card.key, answer);
             }}
           />
+        ) : !loaded ? (
+          <div className="dcard sk cv-sk" aria-busy="true" />
+        ) : loadFailed ? (
+          <p className="dempty" role="alert">
+            La préparation n&apos;a pas pu être lue : recharge la page avant de la modifier.
+          </p>
         ) : cv.state.ready && live.length === 0 ? (
           <div className="dcard cv-empty-card">
             <p className="dempty">
@@ -229,14 +242,17 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
                         {KIND_LABEL[line.kind]}
                         {r.pinned ? <span className="cv-badge">Épinglée</span> : null}
                       </p>
-                      <p className="cv-prep-text">{line.text.split("\n")[0]}</p>
+                      <p className="cv-prep-text">{firstLine(line.text)}</p>
                       <p className="cv-hint">{r.shared.length ? `Mots en commun : ${r.shared.slice(0, 6).join(", ")}` : r.pinned ? "Épinglée par toi" : "Histoire de base"}</p>
                       {story.length ? (
                         <dl className="cv-story cv-story-compact">
                           {story.map((s) => (
                             <div key={s.part} className="cv-story-row">
                               <dt>{STORY_LABEL[s.part]}</dt>
-                              <dd>{s.value}</dd>
+                              <dd>
+                                {s.value}
+                                {s.by === "model" ? <span className={`cv-badge${s.grounding.toConfirm ? " cv-badge-confirm" : ""}`}>{s.grounding.toConfirm ? "À confirmer" : "Proposition"}</span> : null}
+                              </dd>
                             </div>
                           ))}
                         </dl>
@@ -268,7 +284,7 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
                   <ul className="cv-items">
                     {hidden.map((l) => (
                       <li key={l.id} className="cv-hidden-line">
-                        <span>{l.text.split("\n")[0]}</span>
+                        <span>{firstLine(l.text)}</span>
                         <button type="button" className="btn btn-subtle btn-sm" onClick={() => void savePrep(toggleLine(prep, l.id, "reset"))}>
                           Remettre
                         </button>
@@ -294,7 +310,12 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
                     <li key={c.key} className={`cv-item${c.proposed ? " is-model" : ""}`}>
                       <p className="cv-q">{c.question}</p>
                       {c.prepared ? <p className="cv-prose cv-sub cv-pre">{c.prepared}</p> : <p className="cv-empty">Pas encore de réponse préparée.</p>}
-                      {c.proposed ? <span className="cv-badge">Proposition</span> : null}
+                      {c.proposed ? (
+                        <div className="cv-marks">
+                          <span className="cv-badge">Proposition</span>
+                          {c.toConfirm ? <span className="cv-badge cv-badge-confirm">À confirmer</span> : null}
+                        </div>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -346,7 +367,7 @@ export function PrepPage({ applicationId }: { applicationId: string }) {
                     e.preventDefault();
                     const text = newQuestion.trim();
                     if (!text) return;
-                    void savePrep({ ...prep, questions: [...prep.questions, { id: newId(), text, answer: "" }].slice(-60) });
+                    void savePrep({ ...prep, questions: [...prep.questions, { id: newItemId(), text, answer: "" }].slice(-60) });
                     setNewQuestion("");
                   }}
                 >

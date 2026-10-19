@@ -19,6 +19,13 @@ import { urlsIn, type LineKind } from "./split";
 
 export const STORY_PARTS = ["situation", "goal", "action", "result"] as const;
 export type StoryPart = (typeof STORY_PARTS)[number];
+export const STORY_LABEL: Record<StoryPart, string> = { situation: "Situation", goal: "Objectif", action: "Ce que j'ai fait", result: "Résultat" };
+
+/** La première ligne d'un texte (une entrée tient parfois sur deux : organisation, puis rôle). */
+export const firstLine = (text: string): string => text.split("\n")[0];
+
+/** Un identifiant pour un élément que la personne ajoute à une Fiche ou à une Préparation. */
+export const newItemId = (): string => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 export const QUESTION_KINDS = ["technical", "behavioral"] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 export const LINK_KINDS = ["code", "demo", "article", "company", "other"] as const;

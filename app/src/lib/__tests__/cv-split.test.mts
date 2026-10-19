@@ -148,3 +148,23 @@ test("des positions de PDF : une puce écrite (« • ») se recolle par son ret
     ["bullet", "Interface en ligne de commande"],
   ]);
 });
+
+test("des coordonnées hors de l'en-tête (pied de page, rubrique « Références ») ne deviennent jamais une ligne", () => {
+  const lines = splitCv(
+    linesFromText(`FORMATION
+Université du Léman
+camille.martin@example.org · 06 12 34 56 78
+PROJETS
+Carnet — 1 000 000 d'ordres par seconde
+RÉFÉRENCES
+Léa Dupont, directrice, Atelier Rhône
+Disponibles sur demande`),
+  );
+  assert.deepEqual(shape(lines), [
+    ["education", "Université du Léman", null],
+    ["header", "camille.martin@example.org · 06 12 34 56 78", null],
+    ["project", "Carnet — 1 000 000 d'ordres par seconde", null],
+    ["header", "Léa Dupont, directrice, Atelier Rhône", null],
+    ["header", "Disponibles sur demande", null],
+  ]);
+});
