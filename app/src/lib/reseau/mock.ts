@@ -141,11 +141,20 @@ const CONTACTS: Contact[] = [
     lastContactAt: ago(140),
     affiliations: [link("org-commune", { role: "Maire", isPrimary: true })],
   }),
+  // Connue de nom seulement (aucune rencontre, aucun échange) : la démo de « Sans chemin » dans Réseau › Chemins.
+  person("sofia-marin", {
+    firstName: "Sofia",
+    lastName: "Marin",
+    title: "Research Scientist",
+    tags: ["mistral"],
+    affiliations: [link("org-mistral", { role: "Research Scientist", isPrimary: true }), link("org-epfl", { relation: "past", endDate: "2023-01-01" })],
+    groupIds: ["grp-epfl"],
+  }),
 ];
 
 const GROUPS: Group[] = [
   { id: "grp-ai", name: "IA", tone: "violet", position: 0, memberIds: ["lea-perrin", "paul-martin"] },
-  { id: "grp-epfl", name: "Promo EPFL", tone: "cyan", position: 1, memberIds: ["paul-martin", "chiara-rossi"] },
+  { id: "grp-epfl", name: "Promo EPFL", tone: "cyan", position: 1, memberIds: ["paul-martin", "chiara-rossi", "sofia-marin"] },
 ];
 
 function mockLinks(): NetworkLink[] {

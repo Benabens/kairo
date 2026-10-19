@@ -52,7 +52,7 @@ describe("brouillon de message", () => {
 
   it("à quelqu'un de ton carnet LinkedIn : vouvoiement par défaut, le lien rappelé, une affinité si elle est prouvée", () => {
     const path = first({
-      carnet: [{ id: "c1", source: "linkedin", name: "Marc Dupont", firstName: "Marc", company: "Optiver", companyKey: "optiver", position: "Trader", connectedOn: "2024-03-12", linkedinUrl: null, email: null, personId: null, dismissed: false, dismissedCompanyKey: null }],
+      carnet: [{ id: "c1", source: "linkedin", name: "Marc Dupont", firstName: "Marc", company: "Optiver", companyKey: "optiver", position: "Trader", connectedOn: "2024-03-12", linkedinUrl: null, email: null, personId: null, dismissed: false, dismissedCompanyKeys: [] }],
     });
     const d = D.draftMessage(path, { company: "Optiver", offerTitle: null, stage: null });
     assert.equal(d.formal, true);
@@ -106,5 +106,39 @@ describe("brouillon : l'étape de la candidature", () => {
     assert.equal(D.draftStage("saved"), null);
     assert.equal(D.draftStage("rejected"), null);
     assert.equal(D.draftStage(null), null);
+  });
+});
+
+describe("brouillon : corrections des revues (20/10)", () => {
+  it("vouvoiement par défaut pour une connaissance, même quand tu l'as décrite en tes mots", () => {
+    const path = first({ contacts: [contact({ affiliations: [aff()] })], ties: { p1: { kind: "connaissance", label: "voisin de palier" } } });
+    assert.equal(D.draftMessage(path, { company: "Optiver", offerTitle: null, stage: null }).formal, true);
+  });
+
+  it("sans chemin, écrire à un ancien de ton école : un premier message, vouvoyé, qui dit ce que vous partagez", () => {
+    const alice = contact({ firstName: "Alice", name: "Alice V.", affiliations: [aff(), aff({ orgId: "o-epfl", orgName: "EPFL", orgKind: "école", relation: "past" })] });
+    const r = P.findPaths(input({ contacts: [alice], self: [{ kind: "organization", organizationId: "o-epfl", relation: "current", source: "saisie" }] }));
+    const d = D.coldDraft(r.others[0], { company: "Optiver", offerTitle: null, stage: "entretien" });
+    assert.equal(d.formal, true);
+    assert.equal(
+      d.text,
+      "Bonjour Alice,\nJe me permets de vous écrire : nous avons l'EPFL en commun. J'ai bientôt un entretien chez Optiver. Auriez-vous un quart d'heure cette semaine pour me parler de l'équipe ?\nMerci d'avance,",
+    );
+    const plain = D.coldDraft({ ...r.others[0], affinities: [] }, { company: "Optiver", offerTitle: null, stage: null, formal: false });
+    assert.equal(plain.text, "Salut Alice,\nJe me permets de t'écrire. Je m'intéresse à Optiver : tu aurais un quart d'heure pour me parler de ton expérience là-bas ?\nMerci !");
+  });
+
+  it("par un intermédiaire, vers une école : « y étudie », pas « travaille là-bas »", () => {
+    const lea = contact({ id: "lea", firstName: "Léa", name: "Léa D." });
+    const sab = contact({ id: "sab", firstName: "Sabrina", name: "Sabrina M.", affiliations: [aff({ orgId: "o-epfl", orgName: "EPFL", orgKind: "école" })] });
+    const path = P.findPaths(
+      input({
+        target: { name: "EPFL", keys: ["epfl"] },
+        contacts: [lea, sab],
+        ties: { lea: { kind: "famille", label: "sœur" } },
+        links: [{ id: "k", personA: "lea", personB: "sab", kind: "ami", how: null, evidence: null, source: "saisie" }],
+      }),
+    ).paths[0];
+    assert.match(D.draftMessage(path, { company: "EPFL", offerTitle: null, stage: null }).text, /Sabrina y étudie : est-ce que tu pourrais/);
   });
 });

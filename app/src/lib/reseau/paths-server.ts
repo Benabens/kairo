@@ -13,11 +13,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { withClockSkewRetry } from "../auth-retry";
 import { orgNameKey } from "./capture";
 import { mockNetworkSnapshot } from "./mock";
-import type { CarnetRow, CarnetSource, ContactTie, LinkKind, PathInput, PersonLinkRow, SelfTie, TieKind } from "./paths";
-import { LINK_KINDS, TIE_KINDS } from "./paths";
+import type { CarnetRow, CarnetSource, PathInput, PersonLinkRow, SelfTie } from "./paths";
 import { readNetwork, reseauSchema } from "./server";
-import type { Contact, Group, Organization, RelationKind, SourceKind } from "./types";
-import { SOURCE_KINDS } from "./types";
+import type { Contact, ContactTie, Group, LinkKind, Organization, RelationKind, SourceKind, TieKind } from "./types";
+import { LINK_KINDS, SOURCE_KINDS, TIE_KINDS } from "./types";
 
 export interface SelfTieView {
   id: string;
@@ -116,7 +115,7 @@ export async function readCarnetSummary(sb: SupabaseClient): Promise<CarnetSumma
 type CarnetDbRow = {
   id: string; source: string; full_name: string; first_name: string | null; company: string | null; company_key: string;
   position: string | null; connected_on: string | null; linkedin_url: string | null; email: string | null;
-  person_id: string | null; dismissed_company_key: string | null;
+  person_id: string | null; dismissed_company_keys: string[] | null;
 };
 
 async function readCarnetAt(sb: SupabaseClient, keys: string[]): Promise<CarnetRow[] | null> {
@@ -137,7 +136,7 @@ async function readCarnetAt(sb: SupabaseClient, keys: string[]): Promise<CarnetR
       email: e.email,
       personId: e.person_id,
       dismissed: false,
-      dismissedCompanyKey: e.dismissed_company_key,
+      dismissedCompanyKeys: e.dismissed_company_keys ?? [],
     }));
 }
 
@@ -183,6 +182,7 @@ export async function readPathInput(sb: SupabaseClient, company: string, today: 
       groups,
       self: (self ?? []).map((s) => s.tie),
       aliases: aliasRows,
+      orgKinds: Object.fromEntries(organizations.map((o) => [o.id, o.kind])),
       target: { name: company.trim(), keys: targetKeys },
     },
     features: { search: true, carnet: carnet !== null, self: self !== null, ties: ties !== null },
@@ -208,6 +208,7 @@ export function mockPathInput(company: string, today: string): PathLoad {
       groups: snap.groups,
       self: snap.organizations.filter((o) => o.kind === "école").map((o) => ({ kind: "organization" as const, organizationId: o.id, relation: "current" as const, source: "saisie" as const })),
       aliases,
+      orgKinds: Object.fromEntries(snap.organizations.map((o) => [o.id, o.kind])),
       target: { name: company.trim(), keys: key ? [key] : [] },
     },
     features: { search: true, carnet: false, self: true, ties: false },

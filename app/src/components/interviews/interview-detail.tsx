@@ -128,6 +128,10 @@ export function InterviewDetail({ initial, initialRound = null }: { initial: Int
             {interview.title || interview.role ? (
               <p className="iv-sub">{[interview.title, interview.role].filter(Boolean).join(" · ")}</p>
             ) : null}
+            {/* Réseau › Chemins : qui, dans ton Réseau ou ton carnet, peut te parler de cette entreprise. */}
+            <Link className="btn btn-ghost btn-sm iv-find" href={`/reseau/chemins?${new URLSearchParams({ entreprise: interview.company }).toString()}`}>
+              Trouver un contact
+            </Link>
           </header>
         )}
 

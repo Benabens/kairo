@@ -37,8 +37,7 @@ import {
 } from "@/lib/reseau/store";
 import type { Contact, Group } from "@/lib/reseau/types";
 import { useAppState, useAppStore } from "@/lib/store";
-import { ReseauTabs } from "./chemins-page";
-import { Avatar, DropMenu, Icon, useClickOutside } from "./ui";
+import { Avatar, DropMenu, Icon, ReseauTabs, useClickOutside } from "./ui";
 
 const SORTS: ContactSort[] = ["recent", "cold", "name"];
 const ALL = "__all";

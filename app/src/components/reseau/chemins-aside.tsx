@@ -18,10 +18,11 @@ import { addSelfTie, deleteCarnet, importCarnetChunk, removeSelfTie, type SelfSu
 import type { CarnetSource } from "@/lib/reseau/paths";
 import { useNetworkState } from "@/lib/reseau/store";
 import type { OrgKind, RelationKind } from "@/lib/reseau/types";
+import type { SelfTieView } from "@/lib/reseau/paths-server";
 import type { SideData } from "./chemins-page";
 import { Icon } from "./ui";
 
-const SOURCE_LABELS: Record<CarnetSource, string> = { linkedin: "LinkedIn", google: "Contacts Google", vcard: "Carnet vCard" };
+const CARNET_LABELS: Record<CarnetSource, string> = { linkedin: "LinkedIn", google: "Contacts Google", vcard: "Carnet vCard" };
 
 const SELF_RELATION: Record<OrgKind, { value: RelationKind; label: string }[]> = {
   école: [
@@ -54,6 +55,14 @@ export function CheminsAside({ side, error, onChanged }: { side: SideData | null
 /* ------------------------------------------------------------------ */
 
 type AddKind = "école" | "entreprise" | "club" | "groupe" | "ville";
+
+const ADD_LABELS: Record<AddKind, { button: string; field: string }> = {
+  école: { button: "École", field: "École" },
+  entreprise: { button: "Entreprise", field: "Entreprise" },
+  club: { button: "Club", field: "Club ou association" },
+  groupe: { button: "Groupe", field: "Groupe dont tu fais partie" },
+  ville: { button: "Ville", field: "Ville où tu vis" },
+};
 
 function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: string | null; onChanged: () => Promise<void> }) {
   const net = useNetworkState();
@@ -90,8 +99,9 @@ function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: s
     e.preventDefault();
     if (!adding) return;
     if (adding === "ville") void save({ kind: "city", city: name });
-    else if (adding === "groupe") void save({ kind: "group", groupId: groupId || freeGroups[0]?.id || "" });
-    else void save({ kind: "organization", orgName: name, orgKind: adding, relation });
+    else if (adding === "groupe") {
+      if (groupId) void save({ kind: "group", groupId });
+    } else void save({ kind: "organization", orgName: name, orgKind: adding, relation });
   }
 
   function suggestion(s: SelfSuggestion) {
@@ -140,8 +150,9 @@ function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: s
                 <p className="net-hint">Aucun groupe à ajouter : crée-le d&apos;abord dans Contacts (« Nouveau groupe »).</p>
               ) : (
                 <label className="r-field">
-                  <span>Groupe dont tu fais partie</span>
-                  <select className="field-in" value={groupId || freeGroups[0]?.id} onChange={(e) => setGroupId(e.target.value)}>
+                  <span>{ADD_LABELS.groupe.field}</span>
+                  <select className="field-in" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                    <option value="">Choisir un groupe…</option>
                     {freeGroups.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name}
@@ -152,7 +163,7 @@ function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: s
               )
             ) : (
               <label className="r-field">
-                <span>{adding === "ville" ? "Ville" : adding === "école" ? "École" : adding === "club" ? "Club ou association" : "Entreprise"}</span>
+                <span>{ADD_LABELS[adding].field}</span>
                 <input
                   className="field-in"
                   list={adding === "ville" ? undefined : "c-self-orgs"}
@@ -168,6 +179,9 @@ function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: s
                       <option key={o.id} value={o.name} />
                     ))}
                 </datalist>
+                {adding === "ville" ? (
+                  <span className="net-hint">D&apos;où tu viens ? Crée un groupe («&nbsp;Strasbourg&nbsp;») dans Contacts, puis ajoute-le ici : Kairo ne lit pas l&apos;origine d&apos;un contact.</span>
+                ) : null}
               </label>
             )}
             {adding === "école" || adding === "entreprise" || adding === "club" ? (
@@ -183,7 +197,7 @@ function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: s
               </label>
             ) : null}
             <div className="c-draft-acts">
-              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || (adding !== "groupe" && !name.trim()) || (adding === "groupe" && freeGroups.length === 0)}>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || (adding === "groupe" ? !groupId : !name.trim())}>
                 Ajouter
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(null)}>
@@ -200,11 +214,12 @@ function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: s
                 className="btn btn-ghost btn-sm"
                 onClick={() => {
                   setAdding(k);
-                  setRelation(k === "école" || k === "club" ? "current" : "current");
+                  setRelation("current");
                   setName("");
+                  setGroupId("");
                 }}
               >
-                <Icon name="plus" size={12} /> {k === "école" ? "École" : k === "entreprise" ? "Entreprise" : k === "club" ? "Club" : k === "groupe" ? "Groupe" : "Ville"}
+                <Icon name="plus" size={12} /> {ADD_LABELS[k].button}
               </button>
             ))}
           </div>
@@ -214,8 +229,8 @@ function SelfPanel({ side, error, onChanged }: { side: SideData | null; error: s
   );
 }
 
-function tieKindLabel(s: SideData["self"] extends (infer T)[] | null ? T : never, orgs: { id: string; kind: OrgKind }[]): string {
-  if (s.tie.kind === "city") return "Ville";
+function tieKindLabel(s: SelfTieView, orgs: { id: string; kind: OrgKind }[]): string {
+  if (s.tie.kind === "city") return "Ville où tu vis";
   if (s.tie.kind === "group") return "Groupe";
   const tie = s.tie;
   const kind = orgs.find((o) => o.id === tie.organizationId)?.kind ?? "entreprise";
@@ -276,7 +291,7 @@ function CarnetPanel({ side, onChanged }: { side: SideData | null; onChanged: ()
     const parts = [`${formatCount(inserted)} ajoutée${inserted > 1 ? "s" : ""}`];
     if (updated) parts.push(`${formatCount(updated)} mise${updated > 1 ? "s" : ""} à jour`);
     if (linked) parts.push(`${formatCount(linked)} reconnue${linked > 1 ? "s" : ""} dans ton Réseau`);
-    toast.success(`${SOURCE_LABELS[source]} : ${parts.join(", ")}.`);
+    toast.success(`${CARNET_LABELS[source]} : ${parts.join(", ")}.`);
     await onChanged();
   }
 
@@ -284,7 +299,7 @@ function CarnetPanel({ side, onChanged }: { side: SideData | null; onChanged: ()
     const r = await deleteCarnet(source);
     setConfirmDelete(null);
     if (r.ok) {
-      toast.success(`${SOURCE_LABELS[source]} : ${formatCount(r.deleted)} personne${r.deleted > 1 ? "s" : ""} effacée${r.deleted > 1 ? "s" : ""} de ton carnet.`);
+      toast.success(`${CARNET_LABELS[source]} : ${formatCount(r.deleted)} personne${r.deleted > 1 ? "s" : ""} effacée${r.deleted > 1 ? "s" : ""} de ton carnet.`);
       await onChanged();
     } else toast.error(r.error);
   }
@@ -301,7 +316,7 @@ function CarnetPanel({ side, onChanged }: { side: SideData | null; onChanged: ()
         <ul className="c-ties">
           {carnet.map((c) => (
             <li key={c.source} className="c-tie c-carnet-row">
-              <span className="c-tie-name">{SOURCE_LABELS[c.source]}</span>
+              <span className="c-tie-name">{CARNET_LABELS[c.source]}</span>
               <span className="c-tie-kind">
                 {formatCount(c.entries)} personne{c.entries > 1 ? "s" : ""}
                 {c.lastImport ? ` · importé le ${dayMonth(c.lastImport.slice(0, 10), false)}` : ""}
@@ -316,7 +331,7 @@ function CarnetPanel({ side, onChanged }: { side: SideData | null; onChanged: ()
                   </button>
                 </span>
               ) : (
-                <button type="button" className="iconbtn r-x" aria-label={`Effacer le carnet ${SOURCE_LABELS[c.source]}`} onClick={() => setConfirmDelete(c.source)}>
+                <button type="button" className="iconbtn r-x" aria-label={`Effacer le carnet ${CARNET_LABELS[c.source]}`} onClick={() => setConfirmDelete(c.source)}>
                   <Icon name="trash" size={12} />
                 </button>
               )}
@@ -329,7 +344,7 @@ function CarnetPanel({ side, onChanged }: { side: SideData | null; onChanged: ()
         parsed ? (
           <div className="r-form c-preview" role="group" aria-label="Aperçu de l'import">
             <p className="c-sentence">
-              <b>{SOURCE_LABELS[parsed.source!]}</b> · {formatCount(parsed.rows.length)} personne{parsed.rows.length > 1 ? "s" : ""} lue{parsed.rows.length > 1 ? "s" : ""}
+              <b>{CARNET_LABELS[parsed.source!]}</b> · {formatCount(parsed.rows.length)} personne{parsed.rows.length > 1 ? "s" : ""} lue{parsed.rows.length > 1 ? "s" : ""}
               {parsed.skipped ? <span className="r-dim"> · {formatCount(parsed.skipped)} ligne{parsed.skipped > 1 ? "s" : ""} ignorée{parsed.skipped > 1 ? "s" : ""} (sans nom ou en double)</span> : null}
             </p>
             <p className="net-hint">

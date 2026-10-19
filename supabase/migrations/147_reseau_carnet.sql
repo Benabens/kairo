@@ -15,8 +15,10 @@
 --                                ligne (clé : profil LinkedIn, sinon e-mail, sinon nom +
 --                                entreprise), sans toucher à ce que la personne a décidé :
 --                                `dismissed` (« Ignorer » : jamais dans un chemin, jamais
---                                reproposée), `dismissed_company_key` (« garder ma fiche »
---                                contre ce que dit l'export), `person_id`.
+--                                reproposée — ni par cette ligne, ni par une autre source qui
+--                                porte le même profil, le même e-mail ou la même clé),
+--                                `dismissed_company_keys` (« garder la fiche » contre ce que dit
+--                                l'export : chaque entreprise refusée, gardée), `person_id`.
 --   person_id                    le contact du Réseau que c'est, reconnu par identité stricte
 --                                (même profil LinkedIn, même e-mail, ou même nom ET même
 --                                entreprise par les alias explicites — un seul candidat), par
@@ -24,7 +26,8 @@
 --   public.reseau_carnet_import  écrit un lot (≤ 2 000 lignes) puis reconnaît les contacts ;
 --   public.reseau_carnet_summary par source : nombre de personnes, dernier import ;
 --   public.reseau_carnet_at      les personnes d'un ensemble d'entreprises (clés), et celles
---                                reconnues comme contacts — ce que lit la recherche.
+--                                reconnues comme contacts — ce que lit la recherche ;
+--   public.reseau_carnet_keep_fiche  « Garder la fiche » sur toutes les lignes du contact.
 --
 -- Effacement (RGPD) : la personne supprime un carnet entier (par source) ou une ligne ;
 -- supprimer le compte efface tout (on delete cascade). Base légale et information :
@@ -64,7 +67,7 @@ create table if not exists reseau.carnet_entry (
   connected_on          date,
   person_id             uuid references reseau.person (id) on delete set null,
   dismissed             boolean not null default false,
-  dismissed_company_key text,
+  dismissed_company_keys text[] not null default '{}',
   import_id             uuid not null,
   imported_at           timestamptz not null default now(),
   updated_at            timestamptz not null default now(),
@@ -79,6 +82,7 @@ create table if not exists reseau.carnet_entry (
     and (email is null or (char_length(email) <= 254 and email ~ '^[^[:space:]@<>"'',;]+@[^[:space:]@<>"'',;]+\.[[:alpha:]]{2,}$'))
     and (linkedin_url is null or (char_length(linkedin_url) <= 160 and linkedin_url ~ '^https://www\.linkedin\.com/in/[^/?#[:space:]]+$'))
     and (connected_on is null or connected_on between date '2003-01-01' and current_date + 1)
+    and cardinality(dismissed_company_keys) <= 50
   )
 );
 
@@ -183,7 +187,7 @@ begin
            company = excluded.company, "position" = excluded."position",
            connected_on = coalesce(excluded.connected_on, carnet_entry.connected_on),
            import_id = excluded.import_id, imported_at = now()
-       -- `dismissed`, `dismissed_company_key`, `person_id` : décisions de la personne, jamais touchées.
+       -- `dismissed`, `dismissed_company_keys`, `person_id` : décisions de la personne, jamais touchées.
     returning (xmax = 0) as inserted
   )
   select count(*) filter (where inserted), count(*) filter (where not inserted) into v_inserted, v_updated from written;
@@ -245,24 +249,58 @@ $$;
 
 -- -----------------------------------------------------------------------------
 -- Ce que lit la recherche : les personnes d'un ensemble d'entreprises, et les contacts reconnus.
+-- Une personne ignorée l'est partout : une autre ligne qui porte le même profil, le même e-mail
+-- ou la même clé (une autre source) ne la ramène pas.
 -- -----------------------------------------------------------------------------
 create or replace function public.reseau_carnet_at(p_keys text[])
 returns table (
   id uuid, source text, full_name text, first_name text, company text, company_key text, "position" text,
-  connected_on date, linkedin_url text, email text, person_id uuid, dismissed_company_key text
+  connected_on date, linkedin_url text, email text, person_id uuid, dismissed_company_keys text[]
 )
 language sql stable security invoker
 set search_path = pg_catalog, public, reseau
 as $$
   select e.id, e.source, e.full_name, e.first_name, e.company, e.company_key, e.position, e.connected_on,
-         e.linkedin_url, e.email, e.person_id, e.dismissed_company_key
+         e.linkedin_url, e.email, e.person_id, e.dismissed_company_keys
   from reseau.carnet_entry e
   where e.owner_id = (select auth.uid())
     and not e.dismissed
     and ((e.company_key <> '' and e.company_key = any (coalesce(p_keys, '{}'))) or e.person_id is not null)
+    and not exists (
+      select 1 from reseau.carnet_entry d
+      where d.owner_id = e.owner_id and d.dismissed and d.id <> e.id
+        and (d.entry_key = e.entry_key
+             or (e.linkedin_url is not null and d.linkedin_url = e.linkedin_url)
+             or (e.email is not null and d.email = e.email))
+    )
   order by e.full_name
   limit 5000
 $$;
+
+-- « Garder la fiche » : l'entreprise de cette ligne rejoint les refus du contact, sur TOUTES ses
+-- lignes (toutes sources) — elle ne sera plus proposée, ni par LinkedIn ni par Google.
+create or replace function public.reseau_carnet_keep_fiche(p_entry uuid)
+returns void
+language plpgsql volatile security invoker
+set search_path = pg_catalog, public, reseau
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_row reseau.carnet_entry%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'non authentifié' using errcode = '42501';
+  end if;
+  select * into v_row from reseau.carnet_entry e where e.id = p_entry and e.owner_id = v_uid;
+  if v_row.id is null or v_row.company_key = '' then
+    return;
+  end if;
+  update reseau.carnet_entry e
+     set dismissed_company_keys = array(select distinct k from unnest(e.dismissed_company_keys || v_row.company_key) k order by k)
+   where e.owner_id = v_uid
+     and (e.id = v_row.id or (v_row.person_id is not null and e.person_id = v_row.person_id))
+     and not (v_row.company_key = any (e.dismissed_company_keys));
+end $$;
 
 -- Cadence d'import par compte : chaque lot compte (`rateLimit(sb, "carnet_import")`), 80 lots = 80 000 personnes par heure.
 do $$
@@ -277,8 +315,10 @@ end $$;
 revoke all on function public.reseau_carnet_import(text, uuid, jsonb) from public, anon;
 revoke all on function public.reseau_carnet_summary() from public, anon;
 revoke all on function public.reseau_carnet_at(text[]) from public, anon;
+revoke all on function public.reseau_carnet_keep_fiche(uuid) from public, anon;
 grant execute on function public.reseau_carnet_import(text, uuid, jsonb) to authenticated;
 grant execute on function public.reseau_carnet_summary() to authenticated;
 grant execute on function public.reseau_carnet_at(text[]) to authenticated;
+grant execute on function public.reseau_carnet_keep_fiche(uuid) to authenticated;
 
 notify pgrst, 'reload schema';

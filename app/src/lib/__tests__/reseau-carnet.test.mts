@@ -101,3 +101,17 @@ describe("carnet : ce qui entre en base", () => {
     assert.deepEqual(Object.keys(rows[0]).sort(), ["company", "connectedOn", "email", "firstName", "lastName", "linkedinUrl", "name", "position"]);
   });
 });
+
+describe("carnet : vCard réelle", () => {
+  it("une photo en base64 qui finit par « = » n'avale pas la fin de la carte (seul le quoted-printable se recolle)", () => {
+    const vcf = [
+      "BEGIN:VCARD", "VERSION:3.0", "FN:Ana Ruiz", "N:Ruiz;Ana;;;", "ORG:Optiver",
+      "PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD==",
+      "END:VCARD",
+      "BEGIN:VCARD", "VERSION:2.1", "N;ENCODING=QUOTED-PRINTABLE:L=C3=A9vy;No=",
+      "=C3=A9;;;", "ORG:Jane Street", "END:VCARD",
+    ].join("\r\n");
+    const r = I.parseCarnet("contacts.vcf", vcf);
+    assert.deepEqual(r.rows.map((x) => [x.name, x.company]), [["Ana Ruiz", "Optiver"], ["Noé Lévy", "Jane Street"]]);
+  });
+});

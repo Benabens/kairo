@@ -197,7 +197,7 @@ _Avoid_ : relation, arête, connexion
 
 **Preuve** :
 D'où Kairo tient un lien : une note de la Capture (avec sa citation), ta saisie, un import de ton carnet, ton parcours. Un lien sans preuve n'existe pas.
-_Avoid_ : source (réservé aux sources d'offres), indice
+_Avoid_ : source (à l'écran, réservé aux sources d'offres ; le code dit `source_kind`), indice
 
 **Contact direct** :
 Un contact que tu connais, d'après une preuve : ce que tu as dit de lui, une rencontre, un échange, ou sa présence dans ton carnet. Un contact sans preuve de ce genre est « connu de ton Réseau », pas direct.

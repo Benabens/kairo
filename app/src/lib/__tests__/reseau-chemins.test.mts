@@ -77,7 +77,7 @@ type CarnetRow = import("../reseau/paths").CarnetRow;
 const carnetRow = (over: Partial<CarnetRow> = {}): CarnetRow => ({
   id: "c1", source: "linkedin", name: "Marc Dupont", firstName: "Marc", company: "Optiver", companyKey: "optiver",
   position: "Trader", connectedOn: "2024-03-12", linkedinUrl: "https://www.linkedin.com/in/marcdupont", email: null,
-  personId: null, dismissed: false, dismissedCompanyKey: null, ...over,
+  personId: null, dismissed: false, dismissedCompanyKeys: [], ...over,
 });
 
 /** QRT : l'organisation du Réseau s'appelle « QRT », le catalogue écrit « Qube Research & Technologies » ; un alias explicite les relie. */
@@ -226,7 +226,7 @@ describe("chemins : le carnet", () => {
     const r = P.findPaths(qrt({ contacts: [paul], carnet: [entry] }));
     assert.equal(r.paths.length, 0);
     assert.deepEqual(r.toConfirm, [{ contactId: "p1", contactName: "Paul Martin", carnetId: "c1", carnetCompany: "Qube Research & Technologies", ficheOrgs: ["Jane Street"] }]);
-    const refused = P.findPaths(qrt({ contacts: [paul], carnet: [{ ...entry, dismissedCompanyKey: "qube research technologies" }] }));
+    const refused = P.findPaths(qrt({ contacts: [paul], carnet: [{ ...entry, dismissedCompanyKeys: ["qube research technologies"] }] }));
     assert.deepEqual(refused.toConfirm, []);
     assert.equal(refused.paths.length, 0);
   });
@@ -284,5 +284,62 @@ describe("chemins : une personne, une fois", () => {
     const google = carnetRow({ id: "c2", source: "google", linkedinUrl: null, connectedOn: null, email: "marc@example.com" });
     const r = P.findPaths(input({ carnet: [li, google] }));
     assert.equal(r.paths.length, 1);
+  });
+});
+
+describe("chemins : corrections des revues (20/10)", () => {
+  it("la même personne, reconnue dans un carnet et pas dans l'autre : un seul chemin, celui du contact, quel que soit l'ordre", () => {
+    const paul = contact({ affiliations: [] });
+    const google = carnetRow({ id: "c2", source: "google", linkedinUrl: null, email: "paul@example.com" });
+    const linkedin = carnetRow({ email: "paul@example.com", personId: "p1" });
+    const r = P.findPaths(input({ contacts: [paul], carnet: [google, linkedin] }));
+    assert.deepEqual(r.paths.map((p) => p.people[0].ref.kind), ["contact"]);
+  });
+
+  it("« Garder la fiche » vaut pour toutes ses lignes du carnet : Google ne repropose pas ce que LinkedIn a vu refuser", () => {
+    const paul = contact({ metAt: "au ski", affiliations: [aff({ orgId: "o-js", orgName: "Jane Street" })] });
+    const li = carnetRow({ company: "QRT", companyKey: "qrt", personId: "p1", dismissedCompanyKeys: ["qrt"] });
+    const google = carnetRow({ id: "c2", source: "google", company: "QRT", companyKey: "qrt", linkedinUrl: null, personId: "p1" });
+    const r = P.findPaths(qrt({ contacts: [paul], carnet: [li, google] }));
+    assert.deepEqual([r.toConfirm.length, r.paths.length], [0, 0]);
+  });
+
+  it("une école commune n'est pas un pont : c'est une affinité, jamais un chemin", () => {
+    const marc = contact({ id: "marc", firstName: "Marc", name: "Marc B.", metAt: "au ski", affiliations: [aff({ orgId: "o-epfl", orgName: "EPFL", orgKind: "école", relation: "past" })] });
+    const quentin = contact({ id: "q", firstName: "Quentin", name: "Quentin R.", affiliations: [aff({ orgId: "o-epfl", orgName: "EPFL", orgKind: "école", relation: "past" }), atQrt()] });
+    const r = P.findPaths(qrt({ contacts: [marc, quentin] }));
+    assert.equal(r.paths.length, 0);
+    assert.deepEqual(r.others.map((o) => o.person.name), ["Quentin R."]);
+  });
+
+  it("un pont par une entreprise commune montre les deux preuves : celle de chaque personne", () => {
+    const marc = contact({ id: "marc", firstName: "Marc", name: "Marc B.", metAt: "au ski", affiliations: [aff({ orgId: "o-js", orgName: "Jane Street", evidence: "Marc est chez Jane Street" })] });
+    const quentin = contact({ id: "q", firstName: "Quentin", name: "Quentin R.", affiliations: [aff({ orgId: "o-js", orgName: "Jane Street", relation: "past" }), atQrt()] });
+    const p = P.findPaths(qrt({ contacts: [marc, quentin] })).paths[0];
+    assert.deepEqual(p.people[1].bridge, { kind: "note_capture", label: "note de la Capture", quote: "Marc est chez Jane Street" });
+    assert.equal(p.people[1].proof.label, "ta saisie");
+  });
+
+  it("chaque personne du chemin dit la force du lien qui y mène (le brouillon en tire le vouvoiement)", () => {
+    const tom = contact({ id: "tom", firstName: "Tom", name: "Tom K.", affiliations: [aff()] });
+    const p = P.findPaths(input({ contacts: [tom], ties: { tom: { kind: "connaissance", label: "voisin de palier" } } })).paths[0];
+    assert.deepEqual([p.people[0].how, p.people[0].strength], ["voisin de palier", 1]);
+  });
+
+  it("une affinité porte le nom de ce qui est partagé (sans relire sa phrase)", () => {
+    const alice = contact({ id: "al", name: "Alice V.", firstName: "Alice", affiliations: [aff(), aff({ orgId: "o-epfl", orgName: "EPFL", orgKind: "école", relation: "past" })] });
+    const r = P.findPaths(input({ contacts: [alice], self: [{ kind: "organization", organizationId: "o-epfl", relation: "current", source: "saisie" }] }));
+    assert.deepEqual(r.others[0].affinities, [{ kind: "ecole", name: "EPFL", phrase: "EPFL, comme toi" }]);
+  });
+
+  it("le carnet garde le genre de l'organisation : « EPFL » d'un export LinkedIn n'est pas un employeur où l'on « travaille »", () => {
+    const r = P.findPaths(
+      input({
+        target: { name: "EPFL", keys: ["epfl"] },
+        orgKinds: { "o-epfl": "école" },
+        carnet: [carnetRow({ company: "EPFL", companyKey: "epfl", position: "Doctorant" })],
+      }),
+    );
+    assert.equal(r.paths[0].endText, "chez EPFL (Doctorant)");
   });
 });

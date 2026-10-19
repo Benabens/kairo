@@ -243,9 +243,22 @@ const unescapeV = (s: string) => s.replace(/\\n/gi, " ").replace(/\\([,;\\])/g, 
 /** Composants d'une valeur structurée (`N`, `ORG`), séparés par un `;` non échappé. */
 const parts = (s: string) => s.split(/(?<!\\);/).map(unescapeV);
 
+/** Lignes repliées (RFC 6350 § 3.2), puis le « = » final du quoted-printable — sur ses seules propriétés : une photo
+ *  en base64 finit aussi par « = », et recoller la ligne suivante y avalerait la fin de la carte. */
+function unfoldVcard(text: string): string[] {
+  const out: string[] = [];
+  let qp = false;
+  for (const line of text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/)) {
+    if (qp && out.length) out[out.length - 1] = out[out.length - 1].slice(0, -1) + line;
+    else out.push(line);
+    const last = out[out.length - 1];
+    qp = /^[^:]*ENCODING=QUOTED-PRINTABLE[^:]*:/i.test(last) && last.endsWith("=");
+  }
+  return out;
+}
+
 function fromVcard(text: string): (CarnetImportRow | null)[] {
-  // Lignes repliées (RFC 6350 § 3.2) ; quoted-printable : « = » en fin de ligne.
-  const lines = text.replace(/=\r?\n/g, "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+  const lines = unfoldVcard(text);
   const out: (CarnetImportRow | null)[] = [];
   let card: Record<string, string> | null = null;
   for (const line of lines) {

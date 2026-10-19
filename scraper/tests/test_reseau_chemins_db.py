@@ -12,13 +12,14 @@ Ignoré sans KAIRO_TEST_DB_URL.
 from __future__ import annotations
 
 import json
+import os
 import uuid
 
 import pytest
 
 from tests.pgtenancy import as_admin, as_anon, as_user, make_user
 
-DB_URL = os.environ.get("KAIRO_TEST_DB_URL") if (os := __import__("os")) else None
+DB_URL = os.environ.get("KAIRO_TEST_DB_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="KAIRO_TEST_DB_URL non défini")
 
 
@@ -180,11 +181,11 @@ def test_import_ecrit_le_lot_et_le_reimport_ne_touche_pas_tes_decisions(db, peop
     assert carnet_import(cur, [ROW, {**ROW, "full_name": "Léa Martin", "first_name": "Léa", "last_name": "Martin", "linkedin_url": None, "company": "QRT"}]) == {
         "inserted": 2, "updated": 0, "linked": 0,
     }
-    cur.execute("update reseau.carnet_entry set dismissed = true, dismissed_company_key = 'x' where full_name = 'Marc Dupont'")
+    cur.execute("update reseau.carnet_entry set dismissed = true, dismissed_company_keys = '{x}' where full_name = 'Marc Dupont'")
     # LinkedIn dit maintenant que Marc est chez QRT : la ligne se met à jour, « Ignorer » reste.
     assert carnet_import(cur, [{**ROW, "company": "Qube Research & Technologies", "position": None}]) == {"inserted": 0, "updated": 1, "linked": 0}
-    cur.execute("select company, company_key, position, dismissed, dismissed_company_key, connected_on::text from reseau.carnet_entry where full_name = 'Marc Dupont'")
-    assert cur.fetchone() == ("Qube Research & Technologies", "qube research technologies", None, True, "x", "2024-03-12")
+    cur.execute("select company, company_key, position, dismissed, dismissed_company_keys, connected_on::text from reseau.carnet_entry where full_name = 'Marc Dupont'")
+    assert cur.fetchone() == ("Qube Research & Technologies", "qube research technologies", None, True, ["x"], "2024-03-12")
 
 
 def test_deux_lignes_du_meme_lot_qui_designent_la_meme_personne_n_en_font_qu_une(db, people):
@@ -290,6 +291,47 @@ def test_supprimer_un_contact_garde_la_ligne_du_carnet_sans_lien(db, people):
     cur.execute("delete from reseau.person where id = %s", (marc,))
     cur.execute("select person_id from reseau.carnet_entry")
     assert cur.fetchone()[0] is None
+
+
+def test_ignorer_vaut_pour_la_meme_personne_dans_une_autre_source(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    as_user(cur, alice)
+    carnet_import(cur, [{**ROW, "email": "marc@example.com"}])
+    carnet_import(cur, [{**ROW, "linkedin_url": None, "email": "marc@example.com"}], source="google")
+    cur.execute("update reseau.carnet_entry set dismissed = true where source = 'linkedin'")
+    cur.execute("select count(*) from public.reseau_carnet_at(array['optiver'])")
+    assert cur.fetchone()[0] == 0
+
+
+def test_garder_la_fiche_vaut_pour_toutes_les_lignes_du_contact_et_s_accumule(db, people):
+    alice, _ = people
+    cur = db.cursor()
+    as_user(cur, alice)
+    paul = person(cur, "Paul", "Martin", email="paul@example.com")
+    carnet_import(cur, [{**ROW, "linkedin_url": None, "full_name": "Paul Martin", "email": "paul@example.com", "company": "QRT"}])
+    carnet_import(cur, [{**ROW, "linkedin_url": None, "full_name": "Paul Martin", "email": "paul@example.com", "company": "QRT"}], source="google")
+    cur.execute("select id from reseau.carnet_entry where source = 'linkedin'")
+    entry = cur.fetchone()[0]
+    cur.execute("select public.reseau_carnet_keep_fiche(%s)", (entry,))
+    cur.execute("update reseau.carnet_entry set company = 'Citadel' where source = 'linkedin'")
+    cur.execute("select public.reseau_carnet_keep_fiche(%s)", (entry,))
+    cur.execute("select source, dismissed_company_keys from reseau.carnet_entry where person_id = %s order by source", (paul,))
+    assert cur.fetchall() == [("google", ["citadel", "qrt"]), ("linkedin", ["citadel", "qrt"])]
+
+
+def test_garder_la_fiche_d_un_autre_compte_ne_touche_rien(db, people):
+    alice, bob = people
+    cur = db.cursor()
+    as_user(cur, alice)
+    carnet_import(cur, [ROW])
+    cur.execute("select id from reseau.carnet_entry")
+    entry = cur.fetchone()[0]
+    as_user(cur, bob)
+    cur.execute("select public.reseau_carnet_keep_fiche(%s)", (entry,))
+    as_user(cur, alice)
+    cur.execute("select dismissed_company_keys from reseau.carnet_entry")
+    assert cur.fetchone()[0] == []
 
 
 # --------------------------------------------------------------------------- #

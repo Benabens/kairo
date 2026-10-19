@@ -74,10 +74,13 @@ const LINKEDIN = [
   "Yann,Le Goff,https://www.linkedin.com/in/yannlegoff,,Optiver,Trader,02 Sep 2024",
 ].join("\n");
 
-// Supprimer le compte emporte son Réseau, son parcours et son carnet (clés étrangères en cascade).
-const CLEAN = `delete from reseau.carnet_entry; delete from reseau.self_tie; delete from reseau.person_link;
-  delete from reseau.person_organization; delete from reseau.organization_alias; delete from reseau.person;
-  delete from reseau.organization; delete from public.rate_limit_counter; delete from auth.users where id = '${CAROLE}';`;
+// Les deux comptes du test seulement (la base est partagée avec les autres tests de bout en bout) ;
+// supprimer Carole emporte son Réseau, son parcours et son carnet (clés étrangères en cascade).
+const BOTH = `('${BEN}', '${CAROLE}')`;
+const CLEAN = `delete from reseau.carnet_entry where owner_id in ${BOTH}; delete from reseau.self_tie where owner_id in ${BOTH};
+  delete from reseau.person_link where owner_id in ${BOTH}; delete from reseau.person_organization where owner_id in ${BOTH};
+  delete from reseau.organization_alias where owner_id in ${BOTH}; delete from reseau.person where owner_id in ${BOTH};
+  delete from reseau.organization where owner_id in ${BOTH}; delete from auth.users where id = '${CAROLE}';`;
 
 describe("Chemins (PostgREST réel)", { skip: REST && DB ? false : "KAIRO_TEST_REST_URL / KAIRO_TEST_REST_DB_URL absents" }, () => {
   let ben: SupabaseClient;

@@ -1979,7 +1979,7 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 /* ============ Réseau › Chemins (20/10) : components/reseau/chemins-page.tsx, chemins-aside.tsx ============
    Même grammaire que le Réseau : panneaux, rangées plates séparées d'un filet, puces .r-tag. La phrase du chemin
    est le seul élément propre : les noms en ink (cliquables pour un contact), le « comment » en ink-3, les flèches
-   en ink-4, la fin en ink-2. Le degré est une petite étiquette mono à gauche, teintée par sa distance. */
+   en ink-4, la fin en ink. Le degré est une petite étiquette mono à gauche, teintée par sa distance. */
 .c-headacts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .c-tabs { display: inline-flex; gap: 2px; border-bottom: 1px solid var(--line); }
 .c-tabs a { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; margin-bottom: -1px; font-size: 1.25rem; font-weight: 550; color: var(--ink-3); border-bottom: 2px solid transparent; transition: color var(--t-fast), border-color var(--t-fast); }
@@ -2056,10 +2056,12 @@ ul.taglist { list-style: none; padding: 0; }   /* étiquettes en vraie liste (ac
 .c-help b { color: var(--ink-2); font-weight: 600; }
 /* « Pour toi » et Personnes liées dans la fiche contact */
 .r-tie-row { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
-.m-prop .val .r-tie-row .field-in { width: 100%; }
+.m-prop .val .r-tie-row .field-in, .r-tie-select { width: 100%; }
+.r-tie-select { height: 27px; padding: 0 8px; font-size: 1.2rem; }
 .r-tie-row .r-tie-label { height: 28px; padding: 0 8px; font-size: 1.2rem; }
 .r-related li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.r-related .r-kind { width: auto; height: 26px; padding: 0 6px; font-size: 1.15rem; }
+.r-related .r-linkkind { width: auto; height: 26px; padding: 0 6px; font-size: 1.15rem; }
+.iv-find { margin-top: 10px; align-self: flex-start; }
 @media (max-width: 1100px) {
   .c-layout { grid-template-columns: minmax(0, 1fr); }
 }

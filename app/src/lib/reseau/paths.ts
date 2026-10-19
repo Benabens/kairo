@@ -18,20 +18,17 @@
  *     chemin ; refusée, elle ne revient pas ;
  *   - rien n'est envoyé : le résultat dit à qui écrire, la personne écrit (`path-draft.ts`).
  *
- * Données : `server-paths.ts` les lit sous la session (RLS) ; migrations 145-148.
+ * Données : `paths-server.ts` les lit sous la session (RLS) ; migrations 145-148.
  */
 import { foldText } from "../search";
 import { dayDiff, monthYear, shortDate } from "./dates";
+import { LINK_LABELS, TIE_LABELS } from "./labels";
 import { metPhrase, periodLabel, relationRank } from "./relations";
-import type { Contact, ContactTie, Group, LinkKind, OrgKind, RelationKind, SourceKind, TieKind } from "./types";
-import { LINK_KINDS, TIE_KINDS } from "./types";
+import type { Contact, ContactTie, Group, LinkKind, OrgKind, RelationKind, SourceKind } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Entrée                                                             */
 /* ------------------------------------------------------------------ */
-
-export type { ContactTie, LinkKind, TieKind };
-export { LINK_KINDS, TIE_KINDS };
 
 /** Source d'une personne du carnet (reseau.carnet_entry.source, 147). */
 export type CarnetSource = "linkedin" | "google" | "vcard";
@@ -63,8 +60,8 @@ export interface CarnetRow {
   personId: string | null;
   /** « Ignorer » : jamais dans un chemin, jamais reproposée. */
   dismissed: boolean;
-  /** Entreprise du carnet refusée pour ce contact (« garder ma fiche ») : ne revient pas. */
-  dismissedCompanyKey: string | null;
+  /** Entreprises du carnet refusées pour ce contact (« garder la fiche ») : elles ne reviennent pas, d'aucune source. */
+  dismissedCompanyKeys: string[];
 }
 
 /** Ton parcours (reseau.self_tie, 146). */
@@ -84,6 +81,8 @@ export interface PathInput {
   self: SelfTie[];
   /** Clés d'alias du Réseau (posées par la base) → organisation. */
   aliases: { organizationId: string; matchKey: string }[];
+  /** Genre des organisations du Réseau (école, club…), pour dire juste ce qu'une personne du carnet y fait. */
+  orgKinds?: Record<string, OrgKind>;
   /** L'entreprise cible : son nom affiché et ses clés (son nom normalisé + les alias de son organisation). */
   target: { name: string; keys: string[] };
 }
@@ -115,11 +114,17 @@ export interface PathPerson {
   email: string | null;
   /** Comment cette personne se rattache au point précédent (toi, ou la personne d'avant). */
   how: string;
+  /** Force de ce lien-là (fort, moyen, faible). */
+  strength: Strength;
   proof: Proof;
+  /** Pont par une organisation commune : la preuve côté personne d'avant (`proof` est celle de cette personne). */
+  bridge?: Proof;
 }
 
 export interface AffinityItem {
   kind: "ecole" | "employeur" | "club" | "groupe" | "ville";
+  /** Ce qui est partagé : « EPFL », « EEIF », « Lausanne ». */
+  name: string;
   /** « EPFL, comme toi », « de ton groupe EEIF », « vit à Lausanne, comme toi ». */
   phrase: string;
 }
@@ -129,7 +134,7 @@ export interface CompanyPath {
   warmth: Strength;
   /** De la personne que tu connais à celle qui est liée à l'entreprise. */
   people: PathPerson[];
-  end: { relation: RelationKind | null; orgName: string; role: string | null; proof: Proof };
+  end: { relation: RelationKind | null; orgName: string; orgKind: OrgKind; role: string | null; proof: Proof };
   /** « Léa (sœur) → Sabrina (amie) → travaille chez QRT ». */
   sentence: string;
   /** La fin de la phrase seule : « travaille chez QRT ». */
@@ -163,25 +168,10 @@ export const SOURCE_LABELS: Record<SourceKind, string> = {
   profil: "ton profil",
 };
 
-export const TIE_LABELS: Record<TieKind, string> = {
-  famille: "famille",
-  ami: "ami·e proche",
-  camarade: "camarade de promo",
-  collegue: "collègue",
-  connaissance: "connaissance",
-  de_nom: "connu·e de nom",
-};
+/** Force d'un lien dit par toi : le même barème pour toi → contact (`tie_kind`) et contact ↔ contact (`person_link.kind`). */
+const STRENGTH: Record<LinkKind, Strength> = { famille: 3, ami: 3, camarade: 3, collegue: 2, connaissance: 1 };
 
-export const LINK_LABELS: Record<LinkKind, string> = {
-  famille: "famille",
-  ami: "ami·e",
-  camarade: "camarade",
-  collegue: "collègue",
-  connaissance: "connaissance",
-};
-
-const TIE_STRENGTH: Record<Exclude<TieKind, "de_nom">, Strength> = { famille: 3, ami: 3, camarade: 3, collegue: 2, connaissance: 1 };
-const LINK_STRENGTH: Record<LinkKind, Strength> = { famille: 3, ami: 3, camarade: 3, collegue: 2, connaissance: 1 };
+export const isImportProof = (p: Proof) => p.kind.startsWith("import_");
 
 interface Direct {
   strength: Strength;
@@ -199,6 +189,8 @@ interface Membership {
   startDate: string | null;
   endDate: string | null;
   proof: Proof;
+  /** Lu dans le carnet : on sait l'entreprise et le poste, pas le lien exact (employé, étudiant…). */
+  fromCarnet?: boolean;
 }
 
 interface Node {
@@ -223,6 +215,7 @@ interface Edge {
   strength: Strength;
   how: string;
   proof: Proof;
+  bridge?: Proof;
 }
 
 const saisie = (quote: string | null = null): Proof => ({ kind: "saisie", label: SOURCE_LABELS.saisie, quote });
@@ -248,7 +241,7 @@ function carnetProof(e: CarnetRow): Proof {
 /** Le lien de toi à un contact, sur preuve seulement : ta saisie, puis une rencontre, puis un échange. */
 function directOf(c: Contact, tie: ContactTie | undefined, today: string): Direct | null {
   if (tie?.kind === "de_nom") return null;
-  if (tie) return { strength: TIE_STRENGTH[tie.kind], how: tie.label?.trim() || TIE_LABELS[tie.kind], proof: saisie() };
+  if (tie) return { strength: STRENGTH[tie.kind], how: tie.label?.trim() || TIE_LABELS[tie.kind], proof: saisie() };
   const met = metPhrase(c);
   if (met) return { strength: 2, how: met, proof: { kind: "rencontre", label: "rencontre notée sur sa fiche", quote: null } };
   if (c.lastContactAt) {
@@ -298,8 +291,10 @@ function mayOverlap(a: Membership, b: Membership): boolean {
 const PRESENCE: (RelationKind | null)[] = ["current", "intern", "past"];
 
 /** « travaille chez Optiver (Trader) », « a fait un stage chez Optiver (2025) »… */
-function endPhrase(end: CompanyPath["end"] & { orgKind: OrgKind; startDate: string | null; endDate: string | null }, today: string): string {
+function endPhrase(end: CompanyPath["end"] & { startDate: string | null; endDate: string | null; fromCarnet?: boolean }, today: string): string {
   const org = end.orgName;
+  // Le carnet dit l'organisation et le poste, pas le lien : « chez EPFL (Doctorant) », jamais « travaille » pour une école.
+  if (end.fromCarnet && end.orgKind !== "entreprise") return `chez ${org}${end.role ? ` (${end.role})` : ""}`;
   const period = periodLabel(end);
   const when = period ? ` (${period})` : "";
   const school = end.orgKind === "école";
@@ -325,15 +320,17 @@ function endPhrase(end: CompanyPath["end"] & { orgKind: OrgKind; startDate: stri
 /** Le lieu d'un contact, ramené à sa ville : « Lausanne, Suisse » → « lausanne ». */
 const cityKey = (s: string | null) => (s ? foldText(s.split(",")[0]).replace(/[^\p{L}\p{N}]+/gu, " ").trim() : "");
 
-const personOf = (n: Node, how: string, proof: Proof): PathPerson => ({
+const personOf = (n: Node, step: { how: string; strength: Strength; proof: Proof; bridge?: Proof }): PathPerson => ({
   ref: n.ref,
   name: n.name,
   firstName: n.firstName,
   nameKnown: n.nameKnown,
   linkedinUrl: n.linkedinUrl,
   email: n.email,
-  how,
-  proof,
+  how: step.how,
+  strength: step.strength,
+  proof: step.proof,
+  ...(step.bridge ? { bridge: step.bridge } : {}),
 });
 
 export function findPaths(input: PathInput): PathResult {
@@ -352,9 +349,17 @@ export function findPaths(input: PathInput): PathResult {
   // Le carnet : une personne reconnue enrichit sa fiche (sans jamais la contredire) ; les autres sont des nœuds à part.
   const toConfirm: PathResult["toConfirm"] = [];
   let carnetAtTarget = false;
-  // Une personne présente dans deux carnets (même profil LinkedIn ou même e-mail) n'en fait qu'une.
+  // Une personne présente dans deux carnets (même profil LinkedIn ou même e-mail) n'en fait qu'une :
+  // les lignes reconnues comme contacts passent d'abord, l'ordre de lecture ne décide de rien.
   const carnetSeen = new Set<string>();
-  for (const e of input.carnet) {
+  const carnet = [...input.carnet].sort((a, b) => Number(b.personId !== null) - Number(a.personId !== null));
+  // « Garder la fiche » vaut pour toutes les lignes du contact, de toutes les sources.
+  const refusedFor = new Map<string, Set<string>>();
+  for (const e of carnet) {
+    if (e.personId) refusedFor.set(e.personId, new Set([...(refusedFor.get(e.personId) ?? []), ...e.dismissedCompanyKeys]));
+  }
+  const orgKinds = input.orgKinds ?? {};
+  for (const e of carnet) {
     if (e.dismissed) continue;
     const ids = [e.linkedinUrl, e.email].filter((v): v is string => Boolean(v));
     if (!e.personId && ids.some((v) => carnetSeen.has(v))) continue;
@@ -363,7 +368,17 @@ export function findPaths(input: PathInput): PathResult {
     if (org && targets.has(org)) carnetAtTarget = true;
     const membership = (): Membership | null =>
       org
-        ? { org, orgName: e.company ?? "", orgKind: "entreprise", relation: "current", role: e.position, startDate: null, endDate: null, proof: carnetProof(e) }
+        ? {
+            org,
+            orgName: e.company ?? "",
+            orgKind: (org.startsWith("o:") ? orgKinds[org.slice(2)] : undefined) ?? "entreprise",
+            relation: "current",
+            role: e.position,
+            startDate: null,
+            endDate: null,
+            proof: carnetProof(e),
+            fromCarnet: true,
+          }
         : null;
     const linked = e.personId ? nodes.get(`contact:${e.personId}`) : undefined;
     if (!linked) {
@@ -389,10 +404,11 @@ export function findPaths(input: PathInput): PathResult {
     linked.linkedinUrl ??= e.linkedinUrl;
     linked.email ??= e.email;
     if (!org || linked.memberships.some((m) => m.org === org)) continue;
+    if (refusedFor.get(e.personId!)?.has(e.companyKey)) continue;
     const elsewhere = linked.memberships.filter((m) => m.relation === "current");
     if (elsewhere.length > 0) {
       // Ta fiche dit autre chose : à confirmer, jamais dans un chemin ; refusé, ne revient pas.
-      if (e.dismissedCompanyKey !== e.companyKey && targets.has(org)) {
+      if (!refusedFor.get(e.personId!)?.has(e.companyKey) && targets.has(org)) {
         toConfirm.push({
           contactId: linked.ref.id,
           contactName: linked.name,
@@ -414,38 +430,38 @@ export function findPaths(input: PathInput): PathResult {
     const a = `contact:${l.personA}`;
     const b = `contact:${l.personB}`;
     if (a === b || !nodes.has(a) || !nodes.has(b)) continue;
-    const strength: Strength = l.kind ? LINK_STRENGTH[l.kind] : 1;
+    const strength: Strength = l.kind ? STRENGTH[l.kind] : 1;
     const how = l.how?.trim() || (l.kind ? LINK_LABELS[l.kind] : "lien à préciser");
     const proof = sourceProof(l.source, l.evidence);
     addEdge(a, { to: b, strength, how, proof });
     addEdge(b, { to: a, strength, how, proof });
   }
+  // Un pont par une organisation commune : une ENTREPRISE (des collègues), jamais une école, un club ou un
+  // événement — des milliers d'anciens de l'EPFL ne se connaissent pas ; ça, c'est une affinité.
+  const bridges = (m: Membership) => m.orgKind === "entreprise" && PRESENCE.includes(m.relation) && !targets.has(m.org);
   const byOrg = new Map<string, { node: Node; m: Membership }[]>();
   for (const n of nodes.values()) {
-    for (const m of n.memberships) {
-      if (!PRESENCE.includes(m.relation) || targets.has(m.org)) continue;
-      byOrg.set(m.org, [...(byOrg.get(m.org) ?? []), { node: n, m }]);
-    }
+    for (const m of n.memberships) if (bridges(m)) byOrg.set(m.org, [...(byOrg.get(m.org) ?? []), { node: n, m }]);
   }
   function sharedEdges(u: Node): Edge[] {
     const out: Edge[] = [];
     for (const mu of u.memberships) {
-      if (!PRESENCE.includes(mu.relation) || targets.has(mu.org)) continue;
+      if (!bridges(mu)) continue;
       for (const { node: v, m: mv } of byOrg.get(mu.org) ?? []) {
         if (v.key === u.key || !mayOverlap(mu, mv)) continue;
-        out.push({ to: v.key, strength: 1, how: `${mu.orgName}, comme ${u.firstName?.trim() || u.name}`, proof: mv.proof });
+        out.push({ to: v.key, strength: 1, how: `${mu.orgName}, comme ${u.firstName?.trim() || u.name}`, proof: mv.proof, bridge: mu.proof });
       }
     }
     return out;
   }
 
   // Couches : 1 = ceux que tu connais ; on garde, à degré égal, le chemin dont le lien le plus faible est le plus fort.
-  type Reach = { degree: number; warmth: Strength; prev: string | null; how: string; proof: Proof };
+  type Reach = { degree: number; warmth: Strength; prev: string | null; how: string; strength: Strength; proof: Proof; bridge?: Proof };
   const reach = new Map<string, Reach>();
   let layer: string[] = [];
   for (const n of nodes.values()) {
     if (n.direct) {
-      reach.set(n.key, { degree: 1, warmth: n.direct.strength, prev: null, how: n.direct.how, proof: n.direct.proof });
+      reach.set(n.key, { degree: 1, warmth: n.direct.strength, prev: null, how: n.direct.how, strength: n.direct.strength, proof: n.direct.proof });
       layer.push(n.key);
     }
   }
@@ -458,7 +474,7 @@ export function findPaths(input: PathInput): PathResult {
         if (reach.has(e.to)) continue;
         const warmth = Math.min(from.warmth, e.strength) as Strength;
         const seen = next.get(e.to);
-        if (!seen || warmth > seen.warmth) next.set(e.to, { degree: d, warmth, prev: uk, how: e.how, proof: e.proof });
+        if (!seen || warmth > seen.warmth) next.set(e.to, { degree: d, warmth, prev: uk, how: e.how, strength: e.strength, proof: e.proof, bridge: e.bridge });
       }
     }
     for (const [k, r] of next) reach.set(k, r);
@@ -474,13 +490,17 @@ export function findPaths(input: PathInput): PathResult {
     const out: AffinityItem[] = [];
     for (const m of n.memberships) {
       if (!selfOrgs.has(m.org) || targets.has(m.org) || !PRESENCE.includes(m.relation)) continue;
-      if (m.orgKind === "école") out.push({ kind: "ecole", phrase: `${m.orgName}, comme toi` });
-      else if (m.orgKind === "entreprise") out.push({ kind: "employeur", phrase: `passé·e par ${m.orgName}, comme toi` });
-      else out.push({ kind: "club", phrase: `${m.orgName}, comme toi` });
+      const name = m.orgName;
+      if (m.orgKind === "école") out.push({ kind: "ecole", name, phrase: `${name}, comme toi` });
+      else if (m.orgKind === "entreprise") out.push({ kind: "employeur", name, phrase: `passé·e par ${name}, comme toi` });
+      else out.push({ kind: "club", name, phrase: `${name}, comme toi` });
     }
-    for (const g of n.groupIds) if (selfGroups.has(g) && groupName.has(g)) out.push({ kind: "groupe", phrase: `de ton groupe ${groupName.get(g)}` });
+    for (const g of n.groupIds) {
+      const name = groupName.get(g);
+      if (selfGroups.has(g) && name) out.push({ kind: "groupe", name, phrase: `de ton groupe ${name}` });
+    }
     const city = cityKey(n.location) ? selfCities.find((c) => cityKey(c) === cityKey(n.location)) : undefined;
-    if (city) out.push({ kind: "ville", phrase: `à ${city}, comme toi` });
+    if (city) out.push({ kind: "ville", name: city, phrase: `à ${city}, comme toi` });
     return out.filter((a, i) => out.findIndex((b) => b.phrase === a.phrase) === i);
   }
 
@@ -493,18 +513,18 @@ export function findPaths(input: PathInput): PathResult {
   for (const n of nodes.values()) {
     const m = endOf(n);
     if (!m) continue;
-    const end = { relation: m.relation, orgName: m.orgName, role: m.relation === "current" ? m.role : null, proof: m.proof };
-    const endText = endPhrase({ ...end, orgKind: m.orgKind, startDate: m.startDate, endDate: m.endDate }, today);
+    const end = { relation: m.relation, orgName: m.orgName, orgKind: m.orgKind, role: m.relation === "current" ? m.role : null, proof: m.proof };
+    const endText = endPhrase({ ...end, startDate: m.startDate, endDate: m.endDate, fromCarnet: m.fromCarnet }, today);
     const r = reach.get(n.key);
     const degree = r ? r.degree + (m.relation === "knows_someone" ? 1 : 0) : Infinity;
     if (!r || degree > MAX_DEGREE) {
-      others.push({ person: personOf(n, "connu·e de ton Réseau", m.proof), end, endText, affinities: affinitiesOf(n) });
+      others.push({ person: personOf(n, { how: "connu·e de ton Réseau", strength: 1, proof: m.proof }), end, endText, affinities: affinitiesOf(n) });
       continue;
     }
     const chain: PathPerson[] = [];
     for (let k: string | null = n.key; k; k = reach.get(k)!.prev) {
       const step = reach.get(k)!;
-      chain.unshift(personOf(nodes.get(k)!, step.how, step.proof));
+      chain.unshift(personOf(nodes.get(k)!, step));
     }
     paths.push({
       degree,
@@ -518,7 +538,7 @@ export function findPaths(input: PathInput): PathResult {
   }
 
   // À chaleur égale, ce que tu as dit toi-même passe avant ce que dit un import.
-  const byImport = (p: CompanyPath) => (p.people[0].proof.kind.startsWith("import_") ? 1 : 0);
+  const byImport = (p: CompanyPath) => (isImportProof(p.people[0].proof) ? 1 : 0);
   const lastContact = (p: CompanyPath) => nodes.get(keyOf(p.people[0].ref))?.lastContactAt ?? "";
   paths.sort(
     (a, b) =>

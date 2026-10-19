@@ -82,13 +82,16 @@ function friendly(err: unknown): string {
   if (/person_group_owner_name_idx|23505.*person_group/i.test(msg)) return "Un groupe porte déjà ce nom.";
   if (/organization_owner_name_idx/i.test(msg)) return "Une organisation porte déjà ce nom.";
   if (/person_link_pair_idx/i.test(msg)) return "Ces deux contacts sont déjà liés.";
-  if (/tie_kind|person_link.*kind|column .*kind/i.test(msg) && /column|colonne|schema cache/i.test(msg)) return "La migration 145 n'est pas encore appliquée.";
   // Base d'avant la migration 117 : elle refuse un lien sans type. Rien n'est enregistré
   // (tout ou rien) ; la personne peut choisir le lien et réessayer.
   if (/relation_kind/i.test(msg) && /not-null|null value/i.test(msg)) {
     return "Cette base n'accepte pas encore un lien « à préciser » (migration 117) : choisis le lien de chaque organisation, puis réessaie.";
   }
   if (/relation_kind/i.test(msg) && /column|colonne/i.test(msg)) return "La migration 023 n'est pas encore appliquée.";
+  // Colonnes de la 145 seulement (ce que l'on sait de toi, type d'une Personne liée) — après 117 et 023 : « relation_kind » contient « kind ».
+  if (/\b(tie_kind|tie_label|source_kind)\b|"kind" of relation "person_link"|'kind' column of 'person_link'/i.test(msg) && /column|colonne|schema cache/i.test(msg)) {
+    return "La migration 145 n'est pas encore appliquée.";
+  }
   return msg;
 }
 

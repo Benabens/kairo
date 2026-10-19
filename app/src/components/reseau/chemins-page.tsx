@@ -13,17 +13,16 @@
  * l'intitulé de l'offre et l'étape de la candidature (fiche d'offre › « Trouver un contact »).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { draftMessage, draftStage, type DraftContext } from "@/lib/reseau/path-draft";
+import { coldDraft, draftMessage, draftStage, type Draft, type DraftContext } from "@/lib/reseau/path-draft";
 import { findCompanyPaths, keepFicheOverCarnet, dismissCarnetEntry, linkCompanyToOrganization, loadChemins, type SelfSuggestion } from "@/lib/reseau/paths-actions";
 import type { CompanyPath, PathPerson, PathResult, Proof, Strength } from "@/lib/reseau/paths";
 import type { CarnetSummary, ChemFeatures, SelfTieView } from "@/lib/reseau/paths-server";
 import { useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import { useAppState } from "@/lib/store";
 import { CheminsAside } from "./chemins-aside";
-import { Avatar, Icon } from "./ui";
+import { Avatar, Icon, ReseauTabs } from "./ui";
 
 type Search =
   | { state: "idle" }
@@ -53,6 +52,8 @@ export function CheminsPage() {
   const offerId = params.get("offre");
   const offer = offerId ? app.opportunities[offerId] ?? null : null;
   const application = offerId ? app.applications[offerId] ?? null : null;
+  /** L'offre de l'adresse vaut pour la recherche seulement si c'est la même entreprise. */
+  const sameCompany = (name: string) => offer !== null && offer.company.trim().toLowerCase() === name.trim().toLowerCase();
 
   const run = useCallback(async (company: string) => {
     const name = company.trim();
@@ -87,7 +88,7 @@ export function CheminsPage() {
     const name = input.trim();
     if (!name) return;
     const q = new URLSearchParams({ entreprise: name });
-    if (offerId && offer && offer.company.trim().toLowerCase() === name.toLowerCase()) q.set("offre", offerId);
+    if (offerId && sameCompany(name)) q.set("offre", offerId);
     if (name === wanted) void run(name);
     else router.replace(`/reseau/chemins?${q.toString()}`, { scroll: false });
   }
@@ -108,10 +109,11 @@ export function CheminsPage() {
     return [...names].sort((a, b) => a.localeCompare(b, "fr")).slice(0, 400);
   }, [net.organizations, app.applications, app.opportunities]);
 
+  const forOffer = search.state !== "idle" && sameCompany(search.company);
   const ctx: DraftContext = {
     company: search.state === "idle" ? "" : search.company,
-    offerTitle: offer && search.state !== "idle" && offer.company.trim().toLowerCase() === search.company.toLowerCase() ? offer.title : null,
-    stage: offer && search.state !== "idle" && offer.company.trim().toLowerCase() === search.company.toLowerCase() ? draftStage(application?.status) : null,
+    offerTitle: forOffer ? offer!.title : null,
+    stage: forOffer ? draftStage(application?.status) : null,
   };
 
   return (
@@ -166,19 +168,6 @@ export function CheminsPage() {
   );
 }
 
-/** Contacts · Chemins : les deux écrans du Réseau. */
-export function ReseauTabs({ current }: { current: "contacts" | "chemins" }) {
-  return (
-    <nav className="c-tabs" aria-label="Réseau">
-      <Link href="/reseau" className={current === "contacts" ? "on" : undefined} aria-current={current === "contacts" ? "page" : undefined}>
-        Contacts
-      </Link>
-      <Link href="/reseau/chemins" className={current === "chemins" ? "on" : undefined} aria-current={current === "chemins" ? "page" : undefined}>
-        Chemins
-      </Link>
-    </nav>
-  );
-}
 
 function Results({ search, ctx, onChanged }: { search: Search; ctx: DraftContext; onChanged: () => Promise<void> }) {
   if (search.state === "idle") {
@@ -233,7 +222,7 @@ function Results({ search, ctx, onChanged }: { search: Search; ctx: DraftContext
         </section>
       ) : null}
       {result.toConfirm.length > 0 ? <ToConfirm items={result.toConfirm} onChanged={onChanged} /> : null}
-      {result.others.length > 0 ? <Others items={result.others} /> : null}
+      {result.others.length > 0 ? <Others items={result.others} ctx={ctx} /> : null}
       {nothing && result.target.matched ? (
         <div className="panel empty c-empty">
           <b>Personne n&apos;est encore lié à {organization?.name ?? company}.</b>
@@ -244,7 +233,8 @@ function Results({ search, ctx, onChanged }: { search: Search; ctx: DraftContext
   );
 }
 
-function proofLine(proofs: Proof[]): string {
+function proofLine(path: CompanyPath): string {
+  const proofs: Proof[] = [...path.people.flatMap((p) => (p.bridge ? [p.bridge, p.proof] : [p.proof])), path.end.proof];
   return [...new Set(proofs.map((p) => p.label))].join(" · ");
 }
 
@@ -266,7 +256,7 @@ function PathRow({ path, ctx, onChanged }: { path: CompanyPath; ctx: DraftContex
   const net = useNetworkState();
   const first = path.people[0];
   const known = first.ref.kind === "contact" ? net.contacts.find((c) => c.id === first.ref.id) : undefined;
-  const quotes = [...path.people.map((p) => p.proof.quote), path.end.proof.quote].filter((q): q is string => Boolean(q));
+  const quotes = [...new Set([...path.people.flatMap((p) => [p.bridge?.quote, p.proof.quote]), path.end.proof.quote].filter((q): q is string => Boolean(q)))];
   // Un contact connu seulement par un descripteur (« Recruteur du forum ») : pas de « Écrire à Recruteur… ».
   const writeTo = first.firstName?.trim() || (first.nameKnown ? first.name : null);
   const ask = path.degree > 1 || path.end.relation === "knows_someone";
@@ -302,7 +292,7 @@ function PathRow({ path, ctx, onChanged }: { path: CompanyPath; ctx: DraftContex
         <div className="c-meta">
           <span className={`c-warm c-warm-${path.warmth}`}>{WARMTH[path.warmth]}</span>
           <span className="sep">·</span>
-          <span>Preuves : {proofLine([...path.people.map((p) => p.proof), path.end.proof])}</span>
+          <span>Preuves : {proofLine(path)}</span>
           {path.affinities.map((a) => (
             <span key={a.phrase} className="r-tag c-aff">
               {a.phrase}
@@ -314,7 +304,7 @@ function PathRow({ path, ctx, onChanged }: { path: CompanyPath; ctx: DraftContex
             « {q} »
           </blockquote>
         ))}
-        {open ? <DraftPanel path={path} ctx={ctx} onClose={() => setOpen(false)} /> : null}
+        {open ? <DraftPanel make={(formal) => draftMessage(path, { ...ctx, formal })} ctx={ctx} onClose={() => setOpen(false)} /> : null}
       </div>
       <div className="c-acts">
         <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
@@ -330,10 +320,10 @@ function PathRow({ path, ctx, onChanged }: { path: CompanyPath; ctx: DraftContex
   );
 }
 
-function DraftPanel({ path, ctx, onClose }: { path: CompanyPath; ctx: DraftContext; onClose: () => void }) {
-  const initial = useMemo(() => draftMessage(path, ctx), [path, ctx]);
-  const [formal, setFormal] = useState(initial.formal);
-  const draft = useMemo(() => draftMessage(path, { ...ctx, formal }), [path, ctx, formal]);
+/** Le brouillon d'un chemin ou d'un premier message : `make(undefined)` donne le registre par défaut. */
+function DraftPanel({ make, ctx, onClose }: { make: (formal?: boolean) => Draft; ctx: DraftContext; onClose: () => void }) {
+  const [formal, setFormal] = useState(() => make(undefined).formal);
+  const draft = make(formal);
   const [text, setText] = useState(draft.text);
   const [edited, setEdited] = useState(false);
   useEffect(() => {
@@ -445,41 +435,56 @@ function ToConfirm({ items, onChanged }: { items: PathResult["toConfirm"]; onCha
   );
 }
 
-function Others({ items }: { items: PathResult["others"] }) {
-  const net = useNetworkState();
+function Others({ items, ctx }: { items: PathResult["others"]; ctx: DraftContext }) {
   return (
     <section className="panel c-sect" aria-labelledby="c-others">
       <h2 id="c-others" className="c-h">Sans chemin</h2>
-      <p className="c-sect-note">Liés à l&apos;entreprise, mais Kairo ne connaît aucun lien prouvé entre toi et eux. Ce que vous partagez d&apos;abord.</p>
+      <p className="c-sect-note">
+        Liés à l&apos;entreprise, mais Kairo ne connaît aucun lien prouvé entre toi et eux. Ce que vous partagez d&apos;abord : c&apos;est par là
+        qu&apos;un premier message a le plus de chances.
+      </p>
       <ul className="c-list">
-        {items.map((o) => {
-          const known = o.person.ref.kind === "contact" ? net.contacts.find((c) => c.id === o.person.ref.id) : undefined;
-          return (
-            <li key={o.person.ref.id} className="c-row c-row-flat">
-              <Avatar contact={known ?? { name: o.person.name, nameKnown: o.person.nameKnown }} size="sm" />
-              <div className="c-body">
-                <p className="c-sentence">
-                  <PersonName p={o.person} />
-                  <span className="c-arrow" aria-hidden="true"> → </span>
-                  <span className="c-end">{o.endText}</span>
-                </p>
-                <div className="c-meta">
-                  {o.affinities.length > 0 ? (
-                    o.affinities.map((a) => (
-                      <span key={a.phrase} className="r-tag c-aff">
-                        {a.phrase}
-                      </span>
-                    ))
-                  ) : (
-                    <span>Rien en commun dans ton parcours pour l&apos;instant.</span>
-                  )}
-                </div>
-              </div>
-            </li>
-          );
-        })}
+        {items.map((o) => (
+          <OtherRow key={o.person.ref.id} o={o} ctx={ctx} />
+        ))}
       </ul>
     </section>
+  );
+}
+
+function OtherRow({ o, ctx }: { o: PathResult["others"][number]; ctx: DraftContext }) {
+  const net = useNetworkState();
+  const [open, setOpen] = useState(false);
+  const known = o.person.ref.kind === "contact" ? net.contacts.find((c) => c.id === o.person.ref.id) : undefined;
+  const writeTo = o.person.firstName?.trim() || (o.person.nameKnown ? o.person.name : null);
+  return (
+    <li className="c-row c-row-flat">
+      <Avatar contact={known ?? { name: o.person.name, nameKnown: o.person.nameKnown }} size="sm" />
+      <div className="c-body">
+        <p className="c-sentence">
+          <PersonName p={o.person} />
+          <span className="c-arrow" aria-hidden="true"> → </span>
+          <span className="c-end">{o.endText}</span>
+        </p>
+        <div className="c-meta">
+          {o.affinities.length > 0 ? (
+            o.affinities.map((a) => (
+              <span key={a.phrase} className="r-tag c-aff">
+                {a.phrase}
+              </span>
+            ))
+          ) : (
+            <span>Rien en commun dans ton parcours pour l&apos;instant.</span>
+          )}
+        </div>
+        {open ? <DraftPanel make={(formal) => coldDraft(o, { ...ctx, formal })} ctx={ctx} onClose={() => setOpen(false)} /> : null}
+      </div>
+      <div className="c-acts">
+        <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {writeTo ? `Écrire à ${writeTo}` : "Écrire un message"}
+        </button>
+      </div>
+    </li>
   );
 }
 

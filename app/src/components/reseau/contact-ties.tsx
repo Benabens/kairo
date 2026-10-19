@@ -7,7 +7,7 @@
  * liées restent en lecture.
  */
 import { useState } from "react";
-import { LINK_LABELS, TIE_LABELS } from "@/lib/reseau/paths";
+import { LINK_LABELS, TIE_LABELS } from "@/lib/reseau/labels";
 import { selectContact, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
 import type { Contact, ContactDetail, LinkKind, TieKind } from "@/lib/reseau/types";
 import { LINK_KINDS, TIE_KINDS } from "@/lib/reseau/types";
@@ -34,7 +34,7 @@ export function TieProp({ c, detail }: { c: Contact; detail: ContactDetail | und
     <div className="m-prop">
       <label htmlFor={`tie-${c.id}`}>Pour toi</label>
       <span className="val r-tie-row">
-        <select id={`tie-${c.id}`} className="field-in net-select r-cadence" value={tie?.kind ?? ""} onChange={(e) => setKind((e.target.value || null) as TieKind | null)}>
+        <select id={`tie-${c.id}`} className="field-in r-tie-select" value={tie?.kind ?? ""} onChange={(e) => setKind((e.target.value || null) as TieKind | null)}>
           <option value="">Non précisé</option>
           {TIE_KINDS.map((k) => (
             <option key={k} value={k}>
@@ -79,7 +79,8 @@ export function RelatedSection({ c, detail }: { c: Contact; detail: ContactDetai
   if (detail.related.length === 0 && !editable) return null;
 
   async function add() {
-    const target = other || candidates[0]?.id;
+    // Rien de présélectionné : un lien entre deux personnes n'existe que si tu le choisis.
+    const target = other;
     if (!target) return;
     setBusy(true);
     const r = await store.addPersonLink(c.id, target, kind || null, how.trim() || null);
@@ -115,7 +116,7 @@ export function RelatedSection({ c, detail }: { c: Contact; detail: ContactDetai
             </button>
             {editable ? (
               <select
-                className="field-in r-kind"
+                className="field-in r-linkkind"
                 aria-label={`Type du lien avec ${r.name}`}
                 value={r.kind ?? ""}
                 onChange={(e) => void store.updatePersonLink(c.id, r.personId, r.linkId, (e.target.value || null) as LinkKind | null, r.how)}
@@ -148,7 +149,8 @@ export function RelatedSection({ c, detail }: { c: Contact; detail: ContactDetai
           <div className="r-grid">
             <label className="r-field">
               <span>Contact</span>
-              <select className="field-in" value={other || candidates[0]?.id || ""} onChange={(e) => setOther(e.target.value)}>
+              <select className="field-in" value={other} onChange={(e) => setOther(e.target.value)}>
+                <option value="">Choisir un contact…</option>
                 {candidates.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
@@ -168,12 +170,12 @@ export function RelatedSection({ c, detail }: { c: Contact; detail: ContactDetai
               </select>
             </label>
             <label className="r-field r-span2">
-              <span>En tes mots (facultatif)</span>
+              <span>En tes mots (facultatif, lu dans les deux sens)</span>
               <input className="field-in" maxLength={120} placeholder="cousins, même équipe chez Optiver…" value={how} onChange={(e) => setHow(e.target.value)} />
             </label>
           </div>
           <div className="c-draft-acts">
-            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || candidates.length === 0}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !other}>
               Lier
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(false)}>

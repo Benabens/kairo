@@ -191,8 +191,10 @@ export async function addSelfTie(input: SelfTieInput, source: "saisie" | "profil
       if (!orgId) {
         const name = clean(input.orgName, 120);
         if (!name) return { ok: false, error: "Indique l'organisation." };
-        const orgs = (await exec("organisations", () => t.from("organization").select("id, name"))) as { id: string; name: string }[];
-        orgId = orgs.find((o) => orgNameKey(o.name) === orgNameKey(name))?.id ?? null;
+        // L'organisation que ce nom désigne, par ses alias explicites (la clé est posée par la base) :
+        // « EPFL » trouve « École polytechnique fédérale de Lausanne » si l'alias existe, sinon on la crée.
+        const keys = (await exec("organisation", () => m.sb.rpc("reseau_company_keys", { p_company: name }))) as { organization_id: string | null }[];
+        orgId = keys.find((k) => k.organization_id)?.organization_id ?? null;
         if (!orgId) {
           const kind = input.orgKind && ORG_KINDS.includes(input.orgKind) ? input.orgKind : "entreprise";
           const created = (await exec("organisation", () => t.from("organization").insert({ owner_id: m.userId, name, kind }).select("id").single())) as { id: string };
@@ -295,14 +297,11 @@ export async function dismissCarnetEntry(id: string): Promise<ChemDone> {
   });
 }
 
-/** « Garder la fiche » : ce que dit l'export pour ce contact ne sera plus proposé (pour cette entreprise). */
+/** « Garder la fiche » : cette entreprise de l'export ne sera plus proposée pour ce contact, d'aucune source. */
 export async function keepFicheOverCarnet(id: string): Promise<ChemDone> {
   return guarded(async (m) => {
     if (!isUuid(id)) return { ok: false, error: "Personne inconnue." };
-    const t = reseauSchema(m.sb);
-    const row = (await exec("carnet", () => t.from("carnet_entry").select("company_key").eq("id", id).maybeSingle())) as { company_key: string } | null;
-    if (!row) return { ok: false, error: "Personne introuvable." };
-    await exec("carnet", () => t.from("carnet_entry").update({ dismissed_company_key: row.company_key }).eq("id", id));
+    await exec("carnet", () => m.sb.rpc("reseau_carnet_keep_fiche", { p_entry: id }));
     return { ok: true };
   });
 }
