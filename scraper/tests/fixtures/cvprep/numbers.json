@@ -1,0 +1,18 @@
+{
+  "about": "Témoin partagé : la règle « un nombre vient d'une source » de scraper/apply/figures.py (added) et sa copie app/src/lib/cv/numbers.ts (addedNumbers). Les deux suites rejouent ces cas.",
+  "cases": [
+    { "text": "J'ai réduit le rapport de 4 h à 20 minutes.", "known": ["de 4 h à 20 minutes par semaine"], "added": [] },
+    { "text": "Le rapport passait de 4 h à 15 minutes.", "known": ["de 4 h à 20 minutes par semaine"], "added": ["15"] },
+    { "text": "1,000,000 ordres par seconde", "known": ["1000000 d'ordres"], "added": [] },
+    { "text": "37k lignes", "known": ["37,000 lignes"], "added": [] },
+    { "text": "une hausse de 12 %", "known": ["12% de plus"], "added": [] },
+    { "text": "une moyenne de 5,5", "known": ["note 5.5"], "added": [] },
+    { "text": "le cours CS-233 et le jeu x86", "known": [], "added": [] },
+    { "text": "en 2024, 3 personnes", "known": ["2024"], "added": ["3"] },
+    { "text": "1 200 utilisateurs", "known": ["1 200 utilisateurs"], "added": [] },
+    { "text": "1 200 utilisateurs", "known": [], "added": ["1", "200"] },
+    { "text": "50+ clients, 2 fois, 2 fois", "known": [], "added": ["50+", "2"] },
+    { "text": "1.2M de lignes", "known": ["1 200 000 lignes"], "added": ["1.2M"] },
+    { "text": "1.2M de lignes", "known": ["1,200,000 lignes"], "added": [] }
+  ]
+}
