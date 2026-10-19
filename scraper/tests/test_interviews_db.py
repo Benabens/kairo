@@ -1,4 +1,4 @@
-"""Tests SQL des Entretiens (migration 132) : historique des entretiens et tests passés, leurs
+"""Tests SQL des Entretiens (migration 142) : historique des entretiens et tests passés, leurs
 exercices, captures, réponses, ressources, et les essais du mode « S'entraîner ».
 
 Tout est PRIVÉ : chaque compte ne lit et n'écrit que ses lignes ; ni un visiteur sans session

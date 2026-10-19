@@ -1,5 +1,5 @@
 -- =============================================================================
--- 132 — Entretiens : historique des entretiens et tests passés, par compte (19/10/2026).
+-- 142 — Entretiens : historique des entretiens et tests passés, par compte (19/10/2026).
 --
 -- La personne garde ses entretiens (test en ligne, entretien technique, superday…), leurs
 -- exercices, ses captures, ses réponses, ses liens, et retravaille chaque exercice dans le
@@ -30,7 +30,7 @@
 -- Suppose : tenancy (030-036), application (001). ADDITIVE : rien d'existant n'est touché
 -- (une table de plus par objet, un bucket de plus et ses trois politiques). Rejouable.
 -- Sans elle, l'app tourne : la page Entretiens dit « pas encore disponibles ».
--- Retour arrière : supabase/rollback/132_interviews_down.sql.
+-- Retour arrière : supabase/rollback/142_interviews_down.sql.
 -- =============================================================================
 
 create table if not exists public.interview (

@@ -1,6 +1,6 @@
 /**
  * Ce que le serveur accepte d'un formulaire des Entretiens — pur. Le navigateur n'est jamais
- * cru : chaque champ est nettoyé et borné ici, avec les mêmes limites que la base (132), et une
+ * cru : chaque champ est nettoyé et borné ici, avec les mêmes limites que la base (142), et une
  * erreur dit quoi corriger, dans les mots de l'écran (`docs/entretiens/COPY.md`).
  */
 import {

@@ -1,4 +1,4 @@
--- Retour arrière de la 132 (Entretiens). Les entretiens, exercices, réponses, ressources et
+-- Retour arrière de la 142 (Entretiens). Les entretiens, exercices, réponses, ressources et
 -- essais saisis sont PERDUS, et les captures avec leurs lignes. Les fichiers du bucket
 -- `interview-files` restent dans le stockage : les retirer par l'API Storage (ou le tableau
 -- de bord) AVANT ce script, puis supprimer le bucket — le SQL ne doit pas effacer

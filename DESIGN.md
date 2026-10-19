@@ -175,7 +175,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   - **Aujourd'hui** : l'encart « Réseau » (carte) : « N signaux bien notés (70+) où tu as un contact → » vers l'Inbox filtrée
     (`?reseau=1`, filtre « Avec un contact »), puis les trois rappels les plus proches (« Fait » / « Ouvrir »).
 
-- **Entretiens (19/10/2026, migration 132)** — même grammaire que l'Inbox et les cartes d'Aujourd'hui, pas de design propre :
+- **Entretiens (19/10/2026, migration 142)** — même grammaire que l'Inbox et les cartes d'Aujourd'hui, pas de design propre :
   - **Liste** : rangées `.feed-row` dans un panneau, groupées par année (en-tête collant) ; tuile d'initiales, entreprise · poste,
     méta « type · plateforme · langage · durée · N exercices · Candidature », pastille de **résultat** (point coloré + mot :
     En attente pointillé ambre, Réussi vert, Refusé rouge, Sans nouvelles et Annulé neutres), date mono à droite.

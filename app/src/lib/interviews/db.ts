@@ -1,9 +1,9 @@
 /**
- * Entretiens en base (migration 132). Le client est injecté (cookies du compte, ou la session
+ * Entretiens en base (migration 142). Le client est injecté (cookies du compte, ou la session
  * du compte ouverte par le script d'import) : la RLS ne rend et n'accepte que ses lignes, et le
  * bucket `interview-files` que son dossier. Les captures se lisent par URL signée courte.
  *
- * Tables absentes (la 132 n'est pas appliquée) : `{ available: false }` à la lecture, et
+ * Tables absentes (la 142 n'est pas appliquée) : `{ available: false }` à la lecture, et
  * « pas encore disponibles » à l'écriture — jamais une panne de l'écran.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";

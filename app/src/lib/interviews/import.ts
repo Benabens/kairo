@@ -5,7 +5,7 @@
  * plan sous la session du compte (RLS) ; rien n'est lu ni écrit ici.
  *
  * Chaque ligne porte une clé d'import stable, tirée des identifiants de la base (unique par
- * compte, migration 132) : rejouer l'import n'ajoute que ce qui manque, sans doubler ni
+ * compte, migration 142) : rejouer l'import n'ajoute que ce qui manque, sans doubler ni
  * remplacer ce que la personne a modifié depuis dans Kairo.
  */
 import {

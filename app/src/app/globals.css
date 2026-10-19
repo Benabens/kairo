@@ -2378,7 +2378,7 @@ button.todo-body .todo-text { text-decoration: underline transparent; text-under
 }
 
 /* ============================================================
-   PAGE — Entretiens (19/10/2026, migration 132) : liste, fiche, S'entraîner.
+   PAGE — Entretiens (19/10/2026, migration 142) : liste, fiche, S'entraîner.
    Même grammaire que l'Inbox et les cartes d'Aujourd'hui : rangées dans un
    panneau, cartes d'écran (.dcard) sans carte dans la carte, tokens seulement.
    ============================================================ */

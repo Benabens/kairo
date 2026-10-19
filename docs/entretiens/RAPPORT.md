@@ -1,6 +1,6 @@
 # Entretiens — rapport (19/10/2026)
 
-Branche `entretiens`. **Rien n'est appliqué en base, rien n'est déployé, rien n'est fusionné** : Cowork applique la 132,
+Branche `entretiens`. **Rien n'est appliqué en base, rien n'est déployé, rien n'est fusionné** : Cowork applique la 142,
 fusionne et déploie.
 
 ## Ce qui change
@@ -29,23 +29,24 @@ fusionne et déploie.
   service-role ne sert qu'à ouvrir une **session du compte** ; toutes les écritures passent par elle (RLS, règles du
   bucket). Rejouable : n'ajoute que ce qui manque, ne remplace jamais ce que tu as modifié dans Kairo.
 
-## Migration à appliquer : 132
+## Migration à appliquer : 142
 
-- Fichier : `supabase/migrations/132_interviews.sql` — six tables (`interview`, `interview_exercise`,
+- Fichier : `supabase/migrations/142_interviews.sql` — six tables (`interview`, `interview_exercise`,
   `interview_answer`, `interview_resource`, `interview_file`, `interview_attempt`), le bucket **privé**
   `interview-files` (5 Mo, JPG / PNG / WebP) et ses trois politiques, plafonds par compte.
-- Numéro : 131 est pris par la PR #53 (ouverte) ; aucune autre PR ouverte n'a de migration.
+- Numéro : main s'arrête à 130 ; les PR ouvertes prennent 131 (#53) et 140-141 (#63, paywall, ouverte pendant ce
+  chantier) : 142 est le prochain numéro libre (d'abord écrit 132, renuméroté avant toute application).
 - Additive (rien d'existant n'est touché) et rejouable (appliquée deux fois de suite en local).
-- Retour arrière : `supabase/rollback/132_interviews_down.sql` (vider d'abord le bucket par l'API Storage ; testé en
+- Retour arrière : `supabase/rollback/142_interviews_down.sql` (vider d'abord le bucket par l'API Storage ; testé en
   local : il ne reste aucune table, fonction ni politique).
-- Sans elle, l'app tourne : la page dit « Les entretiens ne sont pas encore disponibles ». **Appliquer la 132 avant de
+- Sans elle, l'app tourne : la page dit « Les entretiens ne sont pas encore disponibles ». **Appliquer la 142 avant de
   déployer** (sinon la page reste dans cet état, rien ne casse).
 - Contrôle après application : `select count(*) from pg_policies where policyname like 'interview%';` → 9 ;
   `select public from storage.buckets where id = 'interview-files';` → `f`.
 
 ## Importer la base locale de Ben
 
-Depuis un checkout de cette branche (ou de main après fusion), **après la 132** :
+Depuis un checkout de cette branche (ou de main après fusion), **après la 142** :
 
 ```
 cd app
@@ -60,7 +61,7 @@ puis la même commande **sans `--essai`**. L'essai à blanc du 19/10 sur ce doss
 Le dossier n'est ni copié ni cité dans le dépôt. L'import ne rattache pas l'entretien à une candidature (jamais de
 rapprochement deviné) : ensuite, fiche → Candidature → **Rattacher**.
 
-## Ce que Ben doit tester (après la 132 et le déploiement)
+## Ce que Ben doit tester (après la 142 et le déploiement)
 
 1. Entretiens → l'entretien importé : 6 exercices, captures visibles (cliquer : l'image entière, Échap ferme).
 2. Rattacher à la candidature de l'entreprise : l'étape « Test en ligne » apparaît dans son parcours, la carte passe
@@ -111,7 +112,7 @@ rapprochement deviné) : ensuite, fiche → Candidature → **Rattacher**.
 
 ## Comment c'est construit
 
-- Base : `supabase/migrations/132_interviews.sql` (en-tête détaillé). Modèle et règles pures : `app/src/lib/interviews/`
+- Base : `supabase/migrations/142_interviews.sql` (en-tête détaillé). Modèle et règles pures : `app/src/lib/interviews/`
   (`model`, `input`, `import`, `import-write`, `link`, `practice`, `editing`, `captures`, `harness`) ; données :
   `db.ts` ; actions serveur : `actions.ts` ; démonstration sans base : `demo.ts` (entretiens inventés).
 - Écrans : `app/src/components/interviews/`, routes `app/src/app/(shell)/entretiens/`.

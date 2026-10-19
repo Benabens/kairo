@@ -1,5 +1,5 @@
 /**
- * Entretiens (migration 132) — le modèle, pur : ce qu'un compte garde de ses entretiens et
+ * Entretiens (migration 142) — le modèle, pur : ce qu'un compte garde de ses entretiens et
  * tests passés, leurs exercices, ses captures, ses réponses, ses ressources, et ses essais du
  * mode « S'entraîner ». Tout est privé au compte (RLS, bucket privé) ; rien n'est partagé.
  */
