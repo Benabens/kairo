@@ -158,3 +158,9 @@ def test_le_domaine_de_l_annonce():
     # Une annonce hébergée par une plateforme ne donne pas de domaine d'employeur.
     pin = cand("a-pin", "Pinterest", url="https://boards.greenhouse.io/pinterest/jobs/1")
     assert attach(msg("someone@greenhouse.io", "Hello"), [pin]) is None
+
+
+def test_un_alias_qui_reprend_le_domaine_le_rattache():
+    """docs/MAILSYNC.md § 6 : « QRT » écrit de qube-rt.com ; l'alias « Qube RT » suffit."""
+    qrt = cand("a-qrt", "QRT", keys=("qrt", "qube rt", "qube research technologies"))
+    assert attach(msg("talent@qube-rt.com", "Next steps"), [qrt]).application_id == "a-qrt"
