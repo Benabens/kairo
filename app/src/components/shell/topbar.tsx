@@ -19,6 +19,7 @@ import { GlassMenu } from "./glass-menu";
 const PAGE_NAMES: [string, string][] = [
   ["/inbox", "Inbox"],
   ["/pipeline", "Pipeline"],
+  ["/entretiens", "Entretiens"],
   ["/reseau", "Réseau"],
   ["/capture", "Capture"],
   ["/reglages", "Réglages"],
@@ -33,9 +34,9 @@ export function Topbar() {
 
   const lastRun = selectLastRun(state);
   const scanning = state.scanning;
-  // Réglages, Réseau et Capture sont transversaux aux 3 espaces : Aujourd'hui suit
+  // Réglages, Réseau, Capture et Entretiens sont transversaux aux 3 espaces : Aujourd'hui suit
   // l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
-  const global = pathname.startsWith("/reglages") || pathname.startsWith("/reseau") || pathname.startsWith("/capture");
+  const global = pathname.startsWith("/reglages") || pathname.startsWith("/reseau") || pathname.startsWith("/capture") || pathname.startsWith("/entretiens");
   const { openId } = useNetworkState();
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pageName = PAGE_NAMES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Aujourd'hui";
