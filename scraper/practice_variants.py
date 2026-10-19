@@ -24,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -119,17 +120,22 @@ def starter(variant: dict) -> str:
 
 
 def _run(code: str, tests: str, python: str) -> dict:
+    """Exécute le code écrit par le modèle dans un Python à part : mode isolé (`-I`), dossier
+    temporaire vide, et SANS l'environnement du script (qui porte les clés du compte)."""
     driver = (
         HARNESS
         + "\nimport sys, json\nargs = json.loads(sys.stdin.read())\nprint(kairo_run(args['code'], args['tests'], 2000))"
     )
-    proc = subprocess.run(
-        [python, "-c", driver],
-        input=json.dumps({"code": code, "tests": tests}),
-        capture_output=True,
-        text=True,
-        timeout=VERIFY_TIMEOUT_S,
-    )
+    with tempfile.TemporaryDirectory(prefix="kairo-variante-") as cwd:
+        proc = subprocess.run(
+            [python, "-I", "-c", driver],
+            input=json.dumps({"code": code, "tests": tests}),
+            capture_output=True,
+            text=True,
+            timeout=VERIFY_TIMEOUT_S,
+            cwd=cwd,
+            env={"PATH": "/usr/bin:/bin", "HOME": cwd, "LANG": "C.UTF-8"},
+        )
     try:
         return json.loads(proc.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):

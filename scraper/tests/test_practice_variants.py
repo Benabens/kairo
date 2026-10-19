@@ -89,6 +89,19 @@ def test_une_solution_fausse_ou_des_tests_qui_passent_sans_rien_coder_sont_refus
     assert pv.verify(empty) == ["les tests passent sans rien coder"]
 
 
+def test_le_code_du_modele_tourne_sans_les_secrets_de_l_environnement(monkeypatch):
+    # Le script charge les clés du compte dans son environnement : le code écrit par le modèle,
+    # exécuté pour la vérification, ne doit jamais les voir.
+    monkeypatch.setenv("KAIRO_TEST_SECRET", "ne-doit-pas-fuir")
+    leaky = {
+        **GOOD,
+        "signature": "leak() -> str",
+        "solution": "import os\n\ndef leak():\n    return os.environ.get('KAIRO_TEST_SECRET')\n",
+        "example_tests": "def test_rien_ne_fuit():\n    assert leak() is None\n",
+    }
+    assert pv.verify(leaky) == []
+
+
 def test_la_reponse_du_modele_se_lit_meme_entouree_de_texte():
     text = (
         "Voici l'exercice :\n```json\n"
