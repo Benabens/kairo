@@ -251,6 +251,7 @@ describe("chemins : affinités avec ton parcours", () => {
   const self = [
     { kind: "organization" as const, organizationId: "o-epfl", relation: "current" as const, source: "saisie" as const },
     { kind: "group" as const, groupId: "g1", source: "saisie" as const },
+    { kind: "city" as const, city: "Lausanne", source: "saisie" as const },
     { kind: "city" as const, city: "Strasbourg", source: "saisie" as const },
   ];
   const groups = [{ id: "g1", name: "EEIF" }, { id: "g2", name: "Recruteurs" }];

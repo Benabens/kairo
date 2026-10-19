@@ -471,7 +471,7 @@ export function findPaths(input: PathInput): PathResult {
   // Ce que chacun partage avec ton parcours.
   const selfOrgs = new Set(input.self.flatMap((t) => (t.kind === "organization" ? [`o:${t.organizationId}`] : [])));
   const selfGroups = new Set(input.self.flatMap((t) => (t.kind === "group" ? [t.groupId] : [])));
-  const selfCity = input.self.find((t): t is Extract<SelfTie, { kind: "city" }> => t.kind === "city");
+  const selfCities = input.self.flatMap((t) => (t.kind === "city" && cityKey(t.city) ? [t.city.trim()] : []));
   const groupName = new Map(input.groups.map((g) => [g.id, g.name]));
   function affinitiesOf(n: Node): AffinityItem[] {
     const out: AffinityItem[] = [];
@@ -482,7 +482,8 @@ export function findPaths(input: PathInput): PathResult {
       else out.push({ kind: "club", phrase: `${m.orgName}, comme toi` });
     }
     for (const g of n.groupIds) if (selfGroups.has(g) && groupName.has(g)) out.push({ kind: "groupe", phrase: `de ton groupe ${groupName.get(g)}` });
-    if (selfCity && cityKey(n.location) && cityKey(n.location) === cityKey(selfCity.city)) out.push({ kind: "ville", phrase: `à ${selfCity.city.trim()}, comme toi` });
+    const city = cityKey(n.location) ? selfCities.find((c) => cityKey(c) === cityKey(n.location)) : undefined;
+    if (city) out.push({ kind: "ville", phrase: `à ${city}, comme toi` });
     return out.filter((a, i) => out.findIndex((b) => b.phrase === a.phrase) === i);
   }
 
