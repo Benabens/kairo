@@ -180,3 +180,45 @@ _Avoid_: synchronisation, intégration Gmail
 **Adresse de suivi** :
 L'adresse personnelle et secrète à laquelle une personne fait suivre ses e-mails de recruteurs.
 _Avoid_: adresse de transfert, alias
+
+### Réseau : chemins vers une entreprise
+
+**Toi** :
+Le compte lui-même, point de départ de tout chemin. Ce que Kairo sait de toi, c'est **ton parcours**.
+_Avoid_ : utilisateur, moi, profil
+
+**Ton parcours** :
+Ce que tu as dit de toi au Réseau : tes écoles, tes employeurs, ta ville, les groupes dont tu fais partie. Rien n'y entre sans toi.
+_Avoid_ : profil (le profil candidat est celui du copilote)
+
+**Lien** :
+Ce qui relie deux points du Réseau (toi, un contact, une personne du carnet, une organisation, un groupe), toujours avec sa preuve.
+_Avoid_ : relation, arête, connexion
+
+**Preuve** :
+D'où Kairo tient un lien : une note de la Capture (avec sa citation), ta saisie, un import de ton carnet, ton parcours. Un lien sans preuve n'existe pas.
+_Avoid_ : source (réservé aux sources d'offres), indice
+
+**Contact direct** :
+Un contact que tu connais, d'après une preuve : ce que tu as dit de lui, une rencontre, un échange, ou sa présence dans ton carnet. Un contact sans preuve de ce genre est « connu de ton Réseau », pas direct.
+_Avoid_ : ami, connexion de 1er niveau
+
+**Carnet** :
+Les personnes importées de ton propre export LinkedIn (Connections.csv) ou de tes contacts (Google, vCard). Elles comptent comme contacts directs, mais ne sont pas des contacts du Réseau tant que tu ne les y ajoutes pas.
+_Avoid_ : connexions, import, annuaire
+
+**Chemin** :
+Une suite de liens prouvés qui va de toi à une personne liée à l'entreprise cible. Son **degré** est le nombre de personnes sur le chemin : 1er degré = tu connais directement quelqu'un qui y est.
+_Avoid_ : parcours (c'est ton parcours), route, intro
+
+**Lien fort / lien faible** :
+La chaleur d'un lien entre deux personnes : fort = famille, ami·e proche, camarade de promo ; moyen = collègue, rencontre, échange ; faible = simple connaissance, carnet seul, même employeur sans plus. Un chemin vaut son lien le plus faible.
+_Avoid_ : score, proximité
+
+**Affinité** :
+Ce qu'une personne de l'entreprise cible partage avec ton parcours, prouvé des deux côtés : même école, même employeur, même ville, même groupe. Une affinité n'est pas un chemin : elle dit à qui écrire quand personne ne fait le pont.
+_Avoid_ : point commun deviné, communauté (sauf groupe créé par toi)
+
+**À confirmer** :
+Une valeur de ton carnet qui contredit ta saisie (LinkedIn dit QRT, ta fiche dit Jane Street). Elle ne compte dans aucun chemin tant que tu n'as pas tranché ; refusée, elle n'est jamais reproposée.
+_Avoid_ : conflit, doublon

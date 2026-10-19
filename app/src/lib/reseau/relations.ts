@@ -106,7 +106,8 @@ export function relationPhrase(
   }
 }
 
-const MET_PREPOSITION = /^(au|aux|à|a|en|lors|pendant|chez|sur|dans|via|par|pour)\b/i;
+// Fin de mot explicite : `\b` ne voit pas la fin de « à » (lettre hors ASCII).
+export const MET_PREPOSITION = /^(au|aux|à|a|en|lors|pendant|chez|sur|dans|via|par|pour)(?=[\s'’]|$)/i;
 
 /**
  * « rencontré·e au ski » (le lieu commence par une préposition), sinon

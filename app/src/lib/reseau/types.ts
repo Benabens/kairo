@@ -12,6 +12,10 @@
 export type RelationKind = "current" | "past" | "intern" | "knows_someone";
 export const RELATION_KINDS: RelationKind[] = ["current", "intern", "past", "knows_someone"];
 
+/** D'où vient une ligne du Réseau : sa preuve (reseau.*.source_kind, migration 145). */
+export type SourceKind = "saisie" | "note_capture" | "import_linkedin" | "import_google" | "import_vcard" | "profil";
+export const SOURCE_KINDS: SourceKind[] = ["saisie", "note_capture", "import_linkedin", "import_google", "import_vcard", "profil"];
+
 /** reseau.org_kind */
 export type OrgKind = "entreprise" | "école" | "club" | "event";
 export const ORG_KINDS: OrgKind[] = ["entreprise", "école", "club", "event"];
@@ -45,6 +49,8 @@ export interface Affiliation {
   isPrimary: boolean;
   /** Citation de la note qui justifie le type (capture), sinon null. */
   evidence: string | null;
+  /** D'où vient le lien (migration 145) ; absent avant elle : déduit de la citation. */
+  source?: SourceKind | null;
 }
 
 /** Un contact tel que listé (reseau.person + liens + groupes). */
