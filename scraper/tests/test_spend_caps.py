@@ -146,7 +146,9 @@ class PlanCapTests(unittest.TestCase):
 
     def test_what_counts_as_a_running_subscription(self) -> None:
         """Même règle que la base (`kairo_subscribed`, migration 140) et l'app (paywall.ts)."""
+        later = (NOW + timedelta(days=20)).isoformat()
         cases = [
+            ("active", later, plans.PRO),
             ("active", None, plans.PRO),
             ("trialing", None, plans.PRO),
             ("past_due", None, plans.PRO),  # Stripe relance la carte : l'accès reste ouvert

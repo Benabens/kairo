@@ -42,6 +42,7 @@ import { supabaseConfigured } from "./supabase";
 import { createDevOwnerSupabase } from "./supabase-dev";
 import { createServerSupabase } from "./supabase-server";
 import type { SessionUser } from "./user";
+import { accessFrom } from "./paywall";
 
 /**
  * Identité de la session pour le pied de la sidebar : lue dans les claims du
@@ -152,22 +153,6 @@ export async function getServerBootstrapData(): Promise<BootstrapData> {
  * légère de SA ligne `profile` (RLS). Démo sans Supabase : oui. Colonne absente
  * (migration 030 pas encore appliquée) : oui — seul Ben existe alors.
  */
-/**
- * Paywall : ce compte a-t-il accès à Kairo ? Demandé à la base (`kairo_has_access`, migration
- * 140), qui ferme AUSSI les données (RLS) — cette réponse ne sert qu'à montrer le bon écran.
- * Sans Supabase, ou réponse illisible (migration absente, panne) : oui, la RLS reste le verrou.
- */
-export async function serverHasAccess(): Promise<boolean> {
-  try {
-    const sb = await serverReadClient();
-    if (!sb) return true;
-    const { data, error } = await sb.rpc("kairo_has_access");
-    return error ? true : data !== false;
-  } catch {
-    return true;
-  }
-}
-
 export async function serverOnboarded(): Promise<boolean> {
   const sb = await serverReadClient();
   if (!sb) return true;
@@ -177,6 +162,21 @@ export async function serverOnboarded(): Promise<boolean> {
     throw new Error(error.message);
   }
   return ((data ?? []) as { onboarded_at: string | null }[])[0]?.onboarded_at != null;
+}
+
+/**
+ * Paywall : ce compte a-t-il accès à Kairo ? Demandé à la base (`kairo_has_access`, migration
+ * 140), qui ferme AUSSI les données (RLS) — cette réponse ne sert qu'à montrer le bon écran.
+ * Sans Supabase, ou réponse illisible (migration absente, panne) : oui, la RLS reste le verrou.
+ */
+export async function serverHasAccess(): Promise<boolean> {
+  try {
+    const sb = await serverReadClient();
+    if (!sb) return true;
+    return accessFrom(await sb.rpc("kairo_has_access"));
+  } catch {
+    return true;
+  }
 }
 
 /* ------------------------------------------------------------------ */

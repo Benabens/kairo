@@ -8,12 +8,13 @@
 -- workers (service_role, BYPASSRLS) ne sont pas concernés. Les données ne sont jamais
 -- effacées : elles reviennent telles quelles avec l'abonnement.
 --
--- Le verrou est une politique RESTRICTIVE `paywall` sur chaque table d'un compte : elle
+-- Le verrou est une politique RESTRICTIVE `paywall` sur chaque table qu'un compte peut toucher
+-- (les siennes, et le catalogue partagé : offres, sources, journal des scans) : elle
 -- s'ajoute (ET) aux politiques existantes sans les réécrire. Une table ajoutée plus tard doit
 -- la porter aussi (scraper/tests/test_paywall_db.py le vérifie). Les RPC `security definer`
 -- qui enfilent un travail passent outre la RLS : un déclencheur les arrête à l'insertion.
 --
--- Activer (Cowork, après `KAIRO_PAYWALL=1` dans Vercel et un paiement live vérifié) :
+-- Activer (Cowork, après `KAIRO_PAYWALL=1` dans Vercel, docs/BILLING.md § Paywall) :
 --     update public.kairo_config set paywall = true;
 -- Désactiver : la même avec false (effet immédiat, sans déploiement).
 -- Retour arrière : supabase/rollback/140_paywall_down.sql. Additive.
@@ -101,10 +102,15 @@ begin
 end
 $$;
 
--- Les fichiers du copilote (CV, relevé, captures) : même verrou, sur leurs deux espaces
--- seulement — les autres espaces de stockage ne sont pas à Kairo.
+-- Les fichiers du copilote (CV, relevé, captures), sur leurs deux espaces seulement : sans
+-- abonnement, plus rien ne s'y dépose ni ne s'y remplace. Les relire (et les effacer) reste
+-- permis : ce sont les fichiers de la personne, que l'export du compte (141) lui rend.
 drop policy if exists paywall on storage.objects;
-create policy paywall on storage.objects as restrictive for all to authenticated
+drop policy if exists paywall_insert on storage.objects;
+drop policy if exists paywall_update on storage.objects;
+create policy paywall_insert on storage.objects as restrictive for insert to authenticated
+  with check (bucket_id not in ('apply-documents', 'apply-captures') or (select public.kairo_has_access()));
+create policy paywall_update on storage.objects as restrictive for update to authenticated
   using (bucket_id not in ('apply-documents', 'apply-captures') or (select public.kairo_has_access()))
   with check (bucket_id not in ('apply-documents', 'apply-captures') or (select public.kairo_has_access()));
 

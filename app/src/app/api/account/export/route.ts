@@ -6,6 +6,8 @@
  * autre site ne peut pas, par un simple lien, consommer les exports du jour d'un compte connecté.
  */
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DOCUMENT_BUCKET, DOCUMENTS, documentPath, type DocumentKind } from "@/lib/copilot-documents";
 import { CONTACT_EMAIL } from "@/lib/legal";
 import { errorSummary, logEvent } from "@/lib/log";
 import { createServerSupabase } from "@/lib/supabase-server";
@@ -13,6 +15,22 @@ import { createServerSupabase } from "@/lib/supabase-server";
 export const dynamic = "force-dynamic";
 
 const pgCode = (err: unknown): string => String((err as { code?: unknown } | null)?.code ?? "");
+
+/** Durée des liens des fichiers dans l'export : de quoi les télécharger, pas de les partager. */
+const FILE_LINK_SECONDS = 3600;
+
+/**
+ * Les fichiers déposés par le compte (CV, relevé) : un lien signé chacun, sous sa propre session
+ * (le stockage le lit, abonné ou non). Un fichier absent ou illisible n'y est pas ; l'export part quand même.
+ */
+async function documentLinks(sb: SupabaseClient, userId: string): Promise<{ name: string; url: string }[]> {
+  const out: { name: string; url: string }[] = [];
+  for (const kind of Object.keys(DOCUMENTS) as DocumentKind[]) {
+    const { data } = await sb.storage.from(DOCUMENT_BUCKET).createSignedUrl(documentPath(userId, kind), FILE_LINK_SECONDS);
+    if (data?.signedUrl) out.push({ name: DOCUMENTS[kind].label, url: data.signedUrl });
+  }
+  return out;
+}
 
 export async function POST(): Promise<Response> {
   const sb = await createServerSupabase();
@@ -32,7 +50,8 @@ export async function POST(): Promise<Response> {
   }
   logEvent("info", "account_export", { userId });
   const day = new Date().toISOString().slice(0, 10);
-  return new Response(JSON.stringify(data, null, 2), {
+  const files = await documentLinks(sb, userId).catch(() => []);
+  return new Response(JSON.stringify({ ...(data as object), files, files_note: `Liens valables ${FILE_LINK_SECONDS / 60} minutes.` }, null, 2), {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "content-disposition": `attachment; filename="kairo-export-${day}.json"`,

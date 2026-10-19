@@ -27,7 +27,7 @@ import {
   redirectTo,
 } from "./auth-guard";
 import { devAuthEnabled } from "./dev-auth";
-import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, paywallEnabled, paywallVerdict } from "./paywall";
+import { PAYWALL_PATH, SUBSCRIPTION_REQUIRED, accessFrom, paywallEnabled, paywallVerdict } from "./paywall";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -131,10 +131,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (isAuthed && paywallEnabled()) {
     let hasAccess = true;
     try {
-      const { data, error } = await supabase.rpc("kairo_has_access");
-      if (!error && data === false) hasAccess = false;
+      hasAccess = accessFrom(await supabase.rpc("kairo_has_access"));
     } catch {
-      /* fail-open : la base garde le verrou */
+      /* injoignable : la base garde le verrou */
     }
     const verdict = paywallVerdict({ path, method: request.method, hasAccess });
     if (verdict === "redirect") return withCookies(redirectTo(request, PAYWALL_PATH), response);

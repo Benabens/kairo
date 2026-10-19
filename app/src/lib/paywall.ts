@@ -66,12 +66,6 @@ export const SUBSCRIPTION_REQUIRED = "Abonnement requis\u00a0: abonne-toi sur Ka
 export const ACTIVE_STATUSES: readonly string[] = ["active", "trialing", "past_due"];
 export const PERIOD_GRACE_MS = 3 * 86_400_000;
 
-/**
- * Statuts Stripe d'un abonnement qui existe encore : un nouveau paiement serait un SECOND
- * abonnement (la route de paiement le refuse, 409). Il se règle dans le portail.
- */
-export const LIVE_SUBSCRIPTION_STATUSES: readonly string[] = ["active", "trialing", "past_due", "unpaid", "paused", "incomplete"];
-
 export function subscriptionRunning(
   row: { plan: string | null; status: string | null; currentPeriodEnd: string | null } | null,
   now: Date = new Date(),
@@ -80,4 +74,19 @@ export function subscriptionRunning(
   if (!row.currentPeriodEnd) return true;
   const ends = Date.parse(row.currentPeriodEnd);
   return Number.isNaN(ends) || ends > now.getTime() - PERIOD_GRACE_MS;
+}
+
+/**
+ * Statuts Stripe d'un abonnement qui existe encore : un nouveau paiement serait un SECOND
+ * abonnement (la route de paiement le refuse, 409). Il se règle dans le portail.
+ */
+export const LIVE_SUBSCRIPTION_STATUSES: readonly string[] = ["active", "trialing", "past_due", "unpaid", "paused", "incomplete"];
+
+/**
+ * La réponse de `kairo_has_access()` telle que l'app la lit (middleware, shell, extension) : seul
+ * un « non » explicite ferme. Une erreur (panne, migration absente) laisse passer : la base garde
+ * le verrou (RLS), ce n'est ici que le choix de l'écran.
+ */
+export function accessFrom(answer: { data: unknown; error: unknown }): boolean {
+  return Boolean(answer.error) || answer.data !== false;
 }

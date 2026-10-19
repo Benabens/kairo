@@ -24,6 +24,8 @@ begin
 end
 $$;
 drop policy if exists paywall on storage.objects;
+drop policy if exists paywall_insert on storage.objects;
+drop policy if exists paywall_update on storage.objects;
 drop trigger if exists paywall_guard on public.llm_job;
 drop trigger if exists paywall_guard on public.copilot_task;
 drop trigger if exists paywall_guard on public.copilot_pairing;

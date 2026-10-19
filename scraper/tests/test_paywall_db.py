@@ -272,12 +272,13 @@ def test_chaque_table_d_un_compte_porte_le_verrou(cur):
     assert missing == set()
 
 
-def test_les_fichiers_du_copilote_sont_fermes_aussi(cur):
+def test_les_fichiers_du_copilote_ne_se_deposent_plus_mais_se_relisent(cur):
     cur.execute(
-        "select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' "
-        "and policyname = 'paywall' and permissive = 'RESTRICTIVE'"
+        "select policyname, cmd from pg_policies where schemaname = 'storage' "
+        "and tablename = 'objects' and policyname like 'paywall%%' and permissive = 'RESTRICTIVE' "
+        "order by 1"
     )
-    assert cur.fetchone() is not None
+    assert cur.fetchall() == [("paywall_insert", "INSERT"), ("paywall_update", "UPDATE")]
 
 
 def test_le_proprietaire_est_celui_de_la_base(cur):

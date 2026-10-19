@@ -8,6 +8,8 @@
 -- profil de recherche, candidatures et leur historique, À faire, réglages du tableau,
 -- entreprises suivies ou « en process », profil candidat et réponses retenues du copilote,
 -- règles d'attestation, offres ajoutées à la main, notes de ses offres, tout le Réseau.
+-- Les fichiers déposés (CV, relevé) ne sont pas dans ce JSON : la route de l'app y ajoute un
+-- lien de téléchargement signé pour chacun (app/src/app/api/account/export/route.ts).
 -- Dehors : secrets chiffrés (`apply_profile_secret`), empreintes d'appairage, journaux
 -- techniques (jobs, usage, événements Stripe) et identifiants Stripe — rien de cela n'est
 -- une donnée que la personne a fournie ou peut relire utilement.
@@ -34,8 +36,7 @@ begin
     'exported_at', now(),
     'account', (select jsonb_build_object('id', u.id, 'email', u.email, 'created_at', u.created_at)
                   from auth.users u where u.id = v_uid),
-    'subscription', (select jsonb_build_object('plan', s.plan, 'status', s.status,
-                                               'current_period_end', s.current_period_end)
+    'subscription', (select jsonb_build_object('status', s.status, 'current_period_end', s.current_period_end)
                        from public.subscription s where s.user_id = v_uid),
     'profile', (select coalesce(jsonb_agg(to_jsonb(t) - 'user_id'), '[]'::jsonb)
                   from public.profile t where t.user_id = v_uid),

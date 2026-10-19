@@ -23,7 +23,7 @@ async function go(path: string, body?: unknown): Promise<void> {
 }
 
 export function PaywallActions({ action }: { action: PaywallView["action"] }) {
-  const [interval, setPeriod] = useState<BillingInterval>("monthly");
+  const [period, setPeriod] = useState<BillingInterval>("monthly");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,18 +50,18 @@ export function PaywallActions({ action }: { action: PaywallView["action"] }) {
     );
   }
 
-  const price = interval === "monthly" ? `${PRICES.monthlyEur} € par mois` : `${PRICES.yearlyEur} € par an`;
+  const price = period === "monthly" ? `${PRICES.monthlyEur} € par mois` : `${PRICES.yearlyEur} € par an`;
   return (
     <>
       <fieldset className="paywall-plans" disabled={busy}>
         <legend className="sr-only">Formule</legend>
         <label className="paywall-plan">
-          <input type="radio" name="interval" value="monthly" checked={interval === "monthly"} onChange={() => setPeriod("monthly")} />
+          <input type="radio" name="interval" value="monthly" checked={period === "monthly"} onChange={() => setPeriod("monthly")} />
           <span className="name">Mensuel</span>
           <span className="price">{PRICES.monthlyEur} € <small>par mois</small></span>
         </label>
         <label className="paywall-plan">
-          <input type="radio" name="interval" value="yearly" checked={interval === "yearly"} onChange={() => setPeriod("yearly")} />
+          <input type="radio" name="interval" value="yearly" checked={period === "yearly"} onChange={() => setPeriod("yearly")} />
           <span className="name">Annuel</span>
           <span className="price">{PRICES.yearlyEur} € <small>par an, soit {yearlyPerMonth} € par mois</small></span>
         </label>
@@ -70,7 +70,7 @@ export function PaywallActions({ action }: { action: PaywallView["action"] }) {
         type="button"
         className="btn btn-primary paywall-cta"
         disabled={busy || action === "closed"}
-        onClick={run("/api/billing/checkout", { interval })}
+        onClick={run("/api/billing/checkout", { interval: period })}
       >
         {busy ? "Ouverture du paiement…" : `S'abonner · ${price}`}
       </button>

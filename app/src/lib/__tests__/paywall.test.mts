@@ -7,7 +7,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 
-const { PAYWALL_PATH, paywallEnabled, paywallExempt, paywallVerdict, subscriptionRunning } = await import("../paywall");
+const { PAYWALL_PATH, accessFrom, paywallEnabled, paywallExempt, paywallVerdict, subscriptionRunning } = await import("../paywall");
 
 describe("paywall", () => {
   it("drapeau KAIRO_PAYWALL : éteint par défaut, allumé par 1 / true / yes / on", () => {
@@ -51,6 +51,13 @@ describe("paywall", () => {
     assert.equal(paywallVerdict({ path: "/inbox", method: "POST", hasAccess: false }), "refuse");
     assert.equal(paywallVerdict({ path: "/api/scan", method: "GET", hasAccess: false }), "refuse");
     assert.equal(paywallVerdict({ path: PAYWALL_PATH, method: "GET", hasAccess: false }), "pass");
+  });
+
+  it("réponse de la base : seul un « non » explicite ferme ; une panne laisse la RLS décider", () => {
+    assert.equal(accessFrom({ data: true, error: null }), true);
+    assert.equal(accessFrom({ data: false, error: null }), false);
+    assert.equal(accessFrom({ data: null, error: { code: "PGRST202" } }), true);
+    assert.equal(accessFrom({ data: false, error: { message: "fetch failed" } }), true);
   });
 
   it("abonnement en cours : la même règle que la base et le worker", () => {

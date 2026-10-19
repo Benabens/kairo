@@ -9,8 +9,8 @@ le 19/10 (vérifié par Cowork, CLAUDE.md).
 ## Paywall (19/10/2026)
 
 **Ce qui est fermé sans abonnement en cours** (un compte non propriétaire, `kairo_is_owner()` jamais une adresse) :
-tout. La RLS (politique RESTRICTIVE `paywall`, migration 140) ferme chaque table d'un compte, le catalogue et les deux
-espaces de fichiers du copilote ; un déclencheur arrête les RPC `security definer` qui enfilent un travail
+tout. La RLS (politique RESTRICTIVE `paywall`, migration 140) ferme chaque table d'un compte et le catalogue ; dans les
+deux espaces de fichiers du copilote, plus rien ne se dépose ni ne se remplace (les fichiers se relisent : l'export les rend) ; un déclencheur arrête les RPC `security definer` qui enfilent un travail
 (notation, Capture, copilote, appairage) ; le middleware renvoie les pages vers `/abonnement` et répond 402 aux routes
 et aux actions ; le shell et l'accueil renvoient aussi (le drapeau de la base suffit) ; les routes de l'extension
 répondent 402 (sauf déconnexion) ; les workers ne font plus aucun appel d'IA (`routing.NoSubscription`), la notation
@@ -18,14 +18,16 @@ du jour et l'e-mail du jour ne vont qu'aux abonnés. **Rien n'est effacé** : to
 
 **Ce qui reste ouvert** : sa ligne `subscription`, `/abonnement` (choix mensuel / annuel → Stripe Checkout, case CGV et
 renonciation à la rétractation), `/api/billing/*` (Checkout, portail, webhook), `/api/account/export` (ses données en
-JSON, migration 141, 3 par jour), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`. La suppression du compte
+JSON, migration 141, 3 par jour, avec un lien d'une heure vers le CV et le relevé déposés), la déconnexion (`/auth`), `/legal/*`, `/aide/*`, `/login`. La suppression du compte
 se demande par e-mail (CGU § 2), lien sur la page.
 
 **Abonnement en cours** — une seule règle, en SQL (`kairo_subscribed`), TS (`lib/paywall.ts`) et Python
 (`scoring/routing.py`) : plan `pro`, statut `active` / `trialing` / `past_due` (Stripe relance la carte), période
 finie depuis moins de 3 jours (webhook de renouvellement en retard). Résilié : l'accès reste jusqu'à la fin de la
 période (Stripe garde `active`), puis `customer.subscription.deleted` le ferme. Impayé au bout des relances
-(`unpaid` / `canceled`) : fermé ; la page propose alors le portail (pas un second abonnement).
+(`unpaid` / `canceled`) : fermé ; la page propose alors le portail (pas un second abonnement). ⚠ `past_due` garde
+l'accès pendant toutes les relances de Stripe : vérifier dans Stripe › Settings › Billing › « Manage failed payments »
+qu'après la dernière relance l'abonnement est **annulé** (ou « unpaid ») — « leave as past_due » laisserait l'accès ouvert.
 
 **Activer** (Cowork, dans cet ordre) :
 1. Migrations **140** et **141** (drapeau faux à l'application : rien ne change pour personne).
@@ -38,7 +40,8 @@ période (Stripe garde `active`), puis `customer.subscription.deleted` le ferme.
    `/abonnement` (« Abonne-toi pour entrer dans Kairo… Tout est conservé »).
 
 **Revenir en arrière** : `update public.kairo_config set paywall = false;` (immédiat, sans déploiement), puis retirer
-`KAIRO_PAYWALL`. Retour complet : `supabase/rollback/141_account_export_down.sql` puis `140_paywall_down.sql`.
+`KAIRO_PAYWALL`. Cela rend l'app et les données aux comptes sans abonnement, **pas l'IA** : il n'y a plus de plan gratuit
+dans le code (workers, quotas) — c'est la décision de Ben, indépendante du drapeau. Retour complet : `supabase/rollback/141_account_export_down.sql` puis `140_paywall_down.sql`.
 
 **Tests** : `scraper/tests/test_paywall_db.py` (deux comptes + propriétaire, toutes les tables, RPC, workers ; une
 table d'un compte ajoutée sans la politique `paywall` fait échouer le test), `test_account_export_db.py`,

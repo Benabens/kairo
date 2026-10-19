@@ -246,6 +246,14 @@ def subscription_for(client, user_id: str, now: datetime | None = None) -> dict:
     }
 
 
+def paying_subscription(client, user_id: str, now: datetime | None = None) -> dict:
+    """L'abonnement en cours du compte (plan, limites) ; sans abonnement → NoSubscription."""
+    sub = subscription_for(client, user_id, now)
+    if sub["plan"] is None:
+        raise NoSubscription()
+    return sub
+
+
 def subscribed_users(
     client, user_ids: set[str] | None = None, now: datetime | None = None
 ) -> set[str]:
@@ -310,10 +318,8 @@ def score_budget(client, user_id: str, now: datetime | None = None) -> ScoreBudg
     """Budget de notation du compte, décidé ICI (jamais par le payload du job, que le compte
     écrit lui-même). Sans abonnement → NoSubscription. Quota du jour épuisé → QuotaExceeded,
     reprise demain."""
-    sub = subscription_for(client, user_id, now)
+    sub = paying_subscription(client, user_id, now)
     plan = sub["plan"]
-    if plan is None:
-        raise NoSubscription()
     first = (
         client.table("llm_usage")
         .select("id")
@@ -351,10 +357,8 @@ def extraction_budget(client, user_id: str, now: datetime | None = None) -> int:
             f"éligibilité des comptes publics coupée ({plans.ELIGIBILITY_TOP_ENV}=0)",
             next_period_start("day", now),
         )
-    sub = subscription_for(client, user_id, now)
+    sub = paying_subscription(client, user_id, now)
     plan = sub["plan"]
-    if plan is None:
-        raise NoSubscription()
     quota_key, period = plans.QUOTA_BY_KIND["requirements"]
     limit = plans.limits_for(plan, sub["limits"])[quota_key]
     siblings = tuple(k for k, (q, _) in plans.QUOTA_BY_KIND.items() if q == quota_key)
@@ -417,9 +421,7 @@ def check_quota(
     GLOBAL (`KAIRO_SPEND_CAP_USD`) ; (2) plafond de dépense du mois de CE compte (4 $) ;
     (3) quota du plan pour ce `kind` (offres / jour, dossiers / mois…). Sinon QuotaExceeded.
     Le propriétaire n'arrive jamais ici (backend claude-cli)."""
-    sub = subscription_for(client, user_id, now)
-    if sub["plan"] is None:
-        raise NoSubscription()
+    sub = paying_subscription(client, user_id, now)
     check_global_cap(client, estimated_usd, now, engaged)
     cap = plans.spend_cap_usd(sub["plan"], sub["limits"])
     # llm_quota (plafond explicite par utilisateur) prime s'il existe.

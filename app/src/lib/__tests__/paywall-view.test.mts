@@ -24,13 +24,13 @@ describe("page d'abonnement", () => {
   });
 
   it("abonnement résilié ou expiré : réabonnement, rien n'est perdu", () => {
-    for (const status of ["canceled", "incomplete_expired"]) {
-      const v = paywallView({ ...base, status, hasCustomer: true });
-      assert.equal(v.kind, "ended", status);
-      assert.equal(v.title, "Ton abonnement a pris fin");
-      assert.match(v.lede, /données sont conservées/);
-      assert.equal(v.action, "checkout");
-    }
+    const v = paywallView({ ...base, status: "canceled", hasCustomer: true });
+    assert.equal(v.kind, "ended");
+    assert.equal(v.title, "Ton abonnement a pris fin");
+    assert.match(v.lede, /données sont conservées/);
+    assert.equal(v.action, "checkout");
+    // Premier paiement abandonné : jamais abonné, pas « ton abonnement a pris fin ».
+    assert.equal(paywallView({ ...base, status: "incomplete_expired", hasCustomer: true }).kind, "subscribe");
   });
 
   it("paiement en échec (impayé, en relance trop longue, suspendu) : le portail, pas un second abonnement", () => {

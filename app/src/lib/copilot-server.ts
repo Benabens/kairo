@@ -75,6 +75,7 @@ import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, DOCUMENTS, documentKind, docume
 import { fetchAllRows, fromDossier, OPPORTUNITY_VIEW, toDossier } from "./data";
 import { dossierHash, statusFor } from "./dossier";
 import type { Dossier } from "./types";
+import { accessFrom } from "./paywall";
 
 /** `GET /config` : ce que l'extension doit savoir avant de travailler. Se change ici, sans la publier. */
 export const COPILOT_CONFIG: CopilotConfig = {
@@ -231,14 +232,14 @@ async function sessionOf(request: Request, opts: AccountOptions = {}): Promise<S
 
 interface AccountOptions {
   /** Route ouverte sans abonnement : fermer une session d'extension se fait toujours. */
-  unpaid?: boolean;
+  withoutSubscription?: boolean;
 }
 
 /**
  * La session et son compte. L'identifiant ne sert qu'à nommer le dossier du compte dans le
  * stockage (`<compte>/…`) : ce sont les politiques du stockage qui décident, pas ce chemin.
  */
-async function accountOf(request: Request, { unpaid = false }: AccountOptions = {}): Promise<{ sb: SupabaseClient; userId: string }> {
+async function accountOf(request: Request, { withoutSubscription = false }: AccountOptions = {}): Promise<{ sb: SupabaseClient; userId: string }> {
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
   if (!token) refuse(401, "unauthenticated", SIGNED_OUT);
   const sb = clientFor(token);
@@ -257,11 +258,9 @@ async function accountOf(request: Request, { unpaid = false }: AccountOptions = 
   if (revoked.data === true) refuse(401, "unauthenticated", EXTENSION_REVOKED);
   // Paywall (lib/paywall.ts) : sans abonnement en cours, le copilote est fermé comme le reste —
   // la base le refuserait de toute façon (RLS, migration 140) ; ici, la personne lit pourquoi.
-  // Base d'avant la 140 : la fonction n'existe pas, rien n'est fermé.
-  if (!unpaid) {
-    const access = await sb.rpc("kairo_has_access");
-    if (access.error && !isMissingFunction(access.error)) throw access.error;
-    if (access.data === false) refuse(402, "subscription_required", COPILOT_SUBSCRIPTION_REQUIRED);
+  // Réponse illisible (base d'avant la 140, panne) : rien n'est fermé ici, la RLS décide.
+  if (!withoutSubscription && !accessFrom(await sb.rpc("kairo_has_access"))) {
+    refuse(402, "subscription_required", COPILOT_SUBSCRIPTION_REQUIRED);
   }
   return { sb, userId: claims.sub as string };
 }
@@ -1346,7 +1345,7 @@ export function listPairings(request: Request): Promise<Response> {
 /** `DELETE /auth/pairings/:id` (session du site) : déconnecte cette extension — sa session est fermée. */
 export function revokePairing(request: Request, id: string): Promise<Response> {
   return respond("DELETE auth/pairings", async () => {
-    const sb = await sessionOf(request, { unpaid: true });
+    const sb = await sessionOf(request, { withoutSubscription: true });
     const missing = () => refuse(404, "not_found", "Extension introuvable.");
     if (!UUID.test(id)) missing();
     const { data, error } = await sb.rpc("copilot_pairing_revoke", { p_id: id });
@@ -1359,7 +1358,7 @@ export function revokePairing(request: Request, id: string): Promise<Response> {
 /** `POST /auth/logout` (session de l'extension) : « Se déconnecter » dans le panneau ferme SA session. */
 export function authLogout(request: Request): Promise<Response> {
   return respond("POST auth/logout", async () => {
-    const sb = await sessionOf(request, { unpaid: true });
+    const sb = await sessionOf(request, { withoutSubscription: true });
     const { error } = await sb.rpc("copilot_pairing_close");
     if (error && !isMissingFunction(error)) throw error;
     return json({ ok: true });

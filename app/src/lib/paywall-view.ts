@@ -62,7 +62,9 @@ export function paywallView(input: PaywallInput): PaywallView {
   }
   const action = input.checkoutOpen ? "checkout" : "closed";
   const notice = input.checkoutOpen ? cancelled : "Le paiement n'est pas encore ouvert. Reviens un peu plus tard.";
-  if (input.status !== "none") {
+  // Un premier paiement abandonné (3-D Secure) laisse un abonnement « incomplete_expired » : ce
+  // compte n'a jamais été abonné, ce n'est pas une fin d'abonnement.
+  if (input.status !== "none" && input.status !== "incomplete_expired") {
     return view({
       kind: "ended",
       title: "Ton abonnement a pris fin",

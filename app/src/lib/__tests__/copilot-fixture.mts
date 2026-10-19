@@ -258,6 +258,9 @@ export class FakeDb {
     return { status: 200, body: { access_token, refresh_token, expires_at, email } };
   };
 
+  /** Paywall (migration 140) : comptes sans abonnement en cours, à qui `kairo_has_access` dit non. */
+  unpaid = new Set<string>();
+
   /** Règles de cadence connues de la base : action → appels permis dans la fenêtre. */
   rateRules = new Map<string, number>([["copilot_batch", 60]]);
   private rateHits = new Map<string, number>();
@@ -266,6 +269,7 @@ export class FakeDb {
     this.calls.push(`rpc ${name}`);
     const runs = this.tables.copilot_run;
     const pairings = this.tables.copilot_pairing;
+    if (name === "kairo_has_access") return { data: !(sub && this.unpaid.has(sub)), error: null };
     if (name === "company_process_list") {
       if (this.without126) return { data: null, error: pgError("PGRST202", `Could not find the function public.${name}`) };
       if (!sub) return { data: null, error: pgError("42501", `permission denied for function ${name}`) };

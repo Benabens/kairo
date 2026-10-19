@@ -92,10 +92,17 @@ def test_l_export_reste_ouvert_sans_abonnement_quand_le_paywall_ferme_tout(cur, 
 
 def test_ni_secret_ni_journal_technique_dans_l_export(cur, people):
     alice, _bob = people
+    as_admin(cur)
+    cur.execute(
+        "insert into public.subscription (user_id, plan, status, stripe_customer_id) "
+        "values (%s, 'pro', 'active', 'cus_secret')",
+        (alice,),
+    )
     data = export(cur, alice, "alice@example.org")
     for internal in ("apply_profile_secret", "copilot_pairing", "llm_job", "billing_event"):
         assert internal not in data
-    assert "stripe_customer_id" not in (data.get("subscription") or {})
+    # L'abonnement : son statut et sa fin de période, ni identifiant Stripe ni valeur interne.
+    assert set(data["subscription"]) == {"status", "current_period_end"}
 
 
 def test_un_visiteur_n_exporte_rien(db, cur):

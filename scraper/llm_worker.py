@@ -301,11 +301,6 @@ def _read_usage(path: Path | None) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def subscribers(client, user_ids: set[str]) -> set[str]:
-    """Parmi ces comptes, ceux qui ont un abonnement Pro en cours."""
-    return routing.subscribed_users(client, user_ids)
-
-
 def backends_of(backend: str) -> list[str]:
     """Les backends dont un worker prend les jobs : le sien, et — pour le worker toujours
     allumé (sdk) — les jobs sans IA de tous les comptes."""
@@ -335,7 +330,7 @@ def pick_jobs(client, backend: str, limit: int) -> list[dict]:
     first = due(NO_LLM, limit) if NO_LLM in backends_of(backend) else []
     rows = due(backend, max(limit, PICK_POOL))
     if backend == routing.SDK and len(rows) > 1:
-        pro = subscribers(client, {r["user_id"] for r in rows})
+        pro = routing.subscribed_users(client, {r["user_id"] for r in rows})
         rows = sorted(rows, key=lambda r: r["user_id"] not in pro)  # tri stable
     return [*first, *rows][:limit]
 

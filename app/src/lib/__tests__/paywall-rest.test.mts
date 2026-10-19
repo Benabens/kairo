@@ -186,7 +186,7 @@ describe("paywall de bout en bout (PostgREST local, deux comptes + propriétaire
     assert.equal(psql(`select count(*) from public.todo where user_id = '${BOB}'`), "1"); // rien d'effacé
   });
 
-  it("drapeau éteint : tout le monde retrouve tout, sans rien avoir perdu", async () => {
+  it("drapeau éteint : chacun retrouve l'app et ses données, sans rien avoir perdu", async () => {
     psql("update public.kairo_config set paywall = false;");
     assert.equal(await access(bob), true);
     assert.deepEqual(await todos(bob), ["Tâche de Bob"]);
