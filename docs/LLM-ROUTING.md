@@ -105,6 +105,29 @@ compte ne doit y passer).
 Tout le reste de l'IA Kairo (notation, échéances, exigences, candidatures) reste dans la
 file `llm_job` exécutée par le Mac, comme décrit ci-dessous.
 
+## Bilan des Échéances (20/10/2026) — par la file, jamais par Vercel
+
+La page Échéances lit un bilan libre collé par la personne (« Fait / Mardi 20/10 : 13h00–13h30
+entretien Teams… / En attente de réponse / Refus »). Vercel n'appelle aucun modèle : la route
+`POST /api/agenda/bilan` enfile un job `agenda_extract` (RPC `agenda_job_enqueue`, migration 161 :
+8 000 caractères au plus, rien d'autre dans le job, 20 par heure), et l'écran suit sa lecture
+(`GET /api/agenda/bilan/[id]`) puis ferme le job (`DELETE`, bilan et lecture effacés de la ligne).
+
+- Même voie rapide que la Capture (`FAST_LANES` dans `llm_worker.py`) : propriétaire → `claude-cli`
+  (son Mac, LaunchAgent `com.ben.kairo-capture-worker`), autres comptes → worker Railway `sdk`,
+  interrupteur `KAIRO_AGENDA_PUBLIC` (absent = ouvert), plafond global, plafond du compte, quota
+  `agenda_extractions_per_month` (30 / 300, défaut du 20/10 à confirmer par Ben) vérifiés AVANT
+  l'appel ; bilan de plus de 3 minutes, panne ou refus : job fermé avec sa raison, dite à l'écran ;
+  `agenda_job_purge` (avec le ménage de la Capture) efface tout bilan resté plus de 10 minutes.
+- **Le modèle ne fait que citer** (`scraper/agenda_extract.py`, prompt en une seule copie) : chaque
+  champ de sa réponse est un extrait du bilan, ou null ; aucune date calculée.
+- **L'app décide** (`app/src/lib/agenda/`) : chaque citation retrouvée dans le texte (sinon
+  l'élément est écarté et compté), dates lues par le code dans le fuseau du compte (`when.ts` :
+  « ~ » reste approximatif, une date illisible reste vide et le dit), rattachement aux
+  candidatures par nom ou alias explicite du Réseau (`bilan.ts`), propositions à valider.
+- Essai réel : `cd scraper && uv run python agenda_probe.py` (bilans fictifs, abonnement du
+  propriétaire). Le 20/10 : 21 éléments sur 21 cités, aucune date calculée.
+
 ## Schéma
 
 ```

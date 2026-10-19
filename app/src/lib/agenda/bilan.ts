@@ -216,6 +216,12 @@ export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanR
       const time = found(it.time);
       const when = readWhen({ date, time, duration: found(it.duration) }, ctx.today, ctx.timeZone);
       issues.push(...when.issues);
+      const plan = found(it.plan);
+      let planDay = readPlanDay(plan, ctx.today);
+      if (planDay && when.day && planDay > when.day) {
+        issues.push(`jour prévu (« ${plan} ») après la date limite`);
+        planDay = null;
+      }
       const kind = it.kind ?? "autre";
       const title = found(it.title) ?? `${KIND_LABEL[kind]}${platform ? ` ${platform}` : ""}`;
       const draft: EcheanceDraft = {
@@ -229,7 +235,7 @@ export function readBilan(text: string, raw: unknown, ctx: BilanContext): BilanR
         dueDay: when.day,
         dueAt: when.at,
         durationMin: when.durationMin,
-        planDay: readPlanDay(found(it.plan), ctx.today),
+        planDay,
         platform,
         language: found(it.language),
         link: found(it.link) && /^https?:\/\/\S+$/i.test(it.link ?? "") ? it.link : null,

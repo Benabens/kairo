@@ -223,3 +223,13 @@ test("une lecture illisible ne casse rien", () => {
   assert.deepEqual(readBilan(TEXT, "pas du json", CTX), { lines: [], dropped: 0 });
   assert.deepEqual(readBilan(TEXT, { items: [{ status: "inconnu", quote: 3 }] }, CTX), { lines: [], dropped: 1 });
 });
+
+test("un jour prévu qui tombe après la date limite n'est pas gardé : il est signalé", () => {
+  // Collé le jeudi 22/10 : « mercredi » est alors le 28/10, après la date limite du 22.
+  const ctx = { ...CTX, today: "2026-10-22" };
+  const l = readBilan(TEXT, READING, ctx).lines.find((x) => x.company === "Brightwater")!;
+  if (l.action.type !== "create") return assert.fail(l.action.type);
+  assert.equal(l.action.draft.planDay, null);
+  assert.deepEqual(l.issues, ["jour prévu (« à faire mercredi ») après la date limite"]);
+  assert.equal(l.checked, false);
+});

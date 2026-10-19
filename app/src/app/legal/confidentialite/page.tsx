@@ -115,9 +115,11 @@ export default function ConfidentialitePage() {
       <section>
         <h2>4. Intelligence artificielle</h2>
         <p>
-          La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers et la
-          lecture des notes de la Capture passent par le modèle Claude d&apos;Anthropic. Seuls les éléments
-          nécessaires à la tâche sont envoyés. Ces prestataires s&apos;engagent contractuellement à ne pas
+          La notation, l&apos;extraction des échéances et des exigences, la préparation des dossiers, la
+          lecture des notes de la Capture et celle d&apos;un bilan collé dans la page Échéances passent par le
+          modèle Claude d&apos;Anthropic. Seuls les éléments nécessaires à la tâche sont envoyés. Un bilan
+          collé n&apos;est gardé que le temps de sa lecture, quinze minutes au plus, puis effacé : seules les
+          échéances que vous validez sont enregistrées, avec la phrase du bilan qui les dit. Ces prestataires s&apos;engagent contractuellement à ne pas
           entraîner leurs modèles sur ces données. Aucune décision produisant un effet juridique n&apos;est prise
           automatiquement : une note classe des offres pour vous, c&apos;est vous qui décidez de postuler.
         </p>
