@@ -222,3 +222,64 @@ _Avoid_ : point commun deviné, communauté (sauf groupe créé par toi)
 **À confirmer** :
 Une valeur de ton carnet qui contredit ta saisie (LinkedIn dit QRT, ta fiche dit Jane Street). Elle ne compte dans aucun chemin tant que tu n'as pas tranché ; refusée, elle n'est jamais reproposée.
 _Avoid_ : conflit, doublon
+
+### Mon CV (préparation aux entretiens)
+
+**CV** :
+Le PDF que la personne a déposé dans Réglages › Copilote › Documents ; un seul par compte.
+_Avoid_ : résumé, curriculum
+
+**Ligne** :
+Un morceau du CV qui se défend seul en entretien : une formation, une expérience, une puce, un projet, une ligne de compétences ou une activité.
+_Avoid_ : entrée, item, bloc
+
+**En-tête** :
+Le haut du CV (nom, coordonnées, liens personnels) ; il est lu mais n'est pas une Ligne préparée et ne part jamais au modèle.
+
+**Découpage** :
+La liste ordonnée des Lignes du CV, proposée par des règles à partir du PDF puis corrigée par la personne.
+_Avoid_ : parsing, extraction
+
+**Ligne retirée** :
+Une Ligne qui a une Fiche mais n'est plus dans le CV actuel ; elle est gardée tant que la personne ne la supprime pas.
+
+**Fiche** :
+Tout ce qui prépare une Ligne : Histoire, Chiffres, Liens, Diagramme, Questions, Pièges, À ne pas affirmer, Notes.
+_Avoid_ : carte, note de préparation
+
+**Histoire** :
+Le récit d'une Ligne en quatre temps (situation, objectif, ce que la personne a fait, résultat).
+_Avoid_ : storytelling, pitch
+
+**Chiffre** :
+Un nombre de la Ligne et la façon de le défendre ; il vient toujours du CV ou d'une saisie de la personne.
+
+**Notes** :
+Ce que la personne sait d'une Ligne et qui n'est pas sur le CV ; une Source au même titre que le CV.
+
+**Source** :
+La Ligne du CV ou la saisie de la personne d'où vient un fait, avec le passage qui le dit.
+
+**Proposition** :
+Ce que le modèle a écrit et que la personne n'a ni repris ni écarté ; elle ne remplace jamais un texte de la personne.
+_Avoid_ : suggestion, brouillon IA
+
+**À confirmer** (d'une Proposition) :
+L'état d'une Proposition qui avance un fait sans Source vérifiée.
+
+**Piège** :
+Une formulation à éviter en entretien et celle à dire à la place.
+
+**À ne pas affirmer** :
+Une affirmation que la personne ne doit pas faire sur cette Ligne, même si elle est tentante.
+
+**Préparation** :
+Ce que Kairo assemble pour une candidature arrivée à l'étape Entretien : les Lignes les plus utiles pour ce poste, les questions de sa Famille de poste et l'Entraînement.
+_Avoid_ : prépa, brief
+
+**Famille de poste** :
+Le genre d'entretien qu'appelle une offre : quant, développement logiciel, data, ou autre.
+
+**Entraînement** :
+Une question à la fois : la personne répond, puis voit la réponse qu'elle avait préparée.
+_Avoid_ : quiz, mock
