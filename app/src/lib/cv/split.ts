@@ -155,6 +155,9 @@ export function splitCv(input: VisualLine[]): DraftLine[] {
   let entry: number | null = null; // l'entrée en cours dans la rubrique
   let last: number | null = null; // la dernière ligne produite
   let seenKnown = false;
+  // Retrait de la rubrique (PDF seulement) : une puce de liste est souvent DESSINÉE, sans « • »
+  // dans le texte ; on la reconnaît alors à son retrait par rapport aux entrées de sa rubrique.
+  let baseX: number | null = null;
 
   for (const line of lines) {
     const known = knownSection(line.text);
@@ -163,6 +166,7 @@ export function splitCv(input: VisualLine[]): DraftLine[] {
       seenKnown = true;
       entry = null;
       last = null;
+      baseX = null;
       continue;
     }
     if (!section) {
@@ -170,12 +174,17 @@ export function splitCv(input: VisualLine[]): DraftLine[] {
       continue;
     }
     const prev = last === null ? null : out[last];
-    const bullet = BULLET.test(line.text);
+    const glyph = BULLET.test(line.text);
+    if (line.y !== undefined && !glyph && baseX === null) baseX = line.x;
+    const indented = line.y !== undefined && baseX !== null && line.x > baseX + 4;
+    const bullet = glyph || indented;
     const text = line.text.replace(BULLET, "").trim();
     if (!text) continue;
 
     // Une puce coupée en deux lignes se recolle : retrait plus grand, minuscule, ou phrase ouverte.
-    if (!bullet && prev?.kind === "bullet" && !line.gapBefore) {
+    if (!glyph && prev?.kind === "bullet" && !line.gapBefore) {
+      // Puce écrite (« • ») : la suite est plus en retrait que le signe. Puce dessinée : même
+      // retrait que la puce, on la reconnaît à la minuscule ou à la phrase restée ouverte.
       const continues = line.x > prev.x + 1 || /^\p{Ll}/u.test(text) || OPEN_END.test(prev.parts.at(-1) ?? "");
       if (continues) {
         prev.parts[prev.parts.length - 1] = `${prev.parts.at(-1)} ${text}`;

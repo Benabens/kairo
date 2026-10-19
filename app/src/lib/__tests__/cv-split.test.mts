@@ -132,3 +132,19 @@ test("les liens écrits dans une ligne sont reconnus, jamais devinés", () => {
   assert.deepEqual(urlsIn("Python, C++, SQL. Node.js et Next.js"), []);
   assert.deepEqual(urlsIn("Écrire à camille.martin@example.org"), []);
 });
+
+test("des positions de PDF : une puce écrite (« • ») se recolle par son retrait, même à la majuscule", () => {
+  const at = (text: string, x: number, y: number): VisualLine => ({ text, x, y });
+  const lines = splitCv([
+    at("PROJETS", 40, 100),
+    at("Carnet — simulateur", 40, 114),
+    at("• Moteur d'appariement écrit en Rust.", 48, 128),
+    at("Tests de charge sur un portable", 56, 140),
+    at("• Interface en ligne de commande", 48, 152),
+  ]);
+  assert.deepEqual(shape(lines).map(([k, t]) => [k, t]), [
+    ["project", "Carnet — simulateur"],
+    ["bullet", "Moteur d'appariement écrit en Rust. Tests de charge sur un portable"],
+    ["bullet", "Interface en ligne de commande"],
+  ]);
+});
