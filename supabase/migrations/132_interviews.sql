@@ -140,6 +140,8 @@ create table if not exists public.interview_exercise (
 );
 
 create index if not exists interview_exercise_interview on public.interview_exercise (interview_id, position);
+-- Les plafonds comptent les lignes du compte : sans cet index, un balayage de toute la table.
+create index if not exists interview_exercise_user on public.interview_exercise (user_id);
 
 alter table public.interview_exercise enable row level security;
 drop policy if exists interview_exercise_own on public.interview_exercise;
@@ -172,6 +174,8 @@ create table if not exists public.interview_answer (
 );
 
 create index if not exists interview_answer_exercise on public.interview_answer (exercise_id, created_at);
+-- Les plafonds comptent les lignes du compte : sans cet index, un balayage de toute la table.
+create index if not exists interview_answer_user on public.interview_answer (user_id);
 
 alter table public.interview_answer enable row level security;
 drop policy if exists interview_answer_own on public.interview_answer;
@@ -209,6 +213,8 @@ create table if not exists public.interview_resource (
 );
 
 create index if not exists interview_resource_interview on public.interview_resource (interview_id, position);
+-- Les plafonds comptent les lignes du compte : sans cet index, un balayage de toute la table.
+create index if not exists interview_resource_user on public.interview_resource (user_id);
 
 alter table public.interview_resource enable row level security;
 drop policy if exists interview_resource_own on public.interview_resource;
