@@ -64,7 +64,7 @@ import { employerLikeOf, officialTarget, officialUrlProblem, rankCandidates, typ
 import { officialTargets, type OfferLine } from "./official-form-db";
 import { MOCK_APPLY_STATS } from "./mock-data";
 import { isOwner } from "./owner";
-import { createDevOwnerSupabase } from "./supabase-dev";
+import { serverSupabase } from "./server-supabase";
 import { createServerSupabase } from "./supabase-server";
 import { offerNetworkCacheKey } from "./reseau/offer-network";
 import { relationFromDb, relationRank } from "./reseau/relations";
@@ -98,15 +98,6 @@ export type JobActionResult = { ok: true; job: LlmJob | null } | { ok: false; er
 /** Résultat de `saveProfile` : les jobs que le changement a enfilés (aucun, un ou deux). */
 export type ProfileSaveResult = { ok: true; jobs: LlmJob[] } | { ok: false; error: string };
 
-/** Client serveur du contexte courant, ou `null` sans config Supabase (fixtures). */
-async function serverSupabase(): Promise<SupabaseClient | null> {
-  if (!supabaseConfigured) return null;
-  if (devAuthEnabled((await headers()).get("host"))) {
-    const dev = await createDevOwnerSupabase();
-    if (dev) return dev;
-  }
-  return createServerSupabase();
-}
 
 async function attempt(op: (sb: SupabaseClient) => Promise<void>): Promise<ActionResult> {
   try {

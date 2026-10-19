@@ -56,6 +56,8 @@ import type { CompanyProcess } from "./company-process";
 import type { OfferExpiry } from "./offer-health";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
+import { linkEffect } from "./interviews/link";
+import type { InterviewKind } from "./interviews/model";
 import type {
   Activity,
   Application,
@@ -684,7 +686,15 @@ export class AppStore {
   addEvent(
     opportunityId: string,
     step: Step,
-    opts: { occurredAt?: string; dueAt?: string | null; note?: string | null; link?: string | null; source?: ApplicationEvent["source"] } = {},
+    opts: {
+      occurredAt?: string;
+      dueAt?: string | null;
+      note?: string | null;
+      link?: string | null;
+      source?: ApplicationEvent["source"];
+      /** Faux : l'étape entre dans l'historique sans déplacer la carte (offre, refus…). */
+      moveCard?: boolean;
+    } = {},
   ): ApplicationEvent | null {
     const app = this.state.applications[opportunityId];
     if (!app) return null;
@@ -707,8 +717,28 @@ export class AppStore {
       undo: () => this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } }),
       retry: () => run(saveEventAction(persistedEvent())),
     });
-    this.syncDerived(opportunityId, list, step);
+    this.syncDerived(opportunityId, list, opts.moveCard === false ? undefined : step);
     return event;
+  }
+
+  /** La candidature d'une offre, telle qu'elle est en base (identifiant définitif). */
+  applicationIdFor(opportunityId: string): string | null {
+    const app = this.state.applications[opportunityId];
+    return app ? this.canonicalApplicationId(app.id) : null;
+  }
+
+  /**
+   * Un entretien vient d'être rattaché à la candidature : son étape datée entre dans la timeline,
+   * et la carte passe en Entretien sauf si elle est déjà plus loin (`interviews/link.ts`).
+   * Rend l'étape ajoutée, ou null si la même était déjà notée ce jour-là.
+   */
+  noteInterview(opportunityId: string, interview: { kind: InterviewKind; heldOn: string; title: string | null }): Step | null {
+    const app = this.state.applications[opportunityId];
+    if (!app) return null;
+    const effect = linkEffect(app.status, this.state.events[app.id] ?? [], interview);
+    if (!effect) return null;
+    this.addEvent(opportunityId, effect.step, { occurredAt: effect.occurredAt, note: effect.note, moveCard: effect.moveCard });
+    return effect.step;
   }
 
   /** Recalcule statut kanban + colonnes dérivées d'une candidature depuis sa timeline. */

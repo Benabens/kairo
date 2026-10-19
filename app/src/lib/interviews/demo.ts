@@ -1,0 +1,209 @@
+/**
+ * Démonstration des Entretiens sans base (mode fixtures, `supabaseConfigured` faux) : des
+ * entretiens et exercices INVENTÉS, tenus en mémoire du serveur de développement. Jamais un
+ * énoncé réel d'entreprise ici.
+ */
+import type { AnswerInput, AttemptInput, ExerciseInput, ResourceInput } from "./input";
+import type { Answer, Attempt, Capture, Exercise, Interview, InterviewFields, InterviewRecord, InterviewSummary, Resource } from "./model";
+
+const now = () => new Date().toISOString();
+
+const interviews: Interview[] = [
+  {
+    id: "7d1f2a10-0000-4000-8000-000000000001",
+    applicationId: null,
+    company: "Acme Capital",
+    role: "Quant Developer Intern",
+    title: "Order Book Assessment",
+    kind: "online_test",
+    heldOn: "2026-09-15",
+    platform: "CodeArena",
+    language: "Python (pandas, numpy)",
+    durationMinutes: 90,
+    outcome: "pending",
+    notes: "Trois exercices chronométrés, éditeur sans autocomplétion.",
+    takeaways: "Relire l'énoncé en entier avant de coder : la moitié des points tenait aux cas limites.",
+    createdAt: "2026-09-15T18:00:00.000Z",
+    updatedAt: "2026-09-15T18:00:00.000Z",
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-000000000002",
+    applicationId: null,
+    company: "Globex Markets",
+    role: "Software Engineer Intern",
+    title: null,
+    kind: "behavioral",
+    heldOn: "2026-06-03",
+    platform: "Visio",
+    language: null,
+    durationMinutes: 45,
+    outcome: "passed",
+    notes: null,
+    takeaways: null,
+    createdAt: "2026-06-03T12:00:00.000Z",
+    updatedAt: "2026-06-03T12:00:00.000Z",
+  },
+];
+
+const exercises: Exercise[] = [
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000e1",
+    interviewId: interviews[0].id,
+    position: 0,
+    title: "Fusionner deux carnets d'ordres",
+    difficulty: "medium",
+    format: "Implémentation",
+    summary: "Réunir les ordres d'achat et de vente en un carnet unique, trié.",
+    statement:
+      "On reçoit deux tables d'ordres (prix, quantité) : les achats et les ventes.\n\nÉcrire merge_books(bids, asks) qui rend une seule table avec une colonne side (« bid » ou « ask »), triée par prix décroissant pour les achats puis croissant pour les ventes.",
+    rules: ["Les quantités nulles ou négatives sont retirées.", "L'index est remis de 0 à n-1.", "Opérations vectorisées pandas."],
+    pitfalls: ["Deux ordres au même prix gardent leur ordre d'arrivée."],
+    toPractice: ["Un carnet vide d'un côté."],
+    signature: "merge_books(bids: pd.DataFrame, asks: pd.DataFrame) -> pd.DataFrame",
+    starterCode: null,
+    oralPrompt: "Pourquoi un tri stable ici ?",
+    takeaways: null,
+    tests: null,
+    timeLimitMinutes: 25,
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000e2",
+    interviewId: interviews[0].id,
+    position: 1,
+    title: "Prix moyen pondéré",
+    difficulty: "easy",
+    format: "Implémentation",
+    summary: "Le prix moyen pondéré par les volumes d'une liste de transactions.",
+    statement: "Écrire vwap(trades) : somme(prix × quantité) / somme(quantité). Une table vide rend NaN.",
+    rules: ["trades a les colonnes price et quantity."],
+    pitfalls: [],
+    toPractice: [],
+    signature: "vwap(trades: pd.DataFrame) -> float",
+    starterCode: null,
+    oralPrompt: null,
+    takeaways: null,
+    tests: "import pandas as pd\n\n\ndef test_deux_transactions():\n    trades = pd.DataFrame({\"price\": [10.0, 20.0], \"quantity\": [1, 3]})\n    assert vwap(trades) == 17.5\n",
+    timeLimitMinutes: 10,
+  },
+];
+
+const answers: Answer[] = [
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000a1",
+    exerciseId: exercises[1].id,
+    label: "Rendu",
+    language: "python",
+    code: "def vwap(trades):\n    q = trades[\"quantity\"].sum()\n    return float((trades[\"price\"] * trades[\"quantity\"]).sum() / q) if q else float(\"nan\")\n",
+    note: null,
+    recordedAt: "2026-09-15T18:40:00.000Z",
+    createdAt: "2026-09-15T18:40:00.000Z",
+  },
+];
+
+const resources: Resource[] = [
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000c1",
+    interviewId: interviews[0].id,
+    exerciseId: null,
+    title: "Documentation pandas",
+    url: "https://pandas.pydata.org/docs/",
+    note: null,
+    position: 0,
+  },
+];
+
+const captures: Capture[] = [];
+const attempts: Attempt[] = [];
+
+export function demoInterviews(): InterviewSummary[] {
+  return [...interviews]
+    .sort((a, b) => b.heldOn.localeCompare(a.heldOn))
+    .map((i) => ({ ...i, exerciseCount: exercises.filter((e) => e.interviewId === i.id).length }));
+}
+
+export function demoInterview(id: string): InterviewRecord | null {
+  const interview = interviews.find((i) => i.id === id);
+  if (!interview) return null;
+  const exs = exercises.filter((e) => e.interviewId === id).sort((a, b) => a.position - b.position);
+  const ids = new Set(exs.map((e) => e.id));
+  return {
+    interview,
+    exercises: exs,
+    answers: answers.filter((a) => ids.has(a.exerciseId)),
+    captures: captures.filter((c) => c.interviewId === id),
+    resources: resources.filter((r) => r.interviewId === id),
+  };
+}
+
+export function demoAddInterview(fields: InterviewFields, applicationId: string | null): Interview {
+  const i: Interview = { ...fields, id: crypto.randomUUID(), applicationId, takeaways: null, createdAt: now(), updatedAt: now() };
+  interviews.push(i);
+  return i;
+}
+
+export function demoUpdateInterview(id: string, patch: Partial<Interview>): Interview | null {
+  const i = interviews.find((x) => x.id === id);
+  if (!i) return null;
+  Object.assign(i, patch, { updatedAt: now() });
+  return i;
+}
+
+export function demoDeleteInterview(id: string): void {
+  const at = interviews.findIndex((x) => x.id === id);
+  if (at >= 0) interviews.splice(at, 1);
+}
+
+export function demoAddExercise(interviewId: string, input: ExerciseInput, position: number): Exercise {
+  const e: Exercise = { ...input, id: crypto.randomUUID(), interviewId, position, starterCode: null, takeaways: null, tests: null };
+  exercises.push(e);
+  return e;
+}
+
+export function demoUpdateExercise(id: string, patch: Partial<Exercise>): Exercise | null {
+  const e = exercises.find((x) => x.id === id);
+  if (!e) return null;
+  Object.assign(e, patch);
+  return e;
+}
+
+export function demoDeleteExercise(id: string): void {
+  const at = exercises.findIndex((x) => x.id === id);
+  if (at >= 0) exercises.splice(at, 1);
+}
+
+export function demoAddAnswer(exerciseId: string, input: AnswerInput): Answer {
+  const a: Answer = { ...input, id: crypto.randomUUID(), exerciseId, language: "python", recordedAt: null, createdAt: now() };
+  answers.push(a);
+  return a;
+}
+
+export function demoDeleteAnswer(id: string): void {
+  const at = answers.findIndex((x) => x.id === id);
+  if (at >= 0) answers.splice(at, 1);
+}
+
+export function demoAddResource(interviewId: string, input: ResourceInput, position: number): Resource {
+  const r: Resource = { ...input, id: crypto.randomUUID(), interviewId, exerciseId: null, position };
+  resources.push(r);
+  return r;
+}
+
+export function demoDeleteResource(id: string): void {
+  const at = resources.findIndex((x) => x.id === id);
+  if (at >= 0) resources.splice(at, 1);
+}
+
+export function demoAttempts(exerciseId: string): Attempt[] {
+  return attempts.filter((a) => a.exerciseId === exerciseId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function demoAddAttempt(exerciseId: string, input: AttemptInput): Attempt {
+  const a: Attempt = { ...input, id: crypto.randomUUID(), exerciseId, createdAt: now() };
+  attempts.push(a);
+  return a;
+}
+
+export function demoDeleteAttempt(id: string): void {
+  const at = attempts.findIndex((x) => x.id === id);
+  if (at >= 0) attempts.splice(at, 1);
+}

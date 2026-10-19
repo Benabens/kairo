@@ -1,0 +1,204 @@
+/**
+ * Entretiens (migration 132) — le modèle, pur : ce qu'un compte garde de ses entretiens et
+ * tests passés, leurs exercices, ses captures, ses réponses, ses ressources, et ses essais du
+ * mode « S'entraîner ». Tout est privé au compte (RLS, bucket privé) ; rien n'est partagé.
+ */
+
+export const INTERVIEW_KINDS = [
+  "online_test",
+  "phone_screen",
+  "technical",
+  "behavioral",
+  "case_study",
+  "final_round",
+  "other",
+] as const;
+export type InterviewKind = (typeof INTERVIEW_KINDS)[number];
+
+export const OUTCOMES = ["pending", "passed", "rejected", "no_news", "cancelled"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+export const DIFFICULTIES = ["easy", "medium", "hard"] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+
+export const ATTEMPT_STATUSES = ["passed", "failed", "error", "timeout", "no_tests"] as const;
+export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
+
+export const KIND_LABELS: Record<InterviewKind, string> = {
+  online_test: "Test en ligne",
+  phone_screen: "Appel de présélection",
+  technical: "Entretien technique",
+  behavioral: "Entretien comportemental",
+  case_study: "Étude de cas",
+  final_round: "Superday / dernier tour",
+  other: "Autre",
+};
+
+export const OUTCOME_LABELS: Record<Outcome, string> = {
+  pending: "En attente",
+  passed: "Réussi",
+  rejected: "Refusé",
+  no_news: "Sans nouvelles",
+  cancelled: "Annulé",
+};
+
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  easy: "Facile",
+  medium: "Moyen",
+  hard: "Difficile",
+};
+
+export function isKind(v: unknown): v is InterviewKind {
+  return typeof v === "string" && (INTERVIEW_KINDS as readonly string[]).includes(v);
+}
+export function isOutcome(v: unknown): v is Outcome {
+  return typeof v === "string" && (OUTCOMES as readonly string[]).includes(v);
+}
+export function isDifficulty(v: unknown): v is Difficulty {
+  return typeof v === "string" && (DIFFICULTIES as readonly string[]).includes(v);
+}
+
+/** Les champs d'un entretien que la personne saisit (formulaire, import). */
+export interface InterviewFields {
+  company: string;
+  role: string | null;
+  title: string | null;
+  kind: InterviewKind;
+  /** AAAA-MM-JJ. */
+  heldOn: string;
+  platform: string | null;
+  language: string | null;
+  durationMinutes: number | null;
+  outcome: Outcome;
+  notes: string | null;
+}
+
+export interface Interview extends InterviewFields {
+  id: string;
+  applicationId: string | null;
+  takeaways: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InterviewSummary extends Interview {
+  exerciseCount: number;
+}
+
+/** Les champs d'un exercice que la personne saisit (formulaire, import). */
+export interface ExerciseFields {
+  title: string;
+  difficulty: Difficulty | null;
+  format: string | null;
+  summary: string | null;
+  statement: string | null;
+  rules: string[];
+  pitfalls: string[];
+  toPractice: string[];
+  signature: string | null;
+  oralPrompt: string | null;
+}
+
+export interface Exercise extends ExerciseFields {
+  id: string;
+  interviewId: string;
+  position: number;
+  starterCode: string | null;
+  takeaways: string | null;
+  /** Les tests écrits par la personne dans « S'entraîner » (Python). */
+  tests: string | null;
+  timeLimitMinutes: number | null;
+}
+
+export interface Answer {
+  id: string;
+  exerciseId: string;
+  label: string | null;
+  language: string;
+  code: string;
+  note: string | null;
+  recordedAt: string | null;
+  createdAt: string;
+}
+
+export interface Capture {
+  id: string;
+  interviewId: string;
+  exerciseId: string | null;
+  path: string;
+  mime: CaptureMime;
+  bytes: number;
+  caption: string | null;
+  capturedAt: string | null;
+  position: number;
+}
+
+export interface Resource {
+  id: string;
+  interviewId: string;
+  exerciseId: string | null;
+  title: string;
+  url: string;
+  note: string | null;
+  position: number;
+}
+
+export interface TestResult {
+  name: string;
+  status: "passed" | "failed" | "error";
+  message: string | null;
+}
+
+export interface Attempt {
+  id: string;
+  exerciseId: string;
+  startedAt: string;
+  finishedAt: string;
+  elapsedSeconds: number;
+  timeLimitSeconds: number | null;
+  code: string;
+  tests: string | null;
+  status: AttemptStatus;
+  passed: number;
+  failed: number;
+  output: string | null;
+  results: TestResult[];
+  createdAt: string;
+}
+
+/** Une fiche complète : l'entretien et tout ce qui lui appartient. */
+export interface InterviewRecord {
+  interview: Interview;
+  exercises: Exercise[];
+  answers: Answer[];
+  captures: Capture[];
+  resources: Resource[];
+}
+
+export const CAPTURE_MIMES = ["image/jpeg", "image/png", "image/webp"] as const;
+export type CaptureMime = (typeof CAPTURE_MIMES)[number];
+export const CAPTURE_MAX_BYTES = 5 * 1024 * 1024;
+export const CAPTURE_BUCKET = "interview-files";
+
+export function captureExtension(mime: CaptureMime): "jpg" | "png" | "webp" {
+  return mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
+}
+
+/** Le chemin imposé par la base (`interview_file_path_check`). */
+export function capturePath(userId: string, interviewId: string, captureId: string, mime: CaptureMime): string {
+  return `${userId}/${interviewId}/${captureId}.${captureExtension(mime)}`;
+}
+
+/** Un lien de ressource : http ou https, un hôte (même règle que `interview_resource_url_check`). */
+export function isWebUrl(url: string): boolean {
+  return url.length <= 2000 && /^https?:\/\/[^\s/?#]+\S*$/.test(url);
+}
+
+/** Une clé d'import admise par la base (`*_import_key_check`). */
+export function importKey(...parts: string[]): string {
+  const key = parts
+    .map((p) => p.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, ""))
+    .filter(Boolean)
+    .join(":");
+  return key.replace(/^[^A-Za-z0-9]+/, "").slice(0, 160);
+}
