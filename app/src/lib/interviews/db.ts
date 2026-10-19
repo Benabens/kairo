@@ -11,12 +11,13 @@ import type { AnswerInput, AttemptInput, ExerciseInput, ResourceInput } from "./
 import {
   CAPTURE_BUCKET,
   capturePath,
+  isAttemptStatus,
   isDifficulty,
   isKind,
   isOutcome,
+  isTestStatus,
   type Answer,
   type Attempt,
-  type AttemptStatus,
   type Capture,
   type CaptureMime,
   type Exercise,
@@ -40,14 +41,21 @@ function isMissing(error: { code?: string }): boolean {
   return error.code === "PGRST205" || error.code === "42P01" || error.code === "PGRST202" || error.code === "42883";
 }
 
-/** Les refus de la base, dans les mots de l'écran. */
+export const WRITE_FAILED = "L'enregistrement n'a pas abouti. Réessaie.";
+
+/**
+ * Les refus de la base, dans les mots de l'écran — jamais le message brut de Postgres (anglais,
+ * noms de contraintes). Le code seul part au journal du serveur, jamais un contenu.
+ */
 function failure(error: { code?: string; message: string }): Error {
   if (isMissing(error)) return new Error(INTERVIEWS_UNAVAILABLE);
   if (/interview_file_cap/.test(error.message)) return new Error("200 captures au plus : supprime celles dont tu n'as plus besoin.");
   if (/interview_cap/.test(error.message)) return new Error("500 entretiens au plus : supprime les plus anciens.");
-  if (/_cap:/.test(error.message)) return new Error("Tu as atteint le nombre maximal de lignes pour cette fiche.");
+  if (/_cap:/.test(error.message)) return new Error("Tu as atteint le nombre maximal pour cette fiche : supprime ce qui ne sert plus.");
   if (/interview_application_owner/.test(error.message)) return new Error("Cette candidature n'existe plus.");
-  return new Error(error.message);
+  if (error.code === "23514") return new Error("Un champ est trop long ou n'a pas la forme attendue.");
+  console.warn("[kairo/entretiens] écriture refusée :", error.code ?? "sans code");
+  return new Error(WRITE_FAILED);
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -57,7 +65,7 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 const INTERVIEW_COLS =
   "id,application_id,company,role,title,kind,held_on,platform,language,duration_minutes,outcome,notes,takeaways,created_at,updated_at";
 const EXERCISE_COLS =
-  "id,interview_id,position,title,difficulty,format,summary,statement,rules,pitfalls,to_practice,signature,starter_code,oral_prompt,takeaways,tests,time_limit_minutes";
+  "id,interview_id,position,title,difficulty,format,summary,statement,rules,pitfalls,to_practice,signature,starter_code,oral_prompt,tests,time_limit_minutes";
 const ANSWER_COLS = "id,exercise_id,label,language,code,note,recorded_at,created_at";
 const CAPTURE_COLS = "id,interview_id,exercise_id,storage_path,mime,bytes,caption,captured_at,position";
 const RESOURCE_COLS = "id,interview_id,exercise_id,title,url,note,position";
@@ -100,7 +108,6 @@ export function toExercise(r: Row): Exercise {
     signature: str(r.signature),
     starterCode: str(r.starter_code),
     oralPrompt: str(r.oral_prompt),
-    takeaways: str(r.takeaways),
     tests: str(r.tests),
     timeLimitMinutes: num(r.time_limit_minutes),
   };
@@ -147,12 +154,9 @@ function toResource(r: Row): Resource {
 
 function toAttempt(r: Row): Attempt {
   const results: TestResult[] = Array.isArray(r.results)
-    ? (r.results as Row[]).flatMap((x): TestResult[] => {
-        const status = x?.status;
-        return typeof x?.name === "string" && (status === "passed" || status === "failed" || status === "error")
-          ? [{ name: x.name, status, message: str(x.message) }]
-          : [];
-      })
+    ? (r.results as Row[]).flatMap((x): TestResult[] =>
+        typeof x?.name === "string" && isTestStatus(x.status) ? [{ name: x.name, status: x.status, message: str(x.message) }] : [],
+      )
     : [];
   return {
     id: String(r.id),
@@ -163,7 +167,7 @@ function toAttempt(r: Row): Attempt {
     timeLimitSeconds: num(r.time_limit_seconds),
     code: String(r.code ?? ""),
     tests: str(r.tests),
-    status: (str(r.status) ?? "error") as AttemptStatus,
+    status: isAttemptStatus(r.status) ? r.status : "error",
     passed: num(r.passed) ?? 0,
     failed: num(r.failed) ?? 0,
     output: str(r.output),
@@ -198,6 +202,7 @@ function exerciseRow(f: Partial<ExerciseInput>): Row {
   if (f.pitfalls !== undefined) row.pitfalls = f.pitfalls;
   if (f.toPractice !== undefined) row.to_practice = f.toPractice;
   if (f.signature !== undefined) row.signature = f.signature;
+  if (f.starterCode !== undefined) row.starter_code = f.starterCode;
   if (f.oralPrompt !== undefined) row.oral_prompt = f.oralPrompt;
   if (f.timeLimitMinutes !== undefined) row.time_limit_minutes = f.timeLimitMinutes;
   return row;
@@ -334,11 +339,10 @@ export async function insertExercise(sb: SupabaseClient, interviewId: string, fi
 export async function updateExercise(
   sb: SupabaseClient,
   id: string,
-  patch: Partial<ExerciseInput> & { tests?: string | null; takeaways?: string | null },
+  patch: Partial<ExerciseInput> & { tests?: string | null },
 ): Promise<Exercise> {
   const row = exerciseRow(patch);
   if (patch.tests !== undefined) row.tests = patch.tests;
-  if (patch.takeaways !== undefined) row.takeaways = patch.takeaways;
   const { data, error } = await sb.from("interview_exercise").update(row).eq("id", id).select(EXERCISE_COLS).single();
   if (error) throw failure(error);
   return toExercise(data as Row);

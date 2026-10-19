@@ -4,8 +4,8 @@
  * colonne « Entretien » tant qu'elle n'est pas plus loin : une offre, un refus, une candidature
  * sans nouvelles ou écartée gardent leur colonne, l'étape s'ajoute seulement à l'historique.
  */
-import type { Step } from "../timeline";
-import type { ApplicationEvent, ApplicationStatus } from "../types";
+import { currentStepOf, type Step } from "../timeline";
+import type { Application, ApplicationEvent, ApplicationStatus } from "../types";
 import type { InterviewKind } from "./model";
 
 const STEP_OF_KIND: Record<InterviewKind, Step> = {
@@ -47,4 +47,12 @@ export function linkEffect(
     note: interview.title,
     moveCard: !SETTLED.includes(status),
   };
+}
+
+/**
+ * L'étape que montre la carte une fois l'entretien rattaché : la sienne, ou celle d'AVANT quand
+ * la carte est plus loin — sinon un entretien daté après un refus deviendrait l'étape courante.
+ */
+export function stepAfterLink(app: Application, eventsBefore: readonly ApplicationEvent[], effect: LinkEffect): Step {
+  return effect.moveCard ? effect.step : currentStepOf(app, [...eventsBefore]);
 }

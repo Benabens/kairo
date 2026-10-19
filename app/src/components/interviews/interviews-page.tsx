@@ -10,8 +10,10 @@ import { useState } from "react";
 import { companyHue, companyInitials } from "@/lib/logo";
 import { formatDateShort } from "@/lib/format";
 import { KIND_LABELS, OUTCOME_LABELS, type InterviewSummary } from "@/lib/interviews/model";
+import { useAppState, useAppStore } from "@/lib/store";
 import { Icon } from "@/components/ui/icons";
 import { InterviewForm } from "./interview-form";
+import { MetaItems } from "./meta-line";
 
 function byYear(list: InterviewSummary[]): [string, InterviewSummary[]][] {
   const groups = new Map<string, InterviewSummary[]>();
@@ -32,8 +34,15 @@ export function OutcomeBadge({ outcome }: { outcome: InterviewSummary["outcome"]
 
 export function InterviewsPage({ initial }: { initial: { available: true; value: InterviewSummary[] } | { available: false } }) {
   const router = useRouter();
+  const store = useAppStore();
+  const state = useAppState();
   const [adding, setAdding] = useState(false);
   const list = initial.available ? initial.value : [];
+  // Le poste : celui saisi, sinon celui de la candidature rattachée, sinon l'intitulé du test.
+  const roleOf = (i: InterviewSummary): string | null => {
+    const linked = i.applicationId ? store.applicationById(i.applicationId) : null;
+    return i.role ?? (linked ? state.opportunities[linked.opportunityId]?.title ?? null : null) ?? i.title;
+  };
 
   return (
     <div className="scroll">
@@ -97,20 +106,23 @@ export function InterviewsPage({ initial }: { initial: { available: true; value:
                     <span className="f-body">
                       <span className="f-title">
                         <b>{i.company}</b>
-                        {i.role || i.title ? <span className="role"> · {i.role ?? i.title}</span> : null}
+                        {roleOf(i) ? <span className="role"> · {roleOf(i)}</span> : null}
                       </span>
                       <span className="f-meta">
-                        {meta(i).map((m, n) => (
-                          <span key={m}>{n > 0 ? <span className="sep" aria-hidden="true">· </span> : null}{m}</span>
-                        ))}
-                        {i.exerciseCount > 0 ? <span><span className="sep" aria-hidden="true">· </span>{i.exerciseCount} exercice{i.exerciseCount > 1 ? "s" : ""}</span> : null}
-                        {i.applicationId ? (
-                          <span className="iv-linked"><span className="sep" aria-hidden="true">· </span><Icon name="link" size={12} /> Candidature</span>
-                        ) : null}
+                        <MetaItems
+                          items={[
+                            ...meta(i),
+                            ...(i.exerciseCount > 0 ? [`${i.exerciseCount} exercice${i.exerciseCount > 1 ? "s" : ""}`] : []),
+                            ...(i.applicationId ? [<span key="c" className="iv-linked"><Icon name="link" size={12} /> Candidature</span>] : []),
+                          ]}
+                        />
                       </span>
+                      {i.notes ? <span className="iv-note">{i.notes}</span> : null}
                     </span>
-                    <OutcomeBadge outcome={i.outcome} />
-                    <span className="iv-date">{formatDateShort(`${i.heldOn}T12:00:00Z`)}</span>
+                    <span className="iv-right">
+                      <OutcomeBadge outcome={i.outcome} />
+                      <span className="iv-date">{formatDateShort(`${i.heldOn}T12:00:00Z`)}</span>
+                    </span>
                   </Link>
                 ))}
               </div>

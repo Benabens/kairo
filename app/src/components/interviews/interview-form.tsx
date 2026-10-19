@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { localToday, processOf } from "@/lib/company-process";
 import { APPLICATION_STATUS_LABELS } from "@/lib/constants";
 import { createInterviewAction, updateInterviewAction } from "@/lib/interviews/actions";
-import { INTERVIEW_KINDS, KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type Interview } from "@/lib/interviews/model";
+import { DEFAULT_KIND, INTERVIEW_KINDS, KIND_LABELS, OUTCOMES, OUTCOME_LABELS, type Interview } from "@/lib/interviews/model";
 import { orgNameKey } from "@/lib/reseau/capture";
 import { useAppState, useAppStore } from "@/lib/store";
 import { STEP_LABELS } from "@/lib/timeline";
@@ -25,7 +25,7 @@ function initial(i: Interview | null): Fields {
     company: i?.company ?? "",
     role: i?.role ?? "",
     title: i?.title ?? "",
-    kind: i?.kind ?? "online_test",
+    kind: i?.kind ?? DEFAULT_KIND,
     heldOn: i?.heldOn ?? localToday(),
     platform: i?.platform ?? "",
     language: i?.language ?? "",
@@ -79,6 +79,14 @@ export function InterviewForm({
       .sort((a, b) => Number(b.sameCompany) - Number(a.sameCompany) || a.label.localeCompare(b.label, "fr"));
   }, [state.applications, state.opportunities, store, companyKey]);
 
+  /** Une candidature choisie remplit l'entreprise et le poste encore vides (jamais ce qui est tapé). */
+  function pickApplication(id: string) {
+    setApplicationId(id);
+    const app = id ? store.applicationById(id) : null;
+    const opp = app ? state.opportunities[app.opportunityId] : null;
+    if (opp) setF((x) => ({ ...x, company: x.company.trim() ? x.company : opp.company, role: x.role.trim() ? x.role : opp.title }));
+  }
+
   const inProcess = f.company.trim() ? processOf(f.company, state.companyProcesses) : null;
   const offerProcess = !interview && f.outcome === "pending" && f.company.trim() !== "" && !inProcess;
 
@@ -101,7 +109,7 @@ export function InterviewForm({
     if (link && link !== interview?.applicationId) {
       const opt = options.find((o) => o.applicationId === link);
       const step = opt ? store.noteInterview(opt.opportunityId, saved) : null;
-      if (step) toast.success(`Rattaché à ta candidature : l'étape « ${STEP_LABELS[step]} » est ajoutée à sa timeline.`);
+      if (step) toast.success(`Rattaché à ta candidature : l'étape « ${STEP_LABELS[step]} » s'ajoute à son parcours.`);
     }
     if (offerProcess && markProcess) {
       const problem = await store.saveCompanyProcess(saved.company, saved.heldOn, null);
@@ -162,12 +170,12 @@ export function InterviewForm({
         </label>
         <label className="iv-field">
           <span>Candidature <i>facultatif</i></span>
-          <select className="field-in iv-select" value={applicationId} onChange={(e) => setApplicationId(e.target.value)}>
+          <select className="field-in iv-select" value={applicationId} onChange={(e) => pickApplication(e.target.value)}>
             <option value="">Aucune</option>
             {options.map((o) => <option key={o.applicationId} value={o.applicationId}>{o.label}</option>)}
           </select>
           {applicationId && applicationId !== interview?.applicationId ? (
-            <span className="hint">L&apos;étape s&apos;ajoute à sa timeline ; la carte passe en Entretien si elle n&apos;est pas plus loin.</span>
+            <span className="hint">L&apos;étape s&apos;ajoute à son parcours ; la carte passe en Entretien si elle n&apos;est pas plus loin.</span>
           ) : null}
         </label>
         <label className="iv-field wide">

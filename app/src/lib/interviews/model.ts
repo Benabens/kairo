@@ -24,6 +24,10 @@ export type Difficulty = (typeof DIFFICULTIES)[number];
 export const ATTEMPT_STATUSES = ["passed", "failed", "error", "timeout", "no_tests"] as const;
 export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
 
+/** Le verdict d'UN test écrit par la personne. */
+export const TEST_STATUSES = ["passed", "failed", "error"] as const;
+export type TestStatus = (typeof TEST_STATUSES)[number];
+
 export const KIND_LABELS: Record<InterviewKind, string> = {
   online_test: "Test en ligne",
   phone_screen: "Appel de présélection",
@@ -48,6 +52,17 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
   hard: "Difficile",
 };
 
+export const ATTEMPT_STATUS_LABELS: Record<AttemptStatus, string> = {
+  passed: "Tout passe",
+  failed: "Des tests échouent",
+  error: "Erreur",
+  timeout: "Arrêté",
+  no_tests: "Sans test",
+};
+
+/** Le type par défaut d'un entretien saisi (formulaire, base, saisie inconnue). */
+export const DEFAULT_KIND: InterviewKind = "technical";
+
 export function isKind(v: unknown): v is InterviewKind {
   return typeof v === "string" && (INTERVIEW_KINDS as readonly string[]).includes(v);
 }
@@ -56,6 +71,12 @@ export function isOutcome(v: unknown): v is Outcome {
 }
 export function isDifficulty(v: unknown): v is Difficulty {
   return typeof v === "string" && (DIFFICULTIES as readonly string[]).includes(v);
+}
+export function isAttemptStatus(v: unknown): v is AttemptStatus {
+  return typeof v === "string" && (ATTEMPT_STATUSES as readonly string[]).includes(v);
+}
+export function isTestStatus(v: unknown): v is TestStatus {
+  return typeof v === "string" && (TEST_STATUSES as readonly string[]).includes(v);
 }
 
 /** Les champs d'un entretien que la personne saisit (formulaire, import). */
@@ -96,6 +117,8 @@ export interface ExerciseFields {
   pitfalls: string[];
   toPractice: string[];
   signature: string | null;
+  /** Le code fourni par l'énoncé : le départ de « S'entraîner ». */
+  starterCode: string | null;
   oralPrompt: string | null;
 }
 
@@ -103,8 +126,6 @@ export interface Exercise extends ExerciseFields {
   id: string;
   interviewId: string;
   position: number;
-  starterCode: string | null;
-  takeaways: string | null;
   /** Les tests écrits par la personne dans « S'entraîner » (Python). */
   tests: string | null;
   timeLimitMinutes: number | null;
@@ -145,7 +166,7 @@ export interface Resource {
 
 export interface TestResult {
   name: string;
-  status: "passed" | "failed" | "error";
+  status: TestStatus;
   message: string | null;
 }
 

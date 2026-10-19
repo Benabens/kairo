@@ -2399,7 +2399,11 @@ button.todo-body .todo-text { text-decoration: underline transparent; text-under
 .iv-add-answer { margin-top: 8px; }
 
 /* Rangée d'un entretien : tuile · corps · résultat · date */
-.iv-row { grid-template-columns: auto minmax(0, 1fr) auto auto; color: inherit; text-decoration: none; }
+/* .feed-row.iv-row : plus précis que la grille de l'Inbox sous 860 px (score · tuile · corps). */
+.feed-row.iv-row { grid-template-columns: auto minmax(0, 1fr) auto; color: inherit; text-decoration: none; }
+.iv-right { display: flex; align-items: center; gap: 14px; }
+.iv-row .f-title { display: block; }   /* <span> dans un lien : sans bloc, le texte ne se rogne pas */
+.iv-note { display: block; margin-top: 4px; font-size: 1.2rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .iv-row:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 .iv-row .f-title b { font-weight: 600; }
 .iv-row .f-title .role { font-weight: 500; color: var(--ink-2); }
@@ -2592,8 +2596,8 @@ select.field-in.iv-select { appearance: none; padding-right: 30px; background-im
 }
 @media (max-width: 720px) {
   .iv-grid { grid-template-columns: minmax(0, 1fr); }
-  .iv-row { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .iv-row .iv-outcome { display: none; }
+  .iv-right { flex-direction: column; align-items: flex-end; gap: 6px; }
+  .iv-row .f-title { white-space: normal; text-wrap: pretty; }
   .iv-date { width: auto; }
   .iv-ex-body { padding-left: 16px; }
   .iv-ex-title b, .iv-ex-title span { white-space: normal; flex-wrap: wrap; }

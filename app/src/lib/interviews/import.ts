@@ -4,8 +4,9 @@
  * écarté avec sa raison. Le script `scripts/import-interviews.mts` lit les fichiers, puis écrit ce
  * plan sous la session du compte (RLS) ; rien n'est lu ni écrit ici.
  *
- * Chaque ligne porte une clé d'import stable, tirée des identifiants de la base : rejouer
- * l'import met à jour au lieu de doubler (clé unique par compte, migration 132).
+ * Chaque ligne porte une clé d'import stable, tirée des identifiants de la base (unique par
+ * compte, migration 132) : rejouer l'import n'ajoute que ce qui manque, sans doubler ni
+ * remplacer ce que la personne a modifié depuis dans Kairo.
  */
 import {
   importKey,
@@ -200,6 +201,7 @@ export function planImport(raw: unknown, codeFiles: Record<string, string>): Pla
       pitfalls: lines(ex.pitfalls),
       toPractice: lines(ex.practice),
       signature: text(ex.function, 500),
+      starterCode: typeof ex.starter_code === "string" && ex.starter_code.trim() ? ex.starter_code.slice(0, 50000) : null,
       oralPrompt: text(ex.oral_prompt, 2000),
     });
 

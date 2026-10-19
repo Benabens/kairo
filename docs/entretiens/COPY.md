@@ -47,8 +47,8 @@ exemples (les placeholders disent ce qu'on attend, pas une entreprise).
 
 - Fil : « Entretiens / {entreprise} ».
 - Sections : **Exercices** (compteur) · **Ressources** · **Notes** · **Ce que j'en retiens**.
-- Exercice : Signature · Consigne · Règles · Pièges · À retravailler · Question orale · Captures ·
-  Mes réponses ; action principale **S'entraîner**.
+- Exercice : Signature · Consigne · Code fourni · Règles · Pièges · À retravailler · Question orale ·
+  Captures · Mes réponses ; action principale **S'entraîner**.
 - Ajouts : **Ajouter un exercice** · **Ajouter des captures** · **Ajouter une réponse** · **Ajouter un lien**.
 - Captures, aide : « JPG, PNG ou WebP, 5 Mo au plus. Elles restent privées : toi seul les vois. »
 - Captures, erreurs : « « {nom} » n'est pas une image JPG, PNG ou WebP. » · « « {nom} » dépasse 5 Mo. » ·
@@ -57,7 +57,8 @@ exemples (les placeholders disent ce qu'on attend, pas une entreprise).
 - Lien, erreur : « L'adresse doit commencer par https:// ou http://. »
 - Suppression en deux temps : **Supprimer l'entretien** → **Confirmer la suppression**, avec
   « Ses exercices, captures, réponses et essais seront supprimés. Ta candidature garde son historique. »
-- Rattachement : « Rattaché à ta candidature : l'étape {étape} est ajoutée à sa timeline. »
+- Rattachement : « Rattaché à ta candidature : l'étape « {étape} » s'ajoute à son parcours. » (« Parcours » est le nom
+  de cette section dans la fiche d'une offre : jamais « timeline » à l'écran.)
 
 ## S'entraîner
 
@@ -74,8 +75,9 @@ exemples (les placeholders disent ce qu'on attend, pas une entreprise).
   20 s : une boucle sans fin ? » ; section **Sortie**.
 - Enregistrer : **Enregistrer l'essai** → « Essai enregistré. » ; échec « L'essai n'a pas pu être
   enregistré. Réessaie. »
-- Historique **Mes essais** : date · résultat · « 3/4 » · temps ; **Reprendre ce code**. Vide : « Pas
-  encore d'essai enregistré. Lance tes tests, puis enregistre ton essai. »
+- Historique **Mes essais** : résultat · date · « 3/4 tests » · temps « sur » la limite ; **Reprendre ce
+  code** (avec « Annuler »). Au-delà de 50 : « Les 50 derniers sont gardés ». Vide : « Pas encore d'essai
+  enregistré. Lance tes tests, puis enregistre ton essai. »
 - Hors Python : « S'entraîner lance du Python dans ton navigateur ; cet entretien est en {langage}. »
-- Confidentialité, sous l'éditeur : « Ton code tourne dans ce navigateur. Il n'est gardé que si tu
-  enregistres un essai. »
+- Confidentialité, sous l'éditeur : « Ton code tourne dans ce navigateur. Ton brouillon reste sur cet
+  appareil ; tes tests et les essais que tu enregistres vont dans ton compte, visibles de toi seul. »

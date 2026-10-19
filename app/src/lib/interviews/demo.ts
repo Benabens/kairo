@@ -62,7 +62,6 @@ const exercises: Exercise[] = [
     signature: "merge_books(bids: pd.DataFrame, asks: pd.DataFrame) -> pd.DataFrame",
     starterCode: null,
     oralPrompt: "Pourquoi un tri stable ici ?",
-    takeaways: null,
     tests: null,
     timeLimitMinutes: 25,
   },
@@ -81,7 +80,6 @@ const exercises: Exercise[] = [
     signature: "vwap(trades: pd.DataFrame) -> float",
     starterCode: null,
     oralPrompt: null,
-    takeaways: null,
     tests: "import pandas as pd\n\n\ndef test_deux_transactions():\n    trades = pd.DataFrame({\"price\": [10.0, 20.0], \"quantity\": [1, 3]})\n    assert vwap(trades) == 17.5\n",
     timeLimitMinutes: 10,
   },
@@ -154,7 +152,7 @@ export function demoDeleteInterview(id: string): void {
 }
 
 export function demoAddExercise(interviewId: string, input: ExerciseInput, position: number): Exercise {
-  const e: Exercise = { ...input, id: crypto.randomUUID(), interviewId, position, starterCode: null, takeaways: null, tests: null };
+  const e: Exercise = { ...input, id: crypto.randomUUID(), interviewId, position, tests: null };
   exercises.push(e);
   return e;
 }

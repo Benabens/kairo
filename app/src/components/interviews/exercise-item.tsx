@@ -11,6 +11,7 @@ import { addAnswerAction, addExerciseAction, deleteAnswerAction, deleteExerciseA
 import { DIFFICULTIES, DIFFICULTY_LABELS, type Answer, type Capture, type Exercise } from "@/lib/interviews/model";
 import { Icon } from "@/components/ui/icons";
 import { CaptureStrip } from "./capture-strip";
+import { MetaItems } from "./meta-line";
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
@@ -75,7 +76,7 @@ export function ExerciseItem({
         <span className="iv-ex-title">
           <b>{exercise.title}</b>
           {meta.length ? (
-            <span>{meta.map((m, n) => <span key={m}>{n > 0 ? <span className="sep" aria-hidden="true">· </span> : null}{m}</span>)}</span>
+            <span><MetaItems items={meta} /></span>
           ) : null}
         </span>
         <span className="iv-ex-acts">
@@ -109,6 +110,12 @@ export function ExerciseItem({
               <div className="iv-block">
                 <h3>Consigne</h3>
                 <p>{exercise.statement}</p>
+              </div>
+            ) : null}
+            {exercise.starterCode ? (
+              <div className="iv-block">
+                <h3>Code fourni</h3>
+                <pre className="iv-code" tabIndex={0} aria-label="Code fourni par l'énoncé">{exercise.starterCode}</pre>
               </div>
             ) : null}
             <List title="Règles" items={exercise.rules} />
@@ -200,7 +207,7 @@ function AnswerForm({ exerciseId, onSaved, onCancel }: { exerciseId: string; onS
   );
 }
 
-type ExFields = Record<"title" | "difficulty" | "format" | "timeLimitMinutes" | "signature" | "statement" | "rules" | "pitfalls" | "toPractice" | "oralPrompt", string>;
+type ExFields = Record<"title" | "difficulty" | "format" | "timeLimitMinutes" | "signature" | "starterCode" | "statement" | "rules" | "pitfalls" | "toPractice" | "oralPrompt", string>;
 
 function exFields(e: Exercise | null): ExFields {
   return {
@@ -209,6 +216,7 @@ function exFields(e: Exercise | null): ExFields {
     format: e?.format ?? "",
     timeLimitMinutes: e?.timeLimitMinutes ? String(e.timeLimitMinutes) : "",
     signature: e?.signature ?? "",
+    starterCode: e?.starterCode ?? "",
     statement: e?.statement ?? "",
     rules: (e?.rules ?? []).join("\n"),
     pitfalls: (e?.pitfalls ?? []).join("\n"),
@@ -284,6 +292,10 @@ export function ExerciseForm({
         <label className="iv-field wide">
           <span>Consigne <i>facultatif</i></span>
           <textarea className="field-in" value={f.statement} onChange={set("statement")} rows={5} maxLength={50000} />
+        </label>
+        <label className="iv-field wide">
+          <span>Code fourni <i>facultatif, le départ de S&apos;entraîner</i></span>
+          <textarea className="field-in iv-code" value={f.starterCode} onChange={set("starterCode")} rows={5} maxLength={50000} spellCheck={false} />
         </label>
         <label className="iv-field">
           <span>Règles <i>une par ligne</i></span>

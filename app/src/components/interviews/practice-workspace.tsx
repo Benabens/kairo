@@ -12,10 +12,11 @@ import { toast } from "sonner";
 import { formatDateTime } from "@/lib/format";
 import { captureUrlsAction, patchExerciseAction, saveAttemptAction } from "@/lib/interviews/actions";
 import type { RunResult } from "@/lib/interviews/harness";
-import { DIFFICULTY_LABELS, type Answer, type Attempt, type AttemptStatus, type Capture, type Exercise, type Interview } from "@/lib/interviews/model";
+import { ATTEMPT_STATUS_LABELS, DIFFICULTY_LABELS, type Answer, type Attempt, type Capture, type Exercise, type Interview } from "@/lib/interviews/model";
 import { clock, defaultTimeLimitMinutes, formatClock, starterCode, type ClockPhase } from "@/lib/interviews/practice";
 import { Icon } from "@/components/ui/icons";
 import { CodeEditor } from "./code-editor";
+import { MetaItems } from "./meta-line";
 import { usePython } from "./use-python";
 
 const TESTS_TEMPLATE = `# Mes tests : chaque fonction dont le nom commence par test est lancée, dans l'ordre.
@@ -24,14 +25,6 @@ const TESTS_TEMPLATE = `# Mes tests : chaque fonction dont le nom commence par t
 # def test_cas_simple():
 #     assert ma_fonction(...) == ...
 `;
-
-const STATUS_LABELS: Record<AttemptStatus, string> = {
-  passed: "Tout passe",
-  failed: "Des tests échouent",
-  error: "Erreur",
-  timeout: "Arrêté",
-  no_tests: "Sans test",
-};
 
 interface Draft {
   code: string;
@@ -132,10 +125,14 @@ export function PracticeWorkspace({
     return () => window.clearInterval(t);
   }, [startedAt]);
 
-  useEffect(() => {
-    if (captures.length === 0) return;
+  // URL signées de 5 minutes : redemandées à l'arrivée, puis quand une image ne se charge plus (au plus une fois par minute).
+  const signedAt = useRef(0);
+  const refreshUrls = useCallback(() => {
+    if (captures.length === 0 || Date.now() - signedAt.current < 60_000) return;
+    signedAt.current = Date.now();
     void captureUrlsAction(interview.id).then((res) => res.ok && setUrls(res.value));
   }, [captures.length, interview.id]);
+  useEffect(() => refreshUrls(), [refreshUrls]);
 
   const limitMinutes = Number.parseInt(limit, 10);
   const limitSeconds = Number.isInteger(limitMinutes) && limitMinutes >= 1 && limitMinutes <= 600 ? limitMinutes * 60 : null;
@@ -247,7 +244,7 @@ export function PracticeWorkspace({
         <article className="pr-brief" aria-labelledby="pr-title">
           <header>
             <h1 id="pr-title">{exercise.title}</h1>
-            <p className="meta">{meta.map((m, n) => <span key={m}>{n > 0 ? <span className="sep" aria-hidden="true">· </span> : null}{m}</span>)}</p>
+            <p className="meta"><MetaItems items={meta} /></p>
           </header>
           {exercise.summary ? <p className="iv-prose">{exercise.summary}</p> : null}
           {exercise.signature ? (
@@ -266,7 +263,7 @@ export function PracticeWorkspace({
                   urls[cap.path] ? (
                     <a key={cap.id} className="iv-shot" href={urls[cap.path]} target="_blank" rel="noopener noreferrer" aria-label={`Capture ${i + 1}${cap.caption ? ` : ${cap.caption}` : ""} (nouvel onglet)`}>
                       {/* eslint-disable-next-line @next/next/no-img-element -- URL signée courte du bucket privé. */}
-                      <img src={urls[cap.path]} alt="" loading="lazy" />
+                      <img src={urls[cap.path]} alt="" loading="lazy" onError={refreshUrls} />
                       {cap.caption ? <figcaption>{cap.caption}</figcaption> : null}
                     </a>
                   ) : (
@@ -349,13 +346,17 @@ export function PracticeWorkspace({
               </div>
             ) : null}
           </div>
-          <p className="pr-privacy">Ton code tourne dans ce navigateur. Il n&apos;est gardé que si tu enregistres un essai.</p>
+          <p className="pr-privacy">
+            Ton code tourne dans ce navigateur. Ton brouillon reste sur cet appareil ; tes tests et les essais que tu enregistres
+            vont dans ton compte, visibles de toi seul.
+          </p>
 
           <section className="dcard pr-history" aria-labelledby="pr-hist-h">
             <div className="dcard-head">
               <Icon name="clock" size={16} className="dcard-ico" />
               <h2 id="pr-hist-h">Mes essais</h2>
               <span className="dcount">{attempts.length}</span>
+              {attempts.length >= 50 ? <span className="dcard-hint">Les 50 derniers sont gardés</span> : null}
             </div>
             {attempts.length === 0 ? (
               <p className="dempty iv-dempty">Pas encore d&apos;essai enregistré. Lance tes tests, puis enregistre ton essai.</p>
@@ -363,7 +364,7 @@ export function PracticeWorkspace({
               <div className="dlist">
                 {attempts.map((a) => (
                   <div key={a.id} className="ag-row pr-attempt">
-                    <span className={`iv-outcome ${a.status === "passed" ? "passed" : a.status === "no_tests" ? "" : "rejected"}`}>{STATUS_LABELS[a.status]}</span>
+                    <span className={`iv-outcome ${a.status === "passed" ? "passed" : a.status === "no_tests" ? "" : "rejected"}`}>{ATTEMPT_STATUS_LABELS[a.status]}</span>
                     <span className="pr-attempt-meta">
                       <span>{formatDateTime(a.createdAt)}</span>
                       {a.passed + a.failed > 0 ? (

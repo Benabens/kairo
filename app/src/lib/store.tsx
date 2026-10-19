@@ -56,7 +56,7 @@ import type { CompanyProcess } from "./company-process";
 import type { OfferExpiry } from "./offer-health";
 import { dossierHash, isClosedSensitive, statusFor, withBenValue } from "./dossier";
 import { KANBAN_OF_STEP, currentStepOf, nextActionFor, type Step } from "./timeline";
-import { linkEffect } from "./interviews/link";
+import { linkEffect, stepAfterLink } from "./interviews/link";
 import type { InterviewKind } from "./interviews/model";
 import type {
   Activity,
@@ -692,8 +692,8 @@ export class AppStore {
       note?: string | null;
       link?: string | null;
       source?: ApplicationEvent["source"];
-      /** Faux : l'étape entre dans l'historique sans déplacer la carte (offre, refus…). */
-      moveCard?: boolean;
+      /** L'étape que la carte montre ensuite (par défaut, celle qu'on ajoute). */
+      currentStep?: Step;
     } = {},
   ): ApplicationEvent | null {
     const app = this.state.applications[opportunityId];
@@ -717,8 +717,13 @@ export class AppStore {
       undo: () => this.set({ events: { ...this.state.events, [app.id]: (this.state.events[app.id] ?? []).filter((e) => e.id !== event.id) } }),
       retry: () => run(saveEventAction(persistedEvent())),
     });
-    this.syncDerived(opportunityId, list, opts.moveCard === false ? undefined : step);
+    this.syncDerived(opportunityId, list, opts.currentStep ?? step);
     return event;
+  }
+
+  /** La candidature dont l'identifiant (en base) est celui-ci, ou null. */
+  applicationById(applicationId: string): Application | null {
+    return Object.values(this.state.applications).find((a) => this.canonicalApplicationId(a.id) === applicationId) ?? null;
   }
 
   /** La candidature d'une offre, telle qu'elle est en base (identifiant définitif). */
@@ -735,9 +740,14 @@ export class AppStore {
   noteInterview(opportunityId: string, interview: { kind: InterviewKind; heldOn: string; title: string | null }): Step | null {
     const app = this.state.applications[opportunityId];
     if (!app) return null;
-    const effect = linkEffect(app.status, this.state.events[app.id] ?? [], interview);
+    const before = this.state.events[app.id] ?? [];
+    const effect = linkEffect(app.status, before, interview);
     if (!effect) return null;
-    this.addEvent(opportunityId, effect.step, { occurredAt: effect.occurredAt, note: effect.note, moveCard: effect.moveCard });
+    this.addEvent(opportunityId, effect.step, {
+      occurredAt: effect.occurredAt,
+      note: effect.note,
+      currentStep: stepAfterLink(app, before, effect),
+    });
     return effect.step;
   }
 

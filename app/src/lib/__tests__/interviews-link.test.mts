@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { linkEffect, stepOfKind } from "../interviews/link.ts";
+import { linkEffect, stepAfterLink, stepOfKind } from "../interviews/link.ts";
+import { NO_APPLY } from "../types.ts";
+import type { Application } from "../types.ts";
 import type { ApplicationEvent, ApplicationStatus } from "../types.ts";
 
 const event = (step: string, occurredAt: string): ApplicationEvent => ({
@@ -45,4 +47,23 @@ test("chaque type d'entretien a son étape de timeline", () => {
     (["online_test", "phone_screen", "technical", "behavioral", "case_study", "final_round", "other"] as const).map(stepOfKind),
     ["oa", "phone_screen", "tech_interview", "tech_interview", "tech_interview", "final_round", "tech_interview"],
   );
+});
+
+const app = (status: ApplicationStatus): Application => ({
+  id: "app-1", opportunityId: "o-1", status, appliedAt: null, lastContactAt: null, nextAction: null, nextActionDate: null,
+  notes: null, captures: [], currentStep: null, nextDueAt: null, ...NO_APPLY,
+});
+
+test("une candidature refusée reste refusée, même si l'entretien rattaché est daté après le refus", () => {
+  const events = [event("sent", "2026-02-20T12:00:00.000Z"), event("rejected", "2026-02-28T12:00:00.000Z")];
+  const effect = linkEffect("rejected", events, interview);
+  assert.ok(effect);
+  assert.equal(stepAfterLink(app("rejected"), events, effect), "rejected");
+});
+
+test("une candidature envoyée passe à l'étape de l'entretien", () => {
+  const events = [event("sent", "2026-02-20T12:00:00.000Z")];
+  const effect = linkEffect("applied", events, interview);
+  assert.ok(effect);
+  assert.equal(stepAfterLink(app("applied"), events, effect), "oa");
 });

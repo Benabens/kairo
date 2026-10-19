@@ -8,7 +8,8 @@
 --   interview            un entretien : entreprise, poste, type, date, plateforme, langage,
 --                        durée, résultat, notes, ce que j'en retiens ; rattaché ou non à une
 --                        candidature DU MÊME compte (trigger `interview_application_owner`) ;
---   interview_exercise   ses exercices : consigne, règles, pièges, signature, mes tests ;
+--   interview_exercise   ses exercices : consigne, règles, pièges, signature, code fourni,
+--                        mes tests ;
 --   interview_answer     mes réponses (le code rendu ou retrouvé) ;
 --   interview_resource   des liens web (http ou https seulement) ;
 --   interview_file       des captures : une ligne par image du bucket PRIVÉ `interview-files`,
@@ -78,7 +79,6 @@ begin
     raise exception 'interview_application_owner : candidature d''un autre compte ou introuvable'
       using errcode = '23503';
   end if;
-  new.updated_at := now();
   return new;
 end $$;
 
@@ -126,7 +126,6 @@ create table if not exists public.interview_exercise (
   signature          text constraint interview_exercise_signature_check check (signature is null or char_length(signature) <= 500),
   starter_code       text constraint interview_exercise_starter_check check (starter_code is null or char_length(starter_code) <= 50000),
   oral_prompt        text constraint interview_exercise_oral_check check (oral_prompt is null or char_length(oral_prompt) <= 2000),
-  takeaways          text constraint interview_exercise_takeaways_check check (takeaways is null or char_length(takeaways) <= 20000),
   tests              text constraint interview_exercise_tests_check check (tests is null or char_length(tests) <= 50000),
   time_limit_minutes int  constraint interview_exercise_time_check check (time_limit_minutes is null or time_limit_minutes between 1 and 600),
   import_key   text constraint interview_exercise_import_key_check
@@ -388,6 +387,9 @@ drop trigger if exists interview_file_cap on public.interview_file;
 create trigger interview_file_cap before insert on public.interview_file
   for each row execute function public.interview_row_cap('200');
 
+drop trigger if exists interview_touch on public.interview;
+create trigger interview_touch before update on public.interview
+  for each row execute function public.touch_updated_at();
 drop trigger if exists interview_exercise_touch on public.interview_exercise;
 create trigger interview_exercise_touch before update on public.interview_exercise
   for each row execute function public.touch_updated_at();

@@ -100,6 +100,7 @@ export async function writePlan(
     pitfalls: e.pitfalls,
     to_practice: e.toPractice,
     signature: e.signature,
+    starter_code: e.starterCode,
     oral_prompt: e.oralPrompt,
   })));
 

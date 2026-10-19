@@ -40,6 +40,7 @@ test("les exercices gardent leur ordre, leur consigne et leurs règles ; la diff
     pitfalls: ["Les quantités nulles disparaissent."],
     toPractice: ["Carnets vides."],
     signature: "merge_books(bids: list, asks: list) -> list",
+    starterCode: null,
     oralPrompt: null,
   });
   assert.equal(second.position, 1);

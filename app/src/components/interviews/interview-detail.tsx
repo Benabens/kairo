@@ -53,9 +53,7 @@ export function InterviewDetail({ initial }: { initial: InterviewRecord }) {
     void refreshUrls(true);
   }, [refreshUrls]);
 
-  const linked = interview.applicationId
-    ? Object.values(state.applications).find((a) => store.applicationIdFor(a.opportunityId) === interview.applicationId) ?? null
-    : null;
+  const linked = interview.applicationId ? store.applicationById(interview.applicationId) : null;
   const linkedOpp = linked ? state.opportunities[linked.opportunityId] : null;
   const practicable = canPractice(interview.language);
 

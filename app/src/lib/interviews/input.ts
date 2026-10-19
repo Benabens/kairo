@@ -4,9 +4,11 @@
  * erreur dit quoi corriger, dans les mots de l'écran (`docs/entretiens/COPY.md`).
  */
 import {
+  DEFAULT_KIND,
   isDifficulty,
   isKind,
   isOutcome,
+  isTestStatus,
   isWebUrl,
   type AttemptStatus,
   type ExerciseFields,
@@ -27,10 +29,16 @@ function line(v: unknown, max: number): string | null {
 }
 
 /** Un texte libre : bords nettoyés, vide → null, borné. */
-function prose(v: unknown, max: number): string | null {
+export function prose(v: unknown, max: number): string | null {
   if (typeof v !== "string") return null;
   const t = v.trim();
   return t ? t.slice(0, max) : null;
+}
+
+/** Du code : l'indentation est gardée, seules les lignes vides de la fin partent ; vide → null. */
+export function code(v: unknown, max: number): string | null {
+  if (typeof v !== "string" || !v.trim()) return null;
+  return `${v.replace(/\s+$/, "").slice(0, max)}\n`;
 }
 
 /** Une liste saisie une ligne par entrée (ou déjà en tableau). */
@@ -67,7 +75,7 @@ export function parseInterviewInput(input: unknown): Parsed<InterviewFields, key
       company,
       role: line(r.role, 200),
       title: line(r.title, 200),
-      kind: isKind(r.kind) ? r.kind : "technical",
+      kind: isKind(r.kind) ? r.kind : DEFAULT_KIND,
       heldOn,
       platform: line(r.platform, 120),
       language: line(r.language, 60),
@@ -100,6 +108,7 @@ export function parseExerciseInput(input: unknown): Parsed<ExerciseInput, keyof 
       pitfalls: entries(r.pitfalls),
       toPractice: entries(r.toPractice),
       signature: line(r.signature, 500),
+      starterCode: code(r.starterCode, 50000),
       oralPrompt: prose(r.oralPrompt, 2000),
       timeLimitMinutes,
     },
@@ -127,9 +136,9 @@ export interface AnswerInput {
 
 export function parseAnswerInput(input: unknown): Parsed<AnswerInput, keyof AnswerInput> {
   const r = raw(input);
-  const code = typeof r.code === "string" && r.code.trim() ? r.code.replace(/\s+$/, "").slice(0, 100000) : null;
-  if (!code) return { ok: false, errors: { code: "Colle le code de ta réponse." } };
-  return { ok: true, value: { label: line(r.label, 200), code, note: prose(r.note, 2000) } };
+  const answer = typeof r.code === "string" && r.code.trim() ? r.code.replace(/\s+$/, "").slice(0, 100000) : null;
+  if (!answer) return { ok: false, errors: { code: "Colle le code de ta réponse." } };
+  return { ok: true, value: { label: line(r.label, 200), code: answer, note: prose(r.note, 2000) } };
 }
 
 export interface AttemptInput {
@@ -154,9 +163,8 @@ function results(v: unknown): TestResult[] {
   if (!Array.isArray(v)) return [];
   return v.flatMap((x): TestResult[] => {
     const t = raw(x);
-    const status = t.status;
-    if (typeof t.name !== "string" || (status !== "passed" && status !== "failed" && status !== "error")) return [];
-    return [{ name: t.name.slice(0, 200), status, message: typeof t.message === "string" ? t.message.slice(0, 2000) : null }];
+    if (typeof t.name !== "string" || !isTestStatus(t.status)) return [];
+    return [{ name: t.name.slice(0, 200), status: t.status, message: typeof t.message === "string" ? t.message.slice(0, 2000) : null }];
   }).slice(0, 200);
 }
 
@@ -168,8 +176,8 @@ export function parseAttemptInput(input: unknown): Parsed<AttemptInput, "attempt
   const r = raw(input);
   const startedAt = iso(r.startedAt);
   const finishedAt = iso(r.finishedAt);
-  const code = typeof r.code === "string" ? r.code.slice(0, 100000) : null;
-  if (!startedAt || !finishedAt || finishedAt < startedAt || code === null) {
+  const source = typeof r.code === "string" ? r.code.slice(0, 100000) : null;
+  if (!startedAt || !finishedAt || finishedAt < startedAt || source === null) {
     return { ok: false, errors: { attempt: "L'essai n'a pas pu être enregistré. Réessaie." } };
   }
   const list = results(r.results);
@@ -185,7 +193,7 @@ export function parseAttemptInput(input: unknown): Parsed<AttemptInput, "attempt
       finishedAt,
       elapsedSeconds: Math.min(86400, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000)),
       timeLimitSeconds: limit === null || Number.isNaN(limit) ? null : limit,
-      code,
+      code: source,
       tests: typeof r.tests === "string" && r.tests.trim() ? r.tests.slice(0, 50000) : null,
       status,
       passed,

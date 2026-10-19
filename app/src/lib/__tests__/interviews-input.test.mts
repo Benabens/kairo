@@ -26,10 +26,10 @@ test("un exercice : un titre, des règles une par ligne, une difficulté connue"
   assert.deepEqual(
     parseExerciseInput({ title: "Merge Books", difficulty: "hard", rules: "Garder l'ordre.\n\n  Pas de doublon. \n", pitfalls: "",
       toPractice: "Carnets vides.", format: "Implémentation", signature: "merge_books(bids, asks)", statement: "Fusionner.", summary: "",
-      oralPrompt: "", timeLimitMinutes: "20" }),
+      oralPrompt: "", timeLimitMinutes: "20", starterCode: "def merge_books(bids, asks):\n    pass\n\n\n" }),
     { ok: true, value: { title: "Merge Books", difficulty: "hard", format: "Implémentation", summary: null, statement: "Fusionner.",
       rules: ["Garder l'ordre.", "Pas de doublon."], pitfalls: [], toPractice: ["Carnets vides."], signature: "merge_books(bids, asks)",
-      oralPrompt: null, timeLimitMinutes: 20 } },
+      starterCode: "def merge_books(bids, asks):\n    pass\n", oralPrompt: null, timeLimitMinutes: 20 } },
   );
   assert.deepEqual(parseExerciseInput({ title: "", difficulty: "brutal" }), { ok: false, errors: { title: "Donne un titre à l'exercice." } });
 });

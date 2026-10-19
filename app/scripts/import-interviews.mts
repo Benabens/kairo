@@ -10,9 +10,9 @@
  * Confidentialité : la clé service-role ne sert qu'à OUVRIR UNE SESSION du compte nommé (lien de
  * connexion généré puis échangé, aucun e-mail envoyé, comme le bypass dev de supabase-dev.ts) ;
  * toutes les écritures passent ensuite par CETTE session — RLS et règles du bucket privé
- * comprises —, puis la session est fermée. Rien n'est écrit pour un autre compte, rien n'est
- * journalisé du contenu (seulement des compteurs). Rejouable : ce qui existe déjà est gardé tel
- * quel, seul ce qui manque est ajouté.
+ * comprises —, puis la session est fermée. Rien n'est écrit pour un autre compte. La sortie ne
+ * montre que l'entreprise, la date, des compteurs et les éléments écartés (jamais un énoncé ni
+ * une réponse). Rejouable : ce qui existe déjà est gardé tel quel, seul ce qui manque est ajouté.
  *
  * Variables : NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
  */
