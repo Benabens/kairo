@@ -12,6 +12,7 @@ const interviews: Interview[] = [
   {
     id: "7d1f2a10-0000-4000-8000-000000000001",
     applicationId: null,
+    prepRoundKey: null,
     company: "Acme Capital",
     role: "Quant Developer Intern",
     title: "Order Book Assessment",
@@ -29,6 +30,7 @@ const interviews: Interview[] = [
   {
     id: "7d1f2a10-0000-4000-8000-000000000002",
     applicationId: null,
+    prepRoundKey: null,
     company: "Globex Markets",
     role: "Software Engineer Intern",
     title: null,
@@ -42,6 +44,25 @@ const interviews: Interview[] = [
     takeaways: null,
     createdAt: "2026-06-03T12:00:00.000Z",
     updatedAt: "2026-06-03T12:00:00.000Z",
+  },
+  {
+    // Démonstration de la préparation : un entretien INVENTÉ chez une entreprise du catalogue.
+    id: "7d1f2a10-0000-4000-8000-000000000003",
+    applicationId: null,
+    prepRoundKey: null,
+    company: "Optiver",
+    role: "Trading Intern",
+    title: "Évaluations en ligne",
+    kind: "online_test",
+    heldOn: "2026-09-02",
+    platform: null,
+    language: "Python",
+    durationMinutes: 60,
+    outcome: "rejected",
+    notes: null,
+    takeaways: null,
+    createdAt: "2026-09-02T18:00:00.000Z",
+    updatedAt: "2026-09-02T18:00:00.000Z",
   },
 ];
 
@@ -64,6 +85,7 @@ const exercises: Exercise[] = [
     oralPrompt: "Pourquoi un tri stable ici ?",
     tests: null,
     timeLimitMinutes: 25,
+    readyAt: null,
   },
   {
     id: "7d1f2a10-0000-4000-8000-0000000000e2",
@@ -80,8 +102,28 @@ const exercises: Exercise[] = [
     signature: "vwap(trades: pd.DataFrame) -> float",
     starterCode: null,
     oralPrompt: null,
+    readyAt: null,
     tests: "import pandas as pd\n\n\ndef test_deux_transactions():\n    trades = pd.DataFrame({\"price\": [10.0, 20.0], \"quantity\": [1, 3]})\n    assert vwap(trades) == 17.5\n",
     timeLimitMinutes: 10,
+  },
+  {
+    id: "7d1f2a10-0000-4000-8000-0000000000e3",
+    interviewId: "7d1f2a10-0000-4000-8000-000000000003",
+    position: 0,
+    title: "Compter les suites de signes",
+    difficulty: "easy",
+    format: "Implémentation",
+    summary: "Exercice inventé pour la démonstration.",
+    statement: "Compter les suites de signes identiques dans une liste de rendements.",
+    rules: [],
+    pitfalls: [],
+    toPractice: [],
+    signature: "count_runs(returns: list) -> int",
+    starterCode: null,
+    oralPrompt: "Pourquoi un zéro coupe-t-il une suite ?",
+    tests: null,
+    timeLimitMinutes: 10,
+    readyAt: null,
   },
 ];
 
@@ -134,7 +176,7 @@ export function demoInterview(id: string): InterviewRecord | null {
 }
 
 export function demoAddInterview(fields: InterviewFields, applicationId: string | null): Interview {
-  const i: Interview = { ...fields, id: crypto.randomUUID(), applicationId, takeaways: null, createdAt: now(), updatedAt: now() };
+  const i: Interview = { ...fields, id: crypto.randomUUID(), applicationId, prepRoundKey: null, takeaways: null, createdAt: now(), updatedAt: now() };
   interviews.push(i);
   return i;
 }
@@ -152,7 +194,7 @@ export function demoDeleteInterview(id: string): void {
 }
 
 export function demoAddExercise(interviewId: string, input: ExerciseInput, position: number): Exercise {
-  const e: Exercise = { ...input, id: crypto.randomUUID(), interviewId, position, tests: null };
+  const e: Exercise = { ...input, id: crypto.randomUUID(), interviewId, position, tests: null, readyAt: null };
   exercises.push(e);
   return e;
 }

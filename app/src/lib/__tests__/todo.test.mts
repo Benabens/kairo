@@ -151,3 +151,19 @@ test("les clés vues d'une tâche disparue depuis plus de 30 jours sont oubliée
   );
   assert.deepEqual(stale, ["relance:app-1:2026-05-01"]);
 });
+
+test("le rappel d'une préparation entre dans « À faire » une semaine avant sa date, et y reste tant qu'il n'est pas coché", () => {
+  const prep = [{ companyKey: "acme-capital", name: "Acme Capital", remindOn: "2026-07-20" }];
+  const at = (today: string) => autoTasks({ actions: [], deadlines: [], today, prep });
+  assert.deepEqual(at("2026-07-12"), []);
+  assert.deepEqual(at("2026-07-13"), [
+    {
+      key: "prepa:acme-capital:2026-07-20",
+      text: "Préparer les candidatures",
+      detail: "Acme Capital",
+      due: "2026-07-20",
+      open: { href: "/entretiens/preparation/acme-capital" },
+    },
+  ]);
+  assert.equal(at("2026-08-30").length, 1);
+});

@@ -76,6 +76,7 @@ export function toInterview(r: Row): Interview {
   return {
     id: String(r.id),
     applicationId: str(r.application_id),
+    prepRoundKey: str(r.prep_round_key),
     company: String(r.company ?? ""),
     role: str(r.role),
     title: str(r.title),
@@ -110,6 +111,7 @@ export function toExercise(r: Row): Exercise {
     oralPrompt: str(r.oral_prompt),
     tests: str(r.tests),
     timeLimitMinutes: num(r.time_limit_minutes),
+    readyAt: str(r.ready_at),
   };
 }
 
