@@ -14,7 +14,8 @@ import { readCompanyProcesses } from "./company-process-db";
 import type { CompanyProcess } from "./company-process";
 import { readApplication, toEvent, type ApplicationEventRow } from "./data";
 import { devAuthEnabled } from "./dev-auth";
-import type { MailRow } from "./mail";
+import { parseMailRows, parseMailSource, type MailRow, type MailSource } from "./mail";
+import { MOCK_MAIL_ROWS, MOCK_MAIL_SOURCES } from "./mock-data";
 import {
   EMPTY_MAIL,
   MAIL_UNAVAILABLE,
@@ -54,6 +55,17 @@ export interface MailScreen extends MailState {
 /** L'écran « Courrier » : journal, état des boîtes, adresse de suivi. */
 export async function fetchMailScreen(): Promise<MailScreen> {
   const forward = { open: mailForwardEnabled(), domain: mailForwardDomain() };
+  // Démonstration (fixtures, sans Supabase) : un journal fictif, en lecture seule.
+  if (!supabaseConfigured) {
+    return {
+      available: true,
+      messages: parseMailRows(MOCK_MAIL_ROWS),
+      sources: MOCK_MAIL_SOURCES.map(parseMailSource).filter((x): x is MailSource => x !== null),
+      inbound: { token: "0123456789abcdef0123456789abcdef", confirmCode: "123456789", confirmAt: new Date().toISOString() },
+      inboundAvailable: true,
+      forward: { open: true, domain: "suivi.kairocareer.app" },
+    };
+  }
   try {
     const sb = await session();
     return { ...(sb ? await readMail(sb) : EMPTY_MAIL), forward };

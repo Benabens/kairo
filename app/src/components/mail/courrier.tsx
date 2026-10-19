@@ -10,7 +10,8 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icons";
 import { Tile } from "@/components/ui/atoms";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, referenceNowMs } from "@/lib/format";
+import { supabaseConfigured } from "@/lib/supabase";
 import {
   FATE_BADGE,
   READING_LABEL,
@@ -47,7 +48,8 @@ export function Courrier({ initial }: { initial: MailScreen }) {
   const counts = journalCounts(rows);
   const [tab, setTab] = useState<JournalTab>(counts.pending > 0 ? "pending" : "all");
   const shown = filterJournal(rows, tab);
-  const nowIso = useMemo(() => new Date().toISOString(), []);
+  // L'heure réelle ; en démonstration, celle des fixtures (sinon « il y a 99 j »).
+  const nowIso = useMemo(() => new Date(supabaseConfigured ? Date.now() : referenceNowMs()).toISOString(), []);
   const gmail = initial.sources.find((s) => s.channel === "gmail") ?? null;
   const forward = initial.sources.find((s) => s.channel === "forward") ?? null;
   const journalId = useId();
@@ -108,7 +110,7 @@ export function Courrier({ initial }: { initial: MailScreen }) {
 }
 
 function emptyText(tab: JournalTab, owner: boolean, screen: MailScreen): string {
-  if (tab === "pending") return "Rien à vérifier. Les e-mails sûrs s'appliquent seuls : ils sont dans « Appliqués ».";
+  if (tab === "pending") return "Rien à vérifier. Les e-mails sûrs s'appliquent seuls : ils sont dans « Appliqués ».";
   if (tab === "applied") return "Aucun e-mail n'a encore changé une candidature.";
   if (owner && !screen.sources.some((s) => s.channel === "gmail")) return "Aucun e-mail lu : ta boîte Gmail n'est pas encore connectée.";
   if (owner) return "Aucun e-mail de recruteur lu pour l'instant. Kairo lit ta boîte toutes les 15 minutes.";
@@ -204,7 +206,7 @@ function MailLine({ row, onRow, onGone }: { row: MailRow; onRow: (r: MailRow) =>
           {row.senderDomain}
         </div>
         {row.subject ? <div className="ag-meta mail-subject">Objet : {row.subject}</div> : null}
-        {row.quote ? <blockquote className="r-quote">« {row.quote} »</blockquote> : null}
+        {row.quote ? <blockquote className="r-quote">« {row.quote} »</blockquote> : null}
         {why ? <p className="mail-why">{why}</p> : null}
         {row.link && row.fate === "applied" ? (
           <a className="block-link mail-link" href={row.link} target="_blank" rel="noopener noreferrer">
@@ -316,7 +318,12 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
           </>
         ) : (
           <>
-            <p className="mail-address"><code>{address}</code></p>
+            <p className="mail-address">
+              <code>
+                {address.split("@")[0]}
+                <wbr />@{address.split("@")[1]}
+              </code>
+            </p>
             <div className="mail-acts">
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => copy(address, "Adresse")}>Copier l&apos;adresse</button>
               {confirming ? (
@@ -335,12 +342,12 @@ function ForwardCard({ initial, domain, line, nowIso }: { initial: MailScreen; d
             ) : null}
             {line ? <p className="dim">{line}</p> : null}
             <ol className="mail-steps">
-              <li>Gmail › Paramètres › Transfert et POP/IMAP › « Ajouter une adresse de transfert » : colle ton adresse.</li>
+              <li>Gmail › Paramètres › Transfert et POP/IMAP › « Ajouter une adresse de transfert » : colle ton adresse.</li>
               <li>Gmail envoie un code à cette adresse : il s&apos;affiche ici, colle-le dans Gmail.</li>
               <li>
-                Crée un filtre « De » avec <code>{gmailFilter()}</code>{" "}
-                <button type="button" className="btn btn-subtle btn-sm" onClick={() => copy(gmailFilter(), "Filtre")}>Copier</button>, puis « Transférer à » ton adresse. Ajoute les
-                domaines de tes employeurs.
+                Crée un filtre : dans « De », colle ceci, puis choisis « Transférer à » ton adresse. Ajoute les domaines de tes employeurs.
+                <code className="mail-filter">{gmailFilter()}</code>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => copy(gmailFilter(), "Filtre")}>Copier le filtre</button>
               </li>
             </ol>
           </>

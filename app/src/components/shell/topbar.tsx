@@ -22,6 +22,7 @@ const PAGE_NAMES: [string, string][] = [
   ["/entretiens", "Entretiens"],
   ["/reseau", "Réseau"],
   ["/capture", "Capture"],
+  ["/courrier", "Courrier"],
   ["/reglages", "Réglages"],
   ["/aide", "Aide"],
 ];
@@ -34,9 +35,9 @@ export function Topbar() {
 
   const lastRun = selectLastRun(state);
   const scanning = state.scanning;
-  // Réglages, Réseau, Capture et Entretiens sont transversaux aux 3 espaces : Aujourd'hui suit
-  // l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
-  const global = pathname.startsWith("/reglages") || pathname.startsWith("/reseau") || pathname.startsWith("/capture") || pathname.startsWith("/entretiens");
+  // Réglages, Réseau, Capture, Entretiens et Courrier sont transversaux aux 3 espaces : Aujourd'hui
+  // suit l'espace choisi (Stages par défaut), comme l'Inbox et le Pipeline.
+  const global = ["/reglages", "/reseau", "/capture", "/entretiens", "/courrier"].some((p) => pathname.startsWith(p));
   const { openId } = useNetworkState();
   const spaceLabel = SPACES.find((s) => s.id === space)?.label ?? space;
   const pageName = PAGE_NAMES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Aujourd'hui";
