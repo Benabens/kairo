@@ -27,6 +27,7 @@ Ordre : 150, 151, 152 (indépendantes). **Après la 151** : `cd scraper && uv ru
 
 - Lecture des délais sur le catalogue de prod (lecture seule, 20/10) : **112 annonces lues sur 114** candidates, 11 entreprises — IMC 33 (règle de saison), Figma 30 (90 jours après un refus), Optiver 24 (8 mois après un test ou un entretien) + 12 (saison), Maven 6, Deutsche Bank 3, Nomura 2, Anthropic 1, Deloitte 1 (saison). Les 2 non lues le sont à raison (AstraZeneca : « one application per candidate based on the role's criteria » ; P&G : « reapplying processes »).
 - Tests : 33 lectures d'annonces (pytest), 18 tests SQL à deux comptes (150-152), 16 tests du module d'historique, 2 de la file, 3 routes du copilote, 1 du client ; suite de l'app 800+ verte.
+- CI GitHub NON LANCÉE sur la PR #65 (« recent account payments have failed or your spending limit needs to be increased » : facturation du compte GitHub, comme pour #64). Les trois jobs de `ci.yml` rejoués en local sur la branche rebasée (base jetable 001→152, PostgREST 16.4) : App (847 tests dont inbox-view SQL, tsc, eslint, build), Scraper (ruff, pytest complet, répétition de la transition « plusieurs comptes »), Bout en bout à deux comptes (46 + 21 tests) — tous verts.
 - Rendu vérifié en 1440 et 390, thèmes sombre et clair (mode démo) : aucun défilement horizontal ; contraste du ton « trop tôt » en thème clair ≈ 4,7:1 ; marque ≥ 11 px ; Entrée sur la marque ouvre la fiche sur l'historique.
 
 ## Décisions prises par défaut (à confirmer par Ben)
