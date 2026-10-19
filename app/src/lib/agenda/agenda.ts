@@ -4,7 +4,7 @@
  * Réseau, rangés dans le temps ; les seaux (en retard, aujourd'hui, demain, cette semaine, plus
  * tard, sans date) ; la liste à puces pour un agent IA et le fichier .ics pour un calendrier.
  */
-import type { AgendaReminder, DeadlineItem } from "../dashboard";
+import type { AgendaItem, AgendaKind, AgendaReminder, DeadlineItem } from "../dashboard";
 import { KIND_LABEL, type Echeance, type EcheanceKind, type Timing } from "./echeance";
 import { DEFAULT_TIME_ZONE, type Precision } from "./when";
 
@@ -178,6 +178,37 @@ export function bucketsOf(entries: AgendaEntry[], today: string): { key: BucketK
   return order
     .map((key) => ({ key, label: BUCKET_LABEL[key], entries: open.filter((x) => bucketOf(x, today) === key) }))
     .filter((b) => b.entries.length > 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Aujourd'hui                                                         */
+/* ------------------------------------------------------------------ */
+
+/** Le bloc Échéances d'Aujourd'hui : ouvertes et datées d'ici `horizon` jours, retard compris. */
+export function dueSoon(entries: AgendaEntry[], today: string, horizon: number): AgendaEntry[] {
+  return entries.filter((x) => !x.done && x.day !== null && daysFrom(today, x.day) <= horizon);
+}
+
+const AGENDA_KIND: Record<EcheanceKind, AgendaKind> = { interview: "interview", test: "test", candidature: "deadline", relance: "reminder", autre: "event" };
+
+/** L'agenda d'Aujourd'hui (semaine, liste) : les `days` jours qui commencent aujourd'hui. */
+export function todayAgenda(entries: AgendaEntry[], today: string, days: number): AgendaItem[] {
+  return entries
+    .filter((x) => !x.done && x.day !== null && daysFrom(today, x.day) >= 0 && daysFrom(today, x.day) < days)
+    .map((x) => ({
+      id: x.id,
+      day: x.day!,
+      kind: AGENDA_KIND[x.kind],
+      title: x.title,
+      detail: x.company ?? "",
+      time: x.planned ? null : x.time,
+      open:
+        x.origin === "reseau" && x.open?.type === "contact"
+          ? x.open
+          : x.origin === "catalogue" && x.open?.type === "offer"
+            ? x.open
+            : { type: "echeance" as const, id: x.echeance?.id ?? x.id, offer: x.open?.type === "offer" ? x.open.id : null },
+    }));
 }
 
 /* ------------------------------------------------------------------ */

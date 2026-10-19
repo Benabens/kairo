@@ -15,9 +15,10 @@ import { openOnKey, ScoreBadge, Tile, TitleLink, useEntrance } from "@/component
 import { Icon, type IconName } from "@/components/ui/icons";
 import { TodayNetwork } from "@/components/reseau/today-network";
 import { HistoryMark, useMarkOf } from "@/components/history/company-history";
-import { APPLICATION_STATUS_LABELS, isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
+import { useAgendaEntries } from "@/components/agenda/use-agenda";
+import { dueSoon, todayAgenda, type AgendaEntry } from "@/lib/agenda/agenda";
+import { isProvisionalScore, KIND_TAG_LABELS, SPACES } from "@/lib/constants";
 import {
-  agendaItems,
   bestOffers,
   dayLabel,
   daysBetween,
@@ -31,7 +32,6 @@ import {
   weekdayLabel,
   type AgendaItem,
   type AgendaKind,
-  type DeadlineItem,
   type Outcome,
   type ProgressItem,
 } from "@/lib/dashboard";
@@ -43,7 +43,7 @@ import { localToday } from "@/lib/company-process";
 import { relevantCount } from "@/lib/inbox-view";
 import { useSpace } from "@/lib/space";
 import { firstRead } from "@/lib/first-read";
-import { selectReminders, useNetworkState, useNetworkStore } from "@/lib/reseau/store";
+import { useNetworkStore } from "@/lib/reseau/store";
 import { selectHistoryIndex, selectInboxCounts, useAppState, useAppStore } from "@/lib/store";
 import { autoTasks, type AutoTask, type PrepReminder } from "@/lib/todo";
 import { fetchPrepReminders } from "@/lib/prep/actions";
@@ -73,9 +73,8 @@ const DEADLINES_SHOWN = 7;
 export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | null; todoSeed?: TodoRead | null }) {
   const state = useAppState();
   const store = useAppStore();
-  const router = useRouter();
-  const net = useNetworkState();
   const netStore = useNetworkStore();
+  const router = useRouter();
   const { space } = useSpace();
   const entering = useEntrance();
   const rowClass = entering ? " list-in" : "";
@@ -151,14 +150,17 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
     };
   }, []);
   const autos = useMemo(() => autoTasks({ actions, deadlines, today, prep }), [actions, deadlines, today, prep]);
-  const reminders = useMemo(
-    () => (net.available ? selectReminders(net).map((r) => ({ id: r.id, personId: r.personId, title: r.title, detail: r.detail, dueDate: r.dueDate })) : []),
-    [net],
-  );
-  const agenda = useMemo(
-    () => agendaItems({ deadlines, applications: state.applications, events: state.events, opportunities: state.opportunities, reminders, today, days: DEADLINE_HORIZON }),
-    [deadlines, state.applications, state.events, state.opportunities, reminders, today],
-  );
+  // Échéances et Agenda : la même source que la page Échéances (docs/adr/0001) — les échéances
+  // du compte, les dates limites de l'espace, les rappels du Réseau.
+  const { entries } = useAgendaEntries(deadlines);
+  const soon = useMemo(() => dueSoon(entries, today, DEADLINE_HORIZON), [entries, today]);
+  const agenda = useMemo(() => todayAgenda(entries, today, DEADLINE_HORIZON), [entries, today]);
+  const openEntry = (open: AgendaEntry["open"] | AgendaItem["open"]) => {
+    if (!open) return router.push("/echeances");
+    if (open.type === "contact") return netStore.openContact(open.id);
+    if (open.type === "offer") return store.openDrawer(open.id);
+    return open.offer ? store.openDrawer(open.offer) : router.push("/echeances");
+  };
 
   const todos = useTodos(todoSeed, state.user.email ?? "local");
   const openAuto = (t: AutoTask) => {
@@ -193,14 +195,14 @@ export function Today({ seed = null, todoSeed = null }: { seed?: TodaySlice | nu
           />
           <TodoList todos={todos} autos={autos} today={today} nowIso={nowIso} onOpen={openAuto} />
           <Progress items={progress} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
-          <Deadlines items={deadlines} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
+          <Deadlines items={soon} today={today} loading={loading} failed={failed} rowClass={rowClass} entering={entering} onOpen={(x) => openEntry(x.origin === "echeance" && x.echeance ? { type: "echeance", id: x.echeance.id, offer: x.open?.type === "offer" ? x.open.id : null } : x.open)} />
           <TodayNetwork className="tb-network" />
           <Repostuler space={space} rowClass={rowClass} entering={entering} onOpen={(id) => store.openDrawer(id)} />
           <Agenda
             items={agenda}
             today={today}
             loading={loading}
-            onOpen={(it) => (it.open.type === "offer" ? store.openDrawer(it.open.id) : netStore.openContact(it.open.id))}
+            onOpen={(it) => openEntry(it.open)}
           />
         </div>
       </main>
@@ -403,7 +405,7 @@ function Progress({ items, rowClass, entering, onOpen }: { items: ProgressItem[]
   );
 }
 
-function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { items: DeadlineItem[]; loading: boolean; failed: boolean; rowClass: string; entering: boolean; onOpen: (id: string) => void }) {
+function Deadlines({ items, today, loading, failed, rowClass, entering, onOpen }: { items: AgendaEntry[]; today: string; loading: boolean; failed: boolean; rowClass: string; entering: boolean; onOpen: (x: AgendaEntry) => void }) {
   const id = useId();
   const shown = items.slice(0, DEADLINES_SHOWN);
   // « Déjà postulé chez cette boîte ? » : sur les échéances aussi.
@@ -416,40 +418,43 @@ function Deadlines({ items, loading, failed, rowClass, entering, onOpen }: { ite
       <div className="agenda dlist">
         {shown.length === 0 ? (
           <p className="dempty" role={loading ? "status" : undefined}>
-            {loading ? "Chargement des échéances…" : failed ? "Échéances non chargées : recharge la page." : `Aucune date limite dans les ${DEADLINE_HORIZON} prochains jours.`}
+            {loading ? "Chargement des échéances…" : failed ? "Échéances non chargées : recharge la page." : `Rien à faire ni à rendre dans les ${DEADLINE_HORIZON} prochains jours.`}
           </p>
         ) : null}
-        {shown.map((d, i) => {
-          const tone = d.days <= 1 ? "danger" : d.days <= 3 ? "warn" : "";
-          const tracked = d.app ? APPLICATION_STATUS_LABELS[d.app.status] : null;
-          const what = d.what === "candidature" ? null : d.what === "debut" ? "début" : "se termine";
-          const open = () => onOpen(d.o.id);
-          const mark = markOf(d.o);
+        {shown.map((x, i) => {
+          const days = daysBetween(today, x.day!);
+          const tone = days <= 1 ? "danger" : days <= 3 ? "warn" : "";
+          const left = days < 0 ? `en retard de ${-days} j` : days === 0 ? "aujourd'hui" : days === 1 ? "demain" : `${days} j`;
+          const time = x.planned ? "à faire" : x.time ? `${x.timing === "before" ? "avant " : ""}${x.precision === "approx" ? "~" : ""}${x.time}` : null;
+          const open = () => onOpen(x);
+          const offerId = x.open?.type === "offer" ? x.open.id : null;
+          const mark = offerId && x.company ? markOf({ id: offerId, company: x.company }) : null;
           return (
-            <div key={`${d.o.id}-${d.what}`} className={`ag-row ag-row-sm${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
-              <Tile company={d.o.company} size={24} />
+            <div key={x.id} className={`ag-row ag-row-sm${rowClass}`} style={delay(i, entering)} tabIndex={0} onClick={open} onKeyDown={openOnKey(open)}>
+              <Tile company={x.company ?? x.title} size={24} />
               <div className="ag-body">
-                <div className="ag-title"><TitleLink url={d.o.url}>{d.o.title}</TitleLink></div>
+                <div className="ag-title">{x.title}</div>
                 <div className="ag-meta">
-                  {d.o.company}
-                  {mark ? <HistoryMark mark={mark} opportunityId={d.o.id} /> : null}
-                  {tracked ? <><span className="sep">·</span>{tracked}</> : null}
-                  {what ? <><span className="sep">·</span>{what}</> : null}
+                  {x.label}
+                  {x.company ? <><span className="sep">·</span>{x.company}</> : null}
+                  {mark && offerId ? <HistoryMark mark={mark} opportunityId={offerId} /> : null}
+                  {time ? <><span className="sep">·</span>{time}</> : null}
                 </div>
               </div>
               <div className={`ag-when ${tone}`}>
-                <b>{d.days === 0 ? "aujourd'hui" : d.days === 1 ? "demain" : `${d.days} j`}</b>
-                <span className="sub">{formatDateShort(d.day)}</span>
+                <b>{left}</b>
+                <span className="sub">{formatDateShort(`${x.day}T12:00:00Z`)}</span>
               </div>
             </div>
           );
         })}
       </div>
-      {items.length > DEADLINES_SHOWN ? (
-        <div className="dcard-foot">
-          <span className="dcard-hint">et {items.length - DEADLINES_SHOWN} autres dans l&apos;agenda</span>
-        </div>
-      ) : null}
+      <div className="dcard-foot">
+        <Link className="block-link" href="/echeances">
+          {items.length > DEADLINES_SHOWN ? `Toutes les échéances (${items.length - DEADLINES_SHOWN} de plus)` : "Toutes les échéances"}
+          <Icon name="arrow" size={13} strokeWidth={2} />
+        </Link>
+      </div>
     </section>
   );
 }

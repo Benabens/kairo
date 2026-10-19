@@ -144,3 +144,21 @@ test("le texte d'un .ics échappe ce qu'il faut et replie les lignes longues", (
   assert.match(ics, /SUMMARY:Entretien\\; final\\, avec\\nretour — Fjord Trading/);
   for (const l of ics.split("\r\n")) assert.ok(new TextEncoder().encode(l).length <= 75, l);
 });
+
+test("Aujourd'hui lit la même source : les échéances proches (retard compris) et l'agenda des jours qui viennent", async () => {
+  const { dueSoon, todayAgenda } = await import("../agenda/agenda.ts");
+  const soon = dueSoon(entries(), TODAY, 12);
+  assert.deepEqual(soon.map((x) => x.id), ["e-late", "e-fjord", "e-kestrel", "e-bright", "rm-r1", "dl-dl", "e-ostrava"]);
+  const agenda = todayAgenda(entries(), TODAY, 12);
+  assert.deepEqual(
+    agenda.map((x) => [x.id, x.day, x.kind, x.time, x.open.type]),
+    [
+      ["e-fjord", "2026-10-20", "interview", "13:00", "echeance"],
+      ["e-kestrel", "2026-10-20", "test", "23:59", "echeance"],
+      ["e-bright", "2026-10-21", "test", null, "echeance"],
+      ["rm-r1", "2026-10-21", "reminder", null, "contact"],
+      ["dl-dl", "2026-10-23", "deadline", null, "offer"],
+      ["e-ostrava", "2026-10-30", "test", null, "echeance"],
+    ],
+  );
+});
