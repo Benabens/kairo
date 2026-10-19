@@ -131,11 +131,11 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   « Pourquoi ce score », « Ton réseau ici » (rangées plates), description ≤ 64 ch, timeline, notes. Colonne méta 264 px : score 26 px mono
   (sans jauge : le chiffre suffit), propriétés en grille bordée, actions empilées, rappel des raccourcis. Échap ferme, focus rendu à l'ouvreur, shell `inert`.
 - **⌘K** : cmdk, `--bg-raised`, 600 px, groupes Navigation / Actions / Offres, texte ≥ `ink-3`.
-- **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Mon CV, Réglages), à
+- **Topbar (refonte du 17/10)** : fil d'Ariane « espace / écran » à gauche (« Tous les espaces » sur Réseau, Capture, Entretiens, Mon CV, Réglages), à
   droite le sélecteur d'espace (menu verre) et **un seul bouton « Scanner »** (statut + dernier scan). **Ni cloche ni engrenage**
   (choix de Ben) : Aujourd'hui dit ce qui t'attend, Réglages vit dans la sidebar.
 - **Sidebar (refonte du 17/10)** : logo ; **recherche** « Rechercher… ⌘K » (ouvre la palette) ; sections titrées Navigation (Aujourd'hui,
-  Inbox, Pipeline, Mon CV, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
+  Inbox, Pipeline, Entretiens, Mon CV, Réseau, Capture) · Analyse (Candidatures, Sources : sections de Réglages) · Support (Aide, Réglages, en pied) ;
   **le Pipeline se déplie en étapes** (une par colonne, effectif de l'espace, lien `/pipeline?col=` qui montre la colonne) — dépliées
   sur le Pipeline, repliées ailleurs, un chevron les ouvre. Item actif = carte `--bg-panel` bordée (plus de barre accent). « Dernier
   scan … » sans bouton. **Carte du compte** en pied : avatar plat, nom / e-mail, badge du plan (« Owner »), menu (thème clair,
@@ -216,7 +216,7 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
   - **Plan** : choses à travailler cochées par semaine (boîtes), rappel daté ; jamais de score ni de série à tenir.
   - **S'entraîner** sur un exercice inventé : même écran que pour mes exercices, l'étiquette d'origine sous le titre ; sur
     téléphone le fil d'Ariane se réduit à « Entretiens / l'exercice ».
-- **Mon CV (20/10, `styles/cv.css`)** : deux colonnes ≥ 1100 px — les lignes du CV (`.dcard`, collante, rangées 34 px, puce en retrait, état à droite : « Préparée » `--ok`, « Proposition à relire » accent, « En file », « Quota atteint » `--warn`) et la Fiche (sections en filets, titres 13 / 600). Ce que le modèle propose porte un filet gauche `--accent-line` et le badge PROPOSITION ; un fait sans source vérifiée, le badge À CONFIRMER (ambre pointillé, comme « à préciser ») et sa raison. Diagramme Mermaid aux couleurs des tokens, sans ombre. Impression : thème clair le temps du dialogue.
+- **Mon CV (20/10, `styles/cv.css`)** : deux colonnes ≥ 1100 px — les lignes du CV (`.dcard`, collante, rangées 34 px, puce en retrait, état à droite : « Préparée » `--ok`, « Proposition à relire » accent, « En file », « Quota atteint » `--warn`) et la Fiche (sections en filets, titres 13 / 600). Ce que l'IA propose porte un filet gauche `--accent-line` et le badge PROPOSITION ; un fait sans source vérifiée, le badge À CONFIRMER (ambre pointillé, comme « à préciser ») et sa raison. Formulaires, réponse révélée et diagramme en filets (pas de carte dans la carte). Diagramme Mermaid aux couleurs des tokens, sans ombre. Impression : la page s'ouvre en `?theme=light` (lien plein), sans toucher au thème choisi.
 
 ## Motion
 
