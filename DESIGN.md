@@ -201,6 +201,11 @@ Sur grand écran, l'échelle monte d'un cran (`--fs-root` 67.5 % ≥ 1440 px, 70
     « Bon à savoir », ressources officielles. Zone d'entraînement de chaque tour : mes exercices du tour, « Sur le modèle des
     tiens » (variantes privées), « Pour t'y préparer » (catalogue) — chaque groupe avec son étiquette d'origine
     (`.prep-badge` : « Inventés par Kairo » / « Inventés pour toi par l'IA de Kairo »), et « À savoir réexpliquer » (cases).
+  - **Page catégorie** : « Ce qui est commun » dit chez combien de fiches c'est vérifié (étiquette `.lv` en ligne) ; dans
+    « Entreprise par entreprise », un tour non officiel est souligné en pointillé ambre (`.prep-unoff`, légende sous la
+    liste, « (non officiel) » pour les lecteurs d'écran) ; la période passe sous le nom sur téléphone.
+  - **Mes exercices hors d'un tour** (entretien pas encore relié, entreprise sans fiche) : carte « Tes exercices chez … »
+    sous les tours, avec leurs variantes ; jamais cachés faute de rattachement.
   - **Plan** : choses à travailler cochées par semaine (boîtes), rappel daté ; jamais de score ni de série à tenir.
   - **S'entraîner** sur un exercice inventé : même écran que pour mes exercices, l'étiquette d'origine sous le titre ; sur
     téléphone le fil d'Ariane se réduit à « Entretiens / l'exercice ».

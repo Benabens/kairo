@@ -25,10 +25,16 @@ cette doc.
   parle d'elle), lien et date de lecture ; ou **passé par moi** (un de mes entretiens rattaché au
   tour, état privé).
 - **D'après des retours de candidats** : forums, avis. Affiché à part, bord pointillé sur fond
-  creusé, mention « non officiel — d'après des retours de candidats », source et date. Il passe à
+  creusé, mention « Non officiel · d'après des retours de candidats », source et date. Il passe à
   « Vérifié · tu l'as passé » quand je rattache un de mes entretiens à ce tour.
 
-Dans un tour vérifié, les faits rapportés par des candidats restent dans un encadré à part.
+Dans un tour vérifié, les faits rapportés par des candidats restent dans un encadré à part ; un
+tour non officiel que j'ai passé garde son résumé dans cet encadré. Sur la page catégorie, un point
+commun dit chez combien de fiches il est vérifié, et un tour non officiel est souligné en
+pointillé.
+
+Sources : un tour (sauf l'issue, l'offre) a toujours au moins une source, le validateur le refuse
+sinon ; un fait non officiel sans lien public s'affiche avec « Aucune source publique trouvée. »
 
 ## Ajouter une entreprise
 
@@ -78,20 +84,29 @@ est **inventé** : jamais la reformulation d'une épreuve réelle.
 
 | Entreprise | Officiel | Retours de candidats |
 |---|---|---|
-| Millennium | mlp.com/careers/students ; amplifyme.com (accueil, Quantify, annonce du 09/09/2026, Finance Accelerator) | QuantNet (fil Quant Modeling Intern), Wall Street Oasis (Millennium, QR), Glassdoor (Millennium, QR Intern) |
+| Millennium | mlp.com/careers/students ; amplifyme.com (accueil, Quantify, Finance Accelerator) | QuantNet (fil Quant Modeling Intern, 18-20/10/2025), Wall Street Oasis (retours de 2024 et 2025 : stage QR, ingénieur logiciel, stage Quant Dev), Glassdoor (Millennium ; stage QR, dont le retour du 10/10/2026 sur le test) |
 | Citadel | citadel.com — « Our quantitative research interview process » | — |
 | Balyasny | bamfunds.com/careers/internships | — |
 | Jane Street | janestreet.com/trading-interviews, janestreet.com/join-jane-street/interviewing | — |
 | Optiver | optiver.com — FAQ recrutement Europe (11/06/2026), « How we hire… in 5 steps » (2022) | — |
 | IMC | imc.com/eu et imc.com/us — recruitment process | — |
 
-La fiche Millennium dit qu'AmplifyME affiche Millennium parmi ses partenaires et décrit Quantify :
-ce sont deux faits officiels d'AmplifyME. Elle ne dit **pas** que le test en ligne de Millennium
-se passe sur Quantify : ce n'est écrit nulle part publiquement. Pour moi, ce lien est « vérifié »
-seulement par mon propre entretien, en privé.
+La fiche Millennium dit, dans « Bon à savoir », qu'AmplifyME affiche Millennium parmi ses
+partenaires (fait officiel d'AmplifyME) et qu'un candidat de 2025 relie un test d'AmplifyME au
+recrutement d'une équipe (non officiel). Elle ne dit **pas** que le test en ligne de Millennium se
+passe sur Quantify : ce n'est écrit nulle part publiquement. Pour moi, ce lien est « vérifié »
+seulement par mon propre entretien, en privé (« Ton test : plateforme · langage · durée »).
 
-Exclus : tout site qui vend des réponses ou publie des copies d'épreuves, et tout contenu capturé
-par un compte.
+Trois faits non officiels de Millennium viennent de la description du processus donnée le
+20/10/2026 (brief, « d'après des retours de candidats ») sans lien public retrouvé : « souvent des
+questions sur ton test », « ML et statistiques appliquées », « marché ». Ils sont affichés avec
+« Aucune source publique trouvée. » ; les durées et la visio de cette description, introuvables,
+ne sont pas reprises. Les exemples de questions de cette description, qui parlent du test lui-même,
+ne sont jamais dans le catalogue.
+
+Exclus : tout site qui vend de l'aide aux tests ou publie des copies d'épreuves (programhelp.net,
+quantvault.org), les guides dont les questions sont écrites par le site lui-même et non des retours
+(know-quant.com, dataford.io), et tout contenu capturé par un compte.
 
 ## Le rappel avant la saison suivante
 
@@ -121,7 +136,9 @@ Options : `--entretien <id>` (répétable), `--par-exercice N`. Une variante n'e
 
 La solution du modèle n'est jamais enregistrée. Deux essais par variante ; sinon le script dit
 pourquoi. Les variantes s'affichent dans le tour que l'entretien d'origine a passé (« Sur le
-modèle des tiens ») et se jouent sur `/entretiens/preparation/variantes/<id>`. L'ouvrir aux
+modèle des tiens »), ou dans « Tes exercices chez … » tant que l'entretien n'est relié à aucun
+tour, et se jouent sur `/entretiens/preparation/variantes/<id>`. Le script n'affiche jamais les
+mots de l'exercice d'origine (un refus pour copie dit seulement « 6 mots de suite »). L'ouvrir aux
 autres comptes (job `llm_job`, quota) reste une décision à prendre.
 
 ## Base : migration 143
