@@ -63,7 +63,9 @@ def refused(db, do, *, why: str) -> None:
         do(db.cursor())
 
 
-def add(cur, text: str, *, kind: str = "experience", position: int = 0, section: str = "Expérience") -> str:
+def add(
+    cur, text: str, *, kind: str = "experience", position: int = 0, section: str = "Expérience"
+) -> str:
     cur.execute(ADD, (position, kind, section, text))
     return str(cur.fetchone()[0])
 
@@ -113,7 +115,11 @@ def test_chacun_ne_voit_et_ne_touche_que_ses_lignes(db, cur, people):
         why="permission denied",
     )
     as_anon(cur)
-    refused(db, lambda c: (as_anon(c), c.execute("select * from public.cv_line")), why="permission denied")
+    refused(
+        db,
+        lambda c: (as_anon(c), c.execute("select * from public.cv_line")),
+        why="permission denied",
+    )
 
 
 def test_la_fiche_est_a_la_personne_la_proposition_au_worker(db, cur, people):
@@ -184,11 +190,26 @@ def test_une_puce_ne_se_range_que_sous_une_ligne_du_meme_compte(db, cur, people)
 def test_formes_refusees(db, cur, people):
     alice, _ = people
     bad = [
-        ("insert into public.cv_line (position, kind, text) values (0, 'header', 'Alice')", "cv_line_kind_check"),
-        ("insert into public.cv_line (position, kind, text) values (0, 'project', '   ')", "cv_line_text_check"),
-        ("insert into public.cv_line (position, kind, text) values (0, 'project', repeat('x', 2001))", "cv_line_text_check"),
-        ("insert into public.cv_line (position, kind, text) values (-1, 'project', 'x')", "cv_line_position_check"),
-        ("insert into public.cv_line (position, kind, text, sheet) values (0, 'project', 'x', '[]')", "cv_line_sheet_check"),
+        (
+            "insert into public.cv_line (position, kind, text) values (0, 'header', 'Alice')",
+            "cv_line_kind_check",
+        ),
+        (
+            "insert into public.cv_line (position, kind, text) values (0, 'project', '   ')",
+            "cv_line_text_check",
+        ),
+        (
+            "insert into public.cv_line (position, kind, text) values (0, 'project', repeat('x', 2001))",
+            "cv_line_text_check",
+        ),
+        (
+            "insert into public.cv_line (position, kind, text) values (-1, 'project', 'x')",
+            "cv_line_position_check",
+        ),
+        (
+            "insert into public.cv_line (position, kind, text, sheet) values (0, 'project', 'x', '[]')",
+            "cv_line_sheet_check",
+        ),
     ]
     for sql, why in bad:
         refused(db, lambda c, sql=sql: (as_user(c, alice), c.execute(sql)), why=why)
@@ -244,7 +265,9 @@ def test_une_demande_efface_l_echec_precedent(cur, people):
     )
     as_user(cur, alice)
     cur.execute(REQUEST, ([line],))
-    cur.execute("select proposal_error, proposal_retry_at, requested_at is not null from public.cv_line")
+    cur.execute(
+        "select proposal_error, proposal_retry_at, requested_at is not null from public.cv_line"
+    )
     assert cur.fetchone() == (None, None, True)
 
 
@@ -268,7 +291,10 @@ def test_la_file_generique_ne_connait_pas_ce_type(db, cur, people):
     alice, _ = people
     refused(
         db,
-        lambda c: (as_user(c, alice), c.execute("select public.llm_job_enqueue('cv_sheet', '{}'::jsonb)")),
+        lambda c: (
+            as_user(c, alice),
+            c.execute("select public.llm_job_enqueue('cv_sheet', '{}'::jsonb)"),
+        ),
         why="type de job inconnu",
     )
     import psycopg
@@ -276,7 +302,8 @@ def test_la_file_generique_ne_connait_pas_ce_type(db, cur, people):
     as_service(cur)
     with pytest.raises(psycopg.errors.CheckViolation):
         cur.execute(
-            "insert into public.llm_job (user_id, kind, backend) values (%s, 'cv_sheet', 'none')", (alice,)
+            "insert into public.llm_job (user_id, kind, backend) values (%s, 'cv_sheet', 'none')",
+            (alice,),
         )
 
 
@@ -287,7 +314,16 @@ def test_les_types_existants_restent_permis(cur, people):
         "select pg_get_constraintdef(oid) from pg_constraint where conname = 'llm_job_kind_check'"
     )
     definition = cur.fetchone()[0]
-    for kind in ("score", "rescore", "deadlines", "requirements", "apply_plan", "rerank", "capture_extract", "cv_sheet"):
+    for kind in (
+        "score",
+        "rescore",
+        "deadlines",
+        "requirements",
+        "apply_plan",
+        "rerank",
+        "capture_extract",
+        "cv_sheet",
+    ):
         assert f"'{kind}'" in definition
 
 
@@ -310,7 +346,10 @@ def test_une_preparation_par_candidature_du_compte(db, cur, people):
     assert cur.fetchone() == (0,)
     refused(
         db,
-        lambda c: (as_user(c, bob), c.execute("insert into public.cv_interview (application_id) values (%s)", (hers,))),
+        lambda c: (
+            as_user(c, bob),
+            c.execute("insert into public.cv_interview (application_id) values (%s)", (hers,)),
+        ),
         why="row-level security|duplicate key",
     )
     cur.execute("insert into public.cv_interview (application_id) values (%s)", (his,))
@@ -326,7 +365,10 @@ def test_la_preparation_d_une_candidature_d_un_autre_compte_est_refusee(db, cur,
     hers = application_of(cur, alice)
     refused(
         db,
-        lambda c: (as_user(c, bob), c.execute("insert into public.cv_interview (application_id) values (%s)", (hers,))),
+        lambda c: (
+            as_user(c, bob),
+            c.execute("insert into public.cv_interview (application_id) values (%s)", (hers,)),
+        ),
         why="row-level security",
     )
 
@@ -347,7 +389,11 @@ def test_reponses_preparees_par_compte(db, cur, people):
     as_user(cur, alice)
     cur.execute("select answer from public.cv_answer")
     assert cur.fetchall() == [("Version courte.",)]
-    refused(db, lambda c: (as_user(c, alice), c.execute(upsert, ("Clé Invalide", "x"))), why="cv_answer_key_check")
+    refused(
+        db,
+        lambda c: (as_user(c, alice), c.execute(upsert, ("Clé Invalide", "x"))),
+        why="cv_answer_key_check",
+    )
 
 
 # --- retour arrière ---------------------------------------------------------------------
@@ -360,11 +406,15 @@ def test_retour_arriere_puis_migration_a_nouveau(cur, people):
     cur.execute(REQUEST, ([line],))
     as_admin(cur)
     cur.execute(ROLLBACK.read_text(encoding="utf-8"))
-    cur.execute("select to_regclass('public.cv_line') is null, to_regclass('public.cv_interview') is null")
+    cur.execute(
+        "select to_regclass('public.cv_line') is null, to_regclass('public.cv_interview') is null"
+    )
     assert cur.fetchone() == (True, True)
     cur.execute("select count(*) from public.llm_job where kind = 'cv_sheet'")
     assert cur.fetchone() == (0,)
-    cur.execute("select pg_get_constraintdef(oid) from pg_constraint where conname = 'llm_job_kind_check'")
+    cur.execute(
+        "select pg_get_constraintdef(oid) from pg_constraint where conname = 'llm_job_kind_check'"
+    )
     definition = cur.fetchone()[0]
     assert "'cv_sheet'" not in definition and "'capture_extract'" in definition
 

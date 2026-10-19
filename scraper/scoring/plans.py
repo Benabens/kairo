@@ -17,12 +17,14 @@ PRO = "pro"
 
 # Par plan : offres notées / jour, extractions (échéances, exigences) / jour, dossiers
 # Candidater / mois, notes de la Capture lues par le worker / mois, bilans collés dans la page
-# Échéances / mois, messages de recruteurs lus à l'adresse de suivi / mois.
-# Les trois derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
-# 161 ; adresse de suivi, 20/10/2026, migration 156) sont des DÉFAUTS à confirmer par Ben : ils ne
-# sont ni dans l'offre affichée ni dans les metadata Stripe, donc pas dans le miroir `plans.ts`. Au
-# pire, 30 notes gratuites coûtent 0,04 $ et 300 notes Pro 0,37 $ par mois ; voir `estimate_usd`
-# pour les bilans et les messages.
+# Échéances / mois, messages de recruteurs lus à l'adresse de suivi / mois, fiches de « Mon CV »
+# proposées par le modèle / mois.
+# Les quatre derniers quotas (Capture, 13/10/2026, migration 115 ; bilans, 20/10/2026, migration
+# 161 ; adresse de suivi, 20/10/2026, migration 156 ; Mon CV, 20/10/2026, migration 165) sont des
+# DÉFAUTS à confirmer par Ben : ils ne sont ni dans l'offre affichée ni dans les metadata Stripe,
+# donc pas dans le miroir `plans.ts`. Au pire, 30 notes gratuites coûtent 0,04 $ et 300 notes Pro
+# 0,37 $ par mois ; voir `estimate_usd` pour les bilans et les messages ; une fiche ≈ 0,003 $ :
+# 200 fiches Pro ≈ 0,6 $.
 LIMITS: dict[str, dict[str, int]] = {
     FREE: {
         "llm_scores_per_day": 10,
@@ -31,6 +33,7 @@ LIMITS: dict[str, dict[str, int]] = {
         "capture_extractions_per_month": 30,
         "agenda_extractions_per_month": 30,
         "mail_reads_per_month": 60,
+        "cv_sheets_per_month": 20,
     },
     PRO: {
         "llm_scores_per_day": 150,
@@ -39,6 +42,7 @@ LIMITS: dict[str, dict[str, int]] = {
         "capture_extractions_per_month": 300,
         "agenda_extractions_per_month": 300,
         "mail_reads_per_month": 600,
+        "cv_sheets_per_month": 200,
     },
 }
 # Première notation d'un compte (une seule fois, hors quota du jour) : la tête du classement
@@ -57,6 +61,9 @@ CAPTURE_PUBLIC_ENV = "KAIRO_CAPTURE_PUBLIC"
 # Bilans des Échéances lus pour les comptes publics (job `agenda_extract`) : ouverts par défaut ;
 # `KAIRO_AGENDA_PUBLIC=0` sur le service les coupe (l'écran dit « lecture fermée »).
 AGENDA_PUBLIC_ENV = "KAIRO_AGENDA_PUBLIC"
+# « Mon CV » (job `cv_sheet`) pour les comptes publics : ouvert par défaut ; `KAIRO_CV_PUBLIC=0`
+# sur le service le coupe (les lignes demandées le disent, la personne écrit sa fiche seule).
+CV_PUBLIC_ENV = "KAIRO_CV_PUBLIC"
 
 # Plafond de sécurité : dépense API par utilisateur et par mois. Au-delà : règles seules
 # (sans IA) jusqu'au mois suivant, bandeau dans l'app. Un compte gratuit ne peut jamais
@@ -92,6 +99,10 @@ TOKENS_PER_ITEM: dict[str, tuple[int, int]] = {
     # Un message de recruteur lu par le worker (adresse de suivi, migration 156) : consignes
     # (≈ 900 tokens) + le message borné à 6 000 caractères ; sortie bornée à 600. Majorant.
     "mail_classify": (2600, 160),
+    # Une fiche de « Mon CV » : règles + forme attendue (≈ 1 500 tokens), le CV étiqueté (un CV
+    # de deux pages ≈ 3 000 tokens, borné à 24 000 caractères), les notes de la ligne ; sortie
+    # bornée à 3 500. Majorant, non mesuré.
+    "cv_sheet": (8000, 2500),
 }
 
 # kind de llm_job → (quota, période)
@@ -104,6 +115,7 @@ QUOTA_BY_KIND: dict[str, tuple[str, str]] = {
     "capture_extract": ("capture_extractions_per_month", "month"),
     "agenda_extract": ("agenda_extractions_per_month", "month"),
     "mail_classify": ("mail_reads_per_month", "month"),
+    "cv_sheet": ("cv_sheets_per_month", "month"),
 }
 
 
@@ -168,6 +180,12 @@ def capture_public_open(env: dict[str, str] | os._Environ | None = None) -> bool
 def agenda_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
     """`KAIRO_AGENDA_PUBLIC` : les bilans des comptes publics sont-ils lus par le worker ?"""
     return _switch_open(AGENDA_PUBLIC_ENV, env)
+
+
+def cv_public_open(env: dict[str, str] | os._Environ | None = None) -> bool:
+    """`KAIRO_CV_PUBLIC` : les fiches de « Mon CV » des comptes publics sont-elles proposées par
+    le worker ?"""
+    return _switch_open(CV_PUBLIC_ENV, env)
 
 
 def global_spend_cap_usd(env: dict[str, str] | os._Environ | None = None) -> float:
