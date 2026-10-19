@@ -78,6 +78,30 @@ export function CvPage() {
     if (window.matchMedia("(max-width: 1099px)").matches) requestAnimationFrame(() => sheetRef.current?.scrollIntoView({ block: "start" }));
   };
 
+  const fileRef = useRef<HTMLInputElement>(null);
+  const readFile = async (file: File | undefined) => {
+    if (!file) return;
+    setReadError(null);
+    setReading(true);
+    try {
+      if (file.type !== "application/pdf" || file.size > 5 * 1024 * 1024) throw new UnreadablePdf("Il faut un fichier PDF de 5 Mo au plus.");
+      setDrafts(splitCv(await readPdf(await file.arrayBuffer())));
+    } catch (err) {
+      setReadError(err instanceof UnreadablePdf ? err.message : "Ce PDF n'a pas pu être lu. Colle son texte à la place.");
+    } finally {
+      setReading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+  const pickFile = (
+    <>
+      <input ref={fileRef} type="file" accept="application/pdf" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readFile(e.currentTarget.files?.[0])} />
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()} disabled={reading}>
+        Lire un PDF de cet appareil
+      </button>
+    </>
+  );
+
   const readMine = async () => {
     setReadError(null);
     setReading(true);
@@ -144,6 +168,7 @@ export function CvPage() {
             <Icon name="pen" size={14} />
             Coller le texte
           </button>
+          {pickFile}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => cv.request(toPropose.slice(0, 60).map((l) => l.id))} disabled={demo || toPropose.length === 0} title={demo ? "La démonstration ne demande pas de proposition au modèle." : undefined}>
             <Icon name="zap" size={14} />
             Proposer les fiches{toPropose.length ? ` (${Math.min(60, toPropose.length)})` : ""}
@@ -198,6 +223,7 @@ export function CvPage() {
             <div className="cv-empty-acts">
               <button type="button" className="btn btn-primary" onClick={readMine} disabled={reading}>{reading ? "Lecture…" : "Lire mon CV"}</button>
               <button type="button" className="btn btn-ghost" onClick={() => setPasting(true)}>Coller le texte de mon CV</button>
+              {pickFile}
             </div>
           </>
         ) : (
@@ -206,6 +232,7 @@ export function CvPage() {
             <div className="cv-empty-acts">
               <Link className="btn btn-primary" href="/reglages#documents">Déposer mon CV</Link>
               <button type="button" className="btn btn-ghost" onClick={() => setPasting(true)}>Coller le texte de mon CV</button>
+              {pickFile}
             </div>
           </>
         )}

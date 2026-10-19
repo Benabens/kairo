@@ -6,7 +6,7 @@
  * devant la proposition du modèle ; une proposition se garde, se modifie ou s'écarte, et dit
  * sa source — ou « à confirmer » quand elle n'en a pas.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icons";
 import type { CvRow } from "@/lib/cv/db";
 import {
@@ -139,12 +139,18 @@ function ItemActs({ shown, onKeep, onEdit, onDismiss, onRemove, what }: { shown:
   );
 }
 
-function Section({ title, hint, children, action }: { title: string; hint?: string; children: ReactNode; action?: ReactNode }) {
-  const id = useId();
+/** Le titre d'une section reçoit le focus quand l'élément actionné disparaît (gardé, écarté, formulaire fermé). */
+const headingId = (name: string) => `cv-sec-${name}`;
+function focusSection(name: string) {
+  requestAnimationFrame(() => document.getElementById(headingId(name))?.focus());
+}
+
+function Section({ name, title, hint, children, action }: { name: string; title: string; hint?: string; children: ReactNode; action?: ReactNode }) {
+  const id = headingId(name);
   return (
     <section className="cv-sec" aria-labelledby={id}>
       <div className="cv-sec-head">
-        <h3 id={id}>{title}</h3>
+        <h3 id={id} tabIndex={-1}>{title}</h3>
         {action}
       </div>
       {hint ? <p className="cv-hint">{hint}</p> : null}
@@ -165,8 +171,22 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function EditBox({ onSave, onCancel, children, valid = true }: { onSave: () => void; onCancel: () => void; children: ReactNode; valid?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  // À l'ouverture, le focus va au premier champ (le bouton qui l'a ouvert vient de disparaître).
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>("input, textarea, select")?.focus();
+  }, []);
   return (
-    <div className="cv-edit">
+    <div
+      className="cv-edit"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
       {children}
       <div className="cv-edit-foot">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
@@ -346,24 +366,29 @@ export function SheetPanel({
   const save = (next: Sheet) => onSave(next);
 
   /** Un élément modifié : le tien est remplacé ; une proposition devient la tienne et ne revient plus. */
+  function close(section: string) {
+    setEditing(null);
+    setAdding(null);
+    focusSection(section);
+  }
   function keepAs<S extends SectionName>(shown: Shown<unknown>, section: S, value: SectionValues[S]) {
     if (shown.by === "you") save(editItem(sheet, section, value));
     else save(editItem(dismiss(sheet, shown.key), section, { ...value, id: newId() }));
-    setEditing(null);
+    close(section);
   }
   function add<S extends SectionName>(section: S, value: SectionValues[S]) {
     save(editItem(sheet, section, value));
-    setAdding(null);
+    close(section);
   }
 
   const listActs = <S extends SectionName>(s: Shown<{ id: string }>, section: S, what: string) => (
     <ItemActs
       shown={s}
       what={what}
-      onKeep={() => save(keep(sheet, s))}
+      onKeep={() => (save(keep(sheet, s)), focusSection(section))}
       onEdit={() => setEditing({ section, id: s.key })}
-      onDismiss={() => save(dismiss(sheet, s.key))}
-      onRemove={() => save(removeItem(sheet, section, s.value.id))}
+      onDismiss={() => (save(dismiss(sheet, s.key)), focusSection(section))}
+      onRemove={() => (save(removeItem(sheet, section, s.value.id)), focusSection(section))}
     />
   );
   const isEditing = (section: SectionName | "diagram", key: string) => editing?.section === section && editing.id === key;
@@ -420,11 +445,11 @@ export function SheetPanel({
         ) : null}
       </header>
 
-      <Section title="Ce que tu sais" hint="Ce qui n'est pas sur le CV : contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté. Le modèle s'en sert comme source.">
+      <Section name="notes" title="Ce que tu sais" hint="Ce qui n'est pas sur le CV : contexte, chiffres exacts, ce que tu as fait toi, ce qui a raté. Le modèle s'en sert comme source.">
         <SavedText value={sheet.notes} label="Ce que tu sais sur cette ligne" placeholder="Écris en vrac, pour toi." rows={3} className="cv-notes" onSave={(v) => save(setNotes(sheet, v))} />
       </Section>
 
-      <Section title="Histoire" hint="Situation, objectif, ce que tu as fait, résultat : de quoi raconter la ligne en une minute.">
+      <Section name="story" title="Histoire" hint="Situation, objectif, ce que tu as fait, résultat : de quoi raconter la ligne en une minute.">
         <dl className="cv-story">
           {STORY_PARTS.map((part) => {
             const s = view.story[part];
@@ -439,9 +464,9 @@ export function SheetPanel({
                       <ItemActs
                         shown={s}
                         what={STORY_LABEL[part]}
-                        onKeep={() => save(keep(sheet, s))}
+                        onKeep={() => (save(keep(sheet, s)), focusSection("story"))}
                         onEdit={() => save(keep(sheet, s))}
-                        onDismiss={() => save(dismiss(sheet, s.key))}
+                        onDismiss={() => (save(dismiss(sheet, s.key)), focusSection("story"))}
                         onRemove={() => undefined}
                       />
                     </div>
@@ -455,13 +480,13 @@ export function SheetPanel({
         </dl>
       </Section>
 
-      <Section title="Chiffres à savoir défendre" action={addButton("figures", "Ajouter un chiffre")}>
+      <Section name="figures" title="Chiffres à savoir défendre" action={addButton("figures", "Ajouter un chiffre")}>
         {view.figures.length === 0 && adding !== "figures" ? <p className="cv-empty">Aucun chiffre sur cette ligne pour l&apos;instant.</p> : null}
         <ul className="cv-items">
           {view.figures.map((f) => (
             <li key={f.key} className={`cv-item${f.by === "model" ? " is-model" : ""}`}>
               {isEditing("figures", f.key) ? (
-                <FigureForm initial={f.value} onCancel={() => setEditing(null)} onSave={(v) => keepAs(f, "figures", v)} />
+                <FigureForm initial={f.value} onCancel={() => close("figures")} onSave={(v) => keepAs(f, "figures", v)} />
               ) : (
                 <>
                   <p className="cv-fig">
@@ -476,16 +501,16 @@ export function SheetPanel({
             </li>
           ))}
         </ul>
-        {adding === "figures" ? <FigureForm initial={{ id: newId(), value: "", what: "", defend: "" }} onCancel={() => setAdding(null)} onSave={(v) => add("figures", v)} /> : null}
+        {adding === "figures" ? <FigureForm initial={{ id: newId(), value: "", what: "", defend: "" }} onCancel={() => close("figures")} onSave={(v) => add("figures", v)} /> : null}
       </Section>
 
-      <Section title="Liens" hint="Kairo ne propose que les liens écrits dans ton CV." action={addButton("links", "Ajouter un lien")}>
+      <Section name="links" title="Liens" hint="Kairo ne propose que les liens écrits dans ton CV." action={addButton("links", "Ajouter un lien")}>
         {view.links.length === 0 && adding !== "links" ? <p className="cv-empty">Aucun lien : dépôt de code, démo, article, page de l&apos;entreprise.</p> : null}
         <ul className="cv-items">
           {view.links.map((l) => (
             <li key={l.key} className={`cv-item${l.by !== "you" ? " is-model" : ""}`}>
               {isEditing("links", l.key) ? (
-                <LinkForm initial={l.value} onCancel={() => setEditing(null)} onSave={(v) => keepAs(l, "links", v)} />
+                <LinkForm initial={l.value} onCancel={() => close("links")} onSave={(v) => keepAs(l, "links", v)} />
               ) : (
                 <>
                   <p className="cv-link">
@@ -501,10 +526,10 @@ export function SheetPanel({
             </li>
           ))}
         </ul>
-        {adding === "links" ? <LinkForm initial={{ id: newId(), url: "", label: "", kind: "other" }} onCancel={() => setAdding(null)} onSave={(v) => add("links", v)} /> : null}
+        {adding === "links" ? <LinkForm initial={{ id: newId(), url: "", label: "", kind: "other" }} onCancel={() => close("links")} onSave={(v) => add("links", v)} /> : null}
       </Section>
 
-      <Section title="Diagramme" action={view.diagram ? null : addButton("diagram", "Ajouter un diagramme")}>
+      <Section name="diagram" title="Diagramme" action={view.diagram ? null : addButton("diagram", "Ajouter un diagramme")}>
         {view.diagram && !isEditing("diagram", view.diagram.key) ? (
           <div className={`cv-item${view.diagram.by === "model" ? " is-model" : ""}`}>
             {view.diagram.value.title ? <p className="cv-fig">{view.diagram.value.title}</p> : null}
@@ -513,39 +538,39 @@ export function SheetPanel({
             <ItemActs
               shown={view.diagram}
               what="le diagramme"
-              onKeep={() => save(keep(sheet, view.diagram!))}
+              onKeep={() => (save(keep(sheet, view.diagram!)), focusSection("diagram"))}
               onEdit={() => setEditing({ section: "diagram", id: view.diagram!.key })}
-              onDismiss={() => save(dismiss(sheet, view.diagram!.key))}
-              onRemove={() => save(setDiagram(sheet, null))}
+              onDismiss={() => (save(dismiss(sheet, view.diagram!.key)), focusSection("diagram"))}
+              onRemove={() => (save(setDiagram(sheet, null)), focusSection("diagram"))}
             />
           </div>
         ) : null}
         {view.diagram && isEditing("diagram", view.diagram.key) ? (
           <DiagramForm
             initial={view.diagram.value}
-            onCancel={() => setEditing(null)}
+            onCancel={() => close("diagram")}
             onSave={(d) => {
               save(setDiagram(view.diagram!.by === "model" ? dismiss(sheet, view.diagram!.key) : sheet, d));
-              setEditing(null);
+              close("diagram");
             }}
           />
         ) : null}
         {!view.diagram && adding !== "diagram" ? <p className="cv-empty">Utile pour l&apos;architecture d&apos;un projet ou le déroulé d&apos;un événement.</p> : null}
         {adding === "diagram" ? (
-          <DiagramForm initial={{ title: "", mermaid: "flowchart LR\n  A[Début] --> B[Étape] --> C[Résultat]" }} onCancel={() => setAdding(null)} onSave={(d) => {
+          <DiagramForm initial={{ title: "", mermaid: "flowchart LR\n  A[Début] --> B[Étape] --> C[Résultat]" }} onCancel={() => close("diagram")} onSave={(d) => {
               save(setDiagram(sheet, d));
-              setAdding(null);
+              close("diagram");
             }} />
         ) : null}
       </Section>
 
-      <Section title="Questions probables" action={addButton("questions", "Ajouter une question")}>
+      <Section name="questions" title="Questions probables" action={addButton("questions", "Ajouter une question")}>
         {view.questions.length === 0 && adding !== "questions" ? <p className="cv-empty">Les questions qu&apos;un recruteur poserait sur cette ligne, avec ta réponse.</p> : null}
         <ul className="cv-items">
           {view.questions.map((q) => (
             <li key={q.key} className={`cv-item${q.by === "model" ? " is-model" : ""}`}>
               {isEditing("questions", q.key) ? (
-                <QuestionForm initial={q.value} onCancel={() => setEditing(null)} onSave={(v) => keepAs(q, "questions", v)} />
+                <QuestionForm initial={q.value} onCancel={() => close("questions")} onSave={(v) => keepAs(q, "questions", v)} />
               ) : (
                 <>
                   <p className="cv-q">
@@ -561,17 +586,17 @@ export function SheetPanel({
           ))}
         </ul>
         {adding === "questions" ? (
-          <QuestionForm initial={{ id: newId(), kind: "technical", question: "", answer: "" }} onCancel={() => setAdding(null)} onSave={(v) => add("questions", v)} />
+          <QuestionForm initial={{ id: newId(), kind: "technical", question: "", answer: "" }} onCancel={() => close("questions")} onSave={(v) => add("questions", v)} />
         ) : null}
       </Section>
 
-      <Section title="Pièges" action={addButton("pitfalls", "Ajouter un piège")}>
+      <Section name="pitfalls" title="Pièges" action={addButton("pitfalls", "Ajouter un piège")}>
         {view.pitfalls.length === 0 && adding !== "pitfalls" ? <p className="cv-empty">Les mots à éviter, et ceux à dire à la place.</p> : null}
         <ul className="cv-items">
           {view.pitfalls.map((p) => (
             <li key={p.key} className={`cv-item${p.by === "model" ? " is-model" : ""}`}>
               {isEditing("pitfalls", p.key) ? (
-                <PitfallForm initial={p.value} onCancel={() => setEditing(null)} onSave={(v) => keepAs(p, "pitfalls", v)} />
+                <PitfallForm initial={p.value} onCancel={() => close("pitfalls")} onSave={(v) => keepAs(p, "pitfalls", v)} />
               ) : (
                 <>
                   <p className="cv-prose">
@@ -585,16 +610,16 @@ export function SheetPanel({
             </li>
           ))}
         </ul>
-        {adding === "pitfalls" ? <PitfallForm initial={{ id: newId(), avoid: "", say: "", why: "" }} onCancel={() => setAdding(null)} onSave={(v) => add("pitfalls", v)} /> : null}
+        {adding === "pitfalls" ? <PitfallForm initial={{ id: newId(), avoid: "", say: "", why: "" }} onCancel={() => close("pitfalls")} onSave={(v) => add("pitfalls", v)} /> : null}
       </Section>
 
-      <Section title="À ne pas affirmer" action={addButton("dontClaim", "Ajouter")}>
+      <Section name="dontClaim" title="À ne pas affirmer" action={addButton("dontClaim", "Ajouter")}>
         {view.dontClaim.length === 0 && adding !== "dontClaim" ? <p className="cv-empty">Ce que tu serais tenté de dire mais que rien ne permet d&apos;affirmer.</p> : null}
         <ul className="cv-items">
           {view.dontClaim.map((d) => (
             <li key={d.key} className={`cv-item${d.by === "model" ? " is-model" : ""}`}>
               {isEditing("dontClaim", d.key) ? (
-                <DontClaimForm initial={d.value} onCancel={() => setEditing(null)} onSave={(v) => keepAs(d, "dontClaim", v)} />
+                <DontClaimForm initial={d.value} onCancel={() => close("dontClaim")} onSave={(v) => keepAs(d, "dontClaim", v)} />
               ) : (
                 <>
                   <p className="cv-prose">{d.value.text}</p>
@@ -606,7 +631,7 @@ export function SheetPanel({
             </li>
           ))}
         </ul>
-        {adding === "dontClaim" ? <DontClaimForm initial={{ id: newId(), text: "", why: "" }} onCancel={() => setAdding(null)} onSave={(v) => add("dontClaim", v)} /> : null}
+        {adding === "dontClaim" ? <DontClaimForm initial={{ id: newId(), text: "", why: "" }} onCancel={() => close("dontClaim")} onSave={(v) => add("dontClaim", v)} /> : null}
       </Section>
 
       {line.retiredAt ? (

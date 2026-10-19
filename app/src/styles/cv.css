@@ -189,10 +189,10 @@ textarea.field-in.cv-split-text { height: auto; min-height: 34px; max-height: 20
 .cv-print-head h1 { font-size: var(--h1); font-weight: 650; letter-spacing: -0.02em; }
 .cv-print-head p { margin-top: 4px; font-size: 1.3rem; color: var(--ink-3); }
 .cv-print-legend { font-size: 1.15rem !important; }
-.cv-print h2 { margin: 26px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 1.5rem; font-weight: 600; }
+.cv-print h2 { break-after: avoid; margin: 26px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 1.5rem; font-weight: 600; }
 .cv-print-line { margin-top: 16px; font-size: 1.3rem; line-height: 1.55; color: var(--ink-2); break-inside: avoid; }
 .cv-print-line.is-bullet { margin-left: 18px; }
-.cv-print-line h3 { font-size: 1.4rem; font-weight: 600; color: var(--ink); }
+.cv-print-line h3 { break-after: avoid; font-size: 1.4rem; font-weight: 600; color: var(--ink); }
 .cv-print-line h4 { margin-top: 8px; font-size: 1.25rem; font-weight: 600; color: var(--ink); }
 .cv-print-line dl { margin-top: 4px; }
 .cv-print-line dl > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
@@ -215,3 +215,10 @@ textarea.field-in.cv-split-text { height: auto; min-height: 34px; max-height: 20
 @media (max-width: 640px) { .cv-line-state.is-idle { display: none; } }
 .cv-back { color: var(--ink-3); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-strong); }
 .cv-back:hover { color: var(--accent-bright); text-decoration-color: currentColor; }
+/* Au doigt : cibles de 44 px (DESIGN.md), sans changer le rendu à la souris. */
+@media (pointer: coarse) {
+  .cv-line { min-height: 44px; }
+  .cv-split-acts .iconbtn, .cv-title-row .iconbtn { width: 44px; height: 44px; }
+}
+.cv-sec-head h3:focus { outline: none; }
+.cv-sec-head h3:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-0); }
