@@ -383,7 +383,8 @@ class FakeQuery implements PromiseLike<Result> {
 
   constructor(private db: FakeDb, private table: string, private sub: string | null) {}
 
-  select(columns = "*", _opts?: { count?: string }) { this.columns = columns; return this; }
+  // Le second argument (`{ count }`, `fetchAllRows`) est accepté et ignoré : le banc rend toujours `count` absent.
+  select(columns = "*") { this.columns = columns; return this; }
   insert(rows: Row | Row[]) { this.op = "insert"; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
   upsert(rows: Row | Row[], opts: { onConflict?: string; ignoreDuplicates?: boolean } = {}) {
     this.op = "upsert"; this.payload = Array.isArray(rows) ? rows : [rows]; this.ignoreDuplicates = opts.ignoreDuplicates === true; return this;
