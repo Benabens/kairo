@@ -444,6 +444,7 @@ BUDGET_QUOTA = "quota"  # candidatures aidées par l'IA : quota du plan atteint 
 BUDGET_SPEND_CAP = "spend_cap"  # plafond de dépense du compte
 BUDGET_GLOBAL_CAP = "global_cap"  # plafond de dépense de Kairo, tous comptes confondus
 BUDGET_UNAVAILABLE = "unavailable"  # pas de clé API : aucun appel possible
+BUDGET_SUBSCRIPTION = "subscription"  # compte sans abonnement en cours : l'IA est aux abonnés
 USAGE_KIND = "copilot"
 LEDGER = "copilot_dossier"
 MSG_NO_PROFILE = "Remplis d'abord ton profil candidat dans Réglages."
@@ -532,6 +533,8 @@ def _budget(client, user: str, application_id: str, now: datetime) -> tuple[str,
     month = routing.month_start(now)[:10]
     try:
         routing.check_quota(client, user, plans.estimate_usd(USAGE_KIND, 1), now)
+    except routing.NoSubscription:
+        return BUDGET_SUBSCRIPTION, False, month
     except routing.GlobalCapReached:
         return BUDGET_GLOBAL_CAP, False, month
     except routing.QuotaExceeded:
@@ -548,7 +551,7 @@ def _budget(client, user: str, application_id: str, now: datetime) -> tuple[str,
     }
     if application_id in aided:
         return BUDGET_OK, True, month
-    sub = routing.subscription_for(client, user)
+    sub = routing.subscription_for(client, user, now)
     limit = plans.limits_for(sub["plan"], sub["limits"])["apply_dossiers_per_month"]
     return (BUDGET_OK if len(aided) < limit else BUDGET_QUOTA), False, month
 

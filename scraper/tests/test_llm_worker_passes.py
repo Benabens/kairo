@@ -65,6 +65,7 @@ class PassesTests(unittest.TestCase):
                 job("job-req", "u-ben", "requirements", {"days": 60}, "claude-cli"),
                 job("job-ext", "u-ext", "rescore", {}, "sdk"),
             ],
+            "subscription": [{"user_id": "u-ext", "plan": "pro", "status": "active"}],
         })
         self.cli = mock.Mock(spec=llm.ClaudeCLIClient)
         self.cli.billed = False

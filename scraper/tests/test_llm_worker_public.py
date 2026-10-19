@@ -34,7 +34,7 @@ class SdkJobTests(unittest.TestCase):
             p.start()
         self.store = {
             "kairo_users": [{"id": "u1", "email": EXT}, {"id": "u0", "email": OWNER}],
-            "subscription": [],
+            "subscription": [{"user_id": "u1", "plan": "pro", "status": "active", "limits": None}],
             "llm_quota": [],
             "llm_usage": [],
             "llm_job": [],
@@ -86,16 +86,16 @@ class SdkJobTests(unittest.TestCase):
         cmd, env = calls[0]
         self.assertEqual(status, "done")
         self.assertEqual(
-            cmd[1:6], ["account_score.py", "--limit", "40", "--usage-kind", "onboarding"]
+            cmd[1:6], ["account_score.py", "--limit", "300", "--usage-kind", "onboarding"]
         )
         self.assertEqual(env["KAIRO_LLM_BATCH_MODE"], "0")
         self.assertEqual(env["KAIRO_USER_EMAIL"], EXT)
 
     def test_then_the_daily_quota_minus_what_was_used_today_in_batches(self) -> None:
         today = datetime.now(UTC).replace(hour=0, minute=0, second=1, microsecond=0)
-        self.store["subscription"].append(
+        self.store["subscription"][:] = [
             {"user_id": "u1", "plan": "pro", "status": "trialing", "limits": None}
-        )
+        ]
         self.store["llm_usage"] += [
             {
                 "id": "a",
@@ -127,7 +127,7 @@ class SdkJobTests(unittest.TestCase):
                 "id": "a",
                 "user_id": "u1",
                 "kind": "score",
-                "items": 10,
+                "items": plans.LIMITS[plans.PRO]["llm_scores_per_day"],
                 "cost_usd": 0.01,
                 "created_at": iso(today),
             }
@@ -136,6 +136,14 @@ class SdkJobTests(unittest.TestCase):
         status, calls = self._run(job)
         self.assertEqual((status, calls), ("waiting", []))
         self.assertEqual(datetime.fromisoformat(job["run_after"]), routing.next_period_start("day"))
+
+    def test_without_a_subscription_the_job_stops_without_any_call(self) -> None:
+        self.store["subscription"].clear()
+        job = self._job()
+        status, calls = self._run(job)
+        # Rien à attendre (pas de reprise demain) : il faut s'abonner.
+        self.assertEqual((status, calls, job["status"]), ("failed", [], "failed"))
+        self.assertIn("abonnement", job["last_error"])
 
     def test_owner_profile_scripts_never_run_for_another_account(self) -> None:
         for kind in ("score", "deadlines", "apply_plan"):
@@ -209,7 +217,7 @@ class LoopTests(unittest.TestCase):
         self.assertEqual([j["status"] for j in jobs], ["waiting", "running", "running"])
         self.assertEqual(jobs[0]["batch"], {"batch_id": "b1"})  # le lot payé reste reprenable
 
-    def test_daily_scoring_is_for_active_onboarded_accounts_never_the_owner(self) -> None:
+    def test_daily_scoring_is_for_onboarded_subscribers_never_the_owner(self) -> None:
         now = datetime.now(UTC)
         recent, old = iso(now - timedelta(days=2)), iso(now - timedelta(days=45))
         db = FakeDb(
@@ -234,9 +242,10 @@ class LoopTests(unittest.TestCase):
                 "llm_job": [],
             }
         )
-        self.assertEqual(llm_worker.enqueue_daily(db, log=lambda _m: None), 2)
+        # Plus de plan gratuit : un compte sans abonnement, même connecté hier, n'est plus noté.
+        self.assertEqual(llm_worker.enqueue_daily(db, log=lambda _m: None), 1)
         jobs = db.store["llm_job"]
-        self.assertEqual(sorted(j["user_id"] for j in jobs), ["free-active", "pro-asleep"])
+        self.assertEqual([j["user_id"] for j in jobs], ["pro-asleep"])
         self.assertTrue(all(j["backend"] == "sdk" and j["kind"] == "rescore" for j in jobs))
 
     def _accounts_db(self, error: str):
@@ -245,7 +254,7 @@ class LoopTests(unittest.TestCase):
             {
                 "kairo_user_activity": [{"id": "a", "email": "a@x.io", "last_sign_in_at": recent}],
                 "profile": [{"user_id": "a", "onboarded_at": recent}],
-                "subscription": [],
+                "subscription": [{"user_id": "a", "plan": "pro", "status": "active"}],
                 "llm_job": [],
             }
         )
@@ -310,10 +319,12 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(len(passes), 2)
 
     def test_budget_never_comes_from_what_the_account_wrote(self) -> None:
-        db = FakeDb({"subscription": [], "llm_usage": []})
+        sub = [{"user_id": "u1", "plan": "pro", "status": "active", "limits": None}]
+        db = FakeDb({"subscription": sub, "llm_usage": []})
         budget = routing.score_budget(db, "u1")
-        self.assertEqual((budget.plan, budget.usage_kind, budget.limit), ("free", "onboarding", 40))
-        self.assertEqual(plans.ONBOARDING_SCORES[plans.PRO], 300)
+        self.assertEqual((budget.plan, budget.usage_kind, budget.limit), ("pro", "onboarding", 300))
+        with self.assertRaises(routing.NoSubscription):
+            routing.score_budget(FakeDb({"subscription": [], "llm_usage": []}), "u1")
 
 
 if __name__ == "__main__":

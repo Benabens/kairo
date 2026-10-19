@@ -1,5 +1,6 @@
-"""Plafonds de dépense du lancement public : global (`KAIRO_SPEND_CAP_USD`, tous comptes),
-par plan (0,50 $ gratuit, 4 $ Pro), et date de reprise d'un job refusé. Aucun appel réel."""
+"""Plafonds de dépense : global (`KAIRO_SPEND_CAP_USD`, tous comptes), par compte abonné
+(4 $ par mois), aucun appel sans abonnement (paywall du 19/10/2026 : plus de plan gratuit),
+et date de reprise d'un job refusé. Aucun appel réel."""
 
 from __future__ import annotations
 
@@ -117,26 +118,60 @@ class SpendSumTests(unittest.TestCase):
 
 
 class PlanCapTests(unittest.TestCase):
-    def test_a_free_account_never_costs_more_than_fifty_cents(self) -> None:
-        db = db_with([usage("u1", 0.45)], plan=plans.FREE)
-        with self.assertRaises(routing.QuotaExceeded) as ctx:
-            routing.check_quota(db, "u1", 0.1, NOW)
-        self.assertNotIsInstance(ctx.exception, routing.GlobalCapReached)
-        routing.check_quota(db_with([usage("u1", 0.45)], plan=plans.PRO), "u1", 0.1, NOW)
-        self.assertEqual(plans.spend_cap_usd(None), 0.5)
-        self.assertEqual(plans.spend_cap_usd("inconnu"), 0.5)
-        self.assertEqual(plans.spend_cap_usd(plans.PRO, {"api_spend_cap_usd_per_month": "6"}), 6.0)
+    def test_without_a_subscription_no_paid_call_at_all(self) -> None:
+        db = db_with([])
+        db.store["subscription"] = []
+        for check in (
+            lambda: routing.check_quota(db, "u1", 0.001, NOW),
+            lambda: routing.score_budget(db, "u1", NOW),
+            lambda: routing.extraction_budget(db, "u1", NOW),
+        ):
+            with self.assertRaises(routing.NoSubscription) as ctx:
+                check()
+            self.assertIn("abonnement", str(ctx.exception).lower())
+            self.assertIsNone(ctx.exception.retry_at)  # rien à attendre : il faut s'abonner
+        self.assertEqual(plans.spend_cap_usd(None), 0.0)
+        self.assertEqual(set(plans.limits_for(None).values()), {0})
 
-    def test_a_cancelled_pro_falls_back_to_free_limits_not_its_old_stripe_ones(self) -> None:
+    def test_a_cancelled_pro_has_no_plan_left_not_its_old_stripe_limits(self) -> None:
         stripe = {"llm_scores_per_day": "150", "api_spend_cap_usd_per_month": "4"}
         db = db_with([usage("u1", 0.45)])
         db.store["subscription"][0].update(status="canceled", limits=stripe)
         sub = routing.subscription_for(db, "u1")
-        self.assertEqual((sub["plan"], sub["limits"]), (plans.FREE, None))
-        with self.assertRaises(routing.QuotaExceeded):
-            routing.check_quota(db, "u1", 0.1, NOW)  # plafond gratuit 0,50 $, pas 4 $
+        self.assertEqual((sub["plan"], sub["limits"]), (None, None))
+        with self.assertRaises(routing.NoSubscription):
+            routing.check_quota(db, "u1", 0.1, NOW)
         db.store["subscription"][0]["status"] = "active"
         routing.check_quota(db, "u1", 0.1, NOW)
+
+    def test_what_counts_as_a_running_subscription(self) -> None:
+        """Même règle que la base (`kairo_subscribed`, migration 140) et l'app (paywall.ts)."""
+        cases = [
+            ("active", None, plans.PRO),
+            ("trialing", None, plans.PRO),
+            ("past_due", None, plans.PRO),  # Stripe relance la carte : l'accès reste ouvert
+            ("unpaid", None, None),
+            ("canceled", None, None),
+            ("incomplete", None, None),
+            ("active", (NOW - timedelta(days=2)).isoformat(), plans.PRO),  # webhook en retard
+            ("active", (NOW - timedelta(days=4)).isoformat(), None),  # résiliation perdue
+        ]
+        for status, period_end, expected in cases:
+            db = db_with([])
+            db.store["subscription"][0].update(status=status, current_period_end=period_end)
+            with self.subTest(status=status, period_end=period_end):
+                self.assertEqual(routing.subscription_for(db, "u1", NOW)["plan"], expected)
+        db = db_with([], plan="free")  # une ligne « free » active n'est pas un abonnement
+        self.assertIsNone(routing.subscription_for(db, "u1", NOW)["plan"])
+
+    def test_a_pro_account_is_capped_at_four_dollars_a_month(self) -> None:
+        db = db_with([usage("u1", 3.95)])
+        with self.assertRaises(routing.QuotaExceeded) as ctx:
+            routing.check_quota(db, "u1", 0.1, NOW)
+        self.assertNotIsInstance(ctx.exception, routing.NoSubscription)
+        self.assertNotIsInstance(ctx.exception, routing.GlobalCapReached)
+        self.assertEqual(plans.spend_cap_usd(plans.PRO), 4.0)
+        self.assertEqual(plans.spend_cap_usd(plans.PRO, {"api_spend_cap_usd_per_month": "6"}), 6.0)
 
     def test_a_pro_account_using_every_quota_stays_under_its_cap(self) -> None:
         lim = plans.LIMITS[plans.PRO]
@@ -154,11 +189,12 @@ class PlanCapTests(unittest.TestCase):
         self.assertLess(worst, plans.spend_cap_usd(plans.PRO))
 
     def test_a_day_quota_resumes_tomorrow_a_month_quota_next_month(self) -> None:
-        db = db_with([usage("u1", 0.01, items=10, day=6)], plan=plans.FREE)
+        lim = plans.LIMITS[plans.PRO]
+        db = db_with([usage("u1", 0.01, items=lim["llm_scores_per_day"], day=6)])
         with self.assertRaises(routing.QuotaExceeded) as ctx:
             routing.check_quota(db, "u1", 0.001, NOW, kind="score", items=1)
         self.assertEqual(ctx.exception.retry_at, datetime(2026, 10, 7, tzinfo=UTC))
-        db = db_with([usage("u1", 0.01, kind="apply_plan", items=3)], plan=plans.FREE)
+        db = db_with([usage("u1", 0.01, kind="apply_plan", items=lim["apply_dossiers_per_month"])])
         with self.assertRaises(routing.QuotaExceeded) as ctx:
             routing.check_quota(db, "u1", 0.001, NOW, kind="apply_plan", items=1)
         self.assertEqual(ctx.exception.retry_at, datetime(2026, 11, 1, tzinfo=UTC))

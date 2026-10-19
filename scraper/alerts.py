@@ -1,9 +1,9 @@
 """Alertes e-mail : les offres récentes d'un compte qui atteignent son seuil → un récap Resend.
 
-Qui la reçoit : les comptes qui l'ont demandée (`profile.alert_email`, migration 101,
-éteinte par défaut), chacun à son adresse et à son seuil, le propriétaire d'abord, dans la
-limite de `MAX_MAILS` e-mails par scan (le plafond d'envoi est partagé avec les liens de
-connexion, `docs/EMAIL.md`).
+Qui la reçoit : les comptes abonnés qui l'ont demandée (`profile.alert_email`, migration
+101, éteinte par défaut ; plus de plan gratuit depuis le 19/10/2026), chacun à son adresse
+et à son seuil, le propriétaire d'abord, dans la limite de `MAX_MAILS` e-mails par scan (le
+plafond d'envoi est partagé avec les liens de connexion, `docs/EMAIL.md`).
 
 Ce qu'une alerte porte, pour TOUT compte (la règle ne connaît personne) :
 
@@ -40,6 +40,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 import personal
+from scoring import routing
 
 RESEND_API = "https://api.resend.com/emails"
 # Sans domaine vérifié, Resend n'autorise que onboarding@resend.dev → son propre compte.
@@ -367,7 +368,11 @@ def asked(client) -> list[tuple[str, int]]:
         if "alert_email" not in str(exc):
             raise
         return [(str(scan_account), threshold_of(client))] if scan_account else []
-    return [(str(r["user_id"]), int(r["alert_threshold"])) for r in rows if r.get("user_id")]
+    wanted = [(str(r["user_id"]), int(r["alert_threshold"])) for r in rows if r.get("user_id")]
+    # Plus de plan gratuit (paywall du 19/10/2026) : l'e-mail du jour part aux abonnés en
+    # cours, et au compte du scan (le propriétaire).
+    paying = routing.subscribed_users(client, {user for user, _ in wanted})
+    return [(user, t) for user, t in wanted if user == str(scan_account) or user in paying]
 
 
 def _max_mails() -> int:
